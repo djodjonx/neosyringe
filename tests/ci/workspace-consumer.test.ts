@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { placeArchives } from './helpers/archives';
 import { boolField, isRecord, listField, parseJson, recordOf, stringField, stringsOf } from './helpers/json';
-import { attemptsFor, describeFailures, forcedInstaller, installWorkspace, label, type Attempt, type Installer, type WorkspaceInput } from './helpers/workspace-install';
+import { attemptsFor, forcedInstaller, installWorkspace, label, logFailures, type Attempt, type Installer, type WorkspaceInput } from './helpers/workspace-install';
 
 // B5 (topic 08, REVUE-FINALE workspace-consumer): a mini-monorepo outside the repository, built from the packed archives
 // of the product. Producer @acme/tokens publishes a tokens manifest, @acme/barrel re-exports it and exports a class,
@@ -19,6 +19,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const fixtures = path.join(root, 'tests/ci/fixtures/workspace-consumer');
 const PUBLIC = ['neosyringe', 'core', 'ui', 'cli', 'unplugin'];
 const REMEDY = 'publish the token through a tokens manifest: neosyringe-check --tokens-manifest <file> --contract-version <v>, and reference it in package.json neosyringe.tokensManifest';
+
+// Each test starts child processes (tsc probes, the real installers) and vitest.config.ts:4-13 sets no testTimeout: the
+// default would cut a test on a slow runner, so every test says its own limit, as the beforeAll below does.
+const TEST_TIMEOUT = 60_000;
 
 let ws = '';
 let installer: Installer = 'pnpm';
@@ -127,7 +131,7 @@ beforeAll(() => {
   const first = installWorkspace(workspaceInput(), attemptsFor(forcedInstaller(process.env.NEOSYRINGE_WORKSPACE_INSTALLER)));
   installed = first.attempt;
   installer = first.attempt.installer;
-  if (first.failed.length > 0) console.info(`workspace-consumer: ${first.failed.length} install attempt(s) failed before the one that ran\n${describeFailures(first.failed).slice(0, 1200)}`);
+  if (first.failed.length > 0) console.info(`workspace-consumer: ${first.failed.length} install attempt(s) failed before the one that ran\n${logFailures(first.failed)}`);
   console.info(`workspace-consumer: installer ${label(installed)}`);
 
   // Producer: sources from the templates, declarations by tsc, a tokens manifest by the packed CLI.
@@ -242,7 +246,7 @@ describe('B5 workspace consumer', () => {
     expect(installed).toEqual({ key: manifestKey });
     expect(declared).toEqual({ key: manifestKey });
     expect(reexported).toEqual({ key: manifestKey });
-  });
+  }, TEST_TIMEOUT);
 
   it('compatible contract versions share a key, an incompatible one gives NEO_TOKEN_BOUNDARY_UNSUPPORTED: contract-version', () => {
     const file = path.join(app(), 'src/contracts.ts');
@@ -254,7 +258,7 @@ describe('B5 workspace consumer', () => {
     expect(incompatible.message).toContain('NEO_TOKEN_BOUNDARY_UNSUPPORTED: contract-version');
     expect(incompatible.message).toContain('@acme/tokens');
     expect(incompatible.message).toContain(REMEDY);
-  });
+  }, TEST_TIMEOUT);
 
   it('an unlisted token and an unknown schemaVersion give the explicit boundary reason', () => {
     const file = path.join(app(), 'src/contracts.ts');
@@ -266,7 +270,7 @@ describe('B5 workspace consumer', () => {
     expect(schema.code).toBe('NEO_TOKEN_BOUNDARY_UNSUPPORTED');
     expect(schema.message).toContain('NEO_TOKEN_BOUNDARY_UNSUPPORTED: schema-version');
     expect(schema.message).not.toMatch(/User_[0-9a-f]{8}/);
-  });
+  }, TEST_TIMEOUT);
 
   it('the pnpm link of a producer is read as local source: its key is the local one, not the manifest key (known limit, no diagnostic)', () => {
     const linked = path.join(ws, 'packages/linked-app');
@@ -277,7 +281,7 @@ describe('B5 workspace consumer', () => {
     // The same file reached by a relative declaration path has that same local key: the key is a function of the file and the root.
     write(path.join(linked, 'src/relative.ts'), "import type { User } from '../../tokens/dist/types';\nexport const probe: User = null!;\n");
     expect(probe(linked, path.join(linked, 'src/relative.ts'), 'probe')).toEqual(viaLink);
-  });
+  }, TEST_TIMEOUT);
 
   it('editing a linked workspace source invalidates the consumer in one warmed session, through the freshness probe (no watcher event)', () => {
     // session.mjs warms one plugin instance, rewrites the file on disk, sends no watcher event and no second buildStart, and
@@ -295,7 +299,7 @@ describe('B5 workspace consumer', () => {
     expect(result.changed).toBe(true);
     expect(result.sameAsClean).toBe(true);
     expect(readFileSync(barrelDep, 'utf8')).toContain('class Extra');
-  });
+  }, TEST_TIMEOUT);
 
   it('a root tsconfig with references yields the references warning once and still analyses the root', () => {
     const referencing = path.join(ws, 'packages/referencing');
@@ -312,7 +316,7 @@ describe('B5 workspace consumer', () => {
     expect(result.warnings[0]).toMatch(/references/i);
     expect(result.analysed).toBe(true);
     expect(existsSync(path.join(ws, 'node_modules/@djodjonx/neosyringe-plugin/package.json'))).toBe(true);
-  });
+  }, TEST_TIMEOUT);
 });
 
 // The installers themselves, on a workspace of two tiny archives and one directory, with no build and no registry. Each test
@@ -357,7 +361,7 @@ describe('B5 workspace installers', () => {
     expect(done.attempt).toEqual({ installer: 'npm', offline: true });
     expect(realpathSync(path.join(input.dir, 'node_modules/stand'))).toBe(stand);
     expect(existsSync(path.join(input.dir, 'node_modules/mini-a/package.json'))).toBe(true);
-  });
+  }, TEST_TIMEOUT);
 
   it('pnpm installs an archive and links a directory with a link: specifier', () => {
     const { input, stand } = mini();
@@ -366,15 +370,19 @@ describe('B5 workspace installers', () => {
     // A `file:` directory would be a copy in the pnpm store: only `link:` resolves to the directory itself.
     expect(realpathSync(path.join(input.dir, 'node_modules/stand'))).toBe(stand);
     expect(existsSync(path.join(input.dir, 'node_modules/mini-a/package.json'))).toBe(true);
-  });
+  }, TEST_TIMEOUT);
 
   it('under CI=true pnpm installs a second time with a package added (the lockfile is not frozen)', () => {
     const { input, archive } = mini();
     const env = { ...process.env, CI: 'true' };
-    installWorkspace(input, attemptsFor('pnpm'), env);
-    installWorkspace({ ...input, archives: { ...input.archives, 'mini-b': archive('mini-b') } }, attemptsFor('pnpm'), env);
+    // One attempt, offline: a second attempt (pnpm with the network) would wipe the root and could hide a refusal of the first.
+    const offline: Attempt[] = [{ installer: 'pnpm', offline: true }];
+    installWorkspace(input, offline, env);
+    const second = installWorkspace({ ...input, archives: { ...input.archives, 'mini-b': archive('mini-b') } }, offline, env);
+    expect(second.failed).toEqual([]);
+    expect(second.attempt).toEqual({ installer: 'pnpm', offline: true });
     expect(existsSync(path.join(input.dir, 'node_modules/mini-b/package.json'))).toBe(true);
-  });
+  }, TEST_TIMEOUT);
 
   it('when pnpm fails with and without the network, npm is the installer that ran', () => {
     const { input, stand } = mini();
@@ -382,19 +390,47 @@ describe('B5 workspace installers', () => {
     expect(done.attempt).toEqual({ installer: 'npm', offline: true });
     expect(done.failed.map((failure) => label(failure.attempt))).toEqual(['pnpm install --offline', 'pnpm install']);
     expect(realpathSync(path.join(input.dir, 'node_modules/stand'))).toBe(stand);
-  });
+  }, TEST_TIMEOUT);
+
+  /** The environment of a machine where `pnpm` prints a long log, then a reason that differs between the offline and the online attempt, and fails. */
+  function noisyPnpm(): NodeJS.ProcessEnv {
+    const bin = mkdtempSync(path.join(tmpdir(), 'neosyringe-noisy-pnpm-'));
+    scratch.push(bin);
+    const script = [
+      '#!/bin/sh',
+      'i=0',
+      'while [ $i -lt 80 ]; do echo "progress: resolved package number $i of the workspace" >&2; i=$((i+1)); done',
+      'case "$*" in',
+      '  *--offline*) echo "REASON-OFFLINE: no cached metadata" >&2 ;;',
+      '  *) echo "REASON-ONLINE: registry unreachable" >&2 ;;',
+      'esac',
+      'exit 1',
+      '',
+    ].join('\n');
+    writeFileSync(path.join(bin, 'pnpm'), script, { mode: 0o755 });
+    return { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}` };
+  }
+
+  it('the log of the failed attempts keeps the reason of each one, even after a long output', () => {
+    const { input } = mini();
+    const done = installWorkspace(input, attemptsFor(undefined), noisyPnpm());
+    expect(done.failed.map((failure) => label(failure.attempt))).toEqual(['pnpm install --offline', 'pnpm install']);
+    const logged = logFailures(done.failed);
+    expect(logged).toContain('REASON-OFFLINE: no cached metadata');
+    expect(logged).toContain('REASON-ONLINE: registry unreachable');
+  }, TEST_TIMEOUT);
 
   it('a forced installer is the only one that runs', () => {
     const { input } = mini();
     const done = installWorkspace(input, attemptsFor(forcedInstaller('npm')), brokenPnpm());
     expect(done.failed).toEqual([]);
     expect(done.attempt.installer).toBe('npm');
-  });
+  }, TEST_TIMEOUT);
 
   it('a value that is neither pnpm nor npm cannot force an installer', () => {
     expect(() => forcedInstaller('yarn')).toThrow('NEOSYRINGE_WORKSPACE_INSTALLER must be pnpm or npm, got yarn');
     expect(forcedInstaller('')).toBeUndefined();
-  });
+  }, TEST_TIMEOUT);
 
   /** The message of the error thrown when an archive does not exist, so that every installer fails on it. */
   function missingArchiveMessage(): string {
@@ -411,12 +447,12 @@ describe('B5 workspace installers', () => {
     const message = missingArchiveMessage();
     const heads = [...message.matchAll(/^--- (.*) \(exit /gm)].map((found) => found[1]);
     expect(heads).toEqual(['pnpm install --offline', 'pnpm install', 'npm install --offline', 'npm install']);
-  });
+  }, TEST_TIMEOUT);
 
   it('the error keeps the output of each failed attempt, the reason the installer printed', () => {
     const message = missingArchiveMessage();
     const sections = message.split('--- ').slice(1);
     expect(sections).toHaveLength(4);
     for (const section of sections) expect(section).toContain('missing-archive.tgz');
-  });
+  }, TEST_TIMEOUT);
 });

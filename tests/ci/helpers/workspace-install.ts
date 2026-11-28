@@ -116,9 +116,17 @@ function attemptOnce(input: WorkspaceInput, attempt: Attempt, env: NodeJS.Proces
   return { attempt, status: ran.status, stdout: ran.stdout, stderr: `${started}${ran.stderr}` };
 }
 
+/** Longest stderr, and longest stdout, kept per failed attempt in a log line: short, but cut per attempt, so every attempt keeps its reason. */
+const LOGGED = 300;
+
 /** The failures as a message: each attempt, its exit code and the end of its stderr and stdout (pnpm prints its errors on stdout), in the order they ran. */
-export function describeFailures(failed: readonly Failure[]): string {
-  return failed.map((failure) => `--- ${label(failure.attempt)} (exit ${String(failure.status)})\n${failure.stderr.slice(-KEPT)}\n${failure.stdout.slice(-KEPT)}`).join('\n');
+export function describeFailures(failed: readonly Failure[], kept = KEPT): string {
+  return failed.map((failure) => `--- ${label(failure.attempt)} (exit ${String(failure.status)})\n${failure.stderr.slice(-kept)}\n${failure.stdout.slice(-kept)}`).join('\n');
+}
+
+/** The failures of the attempts that ran before the one that worked, for a log: each one is cut alone to its end, where the reason is, then they are joined. */
+export function logFailures(failed: readonly Failure[]): string {
+  return describeFailures(failed, LOGGED);
 }
 
 /**
