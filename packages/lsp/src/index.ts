@@ -4,11 +4,20 @@ import { toTsDiagnostic } from './diagnostic';
 import { LSPLogger } from './logger';
 import { TSContext } from '@djodjonx/neosyringe-core/context';
 
+/** What the plugin reads of `ts.server.PluginCreateInfo`: the language service, and the project when tsserver has one. */
+export interface PluginInfo {
+  languageService: ts.LanguageService;
+  project?: {
+    getCurrentDirectory?(): string;
+    projectService?: { logger?: ts.server.Logger };
+  };
+}
+
 function init(modules: { typescript: typeof import('typescript') }) {
   const ts = modules.typescript;
   TSContext.ts = ts;
 
-  function create(info: ts.server.PluginCreateInfo) {
+  function create(info: PluginInfo) {
     // Set the project root so HashUtils produces identical token IDs to the build plugin.
     const projectRoot = info.project?.getCurrentDirectory?.();
     if (projectRoot) {

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -237,7 +237,7 @@ describe('CI workflows', () => {
     expect(success.status).toBe(0);
   });
 
-  it('historical migration job is opt-in and not required', () => {
+  it('historical migration job is informative and not required', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     const job = jobs['historical-migration'];
     expect(job?.continueOnError).toBe(true);
@@ -259,5 +259,59 @@ describe('CI workflows', () => {
         }
       }
     }
+  });
+
+  it('B9 test matrix is 20, 22, 24', () => {
+    const parsed: unknown = parse(readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8'));
+    if (!isRecord(parsed) || !isRecord(parsed.jobs)) throw new Error('no jobs in ci.yml');
+    const test = parsed.jobs.test;
+    if (!isRecord(test) || !isRecord(test.strategy) || !isRecord(test.strategy.matrix)) throw new Error('the test job has no matrix');
+    expect(test.strategy.matrix['node-version']).toEqual([20, 22, 24]);
+    // docs/release/compatibility.md cites this line.
+    expect(readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8').split('\n')[14]).toBe('        node-version: [20, 22, 24]');
+  });
+
+  it('B9 every continue-on-error is allow-listed and carries a same-line reason', () => {
+    // A new continue-on-error fails here until it is added with the reason of its line.
+    const allowed: Record<string, string[]> = {
+      '.github/workflows/ci.yml': ['Audit dependencies', 'historical-migration'],
+      '.github/workflows/release.yml': ['Publish to VS Code Marketplace'],
+      '.github/workflows/vscode-release.yml': ['Publish to VS Code Marketplace'],
+      '.github/workflows/benchmark.yml': ['Compare'],
+    };
+    const found: Record<string, string[]> = {};
+    for (const file of readdirSync(path.join(root, '.github/workflows')).filter((name) => name.endsWith('.yml')).sort()) {
+      const relative = `.github/workflows/${file}`;
+      const lines = readFileSync(path.join(root, relative), 'utf8').split('\n');
+      lines.forEach((line, index) => {
+        if (!/^\s*continue-on-error:/.test(line)) return;
+        expect(line, `${relative}:${index + 1}`).toMatch(/^\s*continue-on-error: true # continue-on-error: \S.{19,}$/);
+        // The owner is the nearest `- name:` above the line, or the job key when the line sits in the job itself.
+        let owner = '';
+        for (let at = index; at >= 0; at -= 1) {
+          const named = /^\s*- name: (.+)$/.exec(lines[at] ?? '');
+          const job = /^ {2}([\w-]+):\s*$/.exec(lines[at] ?? '');
+          if (/^ {4}continue-on-error:/.test(line) && job) {
+            owner = job[1] ?? '';
+            break;
+          }
+          if (named && /^ {8}continue-on-error:/.test(line)) {
+            owner = named[1] ?? '';
+            break;
+          }
+        }
+        (found[relative] ??= []).push(owner);
+      });
+    }
+    expect(found).toEqual(allowed);
+  });
+
+  it('B9 the workflow lines that docs cite still hold what they cite', () => {
+    const ci = readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8').split('\n');
+    expect(ci[11]).toBe('    runs-on: ubuntu-latest');
+    expect(ci[14]).toContain('node-version:');
+    expect(ci[56]).toMatch(/^\s+continue-on-error: true # continue-on-error: /);
+    expect(ci[66]).toBe('          node-version: 22');
+    expect(ci[169]).toMatch(/^\s+continue-on-error: true # continue-on-error: /);
   });
 });

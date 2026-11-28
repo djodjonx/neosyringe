@@ -1,0 +1,261 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+// B10 (topic 08): the stable guide and API pages say which parts describe an API that is on main and not in the npm
+// versions. A line that names one is covered by a Badge on its own line (a bullet, a table row, a sentence), on the line just
+// before the code block it sits in, or on a heading above it. The terms are the spellings of those APIs (a stable word such as
+// `dispose`, or "observation" in plain prose, is not one). The Badge is also earned: a Badge on a heading needs a heading that
+// names a main-only API, and a Badge on a line needs a line that names one, so a section that describes the published API is
+// never badged because one of its lines names a new one. Two kinds of heading are listed apart, from the published docs
+// (`git show neosyringe-plugin-v0.6.1:<page>`, commit 3f56936, the latest tag of every package): the pages that do not exist
+// there, and the sections of the other pages that do not exist there under that title and describe only new behaviour.
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const BADGE = '<Badge type="tip" text="main only" />';
+const PAGES = ['docs/guide', 'docs/api'];
+/** The migration guide is about the change itself: it names every new API next to the old behaviour. */
+const EXEMPT = ['docs/guide/migration.md'];
+
+/** The pages that are not in the published docs (checked with `git cat-file -e 3f56936:<page>`): their headings carry the Badge whatever the title. */
+const NEW_PAGES = [
+  'docs/guide/aliases.md',
+  'docs/guide/observability.md',
+  'docs/guide/production-http.md',
+  'docs/guide/profiles.md',
+  'docs/guide/states-and-ownership.md',
+];
+
+/** Headings of pages that exist in the published docs, absent from them under this title, whose section describes only new behaviour. */
+const NEW_SECTIONS: Record<string, readonly string[]> = {
+  'docs/api/configuration.md': ['Plugin options', 'runtime', 'initialization', 'dependencies'],
+  'docs/api/errors.md': ['Reported at build time', 'Thrown at run time by the generated container'],
+  'docs/api/types.md': ['Alias', 'Observation events and the state snapshot'],
+  'docs/guide/async-factories.md': [
+    'Starting async services at the same time',
+    'Cancelling an initialization',
+    'What happens',
+    'A deadline is yours',
+    'Sync containers',
+    'When initialization fails',
+    'Overrides are awaited too',
+  ],
+  'docs/guide/cli.md': ['`doctor` — check the environment'],
+  'docs/guide/disposable.md': ['Standard protocols', '`await using`', 'Migration'],
+  'docs/guide/generated-code.md': ['Scope inputs'],
+  'docs/guide/injection-types.md': ['Factory with Dependencies'],
+  'docs/guide/lifecycle.md': ['Cancelling an initialization'],
+};
+
+const MAIN_ONLY: readonly RegExp[] = [
+  /\bresolveMany\b/,
+  /\boverrideMany\b/,
+  /\bscopeInputs\b/,
+  /createScope\(\s*\{\s*values/,
+  /\buseExisting\b/,
+  /\binitialize\(\s*\{/,
+  /\bobservation\s*:/,
+  /\bobserve\(/,
+  /\bstateSnapshot\b/,
+  /\bobservationChannel\b/,
+  /concurrency\s*:\s*\w/,
+  /\basyncDispose\b/,
+  /neosyringe-check doctor/,
+  /neosyringe-ui\/serialize/,
+  /\bBoundContainer\b|\bContainerTemplate\b/,
+  /\bAbortSignalLike\b/,
+];
+
+function names(text: string): boolean {
+  return MAIN_ONLY.some((term) => term.test(text));
+}
+
+/**
+ * The sections that hold a line naming a main-only API with no Badge to cover it, as `line <heading line>: <title>`.
+ * Covered: a Badge on a heading above, on the line itself, or, inside a code block, on the line before the block or on
+ * the block's opening line.
+ */
+function unbadged(markdown: string): string[] {
+  const missing: string[] = [];
+  const open: { level: number; badged: boolean }[] = [];
+  let section = { line: 1, title: '' };
+  let flagged = false;
+  let fence: { covered: boolean } | undefined;
+  let previous = '';
+  markdown.split('\n').forEach((line, index) => {
+    const opens = line.startsWith('```');
+    if (opens && fence === undefined) {
+      fence = { covered: line.includes(BADGE) || previous.includes(BADGE) };
+    } else if (opens) {
+      fence = undefined;
+    }
+    const heading = fence !== undefined || opens ? null : /^(#{1,6}) (.*)$/.exec(line);
+    if (heading) {
+      const level = (heading[1] ?? '').length;
+      while (open.length > 0 && (open[open.length - 1]?.level ?? 0) >= level) open.pop();
+      open.push({ level, badged: (heading[2] ?? '').includes(BADGE) });
+      section = { line: index + 1, title: heading[2] ?? '' };
+      flagged = false;
+    } else if (!flagged && names(line)) {
+      const covered = open.some((entry) => entry.badged) || line.includes(BADGE) || fence?.covered === true;
+      if (!covered) {
+        flagged = true;
+        missing.push(`line ${section.line}: ${section.title === '' ? '(before the first heading)' : section.title}`);
+      }
+    }
+    if (line.trim() !== '') previous = line;
+  });
+  return missing;
+}
+
+/** The Badges of a page that sit on a heading or a line that names no main-only API, and are not on a listed new page or section. */
+function unearned(file: string, markdown: string): string[] {
+  const problems: string[] = [];
+  let fenced = false;
+  markdown.split('\n').forEach((line, index) => {
+    if (line.startsWith('```')) fenced = !fenced;
+    if (fenced || !line.includes(BADGE)) return;
+    const heading = /^#{1,6} (.*)$/.exec(line);
+    const bare = line.replace(BADGE, '').trim();
+    if (heading) {
+      const title = (heading[1] ?? '').replace(BADGE, '').trim();
+      if (names(title) || NEW_PAGES.includes(file) || (NEW_SECTIONS[file] ?? []).includes(title)) return;
+      problems.push(`${file}:${index + 1} heading "${title}" names no main-only API`);
+    } else if (!names(bare)) {
+      problems.push(`${file}:${index + 1} the line names no main-only API`);
+    }
+  });
+  return problems;
+}
+
+function pageFiles(): string[] {
+  return PAGES.flatMap((dir) =>
+    readdirSync(path.join(root, dir))
+      .filter((name) => name.endsWith('.md'))
+      .map((name) => `${dir}/${name}`))
+    .filter((file) => !EXEMPT.includes(file))
+    .sort();
+}
+
+describe('B10 version markers in the stable docs', () => {
+  it('B10 every section naming a main-only API carries a Badge', () => {
+    const files = pageFiles();
+    expect(files.length).toBeGreaterThan(20);
+    const problems: string[] = [];
+    for (const file of files) {
+      for (const missing of unbadged(readFileSync(path.join(root, file), 'utf8'))) problems.push(`${file} ${missing}`);
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it('B10 a line is flagged when it names a main-only API and nothing covers it', () => {
+    const page = [
+      '# Page',
+      'Plain text about observation as a word, `dispose()` and `resolve(token)`.',
+      '## Stable',
+      'Nothing new here.',
+      '## New <Badge type="tip" text="main only" />',
+      'Call `container.resolveMany([A, B])`.',
+      '### Deeper',
+      'Also `overrideMany`.',
+      '## Not marked',
+      'Use `useExisting` here.',
+      '```ts',
+      '## not a heading',
+      '```',
+    ].join('\n');
+    expect(unbadged(page)).toEqual(['line 9: Not marked']);
+    expect(unbadged('Call `resolveMany`.\n# Title')).toEqual(['line 1: (before the first heading)']);
+    expect(unbadged(page.replace('## Not marked', `## Not marked ${BADGE}`))).toEqual([]);
+  });
+
+  it('B10 a Badge on the line covers that line, and on the line before a code block covers the block, and nothing else', () => {
+    const covered = [
+      '# Page',
+      `A row naming \`useExisting\` ${BADGE}`,
+      `| \`resolveMany\` | ${BADGE} |`,
+      `Then this block ${BADGE}:`,
+      '```ts',
+      'container.resolveMany([A]);',
+      '```',
+    ].join('\n');
+    expect(unbadged(covered)).toEqual([]);
+    const other = ['# Page', `A sentence ${BADGE}`, 'A second line naming `useExisting`.'].join('\n');
+    expect(unbadged(other)).toEqual(['line 1: Page']);
+    const block = ['# Page', 'A stable sentence.', '```ts', 'container.resolveMany([A]);', '```'].join('\n');
+    expect(unbadged(block)).toEqual(['line 1: Page']);
+    // The published `Container` section keeps its heading unbadged: only its main-only subsection carries the Badge.
+    const split = ['## Container', 'Resolves services.', `### Methods on main, with \`resolveMany\` ${BADGE}`, 'Call `resolveMany`.'].join('\n');
+    expect(unbadged(split)).toEqual([]);
+    expect(unbadged(split.replace(` ${BADGE}`, ''))).toEqual(['line 3: Methods on main, with `resolveMany`']);
+  });
+
+  it('B10 a Badge on a heading or a line that names no main-only API is refused, a listed new page or section is not', () => {
+    const page = [
+      '# Page',
+      `## Overview ${BADGE}`,
+      `## Methods with \`resolveMany\` ${BADGE}`,
+      `A stable sentence ${BADGE}`,
+      `A line with \`useExisting\` ${BADGE}`,
+    ].join('\n');
+    expect(unearned('docs/guide/x.md', page)).toEqual([
+      'docs/guide/x.md:2 heading "Overview" names no main-only API',
+      'docs/guide/x.md:4 the line names no main-only API',
+    ]);
+    expect(unearned('docs/guide/aliases.md', page)).toEqual(['docs/guide/aliases.md:4 the line names no main-only API']);
+    expect(unearned('docs/guide/cli.md', `## \`doctor\` — check the environment ${BADGE}`)).toEqual([]);
+    expect(unearned('docs/guide/cli.md', `## Another heading ${BADGE}`)).toEqual(['docs/guide/cli.md:1 heading "Another heading" names no main-only API']);
+    expect(unearned('docs/guide/x.md', ['```ts', `// ${BADGE}`, '```'].join('\n'))).toEqual([]);
+  });
+
+  it('B10 every Badge of the stable docs sits on a heading or a line that names a main-only API, or on a listed new page or section', () => {
+    const problems: string[] = [];
+    for (const file of pageFiles()) problems.push(...unearned(file, readFileSync(path.join(root, file), 'utf8')));
+    expect(problems).toEqual([]);
+  });
+
+  it('B10 the listed new pages and sections exist and carry the Badge', () => {
+    const files = pageFiles();
+    for (const page of NEW_PAGES) expect(files, page).toContain(page);
+    for (const [file, titles] of Object.entries(NEW_SECTIONS)) {
+      const lines = readFileSync(path.join(root, file), 'utf8').split('\n');
+      for (const title of titles) {
+        expect(lines.some((line) => new RegExp(`^#{1,6} ${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} ${BADGE}$`).test(line)), `${file}: ${title}`).toBe(true);
+      }
+    }
+  });
+
+  it('B10 the terms name the main-only spellings and leave the stable words alone', () => {
+    const flagged = [
+      'container.resolveMany([A])', 'await c.overrideMany([])', 'scopeInputs: [A]', 'createScope({ values: [] })',
+      '{ token: A, useExisting: B }', 'await c.initialize({ signal })', 'observation: true', 'container.observe(sink)',
+      'stateSnapshot()', 'initialization: { concurrency: 4 }', '[Symbol.asyncDispose]()', 'neosyringe-check doctor',
+      "from '@djodjonx/neosyringe-ui/serialize'",
+    ];
+    const stable = [
+      'observation as a plain word', 'dispose() is called once', 'container.resolve(A)', 'concurrency of requests',
+      'initialize() waits for async services', 'createScope()', 'serializeGraph() strips AST references',
+    ];
+    for (const text of flagged) expect(unbadged(`# T\n${text}\n`), text).toHaveLength(1);
+    for (const text of stable) expect(unbadged(`# T\n${text}\n`), text).toHaveLength(0);
+  });
+
+  it('B10 the badge has one spelling in the docs', () => {
+    const problems: string[] = [];
+    for (const file of pageFiles()) {
+      readFileSync(path.join(root, file), 'utf8').split('\n').forEach((line, index) => {
+        for (const found of line.matchAll(/<Badge\b[^>]*>/g)) {
+          if (found[0] !== BADGE) problems.push(`${file}:${index + 1} ${found[0]}`);
+        }
+      });
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it('B10 the pages that cite a Badge are inside the docs tree that the site builds', () => {
+    expect(existsSync(path.join(root, 'docs/.vitepress/config.ts'))).toBe(true);
+    expect(pageFiles()).toContain('docs/guide/aliases.md');
+    expect(pageFiles()).not.toContain('docs/guide/migration.md');
+  });
+});

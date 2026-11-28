@@ -1,0 +1,111 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+// B10 (topic 08): the candidate changelog covers stages A to H with the commits each entry comes from, and every breaking
+// entry has a migration row and the other way round. The rows of the strict contracts of the base (the disposable transient
+// captured by a singleton) keep no id on purpose: only the ids `MG-nn` are cross-checked. The hand-built objects, the copied
+// context, the async `destroy()` and the symbol-only capture come from stages E and F and carry one.
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const STAGES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+const PACKAGES = [
+  '@djodjonx/neosyringe',
+  '@djodjonx/neosyringe-core',
+  '@djodjonx/neosyringe-plugin',
+  '@djodjonx/neosyringe-cli',
+  '@djodjonx/neosyringe-lsp',
+  '@djodjonx/neosyringe-ui',
+];
+
+function read(file: string): string {
+  try {
+    return readFileSync(path.join(root, file), 'utf8');
+  } catch {
+    return '';
+  }
+}
+
+/** The text of `## Stage X: ...` up to the next level-2 heading. */
+function stageText(changelog: string, stage: string): string {
+  const start = changelog.search(new RegExp(`^## Stage ${stage}: `, 'm'));
+  if (start < 0) return '';
+  const rest = changelog.slice(start + 1);
+  const next = rest.search(/^## /m);
+  return next < 0 ? rest : rest.slice(0, next);
+}
+
+/** The entries of a stage: the `- ` lines. */
+function entriesOf(text: string): string[] {
+  return text.split('\n').filter((line) => line.startsWith('- '));
+}
+
+function breakingIds(changelog: string): string[] {
+  return changelog
+    .split('\n')
+    .filter((line) => line.startsWith('- ') && line.includes('**Breaking**'))
+    .flatMap((line) => [...line.matchAll(/\[(MG-\d+)\]/g)].map((match) => match[1] ?? ''));
+}
+
+function migrationIds(migration: string): string[] {
+  return migration
+    .split('\n')
+    .filter((line) => line.startsWith('|'))
+    .flatMap((line) => [...line.matchAll(/\((MG-\d+)\)/g)].map((match) => match[1] ?? ''));
+}
+
+describe('B10 changelog and migration', () => {
+  it('B10 changelog covers stages A-H packages', () => {
+    const changelog = read('docs/release/candidate-changelog.md');
+    expect(changelog).not.toBe('');
+    expect(changelog).not.toMatch(/\bv?\d+\.\d+\.\d+\b/);
+    const mentioned = new Set<string>();
+    for (const stage of STAGES) {
+      const text = stageText(changelog, stage);
+      expect(text, `stage ${stage}`).not.toBe('');
+      const entries = entriesOf(text);
+      expect(entries.length, `stage ${stage}`).toBeGreaterThan(0);
+      for (const entry of entries) {
+        // Each entry names the commits it comes from, or says that the commit does not exist yet.
+        expect(entry, entry).toMatch(/\((?:`[0-9a-f]{7}`(?:, `[0-9a-f]{7}`)*|this change)\)|`[0-9a-f]{7}`|\(this change\)/);
+      }
+      for (const name of PACKAGES) if (text.includes(`\`${name}\``)) mentioned.add(name);
+    }
+    expect([...mentioned].sort()).toEqual([...PACKAGES].sort());
+    expect(stageText(changelog, 'H')).toContain('workspace-consumer');
+    expect(stageText(changelog, 'H')).toContain('node:http');
+  });
+
+  it('B10 every breaking MG entry has a migration row and back', () => {
+    const changelog = read('docs/release/candidate-changelog.md');
+    const migration = read('docs/guide/migration.md');
+    const entries = breakingIds(changelog);
+    const rows = migrationIds(migration);
+    expect(entries.length).toBeGreaterThanOrEqual(5);
+    expect(new Set(entries).size).toBe(entries.length);
+    expect(new Set(rows).size).toBe(rows.length);
+    expect([...entries].sort()).toEqual([...rows].sort());
+    expect(entries.sort()).toEqual(['MG-01', 'MG-02', 'MG-03', 'MG-04', 'MG-05', 'MG-06', 'MG-07', 'MG-08', 'MG-09', 'MG-10', 'MG-11']);
+  });
+
+  it('B10 an id with no counterpart is reported in either direction', () => {
+    const changelog = ['## Stage A: x', '- **Breaking** [MG-01] one (`abcdef0`).', '- plain entry [MG-09] (`abcdef1`).'].join('\n');
+    const migration = ['| Before | Now | Do |', '|---|---|---|', '| a (MG-01) | b | c |', '| d (MG-02) | e | f |'].join('\n');
+    expect(breakingIds(changelog)).toEqual(['MG-01']);
+    expect(migrationIds(migration)).toEqual(['MG-01', 'MG-02']);
+    expect(migrationIds(migration).filter((id) => !breakingIds(changelog).includes(id))).toEqual(['MG-02']);
+  });
+
+  it('B10 the disposable transient row of the base keeps no id, the rows that stages E and F added to the table carry one', () => {
+    const migration = read('docs/guide/migration.md');
+    const rows = migration.split('\n').filter((line) => line.startsWith('|'));
+    const base = rows.filter((line) => /disposable transient/i.test(line));
+    expect(base.length).toBeGreaterThan(0);
+    for (const row of base) expect(row).not.toMatch(/\(MG-\d+\)/);
+    // A hand-built object typed as one of the container types or `FactoryContext`, and the copied context, are breaking since stages E and F.
+    const added = rows.filter((line) => /hand-built object|copies or lists the context|`destroy\(\)` that finished before/.test(line));
+    expect(added.length).toBe(5);
+    for (const row of added) expect(row, row.slice(0, 60)).toMatch(/\(MG-\d+\)/);
+  });
+});

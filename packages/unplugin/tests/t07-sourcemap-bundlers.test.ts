@@ -1,0 +1,301 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { afterEach, describe, expect, it } from 'vitest';
+import * as esbuild from 'esbuild';
+import { rollup } from 'rollup';
+import { createServer, build as viteBuild } from 'vite';
+import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
+import { TSContext } from '@djodjonx/neosyringe-core/context';
+import { neoSyringePlugin } from '../src/index';
+
+// Topic 07, test 4: a provider that throws is traced back, after minification (Rollup and Vite builds) and in the Vite dev
+// transform, to the file and line of the user statement that throws. The provider is local to the container file, imported
+// from its own module, or imported from a barrel that re-exports it. For an imported or re-exported provider the stack also
+// holds a frame of the generated call, which only the map that the plugin returns for the container can send back to
+// `provider: makeBox` in app.ts (without it that frame lands on the generated lines). Everything runs on real bundlers: no
+// map is built by hand.
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const RUNTIME = path.join(ROOT, 'packages/neosyringe/dist/index.mjs');
+const dirs: string[] = [];
+let cwdToRestore: string | undefined;
+
+afterEach(() => {
+  if (cwdToRestore !== undefined) {
+    process.chdir(cwdToRestore);
+    cwdToRestore = undefined;
+  }
+  TSContext.reset();
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+const LOCAL = 'UNIQUE_LOCAL_BOOM_T07';
+const REEXPORTED = 'UNIQUE_REEXPORT_BOOM_T07';
+
+type Where = 'local' | 'imported' | 'reexported';
+
+interface Fixture {
+  dir: string;
+  project: string;
+  entry: string;
+  /** The file and the 1-based line of the statement that throws. */
+  throwsAt: { file: string; line: number };
+  /** The file and line of `provider: makeBox`, where the generated call of an imported provider must land (dev transform). */
+  callsAt: { file: string; line: number };
+  /** The file and line of the top-level `container.resolve(Box)`, which the generated class pushes down. */
+  resolvesAt: { file: string; line: number };
+}
+
+/** A temp project whose container resolves a provider that throws: local, imported from its module, or behind a barrel. */
+function fixture(where: Where): Fixture {
+  const dir = mkdtempSync(path.join(tmpdir(), 't07-sourcemap-'));
+  dirs.push(dir);
+  cwdToRestore ??= process.cwd();
+  process.chdir(dir);
+  const project = path.join(dir, 'tsconfig.json');
+  writeFileSync(project, JSON.stringify({
+    compilerOptions: {
+      target: 'ES2022',
+      module: 'ESNext',
+      moduleResolution: 'Bundler',
+      strict: false,
+      noLib: true,
+      types: [],
+      skipLibCheck: true,
+      baseUrl: '.',
+      paths: { '@djodjonx/neosyringe': [path.join(ROOT, 'packages/neosyringe/src/index.ts')] },
+    },
+  }));
+  const entry = path.join(dir, 'app.ts');
+  if (where !== 'local') {
+    writeFileSync(path.join(dir, 'provider.ts'), [
+      '// the provider of the container, defined in its own file',
+      'export class Box { value = 1; }',
+      'export const makeBox = () => {',
+      `  throw new Error('${REEXPORTED}');`,
+      '};',
+      '',
+    ].join('\n'));
+    const from = where === 'reexported' ? './barrel' : './provider';
+    if (where === 'reexported') writeFileSync(path.join(dir, 'barrel.ts'), "export { Box, makeBox } from './provider';\n");
+    writeFileSync(entry, [
+      "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+      `import { Box, makeBox } from '${from}';`,
+      'export const container = defineBuilderConfig({',
+      '  injections: [{ token: Box, useFactory: true, dependencies: [], provider: makeBox }],',
+      '});',
+      'container.resolve(Box);',
+      '',
+    ].join('\n'));
+    return { dir, project, entry, throwsAt: { file: 'provider.ts', line: 4 }, callsAt: { file: 'app.ts', line: 4 }, resolvesAt: { file: 'app.ts', line: 6 } };
+  }
+  writeFileSync(entry, [
+    "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+    'class Box { value = 1; }',
+    'export const container = defineBuilderConfig({',
+    '  injections: [{',
+    '    token: Box,',
+    '    useFactory: true,',
+    '    dependencies: [],',
+    `    provider: () => { throw new Error('${LOCAL}'); },`,
+    '  }],',
+    '});',
+    'container.resolve(Box);',
+    '',
+  ].join('\n'));
+  return { dir, project, entry, throwsAt: { file: 'app.ts', line: 8 }, callsAt: { file: 'app.ts', line: 8 }, resolvesAt: { file: 'app.ts', line: 11 } };
+}
+
+interface Built {
+  code: string;
+  map: string;
+}
+
+/**
+ * Writes `code` next to the project and runs it in a Node process of its own, so that the positions of the stack are those of the
+ * bundle (an in-process import goes through the test runner, which wraps line 1 of the module). Returns what Node printed.
+ */
+function thrownBy(dir: string, code: string, marker: string): { stack: string; bundle: string } {
+  const bundle = path.join(dir, 'bundle.mjs');
+  // The map is read by this test, not by the runtime: a Vite build appends a `sourceMappingURL` comment, a hidden Rollup map does not.
+  writeFileSync(bundle, code.replace(/\n?\/\/# sourceMappingURL=.*$/m, ''));
+  const ran = spawnSync(process.execPath, [bundle], { cwd: dir, encoding: 'utf8' });
+  expect(ran.status).not.toBe(0);
+  expect(ran.stderr).toContain(marker);
+  return { stack: ran.stderr, bundle };
+}
+
+/** The original `{ file, line }` of every frame of the stack that is inside `bundle`, read through its map. */
+function originalFrames(stack: string, bundle: string, map: string): { file: string; line: number }[] {
+  const tracer = new TraceMap(map);
+  const markers = [bundle, pathToFileURL(bundle).href].map((value) => value.replace(/\\/g, '/'));
+  return stack.split('\n').flatMap((frame) => {
+    const normalized = frame.replace(/\\/g, '/');
+    if (!markers.some((marker) => normalized.includes(marker))) return [];
+    const match = [...normalized.matchAll(/:(\d+):(\d+)/g)].pop();
+    if (!match) return [];
+    const original = originalPositionFor(tracer, { line: Number(match[1]), column: Number(match[2]) - 1 });
+    return original.source === null || original.line === null
+      ? []
+      : [{ file: path.basename(original.source), line: original.line }];
+  });
+}
+
+async function rollupMinified(fixtureValue: Fixture): Promise<Built> {
+  const build = await rollup({
+    input: fixtureValue.entry,
+    plugins: [
+      {
+        name: 'resolve-neo',
+        resolveId(source, importer) {
+          if (source === '@djodjonx/neosyringe') return RUNTIME;
+          if (importer === undefined || !source.startsWith('./')) return null;
+          const file = path.join(path.dirname(importer), `${source}.ts`);
+          return existsSync(file) ? file : null;
+        },
+      },
+      neoSyringePlugin.rollup({ project: fixtureValue.project }),
+      {
+        name: 'strip-ts',
+        async transform(text, id) {
+          if (!id.endsWith('.ts')) return null;
+          const out = await esbuild.transform(text, { loader: 'ts', target: 'es2022', format: 'esm', sourcemap: true, sourcefile: id });
+          return { code: out.code, map: out.map };
+        },
+      },
+      {
+        // The map of this step is chained by Rollup into the map of the chunk.
+        name: 'minify',
+        async renderChunk(code) {
+          const out = await esbuild.transform(code, { minify: true, target: 'es2022', format: 'esm', sourcemap: true });
+          return { code: out.code, map: out.map };
+        },
+      },
+    ],
+    onwarn() {},
+  });
+  try {
+    const generated = await build.generate({ format: 'esm', sourcemap: 'hidden' });
+    const chunk = generated.output.find((item) => item.type === 'chunk');
+    if (!chunk || chunk.type !== 'chunk' || !chunk.map) throw new Error('the chunk or its map is absent');
+    return { code: chunk.code, map: JSON.stringify(chunk.map) };
+  } finally {
+    await build.close();
+  }
+}
+
+async function viteMinified(fixtureValue: Fixture): Promise<Built> {
+  const result = await viteBuild({
+    root: fixtureValue.dir,
+    configFile: false,
+    logLevel: 'silent',
+    resolve: { alias: { '@djodjonx/neosyringe': RUNTIME } },
+    plugins: [neoSyringePlugin.vite({ project: fixtureValue.project })],
+    build: {
+      write: false,
+      minify: 'esbuild',
+      sourcemap: true,
+      target: 'es2022',
+      // An application build, not `lib`: a library build in the `es` format keeps its whitespace.
+      rollupOptions: { input: fixtureValue.entry, output: { format: 'es', entryFileNames: 'bundle.mjs' } },
+    },
+  });
+  const outputs = Array.isArray(result) ? result.flatMap((item) => ('output' in item ? item.output : [])) : 'output' in result ? result.output : [];
+  const chunk = outputs.find((item) => item.type === 'chunk');
+  if (!chunk || chunk.type !== 'chunk' || !chunk.map) throw new Error('the Vite chunk or its map is absent');
+  return { code: chunk.code, map: JSON.stringify(chunk.map) };
+}
+
+describe('T07 test 4: source maps after minification and in the Vite dev transform', () => {
+  it('rollup build minified (esbuild renderChunk, chained map): thrown stack maps to the user statement file:line', async () => {
+    const f = fixture('local');
+    const built = await rollupMinified(f);
+    expect(built.code.split('\n').length).toBeLessThan(8);
+    const { stack, bundle } = thrownBy(f.dir, built.code, LOCAL);
+    expect(originalFrames(stack, bundle, built.map)).toContainEqual(f.throwsAt);
+  }, 60_000);
+
+  it('vite build (minify esbuild, sourcemap true): thrown stack maps to the user statement file:line', async () => {
+    const f = fixture('local');
+    const built = await viteMinified(f);
+    expect(built.code.split('\n').length).toBeLessThan(8);
+    const { stack, bundle } = thrownBy(f.dir, built.code, LOCAL);
+    expect(originalFrames(stack, bundle, built.map)).toContainEqual(f.throwsAt);
+  }, 60_000);
+
+  it('vite dev transformRequest in middleware mode maps the transformed container back to its statement', async () => {
+    const f = fixture('local');
+    const server = await createServer({
+      root: f.dir,
+      configFile: false,
+      logLevel: 'silent',
+      appType: 'custom',
+      server: { middlewareMode: true, hmr: false, watch: null },
+      optimizeDeps: { noDiscovery: true, include: [] },
+      resolve: { alias: { '@djodjonx/neosyringe': RUNTIME } },
+      plugins: [neoSyringePlugin.vite({ project: f.project })],
+    });
+    try {
+      const result = await server.transformRequest('/app.ts');
+      if (!result || !result.map) throw new Error('the dev transform has no map');
+      const at = result.code.indexOf(LOCAL);
+      expect(at).toBeGreaterThan(-1);
+      const before = result.code.slice(0, at).split('\n');
+      const original = originalPositionFor(new TraceMap(JSON.stringify(result.map)), {
+        line: before.length,
+        column: (before[before.length - 1] ?? '').length,
+      });
+      expect(original.source === null ? null : path.basename(original.source)).toBe('app.ts');
+      expect(original.line).toBe(f.throwsAt.line);
+    } finally {
+      await server.close();
+    }
+  }, 60_000);
+
+  it.each(['imported', 'reexported'] as const)('a provider %s from another module keeps both positions, in a minified rollup build and a minified vite build', async (where) => {
+    const f = fixture(where);
+    for (const built of [await rollupMinified(f), await viteMinified(f)]) {
+      const { stack, bundle } = thrownBy(f.dir, built.code, REEXPORTED);
+      const frames = originalFrames(stack, bundle, built.map);
+      // The throw sits in provider.ts, which the plugin never edits: its position comes from the bundler's own map.
+      expect(frames).toContainEqual(f.throwsAt);
+      // The top-level `container.resolve(Box)` sits after the generated class: only the map the plugin returns for app.ts
+      // sends it back to its line (without it the line is the one of the generated code, a few hundred lines further).
+      expect(frames).toContainEqual(f.resolvesAt);
+    }
+  }, 60_000);
+
+  it.each(['imported', 'reexported'] as const)('vite dev transform of a provider %s from another module maps the generated call to `provider: makeBox`', async (where) => {
+    const f = fixture(where);
+    const server = await createServer({
+      root: f.dir,
+      configFile: false,
+      logLevel: 'silent',
+      appType: 'custom',
+      server: { middlewareMode: true, hmr: false, watch: null },
+      optimizeDeps: { noDiscovery: true, include: [] },
+      resolve: { alias: { '@djodjonx/neosyringe': RUNTIME } },
+      plugins: [neoSyringePlugin.vite({ project: f.project })],
+    });
+    try {
+      const result = await server.transformRequest('/app.ts');
+      if (!result || !result.map) throw new Error('the dev transform has no map');
+      const tracer = new TraceMap(JSON.stringify(result.map));
+      const originalOf = (needle: string) => {
+        // The last occurrence: the first `makeBox` is the import line, the last one is the generated call of the provider.
+        const at = result.code.lastIndexOf(needle);
+        expect(at, needle).toBeGreaterThan(-1);
+        const before = result.code.slice(0, at).split('\n');
+        const original = originalPositionFor(tracer, { line: before.length, column: (before[before.length - 1] ?? '').length });
+        return { file: original.source === null ? null : path.basename(original.source), line: original.line };
+      };
+      expect(originalOf('makeBox')).toEqual(f.callsAt);
+      expect(originalOf('container.resolve')).toEqual(f.resolvesAt);
+    } finally {
+      await server.close();
+    }
+  }, 60_000);
+});

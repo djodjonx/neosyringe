@@ -1,0 +1,5 @@
+export class Extra {}
+
+export class Dep {
+  constructor(public extra: Extra) {}
+}

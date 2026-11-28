@@ -1,0 +1,4 @@
+import { defineBuilderConfig } from '@djodjonx/neosyringe';
+import { Dep } from '@acme/barrel';
+
+export const container = defineBuilderConfig({ injections: [{ token: Dep }] });
