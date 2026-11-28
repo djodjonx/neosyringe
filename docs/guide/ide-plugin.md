@@ -16,6 +16,8 @@ The NeoSyringe LSP plugin integrates with TypeScript's language service to provi
 
 An error has the same stable `NEO_*` code, at the same position, in the editor, in the CLI text and in the CLI `--json` report. The message of the editor diagnostic starts with `[NeoSyringe] <code>:`. The dependency chain (`Dependency chain: A -> B`) and the targeted fix (`Fix: ...`) are its related information: the same two lines the CLI prints. Whether your editor shows related information is up to the editor.
 
+The editor runs one analysis for each TypeScript project it opens, under the root of that project. See [Monorepos and Workspace Packages](/guide/monorepos).
+
 ### What's Validated
 
 The plugin validates dependencies across:

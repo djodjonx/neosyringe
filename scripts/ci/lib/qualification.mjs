@@ -1,32 +1,319 @@
-// STUB-IN-RED of scripts/ci/lib/qualification.mjs: exact exports, no check.
-export const REQUIRED_IDS = [];
-export const EXTRA_PROOFS = [];
-export const WATCH_KINDS = [];
-export const COMMANDS = [];
-export const LOG_RULES = {};
+// scripts/ci/lib/qualification.mjs
+// The final qualification of a candidate: the commands that must pass, a log and an exit code for each, and the
+// evidence rows of docs/release/qualification-ledger.json turned into the checks that assertCandidateReady reads.
+// A row is `passed` only when every command it names ran in this run, exited 0, left a log that still hashes to the
+// recorded sha256 and satisfies the rule of its command, and every test it cites exists.
+import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { closeSync, existsSync, openSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
+import path from 'node:path';
+import { QualificationRefused } from './candidate.mjs';
+import { assertCandidateReady } from './evidence.mjs';
 
-export function runCommands(_table, _options) {
+/** The evidence ids assertCandidateReady requires (scripts/ci/lib/evidence.mjs), in its order. */
+export const REQUIRED_IDS = [
+  ...Array.from({ length: 24 }, (_, id) => `topic-${String(id).padStart(2, '0')}`),
+  'types',
+  'no-unsafe-types',
+  'unit',
+  'e2e',
+  'dist-esm',
+  'dist-cjs',
+  'benchmarks',
+  'integration-composition',
+  'scopes-soak',
+  'watch-soak',
+  'workspace-consumer',
+];
+
+/** The four proofs REVUE-FINALE adds to the topic tests: one missing or pending blocks the qualification. */
+export const EXTRA_PROOFS = ['integration-composition', 'scopes-soak', 'watch-soak', 'workspace-consumer'];
+
+/** The kinds of change the watch soak applies, in the order of its cycle. */
+export const WATCH_KINDS = [
+  'leaf-edit',
+  'dependency-type',
+  'create-delete',
+  'tsconfig-paths',
+  'package-exports',
+  'rename',
+  'missing-then-present',
+];
+
+/** The files that the unsafe-type check reads: the sources of this qualification and its tests. */
+const UNSAFE_CHECKED = [
+  'scripts/ci/lib/candidate.mjs',
+  'scripts/ci/lib/archive-audit.mjs',
+  'scripts/ci/lib/qualification.mjs',
+  'scripts/ci/candidate.mjs',
+  'scripts/ci/qualify.mjs',
+  'tests/ci/candidate.test.ts',
+  'tests/ci/archive-audit.test.ts',
+  'tests/ci/qualification.test.ts',
+  'tests/ci/workspace-consumer.test.ts',
+  'tests/ci/watch-soak.test.ts',
+  'tests/ci/docs-version-markers.test.ts',
+  'tests/ci/changelog-migration.test.ts',
+  'packages/unplugin/tests/t07-sourcemap-bundlers.test.ts',
+  'packages/lsp/tests/t07-multi-project.test.ts',
+];
+
+/**
+ * The commands of the qualification. `default` ones run in `qualify --run`, `measure` ones (long, one machine, alone)
+ * in `qualify --run --measure`. `args` receives the context ({ candidate, logsDir }); so does `env` when it is a function.
+ */
+export const COMMANDS = [
+  { id: 'lint', group: 'default', command: 'pnpm', args: () => ['lint'] },
+  { id: 'typecheck', group: 'default', command: 'pnpm', args: () => ['typecheck'] },
+  { id: 'build', group: 'default', command: 'pnpm', args: () => ['build'] },
+  { id: 'unit', group: 'default', command: 'pnpm', args: () => ['test'] },
+  { id: 'e2e', group: 'default', command: 'pnpm', args: () => ['test:e2e'] },
+  {
+    // NEOSYRINGE_CANDIDATE: tests/ci/workspace-consumer.test.ts installs the archives of the candidate, not archives packed again.
+    id: 'test-ci',
+    group: 'default',
+    command: 'pnpm',
+    args: () => ['test:ci'],
+    env: ({ candidate }) => (candidate ? { NEOSYRINGE_CANDIDATE: candidate } : {}),
+  },
+  { id: 'docs-examples', group: 'default', command: 'pnpm', args: () => ['docs:examples'] },
+  {
+    id: 'dist-consumer',
+    group: 'default',
+    command: 'node',
+    args: ({ candidate }) => ['scripts/ci/consumer-dist.mjs', '--candidate', candidate],
+  },
+  { id: 'docs-build', group: 'default', command: 'pnpm', args: () => ['docs:build'] },
+  { id: 'no-unsafe', group: 'default', command: 'node', args: () => ['scripts/ci/no-unsafe-types.mjs', ...UNSAFE_CHECKED] },
+  {
+    id: 'bench-budget',
+    group: 'measure',
+    command: 'sh',
+    args: ({ logsDir }) => [
+      '-c',
+      'NEOSYRINGE_BENCH_SIZES=10 NEOSYRINGE_BENCH_SHAPES=flat NEOSYRINGE_BENCH_PROFILES=full NEOSYRINGE_BENCH_MODES=open '
+        + `NEOSYRINGE_BENCH_REPORT="${path.join(logsDir, 'runtime-report.json')}" node tests/bench/runtime-cost.mjs `
+        + `&& node scripts/ci/performance-budget.mjs --baseline docs/benchmarks/data/runtime-ba192b4/base-s10-a.json --candidate "${path.join(logsDir, 'runtime-report.json')}"`,
+    ],
+  },
+  { id: 'scopes-soak', group: 'measure', command: 'node', args: () => ['--expose-gc', 'tests/bench/scopes-soak.mjs'] },
+  {
+    // The soak (edits, kinds, memory curve) and then the `close` mode of the same script: a Program, three SourceFiles and
+    // the session must be unreachable once buildEnd and closeBundle ran (REVUE-FINALE: freed snapshots).
+    id: 'watch-soak',
+    group: 'measure',
+    command: 'sh',
+    args: () => [
+      '-c',
+      'node --expose-gc tests/bench/g04-soak.mjs && NEOSYRINGE_G04_MODE=close node --expose-gc tests/bench/g04-soak.mjs',
+    ],
+    env: { NEOSYRINGE_G04_MODE: 'soak' },
+  },
+];
+
+/**
+ * The command ids that run a proof file, from its folder: `pnpm test:ci` runs tests/ci, `pnpm test:e2e` tests/e2e,
+ * `pnpm test` the tests folder of each package (package.json scripts).
+ */
+export function commandsRunning(file) {
+  if (file.startsWith('tests/ci/')) return ['test-ci'];
+  if (file.startsWith('tests/e2e/')) return ['e2e'];
+  if (/^packages\/[^/]+\/tests\//.test(file)) return ['unit'];
   return [];
 }
 
-export function proofProblem(_root, _ref) {
+/** The rows whose proof file no command of the row runs: `{ id, ref }` each. A proof that no command runs proves nothing. */
+export function proofsNobodyRuns(ledger) {
+  const found = [];
+  for (const entry of ledger.entries) {
+    for (const ref of entry.proof) {
+      const { file } = parseRef(ref);
+      if (!commandsRunning(file).some((id) => entry.commands.includes(id))) found.push({ id: entry.id, ref });
+    }
+  }
+  return found;
+}
+
+/** What a log must hold, by command id, besides an exit code of 0. Returns a reason, or undefined when it holds it. */
+export const LOG_RULES = {
+  'dist-consumer': (text) => (text.includes('import and require ok') ? undefined : 'the log has no "import and require ok" line'),
+  'scopes-soak': (text) => {
+    const row = jsonRows(text).find((item) => item.kind === 'report');
+    if (!row) return 'the log has no report row';
+    if (row.same !== true) return 'the counts differ from the expected ones';
+    if (!(row.report?.cycles >= 10_000)) return 'fewer than 10000 cycles';
+    return undefined;
+  },
+  'watch-soak': (text) => {
+    const row = jsonRows(text).find((item) => item.kind === 'soak');
+    if (!row) return 'the log has no soak row';
+    if (!(row.edits >= 1000)) return 'fewer than 1000 edits';
+    if (row.mismatches !== 0) return `${row.mismatches} outputs differ from a clean build`;
+    for (const kind of WATCH_KINDS) {
+      if (!(row.kinds?.[kind]?.steps > 0)) return `no step of kind ${kind}`;
+    }
+    if (!Array.isArray(row.heapMb) || row.heapMb.length < 2) return 'no memory curve (heapMb)';
+    const missing = row.missingThenPresent;
+    if (missing?.missingBefore !== true) return 'the importer was not seen with its file missing before the first present state';
+    if (!(missing.presentSteps > 0 && missing.missingSteps > 0)) return 'the missing-then-present steps never went both ways';
+    const close = jsonRows(text).find((item) => item.kind === 'close');
+    if (!close) return 'the log has no close row (freed snapshots)';
+    const { beforeClose, afterClose } = close;
+    if (!(beforeClose?.program === true && beforeClose.session === true && beforeClose.sources?.every((held) => held === true))) {
+      return 'the close probe saw nothing held before the close';
+    }
+    if (afterClose?.program !== false || afterClose.session !== false || !afterClose.sources?.every((held) => held === false)) {
+      return 'a Program, a SourceFile or the session is still reachable after the close';
+    }
+    return undefined;
+  },
+};
+
+function jsonRows(text) {
+  const rows = [];
+  for (const line of text.split('\n')) {
+    if (!line.startsWith('{')) continue;
+    try {
+      rows.push(JSON.parse(line));
+    } catch {
+      // A line that is not JSON is not a row.
+    }
+  }
+  return rows;
+}
+
+function sha256(bytes) {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+/**
+ * Runs the commands of `table` one after the other, each in `cwd`, whatever the previous one gave. The command line,
+ * its whole output and its exit code go to `<logsDir>/<id>.log`; `<logsDir>/results.json` holds
+ * `{ id, command, exitCode, log, logSha256 }` for each, stamped with the context's `sourceSha` and `artifactSet`
+ * when it has them. Returns those rows.
+ */
+export function runCommands(table, { cwd, logsDir, context = {} }) {
+  const results = [];
+  for (const entry of table) {
+    const args = entry.args(context);
+    const logFile = path.join(logsDir, `${entry.id}.log`);
+    const fd = openSync(logFile, 'w');
+    let exitCode;
+    try {
+      writeSync(fd, `$ ${[entry.command, ...args].join(' ')}\n`);
+      const ran = spawnSync(entry.command, args, {
+        cwd,
+        stdio: ['ignore', fd, fd],
+        env: { ...process.env, ...(typeof entry.env === 'function' ? entry.env(context) : entry.env) },
+      });
+      exitCode = ran.status ?? 1;
+      writeSync(fd, `\nexit ${exitCode}\n`);
+    } finally {
+      closeSync(fd);
+    }
+    results.push({
+      id: entry.id,
+      command: [entry.command, ...args].join(' '),
+      exitCode,
+      log: path.basename(logFile),
+      logSha256: sha256(readFileSync(logFile)),
+      ...(context.sourceSha ? { sourceSha: context.sourceSha, artifactSet: context.artifactSet } : {}),
+    });
+  }
+  writeFileSync(path.join(logsDir, 'results.json'), `${JSON.stringify(results, null, 2)}\n`);
+  return results;
+}
+
+/** The `file::title` references of a row, split. */
+function parseRef(ref) {
+  const at = ref.indexOf('::');
+  return at < 0 ? { file: ref, title: '' } : { file: ref.slice(0, at), title: ref.slice(at + 2) };
+}
+
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** What is wrong with a `file::title` proof, or undefined when the file holds a test with exactly that title. */
+export function proofProblem(root, ref) {
+  const { file, title } = parseRef(ref);
+  if (file.includes('..') || path.isAbsolute(file)) return `${file}: path leaves the repository`;
+  const full = path.join(root, file);
+  if (!existsSync(full)) return `${file}: file does not exist`;
+  const named = new RegExp(`\\b(?:it|test)\\(\\s*(['"\`])${escapeRegExp(title)}\\1`);
+  return named.test(readFileSync(full, 'utf8')) ? undefined : `${file}: no test is titled "${title}"`;
+}
+
+/** The first reason a command of this run does not count as passed, or undefined when it does. */
+function commandProblem(id, results, logsDir, identity) {
+  const result = results.find((row) => row.id === id);
+  if (!result) return { code: 'MISSING_LOG', message: `missing log: ${id}` };
+  if (identity && (result.sourceSha !== identity.sourceSha || result.artifactSet !== identity.artifactSet)) {
+    return { code: 'LOG_MISMATCH', message: `stale log: ${id}` };
+  }
+  const logFile = path.join(logsDir, result.log ?? `${id}.log`);
+  if (!existsSync(logFile)) return { code: 'MISSING_LOG', message: `missing log: ${id}` };
+  const bytes = readFileSync(logFile);
+  if (sha256(bytes) !== result.logSha256) return { code: 'LOG_MISMATCH', message: `log changed: ${id}` };
+  if (result.exitCode !== 0) return { code: 'COMMAND_FAILED', message: `command failed: ${id} (exit ${result.exitCode})` };
+  const reason = LOG_RULES[id]?.(bytes.toString('utf8'));
+  if (reason !== undefined) return { code: 'COMMAND_FAILED', message: `command failed: ${id} (${reason})` };
   return undefined;
 }
 
-export function commandsRunning(_file) {
-  return [];
+/**
+ * Every gap between the ledger and a qualification of this candidate, for each required id, in order:
+ * `{ id, code, message }`. With a `sourceSha`, a log of another revision or archive set is stale. A pending row, a row that is missing, a command without a clean log, a proof that names no
+ * test: each is a gap.
+ */
+export function gapsOf({ ledger, results, logsDir, root, sourceSha, artifactSet }) {
+  const identity = sourceSha ? { sourceSha, artifactSet } : undefined;
+  const rows = new Map(ledger.entries.map((entry) => [entry.id, entry]));
+  const gaps = [];
+  for (const id of REQUIRED_IDS) {
+    const entry = rows.get(id);
+    if (!entry) {
+      gaps.push({ id, code: 'MISSING_EVIDENCE', message: `missing, stale or failing evidence: ${id}` });
+      continue;
+    }
+    if (entry.status !== 'passed') {
+      gaps.push({ id, code: 'PENDING_EVIDENCE', message: `pending evidence: ${id}` });
+      continue;
+    }
+    const problem = entry.commands
+      .map((command) => commandProblem(command, results, logsDir, identity))
+      .find((found) => found !== undefined);
+    if (problem) {
+      gaps.push({ id, ...problem });
+      continue;
+    }
+    const missing = entry.proof.map((ref) => proofProblem(root, ref)).find((found) => found !== undefined);
+    if (missing) gaps.push({ id, code: 'MISSING_EVIDENCE', message: `${id}: ${missing}` });
+  }
+  return gaps;
 }
 
-export function proofsNobodyRuns(_ledger) {
-  return [];
+/**
+ * The checks of assertCandidateReady: one per ledger row, `passed` and stamped with this run's `sourceSha` and
+ * `artifactSet` only when the row has no gap, `pending` otherwise (a stale stamp is never read from the ledger).
+ */
+export function evidenceFrom({ ledger, results, logsDir, root, sourceSha, artifactSet }) {
+  const gapped = new Set(gapsOf({ ledger, results, logsDir, root, sourceSha, artifactSet }).map((gap) => gap.id));
+  return ledger.entries.map((entry) => ({
+    id: entry.id,
+    status: gapped.has(entry.id) ? 'pending' : 'passed',
+    sourceSha,
+    artifactSet,
+  }));
 }
 
-export function gapsOf(_input) {
-  return [];
+/** Throws a QualificationRefused for the first gap, then applies assertCandidateReady to the stamped checks. */
+export function assertQualified({ ledger, results, logsDir, root, sourceSha, artifactSet }) {
+  const [gap] = gapsOf({ ledger, results, logsDir, root, sourceSha, artifactSet });
+  if (gap) throw new QualificationRefused(gap.code, gap.message);
+  assertCandidateReady(
+    sourceSha,
+    artifactSet,
+    evidenceFrom({ ledger, results, logsDir, root, sourceSha, artifactSet }),
+  );
 }
-
-export function evidenceFrom(_input) {
-  return [];
-}
-
-export function assertQualified(_input) {}

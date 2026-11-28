@@ -9,6 +9,9 @@
 // G07: the examples of examples/new-api are typechecked against the tarballs, built by the installed plugin and run.
 // T12: the pilot of examples/production-http, with its request scopes, is typechecked, built by the installed plugin and run.
 // The temporary directory is removed in finally.
+// 08: `--candidate <candidate.json>` installs the archives of that candidate (scripts/ci/candidate.mjs), verified byte by
+// byte against its manifest, instead of packing again; each installed package is then audited (archive-audit.mjs):
+// declared runtime imports only, no local path, no tooling import.
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import {
@@ -28,6 +31,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
+import { assertPackedClean } from './lib/archive-audit.mjs';
+import { readCandidate, verifyCandidate } from './lib/candidate.mjs';
 import { assertDistNewerThanSrc, assertTarballFromBuild, declaredEntries } from './lib/tarball-proof.mjs';
 
 const root = realpathSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'));
@@ -197,24 +202,38 @@ try {
 
   const versions = registryDeps();
   const packed = [];
-  for (const dir of packageDirs()) {
-    const pkg = readJson(path.join(dir, 'package.json'));
-    if (pkg.private === true) continue;
-    for (const rel of declaredEntries(pkg)) {
-      if (!existsSync(path.join(dir, rel))) {
-        fail(`prebuilt dist is missing: ${path.join(dir, rel)}. This script does not build.`);
+  const candidateIndex = process.argv.indexOf('--candidate');
+  if (candidateIndex >= 0) {
+    const manifest = process.argv[candidateIndex + 1];
+    if (!manifest) fail('--candidate needs the path of a candidate.json');
+    const candidate = readCandidate(manifest);
+    try {
+      verifyCandidate(candidate);
+    } catch (error) {
+      fail(error instanceof Error ? error.message : String(error));
+    }
+    for (const item of candidate.packages) packed.push({ name: item.name, tarball: item.file });
+    step(`candidate ${candidate.sourceSha}: ${candidate.packages.length} archives verified, none packed again`);
+  } else {
+    for (const dir of packageDirs()) {
+      const pkg = readJson(path.join(dir, 'package.json'));
+      if (pkg.private === true) continue;
+      for (const rel of declaredEntries(pkg)) {
+        if (!existsSync(path.join(dir, rel))) {
+          fail(`prebuilt dist is missing: ${path.join(dir, rel)}. This script does not build.`);
+        }
       }
+      const packedRun = run('pnpm', ['pack', '--json', '--pack-destination', packDir], dir);
+      if (packedRun.status !== 0) fail(`pnpm pack failed for ${pkg.name}\n${packedRun.output}`);
+      const tarball = parsePack(packedRun.stdout);
+      if (!existsSync(tarball)) fail(`missing tarball for ${pkg.name}: ${tarball}`);
+      for (const rel of declaredEntries(pkg)) {
+        assertDistNewerThanSrc(path.join(dir, rel), path.join(dir, 'src'));
+      }
+      const proof = assertTarballFromBuild(tarball, dir);
+      step(`tarball ${path.basename(tarball)} carries the disk build (${proof.distFiles} dist files, version ${proof.version})`);
+      packed.push({ name: pkg.name, tarball });
     }
-    const packedRun = run('pnpm', ['pack', '--json', '--pack-destination', packDir], dir);
-    if (packedRun.status !== 0) fail(`pnpm pack failed for ${pkg.name}\n${packedRun.output}`);
-    const tarball = parsePack(packedRun.stdout);
-    if (!existsSync(tarball)) fail(`missing tarball for ${pkg.name}: ${tarball}`);
-    for (const rel of declaredEntries(pkg)) {
-      assertDistNewerThanSrc(path.join(dir, rel), path.join(dir, 'src'));
-    }
-    const proof = assertTarballFromBuild(tarball, dir);
-    step(`tarball ${path.basename(tarball)} carries the disk build (${proof.distFiles} dist files, version ${proof.version})`);
-    packed.push({ name: pkg.name, tarball });
   }
   step(`packed ${packed.length} tarballs`);
 
@@ -244,6 +263,11 @@ try {
     const depText = JSON.stringify(installedPkg.dependencies ?? {});
     if (depText.includes('workspace:')) fail(`${item.name} still depends on workspace:`);
     assertInsideConsumer(path.join(dir, 'package.json'), item.name);
+    try {
+      assertPackedClean(dir);
+    } catch (error) {
+      fail(`${item.name}: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
   const pluginPkg = readJson(path.join(installedPackageDir('@djodjonx/neosyringe-plugin'), 'package.json'));
   if (pluginPkg.sideEffects === false) {
@@ -253,7 +277,7 @@ try {
   if (runtimePkg.sideEffects !== false) {
     fail('runtime package sideEffects must be false so an unused import can be dropped');
   }
-  step('installed entries exist');
+  step('installed entries exist, imports declared, no local path, no tooling import');
 
   const tsc = path.join(consumerDir, 'node_modules/.bin/tsc');
   const esbuildBin = path.join(consumerDir, 'node_modules/esbuild/package.json');

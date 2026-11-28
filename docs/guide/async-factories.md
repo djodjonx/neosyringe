@@ -34,7 +34,7 @@ await container.destroy();
 - A child of an async parent needs `await child.initialize()` too: it readies the parent as well. Without it, the child's `resolve()` throws `NEO_NOT_INITIALIZED`.
 - In an **open** container, `initialize()` starts every async singleton you registered. In a [closed](./closed-mode.md) container it starts the ones the roots need, and those listed in `eager`.
 
-## Starting async services at the same time
+## Starting async services at the same time <Badge type="tip" text="main only" />
 
 `initialize()` builds the async singletons one after the other. `initialization: { concurrency: N }` on the builder lets up to `N` of them run at once. It is opt-in: with `N` above 1, independent services may finish in another order than they were declared.
 
@@ -67,7 +67,7 @@ A promise that is still pending cannot be cancelled by the container. It waits f
 
 `tests/bench/init-cost.mjs` measures the scheduling time and the heap of a container with 10000 async steps. This page quotes no result from it.
 
-## Cancelling an initialization
+## Cancelling an initialization <Badge type="tip" text="main only" />
 
 `initialize({ signal })` takes the signal of an `AbortController`. It is opt-in: a call with no options behaves as it always did.
 
@@ -84,7 +84,7 @@ await ready.catch((error) => {
 
 The option is `InitializeOptions`, one optional member `signal` (`packages/neosyringe/src/types.ts:41`, `packages/neosyringe/src/types.ts:50`). Its type is `AbortSignalLike` (`packages/neosyringe/src/types.ts:30`), the members of an `AbortSignal` that the container reads, written out so the types need neither the DOM lib nor `@types/node`. A real `AbortSignal`, an `AbortSignal.timeout(ms)` and a hand-made object with the same members are all accepted (`tests/consumer-types/positive/signal.ts`, `tests/consumer-types/positive-nodom/signal.ts` with `lib: ["ES2021"]`). The generated file declares the same shape for itself and reads `AbortController` from `globalThis` when it is needed; a runtime without that global gets a stand-in with the same members (`packages/core/src/generator/signalEmitter.ts:97-122`). A listener of that stand-in that throws does not stop the others: the error is reported to the host as an unhandled rejection, and the abort goes on (`packages/core/src/generator/signalEmitter.ts:117-119`).
 
-### What happens
+### What happens <Badge type="tip" text="main only" />
 
 - **Aborted before the start.** No factory runs, and a `useContainer` parent is not asked to initialize (`packages/core/src/generator/LifecycleEmitter.ts:561`). The promise rejects with `signal.reason` and the container ends failed with that reason as its failure: the next `initialize()` rejects with it, `resolve()` throws `NEO_CONTAINER_FAILED` with it as `cause` (`packages/core/src/generator/LifecycleEmitter.ts:622`, `packages/core/src/generator/LifecycleEmitter.ts:647`).
 - **Aborted while it runs.** Two promises are kept (`packages/core/src/generator/LifecycleEmitter.ts:609`, `packages/core/src/generator/LifecycleEmitter.ts:625`). The one you wait on rejects at once with `signal.reason`, the same object (`packages/core/src/generator/LifecycleEmitter.ts:614` to `:619`). The other is the real work. It ends when the factories that were running have returned and the rollback has run. No new step starts after the abort (`packages/core/src/generator/LifecycleEmitter.ts:577`; with `concurrency` above 1, `packages/core/src/generator/LifecycleEmitter.ts:504` and `:514`). `ready` is never published.
@@ -140,7 +140,7 @@ One factory reads `context.signal` and one waits for it. The second container is
 
 The work keeps the first failure it meets: a factory error that is thrown before the next check wins over the abort reason, and the abort reason is what the check throws when nothing failed first. Cleanup errors keep the wrapper described under [When initialization fails](#when-initialization-fails) (`packages/core/src/generator/LifecycleEmitter.ts:670` to `:675`). No rejection is left unobserved: the work promise is always read, also after the caller stopped waiting (`packages/core/src/generator/LifecycleEmitter.ts:634` to `:637`).
 
-### A deadline is yours
+### A deadline is yours <Badge type="tip" text="main only" />
 
 The container has no timeout and never will pick one. A deadline is a signal you build: `AbortSignal.timeout(ms)` where your runtime has it, or an `AbortController` with a timer that you clear in `finally`:
 
@@ -156,11 +156,11 @@ try {
 
 A deadline does not interrupt JavaScript. After it, the promise you waited on is rejected, but a factory that ignores the signal is still running, and its value is still closed when it returns. The container is never reported destroyed, and a dependency a running factory uses is never closed, because of a timeout. Forcing the process to stop is a decision of the process or the server; the container never calls `process.exit`.
 
-### Sync containers
+### Sync containers <Badge type="tip" text="main only" />
 
 A container with no async work has nothing to cancel while it runs. `initialize({ signal })` with a signal that is already aborted rejects with `signal.reason` before the eager roots run, and leaves the container as it was (`packages/core/src/generator/LifecycleEmitter.ts:752`, `packages/core/src/generator/LifecycleEmitter.ts:764`). A signal that is not aborted changes nothing, and its factories get a signal that never aborts.
 
-## When initialization fails
+## When initialization fails <Badge type="tip" text="main only" />
 
 `initialize()` first rolls back. The owned instances built during the failed attempt are disposed in reverse order of construction, with the same rules as `destroy()`: `dispose()`, else `[Symbol.asyncDispose]()`, else `[Symbol.dispose]()`, and a promise the method returns is awaited (see [Disposable Services](./disposable.md#standard-protocols)). Borrowed instances are left alone (`packages/core/src/generator/LifecycleEmitter.ts:650` to `:653`). Then it rejects, in one of two ways:
 
@@ -186,7 +186,7 @@ An async factory cannot be `lifecycle: 'transient'`. The build fails with `NEO_A
 
 - `AsyncContainer` is a deprecated alias of `CoreContainer` and adds no method (`packages/neosyringe/src/types.ts:673`). Use `CoreContainer`, or let the type come from `defineBuilderConfig`.
 
-## Overrides are awaited too
+## Overrides are awaited too <Badge type="tip" text="main only" />
 
 In a test build (plugin option `testOverrides: true`), `override`, `overrideMany` and `clearOverrides` return promises. Await them before the next `resolve()`. After a reconfiguration of an async container, call `await container.initialize()` again before you resolve:
 

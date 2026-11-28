@@ -11,6 +11,8 @@
     "test:e2e": "vitest run tests/e2e",
     "docs:examples": "vitest run tests/e2e/t20-docs-examples.test.ts tests/e2e/t20-migration.test.ts tests/e2e/g07-docs-examples.test.ts tests/e2e/production-http.test.ts",
     "dist:consumer": "node scripts/ci/consumer-dist.mjs",
+    "candidate": "node scripts/ci/candidate.mjs",
+    "qualify": "node scripts/ci/qualify.mjs",
     "migration:historical": "node scripts/ci/historical-migration.mjs",
     "test:ci": "vitest run tests/ci",
     "lint": "oxlint .",

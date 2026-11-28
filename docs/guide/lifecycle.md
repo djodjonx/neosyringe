@@ -187,7 +187,7 @@ const d = child.resolve(useInterface<ILogger>());
 console.log(c === d); // false
 ```
 
-## Cancelling an initialization
+## Cancelling an initialization <Badge type="tip" text="main only" />
 
 A container with async factories becomes ready after `await container.initialize()`. That call can be cancelled with a signal:
 

@@ -181,7 +181,7 @@ jobs:
           npx ovsx publish "$VSIX" -p "$OVSX_TOKEN"
 
       - name: Publish to VS Code Marketplace
-        continue-on-error: true
+        continue-on-error: true # continue-on-error: the Open VSX step before it has already published when this step runs; a Marketplace failure does not undo it
         env:
           VSCE_TOKEN: ${{ secrets.VSCE_TOKEN }}
         working-directory: packages/vscode-extension

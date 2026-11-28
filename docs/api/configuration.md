@@ -69,7 +69,7 @@ module.exports = {
 };
 ```
 
-### Plugin options
+### Plugin options <Badge type="tip" text="main only" />
 
 Every entry point (`.vite()`, `.rollup()`, `.webpack()`, `.esbuild()`) takes `NeoSyringePluginOptions` (`packages/unplugin/src/index.ts:13`):
 
@@ -121,12 +121,11 @@ defineBuilderConfig({
 
   // Open is the default and keeps every registration.
   // Closed keeps roots, eager services, and what they need.
-  optimization: { mode: 'closed', roots: [UserService], eager: [Warmup] },
-
-  // Values each scope is given by createScope({ values }): see scopeInputs below.
-  scopeInputs: [requestToken]
+  optimization: { mode: 'closed', roots: [UserService], eager: [Warmup] }
 });
 ```
+
+A `scopeInputs: [requestToken]` entry gives each scope its values <Badge type="tip" text="main only" />. See [scopeInputs](#scopeinputs).
 
 ### optimization
 
@@ -140,13 +139,13 @@ Moving an existing container from open to closed is an application choice. Name 
 
 A closed container requires `validation: 'strict'`.
 
-### runtime
+### runtime <Badge type="tip" text="main only" />
 
 Type: `{ profile?: 'full' | 'minimal' }`
 
 `'full'` (default) gives a `Container`. `'minimal'` gives a `CoreContainer` without `override`, `overrideMany`, `clearOverrides` and `on`. The profile must be a literal the build can read; anything else is `NEO_CONFIG_UNSUPPORTED`. See [Profiles](/guide/profiles).
 
-### initialization
+### initialization <Badge type="tip" text="main only" />
 
 Type: `{ concurrency?: number }` (`packages/neosyringe/src/types.ts:350`)
 
@@ -160,7 +159,7 @@ export const container = defineBuilderConfig({
 });
 ```
 
-### scopeInputs
+### scopeInputs <Badge type="tip" text="main only" />
 
 Type: `readonly InputToken[]` (`packages/neosyringe/src/types.ts:651`)
 
@@ -249,9 +248,6 @@ defineBuilderConfig({
     // Pre-built value
     { token: useInterface<AppConfig>(), useValue: { apiUrl: '...', timeout: 5000 } },
 
-    // A second token for a registered service
-    { token: useInterface<IAuditLogger>(), useExisting: ConsoleLogger },
-    
     // With lifecycle
     { token: RequestContext, lifecycle: 'transient' },
     
@@ -260,6 +256,8 @@ defineBuilderConfig({
   ]
 });
 ```
+
+A row such as `{ token: useInterface<IAuditLogger>(), useExisting: ConsoleLogger }` is a second token for a registered service <Badge type="tip" text="main only" />. See [useExisting](#useexisting).
 
 ### extends
 
@@ -342,14 +340,13 @@ interface Injection<T> {
   provider?: Provider<T>;
   useFactory?: boolean;
   useValue?: T;
-  useExisting?: Token<T>;
   lifecycle?: 'singleton' | 'transient';
   scoped?: boolean;
   multi?: boolean;
-  dependencies?: readonly DependencyRef[];
-  ownership?: 'owned' | 'borrowed';
 }
 ```
+
+On main the type also has `useExisting?: Token<T>`, `dependencies?: readonly DependencyRef[]` and `ownership?: 'owned' | 'borrowed'` <Badge type="tip" text="main only" />, each described below.
 
 The real type is a union of five disjoint shapes (`packages/neosyringe/src/types.ts:519`).
 
@@ -370,7 +367,7 @@ Type: `Provider<T>`
 What provides the instance. Can be:
 
 - Class constructor: `ConsoleLogger`
-- Factory function: `(context) => new Service()` with `useFactory: true` and a `dependencies` list. `context` has `resolve`, `resolveAll` and `resolveMany` for the declared tokens only.
+- Factory function: `(context) => new Service()` with `useFactory: true` and a `dependencies` list. `context` has `resolve`, `resolveAll` and `resolveMany` for the declared tokens only. <Badge type="tip" text="main only" />
 
 If omitted, the token itself is used (autowiring).
 
@@ -388,7 +385,7 @@ Register a pre-built value directly. The value is embedded in the generated cont
 - Always singleton — `resolve()` always returns the same object
 - Cannot be used with primitive types (string, number, boolean) — use `useProperty` instead
 
-### useExisting
+### useExisting <Badge type="tip" text="main only" />
 
 Type: `Token<T>`
 
@@ -429,7 +426,7 @@ Marks the provider as a factory function. The `Injection` type requires it for a
 
 <<< @/../examples/new-api/factories.ts#arrow
 
-### dependencies
+### dependencies <Badge type="tip" text="main only" />
 
 Type: `readonly DependencyRef[]`. A `DependencyRef` is a token, or `{ all: token }` for `resolveAll`.
 

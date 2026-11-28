@@ -190,7 +190,7 @@ const service = container.resolve(UserService);
 Your IDE will provide full auto-completion for resolved services. No more guessing what methods are available!
 :::
 
-### Several Tokens at Once: `resolveMany`
+### Several Tokens at Once: `resolveMany` <Badge type="tip" text="main only" />
 
 `resolveMany([a, b, c])` resolves several tokens in one call and returns a tuple typed position by position. The list must be a literal: the build reads it. A scope has the same method.
 

@@ -19,6 +19,8 @@ function init(modules: { typescript: typeof import('typescript') }) {
 
   function create(info: PluginInfo) {
     // Set the project root so HashUtils produces identical token IDs to the build plugin.
+    // tsserver loads this module once and calls `create` once per project: the analysis below runs under the root of
+    // the project that created this service, not under whichever project called `create` last.
     const projectRoot = info.project?.getCurrentDirectory?.();
     if (projectRoot) {
       TSContext.projectRoot = projectRoot;
@@ -47,7 +49,10 @@ function init(modules: { typescript: typeof import('typescript') }) {
 
     proxy.getSemanticDiagnostics = (fileName) => {
       const prior = info.languageService.getSemanticDiagnostics(fileName);
+      return projectRoot ? TSContext.runWithProjectRoot(projectRoot, () => analyse(fileName, prior)) : analyse(fileName, prior);
+    };
 
+    function analyse(fileName: string, prior: ts.Diagnostic[]): ts.Diagnostic[] {
       const program = info.languageService.getProgram();
       if (!program) return prior;
 
@@ -76,7 +81,7 @@ function init(modules: { typescript: typeof import('typescript') }) {
       }
 
       return prior;
-    };
+    }
 
     return proxy;
   }

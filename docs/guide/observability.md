@@ -1,4 +1,4 @@
-# Observability
+# Observability <Badge type="tip" text="main only" />
 
 A production container can tell you what it is doing: when each service was built and how long it took, which step of `initialize()` is running, which disposal failed, and the state of the container as a few numbers. It is a build option, off by default. A build without it has no observation code, no `observe()` member and reads no clock.
 

@@ -42,7 +42,7 @@ Transient services skip the cache and return a fresh instance on every `resolve(
 
 The plugin replaces the `defineBuilderConfig(...)` call with a generated container class, in the same file. The size of that class depends on your graph and on the [profile](./profiles.md). This page promises no size. A measured example, with its command, date and feature sets, is in the [profiles guide](./profiles.md#what-the-numbers-say-and-what-they-do-not).
 
-## Scope inputs
+## Scope inputs <Badge type="tip" text="main only" />
 
 A container that declares `scopeInputs` gets a few more members in its class. A container without them gets none: its output is the one it always had.
 
@@ -96,7 +96,9 @@ console.log(container._dependencyGraph);
 
 ### Overriding a registration in tests
 
-The full profile has `override()` / `overrideMany()` / `clearOverrides()`, meant for tests, not for production wiring. They work only in a build made with the plugin option `testOverrides: true`. Without it they reject with `NEO_TEST_API_DISABLED`. All three return promises: await them. See [Profiles](./profiles.md) for `overrideMany`.
+The full profile has `override()` and `clearOverrides()`, meant for tests, not for production wiring. They work only in a build made with the plugin option `testOverrides: true`. Without it they reject with `NEO_TEST_API_DISABLED`. They return promises: await them.
+
+`overrideMany()` installs several mocks in one step <Badge type="tip" text="main only" />. See [Profiles](./profiles.md).
 
 ```typescript
 await container.override(useInterface<ILogger>(), () => mockLogger);

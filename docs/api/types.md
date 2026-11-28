@@ -76,6 +76,10 @@ What creates instances:
 
 ## Factory
 
+A function that receives a limited context and returns an instance, or a promise of it.
+
+### The context: `resolveMany` and `signal` <Badge type="tip" text="main only" />
+
 ```typescript
 type Factory<T> = (context: FactoryContext) => T | PromiseLike<T>;
 
@@ -87,13 +91,17 @@ interface FactoryContext {
 }
 ```
 
-A function that receives a limited context and returns an instance, or a promise of it. The context has `resolve`, `resolveAll`, `resolveMany` and `signal` only. It is not the container. `signal` aborts when the initialization the factory runs for is cancelled or the container is destroyed, and never aborts for a factory called outside an initialization. That signal is shared by every such call, so a listener added to it is never called and never removed: do not add one per call (`packages/neosyringe/src/types.ts:305`). `signal` is an accessor of the prototype of the context, not an own property: `ctx.signal` and `const { signal } = ctx` read it, `{ ...ctx }` does not copy it and `Object.keys(ctx)` does not list it. The generated context has one more own function member, `__neoRead`, which checks that the context has not expired and returns only the signal (`packages/core/src/generator/factoryLeaseEmitter.ts:68-79`). Declare what it may resolve in `dependencies` (`packages/neosyringe/src/types.ts:297` and `:320`).
+The context has `resolve`, `resolveAll`, `resolveMany` and `signal` only. It is not the container. `signal` aborts when the initialization the factory runs for is cancelled or the container is destroyed, and never aborts for a factory called outside an initialization. That signal is shared by every such call, so a listener added to it is never called and never removed: do not add one per call (`packages/neosyringe/src/types.ts:305`). `signal` is an accessor of the prototype of the context, not an own property: `ctx.signal` and `const { signal } = ctx` read it, `{ ...ctx }` does not copy it and `Object.keys(ctx)` does not list it. The generated context has one more own function member, `__neoRead`, which checks that the context has not expired and returns only the signal (`packages/core/src/generator/factoryLeaseEmitter.ts:68-79`). Declare what it may resolve in `dependencies` (`packages/neosyringe/src/types.ts:297` and `:320`).
 
 <<< @/../examples/new-api/factories.ts#typed-factory
 
 The region is compiled and run by `tests/e2e/t20-docs-examples.test.ts`. The registration lists the token the factory resolves in `dependencies`.
 
 ## Injection
+
+A single injection definition: what to register and how it is built.
+
+### The fields on main, with `useExisting` <Badge type="tip" text="main only" />
 
 ```typescript
 // Simplified. The real type is a union of five disjoint shapes:
@@ -112,7 +120,7 @@ interface Injection<T = any> {
 }
 ```
 
-A single injection definition (`packages/neosyringe/src/types.ts:519`):
+The fields (`packages/neosyringe/src/types.ts:519`):
 
 | Property | Type | Description |
 |----------|------|-------------|
@@ -125,7 +133,7 @@ A single injection definition (`packages/neosyringe/src/types.ts:519`):
 | `ownership` | `'owned' \| 'borrowed'` | Who closes the result. `useValue` is borrowed |
 | `useExisting` | `Token<T>` | Makes the registration an alias of another token. Carries no `provider`, `useFactory`, `useValue`, `lifecycle`, `ownership`, `dependencies` or `multi`; `scoped` is allowed. See [aliases](../guide/aliases.md) |
 
-## Alias
+## Alias <Badge type="tip" text="main only" />
 
 ```typescript
 type Alias<T extends Token<unknown>, U extends Token<unknown>> = {
@@ -162,6 +170,10 @@ See [definePartialConfig](/api/functions#definepartialconfig) for usage.
 
 ## BuilderConfig
 
+The main configuration of a container.
+
+### The fields on main, with `scopeInputs` <Badge type="tip" text="main only" />
+
 ```typescript
 interface BuilderConfig extends PartialConfig, BuilderCapabilities {
   name?: string;
@@ -176,7 +188,7 @@ type BuilderCapabilities = {
 };
 ```
 
-Main configuration for a container:
+The fields:
 
 | Property | Type | Description |
 |----------|------|-------------|
@@ -189,6 +201,10 @@ Main configuration for a container:
 | `runtime` | `RuntimeProfile` | `{ profile: 'full' \| 'minimal' }`. See [Profiles](/guide/profiles) |
 
 ## CoreContainer and Container
+
+A container resolves services, starts the async ones and is destroyed.
+
+### The methods on main, with `resolveMany` and `initialize({ signal })` <Badge type="tip" text="main only" />
 
 Two profiles, two types (`packages/neosyringe/src/types.ts:119` and `:196`):
 
@@ -236,7 +252,7 @@ type ContainerFor<C> = C extends { runtime: { profile: 'minimal' } } ? CoreConta
 
 See [States, Scopes and Ownership](/guide/states-and-ownership) and [Profiles](/guide/profiles).
 
-## InitializeOptions and AbortSignalLike
+## InitializeOptions and AbortSignalLike <Badge type="tip" text="main only" />
 
 ```typescript
 interface AbortSignalLike {
@@ -255,7 +271,7 @@ interface InitializeOptions {
 
 `InitializeOptions` has one optional member (`packages/neosyringe/src/types.ts:41`, `packages/neosyringe/src/types.ts:50`). What `signal` does, how a join behaves and which error a cancelled initialization ends with are in [Async Factories](/guide/async-factories#cancelling-an-initialization).
 
-## Observation events and the state snapshot
+## Observation events and the state snapshot <Badge type="tip" text="main only" />
 
 ```typescript
 interface ObservationEvent {
@@ -298,7 +314,7 @@ The types are at `packages/neosyringe/src/types.ts:58` (`ObservationEvent`), `:8
 
 `observationChannel` takes anything with `publish(message)`, a Node `diagnostics_channel` channel included. The package imports nothing from Node, so the types need no `@types/node` (`tests/consumer-types/positive-nodom/observation.ts`). A sink that is not a function, a clock that is not a function, a channel with no `publish`, and an event field that does not exist (`event.value`, `event.message`) are compile errors (`tests/consumer-types/negative/observation.ts`). The minimal profile has `observe` and `stateSnapshot` and still has no `on` and no `override` (`tests/consumer-types/negative/observation.ts`).
 
-## ContainerTemplate and BoundContainer
+## ContainerTemplate and BoundContainer <Badge type="tip" text="main only" />
 
 A builder with a literal, non-empty `scopeInputs` is the model of its scopes, not a container that resolves (`ContainerFor`, `packages/neosyringe/src/types.ts:407`). An empty list is no input: the builder is a `Container` or a `CoreContainer` as before (`packages/neosyringe/src/types.ts:396`).
 

@@ -155,7 +155,7 @@ neosyringe-check --mermaid >> docs/architecture.md
 
 See also: [Graph Visualization](/guide/graph-visualization) for the VSCode extension and Vite devtools.
 
-### `doctor` — check the environment
+### `doctor` — check the environment <Badge type="tip" text="main only" />
 
 ```bash
 neosyringe-check doctor [--json] [-p, --project <path>]

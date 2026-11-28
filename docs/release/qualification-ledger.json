@@ -1,3 +1,483 @@
 {
-  "entries": []
+  "entries": [
+    {
+      "id": "topic-00",
+      "status": "pending",
+      "proof": [
+        "packages/core/tests/generator/t00-contract-matrix.test.ts::T00 full open sync root",
+        "tests/ci/evidence.test.ts::evidence rejects a sha that is not 40 lowercase hex"
+      ],
+      "commands": [
+        "unit",
+        "test-ci"
+      ],
+      "missing": "The registry is fed by this qualification (topic 08). Cells passed on the product already: proof by mutation of the product, not a red run.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "topic-01",
+      "status": "pending",
+      "proof": [
+        "packages/core/tests/generator/t01-dispatch.test.ts::P1 two scopes share one static table, own caches",
+        "packages/core/tests/generator/t01-dispatch-threshold.test.ts::P21 a table of linearMax rows is linear, one more row is the table",
+        "packages/core/tests/generator/t01-full-open-footprint.test.ts::P1a a chain of three classes has three _get_ accessors, no creator, no _direct_"
+      ],
+      "commands": [
+        "unit"
+      ],
+      "missing": "cold-resolve is slower in full/open at size 10 and chain 100, heapAfterGc is +16 % at size 100, sizes 1000 and 5000 are not decided by the budget, the machine was not isolated, parent full open 100 cold is undecided, gzip of optimized-minimal is x1.198.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "topic-02",
+      "status": "pending",
+      "proof": [
+        "tests/ci/consumer-types-scale.test.ts::P1 1000 inline registrations have no TS2589",
+        "tests/ci/consumer-types-guards.test.ts::P3 bad factory at start middle and end"
+      ],
+      "commands": [
+        "test-ci"
+      ],
+      "missing": "Unions such as (BadF|GoodF)[] are still accepted, the TS2769 site of a tuple held in a variable moved to the call, declareContainerTokens keeps its any (documented trust boundary).",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "topic-03",
+      "status": "pending",
+      "proof": [
+        "packages/core/tests/analyzer/t03c1-parity.test.ts::P5 the golden was captured from base da6641b",
+        "packages/unplugin/tests/t03c1-consumers.test.ts::P6 CLI, LSP, plugin (transform + buildEnd) and transformer agree on one fixture"
+      ],
+      "commands": [
+        "unit"
+      ],
+      "missing": "Full diagnostics are computed at each transform (session cost, topic 04), the language service keeps a redundant Analyzer cache, legacy graph.errors anchors are not aligned, memory of cell C1 was not measured alone.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "topic-04",
+      "status": "pending",
+      "proof": [
+        "packages/unplugin/tests/g04-session.test.ts::G04-P1 A to B to A keeps the overlay of every transformed file",
+        "packages/unplugin/tests/g04-units.test.ts::G04-U1 update stores an overlay only when the text differs from the disk",
+        "tests/ci/workspace-consumer.test.ts::same token identity through the archive install, the declaration path, the producer source and the re-export"
+      ],
+      "commands": [
+        "unit",
+        "test-ci"
+      ],
+      "missing": "A tsconfig with 386 roots and a small closure is about x9 on the first transform and x2 on an edit, an esbuild rebuild rereads every file, the Vite dev session is never closed, a second environment stays stale until buildStart after a .d.ts change with no event, the order of transforms matters in entry mode, tsconfig references are not followed (warning), a pnpm link is read as local source (no diagnostic).",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "topic-05",
+      "status": "pending",
+      "proof": [
+        "tests/ci/runtime-bench.test.ts::benchmarkResolve wrong instance",
+        "tests/ci/performance-budget.test.ts::distribution guard"
+      ],
+      "commands": [
+        "test-ci"
+      ],
+      "missing": "Size 5000 only on flat, build at 1000 and above in 1x7, benchmark.yml was never executed on a pushed branch, no candidate against baseline campaign is part of the ledger yet.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "topic-06",
+      "status": "pending",
+      "proof": [
+        "packages/core/tests/generator/t06-lifecycle-runtime.test.ts::L1 shared initialize",
+        "packages/core/tests/generator/t06-lifecycle-corpus.test.ts::L10 corpus seeds"
+      ],
+      "commands": [
+        "unit"
+      ],
+      "missing": "LifecycleController and OwnershipJournal are not emitted, the cycle walk is recursive (a ring of 5000 overflows, tested to 1000), a transient undefined on the reference emitter is not handled, createScope in state created is allowed.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "topic-07",
+      "status": "pending",
+      "proof": [
+        "packages/core/tests/analyzer/g07-actionable-reasons.test.ts::G07-I1 useValue declared owned: use a factory, the opposite of \"write a literal\"",
+        "tests/e2e/g07-diagnostics-cli.test.ts::G07-P1 the text report prints code, dependency chain and a targeted fix for a missing provider and a cycle",
+        "tests/e2e/g07-doctor-cli.test.ts::G07-P5 a compatible project: every check is ok and the exit code is 0, in text and in JSON",
+        "tests/ci/g07-archive-examples.test.ts::G07-P10 the expected file names the six examples, and consumer-dist builds and runs that same list",
+        "packages/unplugin/tests/t07-sourcemap-bundlers.test.ts::rollup build minified (esbuild renderChunk, chained map): thrown stack maps to the user statement file:line",
+        "packages/lsp/tests/t07-multi-project.test.ts::T07-6 two projects, one plugin module: each project reports its own diagnostics"
+      ],
+      "commands": [
+        "unit",
+        "e2e",
+        "test-ci"
+      ],
+      "missing": "The text format of the CLI changed (documented, MG-01). Tests 4 and 6 of the sheet now exist (t07-sourcemap-bundlers, t07-multi-project) and ran green or fixed in this change, not yet in a CI run. The integration check reads the config file as text and does not prove a marker build.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "topic-08",
+      "status": "pending",
+      "proof": [
+        "tests/ci/candidate.test.ts::B1 one changed byte in an archive is refused as archive changed",
+        "tests/ci/archive-audit.test.ts::B2 an undeclared runtime import is refused",
+        "tests/ci/qualification.test.ts::B1 the required ids are exactly the ones assertCandidateReady reads, topic-00 to topic-23 and the 11 others",
+        "tests/ci/changelog-migration.test.ts::B10 changelog covers stages A-H packages",
+        "tests/ci/docs-version-markers.test.ts::B10 every section naming a main-only API carries a Badge"
+      ],
+      "commands": [
+        "test-ci"
+      ],
+      "missing": "This topic. Nothing here is a release: no publish, tag, push or version. Node 20, 22 and 24 are declared by the CI matrix and have no run on the candidate.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "topic-09",
+      "status": "pending",
+      "proof": [
+        "packages/core/tests/analyzer/t09-ownership.test.ts::T09-P13 ownership",
+        "packages/core/tests/analyzer/t09-modular-parity.test.ts::T09-P17 modular path parity"
+      ],
+      "commands": [
+        "unit"
+      ],
+      "missing": "gzip and Brotli are larger on these fixtures and the rise is not attributed by category, _reconfiguring is dead text when overrides are off, the optimized-minimal residue x1.198 is not fixed, chunks were measured with esbuild only.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "topic-10",
+      "status": "pending",
+      "proof": [
+        "packages/core/tests/generator/t10-two-root.test.ts::T10-I1 two roots equal JS",
+        "packages/unplugin/tests/t10-session-identity.test.ts::T10-S1-session-accepts-recompile-and-unrooted-ids",
+        "tests/ci/reproducible-dist.test.ts::dist has no absolute path"
+      ],
+      "commands": [
+        "unit",
+        "test-ci"
+      ],
+      "missing": "A file outside every root keeps an absolute path (not reproducible across machines), declarationId is an offset (CRLF versus LF), Node 24, Windows and other TypeScript versions are not qualified.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "topic-11",
+      "status": "pending",
+      "proof": [
+        "packages/unplugin/tests/t11-pipeline.test.ts::T11-P1-container-set",
+        "packages/core/tests/analyzer/f11-concurrency-parser.test.ts::P7 3 is accepted: the graph carries it and nothing is reported"
+      ],
+      "commands": [
+        "unit"
+      ],
+      "missing": "Parents are initialized in a sequential preamble, the order between independent services is not guaranteed for N greater than 1, Node 20 and 24 were not executed.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "topic-12",
+      "status": "pending",
+      "proof": [
+        "tests/ci/t12-pilot.test.ts::T12-P19 consumer-dist builds and runs the pilot from the tarballs against the pinned report, never from a workspace source",
+        "tests/e2e/t12-integration-composition.test.ts::T12-P18 overrideMany is BUSY while destroy waits for a disposer, DESTROYED after it, installs no mock and disposes nothing twice",
+        "tests/e2e/t12-scopes-soak.test.ts::T12-P17 the scenarios cycle through success, failure, abort and late resources"
+      ],
+      "commands": [
+        "test-ci",
+        "e2e"
+      ],
+      "missing": "The pilot is examples only. scopes-soak, integration-composition and the soak figures are separate rows below.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "topic-13",
+      "status": "pending",
+      "proof": [
+        "packages/core/tests/generator/t13-deep-graph.test.ts::P20 chain 5000 and 50000 has no cycle",
+        "packages/core/tests/generator/t13-runtime-depth.test.ts::P31 pinned resolve depth"
+      ],
+      "commands": [
+        "unit"
+      ],
+      "missing": "The generated resolveLocal frame grows with the number of registrations (topic 01), path.slice on a back edge is quadratic in memory on very cyclic graphs, GraphValidator gives one error where CycleValidator gives two on a multi cycle.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "topic-14",
+      "status": "pending",
+      "proof": [
+        "packages/core/tests/generator/t14-factory-lease.test.ts::P1 builds the policy once for 1000 transient resolves",
+        "packages/unplugin/tests/t14-pure.test.ts::T14-P1-unused-container"
+      ],
+      "commands": [
+        "unit"
+      ],
+      "missing": "Static member policy is built at the first call and is not stored when a key reads undefined; opaque factories are unchanged.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "topic-15",
+      "status": "pending",
+      "proof": [
+        "tests/ci/g15-serialize-entry.test.ts::serialize subpath ESM and CJS expose exactly the two functions",
+        "tests/e2e/t15-token-manifest.test.ts::producer token keeps key in consumer"
+      ],
+      "commands": [
+        "test-ci",
+        "e2e"
+      ],
+      "missing": "The native module cache can keep an ESM import error (documented).",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "topic-16",
+      "status": "pending",
+      "proof": [
+        "packages/core/tests/generator/e16-override-many-runtime.test.ts::E16-P3 a batch whose last entry is invalid invokes no factory, disposes nothing and mutates nothing",
+        "tests/ci/e16-override-many-types.test.ts::E16-P1 a tuple, a readonly tuple, a coherent union, the empty list and a scope compile and answer Promise<void>"
+      ],
+      "commands": [
+        "unit",
+        "test-ci"
+      ],
+      "missing": "The overrideMany stub without the flag accepts a wrong return on the ts-patch Program like override does; it is refused at run time with NEO_TEST_API_DISABLED.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "topic-17",
+      "status": "pending",
+      "proof": [
+        "packages/unplugin/tests/e17-resolve-many.test.ts::E17-P11 a resolveMany-only consumer file fails the build at the position of the missing element",
+        "tests/ci/e17-consumer-pack.test.ts::control: without --pack the fixture reads the source and the same fixture passes (green on the base too)",
+        "tests/ci/e17-resolve-many-types.test.ts::E17-P12 a heterogeneous tuple of class, interface and property tokens has one value type per position"
+      ],
+      "commands": [
+        "unit",
+        "test-ci"
+      ],
+      "missing": "A FactoryContext annotated with an inline interface token fails on the ts-patch Program (same limit as resolve).",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "topic-18",
+      "status": "pending",
+      "proof": [
+        "tests/ci/e18-scope-inputs-types.test.ts::E18-P14 the values are accepted in any order, the scope has the API of its profile, and no input means no change",
+        "packages/core/tests/generator/e18-scope-inputs-runtime.test.ts::E18-P1 the values of createScope reach the services in any order, by reference"
+      ],
+      "commands": [
+        "test-ci",
+        "unit"
+      ],
+      "missing": "A partial cannot declare inputs, a widened array is checked pair by pair and completeness and duplicates are checked at run time, CoreContainer.createScope() stays typed as this.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "topic-19",
+      "status": "pending",
+      "proof": [
+        "packages/core/tests/analyzer/t19-explain.test.ts::T19-A01 diamond path is stable",
+        "tests/e2e/t19-cli.test.ts::T19 --retention-report prints only the report on stdout"
+      ],
+      "commands": [
+        "unit",
+        "e2e"
+      ],
+      "missing": "With N=1 a destroy does not stop the remaining steps of an initialize with no signal, two joins in the synchronous window of the first initialize get two promises, the fallback controller without AbortController is kept, there is no default timeout, import cost of the machinery is x1.04 to x1.09 against cd61e36 at size 10 and 7 closed cases are not comparable.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "topic-20",
+      "status": "pending",
+      "proof": [
+        "tests/ci/e20-alias-types.test.ts::E20-P21 a subtype, a tuple of aliases and the helper type are accepted and keep their value types",
+        "packages/core/tests/generator/e20-alias-runtime.test.ts::E20-P0 the alias is a node of the graph and answers resolve"
+      ],
+      "commands": [
+        "test-ci",
+        "unit"
+      ],
+      "missing": "Alias bench: one campaign on a dirty tree; transient alias x1 is 5.1 ns against 3.4 ns, relay x1 is 45.4 ns.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "topic-21",
+      "status": "pending",
+      "proof": [
+        "tests/ci/t21-disposal-types.test.ts::T21-P20 positive-disposable compiles against the source of the package",
+        "tests/ci/t21-dossier.test.ts::T21-A05 every NS row names an existing file::test name",
+        "packages/core/tests/analyzer/t21-symbol-disposers.test.ts::T21-P14 own, inherited, property-typed, optional and declaration-file members, an interface token and a transient factory result are flagged"
+      ],
+      "commands": [
+        "test-ci",
+        "unit"
+      ],
+      "missing": "Without Symbol.asyncDispose at run time the delegate is set under the key \"undefined\" (T14 tree-shaking trade-off), await using is tested through lowered TypeScript on Node 22, Node 20 and 24 were not executed, one no-lib guard test proves nothing because of skipLibCheck.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "topic-22",
+      "status": "pending",
+      "proof": [
+        "tests/e2e/t22-real-bundlers.test.ts::T22 vite open bundle returns names and keeps the sentinel",
+        "packages/neosyringe/tests/observation.test.ts::O11 forwards each event, as it is and in order, and answers nothing",
+        "packages/unplugin/tests/observationOption.test.ts::O12 the plugin and the transformer emit the observation only when the option is true",
+        "packages/core/tests/generator/f22-observation-runtime.test.ts::O2 the default clock is performance.now, read when a sink is subscribed and never before or after"
+      ],
+      "commands": [
+        "e2e",
+        "unit"
+      ],
+      "missing": "A subscription taken on a scope sees the whole tree, a sink must not call the container (documented), enabled cost is +71 % module size at size 100 flat full; the pilot adapter is part of topic 12.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "topic-23",
+      "status": "pending",
+      "proof": [
+        "packages/core/tests/generator/t23-emission.test.ts::T23-P1 a factory that reads a parent token declares _resolveInternal and reaches the parent",
+        "packages/unplugin/tests/t23-inline-bindings.test.ts::T23-G2 the bundle runs and resolves the class under the name the file imports it with"
+      ],
+      "commands": [
+        "unit"
+      ],
+      "missing": "Rollup and Vite keep only source 0 of a transform map, factories and multi are typed unknown, the es2021 floor is documented in compatibility.md, import * of the container file itself is still auto-imported.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "types",
+      "status": "pending",
+      "proof": [
+        "tests/ci/consumer-types-harness.test.ts::positive passes",
+        "tests/ci/consumer-types-guards.test.ts::P3 bad factory at start middle and end",
+        "tests/ci/g15-serialize-types.test.ts::positive consumer typechecks from source"
+      ],
+      "commands": [
+        "test-ci"
+      ],
+      "missing": "Consumer type checks run from the source and from the archive in CI; no run id of a candidate CI run is cited.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "no-unsafe-types",
+      "status": "pending",
+      "proof": [
+        "tests/ci/no-unsafe-types.test.ts::flags an any keyword"
+      ],
+      "commands": [
+        "no-unsafe",
+        "test-ci"
+      ],
+      "missing": "The check runs on the files given to it; the list of files of this stage is fixed in lib/qualification.mjs.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "unit",
+      "status": "pending",
+      "proof": [],
+      "commands": [
+        "unit"
+      ],
+      "missing": "pnpm test over the packages: no run of the candidate recorded yet.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "e2e",
+      "status": "pending",
+      "proof": [],
+      "commands": [
+        "e2e"
+      ],
+      "missing": "pnpm test:e2e: no run of the candidate recorded yet.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "dist-esm",
+      "status": "pending",
+      "proof": [
+        "tests/ci/check-dist.test.ts::passes on the built repo"
+      ],
+      "commands": [
+        "dist-consumer",
+        "test-ci"
+      ],
+      "missing": "The ESM import of every package is checked by consumer-dist against the candidate archives; no run recorded yet.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "dist-cjs",
+      "status": "pending",
+      "proof": [
+        "tests/ci/check-dist.test.ts::passes on the built repo"
+      ],
+      "commands": [
+        "dist-consumer",
+        "test-ci"
+      ],
+      "missing": "The CJS require of every package is checked by consumer-dist against the candidate archives; no run recorded yet.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "benchmarks",
+      "status": "pending",
+      "proof": [
+        "tests/ci/runtime-bench.test.ts::benchmarkResolve wrong instance",
+        "tests/ci/performance-budget.test.ts::distribution guard"
+      ],
+      "commands": [
+        "bench-budget",
+        "test-ci"
+      ],
+      "missing": "Budget campaign (runtime-cost then performance-budget) runs alone on one machine, by the orchestrator; no result recorded yet.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "integration-composition",
+      "status": "pending",
+      "proof": [
+        "tests/e2e/t12-integration-composition.test.ts::T12-P18 overrideMany is BUSY while destroy waits for a disposer, DESTROYED after it, installs no mock and disposes nothing twice"
+      ],
+      "commands": [
+        "e2e"
+      ],
+      "missing": "Scenario of tests/e2e/t12-integration-composition.test.ts; no run of the candidate recorded yet.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "scopes-soak",
+      "status": "pending",
+      "proof": [
+        "tests/e2e/t12-scopes-soak.test.ts::T12-P17 the scenarios cycle through success, failure, abort and late resources"
+      ],
+      "commands": [
+        "scopes-soak",
+        "e2e"
+      ],
+      "missing": "At least 10000 cycles, run alone by the orchestrator; counts must equal the expected ones; no result recorded yet. One heap value proves nothing: the curve is read.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "watch-soak",
+      "status": "pending",
+      "proof": [
+        "tests/ci/watch-soak.test.ts::B6 the short soak covers all 7 kinds with 0 mismatch against clean builds"
+      ],
+      "commands": [
+        "watch-soak",
+        "test-ci"
+      ],
+      "missing": "At least 1000 edits of seven kinds against clean builds, with the memory curve, then the close mode (a Program, three SourceFiles and the session unreachable after buildEnd and closeBundle), run alone by the orchestrator; no result recorded yet. The short form that test-ci runs has 14 edits and no memory curve.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    },
+    {
+      "id": "workspace-consumer",
+      "status": "pending",
+      "proof": [
+        "tests/ci/workspace-consumer.test.ts::same token identity through the archive install, the declaration path, the producer source and the re-export",
+        "tests/ci/workspace-archives.test.ts::G12 with a candidate manifest the archives are the candidate ones, byte for byte, and nothing is packed"
+      ],
+      "commands": [
+        "test-ci"
+      ],
+      "missing": "Known limit, no diagnostic: a `workspace:*` link of the producer is read by TypeScript as local source, so its key differs from the manifest key (docs/guide/monorepos.md, pinned by the test 'the pnpm link of a producer is read as local source'); tsconfig references are not followed (warning only); Node 20 and 24 and Windows were not run. The archives installed are the candidate's only when NEOSYRINGE_CANDIDATE names its manifest, which `qualify --run` sets for test-ci; a plain `pnpm test:ci` packs them from the build on disk.",
+      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+    }
+  ]
 }

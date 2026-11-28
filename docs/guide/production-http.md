@@ -1,4 +1,4 @@
-# Request Scopes in a Node HTTP Server
+# Request Scopes in a Node HTTP Server <Badge type="tip" text="main only" />
 
 A scope per HTTP request, on a plain `node:http` server, with a container for the application and a container for the request. The code is `examples/production-http`: a pilot that the tests build with the real plugin and run on a real server.
 

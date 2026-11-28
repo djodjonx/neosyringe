@@ -8,7 +8,7 @@ Services that hold external resources need explicit cleanup. Without a lifecycle
 
 ## The Solution
 
-Implement `IDisposable` or `IAsyncDisposable`. NeoSyringe calls `dispose()` automatically when `container.destroy()` is invoked. A class that implements the standard `[Symbol.dispose]()` or `[Symbol.asyncDispose]()` (TypeScript 5.2, `lib: ["ESNext.Disposable"]`) is released the same way. See [Standard protocols](#standard-protocols).
+Implement `IDisposable` or `IAsyncDisposable`. NeoSyringe calls `dispose()` automatically when `container.destroy()` is invoked. A class that implements the standard `[Symbol.dispose]()` or `[Symbol.asyncDispose]()` (TypeScript 5.2, `lib: ["ESNext.Disposable"]`) <Badge type="tip" text="main only" /> is released the same way. See [Standard protocols](#standard-protocols).
 
 ```typescript
 import { IDisposable, IAsyncDisposable } from '@djodjonx/neosyringe';
@@ -51,7 +51,7 @@ await container.destroy();
 
 ## How It Works
 
-NeoSyringe detects the disposer at compile time by inspecting the class's declared type: a `dispose` method, or a method keyed by `Symbol.dispose` or `Symbol.asyncDispose`. The generated `destroy()` method:
+NeoSyringe detects the disposer at compile time by inspecting the class's declared type: a `dispose` method, or a method keyed by `Symbol.dispose` or `Symbol.asyncDispose` <Badge type="tip" text="main only" />. The generated `destroy()` method:
 
 1. Calls the disposer of each cached singleton **in reverse dependency order** (dependents before dependencies)
 2. Checks `instances.has()` first — services never resolved are skipped
@@ -59,7 +59,7 @@ NeoSyringe detects the disposer at compile time by inspecting the class's declar
 
 When a container has a disposal slot, the generated `destroy()` is `async` (`packages/core/src/generator/LifecycleEmitter.ts:971`): the disposers are called at once, in the same order, and `destroy()` resolves when every promise they returned has settled.
 
-## Standard protocols
+## Standard protocols <Badge type="tip" text="main only" />
 
 One method releases one instance, and it is called once, on the instance itself. The order is the one the generated code tries at run time (`packages/core/src/generator/LifecycleEmitter.ts:36-52`):
 
@@ -77,7 +77,7 @@ One method releases one instance, and it is called once, on the instance itself.
 
 The symbols are read from `Symbol` when a value is disposed, never when the module loads, and nothing is installed on `Symbol`. A runtime that has no `Symbol.dispose` simply never finds one (`packages/core/src/generator/LifecycleEmitter.ts:42-43`).
 
-## `await using`
+## `await using` <Badge type="tip" text="main only" />
 
 A container and a scope are `await using` resources when the consumer's TypeScript lib declares `Symbol.asyncDispose`: `[Symbol.asyncDispose]()` calls `destroy()` (`packages/core/src/generator/LifecycleEmitter.ts:80`, `packages/neosyringe/src/types.ts:21`).
 
@@ -95,7 +95,7 @@ async function handle(request: Request) {
 - The type is added only when the lib has the symbol. A consumer without `ESNext.Disposable` sees no new member and no missing global type, and the minimum TypeScript version does not change. `destroy()` ends a container everywhere (`packages/neosyringe/src/types.ts:21-23`).
 - Where the runtime has no `Symbol.asyncDispose` the protocol does not exist; the generated class stores the delegate under the key `undefined` and nothing else changes. `await container.destroy()` works on every runtime. No `Symbol.for` stand-in is installed, and NeoSyringe adds no polyfill.
 
-## Migration
+## Migration <Badge type="tip" text="main only" />
 
 - **A resource that only has `[Symbol.dispose]` or `[Symbol.asyncDispose]` used to be ignored. It is now closed by `destroy()`**, `override()` and the rollback of a failed `initialize()`. If your code already closed it by hand, it is now closed twice: remove one of the two calls, or make the method idempotent.
 - **A `dispose(): void` that returns a promise is now awaited.** Before, `destroy()` did not wait for it. Now `destroy()` resolves after the promise settles, and rejects if it rejects. A container with a disposal slot has an `async` `destroy()`: the disposers are still called during the call, and the promise it returns settles once the promises they returned have settled, not at once (`packages/core/src/generator/LifecycleEmitter.ts:971`, `packages/core/src/generator/LifecycleEmitter.ts:1268`).

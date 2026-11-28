@@ -36,7 +36,7 @@ jobs:
 
       # Informative only. pipefail keeps a budget failure visible; continue-on-error does not certify it.
       - name: Compare
-        continue-on-error: true
+        continue-on-error: true # continue-on-error: informative comparison, a shared runner is too noisy for a certified claim (comment above)
         run: |
           set -o pipefail
           if [ -f tests/bench/baselines/runtime-report.json ]; then

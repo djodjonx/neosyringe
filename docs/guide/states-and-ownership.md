@@ -4,7 +4,7 @@ What a generated container does at each step of its life, who closes what, and w
 
 Everything below was run against the built packages. The tests are in `tests/e2e/t20-docs-examples.test.ts` ("T20 states and ownership").
 
-## Operations every container has
+## Operations every container has <Badge type="tip" text="main only" />
 
 `CoreContainer` is the type of every generated container (`packages/neosyringe/src/types.ts:119`).
 
@@ -18,7 +18,7 @@ Everything below was run against the built packages. The tests are in `tests/e2e
 
 The full profile also has `override`, `overrideMany`, `clearOverrides` and `on` (`Container`, `packages/neosyringe/src/types.ts:196`). See [profiles](./profiles.md).
 
-## States
+## States <Badge type="tip" text="main only" />
 
 | State | `resolve` | `initialize` | `destroy` |
 |-------|-----------|--------------|-----------|
@@ -75,7 +75,7 @@ await scope.destroy();         // closes this scope only
 
 `createScope()` is the same container for the usage check (`packages/core/src/analyzer/collectors/resolutionUsages.ts:149`). `scope.resolve(Repo)` is checked like a resolve on that container. A receiver the build cannot decide, such as `get().createScope()`, stays `NEO_UNKNOWN_CONTAINER` (`packages/core/src/analyzer/validators/MissingDependencyValidator.ts:136`). In the usage check, `validation: 'compatible'` turns only that undecidable case into a warning (`packages/core/src/analyzer/validators/MissingDependencyValidator.ts:135`). It does not make legacy factories legal; see the [migration guide](./migration.md).
 
-### Scope inputs
+### Scope inputs <Badge type="tip" text="main only" />
 
 A scope often needs data that belongs to one request, one tenant or one transaction. A builder that declares `scopeInputs` receives it in `createScope({ values })`, and the services of that scope read it like any other dependency. Nothing is shared between scopes: no request context exists, and a scope never copies the values of the scope it comes from (`packages/core/src/generator/inputEmitter.ts:123` to `:135`).
 
@@ -115,7 +115,7 @@ A scope of a graph with async factories must be initialized: call `await scope.i
 - **A destroyed parent is refused.** `createScope({ values })` of a container whose parent was destroyed throws `NEO_SCOPE_PARENT_DESTROYED`, and a destroyed container throws `NEO_CONTAINER_DESTROYED`. A destroyed scope releases its values: the map it was built with, and the borrowed mark it set on each value it resolved (`packages/core/src/generator/inputEmitter.ts:144` to `:155`), so the scope does not keep the objects you gave it alive. A `destroy()` refused with `NEO_CONTAINER_BUSY` (during an `override`) closes nothing and releases nothing: the scope still answers its values.
 - **Not in a partial, not on a class.** An input is an interface or a property token (`useInterface<T>()`, `useProperty(...)`), never a class, never `multi`. A partial cannot declare `scopeInputs` in this version: declare them on the builder and list the tokens in the partial's `expects`.
 
-## Who owns what
+## Who owns what <Badge type="tip" text="main only" />
 | Origin | Owner | Closed by `destroy()` |
 |--------|-------|-----------------------|
 | Class singleton built by this container | This container | Yes, if it has a `dispose` function, or a `[Symbol.asyncDispose]` or `[Symbol.dispose]` method ([Disposable Services](./disposable.md#standard-protocols)) |
@@ -134,7 +134,7 @@ A scope of a graph with async factories must be initialized: call `await scope.i
 - Destroying a child does not destroy the parent. After the parent is destroyed, a child that needs it throws `NEO_SCOPE_PARENT_DESTROYED`, even for a service the child had already cached.
 - A parent-owned service keeps the parent's dependencies. Replacing `Logger` in a child does not rewire a `Service` that the parent owns. Register `Service` in the child too. See [scoped injections](./scoped-injections.md).
 
-## Factories
+## Factories <Badge type="tip" text="main only" />
 
 <<< @/../examples/new-api/factories.ts#with-dependencies
 
@@ -147,7 +147,7 @@ A scope of a graph with async factories must be initialized: call `await scope.i
 - An async factory cannot be `lifecycle: 'transient'`: the build fails with `NEO_ASYNC_TRANSIENT`.
 - A factory that calls `resolve` or `resolveAll` directly on a captured container, such as `otherContainer.resolve(Dep)`, fails the build with `NEO_UNDECLARED_FACTORY_DEP` ("resolves a captured container instead of its context", `packages/core/src/analyzer/parsers/InjectionParser.ts:767` to `:692`). Only indirect access is out of reach of the build: a helper function that holds the container, or a receiver that is not a plain variable. Nothing checks it. Pass the value in as a token instead.
 
-## Other limits
+## Other limits <Badge type="tip" text="main only" />
 
 - Resolving a `multi` token with `resolve` fails with `NEO_MULTI_REQUIRES_RESOLVE_ALL`, at build time when the call is visible.
 - `override` of a `multi` token rejects with `NEO_OVERRIDE_MULTI_UNSUPPORTED`. So does a `multi` token in an `overrideMany` batch.

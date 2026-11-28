@@ -2,7 +2,7 @@
 
 A generated container comes in two profiles. The profile is chosen in the configuration, and the TypeScript type of the container tells you which methods exist.
 
-## The two profiles
+## The two profiles <Badge type="tip" text="main only" />
 
 | Profile | Type | Methods |
 |---------|------|---------|
@@ -18,7 +18,7 @@ Types: `CoreContainer` at `packages/neosyringe/src/types.ts:119`, `Container` at
 - `createScope()` returns the same profile (`this`).
 - Pick `full` when you need events or overrides.
 
-### With scope inputs
+### With scope inputs <Badge type="tip" text="main only" />
 
 A builder with `scopeInputs` returns a `ContainerTemplate` of its profile, and each scope is a `BoundContainer` of that profile: `full` has `override`, `overrideMany`, `clearOverrides` and `on` on the scope, `minimal` has the `CoreContainer` members only (`packages/neosyringe/src/types.ts:381`). The template has `createScope` and `destroy` in both. See [ContainerTemplate and BoundContainer](/api/types#containertemplate-and-boundcontainer).
 
@@ -26,11 +26,11 @@ A builder with `scopeInputs` returns a `ContainerTemplate` of its profile, and e
 
 `runtime: { profile: 'minimal' }` is read by the build and by the type. If the profile is not a literal the build can decide (a variable, a call), the build fails with `NEO_CONFIG_UNSUPPORTED` instead of guessing.
 
-## Observation
+## Observation <Badge type="tip" text="main only" />
 
 A build with the `observation` option gives both profiles the same two members, `observe()` and `stateSnapshot()`. The minimal profile gets these two and nothing else of the full profile: it still has no `on('resolve')`, no `override` and no `overrideMany`. The full profile keeps `on('resolve')` as it was, and the resolve event is not changed by the observation (`packages/core/tests/generator/f22-observation-runtime.test.ts`, the `O9` tests). The members are `undefined` in a build without the option, so the types declare them optional. See [Observability](/guide/observability).
 
-## Test overrides
+## Test overrides <Badge type="tip" text="main only" />
 
 `override`, `overrideMany` and `clearOverrides` exist in the type of the full profile, but they work only if the build enabled them:
 

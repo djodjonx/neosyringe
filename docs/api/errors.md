@@ -8,7 +8,7 @@ The `NEO_*` codes are the machine-readable contract. The message text may change
 
 Each code below exists in `packages/*/src`. `tests/e2e/t20-docs-examples.test.ts` checks that every code listed on this page does, and runs the ones marked "run" to see them raised.
 
-### Reported at build time
+### Reported at build time <Badge type="tip" text="main only" />
 
 | Code | Raised when | Run |
 |------|-------------|-----|
@@ -26,7 +26,7 @@ Each code below exists in `packages/*/src`. `tests/e2e/t20-docs-examples.test.ts
 | `NEO_UNDECLARED_FACTORY_DEP` | At build time: a factory calls `resolve` or `resolveAll` directly on a captured container instead of its context (`packages/core/src/analyzer/parsers/InjectionParser.ts:767` to `:692`). The build does not see a helper or a dynamic receiver. The run time guard below catches a token outside `dependencies`. | yes |
 | `NEO_TOKEN_UNSUPPORTED`, `NEO_TOKEN_COLLISION`, `NEO_TOKEN_BOUNDARY_UNSUPPORTED` | A token the build cannot identify safely, two descriptors with one key, or an external token not described by the token manifest. | |
 
-### Thrown at run time by the generated container
+### Thrown at run time by the generated container <Badge type="tip" text="main only" />
 
 | Code | Thrown when | Run |
 |------|-------------|-----|

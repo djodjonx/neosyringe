@@ -18,8 +18,14 @@
  *
  * cold:  first transform of every container, then buildEnd. Programs, parses and analyses it took, RSS.
  * warm:  on the tree of cold, a leaf edit and a dependency type edit, median of 5, with the work they did.
- * soak:  EDITS edits of five kinds, each compared with a clean plugin instance on the same tree; heap after
- *        gc every 50 edits; the verdict compares the median of the first quarter with the last one.
+ * soak:  EDITS edits of seven kinds (leaf-edit, dependency-type, create-delete, tsconfig-paths, package-exports, rename,
+ *        missing-then-present), in that order, each compared with a clean plugin instance on the same tree: the
+ *        transform output, an error included, must be equal. Each step is labelled by its kind and the row carries
+ *        `kinds: { kind: { steps, mismatches } }`; `missingThenPresent` says whether the importer, transformed before the
+ *        loop while its file was absent, held the missing-import error, and how many steps of that kind were present or
+ *        missing. Heap after gc every 50 edits; the verdict compares the median of the
+ *        first quarter with the last one. CI form (tests/ci/watch-soak.test.ts): NEOSYRINGE_G04_EDITS=14 (two cycles)
+ *        NEOSYRINGE_G04_FILES=4; the long form is the default.
  * close: after buildEnd and closeBundle, whether a Program and three SourceFiles are still reachable.
  * rebuild:  an esbuild-style rebuild on one plugin instance: buildStart, a transform of every container, buildEnd,
  *        no watcher event, no closeBundle; one leaf is edited between two builds. Build 0 is cold. Time and parses per build.
@@ -483,13 +489,32 @@ async function soak(api) {
   const viaAlias = path.join(dir, 'viaalias.ts');
   const viaPkg = path.join(dir, 'viapkg.ts');
   const manifest = path.join(dir, 'node_modules/pkg/package.json');
+  // rename: a file and the class it exports change name together, and its importer follows.
+  const renamedFrom = path.join(dir, 'ren-a.ts');
+  const renamedTo = path.join(dir, 'ren-b.ts');
+  const viaRename = path.join(dir, 'viarename.ts');
+  const renameImporter = (name, file) => `${MARK}import { ${name} } from './${file}';\nexport const c = defineBuilderConfig({ injections: [{ token: ${name} }] });\n`;
+  writeFileSync(renamedFrom, 'export class RenA { constructor() {} }\n');
+  writeFileSync(viaRename, renameImporter('RenA', 'ren-a'));
+  // missing-then-present: an import of a file that does not exist yet, then of one that does.
+  const lateFile = path.join(dir, 'late.ts');
+  const viaMissing = path.join(dir, 'viamissing.ts');
+  writeFileSync(viaMissing, `${MARK}import { Late } from './late';\nexport const c = defineBuilderConfig({ injections: [{ token: Late }] });\n`);
+  // The two importers are transformed once while the session is warm and `late.ts` is absent: the first present state of
+  // the loop is then a change after a missing one, in the same session, not a first sight of the importer.
+  const missingBefore = transform(plugin, viaMissing).startsWith('error:');
+  transform(plugin, viaRename);
+  let renamed = false;
+  let latePresent = false;
+  const missing = { missingBefore, presentSteps: 0, missingSteps: 0 };
   const heap = [];
   let mismatches = 0;
   let tempExists = false;
   let aliasB = false;
   let pkgB = false;
   let depBuddy = false;
-  const kinds = ['leaf-edit', 'dependency-type', 'create-delete', 'tsconfig-paths', 'package-exports'];
+  const kinds = ['leaf-edit', 'dependency-type', 'create-delete', 'tsconfig-paths', 'package-exports', 'rename', 'missing-then-present'];
+  const byKind = Object.fromEntries(kinds.map((kind) => [kind, { steps: 0, mismatches: 0 }]));
   // A changed compiler option replaces the session: its counters are read before it goes, and added up.
   const reasons = new Map();
   let lastProject;
@@ -530,15 +555,45 @@ async function soak(api) {
         writeFileSync(config, tsconfigText(aliasB ? './dep-b.ts' : './dep-a.ts'));
         hook(plugin, 'watchChange', {}, [config, { event: 'update' }]);
         target = viaAlias;
-      } else {
+      } else if (kind === 'package-exports') {
         pkgB = !pkgB;
         writeFileSync(manifest, pkgManifest(pkgB ? './b.d.ts' : './a.d.ts'));
         hook(plugin, 'watchChange', {}, [manifest, { event: 'update' }]);
         target = viaPkg;
+      } else if (kind === 'rename') {
+        const [from, to, name, file] = renamed
+          ? [renamedTo, renamedFrom, 'RenA', 'ren-a']
+          : [renamedFrom, renamedTo, 'RenB', 'ren-b'];
+        unlinkSync(from);
+        hook(plugin, 'watchChange', {}, [from, { event: 'delete' }]);
+        writeFileSync(to, `export class ${name} { constructor() {} }\n`);
+        hook(plugin, 'watchChange', {}, [to, { event: 'create' }]);
+        writeFileSync(viaRename, renameImporter(name, file));
+        hook(plugin, 'watchChange', {}, [viaRename, { event: 'update' }]);
+        renamed = !renamed;
+        target = viaRename;
+      } else {
+        if (!latePresent) {
+          writeFileSync(lateFile, 'export class Late { constructor() {} }\n');
+          hook(plugin, 'watchChange', {}, [lateFile, { event: 'create' }]);
+        } else {
+          unlinkSync(lateFile);
+          hook(plugin, 'watchChange', {}, [lateFile, { event: 'delete' }]);
+        }
+        latePresent = !latePresent;
+        target = viaMissing;
       }
       const live = transform(plugin, target);
       const clean = cleanTransform(api, config, target);
-      if (live !== clean) mismatches += 1;
+      byKind[kind].steps += 1;
+      if (kind === 'missing-then-present') {
+        if (live.startsWith('error:')) missing.missingSteps += 1;
+        else missing.presentSteps += 1;
+      }
+      if (live !== clean) {
+        mismatches += 1;
+        byKind[kind].mismatches += 1;
+      }
       const project = stateOf(api, plugin).project;
       if (project !== lastProject) {
         addUp(lastStats);
@@ -560,6 +615,8 @@ async function soak(api) {
       edits,
       files: soakFiles,
       mismatches,
+      kinds: byKind,
+      missingThenPresent: missing,
       seconds: Math.round((performance.now() - started) / 1000),
       heapMb: heap.map(mb),
       firstQuarterMedianMb: mb(first),

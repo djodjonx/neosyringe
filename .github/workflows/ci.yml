@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node-version: [20, 22]
+        node-version: [20, 22, 24]
 
     steps:
       - uses: actions/checkout@v4
@@ -54,7 +54,7 @@ jobs:
 
       - name: Audit dependencies
         run: pnpm audit --audit-level=high
-        continue-on-error: true
+        continue-on-error: true # continue-on-error: pnpm audit reads the live registry advisory database, which changes without a commit; that step is the only check of the security job
 
   e2e:
     name: E2E
@@ -167,7 +167,7 @@ jobs:
   historical-migration:
     name: Historical migration
     runs-on: ubuntu-latest
-    continue-on-error: true
+    continue-on-error: true # continue-on-error: informative job that builds historical versions, not in the needs of `required`; bounded by timeout-minutes 20
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4

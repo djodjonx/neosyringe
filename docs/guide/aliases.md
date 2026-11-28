@@ -1,4 +1,4 @@
-# Aliases (`useExisting`)
+# Aliases (`useExisting`) <Badge type="tip" text="main only" />
 
 An alias registers a second token for a service that is already registered. `{ token, useExisting }` answers what `useExisting` answers: it builds nothing, caches nothing, owns nothing.
 
