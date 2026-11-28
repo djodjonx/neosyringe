@@ -184,6 +184,29 @@ describe('B3 logs and exit codes', () => {
     expect(readFileSync(path.join(logs, 'unit.log'), 'utf8')).toContain('candidate=/c/candidate.json\n');
   });
 
+  it('B3 an inherited NEOSYRINGE_CANDIDATE never reaches a command: only the env of the command itself can set it', () => {
+    // Inside `qualify --run`, the test-ci process has NEOSYRINGE_CANDIDATE set (scripts/ci/lib/qualification.mjs, COMMANDS test-ci),
+    // and the tests it runs call runCommands with a candidate-less context: the stale value must not leak into the commands.
+    const testCi = COMMANDS.find((command) => command.id === 'test-ci');
+    const env = typeof testCi?.env === 'function' ? testCi.env : () => ({});
+    const echo = (id: string): QualificationCommand => ({ ...node(id, 'console.log("candidate=" + process.env.NEOSYRINGE_CANDIDATE)'), env });
+    const plain = node('plain', 'console.log("candidate=" + process.env.NEOSYRINGE_CANDIDATE)');
+    const inherited = process.env.NEOSYRINGE_CANDIDATE;
+    process.env.NEOSYRINGE_CANDIDATE = '/stale/candidate.json';
+    try {
+      const { logsDir } = run([echo('unit'), plain]);
+      expect(readFileSync(path.join(logsDir, 'unit.log'), 'utf8')).toContain('candidate=undefined\n');
+      expect(readFileSync(path.join(logsDir, 'plain.log'), 'utf8')).toContain('candidate=undefined\n');
+      const logs = temp('neosyringe-qualification-stale-');
+      runCommands([echo('unit'), plain], { cwd: root, logsDir: logs, context: { candidate: '/c/candidate.json', logsDir: logs } });
+      expect(readFileSync(path.join(logs, 'unit.log'), 'utf8')).toContain('candidate=/c/candidate.json\n');
+      expect(readFileSync(path.join(logs, 'plain.log'), 'utf8')).toContain('candidate=undefined\n');
+    } finally {
+      if (inherited === undefined) delete process.env.NEOSYRINGE_CANDIDATE;
+      else process.env.NEOSYRINGE_CANDIDATE = inherited;
+    }
+  });
+
   it('B3 a pass without log is refused (missing log)', () => {
     const ran = run();
     const ledger = ledgerOf(['unit']);
