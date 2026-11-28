@@ -201,10 +201,13 @@ export function runCommands(table, { cwd, logsDir, context = {} }) {
     let exitCode;
     try {
       writeSync(fd, `$ ${[entry.command, ...args].join(' ')}\n`);
+      // NEOSYRINGE_CANDIDATE comes from the command's own env only: the test-ci process has it set under `qualify --run`,
+      // and a command run by its tests with no candidate must not inherit that value.
+      const { NEOSYRINGE_CANDIDATE: _inherited, ...inheritedEnv } = process.env;
       const ran = spawnSync(entry.command, args, {
         cwd,
         stdio: ['ignore', fd, fd],
-        env: { ...process.env, ...(typeof entry.env === 'function' ? entry.env(context) : entry.env) },
+        env: { ...inheritedEnv, ...(typeof entry.env === 'function' ? entry.env(context) : entry.env) },
       });
       exitCode = ran.status ?? 1;
       writeSync(fd, `\nexit ${exitCode}\n`);
