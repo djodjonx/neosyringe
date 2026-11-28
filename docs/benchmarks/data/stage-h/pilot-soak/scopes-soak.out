@@ -1,0 +1,11 @@
+{"kind":"memory","cycles":1000,"heapUsedBytes":38944648}
+{"kind":"memory","cycles":2000,"heapUsedBytes":39248976}
+{"kind":"memory","cycles":3000,"heapUsedBytes":39566704}
+{"kind":"memory","cycles":4000,"heapUsedBytes":39924392}
+{"kind":"memory","cycles":5000,"heapUsedBytes":40017176}
+{"kind":"memory","cycles":6000,"heapUsedBytes":40046408}
+{"kind":"memory","cycles":7000,"heapUsedBytes":40217112}
+{"kind":"memory","cycles":8000,"heapUsedBytes":40247384}
+{"kind":"memory","cycles":9000,"heapUsedBytes":40331824}
+{"kind":"memory","cycles":10000,"heapUsedBytes":40340560}
+{"kind":"report","node":"v22.23.2","gc":true,"wave":50,"baselineHeapBytes":37143712,"report":{"cycles":10000,"ownedBuilt":6250,"ownedDisposed":6250,"borrowedBuilt":10000,"borrowedDisposed":0,"txLate":2500,"activeScopes":0,"listeners":0,"inFlight":0,"skipped":0,"reported":7500,"drained":{"completed":true,"pending":0}},"expected":{"cycles":10000,"ownedBuilt":6250,"ownedDisposed":6250,"borrowedBuilt":10000,"borrowedDisposed":0,"txLate":2500,"activeScopes":0,"listeners":0,"inFlight":0,"skipped":0,"reported":7500,"drained":{"completed":true,"pending":0}},"same":true}

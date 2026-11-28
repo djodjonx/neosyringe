@@ -1,0 +1,10 @@
+== measure start 2026-11-28 15:48:41 node v22.23.2
+== pilot start 15:48:41 load { 2.42 3.46 4.18 }
+== pilot exit 0 secs 4 end-load { 2.46 3.45 4.17 }
+== scopes-soak start 15:48:45 load { 2.46 3.45 4.17 }
+== scopes-soak exit 0 secs 2 end-load { 2.46 3.45 4.17 }
+== watch-soak start 15:48:47 load { 2.46 3.45 4.17 }
+== watch-soak exit 0 secs 7 end-load { 2.92 3.52 4.18 }
+== watch-close start 15:48:54 load { 2.92 3.52 4.18 }
+== watch-close exit 0 secs 1 end-load { 2.92 3.52 4.18 }
+== measure done 2026-11-28 15:48:55 load { 2.92 3.52 4.18 }
