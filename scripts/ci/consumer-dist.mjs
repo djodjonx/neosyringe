@@ -7,6 +7,7 @@
 // T21: each tarball is proven to carry the build on disk (scripts/ci/lib/tarball-proof.mjs), then the
 // integrated scenario and the closed bundle are compiled by the installed plugin and run.
 // G07: the examples of examples/new-api are typechecked against the tarballs, built by the installed plugin and run.
+// T12: the pilot of examples/production-http, with its request scopes, is typechecked, built by the installed plugin and run.
 // The temporary directory is removed in finally.
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -628,6 +629,45 @@ insideConsumer(require.resolve('@djodjonx/neosyringe-lsp'));
   }
   if (t21Warnings.length > warningsBefore) fail(`g07 examples build warned\n${t21Warnings.slice(warningsBefore).join('\n')}`);
   step(`g07 examples from the tarballs (${g07Names.length}): typechecked, built by the installed plugin and run, equal to the pinned values`);
+
+  // T12 pilot: examples/production-http, a Node HTTP pilot with request scopes, is copied as it is, typechecked against
+  // the tarballs, built by the installed plugin and run. Its report is compared with the pinned one. Nothing in this block
+  // points at a source of the repository: the packages come from `node_modules` of the consumer.
+  const pilotDir = path.join(consumerDir, 'pilot');
+  mkdirSync(pilotDir, { recursive: true });
+  cpSync(path.join(root, 'examples/production-http/src'), path.join(pilotDir, 'src'), { recursive: true });
+  const pilotConfig = path.join(consumerDir, 'tsconfig.pilot.json');
+  writeFileSync(pilotConfig, `${JSON.stringify({
+    compilerOptions: {
+      target: 'ES2022',
+      module: 'ESNext',
+      moduleResolution: 'bundler',
+      strict: true,
+      skipLibCheck: true,
+      noEmit: true,
+      types: ['node'],
+    },
+    include: ['pilot/src/**/*.ts'],
+  }, null, 2)}\n`);
+  // The pilot imports node:http. Node's types are a dev dependency of this consumer only, at the version the lockfile
+  // holds for the Node major that runs this script (the first one it holds when none matches).
+  const nodeTypes = [...readFileSync(path.join(root, 'pnpm-lock.yaml'), 'utf8').matchAll(/^ {2}'@types\/node@(\d+\.\d+\.\d+)':/gm)].map((match) => match[1]);
+  const nodeTypesVersion = nodeTypes.find((version) => version.startsWith(`${process.versions.node.split('.')[0]}.`)) ?? nodeTypes[0];
+  if (nodeTypesVersion === undefined) fail('pnpm-lock.yaml pins no @types/node for the pilot typecheck');
+  const nodeTypesInstall = npmInstall(consumerDir, ['--prefer-offline', '--save-dev', `@types/node@${nodeTypesVersion}`]);
+  if (nodeTypesInstall.status !== 0) fail(`consumer install of @types/node@${nodeTypesVersion} failed\n${nodeTypesInstall.output}`);
+  const pilotTypes = run(tsc, ['--noEmit', '-p', pilotConfig], consumerDir);
+  if (pilotTypes.status !== 0) fail(`the pilot does not typecheck against the tarballs\n${pilotTypes.output}`);
+  const pilotWarningsBefore = t21Warnings.length;
+  const pilotBuilt = await bundleT21('pilot/src/smoke.ts', { validation: 'strict' }, 'production', pilotConfig);
+  const pilotReport = runBundled('pilot.cjs', pilotBuilt.code);
+  const pilotExpected = readJson(path.join(t21Fixtures, 'production-http.expected.json'));
+  if (!isDeepStrictEqual(pilotReport, pilotExpected)) {
+    fail(`the pilot from the tarballs differs from tests/e2e/fixtures/production-http.expected.json\n${JSON.stringify(pilotReport)}`);
+  }
+  if (t21Warnings.length > pilotWarningsBefore) fail(`the pilot build warned\n${t21Warnings.slice(pilotWarningsBefore).join('\n')}`);
+  step(`pilot from the tarballs (@types/node ${nodeTypesVersion}): typechecked, built by the installed plugin and run, equal to the pinned report`);
+  // end T12 pilot
 
   const runtimeTarball = packed.find((item) => item.name === '@djodjonx/neosyringe')?.tarball;
   if (!runtimeTarball) fail('runtime tarball was not packed');
