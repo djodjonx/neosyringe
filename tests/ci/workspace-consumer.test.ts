@@ -3,15 +3,17 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { placeArchives } from './helpers/archives';
 import { boolField, isRecord, listField, parseJson, recordOf, stringField, stringsOf } from './helpers/json';
+import { attemptsFor, describeFailures, forcedInstaller, installWorkspace, label, type Attempt, type Installer, type WorkspaceInput } from './helpers/workspace-install';
 
 // B5 (topic 08, REVUE-FINALE workspace-consumer): a mini-monorepo outside the repository, built from the packed archives
 // of the product. Producer @acme/tokens publishes a tokens manifest, @acme/barrel re-exports it and exports a class,
 // @acme/app consumes both. The installed copies of @djodjonx/neosyringe-core, -cli and -plugin do the work, in child
-// processes started inside the workspace. No clock is read. The installer is pnpm in offline mode; npm workspaces
-// are the fallback, and the one used is logged.
+// processes started inside the workspace. No clock is read. The installer is pnpm offline, then pnpm with the network,
+// then npm offline, then npm with the network (tests/ci/helpers/workspace-install.ts); the one that worked is logged, and
+// NEOSYRINGE_WORKSPACE_INSTALLER=pnpm|npm runs one of them alone.
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const fixtures = path.join(root, 'tests/ci/fixtures/workspace-consumer');
@@ -19,7 +21,8 @@ const PUBLIC = ['neosyringe', 'core', 'ui', 'cli', 'unplugin'];
 const REMEDY = 'publish the token through a tokens manifest: neosyringe-check --tokens-manifest <file> --contract-version <v>, and reference it in package.json neosyringe.tokensManifest';
 
 let ws = '';
-let installer = 'pnpm';
+let installer: Installer = 'pnpm';
+let installed: Attempt = { installer: 'pnpm', offline: true };
 let manifestKey = '';
 
 interface Probe {
@@ -63,7 +66,8 @@ function variant(version: string, edit: (pkg: Record<string, unknown>, manifest:
   return tarball;
 }
 
-function install(): void {
+/** The workspace root: the archives of the product, and the TypeScript of this repository linked, whichever installer runs. */
+function workspaceInput(): WorkspaceInput {
   const prefixes: Record<string, string> = {
     neosyringe: 'djodjonx-neosyringe-0',
     core: 'djodjonx-neosyringe-core-',
@@ -73,28 +77,20 @@ function install(): void {
   };
   const files = readdirSync(path.join(ws, 'archives'));
   const archives = Object.fromEntries(PUBLIC.map((name) => [name, files.find((file) => file.startsWith(prefixes[name] ?? '\0')) ?? '']));
-  const spec = (name: string) => `file:${path.join(ws, 'archives', archives[name] ?? '')}`;
-  const dev = {
-    '@djodjonx/neosyringe': spec('neosyringe'),
-    '@djodjonx/neosyringe-core': spec('core'),
-    '@djodjonx/neosyringe-ui': spec('ui'),
-    '@djodjonx/neosyringe-cli': spec('cli'),
-    '@djodjonx/neosyringe-plugin': spec('unplugin'),
-    typescript: `link:${path.join(root, 'node_modules/typescript')}`,
+  const archive = (name: string) => path.join(ws, 'archives', archives[name] ?? '');
+  return {
+    dir: ws,
+    archives: {
+      '@djodjonx/neosyringe': archive('neosyringe'),
+      '@djodjonx/neosyringe-core': archive('core'),
+      '@djodjonx/neosyringe-ui': archive('ui'),
+      '@djodjonx/neosyringe-cli': archive('cli'),
+      '@djodjonx/neosyringe-plugin': archive('unplugin'),
+    },
+    overridden: ['@djodjonx/neosyringe-core', '@djodjonx/neosyringe-ui'],
+    linked: { typescript: path.join(root, 'node_modules/typescript') },
+    workspaces: ['packages/*'],
   };
-  const overrides = { '@djodjonx/neosyringe-core': spec('core'), '@djodjonx/neosyringe-ui': spec('ui') };
-  const pnpm = installer === 'pnpm';
-  json(path.join(ws, 'package.json'), {
-    name: 'ws-root',
-    private: true,
-    devDependencies: dev,
-    ...(pnpm ? { pnpm: { overrides } } : { overrides, workspaces: ['packages/*'] }),
-  });
-  if (pnpm) write(path.join(ws, 'pnpm-workspace.yaml'), "packages:\n  - 'packages/*'\n");
-  const ran = pnpm
-    ? spawnSync('pnpm', ['install', '--offline', '--ignore-scripts'], { cwd: ws, encoding: 'utf8' })
-    : spawnSync('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: ws, encoding: 'utf8' });
-  if (ran.status !== 0) throw new Error(`${installer} install failed\n${ran.stdout}\n${ran.stderr}`);
 }
 
 /** What the installed core says of each name, from one resolver: `name` is a variable, `name:Token` a token initializer. */
@@ -128,15 +124,11 @@ beforeAll(() => {
   const source = placeArchives(path.join(ws, 'archives'), process.env.NEOSYRINGE_CANDIDATE, root, PUBLIC);
   console.info(`workspace-consumer: archives ${source === 'candidate' ? `of the candidate ${process.env.NEOSYRINGE_CANDIDATE}` : 'packed from the build on disk'}`);
   json(path.join(ws, 'packages/tokens/package.json'), { name: '@acme/tokens', version: '1.0.0' });
-  try {
-    install();
-  } catch (error) {
-    console.info(`workspace-consumer: pnpm offline failed, npm workspaces used\n${error instanceof Error ? error.message.slice(0, 400) : String(error)}`);
-    installer = 'npm';
-    rmSync(path.join(ws, 'node_modules'), { recursive: true, force: true });
-    install();
-  }
-  console.info(`workspace-consumer: installer ${installer}`);
+  const first = installWorkspace(workspaceInput(), attemptsFor(forcedInstaller(process.env.NEOSYRINGE_WORKSPACE_INSTALLER)));
+  installed = first.attempt;
+  installer = first.attempt.installer;
+  if (first.failed.length > 0) console.info(`workspace-consumer: ${first.failed.length} install attempt(s) failed before the one that ran\n${describeFailures(first.failed).slice(0, 1200)}`);
+  console.info(`workspace-consumer: installer ${label(installed)}`);
 
   // Producer: sources from the templates, declarations by tsc, a tokens manifest by the packed CLI.
   const tokens = path.join(ws, 'packages/tokens');
@@ -225,7 +217,8 @@ beforeAll(() => {
   json(path.join(linked, 'package.json'), { name: '@acme/linked-app', version: '1.0.0', type: 'module', dependencies: { '@acme/tokens': pnpmOrStar() } });
   json(path.join(linked, 'tsconfig.json'), consumerConfig);
   write(path.join(linked, 'src/identity.ts'), "import type { User } from '@acme/tokens/types';\nexport const probe: User = null!;\n");
-  install();
+  // The packages are written: install again with the attempt that worked, no other.
+  installWorkspace(workspaceInput(), [installed]);
   for (const name of ['probe.mjs', 'session.mjs']) cpSync(path.join(fixtures, name), path.join(ws, name));
 }, 240_000);
 
@@ -319,5 +312,111 @@ describe('B5 workspace consumer', () => {
     expect(result.warnings[0]).toMatch(/references/i);
     expect(result.analysed).toBe(true);
     expect(existsSync(path.join(ws, 'node_modules/@djodjonx/neosyringe-plugin/package.json'))).toBe(true);
+  });
+});
+
+// The installers themselves, on a workspace of two tiny archives and one directory, with no build and no registry. Each test
+// runs the real pnpm or npm in its own folder. Under CI=true pnpm freezes its lockfile, so the CI cases set it.
+describe('B5 workspace installers', () => {
+  const scratch: string[] = [];
+
+  afterEach(() => {
+    for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** A workspace root with the archives `mini-a` and `mini-b` (each a package.json only) and the directory `stand` to link. */
+  function mini(): { input: WorkspaceInput; stand: string; archive: (name: string) => string } {
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'neosyringe-workspace-installers-')));
+    scratch.push(dir);
+    const archive = (name: string): string => {
+      const folder = path.join(dir, 'build', name, 'package');
+      json(path.join(folder, 'package.json'), { name, version: '1.0.0' });
+      const file = path.join(dir, 'archives', `${name}.tgz`);
+      mkdirSync(path.dirname(file), { recursive: true });
+      run('tar', ['-czf', file, '-C', path.dirname(folder), 'package'], dir);
+      return file;
+    };
+    const stand = path.join(dir, 'stand');
+    json(path.join(stand, 'package.json'), { name: 'stand', version: '1.0.0' });
+    const root = path.join(dir, 'ws');
+    mkdirSync(root);
+    return { input: { dir: root, archives: { 'mini-a': archive('mini-a') }, overridden: [], linked: { stand }, workspaces: ['packages/*'] }, stand, archive };
+  }
+
+  /** The environment of a machine where `pnpm` starts and fails, whatever it is asked. */
+  function brokenPnpm(): NodeJS.ProcessEnv {
+    const bin = mkdtempSync(path.join(tmpdir(), 'neosyringe-broken-pnpm-'));
+    scratch.push(bin);
+    writeFileSync(path.join(bin, 'pnpm'), '#!/bin/sh\necho "broken pnpm: not usable here" >&2\nexit 1\n', { mode: 0o755 });
+    return { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}` };
+  }
+
+  it('npm installs an archive and links a directory with a file: specifier', () => {
+    const { input, stand } = mini();
+    const done = installWorkspace(input, attemptsFor('npm'));
+    expect(done.attempt).toEqual({ installer: 'npm', offline: true });
+    expect(realpathSync(path.join(input.dir, 'node_modules/stand'))).toBe(stand);
+    expect(existsSync(path.join(input.dir, 'node_modules/mini-a/package.json'))).toBe(true);
+  });
+
+  it('pnpm installs an archive and links a directory with a link: specifier', () => {
+    const { input, stand } = mini();
+    const done = installWorkspace(input, attemptsFor('pnpm'));
+    expect(done.attempt).toEqual({ installer: 'pnpm', offline: true });
+    // A `file:` directory would be a copy in the pnpm store: only `link:` resolves to the directory itself.
+    expect(realpathSync(path.join(input.dir, 'node_modules/stand'))).toBe(stand);
+    expect(existsSync(path.join(input.dir, 'node_modules/mini-a/package.json'))).toBe(true);
+  });
+
+  it('under CI=true pnpm installs a second time with a package added (the lockfile is not frozen)', () => {
+    const { input, archive } = mini();
+    const env = { ...process.env, CI: 'true' };
+    installWorkspace(input, attemptsFor('pnpm'), env);
+    installWorkspace({ ...input, archives: { ...input.archives, 'mini-b': archive('mini-b') } }, attemptsFor('pnpm'), env);
+    expect(existsSync(path.join(input.dir, 'node_modules/mini-b/package.json'))).toBe(true);
+  });
+
+  it('when pnpm fails with and without the network, npm is the installer that ran', () => {
+    const { input, stand } = mini();
+    const done = installWorkspace(input, attemptsFor(undefined), brokenPnpm());
+    expect(done.attempt).toEqual({ installer: 'npm', offline: true });
+    expect(done.failed.map((failure) => label(failure.attempt))).toEqual(['pnpm install --offline', 'pnpm install']);
+    expect(realpathSync(path.join(input.dir, 'node_modules/stand'))).toBe(stand);
+  });
+
+  it('a forced installer is the only one that runs', () => {
+    const { input } = mini();
+    const done = installWorkspace(input, attemptsFor(forcedInstaller('npm')), brokenPnpm());
+    expect(done.failed).toEqual([]);
+    expect(done.attempt.installer).toBe('npm');
+  });
+
+  it('a value that is neither pnpm nor npm cannot force an installer', () => {
+    expect(() => forcedInstaller('yarn')).toThrow('NEOSYRINGE_WORKSPACE_INSTALLER must be pnpm or npm, got yarn');
+    expect(forcedInstaller('')).toBeUndefined();
+  });
+
+  /** The message of the error thrown when an archive does not exist, so that every installer fails on it. */
+  function missingArchiveMessage(): string {
+    const { input } = mini();
+    try {
+      installWorkspace({ ...input, archives: { 'mini-a': path.join(input.dir, 'missing-archive.tgz') } }, attemptsFor(undefined));
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+    return '';
+  }
+
+  it('every installer is tried in the order pnpm offline, pnpm, npm offline, npm', () => {
+    const message = missingArchiveMessage();
+    const heads = [...message.matchAll(/^--- (.*) \(exit /gm)].map((found) => found[1]);
+    expect(heads).toEqual(['pnpm install --offline', 'pnpm install', 'npm install --offline', 'npm install']);
+  });
+
+  it('the error keeps the output of each failed attempt, the reason the installer printed', () => {
+    const message = missingArchiveMessage();
+    const sections = message.split('--- ').slice(1);
+    expect(sections).toHaveLength(4);
+    for (const section of sections) expect(section).toContain('missing-archive.tgz');
   });
 });
