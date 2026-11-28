@@ -20,6 +20,11 @@ import neoSyringeTransformer from '../src/transformer';
  * still type-check there, and so must a consumer that calls `container.on` with the public listener shape.
  */
 
+// A TypeScript Program built in the worker takes about 2 s here and up to 7.4 s under CPU load and coverage (6.6 s on CI run
+// 46172197382, job 141072392480), and the 5 s default of vitest cuts it on a slow runner: the test says its own limit,
+// as tests/ci/workspace-consumer.test.ts:23-25 does.
+const TEST_TIMEOUT = 30_000;
+
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const extras: ProgramTransformerExtras = { ts };
 
@@ -314,61 +319,61 @@ function transformedText(name: string): string {
 describe('T23 B5 the transformed program type-checks with the consumer options (inline layout)', () => {
   it('T23-R1 factories written against the public FactoryContext, in an open container, raise no diagnostic', () => {
     expect(diagnosticsOf(['open.ts'])).toEqual([]);
-  });
+  }, TEST_TIMEOUT);
 
   it('T23-R1 the same factories in a closed container (direct reads, internal resolvers) raise no diagnostic', () => {
     expect(diagnosticsOf(['closed.ts'])).toEqual([]);
-  });
+  }, TEST_TIMEOUT);
 
   it('T23-R1 the same factories in a minimal container raise no diagnostic', () => {
     expect(diagnosticsOf(['minimal.ts'])).toEqual([]);
-  });
+  }, TEST_TIMEOUT);
 
   it('T23-R2 a consumer that types its resolve listener with the public Token shape raises no diagnostic', () => {
     expect(diagnosticsOf(['open.ts', 'closed.ts', 'consumer.ts'])).toEqual([]);
-  });
+  }, TEST_TIMEOUT);
 
   it('E17-P17 resolveMany takes a class, an interface and a property token on the transformed program, in the container and in a factory context', () => {
     expect(diagnosticsOf(['many.ts'])).toEqual([]);
-  });
+  }, TEST_TIMEOUT);
 
   it('E16-P17 overrideMany takes a class, an interface and a property token on the transformed program, open and closed', () => {
     expect(diagnosticsOf(['override-many-open.ts'], { testOverrides: true })).toEqual([]);
     expect(diagnosticsOf(['override-many-closed.ts'], { testOverrides: true })).toEqual([]);
-  });
+  }, TEST_TIMEOUT);
 
   it('E16-P18 a class entry whose factory returns another type is still refused on the transformed program, alone and beside an interface entry', () => {
     const found = diagnosticsOf(['override-many-wrong.ts'], { testOverrides: true });
     expect(found.map((line) => line.replace(/:\d+:\d+.*$/, ''))).toEqual(['TS2769 override-many-wrong.ts', 'TS2769 override-many-wrong.ts']);
-  });
+  }, TEST_TIMEOUT);
 
   it('E18-P16 createScope takes the values of an interface and a property token on the transformed program, open and closed', () => {
     expect(diagnosticsOf(['scope-inputs-open.ts'])).toEqual([]);
     expect(diagnosticsOf(['scope-inputs-closed.ts'])).toEqual([]);
-  });
+  }, TEST_TIMEOUT);
 
   it('E18-P16 createScope takes the same values on a minimal container, open and closed', () => {
     expect(diagnosticsOf(['scope-inputs-minimal-open.ts'])).toEqual([]);
     expect(diagnosticsOf(['scope-inputs-minimal-closed.ts'])).toEqual([]);
-  });
+  }, TEST_TIMEOUT);
 
   it('E18-P16 createScope with no options is refused on the transformed program', () => {
     const found = diagnosticsOf(['scope-inputs-wrong.ts']);
     expect(found.map((line) => line.replace(/:\d+:\d+.*$/, ''))).toEqual(['TS2554 scope-inputs-wrong.ts']);
-  });
+  }, TEST_TIMEOUT);
 
   it('E20-P23 an alias token is read and listed beside its target with no cast, open and closed, full and minimal', () => {
     for (const name of ['alias-open.ts', 'alias-closed.ts', 'alias-minimal-open.ts', 'alias-minimal-closed.ts']) {
       expect(diagnosticsOrThrown([name]), name).toEqual([]);
       expect(transformedText(name), `${name}: the container has an accessor of the alias`).toMatch(/private _(?:direct|get)_Logger_\w+\(\)/);
     }
-  });
+  }, TEST_TIMEOUT);
 
   it('E20-P23 an alias whose target has not the type of its token reaches an analyzer error', () => {
     expect(diagnosticsOrThrown(['alias-wrong.ts']).join('\n')).toMatch(/threw: .*not assignable to token type 'Other'/);
-  });
+  }, TEST_TIMEOUT);
 
   it('T23-R2 the inline program is really transformed: the container class is in the user file', () => {
     expect(transformedText('open.ts')).toContain('class NeoContainer_');
-  });
+  }, TEST_TIMEOUT);
 });

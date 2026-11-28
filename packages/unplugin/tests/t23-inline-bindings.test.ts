@@ -24,6 +24,11 @@ import neoSyringeTransformer from '../src/transformer';
  * Program over the transformed text has no diagnostic).
  */
 
+// A TypeScript Program built in the worker takes about 2 s here and up to 7.4 s under CPU load and coverage (6.6 s on CI run
+// 46172197382, job 141072392480), and the 5 s default of vitest cuts it on a slow runner: the test says its own limit,
+// as tests/ci/workspace-consumer.test.ts:23-25 does.
+const TEST_TIMEOUT = 30_000;
+
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const extras: ProgramTransformerExtras = { ts };
 
@@ -783,5 +788,5 @@ describe('T23-G4 a parent class declared in the container file is read by its ow
     const exported = await run(PARENT_CLASS_OWN_FILE);
     expect(exported.label).toBe('logger of the container file');
     expect(exported.isLogger).toBe(true);
-  });
+  }, TEST_TIMEOUT);
 });

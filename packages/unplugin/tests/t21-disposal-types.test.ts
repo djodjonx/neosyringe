@@ -19,6 +19,11 @@ import neoSyringeTransformer from '../src/transformer';
  * consumer has the disposable lib, and a consumer without it must still compile and end its containers with `destroy()`.
  */
 
+// A TypeScript Program built in the worker takes about 2 s here and up to 7.4 s under CPU load and coverage (6.6 s on CI run
+// 46172197382, job 141072392480), and the 5 s default of vitest cuts it on a slow runner: the test says its own limit,
+// as tests/ci/workspace-consumer.test.ts:23-25 does.
+const TEST_TIMEOUT = 30_000;
+
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const extras: ProgramTransformerExtras = { ts };
 
@@ -180,13 +185,13 @@ describe('T21-P23 D7 await using is typed on the transformed program when the co
     for (const file of ['using-open.ts', 'using-closed.ts', 'using-minimal.ts', 'using-minimal-closed.ts']) {
       expect(diagnosticsOf(file, WITH_LIB), file).toEqual([]);
     }
-  });
+  }, TEST_TIMEOUT);
 
   it('T21-P23 a scope made from a template with inputs, and the template itself, are await using resources', () => {
     for (const file of ['using-model-open.ts', 'using-model-closed.ts', 'using-model-minimal.ts']) {
       expect(diagnosticsOf(file, WITH_LIB), file).toEqual([]);
     }
-  });
+  }, TEST_TIMEOUT);
 });
 
 describe('T21-P24 D7 a consumer without the disposable lib still compiles and ends its containers with destroy()', () => {
@@ -194,11 +199,11 @@ describe('T21-P24 D7 a consumer without the disposable lib still compiles and en
     for (const file of ['ending-open.ts', 'ending-closed.ts', 'ending-minimal.ts', 'ending-model-open.ts', 'ending-model-closed.ts', 'ending-model-minimal.ts']) {
       expect(diagnosticsOf(file, WITHOUT_LIB), file).toEqual([]);
     }
-  });
+  }, TEST_TIMEOUT);
 
   it('T21-P24 the same containers, ended with destroy(), raise no diagnostic with the disposable lib either', () => {
     for (const file of ['ending-open.ts', 'ending-model-closed.ts', 'ending-minimal.ts']) {
       expect(diagnosticsOf(file, WITH_LIB), file).toEqual([]);
     }
-  });
+  }, TEST_TIMEOUT);
 });

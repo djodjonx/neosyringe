@@ -18,6 +18,11 @@ vi.mock('@djodjonx/neosyringe-core/context', () => import('../../core/src/TSCont
 import { neoSyringePlugin } from '../src/index';
 import neoSyringeTransformer from '../src/transformer';
 
+// A TypeScript Program built in the worker takes about 2 s here and up to 7.4 s under CPU load and coverage (6.6 s on CI run
+// 46172197382, job 141072392480), and the 5 s default of vitest cuts it on a slow runner: the test says its own limit,
+// as tests/ci/workspace-consumer.test.ts:23-25 does.
+const TEST_TIMEOUT = 30_000;
+
 const CONTAINER_FILE = '/project/src/container.ts';
 const CONTAINER_CODE = `
   import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
@@ -87,7 +92,7 @@ describe('observation option', () => {
       expect(hasObservation(pluginCode(options)), `plugin, ${JSON.stringify(options)}`).toBe(false);
       expect(hasObservation(transformerCode(options)), `transformer, ${JSON.stringify(options)}`).toBe(false);
     }
-  });
+  }, TEST_TIMEOUT);
 
   it('O12 the option is its own: it does not turn on test overrides or the debug data, and they do not turn it on', () => {
     process.env.NODE_ENV = 'test';
@@ -97,12 +102,12 @@ describe('observation option', () => {
     expect(observed).toContain('Debug data stripped at build time');
     const others = pluginCode({ testOverrides: true, debug: true });
     expect(hasObservation(others)).toBe(false);
-  });
+  }, TEST_TIMEOUT);
 
   it('O12 production does not refuse it: observation is meant for production builds', () => {
     process.env.NODE_ENV = 'production';
     expect(hasObservation(pluginCode({ observation: true }))).toBe(true);
     expect(hasObservation(transformerCode({ observation: true }))).toBe(true);
     expect(hasObservation(pluginCode())).toBe(false);
-  });
+  }, TEST_TIMEOUT);
 });

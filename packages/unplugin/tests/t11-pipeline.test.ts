@@ -9,6 +9,11 @@ import { TSContext } from '@djodjonx/neosyringe-core/context';
 import { neoSyringePlugin } from '../src/index';
 import neoSyringeTransformer from '../src/transformer';
 
+// A TypeScript Program built in the worker takes about 2 s here and up to 7.4 s under CPU load and coverage (6.6 s on CI run
+// 46172197382, job 141072392480), and the 5 s default of vitest cuts it on a slow runner: the test says its own limit,
+// as tests/ci/workspace-consumer.test.ts:23-25 does.
+const TEST_TIMEOUT = 30_000;
+
 const require = createRequire(import.meta.url);
 const ROOT = repoRoot();
 
@@ -310,7 +315,7 @@ describe('T11 pipeline', () => {
     expect(tLeft()).toBeInstanceOf(transformer.mod.LeftImpl);
     expect(tRight()).toBeInstanceOf(transformer.mod.RightImpl);
     expect(typeof (transformer.mod.empty as { resolve?: unknown }).resolve).toBe('function');
-  });
+  }, TEST_TIMEOUT);
 
   it('T11-P2-default-parent', () => {
     const dir = tempDir('t11-p2-');

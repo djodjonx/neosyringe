@@ -18,6 +18,11 @@ vi.mock('@djodjonx/neosyringe-core/context', () => import('../../core/src/TSCont
 import { neoSyringePlugin } from '../src/index';
 import neoSyringeTransformer from '../src/transformer';
 
+// A TypeScript Program built in the worker takes about 2 s here and up to 7.4 s under CPU load and coverage (6.6 s on CI run
+// 46172197382, job 141072392480), and the 5 s default of vitest cuts it on a slow runner: the test says its own limit,
+// as tests/ci/workspace-consumer.test.ts:23-25 does.
+const TEST_TIMEOUT = 30_000;
+
 const CONTAINER_FILE = '/project/src/container.ts';
 const CONTAINER_CODE = `
   import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
@@ -125,7 +130,7 @@ describe('testOverrides option', () => {
     expect(transformerOmitted.code).toBe('NEO_TEST_API_DISABLED');
     expect(transformerDisabled.code).toBe('NEO_TEST_API_DISABLED');
     expect(transformerEnabled.value).toBe('mock-value');
-  });
+  }, TEST_TIMEOUT);
 
   it('T10-P7 plugin and transformer reject testOverrides in production', () => {
     process.env.NODE_ENV = 'production';
