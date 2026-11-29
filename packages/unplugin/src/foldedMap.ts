@@ -176,12 +176,57 @@ export function findFoldedSource(map: MapFields, id: string, code: string, baseD
   return byText.length === 1 ? (byText[0] ?? -1) : -1;
 }
 
+/**
+ * The map of a chunk as Rollup gives it (`SourceMap`, rollup@4.55.2 rollup.d.ts): its fields, and the two methods that a later
+ * plugin or a caller of the JS API reads it with. A restore returns a map with the same shape.
+ */
+export interface ChunkMap extends MapFields {
+  version: number;
+  file?: string;
+  sources: (string | null)[];
+  sourcesContent?: (string | null)[];
+  names?: string[];
+  mappings: string;
+  /** The JSON of the map. */
+  toString(): string;
+  /** The map as a `data:` URL. */
+  toUrl(): string;
+}
+
+/** A restored chunk map: it carries the fields of the map it replaces and, on its prototype, `toString()` and `toUrl()` (as Rollup's `SourceMap` does). */
+class RestoredMap implements ChunkMap {
+  declare version: number;
+  declare file?: string;
+  declare sources: (string | null)[];
+  declare sourcesContent?: (string | null)[];
+  declare names?: string[];
+  declare mappings: string;
+
+  constructor(from: MapFields, restored: RestoredFields) {
+    // Every own data field of the replaced map (`debugId`, `x_google_ignoreList`, ...) stays; the three that a restore rewrites follow.
+    // A method of the replaced map is not copied: Vite 8's map holds `toString`/`toUrl` closures over its own data, which would keep
+    // the text of the map before the restore.
+    const data = Object.fromEntries(Object.entries(from).filter(([, value]) => typeof value !== 'function'));
+    Object.assign(this, data, { sources: restored.sources, sourcesContent: restored.sourcesContent ?? from.sourcesContent, mappings: restored.mappings });
+  }
+
+  toString(): string {
+    return JSON.stringify(this);
+  }
+
+  toUrl(): string {
+    return `data:application/json;charset=utf-8;base64,${Buffer.from(this.toString()).toString('base64')}`;
+  }
+}
+
 /** The part of a Rollup chunk that a restore reads and rewrites. */
 interface FoldedChunk {
   type: 'chunk';
   fileName: string;
+  /** The name of the `.map` asset of the chunk: `output.sourcemapFileNames` changes it, and it is null for an inline or no map. */
+  sourcemapFileName?: string | null;
   code: string;
-  map: (MapFields & { sources: (string | null)[]; sourcesContent?: (string | null)[]; mappings: string }) | null;
+  map: ChunkMap | null;
 }
 
 /** The part of a Rollup asset: the `.map` file written beside a chunk. */
@@ -202,11 +247,11 @@ export interface FoldedModule {
 const INLINE_MAP = /\/\/# sourceMappingURL=data:application\/json;charset=utf-8;base64,[A-Za-z0-9+/=]+/;
 
 function isChunk(item: BundleItem): item is FoldedChunk {
-  return item.type === 'chunk';
+  return item.type === 'chunk' && 'code' in item && typeof item.code === 'string' && 'map' in item;
 }
 
 function isAsset(item: BundleItem): item is FoldedAsset {
-  return item.type === 'asset';
+  return item.type === 'asset' && 'source' in item;
 }
 
 /**
@@ -245,18 +290,15 @@ export function restoreBundle(
       const names = folded.layout.extras.map((extra) => extraName(primaryName, folded.id, extra.name));
       const known = folded.layout.extras.map((extra) => findFoldedSource(map, extra.name, extra.text, baseDir));
       const restored = restoreFoldedSources(map, primary, folded.layout, names, known);
-      item.map = {
-        ...map,
-        sources: restored.sources,
-        sourcesContent: restored.sourcesContent ?? map.sourcesContent,
-        mappings: restored.mappings,
-      };
-      map = item.map;
+      // A new object, not an in-place change: Vite 8 ignores the change of a field of the map it handed to the hook.
+      map = new RestoredMap(map, restored);
+      item.map = map;
       changed = true;
     }
     if (!changed) continue;
-    const text = JSON.stringify(map);
-    const file = bundle[`${item.fileName}.map`];
+    const text = map.toString();
+    // The asset sits under the name the chunk gives it (`output.sourcemapFileNames`), `<chunk>.map` by default.
+    const file = bundle[item.sourcemapFileName ?? `${item.fileName}.map`];
     if (file !== undefined && isAsset(file)) file.source = text;
     if (INLINE_MAP.test(item.code)) {
       item.code = item.code.replace(INLINE_MAP, `//# sourceMappingURL=data:application/json;charset=utf-8;base64,${Buffer.from(text).toString('base64')}`);
