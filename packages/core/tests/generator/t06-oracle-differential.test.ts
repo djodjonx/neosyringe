@@ -23,6 +23,8 @@ import {
 const REASON = new Error('stop initializing');
 const OTHER = new Error('another reason');
 const BOOM = new Error('B failed');
+const DISPOSE_A = new Error('A dispose failed');
+const DISPOSE_B = new Error('B dispose failed');
 
 /** What a promise did so far, labelled by a stable text: an error becomes its code, or the name of a known error. */
 interface Watched {
@@ -50,6 +52,8 @@ function describeError(error: unknown): string {
   if (error === REASON) return 'REASON';
   if (error === OTHER) return 'OTHER';
   if (error === BOOM) return 'BOOM';
+  if (error === DISPOSE_A) return 'DISPOSE_A';
+  if (error === DISPOSE_B) return 'DISPOSE_B';
   if (error instanceof Error) {
     const code: unknown = Reflect.get(error, 'code');
     return typeof code === 'string' ? code : error.name;
@@ -71,6 +75,8 @@ interface Subject {
   hold(...names: string[]): void;
   openAll(): void;
   fail(name: string, error: Error): void;
+  /** The `dispose()` of the value of `name` records itself, then throws `error`. */
+  failDispose(name: string, error: Error): void;
   disposed(): string[];
 }
 
@@ -83,6 +89,7 @@ function oracleSubject(specs: readonly OracleSpec[]): Subject {
   const log: string[] = [];
   const gates = new Map<string, Deferred>();
   const failures = new Map<string, Error>();
+  const disposeFailures = new Map<string, Error>();
   const journal = new OwnershipJournal();
   const life = new LifecycleController({
     assertParents: () => undefined,
@@ -97,7 +104,18 @@ function oracleSubject(specs: readonly OracleSpec[]): Subject {
       await (gates.get(spec.name)?.promise ?? Promise.resolve());
       const error = failures.get(spec.name);
       if (error !== undefined) throw error;
-      journal.store(spec.name, { dispose: () => void log.push(spec.name) }, specs.length - index, 'owned');
+      journal.store(
+        spec.name,
+        {
+          dispose: () => {
+            log.push(spec.name);
+            const failure = disposeFailures.get(spec.name);
+            if (failure !== undefined) throw failure;
+          },
+        },
+        specs.length - index,
+        'owned',
+      );
     },
   }));
   const track = (promise: Promise<void>): Promise<void> => {
@@ -123,6 +141,7 @@ function oracleSubject(specs: readonly OracleSpec[]): Subject {
       for (const gate of gates.values()) gate.open();
     },
     fail: (name, error) => void failures.set(name, error),
+    failDispose: (name, error) => void disposeFailures.set(name, error),
     disposed: () => [...log],
   };
 }
@@ -159,6 +178,7 @@ function productSubject(run: Run): Subject {
     hold: (...names) => run.ctl.hold(...names),
     openAll: () => run.ctl.openAll(),
     fail: (name, error) => run.ctl.failWith(name, error),
+    failDispose: (name, error) => run.ctl.failDisposeWith(name, error),
     disposed: () => run.ctl.log.filter((entry) => entry.startsWith('dispose:')).map((entry) => entry.slice('dispose:'.length)),
   };
 }
@@ -352,6 +372,118 @@ const ROWS: readonly Row[] = [
   },
 ];
 
+/** An error and, for an aggregate, what it holds, by the labels of the errors of this file. */
+function describeTree(error: unknown): string {
+  if (error instanceof AggregateError) return `AggregateError[${error.errors.map(describeTree).join(',')}]`;
+  return describeError(error);
+}
+
+/** The shape of a rejection: its class, its message, its cause, the errors an aggregate holds and the list `cleanupErrors`. */
+function shapeOf(error: unknown): Step {
+  if (!(error instanceof Error)) return { kind: String(error) };
+  const cleanup: unknown = Reflect.get(error, 'cleanupErrors');
+  return {
+    kind: error instanceof AggregateError ? 'AggregateError' : 'Error',
+    message: error.message,
+    cause: describeTree(error.cause),
+    errors: error instanceof AggregateError ? error.errors.map(describeTree) : null,
+    cleanupErrors: Array.isArray(cleanup) ? cleanup.map(describeTree) : null,
+  };
+}
+
+/** A built, B fails, and the `dispose()` of A throws during the rollback: the rejection holds both failures. */
+const ROLLBACK_FAILS: Script = async (subject) => {
+  const steps: Step[] = [];
+  subject.fail('B', BOOM);
+  subject.failDispose('A', DISPOSE_A);
+  const first = watch(subject.initialize());
+  await settle();
+  steps.push(observe(subject, 'B failed and the rollback of A failed', { first: outcome(first), shape: shapeOf(first.error) }));
+  const closing = watch(subject.destroy());
+  await settle();
+  steps.push(observe(subject, 'destroyed', { destroy: outcome(closing) }));
+  return steps;
+};
+
+/** What every cell and the reference have in common after a rollback whose dispose throws; `first` and `shape` differ. */
+const ROLLBACK_FAILS_STATE = { state: 'failed', resolve: 'NEO_CONTAINER_FAILED', disposed: ['A'] };
+
+describe('T06 a failed initialization whose rollback also fails: the same state and disposal, a different error shape', () => {
+  // pack implementation/topics/06.md:66: "conserver l'erreur originale comme cause dans les agrégats". The reference
+  // controller rejects with `AggregateError([error, cleanup], ..., { cause: error })` (pack
+  // implementation/src/integration/lifecycle-controller.ts:50). The product rejects with an `Error` whose message is the
+  // original message, whose `cause` is the original error and whose `cleanupErrors` lists the errors of dispose
+  // (LifecycleEmitter.ts, the catch of `_runInitialize`). Both keep the original error as the cause.
+  it('T06-C1 rollback with a failing dispose: the reference rejects with an AggregateError of the error and the cleanup failure and its destroy rejects again, the state and the disposal are those of the product', async () => {
+    const reference = await ROLLBACK_FAILS(oracleSubject(oracleSpecs(TWO)));
+    expect(reference).toEqual([
+      {
+        step: 'B failed and the rollback of A failed',
+        ...ROLLBACK_FAILS_STATE,
+        first: 'rejected:AggregateError',
+        shape: {
+          kind: 'AggregateError',
+          message: 'initialization and rollback failed',
+          cause: 'BOOM',
+          errors: ['BOOM', 'AggregateError[DISPOSE_A]'],
+          cleanupErrors: null,
+        },
+      },
+      // The journal of the reference caches its rejected close promise, so `destroy()` rejects once more with the same
+      // cleanup failure (pack implementation/src/integration/ownership-journal.ts, `close`). The product reports a failure
+      // once, to the `initialize()` that caused it, and its `destroy()` resolves without disposing A again.
+      { step: 'destroyed', state: 'destroyed', resolve: 'NEO_CONTAINER_DESTROYED', disposed: ['A'], destroy: 'rejected:AggregateError' },
+    ]);
+  });
+
+  for (const cell of MATRIX) {
+    it(`T06-C1 rollback with a failing dispose: the product rejects with an Error that has the original error as cause and the dispose error in cleanupErrors, and ends in the same state as the reference (${label(cell)})`, async () => {
+      await withRun(cell, TWO, { observation: true }, async (run) => {
+        const generated = await ROLLBACK_FAILS(productSubject(run));
+        expect(generated, label(cell)).toEqual([
+          {
+            step: 'B failed and the rollback of A failed',
+            ...ROLLBACK_FAILS_STATE,
+            first: 'rejected:Error',
+            shape: { kind: 'Error', message: 'B failed', cause: 'BOOM', errors: null, cleanupErrors: ['DISPOSE_A'] },
+          },
+          { step: 'destroyed', state: 'destroyed', resolve: 'NEO_CONTAINER_DESTROYED', disposed: ['A'], destroy: 'resolved' },
+        ]);
+      });
+    });
+  }
+});
+
+describe('T06 the product error of a rollback with several failing disposers, pinned', () => {
+  const THREE: readonly Spec[] = [
+    { name: 'A', dispose: true },
+    { name: 'B', deps: ['A'], dispose: true },
+    { name: 'C', deps: ['B'], dispose: true },
+  ];
+  // pack implementation/topics/06.md:66: the original error stays the cause, and nothing is lost. A and B are built, C
+  // fails, both disposers throw: the rejection is an `Error` with the message of C's failure, `cause` is that error,
+  // `cleanupErrors` has the two dispose errors, last created first, and both disposers ran.
+  for (const cell of MATRIX) {
+    it(`T06-C1 rollback of two failing disposers: the rejection keeps the original error as its cause, lists both dispose errors last created first, and every dispose was attempted (${label(cell)})`, async () => {
+      const failed = new Error('C failed');
+      await withRun(cell, THREE, { observation: true }, async (run) => {
+        run.ctl.failWith('C', failed);
+        run.ctl.failDisposeWith('A', DISPOSE_A);
+        run.ctl.failDisposeWith('B', DISPOSE_B);
+        const settled = await run.start().settled;
+        expect(settled.ok).toBe(false);
+        const error = settled.error;
+        if (!(error instanceof Error)) throw new Error('the rejection is not an Error');
+        expect(error.message).toBe('C failed');
+        expect(error.cause, 'the original error object').toBe(failed);
+        expect(Reflect.get(error, 'cleanupErrors'), 'every dispose error, last created first').toEqual([DISPOSE_B, DISPOSE_A]);
+        expect(run.ctl.log.filter((entry) => entry.startsWith('dispose:')), 'both disposers ran').toEqual(['dispose:B', 'dispose:A']);
+        expect(productSubject(run).state()).toBe('failed');
+      });
+    });
+  }
+});
+
 /** The call that no signal can cancel, while a destroy begins: the one place where the two machines differ on purpose. */
 const DESTROY_DURING_INITIALIZE: Script = async (subject) => {
   subject.hold('A');
@@ -386,7 +518,7 @@ describe('T06 the generated state machine matches the reference LifecycleControl
   }
 });
 
-describe('T06 the one difference with the reference machine, written down', () => {
+describe('T06 the call without a signal during destroy, a difference with the reference machine, written down', () => {
   // docs/release/qualification.md, topic 19 limits: with no signal from the caller, `destroy()` does not reject the call that
   // is running. It stops the steps that have not started, waits for the one that runs, closes its late value, and the call
   // resolves (T07-B07, packages/core/tests/generator/t07-initialisation-runtime.test.ts). The reference rejects it with
