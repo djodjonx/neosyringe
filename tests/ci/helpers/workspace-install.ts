@@ -89,6 +89,17 @@ function manifest(input: WorkspaceInput, installer: Installer): Record<string, u
   };
 }
 
+/**
+ * pnpm 12 does not read `pnpm.overrides` in package.json (it warns and ignores that field).
+ * The same pins go in `pnpm-workspace.yaml`, which pnpm 10 and pnpm 12 both apply.
+ */
+function pnpmWorkspace(input: WorkspaceInput): string {
+  const packages = `packages:\n${input.workspaces.map((glob) => `  - '${glob}'`).join('\n')}\n`;
+  if (input.overridden.length === 0) return packages;
+  const pins = input.overridden.map((name) => `  '${name}': '${archiveSpec(input.archives[name] ?? '')}'`);
+  return `${packages}overrides:\n${pins.join('\n')}\n`;
+}
+
 function write(file: string, text: string): void {
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, text);
@@ -107,7 +118,7 @@ function command(attempt: Attempt): { file: string; args: string[] } {
 
 function attemptOnce(input: WorkspaceInput, attempt: Attempt, env: NodeJS.ProcessEnv): Failure | undefined {
   write(path.join(input.dir, 'package.json'), `${JSON.stringify(manifest(input, attempt.installer), null, 2)}\n`);
-  if (attempt.installer === 'pnpm') write(path.join(input.dir, 'pnpm-workspace.yaml'), `packages:\n${input.workspaces.map((glob) => `  - '${glob}'`).join('\n')}\n`);
+  if (attempt.installer === 'pnpm') write(path.join(input.dir, 'pnpm-workspace.yaml'), pnpmWorkspace(input));
   const { file, args } = command(attempt);
   const ran = spawnSync(file, args, { cwd: input.dir, encoding: 'utf8', env, maxBuffer: 64 * 1024 * 1024 });
   if (ran.status === 0) return undefined;
