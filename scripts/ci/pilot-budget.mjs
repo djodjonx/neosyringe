@@ -11,9 +11,13 @@ if (args.length !== 4 || args[0] !== '--baseline' || args[2] !== '--candidate') 
 function runsOf(file) {
   const text = readFileSync(file, 'utf8').trim();
   if (text.startsWith('{') || text.startsWith('[')) {
-    const parsed = JSON.parse(text);
-    if (Array.isArray(parsed)) return parsed;
-    if (Array.isArray(parsed.runs)) return parsed.runs;
+    try {
+      const parsed = JSON.parse(text);
+      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed.runs)) return parsed.runs;
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+    }
   }
   return text.split('\n').filter((line) => line.length > 0).map((line) => JSON.parse(line));
 }
