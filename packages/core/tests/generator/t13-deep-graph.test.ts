@@ -12,7 +12,7 @@ import type {
   ServiceDefinition,
 } from '../../src/analyzer/types';
 import { TSContext } from '../../src/TSContext';
-import { cycleEdges, type CycleMember } from '../../src/generator/cycleSearch';
+import { cycleEdges, cycleGroups, forEachCycle, type CycleMember } from '../../src/generator/cycleSearch';
 import { GraphValidator } from '../../src/generator/GraphValidator';
 import { createFastProgram, warmLibCache } from '../fastProgram';
 
@@ -925,4 +925,129 @@ describe('t13 deep graph', () => {
       expect(ids.graph, kind).not.toEqual([]);
     }
   });
+
+  it('P35 cycleGroups visits at most one log factor of tokens per back edge on one multi', () => {
+    for (const count of [200, 400]) {
+      const members: CycleMember[] = [];
+      for (let index = 0; index < count; index += 1) {
+        members.push({ id: `m${index}`, tokenId: 'Multi', dependencies: ['Multi'] });
+      }
+      const edges = cycleEdges(members);
+      let backEdges = 0;
+      let maxLength = 0;
+      forEachCycle(edges, (path, start) => {
+        backEdges += 1;
+        const length = path.length - start;
+        if (length > maxLength) maxLength = length;
+      });
+      if (backEdges === 0 || maxLength < 2) throw new Error(`one-multi N=${count} produced no cycle`);
+      let visits = 0;
+      cycleGroups(edges, () => {
+        visits += 1;
+        return 'Multi';
+      }, new Set(['Multi']));
+      expect(visits, `N=${count}`).toBeLessThanOrEqual(backEdges * Math.log2(maxLength));
+    }
+  });
+
+  it('P36 cycle groups match the set rebuilt on every back edge', () => {
+    const twoCycles = `
+      import { defineBuilderConfig } from '@djodjonx/neosyringe';
+      class P { constructor(private q: Q) {} }
+      class Q { constructor(private p: P) {} }
+      class R { constructor(private s: S) {} }
+      class S { constructor(private r: R) {} }
+      export const box = defineBuilderConfig({ name: 'Two', injections: [{ token: P }, { token: Q }, { token: R }, { token: S }] });
+    `;
+    const selfLoop = `
+      import { defineBuilderConfig } from '@djodjonx/neosyringe';
+      class Loop { constructor(private again: Loop) {} }
+      class Fine {}
+      export const box = defineBuilderConfig({ name: 'Self', injections: [{ token: Loop }, { token: Fine }] });
+    `;
+    const cases: Array<[string, string, ((graph: DependencyGraph) => boolean) | undefined]> = [
+      ['twoCycles', twoCycles, undefined],
+      ['twoMulti', TWO_MULTI, undefined],
+      ['selfLoop', selfLoop, undefined],
+      ['scoped', SCOPED_OVERRIDE, (graph) => graph.parentProvidedTokens?.size === 1],
+      ['multiBack', MULTI_BACK, undefined],
+      ['mixed-false', mixedSource(false), undefined],
+      ['mixed-true', mixedSource(true), undefined],
+    ];
+    for (const [name, source, pick] of cases) {
+      const input = cycleInput(`/virtual/t13-p36-${name}.ts`, source, pick);
+      const legacy = cycleGroupsLegacy(input.edges, input.tokenOf, input.multiTokens);
+      const next = cycleGroups(input.edges, input.tokenOf, input.multiTokens);
+      expect(next, name).toEqual(legacy);
+    }
+  });
 });
+
+/** The registration edges cycleGroups sees, built the same way as GraphValidator. */
+function cycleInput(
+  fileName: string,
+  source: string,
+  pick: ((graph: DependencyGraph) => boolean) | undefined,
+): { edges: Map<string, readonly string[]>; tokenOf: (id: string) => string; multiTokens: Set<string> } {
+  const graph = new Analyzer(programOf(fileName, source)).extractAll().find(pick ?? (() => true));
+  if (!graph) throw new Error(`missing graph ${fileName}`);
+  const located = new Map<string, string>();
+  const members: CycleMember[] = [];
+  const multiTokens = new Set<string>();
+  const add = (tokenId: string, node: DependencyNode, multiIndex?: number): void => {
+    const stamped = node.service.registrationId;
+    const id = stamped && stamped.length > 0
+      ? stamped
+      : multiIndex === undefined ? tokenId : `multi:${tokenId}:${multiIndex}`;
+    members.push({ id, tokenId, dependencies: node.dependencies });
+    located.set(id, tokenId);
+    if (multiIndex !== undefined) multiTokens.add(tokenId);
+  };
+  for (const [tokenId, node] of graph.nodes) add(tokenId, node);
+  if (graph.multiNodes) {
+    for (const [tokenId, nodes] of graph.multiNodes) nodes.forEach((node, index) => add(tokenId, node, index));
+  }
+  return { edges: cycleEdges(members), tokenOf: (id) => located.get(id) ?? id, multiTokens };
+}
+
+/**
+ * The previous cycleGroups: a Set and a sort on every back edge.
+ * P36 keeps it so a cheaper key still reports the same groups.
+ */
+function cycleGroupsLegacy(
+  graph: ReadonlyMap<string, readonly string[]>,
+  tokenOf: (id: string) => string,
+  multiTokens: ReadonlySet<string>,
+): { reports: { ids: string[] }[]; groups: { first: readonly string[]; contributions: readonly string[] }[] } {
+  const groups = new Map<string, { first: string[]; single: boolean; sources: Map<string, string[] | undefined> }>();
+  forEachCycle(graph, (path, start) => {
+    const tokens = new Set<string>();
+    for (let index = start; index < path.length; index += 1) tokens.add(tokenOf(path[index] as string));
+    const sorted = [...tokens].sort();
+    const key = sorted.join('\0');
+    let group = groups.get(key);
+    const created = group === undefined;
+    if (!group) {
+      group = {
+        first: path.slice(start).concat(path[start] as string),
+        single: sorted.length === 1 && multiTokens.has(sorted[0] as string),
+        sources: new Map(),
+      };
+      groups.set(key, group);
+    }
+    const source = path[path.length - 1] as string;
+    if (!multiTokens.has(tokenOf(source)) || group.sources.has(source)) return;
+    group.sources.set(source, group.single ? undefined : created ? group.first : path.slice(start).concat(path[start] as string));
+  });
+  const reports: { ids: string[] }[] = [];
+  const kept: { first: readonly string[]; contributions: readonly string[] }[] = [];
+  for (const group of groups.values()) {
+    kept.push({ first: group.first, contributions: [...group.sources.keys()] });
+    if (group.sources.size === 0) {
+      reports.push({ ids: [...group.first] });
+      continue;
+    }
+    for (const [id, copy] of group.sources) reports.push({ ids: copy ? [...copy] : [id, id] });
+  }
+  return { reports, groups: kept };
+}
