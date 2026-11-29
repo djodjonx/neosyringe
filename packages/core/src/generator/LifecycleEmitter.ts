@@ -1,6 +1,6 @@
 import type { DependencyGraph, DependencyNode, ServiceDefinition, TokenId } from '../analyzer/types';
 import { getFactoryName, multiRegistrationKey, resolveTokenKey, type GetImport } from './FactoryEmitter';
-import { emitOverrideMany, type ManyNames } from './manyEmitter';
+import { emitOverrideMany, overrideManySignatures, overrideSignatures, type ManyNames } from './manyEmitter';
 import { boundInitializeGuard, hasScopeInputs, inputCreateScopeMethod, inputDestroyMethod } from './inputEmitter';
 import { MinIndexQueue } from './minHeap';
 import { afterStore, isBorrowedInstance, overrideTokenChecks } from './ResolveEmitter';
@@ -1131,7 +1131,11 @@ function asThrow(gate: Gate): string {
  * A borrowed mock is removed from `_borrowed` and never disposed.
  * overrideMany runs the same gates, the same arm and the same `_reconfigure` as override: one transition for the batch.
  * `names` is undefined for a minimal container (the reference emitter writes these members for every profile): the
- * batch is a member of the full profile only, so nothing of it is emitted.
+ * batch is a member of the full profile only, so nothing of it is emitted, and `override` keeps its untyped form.
+ * A full container writes the typed overloads of `override` and `overrideMany` over its implementation, with or without
+ * test overrides: a build without them refuses at run time and still refuses a wrong factory at compile time, for a class
+ * token. A string id (the Program transformer writes one in place of an interface or property token) is checked on the
+ * source Program only: its factory is `() => unknown` there.
  */
 export function generateOverrideMethods(
   graph: DependencyGraph,
@@ -1143,13 +1147,15 @@ export function generateOverrideMethods(
   observation = false,
 ): string {
   const refused = `return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));`;
-  // Disabled: the members refuse and nothing else is emitted. No reconfiguration, no disposal of the cache, no AggregateError.
+  // Disabled: the members refuse and no reconfiguration, disposal of the cache or AggregateError is emitted. The full
+  // container keeps the overloads (type-only text), so the refusal at run time does not hide a wrong factory at compile time.
   if (!testOverrides) {
-    return `public override(_token: unknown, _factory: () => unknown): Promise<void> {
+    return `${names === undefined ? '' : `${overrideSignatures(names)}\n  `}public override(_token: unknown, _factory: () => unknown): Promise<void> {
     ${refused}
   }
 
-  ${names === undefined ? '' : `public overrideMany(_entries: unknown): Promise<void> {
+  ${names === undefined ? '' : `${overrideManySignatures(names)}
+  public overrideMany(_entries: unknown): Promise<void> {
     ${refused}
   }
 
@@ -1209,7 +1215,7 @@ export function generateOverrideMethods(
     ? ''
     : `${emitOverrideMany({ gates: throwGates, tokenChecks: overrideTokenChecks(graph, getImport, 'throw'), arm }, names)}\n\n  `;
 
-  return `public override(token: unknown, factory: () => unknown): Promise<void> {
+  return `${names === undefined ? '' : `${overrideSignatures(names)}\n  `}public override(token: unknown, factory: () => unknown): Promise<void> {
     ${rejectGates}
     ${multiGuard}
     ${arm}

@@ -433,7 +433,7 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   members.push(...listMembers(input, resolveAll.publicLists, many ? resolveAll.internalLists : []));
   members.push(input.debugGetters);
 
-  const overrideAliases = !minimal && input.testOverrides ? `\n${emitOverrideAliases(manyNames)}` : '';
+  const overrideAliases = !minimal ? `\n${emitOverrideAliases(manyNames)}` : '';
   const container = fragment`${emitManyAliases(manyNames)}${overrideAliases}
 
 ${legacyParentInterface(parentName)}

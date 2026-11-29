@@ -52,6 +52,7 @@ Packages with code changes: `@djodjonx/neosyringe-core`, `@djodjonx/neosyringe`,
 - **Breaking** [MG-07]: `[Symbol.asyncDispose]` is a required member of `CoreContainer`, `Container`, `AsyncContainer`, `ContainerTemplate` and `BoundContainer` when the lib declares the symbol, so a hand-built object without it stops compiling with TS2741 (`4707309`, `cd61e36`).
 - **Breaking** [MG-08]: the `destroy()` of a synchronous graph of `dispose()` classes is `async`, waits for a promise that `dispose()` returns, and a call of `override()` or `clearOverrides()` made while it settles gets `NEO_CONTAINER_BUSY` instead of `NEO_CONTAINER_DESTROYED` (`4707309`, `350bb41`, `cd61e36`).
 - **Breaking** [MG-09]: a transient that has only a symbol disposer, captured by a singleton, is refused with `NEO_DISPOSABLE_TRANSIENT_CAPTURED` in a strict build (`3253155`, `4707309`).
+- **Breaking** [MG-12]: on the program the plugin rewrites, `override` and `overrideMany` of a full container check the factory against a class token, with or without `testOverrides`, so a mock whose type does not match its class token stops compiling with TS2769. A build without `testOverrides` still refuses at run time (this change).
 
 ## Stage F: initialization, cancellation, observation (topics 11, 12, 19, 22)
 

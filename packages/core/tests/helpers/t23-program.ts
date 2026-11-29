@@ -380,7 +380,10 @@ export interface CaseEmission {
   input: StrictInput;
 }
 
-/** What the consumer does with `box`: the public methods of the profile, nothing narrower than `unknown`. */
+/**
+ * What the consumer does with `box`: the public methods of the profile. The tokens it resolves are `unknown`; `override`
+ * takes a typed token, as the public contract does (packages/neosyringe/src/types.ts:197).
+ */
 function consumerSource(profile: 'full' | 'minimal'): string {
   const full = profile === 'full';
   return [
@@ -417,7 +420,7 @@ function consumerSource(profile: 'full' | 'minimal'): string {
           '    void instance;',
           '  });',
           '  stopPublic();',
-          '  await box.override(token, () => ({ n: 0 }));',
+          '  await box.override(second, () => 0);',
           '  await box.clearOverrides();',
         ]
       : []),

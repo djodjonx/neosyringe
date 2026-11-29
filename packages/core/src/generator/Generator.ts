@@ -728,7 +728,7 @@ ${importLines.join('\n')}
 ${concat(captureLines, '\n')}
 
 ${emitManyAliases(this.manyNames)}
-${this.testOverrides && emitted.runtimeProfile !== 'minimal' ? `${emitOverrideAliases(this.manyNames)}\n` : ''}
+${emitted.runtimeProfile !== 'minimal' ? `${emitOverrideAliases(this.manyNames)}\n` : ''}
 ${legacyParentInterface(this.legacyParentName)}
 
 class ${this.notFoundErrorClassName} extends Error {

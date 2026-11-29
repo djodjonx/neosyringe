@@ -24,8 +24,8 @@ export interface ManyNames {
   /** The tuple of the values of a list of tokens. */
   readonly values: string;
   /**
-   * One `overrideMany` pair: a token (or its string id, see `emitOverrideMany`) and a factory. Written only by a full
-   * container with test overrides.
+   * One `overrideMany` pair: a token (or its string id, see `emitOverrideMany`) and a factory. Written by a full
+   * container, with or without test overrides: the disabled `overrideMany` keeps the overloads.
    */
   readonly overrideEntry: string;
   /** The pair, or `never` when the factory returns another type than the value of its token. */
@@ -121,6 +121,29 @@ export interface OverrideManyInput {
 }
 
 /**
+ * The two overloads of `overrideMany`, written over any implementation: the enabled one (`emitOverrideMany`) and the
+ * disabled stub of a build without test overrides, so that a wrong factory is refused at compile time in both, for a class
+ * token. A string id (an interface or property token, rewritten by the Program transformer) is checked on the source
+ * Program only. They need the three aliases of `emitOverrideAliases`, which a full container writes in either build.
+ */
+export function overrideManySignatures(names: ManyNames): string {
+  return `public overrideMany<const E extends readonly (readonly [${names.token}<unknown>, () => unknown])[]>(entries: E & ${names.overrideGuard}<E>): Promise<void>;
+  public overrideMany<const E extends readonly ${names.overrideEntry}[]>(entries: E & ${names.overrideGuard}<E>): Promise<void>;`;
+}
+
+/**
+ * The two overloads of `override`, the same contract as `Container.override` of packages/neosyringe/src/types.ts:197: the
+ * factory returns the value of its token. The second one takes the string id the Program transformer writes in place of an
+ * interface or property token, whose value type is gone from the text: that overload accepts any factory, so a wrong
+ * factory for an interface or property token is refused on the source Program only. Written over the enabled
+ * implementation and over the disabled stub alike.
+ */
+export function overrideSignatures(names: ManyNames): string {
+  return `public override<T>(token: ${names.token}<T>, factory: () => T): Promise<void>;
+  public override(token: string, factory: () => unknown): Promise<void>;`;
+}
+
+/**
  * The public `overrideMany` of a full container with test overrides. The gates run before the entries are read, and
  * again after: reading an entry runs user code (a getter, an iterator) that may close the container. Then the
  * caller's pairs are copied, the whole batch is checked against a candidate table, and only a valid batch arms the
@@ -134,8 +157,7 @@ export interface OverrideManyInput {
  */
 export function emitOverrideMany(input: OverrideManyInput, names: ManyNames): string {
   const checks = input.tokenChecks === '' ? '' : `\n        ${input.tokenChecks}`;
-  return `public overrideMany<const E extends readonly (readonly [${names.token}<unknown>, () => unknown])[]>(entries: E & ${names.overrideGuard}<E>): Promise<void>;
-  public overrideMany<const E extends readonly ${names.overrideEntry}[]>(entries: E & ${names.overrideGuard}<E>): Promise<void>;
+  return `${overrideManySignatures(names)}
   public overrideMany(entries: readonly ${names.overrideEntry}[]): Promise<void> {
     try {
       ${input.gates}

@@ -12,6 +12,13 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
+type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
+  ? E[0] extends string ? never
+  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  : E;
+type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
+  [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
 
 interface NeoLegacyParent {
   resolve?(token: unknown): unknown;
@@ -168,10 +175,14 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
     return new NeoContainer(this.legacy, this.name);
   }
 
+  public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
+  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
+  public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
+  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -320,6 +331,13 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
+type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
+  ? E[0] extends string ? never
+  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  : E;
+type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
+  [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
 
 interface NeoLegacyParent {
   resolve?(token: unknown): unknown;
@@ -444,10 +462,14 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
     return new NeoContainer(this.legacy, this.name);
   }
 
+  public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
+  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
+  public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
+  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -1071,6 +1093,13 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
+type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
+  ? E[0] extends string ? never
+  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  : E;
+type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
+  [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
 
 interface NeoLegacyParent {
   resolve?(token: unknown): unknown;
@@ -1179,10 +1208,14 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
     return new NeoContainer(this.legacy, this.name);
   }
 
+  public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
+  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
+  public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
+  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -1411,6 +1444,13 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
+type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
+  ? E[0] extends string ? never
+  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  : E;
+type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
+  [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
 
 interface NeoLegacyParent {
   resolve?(token: unknown): unknown;
@@ -1499,10 +1539,14 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
     return new NeoContainer(this.legacy, this.name);
   }
 
+  public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
+  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
+  public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
+  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -2361,6 +2405,13 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
+type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
+  ? E[0] extends string ? never
+  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  : E;
+type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
+  [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
 
 interface NeoLegacyParent {
   resolve?(token: unknown): unknown;
@@ -2512,10 +2563,14 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
     return new NeoContainer(this.legacy, this.name);
   }
 
+  public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
+  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
+  public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
+  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -2677,6 +2732,13 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
+type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
+  ? E[0] extends string ? never
+  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  : E;
+type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
+  [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
 
 interface NeoLegacyParent {
   resolve?(token: unknown): unknown;
@@ -2773,10 +2835,14 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
     return new NeoContainer(this.legacy, this.name);
   }
 
+  public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
+  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
+  public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
+  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -2933,6 +2999,13 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
+type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
+  ? E[0] extends string ? never
+  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  : E;
+type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
+  [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
 
 interface NeoLegacyParent {
   resolve?(token: unknown): unknown;
@@ -3029,10 +3102,14 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
     return new NeoContainer(this.legacy, this.name);
   }
 
+  public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
+  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
+  public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
+  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -3189,6 +3266,13 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
+type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
+  ? E[0] extends string ? never
+  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  : E;
+type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
+  [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
 
 interface NeoLegacyParent {
   resolve?(token: unknown): unknown;
@@ -3291,10 +3375,14 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
     return new NeoContainer(this.legacy, this.name);
   }
 
+  public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
+  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
+  public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
+  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -3452,6 +3540,13 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
+type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
+  ? E[0] extends string ? never
+  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  : E;
+type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
+  [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
 
 interface NeoLegacyParent {
   resolve?(token: unknown): unknown;
@@ -3548,10 +3643,14 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
     return new NeoContainer(this.legacy, this.name);
   }
 
+  public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
+  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
+  public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
+  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -3708,6 +3807,13 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
+type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
+  ? E[0] extends string ? never
+  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  : E;
+type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
+  [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
 
 interface NeoLegacyParent {
   resolve?(token: unknown): unknown;
@@ -3931,10 +4037,14 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
     }
   };
 
+  public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
+  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
+  public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
+  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -4123,6 +4233,13 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
+type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
+  ? E[0] extends string ? never
+  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  : E;
+type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
+  [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
 
 interface NeoLegacyParent {
   resolve?(token: unknown): unknown;
@@ -4301,10 +4418,14 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
     return new NeoContainer(this.legacy, this.name, __neoValues);
   }
 
+  public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
+  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
+  public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
+  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -4477,6 +4598,13 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
+type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
+  ? E[0] extends string ? never
+  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  : E;
+type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
+  [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
 
 interface NeoLegacyParent {
   resolve?(token: unknown): unknown;
@@ -4622,10 +4750,14 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
     return new NeoContainer(this.legacy, this.name, __neoValues);
   }
 
+  public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
+  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
+  public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
+  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -4839,6 +4971,13 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
+type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
+  ? E[0] extends string ? never
+  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  : E;
+type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
+  [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
 
 interface NeoLegacyParent {
   resolve?(token: unknown): unknown;
@@ -4946,10 +5085,14 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
     return new NeoContainer(this.legacy, this.name);
   }
 
+  public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
+  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
+  public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
+  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -5107,6 +5250,13 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
+type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
+  ? E[0] extends string ? never
+  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  : E;
+type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
+  [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
 
 interface NeoLegacyParent {
   resolve?(token: unknown): unknown;
@@ -5203,10 +5353,14 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
     return new NeoContainer(this.legacy, this.name);
   }
 
+  public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
+  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
+  public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
+  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
