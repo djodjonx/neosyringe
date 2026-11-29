@@ -32,7 +32,15 @@ interface SyringeBuildPlugin {
 interface FixturePluginOptions {
   validation?: 'strict' | 'compatible';
   testOverrides?: boolean;
+  project?: string;
 }
+
+/**
+ * The tsconfig the harness gives the plugin: one root and the path aliases of the repository. The plugin reads every
+ * root of its tsconfig (topic 04, step 1), and the virtual file of the harness is not one of them, so with the tsconfig
+ * of the repository each fixture would parse the sources and the tests of every package before it is transformed.
+ */
+const HARNESS_PROJECT = path.join(process.cwd(), 'tests/e2e/fixtures/tsconfig.harness.json');
 
 interface PluginModule {
   neoSyringePlugin: { vite: (options?: FixturePluginOptions) => SyringeBuildPlugin };
@@ -108,7 +116,7 @@ function compileProgram(
   source: string,
   options?: FixturePluginOptions,
 ): { code: string; transformed: boolean } {
-  const plugin = pluginModule.neoSyringePlugin.vite(options);
+  const plugin = pluginModule.neoSyringePlugin.vite({ project: HARNESS_PROJECT, ...options });
   const output = plugin.transform(source, VIRTUAL_FILE_ID);
   plugin.buildEnd();
   return generatedSource(output, source);
