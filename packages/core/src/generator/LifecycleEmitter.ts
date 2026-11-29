@@ -72,7 +72,7 @@ export function needsDisposer(graph: DependencyGraph, hasAsync: boolean): boolea
  * Installs `[Symbol.asyncDispose]` on a container class, once per class, when the symbol exists. A second call
  * sees the own property and returns the constructor, so the method written the first time stays that same function.
  * The method delegates to `destroy()` and is released once, so the container and a scope (`new` of the same class)
- * are `await using` resources. A scope, a child and every other internal `new` name the class (`new Class(...)`)
+ * are `await using` resources. A scope and every other internal `new` name the class (`new Class(...)`)
  * and do not call this function. A runtime without the symbol gets no property and nothing stored under the string
  * "undefined" (T21 step 4). The key reads `Symbol` through a cast, so the output type-checks without the disposable
  * lib (es2021, docs/release/compatibility.md, "Floor of the emitted code"); with the lib the class also has the typed

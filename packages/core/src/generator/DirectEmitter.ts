@@ -98,7 +98,7 @@ export interface OptimizedContainerInput {
    * context class, policy builder and `formatToken`, and does not carry them. Absent: the class carries them, as a unit's `generate()` does.
    */
   shared?: ModuleHelpers;
-  /** The function the class extends (`asyncDisposalBase`). The module holds it when `shared` is set, the container writes it otherwise. */
+  /** The installer the pure new calls (`asyncDisposalBase`). The module holds it when `shared` is set, the container writes it otherwise. */
   asyncDisposalBaseName: string;
   /** The shared async life class this container extends. Absent: the class carries its own life. */
   lifeBase?: string;

@@ -4,7 +4,7 @@ import { EMITTERS, loadSource, type Emitter } from '../helpers/t06-run';
 /**
  * S5a. A fresh async minimal open container must not define the init/cancel fields
  * that only an initialize with a signal, or a cancel path, reads. Symbol.asyncDispose
- * is installed on the class prototype after the class, when the symbol exists.
+ * is installed on the first create of each class, when the symbol exists.
  */
 
 const SOURCE = `
