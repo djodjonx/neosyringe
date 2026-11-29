@@ -238,4 +238,15 @@ describe('T17 size attribution', () => {
       expect(isRecord(row) && typeof row.raw === 'number' && typeof row.min === 'number' && typeof row.gzip === 'number' && row.gzip >= 0).toBe(true);
     }
   }, 180_000);
+
+  it('T17-A2 attribution reports the minimal profile when asked', async () => {
+    const text = await measure(['--attribution', '--profile', 'minimal', '--json']);
+    const parsed: unknown = JSON.parse(text);
+    const graph = isRecord(parsed) ? parsed.graph : undefined;
+    expect(isRecord(graph) && graph.profile).toBe('minimal');
+  }, 180_000);
+
+  it('T17-A3 an unknown attribution profile is refused', async () => {
+    await expect(measure(['--attribution', '--profile', 'other', '--json'])).rejects.toThrow(/profile/);
+  }, 180_000);
 });
