@@ -217,12 +217,11 @@ compiler.run((error, stats) => {
     expect(answerOf(process.execPath, [outfile ?? ''], dir)).toBe(ANSWER);
   }, TEST_TIMEOUT);
 
-  it('T07-1 the tsc + ts-patch snippet compiles a mini-project from the archives with a patched copy of TypeScript, and the output runs', () => {
+  it('T07-1 L1b-P3 the tsc + ts-patch snippet compiles a mini-project from the archives with a patched copy of TypeScript, and the output runs', () => {
     const dir = folder('tspatch', 'module');
     // The page's tsconfig, as it writes it (a comment included), is the base of the project's: the driver adds the options the page leaves to the reader.
+    // `src/main.ts` is MAIN: `container.resolve(Greeter)`, the plain call the getting-started page shows.
     write(path.join(dir, 'tsconfig.page.json'), snippet('tsc + ts-patch'));
-    // With the transformer, `container` is the generated class and `resolve(Greeter)` has no type to infer: this project names it (see the report, NOT DONE).
-    write(path.join(dir, 'src/main.ts'), MAIN.replace('container.resolve(Greeter)', 'container.resolve<Greeter>(Greeter)'));
     write(path.join(dir, 'tsconfig.json'), JSON.stringify({
       extends: './tsconfig.page.json',
       compilerOptions: { target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler', strict: true, skipLibCheck: true, types: [], outDir: 'dist' },

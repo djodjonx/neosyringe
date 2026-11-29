@@ -358,6 +358,39 @@ function propertyClassFile(name: string, token: string): string {
   ].join('\n');
 }
 
+/**
+ * L1b on the transformed Program. The generated class is what `tsc` checks. `resolve(Greeter)` must infer `Greeter`:
+ * `.greet()` has no diagnostic, and a `number` binding is exactly one TS2322. No factory context in the file.
+ */
+const RESOLVE_CLASS = [
+  "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+  'export class Greeter { greet(): string { return "hello"; } }',
+  'export const container = defineBuilderConfig({',
+  "  name: 'ResolveClass',",
+  '  injections: [{ token: Greeter }],',
+  '});',
+  'export const greeted = container.resolve(Greeter).greet();',
+  'export const n: number = container.resolve(Greeter);',
+  '',
+].join('\n');
+
+/**
+ * L1b on the transformed Program, FactoryContext-free. The L1 rewrite types the interface token, and
+ * `resolve` of that token must infer the interface: `.now()` has no diagnostic, and a `number` binding is one TS2322.
+ */
+const RESOLVE_INTERFACE = [
+  "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';",
+  'export interface Clock { now(): number; }',
+  'const clock = useInterface<Clock>();',
+  'export const container = defineBuilderConfig({',
+  "  name: 'ResolveClock',",
+  '  injections: [{ token: clock, useFactory: true, dependencies: [], provider: () => ({ now: () => 1 }) }],',
+  '});',
+  'export const read = container.resolve(clock).now();',
+  'export const n: number = container.resolve(clock);',
+  '',
+].join('\n');
+
 const FILES: Record<string, string> = {
   'open.ts': containerFile('InlineOpen', ''),
   'closed.ts': containerFile('InlineClosed', "optimization: { mode: 'closed', roots: [UserService, Later] },"),
@@ -429,6 +462,8 @@ const FILES: Record<string, string> = {
   'property-class-inferred.ts': propertyClassFile('PropClassInferred', "export const retries: PropertyToken<number, Mail> = useProperty(Mail, 'retries');"),
   'property-class-defaulted.ts': propertyClassFile('PropClassDefaulted', "export const retries: PropertyToken<number> = useProperty<number>(Mail, 'retries');"),
   'property-class-wrong.ts': propertyClassFile('PropClassWrong', "export const retries: PropertyToken<number, Other> = useProperty<number, typeof Mail>(Mail, 'retries');"),
+  'resolve-class.ts': RESOLVE_CLASS,
+  'resolve-interface.ts': RESOLVE_INTERFACE,
 };
 
 let dir = '';
@@ -651,5 +686,21 @@ describe('T23 B5 the transformed program type-checks with the consumer options (
 
   it('T23-R2 the inline program is really transformed: the container class is in the user file', () => {
     expect(transformedText('open.ts')).toContain('class NeoContainer_');
+  }, TEST_TIMEOUT);
+
+  it('L1b-P1 container.resolve(Greeter) on the transformed program infers Greeter', () => {
+    const found = diagnosticsOf(['resolve-class.ts']);
+    expect(found.filter((line) => line.includes('.greet') || line.startsWith('TS2571'))).toEqual([]);
+    expect(found.map((line) => line.replace(/:\d+:\d+/, ''))).toEqual([
+      "TS2322 resolve-class.ts Type 'Greeter' is not assignable to type 'number'.",
+    ]);
+  }, TEST_TIMEOUT);
+
+  it('L1b-P2 a FactoryContext-free resolve of an interface token typed by the L1 rewrite infers the interface', () => {
+    const found = diagnosticsOf(['resolve-interface.ts']);
+    expect(found.filter((line) => line.includes('.now') || line.startsWith('TS2571'))).toEqual([]);
+    expect(found.map((line) => line.replace(/:\d+:\d+/, ''))).toEqual([
+      "TS2322 resolve-interface.ts Type 'Clock' is not assignable to type 'number'.",
+    ]);
   }, TEST_TIMEOUT);
 });
