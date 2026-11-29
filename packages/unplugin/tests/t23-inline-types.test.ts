@@ -307,7 +307,8 @@ function ctxManyFile(): string {
 
 /**
  * A factory of another file, copied into the container of this one: its text holds an interface token and its context is
- * annotated with the public type. The copy is rebound by name, so the typed rewrite must leave the type text in place.
+ * annotated with the public type. The copy is rebound by name (the container file only knows `Clock` as `AppClock`), so the typed
+ * rewrite must leave the type text in place.
  */
 const FOREIGN_PARTIAL = [
   "import { definePartialConfig, useInterface, type FactoryContext } from '@djodjonx/neosyringe';",
@@ -327,11 +328,11 @@ const FOREIGN_PARTIAL = [
 
 const FOREIGN_CONTAINER = [
   "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';",
-  "import { part, type Clock, type Stamp } from './foreign-partial';",
+  "import { part, type Clock as AppClock, type Stamp } from './foreign-partial';",
   'export const box = defineBuilderConfig({',
   "  name: 'InlineForeign',",
   '  extends: [part],',
-  '  injections: [{ token: useInterface<Clock>(), useFactory: true, dependencies: [], provider: () => ({ now: () => 41 }) }],',
+  '  injections: [{ token: useInterface<AppClock>(), useFactory: true, dependencies: [], provider: () => ({ now: () => 41 }) }],',
   '});',
   'const stamp: Stamp = box.resolve(useInterface<Stamp>());',
   'export const stamped: number = stamp.stamped();',
