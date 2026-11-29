@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { assertPackedClean, auditPackage, TOOLING } from '../../scripts/ci/lib/archive-audit.mjs';
+import { assertPackedClean, AUDIT_EXCEPTIONS, auditPackage, TOOLING } from '../../scripts/ci/lib/archive-audit.mjs';
 import { QualificationRefused } from '../../scripts/ci/lib/candidate.mjs';
 import { extractTarball } from '../../scripts/ci/lib/tarball-proof.mjs';
 
@@ -55,6 +55,8 @@ function realArchives(): Promise<RealArchive[]> {
   })();
   return archives;
 }
+
+const DOCTOR_REASON = 'doctor --probe-build resolves the plugin and one bundler from the project it checks, never from the CLI';
 
 type Files = Record<string, string>;
 
@@ -217,6 +219,75 @@ describe('B2 archive audit', () => {
       'vitest',
       'webpack',
     ]);
+  });
+
+  it('B2 the doctor probe of the real CLI archive passes by its named exception, and is refused without it', async () => {
+    const cli = (await realArchives()).find((item) => item.name === 'cli');
+    if (cli === undefined) throw new Error('no archive for packages/cli');
+    const file = 'dist/index.mjs';
+    expect(auditPackage(cli.folder).excepted).toEqual([
+      { file, specifier: 'esbuild', reason: DOCTOR_REASON },
+      { file, specifier: '@djodjonx/neosyringe-plugin', reason: DOCTOR_REASON },
+    ]);
+    const bare = auditPackage(cli.folder, { exceptions: [] });
+    expect(bare.tooling).toEqual([{ file, specifier: 'esbuild' }]);
+    expect(bare.undeclared).toEqual([{ file, specifier: '@djodjonx/neosyringe-plugin' }]);
+    expect(refusalOf(() => assertPackedClean(cli.folder, { exceptions: [] })).code).toBe('UNDECLARED_IMPORT');
+    expect(AUDIT_EXCEPTIONS.map((item) => item.package)).toEqual(['@djodjonx/neosyringe-cli']);
+  });
+
+  describe('B2 the exception of the doctor probe is narrow', () => {
+    const probe = [
+      "import { createRequire } from 'node:module';",
+      "const fromProject = createRequire(process.cwd() + '/probe.cjs');",
+      "export const bundler = fromProject.resolve('esbuild');",
+      "export const plugin = fromProject(fromProject.resolve('@djodjonx/neosyringe-plugin'));",
+      '',
+    ].join('\n');
+    const cliManifest = { name: '@djodjonx/neosyringe-cli' };
+
+    it('B2 the named package reaching those two specifiers through createRequire is let through and listed', () => {
+      const dir = packageFolder(cliManifest, { 'dist/index.mjs': probe });
+      const audit = auditPackage(dir);
+      expect(audit.tooling).toEqual([]);
+      expect(audit.undeclared).toEqual([]);
+      expect(audit.excepted.map((item) => item.specifier)).toEqual(['esbuild', '@djodjonx/neosyringe-plugin']);
+      expect(() => assertPackedClean(dir)).not.toThrow();
+    });
+
+    it('B2 the same specifiers in another package are refused', () => {
+      const dir = packageFolder({ name: '@acme/pkg' }, { 'dist/index.mjs': probe });
+      const audit = auditPackage(dir);
+      expect(audit.tooling).toEqual([{ file: 'dist/index.mjs', specifier: 'esbuild' }]);
+      expect(audit.undeclared).toEqual([{ file: 'dist/index.mjs', specifier: '@djodjonx/neosyringe-plugin' }]);
+      expect(audit.excepted).toEqual([]);
+      expect(refusalOf(() => assertPackedClean(dir)).code).toBe('UNDECLARED_IMPORT');
+    });
+
+    it('B2 a static import of esbuild in the named package is refused', () => {
+      const dir = packageFolder(cliManifest, { 'dist/index.mjs': "import { build } from 'esbuild';\nexport { build };\n" });
+      expect(auditPackage(dir).tooling).toEqual([{ file: 'dist/index.mjs', specifier: 'esbuild' }]);
+      expect(refusalOf(() => assertPackedClean(dir))).toEqual({ code: 'TOOLING_IMPORT', message: 'tooling import: esbuild in dist/index.mjs' });
+    });
+
+    it('B2 a static import beside the createRequire one does not hide behind it', () => {
+      const dir = packageFolder(cliManifest, { 'dist/index.mjs': `import 'esbuild';\n${probe}` });
+      expect(auditPackage(dir).tooling).toEqual([{ file: 'dist/index.mjs', specifier: 'esbuild' }]);
+    });
+
+    it('B2 a plain require of esbuild in the named package is refused', () => {
+      const dir = packageFolder(cliManifest, { 'dist/index.cjs': "module.exports = require('esbuild');\n" });
+      expect(auditPackage(dir).tooling).toEqual([{ file: 'dist/index.cjs', specifier: 'esbuild' }]);
+    });
+
+    it('B2 another specifier through createRequire in the named package is refused', () => {
+      const dir = packageFolder(cliManifest, {
+        'dist/index.mjs': "import { createRequire } from 'node:module';\nconst r = createRequire(import.meta.url);\nexport const v = r.resolve('vite');\nexport const g = r.resolve('ghost');\n",
+      });
+      const audit = auditPackage(dir);
+      expect(audit.tooling).toEqual([{ file: 'dist/index.mjs', specifier: 'vite' }]);
+      expect(audit.undeclared).toEqual([{ file: 'dist/index.mjs', specifier: 'ghost' }]);
+    });
   });
 
   it('B2 every real archive of packages/* is clean and the audit read their imports', async () => {
