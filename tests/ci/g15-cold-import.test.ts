@@ -150,7 +150,7 @@ function runChild(format: 'esm' | 'cjs'): ChildReport {
 }
 
 describe('G15 cold import', () => {
-  it.each(['esm', 'cjs'] as const)('plugin dist loads no html module with devtools off (%s)', (format) => {
+  function noHtmlModule(format: 'esm' | 'cjs'): void {
     const entry = path.join(pluginDist, format === 'esm' ? 'index.mjs' : 'index.cjs');
     expect(existsSync(entry), entry).toBe(true);
     const report = runChild(format);
@@ -160,7 +160,11 @@ describe('G15 cold import', () => {
     const ours = report.loaded.filter((file) => file.startsWith(path.join(root, 'packages') + path.sep) && !file.includes(`${path.sep}node_modules${path.sep}`));
     const holders = ours.filter((file) => readFileSync(file, 'utf8').includes(RENDERER));
     expect(holders.map((file) => path.relative(root, file))).toEqual([]);
-  }, 120_000);
+  }
+
+  it('plugin dist loads no html module with devtools off (esm)', () => noHtmlModule('esm'), 120_000);
+
+  it('plugin dist loads no html module with devtools off (cjs)', () => noHtmlModule('cjs'), 120_000);
 });
 
 function escapeRegExp(text: string): string {
@@ -183,7 +187,7 @@ function dynamicReference(format: 'esm' | 'cjs', name: string): RegExp {
 }
 
 describe('G15 devtools chunk', () => {
-  it.each(['esm', 'cjs'] as const)('unplugin dist entry reaches devtools only through a dynamic import (%s)', (format) => {
+  function reachedOnlyDynamically(format: 'esm' | 'cjs'): void {
     const extension = format === 'esm' ? '.mjs' : '.cjs';
     const entryName = `index${extension}`;
     expect(existsSync(path.join(pluginDist, entryName)), entryName).toBe(true);
@@ -203,7 +207,11 @@ describe('G15 devtools chunk', () => {
     const statics = files.filter((candidate) => candidate !== chunk && staticReference.test(read(candidate)));
     expect(statics, 'files that load the devtools chunk with the entry').toEqual([]);
     expect(dynamicReference(format, name).test(read(entryName)), `${entryName} names ${chunk} in a dynamic import`).toBe(true);
-  });
+  }
+
+  it('unplugin dist entry reaches devtools only through a dynamic import (esm)', () => reachedOnlyDynamically('esm'));
+
+  it('unplugin dist entry reaches devtools only through a dynamic import (cjs)', () => reachedOnlyDynamically('cjs'));
 
   it.each([
     { format: 'esm', source: 'const load = () => import("./chunk.mjs");', dynamic: true },

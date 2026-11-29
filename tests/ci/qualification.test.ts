@@ -282,24 +282,40 @@ describe('B3 logs and exit codes', () => {
 });
 
 describe('B4 the four extra proofs', () => {
-  it.each(EXTRA_PROOFS)('B4 %s pending in the ledger refuses the final qualification', (id) => {
+  function pendingRefuses(id: string): void {
     const ran = run();
     const ledger = ledgerOf([], (entry) => (entry.id === id ? { ...entry, status: 'pending' } : entry));
     expect(gapsOf(input(ledger, ran))).toEqual([{ id, code: 'PENDING_EVIDENCE', message: `pending evidence: ${id}` }]);
     expect(refusalOf(() => assertQualified(input(ledger, ran)))).toEqual({ code: 'PENDING_EVIDENCE', message: `pending evidence: ${id}` });
-  });
+  }
 
-  it.each(EXTRA_PROOFS)('B4 %s without a passing command run is refused', (id) => {
+  function withoutRunRefuses(id: string): void {
     const ran = run();
     const ledger = ledgerOf([], (entry) => (entry.id === id ? { ...entry, commands: ['soak-that-never-ran'] } : entry));
     expect(gapsOf(input(ledger, ran))).toEqual([{ id, code: 'MISSING_LOG', message: 'missing log: soak-that-never-ran' }]);
-  });
+  }
 
-  it.each(EXTRA_PROOFS)('B4 %s missing from the ledger is refused', (id) => {
+  function missingRowRefuses(id: string): void {
     const ran = run();
     const ledger = { entries: ledgerOf().entries.filter((entry) => entry.id !== id) };
     expect(gapsOf(input(ledger, ran))).toEqual([{ id, code: 'MISSING_EVIDENCE', message: `missing, stale or failing evidence: ${id}` }]);
-  });
+  }
+
+  // One named test per extra proof: each one alone, with the three others passed, refuses the final qualification.
+  it('B4 integration-composition pending in the ledger refuses the final qualification', () => pendingRefuses('integration-composition'));
+  it('B4 scopes-soak pending in the ledger refuses the final qualification', () => pendingRefuses('scopes-soak'));
+  it('B4 watch-soak pending in the ledger refuses the final qualification', () => pendingRefuses('watch-soak'));
+  it('B4 workspace-consumer pending in the ledger refuses the final qualification', () => pendingRefuses('workspace-consumer'));
+
+  it('B4 integration-composition without a passing command run is refused', () => withoutRunRefuses('integration-composition'));
+  it('B4 scopes-soak without a passing command run is refused', () => withoutRunRefuses('scopes-soak'));
+  it('B4 watch-soak without a passing command run is refused', () => withoutRunRefuses('watch-soak'));
+  it('B4 workspace-consumer without a passing command run is refused', () => withoutRunRefuses('workspace-consumer'));
+
+  it('B4 integration-composition missing from the ledger is refused', () => missingRowRefuses('integration-composition'));
+  it('B4 scopes-soak missing from the ledger is refused', () => missingRowRefuses('scopes-soak'));
+  it('B4 watch-soak missing from the ledger is refused', () => missingRowRefuses('watch-soak'));
+  it('B4 workspace-consumer missing from the ledger is refused', () => missingRowRefuses('workspace-consumer'));
 
   it('B4 a proof that names a missing file or test is refused, one that names a real test is not', () => {
     expect(proofProblem(root, EXISTING_PROOF)).toBeUndefined();

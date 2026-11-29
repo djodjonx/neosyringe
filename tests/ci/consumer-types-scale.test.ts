@@ -56,6 +56,17 @@ describe('consumer-types scale', () => {
     expect(run.status, output).toBe(0);
   }, 180_000);
 
+  it('P3b 10000 inline registrations with a bad factory at start, middle and end are refused at the bad entry', () => {
+    for (const where of ['start', 'middle', 'end'] as const) {
+      const run = scale(['10000', '--bad', where]);
+      const output = `${run.stdout ?? ''}\n${run.stderr ?? ''}`;
+      expect(output, where).not.toContain('TS2589');
+      expect(run.status, output).toBe(0);
+      // The script exits 0 only when the checker reported the bad entry itself (line or type named): `code=TS...` is its proof line.
+      expect(output, where).toMatch(new RegExp(`ok bad=${where} line=\\d+ code=TS\\d+`));
+    }
+  }, 180_000);
+
   it('W12 1000 inline registrations from the packed archive have no TS2589', () => {
     const run = scale(['1000', '--pack', packedArchive()]);
     const output = `${run.stdout ?? ''}\n${run.stderr ?? ''}`;
