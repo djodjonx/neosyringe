@@ -63,6 +63,7 @@ interface Check {
   id: string;
   status: string;
   message: string;
+  remedy?: string;
 }
 
 /** The marker check of `doctor --probe-build --json` run in `cwd`, with `TMPDIR` set to `tmpRoot`. */
@@ -132,6 +133,9 @@ describe('T07 doctor --probe-build', () => {
     expect(result.check?.status).toBe('error');
     expect(result.status).toBe(1);
     expect(result.check?.message).toContain('probe-plugin-cannot-load');
+    expect(result.check?.remedy).toBe(
+      'Reinstall matching versions of the NeoSyringe packages. Check the plugin loads with node -e "require(\'@djodjonx/neosyringe-plugin\')".',
+    );
     expect(result.check?.message).not.toMatch(/\n\s+at /);
     expect(result.stderr).not.toMatch(/UnhandledPromiseRejection|^\s+at /m);
     expect(readdirSync(tmpRoot)).toEqual([]);
