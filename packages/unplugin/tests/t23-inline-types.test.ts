@@ -135,10 +135,11 @@ const OVERRIDE_MANY_WRONG = [
 
 const OVERRIDE_SINGLE_WRONG = ['export const wrongSingle = box.override(Mail, () => 42);'];
 
-// The documented limit: an interface token is a string id on the transformed Program, so its factory is not checked there.
-const OVERRIDE_STRING_ID_LOOSE = [
-  'export const looseSingle = box.override(useInterface<Clock>(), () => 42);',
-  'export const looseMany = box.overrideMany([[useInterface<Clock>(), () => 42]]);',
+// A factory that returns another type than the interface of its token. On the transformed Program the token is a
+// typed expression, so the checker refuses it like the one of a class token.
+const OVERRIDE_INTERFACE_WRONG = [
+  'export const wrongSingle = box.override(useInterface<Clock>(), () => 42);',
+  'export const wrongMany = box.overrideMany([[useInterface<Clock>(), () => 42]]);',
 ];
 
 const OVERRIDE_RIGHT = [
@@ -364,8 +365,8 @@ const FILES: Record<string, string> = {
   'override-many-wrong-closed.ts': overrideManyFile('InlineOverrideWrongClosed', CLOSED, OVERRIDE_MANY_WRONG),
   'override-wrong.ts': overrideManyFile('InlineOverrideSingleWrong', '', OVERRIDE_SINGLE_WRONG),
   'override-wrong-closed.ts': overrideManyFile('InlineOverrideSingleWrongClosed', CLOSED, OVERRIDE_SINGLE_WRONG),
-  'override-loose.ts': overrideManyFile('InlineOverrideLoose', '', OVERRIDE_STRING_ID_LOOSE),
-  'override-loose-closed.ts': overrideManyFile('InlineOverrideLooseClosed', CLOSED, OVERRIDE_STRING_ID_LOOSE),
+  'override-interface-wrong.ts': overrideManyFile('InlineOverrideInterfaceWrong', '', OVERRIDE_INTERFACE_WRONG),
+  'override-interface-wrong-closed.ts': overrideManyFile('InlineOverrideInterfaceWrongClosed', CLOSED, OVERRIDE_INTERFACE_WRONG),
   'override-right.ts': overrideManyFile('InlineOverrideRight', '', OVERRIDE_RIGHT),
   'override-right-closed.ts': overrideManyFile('InlineOverrideRightClosed', CLOSED, OVERRIDE_RIGHT),
 };
@@ -516,10 +517,11 @@ describe('T23 B5 the transformed program type-checks with the consumer options (
     expect(diagnosticsOf(['override-right-closed.ts'])).toEqual([]);
   }, TEST_TIMEOUT);
 
-  it('E16-P22 a wrong factory for an interface token compiles on the transformed program: the documented limit of a string id', () => {
-    for (const name of ['override-loose.ts', 'override-loose-closed.ts']) {
-      expect(diagnosticsOf([name]), name).toEqual([]);
-      expect(diagnosticsOf([name], { testOverrides: true }), name).toEqual([]);
+  it('E16-P22 a wrong factory for an interface token is refused on the transformed program, as the one of a class token (E16-P22 inverted: it compiled before)', () => {
+    for (const name of ['override-interface-wrong.ts', 'override-interface-wrong-closed.ts']) {
+      const expected = [`TS2769 ${name}`, `TS2769 ${name}`];
+      expect(diagnosticsOf([name]).map((line) => line.replace(/:\d+:\d+.*$/, '')), name).toEqual(expected);
+      expect(diagnosticsOf([name], { testOverrides: true }).map((line) => line.replace(/:\d+:\d+.*$/, '')), `${name} with testOverrides`).toEqual(expected);
     }
   }, TEST_TIMEOUT);
 
