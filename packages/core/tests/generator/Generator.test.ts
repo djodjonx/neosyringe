@@ -57,8 +57,8 @@ describe('Generator', () => {
     expect(code).toContain('return new Import_1.UserService(this.resolve(Import_0.ConsoleLogger));');
 
     // Verify Container Class
-    expect(code).toContain('class NeoContainer {');
-    expect(code).not.toContain('export class NeoContainer {');
+    expect(code).toContain('class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {');
+    expect(code).not.toContain('export class NeoContainer ');
     expect(code).toContain('constructor(');
     expect(code).toContain('private name: string = \'NeoContainer\'');
     expect(code).toContain('throw new NeoServiceNotFoundError(`[${this.name}] Service not found');
@@ -321,8 +321,8 @@ describe('Generator', () => {
       const codeA = new Generator(makeGraph('/src/container.ts', 100), true).generate();
       const codeB = new Generator(makeGraph('/src/container.ts', 250), true).generate();
 
-      const classNameA = codeA.match(/class (NeoContainer\w*) \{/)?.[1];
-      const classNameB = codeB.match(/class (NeoContainer\w*) \{/)?.[1];
+      const classNameA = codeA.match(/class (NeoContainer\w*) extends \/\* @__PURE__ \*\/ \w+\(\) \{/)?.[1];
+      const classNameB = codeB.match(/class (NeoContainer\w*) extends \/\* @__PURE__ \*\/ \w+\(\) \{/)?.[1];
 
       expect(classNameA).toBeDefined();
       expect(classNameB).toBeDefined();
@@ -346,7 +346,7 @@ describe('Generator', () => {
     it('does not suffix class names in useDirectSymbolNames=false (separate-file) mode', () => {
       const graph = makeGraph('/src/container.ts', 100);
       const code = new Generator(graph, false, '/src').generate();
-      expect(code).toContain('class NeoContainer {');
+      expect(code).toContain('class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {');
     });
   });
 

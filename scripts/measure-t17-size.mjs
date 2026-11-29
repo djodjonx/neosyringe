@@ -255,8 +255,6 @@ const BREAKDOWN_CONFIGS = [
 function memberCategory(member) {
   if (ts.isConstructorDeclaration(member)) return 'state';
   const name = member.name !== undefined && (ts.isIdentifier(member.name) || ts.isStringLiteral(member.name)) ? member.name.text : '';
-  // The `[Symbol.asyncDispose]` delegate of the container (packages/core/src/generator/LifecycleEmitter.ts, asyncDisposalMember): the one computed key that is named.
-  if (member.name !== undefined && ts.isComputedPropertyName(member.name) && /^\(*Symbol\)*\.asyncDispose$/.test(member.name.expression.getText())) return 'lifecycle';
   for (const [id, pattern] of MEMBER_CATEGORIES) {
     if (pattern.test(name)) return id;
   }
@@ -283,6 +281,9 @@ function categorize(js) {
   for (const statement of file.statements) {
     if (ts.isImportDeclaration(statement)) {
       paint(statement, 'imports');
+    } else if (ts.isFunctionDeclaration(statement) && statement.name?.text.endsWith('AsyncDisposalBase')) {
+      // The base of the class, with the `[Symbol.asyncDispose]` delegate to destroy() (`asyncDisposalBase`, packages/core/src/generator/LifecycleEmitter.ts). `extends /* @__PURE__ */ ...()` is `class-shell`.
+      paint(statement, 'lifecycle');
     } else if (ts.isClassDeclaration(statement) && statement.name?.text.startsWith('NeoContainer')) {
       paint(statement, 'class-shell');
       for (const member of statement.members) {

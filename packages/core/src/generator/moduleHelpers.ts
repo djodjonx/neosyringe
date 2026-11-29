@@ -1,5 +1,6 @@
 import type { HelperId, NamePool } from './fragments';
 import { emitFactoryContextAlias, leaseFunction, contextClassDeclaration, policyFunction, policyAlias, type LeaseForm } from './factoryLeaseEmitter';
+import { asyncDisposalBase } from './LifecycleEmitter';
 import { emitManyAliases, type ManyNames } from './manyEmitter';
 import { controllerFunction, signalAliases } from './signalEmitter';
 
@@ -20,7 +21,7 @@ import { controllerFunction, signalAliases } from './signalEmitter';
  */
 
 /** The helpers a registry can hold. The three `factory*` ids are the ones of the catalog of `factoryLeaseHelpers`. */
-export type SharedHelperId = 'controller' | 'formatToken' | Extract<HelperId, 'factoryPolicy' | 'factoryLease' | 'factoryContext'>;
+export type SharedHelperId = 'controller' | 'formatToken' | 'asyncDisposalBase' | Extract<HelperId, 'factoryPolicy' | 'factoryLease' | 'factoryContext'>;
 
 /** True for the ids of the factory helpers a registry holds (the policy builder, the lease and the context class). */
 export function isFactoryHelper(id: HelperId): id is Extract<HelperId, 'factoryPolicy' | 'factoryLease' | 'factoryContext'> {
@@ -64,6 +65,7 @@ export function inlineRefs(className: string): HelperRefs {
 const PREFERRED: Readonly<Record<SharedHelperId | 'signal' | 'controllerType' | 'context' | 'policy', string>> = {
   controller: '__neoSharedController',
   formatToken: '__neoSharedFormatToken',
+  asyncDisposalBase: '__neoSharedAsyncDisposalBase',
   factoryPolicy: '__neoSharedPolicyOf',
   factoryLease: '__neoSharedLease',
   factoryContext: '__neoSharedContext',
@@ -127,6 +129,12 @@ export class ModuleHelpers {
     };
   }
 
+  /** The base function of the classes of the module (`asyncDisposalBase`): claimed by the call, one name for every container. */
+  asyncDisposalBaseName(): string {
+    this.claim('asyncDisposalBase');
+    return this.nameOf('asyncDisposalBase');
+  }
+
   /** A container calls this helper: the block holds it. Calling it twice is harmless. */
   claim(id: SharedHelperId): void {
     this.claimed.add(id);
@@ -159,6 +167,7 @@ export class ModuleHelpers {
     if (policy) blocks.push(policyAlias(form));
     if (controller) blocks.push(controllerFunction(this.nameOf('controller'), this.aliases.controller));
     if (has('formatToken')) blocks.push(formatTokenText(`function ${this.nameOf('formatToken')}`));
+    if (has('asyncDisposalBase')) blocks.push(asyncDisposalBase(this.nameOf('asyncDisposalBase')));
     if (policyOf) blocks.push(policyFunction(this.nameOf('factoryPolicy'), form));
     if (context) blocks.push(contextClassDeclaration(this.nameOf('factoryContext'), form));
     if (lease) blocks.push(leaseFunction(this.nameOf('factoryLease'), this.nameOf('factoryContext'), form));

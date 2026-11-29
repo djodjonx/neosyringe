@@ -45,6 +45,8 @@ import {
   singleOverload,
 } from './ResolveEmitter';
 import {
+  asyncDisposalBase,
+  asyncDisposalExtends,
   generateScopeMethod,
   generateDestroyMethod,
   generateEagerSyncInitialize,
@@ -93,6 +95,8 @@ export interface OptimizedContainerInput {
    * context class, policy builder and `formatToken`, and does not carry them. Absent: the class carries them, as a unit's `generate()` does.
    */
   shared?: ModuleHelpers;
+  /** The function the class extends (`asyncDisposalBase`). The module holds it when `shared` is set, the container writes it otherwise. */
+  asyncDisposalBaseName: string;
 }
 
 /** What the text of `input` calls for the helpers: the names of the module, or the members of its class. */
@@ -438,8 +442,8 @@ class ${input.notFoundErrorClassName} extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 
-// -- Container --
-class ${input.className} {
+${input.shared === undefined ? `${asyncDisposalBase(input.asyncDisposalBaseName)}\n\n` : ''}// -- Container --
+class ${input.className} ${asyncDisposalExtends(input.asyncDisposalBaseName)} {
   private instances = new Map<unknown, unknown>();${tableFields}
   ${input.stateFields}${input.rootFields}
 
@@ -454,7 +458,7 @@ class ${input.className} {
     : `constructor(
     private legacy?: ${parentName}[],
     private name: string = 'NeoContainer'
-  ) {}`}
+  ) { super(); }`}
 
   ${concat(members, '\n\n  ')}
 }`;

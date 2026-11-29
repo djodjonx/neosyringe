@@ -74,7 +74,7 @@ describe('Generator - disposable', () => {
     const code = new Generator(graph, true).generate();
 
     // destroy() should not mention dispose for transients
-    const destroySection = code.split('destroy()')[1]?.split('this.instances.clear()')[0] ?? '';
+    const destroySection = code.slice(code.indexOf('// -- Container --')).split('destroy()')[1]?.split('this.instances.clear()')[0] ?? '';
     expect(destroySection).not.toContain('.dispose()');
   });
 
@@ -114,7 +114,7 @@ describe('Generator - disposable', () => {
 
     const code = new Generator(graph, true).generate();
 
-    const destroySection = code.split('destroy()')[1]?.split('this.instances.clear()')[0] ?? '';
+    const destroySection = code.slice(code.indexOf('// -- Container --')).split('destroy()')[1]?.split('this.instances.clear()')[0] ?? '';
     const posA = destroySection.indexOf('ServiceA');
     const posB = destroySection.indexOf('ServiceB');
     // B should be disposed before A

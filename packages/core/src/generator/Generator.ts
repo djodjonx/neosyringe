@@ -6,7 +6,7 @@ import { topologicalSort } from './TopologicalSorter';
 import { generateFactories, generateMultiFactories, getFactoryName, resolveTokenKey, type GetImport } from './FactoryEmitter';
 import { generateAliasMembers, generateResolveCases, generateResolveAllMethod, generateMultiResolveGuard, buildAsyncResolveGuard, legacyParentInterface, manyEntryGuard, parentOpenCheck, resolveListenerOverload, singleOverload, isBorrowedInstance, afterStore } from './ResolveEmitter';
 import { emitManyAliases, emitOverrideAliases, emitResolveMany, type ManyNames } from './manyEmitter';
-import { hasAsyncFactories, generateInitializeMethod, initSchedulerMember, initializationJobs, generateSyncInitializeMethod, generateEagerSyncInitialize, generateDestroyMethod, generateScopeMethod, generateOverrideMethods, touchClosedMethod, assertParentsMethod, syncNeoFailMethod, disposerMember, needsDisposer, asyncDisposalTypes } from './LifecycleEmitter';
+import { hasAsyncFactories, generateInitializeMethod, initSchedulerMember, initializationJobs, generateSyncInitializeMethod, generateEagerSyncInitialize, generateDestroyMethod, generateScopeMethod, generateOverrideMethods, touchClosedMethod, assertParentsMethod, syncNeoFailMethod, disposerMember, needsDisposer, asyncDisposalTypes, asyncDisposalBase, asyncDisposalExtends } from './LifecycleEmitter';
 import { exportedRootIds } from '../analyzer/parsers/ConfigParser';
 import { emitOptimizedContainer } from './DirectEmitter';
 import { DISPATCH_LINEAR_MAX } from './dispatchEmitter';
@@ -607,6 +607,7 @@ export class Generator {
         copy,
         observation,
         shared: this.shared,
+        asyncDisposalBaseName: this.asyncDisposalBaseName(),
       });
       // Imports are read after the class: emitting it is what registers them.
       return fragment`${generatedContainerHeader()}${openModeMark(sourceGraph.optimizationMode)}
@@ -734,8 +735,8 @@ class ${this.notFoundErrorClassName} extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 
-// -- Container --
-class ${this.containerClassName} {
+${this.shared === undefined ? `${asyncDisposalBase(this.asyncDisposalBaseName())}\n\n` : ''}// -- Container --
+class ${this.containerClassName} ${asyncDisposalExtends(this.asyncDisposalBaseName())} {
   private instances = new Map<unknown, unknown>();
   private overrides = new Map<unknown, () => unknown>();
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
@@ -749,7 +750,7 @@ class ${this.containerClassName} {
     : `constructor(
     private legacy?: ${this.legacyParentName}[],
     private name: string = 'NeoContainer'
-  ) {}`}
+  ) { super(); }`}
 
   ${runtimeHelpersText}${assertRootMethod}${hasScopeInputs(emitted) ? `\n\n  ${inputMembers(emitted, this.containerClassName, this.helperRefs.formatToken)}` : ''}
 
@@ -799,6 +800,16 @@ ${aliases ? `\n  ${aliases.members}\n` : ''}
 }
 ${asyncDisposalTypes(this.containerClassName)}${signalTypes(this.containerClassName, needsSignal(emitted, hasAsync), hasAsync, hasFactory(emitted) ? this.manyNames : undefined)}${observation ? observationTypes(this.containerClassName) : ''}
 ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
+  }
+
+  /**
+   * The function every class of the module extends (`asyncDisposalBase`): one of the module when the plugin session shares
+   * its helpers, one per container otherwise. Both names come from the pool of the file, so neither can take a name the
+   * source declares.
+   */
+  private asyncDisposalBaseName(): string {
+    return this.shared?.asyncDisposalBaseName()
+      ?? this.names.forKey(`async-disposal-base:${this.artifactKey}`, `${this.containerClassName}AsyncDisposalBase`);
   }
 
   /**

@@ -79,7 +79,7 @@ The symbols are read from `Symbol` when a value is disposed, never when the modu
 
 ## `await using` <Badge type="tip" text="main only" />
 
-A container and a scope are `await using` resources when the consumer's TypeScript lib declares `Symbol.asyncDispose`: `[Symbol.asyncDispose]()` calls `destroy()` (`packages/core/src/generator/LifecycleEmitter.ts:80`, `packages/neosyringe/src/types.ts:21`).
+A container and a scope are `await using` resources when the consumer's TypeScript lib declares `Symbol.asyncDispose`: `[Symbol.asyncDispose]()` calls `destroy()` (`packages/core/src/generator/LifecycleEmitter.ts:81-91`, `packages/neosyringe/src/types.ts:21`).
 
 ```typescript
 // tsconfig: "lib": ["ES2022", "ESNext.Disposable"]
@@ -93,7 +93,7 @@ async function handle(request: Request) {
 - The language decides what happens to the errors. When the body throws and the disposal fails too, you get a `SuppressedError`: `error` is the disposal failure (an `AggregateError` from `destroy()`) and `suppressed` is the error of the body (`packages/core/tests/generator/t21-disposal-runtime.test.ts`, `T21-P12`).
 - There is no synchronous `using`: the cleanup may be asynchronous, so a container has no `[Symbol.dispose]()` and `using scope = container.createScope()` is a compile error (`tests/consumer-types/negative-disposable/consumer.ts`).
 - The type is added only when the lib has the symbol. A consumer without `ESNext.Disposable` sees no new member and no missing global type, and the minimum TypeScript version does not change. `destroy()` ends a container everywhere (`packages/neosyringe/src/types.ts:21-23`).
-- Where the runtime has no `Symbol.asyncDispose` the protocol does not exist; the generated class stores the delegate under the key `undefined` and nothing else changes. `await container.destroy()` works on every runtime. No `Symbol.for` stand-in is installed, and NeoSyringe adds no polyfill.
+- Where the runtime has no `Symbol.asyncDispose` the protocol does not exist: the container, the scope and the bound scope get no `[Symbol.asyncDispose]` and no property named `"undefined"` (the base class they extend is empty, `packages/core/src/generator/LifecycleEmitter.ts:83-84`, `packages/core/tests/generator/t21-disposal-runtime.test.ts`, `T21-P11`). `await container.destroy()` works on every runtime. No `Symbol.for` stand-in is installed, and NeoSyringe adds no polyfill.
 
 ## Migration <Badge type="tip" text="main only" />
 

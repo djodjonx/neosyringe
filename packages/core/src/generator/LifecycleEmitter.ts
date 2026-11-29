@@ -69,18 +69,30 @@ export function needsDisposer(graph: DependencyGraph, hasAsync: boolean): boolea
 }
 
 /**
- * `[Symbol.asyncDispose]` of a container and of a scope: it delegates to `destroy()`, so that both are `await using`
- * resources. A member of the class, not a statement after it: an unread container stays a pure declaration (T14). The key
- * reads `Symbol` through a cast, so the output type-checks without the disposable lib (es2021, docs/release/compatibility.md,
- * "Floor of the emitted code"); with the lib the class also has the typed member. Nothing is installed on `Symbol`, no
- * `Symbol.for` stands in. Known limit: `as symbol` asserts an invariant a runtime without `Symbol.asyncDispose` breaks. The key
- * is `undefined` there and the delegate sits under the string key "undefined", not the protocol (T21 step 4 asks for no
- * member). Accepted for T14: a conditional install is a statement a bundler keeps. T21-P11 pins that key.
+ * The base class of a container and of a scope: `class X extends /* @__PURE__ *\/ base() {`. The function reads
+ * `Symbol.asyncDispose` when the class is defined. A runtime that has the symbol gets a class whose `[Symbol.asyncDispose]`
+ * delegates to `destroy()`, so that both are `await using` resources; a runtime without it gets an empty class, so no member
+ * is added and none is stored under the string "undefined" (T21 step 4). The key reads `Symbol` through a cast, so the output
+ * type-checks without the disposable lib (es2021, docs/release/compatibility.md, "Floor of the emitted code"); with the lib
+ * the class also has the typed member of `asyncDisposalTypes`. Nothing is installed on `Symbol`, no `Symbol.for` stands in.
+ * A pure call in the `extends` clause, not a statement after the class: an unread container, and with it this function, stays
+ * droppable for a bundler (T14).
  */
-export function asyncDisposalMember(): string {
-  return `[(Symbol as SymbolConstructor & { asyncDispose?: symbol }).asyncDispose as symbol](): Promise<void> {
-    return this.destroy();
-  }`;
+export function asyncDisposalBase(functionName: string): string {
+  return `function ${functionName}(): new () => object {
+  const key = (Symbol as SymbolConstructor & { asyncDispose?: symbol }).asyncDispose;
+  if (!key) return class {};
+  return class {
+    [key](this: { destroy: () => Promise<void> }): Promise<void> {
+      return this.destroy();
+    }
+  };
+}`;
+}
+
+/** What a class of the module writes in front of its `{`: the call of the base function, marked pure. */
+export function asyncDisposalExtends(functionName: string): string {
+  return `extends /* @__PURE__ */ ${functionName}()`;
 }
 
 /**
@@ -1226,7 +1238,7 @@ export function generateOverrideMethods(
 }
 
 /**
- * Generates the destroy() method, and `[Symbol.asyncDispose]` that delegates to it.
+ * Generates the destroy() method (`[Symbol.asyncDispose]` is the one of the base class, `asyncDisposalBase`).
  * Disposes cached singletons consumer-before-dependency.
  * A graph with no disposal slot keeps a destroy that is not async. Any slot makes destroy close asynchronously inside
  * `_close` or `_runDestroy`, because what a disposer returns, a `dispose(): void` included, may be a promise to await.
@@ -1242,7 +1254,7 @@ export function generateDestroyMethod(
   const collected = combinedDisposals(graph, sorted, getImport);
   // The disposal of one slot is written once, and only for a graph that has a slot (`_reconfigure` calls it too).
   const slotMember = collected.slots.length === 0 ? '' : `\n\n  ${disposeSlotMembers(collected.slots)}`;
-  const members = `${destroyMembers(graph, collected, hasAsync, minimal, observation)}${slotMember}\n\n  ${asyncDisposalMember()}`;
+  const members = `${destroyMembers(graph, collected, hasAsync, minimal, observation)}${slotMember}`;
   return hasScopeInputs(graph) ? `${inputDestroyMethod()}\n\n  ${members}` : members;
 }
 

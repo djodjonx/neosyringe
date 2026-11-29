@@ -55,7 +55,10 @@ describe('T14 pure instantiation', () => {
     expect(expression.startsWith('/* @__PURE__ */ new NeoContainer')).toBe(true);
 
     const code = generator.generate();
-    const pureLines = code.split('\n').filter((line) => line.includes('/* @__PURE__ */'));
+    const markedLines = code.split('\n').filter((line) => line.includes('/* @__PURE__ */'));
+    // The class header marks the call of its base function pure, so that an unread container drops with it (T21 step 4).
+    expect(markedLines.filter((line) => line.startsWith('class NeoContainer extends /* @__PURE__ */ '))).toHaveLength(1);
+    const pureLines = markedLines.filter((line) => !line.startsWith('class '));
     expect(pureLines).toHaveLength(1);
     expect(pureLines[0]).toContain('new NeoContainer');
     expect(pureLines[0]).not.toContain('initialize');

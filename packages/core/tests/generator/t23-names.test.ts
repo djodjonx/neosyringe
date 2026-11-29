@@ -115,7 +115,7 @@ describe('T23 generated names come from one pool per source file (B4)', () => {
     expect(declared(code, /import \* as (\w+) from/g)).toEqual(['__neo_Import_0']);
     expect(declared(code, /^class (NeoContainer_\w+)/gm)).toHaveLength(1);
     const alone = new Generator(graph, false, '/out').generate();
-    expect(alone).toContain('class NeoContainer {');
+    expect(alone).toContain('class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {');
     expect(alone).toContain('class NeoServiceNotFoundError extends Error');
   });
 
