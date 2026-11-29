@@ -18,6 +18,7 @@ import {
 import { classifyWatchChange, isEnvironmentFile, type SnapshotCache, type WatchEvent } from './invalidation';
 import { ProjectSession, optionsFingerprint } from './projectSession';
 import { collectDefinePartialConfigPureEdits, collectUseSiteEdits, type SourceEdit, type UsedTokenEntry } from './useInterfaceTransform';
+import { foldExtraSources, type FoldedLayout } from './foldedMap';
 import { callsCanReachNeoSyringe } from './markerUtils';
 import { isResolutionUsageError } from './buildEndUsages';
 
@@ -146,11 +147,15 @@ export interface SessionInput {
   hostSource?: ts.SourceFile;
   /** ts-patch Program only: an interface or property id is written as a typed expression, not a bare string. */
   typedTokens?: boolean;
+  /** Rollup and Vite builds: the map carries ONE source, the sources of other files are folded into it (`foldedMap.ts`). */
+  foldSources?: boolean;
 }
 
 export interface SessionOutput {
   code: string;
   map: SessionSourceMap | null;
+  /** Set when the sources of a copied factory were folded into the map: where each one sits, to restore it in the chunk map. */
+  folded?: FoldedLayout;
 }
 
 /**
@@ -358,7 +363,8 @@ export function applyMappedEdits(
   edits: readonly MappedEdit[],
   sourceName: string,
   extras: readonly MapSource[] = [],
-): { code: string; map: SessionSourceMap } {
+  options: { fold?: boolean } = {},
+): { code: string; map: SessionSourceMap; folded?: FoldedLayout } {
   const sorted = edits
     .filter((edit) => edit.start >= 0 && edit.end >= edit.start && edit.start <= code.length)
     .map((edit) => ({ ...edit, end: Math.min(edit.end, code.length) }))
@@ -435,6 +441,17 @@ export function applyMappedEdits(
   const tail = from;
   emit(code.slice(tail), { source: 0, at: (index) => copiedOrigin(tail, index) });
   const edited = parts.join('');
+  if (options.fold === true && extras.length > 0) {
+    const virtual = foldExtraSources(code, extras);
+    const moved = segments.map((segment) => (segment.source === 0
+      ? segment
+      : { ...segment, source: 0, orig: (virtual.bases[segment.source - 1] ?? 0) + segment.orig }));
+    return {
+      code: edited,
+      map: { version: 3, sources: [sourceName], names: [], mappings: encodeMappings(moved, [virtual.text]), sourcesContent: [code] },
+      folded: virtual.layout,
+    };
+  }
   return {
     code: edited,
     map: {
@@ -1078,16 +1095,15 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
 
   if (edits.length === 0) return { code: input.code, map: null };
   // The other files a copy comes from are sources 1, 2, ... of this map. The ts transformer emit
-  // (`composeMapText`) and the plugin map carry them. A Rollup or Vite build keeps only source 0 of a
-  // transform map (rollup@4.55.2 node-entry.js:20304 builds `new Link(map, [source])`, :20228-20230 skips
-  // the other indexes), so there a stack frame in a factory of another file maps to the neighbouring
-  // segment of this file. Known limit, pinned by "T23-P6 known limit" in t23-provenance.test.ts.
+  // (`composeMapText`) and the plugin map carry them. A Rollup or Vite build keeps only source 0 of a transform map
+  // (rollup@4.55.2 node-entry.js:20304 builds `new Link(map, [source])`, :20228-20230 skips the other indexes), so for a
+  // build `foldSources` folds them into source 0 and `generateBundle` restores them (foldedMap.ts).
   const extras: MapSource[] = mapFiles.slice(1).map((file) => ({
     name: siblingSourceName(input.id, mapFiles[0], file),
     text: snapshot.files.get(file) ?? '',
   }));
-  const edited = applyMappedEdits(input.code, edits, input.id, extras);
-  return { code: edited.code, map: edited.map };
+  const edited = applyMappedEdits(input.code, edits, input.id, extras, { fold: input.foldSources });
+  return { code: edited.code, map: edited.map, folded: edited.folded };
 }
 
 /**

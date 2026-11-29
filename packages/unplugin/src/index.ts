@@ -5,6 +5,7 @@ import { resolveDebugFlag, resolveTestOverridesFlag } from '@djodjonx/neosyringe
 import { releaseGraphCache } from './analysisCache';
 import { usageErrorsAtBuildEnd } from './buildEndUsages';
 import { callsCanReachNeoSyringe, hasNeoSyringeMarkers } from './markerUtils';
+import { restoreBundle, type FoldedModule } from './foldedMap';
 import { lazyOnce } from './lazy';
 import {
   applyWatchChange,
@@ -103,7 +104,7 @@ const loadDevtools = lazyOnce(() => import('./devtools'));
  * });
  * ```
  */
-export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions | undefined = {}) => {
+export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions | undefined = {}, meta) => {
   // Per-build registries — scoped to the factory instance, safe for parallel builds
   const emitDebugHelpers = resolveDebugFlag(options.debug);
   const testOverrides = resolveTestOverridesFlag(options.testOverrides);
@@ -120,6 +121,13 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
     declarationSources: new Map(),
   };
   let serving = false;
+  // A Rollup build, and a Vite build, keep ONE source of a transform map: the sources of the other files a copied factory
+  // comes from are folded into it, and `generateBundle` gives them a source of their own again (foldedMap.ts). The Vite dev
+  // transform chains several sources itself, so it is not folded.
+  let foldSources = meta.framework === 'rollup';
+  const foldedModules = new Map<string, FoldedModule>();
+  const restoreFolded: (options: { dir?: string; file?: string }, bundle: Record<string, { type: string; fileName: string }>) => void =
+    (outputOptions, bundle) => restoreBundle(foldedModules, outputOptions, bundle);
   const devtoolsActive = (): boolean =>
     serving && options.devtools === true && process.env.NODE_ENV !== 'production';
   const forgetDevtoolsFile = (id: string): void => {
@@ -210,6 +218,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
         state,
         errorPrefix: '[neosyringe-plugin]',
         environment,
+        foldSources,
         warn: (message) => {
           const host = this as { warn?: (message: string) => void } | undefined;
           if (typeof host?.warn === 'function') host.warn(message);
@@ -217,7 +226,9 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
         },
       });
       if (output.code === code && output.map == null) return undefined;
-      return output;
+      if (output.folded) foldedModules.set(id, { id, layout: output.folded });
+      else foldedModules.delete(id);
+      return { code: output.code, map: output.map };
     },
 
     /**
@@ -283,28 +294,41 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
     },
 
     rollup: {
+      generateBundle(outputOptions, bundle) {
+        restoreFolded(outputOptions, bundle);
+      },
       closeBundle() {
         if (!this.meta.watchMode) {
           clearCollisions();
           closeSession('keep');
+          foldedModules.clear();
         }
       },
       closeWatcher() {
         clearCollisions();
         closeSession('free');
+        foldedModules.clear();
       },
     },
 
     vite: {
+      configResolved(config) {
+        foldSources = config.command === 'build';
+      },
+      generateBundle(outputOptions, bundle) {
+        restoreFolded(outputOptions, bundle);
+      },
       closeBundle() {
         if (!this.meta.watchMode) {
           clearCollisions();
           closeSession('keep');
+          foldedModules.clear();
         }
       },
       closeWatcher() {
         clearCollisions();
         closeSession('free');
+        foldedModules.clear();
       },
       async configureServer(server) {
         if (process.env.NODE_ENV === 'production') return;
