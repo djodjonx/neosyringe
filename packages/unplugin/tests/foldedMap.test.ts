@@ -123,12 +123,17 @@ describe('T23 foldedMap: the chunk of a bundle', () => {
   const plain = applyMappedEdits(code, edits, '/p/app.ts', [part]);
   const module: FoldedModule = { id: '/p/app.ts', layout: folded.folded ?? { code, extras: [] } };
 
-  function bundleOf(sources: (string | null)[], content: (string | null)[] | undefined, inline: boolean): Record<string, { type: string; fileName: string; code?: string; map?: unknown; source?: string }> {
+  function bundleOf(
+    sources: (string | null)[],
+    content: (string | null)[] | undefined,
+    inline: boolean,
+    mapName = 'app.js.map',
+  ): Record<string, { type: string; fileName: string; code?: string; map?: unknown; source?: string; sourcemapFileName?: string | null }> {
     const map = { version: 3, file: 'app.js', sources, sourcesContent: content, names: [], mappings: folded.map.mappings };
     const comment = `//# sourceMappingURL=data:application/json;charset=utf-8;base64,${Buffer.from(JSON.stringify(map)).toString('base64')}`;
     return {
-      'app.js': { type: 'chunk', fileName: 'app.js', code: inline ? `${folded.code}\n${comment}` : folded.code, map },
-      'app.js.map': { type: 'asset', fileName: 'app.js.map', source: JSON.stringify(map) },
+      'app.js': { type: 'chunk', fileName: 'app.js', code: inline ? `${folded.code}\n${comment}` : folded.code, map, sourcemapFileName: mapName },
+      [mapName]: { type: 'asset', fileName: mapName, source: JSON.stringify(map) },
     };
   }
 
@@ -145,6 +150,16 @@ describe('T23 foldedMap: the chunk of a bundle', () => {
     expect(asset.source).toBe(JSON.stringify(chunk.map));
     const inline = /base64,([A-Za-z0-9+/=]+)/.exec(chunk.code)?.[1] ?? '';
     expect(Buffer.from(inline, 'base64').toString('utf8')).toBe(JSON.stringify(chunk.map));
+  });
+
+  it('T23-fold-names the .map asset that the chunk names (output.sourcemapFileNames) is restored, not the file `<chunk>.map`', () => {
+    const bundle = bundleOf(['../../p/app.ts'], [code], false, 'maps/app.js.map');
+    restoreBundle(new Map([[module.id, module]]), { dir: '/out/dist' }, bundle);
+    const chunk = bundle['app.js'];
+    const asset = bundle['maps/app.js.map'];
+    if (!chunk || !asset || typeof asset.source !== 'string') throw new Error('bundle');
+    expect(JSON.parse(asset.source).mappings).toBe(plain.map.mappings);
+    expect(asset.source).toBe(JSON.stringify(chunk.map));
   });
 
   it('T23-fold a map that hides the path and the text of the source is left as it is', () => {

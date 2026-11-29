@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as esbuild from 'esbuild';
-import { rollup } from 'rollup';
+import { rollup, type InputPluginOption, type OutputOptions } from 'rollup';
 import { createServer, build as viteBuild } from 'vite';
 import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
 import { TSContext } from '@djodjonx/neosyringe-core/context';
@@ -137,7 +137,7 @@ interface Built {
   mapFile?: string;
 }
 
-type SourcemapMode = true | 'hidden';
+type SourcemapMode = true | 'hidden' | 'inline';
 
 /**
  * Writes `code` next to the project and runs it in a Node process of its own, so that the positions of the stack are those of the
@@ -169,52 +169,80 @@ function originalFrames(stack: string, bundle: string, map: string): { file: str
   });
 }
 
-async function rollupMinified(fixtureValue: Fixture, sourcemap: SourcemapMode = 'hidden'): Promise<Built> {
-  const build = await rollup({
-    input: fixtureValue.entry,
-    plugins: [
-      {
-        name: 'resolve-neo',
-        resolveId(source, importer) {
-          if (source === '@djodjonx/neosyringe') return RUNTIME;
-          if (importer === undefined || !source.startsWith('./')) return null;
-          const file = path.join(path.dirname(importer), `${source}.ts`);
-          return existsSync(file) ? file : null;
-        },
+/** The plugins of a Rollup build of a fixture: resolve, the plugin under test, the TypeScript strip, and optionally a minify. */
+function rollupPlugins(project: string, minify: boolean): InputPluginOption[] {
+  const plugins: InputPluginOption[] = [
+    {
+      name: 'resolve-neo',
+      resolveId(source, importer) {
+        if (source === '@djodjonx/neosyringe') return RUNTIME;
+        if (importer === undefined || !source.startsWith('./')) return null;
+        const file = path.join(path.dirname(importer), `${source}.ts`);
+        return existsSync(file) ? file : null;
       },
-      neoSyringePlugin.rollup({ project: fixtureValue.project }),
-      {
-        name: 'strip-ts',
-        async transform(text, id) {
-          if (!id.endsWith('.ts')) return null;
-          const out = await esbuild.transform(text, { loader: 'ts', target: 'es2022', format: 'esm', sourcemap: true, sourcefile: id });
-          return { code: out.code, map: out.map };
-        },
+    },
+    neoSyringePlugin.rollup({ project }),
+    {
+      name: 'strip-ts',
+      async transform(text, id) {
+        if (!id.endsWith('.ts')) return null;
+        const out = await esbuild.transform(text, { loader: 'ts', target: 'es2022', format: 'esm', sourcemap: true, sourcefile: id });
+        return { code: out.code, map: out.map };
       },
-      {
-        // The map of this step is chained by Rollup into the map of the chunk.
-        name: 'minify',
-        async renderChunk(code) {
-          const out = await esbuild.transform(code, { minify: true, target: 'es2022', format: 'esm', sourcemap: true });
-          return { code: out.code, map: out.map };
-        },
+    },
+  ];
+  if (minify) {
+    plugins.push({
+      // The map of this step is chained by Rollup into the map of the chunk.
+      name: 'minify',
+      async renderChunk(code) {
+        const out = await esbuild.transform(code, { minify: true, target: 'es2022', format: 'esm', sourcemap: true });
+        return { code: out.code, map: out.map };
       },
-    ],
-    onwarn() {},
-  });
+    });
+  }
+  return plugins;
+}
+
+/** One chunk of a build: its text, the JSON of its map, and the text of the `.map` file the bundler wrote under the name the chunk gives it. */
+interface BuiltChunk extends Built {
+  fileName: string;
+}
+
+/** Every chunk of a Rollup build of `input`, in the order Rollup gives them. */
+async function rollupChunks(project: string, input: string, output: OutputOptions, minify = false): Promise<BuiltChunk[]> {
+  const build = await rollup({ input, plugins: rollupPlugins(project, minify), onwarn() {} });
   try {
-    const generated = await build.generate({ format: 'esm', sourcemap });
-    const chunk = generated.output.find((item) => item.type === 'chunk');
-    if (!chunk || chunk.type !== 'chunk' || !chunk.map) throw new Error('the chunk or its map is absent');
-    const file = generated.output.find((item) => item.type === 'asset' && item.fileName === `${chunk.fileName}.map`);
-    const mapFile = file && file.type === 'asset' ? String(file.source) : undefined;
-    return { code: chunk.code, map: JSON.stringify(chunk.map), mapFile };
+    const generated = await build.generate({ format: 'esm', ...output });
+    return generated.output.flatMap((item) => {
+      if (item.type !== 'chunk' || !item.map) return [];
+      return [{ fileName: item.fileName, code: item.code, map: JSON.stringify(item.map), mapFile: mapFileOf(generated.output, item) }];
+    });
   } finally {
     await build.close();
   }
 }
 
-async function viteMinified(fixtureValue: Fixture): Promise<Built> {
+/** The text of the `.map` asset a chunk names (`chunk.sourcemapFileName`, which `output.sourcemapFileNames` changes), if the build wrote one. */
+function mapFileOf(outputs: readonly { type: string; fileName: string }[], chunk: { fileName: string; sourcemapFileName?: string | null }): string | undefined {
+  const name = chunk.sourcemapFileName ?? `${chunk.fileName}.map`;
+  const file = outputs.find((item) => item.fileName === name);
+  return file && file.type === 'asset' && 'source' in file ? String(file.source) : undefined;
+}
+
+async function rollupMinified(fixtureValue: Fixture, sourcemap: SourcemapMode = 'hidden', output: OutputOptions = {}): Promise<Built> {
+  const chunks = await rollupChunks(fixtureValue.project, fixtureValue.entry, { sourcemap, ...output }, true);
+  const chunk = chunks[0];
+  if (!chunk) throw new Error('the chunk or its map is absent');
+  return { code: chunk.code, map: chunk.map, mapFile: chunk.mapFile };
+}
+
+/** The output option that names the `.map` file: Rollup and the bundler under Vite take the same one. */
+interface MapNames {
+  sourcemapFileNames?: string;
+}
+
+async function viteMinified(fixtureValue: Fixture, output: MapNames = {}): Promise<Built> {
   const result = await viteBuild({
     root: fixtureValue.dir,
     configFile: false,
@@ -227,15 +255,13 @@ async function viteMinified(fixtureValue: Fixture): Promise<Built> {
       sourcemap: true,
       target: 'es2022',
       // An application build, not `lib`: a library build in the `es` format keeps its whitespace.
-      rollupOptions: { input: fixtureValue.entry, output: { format: 'es', entryFileNames: 'bundle.mjs' } },
+      rollupOptions: { input: fixtureValue.entry, output: { format: 'es', entryFileNames: 'bundle.mjs', ...output } },
     },
   });
   const outputs = Array.isArray(result) ? result.flatMap((item) => ('output' in item ? item.output : [])) : 'output' in result ? result.output : [];
   const chunk = outputs.find((item) => item.type === 'chunk');
   if (!chunk || chunk.type !== 'chunk' || !chunk.map) throw new Error('the Vite chunk or its map is absent');
-  const file = outputs.find((item) => item.type === 'asset' && item.fileName === `${chunk.fileName}.map`);
-  const mapFile = file && file.type === 'asset' ? String(file.source) : undefined;
-  return { code: chunk.code, map: JSON.stringify(chunk.map), mapFile };
+  return { code: chunk.code, map: JSON.stringify(chunk.map), mapFile: mapFileOf(outputs, chunk) };
 }
 
 /** esbuild keeps every source of a transform map itself: its build is not folded and needs no restore. */
@@ -363,6 +389,48 @@ describe('T07 test 4: source maps after minification and in the Vite dev transfo
       // The file the bundler wrote beside the chunk says the same as the map of the chunk.
       expect(built.mapFile).toBe(built.map);
     }
+  }, 60_000);
+
+  it.each(['rollup', 'vite'] as const)('T07-foreign-names %s with output.sourcemapFileNames: the .map file under the name the chunk gives is the map of the chunk and maps the stack to part.ts', async (bundler) => {
+    const f = fixture('foreign');
+    const output: MapNames = { sourcemapFileNames: 'maps/[name].js.map' };
+    const built = bundler === 'rollup' ? await rollupMinified(f, true, output) : await viteMinified(f, output);
+    expect(built.mapFile, 'the .map file is under the name of the chunk').toBeDefined();
+    expect(built.mapFile).toBe(built.map);
+    const { stack, bundle } = thrownBy(f.dir, built.code, FOREIGN);
+    expect(originalFrames(stack, bundle, built.mapFile ?? '')).toContainEqual(f.throwsAt);
+  }, 60_000);
+
+  it('T07-foreign-split a rollup build with a dynamic import: the container chunk and the chunk that holds part.ts each map the statement to part.ts:4 and each .map file is the map of its chunk', async () => {
+    const f = fixture('foreign');
+    const main = path.join(f.dir, 'main.ts');
+    // part.ts is imported by the entry and by the container: Rollup puts it in a chunk shared with the entry (`main2.js`), and the
+    // container app.ts, loaded later, is in its own chunk.
+    writeFileSync(main, ["import { part } from './part';", "export const loaded = [part, () => import('./app')];", ''].join('\n'));
+    const chunks = await rollupChunks(f.project, main, { sourcemap: true, chunkFileNames: '[name].js' });
+    expect(chunks.map((chunk) => chunk.fileName).sort()).toEqual(['app.js', 'main.js', 'main2.js']);
+    const holding = chunks.filter((chunk) => chunk.code.includes(FOREIGN)).map((chunk) => chunk.fileName).sort();
+    expect(holding, 'the chunks that hold the statement').toEqual(['app.js', 'main2.js']);
+    for (const chunk of chunks) {
+      expect(chunk.mapFile, `${chunk.fileName}.map`).toBe(chunk.map);
+      const at = chunk.code.indexOf(FOREIGN);
+      if (at < 0) continue;
+      const before = chunk.code.slice(0, at).split('\n');
+      const original = originalPositionFor(new TraceMap(chunk.map), { line: before.length, column: (before[before.length - 1] ?? '').length });
+      expect({ chunk: chunk.fileName, file: original.source === null ? null : path.basename(original.source), line: original.line }).toEqual({ chunk: chunk.fileName, file: f.throwsAt.file, line: f.throwsAt.line });
+    }
+  }, 60_000);
+
+  it('T07-foreign-inline a rollup build with sourcemap inline: the comment at the end of the chunk is the map of the chunk, and maps the stack to part.ts:4', async () => {
+    const f = fixture('foreign');
+    const built = await rollupMinified(f, 'inline');
+    expect(built.mapFile, 'an inline map writes no .map file').toBeUndefined();
+    const inline = /\/\/# sourceMappingURL=data:application\/json;charset=utf-8;base64,([A-Za-z0-9+/=]+)/.exec(built.code)?.[1];
+    expect(inline, 'the chunk ends with an inline map').toBeDefined();
+    const text = Buffer.from(inline ?? '', 'base64').toString('utf8');
+    expect(text).toBe(built.map);
+    const { stack, bundle } = thrownBy(f.dir, built.code, FOREIGN);
+    expect(originalFrames(stack, bundle, text)).toContainEqual(f.throwsAt);
   }, 60_000);
 
   it('T07-foreign-dev vite dev transform of a factory written in another source maps its statement to that file and line', async () => {
