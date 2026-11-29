@@ -71,3 +71,5 @@ union-entries.ts(31,24): error TS2769: No overload matches this call.
 union-entries.ts(32,24): error TS2769: No overload matches this call.
 union-entries.ts(33,27): error TS2769: No overload matches this call.
 union-entries.ts(34,24): error TS2769: No overload matches this call.
+declare-tokens.ts(6,48): error TS2344: Type 'string' does not satisfy the constraint 'object'.
+declare-tokens.ts(7,48): error TS2344: Type 'number' does not satisfy the constraint 'object'.

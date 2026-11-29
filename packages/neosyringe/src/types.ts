@@ -799,12 +799,16 @@ export function useProperty<T, C extends Constructor<unknown> = Constructor<unkn
  * This is a type-level helper; it returns the container instance as-is at runtime.
  *
  * Unvalidated trust boundary: `T` is not checked against the runtime value.
- * A lying annotation still compiles. Callers own that claim.
+ * A lying annotation still compiles. Callers own that claim. The signature is an overload over an
+ * `unknown` implementation, so the boundary is written once and no `any` is part of the type.
+ * `T` is any object type: an `interface` is accepted (it has no index signature, so it would not satisfy
+ * `Record<string, unknown>`), a primitive is refused.
  *
  * @template T - A map of Token -> Type provided by the container.
  * @param container - The legacy container instance.
  */
-export function declareContainerTokens<T extends Record<string, any>>(container: any): T {
+export function declareContainerTokens<T extends object>(container: unknown): T;
+export function declareContainerTokens(container: unknown): unknown {
   return container;
 }
 

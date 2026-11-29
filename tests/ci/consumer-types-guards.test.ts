@@ -105,6 +105,38 @@ void value;
     expect(run.status, output).toBe(0);
   });
 
+  it('P6b declareContainerTokens takes the map of an interface, a type literal and an empty record, and refuses a primitive', () => {
+    const accepted = runProject(`
+import { declareContainerTokens } from '@djodjonx/neosyringe';
+class Listed { n = 1; }
+interface ByInterface { Listed: Listed }
+type ByLiteral = { Listed: Listed };
+const legacy: { nope: boolean } = { nope: false };
+const viaInterface = declareContainerTokens<ByInterface>(legacy);
+const viaLiteral = declareContainerTokens<ByLiteral>(legacy);
+const viaRecord = declareContainerTokens<Record<string, never>>(legacy);
+const value: Listed = viaInterface.Listed;
+// The trust boundary: the annotation is not checked against the value, a lying one compiles.
+const lying = declareContainerTokens<ByLiteral>({ other: 1 });
+const lied: Listed = lying.Listed;
+void [viaLiteral, viaRecord, value, lied];
+`);
+    expect(accepted.status, `${accepted.stdout}\n${accepted.stderr}`).toBe(0);
+
+    const refused = runProject(`
+import { declareContainerTokens } from '@djodjonx/neosyringe';
+declare const legacy: object;
+const asString = declareContainerTokens<string>(legacy);
+const asNumber = declareContainerTokens<number>(legacy);
+void [asString, asNumber];
+`);
+    expect(refused.status).toBe(1);
+    expect(diagnostics(`${refused.stdout}\n${refused.stderr}`)).toEqual([
+      { line: 4, column: 41, code: '2344' },
+      { line: 5, column: 41, code: '2344' },
+    ]);
+  });
+
   it('P7 FactoryContext rejects an invented method', () => {
     const run = runProject(`
 import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
