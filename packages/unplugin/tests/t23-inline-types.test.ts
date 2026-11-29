@@ -339,6 +339,25 @@ const FOREIGN_CONTAINER = [
   '',
 ].join('\n');
 
+/**
+ * E17 on the transformed Program: `useProperty` returns `PropertyToken<T, InstanceType<C>>`. A token that a user annotates with
+ * the class (`PropertyToken<number, Mail>`) must stay assignable once the call is a typed id: the `__class` of the id is the
+ * one of the source type (`unknown` when `C` is defaulted, the instance type when `C` is inferred or explicit).
+ */
+function propertyClassFile(name: string, token: string): string {
+  return [
+    "import { defineBuilderConfig, useProperty, type PropertyToken } from '@djodjonx/neosyringe';",
+    'export class Mail { send(): string { return "sent"; } }',
+    'export class Other { ping(): number { return 1; } }',
+    token,
+    'export const box = defineBuilderConfig({',
+    `  name: '${name}',`,
+    '  injections: [{ token: Mail }, { token: retries, useFactory: true, dependencies: [], provider: () => 3 }],',
+    '});',
+    '',
+  ].join('\n');
+}
+
 const FILES: Record<string, string> = {
   'open.ts': containerFile('InlineOpen', ''),
   'closed.ts': containerFile('InlineClosed', "optimization: { mode: 'closed', roots: [UserService, Later] },"),
@@ -406,6 +425,10 @@ const FILES: Record<string, string> = {
   'override-interface-wrong-closed.ts': overrideManyFile('InlineOverrideInterfaceWrongClosed', CLOSED, OVERRIDE_INTERFACE_WRONG),
   'override-right.ts': overrideManyFile('InlineOverrideRight', '', OVERRIDE_RIGHT),
   'override-right-closed.ts': overrideManyFile('InlineOverrideRightClosed', CLOSED, OVERRIDE_RIGHT),
+  'property-class-explicit.ts': propertyClassFile('PropClassExplicit', "export const retries: PropertyToken<number, Mail> = useProperty<number, typeof Mail>(Mail, 'retries');"),
+  'property-class-inferred.ts': propertyClassFile('PropClassInferred', "export const retries: PropertyToken<number, Mail> = useProperty(Mail, 'retries');"),
+  'property-class-defaulted.ts': propertyClassFile('PropClassDefaulted', "export const retries: PropertyToken<number> = useProperty<number>(Mail, 'retries');"),
+  'property-class-wrong.ts': propertyClassFile('PropClassWrong', "export const retries: PropertyToken<number, Other> = useProperty<number, typeof Mail>(Mail, 'retries');"),
 };
 
 let dir = '';
@@ -546,6 +569,18 @@ describe('T23 B5 the transformed program type-checks with the consumer options (
 
   it('E17-P22 1000 interface tokens in one resolveMany of a FactoryContext compile on the transformed program', () => {
     expect(diagnosticsOf(['ctx-many-1000.ts'])).toEqual([]);
+  }, TEST_TIMEOUT);
+
+  it('E17-P24 a property token annotated with its class compiles on the transformed program: explicit C, inferred C, defaulted C', () => {
+    for (const name of ['property-class-explicit.ts', 'property-class-inferred.ts', 'property-class-defaulted.ts']) {
+      expect(diagnosticsOrThrown([name]), name).toEqual([]);
+    }
+  }, TEST_TIMEOUT);
+
+  it('E17-P24 a property token annotated with another class is refused on the transformed program, with the instance type in the message', () => {
+    const found = diagnosticsOf(['property-class-wrong.ts']);
+    expect(found.map((line) => line.replace(/:\d+:\d+.*$/, ''))).toEqual(['TS2322 property-class-wrong.ts']);
+    expect(found.join('\n')).toMatch(/'Mail'.*'Other'/);
   }, TEST_TIMEOUT);
 
   it('E16-P17 overrideMany takes a class, an interface and a property token on the transformed program, open and closed', () => {

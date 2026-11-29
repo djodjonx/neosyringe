@@ -81,8 +81,8 @@ describe('E17-P19 the typed rewrite emits the same JavaScript', () => {
     expect(typedText, 'the typed text is not the plain text').not.toBe(plainText);
     expect(typedText).toContain(" as string & { __brand: 'InterfaceToken'; __type: Repo<Repo<Clock>> }");
     expect(typedText).toMatch(/as string & \{ __brand: 'PropertyToken'; __type: string; __class: unknown; __name: "secret" \}/);
-    // A `useProperty` with no type argument is written with an `unknown` value type, in one edit.
-    expect(typedText).toContain('as string & { __brand: \'PropertyToken\'; __type: unknown; __class: unknown; __name: "secret" };');
+    // A `useProperty` with no type argument has its class inferred from the argument (`InstanceType<typeof Api>`), as the public type has it.
+    expect(typedText).toContain('as string & { __brand: \'PropertyToken\'; __type: unknown; __class: InstanceType<typeof Api>; __name: "secret" };');
     expect(javascriptOf(typedText)).toBe(javascriptOf(plainText));
   });
 
@@ -91,5 +91,35 @@ describe('E17-P19 the typed rewrite emits the same JavaScript', () => {
     expect(plain.every((edit) => /^"[^"]+"$/.test(edit.text))).toBe(true);
     // Two edits around the type argument of a marker, and one edit for the marker that has no type argument.
     expect(typed.length).toBe(plain.length * 2 - 1);
+  });
+
+  it('E17-P24 __class is the one of the source type: unknown when C is defaulted, InstanceType of the class when C is inferred or explicit', () => {
+    const source = [
+      "import { useProperty } from '@djodjonx/neosyringe';",
+      'export class Api { constructor(public secret: string) {} }',
+      "export const defaulted = useProperty<string>(Api, 'secret');",
+      "export const explicit = useProperty<string, typeof Api>(Api, 'secret');",
+      "export const inferred = useProperty(Api, 'secret');",
+      '',
+    ].join('\n');
+    writeFileSync(path.join(dir, 'classes.ts'), source);
+    const program = ts.createProgram([path.join(dir, 'classes.ts')], {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      strict: true,
+      noLib: true,
+      types: [],
+      baseUrl: dir,
+      paths: { '@djodjonx/neosyringe': ['./neo-stub.ts'] },
+    });
+    const file = program.getSourceFile(path.join(dir, 'classes.ts'));
+    if (!file) throw new Error('classes.ts is missing from the program');
+    const text = applyEdits(source, collectUseSiteEdits(file, program.getTypeChecker(), undefined, { typed: true }));
+    expect(text).toContain("export const defaulted = \"");
+    expect(text).toMatch(/__type: string; __class: unknown; __name: "secret" \};\nexport const explicit/);
+    // The type argument of an explicit C stays where the user wrote it, so a copied factory rebinds its names.
+    expect(text).toMatch(/__type: string; __class: InstanceType<typeof Api>; __name: "secret" \};\nexport const inferred/);
+    expect(text).toMatch(/__type: unknown; __class: InstanceType<typeof Api>; __name: "secret" \};\n$/);
   });
 });
