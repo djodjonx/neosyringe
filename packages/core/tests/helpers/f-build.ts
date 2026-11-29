@@ -152,12 +152,17 @@ export interface SourceOptions {
   observation?: boolean;
   /** A `useContainer` parent of the container, an open full container named `parent` that holds these registrations. */
   parent?: readonly Spec[];
+  /** `initialization: { concurrency }` of the `parent` container. Absent: the default. */
+  parentConcurrency?: number;
+  /** A `useContainer` parent of `parent` (it needs `parent`): an open full container named `grandparent` with these registrations. */
+  grandparent?: readonly Spec[];
 }
 
 /** The source of one cell: the specs as injections of `box`. Closed cells export every token. */
 export function sourceOf(cell: Pick<Cell, 'profile' | 'mode'>, specs: readonly Spec[], options: SourceOptions = {}): string {
   const parentSpecs = options.parent ?? [];
-  const names = namesOf([...parentSpecs, ...specs]);
+  const grandparentSpecs = options.grandparent ?? [];
+  const names = namesOf([...grandparentSpecs, ...parentSpecs, ...specs]);
   const declarations = names.map((name) => `interface I${name} { name: string }\nconst t${name} = useInterface<I${name}>();`);
   const multi = new Set(specs.filter((spec) => spec.part !== undefined).map((spec) => spec.name));
   const aliases = new Set(specs.filter((spec) => spec.alias !== undefined).map((spec) => spec.name));
@@ -167,10 +172,22 @@ export function sourceOf(cell: Pick<Cell, 'profile' | 'mode'>, specs: readonly S
   const eager = options.eager === undefined ? '' : ` eager: [${options.eager.map((name) => `t${name}`).join(', ')}],`;
   const optimization = cell.mode === 'closed' ? `optimization: { mode: 'closed', roots: [${roots.join(', ')}],${eager} },` : '';
   const concurrency = options.initialization ?? (options.concurrency === undefined ? '' : `initialization: { concurrency: ${options.concurrency} },`);
+  const grandparent = options.grandparent === undefined
+    ? ''
+    : `export const grandparent = defineBuilderConfig({
+  name: 'F11Grandparent',
+  injections: [
+    ${grandparentSpecs.map(injection).join('\n    ')}
+  ],
+});
+`;
+  const parentConcurrency = options.parentConcurrency === undefined ? '' : `initialization: { concurrency: ${options.parentConcurrency} },`;
   const parent = options.parent === undefined
     ? ''
     : `export const parent = defineBuilderConfig({
   name: 'F11Parent',
+  ${options.grandparent === undefined ? '' : 'useContainer: grandparent,'}
+  ${parentConcurrency}
   injections: [
     ${parentSpecs.map(injection).join('\n    ')}
   ],
@@ -178,7 +195,7 @@ export function sourceOf(cell: Pick<Cell, 'profile' | 'mode'>, specs: readonly S
 `;
   return `${HEAD}
 ${declarations.join('\n')}
-${parent}export const box = defineBuilderConfig({
+${grandparent}${parent}export const box = defineBuilderConfig({
   name: ${JSON.stringify(options.name ?? 'F11')},
   runtime: { profile: '${cell.profile}' },
   ${options.parent === undefined ? '' : 'useContainer: parent,'}
@@ -334,6 +351,8 @@ export interface Run {
   box: object;
   /** The `useContainer` parent, when the source has one. */
   parent: object | undefined;
+  /** The `useContainer` parent of the parent, when the source has one. */
+  grandparent: object | undefined;
   graph: DependencyGraph;
   ctl: Controller;
   /** The emitted text of the container. */
@@ -347,6 +366,7 @@ export interface Run {
 }
 
 const PROBE_KEY = '__f11Probe';
+const GRANDPARENT_KEY = '__f11Grandparent';
 
 /** The key of the token `I<name>` in the graph: an interface token id is its name, `_`, then a hash. */
 function keyOf(graph: DependencyGraph, name: string): string {
@@ -369,25 +389,37 @@ export async function withRun<T>(
   options: SourceOptions,
   scenario: (run: Run) => Promise<T> | T,
 ): Promise<T> {
-  const opaque = [...(options.parent ?? []), ...specs].some((spec) => spec.opaque === true);
+  const opaque = [...(options.grandparent ?? []), ...(options.parent ?? []), ...specs].some((spec) => spec.opaque === true);
   const loaded = loadSource(sourceOf(cell, specs, options), opaque ? { validation: 'compatible' } : {});
   const graph = loaded.graph('box');
   const { ctl, probe } = wire();
-  const everything = namesOf([...(options.parent ?? []), ...specs]);
+  const everything = namesOf([...(options.grandparent ?? []), ...(options.parent ?? []), ...specs]);
   const own = namesOf(specs);
+  const parentOwn = namesOf(options.parent ?? []);
   const prelude = [
-    ...everything.map((name) => `const t${name} = ${JSON.stringify(keyOf(own.includes(name) ? graph : loaded.graph('parent'), name))};`),
+    ...everything.map((name) => `const t${name} = ${JSON.stringify(keyOf(own.includes(name) ? graph : parentOwn.includes(name) ? loaded.graph('parent') : loaded.graph('grandparent'), name))};`),
     `const probe = Reflect.get(globalThis, '${PROBE_KEY}');`,
   ].join('\n');
   Reflect.set(globalThis, PROBE_KEY, probe);
   const observation = options.observation === true;
-  const parent = options.parent === undefined ? undefined : loaded.open('parent', { emitter: cell.emitter, prelude, observation });
+  const grandparent = options.grandparent === undefined ? undefined : loaded.open('grandparent', { emitter: cell.emitter, prelude, observation });
+  // The `useContainer` of `parent` names `grandparent`: a free variable of its module, read from the global it is stored in.
+  // (`parent` itself is the free variable of `box`, bound by the loader: reading it here would be rewritten to `exports.parent`.)
+  const parentPrelude = grandparent === undefined ? prelude : `${prelude}\nconst grandparent = Reflect.get(globalThis, '${GRANDPARENT_KEY}');`;
+  Reflect.set(globalThis, GRANDPARENT_KEY, grandparent?.container);
+  let parent: ReturnType<typeof loaded.open> | undefined;
+  try {
+    parent = options.parent === undefined ? undefined : loaded.open('parent', { emitter: cell.emitter, prelude: parentPrelude, observation });
+  } finally {
+    Reflect.deleteProperty(globalThis, GRANDPARENT_KEY);
+  }
   const opened = loaded.open('box', { emitter: cell.emitter, prelude, parent: parent?.container, testOverrides: options.testOverrides === true, observation });
   const box: object = opened.container;
   try {
     return await scenario({
       box,
       parent: parent?.container,
+      grandparent: grandparent?.container,
       graph,
       ctl,
       text: opened.source,
@@ -399,7 +431,7 @@ export async function withRun<T>(
       settle: () => tick(),
     });
   } finally {
-    await release(ctl, [opened.container, ...(parent ? [parent.container] : [])]);
+    await release(ctl, [opened.container, ...(parent ? [parent.container] : []), ...(grandparent ? [grandparent.container] : [])]);
   }
 }
 

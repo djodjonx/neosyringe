@@ -789,23 +789,66 @@ describe('F11 a cycle between steps is refused before any effect', () => {
 
 describe('F11 the parents initialize before any local step, outside the limit of the child', () => {
   for (const cell of MATRIX) {
-    it(`P14 at N=3 a parent finishes initialize before the first local step starts, and two parents run one after the other (${label(cell)})`, async () => {
+    it(`P14 at N=3 a parent container that holds two steps finishes them, one after the other at its own N=1, before the first local step starts (${label(cell)})`, async () => {
       const locals = names(6, 'L');
       await withRun(cell, independent(locals), { concurrency: 3, parent: [{ name: 'Par1' }, { name: 'Par2' }] }, async (run) => {
         run.ctl.hold('Par1', 'Par2', ...locals);
         const { settled } = run.start();
         await run.settle();
-        expect(run.ctl.started, 'only the first parent runs: no local step starts while a parent initializes').toEqual(['Par1']);
+        expect(run.ctl.started, 'only the first step of the parent runs: no local step starts while the parent initializes').toEqual(['Par1']);
         run.ctl.open('Par1');
         await run.settle();
-        expect(run.ctl.started, 'the second parent starts after the first one ended').toEqual(['Par1', 'Par2']);
+        expect(run.ctl.started, 'the second step of the parent starts after the first one ended').toEqual(['Par1', 'Par2']);
         run.ctl.open('Par2');
         await run.settle();
-        expect(run.ctl.started.slice(2), 'three local steps start once both parents ended, not more').toEqual(['L0', 'L1', 'L2']);
+        expect(run.ctl.started.slice(2), 'three local steps start once the parent ended, not more').toEqual(['L0', 'L1', 'L2']);
         expect(run.ctl.log.indexOf('end:Par2')).toBeLessThan(run.ctl.log.indexOf('start:L0'));
         run.ctl.openAll();
         expect((await settled).ok).toBe(true);
-        expect(run.ctl.peak(), 'never more than 3 steps at once, parents included').toBeLessThanOrEqual(3);
+        expect(run.ctl.peak(), 'never more than 3 steps at once').toBeLessThanOrEqual(3);
+      });
+    });
+  }
+});
+
+/** The most local steps (`L<n>`) that ran at once, read from the log of the controller. */
+function localPeak(log: readonly string[]): number {
+  let active = 0;
+  let peak = 0;
+  for (const entry of log) {
+    if (/^start:L\d+$/.test(entry)) active += 1;
+    else if (/^end:L\d+$/.test(entry)) active -= 1;
+    peak = Math.max(peak, active);
+  }
+  return peak;
+}
+
+describe('F11 a chain of two parent containers initializes one after the other, before the local steps, outside the limit of the child', () => {
+  for (const cell of MATRIX) {
+    it(`P14b at N=2 the grandparent finishes before the parent starts its steps, the parent runs four steps at once above the N=2 of the child, and no local step starts before the parent ended (${label(cell)})`, async () => {
+      const locals = names(6, 'L');
+      const own = names(4, 'P');
+      const options = { concurrency: 2, parent: independent(own), parentConcurrency: 4, grandparent: independent(['Gp']) };
+      await withRun(cell, independent(locals), options, async (run) => {
+        run.ctl.hold('Gp', ...own, ...locals);
+        const { settled } = run.start();
+        await run.settle();
+        expect(run.ctl.started, 'only the grandparent runs: neither the parent nor a local step starts before it ended').toEqual(['Gp']);
+        run.ctl.open('Gp');
+        await run.settle();
+        expect([...run.ctl.started].sort(), 'the four steps of the parent run at once, although the child allows two').toEqual(['Gp', ...own].sort());
+        expect(run.ctl.active(), 'four steps of the parent at once').toBe(4);
+        expect(run.ctl.log.indexOf('end:Gp'), 'the grandparent ended before the parent began').toBeLessThan(run.ctl.log.indexOf(`start:${own[0]}`));
+        run.ctl.open(...own);
+        await run.settle();
+        expect(run.ctl.started.slice(5), 'two local steps start once the parent ended, not more').toEqual(['L0', 'L1']);
+        for (const name of own) {
+          expect(run.ctl.log.indexOf(`end:${name}`), `${name} ended before the first local step`).toBeLessThan(run.ctl.log.indexOf('start:L0'));
+        }
+        run.ctl.openAll();
+        expect((await settled).ok).toBe(true);
+        expect(run.ctl.peak(), 'the parent steps ran above the limit of the child').toBe(4);
+        expect(localPeak(run.ctl.log), 'the local steps keep the N=2 of the child').toBe(2);
       });
     });
   }
