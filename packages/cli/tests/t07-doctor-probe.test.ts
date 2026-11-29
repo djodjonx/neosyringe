@@ -121,4 +121,14 @@ describe('T07 doctor --probe-build', () => {
     const result = probe(dir, temp('t07-probe-tmp-'), []);
     expect(result.check).toBeUndefined();
   });
+
+  it('T07-3 a temporary folder the OS cannot give is an unknown check in the report, not a crash', () => {
+    const dir = project({ plugin: 'real', bundler: true });
+    const missingRoot = path.join(temp('t07-probe-tmp-'), 'does-not-exist');
+    const result = probe(dir, missingRoot);
+    expect(result.check?.status).toBe('unknown');
+    expect(result.check?.message).toContain('temporary folder');
+    expect(result.check?.message).toContain('no marker was built');
+    expect(result.status).toBe(0);
+  });
 });
