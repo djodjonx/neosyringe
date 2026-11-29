@@ -2,7 +2,7 @@
 // The functional check runs before any sample. A wrong value or a scope that keeps its inputs stops the run.
 // Smoke: node tests/bench/scope-inputs-cost.mjs  (NEOSYRINGE_BENCH_SAMPLES, default 1 when imported)
 import { createRequire } from 'node:module';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import path from 'node:path';
 import { PerformanceObserver, performance } from 'node:perf_hooks';
@@ -260,8 +260,9 @@ export function medianOf(samples) {
   return (finite[middle - 1] + finite[middle]) / 2;
 }
 
-const self = fileURLToPath(import.meta.url);
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === self) {
+const self = realpathSync(fileURLToPath(import.meta.url));
+const invoked = process.argv[1] ? realpathSync(process.argv[1]) : undefined;
+if (invoked === self) {
   const rows = await collectReport({ samples: Number(process.env.NEOSYRINGE_BENCH_SAMPLES || 1) });
   process.stdout.write(`${JSON.stringify(rows)}\n`);
 }
