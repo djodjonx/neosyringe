@@ -568,6 +568,12 @@ export interface DependencyGraph {
   /** Start position of the defineBuilderConfig expression in the source file. */
   defineBuilderConfigStart?: number;
 
+  /**
+   * `defineBuilderConfigStart` with every CRLF counted as one character: what the identity of the container names its
+   * declaration by, equal for a file with LF and the same file with CRLF.
+   */
+  defineBuilderConfigIdentityOffset?: number;
+
   /** End position of the defineBuilderConfig expression in the source file. */
   defineBuilderConfigEnd?: number;
 

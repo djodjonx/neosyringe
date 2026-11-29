@@ -250,6 +250,7 @@ export class Generator {
     const identity = resolveArtifactIdentity({
       sourceFileName: this.graph.sourceFileName,
       defineBuilderConfigStart: this.graph.defineBuilderConfigStart,
+      defineBuilderConfigIdentityOffset: this.graph.defineBuilderConfigIdentityOffset,
       containerId: this.graph.containerId,
     });
     const descriptor = artifactDescriptor(identity);

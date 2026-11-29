@@ -60,19 +60,18 @@ describe('artifact identity', () => {
     expect(() => artifactDescriptor(identity('C:/src/app.ts'))).toThrow(MESSAGE);
   });
 
-  it('artifactDescriptor accepts an unrooted absolute marker', () => {
-    const posix = artifactDescriptor(identity('unrooted:/abs/a.ts'));
-    const drive = artifactDescriptor(identity('unrooted:C:/proj/a.ts'));
-    expect(posix).toBe(JSON.stringify(['neo-artifact-v1', 'fixture-app', 'unrooted:/abs/a.ts', 'container:App']));
-    expect(drive).toBe(JSON.stringify(['neo-artifact-v1', 'fixture-app', 'unrooted:C:/proj/a.ts', 'container:App']));
+  it('artifactDescriptor accepts an unrooted marker made of a file name and a hash', () => {
+    const named = artifactDescriptor(identity('unrooted:a.ts:0123456789abcdef'));
+    expect(named).toBe(JSON.stringify(['neo-artifact-v1', 'fixture-app', 'unrooted:a.ts:0123456789abcdef', 'container:App']));
   });
 
-  it('artifactDescriptor rejects an unrooted marker that is not a clean absolute', () => {
+  it('artifactDescriptor rejects an unrooted marker that holds a path or lacks the hash', () => {
+    expect(() => artifactDescriptor(identity('unrooted:/abs/a.ts'))).toThrow(MESSAGE);
+    expect(() => artifactDescriptor(identity('unrooted:C:/proj/a.ts'))).toThrow(MESSAGE);
     expect(() => artifactDescriptor(identity('unrooted:Widget.ts'))).toThrow(MESSAGE);
     expect(() => artifactDescriptor(identity('unrooted:'))).toThrow(MESSAGE);
-    expect(() => artifactDescriptor(identity('unrooted:C:proj/a.ts'))).toThrow(MESSAGE);
-    expect(() => artifactDescriptor(identity('unrooted:/abs/../a.ts'))).toThrow(MESSAGE);
-    expect(() => artifactDescriptor(identity('unrooted:/abs/./a.ts'))).toThrow(MESSAGE);
+    expect(() => artifactDescriptor(identity('unrooted:a.ts:0123456789abcde'))).toThrow(MESSAGE);
+    expect(() => artifactDescriptor(identity('unrooted:dir/a.ts:0123456789abcdef'))).toThrow(MESSAGE);
   });
 
   it('artifactDescriptor rejects an empty id', () => {
@@ -167,7 +166,7 @@ describe('artifact identity', () => {
       defineBuilderConfigStart: 3,
       containerId: 'App',
     }));
-    expect(escaped.relativeFile).toBe(`unrooted:${outside.replaceAll('\\', '/')}`);
+    expect(escaped.relativeFile).toMatch(/^unrooted:Widget\.ts:[0-9a-f]{16}$/);
     expect(escaped.relativeFile).not.toContain('..');
 
     const bare = keep(mkdtempSync(path.join(tmpdir(), 'neosyringe-t10-local-')));
@@ -206,8 +205,8 @@ describe('artifact identity', () => {
     }));
     const leftId = resolve(left);
     const rightId = resolve(right);
-    expect(leftId.relativeFile).toBe(`unrooted:${left.replaceAll('\\', '/')}`);
-    expect(rightId.relativeFile).toBe(`unrooted:${right.replaceAll('\\', '/')}`);
+    expect(leftId.relativeFile).toMatch(/^unrooted:Widget\.ts:[0-9a-f]{16}$/);
+    expect(rightId.relativeFile).toMatch(/^unrooted:Widget\.ts:[0-9a-f]{16}$/);
     expect(leftId.relativeFile).not.toBe(rightId.relativeFile);
     const registry = new CollisionRegistry();
     const options = { collisions: registry };
@@ -231,19 +230,21 @@ describe('artifact identity', () => {
     const queryA = resolve('/abs/a.ts?v=1');
     const queryB = resolve('/abs/a.ts?v=2');
     const hashed = resolve('/abs/a.ts#part');
-    expect(queryA.relativeFile).toBe('unrooted:/abs/a.ts');
+    expect(queryA.relativeFile).toMatch(/^unrooted:a\.ts:[0-9a-f]{16}$/);
     expect(queryB.relativeFile).toBe(queryA.relativeFile);
     expect(hashed.relativeFile).toBe(queryA.relativeFile);
     const back = resolve('C:\\proj\\a.ts');
     const fwd = resolve('C:/proj/a.ts');
-    expect(back.relativeFile).toBe('unrooted:C:/proj/a.ts');
+    expect(back.relativeFile).toMatch(/^unrooted:a\.ts:[0-9a-f]{16}$/);
     expect(back.projectId).toBe('local');
     expect(fwd.relativeFile).toBe(back.relativeFile);
     expect(fwd.projectId).toBe(back.projectId);
+    // the case of the path is part of the file: two spellings by case are two files
     const cased = resolve('/Abs/File.ts');
-    expect(cased.relativeFile).toBe('unrooted:/Abs/File.ts');
+    expect(cased.relativeFile).toMatch(/^unrooted:File\.ts:[0-9a-f]{16}$/);
+    expect(resolve('/abs/File.ts').relativeFile).not.toBe(cased.relativeFile);
     const dotted = resolve('/abs/foo/../a.ts');
-    expect(dotted.relativeFile).toBe('unrooted:/abs/a.ts');
+    expect(dotted.relativeFile).toBe(queryA.relativeFile);
     expect(artifactId(queryA)).toBe(artifactId(queryB));
     expect(artifactId(back)).toBe(artifactId(fwd));
     expect(artifactId(queryA)).not.toBe(artifactId(back));

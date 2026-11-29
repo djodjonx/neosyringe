@@ -2,6 +2,7 @@ import * as path from 'node:path';
 import type * as ts from 'typescript';
 import { TSContext } from '../../TSContext';
 import { NeoTokenError } from '../errors/NeoTokenError';
+import { relativeToRoot } from './projectRelative';
 import { publishedNamedParts, type ManifestCache, type PublishedTokenRef } from './tokensManifest';
 
 /**
@@ -119,7 +120,7 @@ export function declarationOrigin(fileName: string): string {
   if (isDefaultLib(normalized)) return `lib/${path.posix.basename(normalized)}`;
   const packaged = packageOrigin(normalized);
   if (packaged) return packaged;
-  const normalizedRelative = path.relative(TSContext.projectRoot, fileName).split(path.sep).join('/');
+  const normalizedRelative = relativeToRoot(TSContext.projectRoot, fileName).split(path.sep).join('/');
   return normalizedRelative;
 }
 

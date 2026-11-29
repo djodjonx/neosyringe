@@ -138,6 +138,13 @@ function injectionElements(config: ConfigGraph): readonly ts.Expression[] {
  * A graph is the host builder with the partials it extends merged in extends order, then its own
  * injections, in source order. Nothing here walks the AST for builders or partials again.
  */
+/** The number of CRLF line endings before `end`: each one counts as one character in an identity offset. */
+function crlfBefore(text: string, end: number): number {
+  let count = 0;
+  for (let at = text.indexOf('\r\n'); at !== -1 && at + 1 < end; at = text.indexOf('\r\n', at + 2)) count += 1;
+  return count;
+}
+
 export class GraphAdapter {
   private readonly dependencyResolver: DependencyResolver;
   private readonly parentResolver: ParentContainerResolver;
@@ -218,7 +225,9 @@ export class GraphAdapter {
 
   /** Where the call sits. The merged graph spans several files, so it names none. */
   private stampCall(graph: DependencyGraph, node: ts.CallExpression, withFile = true): void {
-    graph.defineBuilderConfigStart = node.getStart();
+    const start = node.getStart();
+    graph.defineBuilderConfigStart = start;
+    graph.defineBuilderConfigIdentityOffset = start - crlfBefore(node.getSourceFile().text, start);
     graph.defineBuilderConfigEnd = node.getEnd();
     if (withFile) graph.sourceFileName = node.getSourceFile().fileName.replace(/\\/g, '/');
   }

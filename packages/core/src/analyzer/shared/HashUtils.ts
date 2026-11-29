@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import type * as ts from 'typescript';
 
 import { TSContext } from '../../TSContext';
+import { relativeToRoot } from './projectRelative';
 
 /**
  * Utilities for generating deterministic hashes used in token ID generation.
@@ -56,7 +57,7 @@ export class HashUtils {
    */
   static hashFilePath(filePath: string): string {
     // Get relative path to ensure consistency across environments
-    let relativePath = path.relative(TSContext.projectRoot, filePath);
+    let relativePath = relativeToRoot(TSContext.projectRoot, filePath);
 
     // Normalize to POSIX style (forward slashes) for Windows compatibility
     relativePath = relativePath.split(path.sep).join('/');

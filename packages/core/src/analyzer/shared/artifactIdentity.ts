@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { TSContext } from '../../TSContext';
+import { canonicalPath } from './projectRelative';
 
 /**
  * Stable identity of one generated container.
@@ -17,18 +18,21 @@ export interface ArtifactIdentity {
 const MESSAGE = 'stable project-relative identity required';
 
 /**
- * Marker for a file outside every known root.
- * The rest is a posix absolute path, or a drive letter and a slash path.
- * Any other form is refused. A rooted relative path never uses it.
+ * Marker for a file outside every known root: `unrooted:` plus the file name and 16 hex characters of the SHA-256 of
+ * its normalized absolute path. The directory is told apart by the hash and is not written, so the descriptor holds no
+ * path of the machine. Any other form is refused. A rooted relative path never uses it.
  */
+const UNROOTED = /^unrooted:[^/\\]+:[0-9a-f]{16}$/;
+
 function isAcceptedUnrooted(file: string): boolean {
-  const rest = file.slice('unrooted:'.length);
-  const posix = rest.startsWith('/');
-  const drive = /^[A-Za-z]:\//.test(rest);
-  if (!posix && !drive) return false;
-  const segments = rest.split('/').slice(1);
-  if (segments.length === 0) return false;
-  return segments.every((part) => part.length > 0 && part !== '.' && part !== '..');
+  return UNROOTED.test(file);
+}
+
+/** The marker of a normalized absolute path (posix, or a drive letter and a slash path). */
+function unrootedMarker(normalizedAbsolute: string): string {
+  const name = normalizedAbsolute.slice(normalizedAbsolute.lastIndexOf('/') + 1);
+  const digest = createHash('sha256').update(normalizedAbsolute).digest('hex').slice(0, 16);
+  return `unrooted:${name}:${digest}`;
 }
 
 /** Canonical text hashed into an internal artifact id. Not a public token. */
@@ -117,6 +121,11 @@ export class CollisionRegistry {
 export interface ArtifactSource {
   sourceFileName?: string;
   defineBuilderConfigStart?: number;
+  /**
+   * The offset of the call with every CRLF counted as one character. It names the declaration the same way for a file
+   * with LF and the same file with CRLF. It wins over `defineBuilderConfigStart` when both are given.
+   */
+  defineBuilderConfigIdentityOffset?: number;
   containerId: string;
 }
 
@@ -200,7 +209,13 @@ function normalizedAbsoluteSource(source: string): string {
 function insideRoot(root: string, file: string): string | undefined {
   if (hasDriveLetter(root) !== hasDriveLetter(file)) return undefined;
   const api = pathFor(file);
-  const relative = api.relative(root, file).split(api.sep).join('/');
+  const plain = cleanRelative(api.relative(root, file).split(api.sep).join('/'));
+  if (plain !== undefined || api !== path) return plain;
+  // The root reached through a symlink and the file spelled by its real path are one project.
+  return cleanRelative(path.relative(canonicalPath(root), canonicalPath(file)).split(path.sep).join('/'));
+}
+
+function cleanRelative(relative: string): string | undefined {
   if (!relative || relative === '.' || relative.startsWith('..') || relative.startsWith('/')) return undefined;
   if (/^[A-Za-z]:/.test(relative)) return undefined;
   if (relative.split('/').some((part) => part === '.' || part === '..')) return undefined;
@@ -210,8 +225,8 @@ function insideRoot(root: string, file: string): string | undefined {
 /**
  * Logical identity of one container.
  * A file inside the package or the project root keeps that relative path.
- * A file outside both uses `unrooted:` plus its normalized absolute path.
- * The directory is kept. A silent `../` path is not.
+ * A file outside both uses `unrooted:`, its file name and a hash of its normalized absolute path.
+ * A silent `../` path is not kept, and no absolute path is written.
  */
 export function resolveArtifactIdentity(input: ArtifactSource): ArtifactIdentity {
   const source = input.sourceFileName === undefined
@@ -228,8 +243,9 @@ export function resolveArtifactIdentity(input: ArtifactSource): ArtifactIdentity
     const tsconfigDir = insideRoot(pkg.root, projectRoot);
     if (tsconfigDir) projectId = `${projectId}#${tsconfigDir}`;
   }
-  const declarationId = input.defineBuilderConfigStart !== undefined
-    ? `defineBuilderConfig:${input.defineBuilderConfigStart}`
+  const offset = input.defineBuilderConfigIdentityOffset ?? input.defineBuilderConfigStart;
+  const declarationId = offset !== undefined
+    ? `defineBuilderConfig:${offset}`
     : `container:${input.containerId}`;
   let relativeFile = 'unrooted/graph';
   if (source !== undefined) {
@@ -237,7 +253,7 @@ export function resolveArtifactIdentity(input: ArtifactSource): ArtifactIdentity
     const fromProject = projectRoot !== undefined ? insideRoot(projectRoot, source) : undefined;
     if (fromPackage) relativeFile = fromPackage;
     else if (fromProject) relativeFile = fromProject;
-    else relativeFile = `unrooted:${normalizedAbsoluteSource(source)}`;
+    else relativeFile = unrootedMarker(normalizedAbsoluteSource(source));
   }
   return { projectId, relativeFile, declarationId };
 }
