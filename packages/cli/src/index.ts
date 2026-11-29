@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { Analyzer, containerLookupOf, resolveProjectConfig } from '@djodjonx/neosyringe-core/analyzer';
 import { parseArgs, buildJsonReport, buildFatalReport, findUsageError, findDoctorUsageError, isDoctorCommand, CLI_USAGE } from './report';
 import { renderTextReport } from './diagnostics';
-import { buildDoctorReport, renderDoctorText, runDoctor } from './doctor';
+import { buildDoctorReport, doctorResult, probeMarkerBuild, renderDoctorText, runDoctor } from './doctor';
 import type { AnalysisError, ContainerLookup, DependencyGraph } from '@djodjonx/neosyringe-core/analyzer';
 import { renderRetentionReport, runExplain, writeRetentionReport } from './explain';
 import { exportGraphHtml, exportMermaid } from './graphExport';
@@ -43,7 +43,7 @@ function lookupFor(errors: AnalysisError[], graphs: () => DependencyGraph[]): Co
 }
 
 /** `doctor`: reads the environment, never the application. Exit 1 when a check is an error, 2 on a usage error. */
-function runDoctorCommand(argv: string[]): never {
+async function runDoctorCommand(argv: string[]): Promise<never> {
   const args = parseArgs(argv);
   if (args.help) {
     console.log(CLI_USAGE);
@@ -58,7 +58,11 @@ function runDoctorCommand(argv: string[]): never {
     }
     process.exit(2);
   }
-  const result = runDoctor({ cwd: process.cwd(), project: args.project });
+  const first = runDoctor({ cwd: process.cwd(), project: args.project });
+  // Opt-in: one more check that builds a marker of its own with the project's plugin and esbuild.
+  const result = argv.includes('--probe-build')
+    ? doctorResult([...first.checks, await probeMarkerBuild(process.cwd())])
+    : first;
   console.log(args.json ? JSON.stringify(buildDoctorReport(result)) : renderDoctorText(result));
   process.exit(result.exitCode);
 }
@@ -69,7 +73,10 @@ function runDoctorCommand(argv: string[]): never {
  * and reports any validation errors.
  */
 function main() {
-  if (isDoctorCommand(process.argv.slice(2))) runDoctorCommand(process.argv.slice(3));
+  if (isDoctorCommand(process.argv.slice(2))) {
+    void runDoctorCommand(process.argv.slice(3));
+    return;
+  }
   const args = parseArgs(process.argv.slice(2));
   const { project: projectArg, json, graph, mermaid } = args;
   const cwd = process.cwd();

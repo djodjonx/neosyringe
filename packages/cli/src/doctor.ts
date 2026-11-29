@@ -5,8 +5,12 @@
  * application, never resolves an application service, never writes a file, and prints only check ids, versions,
  * file names and sentences of its own: no config literal, no environment value, no factory source.
  * A fact it cannot prove is `unknown`, never `ok`.
+ * `--probe-build` is the one opt-in exception (`probeMarkerBuild`): it builds a marker of its own, in a temporary
+ * directory, with the plugin and the bundler the project resolves. It never loads the config file of the project.
  */
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveProjectConfig } from '@djodjonx/neosyringe-core/analyzer';
@@ -499,4 +503,113 @@ export function runDoctor(options: DoctorOptions): DoctorResult {
     checkTsconfig(options.cwd, options.project),
     checkIntegration(options.cwd),
   ]);
+}
+
+/** The marker `probeMarkerBuild` builds: one class, one container, no import but the runtime package. */
+const MARKER_SOURCE = [
+  "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+  'class Probe { readonly value = 1; }',
+  'export const container = defineBuilderConfig({ injections: [{ token: Probe }] });',
+  'export const answer = container.resolve(Probe).value;',
+  '',
+].join('\n');
+
+const PROBE_ID = 'plugin-marker-build';
+
+/** What a loaded CommonJS module of the project is, read without a cast: an object, or nothing. */
+function moduleObject(value: unknown): Record<string, unknown> | undefined {
+  return asRecord(value);
+}
+
+/**
+ * Builds a generated marker with the plugin and with esbuild, both resolved from the project, and checks that the
+ * plugin turned `defineBuilderConfig` into a container. The fixture lives in the temporary directory of the OS and is
+ * removed. The config file of the project is never read or run: a pass proves the installed plugin and bundler work
+ * together, not that the config wires them. Only esbuild is driven: it builds TypeScript with no other loader.
+ * `unknown` when no bundler or no plugin is resolved from `cwd`.
+ */
+export async function probeMarkerBuild(cwd: string): Promise<DoctorCheck> {
+  const fromProject = createRequire(path.join(path.resolve(cwd), 'neosyringe-doctor-probe.cjs'));
+  const plugin = findInstalled('@djodjonx/neosyringe-plugin', cwd);
+  const runtime = findInstalled('@djodjonx/neosyringe', cwd);
+  if (!plugin || !runtime) {
+    const missing = [plugin ? undefined : '@djodjonx/neosyringe-plugin', runtime ? undefined : '@djodjonx/neosyringe'].filter((name) => name !== undefined);
+    return { id: PROBE_ID, status: 'unknown', message: `${missing.join(' and ')} cannot be found from ${shown(cwd, path.resolve(cwd))}: no marker was built.` };
+  }
+  let esbuildPath: string;
+  try {
+    esbuildPath = fromProject.resolve('esbuild');
+  } catch {
+    return {
+      id: PROBE_ID,
+      status: 'unknown',
+      message: `no bundler the probe can drive is resolved from ${shown(cwd, path.resolve(cwd))}: esbuild is not installed in this project or above it. vite, rollup, webpack and rspack are not probed, so no marker was built.`,
+      remedy: 'Install esbuild in the project to probe the build, or check a real build of your bundler.',
+    };
+  }
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'neosyringe-doctor-probe-')));
+  try {
+    const esbuild = moduleObject(fromProject(esbuildPath));
+    const pluginModule = moduleObject(fromProject(fromProject.resolve('@djodjonx/neosyringe-plugin')));
+    const build = esbuild?.build;
+    const factory = asRecord(pluginModule?.neoSyringePlugin)?.esbuild;
+    if (typeof build !== 'function' || typeof factory !== 'function') {
+      return { id: PROBE_ID, status: 'unknown', message: 'esbuild or the plugin does not expose the API the probe drives: no marker was built.' };
+    }
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, 'marker.ts'), MARKER_SOURCE);
+    writeFileSync(path.join(dir, 'tsconfig.json'), JSON.stringify({
+      compilerOptions: {
+        target: 'ES2022',
+        module: 'ESNext',
+        moduleResolution: 'Bundler',
+        strict: true,
+        skipLibCheck: true,
+        types: [],
+        baseUrl: '.',
+        paths: { '@djodjonx/neosyringe': [runtime.dir.replace(/\\/g, '/')] },
+      },
+      include: ['marker.ts'],
+    }));
+    const versions = `@djodjonx/neosyringe-plugin ${versionOf(plugin) ?? '?'} and esbuild ${asString(esbuild?.version) ?? '?'}`;
+    try {
+      const result: unknown = await Reflect.apply(build, esbuild, [{
+        absWorkingDir: dir,
+        entryPoints: ['marker.ts'],
+        bundle: true,
+        write: false,
+        format: 'cjs',
+        platform: 'node',
+        logLevel: 'silent',
+        alias: { '@djodjonx/neosyringe': runtime.dir },
+        plugins: [Reflect.apply(factory, pluginModule?.neoSyringePlugin, [{ project: path.join(dir, 'tsconfig.json') }])],
+      }]);
+      const files = asRecord(result)?.outputFiles;
+      const first = Array.isArray(files) ? asRecord(files[0]) : undefined;
+      const text = asString(first?.text) ?? '';
+      if (!/NeoContainer_[0-9a-f]{24}/.test(text)) {
+        return {
+          id: PROBE_ID,
+          status: 'error',
+          message: `${versions} built the marker, and the output holds no generated container: the plugin did not transform defineBuilderConfig.`,
+          remedy: 'Install matching versions of the NeoSyringe packages, and check that the plugin runs before the TypeScript loader (enforce: "pre").',
+        };
+      }
+      return {
+        id: PROBE_ID,
+        status: 'ok',
+        message: `${versions} turned a generated marker into a container. This proves the installed plugin and bundler, not the wiring of your config file: a passing probe does not prove the wiring of your config.`,
+      };
+    } catch (error) {
+      const first = (error instanceof Error ? error.message : String(error)).split('\n')[0] ?? '';
+      return {
+        id: PROBE_ID,
+        status: 'error',
+        message: `${versions} failed to build a generated marker: ${first}`,
+        remedy: 'Install matching versions of the NeoSyringe packages, one version of @djodjonx/neosyringe-core.',
+      };
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }

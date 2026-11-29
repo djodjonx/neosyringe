@@ -67,7 +67,8 @@ function probe(cwd: string, tmpRoot: string, args: string[] = ['--probe-build'])
   const ran = spawnSync(process.execPath, [cli, 'doctor', '--json', ...args], {
     cwd,
     encoding: 'utf8',
-    env: { ...process.env, TMPDIR: tmpRoot, TEMP: tmpRoot, TMP: tmpRoot },
+    // pnpm sets NODE_PATH to its own store: a bundler found there is not one the project resolves.
+    env: { ...process.env, NODE_PATH: '', TMPDIR: tmpRoot, TEMP: tmpRoot, TMP: tmpRoot },
   });
   let checks: Check[] = [];
   try {
