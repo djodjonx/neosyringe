@@ -141,6 +141,24 @@ export function generateMultiResolveGuard(
 }
 
 /** Generates resolve switch cases for each service in topological order. */
+/**
+ * The tokens `resolveLocal()` answers with a fresh value at every call and never stores: the transient ones. For these the
+ * reference `resolve()` cannot tell "this token is not registered here" (fall through to the parent) from "the factory
+ * returned `undefined`" by looking at the value or at `instances`, so it asks `token === key`. Empty text when the
+ * container has no transient token.
+ */
+export function transientTokenTest(graph: DependencyGraph, sorted: TokenId[], getImport: GetImport): string {
+  const tests: string[] = [];
+  for (const tokenId of sorted) {
+    const node = graph.nodes.get(tokenId);
+    if (!node) continue;
+    if (node.service.type === 'parent' || node.service.type === 'alias') continue;
+    if (node.service.lifecycle !== 'transient') continue;
+    tests.push(`token === ${resolveTokenKey(node.service, getImport)}`);
+  }
+  return tests.map((test) => ` || ${test}`).join('');
+}
+
 export function generateResolveCases(
   graph: DependencyGraph,
   sorted: TokenId[],

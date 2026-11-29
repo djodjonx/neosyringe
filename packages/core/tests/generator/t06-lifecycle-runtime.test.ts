@@ -933,9 +933,9 @@ describe('T06 lifecycle runtime', () => {
   it('T06-U a transient factory returning undefined resolves undefined on both emitters', async () => {
     for (const emitter of EMITTERS) {
       freshSlot();
-      const own = openNamed('ownBox', { emitter });
       const graph = loaded.graph('ownBox');
       const transientToken = loaded.token(graph, 'TransientUndefPort');
+      const own = openNamed('ownBox', { emitter, prelude: `const transientUndefPort = ${JSON.stringify(transientToken)};` });
       let miss = '';
       let first: unknown = 'missing';
       try {
