@@ -57,11 +57,12 @@ export const TOKEN_MANIFEST_REMEDY =
   'publish the token through a tokens manifest: neosyringe-check --tokens-manifest <file> --contract-version <v>, and reference it in package.json neosyringe.tokensManifest';
 
 /**
- * Remedy of `workspace-link`. A package linked with `workspace:*` is read by TypeScript at its real path, outside
- * node_modules, unless the compiler keeps the link.
+ * Remedy of `workspace-link`. A producer is read as source, outside node_modules, when the consumer reaches its folder
+ * by a link (`workspace:*`, which TypeScript resolves to the real path unless the compiler keeps the link), by a
+ * relative import or by a tsconfig `paths` entry. The first fix covers the three, the second only the link.
  */
 export const WORKSPACE_LINK_REMEDY =
-  'a package linked with workspace:* is read at its real path, outside node_modules, as local source: set "preserveSymlinks": true in the compilerOptions of the consumer tsconfig, or install the producer from its archive';
+  'the producer is read as source, outside node_modules (through a workspace:* link, a relative import or a tsconfig "paths" entry): install it from its archive, so that it is read through node_modules; when it is a link, set "preserveSymlinks": true in the compilerOptions of the consumer tsconfig instead';
 
 export interface BoundaryDetail {
   packageName?: string;
