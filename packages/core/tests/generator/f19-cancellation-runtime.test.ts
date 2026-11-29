@@ -1019,3 +1019,43 @@ describe('F19 W19k: a sync factory that cancels the initialization and then call
     }
   }
 });
+
+describe('F19 there is no default timeout', () => {
+  for (const cell of MATRIX) {
+    it(`P6 a default initialize() arms no timer, and a destroy() of a held factory stays pending until the factory is released (${label(cell)})`, async () => {
+      const armed: string[] = [];
+      const nativeTimeout = globalThis.setTimeout;
+      const nativeInterval = globalThis.setInterval;
+      Reflect.set(globalThis, 'setTimeout', (...args: unknown[]): unknown => {
+        armed.push('setTimeout');
+        return Reflect.apply(nativeTimeout, globalThis, args);
+      });
+      Reflect.set(globalThis, 'setInterval', (...args: unknown[]): unknown => {
+        armed.push('setInterval');
+        return Reflect.apply(nativeInterval, globalThis, args);
+      });
+      try {
+        await withRun(cell, independent(['A']), {}, async (run) => {
+          run.ctl.hold('A');
+          const initialized = watch(call(run.box, 'initialize'));
+          await run.settle();
+          await run.settle();
+          expect(initialized.done, 'the initialization waits for the factory, with no limit of its own').toBe(false);
+          const closing = watch(call(run.box, 'destroy'));
+          await run.settle();
+          await run.settle();
+          expect(closing.done, 'destroy() waits for the held factory, with no limit of its own').toBe(false);
+          run.ctl.openAll();
+          await run.settle();
+          await run.settle();
+          expect(initialized.done).toBe(true);
+          expect(closing.done).toBe(true);
+        });
+      } finally {
+        Reflect.set(globalThis, 'setTimeout', nativeTimeout);
+        Reflect.set(globalThis, 'setInterval', nativeInterval);
+      }
+      expect(armed, 'no timer was armed by the container').toEqual([]);
+    });
+  }
+});

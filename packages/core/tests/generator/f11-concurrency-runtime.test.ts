@@ -786,3 +786,27 @@ describe('F11 a cycle between steps is refused before any effect', () => {
     });
   }
 });
+
+describe('F11 the parents initialize before any local step, outside the limit of the child', () => {
+  for (const cell of MATRIX) {
+    it(`P14 at N=3 a parent finishes initialize before the first local step starts, and two parents run one after the other (${label(cell)})`, async () => {
+      const locals = names(6, 'L');
+      await withRun(cell, independent(locals), { concurrency: 3, parent: [{ name: 'Par1' }, { name: 'Par2' }] }, async (run) => {
+        run.ctl.hold('Par1', 'Par2', ...locals);
+        const { settled } = run.start();
+        await run.settle();
+        expect(run.ctl.started, 'only the first parent runs: no local step starts while a parent initializes').toEqual(['Par1']);
+        run.ctl.open('Par1');
+        await run.settle();
+        expect(run.ctl.started, 'the second parent starts after the first one ended').toEqual(['Par1', 'Par2']);
+        run.ctl.open('Par2');
+        await run.settle();
+        expect(run.ctl.started.slice(2), 'three local steps start once both parents ended, not more').toEqual(['L0', 'L1', 'L2']);
+        expect(run.ctl.log.indexOf('end:Par2')).toBeLessThan(run.ctl.log.indexOf('start:L0'));
+        run.ctl.openAll();
+        expect((await settled).ok).toBe(true);
+        expect(run.ctl.peak(), 'never more than 3 steps at once, parents included').toBeLessThanOrEqual(3);
+      });
+    });
+  }
+});
