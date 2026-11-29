@@ -3,6 +3,7 @@ import path from 'node:path';
 import type * as ts from 'typescript';
 import { TSContext } from '../../TSContext';
 import { NeoTokenError } from '../errors/NeoTokenError';
+import { canonicalPath } from './projectRelative';
 
 /** Protocol v1. A manifest is generated, never hand-edited. */
 export const TOKENS_MANIFEST_SCHEMA_VERSION = 1;
@@ -43,7 +44,8 @@ export type BoundaryReason =
   | 'schema-version'
   | 'runtime-key'
   | 'token-not-listed'
-  | 'contract-version';
+  | 'contract-version'
+  | 'workspace-link';
 
 const MANIFEST_KEYS = ['schemaVersion', 'packageName', 'contractVersion', 'tokens'] as const;
 const TOKEN_KEYS = ['exportPath', 'exportName', 'runtimeKey', 'descriptor', 'typeExport'] as const;
@@ -53,6 +55,13 @@ const TYPE_EXPORT_KEYS = ['exportPath', 'exportName'] as const;
 /** Remedy named by the boundary diagnostic. The code and the reason stay in front. */
 export const TOKEN_MANIFEST_REMEDY =
   'publish the token through a tokens manifest: neosyringe-check --tokens-manifest <file> --contract-version <v>, and reference it in package.json neosyringe.tokensManifest';
+
+/**
+ * Remedy of `workspace-link`. A package linked with `workspace:*` is read by TypeScript at its real path, outside
+ * node_modules, unless the compiler keeps the link.
+ */
+export const WORKSPACE_LINK_REMEDY =
+  'a package linked with workspace:* is read at its real path, outside node_modules, as local source: set "preserveSymlinks": true in the compilerOptions of the consumer tsconfig, or install the producer from its archive';
 
 export interface BoundaryDetail {
   packageName?: string;
@@ -64,7 +73,7 @@ export function boundaryUnsupported(reason: BoundaryReason, detail?: BoundaryDet
   const tail = where === '' ? '' : ` ${where}`;
   throw new NeoTokenError(
     'NEO_TOKEN_BOUNDARY_UNSUPPORTED',
-    `NEO_TOKEN_BOUNDARY_UNSUPPORTED: ${reason}${tail}. ${TOKEN_MANIFEST_REMEDY}`,
+    `NEO_TOKEN_BOUNDARY_UNSUPPORTED: ${reason}${tail}. ${reason === 'workspace-link' ? WORKSPACE_LINK_REMEDY : TOKEN_MANIFEST_REMEDY}`,
   );
 }
 
@@ -171,6 +180,39 @@ export function locatePackage(fileName: string): LocatedPackage | undefined {
     packageJsonPath,
     relativePath: parts.slice(nameCount).join('/'),
   };
+}
+
+/** The nearest package.json at or above `dir`. */
+function nearestPackageJson(dir: string): string | undefined {
+  let current = path.resolve(dir);
+  for (;;) {
+    const candidate = path.join(current, 'package.json');
+    if (existsSync(candidate)) return candidate;
+    const parent = path.dirname(current);
+    if (parent === current) return undefined;
+    current = parent;
+  }
+}
+
+/**
+ * A declaration file outside node_modules that belongs to another package which publishes a tokens manifest is a
+ * producer read through a workspace link (`workspace:*`): the host followed the link to its real path. Its token would
+ * get a local key instead of the published one, with no error. The project's own declarations are not a link.
+ */
+function refuseWorkspaceLink(fileName: string, subject: string): void {
+  if (!/\.d\.[cm]?ts$/.test(fileName.replace(/\\/g, '/'))) return;
+  const owner = nearestPackageJson(path.dirname(fileName));
+  if (owner === undefined) return;
+  const own = nearestPackageJson(TSContext.projectRoot);
+  if (own !== undefined && canonicalPath(own) === canonicalPath(owner)) return;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(owner, 'utf8'));
+  } catch {
+    return;
+  }
+  if (manifestField(parsed) === undefined) return;
+  boundaryUnsupported('workspace-link', { packageName: packageNameOfJson(parsed, owner), subject });
 }
 
 /** A failure stays in the map too. Stale until the next program (a new resolver). */
@@ -364,7 +406,10 @@ export function publishedNamedParts(
   cache?: ManifestCache,
 ): PublishedNamedParts | undefined {
   const located = locatePackage(fileName);
-  if (!located) return undefined;
+  if (!located) {
+    refuseWorkspaceLink(fileName, resolved.getName());
+    return undefined;
+  }
   const subject = resolved.getName();
   const manifest = manifestForPackage(located, subject, isInterfaceTokenConst(checker, declaration), cache);
   if (!manifest) return undefined;
@@ -393,7 +438,10 @@ export function publishedValueToken(
   if (!declaration || !TSContext.ts.isVariableDeclaration(declaration)) return undefined;
   const sourceFile = declaration.getSourceFile();
   const located = locatePackage(sourceFile.fileName);
-  if (!located) return undefined;
+  if (!located) {
+    refuseWorkspaceLink(sourceFile.fileName, node.text);
+    return undefined;
+  }
   const manifest = manifestForPackage(located, node.text, isInterfaceTokenConst(checker, declaration), cache);
   if (!manifest) return undefined;
   const exportName = moduleExportName(checker, sourceFile, resolved);
