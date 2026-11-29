@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
+// neosyringe: dossier-test
 // B10 (topic 08): the stable guide and API pages say which parts describe an API that is on main and not in the npm
 // versions. A line that names one is covered by a Badge on its own line (a bullet, a table row, a sentence), on the line just
 // before the code block it sits in, or on a heading above it. The terms are the spellings of those APIs (a stable word such as

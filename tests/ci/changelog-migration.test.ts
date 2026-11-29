@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
+// neosyringe: dossier-test
 // B10 (topic 08): the candidate changelog covers stages A to H with the commits each entry comes from, and every breaking
 // entry has a migration row and the other way round. The rows of the strict contracts of the base (the disposable transient
 // captured by a singleton) keep no id on purpose: only the ids `MG-nn` are cross-checked. The hand-built objects, the copied

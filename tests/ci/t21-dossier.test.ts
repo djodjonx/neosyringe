@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
+// neosyringe: dossier-test
 // T21-A05 and T21-A06: the delivery dossier is checked against the repository.
 // It reads docs/release/qualification.md and the test files it names. No clock, no network.
 

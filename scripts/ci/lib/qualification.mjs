@@ -153,17 +153,26 @@ export function proofsNobodyRuns(ledger) {
 }
 
 /**
- * The proof files that only read the delivery dossier (docs/release/qualification.md): they prove the document, not
- * the product. A row whose every proof is one of them is not evidence of a product line (guide 00, closing lines).
+ * A test file that only reads documents of the repository (the delivery dossier, the changelog, the guides) and runs no
+ * product code carries this line in its first lines. It proves the document, not the product: a row whose every proof
+ * is such a file is not evidence of a product line (guide 00, closing lines).
  */
-export const DOSSIER_PROOF_FILES = ['tests/ci/t21-dossier.test.ts'];
+export const DOSSIER_MARKER = '// neosyringe: dossier-test';
+const MARKER_HEADER_LINES = 30;
 
-/** The rows whose every proof sits in a dossier file: `{ id, ref }` of the first proof of each. */
-export function dossierOnlyProofs(ledger) {
+/** True when the first lines of the test file `file` (relative to `root`) hold the dossier marker on a line of their own. */
+export function isDossierTest(root, file) {
+  const full = path.join(root, file);
+  if (file.includes('..') || path.isAbsolute(file) || !existsSync(full)) return false;
+  return readFileSync(full, 'utf8').split('\n').slice(0, MARKER_HEADER_LINES).some((line) => line.trim() === DOSSIER_MARKER);
+}
+
+/** The rows whose every proof sits in a dossier test: `{ id, ref }` of the first proof of each. */
+export function dossierOnlyProofs(ledger, root) {
   const found = [];
   for (const entry of ledger.entries) {
     if (entry.proof.length === 0) continue;
-    if (entry.proof.every((ref) => DOSSIER_PROOF_FILES.includes(parseRef(ref).file))) found.push({ id: entry.id, ref: entry.proof[0] });
+    if (entry.proof.every((ref) => isDossierTest(root, parseRef(ref).file))) found.push({ id: entry.id, ref: entry.proof[0] });
   }
   return found;
 }
@@ -307,7 +316,7 @@ export function gapsOf({ ledger, results, logsDir, root, sourceSha, artifactSet 
   const identity = sourceSha ? { sourceSha, artifactSet } : undefined;
   const rows = new Map(ledger.entries.map((entry) => [entry.id, entry]));
   const gaps = [];
-  const dossierOnly = new Set(dossierOnlyProofs(ledger).map((row) => row.id));
+  const dossierOnly = new Set(dossierOnlyProofs(ledger, root).map((row) => row.id));
   for (const id of REQUIRED_IDS) {
     const entry = rows.get(id);
     if (!entry) {
