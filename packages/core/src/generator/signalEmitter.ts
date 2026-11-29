@@ -54,11 +54,11 @@ export function needsSignal(graph: DependencyGraph, hasAsync: boolean): boolean 
  * factory context is written when `context` is given (the class has a factory), so the one context class and the type of
  * every factory name it instead of repeating its literal.
  */
-export function signalTypes(className: string, used: boolean, hasAsync: boolean, context?: ManyNames): string {
+export function signalTypes(className: string, used: boolean, hasAsync: boolean, context?: ManyNames, controller = hasAsync): string {
   if (!used) return '';
   const signal = signalTypeName(className);
   const alias = context === undefined ? '' : `\ntype ${contextTypeName(className)} = ${factoryContextType(context, signal)};`;
-  return `\n${signalAliases(signal, hasAsync ? controllerTypeName(className) : undefined)}${alias}`;
+  return `\n${signalAliases(signal, controller ? controllerTypeName(className) : undefined)}${alias}`;
 }
 
 /** The signal alias, and the controller alias when `controller` is given, as top-level declarations, one per line. */
@@ -176,6 +176,48 @@ export function signalMembers(className: string, hasAsync: boolean, shared?: Mod
   }
 
   private _neoCheck(): boolean {
+    const __neoCancel = this._ic?.cancel;
+    if (__neoCancel !== undefined) throw __neoCancel.reason;
+    return this._state === 'destroying';
+  }`;
+}
+
+/**
+ * The idle signal of one class. The shared life base calls `_neoIdle()`; the signal object stays on the class,
+ * so two containers of one module do not share it.
+ */
+export function idleSignalMember(className: string, make: string): string {
+  const signal = signalTypeName(className);
+  return `declare private static __neoIdleSignal?: ${signal};
+
+  protected _neoIdle(): ${signal} {
+    return ${className}.__neoIdleSignal ??= ${make}().signal;
+  }`;
+}
+
+/** `_neoSignal`, `_neoAbort` and `_neoCheck` of the shared life base. The idle signal is `_neoIdle()` of the subclass. */
+export function lifeSignalMembers(signal: string, make: string): string {
+  return `protected abstract _neoIdle(): ${signal};
+
+  protected _neoSignal(): ${signal} {
+    if (!this._initRunning) return this._neoIdle();
+    const __neoSlot = this._ic ??= {};
+    let __neoController = __neoSlot.controller;
+    if (__neoController === undefined) {
+      __neoController = ${make}();
+      __neoSlot.controller = __neoController;
+      if (__neoSlot.aborted !== undefined) __neoController.abort(__neoSlot.aborted.reason);
+    }
+    return __neoController.signal;
+  }
+
+  protected _neoAbort(reason: unknown): void {
+    const __neoSlot = this._ic ??= {};
+    __neoSlot.aborted ??= { reason };
+    __neoSlot.controller?.abort(reason);
+  }
+
+  protected _neoCheck(): boolean {
     const __neoCancel = this._ic?.cancel;
     if (__neoCancel !== undefined) throw __neoCancel.reason;
     return this._state === 'destroying';

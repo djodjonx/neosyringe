@@ -1174,10 +1174,10 @@ describe('T06 lifecycle runtime', () => {
   it('L11 sync factory omits the reentry counter', () => {
     for (const emitter of EMITTERS) {
       const sync = loaded.open('ownBox', { emitter });
-      expect(sync.source, emitter).not.toContain('this._syncInit += 1');
+      expect(sync.source, emitter).not.toContain('this._syncInit = (this._syncInit ?? 0) + 1');
       const asyncBox = loaded.open('onceBox', { emitter });
-      expect(asyncBox.source, emitter).toContain('this._syncInit += 1');
-      expect(asyncBox.source, emitter).toContain('this._syncInit -= 1');
+      expect(asyncBox.source, emitter).toContain('this._syncInit = (this._syncInit ?? 0) + 1');
+      expect(asyncBox.source, emitter).toContain('this._syncInit = (this._syncInit ?? 0) - 1');
     }
   });
 });

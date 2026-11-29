@@ -355,7 +355,7 @@ it('should generate PropertyToken resolution', () => {
 
       // Should reference parent container
       expect(code).toContain('parent');
-      expect(code).toMatch(/new \(NeoContainer\w*InstallAsyncDispose\(NeoContainer\w*\)\).*parent/);
+      expect(code).toMatch(/new \(NeoContainer\w*\.__neoInstalled \?\?= NeoContainer\w*InstallAsyncDispose\(NeoContainer\w*\)\).*parent/);
     });
 
     it('should delegate to parent in resolve', () => {

@@ -1,6 +1,6 @@
 import type { HelperId, NamePool } from './fragments';
 import { emitFactoryContextAlias, leaseFunction, contextClassDeclaration, policyFunction, policyAlias, type LeaseForm } from './factoryLeaseEmitter';
-import { asyncDisposalBase } from './LifecycleEmitter';
+import { asyncDisposalBase, asyncLifeClass } from './LifecycleEmitter';
 import { emitManyAliases, type ManyNames } from './manyEmitter';
 import { controllerFunction, signalAliases } from './signalEmitter';
 
@@ -92,6 +92,7 @@ export function formatTokenText(head: string): string {
 /** The helpers shared by the containers of one source file, and the names the pool of that file gave them. */
 export class ModuleHelpers {
   private readonly claimed = new Set<SharedHelperId>();
+  private lifeName: string | undefined;
   private readonly many: ManyNames;
   private readonly aliases: { readonly signal: string; readonly controller: string; readonly context: string; readonly policy: string };
 
@@ -135,6 +136,13 @@ export class ModuleHelpers {
     return this.nameOf('asyncDisposalBase');
   }
 
+  /** One async life class for the module. Claiming it also claims the controller factory the class calls. */
+  claimLife(): string {
+    this.claim('controller');
+    this.lifeName = this.names.forKey('shared:async-life', '__neoSharedAsyncLife');
+    return this.lifeName;
+  }
+
   /** A container calls this helper: the block holds it. Calling it twice is harmless. */
   claim(id: SharedHelperId): void {
     this.claimed.add(id);
@@ -166,6 +174,9 @@ export class ModuleHelpers {
     if (context) blocks.push(`${emitManyAliases(this.many)}\n${emitFactoryContextAlias(form)}`);
     if (policy) blocks.push(policyAlias(form));
     if (controller) blocks.push(controllerFunction(this.nameOf('controller'), this.aliases.controller));
+    if (this.lifeName !== undefined) {
+      blocks.push(asyncLifeClass(this.lifeName, this.aliases.signal, this.aliases.controller, this.nameOf('controller')));
+    }
     if (has('formatToken')) blocks.push(formatTokenText(`function ${this.nameOf('formatToken')}`));
     if (has('asyncDisposalBase')) blocks.push(asyncDisposalBase(this.nameOf('asyncDisposalBase')));
     if (policyOf) blocks.push(policyFunction(this.nameOf('factoryPolicy'), form));

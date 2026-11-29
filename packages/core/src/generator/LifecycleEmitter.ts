@@ -5,7 +5,7 @@ import { boundInitializeGuard, hasScopeInputs, inputCreateScopeMethod, inputDest
 import { MinIndexQueue } from './minHeap';
 import { afterStore, isBorrowedInstance, overrideTokenChecks } from './ResolveEmitter';
 import { aliasPlanOf, orderingDependencies } from '../analyzer/shared/aliasLinks';
-import { signalTypeName } from './signalEmitter';
+import { lifeSignalMembers, signalTypeName } from './signalEmitter';
 import { observeBegin } from './observationEmitter';
 
 /**
@@ -33,8 +33,8 @@ const MAYBE_DISPOSABLE = '{ dispose?: () => unknown } | null | undefined';
  * through an intersection type so that the output type-checks without the disposable lib (lib es2021, docs/release/compatibility.md,
  * "Floor of the emitted code"). Nothing is installed on `Symbol`.
  */
-export function disposerMember(): string {
-  return `private _neoDisposer(value: unknown): (() => unknown) | undefined {
+export function disposerMember(access: 'private' | 'protected' = 'private'): string {
+  return `${access} _neoDisposer(value: unknown): (() => unknown) | undefined {
     if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return undefined;
     const target: object = value;
     const legacy: unknown = Reflect.get(target, 'dispose');
@@ -90,9 +90,18 @@ export function asyncDisposalBase(functionName: string): string {
 }`;
 }
 
-/** `new` of a container. The installer is not itself pure: a kept `new` must run it. The `new` stays pure (T14). */
+/**
+ * `new` of a container. The installer is not itself pure: a kept `new` must run it. The `new` stays pure (T14).
+ * The class caches the installed constructor (`__neoInstalled`), so the first `new` installs `[Symbol.asyncDispose]`
+ * and every later `new` of that expression is the constructor alone.
+ */
 export function pureInstalledNew(installer: string, className: string, args: string): string {
-  return `/* @__PURE__ */ new (${installer}(${className}))(${args})`;
+  return `/* @__PURE__ */ new (${className}.__neoInstalled ??= ${installer}(${className}))(${args})`;
+}
+
+/** The cache `pureInstalledNew` reads. One static field, not an own field of an instance. */
+export function installedCacheField(className: string): string {
+  return `static __neoInstalled?: typeof ${className};`;
 }
 
 /**
@@ -561,6 +570,8 @@ function runJobsLines(plan: { limit: number; jobs: InitJob[] }, parents = true):
  * parent/legacy chain has async factories (see DependencyGraph.parentHasAsyncInitialize) —
  * a container with none of its own still needs to exist here purely to cascade
  * into a parent that does, rather than leaving that sequencing to the caller.
+ *
+ * `run` writes only `_runInitialize` (the graph). The shell lives on {@link asyncLifeClass}.
  */
 export function generateInitializeMethod(
   graph: DependencyGraph,
@@ -573,6 +584,7 @@ export function generateInitializeMethod(
   observation = false,
   reconfigurable = !minimal,
   parents = true,
+  placement: 'inline' | 'run' = 'inline',
 ): string {
   if (!hasAsync) return generateSyncInitializeMethod(minimal, boundInitializeGuard(graph), reconfigurable);
 
@@ -605,6 +617,8 @@ export function generateInitializeMethod(
     lines.push('if (this._neoCheck()) return;');
   }
   lines.push(...eagerLines);
+
+  if (placement === 'run') return runInitialize(lines, observation);
 
   // Joining the in-flight promise from a sync factory still on the stack deadlocks. Only the busy states refuse.
   // `initialize` is not `async`: a join answers the very promise the first call answered (`_initObserved`).
@@ -767,6 +781,196 @@ ${reconfigurable ? "    if (this._state === 'reconfiguring') return Promise.reje
   return observation ? `${initializeOutput}\n\n  ${registrationMember(graph, getImport)}` : initializeOutput;
 }
 
+/** The graph half of `initialize`. The shell that calls it lives on {@link asyncLifeClass}. */
+function runInitialize(lines: readonly string[], observation: boolean): string {
+  return `protected async _runInitialize(): Promise<void> {
+    this._initRunning = true;
+    try {
+      ${lines.join('\n      ')}
+      if (this._state === 'initializing') this._state = 'ready';
+    } catch (__neoInitError) {
+      this._failure = __neoInitError;
+      if (this._state === 'destroying') throw __neoInitError;
+      const __neoCleanup: unknown[] = [];
+      const __neoSeen = new Set();
+      for (const __neoKey of [...this._initJournal].reverse()) {
+        const __neoInst = this.instances.get(__neoKey) as ${MAYBE_DISPOSABLE};
+        this.instances.delete(__neoKey);
+        if (__neoInst == null || this._borrowed.has(__neoInst) || __neoSeen.has(__neoInst)) continue;
+        __neoSeen.add(__neoInst);
+        try {
+          const __neoRun = this._neoDisposer(__neoInst);
+          if (__neoRun) {
+            ${observation ? observedDisposal(`this._neoRegistration(__neoKey)`, '__neoRun()') : 'const __neoResult = __neoRun();'}
+            if (__neoResult && typeof (__neoResult as { then?: unknown }).then === 'function') await __neoResult;
+          }
+        } catch (__neoDisposeError) {
+          __neoCleanup.push(__neoDisposeError);
+        }
+      }
+      if (__neoCleanup.length === 0) {
+        if ((this._state as string) !== 'destroying') this._state = 'failed';
+        throw __neoInitError;
+      }
+      const __neoWrapped = new Error(__neoInitError instanceof Error ? __neoInitError.message : String(__neoInitError)) as Error & { cause?: unknown; cleanupErrors?: unknown[] };
+      __neoWrapped.cause = __neoInitError;
+      __neoWrapped.cleanupErrors = __neoCleanup;
+      this._failure = __neoWrapped;
+      if ((this._state as string) !== 'destroying') this._state = 'failed';
+      throw __neoWrapped;
+    } finally {
+      this._initRunning = false;
+      if (this._ic !== undefined) this._ic.controller = undefined;
+    }
+  }`;
+}
+
+/** `initialize` and the guards, with no graph and no reconfiguration. One copy for every container that extends the life base. */
+function initializeHead(signal: string): string {
+  return `public initialize(options?: { readonly signal?: ${signal} }): Promise<void> {
+    if ((this._state === 'initializing' || this._state === 'cancelling') && this._syncInit > 0) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
+    const __neoUser = options?.signal;
+    if (this._state === 'initializing' || this._state === 'cancelling') {
+      if (__neoUser !== undefined && __neoUser !== this._ic?.signal) return Promise.reject(this._neoFail('NEO_INIT_OPTIONS_CONFLICT', 'initialize() is running with another signal'));
+      return this._initObserved ?? this._neoEarlyJoin();
+    }
+    if (this._state === 'ready') return Promise.resolve();
+    if (this._state === 'failed') return Promise.reject(this._failure);
+    if (this._state === 'destroying' || this._state === 'destroyed') {
+      return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
+    }
+    if (__neoUser !== undefined && (__neoUser === null || typeof __neoUser.addEventListener !== 'function' || typeof __neoUser.removeEventListener !== 'function')) return Promise.reject(new TypeError('initialize() needs an AbortSignal in options.signal'));
+    return this._startInitialize(__neoUser);
+  }
+
+  private _startInitialize(__neoUser: ${signal} | undefined): Promise<void> {
+    this._state = 'initializing';
+    if (__neoUser !== undefined) {
+      const __neoSlot = this._ic ??= {};
+      __neoSlot.signal = __neoUser;
+      __neoSlot.cancel = undefined;
+      __neoSlot.aborted = undefined;
+      __neoSlot.early = undefined;
+    } else if (this._ic !== undefined) {
+      this._ic.signal = undefined;
+      this._ic.cancel = undefined;
+      this._ic.aborted = undefined;
+      this._ic.early = undefined;
+    }
+    if (__neoUser === undefined) {
+      this._initObserved = undefined; const __neoRun = this._runInitialize();
+      this._initWork = __neoRun;
+      const __neoEarly = this._ic?.early;
+      if (__neoEarly === undefined) {
+        this._initObserved = __neoRun;
+        return __neoRun;
+      }
+      if (this._ic !== undefined) this._ic.early = undefined;
+      void __neoRun.then(__neoEarly.resolve, __neoEarly.reject);
+      this._initObserved = __neoEarly.promise;
+      return __neoEarly.promise;
+    }
+    let __neoResolve: () => void = () => {};
+    let __neoReject: (reason: unknown) => void = () => {};
+    const __neoObserved = new Promise<void>((resolve, reject) => {
+      __neoResolve = resolve;
+      __neoReject = reject;
+    });
+    this._initObserved = __neoObserved;
+    const __neoRelay = (): void => {
+      const __neoReason: unknown = __neoUser?.reason;
+      const __neoSlot = this._ic ??= {};
+      __neoSlot.cancel = { reason: __neoReason };
+      if (this._state === 'initializing') this._state = 'cancelling';
+      __neoReject(__neoReason);
+      this._neoAbort(__neoReason);
+    };
+    if (__neoUser.aborted) __neoRelay();
+    else __neoUser.addEventListener('abort', __neoRelay, { once: true });
+    const __neoWork = this._runInitialize();
+    this._initWork = __neoWork;
+    const __neoSettle = (): void => {
+      __neoUser?.removeEventListener('abort', __neoRelay);
+      const __neoSlot = this._ic;
+      if (__neoSlot !== undefined && __neoSlot.signal === __neoUser) __neoSlot.signal = undefined;
+    };
+    void __neoWork.then(
+      () => { __neoSettle(); __neoResolve(); },
+      (__neoError: unknown) => { __neoSettle(); __neoReject(__neoError); },
+    );
+    return __neoObserved;
+  }
+
+  private _neoEarlyJoin(): Promise<void> {
+    const __neoSlot = this._ic ??= {};
+    let __neoEarly = __neoSlot.early;
+    if (__neoEarly === undefined) {
+      let __neoResolve: () => void = () => {};
+      let __neoReject: (reason: unknown) => void = () => {};
+      const __neoPromise = new Promise<void>((resolve, reject) => {
+        __neoResolve = resolve;
+        __neoReject = reject;
+      });
+      __neoEarly = { promise: __neoPromise, resolve: __neoResolve, reject: __neoReject };
+      __neoSlot.early = __neoEarly;
+    }
+    return __neoEarly.promise;
+  }
+
+  protected _guardPublic(op: string = 'resolve()'): void {
+    if (this._state !== 'ready') this._neoRefuse(op);
+  }
+
+  private _neoRefuse(op: string): void {
+    if (this._state === 'created' || this._state === 'initializing' || this._state === 'cancelling') {
+      throw this._neoFail('NEO_NOT_INITIALIZED', 'call await container.initialize() before ' + op);
+    }
+    if (this._state === 'failed') {
+      throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
+    }
+    if (this._state === 'destroying' || this._state === 'destroyed') {
+      throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
+    }
+  }
+
+  protected _neoFail(code: string, detail: string, cause?: unknown): Error {
+    const error = new Error(code + ': [' + this.name + '] ' + detail) as Error & { code: string; cause?: unknown };
+    error.code = code;
+    if (arguments.length >= 3) error.cause = cause;
+    return error;
+  }`;
+}
+
+/**
+ * One async life for every minimal container of a module: `initialize`, the signal methods and the disposer.
+ * A container keeps its own `_runInitialize` and its own idle signal. The class is not hoisted: write it before the containers.
+ */
+export function asyncLifeClass(className: string, signal: string, controller: string, make: string): string {
+  return `abstract class ${className} {
+  protected _state: 'created' | 'initializing' | 'cancelling' | 'ready' | 'failed' | 'destroying' | 'destroyed' = 'created';
+  protected _initWork?: Promise<void>;
+  declare protected _initObserved?: Promise<void>;
+  declare protected _ic?: { controller?: ${controller}; signal?: ${signal}; cancel?: { readonly reason: unknown }; aborted?: { readonly reason: unknown }; early?: { readonly promise: Promise<void>; readonly resolve: () => void; readonly reject: (reason: unknown) => void } };
+  protected _failure: unknown = undefined;
+  protected _initRunning = false;
+  protected _closed = false;
+  protected _destroyWork?: Promise<void>;
+  declare protected _syncInit: number;
+
+  constructor(protected name: string = 'NeoContainer') {}
+
+  ${touchClosedMethod(false, 'protected')}
+
+  ${disposerMember('protected')}
+
+  ${lifeSignalMembers(signal, make)}
+
+  protected abstract _runInitialize(): Promise<void>;
+
+  ${initializeHead(signal)}
+}`;
+}
+
 /**
  * One disposal, observed (topic 22): `dispose` begins before the disposer runs and ends once, with the settlement of a
  * promise it returns or the error it throws. `registration` is the text of the expression that says which registration it
@@ -882,9 +1086,9 @@ export function generateScopeMethod(graph: DependencyGraph, className: string, h
  * Destroy and resolve share this helper so one edit changes both sides. Observed (topic 22), the first mark of a scope
  * releases it from the count of the scopes in use: `_closed` is the one place that says a container is closed.
  */
-export function touchClosedMethod(observation = false): string {
+export function touchClosedMethod(observation = false, access: 'private' | 'protected' = 'private'): string {
   if (observation) {
-    return `private _touchClosed(mark: boolean): boolean {
+    return `${access} _touchClosed(mark: boolean): boolean {
     if (mark) {
       if (!this._closed && this._scoped) this._obs?.scopeClosed();
       this._closed = true;
@@ -892,7 +1096,7 @@ export function touchClosedMethod(observation = false): string {
     return this._closed;
   }`;
   }
-  return `private _touchClosed(mark: boolean): boolean {
+  return `${access} _touchClosed(mark: boolean): boolean {
     if (mark) this._closed = true;
     return this._closed;
   }`;

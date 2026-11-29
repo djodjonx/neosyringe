@@ -351,11 +351,11 @@ function emitInvocation(warmup: string, release: string, hasAsync: boolean): str
       ${release}
       return __neoResult;`;
   const resultBlock = hasAsync
-    ? `this._syncInit += 1;
+    ? `this._syncInit = (this._syncInit ?? 0) + 1;
     try {
       ${call}
     } finally {
-      this._syncInit -= 1;
+      this._syncInit = (this._syncInit ?? 0) - 1;
     }`
     : call;
   return `try {
@@ -463,11 +463,11 @@ function emitFactoryBody(
       }
       return __neoResult;`;
     const resultBlock = hasAsync
-      ? `this._syncInit += 1;
+      ? `this._syncInit = (this._syncInit ?? 0) + 1;
     try {
       ${call}
     } finally {
-      this._syncInit -= 1;
+      this._syncInit = (this._syncInit ?? 0) - 1;
     }`
       : call;
     const bare = fragment`const userFactory: () => ${answer} = ${userFactory};

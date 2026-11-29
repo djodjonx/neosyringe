@@ -634,7 +634,7 @@ describe('T21-W1 the installer is one function of the module when the module sha
         // S5a: the class no longer extends a base. One shared installer per module keeps the same sharing.
         expect(built.generated.join('\n').match(/function \w*InstallAsyncDispose/g), 'the containers do not write their own function').toBeNull();
         expect(built.code.match(/function __neoSharedInstallAsyncDispose/g), 'the module writes the function once').toEqual(['function __neoSharedInstallAsyncDispose']);
-        expect(built.code.match(/new \(__neoSharedInstallAsyncDispose\(\w+\)\)/g)).toHaveLength(2);
+        expect(built.code.match(/new \(\w+\.__neoInstalled \?\?= __neoSharedInstallAsyncDispose\(\w+\)\)/g)).toHaveLength(2);
         expect(built.code).not.toMatch(/extends \/\* @__PURE__ \*\//);
         for (const [what, subject] of [['container', built.box()], ['template', objectOf(built.exports['tpl'], 'the template')]] as const) {
           expect(typeof Reflect.get(subject, Symbol.asyncDispose), `the ${what} exposes asyncDispose`).toBe('function');
@@ -654,7 +654,7 @@ describe('T21-W1 the installer is one function of the module when the module sha
         for (const name of names) {
           const className = name.slice(0, -'InstallAsyncDispose'.length);
           // The pure new lives in the module, beside the class, not inside the class text.
-          expect(built.code).toContain(`new (${name}(${className}))`);
+          expect(built.code).toContain(`${className}.__neoInstalled ??= ${name}(${className})`);
         }
       } finally {
         await built.close();

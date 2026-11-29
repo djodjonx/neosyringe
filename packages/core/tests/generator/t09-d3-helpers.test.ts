@@ -320,9 +320,10 @@ describe('D3-5 a sync container has no _syncInit, an async one keeps it', () => 
 
       it(`D3-5 ${emitter}, ${profile}: async declares, raises and lowers it`, () => {
         const { source } = open(counted(true), { emitter, profile });
-        expect(source).toContain('private _syncInit = 0;');
-        expect(source).toContain('this._syncInit += 1');
-        expect(source).toContain('this._syncInit -= 1');
+        expect(source).toContain('declare private _syncInit: number;');
+        expect(source).not.toContain('_syncInit = 0');
+        expect(source).toContain('this._syncInit = (this._syncInit ?? 0) + 1');
+        expect(source).toContain('this._syncInit = (this._syncInit ?? 0) - 1');
         expect(source).toContain('this._syncInit > 0');
       });
     }

@@ -47,6 +47,7 @@ import {
 } from './ResolveEmitter';
 import {
   asyncDisposalBase,
+  installedCacheField,
   generateScopeMethod,
   generateDestroyMethod,
   generateEagerSyncInitialize,
@@ -99,6 +100,8 @@ export interface OptimizedContainerInput {
   shared?: ModuleHelpers;
   /** The function the class extends (`asyncDisposalBase`). The module holds it when `shared` is set, the container writes it otherwise. */
   asyncDisposalBaseName: string;
+  /** The shared async life class this container extends. Absent: the class carries its own life. */
+  lifeBase?: string;
 }
 
 /** What the text of `input` calls for the helpers: the names of the module, or the members of its class. */
@@ -404,14 +407,15 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   );
 
   const initialize = hasAsync
-    ? generateInitializeMethod(graph, sorted, getImport, hasAsync, input.eagerLines, minimal, input.className, observation, input.reconfigurable, parents)
+    ? generateInitializeMethod(graph, sorted, getImport, hasAsync, input.eagerLines, minimal, input.className, observation, input.reconfigurable, parents, input.lifeBase === undefined ? 'inline' : 'run')
     : input.eagerLines.length > 0
       ? generateEagerSyncInitialize(input.eagerLines, minimal, boundInitializeGuard(graph), input.reconfigurable)
       : generateSyncInitializeMethod(minimal, boundInitializeGuard(graph), input.reconfigurable);
   const destroy = generateDestroyMethod(graph, sorted, getImport, hasAsync, minimal, observation, input.reconfigurable);
   const tableFields = minimal ? '' : tableFieldsOf(input.className, unified, input.testOverrides);
+  const lifeHead = input.runtimeHelpers + input.assertRootMethod;
   const members: Piece[] = [
-    input.runtimeHelpers + input.assertRootMethod,
+    ...(lifeHead.trim() === '' ? [] : [lifeHead]),
     initialize,
     generateScopeMethod(graph, input.className, hasAsync, minimal, observation, input.reconfigurable, parents),
   ];
@@ -451,7 +455,8 @@ ${parents ? `${legacyParentInterface(parentName)}\n\n` : ''}class ${input.notFou
 }
 
 ${input.shared === undefined ? `${asyncDisposalBase(input.asyncDisposalBaseName)}\n\n` : ''}// -- Container --
-class ${input.className} {
+class ${input.className}${input.lifeBase === undefined ? '' : ` extends ${input.lifeBase}`} {
+  ${installedCacheField(input.className)}
   private instances = new Map<unknown, unknown>();${tableFields}
   ${input.stateFields}${input.rootFields}
 
@@ -463,14 +468,21 @@ class ${input.className} {
 
   ${hasScopeInputs(graph)
     ? `${inputConstructor(parentName, 'NeoContainer', parents)}\n\n  ${inputMembers(graph, input.className, refs.formatToken)}`
-    : parents
-      ? `constructor(
+    : input.lifeBase === undefined
+      ? parents
+        ? `constructor(
     private legacy?: ${parentName}[],
     private name: string = 'NeoContainer'
   ) {}`
-      : `constructor(
+        : `constructor(
     private name: string = 'NeoContainer'
-  ) {}`}
+  ) {}`
+      : parents
+        ? `constructor(
+    private legacy?: ${parentName}[],
+    name: string = 'NeoContainer'
+  ) { super(name); }`
+        : `constructor(name: string = 'NeoContainer') { super(name); }`}
 
   ${concat(members, '\n\n  ')}
 }`;

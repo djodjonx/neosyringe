@@ -99,7 +99,7 @@ describe('Plugin — multi-container per file', () => {
     // Generator produces class NeoContainer that is instantiated for the parent
     expect(result).toContain('class NeoContainer');
     // S5a: a shared module installs asyncDispose from the pure new, so the class name is the argument.
-    expect(result).toMatch(/const sharedKernel = \/\* @__PURE__ \*\/ new \(__neoSharedInstallAsyncDispose\(NeoContainer/);
+    expect(result).toMatch(/const sharedKernel = \/\* @__PURE__ \*\/ new \(NeoContainer\w*\.__neoInstalled \?\?= __neoSharedInstallAsyncDispose\(NeoContainer/);
   });
 
   it('emits a NeoContainer class for the child (container)', () => {

@@ -6,14 +6,14 @@ import { topologicalSort } from './TopologicalSorter';
 import { generateFactories, generateMultiFactories, getFactoryName, resolveTokenKey, type GetImport } from './FactoryEmitter';
 import { generateAliasMembers, generateResolveCases, transientTokenTest, generateResolveAllMethod, generateMultiResolveGuard, buildAsyncResolveGuard, containerHasParent, legacyParentInterface, manyEntryGuard, parentOpenCheck, resolveListenerOverload, singleOverload, isBorrowedInstance, afterStore } from './ResolveEmitter';
 import { emitManyAliases, emitOverrideAliases, emitResolveMany, type ManyNames } from './manyEmitter';
-import { hasAsyncFactories, generateInitializeMethod, initSchedulerMember, initializationJobs, generateSyncInitializeMethod, generateEagerSyncInitialize, generateDestroyMethod, generateScopeMethod, generateOverrideMethods, touchClosedMethod, assertParentsMethod, syncNeoFailMethod, disposerMember, needsDisposer, asyncDisposalTypes, asyncDisposalBase, pureInstalledNew } from './LifecycleEmitter';
+import { hasAsyncFactories, generateInitializeMethod, initSchedulerMember, initializationJobs, generateSyncInitializeMethod, generateEagerSyncInitialize, generateDestroyMethod, generateScopeMethod, generateOverrideMethods, touchClosedMethod, assertParentsMethod, syncNeoFailMethod, disposerMember, needsDisposer, asyncDisposalTypes, asyncDisposalBase, pureInstalledNew, installedCacheField } from './LifecycleEmitter';
 import { exportedRootIds } from '../analyzer/parsers/ConfigParser';
 import { emitOptimizedContainer } from './DirectEmitter';
 import { DISPATCH_LINEAR_MAX } from './dispatchEmitter';
 import { boundGuard, boundInitializeGuard, hasScopeInputs, inputConstructor, inputMembers } from './inputEmitter';
 import { linkedFactoryLeaseHelpers } from './factoryLeaseEmitter';
 import { formatTokenText, inlineRefs, isFactoryHelper, type HelperRefs, type ModuleHelpers } from './moduleHelpers';
-import { controllerTypeName, hasFactory, needsSignal, signalMembers, signalTypeName, signalTypes } from './signalEmitter';
+import { controllerTypeName, hasFactory, idleSignalMember, needsSignal, signalMembers, signalTypeName, signalTypes } from './signalEmitter';
 import { observationMembers, observationTypes, type ObservationInput } from './observationEmitter';
 import { providerTypesOf, type GetProviderTypes } from './providerTypes';
 import {
@@ -593,7 +593,10 @@ export class Generator {
       observation ? { className: this.containerClassName, containerId: this.artifactKey, hasAsync, minimal, reconfigurable } : undefined;
 
     if (this.useOptimizedEmitter()) {
-      const state = containerState(emitted, hasAsync, eagerLines, this.containerClassName, minimalProfile, reconfigurable);
+      const lifeBase = this.shared !== undefined && minimalProfile && hasAsync && !observation && !reconfigurable && !hasScopeInputs(emitted)
+        ? this.shared.claimLife()
+        : undefined;
+      const state = containerState(emitted, hasAsync, eagerLines, this.containerClassName, minimalProfile, reconfigurable, lifeBase !== undefined);
       const containerClass = emitOptimizedContainer({
         graph: emitted,
         sorted,
@@ -613,12 +616,13 @@ export class Generator {
         dispatchLinearMax: this.dispatch?.linearMax ?? DISPATCH_LINEAR_MAX,
         stateFields: `${state.stateFields}${state.eagerField}`,
         ...rootMembers(emitted, closed, getImport, this.containerClassName),
-        runtimeHelpers: runtimeHelpers(hasAsync, needsDisposer(emitted, hasAsync), runsJobs(emitted, sorted, getImport, hasAsync, minimalProfile), needsSignal(emitted, hasAsync) ? this.containerClassName : undefined, observed(minimalProfile), this.shared, parents),
+        runtimeHelpers: runtimeHelpers(hasAsync, needsDisposer(emitted, hasAsync), runsJobs(emitted, sorted, getImport, hasAsync, minimalProfile), needsSignal(emitted, hasAsync) ? this.containerClassName : undefined, observed(minimalProfile), this.shared, parents, lifeBase !== undefined),
         debugGetters: this.emitDebugGetter(emitted),
         copy,
         observation,
         shared: this.shared,
         asyncDisposalBaseName: this.asyncDisposalBaseName(),
+        lifeBase,
       });
       // Imports are read after the class: emitting it is what registers them.
       return fragment`${generatedContainerHeader()}${openModeMark(sourceGraph.optimizationMode)}
@@ -626,7 +630,7 @@ ${this.renderImportLines(imports, sourceGraph, typeImports).join('\n')}
 ${concat([...captureHoists(sourceGraph, copy, hoistTypes), ...residualValueReads(sourceGraph)], '\n')}
 
 ${containerClass}
-${asyncDisposalTypes(this.containerClassName)}${signalTypes(this.containerClassName, needsSignal(emitted, hasAsync), hasAsync, hasFactory(emitted) ? this.manyNames : undefined)}${observation ? observationTypes(this.containerClassName, reconfigurable) : ''}
+${asyncDisposalTypes(this.containerClassName)}${signalTypes(this.containerClassName, lifeBase === undefined ? needsSignal(emitted, hasAsync) : true, hasAsync, hasFactory(emitted) ? this.manyNames : undefined, lifeBase === undefined && hasAsync)}${observation ? observationTypes(this.containerClassName, reconfigurable) : ''}
 ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
     }
 
@@ -750,6 +754,7 @@ ${parents ? `${legacyParentInterface(this.legacyParentName)}\n\n` : ''}class ${t
 
 ${this.shared === undefined ? `${asyncDisposalBase(this.asyncDisposalBaseName())}\n\n` : ''}// -- Container --
 class ${this.containerClassName} {
+  ${installedCacheField(this.containerClassName)}
   private instances = new Map<unknown, unknown>();
   private overrides = new Map<unknown, () => unknown>();
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
@@ -950,22 +955,25 @@ function containerState(
   className: string,
   minimal = false,
   reconfigurable = !minimal,
+  hoistLife = false,
 ): { stateFields: string; eagerField: string } {
   const borrowedList = borrowedSeeds(graph).join(', ');
+  const borrowed = `private _borrowed = new Set<unknown>([${borrowedList}]);`;
   const scopeFields = `private _closed = false;
-  private _borrowed = new Set<unknown>([${borrowedList}]);
+  ${borrowed}
   private _destroyWork?: Promise<void>;`;
   const eagerField = !hasAsync && eagerLines.length > 0 ? '\n  private _eagerOnce = false;' : '';
+  if (hoistLife) return { stateFields: `private _initJournal: unknown[] = [];\n  ${borrowed}`, eagerField: '' };
   const stateFields = hasAsync
     ? `private _state: 'created' | 'initializing' | 'cancelling' ${reconfigurable ? "| 'reconfiguring' " : ''}| 'ready' | 'failed' | 'destroying' | 'destroyed' = 'created';
   private _initWork?: Promise<void>;
-  private _initObserved?: Promise<void>;
+  declare private _initObserved?: Promise<void>;
   declare private _ic?: { controller?: ${controllerTypeName(className)}; signal?: ${signalTypeName(className)}; cancel?: { readonly reason: unknown }; aborted?: { readonly reason: unknown }; early?: { readonly promise: Promise<void>; readonly resolve: () => void; readonly reject: (reason: unknown) => void } };
   private _failure: unknown;
   private _initRunning = false;
   private _initJournal: unknown[] = [];
   ${scopeFields}
-  private _syncInit = 0;`
+  declare private _syncInit: number;`
     : `${reconfigurable ? 'private _reconfiguring = false;\n  ' : ''}private _failure?: unknown;
   ${scopeFields}`;
   return { stateFields, eagerField };
@@ -985,7 +993,14 @@ function runsJobs(graph: DependencyGraph, sorted: TokenId[], getImport: GetImpor
   return hasAsync && initializationJobs(graph, sorted, getImport, minimal) !== undefined;
 }
 
-function runtimeHelpers(hasAsync: boolean, disposer: boolean, jobs: boolean, signalClass?: string, observation?: ObservationInput, shared?: ModuleHelpers, parents = true): string {
+function runtimeHelpers(hasAsync: boolean, disposer: boolean, jobs: boolean, signalClass?: string, observation?: ObservationInput, shared?: ModuleHelpers, parents = true, hoistLife = false): string {
+  if (hoistLife) {
+    const parts: string[] = [];
+    if (jobs) parts.push(initSchedulerMember());
+    if (signalClass !== undefined && shared !== undefined) parts.push(idleSignalMember(signalClass, shared.refs().controller));
+    if (parents) parts.push(assertParentsMethod());
+    return parts.join('\n\n  ');
+  }
   const parentMethod = parents ? `\n\n  ${assertParentsMethod()}` : '';
   return `${touchClosedMethod(observation !== undefined)}${parentMethod}
   ${hasAsync ? '' : syncNeoFailMethod()}${disposer ? `\n\n  ${disposerMember()}` : ''}${jobs ? `\n\n  ${initSchedulerMember()}` : ''}${signalClass === undefined ? '' : `\n\n  ${signalMembers(signalClass, hasAsync, shared)}`}${observation === undefined ? '' : `\n\n  ${observationMembers(observation)}`}`;

@@ -72,6 +72,6 @@ describe('Generator - External Bindings', () => {
     // 5. Verify Container Instantiation. SharedKernel is a parent node, so new still passes the
     // parent list. This graph names neither the list nor the container, so both arguments are
     // undefined. S5a wraps the constructor: the installer runs because the pure new uses its return value.
-    expect(code).toContain('export const container = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))(undefined, undefined);');
+    expect(code).toContain('export const container = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContainerInstallAsyncDispose(NeoContainer))(undefined, undefined);');
   });
 });

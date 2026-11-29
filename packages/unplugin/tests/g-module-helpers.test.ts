@@ -260,8 +260,8 @@ describe('G the helpers a module needs are written once in that module (P1)', ()
   for (const cell of CELLS) {
     it(`P1 two async containers of one file share one controller factory, one lease, one context class, one policy builder and one formatToken (${label(cell)})`, async () => {
       const code = transformed(source(cell));
-      // S5a: the class does not extend. Sharing is the one installer function of the module.
-      expect(code.match(/class NeoContainer_\w+ \{/g)).toHaveLength(2);
+      // Minimal containers extend the shared life class. The installer stays one function of the module.
+      expect(code.match(/class NeoContainer_\w+(?: extends \w+)? \{/g)).toHaveLength(2);
       expect(count(code, /function __neoSharedInstallAsyncDispose\b/g)).toBe(1);
       expect(count(code, /(?:private static |function )__neo(?:Shared)?Controller\b/g)).toBe(1);
       expect(count(code, /(?:private static |function )__neo(?:Shared)?Lease\b/g)).toBe(1);
