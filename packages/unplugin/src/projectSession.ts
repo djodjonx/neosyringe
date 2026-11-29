@@ -433,6 +433,7 @@ export class ProjectSession {
     else text = this.#readDisk(file);
     if (text === undefined) {
       this.#sources.delete(key);
+      this.#store?.delete(key);
       return undefined;
     }
     const parseKey = parseKeyOf(options);
