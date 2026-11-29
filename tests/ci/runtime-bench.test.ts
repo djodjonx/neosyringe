@@ -170,7 +170,7 @@ function kTable(value: unknown): unknown {
   return value.params.k;
 }
 
-function doubleFlatK(value: unknown): void {
+function enlargeFlatK(value: unknown): void {
   if (!isRecord(value) || !isRecord(value.params) || !isRecord(value.params.k)) {
     throw new Error('missing batch k');
   }
@@ -179,8 +179,13 @@ function doubleFlatK(value: unknown): void {
   for (const name of batchKNames) {
     const width = row[name];
     if (width === undefined) throw new Error('missing batch k');
-    const next = width * 2;
-    if (next > 200_000) throw new Error('batch k exceeded');
+    // Cap doubling at 200_000 so the next run stays short. A k already at
+    // or above that guard (warm-resolve snaps to 1_000_000) grows by one.
+    const capped = Math.min(width * 2, 200_000);
+    const next = capped > width ? capped : width + 1;
+    if (!Number.isSafeInteger(next) || next <= width) {
+      throw new Error(`${name} width ${width}: the run guard cannot express a larger k`);
+    }
     row[name] = next;
   }
 }
@@ -790,7 +795,7 @@ describe('runtime bench', () => {
     const first = runBench(firstPath, tinyBench);
     expect(first.status).toBe(0);
     const report = readJson(firstPath);
-    doubleFlatK(report);
+    enlargeFlatK(report);
     writeFileSync(firstPath, `${JSON.stringify(report)}\n`);
     const second = runBench(secondPath, { ...tinyBench, NEOSYRINGE_BENCH_K_FROM: firstPath });
     expect(second.status).toBe(0);
