@@ -78,6 +78,8 @@ export interface ParsedInjection {
   tokenType?: TypeReference;
   factoryDependencies?: FactoryDependency[];
   opaque?: boolean;
+  /** Arrow or function expression, zero parameters, and the body does not mention `arguments`. */
+  factoryParameterless?: true;
   dependenciesWarning?: AnalysisError;
   ownership?: 'owned' | 'borrowed';
   /** Only an alias has one: the token it stands for. */
@@ -382,6 +384,7 @@ export class InjectionParser {
       tokenType: isInterfaceToken ? this.interfaceTokenType(resolvedTokenNode) : undefined,
       factoryDependencies,
       opaque,
+      factoryParameterless: registrationType === 'factory' ? this.factoryParameterless(providerNode) : undefined,
       dependenciesWarning,
       ownership: ownershipText === 'owned' || ownershipText === 'borrowed' ? ownershipText : undefined,
     };
@@ -905,6 +908,32 @@ export class InjectionParser {
       node: obj,
       sourceFile,
     };
+  }
+
+  /**
+   * True only for an arrow or a function expression that takes nothing and never reads `arguments`.
+   * An identifier provider and a hand-built graph leave the flag unset, so they keep the lease.
+   */
+  private factoryParameterless(provider: ts.Expression | undefined): true | undefined {
+    if (!provider) return undefined;
+    if (!TSContext.ts.isArrowFunction(provider) && !TSContext.ts.isFunctionExpression(provider)) return undefined;
+    if (provider.parameters.length !== 0) return undefined;
+    return this.mentionsArguments(provider.body) ? undefined : true;
+  }
+
+  /** `arguments` anywhere in the body, including a nested function, keeps the lease. */
+  private mentionsArguments(body: ts.Node): boolean {
+    let found = false;
+    const visit = (node: ts.Node): void => {
+      if (found) return;
+      if (TSContext.ts.isIdentifier(node) && node.text === 'arguments') {
+        found = true;
+        return;
+      }
+      TSContext.ts.forEachChild(node, visit);
+    };
+    visit(body);
+    return found;
   }
 
   private factoryParameterSymbol(provider: ts.ArrowFunction | ts.FunctionExpression): ts.Symbol | undefined {

@@ -3732,37 +3732,13 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   // -- Factories --
   
   private create_PropertyToken_ApiService_apiUrl_8db03951(): unknown {
-    const userFactory: (context: NeoContainerFactoryContext) => unknown = () => 'http://localhost';
-    const __neoLease = NeoContainer.__neoLease(NeoContainer.__neoPolicy_create_PropertyToken_ApiService_apiUrl_8db03951Get(), "PropertyToken:ApiService.apiUrl", this, NeoContainer.__neoRead_create_PropertyToken_ApiService_apiUrl_8db03951);
-    const __neoContext = __neoLease.context;
-    const __neoExpire = __neoLease.expire;
+    const userFactory: () => unknown = () => 'http://localhost';
     
-    try {
-    
-    const __neoResult = userFactory(__neoContext);
+    const __neoResult = userFactory();
       if (__neoResult && typeof (__neoResult as { then?: unknown }).then === 'function') {
-        return Promise.resolve(__neoResult).then(
-          (value) => { __neoExpire();  return value; },
-          (err) => { __neoExpire();  throw err; },
-        );
+        return Promise.resolve(__neoResult);
       }
-      __neoExpire();
-      
       return __neoResult;
-  } catch (__neoThrown) { __neoExpire();  throw __neoThrown; }
-  }
-  private static __neoPolicy_create_PropertyToken_ApiService_apiUrl_8db03951: ReturnType<typeof NeoContainer.__neoPolicyOf> | undefined;
-  private static __neoPolicy_create_PropertyToken_ApiService_apiUrl_8db03951Get(): ReturnType<typeof NeoContainer.__neoPolicyOf> {
-    const __neoStored = NeoContainer.__neoPolicy_create_PropertyToken_ApiService_apiUrl_8db03951;
-    if (__neoStored !== undefined) return __neoStored;
-    const __neoRows: Array<readonly [unknown, 'simple' | 'all']> = [];
-    const __neoPolicy = NeoContainer.__neoPolicyOf(__neoRows);
-    if (__neoRows.every((__neoRow) => __neoRow[0] !== undefined)) NeoContainer.__neoPolicy_create_PropertyToken_ApiService_apiUrl_8db03951 = __neoPolicy;
-    return __neoPolicy;
-  }
-  private static __neoRead_create_PropertyToken_ApiService_apiUrl_8db03951(host: NeoContainer, token: unknown, all: boolean): unknown {
-    if (all) return [];
-    return undefined;
   }
 
   // -- Accessors --
@@ -3853,66 +3829,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
     return new NeoContainer(this.legacy, this.name);
   }
-
-  private static __neoPolicyOf(entries: ReadonlyArray<readonly [unknown, 'simple' | 'all']>): { readonly mode: (token: unknown) => 'simple' | 'all' | undefined } {
-    const allowed = new Map<unknown, 'simple' | 'all'>();
-    for (const [token, mode] of entries) allowed.set(token, allowed.get(token) === 'all' ? 'all' : mode);
-    return Object.freeze({ mode: (token: unknown) => allowed.get(token) });
-  }
-
-  private static __neoLease(
-    policy: ReturnType<typeof NeoContainer.__neoPolicyOf>,
-    label: string,
-    host: NeoContainer,
-    read: (host: NeoContainer, token: unknown, all: boolean) => unknown,
-  ): { readonly context: NeoContainerFactoryContext; readonly expire: () => void } {
-    let expired = false;
-    const fail = (code: string, detail: string): never => {
-      const error = new Error(code + ': factory ' + label + ' ' + detail) as Error & { code: string };
-      error.code = code;
-      throw error;
-    };
-    const resolve = <T,>(token: unknown): T => {
-      if (expired) fail('NEO_FACTORY_CONTEXT_EXPIRED', 'context used after the factory returned');
-      const mode = policy.mode(token);
-      if (mode !== 'simple' && mode !== 'all') fail('NEO_UNDECLARED_FACTORY_DEP', 'cannot resolve an undeclared dependency');
-      return read(host, token, false) as T;
-    };
-    const resolveAll = <T,>(token: unknown): T[] => {
-      if (expired) fail('NEO_FACTORY_CONTEXT_EXPIRED', 'context used after the factory returned');
-      if (policy.mode(token) !== 'all') fail('NEO_UNDECLARED_FACTORY_DEP', 'cannot resolveAll an undeclared dependency');
-      return read(host, token, true) as T[];
-    };
-    function resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
-    function resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
-      if (expired) fail('NEO_FACTORY_CONTEXT_EXPIRED', 'context used after the factory returned');
-      const __neoTokens = [...tokens];
-      const __neoValues: unknown[] = [];
-      for (const __neoToken of __neoTokens) __neoValues.push(resolve(__neoToken));
-      return __neoValues;
-    }
-    const readSignal = (): NeoContainerSignal => {
-      if (expired) fail('NEO_FACTORY_CONTEXT_EXPIRED', 'context used after the factory returned');
-      return host._neoSignal();
-    };
-    return {
-      context: new NeoContainer.__neoContext(readSignal, resolve, resolveAll, resolveMany),
-      expire: () => { expired = true; },
-    };
-  }
-
-  private static readonly __neoContext = class {
-    constructor(
-      private readonly __neoRead: () => NeoContainerSignal,
-      readonly resolve: NeoContainerFactoryContext['resolve'],
-      readonly resolveAll: NeoContainerFactoryContext['resolveAll'],
-      readonly resolveMany: NeoContainerFactoryContext['resolveMany'],
-    ) {}
-
-    get signal(): NeoContainerSignal {
-      return this.__neoRead();
-    }
-  };
 
   public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {

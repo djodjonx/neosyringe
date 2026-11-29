@@ -438,6 +438,27 @@ function emitFactoryBody(
   const holdStart = '';
   const release = '';
   const typedFactory = `const userFactory: ${factoryType(declared, names, className)} =`;
+  // No parameter and no `arguments`: call the function as written. No lease, no policy, no context.
+  if (service.factoryParameterless === true && !opaqueFactory) {
+    const answer = declared === undefined ? 'unknown' : `${declared} | PromiseLike<${declared}>`;
+    const call = `const __neoResult = userFactory();
+      if (__neoResult && typeof (__neoResult as { then?: unknown }).then === 'function') {
+        return Promise.resolve(__neoResult);
+      }
+      return __neoResult;`;
+    const resultBlock = hasAsync
+      ? `this._syncInit += 1;
+    try {
+      ${call}
+    } finally {
+      this._syncInit -= 1;
+    }`
+      : call;
+    const bare = fragment`const userFactory: () => ${answer} = ${userFactory};
+    ${warmup}
+    ${resultBlock}`;
+    return { body: withNeeds(bare, [...needs]), members: '' };
+  }
   if (opaqueFactory) {
     const expireStmt = 'const __neoExpire = () => { __neoExpired = true; };';
     const failStmt = `const __neoFail = (code: string, detail: string): never => {

@@ -120,6 +120,12 @@ export interface ServiceDefinition {
   /** The raw source text of the factory function (for code generation). */
   factorySource?: string;
 
+  /**
+   * The provider is an arrow or a function expression with no parameter and no `arguments`.
+   * The generator calls it with no lease. Absent on a hand-built graph and on every other provider.
+   */
+  factoryParameterless?: true;
+
   /** Where `factorySource` was read: file, start and length of the provider expression. Plain data. */
   factoryOrigin?: SourceOrigin;
 

@@ -560,6 +560,7 @@ export class ConfigCollector implements IConfigCollector {
       tokenType: parsed.tokenType,
       aliasTarget: parsed.aliasTarget,
       factoryDependencies: parsed.factoryDependencies,
+      factoryParameterless: parsed.factoryParameterless,
       opaque: parsed.opaque,
       ownership: parsed.registrationType === 'value' || parsed.registrationType === 'factory'
         ? parsed.ownership

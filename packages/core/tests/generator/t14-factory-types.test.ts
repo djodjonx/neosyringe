@@ -148,11 +148,12 @@ describe('T14 factory types', () => {
       for (const output of emitted.outputs) {
         expect(unsafeTypesMessage(output.code, output.file), `${emitter} ${output.file}`).toBe('');
       }
+      // No parameter: the factory is called as written, so the declared type has no context.
       expect(code, `${emitter}: union with a promise typed`).toMatch(
-        new RegExp(`const userFactory: ${CONTEXT} => (\\S*T14Wide) \\| PromiseLike<\\1> = \\(\\): `),
+        new RegExp(`const userFactory: \\(\\) => (\\S*T14Wide) \\| PromiseLike<\\1> = \\(\\): `),
       );
       expect(code, `${emitter}: thenable class typed`).toMatch(
-        new RegExp(`const userFactory: ${CONTEXT} => (\\S*T14Chained) \\| PromiseLike<\\1> = \\(\\): `),
+        new RegExp(`const userFactory: \\(\\) => (\\S*T14Chained) \\| PromiseLike<\\1> = \\(\\): `),
       );
     }
   }, 120_000);

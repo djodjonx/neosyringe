@@ -288,7 +288,7 @@ describe('T23 user expressions are copies with a source range (B2)', () => {
     const factory = serviceOf(graph, 'Port');
     factory.factorySource = '() => ({ n: 99 })';
     const rendered = new Generator(graph, false).generateRendered();
-    expect(rendered.code).toContain(`const userFactory: ${FACTORY_TYPE} = () => ({ n: 99 });`);
+    expect(rendered.code).toContain('const userFactory: () => unknown = () => ({ n: 99 });');
     expect(rendered.code, 'the alias of the factory context is written once, with the whole literal').toContain(
       `type NeoContainerFactoryContext = ${contextLiteral('__NeoToken', '__NeoValues')};`,
     );

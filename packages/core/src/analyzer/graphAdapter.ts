@@ -452,6 +452,7 @@ export class GraphAdapter {
         isAsyncDisposable: collected.isAsyncDisposable,
         symbolDisposer: collected.symbolDisposer,
         factoryDependencies: collected.factoryDependencies,
+        factoryParameterless: collected.factoryParameterless,
         opaque: collected.opaque,
         ownership: collected.ownership,
       };
