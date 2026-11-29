@@ -52,7 +52,7 @@ const CASE: EmissionCase = {
 /** The context type the copied factory is written against: the public shape, generic in what it answers. */
 /** The factory type names the alias of the container; the alias holds the literal once (`CONTEXT_LITERAL`). */
 const CONTEXT = '\\(context: \\w+FactoryContext\\)';
-const CONTEXT_LITERAL = '\\{ readonly signal: \\w+Signal; resolve<T>\\(token: unknown\\): T; resolveAll<T>\\(token: unknown\\): T\\[\\]; resolveMany<const T extends readonly __NeoToken<unknown>\\[\\]>\\(tokens: T\\): __NeoValues<T>; resolveMany<const T extends readonly \\(__NeoToken<unknown> \\| string\\)\\[\\]>\\(tokens: T\\): \\{ -readonly \\[K in keyof T\\]: T\\[K\\] extends infer E \\? E extends string \\? unknown : E extends __NeoToken<infer V> \\? V : never : never \\} \\}';
+const CONTEXT_LITERAL = '\\{ readonly signal: \\w+Signal; resolve<T>\\(token: unknown\\): T; resolveAll<T>\\(token: unknown\\): T\\[\\]; resolveMany<const T extends readonly __NeoToken<unknown>\\[\\]>\\(tokens: T\\): __NeoValues<T>; \\}';
 
 /**
  * The public `Factory<T>` answers `T | PromiseLike<T>`. The analyzer flags `isAsync` only for an `async` function or a

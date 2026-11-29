@@ -493,22 +493,22 @@ describe('T23 B5 the transformed program type-checks with the consumer options (
 
   it('E16-P18 a class entry whose factory returns another type is still refused on the transformed program, alone and beside an interface entry', () => {
     const found = diagnosticsOf(['override-many-wrong.ts'], { testOverrides: true });
-    expect(found.map((line) => line.replace(/:\d+:\d+.*$/, ''))).toEqual(['TS2769 override-many-wrong.ts', 'TS2769 override-many-wrong.ts']);
+    expect(found.map((line) => line.replace(/:\d+:\d+.*$/, ''))).toEqual(['TS2345 override-many-wrong.ts', 'TS2345 override-many-wrong.ts']);
   }, TEST_TIMEOUT);
 
   it('E16-P19 overrideMany without testOverrides refuses a wrong factory return on the transformed program', () => {
     for (const name of ['override-many-wrong.ts', 'override-many-wrong-closed.ts']) {
       const found = diagnosticsOf([name]);
-      expect(found.map((line) => line.replace(/:\d+:\d+.*$/, '')), name).toEqual([`TS2769 ${name}`, `TS2769 ${name}`]);
+      expect(found.map((line) => line.replace(/:\d+:\d+.*$/, '')), name).toEqual([`TS2345 ${name}`, `TS2345 ${name}`]);
     }
   }, TEST_TIMEOUT);
 
   it('E16-P20 override without testOverrides refuses a wrong factory return on the transformed program', () => {
     for (const name of ['override-wrong.ts', 'override-wrong-closed.ts']) {
       const found = diagnosticsOf([name]);
-      expect(found.map((line) => line.replace(/:\d+:\d+.*$/, '')), name).toEqual([`TS2769 ${name}`]);
+      expect(found.map((line) => line.replace(/:\d+:\d+.*$/, '')), name).toEqual([`TS2322 ${name}`]);
       // The same call on a build with test overrides gives the same diagnostics.
-      expect(diagnosticsOf([name], { testOverrides: true }).map((line) => line.replace(/:\d+:\d+.*$/, '')), name).toEqual([`TS2769 ${name}`]);
+      expect(diagnosticsOf([name], { testOverrides: true }).map((line) => line.replace(/:\d+:\d+.*$/, '')), name).toEqual([`TS2322 ${name}`]);
     }
   }, TEST_TIMEOUT);
 
@@ -519,7 +519,8 @@ describe('T23 B5 the transformed program type-checks with the consumer options (
 
   it('E16-P22 a wrong factory for an interface token is refused on the transformed program, as the one of a class token (E16-P22 inverted: it compiled before)', () => {
     for (const name of ['override-interface-wrong.ts', 'override-interface-wrong-closed.ts']) {
-      const expected = [`TS2769 ${name}`, `TS2769 ${name}`];
+      // `override` has one signature (TS2322 on the factory), `overrideMany` one too (TS2345 on the list).
+      const expected = [`TS2322 ${name}`, `TS2345 ${name}`];
       expect(diagnosticsOf([name]).map((line) => line.replace(/:\d+:\d+.*$/, '')), name).toEqual(expected);
       expect(diagnosticsOf([name], { testOverrides: true }).map((line) => line.replace(/:\d+:\d+.*$/, '')), `${name} with testOverrides`).toEqual(expected);
     }

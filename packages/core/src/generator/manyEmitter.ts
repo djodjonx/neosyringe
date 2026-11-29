@@ -1,20 +1,18 @@
 /**
  * `resolveMany` of a generated container and of a factory context (topic 17).
  *
- * The public method is an overload set: a generic signature that answers a tuple of the values of its tokens, a second one
- * for the string form of a token (below), over an implementation that reads and answers `unknown`. The values are never
- * asserted to a type: the overload states the contract of the call, like `resolve<T>(token)`, so the generated file needs no cast. The generated file declares its own
+ * The public method is one generic signature that answers a tuple of the values of its tokens, over an implementation
+ * that reads and answers `unknown`. The values are never asserted to a type: the signature states the contract of the
+ * call, like `resolve<T>(token)`, so the generated file needs no cast. The generated file declares its own
  * two type aliases (the output imports nothing from the product): `Token<T>` and the tuple of values of a token list, the
  * same shapes as `Token` and `ValuesOf` of packages/neosyringe/src/types.ts. Their names come from the name pool of the
  * source file, so a binding of the user's file or a second container written into it never collides with them.
  *
- * A second overload takes the rewritten form of a token. The ts-patch Program transformer rewrites `useInterface<X>()` and
- * `useProperty(...)` to their string id before tsc checks the file, and `resolve(token: unknown)` accepts that id, so the
- * list must too. That overload comes after the precise one: a list of class, interface and property tokens of the source
- * Program, and the public `Container` and `FactoryContext` types, keep the first. An element that is a string answers
- * `unknown` (its interface is gone from the text), a class keeps its own type, and the call needs no cast. The local
- * function of a factory context needs no such overload: the context type below states it, and the function is only
- * assigned to it.
+ * No signature takes a string. The ts-patch Program transformer writes `useInterface<X>()` and `useProperty(...)` as
+ * their id typed with the token (`"id" as string & { __brand: 'InterfaceToken'; __type: X }`), so a list of class,
+ * interface and property tokens matches the one signature on the source Program and on the transformed one, and an
+ * element answers the type of its token. The local function of a factory context needs no overload: the context type
+ * below states it, and the function is only assigned to it.
  */
 
 /** The names of the aliases a generated class and its factory contexts write. */
@@ -24,8 +22,8 @@ export interface ManyNames {
   /** The tuple of the values of a list of tokens. */
   readonly values: string;
   /**
-   * One `overrideMany` pair: a token (or its string id, see `emitOverrideMany`) and a factory. Written by a full
-   * container, with or without test overrides: the disabled `overrideMany` keeps the overloads.
+   * One `overrideMany` pair: a token and a factory. Written by a full
+   * container, with or without test overrides: the disabled `overrideMany` keeps the signature.
    */
   readonly overrideEntry: string;
   /** The pair, or `never` when the factory returns another type than the value of its token. */
@@ -60,35 +58,18 @@ type ${names.values}<T extends readonly ${names.token}<unknown>[]> = {
 
 /**
  * The three aliases of `overrideMany`, the same shapes as `OverrideEntry` and `OverrideGuard` of
- * packages/neosyringe/src/types.ts, except that the token of a pair may also be a string: the form the Program
- * transformer writes for an interface or a property token. A pair with a string token is valid (its value type is gone
- * from the text, as for `resolveMany`); a pair with a real token keeps the check. The pair is checked as a unit:
+ * packages/neosyringe/src/types.ts. The pair is checked as a unit:
  * `invalid` distributes over a union of pairs before the result is compared, so a union that holds an incoherent pair is
  * refused, and a union of coherent pairs is accepted. The value of a token is read inline (`infer V`), so the output
  * needs no other alias.
  */
 export function emitOverrideAliases(names: ManyNames): string {
-  return `type ${names.overrideEntry} = readonly [${names.token}<unknown> | string, () => unknown];
+  return `type ${names.overrideEntry} = readonly [${names.token}<unknown>, () => unknown];
 type ${names.overrideInvalid}<E> = E extends ${names.overrideEntry}
-  ? E[0] extends string ? never
-  : [ReturnType<E[1]>] extends [E[0] extends ${names.token}<infer V> ? V : never] ? never : E
+  ? [ReturnType<E[1]>] extends [E[0] extends ${names.token}<infer V> ? V : never] ? never : E
   : E;
 type ${names.overrideGuard}<E extends readonly ${names.overrideEntry}[]> =
   [{ [K in keyof E]: [${names.overrideInvalid}<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;`;
-}
-
-/**
- * The tuple of the values of a list that may hold the string id of an interface or property token (the form the Program
- * transformer writes). The shape is written inline, so it adds no name to the generated file. `infer E` distributes over
- * a union element (`Mail | string` answers `unknown`, since the string member does).
- */
-function looseValues(names: ManyNames): string {
-  return `{ -readonly [K in keyof T]: T[K] extends infer E ? E extends string ? unknown : E extends ${names.token}<infer V> ? V : never : never }`;
-}
-
-/** The type parameter and the parameter list of the overload that accepts the string id of a token. */
-function looseHead(names: ManyNames): string {
-  return `<const T extends readonly (${names.token}<unknown> | string)[]>(tokens: T)`;
 }
 
 /**
@@ -100,8 +81,7 @@ function looseHead(names: ManyNames): string {
  */
 export function emitResolveMany(entryGuard: string, names: ManyNames): string {
   return `public resolveMany<const T extends readonly ${names.token}<unknown>[]>(tokens: T): ${names.values}<T>;
-  public resolveMany${looseHead(names)}: ${looseValues(names)};
-  public resolveMany(tokens: readonly (${names.token}<unknown> | string)[]): unknown[] {
+  public resolveMany(tokens: readonly ${names.token}<unknown>[]): unknown[] {
     ${entryGuard}
     const __neoTokens = [...tokens];
     const __neoValues: unknown[] = [];
@@ -121,26 +101,22 @@ export interface OverrideManyInput {
 }
 
 /**
- * The two overloads of `overrideMany`, written over any implementation: the enabled one (`emitOverrideMany`) and the
- * disabled stub of a build without test overrides, so that a wrong factory is refused at compile time in both, for a class
- * token. A string id (an interface or property token, rewritten by the Program transformer) is checked on the source
- * Program only. They need the three aliases of `emitOverrideAliases`, which a full container writes in either build.
+ * The signature of `overrideMany`, written over any implementation: the enabled one (`emitOverrideMany`) and the
+ * disabled stub of a build without test overrides, so that a wrong factory is refused at compile time in both, for a
+ * class, an interface and a property token alike. It needs the three aliases of `emitOverrideAliases`, which a full
+ * container writes in either build.
  */
 export function overrideManySignatures(names: ManyNames): string {
-  return `public overrideMany<const E extends readonly (readonly [${names.token}<unknown>, () => unknown])[]>(entries: E & ${names.overrideGuard}<E>): Promise<void>;
-  public overrideMany<const E extends readonly ${names.overrideEntry}[]>(entries: E & ${names.overrideGuard}<E>): Promise<void>;`;
+  return `public overrideMany<const E extends readonly (readonly [${names.token}<unknown>, () => unknown])[]>(entries: E & ${names.overrideGuard}<E>): Promise<void>;`;
 }
 
 /**
- * The two overloads of `override`, the same contract as `Container.override` of packages/neosyringe/src/types.ts:197: the
- * factory returns the value of its token. The second one takes the string id the Program transformer writes in place of an
- * interface or property token, whose value type is gone from the text: that overload accepts any factory, so a wrong
- * factory for an interface or property token is refused on the source Program only. Written over the enabled
- * implementation and over the disabled stub alike.
+ * The signature of `override`, the same contract as `Container.override` of packages/neosyringe/src/types.ts:197: the
+ * factory returns the value of its token, for a class, an interface and a property token alike (the Program transformer
+ * writes the last two as typed expressions). Written over the enabled implementation and over the disabled stub alike.
  */
 export function overrideSignatures(names: ManyNames): string {
-  return `public override<T>(token: ${names.token}<T>, factory: () => T): Promise<void>;
-  public override(token: string, factory: () => unknown): Promise<void>;`;
+  return `public override<T>(token: ${names.token}<T>, factory: () => T): Promise<void>;`;
 }
 
 /**
@@ -151,9 +127,7 @@ export function overrideSignatures(names: ManyNames): string {
  * disposes nothing and changes nothing. An empty batch is checked and returns before the transition. Every refusal is
  * a throw inside the try block: the method never throws synchronously and never returns from inside the loop.
  *
- * Two overloads, like `resolveMany`. The first takes the pairs of the source Program (a class, an interface or a property
- * token) and checks each factory against its token. The second takes the string id the Program transformer writes in
- * place of an interface or property token; it keeps the same check for the pairs whose token is real.
+ * The signature of `overrideMany` checks each factory against its token (a class, an interface or a property token).
  */
 export function emitOverrideMany(input: OverrideManyInput, names: ManyNames): string {
   const checks = input.tokenChecks === '' ? '' : `\n        ${input.tokenChecks}`;
@@ -181,7 +155,7 @@ export function emitOverrideMany(input: OverrideManyInput, names: ManyNames): st
 }
 
 /**
- * The same precise overload, over the same implementation, as a local function of a factory context. `resolveCall` is the expression that resolves one
+ * The same precise signature, over the same implementation, as a local function of a factory context. `resolveCall` is the expression that resolves one
  * token for this context (the checked `resolve` of the lease, or the opaque context's own); the function copies the list
  * and loops over it, so it never reaches the container behind the context's checks. `before` runs first, so an expired
  * context refuses an empty list too. `functionName` is a name no user text can read: the factory text of a user is
@@ -189,7 +163,7 @@ export function emitOverrideMany(input: OverrideManyInput, names: ManyNames): st
  */
 export function manyContextFunction(names: ManyNames, functionName: string, resolveCall: string, before = ''): string {
   return `function ${functionName}<const T extends readonly ${names.token}<unknown>[]>(tokens: T): ${names.values}<T>;
-    function ${functionName}(tokens: readonly (${names.token}<unknown> | string)[]): unknown[] {
+    function ${functionName}(tokens: readonly ${names.token}<unknown>[]): unknown[] {
       ${before}
       const __neoTokens = [...tokens];
       const __neoValues: unknown[] = [];
@@ -206,5 +180,5 @@ export function manyContextFunction(names: ManyNames, functionName: string, reso
  * of the class (`signalTypeName`): the public `FactoryContext` has a `signal` too, so the context stays assignable to it.
  */
 export function factoryContextType(names: ManyNames, signal: string): string {
-  return `{ readonly signal: ${signal}; resolve<T>(token: unknown): T; resolveAll<T>(token: unknown): T[]; resolveMany<const T extends readonly ${names.token}<unknown>[]>(tokens: T): ${names.values}<T>; resolveMany${looseHead(names)}: ${looseValues(names)} }`;
+  return `{ readonly signal: ${signal}; resolve<T>(token: unknown): T; resolveAll<T>(token: unknown): T[]; resolveMany<const T extends readonly ${names.token}<unknown>[]>(tokens: T): ${names.values}<T>; }`;
 }

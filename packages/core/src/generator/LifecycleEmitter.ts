@@ -1152,10 +1152,9 @@ function asThrow(gate: Gate): string {
  * overrideMany runs the same gates, the same arm and the same `_reconfigure` as override: one transition for the batch.
  * `names` is undefined for a minimal container (the reference emitter writes these members for every profile): the
  * batch is a member of the full profile only, so nothing of it is emitted, and `override` keeps its untyped form.
- * A full container writes the typed overloads of `override` and `overrideMany` over its implementation, with or without
- * test overrides: a build without them refuses at run time and still refuses a wrong factory at compile time, for a class
- * token. A string id (the Program transformer writes one in place of an interface or property token) is checked on the
- * source Program only: its factory is `() => unknown` there.
+ * A full container writes the typed signatures of `override` and `overrideMany` over its implementation, with or without
+ * test overrides: a build without them refuses at run time and still refuses a wrong factory at compile time, for a
+ * class, an interface and a property token alike (the Program transformer writes the last two as typed expressions).
  */
 export function generateOverrideMethods(
   graph: DependencyGraph,
@@ -1168,7 +1167,7 @@ export function generateOverrideMethods(
 ): string {
   const refused = `return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));`;
   // Disabled: the members refuse and no reconfiguration, disposal of the cache or AggregateError is emitted. The full
-  // container keeps the overloads (type-only text), so the refusal at run time does not hide a wrong factory at compile time.
+  // container keeps the signatures (type-only text), so the refusal at run time does not hide a wrong factory at compile time.
   if (!testOverrides) {
     return `${names === undefined ? '' : `${overrideSignatures(names)}\n  `}public override(_token: unknown, _factory: () => unknown): Promise<void> {
     ${refused}
