@@ -28,6 +28,7 @@ const APP = [
   "export const property = useProperty<string>(Api, 'secret');",
   'export const listed = [useInterface<Clock>(), useInterface<Repo<Repo<Clock>>>()];',
   "export const inCall = ((token: unknown) => token)(useProperty<number>(Api, 'secret'));",
+  "export const bare = useProperty(Api, 'secret');",
   'export const config = defineBuilderConfig({ token: useInterface<Clock>() });',
   '',
 ].join('\n');
@@ -80,12 +81,15 @@ describe('E17-P19 the typed rewrite emits the same JavaScript', () => {
     expect(typedText, 'the typed text is not the plain text').not.toBe(plainText);
     expect(typedText).toContain(" as string & { __brand: 'InterfaceToken'; __type: Repo<Repo<Clock>> }");
     expect(typedText).toMatch(/as string & \{ __brand: 'PropertyToken'; __type: string; __class: unknown; __name: "secret" \}/);
+    // A `useProperty` with no type argument is written with an `unknown` value type, in one edit.
+    expect(typedText).toContain('as string & { __brand: \'PropertyToken\'; __type: unknown; __class: unknown; __name: "secret" };');
     expect(javascriptOf(typedText)).toBe(javascriptOf(plainText));
   });
 
   it('E17-P19 the default (no option) is the plain rewrite: one edit per marker, the bare id', () => {
-    expect(plain.length).toBe(7);
+    expect(plain.length).toBe(8);
     expect(plain.every((edit) => /^"[^"]+"$/.test(edit.text))).toBe(true);
-    expect(typed.length).toBe(14);
+    // Two edits around the type argument of a marker, and one edit for the marker that has no type argument.
+    expect(typed.length).toBe(plain.length * 2 - 1);
   });
 });

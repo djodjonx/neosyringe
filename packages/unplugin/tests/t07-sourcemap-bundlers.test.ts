@@ -238,6 +238,27 @@ async function viteMinified(fixtureValue: Fixture): Promise<Built> {
   return { code: chunk.code, map: JSON.stringify(chunk.map), mapFile };
 }
 
+/** esbuild keeps every source of a transform map itself: its build is not folded and needs no restore. */
+async function esbuildMinified(fixtureValue: Fixture): Promise<Built> {
+  const result = await esbuild.build({
+    entryPoints: [fixtureValue.entry],
+    bundle: true,
+    write: false,
+    outfile: path.join(fixtureValue.dir, 'bundle.mjs'),
+    format: 'esm',
+    minify: true,
+    target: 'es2022',
+    sourcemap: 'external',
+    alias: { '@djodjonx/neosyringe': RUNTIME },
+    plugins: [neoSyringePlugin.esbuild({ project: fixtureValue.project })],
+    logLevel: 'silent',
+  });
+  const code = result.outputFiles.find((file) => file.path.endsWith('bundle.mjs'));
+  const map = result.outputFiles.find((file) => file.path.endsWith('bundle.mjs.map'));
+  if (!code || !map) throw new Error('the esbuild output or its map is absent');
+  return { code: code.text, map: map.text };
+}
+
 describe('T07 test 4: source maps after minification and in the Vite dev transform', () => {
   it('rollup build minified (esbuild renderChunk, chained map): thrown stack maps to the user statement file:line', async () => {
     const f = fixture('local');
@@ -370,5 +391,13 @@ describe('T07 test 4: source maps after minification and in the Vite dev transfo
     } finally {
       await server.close();
     }
+  }, 60_000);
+
+  it('T07-foreign-esbuild an esbuild build is not folded: a frame of a statement written in another source maps to that file', async () => {
+    const f = fixture('foreign');
+    const built = await esbuildMinified(f);
+    const { stack, bundle } = thrownBy(f.dir, built.code, FOREIGN);
+    expect(originalFrames(stack, bundle, built.map)).toContainEqual(f.throwsAt);
+    expect(JSON.parse(built.map).sources.map((source: string) => path.basename(source))).toContain('part.ts');
   }, 60_000);
 });
