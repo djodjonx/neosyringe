@@ -1,5 +1,10 @@
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { collectReport, medianOf, verifyScopeFixture } from '../bench/scope-inputs-cost.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 describe('scope inputs bench', () => {
   it('SI1 createScope returns the value by reference and destroy releases it', async () => {
@@ -19,4 +24,16 @@ describe('scope inputs bench', () => {
       else expect(Number.isFinite(row.bytesPerOp)).toBe(true);
     }
   });
+
+  it('SI3 running the script prints the five-case report', () => {
+    const ran = spawnSync(process.execPath, [path.join(root, 'tests/bench/scope-inputs-cost.mjs')], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, NEOSYRINGE_BENCH_SAMPLES: '1' },
+    });
+    expect(ran.status, ran.stderr).toBe(0);
+    expect(ran.stdout).toContain('"case":"scope0"');
+    const rows = JSON.parse(ran.stdout) as { case: string }[];
+    expect(rows.map((row) => row.case)).toEqual(['scope0', 'scope1', 'scope5', 'scope20', 'hand']);
+  }, 120_000);
 });
