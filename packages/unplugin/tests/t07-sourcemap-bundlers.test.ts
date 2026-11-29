@@ -1,11 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as esbuild from 'esbuild';
 import { rollup, type InputPluginOption, type OutputOptions } from 'rollup';
+import webpack from 'webpack';
 import { createServer, build as viteBuild } from 'vite';
 import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
 import { TSContext } from '@djodjonx/neosyringe-core/context';
@@ -274,6 +275,7 @@ async function esbuildMinified(fixtureValue: Fixture): Promise<Built> {
     write: false,
     outfile: path.join(fixtureValue.dir, 'bundle.mjs'),
     format: 'esm',
+    platform: 'node',
     minify: true,
     target: 'es2022',
     sourcemap: 'external',
@@ -285,6 +287,36 @@ async function esbuildMinified(fixtureValue: Fixture): Promise<Built> {
   const map = result.outputFiles.find((file) => file.path.endsWith('bundle.mjs.map'));
   if (!code || !map) throw new Error('the esbuild output or its map is absent');
   return { code: code.text, map: map.text, sourceMap: { toString: () => map.text, toUrl: () => '' } };
+}
+
+async function webpackMinified(fixtureValue: Fixture): Promise<Built> {
+  const out = path.join(fixtureValue.dir, 'dist');
+  await new Promise<void>((resolve, reject) => {
+    const compiler: webpack.Compiler | null = webpack({
+      mode: 'production',
+      target: 'node',
+      context: fixtureValue.dir,
+      entry: fixtureValue.entry,
+      devtool: 'source-map',
+      output: { path: out, filename: 'bundle.js' },
+      resolve: { extensions: ['.ts', '.js'], alias: { '@djodjonx/neosyringe': RUNTIME } },
+      module: { rules: [{ test: /\.ts$/, loader: path.join(ROOT, 'packages/unplugin/tests/helpers/ts-loader-with-map.cjs') }] },
+      plugins: [neoSyringePlugin.webpack({ project: fixtureValue.project })],
+      infrastructureLogging: { level: 'error' },
+      stats: 'none',
+    }, (error, stats) => {
+      const settle = (): void => {
+        if (error) reject(error);
+        else if (stats?.hasErrors()) reject(new Error(stats.toString({ all: false, errors: true })));
+        else resolve();
+      };
+      if (compiler) compiler.close(settle);
+      else settle();
+    });
+  });
+  const code = readFileSync(path.join(out, 'bundle.js'), 'utf8');
+  const map = readFileSync(path.join(out, 'bundle.js.map'), 'utf8');
+  return { code, map, sourceMap: { toString: () => map, toUrl: () => '' } };
 }
 
 describe('T07 test 4: source maps after minification and in the Vite dev transform', () => {
@@ -299,6 +331,29 @@ describe('T07 test 4: source maps after minification and in the Vite dev transfo
   it('vite build (minify esbuild, sourcemap true): thrown stack maps to the user statement file:line', async () => {
     const f = fixture('local');
     const built = await viteMinified(f);
+    expect(built.code.split('\n').length).toBeLessThan(8);
+    const { stack, bundle } = thrownBy(f.dir, built.code, LOCAL);
+    expect(originalFrames(stack, bundle, built.map)).toContainEqual(f.throwsAt);
+  }, 60_000);
+
+  it('webpack build minified (terser, source-map): the unplugin loader drops the transform map, so the frame stays on generated lines (known limit)', async () => {
+    // unplugin@2.3.11 webpack/loaders/transform.js ends with `callback(null, res.code, map == null ? map : res.map || map)`:
+    // with no map from an earlier loader (always so for a `pre` loader) it hands webpack no map at all, and the map the plugin
+    // returns for the container is lost. The frame is then read through the maps of the other steps only: it lands in
+    // app.ts, on a line of the generated container, not on the statement that throws. A release of unplugin that keeps the
+    // map turns this test red: flip it to the statement line.
+    const f = fixture('local');
+    const built = await webpackMinified(f);
+    expect(built.code.split('\n').length).toBeLessThan(8);
+    const { stack, bundle } = thrownBy(f.dir, built.code, LOCAL);
+    const frames = originalFrames(stack, bundle, built.map);
+    expect(frames.some((frame) => frame.file === 'app.ts')).toBe(true);
+    expect(frames).not.toContainEqual(f.throwsAt);
+  }, 60_000);
+
+  it('esbuild build minified (external map): thrown stack maps to the user statement file:line', async () => {
+    const f = fixture('local');
+    const built = await esbuildMinified(f);
     expect(built.code.split('\n').length).toBeLessThan(8);
     const { stack, bundle } = thrownBy(f.dir, built.code, LOCAL);
     expect(originalFrames(stack, bundle, built.map)).toContainEqual(f.throwsAt);
