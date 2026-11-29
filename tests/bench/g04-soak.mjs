@@ -27,7 +27,7 @@
  *        first quarter with the last one. CI form (tests/ci/watch-soak.test.ts): NEOSYRINGE_G04_EDITS=14 (two cycles)
  *        NEOSYRINGE_G04_FILES=4; the long form is the default.
  * close: after buildEnd and closeBundle, whether a Program and three SourceFiles are still reachable.
- * rebuild:  an esbuild-style rebuild on one plugin instance: buildStart, a transform of every container, buildEnd,
+ * rebuild:  the esbuild plugin (meta.framework === 'esbuild') on one instance: buildStart, a transform of every container, buildEnd,
  *        no watcher event, no closeBundle; one leaf is edited between two builds. Build 0 is cold. Time and parses per build.
  * bigroots: a tsconfig that lists ROOTS files, one container with a one-file closure. First transform, then five
  *        edits of the container's dependency (watch mode): the cost of a large tsconfig with a small closure.
@@ -193,9 +193,9 @@ function hook(plugin, name, context, args) {
   return Reflect.apply(fn, context, args);
 }
 
-function transform(plugin, file, text = readFileSync(file, 'utf8')) {
+function transform(plugin, file, text = readFileSync(file, 'utf8'), context = {}) {
   try {
-    const result = hook(plugin, 'transform', {}, [text, file]);
+    const result = hook(plugin, 'transform', context, [text, file]);
     if (typeof result === 'string') return result;
     if (result && typeof result.code === 'string') return result.code;
     return text;
@@ -407,17 +407,18 @@ async function rebuild(api, size) {
   const previous = process.cwd();
   process.chdir(dir);
   try {
-    const plugin = api.neoSyringePlugin.vite({ project: config });
+    const plugin = api.neoSyringePlugin.raw({ project: config }, { framework: 'esbuild' });
+    const context = { meta: { framework: 'esbuild' } };
     const rows = [];
     let wrong = 0;
     for (let build = 0; build < 6; build += 1) {
       if (build > 0) writeFileSync(leaves[0], leafText(0, build));
       const before = work(api, plugin);
       const start = performance.now();
-      hook(plugin, 'buildStart', {}, [{}]);
-      for (const file of leaves) if (transform(plugin, file).startsWith('error:')) wrong += 1;
+      hook(plugin, 'buildStart', context, [{}]);
+      for (const file of leaves) if (transform(plugin, file, undefined, context).startsWith('error:')) wrong += 1;
       try {
-        hook(plugin, 'buildEnd', {}, []);
+        hook(plugin, 'buildEnd', context, []);
       } catch {
         // a usage error would be reported here; the tree has none
       }
