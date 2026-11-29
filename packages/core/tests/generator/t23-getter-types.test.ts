@@ -287,6 +287,39 @@ function methodBody(code: string, accessor: RegExp): string {
   return code.slice(start, end);
 }
 
+/** A multi token with one class, one value and one factory registration. */
+const MULTI: Corpus = {
+  files: {
+    'shapes.ts': SHAPES,
+    'main.ts': `
+      ${STUB}
+      import type { T23Made } from './shapes';
+      export class T23PlugA { n = 1; }
+      const plug = useInterface<T23Made>();
+      export const box = defineBuilderConfig({
+        name: 'T23Multi',
+        injections: [
+          { token: plug, multi: true, provider: T23PlugA },
+          { token: plug, multi: true, useValue: { n: 3 } },
+          { token: plug, multi: true, useFactory: true, dependencies: [], provider: () => ({ n: 4 }) },
+        ],
+      });
+    `,
+  },
+};
+
+describe('T23-P8-multi the creators of a multi token have the type of their provider', () => {
+  it('T23-P8-multi a class creator names its instance type, a value creator the declared type, a factory creator answers unknown', () => {
+    const { code, diagnostics } = emitOptimized(MULTI);
+    // The multi class and value creators are typed like the single ones; only the factory creator answers `unknown`, for the
+    // same reason as a single factory (it may answer a thenable).
+    expect(methodSignature(code, /private create_T23Made\w*_0\(\): [^{]+\{/)).toContain('(): InstanceType<typeof Import_0.T23PlugA> {');
+    expect(methodSignature(code, /private create_T23Made\w*_1\(\): [^{]+\{/)).toMatch(/\(\): __neo_Type_T23Made \{/);
+    expect(methodSignature(code, /private create_T23Made\w*_2\(\): [^{]+\{/)).toContain('(): unknown {');
+    expect(diagnostics.map(formatDiagnostic)).toEqual([]);
+  });
+});
+
 describe('T23-P8 getters have the type of their provider', () => {
   it('T23-P8 a class provider names its instance type on its one read accessor in open mode, which has no creator and no direct accessor', () => {
     const { code } = emitOptimized(ACCESSORS);

@@ -790,3 +790,46 @@ describe('T23-G4 a parent class declared in the container file is read by its ow
     expect(exported.isLogger).toBe(true);
   }, TEST_TIMEOUT);
 });
+
+/**
+ * T23-G5. The container file is the file the generated code is written into, so a class it declares is read by its own
+ * name and never imported from itself: a default export, the roots of a closed container, a minimal profile and a multi token.
+ */
+function ownFile(options: string, body = ''): Record<string, string> {
+  return {
+    'app.ts': `${NEO}
+export default class Logger { readonly label = 'logger of the container file'; }
+export class Svc { constructor(readonly l: Logger) {} }
+export class Plug { readonly n = 1; }
+export class OtherPlug { readonly n = 2; }
+${body}
+export const container = defineBuilderConfig({
+  name: 'OwnFileFive',
+  ${options}
+  injections: [{ token: Logger }, { token: Svc }, { token: Plug, multi: true, provider: Plug }, { token: Plug, multi: true, provider: OtherPlug }],
+});
+
+export const label: string = container.resolve<Svc>(Svc).l.label;
+`,
+  };
+}
+
+const OWN_FILE_LAYOUTS: ReadonlyArray<readonly [string, Record<string, string>]> = [
+  ['a default export class, open', ownFile('')],
+  ['a default export class, closed with its own classes as roots', ownFile("optimization: { mode: 'closed', roots: [Svc, { all: Plug }] },")],
+  ['a default export class, minimal profile', ownFile("runtime: { profile: 'minimal' },")],
+  ['a default export class, minimal profile and closed', ownFile("runtime: { profile: 'minimal' }, optimization: { mode: 'closed', roots: [Svc] },")],
+];
+
+describe('T23-G5 the container file never imports itself', () => {
+  it.each(OWN_FILE_LAYOUTS)('T23-G5 the transformed text has no import of the container file: %s', (_name, files) => {
+    const code = transformedApp(files);
+    expect(code).not.toMatch(/from '\.\/app'/);
+    expect(code).not.toMatch(/import \* as __neo_Import_\d+ from '[^']*app'/);
+  }, TEST_TIMEOUT);
+
+  it.each(OWN_FILE_LAYOUTS)('T23-G5 the transformed program has no diagnostic: %s', (_name, files) => {
+    expect(diagnosticsOf(files)).toEqual([]);
+  }, TEST_TIMEOUT);
+});
+
