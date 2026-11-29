@@ -322,8 +322,11 @@ describe('B4 the four extra proofs', () => {
     expect(ledger.entries.length).toBeGreaterThan(0);
     const commandIds = new Set(COMMANDS.map((command) => command.id));
     const problems: string[] = [];
+    expect(ledger.entries.flatMap((entry) => entry.proof).length).toBeGreaterThan(0);
     for (const entry of ledger.entries) {
       for (const ref of entry.proof) {
+        // A reference without `::` or with an empty title names no test.
+        if (!ref.includes('::') || ref.endsWith('::')) problems.push(`${entry.id}: ${ref} is not file::title`);
         const problem = proofProblem(root, ref);
         if (problem !== undefined) problems.push(`${entry.id}: ${problem}`);
       }

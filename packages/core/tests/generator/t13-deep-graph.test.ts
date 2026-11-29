@@ -67,17 +67,19 @@ function factory(id: string, deps: readonly string[], node: ts.Node): ServiceDef
   };
 }
 
-function chainGraphs(size: number, loop: boolean): { graph: DependencyGraph; config: ConfigGraph } {
+interface Spec {
+  id: string;
+  deps: readonly string[];
+}
+
+/** One factory per spec, registered in the order of the list. */
+function graphsOf(specs: readonly Spec[]): { graph: DependencyGraph; config: ConfigGraph } {
   const { sourceFile, call } = anchor();
   const nodes = new Map<string, DependencyNode>();
   const localInjections = new Map<string, InjectionInfo>();
-  for (let index = 0; index < size; index += 1) {
-    const id = `S${index}`;
-    const deps: string[] = [];
-    if (index + 1 < size) deps.push(`S${index + 1}`);
-    else if (loop) deps.push('S0');
+  for (const { id, deps } of specs) {
     const definition = factory(id, deps, call);
-    nodes.set(id, { service: definition, dependencies: deps });
+    nodes.set(id, { service: definition, dependencies: [...deps] });
     localInjections.set(id, {
       __kind: 'info',
       definition,
@@ -105,6 +107,55 @@ function chainGraphs(size: number, loop: boolean): { graph: DependencyGraph; con
     useContainerRef: null,
   };
   return { graph, config };
+}
+
+/** `S0 -> S1 -> ... -> S(size-1)`. `loop` adds the back edge `S(size-1) -> S0`. */
+function chainSpecs(size: number, loop: boolean): Spec[] {
+  const specs: Spec[] = [];
+  for (let index = 0; index < size; index += 1) {
+    const deps: string[] = [];
+    if (index + 1 < size) deps.push(`S${index + 1}`);
+    else if (loop) deps.push('S0');
+    specs.push({ id: `S${index}`, deps });
+  }
+  return specs;
+}
+
+function chainGraphs(size: number, loop: boolean): { graph: DependencyGraph; config: ConfigGraph } {
+  return graphsOf(chainSpecs(size, loop));
+}
+
+/** `size` nodes that need nothing. */
+function flatSpecs(size: number): Spec[] {
+  return Array.from({ length: size }, (_, index): Spec => ({ id: `F${index}`, deps: [] }));
+}
+
+/** One hub and `size - 1` leaves. `out`: the hub needs every leaf. `in`: every leaf needs the hub. */
+function starSpecs(size: number, direction: 'out' | 'in'): Spec[] {
+  const leaves = Array.from({ length: size - 1 }, (_, index) => `Leaf${index}`);
+  const hub: Spec = { id: 'Hub', deps: direction === 'out' ? leaves : [] };
+  return [hub, ...leaves.map((id): Spec => ({ id, deps: direction === 'in' ? ['Hub'] : [] }))];
+}
+
+/**
+ * A chain of diamonds, `size` nodes in all. Join `Tk` needs `Lk` then `Rk`, and both need `Tk+1`.
+ * The last join leads to a tail `Z1 .. Zt` of 1 to 3 nodes. `loop` makes the last tail node need `T0`:
+ * one back edge closes the chain, from a node that has one way in, so a search reports it once from any start.
+ */
+function diamondSpecs(size: number, loop: boolean): Spec[] {
+  const diamonds = Math.floor((size - 2) / 3);
+  const tail = size - (3 * diamonds + 1);
+  const specs: Spec[] = [];
+  for (let index = 0; index < diamonds; index += 1) {
+    specs.push({ id: `T${index}`, deps: [`L${index}`, `R${index}`] });
+    specs.push({ id: `L${index}`, deps: [`T${index + 1}`] });
+    specs.push({ id: `R${index}`, deps: [`T${index + 1}`] });
+  }
+  specs.push({ id: `T${diamonds}`, deps: ['Z1'] });
+  for (let index = 1; index <= tail; index += 1) {
+    specs.push({ id: `Z${index}`, deps: index < tail ? [`Z${index + 1}`] : loop ? ['T0'] : [] });
+  }
+  return specs;
 }
 
 interface Checked {
@@ -558,6 +609,96 @@ describe('t13 deep graph', () => {
     expect(synthetic(50000, false).graphCycles).toBe(0);
     expect(synthetic(50000, true).thrown).toBe('');
     expect(synthetic(50000, true).graphCycles).toBe(1);
+  }, 180_000);
+
+  it('P33 star and diamond graphs of 1000, 5000, 10000 and 50000 nodes validate with no RangeError in both registration orders', () => {
+    const sizes = [1000, 5000, 10000, 50000];
+    const orders = [
+      { name: 'registered first to last', order: (specs: Spec[]): Spec[] => specs },
+      { name: 'registered last to first', order: (specs: Spec[]): Spec[] => [...specs].reverse() },
+    ];
+    const valid = [
+      { shape: 'star, hub needs every leaf', specs: (size: number): Spec[] => starSpecs(size, 'out') },
+      { shape: 'star, every leaf needs the hub', specs: (size: number): Spec[] => starSpecs(size, 'in') },
+      { shape: 'diamond chain', specs: (size: number): Spec[] => diamondSpecs(size, false) },
+    ];
+    for (const size of sizes) {
+      for (const { name, order } of orders) {
+        for (const { shape, specs } of valid) {
+          const label = `${shape}, ${size} nodes, ${name}`;
+          const built = graphsOf(order(specs(size)));
+          expect(built.graph.nodes.size, label).toBe(size);
+          const checked = checkPair(built.graph, built.config);
+          expect(checked.thrown, label).toBe('');
+          expect(checked.graphCodes, label).toEqual([]);
+          expect(checked.analyzerCycles, label).toBe(0);
+        }
+
+        // One back edge closes the diamond chain. Each validator reports it once, with one ring that
+        // names every node of the cycle once: T0 .. Td, L0 .. Ld-1 and the tail Z1 .. Zt.
+        const label = `diamond chain closed by a back edge, ${size} nodes, ${name}`;
+        const diamonds = Math.floor((size - 2) / 3);
+        const tail = size - (3 * diamonds + 1);
+        const ring = 2 * diamonds + 1 + tail;
+        const built = graphsOf(order(diamondSpecs(size, true)));
+        expect(built.graph.nodes.size, label).toBe(size);
+        const checked = checkPair(built.graph, built.config);
+        expect(checked.thrown, label).toBe('');
+        expect(checked.graphCycles, label).toBe(1);
+        expect(checked.analyzerCycles, label).toBe(1);
+        expect(checked.analyzerMessage, label).toBe(checked.graphMessage);
+        const names = checked.graphMessage.replace('Circular dependency detected: ', '').split(' -> ');
+        expect(names.length, label).toBe(ring + 1);
+        expect(names[0], label).toBe(names[names.length - 1]);
+        const members = new Set(names);
+        expect(members.size, label).toBe(ring);
+        expect([...members].filter((id) => id.startsWith('T')).length, label).toBe(diamonds + 1);
+        expect([...members].filter((id) => id.startsWith('L')).length, label).toBe(diamonds);
+        expect([...members].filter((id) => id.startsWith('R')).length, label).toBe(0);
+        expect([...members].filter((id) => id.startsWith('Z')).length, label).toBe(tail);
+        expect(members.has(checked.graphTokenId), label).toBe(true);
+      }
+    }
+  }, 180_000);
+
+  it('P34 flat and chain graphs of 1000, 5000, 10000 and 50000 nodes validate with no RangeError in both registration orders, and the chain closed by a back edge is one cycle', () => {
+    const sizes = [1000, 5000, 10000, 50000];
+    const orders = [
+      { name: 'registered first to last', order: (specs: Spec[]): Spec[] => specs },
+      { name: 'registered last to first', order: (specs: Spec[]): Spec[] => [...specs].reverse() },
+    ];
+    for (const size of sizes) {
+      for (const { name, order } of orders) {
+        for (const { shape, specs } of [
+          { shape: 'flat graph, no edge', specs: flatSpecs(size) },
+          { shape: 'chain', specs: chainSpecs(size, false) },
+        ]) {
+          const label = `${shape}, ${size} nodes, ${name}`;
+          const built = graphsOf(order(specs));
+          expect(built.graph.nodes.size, label).toBe(size);
+          const checked = checkPair(built.graph, built.config);
+          expect(checked.thrown, label).toBe('');
+          expect(checked.graphCodes, label).toEqual([]);
+          expect(checked.analyzerCycles, label).toBe(0);
+        }
+
+        // The back edge S(size-1) -> S0 closes the chain: one cycle through every node, whichever node the search starts from.
+        const label = `chain closed by a back edge, ${size} nodes, ${name}`;
+        const built = graphsOf(order(chainSpecs(size, true)));
+        expect(built.graph.nodes.size, label).toBe(size);
+        const checked = checkPair(built.graph, built.config);
+        expect(checked.thrown, label).toBe('');
+        expect(checked.graphCycles, label).toBe(1);
+        expect(checked.analyzerCycles, label).toBe(1);
+        expect(checked.analyzerMessage, label).toBe(checked.graphMessage);
+        const names = checked.graphMessage.replace('Circular dependency detected: ', '').split(' -> ');
+        expect(names.length, label).toBe(size + 1);
+        expect(names[0], label).toBe(names[names.length - 1]);
+        expect(new Set(names).size, label).toBe(size);
+        // The anchor is the source of the edge that closes the ring from the node the search started on: a node of the ring.
+        expect(new Set(names).has(checked.graphTokenId), label).toBe(true);
+      }
+    }
   }, 180_000);
 
   it('P23 A to multi M to A', () => {

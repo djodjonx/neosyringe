@@ -729,6 +729,72 @@ describe('T12 production-http: the observation adapter', () => {
     });
   });
 
+  it('T12-P16b with observation on, a failing initialize is attributed to its phase and its registration, and carries the NEO code of the error and no other', async () => {
+    interface Step {
+      readonly phase: string;
+      readonly kind: string;
+      readonly outcome?: string;
+      readonly registrationId: string;
+      readonly errorCode?: string;
+    }
+    const steps = (events: readonly unknown[]): Step[] => events.filter((event): event is Step => (
+      typeof event === 'object' && event !== null
+      && 'phase' in event && typeof event.phase === 'string'
+      && 'kind' in event && typeof event.kind === 'string'
+      && 'registrationId' in event && typeof event.registrationId === 'string'
+    ));
+    const watch = recorder();
+    await withPilot({ observation: true, channel: watch.channel }, async ({ pilot }) => {
+      // A request that succeeds names the registration the pilot opens with its pool: the id the failure must carry.
+      expect((await send(pilot.port, { headers: requestHeaders('g1', 'acme') })).status).toBe(200);
+      await pilot.idle();
+      const transaction = steps(watch.events).filter((step) => step.phase === 'initialize' && step.kind === 'end' && /^Transaction_[0-9a-f]+$/.test(step.registrationId));
+      expect(transaction).toHaveLength(1);
+      const registrationId = transaction[0]?.registrationId;
+
+      // One failing request, and the steps it published.
+      const fail = async (id: string, scenario: string | undefined): Promise<Step[]> => {
+        const before = watch.events.length;
+        const reply = await send(pilot.port, { headers: requestHeaders(id, 'acme', scenario) });
+        expect(reply.status).toBe(500);
+        await pilot.idle();
+        return steps(watch.events.slice(before));
+      };
+      const ended = (failed: readonly Step[]): Step[] => failed.filter((step) => step.kind === 'end' && step.outcome === 'error');
+
+      const failed = await fail('f1', 'init-fail');
+      // The end of the initialize step says which phase failed and which registration it was.
+      const ends = ended(failed);
+      const initializeEnd = ends.filter((step) => step.phase === 'initialize');
+      expect(initializeEnd).toHaveLength(1);
+      expect(initializeEnd[0]?.registrationId).toBe(registrationId);
+      // Nothing else ended in error: no other registration is blamed.
+      expect(new Set(ends.map((step) => step.registrationId))).toEqual(new Set([registrationId]));
+      // The pilot throws a plain Error, which has no NEO code: the end carries none (and not its message as a code).
+      expect(ends.filter((step) => 'errorCode' in step)).toEqual([]);
+      // The event holds scalars only: not the value, not the message, not the stack.
+      for (const step of failed) {
+        expect(Object.keys(step).filter((key) => ['value', 'message', 'stack', 'error', 'cause'].includes(key))).toEqual([]);
+      }
+      expect(JSON.stringify(failed)).not.toContain('initialize failed');
+
+      // The same failure with an error that carries a NEO code: both ends of that registration (its construct, nested in its initialize) carry the code, no other step does.
+      pilot.ports.latency = () => Promise.reject(Object.assign(new Error('pool refused'), { code: 'NEO_CONTAINER_BUSY' }));
+      const coded = await fail('f2', undefined);
+      expect(ended(coded).map((step) => ({ phase: step.phase, registrationId: step.registrationId, errorCode: step.errorCode })).sort((left, right) => left.phase.localeCompare(right.phase))).toEqual([
+        { phase: 'construct', registrationId, errorCode: 'NEO_CONTAINER_BUSY' },
+        { phase: 'initialize', registrationId, errorCode: 'NEO_CONTAINER_BUSY' },
+      ]);
+      expect(coded.filter((step) => !(step.kind === 'end' && step.outcome === 'error')).filter((step) => 'errorCode' in step)).toEqual([]);
+
+      // A code that is not a NEO code is not forwarded: it can be a message or a payload of the mock I/O.
+      pilot.ports.latency = () => Promise.reject(Object.assign(new Error('pool down'), { code: 'ECONNREFUSED' }));
+      const foreign = await fail('f3', undefined);
+      expect(ended(foreign).filter((step) => 'errorCode' in step)).toEqual([]);
+      expect(JSON.stringify(foreign)).not.toContain('ECONNREFUSED');
+    });
+  });
+
   it('T12-P16 an adapter hands back the unsubscribe of the target and counts what the snapshot says', async () => {
     const entry = await loadPilot({ observation: false });
     let subscribed = 0;
