@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { placeArchives } from './helpers/archives';
 import { attemptsFor, forcedInstaller, installWorkspace, type WorkspaceInput } from './helpers/workspace-install';
 
-// T07-1 (topic 07): the five bundler snippets of docs/guide/getting-started.md ("Configure Your Build"), read from the
+// T07-1 (topic 07): the five bundler snippets and the tsc + ts-patch one of docs/guide/getting-started.md ("Configure Your Build"), read from the
 // page itself, written as the config file of a mini-project, and built by the real bundler against the packed archives
 // of the product (the plugin, the runtime, core, ui, cli) installed by the real installer. The bundle is run: it prints
 // the answer of the container. The bundler itself and TypeScript are linked from this repository's node_modules, as the
@@ -37,7 +37,8 @@ let ws = '';
 /** The code block of the `[label]` tab of the "Configure Your Build" code group, as the page writes it. */
 function snippet(label: string): string {
   const text = readFileSync(guide, 'utf8');
-  const found = new RegExp('```\\w+ \\[' + label + '\\]\\n([\\s\\S]*?)```').exec(text);
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const found = new RegExp('```\\w+ \\[' + escaped + '\\]\\n([\\s\\S]*?)```').exec(text);
   if (!found || found[1] === undefined) throw new Error(`getting-started.md has no [${label}] snippet`);
   return found[1];
 }
@@ -214,5 +215,29 @@ compiler.run((error, stats) => {
     expect(outfile, 'the page names the output file of the build').toBeDefined();
     expectContainer(path.join(dir, outfile ?? ''));
     expect(answerOf(process.execPath, [outfile ?? ''], dir)).toBe(ANSWER);
+  }, TEST_TIMEOUT);
+
+  it('T07-1 the tsc + ts-patch snippet compiles a mini-project from the archives with a patched copy of TypeScript, and the output runs', () => {
+    const dir = folder('tspatch', 'module');
+    // The page's tsconfig, as it writes it (a comment included), is the base of the project's: the driver adds the options the page leaves to the reader.
+    write(path.join(dir, 'tsconfig.page.json'), snippet('tsc + ts-patch'));
+    // With the transformer, `container` is the generated class and `resolve(Greeter)` has no type to infer: this project names it (see the report, NOT DONE).
+    write(path.join(dir, 'src/main.ts'), MAIN.replace('container.resolve(Greeter)', 'container.resolve<Greeter>(Greeter)'));
+    write(path.join(dir, 'tsconfig.json'), JSON.stringify({
+      extends: './tsconfig.page.json',
+      compilerOptions: { target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler', strict: true, skipLibCheck: true, types: [], outDir: 'dist' },
+      include: ['src'],
+    }));
+    // The page's `prepare` script, `ts-patch install -s`, patches the TypeScript of the project. Here it patches a copy of this repository's TypeScript
+    // that sits in the project (`--dir`), so the TypeScript of the repository is never touched. `--no-cache` keeps ts-patch from writing in its own folder.
+    const prepare = /"prepare":\s*"([^"]+)"/.exec(readFileSync(guide, 'utf8'))?.[1];
+    expect(prepare, 'the page names a prepare script').toBe('ts-patch install -s');
+    const typescript = path.join(dir, 'node_modules/typescript');
+    cpSync(realpathSync(path.join(root, 'node_modules/typescript')), typescript, { recursive: true, dereference: true });
+    const tsPatch = path.join(realpathSync(path.join(root, 'packages/unplugin/node_modules/ts-patch')), 'bin/ts-patch.js');
+    mustRun(process.execPath, [tsPatch, 'install', '-s', '--no-cache', '--dir', typescript], dir);
+    mustRun(process.execPath, [path.join(typescript, 'bin/tsc'), '-p', 'tsconfig.json'], dir);
+    expectContainer(path.join(dir, 'dist/main.js'));
+    expect(answerOf(process.execPath, ['dist/main.js'], dir)).toBe(ANSWER);
   }, TEST_TIMEOUT);
 });
