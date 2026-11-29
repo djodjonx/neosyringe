@@ -12,10 +12,9 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
-type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideEntry = readonly [__NeoToken<unknown>, () => unknown];
 type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
-  ? E[0] extends string ? never
-  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  ? [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
   : E;
 type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
   [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
@@ -176,13 +175,11 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
-  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
   public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
-  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -285,8 +282,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
-  public resolveMany<const T extends readonly (__NeoToken<unknown> | string)[]>(tokens: T): { -readonly [K in keyof T]: T[K] extends infer E ? E extends string ? unknown : E extends __NeoToken<infer V> ? V : never : never };
-  public resolveMany(tokens: readonly (__NeoToken<unknown> | string)[]): unknown[] {
+  public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
     if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
@@ -331,10 +327,9 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
-type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideEntry = readonly [__NeoToken<unknown>, () => unknown];
 type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
-  ? E[0] extends string ? never
-  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  ? [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
   : E;
 type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
   [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
@@ -463,13 +458,11 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
-  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
   public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
-  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -565,8 +558,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
-  public resolveMany<const T extends readonly (__NeoToken<unknown> | string)[]>(tokens: T): { -readonly [K in keyof T]: T[K] extends infer E ? E extends string ? unknown : E extends __NeoToken<infer V> ? V : never : never };
-  public resolveMany(tokens: readonly (__NeoToken<unknown> | string)[]): unknown[] {
+  public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
     if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
@@ -821,8 +813,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
-  public resolveMany<const T extends readonly (__NeoToken<unknown> | string)[]>(tokens: T): { -readonly [K in keyof T]: T[K] extends infer E ? E extends string ? unknown : E extends __NeoToken<infer V> ? V : never : never };
-  public resolveMany(tokens: readonly (__NeoToken<unknown> | string)[]): unknown[] {
+  public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -1031,8 +1022,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
-  public resolveMany<const T extends readonly (__NeoToken<unknown> | string)[]>(tokens: T): { -readonly [K in keyof T]: T[K] extends infer E ? E extends string ? unknown : E extends __NeoToken<infer V> ? V : never : never };
-  public resolveMany(tokens: readonly (__NeoToken<unknown> | string)[]): unknown[] {
+  public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -1093,10 +1083,9 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
-type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideEntry = readonly [__NeoToken<unknown>, () => unknown];
 type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
-  ? E[0] extends string ? never
-  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  ? [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
   : E;
 type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
   [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
@@ -1209,13 +1198,11 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
-  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
   public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
-  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -1360,8 +1347,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
-  public resolveMany<const T extends readonly (__NeoToken<unknown> | string)[]>(tokens: T): { -readonly [K in keyof T]: T[K] extends infer E ? E extends string ? unknown : E extends __NeoToken<infer V> ? V : never : never };
-  public resolveMany(tokens: readonly (__NeoToken<unknown> | string)[]): unknown[] {
+  public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
     if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
@@ -1444,10 +1430,9 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
-type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideEntry = readonly [__NeoToken<unknown>, () => unknown];
 type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
-  ? E[0] extends string ? never
-  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  ? [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
   : E;
 type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
   [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
@@ -1540,13 +1525,11 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
-  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
   public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
-  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -1680,8 +1663,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
-  public resolveMany<const T extends readonly (__NeoToken<unknown> | string)[]>(tokens: T): { -readonly [K in keyof T]: T[K] extends infer E ? E extends string ? unknown : E extends __NeoToken<infer V> ? V : never : never };
-  public resolveMany(tokens: readonly (__NeoToken<unknown> | string)[]): unknown[] {
+  public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
     if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
@@ -2016,8 +1998,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
-  public resolveMany<const T extends readonly (__NeoToken<unknown> | string)[]>(tokens: T): { -readonly [K in keyof T]: T[K] extends infer E ? E extends string ? unknown : E extends __NeoToken<infer V> ? V : never : never };
-  public resolveMany(tokens: readonly (__NeoToken<unknown> | string)[]): unknown[] {
+  public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
     if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
@@ -2321,8 +2302,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
-  public resolveMany<const T extends readonly (__NeoToken<unknown> | string)[]>(tokens: T): { -readonly [K in keyof T]: T[K] extends infer E ? E extends string ? unknown : E extends __NeoToken<infer V> ? V : never : never };
-  public resolveMany(tokens: readonly (__NeoToken<unknown> | string)[]): unknown[] {
+  public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
     if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
@@ -2405,10 +2385,9 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
-type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideEntry = readonly [__NeoToken<unknown>, () => unknown];
 type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
-  ? E[0] extends string ? never
-  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  ? [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
   : E;
 type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
   [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
@@ -2564,13 +2543,11 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
-  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
   public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
-  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -2668,8 +2645,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
-  public resolveMany<const T extends readonly (__NeoToken<unknown> | string)[]>(tokens: T): { -readonly [K in keyof T]: T[K] extends infer E ? E extends string ? unknown : E extends __NeoToken<infer V> ? V : never : never };
-  public resolveMany(tokens: readonly (__NeoToken<unknown> | string)[]): unknown[] {
+  public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
     if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
@@ -2732,10 +2708,9 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
-type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideEntry = readonly [__NeoToken<unknown>, () => unknown];
 type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
-  ? E[0] extends string ? never
-  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  ? [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
   : E;
 type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
   [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
@@ -2836,13 +2811,11 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
-  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
   public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
-  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -2935,8 +2908,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
-  public resolveMany<const T extends readonly (__NeoToken<unknown> | string)[]>(tokens: T): { -readonly [K in keyof T]: T[K] extends infer E ? E extends string ? unknown : E extends __NeoToken<infer V> ? V : never : never };
-  public resolveMany(tokens: readonly (__NeoToken<unknown> | string)[]): unknown[] {
+  public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
     if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
@@ -2999,10 +2971,9 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
-type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideEntry = readonly [__NeoToken<unknown>, () => unknown];
 type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
-  ? E[0] extends string ? never
-  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  ? [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
   : E;
 type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
   [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
@@ -3103,13 +3074,11 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
-  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
   public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
-  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -3202,8 +3171,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
-  public resolveMany<const T extends readonly (__NeoToken<unknown> | string)[]>(tokens: T): { -readonly [K in keyof T]: T[K] extends infer E ? E extends string ? unknown : E extends __NeoToken<infer V> ? V : never : never };
-  public resolveMany(tokens: readonly (__NeoToken<unknown> | string)[]): unknown[] {
+  public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
     if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
@@ -3266,10 +3234,9 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
-type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideEntry = readonly [__NeoToken<unknown>, () => unknown];
 type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
-  ? E[0] extends string ? never
-  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  ? [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
   : E;
 type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
   [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
@@ -3376,13 +3343,11 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
-  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
   public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
-  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -3476,8 +3441,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
-  public resolveMany<const T extends readonly (__NeoToken<unknown> | string)[]>(tokens: T): { -readonly [K in keyof T]: T[K] extends infer E ? E extends string ? unknown : E extends __NeoToken<infer V> ? V : never : never };
-  public resolveMany(tokens: readonly (__NeoToken<unknown> | string)[]): unknown[] {
+  public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
     if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
@@ -3540,10 +3504,9 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
-type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideEntry = readonly [__NeoToken<unknown>, () => unknown];
 type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
-  ? E[0] extends string ? never
-  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  ? [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
   : E;
 type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
   [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
@@ -3644,13 +3607,11 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
-  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
   public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
-  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -3743,8 +3704,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
-  public resolveMany<const T extends readonly (__NeoToken<unknown> | string)[]>(tokens: T): { -readonly [K in keyof T]: T[K] extends infer E ? E extends string ? unknown : E extends __NeoToken<infer V> ? V : never : never };
-  public resolveMany(tokens: readonly (__NeoToken<unknown> | string)[]): unknown[] {
+  public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
     if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
@@ -3807,10 +3767,9 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
-type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideEntry = readonly [__NeoToken<unknown>, () => unknown];
 type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
-  ? E[0] extends string ? never
-  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  ? [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
   : E;
 type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
   [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
@@ -4007,7 +3966,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
       return read(host, token, true) as T[];
     };
     function resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
-    function resolveMany(tokens: readonly (__NeoToken<unknown> | string)[]): unknown[] {
+    function resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
       if (expired) fail('NEO_FACTORY_CONTEXT_EXPIRED', 'context used after the factory returned');
       const __neoTokens = [...tokens];
       const __neoValues: unknown[] = [];
@@ -4038,13 +3997,11 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   };
 
   public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
-  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
   public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
-  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -4167,8 +4124,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
-  public resolveMany<const T extends readonly (__NeoToken<unknown> | string)[]>(tokens: T): { -readonly [K in keyof T]: T[K] extends infer E ? E extends string ? unknown : E extends __NeoToken<infer V> ? V : never : never };
-  public resolveMany(tokens: readonly (__NeoToken<unknown> | string)[]): unknown[] {
+  public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
     if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
@@ -4214,7 +4170,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispose: infer K extends symbol } ? { [P in K]: () => Promise<void> } : Record<never, never>;
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 type NeoContainerSignal = { readonly aborted: boolean; readonly reason?: unknown; addEventListener(type: 'abort', listener: () => void, options?: { once?: boolean }): void; removeEventListener(type: 'abort', listener: () => void): void };
-type NeoContainerFactoryContext = { readonly signal: NeoContainerSignal; resolve<T>(token: unknown): T; resolveAll<T>(token: unknown): T[]; resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>; resolveMany<const T extends readonly (__NeoToken<unknown> | string)[]>(tokens: T): { -readonly [K in keyof T]: T[K] extends infer E ? E extends string ? unknown : E extends __NeoToken<infer V> ? V : never : never } };
+type NeoContainerFactoryContext = { readonly signal: NeoContainerSignal; resolve<T>(token: unknown): T; resolveAll<T>(token: unknown): T[]; resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>; };
 
 // -- Container Instance --
 export const c = /* @__PURE__ */ new NeoContainer(undefined, "PropertyApp");
@@ -4233,10 +4189,9 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
-type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideEntry = readonly [__NeoToken<unknown>, () => unknown];
 type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
-  ? E[0] extends string ? never
-  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  ? [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
   : E;
 type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
   [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
@@ -4419,13 +4374,11 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
-  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
   public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
-  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -4533,8 +4486,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
-  public resolveMany<const T extends readonly (__NeoToken<unknown> | string)[]>(tokens: T): { -readonly [K in keyof T]: T[K] extends infer E ? E extends string ? unknown : E extends __NeoToken<infer V> ? V : never : never };
-  public resolveMany(tokens: readonly (__NeoToken<unknown> | string)[]): unknown[] {
+  public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
     this._assertBound('resolveMany()');
     if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
@@ -4598,10 +4550,9 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
-type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideEntry = readonly [__NeoToken<unknown>, () => unknown];
 type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
-  ? E[0] extends string ? never
-  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  ? [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
   : E;
 type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
   [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
@@ -4751,13 +4702,11 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
-  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
   public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
-  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -4896,8 +4845,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
-  public resolveMany<const T extends readonly (__NeoToken<unknown> | string)[]>(tokens: T): { -readonly [K in keyof T]: T[K] extends infer E ? E extends string ? unknown : E extends __NeoToken<infer V> ? V : never : never };
-  public resolveMany(tokens: readonly (__NeoToken<unknown> | string)[]): unknown[] {
+  public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
     this._assertBound('resolveMany()');
     if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
@@ -4971,10 +4919,9 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
-type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideEntry = readonly [__NeoToken<unknown>, () => unknown];
 type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
-  ? E[0] extends string ? never
-  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  ? [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
   : E;
 type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
   [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
@@ -5086,13 +5033,11 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
-  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
   public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
-  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -5186,8 +5131,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
-  public resolveMany<const T extends readonly (__NeoToken<unknown> | string)[]>(tokens: T): { -readonly [K in keyof T]: T[K] extends infer E ? E extends string ? unknown : E extends __NeoToken<infer V> ? V : never : never };
-  public resolveMany(tokens: readonly (__NeoToken<unknown> | string)[]): unknown[] {
+  public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
     if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
@@ -5250,10 +5194,9 @@ type __NeoToken<T> =
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
   -readonly [K in keyof T]: T[K] extends __NeoToken<infer V> ? V : never;
 };
-type __NeoOverrideEntry = readonly [__NeoToken<unknown> | string, () => unknown];
+type __NeoOverrideEntry = readonly [__NeoToken<unknown>, () => unknown];
 type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
-  ? E[0] extends string ? never
-  : [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
+  ? [ReturnType<E[1]>] extends [E[0] extends __NeoToken<infer V> ? V : never] ? never : E
   : E;
 type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
   [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
@@ -5354,13 +5297,11 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public override<T>(token: __NeoToken<T>, factory: () => T): Promise<void>;
-  public override(token: string, factory: () => unknown): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
   public overrideMany<const E extends readonly (readonly [__NeoToken<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
-  public overrideMany<const E extends readonly __NeoOverrideEntry[]>(entries: E & __NeoOverrideGuard<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -5453,8 +5394,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
-  public resolveMany<const T extends readonly (__NeoToken<unknown> | string)[]>(tokens: T): { -readonly [K in keyof T]: T[K] extends infer E ? E extends string ? unknown : E extends __NeoToken<infer V> ? V : never : never };
-  public resolveMany(tokens: readonly (__NeoToken<unknown> | string)[]): unknown[] {
+  public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
     if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
