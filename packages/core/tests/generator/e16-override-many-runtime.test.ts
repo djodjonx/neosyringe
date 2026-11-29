@@ -452,21 +452,26 @@ describe('E16 overrideMany runtime', () => {
     }
   }, 120_000);
 
-  it('E16-P15 with the flag off the output keeps a refusing member and none of the batch machinery', async () => {
+  it('E16-P15 with the flag off the output keeps a refusing member, the type overloads and none of the batch machinery', async () => {
     for (const cell of CELLS) {
       const built = build(sourceFor(cell), { emitter: cell.emitter, testOverrides: false });
       try {
         const text = built.generated.join('\n');
         expect(text, label(cell)).toContain('overrideMany');
         expect(text, `${label(cell)}: no batch table`).not.toContain('__neoNext');
-        expect(text, `${label(cell)}: no override alias`).not.toMatch(/__NeoOverride/);
+        // The aliases are type-only text: the refusing member keeps the compile-time check of its entries.
+        expect(text.match(/type __NeoOverrideEntry\w*/g)?.length, `${label(cell)}: one override alias`).toBe(1);
+        expect(text, `${label(cell)}: the typed overload of the refusing override`).toMatch(
+          /public override<T>\(token: __NeoToken\w*<T>, factory: \(\) => T\): Promise<void>;/,
+        );
+        expect(text, `${label(cell)}: the overloads of the refusing member`).toMatch(/public overrideMany<const E extends readonly \(readonly \[\w+<unknown>, \(\) => unknown\]\)\[\]>\(entries: E & __NeoOverrideGuard\w*<E>\): Promise<void>;/);
       } finally {
         await built.close();
       }
     }
   }, 120_000);
 
-  it('E16-P16 the emitted batch has one reject and one table, and the aliases only for a full container with the flag', async () => {
+  it('E16-P16 the emitted batch has one reject and one table, and the aliases only for a full container, with or without the flag', async () => {
     for (const cell of CELLS) {
       const name = label(cell);
       const on = build(sourceFor(cell), { emitter: cell.emitter, testOverrides: true });
@@ -487,17 +492,21 @@ describe('E16 overrideMany runtime', () => {
       } finally {
         await on.close();
       }
-      for (const options of [
-        { profile: 'full' as const, testOverrides: false },
-        { profile: 'minimal' as const, testOverrides: true },
-      ]) {
-        const off = build(sourceFor(cell, { profile: options.profile }), { emitter: cell.emitter, testOverrides: options.testOverrides });
-        try {
-          expect(off.generated.join('\n'), `${name}: ${options.profile} ${String(options.testOverrides)}`).not.toMatch(/__NeoOverride|__neoNext/);
-          expect(off.generated.join('\n'), `${name}: ${options.profile} keeps its own members`).toContain(options.profile === 'full' ? 'overrideMany' : '__NeoToken');
-        } finally {
-          await off.close();
-        }
+      const off = build(sourceFor(cell, { profile: 'full' }), { emitter: cell.emitter, testOverrides: false });
+      try {
+        const text = off.generated.join('\n');
+        expect(text, `${name}: full false has no batch table`).not.toContain('__neoNext');
+        expect(text.match(/type __NeoOverrideEntry\w*/g)?.length, `${name}: full false has one alias`).toBe(1);
+        expect(text, `${name}: full false keeps its own members`).toContain('overrideMany');
+      } finally {
+        await off.close();
+      }
+      const minimal = build(sourceFor(cell, { profile: 'minimal' }), { emitter: cell.emitter, testOverrides: true });
+      try {
+        expect(minimal.generated.join('\n'), `${name}: minimal true`).not.toMatch(/__NeoOverride|__neoNext/);
+        expect(minimal.generated.join('\n'), `${name}: minimal keeps its own members`).toContain('__NeoToken');
+      } finally {
+        await minimal.close();
       }
     }
   }, 120_000);

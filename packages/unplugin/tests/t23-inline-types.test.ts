@@ -126,6 +126,27 @@ const OVERRIDE_BATCH = [
   'export const coherent = box.overrideMany([[Mail, () => new Mail()] as const, [clock, () => ({ now: () => 4 })] as const]);',
 ];
 
+const CLOSED = "optimization: { mode: 'closed', roots: [Mail] },";
+
+const OVERRIDE_MANY_WRONG = [
+  'export const wrongClass = box.overrideMany([[Mail, () => 42]]);',
+  'export const wrongBesideInterface = box.overrideMany([[useInterface<Clock>(), () => ({ now: () => 2 })], [Mail, () => 42]]);',
+];
+
+const OVERRIDE_SINGLE_WRONG = ['export const wrongSingle = box.override(Mail, () => 42);'];
+
+// The documented limit: an interface token is a string id on the transformed Program, so its factory is not checked there.
+const OVERRIDE_STRING_ID_LOOSE = [
+  'export const looseSingle = box.override(useInterface<Clock>(), () => 42);',
+  'export const looseMany = box.overrideMany([[useInterface<Clock>(), () => 42]]);',
+];
+
+const OVERRIDE_RIGHT = [
+  'export const rightSingle = box.override(Mail, () => new Mail());',
+  'export const rightInterface = box.override(useInterface<Clock>(), () => ({ now: () => 2 }));',
+  'export const rightMany = box.overrideMany([[Mail, () => new Mail()], [useInterface<Clock>(), () => ({ now: () => 2 })]]);',
+];
+
 /**
  * E18 on the transformed Program: the interface and property tokens of a scope value are string ids there. A scope
  * created with both kinds of token must compile with no cast, in an open and a closed container, and a call with no
@@ -241,10 +262,14 @@ const FILES: Record<string, string> = {
     '});',
     '',
   ].join('\n'),
-  'override-many-wrong.ts': overrideManyFile('InlineOverrideWrong', '', [
-    'export const wrongClass = box.overrideMany([[Mail, () => 42]]);',
-    'export const wrongBesideInterface = box.overrideMany([[useInterface<Clock>(), () => ({ now: () => 2 })], [Mail, () => 42]]);',
-  ]),
+  'override-many-wrong.ts': overrideManyFile('InlineOverrideWrong', '', OVERRIDE_MANY_WRONG),
+  'override-many-wrong-closed.ts': overrideManyFile('InlineOverrideWrongClosed', CLOSED, OVERRIDE_MANY_WRONG),
+  'override-wrong.ts': overrideManyFile('InlineOverrideSingleWrong', '', OVERRIDE_SINGLE_WRONG),
+  'override-wrong-closed.ts': overrideManyFile('InlineOverrideSingleWrongClosed', CLOSED, OVERRIDE_SINGLE_WRONG),
+  'override-loose.ts': overrideManyFile('InlineOverrideLoose', '', OVERRIDE_STRING_ID_LOOSE),
+  'override-loose-closed.ts': overrideManyFile('InlineOverrideLooseClosed', CLOSED, OVERRIDE_STRING_ID_LOOSE),
+  'override-right.ts': overrideManyFile('InlineOverrideRight', '', OVERRIDE_RIGHT),
+  'override-right-closed.ts': overrideManyFile('InlineOverrideRightClosed', CLOSED, OVERRIDE_RIGHT),
 };
 
 let dir = '';
@@ -345,6 +370,34 @@ describe('T23 B5 the transformed program type-checks with the consumer options (
   it('E16-P18 a class entry whose factory returns another type is still refused on the transformed program, alone and beside an interface entry', () => {
     const found = diagnosticsOf(['override-many-wrong.ts'], { testOverrides: true });
     expect(found.map((line) => line.replace(/:\d+:\d+.*$/, ''))).toEqual(['TS2769 override-many-wrong.ts', 'TS2769 override-many-wrong.ts']);
+  }, TEST_TIMEOUT);
+
+  it('E16-P19 overrideMany without testOverrides refuses a wrong factory return on the transformed program', () => {
+    for (const name of ['override-many-wrong.ts', 'override-many-wrong-closed.ts']) {
+      const found = diagnosticsOf([name]);
+      expect(found.map((line) => line.replace(/:\d+:\d+.*$/, '')), name).toEqual([`TS2769 ${name}`, `TS2769 ${name}`]);
+    }
+  }, TEST_TIMEOUT);
+
+  it('E16-P20 override without testOverrides refuses a wrong factory return on the transformed program', () => {
+    for (const name of ['override-wrong.ts', 'override-wrong-closed.ts']) {
+      const found = diagnosticsOf([name]);
+      expect(found.map((line) => line.replace(/:\d+:\d+.*$/, '')), name).toEqual([`TS2769 ${name}`]);
+      // The same call on a build with test overrides gives the same diagnostics.
+      expect(diagnosticsOf([name], { testOverrides: true }).map((line) => line.replace(/:\d+:\d+.*$/, '')), name).toEqual([`TS2769 ${name}`]);
+    }
+  }, TEST_TIMEOUT);
+
+  it('E16-P21 right factories compile without testOverrides', () => {
+    expect(diagnosticsOf(['override-right.ts'])).toEqual([]);
+    expect(diagnosticsOf(['override-right-closed.ts'])).toEqual([]);
+  }, TEST_TIMEOUT);
+
+  it('E16-P22 a wrong factory for an interface token compiles on the transformed program: the documented limit of a string id', () => {
+    for (const name of ['override-loose.ts', 'override-loose-closed.ts']) {
+      expect(diagnosticsOf([name]), name).toEqual([]);
+      expect(diagnosticsOf([name], { testOverrides: true }), name).toEqual([]);
+    }
   }, TEST_TIMEOUT);
 
   it('E18-P16 createScope takes the values of an interface and a property token on the transformed program, open and closed', () => {
