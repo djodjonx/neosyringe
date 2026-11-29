@@ -521,7 +521,8 @@ function declaresReferences(configPath: string): boolean {
 }
 
 const REFERENCES_NOTICE =
-  '[NeoSyringe] tsconfig "references" are not followed by the incremental session; only the root project is analysed.';
+  'NEO_PROJECT_REFERENCES_UNSUPPORTED: tsconfig "references" are not followed by the NeoSyringe plugin; only the root project is analysed. '
+  + 'List the files of the referenced projects in the "include" of this tsconfig, or give each project its own plugin with the "project" option.';
 
 function projectKeyOf(resolved: ResolvedSessionConfig, environment: string | undefined): string {
   return JSON.stringify([resolved.configPath, resolved.fingerprint ?? optionsFingerprint(resolved.options), environment ?? '']);

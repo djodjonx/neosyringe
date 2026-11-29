@@ -561,7 +561,7 @@ describe('G04 incremental compilation session', () => {
     expect(hooks.transform(app, undefined, context)).toContain('new Dep()');
     const about = notices.filter((message) => message.includes('references'));
     expect(about).toHaveLength(1);
-    expect(about[0]).toContain('[NeoSyringe]');
+    expect(about[0]).toContain('NEO_PROJECT_REFERENCES_UNSUPPORTED');
   });
   it('G04-P16 a leaf edit in one container does not analyse an unrelated container', () => {
     const dir = tempDir('g04-p16-');
