@@ -43,6 +43,24 @@ describe('T16 overrideMany bench smoke', () => {
     expect(run.stdout).not.toMatch(/faster|slower|wins|gain|negligible|verdict|recommend/i);
   }, 120_000);
 
+  it('P21 the suite mode runs a real vitest run per strategy on 2 generated tests and prints no verdict', () => {
+    const run = spawnSync(process.execPath, [bench, '--suite'], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 120_000,
+      env: {
+        ...process.env,
+        NEOSYRINGE_BENCH_SERVICES: '10',
+        NEOSYRINGE_BENCH_MOCKS: '1',
+        NEOSYRINGE_BENCH_SUITE_TESTS: '2',
+      },
+    });
+    expect(run.stderr).toBe('');
+    expect(run.status).toBe(0);
+    expect(run.stdout).toMatch(/^\| 10 \| 1 \| 2 \| \d+\.\d \| \d+\.\d \| \d+\.\d+ \|$/m);
+    expect(run.stdout).not.toMatch(/faster|slower|wins|gain|negligible|verdict|recommend/i);
+  }, 120_000);
+
   it('P21 a container whose resolved value differs from the one the mocks must give is refused before anything is timed', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 't16-bench-'));
     scratch.push(dir);

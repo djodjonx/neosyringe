@@ -29,6 +29,7 @@
     "examples:update": "node scripts/update-examples.mjs",
     "bench:compile": "node tests/bench/compile-cost.mjs",
     "bench:g04": "node --expose-gc tests/bench/g04-soak.mjs",
+    "bench:override-many": "node tests/bench/override-many-cost.mjs",
     "bench:pilot": "node --expose-gc tests/bench/pilot-cost.mjs",
     "bench:soak": "node --expose-gc tests/bench/scopes-soak.mjs",
     "prepare": "husky"
