@@ -378,6 +378,19 @@ const RESOLVE_CLASS = [
  * L1b on the transformed Program, FactoryContext-free. The L1 rewrite types the interface token, and
  * `resolve` of that token must infer the interface: `.now()` has no diagnostic, and a `number` binding is one TS2322.
  */
+/** L1b: `resolveAll` uses the same first overload, so a class token infers an array of the class. */
+const RESOLVE_ALL = [
+  "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+  'export class Greeter { greet(): string { return "hello"; } }',
+  'export const container = defineBuilderConfig({',
+  "  name: 'ResolveAllClass',",
+  '  injections: [{ token: Greeter }],',
+  '});',
+  'export const greeted = container.resolveAll(Greeter)[0].greet();',
+  'export const n: number = container.resolveAll(Greeter);',
+  '',
+].join('\n');
+
 const RESOLVE_INTERFACE = [
   "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';",
   'export interface Clock { now(): number; }',
@@ -463,6 +476,7 @@ const FILES: Record<string, string> = {
   'property-class-defaulted.ts': propertyClassFile('PropClassDefaulted', "export const retries: PropertyToken<number> = useProperty<number>(Mail, 'retries');"),
   'property-class-wrong.ts': propertyClassFile('PropClassWrong', "export const retries: PropertyToken<number, Other> = useProperty<number, typeof Mail>(Mail, 'retries');"),
   'resolve-class.ts': RESOLVE_CLASS,
+  'resolve-all.ts': RESOLVE_ALL,
   'resolve-interface.ts': RESOLVE_INTERFACE,
 };
 
@@ -693,6 +707,14 @@ describe('T23 B5 the transformed program type-checks with the consumer options (
     expect(found.filter((line) => line.includes('.greet') || line.startsWith('TS2571'))).toEqual([]);
     expect(found.map((line) => line.replace(/:\d+:\d+/, ''))).toEqual([
       "TS2322 resolve-class.ts Type 'Greeter' is not assignable to type 'number'.",
+    ]);
+  }, TEST_TIMEOUT);
+
+  it('L1b-W1 container.resolveAll(Greeter) on the transformed program infers Greeter[]', () => {
+    const found = diagnosticsOf(['resolve-all.ts']);
+    expect(found.filter((line) => line.includes('.greet') || line.startsWith('TS2571'))).toEqual([]);
+    expect(found.map((line) => line.replace(/:\d+:\d+/, ''))).toEqual([
+      "TS2322 resolve-all.ts Type 'Greeter[]' is not assignable to type 'number'.",
     ]);
   }, TEST_TIMEOUT);
 
