@@ -1,9 +1,10 @@
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { promisify } from 'node:util';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { assertPackedClean, auditPackage, TOOLING } from '../../scripts/ci/lib/archive-audit.mjs';
 import { QualificationRefused } from '../../scripts/ci/lib/candidate.mjs';
 import { extractTarball } from '../../scripts/ci/lib/tarball-proof.mjs';
@@ -13,10 +14,47 @@ import { extractTarball } from '../../scripts/ci/lib/tarball-proof.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const scratch: string[] = [];
+const run = promisify(execFile);
 
 afterEach(() => {
   for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
+
+interface RealArchive {
+  readonly name: string;
+  readonly folder: string;
+}
+
+let archives: Promise<RealArchive[]> | undefined;
+let archivesDir = '';
+
+afterAll(() => {
+  if (archivesDir !== '') rmSync(archivesDir, { recursive: true, force: true });
+});
+
+/** The extracted archive of one package of `packages/*`, made by the real `pnpm pack`. */
+async function packOne(name: string, into: string): Promise<RealArchive> {
+  const dest = path.join(into, name);
+  mkdirSync(dest);
+  try {
+    await run('pnpm', ['pack', '--pack-destination', dest], { cwd: path.join(root, 'packages', name), maxBuffer: 32 * 1024 * 1024 });
+  } catch (error) {
+    throw new Error(`pnpm pack failed for ${name}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const [tarball] = readdirSync(dest).filter((file) => file.endsWith('.tgz'));
+  if (tarball === undefined) throw new Error(`pnpm pack made no tarball for ${name}`);
+  return { name, folder: extractTarball(path.join(dest, tarball), path.join(dest, 'extracted')) };
+}
+
+/** The six packages packed together, once for the whole file: the packs run side by side, the tests that need them share the result. */
+function realArchives(): Promise<RealArchive[]> {
+  archives ??= (() => {
+    archivesDir = mkdtempSync(path.join(tmpdir(), 'neosyringe-audit-real-'));
+    const names = readdirSync(path.join(root, 'packages')).filter((name) => name !== 'vscode-extension');
+    return Promise.all(names.map((name) => packOne(name, archivesDir)));
+  })();
+  return archives;
+}
 
 type Files = Record<string, string>;
 
@@ -181,24 +219,11 @@ describe('B2 archive audit', () => {
     ]);
   });
 
-  it('B2 every real archive of packages/* is clean and the audit read their imports', () => {
-    const scratchDir = mkdtempSync(path.join(tmpdir(), 'neosyringe-audit-real-'));
-    scratch.push(scratchDir);
-    const names = readdirSync(path.join(root, 'packages')).filter((name) => name !== 'vscode-extension');
-    expect(names.length).toBeGreaterThanOrEqual(6);
+  it('B2 every real archive of packages/* is clean and the audit read their imports', async () => {
+    const packages = await realArchives();
+    expect(packages.length).toBeGreaterThanOrEqual(6);
     let imports = 0;
-    for (const name of names) {
-      const dest = path.join(scratchDir, name);
-      mkdirSync(dest);
-      const packed = spawnSync('pnpm', ['pack', '--pack-destination', dest], {
-        cwd: path.join(root, 'packages', name),
-        encoding: 'utf8',
-        maxBuffer: 32 * 1024 * 1024,
-      });
-      expect(packed.status, `${name}\n${packed.stdout}\n${packed.stderr}`).toBe(0);
-      const [tarball] = readdirSync(dest).filter((file) => file.endsWith('.tgz'));
-      if (tarball === undefined) throw new Error(`pnpm pack made no tarball for ${name}`);
-      const folder = extractTarball(path.join(dest, tarball), path.join(dest, 'extracted'));
+    for (const { name, folder } of packages) {
       const audit = auditPackage(folder);
       expect(audit.scanned.scripts, name).toBeGreaterThan(0);
       expect(audit, name).toMatchObject({ undeclared: [], localPaths: [], tooling: [] });
