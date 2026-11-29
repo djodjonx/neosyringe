@@ -24,7 +24,9 @@ try {
   for (const row of rows) {
     if (row.verdict === 'fail') summary = 'fail';
     else if (row.verdict === 'inconclusive' && summary !== 'fail') summary = 'inconclusive';
-    process.stdout.write(`${row.name}\t${row.ratio.toFixed(3)}\t${row.noise.toFixed(3)}\t${row.verdict}\n`);
+    const variant = row.variant ?? '-';
+    const io = row.io ?? '-';
+    process.stdout.write(`${variant}\t${io}\t${row.name}\t${row.ratio.toFixed(3)}\t${row.noise.toFixed(3)}\t${row.verdict}\n`);
   }
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
