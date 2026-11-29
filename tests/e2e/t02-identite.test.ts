@@ -37,8 +37,14 @@ export function run() {
 `;
 
 interface PluginModule {
-  neoSyringePlugin: { vite: () => { transform: (code: string, id: string) => unknown; buildEnd: () => void } };
+  neoSyringePlugin: {
+    vite: (options?: { project?: string }) => { transform: (code: string, id: string) => unknown; buildEnd: () => void };
+  };
 }
+
+// One root. Without `project` the plugin reads the repository tsconfig (topic 04, step 1) and parses every package
+// before these temp files. The harness tsconfig keeps the repository compilerOptions and paths.
+const HARNESS_PROJECT = path.join(process.cwd(), 'tests/e2e/fixtures/tsconfig.harness.json');
 
 interface CoreModule {
   TSContext: { reset: () => void };
@@ -180,7 +186,7 @@ describe('T02 e2e identité', () => {
     }
 
     const pluginModule = await import('../../packages/unplugin/dist/index.mjs') as PluginModule;
-    const plugin = pluginModule.neoSyringePlugin.vite();
+    const plugin = pluginModule.neoSyringePlugin.vite({ project: HARNESS_PROJECT });
     for (const name of Object.keys(layout)) {
       const id = path.join(dir, name);
       const source = layout[name];
