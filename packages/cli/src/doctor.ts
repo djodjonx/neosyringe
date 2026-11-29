@@ -517,12 +517,11 @@ const MARKER_SOURCE = [
 const PROBE_ID = 'plugin-marker-build';
 
 // What the probe resolves from the PROJECT it checks, never from this package: the plugin, the runtime and one bundler.
-// They are names held in constants, not literals at the call site, on purpose. This package imports none of them, and the
-// audit of the archive (scripts/ci/lib/archive-audit.mjs) reads a literal specifier as an import of the tooling of this
-// repository, which this is not: it is the bundler of the user, looked up at run time and absent more often than not.
+// The specifiers are literals at the call sites. This package imports none of them: they are looked up from the cwd with
+// a `createRequire` of the project, so the audit of the archive (scripts/ci/lib/archive-audit.mjs) names that use in
+// AUDIT_EXCEPTIONS, for this package and these two specifiers only.
 const PROBE_PLUGIN = '@djodjonx/neosyringe-plugin';
 const PROBE_RUNTIME = '@djodjonx/neosyringe';
-const PROBE_BUNDLER = 'esbuild';
 
 /** What a loaded CommonJS module of the project is, read without a cast: an object, or nothing. */
 function moduleObject(value: unknown): Record<string, unknown> | undefined {
@@ -546,7 +545,7 @@ export async function probeMarkerBuild(cwd: string): Promise<DoctorCheck> {
   }
   let esbuildPath: string;
   try {
-    esbuildPath = fromProject.resolve(PROBE_BUNDLER);
+    esbuildPath = fromProject.resolve('esbuild');
   } catch {
     return {
       id: PROBE_ID,
@@ -558,7 +557,7 @@ export async function probeMarkerBuild(cwd: string): Promise<DoctorCheck> {
   const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'neosyringe-doctor-probe-')));
   try {
     const esbuild = moduleObject(fromProject(esbuildPath));
-    const pluginModule = moduleObject(fromProject(fromProject.resolve(PROBE_PLUGIN)));
+    const pluginModule = moduleObject(fromProject(fromProject.resolve('@djodjonx/neosyringe-plugin')));
     const build = esbuild?.build;
     const factory = asRecord(pluginModule?.neoSyringePlugin)?.esbuild;
     if (typeof build !== 'function' || typeof factory !== 'function') {
