@@ -119,8 +119,9 @@ describe('T23-S2 a rewrite is data on the graph: the text around it is still a c
     const factory = serviceOf(graph, 'Port');
     factory.factoryRewrites = [rewriteOf('() => ({ n: 1 })', '()', '(a)'), rewriteOf('() => ({ n: 1 })', '1', '7')];
     const rendered = new Generator(graph, false).generateRendered();
-    // The rewrite splices `(a)` into a factory the analyzer already saw with no parameter, so no lease is emitted.
-    expect(rendered.code).toContain('const userFactory: () => unknown = (a) => ({ n: 7 });');
+    // The rewrite edits the parameter list, so the factory takes a context and keeps the lease.
+    expect(rendered.code).toContain(`const userFactory: ${FACTORY_TYPE} = (a) => ({ n: 7 });`);
+    expect(rendered.code).toContain('__neoLease');
     expect(copiedTexts(rendered.copies).filter(notTheValue)).toEqual([' => ({ n: ', ' })']);
   });
 
