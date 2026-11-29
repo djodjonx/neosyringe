@@ -212,7 +212,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-public resolve<T>(token: unknown): T;
+  public resolve<T>(token: unknown): T;
   public resolve(token: unknown): unknown {
     this._assertRoot(token, false);
     if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
@@ -264,7 +264,7 @@ public resolve<T>(token: unknown): T;
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-public resolveAll<T>(token: unknown): T[];
+  public resolveAll<T>(token: unknown): T[];
   public resolveAll(token: unknown): unknown[] {
     this._assertRoot(token, true);
     if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
@@ -498,7 +498,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-public resolve<T>(token: unknown): T;
+  public resolve<T>(token: unknown): T;
   public resolve(token: unknown): unknown {
     return this._resolveInternal(token);
   }
@@ -556,7 +556,7 @@ public resolve<T>(token: unknown): T;
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-public resolveAll<T>(token: unknown): T[];
+  public resolveAll<T>(token: unknown): T[];
   public resolveAll(token: unknown): unknown[] {
     return this._resolveAllInternal(token);
   }
@@ -752,7 +752,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-public resolve<T>(token: unknown): T;
+  public resolve<T>(token: unknown): T;
   public resolve(token: unknown): unknown {
     this._assertRoot(token, false);
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
@@ -800,7 +800,7 @@ public resolve<T>(token: unknown): T;
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-public resolveAll<T>(token: unknown): T[];
+  public resolveAll<T>(token: unknown): T[];
   public resolveAll(token: unknown): unknown[] {
     this._assertRoot(token, true);
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
@@ -970,7 +970,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-public resolve<T>(token: unknown): T;
+  public resolve<T>(token: unknown): T;
   public resolve(token: unknown): unknown {
     return this._resolveInternal(token);
   }
@@ -1024,7 +1024,7 @@ public resolve<T>(token: unknown): T;
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-public resolveAll<T>(token: unknown): T[];
+  public resolveAll<T>(token: unknown): T[];
   public resolveAll(token: unknown): unknown[] {
     return this._resolveAllInternal(token);
   }
@@ -1244,7 +1244,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-public resolve<T>(token: unknown): T;
+  public resolve<T>(token: unknown): T;
   public resolve(token: unknown): unknown {
     this._assertRoot(token, false);
     return this._resolveInternal(token);
@@ -1333,7 +1333,7 @@ public resolve<T>(token: unknown): T;
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-public resolveAll<T>(token: unknown): T[];
+  public resolveAll<T>(token: unknown): T[];
   public resolveAll(token: unknown): unknown[] {
     this._assertRoot(token, true);
     return this._resolveAllInternal(token);
@@ -1573,7 +1573,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-public resolve<T>(token: unknown): T;
+  public resolve<T>(token: unknown): T;
   public resolve(token: unknown): unknown {
     
     if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
@@ -1657,7 +1657,7 @@ public resolve<T>(token: unknown): T;
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-public resolveAll<T>(token: unknown): T[];
+  public resolveAll<T>(token: unknown): T[];
   public resolveAll(token: unknown): unknown[] {
     if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
@@ -1899,7 +1899,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-public resolve<T>(token: unknown): T;
+  public resolve<T>(token: unknown): T;
   public resolve(token: unknown): unknown {
     this._assertRoot(token, false);
     return this._resolveInternal(token);
@@ -1988,7 +1988,7 @@ public resolve<T>(token: unknown): T;
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-public resolveAll<T>(token: unknown): T[];
+  public resolveAll<T>(token: unknown): T[];
   public resolveAll(token: unknown): unknown[] {
     this._assertRoot(token, true);
     return this._resolveAllInternal(token);
@@ -2216,7 +2216,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-public resolve<T>(token: unknown): T;
+  public resolve<T>(token: unknown): T;
   public resolve(token: unknown): unknown {
     
     if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
@@ -2300,7 +2300,7 @@ public resolve<T>(token: unknown): T;
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-public resolveAll<T>(token: unknown): T[];
+  public resolveAll<T>(token: unknown): T[];
   public resolveAll(token: unknown): unknown[] {
     if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
@@ -2597,7 +2597,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-public resolve<T>(token: unknown): T;
+  public resolve<T>(token: unknown): T;
   public resolve(token: unknown): unknown {
     return this._resolveInternal(token);
   }
@@ -2657,7 +2657,7 @@ public resolve<T>(token: unknown): T;
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-public resolveAll<T>(token: unknown): T[];
+  public resolveAll<T>(token: unknown): T[];
   public resolveAll(token: unknown): unknown[] {
     return this._resolveAllInternal(token);
   }
@@ -2867,7 +2867,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-public resolve<T>(token: unknown): T;
+  public resolve<T>(token: unknown): T;
   public resolve(token: unknown): unknown {
     return this._resolveInternal(token);
   }
@@ -2922,7 +2922,7 @@ public resolve<T>(token: unknown): T;
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-public resolveAll<T>(token: unknown): T[];
+  public resolveAll<T>(token: unknown): T[];
   public resolveAll(token: unknown): unknown[] {
     return this._resolveAllInternal(token);
   }
@@ -3132,7 +3132,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-public resolve<T>(token: unknown): T;
+  public resolve<T>(token: unknown): T;
   public resolve(token: unknown): unknown {
     return this._resolveInternal(token);
   }
@@ -3187,7 +3187,7 @@ public resolve<T>(token: unknown): T;
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-public resolveAll<T>(token: unknown): T[];
+  public resolveAll<T>(token: unknown): T[];
   public resolveAll(token: unknown): unknown[] {
     return this._resolveAllInternal(token);
   }
@@ -3403,7 +3403,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-public resolve<T>(token: unknown): T;
+  public resolve<T>(token: unknown): T;
   public resolve(token: unknown): unknown {
     return this._resolveInternal(token);
   }
@@ -3459,7 +3459,7 @@ public resolve<T>(token: unknown): T;
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-public resolveAll<T>(token: unknown): T[];
+  public resolveAll<T>(token: unknown): T[];
   public resolveAll(token: unknown): unknown[] {
     return this._resolveAllInternal(token);
   }
@@ -3669,7 +3669,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-public resolve<T>(token: unknown): T;
+  public resolve<T>(token: unknown): T;
   public resolve(token: unknown): unknown {
     return this._resolveInternal(token);
   }
@@ -3724,7 +3724,7 @@ public resolve<T>(token: unknown): T;
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-public resolveAll<T>(token: unknown): T[];
+  public resolveAll<T>(token: unknown): T[];
   public resolveAll(token: unknown): unknown[] {
     return this._resolveAllInternal(token);
   }
@@ -4061,7 +4061,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-public resolve<T>(token: unknown): T;
+  public resolve<T>(token: unknown): T;
   public resolve(token: unknown): unknown {
     return this._resolveInternal(token);
   }
@@ -4146,7 +4146,7 @@ public resolve<T>(token: unknown): T;
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-public resolveAll<T>(token: unknown): T[];
+  public resolveAll<T>(token: unknown): T[];
   public resolveAll(token: unknown): unknown[] {
     return this._resolveAllInternal(token);
   }
@@ -4440,7 +4440,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-public resolve<T>(token: unknown): T;
+  public resolve<T>(token: unknown): T;
   public resolve(token: unknown): unknown {
     this._assertBound('resolve()');
     return this._resolveInternal(token);
@@ -4509,7 +4509,7 @@ public resolve<T>(token: unknown): T;
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-public resolveAll<T>(token: unknown): T[];
+  public resolveAll<T>(token: unknown): T[];
   public resolveAll(token: unknown): unknown[] {
     this._assertBound('resolveAll()');
     return this._resolveAllInternal(token);
@@ -4770,7 +4770,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-public resolve<T>(token: unknown): T;
+  public resolve<T>(token: unknown): T;
   public resolve(token: unknown): unknown {
     this._assertBound('resolve()');
     
@@ -4858,7 +4858,7 @@ public resolve<T>(token: unknown): T;
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-public resolveAll<T>(token: unknown): T[];
+  public resolveAll<T>(token: unknown): T[];
   public resolveAll(token: unknown): unknown[] {
     this._assertBound('resolveAll()');
     if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
@@ -5103,7 +5103,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-public resolve<T>(token: unknown): T;
+  public resolve<T>(token: unknown): T;
   public resolve(token: unknown): unknown {
     return this._resolveInternal(token);
   }
@@ -5159,7 +5159,7 @@ public resolve<T>(token: unknown): T;
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-public resolveAll<T>(token: unknown): T[];
+  public resolveAll<T>(token: unknown): T[];
   public resolveAll(token: unknown): unknown[] {
     return this._resolveAllInternal(token);
   }
@@ -5369,7 +5369,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-public resolve<T>(token: unknown): T;
+  public resolve<T>(token: unknown): T;
   public resolve(token: unknown): unknown {
     return this._resolveInternal(token);
   }
@@ -5424,7 +5424,7 @@ public resolve<T>(token: unknown): T;
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-public resolveAll<T>(token: unknown): T[];
+  public resolveAll<T>(token: unknown): T[];
   public resolveAll(token: unknown): unknown[] {
     return this._resolveAllInternal(token);
   }
