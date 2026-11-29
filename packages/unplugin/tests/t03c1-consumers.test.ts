@@ -324,6 +324,63 @@ function viaTransformer(program: ts.Program): NormalizedDiagnostic[] {
   return fromAnalysisErrors(failedWith(() => neoSyringeTransformer(program, undefined, {}, transformerExtras)));
 }
 
+// The text each consumer shows. The core message is the same everywhere; only the presentation around it differs:
+// the CLI report holds it as is, the LSP diagnostic writes `[NeoSyringe] <code>: ` in front, the plugin and the transformer
+// throw one line per error behind their own tag (`errorPrefix` at packages/unplugin/src/index.ts:211 and packages/unplugin/src/transformer.ts:116; the LSP text is built at packages/lsp/src/diagnostic.ts:65).
+const LSP_PREFIX = /^\[NeoSyringe\] NEO_[A-Z_]+: /;
+const PLUGIN_PREFIX = /^\[neosyringe-plugin\] /;
+const TRANSFORMER_PREFIX = /^\[neosyringe-transformer\] /;
+
+function withoutPrefix(text: string, prefix: RegExp): string {
+  if (!prefix.test(text)) throw new Error(`the message has not the expected presentation prefix: ${text}`);
+  return text.replace(prefix, '');
+}
+
+function messagesViaCli(program: ts.Program): string[] {
+  return buildJsonReport(new Analyzer(program).extractAllErrors(), dir).errors.map((item) => item.message);
+}
+
+function messagesViaLsp(program: ts.Program): string[] {
+  const proxy = init({ typescript: ts }).create(fakeCreateInfo(program));
+  const shown: string[] = [];
+  for (const file of [path.join(dir, 'container.ts'), path.join(dir, 'caller.ts')]) {
+    for (const diagnostic of proxy.getSemanticDiagnostics(file)) {
+      const text = typeof diagnostic.messageText === 'string' ? diagnostic.messageText : '';
+      if (text.includes('[NeoSyringe]')) shown.push(withoutPrefix(text, LSP_PREFIX));
+    }
+  }
+  return shown;
+}
+
+/** The message of the failure of `run`, one entry per line; none when the step did not fail. */
+function linesOfFailure(run: () => unknown, prefix: RegExp): string[] {
+  try {
+    run();
+  } catch (error: unknown) {
+    if (!(error instanceof Error)) throw new Error('an Error was expected');
+    return error.message.split('\n').map((line) => withoutPrefix(line, prefix));
+  }
+  return [];
+}
+
+function messagesViaPlugin(): string[] {
+  const plugin = neoSyringePlugin.vite({ project: 'tsconfig.json' });
+  if (Array.isArray(plugin) || typeof plugin.transform !== 'function' || typeof plugin.buildEnd !== 'function') {
+    throw new Error('hooks transform et buildEnd attendus');
+  }
+  const transform = plugin.transform as (code: string, id: string) => unknown;
+  const buildEnd = plugin.buildEnd as () => void;
+  return [
+    ...linesOfFailure(() => transform(containerText, path.join(dir, 'container.ts')), PLUGIN_PREFIX),
+    ...linesOfFailure(() => transform(callerText, path.join(dir, 'caller.ts')), PLUGIN_PREFIX),
+    ...linesOfFailure(() => buildEnd(), PLUGIN_PREFIX),
+  ];
+}
+
+function messagesViaTransformer(program: ts.Program): string[] {
+  return linesOfFailure(() => neoSyringeTransformer(program, undefined, {}, transformerExtras), TRANSFORMER_PREFIX);
+}
+
 describe('T03 C1 every consumer reports the same normalized diagnostics', () => {
   it('P6 CLI, LSP, plugin (transform + buildEnd) and transformer agree on one fixture', () => {
     useFixture(CONTAINER, CALLER);
@@ -414,11 +471,16 @@ describe('T03 C1 every consumer reports the same normalized diagnostics', () => 
     expect(viaLsp(programOf())).toEqual(expected);
     expect(viaPlugin()).toEqual(expected);
     expect(viaTransformer(programOf())).toEqual(expected);
-    const messages = new Analyzer(programOf()).extractAllErrors().map((error) => error.message);
-    expect(messages).toEqual([
+    // The message each consumer shows is the message of the core, behind its own presentation prefix.
+    const core = [
       'Circular dependency detected: CycleA -> CycleM -> CycleA',
       'Circular dependency detected: CycleA -> CycleM -> CycleA',
-    ]);
+    ];
+    expect(new Analyzer(programOf()).extractAllErrors().map((error) => error.message)).toEqual(core);
+    expect(messagesViaCli(programOf()), 'CLI report').toEqual(core);
+    expect(messagesViaLsp(programOf()), 'LSP diagnostic').toEqual(core);
+    expect(messagesViaPlugin(), 'plugin error').toEqual(core);
+    expect(messagesViaTransformer(programOf()), 'transformer error').toEqual(core);
   });
 
   it('W11 the build names every blocking snapshot error, also the one the graph does not report', () => {
