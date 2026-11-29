@@ -221,6 +221,11 @@ beforeAll(() => {
   json(path.join(linked, 'package.json'), { name: '@acme/linked-app', version: '1.0.0', type: 'module', dependencies: { '@acme/tokens': pnpmOrStar() } });
   json(path.join(linked, 'tsconfig.json'), consumerConfig);
   write(path.join(linked, 'src/identity.ts'), "import type { User } from '@acme/tokens/types';\nexport const probe: User = null!;\n");
+  // The same consumer with the remedy of the workspace-link diagnostic: the compiler keeps the link where it is.
+  const kept = path.join(ws, 'packages/linked-keep');
+  json(path.join(kept, 'package.json'), { name: '@acme/linked-keep', version: '1.0.0', type: 'module', dependencies: { '@acme/tokens': pnpmOrStar() } });
+  json(path.join(kept, 'tsconfig.json'), { ...consumerConfig, compilerOptions: { ...consumerConfig.compilerOptions, preserveSymlinks: true } });
+  write(path.join(kept, 'src/identity.ts'), "import type { User } from '@acme/tokens/types';\nexport const probe: User = null!;\n");
   // The packages are written: install again with the attempt that worked, no other.
   installWorkspace(workspaceInput(), [installed]);
   for (const name of ['probe.mjs', 'session.mjs']) cpSync(path.join(fixtures, name), path.join(ws, name));
@@ -272,15 +277,20 @@ describe('B5 workspace consumer', () => {
     expect(schema.message).not.toMatch(/User_[0-9a-f]{8}/);
   }, TEST_TIMEOUT);
 
-  it('the pnpm link of a producer is read as local source: its key is the local one, not the manifest key (known limit, no diagnostic)', () => {
+  it('the pnpm link of a producer without preserveSymlinks gives the workspace-link diagnostic, with it the manifest key', () => {
     const linked = path.join(ws, 'packages/linked-app');
     const viaLink = probe(linked, path.join(linked, 'src/identity.ts'), 'probe');
-    expect(viaLink.code).toBeUndefined();
-    expect(viaLink.key).toMatch(/^User_[0-9a-f]{8}$/);
-    expect(viaLink.key).not.toBe(manifestKey);
-    // The same file reached by a relative declaration path has that same local key: the key is a function of the file and the root.
+    // TypeScript follows the link to packages/tokens/dist, outside node_modules: the producer is read as source of the consumer.
+    expect(viaLink.key).toBeUndefined();
+    expect(viaLink.code).toBe('NEO_TOKEN_BOUNDARY_UNSUPPORTED');
+    expect(viaLink.message).toContain('NEO_TOKEN_BOUNDARY_UNSUPPORTED: workspace-link @acme/tokens');
+    expect(viaLink.message).toContain('"preserveSymlinks": true');
+    // The remedy the message names, applied: the link keeps its node_modules path and the manifest key comes back.
+    const kept = path.join(ws, 'packages/linked-keep');
+    expect(probe(kept, path.join(kept, 'src/identity.ts'), 'probe')).toEqual({ key: manifestKey });
+    // The same file reached by a relative declaration path is the same producer read as source: the same diagnostic.
     write(path.join(linked, 'src/relative.ts'), "import type { User } from '../../tokens/dist/types';\nexport const probe: User = null!;\n");
-    expect(probe(linked, path.join(linked, 'src/relative.ts'), 'probe')).toEqual(viaLink);
+    expect(probe(linked, path.join(linked, 'src/relative.ts'), 'probe').code).toBe('NEO_TOKEN_BOUNDARY_UNSUPPORTED');
   }, TEST_TIMEOUT);
 
   it('editing a linked workspace source invalidates the consumer in one warmed session, through the freshness probe (no watcher event)', () => {
@@ -313,6 +323,7 @@ describe('B5 workspace consumer', () => {
     const row = recordOf(printed.trim().split('\n').pop() ?? '{}', 'the references row');
     const result = { warnings: stringsOf(row.warnings), analysed: boolField(row, 'analysed') };
     expect(result.warnings.length).toBe(1);
+    expect(result.warnings[0]).toContain('NEO_PROJECT_REFERENCES_UNSUPPORTED');
     expect(result.warnings[0]).toMatch(/references/i);
     expect(result.analysed).toBe(true);
     expect(existsSync(path.join(ws, 'node_modules/@djodjonx/neosyringe-plugin/package.json'))).toBe(true);
