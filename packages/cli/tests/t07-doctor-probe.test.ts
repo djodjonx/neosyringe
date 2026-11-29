@@ -1,0 +1,123 @@
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it } from 'vitest';
+
+/**
+ * Topic 07, doctor. `doctor --probe-build` builds a generated marker with the plugin and the bundler the project
+ * resolves, so a green doctor can mean "the installed plugin transforms", not only "a config file names it". It is
+ * opt-in: `doctor` alone still runs no code of the project. These tests run the built binary (needs `pnpm build`).
+ */
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const cli = path.join(repoRoot, 'packages/cli/dist/index.mjs');
+const scratch: string[] = [];
+
+afterEach(() => {
+  for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function temp(prefix: string): string {
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), prefix)));
+  scratch.push(dir);
+  return dir;
+}
+
+function link(target: string, at: string): void {
+  mkdirSync(path.dirname(at), { recursive: true });
+  symlinkSync(target, at, 'junction');
+}
+
+interface Options {
+  /** `real`: the plugin of this repository. `inert`: a plugin that transforms nothing. */
+  plugin: 'real' | 'inert';
+  bundler: boolean;
+}
+
+/** A project whose node_modules hold the built packages of this repository, or a plugin that does nothing. */
+function project({ plugin, bundler }: Options): string {
+  const dir = temp('t07-probe-project-');
+  writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'probe-app', version: '1.0.0' }));
+  writeFileSync(path.join(dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler', strict: true }, include: ['src'] }));
+  const modules = path.join(dir, 'node_modules');
+  link(path.join(repoRoot, 'node_modules/typescript'), path.join(modules, 'typescript'));
+  link(path.join(repoRoot, 'packages/neosyringe'), path.join(modules, '@djodjonx/neosyringe'));
+  if (plugin === 'real') {
+    link(path.join(repoRoot, 'packages/unplugin'), path.join(modules, '@djodjonx/neosyringe-plugin'));
+  } else {
+    const inert = path.join(modules, '@djodjonx/neosyringe-plugin');
+    mkdirSync(inert, { recursive: true });
+    writeFileSync(path.join(inert, 'package.json'), JSON.stringify({ name: '@djodjonx/neosyringe-plugin', version: '0.0.0', main: 'index.cjs' }));
+    writeFileSync(path.join(inert, 'index.cjs'), "exports.neoSyringePlugin = { esbuild: () => ({ name: 'inert', setup() {} }) };\n");
+  }
+  if (bundler) link(realpathSync(path.join(repoRoot, 'packages/unplugin/node_modules/esbuild')), path.join(modules, 'esbuild'));
+  return dir;
+}
+
+interface Check {
+  id: string;
+  status: string;
+  message: string;
+}
+
+/** The marker check of `doctor --probe-build --json` run in `cwd`, with `TMPDIR` set to `tmpRoot`. */
+function probe(cwd: string, tmpRoot: string, args: string[] = ['--probe-build']): { status: number | null; check: Check | undefined } {
+  const ran = spawnSync(process.execPath, [cli, 'doctor', '--json', ...args], {
+    cwd,
+    encoding: 'utf8',
+    env: { ...process.env, TMPDIR: tmpRoot, TEMP: tmpRoot, TMP: tmpRoot },
+  });
+  let checks: Check[] = [];
+  try {
+    const parsed: unknown = JSON.parse(ran.stdout);
+    if (typeof parsed === 'object' && parsed !== null && 'checks' in parsed && Array.isArray(parsed.checks)) checks = parsed.checks;
+  } catch {
+    // a usage error prints another JSON document: no check
+  }
+  return { status: ran.status, check: checks.find((check) => check.id === 'plugin-marker-build') };
+}
+
+describe('T07 doctor --probe-build', () => {
+  it('T07-3 a project with the plugin installed passes the marker build', () => {
+    const dir = project({ plugin: 'real', bundler: true });
+    const result = probe(dir, temp('t07-probe-tmp-'));
+    expect(result.check?.status).toBe('ok');
+    expect(result.check?.message).toContain('esbuild');
+    expect(result.check?.message).toContain('does not prove the wiring of your config');
+  });
+
+  it('T07-3 a project whose plugin does not transform the marker is an error', () => {
+    const dir = project({ plugin: 'inert', bundler: true });
+    const result = probe(dir, temp('t07-probe-tmp-'));
+    expect(result.check?.status).toBe('error');
+    expect(result.status).toBe(1);
+  });
+
+  it('T07-3 no bundler resolved is unknown, never ok', () => {
+    const dir = project({ plugin: 'real', bundler: false });
+    const result = probe(dir, temp('t07-probe-tmp-'));
+    expect(result.check?.status).toBe('unknown');
+    expect(result.check?.message).toContain('esbuild');
+  });
+
+  it('T07-3 the probe leaves no file behind and runs no user config', () => {
+    const dir = project({ plugin: 'real', bundler: true });
+    writeFileSync(path.join(dir, 'vite.config.js'), "import { writeFileSync } from 'node:fs';\nwriteFileSync('user-config-ran.txt', 'ran');\nexport default {};\n");
+    const before = readdirSync(dir).sort();
+    const tmpRoot = temp('t07-probe-tmp-');
+    const result = probe(dir, tmpRoot);
+    expect(result.check?.status).toBe('ok');
+    expect(readdirSync(dir).sort()).toEqual(before);
+    expect(existsSync(path.join(dir, 'user-config-ran.txt'))).toBe(false);
+    // the fixture lived in the OS temp directory and is gone
+    expect(readdirSync(tmpRoot)).toEqual([]);
+  });
+
+  it('T07-3 without the flag doctor builds nothing and has no marker check', () => {
+    const dir = project({ plugin: 'real', bundler: true });
+    const result = probe(dir, temp('t07-probe-tmp-'), []);
+    expect(result.check).toBeUndefined();
+  });
+});
