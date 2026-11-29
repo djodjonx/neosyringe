@@ -215,7 +215,8 @@ describe('CI workflows', () => {
     expect(required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution']);
     expect(runs(required!)).toContain('node scripts/ci/required-results.mjs');
     expect(runs(jobs.test!)).toContain('pnpm test:ci');
-    expect(runs(jobs.test!)).toContain('node scripts/ci/no-unsafe-types.mjs --candidate-sources');
+    // The check sits in the Lint step, not in a step of its own: a new line would move every line of ci.yml that the docs cite (B9 below).
+    expect(runs(jobs.test!).some((command) => command.includes('node scripts/ci/no-unsafe-types.mjs --candidate-sources'))).toBe(true);
 
     const skipped = spawnSync(process.execPath, ['scripts/ci/required-results.mjs'], {
       cwd: root,

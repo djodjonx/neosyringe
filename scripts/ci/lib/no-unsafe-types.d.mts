@@ -3,3 +3,5 @@ export function assertNoUnsafeTypes(
   source: string,
   filename: string,
 ): void;
+
+export function candidateSources(root: string): string[];

@@ -40,7 +40,7 @@ export const WATCH_KINDS = [
   'missing-then-present',
 ];
 
-/** The files that the unsafe-type check reads: the sources of this qualification and its tests. */
+/** The files that the unsafe-type check reads beside the candidate sources (`--candidate-sources`): the sources of this qualification and its tests. */
 const UNSAFE_CHECKED = [
   'scripts/ci/lib/candidate.mjs',
   'scripts/ci/lib/archive-audit.mjs',
@@ -84,7 +84,7 @@ export const COMMANDS = [
     args: ({ candidate }) => ['scripts/ci/consumer-dist.mjs', '--candidate', candidate],
   },
   { id: 'docs-build', group: 'default', command: 'pnpm', args: () => ['docs:build'] },
-  { id: 'no-unsafe', group: 'default', command: 'node', args: () => ['scripts/ci/no-unsafe-types.mjs', ...UNSAFE_CHECKED] },
+  { id: 'no-unsafe', group: 'default', command: 'node', args: () => ['scripts/ci/no-unsafe-types.mjs', '--candidate-sources', ...UNSAFE_CHECKED] },
   {
     id: 'bench-budget',
     group: 'measure',

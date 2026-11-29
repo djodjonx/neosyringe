@@ -24,8 +24,8 @@ jobs:
       - name: Build packages
         run: pnpm build
 
-      - name: Lint
-        run: pnpm lint
+      - name: Lint and unsafe types
+        run: pnpm lint && node scripts/ci/no-unsafe-types.mjs --candidate-sources
 
       - name: Type check
         run: pnpm typecheck

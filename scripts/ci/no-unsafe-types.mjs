@@ -1,10 +1,15 @@
 #!/usr/bin/env node
-// Positional paths only. No arguments is a clean run.
+// Positional paths, and `--candidate-sources` for every `packages/*/src/**/*.ts` of the working directory.
+// No arguments is a clean run.
 import { readFileSync } from 'node:fs';
 import * as ts from 'typescript';
-import { assertNoUnsafeTypes } from './lib/no-unsafe-types.mjs';
+import { assertNoUnsafeTypes, candidateSources } from './lib/no-unsafe-types.mjs';
 
-const files = process.argv.slice(2);
+const args = process.argv.slice(2);
+const files = [
+  ...args.filter((argument) => argument !== '--candidate-sources'),
+  ...(args.includes('--candidate-sources') ? candidateSources(process.cwd()) : []),
+];
 try {
   for (const file of files) {
     assertNoUnsafeTypes(ts, readFileSync(file, 'utf8'), file);

@@ -1,3 +1,32 @@
+import { readdirSync } from 'node:fs';
+import path from 'node:path';
+
+/**
+ * Every TypeScript source of the packages: `packages/<name>/src/**\/*.ts`, declaration files left out. Paths are relative
+ * to `root` and sorted, so a run reads the same files in the same order everywhere.
+ */
+export function candidateSources(root) {
+  const found = [];
+  const walk = (directory) => {
+    for (const entry of readdirSync(path.join(root, directory), { withFileTypes: true })) {
+      const relative = path.posix.join(directory, entry.name);
+      if (entry.isDirectory()) walk(relative);
+      else if (entry.isFile() && relative.endsWith('.ts') && !relative.endsWith('.d.ts')) found.push(relative);
+    }
+  };
+  for (const pack of readdirSync(path.join(root, 'packages'), { withFileTypes: true })) {
+    if (!pack.isDirectory()) continue;
+    const source = path.posix.join('packages', pack.name, 'src');
+    try {
+      readdirSync(path.join(root, source));
+    } catch {
+      continue;
+    }
+    walk(source);
+  }
+  return found.sort();
+}
+
 /** AST check: a comment may say "any". An explicit unsafe type or a suppression may not. */
 export function assertNoUnsafeTypes(ts, source, filename) {
   const file = ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
