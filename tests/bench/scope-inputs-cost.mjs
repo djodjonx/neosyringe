@@ -6,6 +6,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import path from 'node:path';
 import { PerformanceObserver, performance } from 'node:perf_hooks';
+import v8 from 'node:v8';
+import vm from 'node:vm';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const CASE_NAMES = ['scope0', 'scope1', 'scope5', 'scope20', 'hand'];
@@ -147,6 +149,29 @@ function openScope(built, values) {
   });
 }
 
+async function collectGarbage() {
+  v8.setFlagsFromString('--expose-gc');
+  // The call has to run inside the vm source. A function fetched from the sandbox does not collect this heap.
+  vm.runInNewContext('gc()');
+  await new Promise((resolve) => setImmediate(resolve));
+  vm.runInNewContext('gc()');
+}
+
+/**
+ * Reads the input, destroys the scope, and returns a WeakRef plus the scope.
+ * The value and the resolved instance stay in this frame only, so they die when it returns.
+ */
+async function readAndDestroy(built) {
+  let value = { n: 1 };
+  const ref = new WeakRef(value);
+  const scope = openScope(built, [value]);
+  const got = scope.resolve(built.held);
+  const same = got === value || (got != null && typeof got === 'object' && got.value === value);
+  value = undefined;
+  await scope.destroy();
+  return { scope, ref, same };
+}
+
 /** The one-input fixture: the scope reads the object back, then destroy drops it. */
 export async function verifyScopeFixture() {
   const root = repoRoot();
@@ -154,18 +179,15 @@ export async function verifyScopeFixture() {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'neosyringe-scope-check-'));
   try {
     const built = await loadBuilt(core, dir, 'scope1');
-    const value = { n: 1 };
-    const scope = openScope(built, [value]);
-    const got = scope.resolve(built.held);
-    if (got !== value && got?.value !== value) throw new Error('scope input was copied');
-    await scope.destroy();
+    const checked = await readAndDestroy(built);
+    await collectGarbage();
     let released = false;
     try {
-      scope.resolve(built.held);
+      checked.scope.resolve(built.held);
     } catch (error) {
       released = error instanceof Error && error.message.includes('NEO_CONTAINER_DESTROYED');
     }
-    return { same: got === value || got?.value === value, released };
+    return { same: checked.same, released, dropped: checked.ref.deref() === undefined };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -213,10 +235,12 @@ export async function collectReport(options = {}) {
         ns.push(measured.ns);
         bytes.push(measured.bytesPerOp);
       }
+      const bytesPerOp = medianOf(bytes);
       rows.push({
         case: name,
         ns: ns[ns.length - 1] ?? Number.NaN,
-        bytesPerOp: bytes[bytes.length - 1] ?? Number.NaN,
+        bytesPerOp,
+        ...(bytesPerOp === null ? { reason: 'no sample without a gc' } : {}),
       });
     }
     return rows;
@@ -225,10 +249,15 @@ export async function collectReport(options = {}) {
   }
 }
 
-/** Last finite sample. The report must use the median; this stub keeps the old answer. */
+/** Median of the finite samples. A sample taken while a GC ran is not finite, and is left out. */
 export function medianOf(samples) {
-  const last = samples[samples.length - 1];
-  return Number.isFinite(last) ? last : null;
+  const finite = [];
+  for (const value of samples) if (Number.isFinite(value)) finite.push(value);
+  if (finite.length === 0) return null;
+  finite.sort((left, right) => left - right);
+  const middle = Math.floor(finite.length / 2);
+  if (finite.length % 2 === 1) return finite[middle];
+  return (finite[middle - 1] + finite[middle]) / 2;
 }
 
 const self = fileURLToPath(import.meta.url);
