@@ -55,7 +55,7 @@ A container that declares `scopeInputs` gets a few more members in its class. A 
 
 Both emitters write the same members, in the four combinations of profile and mode. On the program the plugin rewrites, the exported container is typed by this class: `createScope` takes `{ values: readonly { token, useValue }[] }` there, with the tokens as string ids, so the types of the values are checked on the source program and not on the rewritten one. See [types](/api/types#containertemplate-and-boundcontainer).
 
-The same holds for `override` and `overrideMany` of a full container, with or without `testOverrides`: on the program the plugin rewrites, the factory is checked against a class token, and a string id (an interface or property token) is checked on the source program only (`packages/core/src/generator/manyEmitter.ts:129` and `:141`).
+The same holds for `override`, `overrideMany` and `resolveMany` of a full container, with or without `testOverrides`, and for the context a factory receives: on the program the plugin rewrites, the factory is checked against its token for a class, an interface and a property token alike, and no member takes a bare `string` (`packages/core/src/generator/manyEmitter.ts:110` and `:119`). The transformer writes `useInterface<X>()` as `"id" as string & { __brand: 'InterfaceToken'; __type: X }` and `useProperty<T>(C, 'n')` as the same id typed `PropertyToken`, so the checker reads the interface type (`packages/unplugin/src/useInterfaceTransform.ts:96`). The emitted JavaScript is the same string `"id"`, and the bundler path, which does not type-check the generated text, keeps the plain string.
 
 ## Debugging
 

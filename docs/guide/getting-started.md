@@ -122,6 +122,8 @@ pnpm add -D ts-patch @djodjonx/neosyringe-plugin
 ```
 
 `tsc` and any tool that delegates to it (NestJS CLI's `nest build`, `ts-node`, etc.) will then pick up the transformer automatically.
+
+**Interface tokens on ts-patch.** On the program the transformer builds, an interface or property token is written `"id" as string & { __brand: 'InterfaceToken'; __type: X }`. The checker sees the interface type, so the factory of an interface token is checked as the one of a class token, and a factory annotated with the public `FactoryContext` can call `ctx.resolve(useInterface<X>())`. The emitted JavaScript is the same string `"id"`. No string overload exists and no public type was loosened.
 :::
 
 ::: details NestJS 12+ with the Rspack builder

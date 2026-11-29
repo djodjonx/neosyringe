@@ -29,6 +29,8 @@ Packages with code changes: `@djodjonx/neosyringe-core`, `@djodjonx/neosyringe-p
 - Emitted fragments declare their helper needs, and generated names do not collide (`17d7d8c`, `c3f338b`).
 - Source maps of copied factories follow their carried origins (`ca2dea7`, `4f9e3b9`).
 - Emitted containers carry no `any` and no strict diagnostic, and their getters are typed (`c324540`, `7ab49b6`, `9e0ecc4`, `55be064`, `a5a2561`, `fa53bd9`, `61e09f3`).
+- Source maps of a factory copied from another file survive a Rollup or Vite build: the plugin folds the extra sources into source 0 of its map, and `generateBundle` gives them a source of their own in the chunk map, the `.map` file and the inline comment (`db13220`).
+- `declareContainerTokens` has no `any` in its signature, and the unsafe-type check reads every `packages/*/src` file and runs in the CI test job (`4ee7036`, `5f1ff21`).
 
 ## Stage D: generated code cost (topics 01, 09, 14)
 
@@ -52,7 +54,7 @@ Packages with code changes: `@djodjonx/neosyringe-core`, `@djodjonx/neosyringe`,
 - **Breaking** [MG-07]: `[Symbol.asyncDispose]` is a required member of `CoreContainer`, `Container`, `AsyncContainer`, `ContainerTemplate` and `BoundContainer` when the lib declares the symbol, so a hand-built object without it stops compiling with TS2741 (`4707309`, `cd61e36`).
 - **Breaking** [MG-08]: the `destroy()` of a synchronous graph of `dispose()` classes is `async`, waits for a promise that `dispose()` returns, and a call of `override()` or `clearOverrides()` made while it settles gets `NEO_CONTAINER_BUSY` instead of `NEO_CONTAINER_DESTROYED` (`4707309`, `350bb41`, `cd61e36`).
 - **Breaking** [MG-09]: a transient that has only a symbol disposer, captured by a singleton, is refused with `NEO_DISPOSABLE_TRANSIENT_CAPTURED` in a strict build (`3253155`, `4707309`).
-- **Breaking** [MG-12]: on the program the plugin rewrites, `override` and `overrideMany` of a full container check the factory against a class token, with or without `testOverrides`, so a mock whose type does not match its class token stops compiling with TS2769. A build without `testOverrides` still refuses at run time (this change).
+- **Breaking** [MG-12]: on the program the plugin rewrites, `override`, `overrideMany` and `resolveMany` of a full container, and the context of a factory, check the factory against its token for a class, an interface and a property token, with or without `testOverrides`. A mock whose type does not match its token stops compiling (TS2322 on `override`, TS2345 on `overrideMany`), and a bare `string` is no longer accepted where a token is expected. The transformer writes an interface or property token as `"id" as string & {...}`, so a factory annotated with the public `FactoryContext` compiles and the emitted JavaScript is unchanged. A build without `testOverrides` still refuses at run time (`39ccf97`, `36a602c`).
 
 ## Stage F: initialization, cancellation, observation (topics 11, 12, 19, 22)
 

@@ -1155,6 +1155,7 @@ function asThrow(gate: Gate): string {
  * A full container writes the typed signatures of `override` and `overrideMany` over its implementation, with or without
  * test overrides: a build without them refuses at run time and still refuses a wrong factory at compile time, for a
  * class, an interface and a property token alike (the Program transformer writes the last two as typed expressions).
+ * No signature takes a bare string.
  */
 export function generateOverrideMethods(
   graph: DependencyGraph,
