@@ -58,7 +58,7 @@ La dernière ligne est une différence connue et voulue : un doublon de dépenda
 
 ## Unions et tableaux élargis
 
-Le garde d'`injections` regarde chaque position d'un tuple, et le type d'élément d'un tableau élargi (`packages/neosyringe/src/types.ts:298-315`). Une fabrique mal typée dans un tableau élargi est donc refusée. `1934d9c` laissait passer tout tableau dont la longueur n'est pas connue. Mesure : `tsc --noEmit` sur un projet jetable, avant (copie de `types.ts` de `1934d9c`) et après. `BadF` renvoie `string` pour un jeton `Port`. `GoodF` renvoie `Port`.
+Le garde d'`injections` regarde chaque position d'un tuple, et le type d'élément d'un tableau élargi (`packages/neosyringe/src/types.ts:469-525`). Une fabrique mal typée dans un tableau élargi est donc refusée. `1934d9c` laissait passer tout tableau dont la longueur n'est pas connue. Mesure : `tsc --noEmit` sur un projet jetable, avant (copie de `types.ts` de `1934d9c`) et après. `BadF` renvoie `string` pour un jeton `Port`. `GoodF` renvoie `Port`.
 
 | Forme de `injections` | avant | après |
 | --- | --- | --- |
@@ -68,12 +68,25 @@ Le garde d'`injections` regarde chaque position d'un tuple, et le type d'éléme
 | `[GoodF, ...BadF[]]` | acceptée | refusée, TS2769 |
 | `GoodF[]` | acceptée | acceptée |
 | `Injection[]` annoté | acceptée | acceptée |
-| `(BadF \| GoodF)[]` | acceptée | acceptée (limite connue) |
-| `[BadF \| GoodF]` | acceptée | acceptée (limite connue) |
+| `(BadF \| GoodF)[]` | acceptée | refusée, TS2769 |
+| `[BadF \| GoodF]` | acceptée | refusée, TS2769 |
+| `readonly (BadF \| GoodF)[]` | acceptée | refusée, TS2769 |
+| `(GoodF \| AsyncF \| OtherF)[]` (fabriques justes de formes différentes) | acceptée | acceptée |
+| `(BadAlias \| GoodAlias)[]` | acceptée | refusée, TS2769 |
 
 Raison : le refus ne touche que des configurations dont la fabrique renvoie vraiment le mauvais type. L'audit interdit de relâcher un garde, pas de le resserrer. Le type mappé est la forme du pack de spécifications.
 
-Limite restante : un élément qui est une union `BadF | GoodF` cache le membre fautif. `EnsureFactory` se distribue sur l'union et garde le membre valide (`packages/neosyringe/src/types.ts:464`). Les formes `(BadF | GoodF)[]` et `[BadF | GoodF]` restent acceptées. Le test W8 les fige.
+Union d'entrées : `InvalidFactory` et `InvalidAlias` renvoient l'entrée fautive elle-même et `never` pour une entrée juste (`packages/neosyringe/src/types.ts:469-525`). L'union d'une entrée fausse et d'une entrée juste garde donc l'entrée fausse (`never | E` vaut `E`) et la position est refusée. Avant, `EnsureFactory` renvoyait `unknown` pour un membre juste, et `BadF | GoodF` valait `unknown`. Renommage : `EnsureFactory` (et `EnsureAlias`) deviennent `InvalidFactory` (et `InvalidAlias`), et leur sens est inversé. La spec (`topics/02.md`, point 1) dit « Conserver EnsureFactory ». Le nom ne peut pas rester : `unknown | never` vaut `unknown`, le membre juste cache le membre faux. Le sens inversé suit le motif `InvalidInput` du point 6. Un élément `any` reste accepté, comme avant : `InvalidInjection` le teste en premier avec `0 extends 1 & E` (`packages/neosyringe/src/types.ts:503-506`), sinon les deux branches d'une condition sur `any` sont prises et `InvalidAlias<any>` vaut `any`. Le test W8e fige `any[]`, `[any]`, `[{ token: A }, x as any]` et `ReturnType<typeof JSON.parse>[]`. Les tests W8b (fabriques), W8c (fabriques justes acceptées) et W8d (alias) fixent les deux côtés. Les fixtures `tests/consumer-types/negative/union-entries.ts` et `positive/union-entries.ts` les rejouent sur la source et sur l'archive (`--pack`).
+
+Coût de l'union d'entrées, N classes et N inscriptions `{ token: Sn }`, même méthode que la table A02-6 (`tsc --noEmit --extendedDiagnostics`, TypeScript 5.9.3, Node v22.23.2, arm64). « Référence SUIVI » est la mesure de la table A02-6, faite sur `1934d9c` avec Node v24.7.0 (ligne 3) et une fixture « N classes et N inscriptions » dont la forme d'une inscription n'est pas écrite. Les colonnes suivantes sont mesurées sur Node v22.23.2 avec des inscriptions `{ token: Sn }`. L'écart entre `HEAD` et la référence peut donc venir de la fixture ou de Node, pas du code. « avant » est `types.ts` de `HEAD` (`a1cce28`) avec les mêmes fixtures. « après » est l'arbre de travail.
+
+| N | Référence SUIVI | avant (`a1cce28`) | après | TS2589 après | Check time après |
+| --- | --- | --- | --- | --- | --- |
+| 100 | 3464 | 5087 | 5375 | non | 0.06s |
+| 1000 | 27764 | 41087 | 44075 | non | 0.16s |
+| 10000 | 270764 | 401087 | 431075 | non | 0.85s |
+
+`HEAD` est déjà à 41087 et 401087 avant ce correctif, au-dessus de la référence SUIVI. La cause de cet écart n'a pas été cherchée ici. Le correctif ajoute 3 instanciations par inscription (+7,3 % à 1000, +7,5 % à 10000), croissance toujours linéaire. « avant » et « après » ont été mesurés de nouveau avec la même commande : `HEAD` redonne 5087, 41087 et 401087. Pas de TS2589 à 1000 ni à 10000, sur la source (`consumer-types-scale.mjs 1000` et `10000`) et sur l'archive (`--pack`).
 
 Note de migration : une configuration dont une fabrique a le mauvais type, rangée dans un tableau élargi, ne compile plus. Typer la fabrique correctement, ou annoter le tableau `Injection[]` si le type de retour est bon.
 

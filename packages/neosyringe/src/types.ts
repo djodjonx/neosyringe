@@ -461,12 +461,17 @@ type LiteralInputs<C> =
         : unknown
     : unknown;
 
-type EnsureFactory<E> =
+/**
+ * The three `Invalid*` types answer with the wrong entry itself and with `never` for a right one, so the union of a
+ * wrong and a right entry stays wrong: `never | E` is `E`. The reverse reading (`unknown` for a right entry) hid the
+ * wrong member of `BadF | GoodF` behind the right one.
+ */
+type InvalidFactory<E> =
   E extends { useFactory: true; token: Token<infer T>; provider: infer P }
     ? [P] extends [Factory<T>]
-      ? unknown
-      : never
-    : unknown;
+      ? never
+      : E
+    : never;
 
 /**
  * An alias keeps no registration option of its own, and the value of its target must be the value of its token. The
@@ -474,7 +479,7 @@ type EnsureFactory<E> =
  * `useInterface<T>()`. `provider`, `useFactory`, `useValue`, `lifecycle`, `ownership`, `multi` and `dependencies` are
  * refused here too: a union of injections would otherwise accept an alias that is also another variant.
  */
-type EnsureAlias<E> =
+type InvalidAlias<E> =
   E extends { useExisting: infer U extends Token<unknown>; token: infer T extends Token<unknown> }
     ? E extends
       | { provider: unknown }
@@ -484,16 +489,24 @@ type EnsureAlias<E> =
       | { ownership: unknown }
       | { multi: unknown }
       | { dependencies: unknown }
-      ? never
+      ? E
       : [ValueOf<U>] extends [ValueOf<T>]
-        ? unknown
-        : never
-    : unknown;
+        ? never
+        : E
+    : never;
 
-type EnsureInjection<E> = [EnsureFactory<E>] extends [never] ? never : EnsureAlias<E>;
+/**
+ * An `any` element carries no shape to check and stays accepted, as before the `Invalid*` types: both branches of a
+ * conditional on `any` are taken, so `InvalidAlias<any>` is `any`, which `[never]` does not match. `0 extends 1 & E` is
+ * true only for `any`.
+ */
+type InvalidInjection<E> =
+  0 extends 1 & E
+    ? never
+    : InvalidFactory<E> | InvalidAlias<E>;
 
 type InvalidInjectionIndices<I extends readonly unknown[]> = {
-  [K in keyof I]: [EnsureInjection<I[K]>] extends [never] ? K : never
+  [K in keyof I]: [InvalidInjection<I[K]>] extends [never] ? never : K
 }[number];
 
 type InjectionsOk<I> = I extends readonly unknown[]
@@ -501,7 +514,7 @@ type InjectionsOk<I> = I extends readonly unknown[]
   : unknown;
 
 type InjectionSites<I> = {
-  [K in keyof I]: [EnsureInjection<I[K]>] extends [never] ? never : I[K]
+  [K in keyof I]: [InvalidInjection<I[K]>] extends [never] ? I[K] : never
 };
 
 type InjectionGuard<C> =

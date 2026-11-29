@@ -161,7 +161,7 @@ defineBuilderConfig({
 });
 `;
     expect(compile(accepted)).toEqual([]);
-    // 2769: EnsureFactory still rejects Promise<number> for Client.
+    // 2769: InvalidFactory still rejects Promise<number> for Client.
     expect(compile(rejected)).toEqual([2769]);
   });
 
