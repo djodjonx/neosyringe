@@ -158,7 +158,7 @@ See also: [Graph Visualization](/guide/graph-visualization) for the VSCode exten
 ### `doctor` — check the environment <Badge type="tip" text="main only" />
 
 ```bash
-neosyringe-check doctor [--json] [-p, --project <path>]
+neosyringe-check doctor [--json] [--probe-build] [-p, --project <path>]
 ```
 
 `doctor` reads the environment and never your application: it resolves no service, writes no file, and prints no config value, secret, factory source or environment value, only check ids, versions, file names and its own sentences. It runs five checks:
@@ -189,7 +189,8 @@ Result: 0 error, 0 warning, 1 unknown. Exit code 0. Unknown means doctor could n
 - `neosyringe-packages` looks a dependency up the way Node does: from the real path of the package that declares it, so a package symlinked into a store (pnpm) is read next to the store and not from your project folder. A declared dependency that cannot be found from there is `unknown`, not `ok`. A range or a version that doctor cannot compare is `unknown` too: a partial range with `~`, `<=` or `>` (`~5`), a hyphen range, `workspace:*`, and any pre-release version (`packages/cli/src/doctor.ts:103`, `:138`).
 - `integration` reads the config file as text and does not run it. `ok` means **declared in `<file>`**: a literal `neoSyringePlugin.<bundler>(` call is there. It does not prove that the plugin runs in a build. A config that builds its plugin list dynamically, or only names the package, is `unknown`. A known config file that never mentions the plugin is a `warning`. No known config file is `unknown` (an esbuild script and a ts-patch setup are not inspected).
 - `--json` prints `{ "schemaVersion": 1, "ok", "exitCode", "checks": [{ "id", "status", "message", "remedy"? }] }`. `ok` is true when no check is an error.
-- A flag other than `--json`, `--project` and `--help` is a usage error (exit 2).
+- `--probe-build` is opt-in and adds a sixth check, `plugin-marker-build` (`packages/cli/src/doctor.ts:531`). It resolves `@djodjonx/neosyringe-plugin`, `@djodjonx/neosyringe` and `esbuild` from the working directory, writes a generated marker (one class, one container) to a new directory of the OS temporary folder, builds it with that plugin and that esbuild, and checks that the plugin turned `defineBuilderConfig` into a container. The folder is removed whatever happens. `ok` means the installed plugin transforms with the installed esbuild: it does not prove the wiring of your config file, which stays the `integration` check above, read as text. `error`: the plugin did not transform the marker, or the build failed (the first line of its message is printed). `unknown`: no esbuild, or no plugin or runtime package, is found from the working directory (vite, rollup, webpack and rspack are not probed). The probe runs the code of those two installed packages and nothing of your application or of your config file. `packages/cli/tests/t07-doctor-probe.test.ts` runs the built binary on the four outcomes and checks that no file is left in the project, none in the temporary folder, and that a config file with a side effect is not run.
+- A flag other than `--json`, `--probe-build`, `--project` and `--help` is a usage error (exit 2).
 
 ## Exit Codes
 

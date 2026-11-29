@@ -112,3 +112,24 @@ What the candidate numbers show without a base:
 Adopted for the structural reason only. The base against candidate table shows no gain in import time (164.0 against 163.0 ms, within the spread) and no gain in loaded bytes on this tree (the column also carries topics 04 and 07). What the change buys is measured and tested: the cold path of the plugin loads no module that holds the HTML renderer (ESM and CJS tests in the Tests table), the light entry is 4,058 bytes raw against 23,820 for the root entry, and the devtools code sits in its own chunk loaded only when devtools are active. Do not claim a time or size gain for applications from this measure.
 
 Costs of the change: `configureServer` is now asynchronous (Vite awaits it), one more published file group, and a second UI export to keep in step with the root entry.
+
+### Time to the first build, memory, first access to the devtools: the script, not yet the numbers
+
+The scenarios above stop at the import and at `configureServer`. The audit sheet also asks for the time to the first build, the memory, and the first access to the devtools page. `scripts/measure-first-build.mjs` measures them (`scripts/measure-first-build.mjs:1-14`):
+
+```bash
+node scripts/measure-first-build.mjs [--root <checkout>] [--runs 15] [--json] [--allow-stale]
+```
+
+Each run is a new process. Scenario `first-build`: `await import` of the built plugin, then one esbuild build of a one-container project with `neoSyringePlugin.esbuild()`; it prints the import time, the first build time and the RSS after the build. Scenario `first-devtools`: the same, then `configureServer` of `neoSyringePlugin.vite({ devtools: true })` on a fake server, the container transformed, and two GETs of `/__neosyringe/` through the installed middleware; it prints the `configureServer` time (it loads the devtools chunk), the first GET (it loads and runs the HTML renderer), the second GET, the size of the page and the RSS. Medians, minimum and p90 over `--runs` runs after one run that is not counted. No threshold is applied.
+
+`tests/ci/g15-first-build.test.ts::G15-M3 the first-build script prints a row per scenario with positive time and RSS` runs it once (`--runs 1`) and asserts only that each scenario has a row with positive times and a positive RSS. It records no number.
+
+No number of this script is in this document: the change that adds it was made while other work ran on the machine, so no timing or memory run was made for it. The command to run alone on a quiet machine (`uptime` 1-minute load at most 4 before and after), at the HEAD of the delivery:
+
+```bash
+uptime && node scripts/measure-first-build.mjs --runs 15 && uptime
+```
+
+Its output, with the machine, the Node version, the start and end times and the load, belongs in this section.
+

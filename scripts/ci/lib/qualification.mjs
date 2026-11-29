@@ -57,6 +57,23 @@ const UNSAFE_CHECKED = [
   'tests/ci/changelog-migration.test.ts',
   'packages/unplugin/tests/t07-sourcemap-bundlers.test.ts',
   'packages/lsp/tests/t07-multi-project.test.ts',
+  'tests/ci/t07-install-examples.test.ts',
+  'tests/ci/g15-first-build.test.ts',
+  'tests/e2e/t07-fix-snippets.test.ts',
+  'tests/e2e/t10-two-root-bundle.test.ts',
+  'packages/cli/tests/t07-doctor-probe.test.ts',
+  'packages/cli/tests/t10-two-root-declarations.test.ts',
+  'packages/core/tests/shared/workspaceLink.test.ts',
+  'packages/core/tests/shared/t10-unrooted-id.test.ts',
+  'packages/core/tests/shared/t10-symlink-root.test.ts',
+  'packages/core/tests/generator/t10-line-endings.test.ts',
+  'packages/unplugin/tests/t10-symlink-root.test.ts',
+  'packages/unplugin/tests/t04-closure-scope.test.ts',
+  'packages/unplugin/tests/t04-dev-close.test.ts',
+  'packages/unplugin/tests/t04-environments.test.ts',
+  'packages/unplugin/tests/t04-rebuild-store.test.ts',
+  'packages/unplugin/tests/t04-references.test.ts',
+  'packages/unplugin/tests/t04-root-order.test.ts',
 ];
 
 /**

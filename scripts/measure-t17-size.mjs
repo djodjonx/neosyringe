@@ -16,10 +16,10 @@
 // sums those measured parts and lists them in `parts`. --breakdown --json prints that report as one JSON object.
 // full and minimal do not offer the same features (events, overrides): never read
 // the minimal row as a free speed-up of the full rows. ADR007, "Comparaisons".
-// The bundle byte counts depend on the absolute build path: the file name is hashed into the container id
-// and the generated class suffix (packages/core/src/analyzer/shared/HashUtils.ts:158-160,
-// packages/core/src/generator/Generator.ts:150-154). The build directory is stable per checkout (see
-// BUNDLE_DIR), so one checkout prints the same bytes every run, but another checkout or CI can print other bytes.
+// The bundle byte counts do not depend on the absolute build path of a real directory: the container id and the generated
+// class suffix hash a project-relative identity (packages/core/src/analyzer/shared/artifactIdentity.ts:216-257,
+// packages/core/src/analyzer/shared/HashUtils.ts:60), so another checkout or another TMPDIR prints the same bytes
+// (tests/e2e/t10-two-root-bundle.test.ts). Only a file outside every known root hashes its absolute path.
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

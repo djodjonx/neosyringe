@@ -87,3 +87,15 @@ Packages with code changes: `@djodjonx/neosyringe-plugin` (`47c3a40`) and `@djod
 - A test that ran T21-P13 for every cell runs it once for each cell (`289d8fd`).
 - Final qualification of the candidate: one candidate manifest with the hash of each archive, an audit of the archives, a ledger of the evidence of topics 00 to 23, and the four extra proofs `integration-composition`, `scopes-soak`, `watch-soak` and `workspace-consumer` (this change).
 - Stage G of topic 07 left two checks open: source maps after minification and in the Vite dev transform, and an editor session with two TypeScript projects. Both are tests now (`packages/unplugin/tests/t07-sourcemap-bundlers.test.ts`, `packages/lsp/tests/t07-multi-project.test.ts`), and the second one changed `packages/lsp/src/index.ts` (this change).
+
+## Stage J: tooling, identities, workspaces (topics 00, 04, 07, 10, 15 and `workspace-consumer`)
+
+Packages with code changes: `@djodjonx/neosyringe-core`, `@djodjonx/neosyringe-plugin`, `@djodjonx/neosyringe-cli`, `@djodjonx/neosyringe-lsp`. The `typescript` peer range of those four packages is the patch line of the one TypeScript version the candidate is qualified with, instead of an open lower bound that announced versions nobody ran (`fbedf8d`).
+
+- The plugin session reads every root of the tsconfig, whatever file the bundler transforms first, so one source gives one output in any order. A Vite dev server closes its session when the server closes. A declaration edited with no event reaches every Vite environment. An esbuild rebuild parses only the files that changed. A tsconfig with `references` warns with the code `NEO_PROJECT_REFERENCES_UNSUPPORTED` (`9ed78ef`, `978147a`).
+- The ids of a bundle come from the project-relative path, also when the project root is reached through a symlink. A file outside every root keeps its name and a hash of its path, not its path. The offset that names a container's declaration counts a CRLF as one character, so a CRLF checkout and an LF checkout give one name (`f2fea8f`).
+- A producer package read through a `workspace:*` link is refused by the CLI, the editor and a plain `ts.Program` with `NEO_TOKEN_BOUNDARY_UNSUPPORTED: workspace-link <package> <name>` and its two fixes, `preserveSymlinks` or the archive install. It was read as local source, with a local key and no message. It is an error where there was silence, announced here and in `docs/guide/monorepos.md`; it carries no `MG` id, so the migration guide has no row for it, and the call is the maintainer's (`e2273b9`, `d66c69f`).
+- `neosyringe-check doctor --probe-build` builds a generated marker with the installed plugin and esbuild (`packages/cli/src/doctor.ts`). Executed proofs: the five bundler snippets of the getting-started page from the archives, a bad and a fixed fixture for each of the 14 diagnostic codes, minified webpack and esbuild frames (`61e80c7`, `d56547c`, `2bb044c`).
+- The qualification refuses a `passed` row whose proofs are all tests of the dossier itself, with the gap code `DOSSIER_ONLY_PROOF` (`a2ddeb5`).
+- A script measures the first build and the first devtools access (`de998a9`).
+
