@@ -135,6 +135,8 @@ interface Built {
   map: string;
   /** The text of the `.map` file the bundler emitted beside the chunk. Absent when it emitted none. */
   mapFile?: string;
+  /** The map object of the chunk as a later plugin or a caller of the JS API gets it (`chunk.map`). */
+  sourceMap: { toString(): string; toUrl(): string };
 }
 
 type SourcemapMode = true | 'hidden' | 'inline';
@@ -216,7 +218,7 @@ async function rollupChunks(project: string, input: string, output: OutputOption
     const generated = await build.generate({ format: 'esm', ...output });
     return generated.output.flatMap((item) => {
       if (item.type !== 'chunk' || !item.map) return [];
-      return [{ fileName: item.fileName, code: item.code, map: JSON.stringify(item.map), mapFile: mapFileOf(generated.output, item) }];
+      return [{ fileName: item.fileName, code: item.code, map: JSON.stringify(item.map), mapFile: mapFileOf(generated.output, item), sourceMap: item.map }];
     });
   } finally {
     await build.close();
@@ -234,7 +236,7 @@ async function rollupMinified(fixtureValue: Fixture, sourcemap: SourcemapMode = 
   const chunks = await rollupChunks(fixtureValue.project, fixtureValue.entry, { sourcemap, ...output }, true);
   const chunk = chunks[0];
   if (!chunk) throw new Error('the chunk or its map is absent');
-  return { code: chunk.code, map: chunk.map, mapFile: chunk.mapFile };
+  return { code: chunk.code, map: chunk.map, mapFile: chunk.mapFile, sourceMap: chunk.sourceMap };
 }
 
 /** The output option that names the `.map` file: Rollup and the bundler under Vite take the same one. */
@@ -261,7 +263,7 @@ async function viteMinified(fixtureValue: Fixture, output: MapNames = {}): Promi
   const outputs = Array.isArray(result) ? result.flatMap((item) => ('output' in item ? item.output : [])) : 'output' in result ? result.output : [];
   const chunk = outputs.find((item) => item.type === 'chunk');
   if (!chunk || chunk.type !== 'chunk' || !chunk.map) throw new Error('the Vite chunk or its map is absent');
-  return { code: chunk.code, map: JSON.stringify(chunk.map), mapFile: mapFileOf(outputs, chunk) };
+  return { code: chunk.code, map: JSON.stringify(chunk.map), mapFile: mapFileOf(outputs, chunk), sourceMap: chunk.map };
 }
 
 /** esbuild keeps every source of a transform map itself: its build is not folded and needs no restore. */
@@ -282,7 +284,7 @@ async function esbuildMinified(fixtureValue: Fixture): Promise<Built> {
   const code = result.outputFiles.find((file) => file.path.endsWith('bundle.mjs'));
   const map = result.outputFiles.find((file) => file.path.endsWith('bundle.mjs.map'));
   if (!code || !map) throw new Error('the esbuild output or its map is absent');
-  return { code: code.text, map: map.text };
+  return { code: code.text, map: map.text, sourceMap: { toString: () => map.text, toUrl: () => '' } };
 }
 
 describe('T07 test 4: source maps after minification and in the Vite dev transform', () => {
@@ -399,6 +401,17 @@ describe('T07 test 4: source maps after minification and in the Vite dev transfo
     expect(built.mapFile).toBe(built.map);
     const { stack, bundle } = thrownBy(f.dir, built.code, FOREIGN);
     expect(originalFrames(stack, bundle, built.mapFile ?? '')).toContainEqual(f.throwsAt);
+  }, 60_000);
+
+  it.each(['rollup', 'vite'] as const)('T07-foreign-shape %s: the restored chunk.map keeps toString() and toUrl(), which give the restored map', async (bundler) => {
+    const f = fixture('foreign');
+    const built = bundler === 'rollup' ? await rollupMinified(f, true) : await viteMinified(f);
+    expect(JSON.parse(built.map).sources.map((source: string) => path.basename(source))).toContain('part.ts');
+    // A later plugin's generateBundle, or a caller of the JS API, writes the map through these two methods.
+    expect(built.sourceMap.toString()).toBe(built.map);
+    const url = built.sourceMap.toUrl();
+    expect(url.startsWith('data:application/json;charset=utf-8;base64,')).toBe(true);
+    expect(Buffer.from(url.slice(url.indexOf('base64,') + 'base64,'.length), 'base64').toString('utf8')).toBe(built.map);
   }, 60_000);
 
   it('T07-foreign-split a rollup build with a dynamic import: the container chunk and the chunk that holds part.ts each map the statement to part.ts:4 and each .map file is the map of its chunk', async () => {
