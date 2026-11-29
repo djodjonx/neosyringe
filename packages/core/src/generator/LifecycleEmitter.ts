@@ -944,20 +944,20 @@ function initializeHead(signal: string): string {
 /**
  * One async life for every minimal container of a module: `initialize`, the signal methods and the disposer.
  * A container keeps its own `_runInitialize` and its own idle signal. The class is not hoisted: write it before the containers.
+ * Fields are declared here and initialised in the container constructor, so `create` does not run a second constructor.
  */
 export function asyncLifeClass(className: string, signal: string, controller: string, make: string): string {
   return `abstract class ${className} {
-  protected _state: 'created' | 'initializing' | 'cancelling' | 'ready' | 'failed' | 'destroying' | 'destroyed' = 'created';
-  protected _initWork?: Promise<void>;
+  declare protected name: string;
+  declare protected _state: 'created' | 'initializing' | 'cancelling' | 'ready' | 'failed' | 'destroying' | 'destroyed';
+  declare protected _initWork?: Promise<void>;
   declare protected _initObserved?: Promise<void>;
   declare protected _ic?: { controller?: ${controller}; signal?: ${signal}; cancel?: { readonly reason: unknown }; aborted?: { readonly reason: unknown }; early?: { readonly promise: Promise<void>; readonly resolve: () => void; readonly reject: (reason: unknown) => void } };
-  protected _failure: unknown = undefined;
-  protected _initRunning = false;
-  protected _closed = false;
-  protected _destroyWork?: Promise<void>;
+  declare protected _failure: unknown;
+  declare protected _initRunning: boolean;
+  declare protected _closed: boolean;
+  declare protected _destroyWork?: Promise<void>;
   declare protected _syncInit: number;
-
-  constructor(protected name: string = 'NeoContainer') {}
 
   ${touchClosedMethod(false, 'protected')}
 

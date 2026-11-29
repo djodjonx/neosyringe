@@ -336,6 +336,11 @@ function listMembers(
  * Minimal profile: CoreContainer only. No on/override/clearOverrides, no overrides map,
  * no listeners, no notify branch. Destroy, initialize and createScope are unchanged.
  */
+/** Body of the one constructor a container that extends the shared life class runs. The base declares the fields and has no constructor. */
+function lifeConstructorBody(): string {
+  return "super(); this.name = name; this._state = 'created'; this._initWork = undefined; this._failure = undefined; this._initRunning = false; this._closed = false; this._destroyWork = undefined;";
+}
+
 export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment {
   const { graph, sorted, getImport, getForeignImport, hasAsync, closed, minimal } = input;
   const copy = input.copy ?? generatedCopy;
@@ -481,8 +486,8 @@ class ${input.className}${input.lifeBase === undefined ? '' : ` extends ${input.
         ? `constructor(
     private legacy?: ${parentName}[],
     name: string = 'NeoContainer'
-  ) { super(name); }`
-        : `constructor(name: string = 'NeoContainer') { super(name); }`}
+  ) { ${lifeConstructorBody()} }`
+        : `constructor(name: string = 'NeoContainer') { ${lifeConstructorBody()} }`}
 
   ${concat(members, '\n\n  ')}
 }`;
