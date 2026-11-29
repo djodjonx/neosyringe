@@ -170,6 +170,26 @@ describe('PA an initialization nobody can cancel and no factory observes builds 
       });
     });
 
+    it(`PA5d every join made in the synchronous part of the first call is the identical promise, not one promise per join (${label(cell)})`, async () => {
+      await withRun(cell, [{ name: 'A' }], { observation: true }, async (run) => {
+        run.ctl.hold('A');
+        const joined: unknown[] = [];
+        const stop = call(run.box, 'observe', () => {
+          joined.push(call(run.box, 'initialize'));
+        });
+        try {
+          const first = run.start();
+          await run.settle();
+          expect(joined.length, 'the sink joined more than once during the first call').toBeGreaterThan(1);
+          for (const join of joined) expect(join).toBe(first.promise);
+          run.ctl.openAll();
+          expect((await first.settled).ok).toBe(true);
+        } finally {
+          if (typeof stop === 'function') Reflect.apply(stop, undefined, []);
+        }
+      });
+    });
+
     it(`PA5c a join made in the synchronous part of a call that fails rejects with the same error as the first call (${label(cell)})`, async () => {
       const boom = new Error('A failed');
       await withRun(cell, [{ name: 'A' }], { observation: true }, async (run) => {

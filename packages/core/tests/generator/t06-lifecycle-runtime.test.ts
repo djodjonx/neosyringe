@@ -18,7 +18,7 @@ const READ = '(globalThis as { __t06: {'
   + ' hitsUndef: number; hitZero: number; hitFalse: number; hitBlank: number; hitNull: number;'
   + ' aliasHits: number; ownedBuilds: number; ownedHits: number;'
   + ' transientBuilds: number; transientHits: number; parentDisposes: number; scopeSeq: number;'
-  + ' transientUndefBuilds: number;'
+  + ' transientUndefBuilds: number; parentTransientBuilds: number;'
   + ' } }).__t06';
 
 const SOURCE = `
@@ -46,6 +46,7 @@ const SOURCE = `
   interface NullPort { n: number }
   interface UndefPort { n: number }
   interface TransientUndefPort { n: number }
+  interface ParentTransient { n: number }
   interface UndefUserPort { saw: unknown }
   interface MockPort { n: number; dispose(): void }
   interface ParentPort { n: number; dispose(): void }
@@ -83,6 +84,7 @@ const SOURCE = `
   const nullPort = useInterface<NullPort>();
   const undefPort = useInterface<UndefPort>();
   const transientUndefPort = useInterface<TransientUndefPort>();
+  const parentTransient = useInterface<ParentTransient>();
   const undefUserPort = useInterface<UndefUserPort>();
   const mockPort = useInterface<MockPort>();
   const parentPort = useInterface<ParentPort>();
@@ -314,6 +316,17 @@ const SOURCE = `
           return { n: slot.scopeSeq };
         },
       },
+      {
+        token: parentTransient,
+        useFactory: true,
+        lifecycle: 'transient',
+        dependencies: [],
+        provider: () => {
+          const slot = ${READ};
+          slot.parentTransientBuilds += 1;
+          return { n: slot.parentTransientBuilds };
+        },
+      },
     ],
   });
 
@@ -484,6 +497,7 @@ interface Slot {
   transientBuilds: number;
   transientHits: number;
   transientUndefBuilds: number;
+  parentTransientBuilds: number;
   parentDisposes: number;
   scopeSeq: number;
 }
@@ -590,6 +604,7 @@ function freshSlot(): Slot {
     transientBuilds: 0,
     transientHits: 0,
     transientUndefBuilds: 0,
+    parentTransientBuilds: 0,
     parentDisposes: 0,
     scopeSeq: 0,
   };
@@ -951,6 +966,19 @@ describe('T06 lifecycle runtime', () => {
       expect(user, emitter).toEqual({ saw: undefined });
       expect(slot.transientUndefBuilds, emitter).toBe(3);
       await own.destroy();
+    }
+  });
+
+  it('T06-U2 a child resolves a transient of its parent: the parent builds a fresh value at every call', async () => {
+    for (const emitter of EMITTERS) {
+      freshSlot();
+      const parentBox = openNamed('parent', { emitter });
+      const child = openNamed('childA', { emitter, parent: parentBox });
+      const token = loaded.token(loaded.graph('parent'), 'ParentTransient');
+      expect(readN(child.resolve(token)), emitter).toBe(1);
+      expect(readN(child.resolve(token)), emitter).toBe(2);
+      expect(slot.parentTransientBuilds, emitter).toBe(2);
+      await child.destroy();
     }
   });
 
