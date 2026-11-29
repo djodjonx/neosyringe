@@ -218,6 +218,8 @@ describe('T17 size attribution', () => {
     const second = await measure(['--attribution', '--json']);
     expect(second).toBe(first);
     const parsed: unknown = JSON.parse(first);
+    const graph = isRecord(parsed) ? parsed.graph : undefined;
+    expect(isRecord(graph) && graph.profile).toBe('full');
     const attribution = isRecord(parsed) ? parsed.attribution : undefined;
     const categories = isRecord(attribution) && isRecord(attribution.categories) ? attribution.categories : {};
     const members = isRecord(attribution) && isRecord(attribution.members) ? attribution.members : {};

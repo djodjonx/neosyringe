@@ -3,7 +3,7 @@
 // Size of the generated container for one fixed graph, per emitter and profile, then of an open
 // vs a closed production bundle. Raw and minified bytes, plus gzip (level 9) and Brotli (quality 11)
 // of the minified text.
-// Run from the repo root after a fresh `pnpm build`: node scripts/measure-t17-size.mjs [--json | --breakdown [--json] | --attribution [--json]]
+// Run from the repo root after a fresh `pnpm build`: node scripts/measure-t17-size.mjs [--json | --breakdown [--json] | --attribution [--json] [--profile full|minimal]]
 // Not a test: it reads the built packages/core and packages/unplugin dist (stale if not rebuilt) and
 // prints a table. --json prints one JSON object and nothing else (tests/e2e/t17-size-measure.test.ts).
 // --breakdown does not bundle: it cuts the minifier-free JavaScript of the optimized full container into emission
@@ -14,9 +14,10 @@
 // not counted in `creators`. The several small containers are generated one by one (one file, distinct container and
 // token names, the way the plugin inlines several containers of a file), each output is categorized on its own, the row
 // sums those measured parts and lists them in `parts`. --breakdown --json prints that report as one JSON object.
-// --attribution prints the marginal raw, min and gzip of each category and each class member of the optimized full
-// module: the full text minus the text with that span removed. The categories partition the raw text. `residual` is
-// the total minus the sum of the categories, for raw, min and gzip. --attribution --json prints that object.
+// --attribution prints the marginal raw, min and gzip of each category and each class member of one optimized
+// module: the full text minus the text with that span removed. --profile is full (the default) or minimal.
+// The categories partition the raw text. `residual` is the total minus the sum of the categories, for raw, min and
+// gzip. --attribution --json prints that object.
 // full and minimal do not offer the same features (events, overrides): never read
 // the minimal row as a free speed-up of the full rows. ADR007, "Comparaisons".
 // The bundle byte counts do not depend on the absolute build path of a real directory: the container id and the generated
@@ -46,6 +47,15 @@ const PROVIDERS = 12;
 const JSON_OUTPUT = process.argv.includes('--json');
 const BREAKDOWN = process.argv.includes('--breakdown');
 const ATTRIBUTION = process.argv.includes('--attribution');
+
+/** full by default. An unknown value is refused before any measurement. */
+function attributionProfile() {
+  const index = process.argv.indexOf('--profile');
+  if (index === -1) return 'full';
+  const value = process.argv[index + 1];
+  if (value !== 'full' && value !== 'minimal') throw new Error(`unknown profile: ${value ?? ''}`);
+  return value;
+}
 const GZIP_LEVEL = 9;
 const BROTLI_QUALITY = 11;
 const HEAVY_METHODS = 500;
@@ -474,9 +484,9 @@ function sliceSum(rows) {
   return sum;
 }
 
-function attributionReport() {
+function attributionReport(profile) {
   const graph = analyze();
-  const source = new Generator({ ...graph, runtimeProfile: 'full' }, false, undefined, false, false, 'optimized').generate();
+  const source = new Generator({ ...graph, runtimeProfile: profile }, false, undefined, false, false, 'optimized').generate();
   const js = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
   }).outputText;
@@ -502,7 +512,7 @@ function attributionReport() {
     node: process.version,
     compression: { input: 'minified', gzipLevel: GZIP_LEVEL },
     unit: 'marginal bytes: full text minus the text without that span',
-    graph: { providers: PROVIDERS, multiContributions: 3, asyncSingletons: 1, emitter: 'optimized', profile: 'full' },
+    graph: { providers: PROVIDERS, multiContributions: 3, asyncSingletons: 1, emitter: 'optimized', profile },
     attribution: {
       total,
       categories,
@@ -523,7 +533,7 @@ function compareText(left, right) {
 }
 
 function printAttribution() {
-  const report = attributionReport();
+  const report = attributionReport(attributionProfile());
   if (JSON_OUTPUT) {
     console.log(JSON.stringify(report, null, 2));
     return;
