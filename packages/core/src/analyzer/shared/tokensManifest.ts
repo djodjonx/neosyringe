@@ -182,15 +182,27 @@ export function locatePackage(fileName: string): LocatedPackage | undefined {
   };
 }
 
-/** The nearest package.json at or above `dir`. */
+/**
+ * The nearest package.json at or above `dir` that names a package. A marker such as `dist/esm/package.json`
+ * (`{"type":"module"}`) has no name: it is not the package, the walk goes on to the root that owns it.
+ */
 function nearestPackageJson(dir: string): string | undefined {
   let current = path.resolve(dir);
   for (;;) {
     const candidate = path.join(current, 'package.json');
-    if (existsSync(candidate)) return candidate;
+    if (existsSync(candidate) && namesPackage(candidate)) return candidate;
     const parent = path.dirname(current);
     if (parent === current) return undefined;
     current = parent;
+  }
+}
+
+function namesPackage(packageJsonPath: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
+    return isRecord(parsed) && typeof parsed.name === 'string' && parsed.name !== '';
+  } catch {
+    return false;
   }
 }
 
