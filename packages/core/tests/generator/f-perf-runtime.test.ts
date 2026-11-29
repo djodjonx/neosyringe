@@ -146,6 +146,68 @@ describe('PA an initialization nobody can cancel and no factory observes builds 
       });
     });
 
+    it(`PA5b a join made in the synchronous part of the first call is the identical promise the first call answered (${label(cell)})`, async () => {
+      await withRun(cell, [{ name: 'A' }], { observation: true }, async (run) => {
+        run.ctl.hold('A');
+        let joined: unknown;
+        let joins = 0;
+        const stop = call(run.box, 'observe', () => {
+          joins += 1;
+          if (joins === 1) joined = call(run.box, 'initialize');
+        });
+        try {
+          const first = run.start();
+          const early = watch(joined);
+          await run.settle();
+          expect(joins, 'the sink ran during the first call').toBeGreaterThan(0);
+          expect(joined, 'the join is the promise the first call answered').toBe(first.promise);
+          expect(early.done, 'and it is still pending while factory A is held').toBe(false);
+          run.ctl.openAll();
+          expect((await first.settled).ok).toBe(true);
+        } finally {
+          if (typeof stop === 'function') Reflect.apply(stop, undefined, []);
+        }
+      });
+    });
+
+    it(`PA5c the same when an async factory calls initialize() in its synchronous part, on success and on failure (${label(cell)})`, async () => {
+      await withRun(cell, [{ name: 'A' }], {}, async (run) => {
+        run.ctl.hold('A');
+        let joined: unknown;
+        run.ctl.onStart('A', () => {
+          joined = call(run.box, 'initialize');
+        });
+        const first = run.start();
+        const early = watch(joined);
+        await run.settle();
+        expect(joined, 'the join is the promise the first call answered').toBe(first.promise);
+        expect(early.done, 'and it is still pending while factory A is held').toBe(false);
+        run.ctl.openAll();
+        expect((await first.settled).ok).toBe(true);
+        await joined;
+      });
+      const boom = new Error('A failed');
+      await withRun(cell, [{ name: 'A' }], {}, async (run) => {
+        run.ctl.hold('A');
+        run.ctl.failWith('A', boom);
+        let joined: unknown;
+        run.ctl.onStart('A', () => {
+          joined = call(run.box, 'initialize');
+        });
+        const first = run.start();
+        expect(joined, 'the join is the promise the first call answered').toBe(first.promise);
+        const rejection = (joined instanceof Promise ? joined : Promise.resolve()).then(
+          () => undefined,
+          (error: unknown) => error,
+        );
+        run.ctl.openAll();
+        const result = await first.settled;
+        expect(result.ok).toBe(false);
+        expect(result.error).toBe(boom);
+        expect(await rejection, 'the join rejects with the same error').toBe(boom);
+      });
+    });
+
     // The minimal profile of the optimized emitter has no `override`: the reconfiguration is a full-profile member.
     it.runIf(cell.profile === 'full')(`PA6 the same join during the first call of a second initialization (after a reconfiguration) is not the stale promise of the first one (${label(cell)})`, async () => {
       await withRun(cell, [{ name: 'A' }, { name: 'B', deps: ['A'] }], { observation: true, testOverrides: true }, async (run) => {
@@ -172,6 +234,42 @@ describe('PA an initialization nobody can cancel and no factory observes builds 
           expect((await second.settled).ok).toBe(true);
           await run.settle();
           expect(early.done).toBe(true);
+        } finally {
+          if (typeof stop === 'function') Reflect.apply(stop, undefined, []);
+        }
+      });
+    });
+
+    it.runIf(cell.profile === 'full')(`PA6b a join made in the first call, then another in the second call after a reconfiguration, is not the promise of the first call (${label(cell)})`, async () => {
+      await withRun(cell, [{ name: 'A' }, { name: 'B', deps: ['A'] }], { observation: true, testOverrides: true }, async (run) => {
+        let early: unknown;
+        let joins = 0;
+        const firstStop = call(run.box, 'observe', () => {
+          joins += 1;
+          if (joins === 1) early = call(run.box, 'initialize');
+        });
+        const firstRun = run.start();
+        if (typeof firstStop === 'function') Reflect.apply(firstStop, undefined, []);
+        expect(early, 'the first call joined itself').toBe(firstRun.promise);
+        expect((await firstRun.settled).ok).toBe(true);
+        await call(run.box, 'override', run.token('A'), () => ({ name: 'A2' }));
+        run.ctl.hold('B');
+        let late: unknown;
+        let lateJoins = 0;
+        const stop = call(run.box, 'observe', () => {
+          lateJoins += 1;
+          if (lateJoins === 1) late = call(run.box, 'initialize');
+        });
+        try {
+          const second = run.start();
+          const joinedLate = watch(late);
+          await run.settle();
+          expect(lateJoins, 'the sink ran during the second call').toBeGreaterThan(0);
+          expect(late, 'the join is not the promise of the first call').not.toBe(firstRun.promise);
+          expect(late, 'the join is the promise the second call answered').toBe(second.promise);
+          expect(joinedLate.done, 'and it is still pending while factory B is held').toBe(false);
+          run.ctl.openAll();
+          expect((await second.settled).ok).toBe(true);
         } finally {
           if (typeof stop === 'function') Reflect.apply(stop, undefined, []);
         }
