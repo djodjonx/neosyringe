@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DISPOSABLE_LIB,
   FULL_CELLS,
   MATRIX,
+  build,
   buildCell,
   call,
   capabilitySymbol,
@@ -11,7 +13,9 @@ import {
   label,
   messages,
   readKey,
+  sourceFor,
   withCell,
+  type Built,
   type Env,
   type Parts,
 } from '../helpers/t21-build';
@@ -523,6 +527,48 @@ const made = useInterface<Made>();
   roots: '[SymOnly, Legacy, made]',
 };
 
+/** `ABSENT` and a template with inputs, so that a container, a scope and a bound scope are all there to look at. */
+const ABSENT_SCOPES: Parts = {
+  ...ABSENT,
+  after: `
+interface Input { id: string }
+const input = useInterface<Input>();
+export class Held { constructor(readonly input: Input) {} dispose(): void { log('held'); } }
+export const tpl = defineBuilderConfig({ name: 'T21Tpl', scopeInputs: [input], injections: [{ token: Held }] });
+`,
+};
+
+/** The own property names of `target` and of every prototype above it. */
+function chainNames(target: object): string[] {
+  const names: string[] = [];
+  for (let level: object | null = target; level !== null;) {
+    names.push(...Object.getOwnPropertyNames(level));
+    const above: unknown = Object.getPrototypeOf(level);
+    level = typeof above === 'object' ? above : null;
+  }
+  return names;
+}
+
+/** The own symbols of `target` and of every prototype above it. */
+function chainSymbols(target: object): symbol[] {
+  const symbols: symbol[] = [];
+  for (let level: object | null = target; level !== null;) {
+    symbols.push(...Object.getOwnPropertySymbols(level));
+    const above: unknown = Object.getPrototypeOf(level);
+    level = typeof above === 'object' ? above : null;
+  }
+  return symbols;
+}
+
+function boundValues(built: Built): unknown[] {
+  return [{ token: built.id('Input'), useValue: { id: 'one' } }];
+}
+
+function objectOf(value: unknown, what: string): object {
+  if (typeof value !== 'object' || value === null) throw new Error(`${what} is not an object`);
+  return value;
+}
+
 describe('T21-P11 D3 the symbols are read when they are needed, never installed', () => {
   for (const cell of MATRIX) {
     it(`T21-P11 ${label(cell)}: with the symbols the container exposes asyncDispose and releases the three resources`, () =>
@@ -535,20 +581,75 @@ describe('T21-P11 D3 the symbols are read when they are needed, never installed'
         expect(sorted(env.log())).toEqual(['legacy', 'made', 'sym']);
       }));
 
-    it(`T21-P11 ${label(cell)}: without the symbols the module loads, destroy resolves, dispose() still runs, nothing is installed`, async () => {
-      const built = buildCell(cell, ABSENT, { runtimeSymbol: Object.freeze({}) });
+    it(`T21-P11 ${label(cell)}: with the symbols a container, a scope and a bound scope delegate asyncDispose to destroy, once each`, () =>
+      withCell(cell, SCOPED, async (env) => {
+        const scope = objectOf(createScope(env.box), 'the scope');
+        const bound = objectOf(createScope(env.built.exports['tpl'], { values: boundValues(env.built) }), 'the bound scope');
+        const subjects: ReadonlyArray<readonly [string, object, string]> = [['scope', scope, 'Res'], ['bound scope', bound, 'Held'], ['container', env.box, 'Res']];
+        const expected = ['res', 'held', 'res'];
+        for (const [index, [what, subject, token]] of subjects.entries()) {
+          const dispose: unknown = Reflect.get(subject, Symbol.asyncDispose);
+          expect(typeof dispose, `the ${what} exposes asyncDispose`).toBe('function');
+          if (typeof dispose !== 'function') return;
+          env.read(env.token(token), subject);
+          await Reflect.apply(dispose, subject, []);
+          expect(env.log(), `the ${what} released its resource once`).toEqual(expected.slice(0, index + 1));
+        }
+      }));
+
+    it(`T21-P11 ${label(cell)}: without the symbols the module loads, no property is named "undefined", destroy resolves, dispose() still runs, nothing is installed`, async () => {
+      const built = buildCell(cell, ABSENT_SCOPES, { runtimeSymbol: Object.freeze({}) });
       try {
         capabilitySymbol(built, 'SymOnly');
         const env = envOf(built);
-        expect(Reflect.get(env.box, Symbol.asyncDispose), 'a realm without the symbol gets no protocol').toBeUndefined();
+        const model = objectOf(built.exports['tpl'], 'the template');
+        const scope = objectOf(createScope(env.box), 'the scope');
+        const bound = objectOf(createScope(model, { values: boundValues(built) }), 'the bound scope');
+        const subjects: ReadonlyArray<readonly [string, object]> = [['container', env.box], ['template', model], ['scope', scope], ['bound scope', bound]];
+        for (const [what, subject] of subjects) {
+          expect(Reflect.get(subject, Symbol.asyncDispose), `a realm without the symbol gives the ${what} no protocol`).toBeUndefined();
+          expect(chainNames(subject), `no own or inherited property of the ${what} is named "undefined"`).not.toContain('undefined');
+          expect(chainSymbols(subject), `nothing is installed on the ${what}`).toHaveLength(0);
+        }
         resolveAll(env, 'SymOnly', 'Legacy');
         env.read(built.id('Made'));
+        env.read(env.token('Held'), bound);
+        expect(await destroyFailure(bound)).toBeUndefined();
+        expect(await destroyFailure(scope)).toBeUndefined();
         expect(await destroyFailure(env.box)).toBeUndefined();
-        expect(sorted(env.log())).toEqual(['legacy', 'made']);
-        expect(Object.getOwnPropertySymbols(Object.getPrototypeOf(env.box))).toHaveLength(0);
-        // Documented limit (LifecycleEmitter.ts, asyncDisposalMember): the key read is `undefined`, so the delegate sits under the string "undefined".
-        expect(Object.getOwnPropertyNames(Object.getPrototypeOf(env.box)), 'the delegate is stored under the key "undefined"').toContain('undefined');
+        expect(sorted(env.log())).toEqual(['held', 'legacy', 'made']);
         expect(built.generated.join('\n')).not.toContain('Symbol.for');
+      } finally {
+        await built.close();
+      }
+    });
+  }
+});
+
+describe('T21-W1 the base of the classes is one function of the module when the module shares its helpers, one per container otherwise', () => {
+  for (const cell of MATRIX) {
+    it(`T21-W1 ${label(cell)}: two containers of one module extend the one function of the module, and both are await using resources`, async () => {
+      const built = build(sourceFor(cell, SCOPED), { emitter: cell.emitter, lib: DISPOSABLE_LIB, shared: true });
+      try {
+        expect(built.generated.join('\n').match(/function \w*AsyncDisposalBase/g), 'the containers do not write their own function').toBeNull();
+        expect(built.code.match(/function \w*AsyncDisposalBase\(/g), 'the module writes the function once').toEqual(['function __neoSharedAsyncDisposalBase(']);
+        expect(built.code.match(/extends \/\* @__PURE__ \*\/ __neoSharedAsyncDisposalBase\(\) \{/g)).toHaveLength(2);
+        for (const [what, subject] of [['container', built.box()], ['template', objectOf(built.exports['tpl'], 'the template')]] as const) {
+          expect(typeof Reflect.get(subject, Symbol.asyncDispose), `the ${what} exposes asyncDispose`).toBe('function');
+        }
+      } finally {
+        await built.close();
+      }
+    });
+
+    it(`T21-W1 ${label(cell)}: without shared helpers each container writes its own function, named after its class`, async () => {
+      const built = buildCell(cell, SCOPED);
+      try {
+        const text = built.generated.join('\n');
+        const names = [...text.matchAll(/^function (\w+AsyncDisposalBase)\(\)/gm)].map((match) => match[1]);
+        expect(names).toHaveLength(2);
+        expect(new Set(names).size).toBe(2);
+        for (const name of names) expect(text).toContain(`extends /* @__PURE__ */ ${name}() {`);
       } finally {
         await built.close();
       }
