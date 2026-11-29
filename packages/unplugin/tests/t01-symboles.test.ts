@@ -2,12 +2,14 @@ import { createRequire } from 'node:module';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { resolveNeoMarker } from '@djodjonx/neosyringe-core/analyzer';
 import { neoSyringePlugin } from '../src/index';
 import { TSContext } from '@djodjonx/neosyringe-core/context';
+// One root, so each plugin instance does not parse the sources of every package: the plugin reads every root of its tsconfig.
+const HARNESS_PROJECT = fileURLToPath(new URL('../../../tests/e2e/fixtures/tsconfig.harness.json', import.meta.url));
 
 const requireFromPackage = createRequire(
   pathToFileURL(path.join(process.cwd(), 'packages/neosyringe/package.json')).href,
@@ -119,7 +121,7 @@ function cacheLibHost(host: ts.CompilerHost): ts.CompilerHost {
 describe('T01 plugin provenance', () => {
   const dirs: string[] = [];
   // One instance reuses its program cache. P22 keeps its own instance.
-  const plugin = neoSyringePlugin.vite();
+  const plugin = neoSyringePlugin.vite({ project: HARNESS_PROJECT });
 
   beforeAll(() => {
     const id = path.join(tmpdir(), `t01-lib-prewarm-${process.pid}.ts`);
@@ -739,7 +741,7 @@ export const c = b({
     writeFileSync(yPath, source);
 
     // Own instance: the same-length edit must miss this build's source cache.
-    const plugin = neoSyringePlugin.vite();
+    const plugin = neoSyringePlugin.vite({ project: HARNESS_PROJECT });
     try {
       const xOut = pluginTransform(plugin, source, xPath);
       expect(xOut).toContain('class NeoContainer');
