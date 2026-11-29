@@ -548,7 +548,7 @@ function runJobsLines(plan: { limit: number; jobs: InitJob[] }): string[] {
  * work settles.
  *
  * Without a signal from the caller nothing can reject early, so `_initObserved` is `_initWork` itself, and the call costs
- * what it cost before cancellation existed: no promise, no closure, no controller (`_initObserved` is cleared first: a join made by user code during the synchronous part of `_runInitialize`, an `observe()` sink, waits for the work). The controller the factories' signal
+ * what it cost before cancellation existed: no promise, no closure, no controller (`_initObserved` is cleared first: a join made by user code during the synchronous part of `_runInitialize`, an `observe()` sink or an async factory, answers `_neoEarlyJoin()`, a promise made only then, and the first call answers that same promise once `_runInitialize` returns, so both hold the identical promise and nothing is added when nobody joins). The controller the factories' signal
  * comes from is made by the first read of a signal (`_neoSignal`), and `_neoAbort` is the one place that aborts it.
  *
  * About `(this._state as string)` below: the cleanup awaits a dispose, and destroy() may set 'destroying'
@@ -607,7 +607,7 @@ export function generateInitializeMethod(
     const __neoUser = options?.signal;
     if (this._state === 'initializing' || this._state === 'cancelling') {
       if (__neoUser !== undefined && __neoUser !== this._initSignal) return Promise.reject(this._neoFail('NEO_INIT_OPTIONS_CONFLICT', 'initialize() is running with another signal'));
-      return this._initObserved ?? Promise.resolve().then((): Promise<void> | undefined => this._initObserved);
+      return this._initObserved ?? this._neoEarlyJoin();
     }
     if (this._state === 'ready') return Promise.resolve();
     if (this._state === 'failed') return Promise.reject(this._failure);
@@ -627,8 +627,15 @@ export function generateInitializeMethod(
     if (__neoUser === undefined) {
       this._initObserved = undefined; const __neoRun = this._runInitialize();
       this._initWork = __neoRun;
-      this._initObserved = __neoRun;
-      return __neoRun;
+      const __neoEarly = this._initEarly;
+      if (__neoEarly === undefined) {
+        this._initObserved = __neoRun;
+        return __neoRun;
+      }
+      this._initEarly = undefined;
+      void __neoRun.then(__neoEarly.resolve, __neoEarly.reject);
+      this._initObserved = __neoEarly.promise;
+      return __neoEarly.promise;
     }
     let __neoResolve: () => void = () => {};
     let __neoReject: (reason: unknown) => void = () => {};
@@ -657,6 +664,19 @@ export function generateInitializeMethod(
       (__neoError: unknown) => { __neoSettle(); __neoReject(__neoError); },
     );
     return __neoObserved;
+  }
+
+  private _neoEarlyJoin(): Promise<void> {
+    if (this._initEarly === undefined) {
+      let __neoResolve: () => void = () => {};
+      let __neoReject: (reason: unknown) => void = () => {};
+      const __neoPromise = new Promise<void>((resolve, reject) => {
+        __neoResolve = resolve;
+        __neoReject = reject;
+      });
+      this._initEarly = { promise: __neoPromise, resolve: __neoResolve, reject: __neoReject };
+    }
+    return this._initEarly.promise;
   }
 
   private async _runInitialize(): Promise<void> {

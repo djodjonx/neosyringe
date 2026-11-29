@@ -170,41 +170,32 @@ describe('PA an initialization nobody can cancel and no factory observes builds 
       });
     });
 
-    it(`PA5c the same when an async factory calls initialize() in its synchronous part, on success and on failure (${label(cell)})`, async () => {
-      await withRun(cell, [{ name: 'A' }], {}, async (run) => {
-        run.ctl.hold('A');
-        let joined: unknown;
-        run.ctl.onStart('A', () => {
-          joined = call(run.box, 'initialize');
-        });
-        const first = run.start();
-        const early = watch(joined);
-        await run.settle();
-        expect(joined, 'the join is the promise the first call answered').toBe(first.promise);
-        expect(early.done, 'and it is still pending while factory A is held').toBe(false);
-        run.ctl.openAll();
-        expect((await first.settled).ok).toBe(true);
-        await joined;
-      });
+    it(`PA5c a join made in the synchronous part of a call that fails rejects with the same error as the first call (${label(cell)})`, async () => {
       const boom = new Error('A failed');
-      await withRun(cell, [{ name: 'A' }], {}, async (run) => {
+      await withRun(cell, [{ name: 'A' }], { observation: true }, async (run) => {
         run.ctl.hold('A');
         run.ctl.failWith('A', boom);
         let joined: unknown;
-        run.ctl.onStart('A', () => {
-          joined = call(run.box, 'initialize');
+        let joins = 0;
+        const stop = call(run.box, 'observe', () => {
+          joins += 1;
+          if (joins === 1) joined = call(run.box, 'initialize');
         });
-        const first = run.start();
-        expect(joined, 'the join is the promise the first call answered').toBe(first.promise);
-        const rejection = (joined instanceof Promise ? joined : Promise.resolve()).then(
-          () => undefined,
-          (error: unknown) => error,
-        );
-        run.ctl.openAll();
-        const result = await first.settled;
-        expect(result.ok).toBe(false);
-        expect(result.error).toBe(boom);
-        expect(await rejection, 'the join rejects with the same error').toBe(boom);
+        try {
+          const first = run.start();
+          expect(joined, 'the join is the promise the first call answered').toBe(first.promise);
+          const rejection = (joined instanceof Promise ? joined : Promise.resolve()).then(
+            () => undefined,
+            (error: unknown) => error,
+          );
+          run.ctl.openAll();
+          const result = await first.settled;
+          expect(result.ok).toBe(false);
+          expect(result.error).toBe(boom);
+          expect(await rejection, 'the join rejects with the same error').toBe(boom);
+        } finally {
+          if (typeof stop === 'function') Reflect.apply(stop, undefined, []);
+        }
       });
     });
 

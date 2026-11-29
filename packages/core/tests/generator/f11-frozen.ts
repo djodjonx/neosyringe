@@ -13,7 +13,7 @@ export const FROZEN_INITIALIZE_FULL = `public initialize(options?: { readonly si
     const __neoUser = options?.signal;
     if (this._state === 'initializing' || this._state === 'cancelling') {
       if (__neoUser !== undefined && __neoUser !== this._initSignal) return Promise.reject(this._neoFail('NEO_INIT_OPTIONS_CONFLICT', 'initialize() is running with another signal'));
-      return this._initObserved ?? Promise.resolve().then((): Promise<void> | undefined => this._initObserved);
+      return this._initObserved ?? this._neoEarlyJoin();
     }
     if (this._state === 'ready') return Promise.resolve();
     if (this._state === 'failed') return Promise.reject(this._failure);
@@ -33,8 +33,15 @@ export const FROZEN_INITIALIZE_FULL = `public initialize(options?: { readonly si
     if (__neoUser === undefined) {
       this._initObserved = undefined; const __neoRun = this._runInitialize();
       this._initWork = __neoRun;
-      this._initObserved = __neoRun;
-      return __neoRun;
+      const __neoEarly = this._initEarly;
+      if (__neoEarly === undefined) {
+        this._initObserved = __neoRun;
+        return __neoRun;
+      }
+      this._initEarly = undefined;
+      void __neoRun.then(__neoEarly.resolve, __neoEarly.reject);
+      this._initObserved = __neoEarly.promise;
+      return __neoEarly.promise;
     }
     let __neoResolve: () => void = () => {};
     let __neoReject: (reason: unknown) => void = () => {};
@@ -63,6 +70,19 @@ export const FROZEN_INITIALIZE_FULL = `public initialize(options?: { readonly si
       (__neoError: unknown) => { __neoSettle(); __neoReject(__neoError); },
     );
     return __neoObserved;
+  }
+
+  private _neoEarlyJoin(): Promise<void> {
+    if (this._initEarly === undefined) {
+      let __neoResolve: () => void = () => {};
+      let __neoReject: (reason: unknown) => void = () => {};
+      const __neoPromise = new Promise<void>((resolve, reject) => {
+        __neoResolve = resolve;
+        __neoReject = reject;
+      });
+      this._initEarly = { promise: __neoPromise, resolve: __neoResolve, reject: __neoReject };
+    }
+    return this._initEarly.promise;
   }
 
   private async _runInitialize(): Promise<void> {
@@ -128,7 +148,7 @@ export const FROZEN_INITIALIZE_MINIMAL = `public initialize(options?: { readonly
     const __neoUser = options?.signal;
     if (this._state === 'initializing' || this._state === 'cancelling') {
       if (__neoUser !== undefined && __neoUser !== this._initSignal) return Promise.reject(this._neoFail('NEO_INIT_OPTIONS_CONFLICT', 'initialize() is running with another signal'));
-      return this._initObserved ?? Promise.resolve().then((): Promise<void> | undefined => this._initObserved);
+      return this._initObserved ?? this._neoEarlyJoin();
     }
     if (this._state === 'ready') return Promise.resolve();
     if (this._state === 'failed') return Promise.reject(this._failure);
@@ -148,8 +168,15 @@ export const FROZEN_INITIALIZE_MINIMAL = `public initialize(options?: { readonly
     if (__neoUser === undefined) {
       this._initObserved = undefined; const __neoRun = this._runInitialize();
       this._initWork = __neoRun;
-      this._initObserved = __neoRun;
-      return __neoRun;
+      const __neoEarly = this._initEarly;
+      if (__neoEarly === undefined) {
+        this._initObserved = __neoRun;
+        return __neoRun;
+      }
+      this._initEarly = undefined;
+      void __neoRun.then(__neoEarly.resolve, __neoEarly.reject);
+      this._initObserved = __neoEarly.promise;
+      return __neoEarly.promise;
     }
     let __neoResolve: () => void = () => {};
     let __neoReject: (reason: unknown) => void = () => {};
@@ -178,6 +205,19 @@ export const FROZEN_INITIALIZE_MINIMAL = `public initialize(options?: { readonly
       (__neoError: unknown) => { __neoSettle(); __neoReject(__neoError); },
     );
     return __neoObserved;
+  }
+
+  private _neoEarlyJoin(): Promise<void> {
+    if (this._initEarly === undefined) {
+      let __neoResolve: () => void = () => {};
+      let __neoReject: (reason: unknown) => void = () => {};
+      const __neoPromise = new Promise<void>((resolve, reject) => {
+        __neoResolve = resolve;
+        __neoReject = reject;
+      });
+      this._initEarly = { promise: __neoPromise, resolve: __neoResolve, reject: __neoReject };
+    }
+    return this._initEarly.promise;
   }
 
   private async _runInitialize(): Promise<void> {

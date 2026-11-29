@@ -944,6 +944,7 @@ function containerState(
     ? `private _state: 'created' | 'initializing' | 'cancelling' ${minimal ? '' : "| 'reconfiguring' "}| 'ready' | 'failed' | 'destroying' | 'destroyed' = 'created';
   private _initWork?: Promise<void>;
   private _initObserved?: Promise<void>;
+  private _initEarly?: { readonly promise: Promise<void>; readonly resolve: () => void; readonly reject: (reason: unknown) => void };
   private _initController?: ${controllerTypeName(className)};
   private _initSignal?: ${signalTypeName(className)};
   private _initCancel?: { readonly reason: unknown };
