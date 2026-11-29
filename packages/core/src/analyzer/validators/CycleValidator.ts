@@ -1,8 +1,9 @@
-import type { AnalysisError, ConfigGraph, ServiceDefinition, TokenId } from '../types';
+import type { AnalysisError, ConfigGraph, InjectionInfo, ServiceDefinition, TokenId } from '../types';
 import type { IValidator, ValidationContext } from './Validator';
 import type { DependencyAnalyzer } from './DependencyAnalyzer';
 import { getSimpleName } from '../utils/TokenUtils';
-import { forEachCycle } from '../../generator/cycleSearch';
+import { cycleEdges, cycleGroups } from '../../generator/cycleSearch';
+import type { CycleMember } from '../../generator/cycleSearch';
 
 /**
  * Validates a ConfigGraph for circular dependencies using DFS.
@@ -23,82 +24,47 @@ export class CycleValidator implements IValidator {
 
   validate(config: ConfigGraph, _context: ValidationContext): AnalysisError[] {
     const errors: AnalysisError[] = [];
-    const depMap = this.buildDependencyMap(config);
-    const reportedCycles = new Set<string>();
-
-    forEachCycle(depMap, (stack, start) => {
-      // One key per set of ids; the path is copied only for a cycle that is reported.
-      const key = stack.slice(start).concat(stack[start] as string).sort().join('\0');
-      if (reportedCycles.has(key)) return;
-      reportedCycles.add(key);
-      const path = stack.slice(start).concat(stack[start] as string);
-
-      // The anchor is the back-edge source: the last token before the repeated start.
-      const source = path[path.length - 2];
-      if (source === undefined) return;
-      const readableCycle = path.map(id => getSimpleName(id));
-      const localInfo = config.localInjections.get(source);
-      if (localInfo) {
-        errors.push({
-          type: 'cycle',
-          code: 'NEO_CYCLE',
-          message: `Circular dependency detected: ${readableCycle.join(' -> ')}`,
-          node: localInfo.node,
-          sourceFile: config.sourceFile,
-          context: { chain: readableCycle },
-        });
-      } else {
-        // Multi-injection: emit one error per provider registered under the source token
-        const multiInfos = config.multiInjections?.get(source);
-        if (multiInfos) {
-          for (const info of multiInfos) {
-            errors.push({
-              type: 'cycle',
-              code: 'NEO_CYCLE',
-              message: `Circular dependency detected: ${readableCycle.join(' -> ')}`,
-              node: info.node,
-              sourceFile: config.sourceFile,
-              context: { chain: readableCycle },
-            });
-          }
-        }
-      }
-    });
-
-    return errors;
-  }
-
-  private buildDependencyMap(config: ConfigGraph): Map<TokenId, TokenId[]> {
-    const map = new Map<TokenId, TokenId[]>();
+    const members: CycleMember[] = [];
+    const multiTokens = new Set<string>();
+    // Same registrations and same edges as GraphValidator: a multi contribution has its own id.
+    const located = new Map<string, { tokenId: TokenId; node: InjectionInfo['node'] }>();
     // Collect all registered token IDs so property tokens can be matched
     const allLocalTokens = new Set<TokenId>([
       ...config.localInjections.keys(),
       ...(config.multiInjections ? [...config.multiInjections.keys()] : []),
     ]);
-
-    for (const [tokenId, info] of config.localInjections) {
-      const deps = this.cycleDependencies(info.definition, allLocalTokens);
-      // Include deps registered as either local or multi-injection (external deps can't form cycles)
-      const localDeps = deps.filter(dep =>
-        config.localInjections.has(dep) || config.multiInjections?.has(dep)
-      );
-      map.set(tokenId, localDeps);
-    }
-
+    const add = (id: string, tokenId: TokenId, info: InjectionInfo): void => {
+      const dependencies = this.cycleDependencies(info.definition, allLocalTokens);
+      members.push({ id, tokenId, dependencies });
+      located.set(id, { tokenId, node: info.node });
+    };
+    for (const [tokenId, info] of config.localInjections) add(tokenId, tokenId, info);
     if (config.multiInjections) {
       for (const [tokenId, infos] of config.multiInjections) {
-        for (const info of infos) {
-          const deps = this.cycleDependencies(info.definition, allLocalTokens);
-          const localDeps = deps.filter(
-            dep => config.localInjections.has(dep) || config.multiInjections!.has(dep)
-          );
-          const existing = map.get(tokenId) ?? [];
-          map.set(tokenId, [...new Set([...existing, ...localDeps])]);
-        }
+        multiTokens.add(tokenId);
+        infos.forEach((info, index) => add(`multi:${tokenId}:${index}`, tokenId, info));
       }
     }
 
-    return map;
+    const edges = cycleEdges(members);
+    const { reports } = cycleGroups(edges, (id) => located.get(id)?.tokenId ?? id, multiTokens);
+    for (const report of reports) {
+      // The anchor is the back-edge source: the last id before the repeated start.
+      const anchorId = report.ids[report.ids.length - 2];
+      const anchor = anchorId === undefined ? undefined : located.get(anchorId);
+      if (!anchor) throw new Error(`NeoSyringe internal error: cycle anchor '${String(anchorId)}' is not a registration`);
+      const readableCycle = report.ids.map(id => getSimpleName(located.get(id)?.tokenId ?? id));
+      errors.push({
+        type: 'cycle',
+        code: 'NEO_CYCLE',
+        message: `Circular dependency detected: ${readableCycle.join(' -> ')}`,
+        node: anchor.node,
+        sourceFile: config.sourceFile,
+        context: { chain: readableCycle },
+      });
+    }
+
+    return errors;
   }
 
   private cycleDependencies(definition: ServiceDefinition, known: Set<TokenId>): TokenId[] {

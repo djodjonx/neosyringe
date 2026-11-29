@@ -114,7 +114,7 @@ export class GraphValidator {
       }
     }
 
-    this.collectCycles(graph, parentTokens, errors);
+    this.collectCycles(graph, errors);
 
     return {
       valid: errors.length === 0,
@@ -139,11 +139,7 @@ export class GraphValidator {
     }
   }
 
-  private collectCycles(
-    graph: DependencyGraph,
-    parentTokens: Set<TokenId>,
-    errors: GraphValidationError[],
-  ): void {
+  private collectCycles(graph: DependencyGraph, errors: GraphValidationError[]): void {
     const located = new Map<string, { tokenId: string; name: string; node: Node; sourceFile: SourceFile }>();
     const members: CycleMember[] = [];
     const multiTokens = new Set<string>();
@@ -167,13 +163,13 @@ export class GraphValidator {
         nodes.forEach((node, index) => add(tokenId, node, index));
       }
     }
-    const edges = cycleEdges(members, parentTokens);
+    const edges = cycleEdges(members);
     const { reports } = cycleGroups(edges, (id) => located.get(id)?.tokenId ?? id, multiTokens);
     for (const report of reports) {
       // The anchor is the back-edge source: the last id before the repeated start.
       const anchorId = report.ids[report.ids.length - 2];
       const anchor = anchorId === undefined ? undefined : located.get(anchorId);
-      if (!anchor) continue;
+      if (!anchor) throw new Error(`NeoSyringe internal error: cycle anchor '${String(anchorId)}' is not a registration`);
       const names = report.ids.map((id) => located.get(id)?.name ?? getSimpleName(id));
       errors.push({
         type: 'cycle',
