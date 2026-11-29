@@ -31,8 +31,8 @@ function link(target: string, at: string): void {
 }
 
 interface Options {
-  /** `real`: the plugin of this repository. `inert`: a plugin that transforms nothing. */
-  plugin: 'real' | 'inert';
+  /** `real`: the plugin of this repository. `inert`: a plugin that transforms nothing. `throws`: a plugin whose main file throws on load. */
+  plugin: 'real' | 'inert' | 'throws';
   bundler: boolean;
 }
 
@@ -47,10 +47,13 @@ function project({ plugin, bundler }: Options): string {
   if (plugin === 'real') {
     link(path.join(repoRoot, 'packages/unplugin'), path.join(modules, '@djodjonx/neosyringe-plugin'));
   } else {
-    const inert = path.join(modules, '@djodjonx/neosyringe-plugin');
-    mkdirSync(inert, { recursive: true });
-    writeFileSync(path.join(inert, 'package.json'), JSON.stringify({ name: '@djodjonx/neosyringe-plugin', version: '0.0.0', main: 'index.cjs' }));
-    writeFileSync(path.join(inert, 'index.cjs'), "exports.neoSyringePlugin = { esbuild: () => ({ name: 'inert', setup() {} }) };\n");
+    const placed = path.join(modules, '@djodjonx/neosyringe-plugin');
+    mkdirSync(placed, { recursive: true });
+    writeFileSync(path.join(placed, 'package.json'), JSON.stringify({ name: '@djodjonx/neosyringe-plugin', version: '0.0.0', main: 'index.cjs' }));
+    const body = plugin === 'throws'
+      ? "throw new Error('probe-plugin-cannot-load');\n"
+      : "exports.neoSyringePlugin = { esbuild: () => ({ name: 'inert', setup() {} }) };\n";
+    writeFileSync(path.join(placed, 'index.cjs'), body);
   }
   if (bundler) link(realpathSync(path.join(repoRoot, 'packages/unplugin/node_modules/esbuild')), path.join(modules, 'esbuild'));
   return dir;
@@ -63,7 +66,7 @@ interface Check {
 }
 
 /** The marker check of `doctor --probe-build --json` run in `cwd`, with `TMPDIR` set to `tmpRoot`. */
-function probe(cwd: string, tmpRoot: string, args: string[] = ['--probe-build']): { status: number | null; check: Check | undefined } {
+function probe(cwd: string, tmpRoot: string, args: string[] = ['--probe-build']): { status: number | null; check: Check | undefined; stderr: string } {
   const ran = spawnSync(process.execPath, [cli, 'doctor', '--json', ...args], {
     cwd,
     encoding: 'utf8',
@@ -77,7 +80,7 @@ function probe(cwd: string, tmpRoot: string, args: string[] = ['--probe-build'])
   } catch {
     // a usage error prints another JSON document: no check
   }
-  return { status: ran.status, check: checks.find((check) => check.id === 'plugin-marker-build') };
+  return { status: ran.status, check: checks.find((check) => check.id === 'plugin-marker-build'), stderr: ran.stderr };
 }
 
 describe('T07 doctor --probe-build', () => {
@@ -120,6 +123,18 @@ describe('T07 doctor --probe-build', () => {
     const dir = project({ plugin: 'real', bundler: true });
     const result = probe(dir, temp('t07-probe-tmp-'), []);
     expect(result.check).toBeUndefined();
+  });
+
+  it('L1b-P4 a plugin that resolves but throws on load is an error check, with no stack and no temp dir', () => {
+    const dir = project({ plugin: 'throws', bundler: true });
+    const tmpRoot = temp('t07-probe-tmp-');
+    const result = probe(dir, tmpRoot);
+    expect(result.check?.status).toBe('error');
+    expect(result.status).toBe(1);
+    expect(result.check?.message).toContain('probe-plugin-cannot-load');
+    expect(result.check?.message).not.toMatch(/\n\s+at /);
+    expect(result.stderr).not.toMatch(/UnhandledPromiseRejection|^\s+at /m);
+    expect(readdirSync(tmpRoot)).toEqual([]);
   });
 
   it('T07-3 a temporary folder the OS cannot give is an unknown check in the report, not a crash', () => {
