@@ -89,8 +89,8 @@ describe('E17-P19 the typed rewrite emits the same JavaScript', () => {
   it('E17-P19 the default (no option) is the plain rewrite: one edit per marker, the bare id', () => {
     expect(plain.length).toBe(8);
     expect(plain.every((edit) => /^"[^"]+"$/.test(edit.text))).toBe(true);
-    // Two edits around the type argument of a marker, and one edit for the marker that has no type argument.
-    expect(typed.length).toBe(plain.length * 2 - 1);
+    // Two edits around the type argument of a marker, and two around the class argument of a `useProperty` that has no type argument.
+    expect(typed.length).toBe(plain.length * 2);
   });
 
   it('E17-P24 __class is the one of the source type: unknown when C is defaulted, InstanceType of the class when C is inferred or explicit', () => {
