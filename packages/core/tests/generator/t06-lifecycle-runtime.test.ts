@@ -26,7 +26,7 @@ const SOURCE = `
   interface KeptPort { dispose(): void }
   interface BoomPort { n: number }
   interface JoinPort { n: number; dispose(): Promise<void> }
-  interface GatePort { n: number }
+  interface GatePort { n: number; dispose(): void }
   interface LatePort { dispose(): void }
   interface AfterPort { n: number }
   interface AggLeft { dispose(): void }
@@ -162,7 +162,7 @@ const SOURCE = `
         provider: async () => {
           const slot = ${READ};
           await slot.gate;
-          return { n: 1 };
+          return { n: 1, dispose() { slot.disposals += 1; } };
         },
       },
       {
@@ -800,12 +800,13 @@ describe('T06 lifecycle runtime', () => {
     }
   });
 
-  it('L3 late resource', async () => {
+  it('L3 destroy requested during a step: the late value of the active step is journaled, no later step starts', async () => {
     for (const emitter of EMITTERS) {
       freshSlot();
       arm('gate');
       const late = openNamed('lateBox', { emitter });
       const lateToken = loaded.token(loaded.graph('lateBox'), 'LatePort');
+      const gateToken = loaded.token(loaded.graph('lateBox'), 'GatePort');
       const init = late.initialize();
       remember(init);
       await flush();
@@ -817,9 +818,10 @@ describe('T06 lifecycle runtime', () => {
       slot.openGate();
       await expect(init, emitter).resolves.toBeUndefined();
       await closing;
-      expect(slot.created, emitter).toBe(1);
+      expect(slot.created, emitter).toBe(0);
       expect(slot.disposals, emitter).toBe(1);
-      expect(journalOf(late), emitter).toContain(lateToken);
+      expect(journalOf(late), emitter).toContain(gateToken);
+      expect(journalOf(late), emitter).not.toContain(lateToken);
     }
   });
 

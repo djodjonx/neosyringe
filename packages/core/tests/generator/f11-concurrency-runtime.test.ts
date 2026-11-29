@@ -11,6 +11,7 @@ import {
   member,
   withRun,
   type Cell,
+  type Run,
   type Spec,
 } from '../helpers/f-build';
 import { FROZEN_INITIALIZE_FULL, FROZEN_INITIALIZE_MINIMAL } from './f11-frozen';
@@ -532,6 +533,53 @@ describe('F11 boundaries', () => {
       });
     });
 
+    it(`P11 destroy during an N=1 initialization starts no further step and the call resolves (${label(cell)})`, async () => {
+      const specs: readonly Spec[] = [{ name: 'A', dispose: true }, { name: 'B', dispose: true }, { name: 'C', dispose: true }];
+      // The default (no `initialization` member) and the literal `{ concurrency: 1 }` write the same sequential text.
+      for (const options of [{}, { concurrency: 1 }]) {
+        await withRun(cell, specs, options, async (run) => {
+          run.ctl.hold('A');
+          const { settled } = run.start();
+          await run.settle();
+          expect(run.ctl.started).toEqual(['A']);
+          const destroy = member(run.box, 'destroy');
+          expect(destroy).toBeDefined();
+          if (destroy === undefined) return;
+          const destroyed = Promise.resolve(destroy());
+          await run.settle();
+          run.ctl.open('A');
+          await destroyed;
+          const result = await settled;
+          expect(result.ok).toBe(true);
+          expect(run.ctl.started).toEqual(['A']);
+          expect([...run.ctl.disposed.entries()]).toEqual([['A', 1]]);
+          expect(Reflect.get(Object((await run.start().settled).error), 'code')).toBe('NEO_CONTAINER_DESTROYED');
+        });
+      }
+    });
+
+    it(`P11 destroy during an N=2 initialization starts no further step (${label(cell)})`, async () => {
+      const specs: readonly Spec[] = [{ name: 'A', dispose: true }, { name: 'B', dispose: true }, { name: 'C', dispose: true }];
+      await withRun(cell, specs, { concurrency: 2 }, async (run) => {
+        run.ctl.hold('A', 'B');
+        const { settled } = run.start();
+        await run.settle();
+        expect(run.ctl.started).toEqual(['A', 'B']);
+        const destroy = member(run.box, 'destroy');
+        expect(destroy).toBeDefined();
+        if (destroy === undefined) return;
+        const destroyed = Promise.resolve(destroy());
+        await run.settle();
+        run.ctl.openAll();
+        await destroyed;
+        const result = await settled;
+        expect(result.ok).toBe(true);
+        expect(run.ctl.started).toEqual(['A', 'B']);
+        expect([...run.ctl.disposed.entries()].sort()).toEqual([['A', 1], ['B', 1]]);
+        expect(Reflect.get(Object((await run.start().settled).error), 'code')).toBe('NEO_CONTAINER_DESTROYED');
+      });
+    });
+
     if (cell.mode === 'open') {
       it(`P11 a parent destroyed while the child waits for it is refused before any step starts (${label(cell)})`, async () => {
         await withRun(cell, independent(['A', 'B']), { concurrency: 2, parent: [{ name: 'Par' }] }, async (run) => {
@@ -575,6 +623,88 @@ describe('F11 boundaries', () => {
         const log = run.ctl.log;
         expect(log.indexOf('start:Eg')).toBeGreaterThan(log.indexOf('end:A'));
         expect(log.indexOf('start:Eg')).toBeGreaterThan(log.indexOf('end:B'));
+      });
+    });
+  }
+});
+
+describe('F11 an eager root after a destroy during the initialization', () => {
+  const specs: readonly Spec[] = [{ name: 'A' }, { name: 'B' }, { name: 'Eg', kind: 'sync' }];
+  const closedCells = MATRIX.filter((item) => item.mode === 'closed');
+
+  /** `destroy()` of the container, started and not awaited: the caller releases the held step, then awaits it. */
+  const startDestroy = (run: Run): Promise<unknown> | undefined => {
+    const destroy = member(run.box, 'destroy');
+    expect(destroy).toBeDefined();
+    return destroy === undefined ? undefined : Promise.resolve(destroy());
+  };
+
+  /** The state is terminal once the destroy has resolved: a new `initialize()` is refused with `NEO_CONTAINER_DESTROYED`. */
+  const expectTerminal = async (run: Run): Promise<void> => {
+    expect(Reflect.get(Object((await run.start().settled).error), 'code')).toBe('NEO_CONTAINER_DESTROYED');
+  };
+
+  for (const cell of closedCells) {
+    // Both ways to write the sequential text (no `initialization` member, and the literal 1), a destroy during the first
+    // step and during the last one: the eager root is a line after the last step, so it is the last thing held back.
+    const sequential: ReadonlyArray<{ title: string; options: { concurrency?: number; eager: string[] }; held: string; log: string[] }> = [
+      { title: 'eager only, first step', options: { eager: ['Eg'] }, held: 'A', log: ['start:A', 'end:A'] },
+      { title: 'eager only, last step', options: { eager: ['Eg'] }, held: 'B', log: ['start:A', 'end:A', 'start:B', 'end:B'] },
+      { title: 'concurrency 1, first step', options: { concurrency: 1, eager: ['Eg'] }, held: 'A', log: ['start:A', 'end:A'] },
+      { title: 'concurrency 1, last step', options: { concurrency: 1, eager: ['Eg'] }, held: 'B', log: ['start:A', 'end:A', 'start:B', 'end:B'] },
+    ];
+    for (const row of sequential) {
+      it(`P11 destroy during an N=1 initialization (${row.title}): the call resolves and the eager root does not start (${label(cell)})`, async () => {
+        await withRun(cell, specs, row.options, async (run) => {
+          run.ctl.hold(row.held);
+          const { settled } = run.start();
+          await run.settle();
+          expect(run.ctl.started.at(-1)).toBe(row.held);
+          const destroyed = startDestroy(run);
+          if (destroyed === undefined) return;
+          await run.settle();
+          run.ctl.open(row.held);
+          await destroyed;
+          expect((await settled).ok).toBe(true);
+          expect(run.ctl.log).toEqual(row.log);
+          await expectTerminal(run);
+        });
+      });
+    }
+
+    it(`P11 destroy during an N=2 initialization: an eager root that reads no skipped step does not start (${label(cell)})`, async () => {
+      await withRun(cell, [...specs, { name: 'C' }], { concurrency: 2, eager: ['Eg'] }, async (run) => {
+        run.ctl.hold('A', 'B');
+        const { settled } = run.start();
+        await run.settle();
+        const destroyed = startDestroy(run);
+        if (destroyed === undefined) return;
+        await run.settle();
+        run.ctl.openAll();
+        await destroyed;
+        expect((await settled).ok).toBe(true);
+        expect(run.ctl.started).toEqual(['A', 'B']);
+        await expectTerminal(run);
+      });
+    });
+
+    it(`P11 destroy during an N=2 initialization: an eager root that reads a skipped step does not start and the call resolves (${label(cell)})`, async () => {
+      const reading: readonly Spec[] = [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'Eg', kind: 'sync', deps: ['C'] }];
+      await withRun(cell, reading, { concurrency: 2, eager: ['Eg'] }, async (run) => {
+        run.ctl.hold('A', 'B');
+        const { settled } = run.start();
+        await run.settle();
+        expect(run.ctl.started).toEqual(['A', 'B']);
+        const destroyed = startDestroy(run);
+        if (destroyed === undefined) return;
+        await run.settle();
+        run.ctl.openAll();
+        await destroyed;
+        const result = await settled;
+        expect(result.error).toBeUndefined();
+        expect(result.ok).toBe(true);
+        expect(run.ctl.started).toEqual(['A', 'B']);
+        await expectTerminal(run);
       });
     });
   }

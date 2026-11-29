@@ -1010,7 +1010,7 @@ describe('T07 initialisation runtime', () => {
     expect(readFailure(later).code).toBe('NEO_FACTORY_CONTEXT_EXPIRED');
   });
 
-  it('T07-B07 sync singleton built after destroy was requested is journaled', async () => {
+  it("T07-B07 destroy requested during a step: the active step's late value is journaled, no later step starts", async () => {
     const graph = graphs.get('T07Journal');
     if (!graph) throw new Error('missing T07Journal');
     const gate = shutGate();
@@ -1022,11 +1022,11 @@ describe('T07 initialisation runtime', () => {
     gate.open();
     await pending;
     await closing;
-    expect(count('__t07Created')).toBe(1);
+    expect(count('__t07Created')).toBe(0);
     const journal = Reflect.get(container, '_initJournal');
     expect(Array.isArray(journal)).toBe(true);
     const entries = journal as unknown[];
-    expect(entries.filter((entry) => typeof entry === 'string')).toHaveLength(2);
-    expect(entries.some((entry) => typeof entry === 'function' && (entry as { name?: string }).name === 'Box')).toBe(true);
+    expect(entries.filter((entry) => typeof entry === 'string')).toEqual([tokenId(graph, 'GatePort')]);
+    expect(entries.some((entry) => typeof entry === 'function' && (entry as { name?: string }).name === 'Box')).toBe(false);
   });
 });
