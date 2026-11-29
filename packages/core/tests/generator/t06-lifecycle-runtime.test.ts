@@ -18,6 +18,7 @@ const READ = '(globalThis as { __t06: {'
   + ' hitsUndef: number; hitZero: number; hitFalse: number; hitBlank: number; hitNull: number;'
   + ' aliasHits: number; ownedBuilds: number; ownedHits: number;'
   + ' transientBuilds: number; transientHits: number; parentDisposes: number; scopeSeq: number;'
+  + ' transientUndefBuilds: number;'
   + ' } }).__t06';
 
 const SOURCE = `
@@ -44,6 +45,8 @@ const SOURCE = `
   interface BlankPort { n: number }
   interface NullPort { n: number }
   interface UndefPort { n: number }
+  interface TransientUndefPort { n: number }
+  interface UndefUserPort { saw: unknown }
   interface MockPort { n: number; dispose(): void }
   interface ParentPort { n: number; dispose(): void }
   interface ScopePort { n: number }
@@ -79,6 +82,8 @@ const SOURCE = `
   const blankPort = useInterface<BlankPort>();
   const nullPort = useInterface<NullPort>();
   const undefPort = useInterface<UndefPort>();
+  const transientUndefPort = useInterface<TransientUndefPort>();
+  const undefUserPort = useInterface<UndefUserPort>();
   const mockPort = useInterface<MockPort>();
   const parentPort = useInterface<ParentPort>();
   const scopePort = useInterface<ScopePort>();
@@ -282,6 +287,8 @@ const SOURCE = `
       { token: nullPort, useFactory: true, dependencies: [], provider: () => { ${READ}.hitNull += 1; return null; } },
       { token: undefPort, useFactory: true, dependencies: [], provider: () => { ${READ}.hitsUndef += 1; return undefined; } },
       { token: mockPort, useFactory: true, dependencies: [], provider: () => ({ n: 5, dispose() { ${READ}.mockDisposals += 1; } }) },
+      { token: transientUndefPort, useFactory: true, lifecycle: 'transient', dependencies: [], provider: () => { ${READ}.transientUndefBuilds += 1; return undefined; } },
+      { token: undefUserPort, useFactory: true, dependencies: [transientUndefPort], provider: (ctx) => ({ saw: ctx.resolve(transientUndefPort) }) },
     ],
   });
 
@@ -476,6 +483,7 @@ interface Slot {
   ownedHits: number;
   transientBuilds: number;
   transientHits: number;
+  transientUndefBuilds: number;
   parentDisposes: number;
   scopeSeq: number;
 }
@@ -581,6 +589,7 @@ function freshSlot(): Slot {
     ownedHits: 0,
     transientBuilds: 0,
     transientHits: 0,
+    transientUndefBuilds: 0,
     parentDisposes: 0,
     scopeSeq: 0,
   };
@@ -918,6 +927,30 @@ describe('T06 lifecycle runtime', () => {
       expect(child.resolve(loaded.token(loaded.graph('childA'), 'ChildAlias')), emitter).toBe(parentValue);
       await child.destroy();
       expect(slot.parentDisposes, emitter).toBe(0);
+    }
+  });
+
+  it('T06-U a transient factory returning undefined resolves undefined on both emitters', async () => {
+    for (const emitter of EMITTERS) {
+      freshSlot();
+      const own = openNamed('ownBox', { emitter });
+      const graph = loaded.graph('ownBox');
+      const transientToken = loaded.token(graph, 'TransientUndefPort');
+      let miss = '';
+      let first: unknown = 'missing';
+      try {
+        first = own.resolve(transientToken);
+      } catch (error) {
+        miss = errorCode(error);
+      }
+      expect(miss, emitter).toBe('');
+      expect(first, emitter).toBeUndefined();
+      expect(own.resolve(transientToken), emitter).toBeUndefined();
+      expect(slot.transientUndefBuilds, `${emitter}: a transient is built at every resolve`).toBe(2);
+      const user = own.resolve(loaded.token(graph, 'UndefUserPort'));
+      expect(user, emitter).toEqual({ saw: undefined });
+      expect(slot.transientUndefBuilds, emitter).toBe(3);
+      await own.destroy();
     }
   });
 
