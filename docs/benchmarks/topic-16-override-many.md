@@ -10,7 +10,7 @@ The graph is a binary tree of `services` singleton classes: `S(i)` reads `S(2i+1
 
 Two strategies, for the same pairs: `await override(token, factory)` once per mock, and one `await overrideMany(entries)`. A sample warms the graph (the root is resolved, so every instance is cached), then times the install, then times the first resolve of the root, which rebuilds what the install invalidated. Between samples `clearOverrides()` runs, outside the timing.
 
-Before any sample, the worker checks its case: the root must answer `services + Σ(999 + k)` over the mocked leaves (`tests/bench/override-many-worker.mjs:33`). A container that answers another value stops the script with `the resolved value differs` (`tests/bench/override-many-worker.mjs:56`).
+Before any sample, the worker checks its case: the root must answer `services + Σ(999 + k)` over the mocked leaves (`tests/bench/override-many-worker.mjs:33`). A container that answers another value stops the script with `the resolved value differs` (`tests/bench/override-many-worker.mjs:51`).
 
 `--suite` runs the two strategies in a real vitest run (`tests/bench/override-many-cost.mjs:210`): `NEOSYRINGE_BENCH_SUITE_TESTS` (200) generated tests, each installs the mocks, resolves the root and calls `clearOverrides()`. The figure is the total of the durations of the tests, per strategy.
 

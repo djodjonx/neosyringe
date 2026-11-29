@@ -48,19 +48,14 @@ async function once() {
   const installed = performance.now();
   const value = box.resolve(root).sum();
   const resolved = performance.now();
-  return { value, install: installed - started, resolve: resolved - installed };
+  if (value !== expected) throw new Error(`${name}: the resolved value differs (expected ${expected}, got ${value})`);
+  return { install: installed - started, resolve: resolved - installed };
 }
 
-const first = await once();
-if (first.value !== expected) {
-  throw new Error(`${name}: the resolved value differs (expected ${expected}, got ${first.value})`);
-}
+// The first run is the check: nothing is reported if the container does not give the value the mocks must give.
+await once();
 for (let index = 0; index < warmup; index += 1) await once();
 const taken = [];
-for (let index = 0; index < samples; index += 1) {
-  const sample = await once();
-  if (sample.value !== expected) throw new Error(`${name}: the resolved value differs (expected ${expected}, got ${sample.value})`);
-  taken.push({ install: sample.install, resolve: sample.resolve });
-}
+for (let index = 0; index < samples; index += 1) taken.push(await once());
 await box.clearOverrides();
 process.stdout.write(`${JSON.stringify({ name, samples: taken })}\n`);
