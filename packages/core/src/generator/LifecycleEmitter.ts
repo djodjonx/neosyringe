@@ -461,7 +461,9 @@ function assertAcyclicJobs(jobs: readonly InitJob[]): void {
  *   The rollback of the container follows, as for a sequential initialization.
  * - Cancellation (topic 19): once the signal of the caller has aborted, or `destroy()` has begun, no job starts, and the
  *   jobs already started are waited for as after a failure. A destroy that skips jobs does not make the initialization
- *   fail: the call without options resolves, as it does for a sequential initialization that destroy cuts short. When no job failed, the abort reason is thrown after the join (`_neoCheck`), so the
+ *   fail: the call without options resolves, as it does for a sequential initialization that destroy cuts short: the
+ *   emitted statement after the join is `if (this._neoCheck()) return;`, so no eager line runs and none reads a skipped job.
+ *   When no job failed, the abort reason is thrown after the join (`_neoCheck`), so the
  *   rollback runs with the late values of those jobs in the journal. The emitted text sets `cause` by
  *   assignment through a local `AggregateError & { cause?: unknown }` assertion, not by the `{ cause }` option: the
  *   emitted code is checked against the es2021 lib, which has no `ErrorOptions`, and an es2021 runtime ignores a third
@@ -540,8 +542,9 @@ function runJobsLines(plan: { limit: number; jobs: InitJob[] }): string[] {
  * `signal.reason`, when the signal of the caller aborts. A step checks the signal of the caller before it starts
  * (`_neoCheck`), so a late value of a factory that ignored the signal is stored and journaled by the step that
  * produced it, and the rollback closes it. `destroy()` aborts the signal the factories see. A sequential initialization
- * does not stop on a destroy: its steps still run and are closed with the rest, as before. A concurrent one starts no
- * queued job once the container is destroying (`__neoRunJobs`). The listener on the caller's signal is removed when the
+ * starts no further step once the container is destroying (`if (this._neoCheck()) return;` before each step): the step
+ * that runs is waited for, its late value is journaled and closed with the rest, and the call resolves. A concurrent one
+ * starts no queued job in the same case (`__neoRunJobs`). The listener on the caller's signal is removed when the
  * work settles.
  *
  * Without a signal from the caller nothing can reject early, so `_initObserved` is `_initWork` itself, and the call costs
@@ -585,13 +588,15 @@ export function generateInitializeMethod(
   );
   // A bounded concurrency above 1 runs the steps as jobs; the default writes the sequential lines it always did. The
   // sequential lines check the signal before each step and once after the last; the scheduler checks before each job
-  // it starts and after the join.
+  // it starts and after the join. A destroy that has begun makes a sequential step return instead of start (the call
+  // resolves, the state stays `destroying`), as the scheduler starts no queued job. The same `return` closes both
+  // paths, after the last step and after the join, so the eager lines that follow start nothing once a destroy has begun.
   const plan = initializationJobs(graph, sorted, getImport, minimal, observation);
   if (plan) {
-    lines.push('this._neoCheck();', ...runJobsLines(plan));
+    lines.push('this._neoCheck();', ...runJobsLines(plan), 'if (this._neoCheck()) return;');
   } else {
-    for (const line of orderedAsyncLines(graph, sorted, getImport, minimal, observation)) lines.push('this._neoCheck();', line);
-    lines.push('this._neoCheck();');
+    for (const line of orderedAsyncLines(graph, sorted, getImport, minimal, observation)) lines.push('if (this._neoCheck()) return;', line);
+    lines.push('if (this._neoCheck()) return;');
   }
   lines.push(...eagerLines);
 

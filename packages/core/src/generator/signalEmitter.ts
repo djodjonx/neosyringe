@@ -125,7 +125,10 @@ export function controllerFunction(name: string, controller: string): string {
  *   is made by the first read, not by `initialize()`: an initialization that nobody cancels and no factory observes never
  *   builds one. A controller made after the first abort (the caller's, or `destroy()`) is born aborted with that reason
  *   (`_initAborted`, written by `_neoAbort`, the one place that aborts), so a signal read late is the signal read at once.
- * - `_neoCheck` throws the reason of an initialization that is cancelling.
+ * - `_neoCheck` throws the reason of an initialization that is cancelling. When it does not throw it answers whether
+ *   `destroy()` has begun (`_state === 'destroying'`): the initialization reads that answer before each sequential step,
+ *   after the last step and after the join of the scheduler, and returns instead of starting what follows (a step, an eager root). It is a method and not a comparison written in the output, because after an earlier
+ *   `return` on that state the compiler would narrow the property and refuse the next comparison (TS2367).
  */
 export function signalMembers(className: string, hasAsync: boolean, shared?: ModuleHelpers): string {
   const signal = signalTypeName(className);
@@ -170,7 +173,8 @@ export function signalMembers(className: string, hasAsync: boolean, shared?: Mod
     this._initController?.abort(reason);
   }
 
-  private _neoCheck(): void {
+  private _neoCheck(): boolean {
     if (this._initCancel !== undefined) throw this._initCancel.reason;
+    return this._state === 'destroying';
   }`;
 }
