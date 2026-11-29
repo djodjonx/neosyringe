@@ -580,10 +580,11 @@ export class Generator {
     const resolveGuard = buildAsyncResolveGuard(hasAsync);
     const eagerLines = eagerSyncLines(emitted, getImport, hasAsync);
     const observation = this.options?.observation === true;
-    // The reconfiguration state is a test-override feature of the full profile. A full container built without
-    // testOverrides, and every minimal container, writes none of that text.
+    // Optimized: the reconfiguration state is a test-override feature of the full profile. A full container
+    // built without testOverrides, and every minimal container, writes none of that text.
+    // Reference: override() is written for every profile when test overrides are on, so the guards follow that flag.
     const minimalProfile = emitted.runtimeProfile === 'minimal';
-    const reconfigurable = !minimalProfile && this.testOverrides;
+    let reconfigurable = !minimalProfile && this.testOverrides;
     const observed = (minimal: boolean): ObservationInput | undefined =>
       observation ? { className: this.containerClassName, containerId: this.artifactKey, hasAsync, minimal, reconfigurable } : undefined;
 
@@ -624,6 +625,9 @@ ${containerClass}
 ${asyncDisposalTypes(this.containerClassName)}${signalTypes(this.containerClassName, needsSignal(emitted, hasAsync), hasAsync, hasFactory(emitted) ? this.manyNames : undefined)}${observation ? observationTypes(this.containerClassName, reconfigurable) : ''}
 ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
     }
+
+    // The reference emitter writes the real override() for every profile when test overrides are on.
+    reconfigurable = this.testOverrides;
 
     const factories = generateFactories(emitted, sorted, getImport, getForeignImport, hasAsync, closed, undefined, copy, providerTypes, this.containerClassName, undefined, this.manyNames, observation, this.helperRefs);
     const resolveCases = generateResolveCases(
