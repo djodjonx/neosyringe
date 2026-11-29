@@ -210,6 +210,99 @@ const ALIAS_READS = [
   'export const engine: Engine = both[1];',
 ];
 
+
+/**
+ * E17 on the transformed Program, factory side: a factory annotated with the public `FactoryContext` reads tokens through
+ * `resolve` and `resolveMany` of that type. The interface and property tokens are typed expressions there, not bare
+ * strings, so the public signatures (`Token<T>`) accept them and give the value type back.
+ */
+function ctxFile(name: string, body: readonly string[], tail: readonly string[] = [], head: readonly string[] = []): string {
+  return [
+    "import { defineBuilderConfig, useInterface, useProperty, type FactoryContext, type Token } from '@djodjonx/neosyringe';",
+    'export class Mail { send(): string { return "sent"; } }',
+    'export interface Clock { now(): number; }',
+    'export interface Pair { mail: Mail; ready: boolean; }',
+    'const clock = useInterface<Clock>();',
+    "const retries = useProperty<number>(Mail, 'retries');",
+    ...head,
+    'export const box = defineBuilderConfig({',
+    `  name: '${name}',`,
+    '  injections: [',
+    '    { token: Mail },',
+    '    { token: clock, useFactory: true, dependencies: [], provider: () => ({ now: () => 1 }) },',
+    '    { token: retries, useFactory: true, dependencies: [], provider: () => 3 },',
+    '    {',
+    '      token: useInterface<Pair>(), useFactory: true, dependencies: [Mail, clock, retries],',
+    '      provider: (ctx: FactoryContext) => {',
+    ...body.map((line) => `        ${line}`),
+    '        return { mail: new Mail(), ready: true };',
+    '      },',
+    '    },',
+    '  ],',
+    '});',
+    ...tail,
+    '',
+  ].join('\n');
+}
+
+const CTX_READS = [
+  "const both = ctx.resolveMany([Mail, useInterface<Clock>(), useProperty<number>(Mail, 'retries')]);",
+  'const one = ctx.resolve(useInterface<Clock>());',
+  'const all = ctx.resolveAll(useInterface<Clock>());',
+  'void [both, one, all];',
+];
+
+const CTX_VALUES = [
+  "const both = ctx.resolveMany([Mail, useInterface<Clock>(), useProperty<number>(Mail, 'retries')]);",
+  'const mail: Mail = both[0];',
+  'const typed: Clock = both[1];',
+  'const retried: number = both[2];',
+  'const wrong: string = both[1];',
+  'void [mail, typed, retried, wrong];',
+];
+
+/**
+ * Shapes of the token list: `as const` tuple, a dynamic `Token[]`, an empty list, a union element. A dynamic list is
+ * read in the factory context only: `box.resolveMany(list)` is refused by the analyzer (NEO_UNKNOWN_CONTAINER, the list
+ * must be literal).
+ */
+const SHAPE_HEAD = [
+  'const list: Token<unknown>[] = [Mail, useInterface<Clock>()];',
+  'const which = Math.random() > 0.5 ? Mail : useInterface<Clock>();',
+];
+const SHAPE_BODY = [
+  'const fixed = ctx.resolveMany([Mail, useInterface<Clock>()] as const);',
+  'const dynamic = ctx.resolveMany(list);',
+  'const none = ctx.resolveMany([]);',
+  'const picked = ctx.resolveMany([which]);',
+  'void [fixed, dynamic, none, picked];',
+];
+const SHAPE_TAIL = [
+  'export const fixedValues = box.resolveMany([Mail, useInterface<Clock>()] as const);',
+  'export const noneValues = box.resolveMany([]);',
+  'export const pickedValues = box.resolveMany([which]);',
+];
+const SHAPE_WRONG_BODY = [
+  'const fixed = ctx.resolveMany([Mail, useInterface<Clock>()] as const);',
+  'const wrongFixed: string = fixed[1];',
+  'const picked = ctx.resolveMany([which]);',
+  'const wrongPicked: string = picked[0];',
+  'void [wrongFixed, wrongPicked];',
+];
+
+/** 1000 interface tokens, one `resolveMany` of all of them in a factory annotated with the public context. */
+const MANY_COUNT = 1000;
+function ctxManyFile(): string {
+  const interfaces = Array.from({ length: MANY_COUNT }, (_, index) => `export interface Part${index} { part${index}: number; }`);
+  const tokens = Array.from({ length: MANY_COUNT }, (_, index) => `useInterface<Part${index}>()`);
+  return ctxFile(
+    'InlineCtxMany1000',
+    [`const parts = ctx.resolveMany([${tokens.join(', ')}]);`, `const last: Part${MANY_COUNT - 1} = parts[${MANY_COUNT - 1}];`, 'void last;'],
+    [],
+    interfaces,
+  );
+}
+
 const FILES: Record<string, string> = {
   'open.ts': containerFile('InlineOpen', ''),
   'closed.ts': containerFile('InlineClosed', "optimization: { mode: 'closed', roots: [UserService, Later] },"),
@@ -233,6 +326,11 @@ const FILES: Record<string, string> = {
     '',
   ].join('\n'),
   'many.ts': MANY_FILE,
+  'ctx-reads.ts': ctxFile('InlineCtxReads', CTX_READS),
+  'ctx-values.ts': ctxFile('InlineCtxValues', CTX_VALUES),
+  'ctx-shapes.ts': ctxFile('InlineCtxShapes', SHAPE_BODY, SHAPE_TAIL, SHAPE_HEAD),
+  'ctx-shapes-wrong.ts': ctxFile('InlineCtxShapesWrong', SHAPE_WRONG_BODY, [], SHAPE_HEAD),
+  'ctx-many-1000.ts': ctxManyFile(),
   'override-many-open.ts': overrideManyFile('InlineOverrideOpen', '', OVERRIDE_BATCH),
   'override-many-closed.ts': overrideManyFile('InlineOverrideClosed', "optimization: { mode: 'closed', roots: [Mail] },", OVERRIDE_BATCH),
   'scope-inputs-open.ts': scopeInputsFile('InlineScopeOpen', '', SCOPES),
@@ -360,6 +458,31 @@ describe('T23 B5 the transformed program type-checks with the consumer options (
 
   it('E17-P17 resolveMany takes a class, an interface and a property token on the transformed program, in the container and in a factory context', () => {
     expect(diagnosticsOf(['many.ts'])).toEqual([]);
+  }, TEST_TIMEOUT);
+
+  it('E17-P18 a factory annotated with the public FactoryContext resolves and lists an interface and a property token with no diagnostic', () => {
+    expect(diagnosticsOf(['ctx-reads.ts'])).toEqual([]);
+  }, TEST_TIMEOUT);
+
+  it('E17-P20 the value types of resolveMany are precise on the transformed program: an interface token gives its interface, a wrong read is refused once', () => {
+    const found = diagnosticsOf(['ctx-values.ts']);
+    expect(found.map((line) => line.replace(/:\d+:\d+/, ''))).toEqual(["TS2322 ctx-values.ts Type 'Clock' is not assignable to type 'string'."]);
+  }, TEST_TIMEOUT);
+
+  it('E17-P21 a readonly tuple, a dynamic Token[], an empty list and a union element type-check, in a factory context and in the container', () => {
+    expect(diagnosticsOf(['ctx-shapes.ts'])).toEqual([]);
+  }, TEST_TIMEOUT);
+
+  it('E17-P21 a wrong read of a readonly tuple and of a union element is refused with the type of the token', () => {
+    const found = diagnosticsOf(['ctx-shapes-wrong.ts']);
+    expect(found.map((line) => line.replace(/:\d+:\d+/, ''))).toEqual([
+      "TS2322 ctx-shapes-wrong.ts Type 'Clock' is not assignable to type 'string'.",
+      "TS2322 ctx-shapes-wrong.ts Type 'Mail | Clock' is not assignable to type 'string'.   Type 'Mail' is not assignable to type 'string'.",
+    ]);
+  }, TEST_TIMEOUT);
+
+  it('E17-P22 1000 interface tokens in one resolveMany of a FactoryContext compile on the transformed program', () => {
+    expect(diagnosticsOf(['ctx-many-1000.ts'])).toEqual([]);
   }, TEST_TIMEOUT);
 
   it('E16-P17 overrideMany takes a class, an interface and a property token on the transformed program, open and closed', () => {
