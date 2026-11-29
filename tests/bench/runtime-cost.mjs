@@ -7,7 +7,9 @@
 // `Infinity` the linear cases always, another integer a count of rows. Unset: the default of the Generator.
 // NEOSYRINGE_BENCH_OBSERVATION adds the observation axis (topic 22): a list of `off` (the build option is absent),
 // `on-no-subscriber` (the option is on, nobody listens) and `on-subscriber` (one sink that does nothing is subscribed to
-// the containers). Unset: no axis, the case keys and the report are what they always were. The module sizes of each case
+// the containers). Unset: no axis, the case keys and the report are what they always were.
+// NEOSYRINGE_BENCH_CALIBRATE_ONLY=1 calibrates every case, writes params.k and calibrateOnly, omits cases, and skips the process loop.
+// The module sizes of each case
 // (`module.raw`, `module.min`, `module.gzip`) are the size per mode; the build metric is the cost of the build option.
 import { spawnSync, execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -41,6 +43,7 @@ const knownProfiles = new Set(['full', 'minimal']);
 const knownModes = new Set(['open', 'closed']);
 const knownObservations = new Set(['off', 'on-no-subscriber', 'on-subscriber']);
 const observations = process.env.NEOSYRINGE_BENCH_OBSERVATION ? listEnv('NEOSYRINGE_BENCH_OBSERVATION', '') : [undefined];
+const calibrateOnly = process.env.NEOSYRINGE_BENCH_CALIBRATE_ONLY === '1';
 
 function repoRoot() {
   let dir = path.resolve(process.cwd());
@@ -942,7 +945,7 @@ try {
       console.error(`${item.spec.shape} ${item.spec.profile} ${item.spec.mode} ${item.spec.size}: ${item.error}`);
     }
   }
-  for (let processIndex = 0; processIndex < processes; processIndex += 1) {
+  if (!calibrateOnly) for (let processIndex = 0; processIndex < processes; processIndex += 1) {
     const order = built.map((_, index) => index);
     if (processIndex % 2 === 1) order.reverse();
     for (const index of order) {
@@ -959,6 +962,58 @@ try {
   }
 } finally {
   rmSync(work, { recursive: true, force: true });
+}
+
+if (calibrateOnly) {
+  const cpu = os.cpus()[0]?.model ?? 'unknown';
+  const resolutionNs = clock.resolutionNs ?? timerResolutionNs();
+  const minimumNs = clock.minimumNs ?? sampleMinimumNs(resolutionNs);
+  const batchK = {};
+  for (const item of built) {
+    if (item.batchK) batchK[caseKey(item.spec)] = item.batchK;
+  }
+  const report = {
+    environment: {
+      node: process.version,
+      typescript: ts.version,
+      sha: git(['rev-parse', 'HEAD']),
+      dirty: git(['status', '--porcelain']).length > 0,
+      cpu,
+      cores: os.cpus().length,
+      memory: os.totalmem(),
+      os: `${os.type()} ${os.release()} ${os.platform()}`,
+      flags: JSON.stringify(['--expose-gc']),
+      timerResolutionNs: resolutionNs,
+    },
+    params: {
+      sizes,
+      shapes,
+      profiles,
+      modes,
+      ...(observations[0] === undefined ? {} : { observations }),
+      processes,
+      samples,
+      resolveCount,
+      resolveBatches,
+      sampleMinimumNs: minimumNs,
+      k: batchK,
+      multiResolveCount: 'max(256, floor(50000 / size))',
+      buildGroups: '5x7; size>=1000 is 1x7',
+      caseOrder: 'process-outer, reverse-odd',
+    },
+    ...(dispatchLinearMaxText === undefined ? {} : { config: { dispatchLinearMax: dispatchLinearMaxText } }),
+    schedule,
+    calibrateOnly: true,
+  };
+  const reportPath = process.env.NEOSYRINGE_BENCH_REPORT
+    ? path.resolve(process.env.NEOSYRINGE_BENCH_REPORT)
+    : path.join(os.tmpdir(), 'neosyringe-runtime-report.json');
+  mkdirSync(path.dirname(reportPath), { recursive: true });
+  writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
+  process.stdout.write(`report ${reportPath}\n`);
+  process.stdout.write('calibrate-only\n');
+  if (built.some((item) => item.error)) process.exit(1);
+  process.exit(0);
 }
 
 const cases = built.map((item) => {
