@@ -119,6 +119,27 @@ const MIXED_CONTAINER = `
 
 const MIXED_CALLER = 'export const untouched = 1;\n';
 
+// A needs every M, and each M needs A: the cycle goes through a multi token.
+const MULTI_CYCLE_CONTAINER = `
+  import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+
+  export interface CycleA { seen: number }
+  export interface CycleM { n: number }
+  const cycleA = useInterface<CycleA>();
+  const cycleM = useInterface<CycleM>();
+
+  export const container = defineBuilderConfig({
+    name: 'MultiCycle',
+    injections: [
+      { token: cycleA, useFactory: true, dependencies: [{ all: cycleM }], provider: (ctx) => ({ seen: ctx.resolveAll(cycleM).length }) },
+      { token: cycleM, useFactory: true, multi: true, dependencies: [cycleA], provider: () => ({ n: 1 }) },
+      { token: cycleM, useFactory: true, multi: true, dependencies: [cycleA], provider: () => ({ n: 2 }) },
+    ],
+  });
+`;
+
+const MULTI_CYCLE_CALLER = 'export const untouched = 1;\n';
+
 let dir = '';
 let previousCwd = '';
 let containerText = CONTAINER;
@@ -373,6 +394,31 @@ describe('T03 C1 every consumer reports the same normalized diagnostics', () => 
     expect(viaLsp(programOf())).toEqual(cli);
     expect(viaPlugin()).toEqual(cli);
     expect(viaTransformer(programOf())).toEqual(cli);
+  });
+
+  it('W12 a cycle through a multi token is the same diagnostics for the CLI, the IDE, the build and the transformer', () => {
+    useFixture(MULTI_CYCLE_CONTAINER, MULTI_CYCLE_CALLER);
+    const first = MULTI_CYCLE_CONTAINER.indexOf('{ token: cycleM');
+    const second = MULTI_CYCLE_CONTAINER.indexOf('{ token: cycleM', first + 1);
+    expect(second).toBeGreaterThan(first);
+    const at = (start: number) => ({
+      code: 'NEO_CYCLE',
+      severity: 'error',
+      file: path.join(dir, 'container.ts'),
+      start,
+    });
+    // One error on each contribution of M that closes the cycle, none on A.
+    const expected = [at(first), at(second)];
+    const cli = viaCli(programOf());
+    expect(cli).toEqual(expected);
+    expect(viaLsp(programOf())).toEqual(expected);
+    expect(viaPlugin()).toEqual(expected);
+    expect(viaTransformer(programOf())).toEqual(expected);
+    const messages = new Analyzer(programOf()).extractAllErrors().map((error) => error.message);
+    expect(messages).toEqual([
+      'Circular dependency detected: CycleA -> CycleM -> CycleA',
+      'Circular dependency detected: CycleA -> CycleM -> CycleA',
+    ]);
   });
 
   it('W11 the build names every blocking snapshot error, also the one the graph does not report', () => {
