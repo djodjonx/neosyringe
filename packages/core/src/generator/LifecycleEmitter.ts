@@ -69,19 +69,21 @@ export function needsDisposer(graph: DependencyGraph, hasAsync: boolean): boolea
 }
 
 /**
- * Installs `[Symbol.asyncDispose]` on a container class, once, when the symbol exists. The method delegates to
- * `destroy()` and is released once, so the container and a scope (`new` of the same class) are `await using` resources.
- * A runtime without the symbol gets no property and nothing stored under the string "undefined" (T21 step 4). The key
- * reads `Symbol` through a cast, so the output type-checks without the disposable lib (es2021,
- * docs/release/compatibility.md, "Floor of the emitted code"); with the lib the class also has the typed member of
- * `asyncDisposalTypes`. Nothing is installed on `Symbol`, no `Symbol.for` stands in.
+ * Installs `[Symbol.asyncDispose]` on a container class, once per class, when the symbol exists. A second call
+ * sees the own property and returns the constructor, so the method written the first time stays that same function.
+ * The method delegates to `destroy()` and is released once, so the container and a scope (`new` of the same class)
+ * are `await using` resources. A scope, a child and every other internal `new` name the class (`new Class(...)`)
+ * and do not call this function. A runtime without the symbol gets no property and nothing stored under the string
+ * "undefined" (T21 step 4). The key reads `Symbol` through a cast, so the output type-checks without the disposable
+ * lib (es2021, docs/release/compatibility.md, "Floor of the emitted code"); with the lib the class also has the typed
+ * member of `asyncDisposalTypes`. Nothing is installed on `Symbol`, no `Symbol.for` stands in.
  * The call sits inside the pure `new` (`pureInstalledNew`): its return value is the constructor, so a kept container
  * installs the method, and an unread container drops with the call (T14). A statement after the class would keep it.
  */
 export function asyncDisposalBase(functionName: string): string {
   return `function ${functionName}<T extends new (...args: never[]) => { destroy: () => Promise<void> }>(ctor: T): T {
   const key = (Symbol as SymbolConstructor & { asyncDispose?: symbol }).asyncDispose;
-  if (key !== undefined) {
+  if (key !== undefined && !Object.prototype.hasOwnProperty.call(ctor.prototype, key)) {
     Object.defineProperty(ctor.prototype, key, { writable: true, configurable: true, value(this: { destroy: () => Promise<void> }): Promise<void> { return this.destroy(); } });
   }
   return ctor;
@@ -852,7 +854,7 @@ function createScopeGuard(hasAsync: boolean, minimal: boolean, reconfigurable = 
   }`;
 }
 
-/** A scope shares the parent list and the name. It does not copy caches or call initialize(). */
+/** A scope shares the parent list and the name. It does not copy caches or call initialize(). The `new` names the class: it does not call the asyncDispose installer. */
 export function generateCreateScopeMethod(className: string, hasAsync: boolean, minimal = false, observation = false, reconfigurable = !minimal, parents = true): string {
   const args = parents ? 'this.legacy, this.name' : 'this.name';
   const build = observation

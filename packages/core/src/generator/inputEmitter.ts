@@ -118,7 +118,7 @@ export function inputConstructor(legacyParentName: string, defaultName = 'NeoCon
 /**
  * `createScope` of a class with inputs. `guard` is the state check every `createScope` makes. The parents come next
  * (a scope of a destroyed parent is refused, as a resolve is), then the plan reads and checks the values before the
- * one `new`: a refused binding builds nothing. A scope never inherits the values of the one it is made from.
+ * one `new` of the class (not the asyncDispose installer): a refused binding builds nothing. A scope never inherits the values of the one it is made from.
  */
 export function inputCreateScopeMethod(className: string, guard: string, observation = false, parents = true): string {
   const args = parents ? 'this.legacy, this.name, __neoValues' : 'this.name, __neoValues';
