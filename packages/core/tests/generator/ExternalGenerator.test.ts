@@ -69,8 +69,9 @@ describe('Generator - External Bindings', () => {
     // We check that "if (token === Import_0.SharedKernel)" is NOT present
     expect(code).not.toContain('if (token === Import_0.SharedKernel)');
 
-    // 5. Verify Container Instantiation (no parent/legacy/name args)
-    // S5a wraps the constructor: the installer runs because the pure new uses its return value.
+    // 5. Verify Container Instantiation. SharedKernel is a parent node, so new still passes the
+    // parent list. This graph names neither the list nor the container, so both arguments are
+    // undefined. S5a wraps the constructor: the installer runs because the pure new uses its return value.
     expect(code).toContain('export const container = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))(undefined, undefined);');
   });
 });

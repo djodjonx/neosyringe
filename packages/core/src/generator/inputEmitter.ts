@@ -104,10 +104,10 @@ export function inputMembers(graph: DependencyGraph, className: string, formatTo
   }`;
 }
 
-/** The constructor of a class with inputs: the third parameter is the values of the scope, absent for the model. */
-export function inputConstructor(legacyParentName: string, defaultName = 'NeoContainer'): string {
-  return `constructor(
-    private legacy?: ${legacyParentName}[],
+/** The constructor of a class with inputs. The values are the last parameter, absent for the model. A parent list is the first parameter only when the graph has a parent. */
+export function inputConstructor(legacyParentName: string, defaultName = 'NeoContainer', parents = true): string {
+  const legacy = parents ? `\n    private legacy?: ${legacyParentName}[],` : '';
+  return `constructor(${legacy}
     private name: string = '${defaultName}',
     private _inputs?: ReadonlyMap<number, unknown>
   ) {
@@ -120,15 +120,16 @@ export function inputConstructor(legacyParentName: string, defaultName = 'NeoCon
  * (a scope of a destroyed parent is refused, as a resolve is), then the plan reads and checks the values before the
  * one `new`: a refused binding builds nothing. A scope never inherits the values of the one it is made from.
  */
-export function inputCreateScopeMethod(className: string, guard: string, observation = false): string {
+export function inputCreateScopeMethod(className: string, guard: string, observation = false, parents = true): string {
+  const args = parents ? 'this.legacy, this.name, __neoValues' : 'this.name, __neoValues';
   const build = observation
-    ? `const __neoScope = new ${className}(this.legacy, this.name, __neoValues);
+    ? `const __neoScope = new ${className}(${args});
     this._neoAdopt(__neoScope);
     return __neoScope;`
-    : `return new ${className}(this.legacy, this.name, __neoValues);`;
+    : `return new ${className}(${args});`;
+  const parentCheck = parents ? '\n    this._assertParents();' : '';
   return `public createScope(options: ${OPTIONS_TYPE}): ${className} {
-    ${guard}
-    this._assertParents();
+    ${guard}${parentCheck}
     const __neoValues = ${className}._inputPlan.bind(options, (code, detail) => this._neoFail(code, detail));
     ${build}
   }`;

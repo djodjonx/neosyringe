@@ -69,7 +69,28 @@ export function afterStore(valueExpr: string, tokenKey: string, hasAsync: boolea
   return `this.instances.set(${tokenKey}, ${valueExpr});${mark}${journal}`;
 }
 
-export function parentOpenCheck(hasAsync: boolean, minimal = false, reconfigurable = !minimal): string {
+/**
+ * True when the generated class can read a parent. An empty `legacyContainers` is not one: the analyzer
+ * stores that array as soon as a builder exists, even when `useContainer` names nothing.
+ */
+export function containerHasParent(graph: DependencyGraph): boolean {
+  if ((graph.legacyContainers?.length ?? 0) > 0) return true;
+  if ((graph.parentProvidedTokens?.size ?? 0) > 0) return true;
+  if (graph.parentHasAsyncInitialize === true) return true;
+  for (const node of graph.nodes.values()) {
+    if (node.service.type === 'parent') return true;
+  }
+  if (graph.multiNodes !== undefined) {
+    for (const nodes of graph.multiNodes.values()) {
+      for (const node of nodes) {
+        if (node.service.type === 'parent') return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function parentOpenCheck(hasAsync: boolean, minimal = false, reconfigurable = !minimal, parents = true): string {
   const syncGate = hasAsync
     ? ''
     : `${reconfigurable ? "if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');\n    " : ''}if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
@@ -77,8 +98,8 @@ export function parentOpenCheck(hasAsync: boolean, minimal = false, reconfigurab
   const self = hasAsync
     ? `if (!this._initRunning && this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');`
     : `if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');`;
-  return `${syncGate}${self}
-    this._assertParents();`;
+  const parentCheck = parents ? '\n    this._assertParents();' : '';
+  return `${syncGate}${self}${parentCheck}`;
 }
 
 /**
@@ -87,10 +108,10 @@ export function parentOpenCheck(hasAsync: boolean, minimal = false, reconfigurab
  * `resolve` ({@link parentOpenCheck}). An async one checks its initialization state first, as its public `resolve`
  * does with `_guardPublic`, then the parents.
  */
-export function manyEntryGuard(hasAsync: boolean, minimal: boolean, reconfigurable = !minimal): string {
-  if (!hasAsync) return parentOpenCheck(false, minimal, reconfigurable);
-  return `this._guardPublic('resolveMany()');
-    this._assertParents();`;
+export function manyEntryGuard(hasAsync: boolean, minimal: boolean, reconfigurable = !minimal, parents = true): string {
+  if (!hasAsync) return parentOpenCheck(false, minimal, reconfigurable, parents);
+  const parentCheck = parents ? '\n    this._assertParents();' : '';
+  return `this._guardPublic('resolveMany()');${parentCheck}`;
 }
 
 /**
@@ -237,7 +258,8 @@ function freshList(expr: string): string {
   return `{ const __neoAll = [${expr}]; for (const __neoNoted of __neoAll) this.notifyResolve(token, __neoNoted); return __neoAll.slice(); }`;
 }
 
-function legacyResolveAll(notify = true): string {
+function legacyResolveAll(notify = true, parents = true): string {
+  if (!parents) return 'return [];';
   const noted = notify ? ' for (const __neoItem of __neoListed) this.notifyResolve(token, __neoItem);' : '';
   return `if (this.legacy) {
       for (const __neoLegacy of this.legacy) {
@@ -258,9 +280,10 @@ export function generateResolveAllMethod(
   closed = false,
   tokenType?: string,
   reconfigurable = true,
+  parents = true,
 ): string {
-  const tail = legacyResolveAll();
-  const open = parentOpenCheck(hasAsync, false, reconfigurable);
+  const tail = legacyResolveAll(true, parents);
+  const open = parentOpenCheck(hasAsync, false, reconfigurable, parents);
   const bound = boundGuard(graph, 'resolveAll()');
   if (closed) return closedResolveAll(graph, getImport, hasAsync, open, tail, tokenType);
   if (!graph.multiNodes || graph.multiNodes.size === 0) {
@@ -621,9 +644,10 @@ export function generateDirectResolveAll(
   internalIds: Iterable<TokenId> = graph.multiNodes?.keys() ?? [],
   tokenType?: string,
   reconfigurable = !minimal,
+  parents = true,
 ): { publicMethod: string; internalMethod: string; publicLists: ListReader[]; internalLists: ListReader[] } {
-  const tail = legacyResolveAll(!minimal);
-  const open = parentOpenCheck(hasAsync, minimal, reconfigurable);
+  const tail = legacyResolveAll(!minimal, parents);
+  const open = parentOpenCheck(hasAsync, minimal, reconfigurable, parents);
   const guard = `${boundGuard(graph, 'resolveAll()')}${hasAsync ? `this._guardPublic('resolveAll()');\n    ` : ''}`;
   const readersFor = (ids: Iterable<TokenId>): ListReader[] => {
     const readers: ListReader[] = [];

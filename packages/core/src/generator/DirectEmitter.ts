@@ -35,6 +35,7 @@ import {
   generateDirectContributions,
   generateDirectResolveAll,
   generateMultiResolveGuard,
+  containerHasParent,
   legacyParentInterface,
   type ListReader,
   manyEntryGuard,
@@ -173,7 +174,9 @@ function formatTokenMember(): string {
 }
 
 /** Delegation to a useContainer parent, then the not-found error. Shared by both resolvers. */
-function legacyAndNotFound(input: OptimizedContainerInput): string {
+function legacyAndNotFound(input: OptimizedContainerInput, parents: boolean): string {
+  const missing = `throw new ${input.notFoundErrorClassName}(\`[\${this.name}] Service not found or token not registered: \${${refsOf(input).formatToken}(token)}\`);`;
+  if (!parents) return missing;
   const notify = input.minimal ? '' : '\n                    this.notifyResolve(token, legacyResult);';
   return `if (this.legacy) {
         for (const legacyContainer of this.legacy) {
@@ -189,7 +192,7 @@ function legacyAndNotFound(input: OptimizedContainerInput): string {
         }
     }
 
-    throw new ${input.notFoundErrorClassName}(\`[\${this.name}] Service not found or token not registered: \${${refsOf(input).formatToken}(token)}\`);`;
+    ${missing}`;
 }
 
 /**
@@ -223,12 +226,12 @@ function overrideBlock(input: OptimizedContainerInput): string {
  * The guards come before the table read: state, parents, the refused multi token, the override that wins over a
  * cached instance. A table miss falls through to the parent containers and to the not-found error.
  */
-function resolveInterior(input: OptimizedContainerInput, read: string, multiGuard: string): string {
-  return `${parentOpenCheck(input.hasAsync, input.minimal, input.reconfigurable)}
+function resolveInterior(input: OptimizedContainerInput, read: string, multiGuard: string, parents: boolean): string {
+  return `${parentOpenCheck(input.hasAsync, input.minimal, input.reconfigurable, parents)}
     ${multiGuard}
     ${overrideBlock(input)}
     ${read}
-    ${legacyAndNotFound(input)}`;
+    ${legacyAndNotFound(input, parents)}`;
 }
 
 /**
@@ -257,12 +260,13 @@ function resolveMethods(
   input: OptimizedContainerInput,
   listLocals: boolean,
   tokenType: string,
+  parents: boolean,
 ): { publicMethod: Fragment; internalMethod: string; internalTable: string; rootsTable: string } {
   const guard = `${boundGuard(input.graph, 'resolve()')}${input.hasAsync ? 'this._guardPublic();\n    ' : ''}`;
   const multiGuard = generateMultiResolveGuard(input.graph, input.getImport, input.hasAsync);
   const local = dispatchEntries(input, listLocals ? input.sorted : []);
   const internalMethod = `${singleOverload('private', '_resolveInternal')}
-    ${resolveInterior(input, tableRead(input, '__neoDispatch', local), multiGuard)}
+    ${resolveInterior(input, tableRead(input, '__neoDispatch', local), multiGuard, parents)}
   }`;
   const internalTable = tableField(input, '__neoDispatch', local);
   if (!input.closed) {
@@ -280,7 +284,7 @@ function resolveMethods(
   return {
     publicMethod: fragment`${singleOverload('public', 'resolve', tokenType)}
     ${guard}this._assertRoot(token, false);
-    ${resolveInterior(input, tableRead(input, '__neoRoots', roots), '')}
+    ${resolveInterior(input, tableRead(input, '__neoRoots', roots), '', parents)}
   }`,
     internalMethod,
     internalTable,
@@ -333,6 +337,7 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   const { graph, sorted, getImport, getForeignImport, hasAsync, closed, minimal } = input;
   const copy = input.copy ?? generatedCopy;
   const parentName = input.legacyParentName ?? 'NeoLegacyParent';
+  const parents = containerHasParent(graph);
   const manyNames = input.manyNames ?? DEFAULT_MANY_NAMES;
   const providerTypes = input.providerTypes ?? noProviderTypes;
   const direct: DirectReads = { notify: !minimal };
@@ -367,7 +372,7 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   ];
   const needs = factoryContextNeeds(graph);
   const listLocals = !closed || needs.opaque;
-  const resolve = resolveMethods(input, listLocals, manyNames.token);
+  const resolve = resolveMethods(input, listLocals, manyNames.token, parents);
   const resolveAll = generateDirectResolveAll(
     graph,
     getImport,
@@ -379,6 +384,7 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
     listLocals ? undefined : needs.multiAll,
     manyNames.token,
     input.reconfigurable,
+    parents,
   );
   const resolveAllPublic = withNeeds(fragment`${resolveAll.publicMethod}`, closed ? [] : ['resolveAll']);
 
@@ -398,7 +404,7 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   );
 
   const initialize = hasAsync
-    ? generateInitializeMethod(graph, sorted, getImport, hasAsync, input.eagerLines, minimal, input.className, observation, input.reconfigurable)
+    ? generateInitializeMethod(graph, sorted, getImport, hasAsync, input.eagerLines, minimal, input.className, observation, input.reconfigurable, parents)
     : input.eagerLines.length > 0
       ? generateEagerSyncInitialize(input.eagerLines, minimal, boundInitializeGuard(graph), input.reconfigurable)
       : generateSyncInitializeMethod(minimal, boundInitializeGuard(graph), input.reconfigurable);
@@ -407,7 +413,7 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   const members: Piece[] = [
     input.runtimeHelpers + input.assertRootMethod,
     initialize,
-    generateScopeMethod(graph, input.className, hasAsync, minimal, observation, input.reconfigurable),
+    generateScopeMethod(graph, input.className, hasAsync, minimal, observation, input.reconfigurable, parents),
   ];
   // The policy and the lease of the declared factories, and the context class every factory shares: only the helpers a creator asks for.
   // Shared, they are written once for the module, and the class only calls them.
@@ -431,7 +437,7 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   members.push(destroy, resolveAllPublic);
   if (readsParentForAlias(graph)) members.push(parentReadMethod(input.notFoundErrorClassName, input.className, refs.formatToken));
   // A public member: it loops over the public `resolve`, so a token has the guard, the closed-root check and the events of a single call.
-  members.push(emitResolveMany(`${boundGuard(graph, 'resolveMany()')}${manyEntryGuard(hasAsync, minimal, input.reconfigurable)}`, manyNames));
+  members.push(emitResolveMany(`${boundGuard(graph, 'resolveMany()')}${manyEntryGuard(hasAsync, minimal, input.reconfigurable, parents)}`, manyNames));
   const many = linked.get('resolveAll');
   if (many) members.push(many);
   members.push(...listMembers(input, resolveAll.publicLists, many ? resolveAll.internalLists : []));
@@ -440,9 +446,7 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   const overrideAliases = !minimal ? `\n${emitOverrideAliases(manyNames)}` : '';
   const container = fragment`${emitManyAliases(manyNames)}${overrideAliases}
 
-${legacyParentInterface(parentName)}
-
-class ${input.notFoundErrorClassName} extends Error {
+${parents ? `${legacyParentInterface(parentName)}\n\n` : ''}class ${input.notFoundErrorClassName} extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 
@@ -458,9 +462,13 @@ class ${input.className} {
   ${accessors.join('\n  ')}
 
   ${hasScopeInputs(graph)
-    ? `${inputConstructor(parentName)}\n\n  ${inputMembers(graph, input.className, refs.formatToken)}`
-    : `constructor(
+    ? `${inputConstructor(parentName, 'NeoContainer', parents)}\n\n  ${inputMembers(graph, input.className, refs.formatToken)}`
+    : parents
+      ? `constructor(
     private legacy?: ${parentName}[],
+    private name: string = 'NeoContainer'
+  ) {}`
+      : `constructor(
     private name: string = 'NeoContainer'
   ) {}`}
 

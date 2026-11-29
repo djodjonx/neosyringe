@@ -9,6 +9,7 @@
  * signal `_startInitialize` answers the work itself, and the controller is made by the first read of a signal.
  * S5a folds `_initEarly`, `_initController`, `_initSignal`, `_initCancel` and `_initAborted` onto `_ic`. The slot is
  * created when `initialize` is given a signal, or when a join or a cancel path needs it. `new` does not define it.
+ * S5b omits the parent initialize cascade when the graph has no parent. MIXED has none, so that line is gone.
  */
 export const FROZEN_INITIALIZE_FULL = `public initialize(options?: { readonly signal?: NeoContainerSignal }): Promise<void> {
     if ((this._state === 'initializing' || this._state === 'cancelling') && this._syncInit > 0) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
@@ -104,7 +105,6 @@ export const FROZEN_INITIALIZE_FULL = `public initialize(options?: { readonly si
     this._initRunning = true;
     try {
       this._neoCheck();
-      if (this.legacy) { for (const c of this.legacy) { if (typeof c?.initialize === 'function') { await c.initialize(); } } }
       if (this._neoCheck()) return;
       if (!this.overrides.has("K")) { const __neoValue = await this.create_IDb_H(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); }
       if (this._neoCheck()) return;
@@ -252,7 +252,6 @@ export const FROZEN_INITIALIZE_MINIMAL = `public initialize(options?: { readonly
     this._initRunning = true;
     try {
       this._neoCheck();
-      if (this.legacy) { for (const c of this.legacy) { if (typeof c?.initialize === 'function') { await c.initialize(); } } }
       if (this._neoCheck()) return;
       { const __neoValue = await this.create_IDb_H(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); }
       if (this._neoCheck()) return;

@@ -528,9 +528,10 @@ export function initSchedulerMember(): string {
 }
 
 /** The statement that runs the jobs of {@link initializationJobs}: parents are checked once more, then the jobs start. */
-function runJobsLines(plan: { limit: number; jobs: InitJob[] }): string[] {
+function runJobsLines(plan: { limit: number; jobs: InitJob[] }, parents = true): string[] {
   const jobs = plan.jobs.map((job) => `        { deps: [${job.deps.join(', ')}], run: async () => { ${job.line} } },`);
-  return ['this._assertParents();', `await this.__neoRunJobs([\n${jobs.join('\n')}\n      ], ${plan.limit});`];
+  const start = `await this.__neoRunJobs([\n${jobs.join('\n')}\n      ], ${plan.limit});`;
+  return parents ? ['this._assertParents();', start] : [start];
 }
 
 /**
@@ -569,6 +570,7 @@ export function generateInitializeMethod(
   className = 'NeoContainer',
   observation = false,
   reconfigurable = !minimal,
+  parents = true,
 ): string {
   if (!hasAsync) return generateSyncInitializeMethod(minimal, boundInitializeGuard(graph), reconfigurable);
 
@@ -582,9 +584,12 @@ export function generateInitializeMethod(
   // Guarded at runtime (not statically) so this also covers declareContainerTokens
   // legacy adapters we can't analyze — if one happens to expose its own
   // initialize(), it still gets awaited; if not, this is a harmless no-op.
-  lines.push(
-    `if (this.legacy) { for (const c of this.legacy) { if (typeof c?.initialize === 'function') { await c.initialize(); } } }`
-  );
+  // A graph with no parent never reads one, so the cascade is not written.
+  if (parents) {
+    lines.push(
+      `if (this.legacy) { for (const c of this.legacy) { if (typeof c?.initialize === 'function') { await c.initialize(); } } }`
+    );
+  }
   // A bounded concurrency above 1 runs the steps as jobs; the default writes the sequential lines it always did. The
   // sequential lines check the signal before each step and once after the last; the scheduler checks before each job
   // it starts and after the join. A destroy that has begun makes a sequential step return instead of start (the call
@@ -592,7 +597,7 @@ export function generateInitializeMethod(
   // paths, after the last step and after the join, so the eager lines that follow start nothing once a destroy has begun.
   const plan = initializationJobs(graph, sorted, getImport, minimal, observation);
   if (plan) {
-    lines.push('this._neoCheck();', ...runJobsLines(plan), 'if (this._neoCheck()) return;');
+    lines.push('this._neoCheck();', ...runJobsLines(plan, parents), 'if (this._neoCheck()) return;');
   } else {
     for (const line of orderedAsyncLines(graph, sorted, getImport, minimal, observation)) lines.push('if (this._neoCheck()) return;', line);
     lines.push('if (this._neoCheck()) return;');
@@ -848,12 +853,13 @@ function createScopeGuard(hasAsync: boolean, minimal: boolean, reconfigurable = 
 }
 
 /** A scope shares the parent list and the name. It does not copy caches or call initialize(). */
-export function generateCreateScopeMethod(className: string, hasAsync: boolean, minimal = false, observation = false, reconfigurable = !minimal): string {
+export function generateCreateScopeMethod(className: string, hasAsync: boolean, minimal = false, observation = false, reconfigurable = !minimal, parents = true): string {
+  const args = parents ? 'this.legacy, this.name' : 'this.name';
   const build = observation
-    ? `const __neoScope = new ${className}(this.legacy, this.name);
+    ? `const __neoScope = new ${className}(${args});
     this._neoAdopt(__neoScope);
     return __neoScope;`
-    : `return new ${className}(this.legacy, this.name);`;
+    : `return new ${className}(${args});`;
   return `public createScope(): ${className} {
     ${createScopeGuard(hasAsync, minimal, reconfigurable)}
     ${build}
@@ -864,10 +870,10 @@ export function generateCreateScopeMethod(className: string, hasAsync: boolean, 
  * `createScope` of a container: the plain one, or the one that takes the values of its inputs when the graph
  * declares some. The state checks are the same text.
  */
-export function generateScopeMethod(graph: DependencyGraph, className: string, hasAsync: boolean, minimal = false, observation = false, reconfigurable = !minimal): string {
+export function generateScopeMethod(graph: DependencyGraph, className: string, hasAsync: boolean, minimal = false, observation = false, reconfigurable = !minimal, parents = true): string {
   return hasScopeInputs(graph)
-    ? inputCreateScopeMethod(className, createScopeGuard(hasAsync, minimal, reconfigurable), observation)
-    : generateCreateScopeMethod(className, hasAsync, minimal, observation, reconfigurable);
+    ? inputCreateScopeMethod(className, createScopeGuard(hasAsync, minimal, reconfigurable), observation, parents)
+    : generateCreateScopeMethod(className, hasAsync, minimal, observation, reconfigurable, parents);
 }
 
 /**

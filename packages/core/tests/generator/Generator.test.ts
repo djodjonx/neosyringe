@@ -229,10 +229,12 @@ describe('Generator', () => {
     // worth the complexity given the notify-then-return shape is identical
     // (and independently proven) in all three branches.
     it('notifies before returning a legacy-delegated result', () => {
+      // The loop exists only when the graph has a parent. This one names one.
       const graph: DependencyGraph = {
         containerId: 'Test',
         nodes: new Map([['Service', createMockNode('Service', [], 'S', '/src/s.ts')]]),
         roots: [],
+        legacyContainers: ['parentContainer'],
       };
       const code = new Generator(graph).generate();
 

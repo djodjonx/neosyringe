@@ -4,7 +4,7 @@ import { DependencyGraph, DependencyNode, SourceRewrite, TokenId, TypeReference 
 import { DuplicateRegistrationError, TypeMismatchError } from '../analyzer/Analyzer';
 import { topologicalSort } from './TopologicalSorter';
 import { generateFactories, generateMultiFactories, getFactoryName, resolveTokenKey, type GetImport } from './FactoryEmitter';
-import { generateAliasMembers, generateResolveCases, transientTokenTest, generateResolveAllMethod, generateMultiResolveGuard, buildAsyncResolveGuard, legacyParentInterface, manyEntryGuard, parentOpenCheck, resolveListenerOverload, singleOverload, isBorrowedInstance, afterStore } from './ResolveEmitter';
+import { generateAliasMembers, generateResolveCases, transientTokenTest, generateResolveAllMethod, generateMultiResolveGuard, buildAsyncResolveGuard, containerHasParent, legacyParentInterface, manyEntryGuard, parentOpenCheck, resolveListenerOverload, singleOverload, isBorrowedInstance, afterStore } from './ResolveEmitter';
 import { emitManyAliases, emitOverrideAliases, emitResolveMany, type ManyNames } from './manyEmitter';
 import { hasAsyncFactories, generateInitializeMethod, initSchedulerMember, initializationJobs, generateSyncInitializeMethod, generateEagerSyncInitialize, generateDestroyMethod, generateScopeMethod, generateOverrideMethods, touchClosedMethod, assertParentsMethod, syncNeoFailMethod, disposerMember, needsDisposer, asyncDisposalTypes, asyncDisposalBase, pureInstalledNew } from './LifecycleEmitter';
 import { exportedRootIds } from '../analyzer/parsers/ConfigParser';
@@ -124,6 +124,8 @@ export class Generator {
   private readonly shared: ModuleHelpers | undefined;
   /** What the text of the class calls for the helpers: the names of the module or the members of the class. */
   private readonly helperRefs: HelperRefs;
+  /** Set by generate() from the graph that was emitted, so the `new` arguments match that constructor. */
+  private emittedParents?: boolean;
 
   /**
    * Creates a new Generator.
@@ -544,6 +546,8 @@ export class Generator {
     const emitted = this.useDirectSymbolNames
       ? withBindingRewrites(retained, containerFile, namespaceOf, typeAliasOf)
       : retained;
+    const parents = containerHasParent(emitted);
+    this.emittedParents = parents;
 
     // The type of each getter. A type the output cannot name has no text: that getter answers `unknown`
     // (providerTypes.ts).
@@ -609,7 +613,7 @@ export class Generator {
         dispatchLinearMax: this.dispatch?.linearMax ?? DISPATCH_LINEAR_MAX,
         stateFields: `${state.stateFields}${state.eagerField}`,
         ...rootMembers(emitted, closed, getImport, this.containerClassName),
-        runtimeHelpers: runtimeHelpers(hasAsync, needsDisposer(emitted, hasAsync), runsJobs(emitted, sorted, getImport, hasAsync, minimalProfile), needsSignal(emitted, hasAsync) ? this.containerClassName : undefined, observed(minimalProfile), this.shared),
+        runtimeHelpers: runtimeHelpers(hasAsync, needsDisposer(emitted, hasAsync), runsJobs(emitted, sorted, getImport, hasAsync, minimalProfile), needsSignal(emitted, hasAsync) ? this.containerClassName : undefined, observed(minimalProfile), this.shared, parents),
         debugGetters: this.emitDebugGetter(emitted),
         copy,
         observation,
@@ -646,13 +650,13 @@ ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
       for (const helper of linkedHelpers) if (isFactoryHelper(helper.id)) this.shared.claim(helper.id);
       this.shared.claim('formatToken');
     }
-    const resolveAllMethod = generateResolveAllMethod(emitted, getImport, hasAsync, closed, this.manyNames.token, reconfigurable);
+    const resolveAllMethod = generateResolveAllMethod(emitted, getImport, hasAsync, closed, this.manyNames.token, reconfigurable, parents);
     const initializeMethod = hasAsync
-      ? generateInitializeMethod(emitted, sorted, getImport, hasAsync, eagerLines, false, this.containerClassName, observation, reconfigurable)
+      ? generateInitializeMethod(emitted, sorted, getImport, hasAsync, eagerLines, false, this.containerClassName, observation, reconfigurable, parents)
       : eagerLines.length > 0
         ? generateEagerSyncInitialize(eagerLines, false, boundInitializeGuard(emitted), reconfigurable)
         : generateSyncInitializeMethod(false, boundInitializeGuard(emitted), reconfigurable);
-    const createScopeMethod = generateScopeMethod(emitted, this.containerClassName, hasAsync, false, observation, reconfigurable);
+    const createScopeMethod = generateScopeMethod(emitted, this.containerClassName, hasAsync, false, observation, reconfigurable, parents);
     const destroyMethod = generateDestroyMethod(emitted, sorted, getImport, hasAsync, false, observation, reconfigurable);
     const overrideMethods = generateOverrideMethods(emitted, sorted, getImport, hasAsync, this.testOverrides, emitted.runtimeProfile === 'minimal' ? undefined : this.manyNames, observation);
 
@@ -664,13 +668,31 @@ ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
                     if (legacyResult != null) this._borrowed.add(legacyResult);`;
     const borrowNotify = '';
     const { stateFields, eagerField } = containerState(emitted, hasAsync, eagerLines, this.containerClassName, false, reconfigurable);
-    const runtimeHelpersText = runtimeHelpers(hasAsync, needsDisposer(emitted, hasAsync), runsJobs(emitted, sorted, getImport, hasAsync), needsSignal(emitted, hasAsync) ? this.containerClassName : undefined, observed(false), this.shared);
+    const runtimeHelpersText = runtimeHelpers(hasAsync, needsDisposer(emitted, hasAsync), runsJobs(emitted, sorted, getImport, hasAsync), needsSignal(emitted, hasAsync) ? this.containerClassName : undefined, observed(false), this.shared, parents);
     const captureLines: Piece[] = [...captureHoists(sourceGraph, copy, hoistTypes), ...residualValueReads(sourceGraph)];
     const multiGuard = generateMultiResolveGuard(emitted, getImport, hasAsync);
     const assertOne = closed ? 'this._assertRoot(token, false);' : '';
     const aliases = generateAliasMembers(emitted, getImport, getForeignImport, this.containerClassName, this.notFoundErrorClassName, this.helperRefs.formatToken);
+    const legacyLoop = parents ? `
+    // 2. Delegate to parent/legacy containers (useContainer's target, whether a
+    // NeoSyringe container or a declareContainerTokens() legacy adapter, always
+    // ends up here)
+    if (this.legacy) {
+        for (const legacyContainer of this.legacy) {
+            try {
+                if (legacyContainer.resolve) {
+                    ${borrowBefore}
+                    this.notifyResolve(token, legacyResult);
+                    return legacyResult;
+                }
+            } catch (e) {
+                if (!(e instanceof Error && e.name === 'NeoServiceNotFoundError')) throw e;
+            }
+        }
+    }
+` : '';
     const resolveInterior = `
-    ${borrowReset}${parentOpenCheck(hasAsync, false, reconfigurable)}
+    ${borrowReset}${parentOpenCheck(hasAsync, false, reconfigurable, parents)}
     ${multiGuard}${multiGuard ? '\n    ' : ''}// 0. An overridden token always wins, even over a cached real instance.
     if (this.overrides.has(token)) {
       if (!this.instances.has(token)) {
@@ -690,24 +712,7 @@ ${aliases ? `\n    ${aliases.step}` : ''}
       this.notifyResolve(token, result);
       return result;
     }
-
-    // 2. Delegate to parent/legacy containers (useContainer's target, whether a
-    // NeoSyringe container or a declareContainerTokens() legacy adapter, always
-    // ends up here)
-    if (this.legacy) {
-        for (const legacyContainer of this.legacy) {
-            try {
-                if (legacyContainer.resolve) {
-                    ${borrowBefore}
-                    this.notifyResolve(token, legacyResult);
-                    return legacyResult;
-                }
-            } catch (e) {
-                if (!(e instanceof Error && e.name === 'NeoServiceNotFoundError')) throw e;
-            }
-        }
-    }
-
+${legacyLoop}
     throw new ${this.notFoundErrorClassName}(\`[\${this.name}] Service not found or token not registered: \${${this.helperRefs.formatToken}(token)}\`);`;
 
     const bound = boundGuard(emitted, 'resolve()');
@@ -739,9 +744,7 @@ ${concat(captureLines, '\n')}
 
 ${emitManyAliases(this.manyNames)}
 ${emitted.runtimeProfile !== 'minimal' ? `${emitOverrideAliases(this.manyNames)}\n` : ''}
-${legacyParentInterface(this.legacyParentName)}
-
-class ${this.notFoundErrorClassName} extends Error {
+${parents ? `${legacyParentInterface(this.legacyParentName)}\n\n` : ''}class ${this.notFoundErrorClassName} extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 
@@ -756,9 +759,13 @@ class ${this.containerClassName} {
   ${concat([...factories, ...multiFactories], '\n  ')}${factoryHelpers.length > 0 ? fragment`\n\n  ${concat(factoryHelpers, '\n\n  ')}` : ''}
 
   ${hasScopeInputs(emitted)
-    ? inputConstructor(this.legacyParentName)
-    : `constructor(
+    ? inputConstructor(this.legacyParentName, 'NeoContainer', parents)
+    : parents
+      ? `constructor(
     private legacy?: ${this.legacyParentName}[],
+    private name: string = 'NeoContainer'
+  ) {}`
+      : `constructor(
     private name: string = 'NeoContainer'
   ) {}`}
 
@@ -799,7 +806,7 @@ class ${this.containerClassName} {
 
   ${resolveAllMethod}
 
-  ${emitResolveMany(`${boundGuard(emitted, 'resolveMany()')}${manyEntryGuard(hasAsync, false, reconfigurable)}`, this.manyNames)}
+  ${emitResolveMany(`${boundGuard(emitted, 'resolveMany()')}${manyEntryGuard(hasAsync, false, reconfigurable, parents)}`, this.manyNames)}
 
   private resolveLocal(token: unknown): unknown {
     ${resolveCases.join('\n    ')}
@@ -843,9 +850,12 @@ ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
    * initialize(), destroy() and provider construction stay unmarked.
    */
   public generateInstantiation(): string {
-    const legacyArgs = this.graph.legacyContainers ? `[${this.graph.legacyContainers.join(', ')}]` : 'undefined';
     const nameArg = this.graph.containerName ? JSON.stringify(this.graph.containerName) : 'undefined';
-    return pureInstalledNew(this.asyncDisposalBaseName(), this.containerClassName, `${legacyArgs}, ${nameArg}`);
+    const parents = this.emittedParents ?? containerHasParent(this.graph);
+    const args = parents
+      ? `${this.graph.legacyContainers ? `[${this.graph.legacyContainers.join(', ')}]` : 'undefined'}, ${nameArg}`
+      : nameArg;
+    return pureInstalledNew(this.asyncDisposalBaseName(), this.containerClassName, args);
   }
 
   /**
@@ -975,10 +985,9 @@ function runsJobs(graph: DependencyGraph, sorted: TokenId[], getImport: GetImpor
   return hasAsync && initializationJobs(graph, sorted, getImport, minimal) !== undefined;
 }
 
-function runtimeHelpers(hasAsync: boolean, disposer: boolean, jobs: boolean, signalClass?: string, observation?: ObservationInput, shared?: ModuleHelpers): string {
-  return `${touchClosedMethod(observation !== undefined)}
-
-  ${assertParentsMethod()}
+function runtimeHelpers(hasAsync: boolean, disposer: boolean, jobs: boolean, signalClass?: string, observation?: ObservationInput, shared?: ModuleHelpers, parents = true): string {
+  const parentMethod = parents ? `\n\n  ${assertParentsMethod()}` : '';
+  return `${touchClosedMethod(observation !== undefined)}${parentMethod}
   ${hasAsync ? '' : syncNeoFailMethod()}${disposer ? `\n\n  ${disposerMember()}` : ''}${jobs ? `\n\n  ${initSchedulerMember()}` : ''}${signalClass === undefined ? '' : `\n\n  ${signalMembers(signalClass, hasAsync, shared)}`}${observation === undefined ? '' : `\n\n  ${observationMembers(observation)}`}`;
 }
 
