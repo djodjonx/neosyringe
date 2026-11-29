@@ -637,7 +637,7 @@ ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
       for (const helper of linkedHelpers) if (isFactoryHelper(helper.id)) this.shared.claim(helper.id);
       this.shared.claim('formatToken');
     }
-    const resolveAllMethod = generateResolveAllMethod(emitted, getImport, hasAsync, closed);
+    const resolveAllMethod = generateResolveAllMethod(emitted, getImport, hasAsync, closed, this.manyNames.token);
     const initializeMethod = hasAsync
       ? generateInitializeMethod(emitted, sorted, getImport, hasAsync, eagerLines, false, this.containerClassName, observation)
       : eagerLines.length > 0
@@ -703,7 +703,7 @@ ${aliases ? `\n    ${aliases.step}` : ''}
 
     const bound = boundGuard(emitted, 'resolve()');
     const resolveMethod = hasAsync
-      ? `${singleOverload('public', 'resolve')}
+      ? `${singleOverload('public', 'resolve', this.manyNames.token)}
     ${bound}this._guardPublic();
     ${closed ? assertOne + '\n    ' : ''}return this._resolveInternal(token);
   }
@@ -711,14 +711,14 @@ ${aliases ? `\n    ${aliases.step}` : ''}
   ${singleOverload('private', '_resolveInternal')}${resolveInterior}
   }`
       : closed
-        ? `${singleOverload('public', 'resolve')}
+        ? `${singleOverload('public', 'resolve', this.manyNames.token)}
     ${bound}${assertOne}
     return this._resolveInternal(token);
   }
 
   ${singleOverload('private', '_resolveInternal')}${resolveInterior}
   }`
-        : `${singleOverload('public', 'resolve')}
+        : `${singleOverload('public', 'resolve', this.manyNames.token)}
     ${bound}${resolveGuard}${resolveInterior}
   }`;
 

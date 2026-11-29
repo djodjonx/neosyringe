@@ -10,15 +10,21 @@ import { getSimpleName } from '../analyzer/utils/TokenUtils';
  * `name<T>(token): T` as an overload over an `unknown` implementation. The body hands out `unknown`
  * values, and the caller picks the type it expects: the overload states that contract, the
  * implementation never asserts it (TYPES-SAFETY.md, "Méthodes générées").
+ *
+ * `tokenType` is the generated `Token<T>` alias. When it is set, a typed overload is emitted first,
+ * `name<T>(token: Token<T>): T`, so a class, an interface token or a property token infers `T`.
+ * The loose overload stays after it, so a string id still compiles. No string overload is added.
  */
-export function singleOverload(access: 'public' | 'private', name: string): string {
-  return `${access} ${name}<T>(token: unknown): T;
+export function singleOverload(access: 'public' | 'private', name: string, tokenType?: string): string {
+  const typed = tokenType === undefined ? '' : `${access} ${name}<T>(token: ${tokenType}<T>): T;\n`;
+  return `${typed}${access} ${name}<T>(token: unknown): T;
   ${access} ${name}(token: unknown): unknown {`;
 }
 
 /** Same as {@link singleOverload}, for the methods that answer a list. */
-export function listOverload(access: 'public' | 'private', name: string): string {
-  return `${access} ${name}<T>(token: unknown): T[];
+export function listOverload(access: 'public' | 'private', name: string, tokenType?: string): string {
+  const typed = tokenType === undefined ? '' : `${access} ${name}<T>(token: ${tokenType}<T>): T[];\n`;
+  return `${typed}${access} ${name}<T>(token: unknown): T[];
   ${access} ${name}(token: unknown): unknown[] {`;
 }
 
@@ -249,19 +255,20 @@ export function generateResolveAllMethod(
   getImport: GetImport,
   hasAsync: boolean,
   closed = false,
+  tokenType?: string,
 ): string {
   const tail = legacyResolveAll();
   const open = parentOpenCheck(hasAsync);
   const bound = boundGuard(graph, 'resolveAll()');
-  if (closed) return closedResolveAll(graph, getImport, hasAsync, open, tail);
+  if (closed) return closedResolveAll(graph, getImport, hasAsync, open, tail, tokenType);
   if (!graph.multiNodes || graph.multiNodes.size === 0) {
     if (!hasAsync) {
-      return `${listOverload('public', 'resolveAll')}
+      return `${listOverload('public', 'resolveAll', tokenType)}
     ${bound}${open}
     ${tail}
   }`;
     }
-    return `${listOverload('public', 'resolveAll')}
+    return `${listOverload('public', 'resolveAll', tokenType)}
     ${bound}this._guardPublic('resolveAll()');
     return this._resolveAllInternal(token);
   }
@@ -284,14 +291,14 @@ export function generateResolveAllMethod(
   }
 
   if (!hasAsync) {
-    return `${listOverload('public', 'resolveAll')}
+    return `${listOverload('public', 'resolveAll', tokenType)}
     ${bound}${open}
     ${cases.join('\n    ')}
     ${tail}
   }`;
   }
 
-  return `${listOverload('public', 'resolveAll')}
+  return `${listOverload('public', 'resolveAll', tokenType)}
     ${bound}this._guardPublic('resolveAll()');
     return this._resolveAllInternal(token);
   }
@@ -310,6 +317,7 @@ function closedResolveAll(
   hasAsync: boolean,
   open: string,
   tail: string,
+  tokenType?: string,
 ): string {
   const cases: string[] = [];
   if (graph.multiNodes) {
@@ -323,7 +331,7 @@ function closedResolveAll(
   }
   const body = cases.length === 0 ? `${open}\n    ${tail}` : `${open}\n    ${cases.join('\n    ')}\n    ${tail}`;
   const guard = `${boundGuard(graph, 'resolveAll()')}${hasAsync ? `this._guardPublic('resolveAll()');\n    ` : ''}`;
-  return `${listOverload('public', 'resolveAll')}
+  return `${listOverload('public', 'resolveAll', tokenType)}
     ${guard}this._assertRoot(token, true);
     return this._resolveAllInternal(token);
   }
@@ -609,6 +617,7 @@ export function generateDirectResolveAll(
   className: string,
   linearMax: number,
   internalIds: Iterable<TokenId> = graph.multiNodes?.keys() ?? [],
+  tokenType?: string,
 ): { publicMethod: string; internalMethod: string; publicLists: ListReader[]; internalLists: ListReader[] } {
   const tail = legacyResolveAll(!minimal);
   const open = parentOpenCheck(hasAsync, minimal);
@@ -634,7 +643,7 @@ export function generateDirectResolveAll(
   }`;
   if (!closed) {
     return {
-      publicMethod: `${listOverload('public', 'resolveAll')}
+      publicMethod: `${listOverload('public', 'resolveAll', tokenType)}
     ${guard}return this._resolveAllInternal(token);
   }`,
       internalMethod,
@@ -644,7 +653,7 @@ export function generateDirectResolveAll(
   }
   const publicLists = readersFor(graph.publicMultiRoots ?? []);
   return {
-    publicMethod: `${listOverload('public', 'resolveAll')}
+    publicMethod: `${listOverload('public', 'resolveAll', tokenType)}
     ${guard}this._assertRoot(token, true);
     ${open}
     ${readFor(publicLists, '__neoRootLists')}

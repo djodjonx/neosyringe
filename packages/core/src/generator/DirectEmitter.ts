@@ -255,6 +255,7 @@ function tableField(input: OptimizedContainerInput, field: string, entries: read
 function resolveMethods(
   input: OptimizedContainerInput,
   listLocals: boolean,
+  tokenType: string,
 ): { publicMethod: Fragment; internalMethod: string; internalTable: string; rootsTable: string } {
   const guard = `${boundGuard(input.graph, 'resolve()')}${input.hasAsync ? 'this._guardPublic();\n    ' : ''}`;
   const multiGuard = generateMultiResolveGuard(input.graph, input.getImport, input.hasAsync);
@@ -266,7 +267,7 @@ function resolveMethods(
   if (!input.closed) {
     // The open public method calls the dispatcher, so it asks for it.
     return {
-      publicMethod: withNeeds(fragment`${singleOverload('public', 'resolve')}
+      publicMethod: withNeeds(fragment`${singleOverload('public', 'resolve', tokenType)}
     ${guard}return this._resolveInternal(token);
   }`, ['resolveSingle']),
       internalMethod,
@@ -276,7 +277,7 @@ function resolveMethods(
   }
   const roots = dispatchEntries(input, input.graph.publicRoots ?? []);
   return {
-    publicMethod: fragment`${singleOverload('public', 'resolve')}
+    publicMethod: fragment`${singleOverload('public', 'resolve', tokenType)}
     ${guard}this._assertRoot(token, false);
     ${resolveInterior(input, tableRead(input, '__neoRoots', roots), '')}
   }`,
@@ -365,7 +366,7 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   ];
   const needs = factoryContextNeeds(graph);
   const listLocals = !closed || needs.opaque;
-  const resolve = resolveMethods(input, listLocals);
+  const resolve = resolveMethods(input, listLocals, manyNames.token);
   const resolveAll = generateDirectResolveAll(
     graph,
     getImport,
@@ -375,6 +376,7 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
     input.className,
     input.dispatchLinearMax,
     listLocals ? undefined : needs.multiAll,
+    manyNames.token,
   );
   const resolveAllPublic = withNeeds(fragment`${resolveAll.publicMethod}`, closed ? [] : ['resolveAll']);
 
