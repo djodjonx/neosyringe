@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMITTERS, loadSource } from '../helpers/t06-run';
+import { EMITTERS, errorCode, loadSource } from '../helpers/t06-run';
 
 /**
  * The word `reconfiguring` is emitted only when test overrides are on and the profile is full.
@@ -82,5 +82,70 @@ describe('reconfiguring text', () => {
         await opened.container.destroy();
       }
     }
+  });
+});
+
+/**
+ * The reference emitter writes `override()` for every profile when test overrides are on.
+ * The guards and the field must be there too, or `destroy()` during the awaited disposer is not refused.
+ */
+function minimalDisposable(kind: 'sync' | 'async'): string {
+  const asyncFactory = kind === 'async' ? 'async ' : '';
+  const name = kind === 'async' ? 'ReconfigAsync' : 'ReconfigSync';
+  return `${STUB}
+interface Port { tag: string }
+const port = useInterface<Port>();
+export const box = defineBuilderConfig({
+  name: '${name}',
+  runtime: { profile: 'minimal' },
+  injections: [{
+    token: port,
+    useFactory: true,
+    dependencies: [],
+    provider: ${asyncFactory}() => ({
+      tag: 'original',
+      async dispose(): Promise<void> {
+        await (globalThis as { __r2Gate: Promise<void> }).__r2Gate;
+      },
+    }),
+  }],
+});
+`;
+}
+
+async function destroyDuringOverride(kind: 'sync' | 'async'): Promise<void> {
+  let release = (): void => {};
+  const gate = new Promise<void>((done) => {
+    release = done;
+  });
+  Reflect.set(globalThis, '__r2Gate', gate);
+  const loaded = loadSource(minimalDisposable(kind));
+  const opened = loaded.open('box', { emitter: 'reference', testOverrides: true });
+  try {
+    if (kind === 'async') await opened.container.initialize();
+    const token = loaded.token(opened.graph, 'Port');
+    opened.container.resolve(token);
+    const pending = opened.container.override(token, () => ({ tag: 'next' }));
+    const stopped = opened.container.destroy().then(() => undefined, (error: unknown) => error);
+    release();
+    release = () => {};
+    expect(errorCode(await stopped), kind).toBe('NEO_CONTAINER_BUSY');
+    await pending;
+    const marker = kind === 'sync' ? 'private _reconfiguring = false' : "'reconfiguring'";
+    expect(opened.source.includes(marker), kind).toBe(true);
+  } finally {
+    release();
+    Reflect.deleteProperty(globalThis, '__r2Gate');
+    await opened.container.destroy().catch(() => undefined);
+  }
+}
+
+describe('reference minimal reconfigure', () => {
+  it('R3 reference minimal async with testOverrides refuses destroy during an override', async () => {
+    await destroyDuringOverride('async');
+  });
+
+  it('R3 reference minimal sync with testOverrides refuses destroy during an override', async () => {
+    await destroyDuringOverride('sync');
   });
 });
