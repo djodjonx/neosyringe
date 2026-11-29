@@ -1,7 +1,7 @@
 import path from 'node:path';
 import * as esbuild from 'esbuild';
 import { afterEach, describe, expect, it } from 'vitest';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { NEO, Workspace } from './helpers/session-harness';
 
 /**
@@ -75,5 +75,36 @@ describe('T04 sources kept across rebuilds', () => {
     expect(first).toBeGreaterThanOrEqual(FILES + 1);
     // nothing was kept: the second build parses every project file again
     expect(second).toBe(first);
+  });
+
+  it('T04-R3 the retained sources are the files the last Program read, and no deleted file stays', async () => {
+    const dir = project('t04-r3-');
+    const { plugin, hooks } = workspace.esbuild(path.join(dir, 'tsconfig.json'));
+    const context = await esbuild.context({
+      entryPoints: [path.join(dir, 'app.ts')],
+      bundle: true,
+      write: false,
+      format: 'esm',
+      platform: 'node',
+      logLevel: 'silent',
+      plugins: [plugin],
+    });
+    try {
+      await context.rebuild();
+      // the project files and the sources of the runtime the tsconfig maps in
+      const before = hooks.state.projectSources?.size ?? 0;
+      expect(before).toBeGreaterThanOrEqual(FILES + 1);
+      // dep3.ts is deleted and no longer imported
+      rmSync(path.join(dir, 'dep3.ts'));
+      const app = readFileSync(path.join(dir, 'app.ts'), 'utf8')
+        .replace("import { Dep3 } from './dep3';\n", '')
+        .replace(', { token: Dep3 }', '');
+      writeFileSync(path.join(dir, 'app.ts'), app);
+      await context.rebuild();
+      expect(hooks.state.projectSources?.size).toBe(before - 1);
+      expect([...(hooks.state.projectSources?.keys() ?? [])].some((key) => key.endsWith('dep3.ts'))).toBe(false);
+    } finally {
+      await context.dispose();
+    }
   });
 });
