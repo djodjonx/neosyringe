@@ -1,4 +1,5 @@
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -304,6 +305,39 @@ function ctxManyFile(): string {
   );
 }
 
+/**
+ * A factory of another file, copied into the container of this one: its text holds an interface token and its context is
+ * annotated with the public type. The copy is rebound by name, so the typed rewrite must leave the type text in place.
+ */
+const FOREIGN_PARTIAL = [
+  "import { definePartialConfig, useInterface, type FactoryContext } from '@djodjonx/neosyringe';",
+  'export interface Clock { now(): number; }',
+  'export interface Stamp { stamped(): number; }',
+  'export const part = definePartialConfig({',
+  '  expects: [useInterface<Clock>()],',
+  '  injections: [',
+  '    {',
+  '      token: useInterface<Stamp>(), useFactory: true, dependencies: [useInterface<Clock>()],',
+  '      provider: (ctx: FactoryContext) => { const clock: Clock = ctx.resolve(useInterface<Clock>()); return { stamped: () => clock.now() + 1 }; },',
+  '    },',
+  '  ],',
+  '});',
+  '',
+].join('\n');
+
+const FOREIGN_CONTAINER = [
+  "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';",
+  "import { part, type Clock, type Stamp } from './foreign-partial';",
+  'export const box = defineBuilderConfig({',
+  "  name: 'InlineForeign',",
+  '  extends: [part],',
+  '  injections: [{ token: useInterface<Clock>(), useFactory: true, dependencies: [], provider: () => ({ now: () => 41 }) }],',
+  '});',
+  'const stamp: Stamp = box.resolve(useInterface<Stamp>());',
+  'export const stamped: number = stamp.stamped();',
+  '',
+].join('\n');
+
 const FILES: Record<string, string> = {
   'open.ts': containerFile('InlineOpen', ''),
   'closed.ts': containerFile('InlineClosed', "optimization: { mode: 'closed', roots: [UserService, Later] },"),
@@ -327,6 +361,8 @@ const FILES: Record<string, string> = {
     '',
   ].join('\n'),
   'many.ts': MANY_FILE,
+  'foreign-partial.ts': FOREIGN_PARTIAL,
+  'foreign.ts': FOREIGN_CONTAINER,
   'ctx-reads.ts': ctxFile('InlineCtxReads', CTX_READS),
   'ctx-values.ts': ctxFile('InlineCtxValues', CTX_VALUES),
   'ctx-shapes.ts': ctxFile('InlineCtxShapes', SHAPE_BODY, SHAPE_TAIL, SHAPE_HEAD),
@@ -440,6 +476,26 @@ function transformedText(name: string): string {
   return file.text;
 }
 
+/** The transformed `foreign.ts` and `foreign-partial.ts`, transpiled to CommonJS and run against the built runtime. */
+function runForeign(): Record<string, unknown> {
+  const transformed = neoSyringeTransformer(programOf(['foreign.ts']), undefined, {}, extras);
+  const runtime = createRequire(import.meta.url)(path.join(REPO, 'packages/neosyringe/dist/index.cjs')) as Record<string, unknown>;
+  const modules = new Map<string, Record<string, unknown>>();
+  const load = (name: string): Record<string, unknown> => {
+    const known = modules.get(name);
+    if (known) return known;
+    const file = transformed.getSourceFile(path.join(dir, `${name}.ts`));
+    if (!file) throw new Error(`missing ${name} in the transformed program`);
+    const javascript = ts.transpileModule(file.text, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
+    const exported: Record<string, unknown> = {};
+    modules.set(name, exported);
+    const run = new Function('exports', 'require', javascript) as (exports: Record<string, unknown>, require: (id: string) => unknown) => void;
+    run(exported, (id) => (id === '@djodjonx/neosyringe' ? runtime : load(id.replace(/^\.\//, ''))));
+    return exported;
+  };
+  return load('foreign');
+}
+
 describe('T23 B5 the transformed program type-checks with the consumer options (inline layout)', () => {
   it('T23-R1 factories written against the public FactoryContext, in an open container, raise no diagnostic', () => {
     expect(diagnosticsOf(['open.ts'])).toEqual([]);
@@ -480,6 +536,11 @@ describe('T23 B5 the transformed program type-checks with the consumer options (
       "TS2322 ctx-shapes-wrong.ts Type 'Clock' is not assignable to type 'string'.",
       "TS2322 ctx-shapes-wrong.ts Type 'Mail | Clock' is not assignable to type 'string'.   Type 'Mail' is not assignable to type 'string'.",
     ]);
+  }, TEST_TIMEOUT);
+
+  it('E17-P23 a factory copied from a partial of another file, with an interface token in its text, type-checks and the module runs', () => {
+    expect(diagnosticsOf(['foreign.ts'])).toEqual([]);
+    expect(runForeign().stamped).toBe(42);
   }, TEST_TIMEOUT);
 
   it('E17-P22 1000 interface tokens in one resolveMany of a FactoryContext compile on the transformed program', () => {
