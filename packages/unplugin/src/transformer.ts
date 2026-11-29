@@ -116,6 +116,7 @@ export default function neoSyringeTransformer(
         errorPrefix: '[neosyringe-transformer]',
         hostProgram: analysisProgram,
         hostSource: sourceFile,
+        typedTokens: true,
       });
     } catch (error: unknown) {
       throw withResolutionUsages(error, analysisProgram);

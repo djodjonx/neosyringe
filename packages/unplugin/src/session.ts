@@ -144,6 +144,8 @@ export interface SessionInput {
   warn?: (message: string) => void;
   hostProgram?: ts.Program;
   hostSource?: ts.SourceFile;
+  /** ts-patch Program only: an interface or property id is written as a typed expression, not a bare string. */
+  typedTokens?: boolean;
 }
 
 export interface SessionOutput {
@@ -718,10 +720,11 @@ function cachedForeignUseEdits(
   checker: ts.TypeChecker,
   usedTokens: Map<string, UsedTokenEntry>,
   cache: Map<ts.SourceFile, readonly SourceEdit[]>,
+  typed?: boolean,
 ): readonly SourceEdit[] {
   const cached = cache.get(sourceFile);
   if (cached) return cached;
-  const collected = collectUseSiteEdits(sourceFile, checker, usedTokens);
+  const collected = collectUseSiteEdits(sourceFile, checker, usedTokens, { typed });
   cache.set(sourceFile, collected);
   return collected;
 }
@@ -750,6 +753,7 @@ export function attachRewrites(
   checker: ts.TypeChecker,
   usedTokens: Map<string, UsedTokenEntry>,
   foreignEdits: Map<ts.SourceFile, readonly SourceEdit[]>,
+  typed?: boolean,
 ): void {
   visitServices(graph, (node) => {
     const { service } = node;
@@ -759,7 +763,7 @@ export function attachRewrites(
     if (registrationFile.fileName !== origin.file) return;
     const fileEdits = registrationFile === sourceFile
       ? edits
-      : cachedForeignUseEdits(registrationFile, checker, usedTokens, foreignEdits);
+      : cachedForeignUseEdits(registrationFile, checker, usedTokens, foreignEdits, typed);
     const rewrites = rewritesIn(origin, fileEdits);
     if (rewrites.length === 0) return;
     if (service.type === 'factory') service.factoryRewrites = rewrites;
@@ -986,7 +990,7 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
   const useEdits: SourceEdit[] = [];
   if (sourceFile && typeof checker.getSymbolAtLocation === 'function') {
     pureEdits.push(...collectDefinePartialConfigPureEdits(sourceFile, checker));
-    useEdits.push(...collectUseSiteEdits(sourceFile, checker, input.state.usedTokens));
+    useEdits.push(...collectUseSiteEdits(sourceFile, checker, input.state.usedTokens, { typed: input.typedTokens }));
   }
 
   const foreignEdits = new Map<ts.SourceFile, readonly SourceEdit[]>();
@@ -1012,7 +1016,7 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
   const snapshot = analysisSnapshot(thisFileGraphs, program);
   const mapFiles: string[] = [sourceFile?.fileName ?? key];
   for (const graph of thisFileGraphs) {
-    if (sourceFile) attachRewrites(graph, sourceFile, useEdits, checker, input.state.usedTokens, foreignEdits);
+    if (sourceFile) attachRewrites(graph, sourceFile, useEdits, checker, input.state.usedTokens, foreignEdits, input.typedTokens);
     const generator = new Generator(
       graph,
       true,

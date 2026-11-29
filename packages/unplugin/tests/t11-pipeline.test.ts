@@ -309,7 +309,9 @@ describe('T11 pipeline', () => {
     expect(typeof (plugin.mod.empty as { resolve?: unknown }).resolve).toBe('function');
 
     expect(transformer.error).toBe('');
-    expect(transformer.text).toBe(plugin.texts.get('app.ts'));
+    // The ts-patch Program writes an interface id as a typed expression (`"id" as string & { __brand: ...; __type: X }`) so the
+    // checker reads the interface; the bundler text keeps the bare string. Without that annotation the two texts are the same.
+    expect(transformer.text?.replace(/ as string & \{ __brand: '(?:Interface|Property)Token'; __type: [^}]*\}/g, '')).toBe(plugin.texts.get('app.ts'));
     const tLeft = transformer.mod.leftInstance as () => { side: string };
     const tRight = transformer.mod.rightInstance as () => { side: string };
     expect(tLeft()).toBeInstanceOf(transformer.mod.LeftImpl);
