@@ -262,17 +262,86 @@ export const onTail = defineBuilderConfig({ injections: goodThenBad });
     expect(found.map((item) => item.code), output).toEqual(['2769', '2769', '2769', '2769']);
   });
 
-  it('W8 a widened array of right factories is accepted, and the union limit is pinned', () => {
+  it('W8 a widened array of right factories is accepted', () => {
     const run = runProject(`${FACTORY_SHAPES}
 declare const goodArray: GoodF[];
 declare const annotated: Injection[];
 export const onGood = defineBuilderConfig({ injections: goodArray });
 export const onAnnotated = defineBuilderConfig({ injections: annotated });
-// Known limit: a union element hides the wrong member, so these two stay accepted.
+`);
+    const output = `${run.stdout ?? ''}\n${run.stderr ?? ''}`;
+    expect(run.status, output).toBe(0);
+  });
+
+  it('W8b a union of a wrong and a right factory is refused', () => {
+    const source = `${FACTORY_SHAPES}
 declare const unionArray: (BadF | GoodF)[];
 declare const unionTuple: [BadF | GoodF];
+declare const unionReadonly: readonly (BadF | GoodF)[];
 export const onUnionArray = defineBuilderConfig({ injections: unionArray });
 export const onUnionTuple = defineBuilderConfig({ injections: unionTuple });
+export const onUnionReadonly = defineBuilderConfig({ injections: unionReadonly });
+`;
+    const run = runProject(source);
+    const output = `${run.stdout ?? ''}\n${run.stderr ?? ''}`;
+    const found = diagnostics(output);
+    const wanted = ['onUnionArray', 'onUnionTuple', 'onUnionReadonly'].map((name) => lineOf(source, `export const ${name}`));
+    expect(found.map((item) => item.line), output).toEqual(wanted);
+    expect(found.map((item) => item.code), output).toEqual(['2769', '2769', '2769']);
+    const callees = wanted.map((line) => (source.split('\n')[line - 1] ?? '').indexOf('defineBuilderConfig') + 1);
+    expect(found.map((item) => item.column), output).toEqual(callees);
+  });
+
+  it('W8c a union of right factories is accepted', () => {
+    const run = runProject(`${FACTORY_SHAPES}
+type AsyncF = { token: typeof port; useFactory: true; dependencies: []; provider: (c: FactoryContext) => Promise<Port> };
+type OtherF = { token: typeof port; useFactory: true; provider: () => Port };
+declare const unionArray: (GoodF | AsyncF | OtherF)[];
+declare const unionTuple: [GoodF | AsyncF];
+declare const unionReadonly: readonly (GoodF | OtherF)[];
+export const onUnionArray = defineBuilderConfig({ injections: unionArray });
+export const onUnionTuple = defineBuilderConfig({ injections: unionTuple });
+export const onUnionReadonly = defineBuilderConfig({ injections: unionReadonly });
+`);
+    const output = `${run.stdout ?? ''}\n${run.stderr ?? ''}`;
+    expect(run.status, output).toBe(0);
+  });
+
+  it('W8d a union of a wrong and a right alias is refused, a union of right aliases is accepted', () => {
+    const source = `
+import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+interface Logger { id: string }
+interface Other { label: string }
+class Console { id = 'console'; }
+class Clock { id = 'clock'; }
+const logger = useInterface<Logger>();
+const other = useInterface<Other>();
+type BadAlias = { token: typeof other; useExisting: typeof Console };
+type GoodAlias = { token: typeof logger; useExisting: typeof Console };
+type GoodClock = { token: typeof logger; useExisting: typeof Clock };
+declare const badUnion: (BadAlias | GoodAlias)[];
+declare const goodUnion: (GoodAlias | GoodClock)[];
+export const onBadUnion = defineBuilderConfig({ injections: badUnion });
+export const onGoodUnion = defineBuilderConfig({ injections: goodUnion });
+`;
+    const run = runProject(source);
+    const output = `${run.stdout ?? ''}\n${run.stderr ?? ''}`;
+    expect(diagnostics(output).map((item) => item.line), output).toEqual([lineOf(source, 'export const onBadUnion')]);
+    expect(diagnostics(output).map((item) => item.code), output).toEqual(['2769']);
+  });
+
+  it('W8e an any element is accepted as before', () => {
+    const run = runProject(`
+import { defineBuilderConfig } from '@djodjonx/neosyringe';
+class A { value = 1; }
+declare const anyArr: any[];
+declare const anyTuple: [any];
+declare const anyValue: any;
+declare const parsed: ReturnType<typeof JSON.parse>[];
+export const onAnyArray = defineBuilderConfig({ injections: anyArr });
+export const onAnyTuple = defineBuilderConfig({ injections: anyTuple });
+export const onAnyMember = defineBuilderConfig({ injections: [{ token: A }, anyValue as any] });
+export const onParsed = defineBuilderConfig({ injections: parsed });
 `);
     const output = `${run.stdout ?? ''}\n${run.stderr ?? ''}`;
     expect(run.status, output).toBe(0);
