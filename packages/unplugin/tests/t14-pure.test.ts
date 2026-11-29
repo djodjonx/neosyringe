@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 // The plugin imports @djodjonx/neosyringe-core from dist. These tests follow src
@@ -16,6 +16,11 @@ import type { PluginConfig } from 'ts-patch';
 import { TSContext } from '@djodjonx/neosyringe-core/context';
 import { neoSyringePlugin } from '../src/index';
 import neoSyringeTransformer from '../src/transformer';
+
+// One root. The plugin reads every root of the tsconfig it finds (topic 04, step 1). These builds omit `project`,
+// so that tsconfig is the repository's and each fixture parses every package. The harness tsconfig is the same
+// compilerOptions and paths, with a single root.
+const HARNESS_PROJECT = fileURLToPath(new URL('../../../tests/e2e/fixtures/tsconfig.harness.json', import.meta.url));
 
 // Real esbuild, Rollup and TypeScript program builds are slower on CI under
 // coverage (measured up to 6.8 s). Scoped to this file; the worker resets it.
@@ -126,7 +131,7 @@ async function bundleFixture(
     alias,
     logLevel: 'silent',
     minify: false,
-    plugins: [neoSyringePlugin.esbuild({ debug: false })],
+    plugins: [neoSyringePlugin.esbuild({ debug: false, project: HARNESS_PROJECT })],
   });
   const output = built.outputFiles?.[0];
   if (!output) throw new Error('esbuild n\'a pas émis de fichier');
@@ -172,7 +177,7 @@ async function bundleFixture(
   try {
     rollupBuild = await rollup({
       input: entry,
-      plugins: [resolution, neoSyringePlugin.rollup({ debug: false }), stripTypes],
+      plugins: [resolution, neoSyringePlugin.rollup({ debug: false, project: HARNESS_PROJECT }), stripTypes],
       treeshake: true,
       onwarn(warning) {
         if (warning.code !== 'SOURCEMAP_BROKEN') throw new Error(warning.message);
@@ -222,7 +227,7 @@ function parseErrorCount(source: string): number {
 }
 
 function pluginText(file: string): string {
-  const plugin = neoSyringePlugin.vite({ debug: false });
+  const plugin = neoSyringePlugin.vite({ debug: false, project: HARNESS_PROJECT });
   const source = readFileSync(file, 'utf8');
   // @ts-expect-error unplugin hook is callable in tests
   const output = plugin.transform(source, file) as string | { code?: string } | null | undefined;
