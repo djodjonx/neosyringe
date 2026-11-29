@@ -20,7 +20,6 @@ export const FROZEN_INITIALIZE_FULL = `public initialize(options?: { readonly si
     if (this._state === 'destroying' || this._state === 'destroyed') {
       return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
     }
-    if (this._state === 'reconfiguring') return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     if (__neoUser !== undefined && (__neoUser === null || typeof __neoUser.addEventListener !== 'function' || typeof __neoUser.removeEventListener !== 'function')) return Promise.reject(new TypeError('initialize() needs an AbortSignal in options.signal'));
     return this._startInitialize(__neoUser);
   }
@@ -155,7 +154,6 @@ export const FROZEN_INITIALIZE_MINIMAL = `public initialize(options?: { readonly
     if (this._state === 'destroying' || this._state === 'destroyed') {
       return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
     }
-    
     if (__neoUser !== undefined && (__neoUser === null || typeof __neoUser.addEventListener !== 'function' || typeof __neoUser.removeEventListener !== 'function')) return Promise.reject(new TypeError('initialize() needs an AbortSignal in options.signal'));
     return this._startInitialize(__neoUser);
   }

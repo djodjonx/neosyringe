@@ -580,11 +580,15 @@ export class Generator {
     const resolveGuard = buildAsyncResolveGuard(hasAsync);
     const eagerLines = eagerSyncLines(emitted, getImport, hasAsync);
     const observation = this.options?.observation === true;
+    // The reconfiguration state is a test-override feature of the full profile. A full container built without
+    // testOverrides, and every minimal container, writes none of that text.
+    const minimalProfile = emitted.runtimeProfile === 'minimal';
+    const reconfigurable = !minimalProfile && this.testOverrides;
     const observed = (minimal: boolean): ObservationInput | undefined =>
-      observation ? { className: this.containerClassName, containerId: this.artifactKey, hasAsync, minimal } : undefined;
+      observation ? { className: this.containerClassName, containerId: this.artifactKey, hasAsync, minimal, reconfigurable } : undefined;
 
     if (this.useOptimizedEmitter()) {
-      const state = containerState(emitted, hasAsync, eagerLines, this.containerClassName, emitted.runtimeProfile === 'minimal');
+      const state = containerState(emitted, hasAsync, eagerLines, this.containerClassName, minimalProfile, reconfigurable);
       const containerClass = emitOptimizedContainer({
         graph: emitted,
         sorted,
@@ -592,7 +596,8 @@ export class Generator {
         getForeignImport,
         hasAsync,
         closed,
-        minimal: emitted.runtimeProfile === 'minimal',
+        minimal: minimalProfile,
+        reconfigurable,
         testOverrides: this.testOverrides,
         className: this.containerClassName,
         notFoundErrorClassName: this.notFoundErrorClassName,
@@ -603,7 +608,7 @@ export class Generator {
         dispatchLinearMax: this.dispatch?.linearMax ?? DISPATCH_LINEAR_MAX,
         stateFields: `${state.stateFields}${state.eagerField}`,
         ...rootMembers(emitted, closed, getImport, this.containerClassName),
-        runtimeHelpers: runtimeHelpers(hasAsync, needsDisposer(emitted, hasAsync), runsJobs(emitted, sorted, getImport, hasAsync, emitted.runtimeProfile === 'minimal'), needsSignal(emitted, hasAsync) ? this.containerClassName : undefined, observed(emitted.runtimeProfile === 'minimal'), this.shared),
+        runtimeHelpers: runtimeHelpers(hasAsync, needsDisposer(emitted, hasAsync), runsJobs(emitted, sorted, getImport, hasAsync, minimalProfile), needsSignal(emitted, hasAsync) ? this.containerClassName : undefined, observed(minimalProfile), this.shared),
         debugGetters: this.emitDebugGetter(emitted),
         copy,
         observation,
@@ -616,7 +621,7 @@ ${this.renderImportLines(imports, sourceGraph, typeImports).join('\n')}
 ${concat([...captureHoists(sourceGraph, copy, hoistTypes), ...residualValueReads(sourceGraph)], '\n')}
 
 ${containerClass}
-${asyncDisposalTypes(this.containerClassName)}${signalTypes(this.containerClassName, needsSignal(emitted, hasAsync), hasAsync, hasFactory(emitted) ? this.manyNames : undefined)}${observation ? observationTypes(this.containerClassName) : ''}
+${asyncDisposalTypes(this.containerClassName)}${signalTypes(this.containerClassName, needsSignal(emitted, hasAsync), hasAsync, hasFactory(emitted) ? this.manyNames : undefined)}${observation ? observationTypes(this.containerClassName, reconfigurable) : ''}
 ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
     }
 
@@ -637,14 +642,14 @@ ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
       for (const helper of linkedHelpers) if (isFactoryHelper(helper.id)) this.shared.claim(helper.id);
       this.shared.claim('formatToken');
     }
-    const resolveAllMethod = generateResolveAllMethod(emitted, getImport, hasAsync, closed, this.manyNames.token);
+    const resolveAllMethod = generateResolveAllMethod(emitted, getImport, hasAsync, closed, this.manyNames.token, reconfigurable);
     const initializeMethod = hasAsync
-      ? generateInitializeMethod(emitted, sorted, getImport, hasAsync, eagerLines, false, this.containerClassName, observation)
+      ? generateInitializeMethod(emitted, sorted, getImport, hasAsync, eagerLines, false, this.containerClassName, observation, reconfigurable)
       : eagerLines.length > 0
-        ? generateEagerSyncInitialize(eagerLines, false, boundInitializeGuard(emitted))
-        : generateSyncInitializeMethod(false, boundInitializeGuard(emitted));
-    const createScopeMethod = generateScopeMethod(emitted, this.containerClassName, hasAsync, false, observation);
-    const destroyMethod = generateDestroyMethod(emitted, sorted, getImport, hasAsync, false, observation);
+        ? generateEagerSyncInitialize(eagerLines, false, boundInitializeGuard(emitted), reconfigurable)
+        : generateSyncInitializeMethod(false, boundInitializeGuard(emitted), reconfigurable);
+    const createScopeMethod = generateScopeMethod(emitted, this.containerClassName, hasAsync, false, observation, reconfigurable);
+    const destroyMethod = generateDestroyMethod(emitted, sorted, getImport, hasAsync, false, observation, reconfigurable);
     const overrideMethods = generateOverrideMethods(emitted, sorted, getImport, hasAsync, this.testOverrides, emitted.runtimeProfile === 'minimal' ? undefined : this.manyNames, observation);
 
     const importLines = this.renderImportLines(imports, sourceGraph, typeImports);
@@ -654,14 +659,14 @@ ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
     const borrowBefore = `const legacyResult = legacyContainer.resolve(token);
                     if (legacyResult != null) this._borrowed.add(legacyResult);`;
     const borrowNotify = '';
-    const { stateFields, eagerField } = containerState(emitted, hasAsync, eagerLines, this.containerClassName);
+    const { stateFields, eagerField } = containerState(emitted, hasAsync, eagerLines, this.containerClassName, false, reconfigurable);
     const runtimeHelpersText = runtimeHelpers(hasAsync, needsDisposer(emitted, hasAsync), runsJobs(emitted, sorted, getImport, hasAsync), needsSignal(emitted, hasAsync) ? this.containerClassName : undefined, observed(false), this.shared);
     const captureLines: Piece[] = [...captureHoists(sourceGraph, copy, hoistTypes), ...residualValueReads(sourceGraph)];
     const multiGuard = generateMultiResolveGuard(emitted, getImport, hasAsync);
     const assertOne = closed ? 'this._assertRoot(token, false);' : '';
     const aliases = generateAliasMembers(emitted, getImport, getForeignImport, this.containerClassName, this.notFoundErrorClassName, this.helperRefs.formatToken);
     const resolveInterior = `
-    ${borrowReset}${parentOpenCheck(hasAsync)}
+    ${borrowReset}${parentOpenCheck(hasAsync, false, reconfigurable)}
     ${multiGuard}${multiGuard ? '\n    ' : ''}// 0. An overridden token always wins, even over a cached real instance.
     if (this.overrides.has(token)) {
       if (!this.instances.has(token)) {
@@ -790,7 +795,7 @@ class ${this.containerClassName} ${asyncDisposalExtends(this.asyncDisposalBaseNa
 
   ${resolveAllMethod}
 
-  ${emitResolveMany(`${boundGuard(emitted, 'resolveMany()')}${manyEntryGuard(hasAsync, false)}`, this.manyNames)}
+  ${emitResolveMany(`${boundGuard(emitted, 'resolveMany()')}${manyEntryGuard(hasAsync, false, reconfigurable)}`, this.manyNames)}
 
   private resolveLocal(token: unknown): unknown {
     ${resolveCases.join('\n    ')}
@@ -799,7 +804,7 @@ class ${this.containerClassName} ${asyncDisposalExtends(this.asyncDisposalBaseNa
 ${aliases ? `\n  ${aliases.members}\n` : ''}
   ${this.emitDebugGetter(emitted)}
 }
-${asyncDisposalTypes(this.containerClassName)}${signalTypes(this.containerClassName, needsSignal(emitted, hasAsync), hasAsync, hasFactory(emitted) ? this.manyNames : undefined)}${observation ? observationTypes(this.containerClassName) : ''}
+${asyncDisposalTypes(this.containerClassName)}${signalTypes(this.containerClassName, needsSignal(emitted, hasAsync), hasAsync, hasFactory(emitted) ? this.manyNames : undefined)}${observation ? observationTypes(this.containerClassName, reconfigurable) : ''}
 ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
   }
 
@@ -935,6 +940,7 @@ function containerState(
   eagerLines: string[],
   className: string,
   minimal = false,
+  reconfigurable = !minimal,
 ): { stateFields: string; eagerField: string } {
   const borrowedList = borrowedSeeds(graph).join(', ');
   const scopeFields = `private _closed = false;
@@ -942,7 +948,7 @@ function containerState(
   private _destroyWork?: Promise<void>;`;
   const eagerField = !hasAsync && eagerLines.length > 0 ? '\n  private _eagerOnce = false;' : '';
   const stateFields = hasAsync
-    ? `private _state: 'created' | 'initializing' | 'cancelling' ${minimal ? '' : "| 'reconfiguring' "}| 'ready' | 'failed' | 'destroying' | 'destroyed' = 'created';
+    ? `private _state: 'created' | 'initializing' | 'cancelling' ${reconfigurable ? "| 'reconfiguring' " : ''}| 'ready' | 'failed' | 'destroying' | 'destroyed' = 'created';
   private _initWork?: Promise<void>;
   private _initObserved?: Promise<void>;
   private _initEarly?: { readonly promise: Promise<void>; readonly resolve: () => void; readonly reject: (reason: unknown) => void };
@@ -955,7 +961,7 @@ function containerState(
   private _initJournal: unknown[] = [];
   ${scopeFields}
   private _syncInit = 0;`
-    : `${minimal ? '' : 'private _reconfiguring = false;\n  '}private _failure?: unknown;
+    : `${reconfigurable ? 'private _reconfiguring = false;\n  ' : ''}private _failure?: unknown;
   ${scopeFields}`;
   return { stateFields, eagerField };
 }

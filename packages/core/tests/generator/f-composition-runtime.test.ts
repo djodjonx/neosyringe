@@ -717,7 +717,7 @@ describe('I3 one state authority', () => {
         });
       });
 
-      it(`I3 a sync container has no _state: its authority is _closed, _failure and _reconfiguring, each declared at most once (${emitter} ${profile})`, async () => {
+      it(`I3 a sync container without testOverrides has no _state and no _reconfiguring: its authority is _closed and _failure (${emitter} ${profile})`, async () => {
         const source = `${HEAD}
 export class S { dispose(): void { bump('dispose:S'); } }
 const bump = (key: string): void => { probe.log.push(key); };
@@ -729,8 +729,8 @@ export const box = defineBuilderConfig({ name: 'Sync', runtime: { profile: '${pr
         for (const field of ['_closed', '_failure']) {
           expect(text.match(new RegExp(`private ${field}\\b`, 'g')), field).toHaveLength(1);
         }
-        // The flag is declared once where the container can reconfigure: the full profile, and the reference emitter in both.
-        expect(text.match(/private _reconfiguring\b/g)?.length ?? 0, '_reconfiguring').toBe(profile === 'full' || emitter === 'reference' ? 1 : 0);
+        // testOverrides is off, so neither profile and neither emitter declares the reconfiguration flag.
+        expect(text.match(/private _reconfiguring\b/g)?.length ?? 0, '_reconfiguring').toBe(0);
       });
     }
   }

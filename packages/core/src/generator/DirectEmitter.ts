@@ -69,6 +69,8 @@ export interface OptimizedContainerInput {
   closed: boolean;
   /** Runtime profile. Minimal drops on(), override(), clearOverrides() and their state. */
   minimal: boolean;
+  /** Full profile with test overrides: the generated class has the reconfiguration state. */
+  reconfigurable: boolean;
   testOverrides: boolean;
   className: string;
   notFoundErrorClassName: string;
@@ -223,7 +225,7 @@ function overrideBlock(input: OptimizedContainerInput): string {
  * cached instance. A table miss falls through to the parent containers and to the not-found error.
  */
 function resolveInterior(input: OptimizedContainerInput, read: string, multiGuard: string): string {
-  return `${parentOpenCheck(input.hasAsync, input.minimal)}
+  return `${parentOpenCheck(input.hasAsync, input.minimal, input.reconfigurable)}
     ${multiGuard}
     ${overrideBlock(input)}
     ${read}
@@ -377,6 +379,7 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
     input.dispatchLinearMax,
     listLocals ? undefined : needs.multiAll,
     manyNames.token,
+    input.reconfigurable,
   );
   const resolveAllPublic = withNeeds(fragment`${resolveAll.publicMethod}`, closed ? [] : ['resolveAll']);
 
@@ -396,16 +399,16 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   );
 
   const initialize = hasAsync
-    ? generateInitializeMethod(graph, sorted, getImport, hasAsync, input.eagerLines, minimal, input.className, observation)
+    ? generateInitializeMethod(graph, sorted, getImport, hasAsync, input.eagerLines, minimal, input.className, observation, input.reconfigurable)
     : input.eagerLines.length > 0
-      ? generateEagerSyncInitialize(input.eagerLines, minimal, boundInitializeGuard(graph))
-      : generateSyncInitializeMethod(minimal, boundInitializeGuard(graph));
-  const destroy = generateDestroyMethod(graph, sorted, getImport, hasAsync, minimal, observation);
+      ? generateEagerSyncInitialize(input.eagerLines, minimal, boundInitializeGuard(graph), input.reconfigurable)
+      : generateSyncInitializeMethod(minimal, boundInitializeGuard(graph), input.reconfigurable);
+  const destroy = generateDestroyMethod(graph, sorted, getImport, hasAsync, minimal, observation, input.reconfigurable);
   const tableFields = minimal ? '' : tableFieldsOf(input.className, unified, input.testOverrides);
   const members: Piece[] = [
     input.runtimeHelpers + input.assertRootMethod,
     initialize,
-    generateScopeMethod(graph, input.className, hasAsync, minimal, observation),
+    generateScopeMethod(graph, input.className, hasAsync, minimal, observation, input.reconfigurable),
   ];
   // The policy and the lease of the declared factories, and the context class every factory shares: only the helpers a creator asks for.
   // Shared, they are written once for the module, and the class only calls them.
@@ -429,7 +432,7 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   members.push(destroy, resolveAllPublic);
   if (readsParentForAlias(graph)) members.push(parentReadMethod(input.notFoundErrorClassName, input.className, refs.formatToken));
   // A public member: it loops over the public `resolve`, so a token has the guard, the closed-root check and the events of a single call.
-  members.push(emitResolveMany(`${boundGuard(graph, 'resolveMany()')}${manyEntryGuard(hasAsync, minimal)}`, manyNames));
+  members.push(emitResolveMany(`${boundGuard(graph, 'resolveMany()')}${manyEntryGuard(hasAsync, minimal, input.reconfigurable)}`, manyNames));
   const many = linked.get('resolveAll');
   if (many) members.push(many);
   members.push(...listMembers(input, resolveAll.publicLists, many ? resolveAll.internalLists : []));

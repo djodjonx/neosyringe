@@ -34,20 +34,23 @@ export interface ObservationInput {
   hasAsync: boolean;
   /** The profile has no `reconfiguring` state (the minimal profile of the optimized emitter). */
   minimal: boolean;
+  /** The generated module names the reconfiguration state. False unless test overrides are on for a full container. */
+  reconfigurable: boolean;
 }
 
 /**
  * The types and the class, as top-level declarations after a line break. A class declaration with no static initializer:
  * an unread container stays a pure declaration (T14).
  */
-export function observationTypes(className: string): string {
+export function observationTypes(className: string, reconfigurable = true): string {
   const name = observationName(className);
+  const reconfiguring = reconfigurable ? " | 'reconfiguring'" : '';
   return `
 type ${name}Phase = 'construct' | 'initialize' | 'dispose';
 type ${name}Event = Readonly<{ containerId: string; scopeId: string; registrationId: string; phase: ${name}Phase; kind: 'start' | 'end'; outcome?: 'ok' | 'error'; durationMs?: number; errorCode?: string }>;
 type ${name}Sink = (event: ${name}Event) => unknown;
 type ${name}End = (outcome: 'ok' | 'error', error?: unknown) => void;
-type ${name}State = 'created' | 'initializing' | 'cancelling' | 'reconfiguring' | 'ready' | 'failed' | 'destroying' | 'destroyed';
+type ${name}State = 'created' | 'initializing' | 'cancelling'${reconfiguring} | 'ready' | 'failed' | 'destroying' | 'destroyed';
 type ${name}Snapshot = Readonly<{ state: ${name}State; constructs: number; initializes: number; disposes: number; failures: number; cancellations: number; inFlight: Readonly<{ construct: number; initialize: number; dispose: number }>; activeScopes: number }>;
 class ${name} {
   private readonly _subs: Array<{ sink: ${name}Sink | undefined; readonly now: () => number }> = [];
@@ -180,7 +183,7 @@ class ${name} {
  */
 function stateExpression(input: ObservationInput): string {
   if (input.hasAsync) return 'this._state';
-  const reconfiguring = input.minimal ? '' : "this._reconfiguring ? 'reconfiguring' : ";
+  const reconfiguring = input.reconfigurable ? "this._reconfiguring ? 'reconfiguring' : " : '';
   return `this._closed ? (this._destroyWork !== undefined ? 'destroying' : 'destroyed') : this._failure !== undefined ? 'failed' : ${reconfiguring}'ready'`;
 }
 

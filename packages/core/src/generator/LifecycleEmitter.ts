@@ -570,8 +570,9 @@ export function generateInitializeMethod(
   minimal = false,
   className = 'NeoContainer',
   observation = false,
+  reconfigurable = !minimal,
 ): string {
-  if (!hasAsync) return generateSyncInitializeMethod(minimal, boundInitializeGuard(graph));
+  if (!hasAsync) return generateSyncInitializeMethod(minimal, boundInitializeGuard(graph), reconfigurable);
 
   const signal = signalTypeName(className);
   const lines: string[] = [];
@@ -614,8 +615,7 @@ export function generateInitializeMethod(
     if (this._state === 'destroying' || this._state === 'destroyed') {
       return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
     }
-    ${minimal ? '' : "if (this._state === 'reconfiguring') return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));"}
-    if (__neoUser !== undefined && (__neoUser === null || typeof __neoUser.addEventListener !== 'function' || typeof __neoUser.removeEventListener !== 'function')) return Promise.reject(new TypeError('initialize() needs an AbortSignal in options.signal'));
+${reconfigurable ? "    if (this._state === 'reconfiguring') return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));\n" : ''}    if (__neoUser !== undefined && (__neoUser === null || typeof __neoUser.addEventListener !== 'function' || typeof __neoUser.removeEventListener !== 'function')) return Promise.reject(new TypeError('initialize() needs an AbortSignal in options.signal'));
     return this._startInitialize(__neoUser);
   }
 
@@ -728,10 +728,10 @@ export function generateInitializeMethod(
     if (this._state === 'created' || this._state === 'initializing' || this._state === 'cancelling') {
       throw this._neoFail('NEO_NOT_INITIALIZED', 'call await container.initialize() before ' + op);
     }
-    ${minimal ? '' : `if (this._state === 'reconfiguring') {
+    ${reconfigurable ? `if (this._state === 'reconfiguring') {
       throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     }
-    `}if (this._state === 'failed') {
+    ` : ''}if (this._state === 'failed') {
       throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     }
     if (this._state === 'destroying' || this._state === 'destroyed') {
@@ -790,23 +790,21 @@ const SYNC_OPTIONS = '{ readonly signal?: { readonly aborted: boolean; readonly 
  * Sync containers still expose initialize(). It is not `async` and it does not
  * touch `_initialized`: those shapes belong to containers that have async work.
  */
-export function generateSyncInitializeMethod(minimal = false, bound = ''): string {
+export function generateSyncInitializeMethod(minimal = false, bound = '', reconfigurable = !minimal): string {
   return `public initialize(options?: ${SYNC_OPTIONS}): Promise<void> {
     ${bound}if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
-    ${minimal ? '' : "if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));"}
-    if (this._failure !== undefined) return Promise.reject(this._failure);
+${reconfigurable ? "    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));\n" : ''}    if (this._failure !== undefined) return Promise.reject(this._failure);
     if (options?.signal?.aborted) return Promise.reject(options.signal.reason);
     return Promise.resolve();
   }`;
 }
 
 /** Sync eager roots run once. A second initialize() is a no-op. ADR006 line 12. */
-export function generateEagerSyncInitialize(lines: string[], minimal = false, bound = ''): string {
+export function generateEagerSyncInitialize(lines: string[], minimal = false, bound = '', reconfigurable = !minimal): string {
   return `public initialize(options?: ${SYNC_OPTIONS}): Promise<void> {
     ${bound}if (this._eagerOnce) return Promise.resolve();
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
-    ${minimal ? '' : "if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));"}
-    if (this._failure !== undefined) return Promise.reject(this._failure);
+${reconfigurable ? "    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));\n" : ''}    if (this._failure !== undefined) return Promise.reject(this._failure);
     if (options?.signal?.aborted) return Promise.reject(options.signal.reason);
     this._eagerOnce = true;
     ${lines.join('\n    ')}
@@ -815,7 +813,7 @@ export function generateEagerSyncInitialize(lines: string[], minimal = false, bo
 }
 
 /** The state checks every `createScope` makes before it builds a scope, whatever the scope is given. */
-function createScopeGuard(hasAsync: boolean, minimal: boolean): string {
+function createScopeGuard(hasAsync: boolean, minimal: boolean, reconfigurable = !minimal): string {
   return hasAsync
     ? `if (this._state === 'destroying' || this._state === 'destroyed' || this._touchClosed(false)) {
     throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
@@ -823,13 +821,13 @@ function createScopeGuard(hasAsync: boolean, minimal: boolean): string {
   if (this._state === 'failed') {
     throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed');
   }
-  if (this._state === 'initializing' || this._state === 'cancelling'${minimal ? '' : " || this._state === 'reconfiguring'"}) {
+  if (this._state === 'initializing' || this._state === 'cancelling'${reconfigurable ? " || this._state === 'reconfiguring'" : ''}) {
     throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
   }`
-    : `${minimal ? '' : `if (this._reconfiguring) {
+    : `${reconfigurable ? `if (this._reconfiguring) {
     throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
   }
-  `}if (this._failure !== undefined) {
+  ` : ''}if (this._failure !== undefined) {
     throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
   }
   if (this._touchClosed(false)) {
@@ -838,14 +836,14 @@ function createScopeGuard(hasAsync: boolean, minimal: boolean): string {
 }
 
 /** A scope shares the parent list and the name. It does not copy caches or call initialize(). */
-export function generateCreateScopeMethod(className: string, hasAsync: boolean, minimal = false, observation = false): string {
+export function generateCreateScopeMethod(className: string, hasAsync: boolean, minimal = false, observation = false, reconfigurable = !minimal): string {
   const build = observation
     ? `const __neoScope = new ${className}(this.legacy, this.name);
     this._neoAdopt(__neoScope);
     return __neoScope;`
     : `return new ${className}(this.legacy, this.name);`;
   return `public createScope(): ${className} {
-    ${createScopeGuard(hasAsync, minimal)}
+    ${createScopeGuard(hasAsync, minimal, reconfigurable)}
     ${build}
   }`;
 }
@@ -854,10 +852,10 @@ export function generateCreateScopeMethod(className: string, hasAsync: boolean, 
  * `createScope` of a container: the plain one, or the one that takes the values of its inputs when the graph
  * declares some. The state checks are the same text.
  */
-export function generateScopeMethod(graph: DependencyGraph, className: string, hasAsync: boolean, minimal = false, observation = false): string {
+export function generateScopeMethod(graph: DependencyGraph, className: string, hasAsync: boolean, minimal = false, observation = false, reconfigurable = !minimal): string {
   return hasScopeInputs(graph)
-    ? inputCreateScopeMethod(className, createScopeGuard(hasAsync, minimal), observation)
-    : generateCreateScopeMethod(className, hasAsync, minimal, observation);
+    ? inputCreateScopeMethod(className, createScopeGuard(hasAsync, minimal, reconfigurable), observation)
+    : generateCreateScopeMethod(className, hasAsync, minimal, observation, reconfigurable);
 }
 
 /**
@@ -1281,11 +1279,12 @@ export function generateDestroyMethod(
   hasAsync = false,
   minimal = false,
   observation = false,
+  reconfigurable = !minimal,
 ): string {
   const collected = combinedDisposals(graph, sorted, getImport);
   // The disposal of one slot is written once, and only for a graph that has a slot (`_reconfigure` calls it too).
   const slotMember = collected.slots.length === 0 ? '' : `\n\n  ${disposeSlotMembers(collected.slots)}`;
-  const members = `${destroyMembers(graph, collected, hasAsync, minimal, observation)}${slotMember}`;
+  const members = `${destroyMembers(graph, collected, hasAsync, minimal, observation, reconfigurable)}${slotMember}`;
   return hasScopeInputs(graph) ? `${inputDestroyMethod()}\n\n  ${members}` : members;
 }
 
@@ -1295,6 +1294,7 @@ function destroyMembers(
   hasAsync = false,
   minimal = false,
   observation = false,
+  reconfigurable = !minimal,
 ): string {
   const lines = disposalLines(collected.slots, collected.awaitClose, minimal, observation);
   const body = lines.join('\n    ');
@@ -1304,16 +1304,15 @@ function destroyMembers(
   const destroyHead = (async: boolean): string => `${inputs ? 'private' : 'public'} ${async ? 'async ' : ''}${inputs ? '_destroyScope' : 'destroy'}(): Promise<void> {`;
   // Observed (topic 22), the container lets go of the sinks it took once its destroy is over, the dispose events included.
   const release = (indent: string): string => (observation ? `${indent}this._neoRelease();` : '');
-  const reconfigBusy = minimal
-    ? ''
-    : `if (${hasAsync ? "this._state === 'reconfiguring'" : "this._reconfiguring"}) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));`;
+  const reconfigBusy = reconfigurable
+    ? `    if (${hasAsync ? "this._state === 'reconfiguring'" : "this._reconfiguring"}) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));\n`
+    : '';
 
   if (!hasAsync) {
     if (collected.awaitClose) {
       return `${destroyHead(true)}
     ${join}
-    ${reconfigBusy}
-    this._touchClosed(true);
+${reconfigBusy}    this._touchClosed(true);
     const __neoRun = this._runDestroy();
     this._destroyWork = __neoRun;
     try {
@@ -1330,8 +1329,7 @@ function destroyMembers(
 
     return `${destroyHead(false)}
     ${join}
-    ${reconfigBusy}
-    this._touchClosed(true);
+${reconfigBusy}    this._touchClosed(true);
     ${body}${release('\n    ')}
     return Promise.resolve();
   }`;
@@ -1344,8 +1342,7 @@ function destroyMembers(
 
   return `${destroyHead(false)}
     ${join}
-    ${reconfigBusy}
-    this._touchClosed(true);
+${reconfigBusy}    this._touchClosed(true);
     if (this._state === 'destroyed') return Promise.resolve();
     if (this._state === 'created') {
       this._state = 'destroyed';${release('\n      ')}

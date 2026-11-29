@@ -44,7 +44,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   private instances = new Map<unknown, unknown>();
   private overrides = new Map<unknown, () => unknown>();
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
-  private _reconfiguring = false;
   private _failure?: unknown;
   private _closed = false;
   private _borrowed = new Set<unknown>([]);
@@ -155,17 +154,13 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
     if (options?.signal?.aborted) return Promise.reject(options.signal.reason);
     return Promise.resolve();
   }
 
   public createScope(): NeoContainer {
-    if (this._reconfiguring) {
-    throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
-  }
-  if (this._failure !== undefined) {
+    if (this._failure !== undefined) {
     throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
   }
   if (this._touchClosed(false)) {
@@ -215,7 +210,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public resolve<T>(token: unknown): T;
   public resolve(token: unknown): unknown {
     this._assertRoot(token, false);
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -255,7 +249,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public destroy(): Promise<void> {
     if (this._destroyWork) return this._destroyWork;
     if (this._touchClosed(false)) return Promise.resolve();
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     this._touchClosed(true);
     this.instances.clear();
     this.overrides.clear();
@@ -267,7 +260,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public resolveAll<T>(token: unknown): T[];
   public resolveAll(token: unknown): unknown[] {
     this._assertRoot(token, true);
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -285,7 +277,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
   public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -363,7 +354,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
   private overrides: Map<unknown, () => unknown> = NeoContainer.__neoNoOverrides;
   private resolveListeners: Set<(token: unknown, instance: unknown) => void> = NeoContainer.__neoNoListeners;
-  private _reconfiguring = false;
   private _failure?: unknown;
   private _closed = false;
   private _borrowed = new Set<unknown>([]);
@@ -440,17 +430,13 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
     if (options?.signal?.aborted) return Promise.reject(options.signal.reason);
     return Promise.resolve();
   }
 
   public createScope(): NeoContainer {
-    if (this._reconfiguring) {
-    throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
-  }
-  if (this._failure !== undefined) {
+    if (this._failure !== undefined) {
     throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
   }
   if (this._touchClosed(false)) {
@@ -505,7 +491,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   private _resolveInternal<T>(token: unknown): T;
   private _resolveInternal(token: unknown): unknown {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -547,7 +532,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public destroy(): Promise<void> {
     if (this._destroyWork) return this._destroyWork;
     if (this._touchClosed(false)) return Promise.resolve();
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     this._touchClosed(true);
     this.instances.clear();
     this.overrides.clear();
@@ -563,7 +547,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
   public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -575,7 +558,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   private _resolveAllInternal<T>(token: unknown): T[];
   private _resolveAllInternal(token: unknown): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -735,7 +717,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
-    
     if (this._failure !== undefined) return Promise.reject(this._failure);
     if (options?.signal?.aborted) return Promise.reject(options.signal.reason);
     return Promise.resolve();
@@ -793,7 +774,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public destroy(): Promise<void> {
     if (this._destroyWork) return this._destroyWork;
     if (this._touchClosed(false)) return Promise.resolve();
-    
     this._touchClosed(true);
     this.instances.clear();
     return Promise.resolve();
@@ -953,7 +933,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
-    
     if (this._failure !== undefined) return Promise.reject(this._failure);
     if (options?.signal?.aborted) return Promise.reject(options.signal.reason);
     return Promise.resolve();
@@ -1017,7 +996,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public destroy(): Promise<void> {
     if (this._destroyWork) return this._destroyWork;
     if (this._touchClosed(false)) return Promise.resolve();
-    
     this._touchClosed(true);
     this.instances.clear();
     return Promise.resolve();
@@ -1123,7 +1101,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   private instances = new Map<unknown, unknown>();
   private overrides = new Map<unknown, () => unknown>();
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
-  private _reconfiguring = false;
   private _failure?: unknown;
   private _closed = false;
   private _borrowed = new Set<unknown>([]);
@@ -1186,17 +1163,13 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
     if (options?.signal?.aborted) return Promise.reject(options.signal.reason);
     return Promise.resolve();
   }
 
   public createScope(): NeoContainer {
-    if (this._reconfiguring) {
-    throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
-  }
-  if (this._failure !== undefined) {
+    if (this._failure !== undefined) {
     throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
   }
   if (this._touchClosed(false)) {
@@ -1252,7 +1225,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   private _resolveInternal<T>(token: unknown): T;
   private _resolveInternal(token: unknown): unknown {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -1324,7 +1296,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public destroy(): Promise<void> {
     if (this._destroyWork) return this._destroyWork;
     if (this._touchClosed(false)) return Promise.resolve();
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     this._touchClosed(true);
     this.instances.clear();
     this.overrides.clear();
@@ -1341,7 +1312,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   private _resolveAllInternal<T>(token: unknown): T[];
   private _resolveAllInternal(token: unknown): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -1358,7 +1328,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
   public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -1472,7 +1441,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   private instances = new Map<unknown, unknown>();
   private overrides = new Map<unknown, () => unknown>();
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
-  private _reconfiguring = false;
   private _failure?: unknown;
   private _closed = false;
   private _borrowed = new Set<unknown>([]);
@@ -1515,17 +1483,13 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
     if (options?.signal?.aborted) return Promise.reject(options.signal.reason);
     return Promise.resolve();
   }
 
   public createScope(): NeoContainer {
-    if (this._reconfiguring) {
-    throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
-  }
-  if (this._failure !== undefined) {
+    if (this._failure !== undefined) {
     throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
   }
   if (this._touchClosed(false)) {
@@ -1576,7 +1540,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public resolve<T>(token: unknown): T;
   public resolve(token: unknown): unknown {
     
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -1648,7 +1611,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public destroy(): Promise<void> {
     if (this._destroyWork) return this._destroyWork;
     if (this._touchClosed(false)) return Promise.resolve();
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     this._touchClosed(true);
     this.instances.clear();
     this.overrides.clear();
@@ -1659,7 +1621,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public resolveAll<T>(token: __NeoToken<T>): T[];
   public resolveAll<T>(token: unknown): T[];
   public resolveAll(token: unknown): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -1676,7 +1637,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
   public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -1784,7 +1744,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   private instances = new Map<unknown, unknown>();
   private overrides = new Map<unknown, () => unknown>();
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
-  private _reconfiguring = false;
   private _failure?: unknown;
   private _closed = false;
   private _borrowed = new Set<unknown>([]);
@@ -1847,17 +1806,13 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
     if (options?.signal?.aborted) return Promise.reject(options.signal.reason);
     return Promise.resolve();
   }
 
   public createScope(): NeoContainer {
-    if (this._reconfiguring) {
-    throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
-  }
-  if (this._failure !== undefined) {
+    if (this._failure !== undefined) {
     throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
   }
   if (this._touchClosed(false)) {
@@ -1907,7 +1862,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   private _resolveInternal<T>(token: unknown): T;
   private _resolveInternal(token: unknown): unknown {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -1979,7 +1933,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public destroy(): Promise<void> {
     if (this._destroyWork) return this._destroyWork;
     if (this._touchClosed(false)) return Promise.resolve();
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     this._touchClosed(true);
     this.instances.clear();
     this.overrides.clear();
@@ -1996,7 +1949,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   private _resolveAllInternal<T>(token: unknown): T[];
   private _resolveAllInternal(token: unknown): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -2013,7 +1965,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
   public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -2121,7 +2072,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   private instances = new Map<unknown, unknown>();
   private overrides = new Map<unknown, () => unknown>();
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
-  private _reconfiguring = false;
   private _failure?: unknown;
   private _closed = false;
   private _borrowed = new Set<unknown>([]);
@@ -2164,17 +2114,13 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
     if (options?.signal?.aborted) return Promise.reject(options.signal.reason);
     return Promise.resolve();
   }
 
   public createScope(): NeoContainer {
-    if (this._reconfiguring) {
-    throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
-  }
-  if (this._failure !== undefined) {
+    if (this._failure !== undefined) {
     throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
   }
   if (this._touchClosed(false)) {
@@ -2219,7 +2165,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public resolve<T>(token: unknown): T;
   public resolve(token: unknown): unknown {
     
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -2291,7 +2236,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public destroy(): Promise<void> {
     if (this._destroyWork) return this._destroyWork;
     if (this._touchClosed(false)) return Promise.resolve();
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     this._touchClosed(true);
     this.instances.clear();
     this.overrides.clear();
@@ -2302,7 +2246,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public resolveAll<T>(token: __NeoToken<T>): T[];
   public resolveAll<T>(token: unknown): T[];
   public resolveAll(token: unknown): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -2319,7 +2262,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
   public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -2435,7 +2377,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
   private overrides: Map<unknown, () => unknown> = NeoContainer.__neoNoOverrides;
   private resolveListeners: Set<(token: unknown, instance: unknown) => void> = NeoContainer.__neoNoListeners;
-  private _reconfiguring = false;
   private _failure?: unknown;
   private _closed = false;
   private _borrowed = new Set<unknown>([]);
@@ -2539,17 +2480,13 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
     if (options?.signal?.aborted) return Promise.reject(options.signal.reason);
     return Promise.resolve();
   }
 
   public createScope(): NeoContainer {
-    if (this._reconfiguring) {
-    throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
-  }
-  if (this._failure !== undefined) {
+    if (this._failure !== undefined) {
     throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
   }
   if (this._touchClosed(false)) {
@@ -2604,7 +2541,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   private _resolveInternal<T>(token: unknown): T;
   private _resolveInternal(token: unknown): unknown {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -2648,7 +2584,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public destroy(): Promise<void> {
     if (this._destroyWork) return this._destroyWork;
     if (this._touchClosed(false)) return Promise.resolve();
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     this._touchClosed(true);
     this.instances.clear();
     this.overrides.clear();
@@ -2664,7 +2599,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
   public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -2676,7 +2610,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   private _resolveAllInternal<T>(token: unknown): T[];
   private _resolveAllInternal(token: unknown): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -2760,7 +2693,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
   private overrides: Map<unknown, () => unknown> = NeoContainer.__neoNoOverrides;
   private resolveListeners: Set<(token: unknown, instance: unknown) => void> = NeoContainer.__neoNoListeners;
-  private _reconfiguring = false;
   private _failure?: unknown;
   private _closed = false;
   private _borrowed = new Set<unknown>([]);
@@ -2809,17 +2741,13 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
     if (options?.signal?.aborted) return Promise.reject(options.signal.reason);
     return Promise.resolve();
   }
 
   public createScope(): NeoContainer {
-    if (this._reconfiguring) {
-    throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
-  }
-  if (this._failure !== undefined) {
+    if (this._failure !== undefined) {
     throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
   }
   if (this._touchClosed(false)) {
@@ -2874,7 +2802,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   private _resolveInternal<T>(token: unknown): T;
   private _resolveInternal(token: unknown): unknown {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -2913,7 +2840,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public destroy(): Promise<void> {
     if (this._destroyWork) return this._destroyWork;
     if (this._touchClosed(false)) return Promise.resolve();
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     this._touchClosed(true);
     this.instances.clear();
     this.overrides.clear();
@@ -2929,7 +2855,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
   public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -2941,7 +2866,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   private _resolveAllInternal<T>(token: unknown): T[];
   private _resolveAllInternal(token: unknown): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -3025,7 +2949,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
   private overrides: Map<unknown, () => unknown> = NeoContainer.__neoNoOverrides;
   private resolveListeners: Set<(token: unknown, instance: unknown) => void> = NeoContainer.__neoNoListeners;
-  private _reconfiguring = false;
   private _failure?: unknown;
   private _closed = false;
   private _borrowed = new Set<unknown>([]);
@@ -3074,17 +2997,13 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
     if (options?.signal?.aborted) return Promise.reject(options.signal.reason);
     return Promise.resolve();
   }
 
   public createScope(): NeoContainer {
-    if (this._reconfiguring) {
-    throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
-  }
-  if (this._failure !== undefined) {
+    if (this._failure !== undefined) {
     throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
   }
   if (this._touchClosed(false)) {
@@ -3139,7 +3058,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   private _resolveInternal<T>(token: unknown): T;
   private _resolveInternal(token: unknown): unknown {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -3178,7 +3096,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public destroy(): Promise<void> {
     if (this._destroyWork) return this._destroyWork;
     if (this._touchClosed(false)) return Promise.resolve();
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     this._touchClosed(true);
     this.instances.clear();
     this.overrides.clear();
@@ -3194,7 +3111,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
   public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -3206,7 +3122,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   private _resolveAllInternal<T>(token: unknown): T[];
   private _resolveAllInternal(token: unknown): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -3290,7 +3205,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
   private overrides: Map<unknown, () => unknown> = NeoContainer.__neoNoOverrides;
   private resolveListeners: Set<(token: unknown, instance: unknown) => void> = NeoContainer.__neoNoListeners;
-  private _reconfiguring = false;
   private _failure?: unknown;
   private _closed = false;
   private _borrowed = new Set<unknown>([]);
@@ -3345,17 +3259,13 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
     if (options?.signal?.aborted) return Promise.reject(options.signal.reason);
     return Promise.resolve();
   }
 
   public createScope(): NeoContainer {
-    if (this._reconfiguring) {
-    throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
-  }
-  if (this._failure !== undefined) {
+    if (this._failure !== undefined) {
     throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
   }
   if (this._touchClosed(false)) {
@@ -3410,7 +3320,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   private _resolveInternal<T>(token: unknown): T;
   private _resolveInternal(token: unknown): unknown {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -3450,7 +3359,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public destroy(): Promise<void> {
     if (this._destroyWork) return this._destroyWork;
     if (this._touchClosed(false)) return Promise.resolve();
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     this._touchClosed(true);
     this.instances.clear();
     this.overrides.clear();
@@ -3466,7 +3374,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
   public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -3478,7 +3385,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   private _resolveAllInternal<T>(token: unknown): T[];
   private _resolveAllInternal(token: unknown): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -3562,7 +3468,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
   private overrides: Map<unknown, () => unknown> = NeoContainer.__neoNoOverrides;
   private resolveListeners: Set<(token: unknown, instance: unknown) => void> = NeoContainer.__neoNoListeners;
-  private _reconfiguring = false;
   private _failure?: unknown;
   private _closed = false;
   private _borrowed = new Set<unknown>([]);
@@ -3611,17 +3516,13 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
     if (options?.signal?.aborted) return Promise.reject(options.signal.reason);
     return Promise.resolve();
   }
 
   public createScope(): NeoContainer {
-    if (this._reconfiguring) {
-    throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
-  }
-  if (this._failure !== undefined) {
+    if (this._failure !== undefined) {
     throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
   }
   if (this._touchClosed(false)) {
@@ -3676,7 +3577,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   private _resolveInternal<T>(token: unknown): T;
   private _resolveInternal(token: unknown): unknown {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -3715,7 +3615,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public destroy(): Promise<void> {
     if (this._destroyWork) return this._destroyWork;
     if (this._touchClosed(false)) return Promise.resolve();
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     this._touchClosed(true);
     this.instances.clear();
     this.overrides.clear();
@@ -3731,7 +3630,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
   public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -3743,7 +3641,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   private _resolveAllInternal<T>(token: unknown): T[];
   private _resolveAllInternal(token: unknown): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -3827,7 +3724,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
   private overrides: Map<unknown, () => unknown> = NeoContainer.__neoNoOverrides;
   private resolveListeners: Set<(token: unknown, instance: unknown) => void> = NeoContainer.__neoNoListeners;
-  private _reconfiguring = false;
   private _failure?: unknown;
   private _closed = false;
   private _borrowed = new Set<unknown>([]);
@@ -3943,17 +3839,13 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
     if (options?.signal?.aborted) return Promise.reject(options.signal.reason);
     return Promise.resolve();
   }
 
   public createScope(): NeoContainer {
-    if (this._reconfiguring) {
-    throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
-  }
-  if (this._failure !== undefined) {
+    if (this._failure !== undefined) {
     throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
   }
   if (this._touchClosed(false)) {
@@ -4068,7 +3960,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   private _resolveInternal<T>(token: unknown): T;
   private _resolveInternal(token: unknown): unknown {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -4108,7 +3999,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public async destroy(): Promise<void> {
     if (this._destroyWork) return this._destroyWork;
     if (this._touchClosed(false)) return Promise.resolve();
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     this._touchClosed(true);
     const __neoRun = this._runDestroy();
     this._destroyWork = __neoRun;
@@ -4153,7 +4043,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
   public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -4165,7 +4054,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   private _resolveAllInternal<T>(token: unknown): T[];
   private _resolveAllInternal(token: unknown): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -4251,7 +4139,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
   private overrides: Map<unknown, () => unknown> = NeoContainer.__neoNoOverrides;
   private resolveListeners: Set<(token: unknown, instance: unknown) => void> = NeoContainer.__neoNoListeners;
-  private _reconfiguring = false;
   private _failure?: unknown;
   private _closed = false;
   private _borrowed = new Set<unknown>([]);
@@ -4380,17 +4267,13 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (!this._scope) return Promise.reject(this._unbound('initialize()'));
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
     if (options?.signal?.aborted) return Promise.reject(options.signal.reason);
     return Promise.resolve();
   }
 
   public createScope(options: { readonly values: readonly { readonly token: unknown; readonly useValue: unknown }[] }): NeoContainer {
-    if (this._reconfiguring) {
-    throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
-  }
-  if (this._failure !== undefined) {
+    if (this._failure !== undefined) {
     throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
   }
   if (this._touchClosed(false)) {
@@ -4448,7 +4331,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   private _resolveInternal<T>(token: unknown): T;
   private _resolveInternal(token: unknown): unknown {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -4500,7 +4382,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   private _destroyScope(): Promise<void> {
     if (this._destroyWork) return this._destroyWork;
     if (this._touchClosed(false)) return Promise.resolve();
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     this._touchClosed(true);
     this.instances.clear();
     this.overrides.clear();
@@ -4518,7 +4399,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
   public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
     this._assertBound('resolveMany()');
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -4530,7 +4410,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   private _resolveAllInternal<T>(token: unknown): T[];
   private _resolveAllInternal(token: unknown): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -4612,7 +4491,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   private instances = new Map<unknown, unknown>();
   private overrides = new Map<unknown, () => unknown>();
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
-  private _reconfiguring = false;
   private _failure?: unknown;
   private _closed = false;
   private _borrowed = new Set<unknown>([]);
@@ -4710,17 +4588,13 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (!this._scope) return Promise.reject(this._unbound('initialize()'));
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
     if (options?.signal?.aborted) return Promise.reject(options.signal.reason);
     return Promise.resolve();
   }
 
   public createScope(options: { readonly values: readonly { readonly token: unknown; readonly useValue: unknown }[] }): NeoContainer {
-    if (this._reconfiguring) {
-    throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
-  }
-  if (this._failure !== undefined) {
+    if (this._failure !== undefined) {
     throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
   }
   if (this._touchClosed(false)) {
@@ -4774,7 +4648,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public resolve(token: unknown): unknown {
     this._assertBound('resolve()');
     
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -4849,7 +4722,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   private _destroyScope(): Promise<void> {
     if (this._destroyWork) return this._destroyWork;
     if (this._touchClosed(false)) return Promise.resolve();
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     this._touchClosed(true);
     this.instances.clear();
     this.overrides.clear();
@@ -4861,7 +4733,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public resolveAll<T>(token: unknown): T[];
   public resolveAll(token: unknown): unknown[] {
     this._assertBound('resolveAll()');
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -4879,7 +4750,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
   public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
     this._assertBound('resolveMany()');
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -4985,7 +4855,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
   private overrides: Map<unknown, () => unknown> = NeoContainer.__neoNoOverrides;
   private resolveListeners: Set<(token: unknown, instance: unknown) => void> = NeoContainer.__neoNoListeners;
-  private _reconfiguring = false;
   private _failure?: unknown;
   private _closed = false;
   private _borrowed = new Set<unknown>([]);
@@ -5045,17 +4914,13 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
     if (options?.signal?.aborted) return Promise.reject(options.signal.reason);
     return Promise.resolve();
   }
 
   public createScope(): NeoContainer {
-    if (this._reconfiguring) {
-    throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
-  }
-  if (this._failure !== undefined) {
+    if (this._failure !== undefined) {
     throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
   }
   if (this._touchClosed(false)) {
@@ -5110,7 +4975,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   private _resolveInternal<T>(token: unknown): T;
   private _resolveInternal(token: unknown): unknown {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -5150,7 +5014,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public destroy(): Promise<void> {
     if (this._destroyWork) return this._destroyWork;
     if (this._touchClosed(false)) return Promise.resolve();
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     this._touchClosed(true);
     this.instances.clear();
     this.overrides.clear();
@@ -5166,7 +5029,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
   public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -5178,7 +5040,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   private _resolveAllInternal<T>(token: unknown): T[];
   private _resolveAllInternal(token: unknown): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -5262,7 +5123,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
   private overrides: Map<unknown, () => unknown> = NeoContainer.__neoNoOverrides;
   private resolveListeners: Set<(token: unknown, instance: unknown) => void> = NeoContainer.__neoNoListeners;
-  private _reconfiguring = false;
   private _failure?: unknown;
   private _closed = false;
   private _borrowed = new Set<unknown>([]);
@@ -5311,17 +5171,13 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
     if (options?.signal?.aborted) return Promise.reject(options.signal.reason);
     return Promise.resolve();
   }
 
   public createScope(): NeoContainer {
-    if (this._reconfiguring) {
-    throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
-  }
-  if (this._failure !== undefined) {
+    if (this._failure !== undefined) {
     throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
   }
   if (this._touchClosed(false)) {
@@ -5376,7 +5232,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   private _resolveInternal<T>(token: unknown): T;
   private _resolveInternal(token: unknown): unknown {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -5415,7 +5270,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   public destroy(): Promise<void> {
     if (this._destroyWork) return this._destroyWork;
     if (this._touchClosed(false)) return Promise.resolve();
-    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     this._touchClosed(true);
     this.instances.clear();
     this.overrides.clear();
@@ -5431,7 +5285,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
   public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -5443,7 +5296,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
 
   private _resolveAllInternal<T>(token: unknown): T[];
   private _resolveAllInternal(token: unknown): unknown[] {
-    if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();

@@ -69,10 +69,10 @@ export function afterStore(valueExpr: string, tokenKey: string, hasAsync: boolea
   return `this.instances.set(${tokenKey}, ${valueExpr});${mark}${journal}`;
 }
 
-export function parentOpenCheck(hasAsync: boolean, minimal = false): string {
+export function parentOpenCheck(hasAsync: boolean, minimal = false, reconfigurable = !minimal): string {
   const syncGate = hasAsync
     ? ''
-    : `${minimal ? '' : "if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');\n    "}if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
+    : `${reconfigurable ? "if (this._reconfiguring) throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');\n    " : ''}if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     `;
   const self = hasAsync
     ? `if (!this._initRunning && this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');`
@@ -87,8 +87,8 @@ export function parentOpenCheck(hasAsync: boolean, minimal = false): string {
  * `resolve` ({@link parentOpenCheck}). An async one checks its initialization state first, as its public `resolve`
  * does with `_guardPublic`, then the parents.
  */
-export function manyEntryGuard(hasAsync: boolean, minimal: boolean): string {
-  if (!hasAsync) return parentOpenCheck(false, minimal);
+export function manyEntryGuard(hasAsync: boolean, minimal: boolean, reconfigurable = !minimal): string {
+  if (!hasAsync) return parentOpenCheck(false, minimal, reconfigurable);
   return `this._guardPublic('resolveMany()');
     this._assertParents();`;
 }
@@ -257,9 +257,10 @@ export function generateResolveAllMethod(
   hasAsync: boolean,
   closed = false,
   tokenType?: string,
+  reconfigurable = true,
 ): string {
   const tail = legacyResolveAll();
-  const open = parentOpenCheck(hasAsync);
+  const open = parentOpenCheck(hasAsync, false, reconfigurable);
   const bound = boundGuard(graph, 'resolveAll()');
   if (closed) return closedResolveAll(graph, getImport, hasAsync, open, tail, tokenType);
   if (!graph.multiNodes || graph.multiNodes.size === 0) {
@@ -619,9 +620,10 @@ export function generateDirectResolveAll(
   linearMax: number,
   internalIds: Iterable<TokenId> = graph.multiNodes?.keys() ?? [],
   tokenType?: string,
+  reconfigurable = !minimal,
 ): { publicMethod: string; internalMethod: string; publicLists: ListReader[]; internalLists: ListReader[] } {
   const tail = legacyResolveAll(!minimal);
-  const open = parentOpenCheck(hasAsync, minimal);
+  const open = parentOpenCheck(hasAsync, minimal, reconfigurable);
   const guard = `${boundGuard(graph, 'resolveAll()')}${hasAsync ? `this._guardPublic('resolveAll()');\n    ` : ''}`;
   const readersFor = (ids: Iterable<TokenId>): ListReader[] => {
     const readers: ListReader[] = [];
