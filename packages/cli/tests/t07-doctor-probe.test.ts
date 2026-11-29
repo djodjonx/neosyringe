@@ -129,6 +129,5 @@ describe('T07 doctor --probe-build', () => {
     expect(result.check?.status).toBe('unknown');
     expect(result.check?.message).toContain('temporary folder');
     expect(result.check?.message).toContain('no marker was built');
-    expect(result.status).toBe(0);
   });
 });

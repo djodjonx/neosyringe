@@ -554,7 +554,18 @@ export async function probeMarkerBuild(cwd: string): Promise<DoctorCheck> {
       remedy: 'Install esbuild in the project to probe the build, or check a real build of your bundler.',
     };
   }
-  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'neosyringe-doctor-probe-')));
+  let dir: string;
+  try {
+    dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'neosyringe-doctor-probe-')));
+  } catch (error) {
+    const first = (error instanceof Error ? error.message : String(error)).split('\n')[0] ?? '';
+    return {
+      id: PROBE_ID,
+      status: 'unknown',
+      message: `the temporary folder of the probe cannot be made (${first}): no marker was built.`,
+      remedy: 'Make the temporary folder of the OS (TMPDIR) writable, then run the probe again.',
+    };
+  }
   try {
     const esbuild = moduleObject(fromProject(esbuildPath));
     const pluginModule = moduleObject(fromProject(fromProject.resolve('@djodjonx/neosyringe-plugin')));
