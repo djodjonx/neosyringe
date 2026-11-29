@@ -41,12 +41,18 @@ function manifestText(): string {
 }
 
 /** A workspace: the producer (`packages/unit`), a consumer (`packages/app`) with the producer linked into its node_modules. */
-function workspace(producerPackageJson: Record<string, unknown>): { app: string; producer: string } {
+function workspace(producerPackageJson: Record<string, unknown>, nestedEsm = false): { app: string; producer: string } {
   const root = keep(realpathSync(mkdtempSync(path.join(tmpdir(), 'neosyringe-workspace-link-'))));
   const producer = path.join(root, 'packages/unit');
   mkdirSync(path.join(producer, 'dist'), { recursive: true });
   writeFileSync(path.join(producer, 'package.json'), JSON.stringify({ name: '@acme/unit', version: '1.0.0', ...producerPackageJson }));
   writeFileSync(path.join(producer, 'dist/user.d.ts'), USER_DTS);
+  if (nestedEsm) {
+    // A dual-format producer: the ESM build carries its own marker package.json, with no name and no neosyringe field.
+    mkdirSync(path.join(producer, 'dist/esm'), { recursive: true });
+    writeFileSync(path.join(producer, 'dist/esm/package.json'), JSON.stringify({ type: 'module' }));
+    writeFileSync(path.join(producer, 'dist/esm/user.d.ts'), USER_DTS);
+  }
   writeFileSync(path.join(producer, 'dist/tokens-manifest.json'), manifestText());
   const app = path.join(root, 'packages/app');
   mkdirSync(path.join(app, 'node_modules/@acme'), { recursive: true });
@@ -132,5 +138,12 @@ describe('workspace link', () => {
     const result = typeId(producer, {}, './dist/user');
     expect(result).not.toBeInstanceOf(NeoTokenError);
     expect(result).toMatch(/^User_[0-9a-f]{8}$/);
+  });
+
+  it('T10-W5 a producer whose declarations sit under a nested dist/esm/package.json is still refused as workspace-link', () => {
+    const { app } = workspace(PRODUCER, true);
+    const result = typeId(app, {}, '@acme/unit/dist/esm/user');
+    expect(result).toBeInstanceOf(NeoTokenError);
+    expect((result as NeoTokenError).message).toContain('NEO_TOKEN_BOUNDARY_UNSUPPORTED: workspace-link @acme/unit');
   });
 });
