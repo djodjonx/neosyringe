@@ -12,6 +12,8 @@
  * Env: NEOSYRINGE_PILOT_REQUESTS (measured requests per run, default 2000), NEOSYRINGE_PILOT_WARMUP (default 200),
  *      NEOSYRINGE_PILOT_CONCURRENCY (default 16), NEOSYRINGE_PILOT_IO_MS (delay of the mock database, default 2),
  *      NEOSYRINGE_PILOT_REPEATS (runs per variant and phase, default 3).
+ * Allocation is a separate untimed phase of 500 requests. HeapProfiler samples at interval 1024 and
+ * includes objects collected by a major or a minor GC. The row field is allocatedBytesPerRequest.
  * Output: JSON lines, one per run.
  */
 import { readFileSync } from 'node:fs';
@@ -20,6 +22,7 @@ import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { Agent } from 'node:http';
+import { Session } from 'node:inspector/promises';
 import {
   buildPilotBundle,
   call,
@@ -55,6 +58,47 @@ function heapAfterGc() {
 }
 
 const settings = { observation: false };
+const allocationRequests = 500;
+
+/** Untimed. One fresh module, 500 requests, sampled allocations divided by those requests. */
+async function measureAllocation(code, variant) {
+  const entry = loadPilotBundle(code);
+  const pilot = await entry[variant.start]({ report: () => {}, record: false });
+  const agent = new Agent({ keepAlive: true, maxSockets: concurrency });
+  const session = new Session();
+  session.connect();
+  let counter = 0;
+  const one = async () => {
+    const id = `a${counter++}`;
+    const outcome = await call(agent, pilot.port, { 'x-request-id': id, 'x-tenant': `t${counter % 5}`, 'x-scenario': 'ok' }).done;
+    if (outcome instanceof Error || outcome.status !== 200) {
+      throw new Error(`the allocation phase answered ${outcome instanceof Error ? outcome.message : outcome.status}`);
+    }
+  };
+  try {
+    await session.post('HeapProfiler.startSampling', {
+      samplingInterval: 1024,
+      includeObjectsCollectedByMajorGC: true,
+      includeObjectsCollectedByMinorGC: true,
+    });
+    let left = allocationRequests;
+    await Promise.all(Array.from({ length: Math.min(concurrency, allocationRequests) }, async () => {
+      while (left > 0) {
+        left -= 1;
+        await one();
+      }
+    }));
+    const sampled = await session.post('HeapProfiler.stopSampling');
+    const samples = sampled.profile?.samples;
+    if (!Array.isArray(samples)) throw new Error('HeapProfiler.stopSampling returned no samples');
+    const bytes = samples.reduce((sum, sample) => sum + sample.size, 0);
+    return bytes / allocationRequests;
+  } finally {
+    session.disconnect();
+    agent.destroy();
+    await pilot.shutdown({ deadline: new AbortController().signal });
+  }
+}
 
 /** One run: a fresh module, start (cold), warm-up, measured requests, shutdown. */
 async function runOnce(code, variant, io) {
@@ -119,8 +163,9 @@ try {
     verify: verified,
     async sample(variant) {
       const runs = [];
-      for (const io of [false, true]) {
-        for (let repeat = 0; repeat < repeats; repeat += 1) {
+      for (let repeat = 0; repeat < repeats; repeat += 1) {
+        const allocatedBytesPerRequest = await measureAllocation(code, variant);
+        for (const io of [false, true]) {
           const run = await runOnce(code, variant, io);
           const { agent, pilot } = run;
           agent.destroy();
@@ -140,6 +185,7 @@ try {
             cpuUserMs: run.cpu.user / 1000,
             cpuSystemMs: run.cpu.system / 1000,
             heapDeltaBytes: run.heapBefore === undefined || run.heapAfter === undefined ? undefined : run.heapAfter - run.heapBefore,
+            allocatedBytesPerRequest,
           });
         }
       }
