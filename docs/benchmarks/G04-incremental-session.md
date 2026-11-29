@@ -28,7 +28,7 @@ Conséquences :
 Limites :
 
 - la fermeture ne suit que les noms de module résolus : un fichier qui n'est atteint que par une référence `/// <reference path>` n'est pas noté comme arête (seules les résolutions de noms de module le sont : `packages/unplugin/src/projectSession.ts:464`) ;
-- `buildEnd` analyse **toutes** les racines, une fois par build : `usageReport` lit les diagnostics de chaque fichier d'usage sur le `Program` entier (`packages/unplugin/src/buildEndUsages.ts:41-49`). c'est un coût par appel de `buildEnd`, pas par transform ;
+- `buildEnd` valide les conteneurs que le build utilise, pas toutes les racines du tsconfig : `usageReport` lit les diagnostics des seuls fichiers dont le texte a été vu par `transform` avec un marqueur NeoSyringe ou un appel `resolve(` (`packages/unplugin/src/buildEndUsages.ts:48`, texte tenu à `packages/unplugin/src/index.ts:188-189`), une fois par build. Un conteneur en erreur dans une racine du tsconfig qu'aucun transform n'a touchée n'est donc pas rapporté par `buildEnd` : la clause C1 « `buildEnd` rapporte encore une erreur de conteneur dans une racine qu'aucun transform n'a touchée » est retirée (décision de l'orchestrateur). Les conteneurs hors du bundle sont validés par le CLI (`neosyringe-check`) et par le LSP. C'est un coût par appel de `buildEnd`, pas par transform ;
 - le coût qui reste proportionnel au nombre de racines est celui du `Program` lui-même (analyse syntaxique, liaison, vérificateur), pas celui de l'analyse : voir « Coût du `Program` de toutes les racines ».
 
 ### Racines : toutes les racines du tsconfig, quel que soit le premier fichier
