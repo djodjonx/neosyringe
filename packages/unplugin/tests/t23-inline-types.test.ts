@@ -374,10 +374,6 @@ const RESOLVE_CLASS = [
   '',
 ].join('\n');
 
-/**
- * L1b on the transformed Program, FactoryContext-free. The L1 rewrite types the interface token, and
- * `resolve` of that token must infer the interface: `.now()` has no diagnostic, and a `number` binding is one TS2322.
- */
 /** L1b: `resolveAll` uses the same first overload, so a class token infers an array of the class. */
 const RESOLVE_ALL = [
   "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
@@ -391,6 +387,10 @@ const RESOLVE_ALL = [
   '',
 ].join('\n');
 
+/**
+ * L1b on the transformed Program, FactoryContext-free. The L1 rewrite types the interface token, and
+ * `resolve` of that token must infer the interface: `.now()` has no diagnostic, and a `number` binding is one TS2322.
+ */
 const RESOLVE_INTERFACE = [
   "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';",
   'export interface Clock { now(): number; }',
@@ -401,6 +401,34 @@ const RESOLVE_INTERFACE = [
   '});',
   'export const read = container.resolve(clock).now();',
   'export const n: number = container.resolve(clock);',
+  '',
+].join('\n');
+
+/** L1b on a closed container: the same typed overload, with the class as the only root. */
+const RESOLVE_CLOSED = [
+  "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+  'export class Greeter { greet(): string { return "hello"; } }',
+  'export const container = defineBuilderConfig({',
+  "  name: 'ResolveClosed',",
+  '  injections: [{ token: Greeter }],',
+  "  optimization: { mode: 'closed', roots: [Greeter] },",
+  '});',
+  'export const greeted = container.resolve(Greeter).greet();',
+  'export const n: number = container.resolve(Greeter);',
+  '',
+].join('\n');
+
+/** L1b: `useProperty` infers the property value. `.toFixed` has no diagnostic, and a `string` binding is one TS2322. */
+const RESOLVE_PROPERTY = [
+  "import { defineBuilderConfig, useProperty } from '@djodjonx/neosyringe';",
+  'export class Greeter { greet(): string { return "hello"; } }',
+  "const retries = useProperty<number>(Greeter, 'retries');",
+  'export const container = defineBuilderConfig({',
+  "  name: 'ResolveProperty',",
+  '  injections: [{ token: retries, useFactory: true, dependencies: [], provider: () => 3 }],',
+  '});',
+  'export const read = container.resolve(retries).toFixed(0);',
+  'export const bad: string = container.resolve(retries);',
   '',
 ].join('\n');
 
@@ -478,6 +506,8 @@ const FILES: Record<string, string> = {
   'resolve-class.ts': RESOLVE_CLASS,
   'resolve-all.ts': RESOLVE_ALL,
   'resolve-interface.ts': RESOLVE_INTERFACE,
+  'resolve-closed.ts': RESOLVE_CLOSED,
+  'resolve-property.ts': RESOLVE_PROPERTY,
 };
 
 let dir = '';
@@ -723,6 +753,22 @@ describe('T23 B5 the transformed program type-checks with the consumer options (
     expect(found.filter((line) => line.includes('.now') || line.startsWith('TS2571'))).toEqual([]);
     expect(found.map((line) => line.replace(/:\d+:\d+/, ''))).toEqual([
       "TS2322 resolve-interface.ts Type 'Clock' is not assignable to type 'number'.",
+    ]);
+  }, TEST_TIMEOUT);
+
+  it('L1b-P5 a closed container resolves a class token with the same inference', () => {
+    const found = diagnosticsOf(['resolve-closed.ts']);
+    expect(found.filter((line) => line.includes('.greet') || line.startsWith('TS2571'))).toEqual([]);
+    expect(found.map((line) => line.replace(/:\d+:\d+/, ''))).toEqual([
+      "TS2322 resolve-closed.ts Type 'Greeter' is not assignable to type 'number'.",
+    ]);
+  }, TEST_TIMEOUT);
+
+  it('L1b-P6 a useProperty token infers the property value on the transformed program', () => {
+    const found = diagnosticsOf(['resolve-property.ts']);
+    expect(found.filter((line) => line.includes('.toFixed') || line.startsWith('TS2571'))).toEqual([]);
+    expect(found.map((line) => line.replace(/:\d+:\d+/, ''))).toEqual([
+      "TS2322 resolve-property.ts Type 'number' is not assignable to type 'string'.",
     ]);
   }, TEST_TIMEOUT);
 });
