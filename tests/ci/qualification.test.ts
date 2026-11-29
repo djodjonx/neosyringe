@@ -380,6 +380,21 @@ describe('B4 the four extra proofs', () => {
   });
 });
 
+describe('T00 dossier tests are not product proof', () => {
+  it('T00-3 a passed row whose proofs are all dossier tests is refused', () => {
+    // t21-dossier.test.ts reads docs/release/qualification.md: it proves the document, not the product.
+    const dossierProof = 'tests/ci/t21-dossier.test.ts::T21-A05 every NS row names an existing file::test name';
+    const ran = run();
+    const only = ledgerOf([], (entry) => (entry.id === 'topic-21' ? { ...entry, proof: [dossierProof] } : entry));
+    expect(gapsOf(input(only, ran))).toEqual([
+      { id: 'topic-21', code: 'DOSSIER_ONLY_PROOF', message: 'topic-21: every proof is a dossier test, which proves the document and not the product' },
+    ]);
+    // one product proof beside the dossier test is enough
+    const mixed = ledgerOf([], (entry) => (entry.id === 'topic-21' ? { ...entry, proof: [dossierProof, EXISTING_PROOF] } : entry));
+    expect(gapsOf(input(mixed, ran))).toEqual([]);
+  });
+});
+
 function committedLedger(): Ledger {
   if (!existsSync(ledgerPath)) return { entries: [] };
   const parsed = recordOf(readFileSync(ledgerPath, 'utf8'), 'the committed ledger');
