@@ -969,6 +969,17 @@ describe('T06 lifecycle runtime', () => {
     }
   });
 
+  it('T06-U3 the reference resolver tests the transient tokens and no other, and a container without one keeps its text', () => {
+    freshSlot();
+    const withTransients = loaded.open('ownBox', { emitter: 'reference' }).source;
+    const tests = withTransients.match(/result !== undefined \|\| this\.instances\.has\(token\)((?: \|\| token === [^\s)]+)*)\) \{/);
+    expect(tests, 'the resolver keeps its condition').not.toBeNull();
+    // ownBox registers two transient factories (TransientPort, TransientUndefPort) and a dozen other tokens.
+    expect((tests?.[1] ?? '').split(' || token === ').length - 1).toBe(2);
+    const without = loaded.open('failBox', { emitter: 'reference' }).source;
+    expect(without).toContain('if (result !== undefined || this.instances.has(token)) {');
+  });
+
   it('T06-U2 a child resolves a transient of its parent: the parent builds a fresh value at every call', async () => {
     for (const emitter of EMITTERS) {
       freshSlot();
