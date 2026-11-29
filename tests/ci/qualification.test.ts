@@ -396,7 +396,35 @@ describe('T00 dossier tests are not product proof', () => {
   });
 
   it('T00-3 no committed row rests on dossier tests alone', () => {
-    expect(dossierOnlyProofs(committedLedger())).toEqual([]);
+    expect(dossierOnlyProofs(committedLedger(), root)).toEqual([]);
+  });
+
+  it('T00-4 a row whose proofs are only files marked as dossier tests is refused, a row with an unmarked product test is not', () => {
+    const fixture = temp('neosyringe-dossier-marker-');
+    mkdirSync(path.join(fixture, 'tests'));
+    const body = "import { it } from 'vitest';\nit('reads a page', () => {});\n";
+    writeFileSync(path.join(fixture, 'tests/doc.test.ts'), `// neosyringe: dossier-test\n${body}`);
+    writeFileSync(path.join(fixture, 'tests/other-doc.test.ts'), `// B10: reads the docs.\n// neosyringe: dossier-test\n${body}`);
+    writeFileSync(path.join(fixture, 'tests/product.test.ts'), body);
+    // a marker far below the header is text in the body, not a mark of the file
+    writeFileSync(path.join(fixture, 'tests/late.test.ts'), `${'// header\n'.repeat(40)}// neosyringe: dossier-test\n${body}`);
+    const row = (id: string, proof: string[]): LedgerEntry => ({ id, status: 'passed', proof, commands: [], note: '' });
+    const ledger: Ledger = {
+      entries: [
+        row('marked-only', ['tests/doc.test.ts::reads a page', 'tests/other-doc.test.ts::reads a page']),
+        row('marked-and-product', ['tests/doc.test.ts::reads a page', 'tests/product.test.ts::reads a page']),
+        row('product-only', ['tests/product.test.ts::reads a page']),
+        row('late-marker', ['tests/late.test.ts::reads a page']),
+        row('no-proof', []),
+      ],
+    };
+    expect(dossierOnlyProofs(ledger, fixture)).toEqual([{ id: 'marked-only', ref: 'tests/doc.test.ts::reads a page' }]);
+  });
+
+  it('T00-4 the dossier tests of the repository carry the marker', () => {
+    const marked = ['tests/ci/t21-dossier.test.ts', 'tests/ci/docs-version-markers.test.ts', 'tests/ci/changelog-migration.test.ts'];
+    const ledger: Ledger = { entries: marked.map((file, index) => ({ id: `row-${index}`, status: 'passed', proof: [`${file}::x`], commands: [], note: '' })) };
+    expect(dossierOnlyProofs(ledger, root).map((found) => found.id)).toEqual(['row-0', 'row-1', 'row-2']);
   });
 });
 
