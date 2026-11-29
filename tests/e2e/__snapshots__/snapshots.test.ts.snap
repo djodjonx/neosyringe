@@ -33,6 +33,7 @@ function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { d
 
 // -- Container --
 class NeoContainer {
+  static __neoInstalled?: typeof NeoContainer;
   private instances = new Map<unknown, unknown>();
   private overrides = new Map<unknown, () => unknown>();
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
@@ -260,7 +261,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))("AliasApp");
+export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContainerInstallAsyncDispose(NeoContainer))("AliasApp");
 "
 `;
 
@@ -297,6 +298,7 @@ function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { d
 
 // -- Container --
 class NeoContainer {
+  static __neoInstalled?: typeof NeoContainer;
   private instances = new Map<unknown, unknown>();
   private static readonly __neoNoListeners = new Set<(token: unknown, instance: unknown) => void>();
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
@@ -503,7 +505,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))("AliasApp");
+export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContainerInstallAsyncDispose(NeoContainer))("AliasApp");
 "
 `;
 
@@ -534,6 +536,7 @@ function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { d
 
 // -- Container --
 class NeoContainer {
+  static __neoInstalled?: typeof NeoContainer;
   private instances = new Map<unknown, unknown>();
   private _failure?: unknown;
   private _closed = false;
@@ -696,7 +699,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))("AliasApp");
+export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContainerInstallAsyncDispose(NeoContainer))("AliasApp");
 "
 `;
 
@@ -727,6 +730,7 @@ function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { d
 
 // -- Container --
 class NeoContainer {
+  static __neoInstalled?: typeof NeoContainer;
   private instances = new Map<unknown, unknown>();
   private _failure?: unknown;
   private _closed = false;
@@ -879,7 +883,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))("AliasApp");
+export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContainerInstallAsyncDispose(NeoContainer))("AliasApp");
 "
 `;
 
@@ -916,6 +920,7 @@ function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { d
 
 // -- Container --
 class NeoContainer {
+  static __neoInstalled?: typeof NeoContainer;
   private instances = new Map<unknown, unknown>();
   private overrides = new Map<unknown, () => unknown>();
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
@@ -1172,7 +1177,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))("AliasApp");
+export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContainerInstallAsyncDispose(NeoContainer))("AliasApp");
 "
 `;
 
@@ -1209,6 +1214,7 @@ function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { d
 
 // -- Container --
 class NeoContainer {
+  static __neoInstalled?: typeof NeoContainer;
   private instances = new Map<unknown, unknown>();
   private overrides = new Map<unknown, () => unknown>();
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
@@ -1434,7 +1440,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))("AliasApp");
+export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContainerInstallAsyncDispose(NeoContainer))("AliasApp");
 "
 `;
 
@@ -1465,6 +1471,7 @@ function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { d
 
 // -- Container --
 class NeoContainer {
+  static __neoInstalled?: typeof NeoContainer;
   private instances = new Map<unknown, unknown>();
   private overrides = new Map<unknown, () => unknown>();
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
@@ -1715,7 +1722,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))("AliasApp");
+export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContainerInstallAsyncDispose(NeoContainer))("AliasApp");
 "
 `;
 
@@ -1746,6 +1753,7 @@ function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { d
 
 // -- Container --
 class NeoContainer {
+  static __neoInstalled?: typeof NeoContainer;
   private instances = new Map<unknown, unknown>();
   private overrides = new Map<unknown, () => unknown>();
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
@@ -1965,7 +1973,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))("AliasApp");
+export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContainerInstallAsyncDispose(NeoContainer))("AliasApp");
 "
 `;
 
@@ -2002,6 +2010,7 @@ function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { d
 
 // -- Container --
 class NeoContainer {
+  static __neoInstalled?: typeof NeoContainer;
   private instances = new Map<unknown, unknown>();
   private static readonly __neoNoListeners = new Set<(token: unknown, instance: unknown) => void>();
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
@@ -2237,7 +2246,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))("RealWorldApp");
+export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContainerInstallAsyncDispose(NeoContainer))("RealWorldApp");
 "
 `;
 
@@ -2274,6 +2283,7 @@ function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { d
 
 // -- Container --
 class NeoContainer {
+  static __neoInstalled?: typeof NeoContainer;
   private instances = new Map<unknown, unknown>();
   private static readonly __neoNoListeners = new Set<(token: unknown, instance: unknown) => void>();
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
@@ -2449,7 +2459,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))("InterfaceApp");
+export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContainerInstallAsyncDispose(NeoContainer))("InterfaceApp");
 "
 `;
 
@@ -2492,6 +2502,7 @@ function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { d
 
 // -- Container --
 class NeoContainer {
+  static __neoInstalled?: typeof NeoContainer;
   private instances = new Map<unknown, unknown>();
   private static readonly __neoNoListeners = new Set<(token: unknown, instance: unknown) => void>();
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
@@ -2703,7 +2714,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))([legacy], "LegacyApp");
+export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContainerInstallAsyncDispose(NeoContainer))([legacy], "LegacyApp");
 "
 `;
 
@@ -2740,6 +2751,7 @@ function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { d
 
 // -- Container --
 class NeoContainer {
+  static __neoInstalled?: typeof NeoContainer;
   private instances = new Map<unknown, unknown>();
   private static readonly __neoNoListeners = new Set<(token: unknown, instance: unknown) => void>();
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
@@ -2922,7 +2934,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))("ScopesApp");
+export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContainerInstallAsyncDispose(NeoContainer))("ScopesApp");
 "
 `;
 
@@ -2965,6 +2977,7 @@ function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { d
 
 // -- Container --
 class NeoContainer {
+  static __neoInstalled?: typeof NeoContainer;
   private instances = new Map<unknown, unknown>();
   private static readonly __neoNoListeners = new Set<(token: unknown, instance: unknown) => void>();
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
@@ -3176,7 +3189,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))([parent], "ChildApp");
+export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContainerInstallAsyncDispose(NeoContainer))([parent], "ChildApp");
 "
 `;
 
@@ -3213,6 +3226,7 @@ function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { d
 
 // -- Container --
 class NeoContainer {
+  static __neoInstalled?: typeof NeoContainer;
   private instances = new Map<unknown, unknown>();
   private static readonly __neoNoListeners = new Set<(token: unknown, instance: unknown) => void>();
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
@@ -3463,7 +3477,7 @@ type NeoContainerSignal = { readonly aborted: boolean; readonly reason?: unknown
 type NeoContainerFactoryContext = { readonly signal: NeoContainerSignal; resolve<T>(token: unknown): T; resolveAll<T>(token: unknown): T[]; resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>; };
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))("PropertyApp");
+export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContainerInstallAsyncDispose(NeoContainer))("PropertyApp");
 "
 `;
 
@@ -3500,6 +3514,7 @@ function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { d
 
 // -- Container --
 class NeoContainer {
+  static __neoInstalled?: typeof NeoContainer;
   private instances = new Map<unknown, unknown>();
   private static readonly __neoNoListeners = new Set<(token: unknown, instance: unknown) => void>();
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
@@ -3771,7 +3786,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))("ScopeInputsApp");
+export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContainerInstallAsyncDispose(NeoContainer))("ScopeInputsApp");
 "
 `;
 
@@ -3808,6 +3823,7 @@ function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { d
 
 // -- Container --
 class NeoContainer {
+  static __neoInstalled?: typeof NeoContainer;
   private instances = new Map<unknown, unknown>();
   private overrides = new Map<unknown, () => unknown>();
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
@@ -4084,7 +4100,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))("ScopeInputsApp");
+export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContainerInstallAsyncDispose(NeoContainer))("ScopeInputsApp");
 "
 `;
 
@@ -4121,6 +4137,7 @@ function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { d
 
 // -- Container --
 class NeoContainer {
+  static __neoInstalled?: typeof NeoContainer;
   private instances = new Map<unknown, unknown>();
   private static readonly __neoNoListeners = new Set<(token: unknown, instance: unknown) => void>();
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
@@ -4308,7 +4325,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))("UserApp");
+export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContainerInstallAsyncDispose(NeoContainer))("UserApp");
 "
 `;
 
@@ -4345,6 +4362,7 @@ function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { d
 
 // -- Container --
 class NeoContainer {
+  static __neoInstalled?: typeof NeoContainer;
   private instances = new Map<unknown, unknown>();
   private static readonly __neoNoListeners = new Set<(token: unknown, instance: unknown) => void>();
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
@@ -4520,6 +4538,6 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))("SimpleApp");
+export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContainerInstallAsyncDispose(NeoContainer))("SimpleApp");
 "
 `;
