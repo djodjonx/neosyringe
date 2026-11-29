@@ -634,6 +634,7 @@ export async function probeMarkerBuild(cwd: string): Promise<DoctorCheck> {
         id: PROBE_ID,
         status: 'error',
         message: `the marker probe failed (${first}): no marker was built.`,
+        remedy: 'Reinstall matching versions of the NeoSyringe packages. Check the plugin loads with node -e "require(\'@djodjonx/neosyringe-plugin\')".',
       };
     }
   } finally {
