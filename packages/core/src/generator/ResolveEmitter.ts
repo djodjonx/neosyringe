@@ -14,16 +14,17 @@ import { getSimpleName } from '../analyzer/utils/TokenUtils';
  * `tokenType` is the generated `Token<T>` alias. When it is set, a typed overload is emitted first,
  * `name<T>(token: Token<T>): T`, so a class, an interface token or a property token infers `T`.
  * The loose overload stays after it, so a string id still compiles. No string overload is added.
+ * The caller indents only the first line, so a typed line ends with a newline and two spaces.
  */
 export function singleOverload(access: 'public' | 'private', name: string, tokenType?: string): string {
-  const typed = tokenType === undefined ? '' : `${access} ${name}<T>(token: ${tokenType}<T>): T;\n`;
+  const typed = tokenType === undefined ? '' : `${access} ${name}<T>(token: ${tokenType}<T>): T;\n  `;
   return `${typed}${access} ${name}<T>(token: unknown): T;
   ${access} ${name}(token: unknown): unknown {`;
 }
 
 /** Same as {@link singleOverload}, for the methods that answer a list. */
 export function listOverload(access: 'public' | 'private', name: string, tokenType?: string): string {
-  const typed = tokenType === undefined ? '' : `${access} ${name}<T>(token: ${tokenType}<T>): T[];\n`;
+  const typed = tokenType === undefined ? '' : `${access} ${name}<T>(token: ${tokenType}<T>): T[];\n  `;
   return `${typed}${access} ${name}<T>(token: unknown): T[];
   ${access} ${name}(token: unknown): unknown[] {`;
 }
