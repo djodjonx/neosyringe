@@ -11,8 +11,9 @@ import { attemptsFor, forcedInstaller, installWorkspace, type WorkspaceInput } f
 // page itself, written as the config file of a mini-project, and built by the real bundler against the packed archives
 // of the product (the plugin, the runtime, core, ui, cli) installed by the real installer. The bundle is run: it prints
 // the answer of the container. The bundler itself and TypeScript are linked from this repository's node_modules, as the
-// B5 workspace does for TypeScript, so no registry is needed. Each bundler also needs a way to read TypeScript that the
-// page does not show (a loader, or the bundler's own); the driver adds only that, and the snippet is not edited.
+// B5 workspace does for TypeScript, so no registry is needed. Vite, Rollup, Webpack and Rspack also need a way to read
+// TypeScript that the page does not show (a loader, or the bundler's own): the driver adds only that, and the snippet is not
+// edited. The esbuild snippet is a whole script (its import, its entry and its output file): the driver adds nothing.
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const guide = path.join(root, 'docs/guide/getting-started.md');
@@ -203,16 +204,15 @@ compiler.run((error, stats) => {
     expect(answerOf(process.execPath, ['dist/out.cjs'], dir)).toBe(ANSWER);
   }, TEST_TIMEOUT);
 
-  it('T07-1 the esbuild snippet builds a mini-project from the archives and the bundle runs', () => {
+  it('T07-1 the esbuild snippet runs as the page writes it, with nothing injected, and the bundle runs', () => {
     const dir = folder('esbuild', 'module');
+    // The page's file, byte for byte, run by node: it imports esbuild and the plugin itself and builds the entry it names.
     write(path.join(dir, 'esbuild.config.js'), snippet('esbuild'));
-    // The page's script calls `esbuild.build` with the plugin alone: the driver puts the entry and the output behind that call.
-    write(path.join(dir, 'run.mjs'), `import * as real from 'esbuild';
-globalThis.esbuild = { ...real, build: (options) => real.build({ entryPoints: ['src/main.ts'], bundle: true, outfile: 'dist/out.js', format: 'esm', platform: 'node', external: ['@djodjonx/*'], logLevel: 'error', ...options }) };
-await import('./esbuild.config.js');
-`);
-    mustRun(process.execPath, ['run.mjs'], dir);
-    expectContainer(path.join(dir, 'dist/out.js'));
-    expect(answerOf(process.execPath, ['dist/out.js'], dir)).toBe(ANSWER);
+    const built = run(process.execPath, ['esbuild.config.js'], dir);
+    expect(built.status, `${built.stdout}\n${built.stderr}`).toBe(0);
+    const outfile = /outfile:\s*'([^']+)'/.exec(snippet('esbuild'))?.[1];
+    expect(outfile, 'the page names the output file of the build').toBeDefined();
+    expectContainer(path.join(dir, outfile ?? ''));
+    expect(answerOf(process.execPath, [outfile ?? ''], dir)).toBe(ANSWER);
   }, TEST_TIMEOUT);
 });
