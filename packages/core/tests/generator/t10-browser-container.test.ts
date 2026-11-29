@@ -111,7 +111,7 @@ describe('T10 browser container', () => {
     }
   });
 
-  it('no node import', () => {
+  it('T10-N1 no generated container nor dist file imports a Node module', () => {
     warmLibCache();
     const graph = containerGraph();
     const nodes = registrationsOf(graph);
