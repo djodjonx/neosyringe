@@ -877,6 +877,45 @@ describe('F22 scopes with inputs', () => {
   }
 });
 
+describe('F22 the scopes of a template are counted whatever became of them', () => {
+  for (const cell of INPUT_CELLS) {
+    it(`O14 scopes created from a template are counted in activeScopes after success, failure and abort, and back to 0 after drain (${inputLabel(cell)})`, async () => {
+      await withEnv(cell, { observation: true }, async (env) => {
+        const count = (): unknown => snapshotOf(env.box).activeScopes;
+        expect(count()).toBe(0);
+        const done = env.scope();
+        const aborted = env.scope();
+        const failing = env.scope();
+        expect(count(), 'three scopes made from the template').toBe(3);
+        // A scope that is refused is not counted: the inputs are missing.
+        expect(thrown(() => env.scope([])), 'createScope() refuses missing inputs').toBeDefined();
+        expect(count(), 'a refused scope leaves the count alone').toBe(3);
+        await call(done, 'initialize');
+        call(done, 'resolve', env.built.id('Svc'));
+        expect(count(), 'a scope that succeeded stays counted until it is destroyed').toBe(3);
+        if (cell.timing === 'async') {
+          const stop = new AbortController();
+          stop.abort(REASON);
+          await expect(call(aborted, 'initialize', { signal: stop.signal })).rejects.toBe(REASON);
+          expect(count(), 'a scope whose initialization was aborted stays counted until it is destroyed').toBe(3);
+        }
+        await call(failing, 'initialize');
+        call(failing, 'resolve', env.built.id('Svc'));
+        env.built.probe.fail = DISPOSE_ERROR;
+        await expect(call(failing, 'destroy'), 'a dispose that fails rejects the destroy').rejects.toBeDefined();
+        env.built.probe.fail = undefined;
+        expect(count(), 'a scope whose dispose failed is not counted any more').toBe(2);
+        await call(done, 'destroy');
+        await call(aborted, 'destroy');
+        expect(count(), 'every scope is destroyed').toBe(0);
+        await Promise.resolve(call(done, 'destroy')).catch(() => undefined);
+        await Promise.resolve(call(failing, 'destroy')).catch(() => undefined);
+        expect(count(), 'a second destroy counts nothing twice').toBe(0);
+      });
+    });
+  }
+});
+
 describe('F22 the trace adapter on a container', () => {
   for (const cell of MATRIX.filter((item) => item.mode === 'open')) {
     it(`O11 observationChannel(channel) as the sink: the events reach a diagnostics_channel subscriber and the service is unchanged (${label(cell)})`, async () => {
