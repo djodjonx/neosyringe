@@ -51,6 +51,12 @@ export function exhaustiveCyclePaths(graph: ReadonlyMap<string, readonly string[
   return cycles;
 }
 
+/**
+ * Grouping rule of the streaming search, written over the full list of paths.
+ * One report per token set. When a back edge of the set starts from a multi contribution, that
+ * contribution gets one report: `[id, id]` for a set of one multi token, else the first path it closes.
+ * A contribution that closes no back edge is not reported.
+ */
 export function exhaustiveGroupCycles(
   paths: readonly (readonly string[])[],
   tokenOf: (id: string) => string,
@@ -71,26 +77,38 @@ export function exhaustiveGroupCycles(
   for (const [key, list] of groups) {
     const first = list[0];
     if (!first) continue;
-    const tokens = key.length === 0 ? [] : key.split('\0');
-    const token = tokens[0];
-    if (tokens.length === 1 && token !== undefined && multiTokens.has(token)) {
-      const seen = new Set<string>();
-      const contributions: string[] = [];
-      for (const cycle of list) {
-        for (const id of cycle.slice(0, -1)) {
-          if (seen.has(id)) continue;
-          seen.add(id);
-          contributions.push(id);
-        }
-      }
-      if (contributions.length > 1) {
-        for (const id of contributions) reports.push({ ids: [id, id] });
-        continue;
-      }
+    const single = !key.includes('\0') && multiTokens.has(key);
+    const bySource = new Map<string, string[]>();
+    for (const cycle of list) {
+      const source = cycle[cycle.length - 2];
+      if (source === undefined || !multiTokens.has(tokenOf(source)) || bySource.has(source)) continue;
+      bySource.set(source, single ? [source, source] : cycle);
     }
-    reports.push({ ids: first });
+    if (bySource.size === 0) reports.push({ ids: first });
+    else for (const ids of bySource.values()) reports.push({ ids });
   }
   return reports;
+}
+
+/** Every elementary cycle of a small graph, by brute force: each cycle once, from its smallest id. */
+export function elementaryCycles(graph: ReadonlyMap<string, readonly string[]>): string[][] {
+  const cycles: string[][] = [];
+  const order = [...graph.keys()].sort();
+  for (const root of order) {
+    const path: string[] = [root];
+    const walk = (id: string): void => {
+      for (const next of graph.get(id) ?? []) {
+        if (next === root) cycles.push([...path, root]);
+        else if (next > root && graph.has(next) && !path.includes(next)) {
+          path.push(next);
+          walk(next);
+          path.pop();
+        }
+      }
+    };
+    walk(root);
+  }
+  return cycles;
 }
 
 /** `count` contributions of one multi token, every one depending on that token. */

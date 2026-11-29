@@ -299,9 +299,13 @@ interface Reported {
 }
 
 /** Both validators on one program, as the plugin runs them. */
-function cycleReports(fileName: string, source: string): { graph: Reported[]; modular: Reported[] } {
+function cycleReports(
+  fileName: string,
+  source: string,
+  pick: (graph: DependencyGraph) => boolean = () => true,
+): { graph: Reported[]; modular: Reported[] } {
   const analyzer = new Analyzer(programOf(fileName, source));
-  const graph = analyzer.extractAll()[0];
+  const graph = analyzer.extractAll().find(pick);
   if (!graph) throw new Error('missing graph');
   const graphErrors = new GraphValidator().validateAll(graph).errors.filter((error) => error.code === 'NEO_CYCLE');
   const modularErrors = analyzer.extractAllErrors().filter((error) => error.code === 'NEO_CYCLE');
@@ -367,6 +371,72 @@ const MULTI_SELF = `
           { token: plug, useFactory: true, multi: true, dependencies: [plug], provider: () => ({ n: 1 }) },
           { token: plug, useFactory: true, multi: true, dependencies: [plug], provider: () => ({ n: 2 }) },
           { token: plug, useFactory: true, multi: true, dependencies: [], provider: () => ({ n: 3 }) },
+        ],
+      });
+    `;
+
+/** A child that re-registers a parent token with `scoped: true`, in a cycle: a -> b -> a. The parent provides `a` too. */
+const SCOPED_OVERRIDE = `
+      import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+      interface Ia { n: number }
+      interface Ib { n: number }
+      const a = useInterface<Ia>();
+      const b = useInterface<Ib>();
+      const parent = defineBuilderConfig({
+        name: 'Parent',
+        injections: [{ token: a, useFactory: true, dependencies: [], provider: () => ({ n: 1 }) }],
+      });
+      export const child = defineBuilderConfig({
+        name: 'Child',
+        useContainer: parent,
+        injections: [
+          { token: a, scoped: true, useFactory: true, dependencies: [b], provider: (ctx) => ctx.resolve(b) },
+          { token: b, useFactory: true, dependencies: [a], provider: (ctx) => ctx.resolve(a) },
+        ],
+      });
+    `;
+
+/**
+ * A group that mixes local sources and multi sources. Token level edges:
+ * L1 -> M (both contributions), M0 -> L2, M1 -> L1, L2 -> L1 and L2 -> M.
+ * `multiFirst` registers the multi contributions before the two locals.
+ */
+function mixedSource(multiFirst: boolean): string {
+  const l1 = '{ token: l1, useFactory: true, dependencies: [{ all: m }], provider: () => ({ n: 1 }) }';
+  const l2 = '{ token: l2, useFactory: true, dependencies: [l1, { all: m }], provider: () => ({ n: 2 }) }';
+  const m0 = '{ token: m, useFactory: true, multi: true, dependencies: [l2], provider: () => ({ n: 3 }) }';
+  const m1 = '{ token: m, useFactory: true, multi: true, dependencies: [l1], provider: () => ({ n: 4 }) }';
+  const entries = multiFirst ? [m0, m1, l1, l2] : [l1, l2, m0, m1];
+  return `
+      import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+      interface Mix1 { n: number }
+      interface Mix2 { n: number }
+      interface MixM { n: number }
+      const l1 = useInterface<Mix1>();
+      const l2 = useInterface<Mix2>();
+      const m = useInterface<MixM>();
+      export const box = defineBuilderConfig({
+        name: 'Mixed',
+        injections: [
+          ${entries.join(',\n          ')},
+        ],
+      });
+    `;
+}
+
+const TWO_MULTI = `
+      import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+      interface Left { n: number }
+      interface Right { n: number }
+      const left = useInterface<Left>();
+      const right = useInterface<Right>();
+      export const box = defineBuilderConfig({
+        name: 'TwoMulti',
+        injections: [
+          { token: left, useFactory: true, multi: true, dependencies: [{ all: right }], provider: () => ({ n: 1 }) },
+          { token: left, useFactory: true, multi: true, dependencies: [], provider: () => ({ n: 2 }) },
+          { token: right, useFactory: true, multi: true, dependencies: [{ all: left }], provider: () => ({ n: 3 }) },
+          { token: right, useFactory: true, multi: true, dependencies: [{ all: left }], provider: () => ({ n: 4 }) },
         ],
       });
     `;
@@ -500,32 +570,110 @@ describe('t13 deep graph', () => {
     expect(multi?.service.registrationId).toBeTruthy();
     expect(multi?.service.registrationId).not.toBe(tokenId);
 
-    // Counts and anchors measured on 1934d9c for CycleValidator: one error on each M contribution.
+    // Both validators report per registration: one error on each M contribution that closes the cycle.
     const message = 'Circular dependency detected: CycleA -> CycleM -> CycleA';
     const reports = cycleReports(fileName, MULTI_BACK);
-    expect(reports.modular).toEqual([
+    const expected = [
       { message, place: '11:11', text: '{ token: cycleM, useFactory: true, multi' },
       { message, place: '12:11', text: '{ token: cycleM, useFactory: true, multi' },
-    ]);
-    // GraphValidator did not walk multi nodes on 1934d9c. It now reports one cycle, on the first M contribution.
-    expect(reports.graph).toHaveLength(1);
-    expect(reports.graph[0]).toMatchObject({ message, place: '11:11', text: '{ token: cycleM, useFactory: true, multi' });
-    expect(reports.graph[0]?.tokenId).toMatch(/^CycleM_[0-9a-f]+$/);
+    ];
+    expect(reports.modular).toEqual(expected);
+    expect(reports.graph.map(({ message: m, place: p, text }) => ({ message: m, place: p, text }))).toEqual(expected);
+    expect(reports.graph.map((report) => report.place)).toEqual(reports.modular.map((report) => report.place));
+    for (const report of reports.graph) expect(report.tokenId).toMatch(/^CycleM_[0-9a-f]+$/);
 
-    // A multi token that needs itself, with 3 contributions and the third outside the cycle.
+  });
+
+  it('P2 a multi token that needs itself reports only the contributions in a cycle', () => {
+    // 3 contributions, the third outside the cycle: it is not in a cycle, so neither validator reports it.
     const selfName = '/virtual/t13-anchor-multiSelf3.ts';
     const self = cycleReports(selfName, MULTI_SELF);
     const selfMessage = 'Circular dependency detected: Plug -> Plug';
     const selfText = '{ token: plug, useFactory: true, multi: ';
-    expect(self.modular).toEqual([
+    const selfExpected = [
       { message: selfMessage, place: '8:11', text: selfText },
       { message: selfMessage, place: '9:11', text: selfText },
-      { message: selfMessage, place: '10:11', text: selfText },
+    ];
+    expect(self.modular).toEqual(selfExpected);
+    expect(self.graph.map((report) => ({ message: report.message, place: report.place, text: report.text }))).toEqual(selfExpected);
+  });
+
+  it('P3 both validators report the same places on more shapes', () => {
+    const shapes: Record<string, string> = {
+      twoCycles: `
+      import { defineBuilderConfig } from '@djodjonx/neosyringe';
+      class P { constructor(private q: Q) {} }
+      class Q { constructor(private p: P) {} }
+      class R { constructor(private s: S) {} }
+      class S { constructor(private r: R) {} }
+      export const box = defineBuilderConfig({ name: 'Two', injections: [{ token: P }, { token: Q }, { token: R }, { token: S }] });
+    `,
+      twoMulti: TWO_MULTI,
+      selfLoop: `
+      import { defineBuilderConfig } from '@djodjonx/neosyringe';
+      class Loop { constructor(private again: Loop) {} }
+      class Fine {}
+      export const box = defineBuilderConfig({ name: 'Self', injections: [{ token: Loop }, { token: Fine }] });
+    `,
+    };
+    const counts: Record<string, number> = {};
+    for (const [name, source] of Object.entries(shapes)) {
+      const reports = cycleReports(`/virtual/t13-parity-${name}.ts`, source);
+      expect(reports.graph.map((report) => `${report.place} ${report.message}`), name)
+        .toEqual(reports.modular.map((report) => `${report.place} ${report.message}`));
+      counts[name] = reports.modular.length;
+    }
+    expect(counts.twoCycles).toBe(2);
+    expect(counts.selfLoop).toBe(1);
+  });
+
+  it('P4 a scoped re-registration of a parent token in a cycle is reported by both validators', () => {
+    const reports = cycleReports('/virtual/t13-scoped-override.ts', SCOPED_OVERRIDE, (graph) => graph.parentProvidedTokens?.size === 1);
+    expect(reports.modular.map((report) => `${report.place} ${report.message}`)).toEqual(['16:11 Circular dependency detected: Ia -> Ib -> Ia']);
+    expect(reports.graph.map((report) => `${report.place} ${report.message}`))
+      .toEqual(reports.modular.map((report) => `${report.place} ${report.message}`));
+  });
+
+  it('P5 two multi tokens that need each other report each contribution that closes a cycle', () => {
+    const reports = cycleReports('/virtual/t13-parity-twoMulti-exact.ts', TWO_MULTI);
+    expect(reports.modular.map((report) => `${report.place} ${report.message}`)).toEqual([
+      '12:11 Circular dependency detected: Left -> Right -> Left',
+      '13:11 Circular dependency detected: Left -> Right -> Left',
     ]);
-    expect(self.graph.map((report) => ({ message: report.message, place: report.place, text: report.text }))).toEqual([
-      { message: selfMessage, place: '8:11', text: selfText },
-      { message: selfMessage, place: '9:11', text: selfText },
+    expect(reports.graph.map((report) => `${report.place} ${report.message}`))
+      .toEqual(reports.modular.map((report) => `${report.place} ${report.message}`));
+  });
+
+  it('P6 a group of local and multi sources reports the same places in both registration orders', () => {
+    const edges = new Map<string, readonly string[]>([
+      ['Mix1', ['MixM']],
+      ['MixM', ['Mix2', 'Mix1']],
+      ['Mix2', ['Mix1', 'MixM']],
     ]);
+    const expected = new Map<boolean, string[]>([
+      [false, [
+        '15:11 Circular dependency detected: Mix1 -> MixM -> Mix2 -> MixM -> Mix1',
+        '13:11 Circular dependency detected: MixM -> Mix2 -> MixM',
+      ]],
+      [true, [
+        '13:11 Circular dependency detected: Mix1 -> MixM -> Mix2 -> MixM -> Mix1',
+        '15:11 Circular dependency detected: MixM -> Mix2 -> MixM',
+      ]],
+    ]);
+    for (const multiFirst of [false, true]) {
+      const reports = cycleReports(`/virtual/t13-mixed-${multiFirst}.ts`, mixedSource(multiFirst));
+      const render = (list: Reported[]): string[] => list.map((report) => `${report.place} ${report.message}`);
+      expect(render(reports.modular), `multiFirst=${multiFirst}`).toEqual(expected.get(multiFirst));
+      expect(render(reports.graph), `multiFirst=${multiFirst}`).toEqual(render(reports.modular));
+      // Every reported path is a real cycle: it closes on its start and each step is a declared edge.
+      for (const report of reports.modular) {
+        const names = report.message.split('detected: ')[1]?.split(' -> ') ?? [];
+        expect(names[0]).toBe(names[names.length - 1]);
+        for (let index = 0; index + 1 < names.length; index += 1) {
+          expect(edges.get(names[index] ?? '')).toContain(names[index + 1]);
+        }
+      }
+    }
   });
 
   it('W5 GraphValidator anchors a cycle on the back-edge source', () => {

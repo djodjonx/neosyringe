@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as search from '../../src/generator/cycleSearch';
 import type { CycleMember } from '../../src/generator/cycleSearch';
 import {
+  elementaryCycles,
   exhaustiveCyclePaths,
   exhaustiveGroupCycles,
   multiCompleteMembers,
@@ -82,6 +83,49 @@ describe('T03 C1 cycle search keeps one path per group', () => {
         expect(grouping.reports).toEqual(exhaustiveGroupCycles(exhaustiveCyclePaths(edges), tokenOf, multi));
       }
     }
+  });
+
+  it('P7 every report is a real elementary cycle and no contribution outside a cycle is reported', () => {
+    const cycleGroups = groupingOf();
+    // Deterministic small graphs: 3 locals and a multi token of 3 contributions, edges picked by a fixed LCG.
+    let seed = 12345;
+    const random = (): number => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    const tokens = ['L0', 'L1', 'L2', 'M', 'N'];
+    const multi = new Set(['M', 'N']);
+    let reported = 0;
+    for (let round = 0; round < 60; round += 1) {
+      const members: CycleMember[] = [];
+      for (const token of tokens) {
+        const count = multi.has(token) ? 3 : 1;
+        for (let index = 0; index < count; index += 1) {
+          const dependencies = tokens.filter(() => random() < 0.25);
+          members.push({ id: count === 1 ? token : `${token}${index}`, tokenId: token, dependencies });
+        }
+      }
+      const edges = search.cycleEdges(members);
+      const tokenOf = tokenOfMembers(members);
+      const onCycle = new Set(elementaryCycles(edges).flatMap((cycle) => cycle.slice(0, -1)));
+      const { reports } = cycleGroups(edges, tokenOf, multi);
+      expect(reports.length > 0, `round ${round}`).toBe(onCycle.size > 0);
+      for (const { ids } of reports) {
+        const anchor = ids[ids.length - 2];
+        expect(anchor !== undefined && onCycle.has(anchor), `round ${round} anchor ${anchor}`).toBe(true);
+        expect(ids[0]).toBe(ids[ids.length - 1]);
+        const single = new Set(ids.map(tokenOf)).size === 1 && ids.length === 2;
+        if (!single) {
+          expect(new Set(ids.slice(0, -1)).size, `round ${round} elementary`).toBe(ids.length - 1);
+          for (let index = 0; index + 1 < ids.length; index += 1) {
+            expect(edges.get(ids[index] as string), `round ${round} edge`).toContain(ids[index + 1]);
+          }
+        }
+      }
+      expect(new Set(reports.map(({ ids }) => ids.join('>'))).size).toBe(reports.length);
+      reported += reports.length;
+    }
+    expect(reported).toBeGreaterThan(60);
   });
 
   it('P7 forEachCycle visits every back edge without handing out copies', () => {
