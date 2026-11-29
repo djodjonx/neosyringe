@@ -879,7 +879,7 @@ describe('F22 scopes with inputs', () => {
 
 describe('F22 the scopes of a template are counted whatever became of them', () => {
   for (const cell of INPUT_CELLS) {
-    it(`O14 scopes created from a template are counted in activeScopes after success, failure and abort, and back to 0 after drain (${inputLabel(cell)})`, async () => {
+    it(`O15 scopes created from a template are counted in activeScopes after success, failure and abort, and back to 0 after drain (${inputLabel(cell)})`, async () => {
       await withEnv(cell, { observation: true }, async (env) => {
         const count = (): unknown => snapshotOf(env.box).activeScopes;
         expect(count()).toBe(0);
@@ -911,6 +911,34 @@ describe('F22 the scopes of a template are counted whatever became of them', () 
         await Promise.resolve(call(done, 'destroy')).catch(() => undefined);
         await Promise.resolve(call(failing, 'destroy')).catch(() => undefined);
         expect(count(), 'a second destroy counts nothing twice').toBe(0);
+      });
+    });
+  }
+});
+
+describe('F22 a scope of a template whose scoped factory throws is counted until it is destroyed', () => {
+  for (const cell of INPUT_CELLS) {
+    it(`O15 a scope whose scoped factory throws stays counted in activeScopes after the failure, and the count drops at its destroy (${inputLabel(cell)})`, async () => {
+      await withEnv(cell, { observation: true, failHolder: true }, async (env) => {
+        const count = (): unknown => snapshotOf(env.box).activeScopes;
+        const scope = env.scope();
+        const other = env.scope();
+        expect(count(), 'two scopes made from the template').toBe(2);
+        // An async factory is built by initialize(); a sync one is built by the first resolve(). Either way the factory throws.
+        const failure = await Promise.resolve()
+          .then(() => call(scope, 'initialize'))
+          .then(() => call(scope, 'resolve', env.built.id('Svc')))
+          .then(() => undefined, (error: unknown) => error);
+        expect(failure, 'the failure of the factory reaches the caller').toBeInstanceOf(Error);
+        expect(failure instanceof Error ? failure.message : '').toContain('holder failed');
+        expect(env.count('buildHolder'), 'the factory ran').toBeGreaterThan(0);
+        expect(count(), 'a scope whose factory threw is still counted').toBe(2);
+        await call(scope, 'destroy');
+        expect(count(), 'destroying that scope counts one less').toBe(1);
+        await call(scope, 'destroy');
+        expect(count(), 'a second destroy counts nothing twice').toBe(1);
+        await call(other, 'destroy');
+        expect(count(), 'every scope is destroyed').toBe(0);
       });
     });
   }

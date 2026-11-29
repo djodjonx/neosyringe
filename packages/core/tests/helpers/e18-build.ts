@@ -59,6 +59,8 @@ export interface SourceOptions {
    * reconfiguration or a destroy of the container stays pending until the test opens it.
    */
   slow?: boolean;
+  /** The constructor of `Holder` throws `Error('holder failed')`: building `Svc` fails, at `initialize()` when its factory is async. */
+  failHolder?: boolean;
 }
 
 export function sourceFor(cell: Cell, options: SourceOptions = {}): string {
@@ -73,7 +75,7 @@ interface Req { id: string; user: string }
 interface Twin { id: string; user: string }
 interface Svc { holder: Holder }
 ${slow ? "export class Slow { async dispose(): Promise<void> { bump('disposeSlow'); await probe.saved[0]; } }\n" : ''}export class Holder {
-  constructor(readonly req: Req, readonly retries: number${slow ? ', readonly slow: Slow' : ''}) { bump('buildHolder'); }
+  constructor(readonly req: Req, readonly retries: number${slow ? ', readonly slow: Slow' : ''}) { bump('buildHolder');${options.failHolder === true ? " throw new Error('holder failed');" : ''} }
   dispose(): void { bump('disposeHolder'); if (probe.fail !== undefined) throw probe.fail; }
 }
 export class Eager { constructor(readonly req: Req) { bump('buildEager'); } }
