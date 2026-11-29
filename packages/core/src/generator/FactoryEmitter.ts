@@ -384,6 +384,22 @@ function factoryType(declared: string | undefined, names: ManyNames, className: 
   return `(context: ${contextTypeName(className)}) => ${answer}`;
 }
 
+/**
+ * The first `()` of a parameterless provider is its parameter list. A rewrite that overlaps it
+ * adds or replaces a parameter, so the lease stays: the flag was computed on the text before the rewrite.
+ */
+function rewriteTouchesParameterList(service: DependencyNode['service']): boolean {
+  const origin = service.factoryOrigin;
+  const source = service.factorySource;
+  const rewrites = service.factoryRewrites;
+  if (origin === undefined || source === undefined || rewrites === undefined) return false;
+  const at = source.indexOf('()');
+  if (at < 0) return false;
+  const start = origin.start + at;
+  const end = start + 2;
+  return rewrites.some((rewrite) => rewrite.start < end && start < rewrite.end);
+}
+
 function emitFactoryBody(
   service: DependencyNode['service'],
   graph: DependencyGraph,
@@ -439,7 +455,7 @@ function emitFactoryBody(
   const release = '';
   const typedFactory = `const userFactory: ${factoryType(declared, names, className)} =`;
   // No parameter and no `arguments`: call the function as written. No lease, no policy, no context.
-  if (service.factoryParameterless === true && !opaqueFactory) {
+  if (service.factoryParameterless === true && !opaqueFactory && !rewriteTouchesParameterList(service)) {
     const answer = declared === undefined ? 'unknown' : `${declared} | PromiseLike<${declared}>`;
     const call = `const __neoResult = userFactory();
       if (__neoResult && typeof (__neoResult as { then?: unknown }).then === 'function') {
