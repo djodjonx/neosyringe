@@ -30,8 +30,22 @@ interface CloseRow {
   afterClose: { program: boolean; sources: boolean[]; session: boolean };
 }
 
+interface RebuildBuild {
+  build: number;
+  filesParsed: number;
+}
+
+interface RebuildRow {
+  kind: string;
+  builds: RebuildBuild[];
+}
+
 function isCloseRow(value: unknown): value is CloseRow {
   return isRecord(value) && value.kind === 'close' && isRecord(value.beforeClose) && isRecord(value.afterClose);
+}
+
+function isRebuildRow(value: unknown): value is RebuildRow {
+  return isRecord(value) && value.kind === 'rebuild' && Array.isArray(value.builds);
 }
 
 function isSoakRow(value: unknown): value is SoakRow {
@@ -103,4 +117,18 @@ describe('B6 watch soak', () => {
     expect(source).toContain('NEOSYRINGE_G04_EDITS=14');
     expect(14 / KINDS.length).toBe(2);
   });
+
+  it('B6 an esbuild rebuild parses only the edited file after the cold build', () => {
+    const ran = spawnSync(process.execPath, ['--expose-gc', script], {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 32 * 1024 * 1024,
+      env: { ...process.env, NEOSYRINGE_G04_MODE: 'rebuild', NEOSYRINGE_G04_COLD_SIZES: '4' },
+    });
+    expect(ran.status, `${ran.stdout}\n${ran.stderr}`).toBe(0);
+    const row = rowsOf(ran.stdout).find(isRebuildRow);
+    if (row === undefined) throw new Error(`no rebuild row\n${ran.stdout}`);
+    expect(row.builds[0]?.filesParsed).toBeGreaterThan(1);
+    for (const build of row.builds.slice(1)) expect(build.filesParsed).toBe(1);
+  }, 180_000);
 });
