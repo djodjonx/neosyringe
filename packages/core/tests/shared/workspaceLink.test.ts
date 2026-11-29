@@ -146,4 +146,15 @@ describe('workspace link', () => {
     expect(result).toBeInstanceOf(NeoTokenError);
     expect((result as NeoTokenError).message).toContain('NEO_TOKEN_BOUNDARY_UNSUPPORTED: workspace-link @acme/unit');
   });
+
+  it('T10-W8 the producer read by a relative import has no link: the remedy names the archive install, not only the link fix', () => {
+    const { app } = workspace(PRODUCER);
+    const result = typeId(app, {}, '../unit/dist/user');
+    expect(result).toBeInstanceOf(NeoTokenError);
+    const message = (result as NeoTokenError).message;
+    expect(message).toContain('NEO_TOKEN_BOUNDARY_UNSUPPORTED: workspace-link @acme/unit');
+    expect(message).toContain('relative import');
+    expect(message).toContain('install it from its archive');
+    expect(message).not.toContain('a package linked with workspace:*');
+  });
 });
