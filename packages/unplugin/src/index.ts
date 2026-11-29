@@ -119,6 +119,8 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
     filesParsed: 0,
     graphsBuilt: 0,
     declarationSources: new Map(),
+    // esbuild rebuilds on one instance with no hook that ends a build for good: its sources outlive each session.
+    projectSources: meta.framework === 'esbuild' ? new Map() : undefined,
   };
   let serving = false;
   // A Rollup build, and a Vite build, keep ONE source of a transform map: the sources of the other files a copied factory
@@ -128,6 +130,8 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
   const foldedModules = new Map<string, FoldedModule>();
   const restoreFolded: (options: { dir?: string; file?: string }, bundle: Record<string, { type: string; fileName: string }>) => void =
     (outputOptions, bundle) => restoreBundle(foldedModules, outputOptions, bundle);
+  // A Vite dev server runs no `closeWatcher`: its `closeBundle` is the end of the instance.
+  let devServer = false;
   const devtoolsActive = (): boolean =>
     serving && options.devtools === true && process.env.NODE_ENV !== 'production';
   const forgetDevtoolsFile = (id: string): void => {
@@ -319,7 +323,11 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
         restoreFolded(outputOptions, bundle);
       },
       closeBundle() {
-        if (!this.meta.watchMode) {
+        if (devServer) {
+          clearCollisions();
+          closeSession('free');
+          foldedModules.clear();
+        } else if (!this.meta.watchMode) {
           clearCollisions();
           closeSession('keep');
           foldedModules.clear();
@@ -331,6 +339,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
         foldedModules.clear();
       },
       async configureServer(server) {
+        devServer = true;
         if (process.env.NODE_ENV === 'production') return;
         if (options.devtools !== true) return;
         // Vite awaits this hook. A failed load rejects it with the load's own error, and the next call loads again.

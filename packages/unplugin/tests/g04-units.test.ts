@@ -745,9 +745,9 @@ describe('G04 units: plugin state, watcher, close, analysis cache', () => {
   });
 });
 
-describe('G04 units: environments, roots mode, declaration probe', () => {
-  function slot(dir: string, session: ProjectSession, roots: ProjectSlot['roots']): ProjectSlot {
-    return { key: 'k', session, config: { root: dir, options: OPTIONS, configPath: path.join(dir, 'tsconfig.json') }, roots };
+describe('G04 units: environments, roots, declaration probe', () => {
+  function slot(dir: string, session: ProjectSession): ProjectSlot {
+    return { key: 'k', session, config: { root: dir, options: OPTIONS, configPath: path.join(dir, 'tsconfig.json') } };
   }
 
   it('G04-U43 each environment has its own session: alternating them builds no Program and closes nothing', () => {
@@ -787,20 +787,21 @@ describe('G04 units: environments, roots mode, declaration probe', () => {
     expect(serverSlot?.session.closed).toBe(true);
   });
 
-  it('G04-U44 a watcher event recomputes the roots of a session that reads every root, not of one that holds unlisted files', () => {
+  it('G04-U44 a watcher event recomputes the roots of every session, whichever file opened it', () => {
     const dir = tempDir('g04-u44-');
     const config = tsconfig(dir, 'ES2022');
     writeFiles(dir, { 'a.ts': 'export const a = 1;\n', 'b.ts': 'export const b = 1;\n' });
-    const entryOnly = open(dir, []);
-    entryOnly.addRoot(path.join(dir, 'a.ts'));
-    const everything = open(dir, []);
+    const first = open(dir, []);
+    first.addRoot(path.join(dir, 'a.ts'));
+    const second = open(dir, []);
     const state = blankState();
-    state.projects = new Map([['entry', slot(dir, entryOnly, 'entry')], ['all', slot(dir, everything, 'all')]]);
+    state.projects = new Map([['first', slot(dir, first)], ['second', slot(dir, second)]]);
     applyWatchChange(state, path.join(dir, 'c.ts'), 'create', dir, config);
-    // The tsconfig lists a.ts and b.ts: the session in `all` mode holds them now, the other still holds a.ts alone.
-    expect(everything.has(path.join(dir, 'b.ts'))).toBe(true);
-    expect(entryOnly.has(path.join(dir, 'b.ts'))).toBe(false);
-    expect(entryOnly.has(path.join(dir, 'a.ts'))).toBe(true);
+    // The tsconfig lists a.ts and b.ts: both sessions hold them now.
+    for (const session of [first, second]) {
+      expect(session.has(path.join(dir, 'a.ts'))).toBe(true);
+      expect(session.has(path.join(dir, 'b.ts'))).toBe(true);
+    }
   });
 
   it('G04-U45 a text goes to the session of its environment, and a build start revalidates every session', () => {
@@ -814,7 +815,7 @@ describe('G04 units: environments, roots mode, declaration probe', () => {
     trackSourceText(state, dir, file, 'export const a = 3;\n', 'ssr');
     expect(state.environmentOverlays?.get('ssr')?.get(file)).toBe('export const a = 3;\n');
     expect(state.pendingOverlays?.has(file)).toBeFalsy();
-    state.projects = new Map([['client', slot(dir, client, 'all')], ['ssr', slot(dir, server, 'all')]]);
+    state.projects = new Map([['client', slot(dir, client)], ['ssr', slot(dir, server)]]);
     trackSourceText(state, dir, file, 'export const a = 2;\n', 'ssr');
     expect(server.stats().overlays).toBe(1);
     expect(client.stats().overlays).toBe(0);

@@ -691,10 +691,10 @@ describe('G04 incremental compilation session', () => {
     expect(captured(() => hooks.transform(app))).toContain('Extra');
   });
 
-  it('G04-P22 a creation event does not load the tsconfig roots into a session that holds only unlisted files', () => {
+  it('G04-P22 a creation event adds no root for a file the tsconfig does not list, and the listed roots are held', () => {
     const dir = tempDir('g04-p22-');
     chdir(dir);
-    // app.ts and dep.ts are not listed by the tsconfig: the session holds them alone, as the plugin always did.
+    // app.ts and dep.ts are not listed by the tsconfig: they are in the program because the plugin transformed app.ts.
     writeTsconfig(dir, {}, { include: ['listed.ts'] });
     writeFiles(dir, { 'listed.ts': 'export const listed = 1;\n', 'app.ts': APP_DEP, 'dep.ts': DEP_PLAIN });
     const hooks = new Hooks(path.join(dir, 'tsconfig.json'));
@@ -705,11 +705,12 @@ describe('G04 incremental compilation session', () => {
       .map((source) => path.basename(source.fileName))
       .sort();
     expect(hooks.transform(app)).toContain('new Dep()');
-    expect(held()).toEqual(['app.ts', 'dep.ts']);
+    // the session reads every root of the tsconfig (guide 04, step 1): listed.ts is held with the file that opened it
+    expect(held()).toEqual(['app.ts', 'dep.ts', 'listed.ts']);
     writeFileSync(path.join(dir, 'later.ts'), 'export const later = 1;\n');
     hooks.watchChange(path.join(dir, 'later.ts'), 'create');
     expect(hooks.transform(app)).toContain('new Dep()');
-    expect(held()).toEqual(['app.ts', 'dep.ts']);
+    expect(held()).toEqual(['app.ts', 'dep.ts', 'listed.ts']);
   });
 
   it('G04-P23 the lib files survive the end of a build: the next build gets the same SourceFile', () => {

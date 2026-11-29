@@ -7,6 +7,11 @@ export type DeclarationStore = Map<string, { stamp: string; source: ts.SourceFil
 export interface ProjectSessionOptions {
   /** Where lib and declaration SourceFiles live. The plugin instance owns it; close does not empty it. */
   declarationStore?: DeclarationStore;
+  /**
+   * Where the SourceFiles of project files outlive this session. The plugin instance owns it; close does not empty it. A file
+   * whose text and parse shape are the ones stored is not parsed again by the next session. Unset: no project source outlives the session.
+   */
+  sourceStore?: DeclarationStore;
   /** Called with the file name each time a project SourceFile is parsed (a cache miss). */
   onParse?: (file: string) => void;
 }
@@ -69,6 +74,7 @@ export class ProjectSession {
   readonly #cwd: string;
   readonly #options: ts.CompilerOptions;
   readonly #declarations: DeclarationStore | undefined;
+  readonly #store: DeclarationStore | undefined;
   readonly #onParse: ((file: string) => void) | undefined;
   readonly #libDirectory: string;
   readonly #overlays = new Map<string, string>();
@@ -80,8 +86,12 @@ export class ProjectSession {
   /** package.json and token manifests that carry a `neosyringe` key, with the text read at the last build. */
   readonly #manifests = new Map<string, string | undefined>();
   readonly #packageJsonOf = new Map<string, string | null>();
-  /** Project declaration files the program read, by key: the ones `revalidate` compares with the disk. Lib files are not in it. */
-  readonly #declared = new Map<string, string>();
+  /**
+   * Project declaration files the program read, by key: the ones `revalidate` compares with the disk. Lib files are not in it.
+   * The stamp is the text of the SourceFile this session holds, not the one the shared store holds now: another session may
+   * have parsed a newer text since.
+   */
+  readonly #declared = new Map<string, { file: string; stamp: string }>();
   readonly #invalidations = new Map<string, { kind: 'files' | 'environment'; reason: string; count: number }>();
   #roots = new Map<string, string>();
   readonly #extraRoots = new Map<string, string>();
@@ -101,6 +111,7 @@ export class ProjectSession {
     this.#cwd = cwd;
     this.#options = options;
     this.#declarations = extra.declarationStore;
+    this.#store = extra.sourceStore;
     this.#onParse = extra.onParse;
     const lib = ts.getDefaultLibFilePath(options).replace(/\\/g, '/');
     this.#libDirectory = lib.slice(0, lib.lastIndexOf('/'));
@@ -259,11 +270,11 @@ export class ProjectSession {
       for (const next of this.#edges.get(key) ?? []) queue.push(next);
       if (this.#overlays.has(key) || this.#dirty.has(key)) continue;
       const held = this.#sources.get(key);
-      // A project declaration file lives in the declaration store: its stamp is the text it was parsed from.
+      // A project declaration file lives in the declaration store: this session's stamp is the text it was parsed from.
       const declared = held ? undefined : this.#declared.get(key);
-      const file = held?.file ?? declared;
+      const file = held?.file ?? declared?.file;
       if (file === undefined) continue;
-      const known = held ? held.text : this.#declarations?.get(file)?.stamp;
+      const known = held ? held.text : declared?.stamp;
       if (known === undefined) continue;
       const disk = this.#readDisk(file);
       if (disk === undefined) deleted = true;
@@ -321,6 +332,8 @@ export class ProjectSession {
     for (const key of this.#sources.keys()) if (!accessed.has(key)) this.#sources.delete(key);
     for (const key of this.#edges.keys()) if (!accessed.has(key)) this.#edges.delete(key);
     for (const key of this.#declared.keys()) if (!accessed.has(key)) this.#declared.delete(key);
+    // One session reads the store (esbuild has one environment): what its Program no longer holds goes.
+    if (this.#store) for (const key of this.#store.keys()) if (!accessed.has(key)) this.#store.delete(key);
     this.#program = program;
     this.#builtRevision = this.#revision;
     this.#dirty.clear();
@@ -395,7 +408,7 @@ export class ProjectSession {
   }
 
   #declaredSource(key: string): ts.SourceFile | undefined {
-    const file = this.#declared.get(key);
+    const file = this.#declared.get(key)?.file;
     return file === undefined ? undefined : this.#declarations?.get(file)?.source;
   }
 
@@ -427,8 +440,17 @@ export class ProjectSession {
       this.#reused += 1;
       return held.source;
     }
+    // A file of an earlier session of this plugin instance, parsed from this very text: no parse.
+    const kept = fresh ? undefined : this.#store?.get(key);
+    if (kept && kept.stamp === text && kept.source.fileName === file && parsedAs(kept.source, options)) {
+      this.#sources.set(key, { file, text, parseKey, source: kept.source });
+      this.#edges.delete(key);
+      this.#reused += 1;
+      return kept.source;
+    }
     const source = ts.createSourceFile(file, text, options, true);
     this.#sources.set(key, { file, text, parseKey, source });
+    this.#store?.set(key, { stamp: text, source });
     this.#edges.delete(key);
     this.#parsed += 1;
     this.#onParse?.(file);
@@ -439,10 +461,14 @@ export class ProjectSession {
     const store = this.#declarations;
     if (!store) return undefined;
     // A declaration file of the project, not of a package or of TypeScript itself, is probed by `revalidate`.
-    if (!this.#isLibFile(file) && !file.replace(/\\/g, '/').includes('/node_modules/')) this.#declared.set(key, file);
+    const probed = !this.#isLibFile(file) && !file.replace(/\\/g, '/').includes('/node_modules/');
+    const hold = (stamp: string): void => {
+      if (probed) this.#declared.set(key, { file, stamp });
+    };
     const cached = store.get(file);
     if (cached && !this.#allDirty && !this.#dirty.has(key) && parsedAs(cached.source, options)) {
       this.#reused += 1;
+      hold(cached.stamp);
       return cached.source;
     }
     const text = this.#readDisk(file);
@@ -453,10 +479,12 @@ export class ProjectSession {
     }
     if (cached && cached.stamp === text && parsedAs(cached.source, options)) {
       this.#reused += 1;
+      hold(text);
       return cached.source;
     }
     const source = ts.createSourceFile(file, text, options, true);
     store.set(file, { stamp: text, source });
+    hold(text);
     this.#parsed += 1;
     return source;
   }

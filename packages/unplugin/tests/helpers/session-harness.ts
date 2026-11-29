@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type * as esbuild from 'esbuild';
@@ -126,8 +126,9 @@ export class Workspace {
   readonly #plugins: object[] = [];
   #cwd: string | undefined;
 
+  /** The real path of a new temporary directory: a bundler hands the plugin real paths, never the `/var` of macOS. */
   tempDir(prefix: string): string {
-    const dir = mkdtempSync(path.join(tmpdir(), prefix));
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), prefix)));
     this.#dirs.push(dir);
     return dir;
   }
