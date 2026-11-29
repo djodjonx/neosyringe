@@ -111,7 +111,6 @@ export function inputConstructor(legacyParentName: string, defaultName = 'NeoCon
     private name: string = '${defaultName}',
     private _inputs?: ReadonlyMap<number, unknown>
   ) {
-    super();
     this._scope = _inputs !== undefined;
   }`;
 }

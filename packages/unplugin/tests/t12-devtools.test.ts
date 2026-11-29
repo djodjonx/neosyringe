@@ -413,7 +413,7 @@ describe('T12 devtools', () => {
       if (chunk?.type !== 'chunk') return;
       expect(chunk.code).not.toContain('defineBuilderConfig(');
       expect(chunk.code).toContain('class NeoContainer_');
-      expect(chunk.code).toMatch(/new NeoContainer_/);
+      expect(chunk.code).toMatch(/new \(__neoSharedInstallAsyncDispose\(NeoContainer_/);
       expect(getterBody(chunk.code, '_graph')).toBe('return[];');
       expect(getterBody(chunk.code, '_dependencyGraph')).toBe('return[];');
       expect(chunk.code).not.toContain('__neosyringe');

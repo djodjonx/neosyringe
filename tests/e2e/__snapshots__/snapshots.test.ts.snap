@@ -29,18 +29,16 @@ class NeoServiceNotFoundError extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 
-function NeoContainerAsyncDisposalBase(): new () => object {
+function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { destroy: () => Promise<void> }>(ctor: T): T {
   const key = (Symbol as SymbolConstructor & { asyncDispose?: symbol }).asyncDispose;
-  if (!key) return class {};
-  return class {
-    [key](this: { destroy: () => Promise<void> }): Promise<void> {
-      return this.destroy();
-    }
-  };
+  if (key !== undefined) {
+    Object.defineProperty(ctor.prototype, key, { writable: true, configurable: true, value(this: { destroy: () => Promise<void> }): Promise<void> { return this.destroy(); } });
+  }
+  return ctor;
 }
 
 // -- Container --
-class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
+class NeoContainer {
   private instances = new Map<unknown, unknown>();
   private overrides = new Map<unknown, () => unknown>();
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
@@ -112,7 +110,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   constructor(
     private legacy?: NeoLegacyParent[],
     private name: string = 'NeoContainer'
-  ) { super(); }
+  ) {}
 
   private _touchClosed(mark: boolean): boolean {
     if (mark) this._closed = true;
@@ -304,7 +302,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new NeoContainer(undefined, "AliasApp");
+export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))(undefined, "AliasApp");
 "
 `;
 
@@ -337,18 +335,16 @@ class NeoServiceNotFoundError extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 
-function NeoContainerAsyncDisposalBase(): new () => object {
+function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { destroy: () => Promise<void> }>(ctor: T): T {
   const key = (Symbol as SymbolConstructor & { asyncDispose?: symbol }).asyncDispose;
-  if (!key) return class {};
-  return class {
-    [key](this: { destroy: () => Promise<void> }): Promise<void> {
-      return this.destroy();
-    }
-  };
+  if (key !== undefined) {
+    Object.defineProperty(ctor.prototype, key, { writable: true, configurable: true, value(this: { destroy: () => Promise<void> }): Promise<void> { return this.destroy(); } });
+  }
+  return ctor;
 }
 
 // -- Container --
-class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
+class NeoContainer {
   private instances = new Map<unknown, unknown>();
   private static readonly __neoNoListeners = new Set<(token: unknown, instance: unknown) => void>();
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
@@ -406,7 +402,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   constructor(
     private legacy?: NeoLegacyParent[],
     private name: string = 'NeoContainer'
-  ) { super(); }
+  ) {}
 
   private _touchClosed(mark: boolean): boolean {
     if (mark) this._closed = true;
@@ -591,7 +587,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new NeoContainer(undefined, "AliasApp");
+export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))(undefined, "AliasApp");
 "
 `;
 
@@ -618,18 +614,16 @@ class NeoServiceNotFoundError extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 
-function NeoContainerAsyncDisposalBase(): new () => object {
+function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { destroy: () => Promise<void> }>(ctor: T): T {
   const key = (Symbol as SymbolConstructor & { asyncDispose?: symbol }).asyncDispose;
-  if (!key) return class {};
-  return class {
-    [key](this: { destroy: () => Promise<void> }): Promise<void> {
-      return this.destroy();
-    }
-  };
+  if (key !== undefined) {
+    Object.defineProperty(ctor.prototype, key, { writable: true, configurable: true, value(this: { destroy: () => Promise<void> }): Promise<void> { return this.destroy(); } });
+  }
+  return ctor;
 }
 
 // -- Container --
-class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
+class NeoContainer {
   private instances = new Map<unknown, unknown>();
   private _failure?: unknown;
   private _closed = false;
@@ -675,7 +669,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   constructor(
     private legacy?: NeoLegacyParent[],
     private name: string = 'NeoContainer'
-  ) { super(); }
+  ) {}
 
   private _touchClosed(mark: boolean): boolean {
     if (mark) this._closed = true;
@@ -827,7 +821,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new NeoContainer(undefined, "AliasApp");
+export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))(undefined, "AliasApp");
 "
 `;
 
@@ -854,18 +848,16 @@ class NeoServiceNotFoundError extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 
-function NeoContainerAsyncDisposalBase(): new () => object {
+function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { destroy: () => Promise<void> }>(ctor: T): T {
   const key = (Symbol as SymbolConstructor & { asyncDispose?: symbol }).asyncDispose;
-  if (!key) return class {};
-  return class {
-    [key](this: { destroy: () => Promise<void> }): Promise<void> {
-      return this.destroy();
-    }
-  };
+  if (key !== undefined) {
+    Object.defineProperty(ctor.prototype, key, { writable: true, configurable: true, value(this: { destroy: () => Promise<void> }): Promise<void> { return this.destroy(); } });
+  }
+  return ctor;
 }
 
 // -- Container --
-class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
+class NeoContainer {
   private instances = new Map<unknown, unknown>();
   private _failure?: unknown;
   private _closed = false;
@@ -909,7 +901,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   constructor(
     private legacy?: NeoLegacyParent[],
     private name: string = 'NeoContainer'
-  ) { super(); }
+  ) {}
 
   private _touchClosed(mark: boolean): boolean {
     if (mark) this._closed = true;
@@ -1053,7 +1045,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new NeoContainer(undefined, "AliasApp");
+export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))(undefined, "AliasApp");
 "
 `;
 
@@ -1086,18 +1078,16 @@ class NeoServiceNotFoundError extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 
-function NeoContainerAsyncDisposalBase(): new () => object {
+function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { destroy: () => Promise<void> }>(ctor: T): T {
   const key = (Symbol as SymbolConstructor & { asyncDispose?: symbol }).asyncDispose;
-  if (!key) return class {};
-  return class {
-    [key](this: { destroy: () => Promise<void> }): Promise<void> {
-      return this.destroy();
-    }
-  };
+  if (key !== undefined) {
+    Object.defineProperty(ctor.prototype, key, { writable: true, configurable: true, value(this: { destroy: () => Promise<void> }): Promise<void> { return this.destroy(); } });
+  }
+  return ctor;
 }
 
 // -- Container --
-class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
+class NeoContainer {
   private instances = new Map<unknown, unknown>();
   private overrides = new Map<unknown, () => unknown>();
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
@@ -1121,7 +1111,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   constructor(
     private legacy?: NeoLegacyParent[],
     private name: string = 'NeoContainer'
-  ) { super(); }
+  ) {}
 
   private _touchClosed(mark: boolean): boolean {
     if (mark) this._closed = true;
@@ -1393,7 +1383,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new NeoContainer(undefined, "AliasApp");
+export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))(undefined, "AliasApp");
 "
 `;
 
@@ -1426,18 +1416,16 @@ class NeoServiceNotFoundError extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 
-function NeoContainerAsyncDisposalBase(): new () => object {
+function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { destroy: () => Promise<void> }>(ctor: T): T {
   const key = (Symbol as SymbolConstructor & { asyncDispose?: symbol }).asyncDispose;
-  if (!key) return class {};
-  return class {
-    [key](this: { destroy: () => Promise<void> }): Promise<void> {
-      return this.destroy();
-    }
-  };
+  if (key !== undefined) {
+    Object.defineProperty(ctor.prototype, key, { writable: true, configurable: true, value(this: { destroy: () => Promise<void> }): Promise<void> { return this.destroy(); } });
+  }
+  return ctor;
 }
 
 // -- Container --
-class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
+class NeoContainer {
   private instances = new Map<unknown, unknown>();
   private overrides = new Map<unknown, () => unknown>();
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
@@ -1459,7 +1447,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   constructor(
     private legacy?: NeoLegacyParent[],
     private name: string = 'NeoContainer'
-  ) { super(); }
+  ) {}
 
   private _touchClosed(mark: boolean): boolean {
     if (mark) this._closed = true;
@@ -1702,7 +1690,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new NeoContainer(undefined, "AliasApp");
+export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))(undefined, "AliasApp");
 "
 `;
 
@@ -1729,18 +1717,16 @@ class NeoServiceNotFoundError extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 
-function NeoContainerAsyncDisposalBase(): new () => object {
+function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { destroy: () => Promise<void> }>(ctor: T): T {
   const key = (Symbol as SymbolConstructor & { asyncDispose?: symbol }).asyncDispose;
-  if (!key) return class {};
-  return class {
-    [key](this: { destroy: () => Promise<void> }): Promise<void> {
-      return this.destroy();
-    }
-  };
+  if (key !== undefined) {
+    Object.defineProperty(ctor.prototype, key, { writable: true, configurable: true, value(this: { destroy: () => Promise<void> }): Promise<void> { return this.destroy(); } });
+  }
+  return ctor;
 }
 
 // -- Container --
-class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
+class NeoContainer {
   private instances = new Map<unknown, unknown>();
   private overrides = new Map<unknown, () => unknown>();
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
@@ -1764,7 +1750,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   constructor(
     private legacy?: NeoLegacyParent[],
     private name: string = 'NeoContainer'
-  ) { super(); }
+  ) {}
 
   private _touchClosed(mark: boolean): boolean {
     if (mark) this._closed = true;
@@ -2030,7 +2016,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new NeoContainer(undefined, "AliasApp");
+export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))(undefined, "AliasApp");
 "
 `;
 
@@ -2057,18 +2043,16 @@ class NeoServiceNotFoundError extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 
-function NeoContainerAsyncDisposalBase(): new () => object {
+function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { destroy: () => Promise<void> }>(ctor: T): T {
   const key = (Symbol as SymbolConstructor & { asyncDispose?: symbol }).asyncDispose;
-  if (!key) return class {};
-  return class {
-    [key](this: { destroy: () => Promise<void> }): Promise<void> {
-      return this.destroy();
-    }
-  };
+  if (key !== undefined) {
+    Object.defineProperty(ctor.prototype, key, { writable: true, configurable: true, value(this: { destroy: () => Promise<void> }): Promise<void> { return this.destroy(); } });
+  }
+  return ctor;
 }
 
 // -- Container --
-class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
+class NeoContainer {
   private instances = new Map<unknown, unknown>();
   private overrides = new Map<unknown, () => unknown>();
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
@@ -2090,7 +2074,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   constructor(
     private legacy?: NeoLegacyParent[],
     private name: string = 'NeoContainer'
-  ) { super(); }
+  ) {}
 
   private _touchClosed(mark: boolean): boolean {
     if (mark) this._closed = true;
@@ -2327,7 +2311,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new NeoContainer(undefined, "AliasApp");
+export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))(undefined, "AliasApp");
 "
 `;
 
@@ -2360,18 +2344,16 @@ class NeoServiceNotFoundError extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 
-function NeoContainerAsyncDisposalBase(): new () => object {
+function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { destroy: () => Promise<void> }>(ctor: T): T {
   const key = (Symbol as SymbolConstructor & { asyncDispose?: symbol }).asyncDispose;
-  if (!key) return class {};
-  return class {
-    [key](this: { destroy: () => Promise<void> }): Promise<void> {
-      return this.destroy();
-    }
-  };
+  if (key !== undefined) {
+    Object.defineProperty(ctor.prototype, key, { writable: true, configurable: true, value(this: { destroy: () => Promise<void> }): Promise<void> { return this.destroy(); } });
+  }
+  return ctor;
 }
 
 // -- Container --
-class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
+class NeoContainer {
   private instances = new Map<unknown, unknown>();
   private static readonly __neoNoListeners = new Set<(token: unknown, instance: unknown) => void>();
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
@@ -2456,7 +2438,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   constructor(
     private legacy?: NeoLegacyParent[],
     private name: string = 'NeoContainer'
-  ) { super(); }
+  ) {}
 
   private _touchClosed(mark: boolean): boolean {
     if (mark) this._closed = true;
@@ -2643,7 +2625,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new NeoContainer(undefined, "RealWorldApp");
+export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))(undefined, "RealWorldApp");
 "
 `;
 
@@ -2676,18 +2658,16 @@ class NeoServiceNotFoundError extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 
-function NeoContainerAsyncDisposalBase(): new () => object {
+function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { destroy: () => Promise<void> }>(ctor: T): T {
   const key = (Symbol as SymbolConstructor & { asyncDispose?: symbol }).asyncDispose;
-  if (!key) return class {};
-  return class {
-    [key](this: { destroy: () => Promise<void> }): Promise<void> {
-      return this.destroy();
-    }
-  };
+  if (key !== undefined) {
+    Object.defineProperty(ctor.prototype, key, { writable: true, configurable: true, value(this: { destroy: () => Promise<void> }): Promise<void> { return this.destroy(); } });
+  }
+  return ctor;
 }
 
 // -- Container --
-class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
+class NeoContainer {
   private instances = new Map<unknown, unknown>();
   private static readonly __neoNoListeners = new Set<(token: unknown, instance: unknown) => void>();
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
@@ -2717,7 +2697,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   constructor(
     private legacy?: NeoLegacyParent[],
     private name: string = 'NeoContainer'
-  ) { super(); }
+  ) {}
 
   private _touchClosed(mark: boolean): boolean {
     if (mark) this._closed = true;
@@ -2899,7 +2879,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new NeoContainer(undefined, "InterfaceApp");
+export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))(undefined, "InterfaceApp");
 "
 `;
 
@@ -2932,18 +2912,16 @@ class NeoServiceNotFoundError extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 
-function NeoContainerAsyncDisposalBase(): new () => object {
+function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { destroy: () => Promise<void> }>(ctor: T): T {
   const key = (Symbol as SymbolConstructor & { asyncDispose?: symbol }).asyncDispose;
-  if (!key) return class {};
-  return class {
-    [key](this: { destroy: () => Promise<void> }): Promise<void> {
-      return this.destroy();
-    }
-  };
+  if (key !== undefined) {
+    Object.defineProperty(ctor.prototype, key, { writable: true, configurable: true, value(this: { destroy: () => Promise<void> }): Promise<void> { return this.destroy(); } });
+  }
+  return ctor;
 }
 
 // -- Container --
-class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
+class NeoContainer {
   private instances = new Map<unknown, unknown>();
   private static readonly __neoNoListeners = new Set<(token: unknown, instance: unknown) => void>();
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
@@ -2973,7 +2951,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   constructor(
     private legacy?: NeoLegacyParent[],
     private name: string = 'NeoContainer'
-  ) { super(); }
+  ) {}
 
   private _touchClosed(mark: boolean): boolean {
     if (mark) this._closed = true;
@@ -3155,7 +3133,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new NeoContainer([legacy], "LegacyApp");
+export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))([legacy], "LegacyApp");
 "
 `;
 
@@ -3188,18 +3166,16 @@ class NeoServiceNotFoundError extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 
-function NeoContainerAsyncDisposalBase(): new () => object {
+function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { destroy: () => Promise<void> }>(ctor: T): T {
   const key = (Symbol as SymbolConstructor & { asyncDispose?: symbol }).asyncDispose;
-  if (!key) return class {};
-  return class {
-    [key](this: { destroy: () => Promise<void> }): Promise<void> {
-      return this.destroy();
-    }
-  };
+  if (key !== undefined) {
+    Object.defineProperty(ctor.prototype, key, { writable: true, configurable: true, value(this: { destroy: () => Promise<void> }): Promise<void> { return this.destroy(); } });
+  }
+  return ctor;
 }
 
 // -- Container --
-class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
+class NeoContainer {
   private instances = new Map<unknown, unknown>();
   private static readonly __neoNoListeners = new Set<(token: unknown, instance: unknown) => void>();
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
@@ -3235,7 +3211,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   constructor(
     private legacy?: NeoLegacyParent[],
     private name: string = 'NeoContainer'
-  ) { super(); }
+  ) {}
 
   private _touchClosed(mark: boolean): boolean {
     if (mark) this._closed = true;
@@ -3418,7 +3394,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new NeoContainer(undefined, "ScopesApp");
+export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))(undefined, "ScopesApp");
 "
 `;
 
@@ -3451,18 +3427,16 @@ class NeoServiceNotFoundError extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 
-function NeoContainerAsyncDisposalBase(): new () => object {
+function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { destroy: () => Promise<void> }>(ctor: T): T {
   const key = (Symbol as SymbolConstructor & { asyncDispose?: symbol }).asyncDispose;
-  if (!key) return class {};
-  return class {
-    [key](this: { destroy: () => Promise<void> }): Promise<void> {
-      return this.destroy();
-    }
-  };
+  if (key !== undefined) {
+    Object.defineProperty(ctor.prototype, key, { writable: true, configurable: true, value(this: { destroy: () => Promise<void> }): Promise<void> { return this.destroy(); } });
+  }
+  return ctor;
 }
 
 // -- Container --
-class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
+class NeoContainer {
   private instances = new Map<unknown, unknown>();
   private static readonly __neoNoListeners = new Set<(token: unknown, instance: unknown) => void>();
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
@@ -3492,7 +3466,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   constructor(
     private legacy?: NeoLegacyParent[],
     private name: string = 'NeoContainer'
-  ) { super(); }
+  ) {}
 
   private _touchClosed(mark: boolean): boolean {
     if (mark) this._closed = true;
@@ -3674,7 +3648,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new NeoContainer([parent], "ChildApp");
+export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))([parent], "ChildApp");
 "
 `;
 
@@ -3707,18 +3681,16 @@ class NeoServiceNotFoundError extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 
-function NeoContainerAsyncDisposalBase(): new () => object {
+function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { destroy: () => Promise<void> }>(ctor: T): T {
   const key = (Symbol as SymbolConstructor & { asyncDispose?: symbol }).asyncDispose;
-  if (!key) return class {};
-  return class {
-    [key](this: { destroy: () => Promise<void> }): Promise<void> {
-      return this.destroy();
-    }
-  };
+  if (key !== undefined) {
+    Object.defineProperty(ctor.prototype, key, { writable: true, configurable: true, value(this: { destroy: () => Promise<void> }): Promise<void> { return this.destroy(); } });
+  }
+  return ctor;
 }
 
 // -- Container --
-class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
+class NeoContainer {
   private instances = new Map<unknown, unknown>();
   private static readonly __neoNoListeners = new Set<(token: unknown, instance: unknown) => void>();
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
@@ -3768,7 +3740,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   constructor(
     private legacy?: NeoLegacyParent[],
     private name: string = 'NeoContainer'
-  ) { super(); }
+  ) {}
 
   private _touchClosed(mark: boolean): boolean {
     if (mark) this._closed = true;
@@ -4005,7 +3977,7 @@ type NeoContainerSignal = { readonly aborted: boolean; readonly reason?: unknown
 type NeoContainerFactoryContext = { readonly signal: NeoContainerSignal; resolve<T>(token: unknown): T; resolveAll<T>(token: unknown): T[]; resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>; };
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new NeoContainer(undefined, "PropertyApp");
+export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))(undefined, "PropertyApp");
 "
 `;
 
@@ -4038,18 +4010,16 @@ class NeoServiceNotFoundError extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 
-function NeoContainerAsyncDisposalBase(): new () => object {
+function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { destroy: () => Promise<void> }>(ctor: T): T {
   const key = (Symbol as SymbolConstructor & { asyncDispose?: symbol }).asyncDispose;
-  if (!key) return class {};
-  return class {
-    [key](this: { destroy: () => Promise<void> }): Promise<void> {
-      return this.destroy();
-    }
-  };
+  if (key !== undefined) {
+    Object.defineProperty(ctor.prototype, key, { writable: true, configurable: true, value(this: { destroy: () => Promise<void> }): Promise<void> { return this.destroy(); } });
+  }
+  return ctor;
 }
 
 // -- Container --
-class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
+class NeoContainer {
   private instances = new Map<unknown, unknown>();
   private static readonly __neoNoListeners = new Set<(token: unknown, instance: unknown) => void>();
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
@@ -4110,7 +4080,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
     private name: string = 'NeoContainer',
     private _inputs?: ReadonlyMap<number, unknown>
   ) {
-    super();
     this._scope = _inputs !== undefined;
   }
 
@@ -4359,7 +4328,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new NeoContainer(undefined, "ScopeInputsApp");
+export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))(undefined, "ScopeInputsApp");
 "
 `;
 
@@ -4392,18 +4361,16 @@ class NeoServiceNotFoundError extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 
-function NeoContainerAsyncDisposalBase(): new () => object {
+function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { destroy: () => Promise<void> }>(ctor: T): T {
   const key = (Symbol as SymbolConstructor & { asyncDispose?: symbol }).asyncDispose;
-  if (!key) return class {};
-  return class {
-    [key](this: { destroy: () => Promise<void> }): Promise<void> {
-      return this.destroy();
-    }
-  };
+  if (key !== undefined) {
+    Object.defineProperty(ctor.prototype, key, { writable: true, configurable: true, value(this: { destroy: () => Promise<void> }): Promise<void> { return this.destroy(); } });
+  }
+  return ctor;
 }
 
 // -- Container --
-class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
+class NeoContainer {
   private instances = new Map<unknown, unknown>();
   private overrides = new Map<unknown, () => unknown>();
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
@@ -4431,7 +4398,6 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
     private name: string = 'NeoContainer',
     private _inputs?: ReadonlyMap<number, unknown>
   ) {
-    super();
     this._scope = _inputs !== undefined;
   }
 
@@ -4721,7 +4687,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new NeoContainer(undefined, "ScopeInputsApp");
+export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))(undefined, "ScopeInputsApp");
 "
 `;
 
@@ -4754,18 +4720,16 @@ class NeoServiceNotFoundError extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 
-function NeoContainerAsyncDisposalBase(): new () => object {
+function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { destroy: () => Promise<void> }>(ctor: T): T {
   const key = (Symbol as SymbolConstructor & { asyncDispose?: symbol }).asyncDispose;
-  if (!key) return class {};
-  return class {
-    [key](this: { destroy: () => Promise<void> }): Promise<void> {
-      return this.destroy();
-    }
-  };
+  if (key !== undefined) {
+    Object.defineProperty(ctor.prototype, key, { writable: true, configurable: true, value(this: { destroy: () => Promise<void> }): Promise<void> { return this.destroy(); } });
+  }
+  return ctor;
 }
 
 // -- Container --
-class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
+class NeoContainer {
   private instances = new Map<unknown, unknown>();
   private static readonly __neoNoListeners = new Set<(token: unknown, instance: unknown) => void>();
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
@@ -4806,7 +4770,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   constructor(
     private legacy?: NeoLegacyParent[],
     private name: string = 'NeoContainer'
-  ) { super(); }
+  ) {}
 
   private _touchClosed(mark: boolean): boolean {
     if (mark) this._closed = true;
@@ -4989,7 +4953,7 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new NeoContainer(undefined, "UserApp");
+export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))(undefined, "UserApp");
 "
 `;
 
@@ -5022,18 +4986,16 @@ class NeoServiceNotFoundError extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 
-function NeoContainerAsyncDisposalBase(): new () => object {
+function NeoContainerInstallAsyncDispose<T extends new (...args: never[]) => { destroy: () => Promise<void> }>(ctor: T): T {
   const key = (Symbol as SymbolConstructor & { asyncDispose?: symbol }).asyncDispose;
-  if (!key) return class {};
-  return class {
-    [key](this: { destroy: () => Promise<void> }): Promise<void> {
-      return this.destroy();
-    }
-  };
+  if (key !== undefined) {
+    Object.defineProperty(ctor.prototype, key, { writable: true, configurable: true, value(this: { destroy: () => Promise<void> }): Promise<void> { return this.destroy(); } });
+  }
+  return ctor;
 }
 
 // -- Container --
-class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
+class NeoContainer {
   private instances = new Map<unknown, unknown>();
   private static readonly __neoNoListeners = new Set<(token: unknown, instance: unknown) => void>();
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
@@ -5063,7 +5025,7 @@ class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {
   constructor(
     private legacy?: NeoLegacyParent[],
     private name: string = 'NeoContainer'
-  ) { super(); }
+  ) {}
 
   private _touchClosed(mark: boolean): boolean {
     if (mark) this._closed = true;
@@ -5245,6 +5207,6 @@ type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispo
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 
 // -- Container Instance --
-export const c = /* @__PURE__ */ new NeoContainer(undefined, "SimpleApp");
+export const c = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))(undefined, "SimpleApp");
 "
 `;

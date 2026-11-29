@@ -7,12 +7,14 @@
  * steps, which is what a concurrency of 1 promises, is pinned by the effect log of P1, a frozen literal of cd61e36.
  * The perf round of stage F (docs/benchmarks/stage-f-compile-overhead.md, "Runtime cost") moved it once more: without a
  * signal `_startInitialize` answers the work itself, and the controller is made by the first read of a signal.
+ * S5a folds `_initEarly`, `_initController`, `_initSignal`, `_initCancel` and `_initAborted` onto `_ic`. The slot is
+ * created when `initialize` is given a signal, or when a join or a cancel path needs it. `new` does not define it.
  */
 export const FROZEN_INITIALIZE_FULL = `public initialize(options?: { readonly signal?: NeoContainerSignal }): Promise<void> {
     if ((this._state === 'initializing' || this._state === 'cancelling') && this._syncInit > 0) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     const __neoUser = options?.signal;
     if (this._state === 'initializing' || this._state === 'cancelling') {
-      if (__neoUser !== undefined && __neoUser !== this._initSignal) return Promise.reject(this._neoFail('NEO_INIT_OPTIONS_CONFLICT', 'initialize() is running with another signal'));
+      if (__neoUser !== undefined && __neoUser !== this._ic?.signal) return Promise.reject(this._neoFail('NEO_INIT_OPTIONS_CONFLICT', 'initialize() is running with another signal'));
       return this._initObserved ?? this._neoEarlyJoin();
     }
     if (this._state === 'ready') return Promise.resolve();
@@ -26,18 +28,27 @@ export const FROZEN_INITIALIZE_FULL = `public initialize(options?: { readonly si
 
   private _startInitialize(__neoUser: NeoContainerSignal | undefined): Promise<void> {
     this._state = 'initializing';
-    this._initSignal = __neoUser;
-    this._initCancel = undefined;
-    this._initAborted = undefined;
+    if (__neoUser !== undefined) {
+      const __neoSlot = this._ic ??= {};
+      __neoSlot.signal = __neoUser;
+      __neoSlot.cancel = undefined;
+      __neoSlot.aborted = undefined;
+      __neoSlot.early = undefined;
+    } else if (this._ic !== undefined) {
+      this._ic.signal = undefined;
+      this._ic.cancel = undefined;
+      this._ic.aborted = undefined;
+      this._ic.early = undefined;
+    }
     if (__neoUser === undefined) {
       this._initObserved = undefined; const __neoRun = this._runInitialize();
       this._initWork = __neoRun;
-      const __neoEarly = this._initEarly;
+      const __neoEarly = this._ic?.early;
       if (__neoEarly === undefined) {
         this._initObserved = __neoRun;
         return __neoRun;
       }
-      this._initEarly = undefined;
+      if (this._ic !== undefined) this._ic.early = undefined;
       void __neoRun.then(__neoEarly.resolve, __neoEarly.reject);
       this._initObserved = __neoEarly.promise;
       return __neoEarly.promise;
@@ -51,7 +62,8 @@ export const FROZEN_INITIALIZE_FULL = `public initialize(options?: { readonly si
     this._initObserved = __neoObserved;
     const __neoRelay = (): void => {
       const __neoReason: unknown = __neoUser?.reason;
-      this._initCancel = { reason: __neoReason };
+      const __neoSlot = this._ic ??= {};
+      __neoSlot.cancel = { reason: __neoReason };
       if (this._state === 'initializing') this._state = 'cancelling';
       __neoReject(__neoReason);
       this._neoAbort(__neoReason);
@@ -62,7 +74,8 @@ export const FROZEN_INITIALIZE_FULL = `public initialize(options?: { readonly si
     this._initWork = __neoWork;
     const __neoSettle = (): void => {
       __neoUser?.removeEventListener('abort', __neoRelay);
-      if (this._initSignal === __neoUser) this._initSignal = undefined;
+      const __neoSlot = this._ic;
+      if (__neoSlot !== undefined && __neoSlot.signal === __neoUser) __neoSlot.signal = undefined;
     };
     void __neoWork.then(
       () => { __neoSettle(); __neoResolve(); },
@@ -72,16 +85,19 @@ export const FROZEN_INITIALIZE_FULL = `public initialize(options?: { readonly si
   }
 
   private _neoEarlyJoin(): Promise<void> {
-    if (this._initEarly === undefined) {
+    const __neoSlot = this._ic ??= {};
+    let __neoEarly = __neoSlot.early;
+    if (__neoEarly === undefined) {
       let __neoResolve: () => void = () => {};
       let __neoReject: (reason: unknown) => void = () => {};
       const __neoPromise = new Promise<void>((resolve, reject) => {
         __neoResolve = resolve;
         __neoReject = reject;
       });
-      this._initEarly = { promise: __neoPromise, resolve: __neoResolve, reject: __neoReject };
+      __neoEarly = { promise: __neoPromise, resolve: __neoResolve, reject: __neoReject };
+      __neoSlot.early = __neoEarly;
     }
-    return this._initEarly.promise;
+    return __neoEarly.promise;
   }
 
   private async _runInitialize(): Promise<void> {
@@ -135,7 +151,7 @@ export const FROZEN_INITIALIZE_FULL = `public initialize(options?: { readonly si
       throw __neoWrapped;
     } finally {
       this._initRunning = false;
-      this._initController = undefined;
+      if (this._ic !== undefined) this._ic.controller = undefined;
     }
   }
 
@@ -146,7 +162,7 @@ export const FROZEN_INITIALIZE_MINIMAL = `public initialize(options?: { readonly
     if ((this._state === 'initializing' || this._state === 'cancelling') && this._syncInit > 0) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     const __neoUser = options?.signal;
     if (this._state === 'initializing' || this._state === 'cancelling') {
-      if (__neoUser !== undefined && __neoUser !== this._initSignal) return Promise.reject(this._neoFail('NEO_INIT_OPTIONS_CONFLICT', 'initialize() is running with another signal'));
+      if (__neoUser !== undefined && __neoUser !== this._ic?.signal) return Promise.reject(this._neoFail('NEO_INIT_OPTIONS_CONFLICT', 'initialize() is running with another signal'));
       return this._initObserved ?? this._neoEarlyJoin();
     }
     if (this._state === 'ready') return Promise.resolve();
@@ -160,18 +176,27 @@ export const FROZEN_INITIALIZE_MINIMAL = `public initialize(options?: { readonly
 
   private _startInitialize(__neoUser: NeoContainerSignal | undefined): Promise<void> {
     this._state = 'initializing';
-    this._initSignal = __neoUser;
-    this._initCancel = undefined;
-    this._initAborted = undefined;
+    if (__neoUser !== undefined) {
+      const __neoSlot = this._ic ??= {};
+      __neoSlot.signal = __neoUser;
+      __neoSlot.cancel = undefined;
+      __neoSlot.aborted = undefined;
+      __neoSlot.early = undefined;
+    } else if (this._ic !== undefined) {
+      this._ic.signal = undefined;
+      this._ic.cancel = undefined;
+      this._ic.aborted = undefined;
+      this._ic.early = undefined;
+    }
     if (__neoUser === undefined) {
       this._initObserved = undefined; const __neoRun = this._runInitialize();
       this._initWork = __neoRun;
-      const __neoEarly = this._initEarly;
+      const __neoEarly = this._ic?.early;
       if (__neoEarly === undefined) {
         this._initObserved = __neoRun;
         return __neoRun;
       }
-      this._initEarly = undefined;
+      if (this._ic !== undefined) this._ic.early = undefined;
       void __neoRun.then(__neoEarly.resolve, __neoEarly.reject);
       this._initObserved = __neoEarly.promise;
       return __neoEarly.promise;
@@ -185,7 +210,8 @@ export const FROZEN_INITIALIZE_MINIMAL = `public initialize(options?: { readonly
     this._initObserved = __neoObserved;
     const __neoRelay = (): void => {
       const __neoReason: unknown = __neoUser?.reason;
-      this._initCancel = { reason: __neoReason };
+      const __neoSlot = this._ic ??= {};
+      __neoSlot.cancel = { reason: __neoReason };
       if (this._state === 'initializing') this._state = 'cancelling';
       __neoReject(__neoReason);
       this._neoAbort(__neoReason);
@@ -196,7 +222,8 @@ export const FROZEN_INITIALIZE_MINIMAL = `public initialize(options?: { readonly
     this._initWork = __neoWork;
     const __neoSettle = (): void => {
       __neoUser?.removeEventListener('abort', __neoRelay);
-      if (this._initSignal === __neoUser) this._initSignal = undefined;
+      const __neoSlot = this._ic;
+      if (__neoSlot !== undefined && __neoSlot.signal === __neoUser) __neoSlot.signal = undefined;
     };
     void __neoWork.then(
       () => { __neoSettle(); __neoResolve(); },
@@ -206,16 +233,19 @@ export const FROZEN_INITIALIZE_MINIMAL = `public initialize(options?: { readonly
   }
 
   private _neoEarlyJoin(): Promise<void> {
-    if (this._initEarly === undefined) {
+    const __neoSlot = this._ic ??= {};
+    let __neoEarly = __neoSlot.early;
+    if (__neoEarly === undefined) {
       let __neoResolve: () => void = () => {};
       let __neoReject: (reason: unknown) => void = () => {};
       const __neoPromise = new Promise<void>((resolve, reject) => {
         __neoResolve = resolve;
         __neoReject = reject;
       });
-      this._initEarly = { promise: __neoPromise, resolve: __neoResolve, reject: __neoReject };
+      __neoEarly = { promise: __neoPromise, resolve: __neoResolve, reject: __neoReject };
+      __neoSlot.early = __neoEarly;
     }
-    return this._initEarly.promise;
+    return __neoEarly.promise;
   }
 
   private async _runInitialize(): Promise<void> {
@@ -269,7 +299,7 @@ export const FROZEN_INITIALIZE_MINIMAL = `public initialize(options?: { readonly
       throw __neoWrapped;
     } finally {
       this._initRunning = false;
-      this._initController = undefined;
+      if (this._ic !== undefined) this._ic.controller = undefined;
     }
   }
 

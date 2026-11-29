@@ -69,30 +69,28 @@ export function needsDisposer(graph: DependencyGraph, hasAsync: boolean): boolea
 }
 
 /**
- * The base class of a container and of a scope: `class X extends /* @__PURE__ *\/ base() {`. The function reads
- * `Symbol.asyncDispose` when the class is defined. A runtime that has the symbol gets a class whose `[Symbol.asyncDispose]`
- * delegates to `destroy()`, so that both are `await using` resources; a runtime without it gets an empty class, so no member
- * is added and none is stored under the string "undefined" (T21 step 4). The key reads `Symbol` through a cast, so the output
- * type-checks without the disposable lib (es2021, docs/release/compatibility.md, "Floor of the emitted code"); with the lib
- * the class also has the typed member of `asyncDisposalTypes`. Nothing is installed on `Symbol`, no `Symbol.for` stands in.
- * A pure call in the `extends` clause, not a statement after the class: an unread container, and with it this function, stays
- * droppable for a bundler (T14).
+ * Installs `[Symbol.asyncDispose]` on a container class, once, when the symbol exists. The method delegates to
+ * `destroy()` and is released once, so the container and a scope (`new` of the same class) are `await using` resources.
+ * A runtime without the symbol gets no property and nothing stored under the string "undefined" (T21 step 4). The key
+ * reads `Symbol` through a cast, so the output type-checks without the disposable lib (es2021,
+ * docs/release/compatibility.md, "Floor of the emitted code"); with the lib the class also has the typed member of
+ * `asyncDisposalTypes`. Nothing is installed on `Symbol`, no `Symbol.for` stands in.
+ * The call sits inside the pure `new` (`pureInstalledNew`): its return value is the constructor, so a kept container
+ * installs the method, and an unread container drops with the call (T14). A statement after the class would keep it.
  */
 export function asyncDisposalBase(functionName: string): string {
-  return `function ${functionName}(): new () => object {
+  return `function ${functionName}<T extends new (...args: never[]) => { destroy: () => Promise<void> }>(ctor: T): T {
   const key = (Symbol as SymbolConstructor & { asyncDispose?: symbol }).asyncDispose;
-  if (!key) return class {};
-  return class {
-    [key](this: { destroy: () => Promise<void> }): Promise<void> {
-      return this.destroy();
-    }
-  };
+  if (key !== undefined) {
+    Object.defineProperty(ctor.prototype, key, { writable: true, configurable: true, value(this: { destroy: () => Promise<void> }): Promise<void> { return this.destroy(); } });
+  }
+  return ctor;
 }`;
 }
 
-/** What a class of the module writes in front of its `{`: the call of the base function, marked pure. */
-export function asyncDisposalExtends(functionName: string): string {
-  return `extends /* @__PURE__ */ ${functionName}()`;
+/** `new` of a container. The installer is not itself pure: a kept `new` must run it. The `new` stays pure (T14). */
+export function pureInstalledNew(installer: string, className: string, args: string): string {
+  return `/* @__PURE__ */ new (${installer}(${className}))(${args})`;
 }
 
 /**
@@ -515,7 +513,7 @@ export function initSchedulerMember(): string {
       });
     };
     while (ready.length > 0 || active > 0) {
-      while (failures.length === 0 && this._initCancel === undefined && this._state !== 'destroying' && ready.length > 0 && active < limit) start(pop());
+      while (failures.length === 0 && this._ic?.cancel === undefined && this._state !== 'destroying' && ready.length > 0 && active < limit) start(pop());
       if (active === 0) break;
       await new Promise<void>((resolve) => { wake = resolve; });
     }
@@ -607,7 +605,7 @@ export function generateInitializeMethod(
     ${boundInitializeGuard(graph)}if ((this._state === 'initializing' || this._state === 'cancelling') && this._syncInit > 0) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     const __neoUser = options?.signal;
     if (this._state === 'initializing' || this._state === 'cancelling') {
-      if (__neoUser !== undefined && __neoUser !== this._initSignal) return Promise.reject(this._neoFail('NEO_INIT_OPTIONS_CONFLICT', 'initialize() is running with another signal'));
+      if (__neoUser !== undefined && __neoUser !== this._ic?.signal) return Promise.reject(this._neoFail('NEO_INIT_OPTIONS_CONFLICT', 'initialize() is running with another signal'));
       return this._initObserved ?? this._neoEarlyJoin();
     }
     if (this._state === 'ready') return Promise.resolve();
@@ -621,18 +619,27 @@ ${reconfigurable ? "    if (this._state === 'reconfiguring') return Promise.reje
 
   private _startInitialize(__neoUser: ${signal} | undefined): Promise<void> {
     this._state = 'initializing';
-    this._initSignal = __neoUser;
-    this._initCancel = undefined;
-    this._initAborted = undefined;
+    if (__neoUser !== undefined) {
+      const __neoSlot = this._ic ??= {};
+      __neoSlot.signal = __neoUser;
+      __neoSlot.cancel = undefined;
+      __neoSlot.aborted = undefined;
+      __neoSlot.early = undefined;
+    } else if (this._ic !== undefined) {
+      this._ic.signal = undefined;
+      this._ic.cancel = undefined;
+      this._ic.aborted = undefined;
+      this._ic.early = undefined;
+    }
     if (__neoUser === undefined) {
       this._initObserved = undefined; const __neoRun = this._runInitialize();
       this._initWork = __neoRun;
-      const __neoEarly = this._initEarly;
+      const __neoEarly = this._ic?.early;
       if (__neoEarly === undefined) {
         this._initObserved = __neoRun;
         return __neoRun;
       }
-      this._initEarly = undefined;
+      if (this._ic !== undefined) this._ic.early = undefined;
       void __neoRun.then(__neoEarly.resolve, __neoEarly.reject);
       this._initObserved = __neoEarly.promise;
       return __neoEarly.promise;
@@ -646,7 +653,8 @@ ${reconfigurable ? "    if (this._state === 'reconfiguring') return Promise.reje
     this._initObserved = __neoObserved;
     const __neoRelay = (): void => {
       ${observation ? 'this._neoObs().cancelled();\n      ' : ''}const __neoReason: unknown = __neoUser?.reason;
-      this._initCancel = { reason: __neoReason };
+      const __neoSlot = this._ic ??= {};
+      __neoSlot.cancel = { reason: __neoReason };
       if (this._state === 'initializing') this._state = 'cancelling';
       __neoReject(__neoReason);
       this._neoAbort(__neoReason);
@@ -657,7 +665,8 @@ ${reconfigurable ? "    if (this._state === 'reconfiguring') return Promise.reje
     this._initWork = __neoWork;
     const __neoSettle = (): void => {
       __neoUser?.removeEventListener('abort', __neoRelay);
-      if (this._initSignal === __neoUser) this._initSignal = undefined;
+      const __neoSlot = this._ic;
+      if (__neoSlot !== undefined && __neoSlot.signal === __neoUser) __neoSlot.signal = undefined;
     };
     void __neoWork.then(
       () => { __neoSettle(); __neoResolve(); },
@@ -667,16 +676,19 @@ ${reconfigurable ? "    if (this._state === 'reconfiguring') return Promise.reje
   }
 
   private _neoEarlyJoin(): Promise<void> {
-    if (this._initEarly === undefined) {
+    const __neoSlot = this._ic ??= {};
+    let __neoEarly = __neoSlot.early;
+    if (__neoEarly === undefined) {
       let __neoResolve: () => void = () => {};
       let __neoReject: (reason: unknown) => void = () => {};
       const __neoPromise = new Promise<void>((resolve, reject) => {
         __neoResolve = resolve;
         __neoReject = reject;
       });
-      this._initEarly = { promise: __neoPromise, resolve: __neoResolve, reject: __neoReject };
+      __neoEarly = { promise: __neoPromise, resolve: __neoResolve, reject: __neoReject };
+      __neoSlot.early = __neoEarly;
     }
-    return this._initEarly.promise;
+    return __neoEarly.promise;
   }
 
   private async _runInitialize(): Promise<void> {
@@ -716,7 +728,7 @@ ${reconfigurable ? "    if (this._state === 'reconfiguring') return Promise.reje
       throw __neoWrapped;
     } finally {
       this._initRunning = false;
-      this._initController = undefined;
+      if (this._ic !== undefined) this._ic.controller = undefined;
     }
   }
 
@@ -1267,7 +1279,7 @@ export function generateOverrideMethods(
 }
 
 /**
- * Generates the destroy() method (`[Symbol.asyncDispose]` is the one of the base class, `asyncDisposalBase`).
+ * Generates the destroy() method (`[Symbol.asyncDispose]` is installed by `asyncDisposalBase` on the class prototype).
  * Disposes cached singletons consumer-before-dependency.
  * A graph with no disposal slot keeps a destroy that is not async. Any slot makes destroy close asynchronously inside
  * `_close` or `_runDestroy`, because what a disposer returns, a `dispose(): void` included, may be a promise to await.

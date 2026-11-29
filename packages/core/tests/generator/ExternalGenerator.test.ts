@@ -70,6 +70,7 @@ describe('Generator - External Bindings', () => {
     expect(code).not.toContain('if (token === Import_0.SharedKernel)');
 
     // 5. Verify Container Instantiation (no parent/legacy/name args)
-    expect(code).toContain('export const container = /* @__PURE__ */ new NeoContainer(undefined, undefined);');
+    // S5a wraps the constructor: the installer runs because the pure new uses its return value.
+    expect(code).toContain('export const container = /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))(undefined, undefined);');
   });
 });

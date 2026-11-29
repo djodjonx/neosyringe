@@ -626,14 +626,16 @@ describe('T21-P11 D3 the symbols are read when they are needed, never installed'
   }
 });
 
-describe('T21-W1 the base of the classes is one function of the module when the module shares its helpers, one per container otherwise', () => {
+describe('T21-W1 the installer is one function of the module when the module shares its helpers, one per container otherwise', () => {
   for (const cell of MATRIX) {
-    it(`T21-W1 ${label(cell)}: two containers of one module extend the one function of the module, and both are await using resources`, async () => {
+    it(`T21-W1 ${label(cell)}: two containers of one module call the one installer of the module, and both are await using resources`, async () => {
       const built = build(sourceFor(cell, SCOPED), { emitter: cell.emitter, lib: DISPOSABLE_LIB, shared: true });
       try {
-        expect(built.generated.join('\n').match(/function \w*AsyncDisposalBase/g), 'the containers do not write their own function').toBeNull();
-        expect(built.code.match(/function \w*AsyncDisposalBase\(/g), 'the module writes the function once').toEqual(['function __neoSharedAsyncDisposalBase(']);
-        expect(built.code.match(/extends \/\* @__PURE__ \*\/ __neoSharedAsyncDisposalBase\(\) \{/g)).toHaveLength(2);
+        // S5a: the class no longer extends a base. One shared installer per module keeps the same sharing.
+        expect(built.generated.join('\n').match(/function \w*InstallAsyncDispose/g), 'the containers do not write their own function').toBeNull();
+        expect(built.code.match(/function __neoSharedInstallAsyncDispose/g), 'the module writes the function once').toEqual(['function __neoSharedInstallAsyncDispose']);
+        expect(built.code.match(/new \(__neoSharedInstallAsyncDispose\(\w+\)\)/g)).toHaveLength(2);
+        expect(built.code).not.toMatch(/extends \/\* @__PURE__ \*\//);
         for (const [what, subject] of [['container', built.box()], ['template', objectOf(built.exports['tpl'], 'the template')]] as const) {
           expect(typeof Reflect.get(subject, Symbol.asyncDispose), `the ${what} exposes asyncDispose`).toBe('function');
         }
@@ -646,10 +648,14 @@ describe('T21-W1 the base of the classes is one function of the module when the 
       const built = buildCell(cell, SCOPED);
       try {
         const text = built.generated.join('\n');
-        const names = [...text.matchAll(/^function (\w+AsyncDisposalBase)\(\)/gm)].map((match) => match[1]);
+        const names = [...text.matchAll(/^function (\w+InstallAsyncDispose)/gm)].map((match) => match[1]);
         expect(names).toHaveLength(2);
         expect(new Set(names).size).toBe(2);
-        for (const name of names) expect(text).toContain(`extends /* @__PURE__ */ ${name}() {`);
+        for (const name of names) {
+          const className = name.slice(0, -'InstallAsyncDispose'.length);
+          // The pure new lives in the module, beside the class, not inside the class text.
+          expect(built.code).toContain(`new (${name}(${className}))`);
+        }
       } finally {
         await built.close();
       }

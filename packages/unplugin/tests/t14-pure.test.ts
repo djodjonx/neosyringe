@@ -323,7 +323,8 @@ export function run(): string {
 }
 `;
 
-const pureNew = '/* @__PURE__ */ new NeoContainer';
+// S5a: the pure new wraps the installer, so the class name is no longer the token right after `new`.
+const pureNew = '/* @__PURE__ */ new (';
 
 const bothContainers = `import { defineBuilderConfig } from '@djodjonx/neosyringe';
 import { Used } from './used';

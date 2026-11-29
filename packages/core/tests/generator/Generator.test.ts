@@ -57,7 +57,9 @@ describe('Generator', () => {
     expect(code).toContain('return new Import_1.UserService(this.resolve(Import_0.ConsoleLogger));');
 
     // Verify Container Class
-    expect(code).toContain('class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {');
+    // S5a installs asyncDispose from the pure new, so the class does not extend a base.
+    expect(code).toContain('class NeoContainer {');
+    expect(code).toContain('function NeoContainerInstallAsyncDispose');
     expect(code).not.toContain('export class NeoContainer ');
     expect(code).toContain('constructor(');
     expect(code).toContain('private name: string = \'NeoContainer\'');
@@ -162,7 +164,7 @@ describe('Generator', () => {
       variableExportModifier: 'export'
     };
     const codeExport = new Generator(graphExport).generate();
-    expect(codeExport).toContain('export const myContainer = /* @__PURE__ */ new NeoContainer');
+    expect(codeExport).toContain('export const myContainer = /* @__PURE__ */ new (NeoContainer');
     expect(codeExport).not.toContain('export default');
 
     // Test 'export default' modifier
@@ -175,7 +177,7 @@ describe('Generator', () => {
       variableExportModifier: 'export default'
     };
     const codeDefault = new Generator(graphDefault).generate();
-    expect(codeDefault).toContain('const container = /* @__PURE__ */ new NeoContainer');
+    expect(codeDefault).toContain('const container = /* @__PURE__ */ new (NeoContainer');
     expect(codeDefault).toContain('export default container;');
 
     // Test 'none' modifier (no export)
@@ -188,7 +190,7 @@ describe('Generator', () => {
       variableExportModifier: 'none'
     };
     const codeNone = new Generator(graphNone).generate();
-    expect(codeNone).toContain('const privateContainer = /* @__PURE__ */ new NeoContainer');
+    expect(codeNone).toContain('const privateContainer = /* @__PURE__ */ new (NeoContainer');
     expect(codeNone).not.toContain('export');
 
     // Test undefined (defaults to export for backward compatibility)
@@ -200,12 +202,12 @@ describe('Generator', () => {
       exportedVariableName: 'legacyContainer'
     };
     const codeUndefined = new Generator(graphUndefined).generate();
-    expect(codeUndefined).toContain('export const legacyContainer = /* @__PURE__ */ new NeoContainer');
+    expect(codeUndefined).toContain('export const legacyContainer = /* @__PURE__ */ new (NeoContainer');
   });
 
   it('should handle export default without variable name', () => {
     // When user writes: export default defineBuilderConfig({ ... })
-    // We should generate: export default /* @__PURE__ */ new NeoContainer(...)
+    // We should generate: export default /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))(...)
     const graph: DependencyGraph = {
       containerId: "TestContainer", nodes: new Map([
         ['Service', createMockNode('Service', [], 'S', '/src/s.ts')]
@@ -215,7 +217,7 @@ describe('Generator', () => {
       // Note: no exportedVariableName
     };
     const code = new Generator(graph).generate();
-    expect(code).toContain('export default /* @__PURE__ */ new NeoContainer');
+    expect(code).toContain('export default /* @__PURE__ */ new (NeoContainer');
     expect(code).not.toContain('const container =');
   });
 
@@ -321,8 +323,8 @@ describe('Generator', () => {
       const codeA = new Generator(makeGraph('/src/container.ts', 100), true).generate();
       const codeB = new Generator(makeGraph('/src/container.ts', 250), true).generate();
 
-      const classNameA = codeA.match(/class (NeoContainer\w*) extends \/\* @__PURE__ \*\/ \w+\(\) \{/)?.[1];
-      const classNameB = codeB.match(/class (NeoContainer\w*) extends \/\* @__PURE__ \*\/ \w+\(\) \{/)?.[1];
+      const classNameA = codeA.match(/class (NeoContainer\w*) \{/)?.[1];
+      const classNameB = codeB.match(/class (NeoContainer\w*) \{/)?.[1];
 
       expect(classNameA).toBeDefined();
       expect(classNameB).toBeDefined();
@@ -334,7 +336,7 @@ describe('Generator', () => {
 
       // Instantiation and class declaration must agree on the same name.
       const instantiationA = new Generator(makeGraph('/src/container.ts', 100), true).generateInstantiation();
-      expect(instantiationA).toContain(`new ${classNameA}(`);
+      expect(instantiationA).toContain(`(${classNameA})`);
     });
 
     it('is deterministic for the same call site (stable across separate builds)', () => {
@@ -346,7 +348,9 @@ describe('Generator', () => {
     it('does not suffix class names in useDirectSymbolNames=false (separate-file) mode', () => {
       const graph = makeGraph('/src/container.ts', 100);
       const code = new Generator(graph, false, '/src').generate();
-      expect(code).toContain('class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {');
+      // S5a installs asyncDispose from the pure new, so the class does not extend a base.
+      expect(code).toContain('class NeoContainer {');
+      expect(code).toContain('function NeoContainerInstallAsyncDispose');
     });
   });
 

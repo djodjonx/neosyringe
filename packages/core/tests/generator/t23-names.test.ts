@@ -115,14 +115,16 @@ describe('T23 generated names come from one pool per source file (B4)', () => {
     expect(declared(code, /import \* as (\w+) from/g)).toEqual(['__neo_Import_0']);
     expect(declared(code, /^class (NeoContainer_\w+)/gm)).toHaveLength(1);
     const alone = new Generator(graph, false, '/out').generate();
-    expect(alone).toContain('class NeoContainer extends /* @__PURE__ */ NeoContainerAsyncDisposalBase() {');
+    // S5a: the class does not extend. The installer is named after the class and called from the pure new.
+    expect(alone).toContain('class NeoContainer {');
+    expect(alone).toContain('function NeoContainerInstallAsyncDispose');
     expect(alone).toContain('class NeoServiceNotFoundError extends Error');
   });
 
   it('T23-P4 a user binding named like the generated container class is never redeclared', () => {
     const [graph] = twoGraphs();
     const probe = direct(graph).generateInstantiation();
-    const taken = /new (NeoContainer_\w+)\(/.exec(probe)?.[1];
+    const taken = /InstallAsyncDispose\((NeoContainer_\w+)\)/.exec(probe)?.[1];
     if (!taken) throw new Error(`no class name in ${probe}`);
     const generator = direct(graph, new NamePool([taken]));
     const code = inlined(

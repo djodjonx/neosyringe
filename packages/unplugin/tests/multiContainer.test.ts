@@ -98,7 +98,8 @@ describe('Plugin — multi-container per file', () => {
     const result = transform(SAME_FILE_CODE, FILE) ?? SAME_FILE_CODE;
     // Generator produces class NeoContainer that is instantiated for the parent
     expect(result).toContain('class NeoContainer');
-    expect(result).toContain('const sharedKernel = /* @__PURE__ */ new NeoContainer');
+    // S5a: a shared module installs asyncDispose from the pure new, so the class name is the argument.
+    expect(result).toMatch(/const sharedKernel = \/\* @__PURE__ \*\/ new \(__neoSharedInstallAsyncDispose\(NeoContainer/);
   });
 
   it('emits a NeoContainer class for the child (container)', () => {
@@ -117,7 +118,7 @@ describe('Plugin — multi-container per file', () => {
     const transform = makeTransform();
     const result = transform(SAME_FILE_CODE, FILE) ?? SAME_FILE_CODE;
 
-    const containerClassNames = [...result.matchAll(/class (NeoContainer\w*) extends \/\* @__PURE__ \*\/ \w+\(\) \{/g)].map(m => m[1]);
+    const containerClassNames = [...result.matchAll(/class (NeoContainer_\w+) \{/g)].map(m => m[1]);
     const errorClassNames = [...result.matchAll(/class (NeoServiceNotFoundError\w*) extends Error/g)].map(m => m[1]);
 
     expect(containerClassNames.length).toBe(2);
@@ -174,7 +175,7 @@ describe('Plugin — multi-container per file', () => {
     const result = transform(DOC_EXAMPLE_CODE, '/project/src/doc-example.ts') ?? DOC_EXAMPLE_CODE;
 
     // Bug 1: same-scope class name collision
-    const containerClassNames = [...result.matchAll(/class (NeoContainer\w*) extends \/\* @__PURE__ \*\/ \w+\(\) \{/g)].map(m => m[1]);
+    const containerClassNames = [...result.matchAll(/class (NeoContainer_\w+) \{/g)].map(m => m[1]);
     expect(new Set(containerClassNames).size).toBe(2);
 
     // Bug 2: ConsumerA's Logger dependency must be wired to the parent, not undefined

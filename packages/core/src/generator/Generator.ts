@@ -6,7 +6,7 @@ import { topologicalSort } from './TopologicalSorter';
 import { generateFactories, generateMultiFactories, getFactoryName, resolveTokenKey, type GetImport } from './FactoryEmitter';
 import { generateAliasMembers, generateResolveCases, transientTokenTest, generateResolveAllMethod, generateMultiResolveGuard, buildAsyncResolveGuard, legacyParentInterface, manyEntryGuard, parentOpenCheck, resolveListenerOverload, singleOverload, isBorrowedInstance, afterStore } from './ResolveEmitter';
 import { emitManyAliases, emitOverrideAliases, emitResolveMany, type ManyNames } from './manyEmitter';
-import { hasAsyncFactories, generateInitializeMethod, initSchedulerMember, initializationJobs, generateSyncInitializeMethod, generateEagerSyncInitialize, generateDestroyMethod, generateScopeMethod, generateOverrideMethods, touchClosedMethod, assertParentsMethod, syncNeoFailMethod, disposerMember, needsDisposer, asyncDisposalTypes, asyncDisposalBase, asyncDisposalExtends } from './LifecycleEmitter';
+import { hasAsyncFactories, generateInitializeMethod, initSchedulerMember, initializationJobs, generateSyncInitializeMethod, generateEagerSyncInitialize, generateDestroyMethod, generateScopeMethod, generateOverrideMethods, touchClosedMethod, assertParentsMethod, syncNeoFailMethod, disposerMember, needsDisposer, asyncDisposalTypes, asyncDisposalBase, pureInstalledNew } from './LifecycleEmitter';
 import { exportedRootIds } from '../analyzer/parsers/ConfigParser';
 import { emitOptimizedContainer } from './DirectEmitter';
 import { DISPATCH_LINEAR_MAX } from './dispatchEmitter';
@@ -746,7 +746,7 @@ class ${this.notFoundErrorClassName} extends Error {
 }
 
 ${this.shared === undefined ? `${asyncDisposalBase(this.asyncDisposalBaseName())}\n\n` : ''}// -- Container --
-class ${this.containerClassName} ${asyncDisposalExtends(this.asyncDisposalBaseName())} {
+class ${this.containerClassName} {
   private instances = new Map<unknown, unknown>();
   private overrides = new Map<unknown, () => unknown>();
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
@@ -760,7 +760,7 @@ class ${this.containerClassName} ${asyncDisposalExtends(this.asyncDisposalBaseNa
     : `constructor(
     private legacy?: ${this.legacyParentName}[],
     private name: string = 'NeoContainer'
-  ) { super(); }`}
+  ) {}`}
 
   ${runtimeHelpersText}${assertRootMethod}${hasScopeInputs(emitted) ? `\n\n  ${inputMembers(emitted, this.containerClassName, this.helperRefs.formatToken)}` : ''}
 
@@ -819,7 +819,7 @@ ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
    */
   private asyncDisposalBaseName(): string {
     return this.shared?.asyncDisposalBaseName()
-      ?? this.names.forKey(`async-disposal-base:${this.artifactKey}`, `${this.containerClassName}AsyncDisposalBase`);
+      ?? this.names.forKey(`async-disposal-base:${this.artifactKey}`, `${this.containerClassName}InstallAsyncDispose`);
   }
 
   /**
@@ -845,12 +845,7 @@ ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
   public generateInstantiation(): string {
     const legacyArgs = this.graph.legacyContainers ? `[${this.graph.legacyContainers.join(', ')}]` : 'undefined';
     const nameArg = this.graph.containerName ? JSON.stringify(this.graph.containerName) : 'undefined';
-    return this.annotatePureInstantiation(`new ${this.containerClassName}(${legacyArgs}, ${nameArg})`);
-  }
-
-  /** A bundler drops an unused `new` only when this comment marks the call. */
-  private annotatePureInstantiation(expression: string): string {
-    return `/* @__PURE__ */ ${expression}`;
+    return pureInstalledNew(this.asyncDisposalBaseName(), this.containerClassName, `${legacyArgs}, ${nameArg}`);
   }
 
   /**
@@ -955,11 +950,7 @@ function containerState(
     ? `private _state: 'created' | 'initializing' | 'cancelling' ${reconfigurable ? "| 'reconfiguring' " : ''}| 'ready' | 'failed' | 'destroying' | 'destroyed' = 'created';
   private _initWork?: Promise<void>;
   private _initObserved?: Promise<void>;
-  private _initEarly?: { readonly promise: Promise<void>; readonly resolve: () => void; readonly reject: (reason: unknown) => void };
-  private _initController?: ${controllerTypeName(className)};
-  private _initSignal?: ${signalTypeName(className)};
-  private _initCancel?: { readonly reason: unknown };
-  private _initAborted?: { readonly reason: unknown };
+  declare private _ic?: { controller?: ${controllerTypeName(className)}; signal?: ${signalTypeName(className)}; cancel?: { readonly reason: unknown }; aborted?: { readonly reason: unknown }; early?: { readonly promise: Promise<void>; readonly resolve: () => void; readonly reject: (reason: unknown) => void } };
   private _failure: unknown;
   private _initRunning = false;
   private _initJournal: unknown[] = [];

@@ -266,6 +266,10 @@ const BREAKDOWN_CONFIGS = [
   { key: 'closed-debug-on', closed: true, debug: true },
 ];
 
+function isAsyncDisposeInstaller(name) {
+  return typeof name === 'string' && (name.endsWith('AsyncDisposalBase') || name.endsWith('InstallAsyncDispose'));
+}
+
 function memberCategory(member) {
   if (ts.isConstructorDeclaration(member)) return 'state';
   const name = member.name !== undefined && (ts.isIdentifier(member.name) || ts.isStringLiteral(member.name)) ? member.name.text : '';
@@ -295,8 +299,8 @@ function categorize(js) {
   for (const statement of file.statements) {
     if (ts.isImportDeclaration(statement)) {
       paint(statement, 'imports');
-    } else if (ts.isFunctionDeclaration(statement) && statement.name?.text.endsWith('AsyncDisposalBase')) {
-      // The base of the class, with the `[Symbol.asyncDispose]` delegate to destroy() (`asyncDisposalBase`, packages/core/src/generator/LifecycleEmitter.ts). `extends /* @__PURE__ */ ...()` is `class-shell`.
+    } else if (ts.isFunctionDeclaration(statement) && isAsyncDisposeInstaller(statement.name?.text)) {
+      // The installer of `[Symbol.asyncDispose]` (`asyncDisposalBase`, packages/core/src/generator/LifecycleEmitter.ts).
       paint(statement, 'lifecycle');
     } else if (ts.isClassDeclaration(statement) && statement.name?.text.startsWith('NeoContainer')) {
       paint(statement, 'class-shell');
@@ -352,7 +356,7 @@ function moduleSpans(js) {
   for (const statement of file.statements) {
     if (ts.isImportDeclaration(statement)) {
       paint(statement, 'imports');
-    } else if (ts.isFunctionDeclaration(statement) && statement.name?.text.endsWith('AsyncDisposalBase')) {
+    } else if (ts.isFunctionDeclaration(statement) && isAsyncDisposeInstaller(statement.name?.text)) {
       paint(statement, 'lifecycle');
     } else if (ts.isClassDeclaration(statement) && statement.name?.text.startsWith('NeoContainer')) {
       paint(statement, 'class-shell');
@@ -410,7 +414,7 @@ function mergedSpans(groups) {
  * only part of a class member takes the whole member out, and a span that is an expression is replaced by `0`.
  */
 function shortenClassHeader(header) {
-  // The class declaration has to stay, or `super()` does not parse. Only the comment and the extra space go.
+  // The class declaration has to stay, or a body that still calls `super()` does not parse. Only the comment and the extra space go.
   return header.replace(/\/\/[^\n]*/g, '').replace(/\s+/g, ' ').trim();
 }
 

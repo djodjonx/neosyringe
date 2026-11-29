@@ -87,7 +87,7 @@ describe('E2E - Generated Code Validation', () => {
         });
       `);
 
-      expect(code).toMatch(/export const \w+ = \/\* @__PURE__ \*\/ new NeoContainer/);
+      expect(code).toMatch(/export const \w+ = \/\* @__PURE__ \*\/ new \(NeoContainer/);
     });
   });
 
@@ -355,7 +355,7 @@ it('should generate PropertyToken resolution', () => {
 
       // Should reference parent container
       expect(code).toContain('parent');
-      expect(code).toMatch(/new NeoContainer\(.*parent/);
+      expect(code).toMatch(/new \(NeoContainer\w*InstallAsyncDispose\(NeoContainer\w*\)\).*parent/);
     });
 
     it('should delegate to parent in resolve', () => {

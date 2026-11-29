@@ -46,7 +46,6 @@ import {
 } from './ResolveEmitter';
 import {
   asyncDisposalBase,
-  asyncDisposalExtends,
   generateScopeMethod,
   generateDestroyMethod,
   generateEagerSyncInitialize,
@@ -448,7 +447,7 @@ class ${input.notFoundErrorClassName} extends Error {
 }
 
 ${input.shared === undefined ? `${asyncDisposalBase(input.asyncDisposalBaseName)}\n\n` : ''}// -- Container --
-class ${input.className} ${asyncDisposalExtends(input.asyncDisposalBaseName)} {
+class ${input.className} {
   private instances = new Map<unknown, unknown>();${tableFields}
   ${input.stateFields}${input.rootFields}
 
@@ -463,7 +462,7 @@ class ${input.className} ${asyncDisposalExtends(input.asyncDisposalBaseName)} {
     : `constructor(
     private legacy?: ${parentName}[],
     private name: string = 'NeoContainer'
-  ) { super(); }`}
+  ) {}`}
 
   ${concat(members, '\n\n  ')}
 }`;

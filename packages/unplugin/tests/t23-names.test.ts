@@ -89,12 +89,12 @@ describe('T23 the plugin names generated bindings from one pool per file (B4)', 
   it('T23-P4 a class the file declares with the generated class name keeps its name', () => {
     const body = "export const container = defineBuilderConfig({ name: 'Solo', injections: [{ token: Login }] });";
     const { transform } = workspace();
-    const generated = /class (NeoContainer_\w+) extends \/\* @__PURE__ \*\/ \w+\(\) \{/.exec(transform(`${HEADER}\n${body}\n`))?.[1];
+    const generated = /class (NeoContainer_\w+) \{/.exec(transform(`${HEADER}\n${body}\n`))?.[1];
     if (!generated) throw new Error('classe générée introuvable');
     const output = transform(`${HEADER}\n${body}\nexport class ${generated} { static mine = true; }\n`);
     expect(output.match(new RegExp(`class ${generated} \\{`, 'g'))).toHaveLength(1);
-    expect(output).toContain(`class ${generated}_1 extends /* @__PURE__ */ `);
-    expect(output).toContain(`new ${generated}_1(`);
+    expect(output).toContain(`class ${generated}_1 {`);
+    expect(output).toContain(`InstallAsyncDispose(${generated}_1)`);
   });
 
   it('T23-P4 a var hoisted out of a top-level block keeps its name out of the generated imports', () => {
@@ -107,11 +107,11 @@ describe('T23 the plugin names generated bindings from one pool per file (B4)', 
   it('T23-P4 a var declared by a top-level for keeps the generated class name free', () => {
     const body = "export const container = defineBuilderConfig({ name: 'Solo', injections: [{ token: Login }] });";
     const { transform } = workspace();
-    const generated = /class (NeoContainer_\w+) extends \/\* @__PURE__ \*\/ \w+\(\) \{/.exec(transform(`${HEADER}\n${body}\n`))?.[1];
+    const generated = /class (NeoContainer_\w+) \{/.exec(transform(`${HEADER}\n${body}\n`))?.[1];
     if (!generated) throw new Error('classe générée introuvable');
     const output = transform(`${HEADER}\n${body}\nfor (var ${generated} = 0; ${generated} < 1; ${generated}++) { /* keep */ }\n`);
     expect(output).toContain(`for (var ${generated} = 0;`);
     expect(output.match(new RegExp(`class ${generated} \\{`, 'g'))).toBeNull();
-    expect(output).toContain(`class ${generated}_1 extends /* @__PURE__ */ `);
+    expect(output).toContain(`class ${generated}_1 {`);
   });
 });

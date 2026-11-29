@@ -11,7 +11,7 @@ import { controllerFunction, signalAliases } from './signalEmitter';
  * Each of them is a stateless factory or class: the controller factory (`__neoController`), the lease, the context class, the
  * policy builder and `formatToken`. A call makes its own listener set, expiry flag, reason or policy table in its own closure, so
  * two containers that call one of them share text and no state. What holds state stays a member of its class: the idle
- * signal and its listeners (`__neoIdleSignal`, `__neoIdle`), the state machine, `_initController`, `_initAborted`, the policy
+ * signal and its listeners (`__neoIdleSignal`, `__neoIdle`), the state machine, the init slot `_ic`, the policy
  * cache of a declaration.
  *
  * The registry is optional. A Generator that gets none (a container of its own file, `generate()` of a unit test) writes the same
@@ -65,7 +65,7 @@ export function inlineRefs(className: string): HelperRefs {
 const PREFERRED: Readonly<Record<SharedHelperId | 'signal' | 'controllerType' | 'context' | 'policy', string>> = {
   controller: '__neoSharedController',
   formatToken: '__neoSharedFormatToken',
-  asyncDisposalBase: '__neoSharedAsyncDisposalBase',
+  asyncDisposalBase: '__neoSharedInstallAsyncDispose',
   factoryPolicy: '__neoSharedPolicyOf',
   factoryLease: '__neoSharedLease',
   factoryContext: '__neoSharedContext',

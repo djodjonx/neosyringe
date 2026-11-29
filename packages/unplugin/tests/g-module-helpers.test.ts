@@ -260,7 +260,9 @@ describe('G the helpers a module needs are written once in that module (P1)', ()
   for (const cell of CELLS) {
     it(`P1 two async containers of one file share one controller factory, one lease, one context class, one policy builder and one formatToken (${label(cell)})`, async () => {
       const code = transformed(source(cell));
-      expect(code.match(/class NeoContainer_\w+ extends \/\* @__PURE__ \*\/ \w+\(\) \{/g)).toHaveLength(2);
+      // S5a: the class does not extend. Sharing is the one installer function of the module.
+      expect(code.match(/class NeoContainer_\w+ \{/g)).toHaveLength(2);
+      expect(count(code, /function __neoSharedInstallAsyncDispose\b/g)).toBe(1);
       expect(count(code, /(?:private static |function )__neo(?:Shared)?Controller\b/g)).toBe(1);
       expect(count(code, /(?:private static |function )__neo(?:Shared)?Lease\b/g)).toBe(1);
       expect(count(code, /(?:private static readonly __neoContext = class|class __neoSharedContext)\b/g)).toBe(1);
@@ -587,7 +589,7 @@ describe('G a container that is the first statement of the file gets the block i
       const tail = kind === 'export default' ? ';\n' : ';\nexport { boxA };\n';
       const code = transformed(firstStatementSource(head, tail), { 'tokens.ts': FIRST_TOKENS });
       const block = code.indexOf('// -- Shared helpers --');
-      const container = code.search(/class NeoContainer_\w+ extends \/\* @__PURE__ \*\/ \w+\(\) \{/);
+      const container = code.search(/class NeoContainer_\w+ \{/);
       expect(block).toBeGreaterThanOrEqual(0);
       expect(block).toBeLessThan(container);
       expect(count(code, /class __neoSharedContext\b/g)).toBe(1);

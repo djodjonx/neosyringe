@@ -8,17 +8,19 @@ import { EMITTERS, loadSource, type Emitter } from '../helpers/t06-run';
  */
 
 const SOURCE = `
-import { defineBuilderConfig } from '@djodjonx/neosyringe';
+import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 declare function defineBuilderConfig<T>(config: T): T;
-export class Held { disposed = 0; dispose(): void { this.disposed += 1; } }
+declare function useInterface<T>(): T;
+interface Held { disposed: number; dispose(): void }
+const held = useInterface<Held>();
 export const box = defineBuilderConfig({
   name: 'InitState',
   runtime: { profile: 'minimal' },
   injections: [{
-    token: Held,
+    token: held,
     useFactory: true,
     dependencies: [],
-    provider: async () => new Held(),
+    provider: async () => ({ disposed: 0, dispose() { this.disposed += 1; } }),
   }],
 });
 `;

@@ -124,7 +124,7 @@ export function controllerFunction(name: string, controller: string): string {
  * - `_neoSignal` is the signal of the initialization that is running (`_initRunning`), the idle one otherwise. Its controller
  *   is made by the first read, not by `initialize()`: an initialization that nobody cancels and no factory observes never
  *   builds one. A controller made after the first abort (the caller's, or `destroy()`) is born aborted with that reason
- *   (`_initAborted`, written by `_neoAbort`, the one place that aborts), so a signal read late is the signal read at once.
+ *   (`_ic.aborted`, written by `_neoAbort`, the one place that aborts), so a signal read late is the signal read at once.
  * - `_neoCheck` throws the reason of an initialization that is cancelling. When it does not throw it answers whether
  *   `destroy()` has begun (`_state === 'destroying'`): the initialization reads that answer before each sequential step,
  *   after the last step and after the join of the scheduler, and returns instead of starting what follows (a step, an eager root). It is a method and not a comparison written in the output, because after an earlier
@@ -159,22 +159,25 @@ export function signalMembers(className: string, hasAsync: boolean, shared?: Mod
 
   private _neoSignal(): ${signal} {
     if (!this._initRunning) return ${className}.__neoIdle();
-    let __neoController = this._initController;
+    const __neoSlot = this._ic ??= {};
+    let __neoController = __neoSlot.controller;
     if (__neoController === undefined) {
       __neoController = ${make}();
-      this._initController = __neoController;
-      if (this._initAborted !== undefined) __neoController.abort(this._initAborted.reason);
+      __neoSlot.controller = __neoController;
+      if (__neoSlot.aborted !== undefined) __neoController.abort(__neoSlot.aborted.reason);
     }
     return __neoController.signal;
   }
 
   private _neoAbort(reason: unknown): void {
-    this._initAborted ??= { reason };
-    this._initController?.abort(reason);
+    const __neoSlot = this._ic ??= {};
+    __neoSlot.aborted ??= { reason };
+    __neoSlot.controller?.abort(reason);
   }
 
   private _neoCheck(): boolean {
-    if (this._initCancel !== undefined) throw this._initCancel.reason;
+    const __neoCancel = this._ic?.cancel;
+    if (__neoCancel !== undefined) throw __neoCancel.reason;
     return this._state === 'destroying';
   }`;
 }
