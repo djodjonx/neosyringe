@@ -41,7 +41,7 @@ Both profiles have the two members. The minimal profile gets these two and nothi
 
 A sink subscribed to a container sees the events of the whole tree: the container and every scope made from it. A sink subscribed through a scope sees that tree too: the events of the root and of its sibling scopes, not only its own. Several sinks may be subscribed at once; each reads the clock it was given.
 
-The container or the scope that took a sink lets go of it as soon as its `destroy()` is over, after the dispose events it makes have reached the sink (`packages/core/src/generator/LifecycleEmitter.ts:1273`, `:1290`, `:1306` and `:1317`; `packages/core/src/generator/observationEmitter.ts:222`). Unsubscribing lets it go earlier. Destroying a scope releases the sinks taken through that scope only; destroying the root releases the sinks taken through the root only. A sink subscribed after the container or the scope is destroyed is never called, and `observe()` still answers a function to unsubscribe. A value that is not a function is refused with a `TypeError` (`packages/core/src/generator/observationEmitter.ts:209`).
+The container or the scope that took a sink lets go of it as soon as its `destroy()` is over, after the dispose events it makes have reached the sink (`packages/core/src/generator/LifecycleEmitter.ts:1302`, `:1315`, `:1331` and `:1342`; `packages/core/src/generator/observationEmitter.ts:222`). Unsubscribing lets it go earlier. Destroying a scope releases the sinks taken through that scope only; destroying the root releases the sinks taken through the root only. A sink subscribed after the container or the scope is destroyed is never called, and `observe()` still answers a function to unsubscribe. A value that is not a function is refused with a `TypeError` (`packages/core/src/generator/observationEmitter.ts:209`).
 
 ## What an operation is
 
@@ -53,7 +53,7 @@ An operation has a `start` event and an `end` event. There are three phases.
 | `initialize` | One async step of `initialize()`: the construct of an async singleton and the store of its value. | When that step has settled. |
 | `dispose` | The disposer of one value, from `destroy()`, from an override, or from the rollback of a failed initialization. | When the disposer returns, or when the promise it returns settles. |
 
-Each construct is observed where its creator builds it (`packages/core/src/generator/FactoryEmitter.ts:516`). A service that is already built is a cache hit: nothing is built, so nothing is published. A `useValue` registration and a scope input are not built by the container and publish nothing (`packages/core/src/generator/FactoryEmitter.ts:619` to `:625`). A transient service publishes a pair each time it is resolved. A value that has no disposer is not a disposal (`packages/core/src/generator/LifecycleEmitter.ts:1017`).
+Each construct is observed where its creator builds it (`packages/core/src/generator/FactoryEmitter.ts:516`). A service that is already built is a cache hit: nothing is built, so nothing is published. A `useValue` registration and a scope input are not built by the container and publish nothing (`packages/core/src/generator/FactoryEmitter.ts:619` to `:625`). A transient service publishes a pair each time it is resolved. A value that has no disposer is not a disposal (`packages/core/src/generator/LifecycleEmitter.ts:1066`).
 
 Each `start` a sink received has exactly one `end`, with `outcome` `ok` or `error`. An operation that began before a sink was subscribed ends without telling that sink, and one that began before the sink left ends without telling it either (`packages/core/src/generator/observationEmitter.ts:73` to `:95`).
 
@@ -88,9 +88,9 @@ container.stateSnapshot?.();
 - `state` is the state of the container asked. An async container has its state machine (`created`, `initializing`, `cancelling`, `ready`, `failed`, `destroying`, `destroyed`, and `reconfiguring` in the full profile). A sync container is `ready` from the start, `failed` after a failed override, and `destroying` then `destroyed` once `destroy()` has begun.
 - `constructs`, `initializes` and `disposes` count the operations that ended `ok`.
 - `failures` counts the operations of any phase that ended with an error. An async step that fails counts twice, its construct and its initialize.
-- `cancellations` counts the initializations cancelled with `initialize({ signal })`, counted when the signal aborts (`packages/core/src/generator/LifecycleEmitter.ts:615`; see [Async Factories](/guide/async-factories#cancelling-an-initialization)).
+- `cancellations` counts the initializations cancelled with `initialize({ signal })`, counted when the signal aborts (`packages/core/src/generator/LifecycleEmitter.ts:641`; see [Async Factories](/guide/async-factories#cancelling-an-initialization)).
 - `inFlight` counts the operations begun and not ended, per phase. A value that stays above zero is what is stuck.
-- `activeScopes` counts the scopes made by `createScope()` and not destroyed yet: a scope leaves the count when it is marked closed (`packages/core/src/generator/LifecycleEmitter.ts:825`). A scope whose parent was destroyed is still counted until it is destroyed itself.
+- `activeScopes` counts the scopes made by `createScope()` and not destroyed yet: a scope leaves the count when it is marked closed (`packages/core/src/generator/LifecycleEmitter.ts:851`). A scope whose parent was destroyed is still counted until it is destroyed itself.
 
 The counters belong to the container and its scopes together. They move whether or not a sink is subscribed, and the snapshot holds no graph and no reference to the application.
 
@@ -110,7 +110,7 @@ An OpenTelemetry bridge is a subscriber of that channel, in your application: it
 
 ## Size and cost
 
-A build that does not ask for the observation is the build that never heard of it: its text is byte for byte the same. A build that asks for it adds, to each container, one helper class, two public members, a few private ones, and for each creator a wrapper method and the body under a second name. An observed container keeps the creator of every class provider, so a class provider that the accessor of the full open profile would have built in place is built by its creator instead (`packages/core/src/generator/DirectEmitter.ts:341`).
+A build that does not ask for the observation is the build that never heard of it: its text is byte for byte the same. A build that asks for it adds, to each container, one helper class, two public members, a few private ones, and for each creator a wrapper method and the body under a second name. An observed container keeps the creator of every class provider, so a class provider that the accessor of the full open profile would have built in place is built by its creator instead (`packages/core/src/generator/DirectEmitter.ts:348`).
 
 The runtime bench measures the three modes. With `NEOSYRINGE_BENCH_OBSERVATION=off,on-no-subscriber,on-subscriber` it adds the observation axis to each case: the module sizes (`module.raw`, `module.min`, `module.gzip`) and every time metric are reported per mode, `on-subscriber` subscribing one sink that does nothing. No number is quoted on this page: the figures of a run are in [Qualification](/release/qualification#topic-22-optional-production-observation).
 
@@ -118,6 +118,6 @@ The runtime bench measures the three modes. With `NEOSYRINGE_BENCH_OBSERVATION=o
 
 - It sends nothing over a network and subscribes nothing on its own.
 - A container with a `useContainer` parent reports its own operations only. The parent reports through its own `observe()`.
-- The disposals of the rollback of a failed initialization are observed with the id of the registration they close (`packages/core/src/generator/LifecycleEmitter.ts:659`). A disposer that is looked up and refused (`NEO_*` protocol `TypeError`) is part of the failure the disposal reports, not an event of its own.
+- The disposals of the rollback of a failed initialization are observed with the id of the registration they close (`packages/core/src/generator/LifecycleEmitter.ts:680`). A disposer that is looked up and refused (`NEO_*` protocol `TypeError`) is part of the failure the disposal reports, not an event of its own.
 - A sync container has no initialization to observe: its first construct is the first `construct` event.
 - The reference emitter writes the full surface for every profile, as it always did; only the optimized emitter, the default, gives the minimal profile its smaller surface.

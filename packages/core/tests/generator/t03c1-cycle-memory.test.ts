@@ -85,7 +85,7 @@ describe('T03 C1 cycle search keeps one path per group', () => {
     }
   });
 
-  it('P7 every report is a real elementary cycle and no contribution outside a cycle is reported', () => {
+  it('P8 every report is a real elementary cycle and no contribution outside a cycle is reported', () => {
     const cycleGroups = groupingOf();
     // Deterministic small graphs: 3 locals and a multi token of 3 contributions, edges picked by a fixed LCG.
     let seed = 12345;

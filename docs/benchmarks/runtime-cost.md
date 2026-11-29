@@ -2,7 +2,7 @@
 
 Banc reproductible. Un processus Node neuf par cas et par index de processus. La compilation est hors du chronomètre du worker. L'ordre des cas est inversé aux index de processus impairs (`tests/bench/runtime-cost.mjs:923`).
 
-Le banc charge `Analyzer` et `Generator` depuis le `dist` déjà construit (`tests/bench/runtime-cost.mjs:21-22`). L'émetteur passé au générateur est absent (`tests/bench/runtime-cost.mjs:333`), donc l'émetteur optimisé est choisi quand le profil est `minimal` ou le mode `closed` (`packages/core/src/generator/Generator.ts:209-212`). Le worker ne charge pas esbuild. esbuild ne sert qu'à la taille minifiée, après les processus (`tests/bench/runtime-cost.mjs:819`).
+Le banc charge `Analyzer` et `Generator` depuis le `dist` déjà construit (`tests/bench/runtime-cost.mjs:22-24`). L'émetteur passé au générateur est absent (`tests/bench/runtime-cost.mjs:370`), donc, à `bb8d6a7`, l'émetteur optimisé n'était choisi que pour le profil `minimal` ou le mode `closed` (`packages/core/src/generator/Generator.ts:201-203` at `bb8d6a7`). Maintenant le générateur le choisit pour tous les profils et modes (`packages/core/src/generator/Generator.ts:162-166`, `packages/core/src/generator/Generator.ts:320-322`). Le worker ne charge pas esbuild. esbuild ne sert qu'à la taille minifiée, après les processus (`tests/bench/runtime-cost.mjs:843`).
 
 ## Matrice
 
