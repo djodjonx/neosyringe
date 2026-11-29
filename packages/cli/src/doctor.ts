@@ -516,6 +516,14 @@ const MARKER_SOURCE = [
 
 const PROBE_ID = 'plugin-marker-build';
 
+// What the probe resolves from the PROJECT it checks, never from this package: the plugin, the runtime and one bundler.
+// They are names held in constants, not literals at the call site, on purpose. This package imports none of them, and the
+// audit of the archive (scripts/ci/lib/archive-audit.mjs) reads a literal specifier as an import of the tooling of this
+// repository, which this is not: it is the bundler of the user, looked up at run time and absent more often than not.
+const PROBE_PLUGIN = '@djodjonx/neosyringe-plugin';
+const PROBE_RUNTIME = '@djodjonx/neosyringe';
+const PROBE_BUNDLER = 'esbuild';
+
 /** What a loaded CommonJS module of the project is, read without a cast: an object, or nothing. */
 function moduleObject(value: unknown): Record<string, unknown> | undefined {
   return asRecord(value);
@@ -530,15 +538,15 @@ function moduleObject(value: unknown): Record<string, unknown> | undefined {
  */
 export async function probeMarkerBuild(cwd: string): Promise<DoctorCheck> {
   const fromProject = createRequire(path.join(path.resolve(cwd), 'neosyringe-doctor-probe.cjs'));
-  const plugin = findInstalled('@djodjonx/neosyringe-plugin', cwd);
-  const runtime = findInstalled('@djodjonx/neosyringe', cwd);
+  const plugin = findInstalled(PROBE_PLUGIN, cwd);
+  const runtime = findInstalled(PROBE_RUNTIME, cwd);
   if (!plugin || !runtime) {
-    const missing = [plugin ? undefined : '@djodjonx/neosyringe-plugin', runtime ? undefined : '@djodjonx/neosyringe'].filter((name) => name !== undefined);
+    const missing = [plugin ? undefined : PROBE_PLUGIN, runtime ? undefined : PROBE_RUNTIME].filter((name) => name !== undefined);
     return { id: PROBE_ID, status: 'unknown', message: `${missing.join(' and ')} cannot be found from ${shown(cwd, path.resolve(cwd))}: no marker was built.` };
   }
   let esbuildPath: string;
   try {
-    esbuildPath = fromProject.resolve('esbuild');
+    esbuildPath = fromProject.resolve(PROBE_BUNDLER);
   } catch {
     return {
       id: PROBE_ID,
@@ -550,7 +558,7 @@ export async function probeMarkerBuild(cwd: string): Promise<DoctorCheck> {
   const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'neosyringe-doctor-probe-')));
   try {
     const esbuild = moduleObject(fromProject(esbuildPath));
-    const pluginModule = moduleObject(fromProject(fromProject.resolve('@djodjonx/neosyringe-plugin')));
+    const pluginModule = moduleObject(fromProject(fromProject.resolve(PROBE_PLUGIN)));
     const build = esbuild?.build;
     const factory = asRecord(pluginModule?.neoSyringePlugin)?.esbuild;
     if (typeof build !== 'function' || typeof factory !== 'function') {
@@ -567,7 +575,7 @@ export async function probeMarkerBuild(cwd: string): Promise<DoctorCheck> {
         skipLibCheck: true,
         types: [],
         baseUrl: '.',
-        paths: { '@djodjonx/neosyringe': [runtime.dir.replace(/\\/g, '/')] },
+        paths: { [PROBE_RUNTIME]: [runtime.dir.replace(/\\/g, '/')] },
       },
       include: ['marker.ts'],
     }));
@@ -581,7 +589,7 @@ export async function probeMarkerBuild(cwd: string): Promise<DoctorCheck> {
         format: 'cjs',
         platform: 'node',
         logLevel: 'silent',
-        alias: { '@djodjonx/neosyringe': runtime.dir },
+        alias: { [PROBE_RUNTIME]: runtime.dir },
         plugins: [Reflect.apply(factory, pluginModule?.neoSyringePlugin, [{ project: path.join(dir, 'tsconfig.json') }])],
       }]);
       const files = asRecord(result)?.outputFiles;

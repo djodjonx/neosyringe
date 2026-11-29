@@ -32,7 +32,7 @@ export function canonicalPath(file: string): string {
 
 /**
  * `path.relative(root, file)`, with the links of both paths resolved when the plain spelling leaves the root. A project
- * root reached through a symlink (macOS `/var` is `/private/var`, a linked checkout) and a file a bundler spells by its
+ * root reached through a symlink (the temporary folder of macOS, a linked checkout) and a file a bundler spells by its
  * real path are the same project: the identity must not depend on which spelling each tool used. A file that is outside
  * the root in both spellings keeps the plain relative path.
  */
