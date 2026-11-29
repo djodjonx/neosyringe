@@ -225,6 +225,12 @@ export async function collectReport(options = {}) {
   }
 }
 
+/** Last finite sample. The report must use the median; this stub keeps the old answer. */
+export function medianOf(samples) {
+  const last = samples[samples.length - 1];
+  return Number.isFinite(last) ? last : null;
+}
+
 const self = fileURLToPath(import.meta.url);
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === self) {
   const rows = await collectReport({ samples: Number(process.env.NEOSYRINGE_BENCH_SAMPLES || 1) });
