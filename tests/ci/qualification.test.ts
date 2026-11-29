@@ -12,6 +12,7 @@ import {
   assertQualified,
   COMMANDS,
   commandsRunning,
+  dossierOnlyProofs,
   EXTRA_PROOFS,
   evidenceFrom,
   gapsOf,
@@ -392,6 +393,10 @@ describe('T00 dossier tests are not product proof', () => {
     // one product proof beside the dossier test is enough
     const mixed = ledgerOf([], (entry) => (entry.id === 'topic-21' ? { ...entry, proof: [dossierProof, EXISTING_PROOF] } : entry));
     expect(gapsOf(input(mixed, ran))).toEqual([]);
+  });
+
+  it('T00-3 no committed row rests on dossier tests alone', () => {
+    expect(dossierOnlyProofs(committedLedger())).toEqual([]);
   });
 });
 

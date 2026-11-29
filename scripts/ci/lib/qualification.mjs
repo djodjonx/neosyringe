@@ -2,7 +2,8 @@
 // The final qualification of a candidate: the commands that must pass, a log and an exit code for each, and the
 // evidence rows of docs/release/qualification-ledger.json turned into the checks that assertCandidateReady reads.
 // A row is `passed` only when every command it names ran in this run, exited 0, left a log that still hashes to the
-// recorded sha256 and satisfies the rule of its command, and every test it cites exists.
+// recorded sha256 and satisfies the rule of its command, every test it cites exists, and at least one of them is not a
+// test of the dossier itself.
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { closeSync, existsSync, openSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
@@ -130,6 +131,22 @@ export function proofsNobodyRuns(ledger) {
       const { file } = parseRef(ref);
       if (!commandsRunning(file).some((id) => entry.commands.includes(id))) found.push({ id: entry.id, ref });
     }
+  }
+  return found;
+}
+
+/**
+ * The proof files that only read the delivery dossier (docs/release/qualification.md): they prove the document, not
+ * the product. A row whose every proof is one of them is not evidence of a product line (guide 00, closing lines).
+ */
+export const DOSSIER_PROOF_FILES = ['tests/ci/t21-dossier.test.ts'];
+
+/** The rows whose every proof sits in a dossier file: `{ id, ref }` of the first proof of each. */
+export function dossierOnlyProofs(ledger) {
+  const found = [];
+  for (const entry of ledger.entries) {
+    if (entry.proof.length === 0) continue;
+    if (entry.proof.every((ref) => DOSSIER_PROOF_FILES.includes(parseRef(ref).file))) found.push({ id: entry.id, ref: entry.proof[0] });
   }
   return found;
 }
@@ -273,6 +290,7 @@ export function gapsOf({ ledger, results, logsDir, root, sourceSha, artifactSet 
   const identity = sourceSha ? { sourceSha, artifactSet } : undefined;
   const rows = new Map(ledger.entries.map((entry) => [entry.id, entry]));
   const gaps = [];
+  const dossierOnly = new Set(dossierOnlyProofs(ledger).map((row) => row.id));
   for (const id of REQUIRED_IDS) {
     const entry = rows.get(id);
     if (!entry) {
@@ -291,7 +309,13 @@ export function gapsOf({ ledger, results, logsDir, root, sourceSha, artifactSet 
       continue;
     }
     const missing = entry.proof.map((ref) => proofProblem(root, ref)).find((found) => found !== undefined);
-    if (missing) gaps.push({ id, code: 'MISSING_EVIDENCE', message: `${id}: ${missing}` });
+    if (missing) {
+      gaps.push({ id, code: 'MISSING_EVIDENCE', message: `${id}: ${missing}` });
+      continue;
+    }
+    if (dossierOnly.has(id)) {
+      gaps.push({ id, code: 'DOSSIER_ONLY_PROOF', message: `${id}: every proof is a dossier test, which proves the document and not the product` });
+    }
   }
   return gaps;
 }
