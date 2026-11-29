@@ -35,7 +35,9 @@ afterEach(() => {
 const LOCAL = 'UNIQUE_LOCAL_BOOM_T07';
 const REEXPORTED = 'UNIQUE_REEXPORT_BOOM_T07';
 
-type Where = 'local' | 'imported' | 'reexported';
+type Where = 'local' | 'imported' | 'reexported' | 'foreign';
+
+const FOREIGN = 'UNIQUE_FOREIGN_BOOM_T07';
 
 interface Fixture {
   dir: string;
@@ -70,6 +72,25 @@ function fixture(where: Where): Fixture {
     },
   }));
   const entry = path.join(dir, 'app.ts');
+  if (where === 'foreign') {
+    // The factory is written in part.ts and copied into the container of app.ts: the map of app.ts must name part.ts for it.
+    writeFileSync(path.join(dir, 'part.ts'), [
+      "import { definePartialConfig } from '@djodjonx/neosyringe';",
+      'export class Box { value = 1; }',
+      'export const part = definePartialConfig({',
+      `  injections: [{ token: Box, useFactory: true, dependencies: [], provider: () => { throw new Error('${FOREIGN}'); } }],`,
+      '});',
+      '',
+    ].join('\n'));
+    writeFileSync(entry, [
+      "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+      "import { Box, part } from './part';",
+      'export const container = defineBuilderConfig({ extends: [part], injections: [] });',
+      'container.resolve(Box);',
+      '',
+    ].join('\n'));
+    return { dir, project, entry, throwsAt: { file: 'part.ts', line: 4 }, callsAt: { file: 'app.ts', line: 3 }, resolvesAt: { file: 'app.ts', line: 4 } };
+  }
   if (where !== 'local') {
     writeFileSync(path.join(dir, 'provider.ts'), [
       '// the provider of the container, defined in its own file',
@@ -112,7 +133,11 @@ function fixture(where: Where): Fixture {
 interface Built {
   code: string;
   map: string;
+  /** The text of the `.map` file the bundler emitted beside the chunk. Absent when it emitted none. */
+  mapFile?: string;
 }
+
+type SourcemapMode = true | 'hidden';
 
 /**
  * Writes `code` next to the project and runs it in a Node process of its own, so that the positions of the stack are those of the
@@ -144,7 +169,7 @@ function originalFrames(stack: string, bundle: string, map: string): { file: str
   });
 }
 
-async function rollupMinified(fixtureValue: Fixture): Promise<Built> {
+async function rollupMinified(fixtureValue: Fixture, sourcemap: SourcemapMode = 'hidden'): Promise<Built> {
   const build = await rollup({
     input: fixtureValue.entry,
     plugins: [
@@ -178,10 +203,12 @@ async function rollupMinified(fixtureValue: Fixture): Promise<Built> {
     onwarn() {},
   });
   try {
-    const generated = await build.generate({ format: 'esm', sourcemap: 'hidden' });
+    const generated = await build.generate({ format: 'esm', sourcemap });
     const chunk = generated.output.find((item) => item.type === 'chunk');
     if (!chunk || chunk.type !== 'chunk' || !chunk.map) throw new Error('the chunk or its map is absent');
-    return { code: chunk.code, map: JSON.stringify(chunk.map) };
+    const file = generated.output.find((item) => item.type === 'asset' && item.fileName === `${chunk.fileName}.map`);
+    const mapFile = file && file.type === 'asset' ? String(file.source) : undefined;
+    return { code: chunk.code, map: JSON.stringify(chunk.map), mapFile };
   } finally {
     await build.close();
   }
@@ -206,7 +233,9 @@ async function viteMinified(fixtureValue: Fixture): Promise<Built> {
   const outputs = Array.isArray(result) ? result.flatMap((item) => ('output' in item ? item.output : [])) : 'output' in result ? result.output : [];
   const chunk = outputs.find((item) => item.type === 'chunk');
   if (!chunk || chunk.type !== 'chunk' || !chunk.map) throw new Error('the Vite chunk or its map is absent');
-  return { code: chunk.code, map: JSON.stringify(chunk.map) };
+  const file = outputs.find((item) => item.type === 'asset' && item.fileName === `${chunk.fileName}.map`);
+  const mapFile = file && file.type === 'asset' ? String(file.source) : undefined;
+  return { code: chunk.code, map: JSON.stringify(chunk.map), mapFile };
 }
 
 describe('T07 test 4: source maps after minification and in the Vite dev transform', () => {
@@ -294,6 +323,50 @@ describe('T07 test 4: source maps after minification and in the Vite dev transfo
       };
       expect(originalOf('makeBox')).toEqual(f.callsAt);
       expect(originalOf('container.resolve')).toEqual(f.resolvesAt);
+    } finally {
+      await server.close();
+    }
+  }, 60_000);
+
+  it.each([true, 'hidden'] as const)('T07-foreign a stack frame of a statement written in another source maps to that file after minification: rollup (sourcemap %s) and vite build', async (sourcemap) => {
+    const f = fixture('foreign');
+    const rollupBuilt = await rollupMinified(f, sourcemap);
+    const viteBuilt = await viteMinified(f);
+    for (const built of [rollupBuilt, viteBuilt]) {
+      const { stack, bundle } = thrownBy(f.dir, built.code, FOREIGN);
+      const frames = originalFrames(stack, bundle, built.map);
+      // The factory is written in part.ts: the plugin copied it into app.ts and the bundler chained the map of that copy.
+      expect(frames).toContainEqual(f.throwsAt);
+      // The statement of app.ts after the generated class still maps to its own line.
+      expect(frames).toContainEqual(f.resolvesAt);
+      // The file the bundler wrote beside the chunk says the same as the map of the chunk.
+      expect(built.mapFile).toBe(built.map);
+    }
+  }, 60_000);
+
+  it('T07-foreign-dev vite dev transform of a factory written in another source maps its statement to that file and line', async () => {
+    const f = fixture('foreign');
+    const server = await createServer({
+      root: f.dir,
+      configFile: false,
+      logLevel: 'silent',
+      appType: 'custom',
+      server: { middlewareMode: true, hmr: false, watch: null },
+      optimizeDeps: { noDiscovery: true, include: [] },
+      resolve: { alias: { '@djodjonx/neosyringe': RUNTIME } },
+      plugins: [neoSyringePlugin.vite({ project: f.project })],
+    });
+    try {
+      const result = await server.transformRequest('/app.ts');
+      if (!result || !result.map) throw new Error('the dev transform has no map');
+      const at = result.code.indexOf(FOREIGN);
+      expect(at).toBeGreaterThan(-1);
+      const before = result.code.slice(0, at).split('\n');
+      const original = originalPositionFor(new TraceMap(JSON.stringify(result.map)), {
+        line: before.length,
+        column: (before[before.length - 1] ?? '').length,
+      });
+      expect({ file: original.source === null ? null : path.basename(original.source), line: original.line }).toEqual(f.throwsAt);
     } finally {
       await server.close();
     }

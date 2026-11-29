@@ -688,13 +688,12 @@ describe('T23-P6 the stack of an error thrown in a copied factory points at the 
   });
 });
 
-describe('T23-P6 known limit: Rollup keeps one source per transform map', () => {
-  // The plugin map names part.ts and the ts transformer emit maps it (P5 above). A Rollup or Vite build does
-  // not: it links every transform map to ONE source (rollup@4.55.2 node-entry.js:20304, `new Link(map, [source])`)
-  // and skips a segment whose source index is not 0 (node-entry.js:20228-20230). The frame of a factory written in
-  // another file then falls back to the neighbouring segment of the file being transformed. This pins today's
-  // result so that a Rollup that follows several sources turns it red and the limit can be lifted.
-  it('T23-P6 known limit: a frame in a factory of another file is not mapped to that file in a Rollup build', async () => {
+describe('T23-P6 a factory written in another file is traced to that file in a Rollup build', () => {
+  // The plugin map names part.ts and the ts transformer emit maps it (P5 above). A Rollup or Vite build links every
+  // transform map to ONE source (rollup@4.55.2 node-entry.js:20304, `new Link(map, [source])`) and skips a segment whose source
+  // index is not 0 (node-entry.js:20228-20230). The plugin therefore folds the sources of a factory copied from another file
+  // into source 0 for a build, and `generateBundle` moves those segments back to their own source in the chunk map.
+  it('T23-P6 a frame in a factory of another file is mapped to that file and line in a Rollup build', async () => {
     const part = [
       "import { definePartialConfig } from '@djodjonx/neosyringe';",
       'export class Box {}',
@@ -712,8 +711,8 @@ describe('T23-P6 known limit: Rollup keeps one source per transform map', () => 
     ].join('\n');
     const { message, frames } = await thrownFrames(app, { 'part.ts': part });
     expect(message).toContain('FOREIGN_BOOM_T23');
-    expect(frames.length).toBeGreaterThan(0);
-    expect(frames.map((frame) => frame.source)).not.toContain('part.ts');
+    expect(frames.map((frame) => frame.source)).toContain('part.ts');
+    expect(frames).toContainEqual({ source: 'part.ts', ...positionOf(part, part.indexOf('new Error')) });
     expect(frames.map((frame) => frame.source)).toContain('app.ts');
   });
 });
