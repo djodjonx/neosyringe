@@ -33,7 +33,7 @@ The generated container needs the global `AggregateError`. In TypeScript terms t
 ## Not qualified
 
 - A Node 24 run of the candidate. The matrix lists 24 (`.github/workflows/ci.yml:15`); no run of it is cited on this page, and the local checks named here used Node v22.23.2.
-- Any TypeScript version other than the one this suite installs. The root dev dependency is `typescript` `^5.9.3` (`package.json:42`). The peer range `>=5.0.0` (`packages/core/package.json:35`) is not a test matrix.
+- Any TypeScript version other than the one this suite installs. The root dev dependency is `typescript` `^5.9.3` (`package.json:47`). The peer range of core, the CLI, the language server and the plugin is `~5.9.3`, the qualified version (`packages/core/package.json:35`, `packages/unplugin/package.json:40`): it used to be `>=5.0.0`, which announced versions nobody ran. A newer TypeScript, TypeScript 6 included, is outside the range.
 - Windows. The CI jobs in this workflow use `ubuntu-latest` (`.github/workflows/ci.yml:12`). No file under `.github/workflows` sets `windows-latest`. `packages/unplugin/tests/t11-pipeline.test.ts:433` feeds Windows-shaped strings to the transform on the machine that runs the suite. That is not a Windows run.
 - `.mts` and `.cts` as container entries. A marker file whose name ends in `.mts` throws (`packages/unplugin/tests/t11-pipeline.test.ts:463-465`). A plain `.mts` or `.cts` file is left unchanged (`packages/unplugin/tests/t11-pipeline.test.ts:468-469`).
 - Bundled `.d.ts`. The manifest step asks for per-file declaration emit and says bundled declarations are not supported (`packages/core/src/generator/tokensManifest.ts:23-24`).

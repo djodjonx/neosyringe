@@ -26,7 +26,7 @@
     "@djodjonx/neosyringe-core": "workspace:*"
   },
   "peerDependencies": {
-    "typescript": ">=5.0.0"
+    "typescript": "~5.9.3"
   },
   "devDependencies": {
     "tsdown": "0.20.0-beta.3",

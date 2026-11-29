@@ -34,10 +34,8 @@ yarn add -D @djodjonx/neosyringe-plugin
 :::
 
 ::: info Peer Dependencies
-- `typescript` >= 5.0 — including **TypeScript 6**
+- `typescript` `~5.9.3` — the version the release is qualified with (`packages/unplugin/package.json:40`). Another TypeScript version, TypeScript 6 included, is not qualified (`docs/release/compatibility.md`).
 - `unplugin` (required for build plugin)
-
-NeoSyringe is fully compatible with TypeScript 6. No changes needed in your `tsconfig.json`.
 :::
 
 ## Configure Your Build

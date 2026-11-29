@@ -175,7 +175,7 @@ An example (the versions and counts are illustrative):
 
 ```
 NeoSyringe doctor
-ok       typescript: typescript 5.9.3 (node_modules/typescript) satisfies >=5.0.0 by @djodjonx/neosyringe-plugin, >=5.0.0 by @djodjonx/neosyringe-cli.
+ok       typescript: typescript 5.9.3 (node_modules/typescript) satisfies ~5.9.3 by @djodjonx/neosyringe-plugin, ~5.9.3 by @djodjonx/neosyringe-cli.
 ok       neosyringe-packages: @djodjonx/neosyringe@0.3.0, @djodjonx/neosyringe-plugin@0.6.1. Read from the real path of each package: @djodjonx/neosyringe-plugin needs @djodjonx/neosyringe-core 0.6.1, resolved 0.6.1 (node_modules/.pnpm/...).
 ok       package-exports: all 12 export targets of 2 package(s) are on disk.
 ok       tsconfig: tsconfig.json is read (14 file(s) included).
