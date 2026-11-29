@@ -207,3 +207,35 @@ describe('T17 size measure script', () => {
     }
   });
 });
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+describe('T17 size attribution', () => {
+  it('T17-A1 attribution partitions the module', async () => {
+    const first = await measure(['--attribution', '--json']);
+    const second = await measure(['--attribution', '--json']);
+    expect(second).toBe(first);
+    const parsed: unknown = JSON.parse(first);
+    const attribution = isRecord(parsed) ? parsed.attribution : undefined;
+    const categories = isRecord(attribution) && isRecord(attribution.categories) ? attribution.categories : {};
+    const members = isRecord(attribution) && isRecord(attribution.members) ? attribution.members : {};
+    const total = isRecord(attribution) && isRecord(attribution.total) ? attribution.total : {};
+    const residual = isRecord(attribution) ? attribution.residual : undefined;
+    const totalRaw = typeof total.raw === 'number' ? total.raw : 0;
+    let sumRaw = 0;
+    for (const row of Object.values(categories)) {
+      if (!isRecord(row)) continue;
+      if (typeof row.raw === 'number') sumRaw += row.raw;
+      expect(typeof row.min === 'number' && typeof row.gzip === 'number' && row.gzip >= 0).toBe(true);
+    }
+    expect(sumRaw).toBe(totalRaw);
+    expect(totalRaw).toBeGreaterThan(0);
+    expect(isRecord(residual) && typeof residual.raw === 'number' && typeof residual.min === 'number' && typeof residual.gzip === 'number').toBe(true);
+    expect(Object.keys(members).length).toBeGreaterThan(0);
+    for (const row of Object.values(members)) {
+      expect(isRecord(row) && typeof row.raw === 'number' && typeof row.min === 'number' && typeof row.gzip === 'number' && row.gzip >= 0).toBe(true);
+    }
+  }, 180_000);
+});

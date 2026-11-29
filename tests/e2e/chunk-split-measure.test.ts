@@ -143,3 +143,21 @@ describe('chunk split measure script', () => {
     expect(second).toBe(first);
   });
 });
+
+describe('chunk split rollup', () => {
+  it('CHUNK-SPLIT-R1 --rollup names rollup and keeps the scenario ids', async () => {
+    const { stdout } = await run(process.execPath, [script, '--rollup', '--json'], {
+      cwd: repoRoot,
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    expect(stdout.trimStart().startsWith('{')).toBe(true);
+    const body = JSON.parse(stdout) as Report;
+    expect(body.bundler).toBe('rollup');
+    expect(Object.keys(body.scenarios)).toEqual([...IDS]);
+    for (const id of SPLIT) {
+      const chunks = body.scenarios[id].chunks;
+      expect(chunks.filter((chunk) => chunk.entry && chunk.role === 'initial')).toHaveLength(1);
+      expect(chunks.filter((chunk) => chunk.role === 'deferred').length).toBeGreaterThanOrEqual(1);
+    }
+  }, 180_000);
+});
