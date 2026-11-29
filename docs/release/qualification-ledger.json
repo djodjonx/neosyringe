@@ -5,14 +5,41 @@
       "status": "pending",
       "proof": [
         "packages/core/tests/generator/t00-contract-matrix.test.ts::T00 full open sync root",
-        "tests/ci/evidence.test.ts::evidence rejects a sha that is not 40 lowercase hex"
+        "packages/core/tests/generator/t00-contract-matrix.test.ts::T00 minimal closed async parent",
+        "tests/ci/t21-dossier.test.ts::T00 production-readiness table covers every contract cell once",
+        "tests/ci/evidence.test.ts::evidence rejects a sha that is not 40 lowercase hex",
+        "tests/ci/evidence.test.ts::evidence rejects an empty artifact set",
+        "tests/ci/evidence.test.ts::evidence rejects a missing topic-23",
+        "tests/ci/evidence.test.ts::evidence rejects a check that did not pass",
+        "tests/ci/evidence.test.ts::evidence rejects a check from another sha",
+        "tests/ci/evidence.test.ts::evidence rejects a check from another artifact set",
+        "tests/ci/evidence.test.ts::evidence accepts a complete passing candidate",
+        "tests/ci/candidate.test.ts::B1 two source SHAs are refused as mixed source revisions",
+        "tests/ci/qualification.test.ts::B1 a candidate without topic-17 is refused"
       ],
       "commands": [
+        "lint",
+        "typecheck",
+        "build",
         "unit",
+        "e2e",
         "test-ci"
       ],
-      "missing": "The registry is fed by this qualification (topic 08). Cells passed on the product already: proof by mutation of the product, not a red run.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Open: closing line 3 of topics/00.md (\"no product SUIVI row becomes verified on the dossier tests alone\") has no test. SUIVI is outside the repository and nothing in the repository reads it. The nearest guards do not assert it: assertVerified refuses a task that is not verified, has no base sha or no commands, or has a failing command (tests/ci/evidence.test.ts:120-141), and the ledger guards (tests/ci/qualification.test.ts, `B4 a proof that names a missing file or test is refused, one that names a real test is not` and `B4 every proof of the committed ledger names an existing test and every command a known id`; scripts/ci/lib/qualification.mjs proofsNobodyRuns) require a proof to name an existing test of the repository run by a command of the row. None of them refuses a verified row that rests on dossier tests only. Lines 1 and 2 (SHA and archive set named; absent, failing, other-SHA and other-set proof blocks) map to the evidence and candidate tests above. Matrix of 24 cells: 2 are cited by title, the other 22 are checked by the dossier test `T00 production-readiness table covers every contract cell once` (each title must exist) and run by `unit`. The consumer-types gates of spec 00 (`positive`, `negative`, `negative-ownership`, `negative-closed`) run only in the CI job \"Consumer types\", they are not a ledger command. The qualification of this candidate itself is produced by `qualify --run`, not recorded here.",
+      "note": "Pending at 9a83cb1: closing line 3 is the only open line, the proofs listed exist and are run by the commands of the row. The commands of this row ran green in CI run 46252833589 (527b4ea, tests-only diff to 9a83cb1 except the tests added in that diff).",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)",
+          "E2E",
+          "Consumer types",
+          "Distribution"
+        ]
+      }
     },
     {
       "id": "topic-01",
@@ -25,21 +52,58 @@
       "commands": [
         "unit"
       ],
-      "missing": "cold-resolve is slower in full/open at size 10 and chain 100, heapAfterGc is +16 % at size 100, sizes 1000 and 5000 are not decided by the budget, the machine was not isolated, parent full open 100 cold is undecided, gzip of optimized-minimal is x1.198.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Next stage (performance). Closing line 3 (benchmark 10/100/1000/5000, comparable sizes) is not decided: the stage H campaign ran sizes 10 and 100 only (docs/benchmarks/stage-h-final.md:8), 7 cases per size stop on `batch k exceeded` with the k of ba192b4 (docs/benchmarks/stage-h-final.md:27), size 100 `parent full open cold-resolve` is x1.113 against ba192b4 (docs/benchmarks/stage-h-final.md:36), `import` of the minimal profile is x1.127 to x1.197 at size 10 (docs/benchmarks/stage-h-final.md:31), gzip of optimized-minimal is x1.198 (docs/benchmarks/stage-d-fix.md:160). Those numbers are at e7b9668, the core changed since.",
+      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)"
+        ]
+      }
     },
     {
       "id": "topic-02",
-      "status": "pending",
+      "status": "passed",
       "proof": [
         "tests/ci/consumer-types-scale.test.ts::P1 1000 inline registrations have no TS2589",
-        "tests/ci/consumer-types-guards.test.ts::P3 bad factory at start middle and end"
+        "tests/ci/consumer-types-scale.test.ts::P2 10000 inline registrations have no TS2589",
+        "tests/ci/consumer-types-scale.test.ts::P3b 10000 inline registrations with a bad factory at start, middle and end are refused at the bad entry",
+        "tests/ci/consumer-types-scale.test.ts::W12 1000 inline registrations from the packed archive have no TS2589",
+        "tests/ci/consumer-types-scale.test.ts::W13 10000 inline registrations from the packed archive have no TS2589",
+        "tests/ci/consumer-types-guards.test.ts::P3 bad factory at start middle and end",
+        "tests/ci/consumer-types-guards.test.ts::P5 required-args class is a token and a Constructor call with an arg is refused",
+        "tests/ci/consumer-types-guards.test.ts::P7 FactoryContext rejects an invented method",
+        "tests/ci/consumer-types-guards.test.ts::P8 OverrideGuard unions",
+        "tests/ci/consumer-types-guards.test.ts::P9 InputGuard unions",
+        "tests/ci/consumer-types-guards.test.ts::W7 a widened array of a wrongly typed factory is refused",
+        "tests/ci/consumer-types-guards.test.ts::W8 a widened array of right factories is accepted",
+        "tests/ci/consumer-types-guards.test.ts::W8b a union of a wrong and a right factory is refused",
+        "tests/ci/consumer-types-guards.test.ts::W8c a union of right factories is accepted",
+        "tests/ci/consumer-types-guards.test.ts::W8d a union of a wrong and a right alias is refused, a union of right aliases is accepted",
+        "tests/ci/consumer-types-guards.test.ts::W9 a tuple held in a variable is refused at the callee name",
+        "tests/ci/e17-consumer-pack.test.ts::E17-P12 --pack of the real package: the positive fixture passes and reads the extracted dist",
+        "tests/ci/e17-consumer-pack.test.ts::E17-P12 --pack of the real package: the negative fixture passes, and a missing expected line fails"
       ],
       "commands": [
         "test-ci"
       ],
-      "missing": "Unions such as (BadF|GoodF)[] are still accepted, the TS2769 site of a tuple held in a variable moved to the call, declareContainerTokens keeps its any (documented trust boundary).",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "No acceptance line open. The negative fixture (a bad factory at the start, the middle and the end of the list) runs at 1000 (P3) and at 10000 (P3b), through scripts/ci/consumer-types-scale.mjs `--bad`; the positive fixture runs at 1000 and 10000 from the source (P1, P2) and from the packed archive (W12, W13). The CI steps of job \"Consumer types\" run the scale script without `--bad` (.github/workflows/ci.yml:137-146): the negative fixtures at both sizes are run by test-ci only. Documented boundaries that stay: the TS2769 site of a tuple held in a variable is the call, not the element (pinned by W9, tests/ci/consumer-types-guards.test.ts:350), `declareContainerTokens` keeps its `any` (documented trust boundary, same cause as the open point of no-unsafe-types), an `any` element is accepted as before (W8e). Before/after measures: docs/benchmarks/topic-02-13.md:17-23. TypeScript 5.9.3 only.",
+      "note": "Passed at 9a83cb1 on the strict rule: every closing line maps to a test of `proof` or to a command of this row, no limit in `missing` contradicts one, every proof file is run by a command of the row. The commands of this row ran green in CI run 46252833589 (527b4ea, tests-only diff to 9a83cb1 except the tests added in that diff). P3b was added after 9a83cb1: it ran locally (green, 7 s for its three runs at 10000), no CI run covers it yet.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)",
+          "Consumer types"
+        ]
+      }
     },
     {
       "id": "topic-03",
@@ -51,8 +115,18 @@
       "commands": [
         "unit"
       ],
-      "missing": "Full diagnostics are computed at each transform (session cost, topic 04), the language service keeps a redundant Analyzer cache, legacy graph.errors anchors are not aligned, memory of cell C1 was not measured alone.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Next stage (performance). Acceptance line \"time and memory before/after measured with 05\": the memory of cell C1 was not measured alone and no before/after time of the unified analysis is recorded. Full diagnostics are still computed at each transform (session cost, topic 04), the language service keeps a redundant Analyzer cache, the anchors of the legacy graph.errors are not aligned. Carried from SUIVI row 03, not re-measured.",
+      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)"
+        ]
+      }
     },
     {
       "id": "topic-04",
@@ -66,8 +140,18 @@
         "unit",
         "test-ci"
       ],
-      "missing": "A tsconfig with 386 roots and a small closure is about x9 on the first transform and x2 on an edit, an esbuild rebuild rereads every file, the Vite dev session is never closed, a second environment stays stale until buildStart after a .d.ts change with no event, the order of transforms matters in entry mode, tsconfig references are not followed (warning), a pnpm link is read as local source (no diagnostic).",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Closing line 4 (warm, cold rebuild and memory after 1000 edits): a tsconfig with 386 roots and a small closure is about x9 on the first transform and x2 on an edit, an esbuild rebuild rereads every file, the Vite dev session is never closed, a second environment stays stale until buildStart after a .d.ts change with no event, the order of transforms matters in entry mode. Closing line 5 (\"pass watch-soak and workspace-consumer or announce the topology out of support\"): both rows stay pending, and a `workspace:*` link read as local source has no diagnostic (tests/ci/workspace-consumer.test.ts:275). Carried from SUIVI row 04.",
+      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)"
+        ]
+      }
     },
     {
       "id": "topic-05",
@@ -79,21 +163,43 @@
       "commands": [
         "test-ci"
       ],
-      "missing": "Size 5000 only on flat, build at 1000 and above in 1x7, benchmark.yml was never executed on a pushed branch, no candidate against baseline campaign is part of the ledger yet.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Next stage (performance). The campaign of the candidate against the baseline fails against ba192b4: import of the minimal profile x1.127 to x1.197, `parent minimal open create` x1.102, 7 cases per size without a number (docs/benchmarks/stage-h-final.md:19-22, :31-32); numbers at e7b9668, the core changed since. Size 5000 only on flat, build at 1000 and above in 1x7. The workflow benchmark.yml ran (run 46252833607) but measures size 10 flat full open only and is informative (.github/workflows/benchmark.yml:8, :23-35).",
+      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)"
+        ]
+      }
     },
     {
       "id": "topic-06",
       "status": "pending",
       "proof": [
         "packages/core/tests/generator/t06-lifecycle-runtime.test.ts::L1 shared initialize",
-        "packages/core/tests/generator/t06-lifecycle-corpus.test.ts::L10 corpus seeds"
+        "packages/core/tests/generator/t06-lifecycle-corpus.test.ts::L10 corpus seeds",
+        "packages/core/tests/generator/e16-override-many-runtime.test.ts::E16-P11 during the transition a second override, overrideMany, clearOverrides, initialize or resolve is BUSY",
+        "packages/core/tests/generator/e16-override-many-runtime.test.ts::E16-P12 a destroy requested during a batch is BUSY; the batch ends with its mocks, a later destroy disposes the owned"
       ],
       "commands": [
         "unit"
       ],
-      "missing": "LifecycleController and OwnershipJournal are not emitted, the cycle walk is recursive (a ring of 5000 overflows, tested to 1000), a transient undefined on the reference emitter is not handled, createScope in state created is allowed.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Closing line 1 names a LifecycleController: LifecycleController and OwnershipJournal are not emitted as such. A transient `undefined` on the reference emitter is not handled, createScope in state created is allowed. The \"thousands of cycles measured with 05 and 12\" rests on the row scopes-soak, which is pending. The cycle walk is no longer recursive (docs/benchmarks/topic-02-13.md:39), that old limit is removed.",
+      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)"
+        ]
+      }
     },
     {
       "id": "topic-07",
@@ -111,24 +217,65 @@
         "e2e",
         "test-ci"
       ],
-      "missing": "The text format of the CLI changed (documented, MG-01). Tests 4 and 6 of the sheet now exist (t07-sourcemap-bundlers, t07-multi-project) and ran green or fixed in this change, not yet in a CI run. The integration check reads the config file as text and does not prove a marker build.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Sheet test 1 (every install example run in a real bundler mini-project from the archives) has no named test: tests/e2e/t22-real-bundlers.test.ts builds from the workspace dist, not from the archives. Sheet test 2 (every fix snippet fails with its code, then works) has no named test. The doctor check reads the config file as text and does not prove the passage of the plugin with a marker build. Tests 4 and 6 now exist and ran in CI run 46252833589 (t07-sourcemap-bundlers, t07-multi-project). The text format of the CLI changed (documented, MG-01).",
+      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)",
+          "E2E"
+        ]
+      }
     },
     {
       "id": "topic-08",
-      "status": "pending",
+      "status": "passed",
       "proof": [
         "tests/ci/candidate.test.ts::B1 one changed byte in an archive is refused as archive changed",
+        "tests/ci/candidate.test.ts::B1 two source SHAs are refused as mixed source revisions",
+        "tests/ci/qualification.test.ts::B1 a candidate without topic-17 is refused",
+        "tests/ci/qualification.test.ts::B4 qualify.mjs exits 1 and prints one REFUSED line per pending proof, and nothing else, while evidence is pending",
+        "tests/ci/qualification.test.ts::B4 integration-composition pending in the ledger refuses the final qualification",
+        "tests/ci/qualification.test.ts::B4 scopes-soak pending in the ledger refuses the final qualification",
+        "tests/ci/qualification.test.ts::B4 watch-soak pending in the ledger refuses the final qualification",
+        "tests/ci/qualification.test.ts::B4 workspace-consumer pending in the ledger refuses the final qualification",
+        "tests/ci/qualification.test.ts::B4 integration-composition without a passing command run is refused",
+        "tests/ci/qualification.test.ts::B4 scopes-soak without a passing command run is refused",
+        "tests/ci/qualification.test.ts::B4 watch-soak without a passing command run is refused",
+        "tests/ci/qualification.test.ts::B4 workspace-consumer without a passing command run is refused",
+        "tests/ci/qualification.test.ts::B4 integration-composition missing from the ledger is refused",
+        "tests/ci/qualification.test.ts::B4 scopes-soak missing from the ledger is refused",
+        "tests/ci/qualification.test.ts::B4 watch-soak missing from the ledger is refused",
+        "tests/ci/qualification.test.ts::B4 workspace-consumer missing from the ledger is refused",
+        "tests/ci/qualification.test.ts::B4 every proof of the committed ledger names an existing test and every command a known id",
+        "tests/ci/qualification.test.ts::B3 an edited log is refused (sha256)",
+        "tests/ci/qualification.test.ts::B3 a pass without log is refused (missing log)",
+        "tests/ci/qualification.test.ts::B3 the dist-consumer log must hold the import and require line, the soak logs their verdict rows",
+        "tests/ci/candidate.test.ts::B2 consumer-dist installs the archives of a candidate without packing again and audits each installed package",
+        "tests/ci/workspace-consumer.test.ts::same token identity through the archive install, the declaration path, the producer source and the re-export",
         "tests/ci/archive-audit.test.ts::B2 an undeclared runtime import is refused",
-        "tests/ci/qualification.test.ts::B1 the required ids are exactly the ones assertCandidateReady reads, topic-00 to topic-23 and the 11 others",
         "tests/ci/changelog-migration.test.ts::B10 changelog covers stages A-H packages",
         "tests/ci/docs-version-markers.test.ts::B10 every section naming a main-only API carries a Badge"
       ],
       "commands": [
         "test-ci"
       ],
-      "missing": "This topic. Nothing here is a release: no publish, tag, push or version. Node 20, 22 and 24 are declared by the CI matrix and have no run on the candidate.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "No line of topics/08.md is open. Platform limits kept on purpose: Windows has no run, E2E runs on Node 22 only (.github/workflows/ci.yml:67-73), TypeScript 5.9.3 only. Closing line 4 (one of the four extra proofs missing blocks the final qualification) is pinned one proof at a time by 12 named tests of tests/ci/qualification.test.ts: for each of integration-composition, scopes-soak, watch-soak and workspace-consumer, `B4 <id> pending in the ledger refuses the final qualification`, `B4 <id> without a passing command run is refused` and `B4 <id> missing from the ledger is refused` (the other three rows stay passed in each test). They were split from three `it.each` with the same assertions. No release is made: no publish, tag, push or version.",
+      "note": "Passed at 9a83cb1 on the strict rule: every closing line maps to a test of `proof` or to a command of this row, no limit in `missing` contradicts one, every proof file is run by a command of the row. The commands of this row ran green in CI run 46252833589 (527b4ea, tests-only diff to 9a83cb1 except the tests added in that diff). The 12 named B4 tests were split after 9a83cb1: they ran locally (green), no CI run covers their titles yet.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)"
+        ]
+      }
     },
     {
       "id": "topic-09",
@@ -140,8 +287,18 @@
       "commands": [
         "unit"
       ],
-      "missing": "gzip and Brotli are larger on these fixtures and the rise is not attributed by category, _reconfiguring is dead text when overrides are off, the optimized-minimal residue x1.198 is not fixed, chunks were measured with esbuild only.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Next stage (performance). gzip and Brotli are larger on the fixtures (docs/benchmarks/topic-01-09-14.md:382: optimized-minimal gzip 3315 to 3918) and the rise is not attributed by category, the optimized-minimal residue x1.198 is not fixed (docs/benchmarks/stage-d-fix.md:160, :206), `_reconfiguring` is dead text when overrides are off, chunks were measured with esbuild only (docs/release/qualification.md:213).",
+      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)"
+        ]
+      }
     },
     {
       "id": "topic-10",
@@ -155,8 +312,18 @@
         "unit",
         "test-ci"
       ],
-      "missing": "A file outside every root keeps an absolute path (not reproducible across machines), declarationId is an offset (CRLF versus LF), Node 24, Windows and other TypeScript versions are not qualified.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Closing line 3 and sheet test 1 compare JS under two roots; no named test compares declarations and manifests under two roots. No named test pins \"no Node import in the generated browser container\" (only the es2021 floor tests f11/f19/f22/t21). A file outside every root keeps an absolute path, declarationId is an offset (CRLF versus LF), Windows and other TypeScript versions are not qualified.",
+      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)"
+        ]
+      }
     },
     {
       "id": "topic-11",
@@ -168,8 +335,18 @@
       "commands": [
         "unit"
       ],
-      "missing": "Parents are initialized in a sequential preamble, the order between independent services is not guaranteed for N greater than 1, Node 20 and 24 were not executed.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Closing line \"10000 steps: memory and scheduling time measured\": docs/release/qualification.md:273 still says \"Pending... No number is quoted\"; `node tests/bench/init-cost.mjs` has no recorded output in docs/benchmarks. Parents are initialized in a sequential preamble, the order between independent services is not guaranteed for N greater than 1.",
+      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)"
+        ]
+      }
     },
     {
       "id": "topic-12",
@@ -177,27 +354,59 @@
       "proof": [
         "tests/ci/t12-pilot.test.ts::T12-P19 consumer-dist builds and runs the pilot from the tarballs against the pinned report, never from a workspace source",
         "tests/e2e/t12-integration-composition.test.ts::T12-P18 overrideMany is BUSY while destroy waits for a disposer, DESTROYED after it, installs no mock and disposes nothing twice",
-        "tests/e2e/t12-scopes-soak.test.ts::T12-P17 the scenarios cycle through success, failure, abort and late resources"
+        "tests/e2e/t12-scopes-soak.test.ts::T12-P17 the scenarios cycle through success, failure, abort and late resources",
+        "tests/e2e/production-http.test.ts::T12-P4 a failed initialize still destroys the scope, reports the error and answers 500"
       ],
       "commands": [
         "test-ci",
         "e2e"
       ],
-      "missing": "The pilot is examples only. scopes-soak, integration-composition and the soak figures are separate rows below.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Acceptance \"throughput, p50/p95/p99, CPU, allocations, stabilised memory, startup and shutdown\" and \"budgets from the pilot baseline\": docs/benchmarks/stage-h-final.md:44-53 records throughput, p50/p95/p99, startup and shutdown from 3 runs on one machine, no CPU and no allocation figure, and \"aucun budget n'en est tiré\" (:53). The memory curve is the row scopes-soak. The pilot is examples only (synthetic).",
+      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)",
+          "E2E"
+        ]
+      }
     },
     {
       "id": "topic-13",
       "status": "pending",
       "proof": [
         "packages/core/tests/generator/t13-deep-graph.test.ts::P20 chain 5000 and 50000 has no cycle",
+        "packages/core/tests/generator/t13-deep-graph.test.ts::P21 final back-edge is one cycle",
+        "packages/core/tests/generator/t13-deep-graph.test.ts::P22 GraphValidator 5000 and 50000 with and without the back-edge",
+        "packages/core/tests/generator/t13-deep-graph.test.ts::P23 A to multi M to A",
+        "packages/core/tests/generator/t13-deep-graph.test.ts::P33 star and diamond graphs of 1000, 5000, 10000 and 50000 nodes validate with no RangeError in both registration orders",
+        "packages/core/tests/generator/t13-deep-graph.test.ts::P34 flat and chain graphs of 1000, 5000, 10000 and 50000 nodes validate with no RangeError in both registration orders, and the chain closed by a back edge is one cycle",
+        "packages/core/tests/generator/t13-deep-graph.test.ts::P32 both validators report the same cycles",
+        "packages/core/tests/generator/t13-stable-order.test.ts::P26 B A C with B after A",
+        "packages/core/tests/generator/t13-stable-order.test.ts::P27 seeded DAGs match the old oracle",
+        "packages/core/tests/generator/t13-stable-order.test.ts::P29 10000 independent steps",
+        "packages/core/tests/generator/t13-stable-order.test.ts::P30 dependents are destroyed first",
         "packages/core/tests/generator/t13-runtime-depth.test.ts::P31 pinned resolve depth"
       ],
       "commands": [
         "unit"
       ],
-      "missing": "The generated resolveLocal frame grows with the number of registrations (topic 01), path.slice on a back edge is quadratic in memory on very cyclic graphs, GraphValidator gives one error where CycleValidator gives two on a multi cycle.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "All four closing lines of topics/13.md are covered (chains 5000/50000 with and without a loop: P20-P22; A -> multi M -> A on both validators: P23; 10000 independent steps with counted heap operations: P29; seeded DAGs against the old order: P27) and so are the sizes/shapes/both-directions line (P33, P34) and the FIFO case (P26). Open: spec line \"cycle multi detected with the same cause in CLI, IDE and build\" and \"fixtures analysed through every public entry, source maps and diagnostics unchanged\" (13-algorithmes-et-graphes-profonds.md, Vérification et acceptation): the only test that runs CLI, LSP, plugin and transformer on one fixture uses a plain cycle (packages/unplugin/tests/t03c1-consumers.test.ts:35-36, :315), no test runs a multi cycle through those entries. Documented limits: the generated resolve depth is pinned at 158 (reference) and 1383 (optimized) frames (docs/benchmarks/topic-02-13.md:28-35), a path is copied once per cycle group and once per extra multi contribution that closes it, one error per contribution (docs/benchmarks/topic-02-13.md:121-123, many-tokens N=800: 320400 errors, 1372 MB).",
+      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)"
+        ]
+      }
     },
     {
       "id": "topic-14",
@@ -209,36 +418,79 @@
       "commands": [
         "unit"
       ],
-      "missing": "Static member policy is built at the first call and is not stored when a key reads undefined; opaque factories are unchanged.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Acceptance \"no material regression on small containers\": import of the minimal profile is x1.127 to x1.197 against ba192b4, reproduced in two campaigns and attributed to the lease helpers of topic 14 (docs/benchmarks/stage-h-final.md:31, :69), not fixed; gzip of optimized-minimal is x1.198 (docs/benchmarks/stage-d-fix.md:160). No recorded adopt-or-reject decision. The static member policy is built at the first call and is not stored when a key reads undefined, opaque factories are unchanged.",
+      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)"
+        ]
+      }
     },
     {
       "id": "topic-15",
       "status": "pending",
       "proof": [
         "tests/ci/g15-serialize-entry.test.ts::serialize subpath ESM and CJS expose exactly the two functions",
+        "tests/ci/g15-serialize-entry.test.ts::serialize entry reaches no html, mermaid or panel code in any format",
+        "tests/ci/g15-cold-import.test.ts::plugin dist loads no html module with devtools off (esm)",
+        "tests/ci/g15-cold-import.test.ts::plugin dist loads no html module with devtools off (cjs)",
+        "tests/ci/g15-cold-import.test.ts::unplugin dist entry reaches devtools only through a dynamic import (esm)",
+        "tests/ci/g15-cold-import.test.ts::unplugin dist entry reaches devtools only through a dynamic import (cjs)",
+        "packages/unplugin/tests/g15-devtools-loading.test.ts::devtools module is not evaluated when devtools off",
+        "packages/unplugin/tests/g15-devtools-loading.test.ts::devtools module is not evaluated in production",
+        "packages/unplugin/tests/g15-devtools-loading.test.ts::a failed devtools load rejects configureServer with its error, and the next call retries",
+        "packages/unplugin/tests/g15-lazy.test.ts::shares concurrent loads",
+        "packages/unplugin/tests/g15-lazy.test.ts::retries after a rejection and surfaces the error",
         "tests/e2e/t15-token-manifest.test.ts::producer token keeps key in consumer"
       ],
       "commands": [
+        "unit",
         "test-ci",
         "e2e"
       ],
-      "missing": "The native module cache can keep an ESM import error (documented).",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Closing lines 1-4 of topics/15.md map to the tests above, with one open line from the spec. Line 1 (nothing of the devtools loaded with devtools off): `devtools module is not evaluated when devtools off` and, on the built plugin dist, `plugin dist loads no html module with devtools off (esm)` and `(cjs)`. Line 2 (production build holds no devtools payload, ESM and CJS): `devtools module is not evaluated in production`, `unplugin dist entry reaches devtools only through a dynamic import (esm)` and `(cjs)` (the devtools chunk is another file, loaded by no static import), and `serialize entry reaches no html, mermaid or panel code in any format`. Line 3: g15-lazy shares and retries. Line 4 (cold import in a clean process, weight of the published exports) is the recorded command output of docs/benchmarks/G15-light-loading.md:42-100 (`node scripts/measure-cold-import.mjs`, 15 runs, base and candidate at 2a64e2d). OPEN: spec 15 \"Limites et vérification\" asks for the time to the first build, the memory and the cost of the first access to the UI (quoted by the review LEDGER r1; the spec dossier is not in the repository and was not opened here). docs/benchmarks/G15-light-loading.md records the cold import (scenarios A and B), the median of `configureServer` with devtools on (0.60 ms), the RSS after import and the file sizes. It records no time to the first build and no cost of the first request to the UI; the figures are at 2a64e2d, not at 9a83cb1. Kept limit: Node caches an ESM module whose evaluation threw, so the retry of the lazy loader does not reload a native ESM import (docs/benchmarks/G15-light-loading.md:12); the loader itself retries (g15-lazy).",
+      "note": "Pending at 9a83cb1: the spec line above is the only open line, the proofs listed exist and are run by the commands of the row. The commands of this row ran green in CI run 46252833589 (527b4ea, tests-only diff to 9a83cb1 except the tests added in that diff). The four g15-cold-import tests were split from two `it.each` (same assertions) after 9a83cb1: they ran locally (green), no CI run covers their titles yet.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)",
+          "E2E"
+        ]
+      }
     },
     {
       "id": "topic-16",
       "status": "pending",
       "proof": [
         "packages/core/tests/generator/e16-override-many-runtime.test.ts::E16-P3 a batch whose last entry is invalid invokes no factory, disposes nothing and mutates nothing",
-        "tests/ci/e16-override-many-types.test.ts::E16-P1 a tuple, a readonly tuple, a coherent union, the empty list and a scope compile and answer Promise<void>"
+        "tests/ci/e16-override-many-types.test.ts::E16-P1 a tuple, a readonly tuple, a coherent union, the empty list and a scope compile and answer Promise<void>",
+        "packages/unplugin/tests/t23-inline-types.test.ts::E16-P21 right factories compile without testOverrides"
       ],
       "commands": [
         "unit",
         "test-ci"
       ],
-      "missing": "The overrideMany stub without the flag accepts a wrong return on the ts-patch Program like override does; it is refused at run time with NEO_TEST_API_DISABLED.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Closing line 1 (wrong return type refused at compile time without a cast) holds for class tokens and on the checker, but a wrong factory for an interface token still compiles on the ts-patch Program: the documented limit of a string id, pinned by E16-P22 (packages/unplugin/tests/t23-inline-types.test.ts:396); at run time the stub without the flag is refused with NEO_TEST_API_DISABLED. Spec line \"measure 1/10/100 mocks on 100/1000/5000 graphs and in a real suite\": no overrideMany bench exists in tests/bench or docs/benchmarks.",
+      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)"
+        ]
+      }
     },
     {
       "id": "topic-17",
@@ -252,8 +504,18 @@
         "unit",
         "test-ci"
       ],
-      "missing": "A FactoryContext annotated with an inline interface token fails on the ts-patch Program (same limit as resolve).",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Closing line 1 (\"tuple of classes, interface and property tokens, readonly, dynamic array, empty, union, 1000 tokens\") is not met for interface tokens on the ts-patch Program: a FactoryContext annotated with an inline interface token fails there (same family as E16-P22 of topic 16). The API decision is re-handed to the orchestrator; the types test E17-P12 covers the checker only.",
+      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)"
+        ]
+      }
     },
     {
       "id": "topic-18",
@@ -266,8 +528,18 @@
         "test-ci",
         "unit"
       ],
-      "missing": "A partial cannot declare inputs, a widened array is checked pair by pair and completeness and duplicates are checked at run time, CoreContainer.createScope() stays typed as this.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Spec line \"measure creation, closing and allocation of scopes\" with inputs: tests/bench/runtime-cost.mjs creates scopes without values and the pilot gives throughput only (docs/benchmarks/stage-h-final.md:44-53), no allocation figure. Completeness and duplicates of a widened array are checked at run time, CoreContainer.createScope() stays typed as this. A partial that declares scopeInputs is refused (E18-P14), that is a rule, not a gap.",
+      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)"
+        ]
+      }
     },
     {
       "id": "topic-19",
@@ -280,8 +552,19 @@
         "unit",
         "e2e"
       ],
-      "missing": "With N=1 a destroy does not stop the remaining steps of an initialize with no signal, two joins in the synchronous window of the first initialize get two promises, the fallback controller without AbortController is kept, there is no default timeout, import cost of the machinery is x1.04 to x1.09 against cd61e36 at size 10 and 7 closed cases are not comparable.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Closing line 3 (\"same Promise for compatible joins\"): a join made in the synchronous part of the first initialize (an observe() sink that calls initialize()) waits for the work (PA5, packages/core/tests/generator/f-perf-runtime.test.ts:122) but is not asserted to be the identical promise, and `_initObserved` is assigned after `_runInitialize()` returns (packages/core/src/generator/LifecycleEmitter.ts:628-630): that needs a product change, not only a test. The fallback controller without AbortController is kept, there is no default timeout. A destroy stops the remaining steps at N=1 (T07-B07, P11 of f11-concurrency-runtime, docs/release/qualification.md:312), that limit is removed.",
+      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)",
+          "E2E"
+        ]
+      }
     },
     {
       "id": "topic-20",
@@ -294,23 +577,54 @@
         "test-ci",
         "unit"
       ],
-      "missing": "Alias bench: one campaign on a dirty tree; transient alias x1 is 5.1 ns against 3.4 ns, relay x1 is 45.4 ns.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Spec line \"measure alias against relay factory and direct target\": one campaign on a dirty tree (docs/benchmarks/topic-20-alias.md:1-9): transient alias x1 is 5.1 ns against 3.4 ns, relay x1 is 45.4 ns. `node tests/bench/alias-cost.mjs` must be re-run alone on the clean candidate tree and recorded.",
+      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)"
+        ]
+      }
     },
     {
       "id": "topic-21",
-      "status": "pending",
+      "status": "passed",
       "proof": [
-        "tests/ci/t21-disposal-types.test.ts::T21-P20 positive-disposable compiles against the source of the package",
-        "tests/ci/t21-dossier.test.ts::T21-A05 every NS row names an existing file::test name",
-        "packages/core/tests/analyzer/t21-symbol-disposers.test.ts::T21-P14 own, inherited, property-typed, optional and declaration-file members, an interface token and a transient factory result are flagged"
+        "packages/core/tests/generator/t21-disposal-runtime.test.ts::T21-P1 ${label(cell)}: a class with three methods runs dispose(), one with two runs asyncDispose, one with one runs it",
+        "packages/core/tests/generator/t21-disposal-runtime.test.ts::T21-P2 ${label(cell)}: the three inherited protocols read this.tag of the instance the container built",
+        "packages/core/tests/generator/t21-disposal-runtime.test.ts::T21-P4 ${label(cell)}: destroy rejects an AggregateError that holds a TypeError, and the sibling is disposed",
+        "packages/core/tests/generator/t21-disposal-runtime.test.ts::T21-P5 ${label(cell)}: destroy waits for the promise [Symbol.dispose] returned",
+        "packages/core/tests/generator/t21-disposal-runtime.test.ts::T21-P5 ${label(cell)}: destroy waits for the promise a dispose() typed void returned",
+        "packages/core/tests/generator/t21-disposal-runtime.test.ts::T21-P6 ${label(cell)}: three failing disposers give one AggregateError of three errors, the fourth resource is released",
+        "packages/core/tests/generator/t21-disposal-runtime.test.ts::T21-P8 ${label(cell)}: a protocol that is not callable is listed in cleanupErrors of the initialization error",
+        "packages/core/tests/generator/t21-disposal-runtime.test.ts::T21-P11 ${label(cell)}: without the symbols the module loads, no property is named \"undefined\", destroy resolves, dispose() still runs, nothing is installed",
+        "packages/core/tests/generator/t21-disposal-runtime.test.ts::T21-P12 ${label(cell)}: a body error and a disposal error come out as the language's SuppressedError",
+        "packages/core/tests/generator/t21-disposal-runtime.test.ts::T21-P12 ${label(cell)}: the scope is closed after the block, the parent stays open, the resource is disposed once",
+        "packages/core/tests/analyzer/t21-symbol-disposers.test.ts::T21-P14 own, inherited, property-typed, optional and declaration-file members, an interface token and a transient factory result are flagged",
+        "packages/core/tests/analyzer/t21-symbol-disposers.test.ts::T21-P15 a lib that declares no Symbol.dispose finds no symbol disposer, and dispose() is still found",
+        "tests/ci/t21-disposal-types.test.ts::T21-P20 positive-disposable compiles against the packed archive",
+        "tests/ci/t21-dossier.test.ts::T21-A05 every NS row names an existing file::test name"
       ],
       "commands": [
-        "test-ci",
-        "unit"
+        "unit",
+        "test-ci"
       ],
-      "missing": "Without Symbol.asyncDispose at run time the delegate is set under the key \"undefined\" (T14 tree-shaking trade-off), await using is tested through lowered TypeScript on Node 22, Node 20 and 24 were not executed, one no-lib guard test proves nothing because of skipLibCheck.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Closing lines 1-4 map to the tests above. Kept limits, none contradicts a line: `await using` runs through lowered TypeScript (the T21-P12 tests are skipped when Symbol.asyncDispose is missing, describe.skipIf at t21-disposal-runtime.test.ts:692) and has no native-syntax check; one no-lib guard test proves nothing because of skipLibCheck. The old limits \"key undefined without Symbol.asyncDispose\" (fixed, T21-P11) and \"Node 20 and 24 not executed\" (run 46252833589 ran the 240 tests of t21-disposal-runtime on Node 20, 22 and 24) are removed.",
+      "note": "Passed at 9a83cb1 on the strict rule: every closing line maps to a test of `proof` or to a command of this row, no limit in `missing` contradicts one, every proof file is run by a command of the row. The commands of this row ran green in CI run 46252833589 (527b4ea, tests-only diff to 9a83cb1 except the tests added in that diff); `ci` names the run on 9a83cb1.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)"
+        ]
+      }
     },
     {
       "id": "topic-22",
@@ -319,14 +633,29 @@
         "tests/e2e/t22-real-bundlers.test.ts::T22 vite open bundle returns names and keeps the sentinel",
         "packages/neosyringe/tests/observation.test.ts::O11 forwards each event, as it is and in order, and answers nothing",
         "packages/unplugin/tests/observationOption.test.ts::O12 the plugin and the transformer emit the observation only when the option is true",
-        "packages/core/tests/generator/f22-observation-runtime.test.ts::O2 the default clock is performance.now, read when a sink is subscribed and never before or after"
+        "packages/core/tests/generator/f22-observation-runtime.test.ts::O2 the default clock is performance.now, read when a sink is subscribed and never before or after",
+        "packages/core/tests/generator/f22-observation-runtime.test.ts::O5 a sink that throws, rejects or has a thenable that throws: results and errors are unchanged, no unhandled rejection (${label(cell)})",
+        "packages/core/tests/generator/f22-observation-runtime.test.ts::O6 start and end events carry the exact key set, are frozen, hold no object, and a sink cannot alter the next event (${label(cell)})",
+        "packages/core/tests/generator/f22-observation-runtime.test.ts::O8 after unsubscribe the container no longer holds the sink: it is collected (${label(cell)})",
+        "tests/e2e/production-http.test.ts::T12-P16b with observation on, a failing initialize is attributed to its phase and its registration, and carries the NEO code of the error and no other"
       ],
       "commands": [
         "e2e",
         "unit"
       ],
-      "missing": "A subscription taken on a scope sees the whole tree, a sink must not call the container (documented), enabled cost is +71 % module size at size 100 flat full; the pilot adapter is part of topic 12.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Pilot acceptance line is now covered (T12-P16b, tests/e2e/production-http.test.ts:732, added in 9a83cb1; its CI run is 46258327834). Open: acceptance line \"measure time, allocations and size for off, on without subscriber, on with subscriber\": `NEOSYRINGE_BENCH_OBSERVATION=off,on-no-subscriber,on-subscriber node tests/bench/runtime-cost.mjs` has no recorded output (docs/release/qualification.md:344 \"No figure is quoted\", docs/guide/observability.md:115), and the old \"+71 % module size\" figure has no source in the repository. Open: \"IDs match the exact build artifact\": registrationId is the token id of the graph (O10) but no test compares it with the tokens manifest (docs/release/qualification.md:338). A subscription taken on a scope sees the whole tree, a sink must not call the container (documented).",
+      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)",
+          "E2E"
+        ]
+      }
     },
     {
       "id": "topic-23",
@@ -338,22 +667,55 @@
       "commands": [
         "unit"
       ],
-      "missing": "Rollup and Vite keep only source 0 of a transform map, factories and multi are typed unknown, the es2021 floor is documented in compatibility.md, import * of the container file itself is still auto-imported.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Acceptance \"source maps to the real file and position, also after minification\": Rollup and Vite keep only source 0 of a transform map (t07-sourcemap-bundlers covers the container statement only). Closing line 3 \"no unsafe type in candidate sources\": packages/neosyringe/src/types.ts:807 has two `any` (`declareContainerTokens`); factories and multi are typed unknown, import * of the container file itself is still auto-imported, the es2021 floor is documented in compatibility.md.",
+      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)"
+        ]
+      }
     },
     {
       "id": "types",
-      "status": "pending",
+      "status": "passed",
       "proof": [
         "tests/ci/consumer-types-harness.test.ts::positive passes",
         "tests/ci/consumer-types-guards.test.ts::P3 bad factory at start middle and end",
-        "tests/ci/g15-serialize-types.test.ts::positive consumer typechecks from source"
+        "tests/ci/consumer-types-guards.test.ts::P7 FactoryContext rejects an invented method",
+        "tests/ci/consumer-types-guards.test.ts::P8 OverrideGuard unions",
+        "tests/ci/consumer-types-guards.test.ts::P9 InputGuard unions",
+        "tests/ci/consumer-types-scale.test.ts::P1 1000 inline registrations have no TS2589",
+        "tests/ci/consumer-types-scale.test.ts::P2 10000 inline registrations have no TS2589",
+        "tests/ci/consumer-types-scale.test.ts::P3b 10000 inline registrations with a bad factory at start, middle and end are refused at the bad entry",
+        "tests/ci/consumer-types-scale.test.ts::W12 1000 inline registrations from the packed archive have no TS2589",
+        "tests/ci/consumer-types-scale.test.ts::W13 10000 inline registrations from the packed archive have no TS2589",
+        "tests/ci/g15-serialize-types.test.ts::positive consumer typechecks from source",
+        "tests/ci/g15-serialize-types.test.ts::positive consumer typechecks from the packed archive",
+        "tests/ci/t21-disposal-types.test.ts::T21-P20 positive-disposable compiles against the packed archive",
+        "tests/ci/e17-consumer-pack.test.ts::E17-P12 --pack of the real package: the positive fixture passes and reads the extracted dist",
+        "tests/ci/e17-consumer-pack.test.ts::E17-P12 --pack of the real package: the negative fixture passes, and a missing expected line fails"
       ],
       "commands": [
         "test-ci"
       ],
-      "missing": "Consumer type checks run from the source and from the archive in CI; no run id of a candidate CI run is cited.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Consumer type checks run from the source and from the packed archive in the CI job \"Consumer types\" (20 steps, scale 1000 and 10000, `--pack`), run 46252833589. The negative fixtures `negative`, `negative-ownership`, `negative-closed`, `negative-disposable` and `ui-serialize/negative` run only as steps of that CI job (.github/workflows/ci.yml:92-134), not through a command of this row: `qualify --run` does not run them, and the only named tests that touch them are the \"step exists\" tests of tests/ci/workflows.test.ts. The negative scale fixture is the exception: P3 (1000) and P3b (10000) run it from test-ci. TypeScript 5.9.3 only: the lower bound of the peer range and other TypeScript versions are not exercised.",
+      "note": "Passed at 9a83cb1 on the strict rule: every closing line maps to a test of `proof` or to a command of this row, no limit in `missing` contradicts one, every proof file is run by a command of the row. The commands of this row ran green in CI run 46252833589 (527b4ea, tests-only diff to 9a83cb1 except the tests added in that diff). P3b was added after 9a83cb1: it ran locally, no CI run covers it yet.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)",
+          "Consumer types"
+        ]
+      }
     },
     {
       "id": "no-unsafe-types",
@@ -365,32 +727,63 @@
         "no-unsafe",
         "test-ci"
       ],
-      "missing": "The check runs on the files given to it; the list of files of this stage is fixed in lib/qualification.mjs.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "The command `no-unsafe` reads the 14 files of UNSAFE_CHECKED (scripts/ci/lib/qualification.mjs:44-59) and never the candidate sources: `node scripts/ci/no-unsafe-types.mjs packages/neosyringe/src/types.ts` reports 2 AnyKeyword at packages/neosyringe/src/types.ts:807 (`declareContainerTokens`, documented trust boundary). Not run in CI (no CI step runs the command).",
+      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)"
+        ],
+        "notInCi": [
+          "no-unsafe"
+        ]
+      }
     },
     {
       "id": "unit",
-      "status": "pending",
+      "status": "passed",
       "proof": [],
       "commands": [
         "unit"
       ],
-      "missing": "pnpm test over the packages: no run of the candidate recorded yet.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "None: `pnpm test` is the command itself, the command that `qualify --run` runs (scripts/ci/lib/qualification.mjs:69). CI runs `pnpm test:coverage` (.github/workflows/ci.yml:34), which runs the same suites with coverage: Node 20, 22 and 24 ran it green in run 46252833589. Windows has no run.",
+      "note": "Passed at 9a83cb1 on the strict rule: every closing line maps to a test of `proof` or to a command of this row, no limit in `missing` contradicts one, every proof file is run by a command of the row. CI run 46252833589 (527b4ea) ran `pnpm test:coverage`, not `pnpm test`: same suites, not the same command; `qualify --run` records `pnpm test`.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)"
+        ]
+      }
     },
     {
       "id": "e2e",
-      "status": "pending",
+      "status": "passed",
       "proof": [],
       "commands": [
         "e2e"
       ],
-      "missing": "pnpm test:e2e: no run of the candidate recorded yet.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "None: `pnpm test:e2e` is the command itself, 33 files and 407 tests on Node 22 in run 46252833589 (job \"E2E\"). Node 20 and 24 have no e2e run (ci.yml:67-73).",
+      "note": "Passed at 9a83cb1 on the strict rule: every closing line maps to a test of `proof` or to a command of this row, no limit in `missing` contradicts one, every proof file is run by a command of the row. The commands of this row ran green in CI run 46252833589 (527b4ea, tests-only diff to 9a83cb1 except the tests added in that diff); `ci` names the run on 9a83cb1.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "E2E"
+        ]
+      }
     },
     {
       "id": "dist-esm",
-      "status": "pending",
+      "status": "passed",
       "proof": [
         "tests/ci/check-dist.test.ts::passes on the built repo"
       ],
@@ -398,12 +791,23 @@
         "dist-consumer",
         "test-ci"
       ],
-      "missing": "The ESM import of every package is checked by consumer-dist against the candidate archives; no run recorded yet.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "The proof `check-dist.test.ts::passes on the built repo` proves only that the entries declared in each package.json exist on disk (scripts/ci/check-dist.mjs): it neither imports nor requires anything. The import proof is the output of `dist-consumer`, not this test. The CI job \"Distribution\" (Node 22, .github/workflows/ci.yml:156) ran `node scripts/ci/consumer-dist.mjs` without `--candidate` (.github/workflows/ci.yml:165): the script packs each package from the disk build (scripts/ci/consumer-dist.mjs:217-236), installs those archives in a consumer folder outside the repository, then runs probe.mjs, which does `await import(spec)` and `require(spec)` for the ESM import of the named entries of core/analyzer, core/generator, core/context, neosyringe, plugin, ui and ui/serialize (NAMED, scripts/ci/consumer-dist.mjs:51-61, :357-364), the plugin transformer (:366-372) and the lsp (:374-377), and prints \"import and require ok\" (:381). Run 46252833589 (527b4ea), job Distribution: that line is in its log. The same script with `--candidate` (the command `dist-consumer`) does the same on the candidate archives, verified byte for byte, none packed again (:205-217); its log must hold \"import and require ok\" (LOG_RULES, scripts/ci/lib/qualification.mjs:139), which `qualify --run` checks. The CLI package is a bin, not an import. Windows has no run.",
+      "note": "Passed at 9a83cb1 on the strict rule, with this evidence: the ESM import of the packed archives is the line \"import and require ok\" of `consumer-dist` (CI run 46252833589, job Distribution, without `--candidate`; `qualify --run` for the candidate). check-dist proves only that the declared entries exist.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)",
+          "Distribution"
+        ]
+      }
     },
     {
       "id": "dist-cjs",
-      "status": "pending",
+      "status": "passed",
       "proof": [
         "tests/ci/check-dist.test.ts::passes on the built repo"
       ],
@@ -411,8 +815,19 @@
         "dist-consumer",
         "test-ci"
       ],
-      "missing": "The CJS require of every package is checked by consumer-dist against the candidate archives; no run recorded yet.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "The proof `check-dist.test.ts::passes on the built repo` proves only that the entries declared in each package.json exist on disk (scripts/ci/check-dist.mjs): it neither imports nor requires anything. The require proof is the output of `dist-consumer`, not this test. The CI job \"Distribution\" (Node 22, .github/workflows/ci.yml:156) ran `node scripts/ci/consumer-dist.mjs` without `--candidate` (.github/workflows/ci.yml:165): the script packs each package from the disk build (scripts/ci/consumer-dist.mjs:217-236), installs those archives in a consumer folder outside the repository, then runs probe.mjs, which does `await import(spec)` and `require(spec)` for the CJS require of the named entries of core/analyzer, core/generator, core/context, neosyringe, plugin, ui and ui/serialize (NAMED, scripts/ci/consumer-dist.mjs:51-61, :357-364), the plugin transformer (:366-372) and the lsp (:374-377), and prints \"import and require ok\" (:381). Run 46252833589 (527b4ea), job Distribution: that line is in its log. The same script with `--candidate` (the command `dist-consumer`) does the same on the candidate archives, verified byte for byte, none packed again (:205-217); its log must hold \"import and require ok\" (LOG_RULES, scripts/ci/lib/qualification.mjs:139), which `qualify --run` checks. The CLI package is a bin, not an import. Windows has no run.",
+      "note": "Passed at 9a83cb1 on the strict rule, with this evidence: the CJS require of the packed archives is the line \"import and require ok\" of `consumer-dist` (CI run 46252833589, job Distribution, without `--candidate`; `qualify --run` for the candidate). check-dist proves only that the declared entries exist.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)",
+          "Distribution"
+        ]
+      }
     },
     {
       "id": "benchmarks",
@@ -425,20 +840,43 @@
         "bench-budget",
         "test-ci"
       ],
-      "missing": "Budget campaign (runtime-cost then performance-budget) runs alone on one machine, by the orchestrator; no result recorded yet.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Next stage (performance). Needs `qualify --run --measure` alone on one machine. The stage H campaigns fail against ba192b4 (docs/benchmarks/stage-h-final.md:19-22); the `bench-budget` command compares size 10 flat full open against docs/benchmarks/data/runtime-ba192b4/base-s10-a.json (scripts/ci/lib/qualification.mjs:89-97), it runs only with --measure. The workflow benchmark.yml is informative.",
+      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)"
+        ],
+        "notInCi": [
+          "bench-budget"
+        ]
+      }
     },
     {
       "id": "integration-composition",
-      "status": "pending",
+      "status": "passed",
       "proof": [
-        "tests/e2e/t12-integration-composition.test.ts::T12-P18 overrideMany is BUSY while destroy waits for a disposer, DESTROYED after it, installs no mock and disposes nothing twice"
+        "tests/e2e/t12-integration-composition.test.ts::T12-P18 overrideMany is BUSY while destroy waits for a disposer, DESTROYED after it, installs no mock and disposes nothing twice",
+        "tests/e2e/t12-integration-composition.test.ts::T12-P18 the minimal profile has no overrideMany in the compiled product",
+        "tests/e2e/t12-integration-composition.test.ts::T12-P18 equals the independent model: ${scenario.title} (N=${concurrency}, ${cell.profile} ${cell.mode})"
       ],
       "commands": [
         "e2e"
       ],
-      "missing": "Scenario of tests/e2e/t12-integration-composition.test.ts; no run of the candidate recorded yet.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "None for this row: scenario of tests/e2e/t12-integration-composition.test.ts, 16 cells at N=1 and N=3. The soak figures and the pilot limits of topic 12 are other rows.",
+      "note": "Passed at 9a83cb1 on the strict rule: every closing line maps to a test of `proof` or to a command of this row, no limit in `missing` contradicts one, every proof file is run by a command of the row. The commands of this row ran green in CI run 46252833589 (527b4ea, tests-only diff to 9a83cb1 except the tests added in that diff); `ci` names the run on 9a83cb1.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "E2E"
+        ]
+      }
     },
     {
       "id": "scopes-soak",
@@ -450,8 +888,19 @@
         "scopes-soak",
         "e2e"
       ],
-      "missing": "At least 10000 cycles, run alone by the orchestrator; counts must equal the expected ones; no result recorded yet. One heap value proves nothing: the curve is read.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Needs `qualify --run --measure` alone on one machine. At least 10000 cycles, counts equal to the expected ones, the memory curve is read. The recorded run (docs/benchmarks/stage-h-final.md:55-59) is at e7b9668, not at the candidate.",
+      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "E2E"
+        ],
+        "notInCi": [
+          "scopes-soak"
+        ]
+      }
     },
     {
       "id": "watch-soak",
@@ -463,8 +912,21 @@
         "watch-soak",
         "test-ci"
       ],
-      "missing": "At least 1000 edits of seven kinds against clean builds, with the memory curve, then the close mode (a Program, three SourceFiles and the session unreachable after buildEnd and closeBundle), run alone by the orchestrator; no result recorded yet. The short form that test-ci runs has 14 edits and no memory curve.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Needs `qualify --run --measure` alone on one machine. At least 1000 edits of seven kinds against clean builds, the memory curve, then the close mode. The short form run by test-ci has 14 edits and no memory curve; the recorded run (docs/benchmarks/stage-h-final.md:61-63) is at e7b9668.",
+      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)"
+        ],
+        "notInCi": [
+          "watch-soak"
+        ]
+      }
     },
     {
       "id": "workspace-consumer",
@@ -476,8 +938,18 @@
       "commands": [
         "test-ci"
       ],
-      "missing": "Known limit, no diagnostic: a `workspace:*` link of the producer is read by TypeScript as local source, so its key differs from the manifest key (docs/guide/monorepos.md, pinned by the test 'the pnpm link of a producer is read as local source'); tsconfig references are not followed (warning only); Node 20 and 24 and Windows were not run. The archives installed are the candidate's only when NEOSYRINGE_CANDIDATE names its manifest, which `qualify --run` sets for test-ci; a plain `pnpm test:ci` packs them from the build on disk.",
-      "note": "Left pending by the writer of topic 08; the orchestrator sets the status after the final measurements. Proof and limits are those named in SUIVI.md."
+      "missing": "Gate \"explicit diagnostic for unsupported topologies\": a `workspace:*` link of the producer is read by TypeScript as local source, its key differs from the manifest key and there is no diagnostic (tests/ci/workspace-consumer.test.ts:275, docs/guide/monorepos.md); tsconfig references are not followed (warning only); Windows has no run. The archives installed are the candidate's only when NEOSYRINGE_CANDIDATE names its manifest, which `qualify --run` sets for test-ci.",
+      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "ci": {
+        "run": "46258327834",
+        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "workflow": "CI",
+        "jobs": [
+          "Test (Node 20)",
+          "Test (Node 22)",
+          "Test (Node 24)"
+        ]
+      }
     }
   ]
 }
