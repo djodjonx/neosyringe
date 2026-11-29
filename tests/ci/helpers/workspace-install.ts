@@ -90,8 +90,11 @@ function manifest(input: WorkspaceInput, installer: Installer): Record<string, u
 }
 
 /**
- * pnpm 12 does not read `pnpm.overrides` in package.json (it warns and ignores that field).
- * The same pins go in `pnpm-workspace.yaml`, which pnpm 10 and pnpm 12 both apply.
+ * With pnpm 12, `pnpm.overrides` in package.json is not applied. That was observed
+ * locally with pnpm 12, and it matches https://github.com/pnpm/pnpm/issues/13315
+ * (pnpm 11 warns that `pnpm.overrides` is ignored; pnpm 12 ignores it and prints
+ * nothing). The same pins go in `pnpm-workspace.yaml`, which pnpm 10 and pnpm 12
+ * both apply (https://pnpm.io/settings/dependency-resolution).
  */
 function pnpmWorkspace(input: WorkspaceInput): string {
   const packages = `packages:\n${input.workspaces.map((glob) => `  - '${glob}'`).join('\n')}\n`;
