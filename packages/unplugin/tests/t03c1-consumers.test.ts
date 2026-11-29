@@ -326,7 +326,7 @@ function viaTransformer(program: ts.Program): NormalizedDiagnostic[] {
 
 // The text each consumer shows. The core message is the same everywhere; only the presentation around it differs:
 // the CLI report holds it as is, the LSP diagnostic writes `[NeoSyringe] <code>: ` in front, the plugin and the transformer
-// throw one line per error behind their own tag (`errorPrefix` at packages/unplugin/src/index.ts:211 and packages/unplugin/src/transformer.ts:116; the LSP text is built at packages/lsp/src/diagnostic.ts:65).
+// throw one line per error behind their own tag (`errorPrefix`, set at packages/unplugin/src/index.ts:211 and packages/unplugin/src/transformer.ts:116, written in front of each message at packages/unplugin/src/session.ts:952; the LSP text is built at packages/lsp/src/diagnostic.ts:65; the CLI message is `diagnostic.message` at packages/cli/src/report.ts:216).
 const LSP_PREFIX = /^\[NeoSyringe\] NEO_[A-Z_]+: /;
 const PLUGIN_PREFIX = /^\[neosyringe-plugin\] /;
 const TRANSFORMER_PREFIX = /^\[neosyringe-transformer\] /;
