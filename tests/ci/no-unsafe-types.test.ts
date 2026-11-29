@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,8 +39,8 @@ function tempDir(): string {
   return dir;
 }
 
-function runCli(args: readonly string[]): { status: number | null; stderr: string } {
-  const run = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', cwd: root });
+function runCli(args: readonly string[], cwd: string = root): { status: number | null; stderr: string } {
+  const run = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', cwd });
   return { status: run.status, stderr: run.stderr };
 }
 
@@ -133,5 +133,37 @@ describe('T00 no unsafe types', () => {
     const run = runCli(STAGE_A.map((file) => path.join(root, file)));
     expect(run.status).toBe(0);
     expect(run.stderr).toBe('');
+  });
+
+  it('P23-NU1 the candidate sources hold no unsafe type', () => {
+    const run = runCli(['--candidate-sources']);
+    expect(run.stderr).toBe('');
+    expect(run.status).toBe(0);
+  });
+
+  it('P23-NU2 a candidate source with an any fails the flag and names its path; declarations and tests are not read', () => {
+    const tree = tempDir();
+    const write = (file: string, text: string): void => {
+      mkdirSync(path.dirname(path.join(tree, file)), { recursive: true });
+      writeFileSync(path.join(tree, file), text);
+    };
+    write('packages/alpha/src/clean.ts', 'export const value = 1;\n');
+    const unsafe = 'export const deep: any = 1;\n';
+    write('packages/alpha/src/nested/deep.ts', unsafe);
+    write('packages/alpha/src/types.d.ts', 'export declare const declared: any;\n');
+    write('packages/alpha/tests/helper.ts', 'export const helper: any = 1;\n');
+    write('packages/beta/src/ok.ts', 'export const ok = 2;\n');
+    const run = runCli(['--candidate-sources'], tree);
+    expect(run.status).toBe(1);
+    expect(run.stderr.trim()).toBe(`packages/alpha/src/nested/deep.ts: unsafe type at ${unsafe.indexOf('any')}`);
+  });
+
+  it('P23-NU2 a tree of clean candidate sources passes the flag', () => {
+    const tree = tempDir();
+    mkdirSync(path.join(tree, 'packages/alpha/src'), { recursive: true });
+    writeFileSync(path.join(tree, 'packages/alpha/src/clean.ts'), 'export const value = 1;\n');
+    const run = runCli(['--candidate-sources'], tree);
+    expect(run.stderr).toBe('');
+    expect(run.status).toBe(0);
   });
 });

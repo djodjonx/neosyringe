@@ -146,6 +146,8 @@ describe('B1 required evidence', () => {
     // G9: the watch-soak command also runs the `close` mode of the script, which gives the freed-snapshots row its rule reads.
     const watch = COMMANDS.find((command) => command.id === 'watch-soak');
     expect(watch?.args({ candidate: '/c/candidate.json', logsDir: '/l' }).join(' ')).toContain('NEOSYRINGE_G04_MODE=close node --expose-gc tests/bench/g04-soak.mjs');
+    const unsafe = COMMANDS.find((command) => command.id === 'no-unsafe');
+    expect(unsafe?.args({ candidate: '/c/candidate.json', logsDir: '/l' })).toContain('--candidate-sources');
     const consumer = COMMANDS.find((command) => command.id === 'dist-consumer');
     expect(consumer?.args({ candidate: '/c/candidate.json', logsDir: '/l' })).toEqual(['scripts/ci/consumer-dist.mjs', '--candidate', '/c/candidate.json']);
   });
