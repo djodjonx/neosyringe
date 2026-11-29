@@ -94,7 +94,7 @@ ${indent}  name: '${name}',
 ${indent}  runtime: { profile: '${cell.profile}' },
 ${indent}  ${roots()}
 ${indent}  injections: [
-${indent}    { token: tC, useFactory: true, dependencies: [], provider: () => ({ name: '-c' }) },
+${indent}    { token: tC, useFactory: true, dependencies: [], provider: (ctx) => ({ name: '-c' }) },
 ${indent}    { token: tX, useFactory: true, dependencies: [tC], provider: async (ctx) => {
 ${indent}      probe.seen('${name}', ctx.signal);
 ${indent}      probe.seen('${name}2', ctx.signal);
