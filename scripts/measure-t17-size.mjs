@@ -3,7 +3,7 @@
 // Size of the generated container for one fixed graph, per emitter and profile, then of an open
 // vs a closed production bundle. Raw and minified bytes, plus gzip (level 9) and Brotli (quality 11)
 // of the minified text.
-// Run from the repo root after a fresh `pnpm build`: node scripts/measure-t17-size.mjs [--json | --breakdown [--json]]
+// Run from the repo root after a fresh `pnpm build`: node scripts/measure-t17-size.mjs [--json | --breakdown [--json] | --attribution [--json]]
 // Not a test: it reads the built packages/core and packages/unplugin dist (stale if not rebuilt) and
 // prints a table. --json prints one JSON object and nothing else (tests/e2e/t17-size-measure.test.ts).
 // --breakdown does not bundle: it cuts the minifier-free JavaScript of the optimized full container into emission
@@ -14,6 +14,9 @@
 // not counted in `creators`. The several small containers are generated one by one (one file, distinct container and
 // token names, the way the plugin inlines several containers of a file), each output is categorized on its own, the row
 // sums those measured parts and lists them in `parts`. --breakdown --json prints that report as one JSON object.
+// --attribution prints the marginal raw, min and gzip of each category and each class member of the optimized full
+// module: the full text minus the text with that span removed. The categories partition the raw text. `residual` is
+// the total minus the sum of the categories, for raw, min and gzip. --attribution --json prints that object.
 // full and minimal do not offer the same features (events, overrides): never read
 // the minimal row as a free speed-up of the full rows. ADR007, "Comparaisons".
 // The bundle byte counts do not depend on the absolute build path of a real directory: the container id and the generated
@@ -42,6 +45,7 @@ const FIXTURE = resolve(root, 'virtual-t17-size/fixture.ts');
 const PROVIDERS = 12;
 const JSON_OUTPUT = process.argv.includes('--json');
 const BREAKDOWN = process.argv.includes('--breakdown');
+const ATTRIBUTION = process.argv.includes('--attribution');
 const GZIP_LEVEL = 9;
 const BROTLI_QUALITY = 11;
 const HEAVY_METHODS = 500;
@@ -302,6 +306,240 @@ function categorize(js) {
   return bytes;
 }
 
+function collapseMarks(marks) {
+  const spans = new Map();
+  let start = 0;
+  for (let at = 1; at <= marks.length; at += 1) {
+    if (at < marks.length && marks[at] === marks[start]) continue;
+    const id = marks[start];
+    if (id) {
+      const list = spans.get(id) ?? [];
+      list.push([start, at]);
+      spans.set(id, list);
+    }
+    start = at;
+  }
+  return spans;
+}
+
+/** Category spans and class-member spans of one generated module. Every character has one category. */
+function moduleSpans(js) {
+  const file = ts.createSourceFile('container.js', js, ts.ScriptTarget.ES2022, true, ts.ScriptKind.JS);
+  const labels = Array.from({ length: js.length }, () => 'glue');
+  const owners = Array.from({ length: js.length }, () => '');
+  const paint = (node, label) => {
+    for (let at = node.getFullStart(); at < node.getEnd(); at += 1) labels[at] = label;
+  };
+  const own = (node, name) => {
+    for (let at = node.getFullStart(); at < node.getEnd(); at += 1) owners[at] = name;
+  };
+  const paintUserFactories = (node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === 'userFactory' && node.initializer !== undefined) {
+      paint(node.initializer, 'user-code');
+    }
+    ts.forEachChild(node, paintUserFactories);
+  };
+  for (const statement of file.statements) {
+    if (ts.isImportDeclaration(statement)) {
+      paint(statement, 'imports');
+    } else if (ts.isFunctionDeclaration(statement) && statement.name?.text.endsWith('AsyncDisposalBase')) {
+      paint(statement, 'lifecycle');
+    } else if (ts.isClassDeclaration(statement) && statement.name?.text.startsWith('NeoContainer')) {
+      paint(statement, 'class-shell');
+      for (const member of statement.members) {
+        const name = ts.isConstructorDeclaration(member)
+          ? 'constructor'
+          : member.name !== undefined && (ts.isIdentifier(member.name) || ts.isStringLiteral(member.name))
+            ? member.name.text
+            : '';
+        paint(member, memberCategory(member));
+        if (name) own(member, name);
+        paintUserFactories(member);
+      }
+    }
+  }
+  return { categories: collapseMarks(labels), members: collapseMarks(owners) };
+}
+
+function withoutSpans(js, spans) {
+  let out = '';
+  let at = 0;
+  for (const [start, end] of spans) {
+    out += js.slice(at, start);
+    at = end;
+  }
+  return out + js.slice(at);
+}
+
+function minifyModule(text) {
+  return esbuild.transformSync(text, { minify: true, format: 'esm', target: 'es2022' }).code;
+}
+
+function coveringMembers(spans, members) {
+  const covered = [];
+  for (const memberSpans of members.values()) {
+    const hit = memberSpans.some(([start, end]) => spans.some(([spanStart, spanEnd]) => spanStart < end && start < spanEnd));
+    if (hit) covered.push(...memberSpans);
+  }
+  return covered;
+}
+
+function mergedSpans(groups) {
+  const flat = groups.flat().sort((left, right) => left[0] - right[0] || left[1] - right[1]);
+  const merged = [];
+  for (const span of flat) {
+    const last = merged[merged.length - 1];
+    if (last && span[0] <= last[1]) last[1] = Math.max(last[1], span[1]);
+    else merged.push([span[0], span[1]]);
+  }
+  return merged;
+}
+
+/**
+ * Raw marginal is the bytes of the span. Min and gzip need a program esbuild can parse, so a span that is
+ * only part of a class member takes the whole member out, and a span that is an expression is replaced by `0`.
+ */
+function shortenClassHeader(header) {
+  // The class declaration has to stay, or `super()` does not parse. Only the comment and the extra space go.
+  return header.replace(/\/\/[^\n]*/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function holeWithZero(js, spans) {
+  let holed = '';
+  let at = 0;
+  for (const [start, end] of spans) {
+    holed += js.slice(at, start);
+    holed += '0';
+    at = end;
+  }
+  return holed + js.slice(at);
+}
+
+function minifyClassShell(js, spans) {
+  const [first, ...rest] = spans;
+  if (!first) return minifyModule(js);
+  const last = rest.length > 0 ? rest[rest.length - 1] : undefined;
+  const middle = last ? rest.slice(0, -1) : [];
+  let out = '';
+  let at = 0;
+  const emit = (start, end, hole) => {
+    out += js.slice(at, start);
+    out += hole;
+    at = end;
+  };
+  emit(first[0], first[1], shortenClassHeader(js.slice(first[0], first[1])));
+  for (const span of middle) emit(span[0], span[1], '');
+  if (last) emit(last[0], last[1], '}');
+  out += js.slice(at);
+  return minifyModule(out);
+}
+
+function minifyWithout(js, spans, members) {
+  try {
+    return minifyModule(withoutSpans(js, spans));
+  } catch {
+    try {
+      return minifyModule(holeWithZero(js, spans));
+    } catch {
+      try {
+        const removed = mergedSpans([spans, coveringMembers(spans, members)]);
+        return minifyModule(withoutSpans(js, removed));
+      } catch {
+        return minifyClassShell(js, spans);
+      }
+    }
+  }
+}
+
+function marginal(js, spans, members, fullMin, fullGzip) {
+  if (spans.length === 0) return { raw: 0, min: 0, gzip: 0 };
+  const restMin = minifyWithout(js, spans, members);
+  const restGzip = gzipSync(Buffer.from(restMin), { level: GZIP_LEVEL }).length;
+  // A span whose removal does not shrink the gzip pays nothing. The compressor can grow by a few bytes.
+  const gzip = Math.max(0, fullGzip - restGzip);
+  return {
+    raw: Buffer.byteLength(js) - Buffer.byteLength(withoutSpans(js, spans)),
+    min: Buffer.byteLength(fullMin) - Buffer.byteLength(restMin),
+    gzip,
+  };
+}
+
+function sliceSum(rows) {
+  const sum = { raw: 0, min: 0, gzip: 0 };
+  for (const row of rows) {
+    sum.raw += row.raw;
+    sum.min += row.min;
+    sum.gzip += row.gzip;
+  }
+  return sum;
+}
+
+function attributionReport() {
+  const graph = analyze();
+  const source = new Generator({ ...graph, runtimeProfile: 'full' }, false, undefined, false, false, 'optimized').generate();
+  const js = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const fullMin = minifyModule(js);
+  const fullGzip = gzipSync(Buffer.from(fullMin), { level: GZIP_LEVEL }).length;
+  const total = { raw: Buffer.byteLength(js), min: Buffer.byteLength(fullMin), gzip: fullGzip };
+  const spans = moduleSpans(js);
+  const categories = {};
+  for (const id of CATEGORY_IDS) {
+    try {
+      categories[id] = marginal(js, spans.categories.get(id) ?? [], spans.members, fullMin, fullGzip);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`attribution ${id}: ${message.split('\n')[0]}`);
+    }
+  }
+  const members = {};
+  for (const name of [...spans.members.keys()].sort(compareText)) {
+    members[name] = marginal(js, spans.members.get(name) ?? [], spans.members, fullMin, fullGzip);
+  }
+  const summed = sliceSum(Object.values(categories));
+  return {
+    node: process.version,
+    compression: { input: 'minified', gzipLevel: GZIP_LEVEL },
+    unit: 'marginal bytes: full text minus the text without that span',
+    graph: { providers: PROVIDERS, multiContributions: 3, asyncSingletons: 1, emitter: 'optimized', profile: 'full' },
+    attribution: {
+      total,
+      categories,
+      members,
+      residual: {
+        raw: total.raw - summed.raw,
+        min: total.min - summed.min,
+        gzip: total.gzip - summed.gzip,
+      },
+    },
+  };
+}
+
+function compareText(left, right) {
+  if (left < right) return -1;
+  if (left > right) return 1;
+  return 0;
+}
+
+function printAttribution() {
+  const report = attributionReport();
+  if (JSON_OUTPUT) {
+    console.log(JSON.stringify(report, null, 2));
+    return;
+  }
+  const pad = (value, width) => String(value).padStart(width);
+  console.log(report.unit);
+  console.log(`${'category'.padEnd(18)}${pad('raw', 10)}${pad('min', 10)}${pad('gzip', 10)}`);
+  for (const [id, row] of Object.entries(report.attribution.categories)) {
+    console.log(`${id.padEnd(18)}${pad(row.raw, 10)}${pad(row.min, 10)}${pad(row.gzip, 10)}`);
+  }
+  const { total, residual } = report.attribution;
+  console.log(`${'total'.padEnd(18)}${pad(total.raw, 10)}${pad(total.min, 10)}${pad(total.gzip, 10)}`);
+  console.log(`${'residual'.padEnd(18)}${pad(residual.raw, 10)}${pad(residual.min, 10)}${pad(residual.gzip, 10)}`);
+  console.log(`members ${Object.keys(report.attribution.members).length}`);
+}
+
 function closedOption(providers) {
   return (tag) => `optimization: { mode: 'closed', roots: [port${providers - 1}${tag}, plugin${tag}, boot${tag}] },`;
 }
@@ -425,4 +663,5 @@ async function printMeasurements() {
 }
 
 if (BREAKDOWN) printBreakdown();
+else if (ATTRIBUTION) printAttribution();
 else await printMeasurements();

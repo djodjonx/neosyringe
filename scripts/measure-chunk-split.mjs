@@ -4,9 +4,10 @@
 // and esbuild (splitting, format esm, metafile). Four cells: open/closed x full/minimal,
 // plus a static-import control. Raw bytes, minified bytes, gzip level 9 and Brotli quality 11
 // of the minified text. Run from the repo root after a fresh `pnpm build`:
-//   node scripts/measure-chunk-split.mjs [--json]
+//   node scripts/measure-chunk-split.mjs [--json] [--rollup]
 // --json prints one JSON object and nothing else (tests/e2e/chunk-split-measure.test.ts).
-// esbuild only. Rollup is not used. scripts/ci/consumer-dist.mjs is a CI check, not this measure.
+// The default bundler is esbuild. --rollup builds the same scenarios with Rollup, then minifies each chunk with esbuild.
+// scripts/ci/consumer-dist.mjs is a CI check, not this measure.
 // The chunk bytes depend on the absolute build path: the file name is hashed into the container
 // id and the generated class suffix (packages/core/src/analyzer/shared/HashUtils.ts:157-160,
 // packages/core/src/generator/Generator.ts:150-154). Gzip bytes also depend on the Node zlib
@@ -24,10 +25,12 @@ const coreRequire = createRequire(resolve(root, 'packages/core/package.json'));
 const unpluginRequire = createRequire(resolve(root, 'packages/unplugin/package.json'));
 const ts = coreRequire('typescript');
 const esbuild = unpluginRequire('esbuild');
+const rollup = unpluginRequire('rollup');
 const plugin = unpluginRequire('./dist/index.cjs');
 
 const FIXTURE = resolve(root, 'tests/e2e/fixtures/chunk-split/app.ts');
 const JSON_OUTPUT = process.argv.includes('--json');
+const ROLLUP = process.argv.includes('--rollup');
 const GZIP_LEVEL = 9;
 const BROTLI_QUALITY = 11;
 const HEAVY_METHODS = 500;
@@ -341,7 +344,137 @@ async function measureScenario(template, scenario) {
   return { mode: scenario.mode, profile: scenario.profile, result, rawResult, chunks };
 }
 
+function typescriptLoader() {
+  return {
+    name: 'typescript-loader',
+    resolveId(source, importer) {
+      if (!importer || !source.startsWith('.')) return null;
+      const base = join(dirname(importer), source);
+      const candidates = source.endsWith('.ts') || source.endsWith('.js') || source.endsWith('.mjs')
+        ? [base]
+        : [base, `${base}.ts`, `${base}.tsx`, `${base}.mjs`, `${base}.js`];
+      for (const candidate of candidates) {
+        try {
+          readFileSync(candidate);
+          return candidate;
+        } catch {
+          // The next suffix.
+        }
+      }
+      return null;
+    },
+    async transform(code, id) {
+      if (!id.endsWith('.ts') && !id.endsWith('.tsx')) return null;
+      const result = await esbuild.transform(code, { loader: 'ts', format: 'esm', target: 'es2022', sourcefile: id });
+      return { code: result.code };
+    },
+  };
+}
+
+function classifyRollup(chunks) {
+  const byName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
+  const entries = chunks.filter((chunk) => chunk.isEntry);
+  if (entries.length !== 1) throw new Error('chunk role unresolved');
+  const root = entries[0].fileName;
+  const initial = new Set([root]);
+  const queue = [root];
+  while (queue.length > 0) {
+    const name = queue.shift();
+    const chunk = byName.get(name);
+    for (const imported of chunk.imports ?? []) {
+      if (byName.has(imported) && !initial.has(imported)) {
+        initial.add(imported);
+        queue.push(imported);
+      }
+    }
+  }
+  return chunks.map((chunk) => ({
+    fileName: chunk.fileName,
+    role: initial.has(chunk.fileName) ? 'initial' : 'deferred',
+    entry: chunk.fileName === root,
+    code: chunk.code,
+  }));
+}
+
+async function buildRollup(dir) {
+  const previous = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  try {
+    const bundle = await rollup.rollup({
+      input: join(dir, 'app.ts'),
+      plugins: [
+        plugin.neoSyringePlugin.rollup({ project: join(dir, 'tsconfig.json') }),
+        typescriptLoader(),
+      ],
+      onwarn(warning, warn) {
+        if (warning.code === 'CIRCULAR_DEPENDENCY' || warning.code === 'THIS_IS_UNDEFINED') return;
+        warn(warning);
+      },
+    });
+    try {
+      const generated = await bundle.generate({
+        format: 'es',
+        entryFileNames: 'entry.mjs',
+        chunkFileNames: 'chunk-[name].mjs',
+      });
+      return generated.output.filter((item) => item.type === 'chunk');
+    } finally {
+      await bundle.close();
+    }
+  } finally {
+    if (previous === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previous;
+  }
+}
+
+async function measureRollupScenario(template, scenario) {
+  const dir = join(BUILD_ROOT, scenario.id);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'app.ts'), scenarioSource(template, scenario));
+  writeFileSync(join(dir, 'heavy.ts'), heavySource());
+  writeFileSync(join(dir, 'tsconfig.json'), tsconfigText());
+  const chunks = classifyRollup(await buildRollup(dir));
+  const outDir = join(dir, 'out');
+  mkdirSync(outDir, { recursive: true });
+  for (const chunk of chunks) writeFileSync(join(outDir, chunk.fileName), chunk.code);
+  const entry = chunks.find((chunk) => chunk.entry);
+  if (!entry) throw new Error('chunk role unresolved');
+  const loaded = await import(pathToFileURL(join(outDir, entry.fileName)).href);
+  const result = await loaded.run();
+  const records = chunks.map((chunk) => {
+    const minified = esbuild.transformSync(chunk.code, { minify: true, format: 'esm', target: 'es2022' }).code;
+    return chunkRecord(chunk.role, chunk.entry, chunk.code, minified);
+  });
+  records.sort((left, right) => {
+    if (left.role !== right.role) return left.role === 'initial' ? -1 : 1;
+    return 0;
+  });
+  return { mode: scenario.mode, profile: scenario.profile, result, rawResult: result, chunks: records };
+}
+
+async function collectRollupReport() {
+  const template = readFileSync(FIXTURE, 'utf8');
+  rmSync(BUILD_ROOT, { recursive: true, force: true });
+  const scenarios = {};
+  try {
+    for (const scenario of SCENARIOS) {
+      scenarios[scenario.id] = await measureRollupScenario(template, scenario);
+    }
+  } finally {
+    rmSync(BUILD_ROOT, { recursive: true, force: true });
+  }
+  return {
+    command: 'node scripts/measure-chunk-split.mjs --rollup --json',
+    bundler: 'rollup',
+    env: readEnv(),
+    compression: { input: 'minified', gzipLevel: GZIP_LEVEL, brotliQuality: BROTLI_QUALITY },
+    scenarios,
+  };
+}
+
 async function collectReport() {
+  if (ROLLUP) return collectRollupReport();
   const template = readFileSync(FIXTURE, 'utf8');
   rmSync(BUILD_ROOT, { recursive: true, force: true });
   const scenarios = {};
@@ -367,7 +500,7 @@ export async function measure() {
 
 function printTable(report) {
   const pad = (value, width) => String(value).padStart(width);
-  console.log('esbuild only. Rollup is not used. scripts/ci/consumer-dist.mjs is a CI check, not this measure.');
+  console.log(`${report.bundler}. scripts/ci/consumer-dist.mjs is a CI check, not this measure.`);
   console.log(`node: ${report.env.node}`);
   console.log(`zlib: ${report.env.zlib}`);
   console.log(`os: ${report.env.os}`);
