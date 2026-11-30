@@ -1,0 +1,79 @@
+{
+  "node": "v22.23.2",
+  "compression": {
+    "input": "minified",
+    "gzipLevel": 9,
+    "brotliQuality": 11
+  },
+  "graph": {
+    "providers": 12,
+    "multiContributions": 3,
+    "asyncSingletons": 1
+  },
+  "variants": {
+    "reference-full": {
+      "raw": 58548,
+      "minified": 27101,
+      "gzip": 4902,
+      "brotli": 4123
+    },
+    "optimized-full": {
+      "raw": 59014,
+      "minified": 27867,
+      "gzip": 5088,
+      "brotli": 4263
+    },
+    "optimized-minimal": {
+      "raw": 56081,
+      "minified": 26718,
+      "gzip": 4836,
+      "brotli": 4019
+    }
+  },
+  "sentinel": "T21_SENTINEL_UNREACHABLE",
+  "bundle": {
+    "open": {
+      "raw": 55728,
+      "minified": 36828,
+      "gzip": 13746,
+      "brotli": 10809,
+      "containsSentinel": true
+    },
+    "closed": {
+      "raw": 26179,
+      "minified": 14424,
+      "gzip": 4214,
+      "brotli": 3739,
+      "containsSentinel": false
+    },
+    "delta": {
+      "raw": 29549,
+      "minified": 22404,
+      "gzip": 9532,
+      "brotli": 7070
+    }
+  },
+  "run": {
+    "open": {
+      "names": [
+        "auth",
+        "log"
+      ],
+      "workerStarts": 1,
+      "effects": [
+        "T21_EFFECT_REQUIRED"
+      ]
+    },
+    "closed": {
+      "names": [
+        "auth",
+        "log"
+      ],
+      "workerStarts": 1,
+      "effects": [
+        "T21_EFFECT_REQUIRED"
+      ]
+    },
+    "equal": true
+  }
+}

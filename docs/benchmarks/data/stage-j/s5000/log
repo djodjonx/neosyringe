@@ -1,0 +1,89 @@
+== final start 2026-11-29 21:23:10 load { 5.33 6.27 5.89 }
+wait load 5.33 21:23:10
+wait load 4.00 21:23:40
+== cal-ba192b4-s10 start 2026-11-29 21:24:10 load { 3.44 5.53 5.64 }
+== cal-ba192b4-s10 exit 0 secs 55 end 21:25:05 end-load { 2.61 4.95 5.42 }
+== cal-09f992c-s10 start 2026-11-29 21:25:05 load { 2.61 4.95 5.42 }
+== cal-09f992c-s10 exit 0 secs 58 end 21:26:03 end-load { 2.94 4.71 5.30 }
+== cal-cand-s10 start 2026-11-29 21:26:03 load { 2.94 4.71 5.30 }
+== cal-cand-s10 exit 0 secs 58 end 21:27:01 end-load { 2.40 4.25 5.09 }
+== union-k s10 exit 0
+== rt-ba192b4-s10 start 2026-11-29 21:27:01 load { 2.40 4.25 5.09 }
+== rt-ba192b4-s10 exit 0 secs 293 end 21:31:54 end-load { 3.06 3.56 4.52 }
+== rt-09f992c-s10 start 2026-11-29 21:31:54 load { 3.06 3.56 4.52 }
+== rt-09f992c-s10 exit 0 secs 254 end 21:36:08 end-load { 2.93 3.18 4.10 }
+== rt-cand-s10 start 2026-11-29 21:36:08 load { 2.93 3.18 4.10 }
+== rt-cand-s10 exit 0 secs 245 end 21:40:13 end-load { 3.03 3.20 3.88 }
+== budget ba192b4-s10 exit 1
+== budget 09f992c-s10 exit 0
+== cal-ba192b4-s100 start 2026-11-29 21:40:13 load { 3.03 3.20 3.88 }
+== cal-ba192b4-s100 exit 0 secs 78 end 21:41:31 end-load { 3.51 3.29 3.85 }
+== cal-09f992c-s100 start 2026-11-29 21:41:31 load { 3.51 3.29 3.85 }
+== cal-09f992c-s100 exit 0 secs 77 end 21:42:48 end-load { 2.95 3.20 3.76 }
+== cal-cand-s100 start 2026-11-29 21:42:48 load { 2.95 3.20 3.76 }
+== cal-cand-s100 exit 0 secs 81 end 21:44:09 end-load { 2.66 3.08 3.67 }
+== union-k s100 exit 0
+== rt-ba192b4-s100 start 2026-11-29 21:44:09 load { 2.66 3.08 3.67 }
+== rt-ba192b4-s100 exit 0 secs 454 end 21:51:43 end-load { 2.77 2.96 3.36 }
+== rt-09f992c-s100 start 2026-11-29 21:51:43 load { 2.77 2.96 3.36 }
+== rt-09f992c-s100 exit 0 secs 284 end 21:56:27 end-load { 1.96 2.57 3.09 }
+== rt-cand-s100 start 2026-11-29 21:56:27 load { 1.96 2.57 3.09 }
+== rt-cand-s100 exit 0 secs 278 end 22:01:05 end-load { 3.23 3.11 3.20 }
+== budget ba192b4-s100 exit 1
+== budget 09f992c-s100 exit 0
+== size-attr-full start 2026-11-29 22:01:05 load { 3.23 3.11 3.20 }
+== size-attr-full exit 0 secs 1 end 22:01:06 end-load { 3.23 3.11 3.20 }
+== size-attr-minimal start 2026-11-29 22:01:06 load { 3.23 3.11 3.20 }
+== size-attr-minimal exit 0 secs 1 end 22:01:07 end-load { 3.23 3.11 3.20 }
+== size-json start 2026-11-29 22:01:07 load { 3.23 3.11 3.20 }
+== size-json exit 0 secs 1 end 22:01:08 end-load { 3.23 3.11 3.20 }
+== init-cost start 2026-11-29 22:01:08 load { 3.23 3.11 3.20 }
+== init-cost exit 0 secs 85 end 22:02:33 end-load { 1.88 2.73 3.04 }
+== observation start 2026-11-29 22:02:33 load { 1.88 2.73 3.04 }
+== observation exit 0 secs 167 end 22:05:20 end-load { 2.79 2.86 3.04 }
+== alias-cost start 2026-11-29 22:05:20 load { 2.79 2.86 3.04 }
+== alias-cost exit 0 secs 18 end 22:05:38 end-load { 2.50 2.78 3.01 }
+== scope-inputs start 2026-11-29 22:05:38 load { 2.50 2.78 3.01 }
+== scope-inputs exit 0 secs 0 end 22:05:38 end-load { 2.50 2.78 3.01 }
+== factory-cost start 2026-11-29 22:05:38 load { 2.50 2.78 3.01 }
+== factory-cost exit 0 secs 20 end 22:05:58 end-load { 2.73 2.81 3.01 }
+== first-build start 2026-11-29 22:05:58 load { 2.73 2.81 3.01 }
+== first-build exit 0 secs 14 end 22:06:12 end-load { 2.95 2.86 3.02 }
+== g04-bigroots start 2026-11-29 22:06:12 load { 2.95 2.86 3.02 }
+== g04-bigroots exit 0 secs 0 end 22:06:12 end-load { 2.95 2.86 3.02 }
+== g04-rebuild start 2026-11-29 22:06:12 load { 2.95 2.86 3.02 }
+== g04-rebuild exit 0 secs 2 end 22:06:14 end-load { 2.95 2.86 3.02 }
+== override-many start 2026-11-29 22:06:14 load { 2.95 2.86 3.02 }
+== override-many exit 0 secs 7 end 22:06:21 end-load { 2.95 2.86 3.02 }
+== override-many-suite start 2026-11-29 22:06:21 load { 2.95 2.86 3.02 }
+== override-many-suite exit 0 secs 11 end 22:06:32 end-load { 2.73 2.81 3.00 }
+== pilot-09f992c start 2026-11-29 22:06:32 load { 2.73 2.81 3.00 }
+== pilot-09f992c exit 0 secs 8 end 22:06:40 end-load { 2.51 2.77 2.98 }
+== pilot-cand start 2026-11-29 22:06:40 load { 2.51 2.77 2.98 }
+== pilot-cand exit 0 secs 8 end 22:06:48 end-load { 2.34 2.72 2.97 }
+== budget pilot exit 1
+== compile-1000 start 2026-11-29 22:06:48 load { 2.34 2.72 2.97 }
+== compile-1000 exit 0 secs 138 end 22:09:06 end-load { 2.41 2.62 2.88 }
+== compile-1000-da6641b start 2026-11-29 22:09:06 load { 2.41 2.62 2.88 }
+== compile-1000-da6641b exit 1 secs 1 end-load { 2.41 2.62 2.88 }
+== cal-09f992c-s1000 start 2026-11-29 22:09:07 load { 2.41 2.62 2.88 }
+== cal-09f992c-s1000 exit 0 secs 71 end 22:10:18 end-load { 2.14 2.50 2.81 }
+== cal-cand-s1000 start 2026-11-29 22:10:18 load { 2.14 2.50 2.81 }
+== cal-cand-s1000 exit 0 secs 79 end 22:11:37 end-load { 3.03 2.63 2.83 }
+== union-k s1000 exit 0
+== rt-09f992c-s1000 start 2026-11-29 22:11:38 load { 3.03 2.63 2.83 }
+== rt-09f992c-s1000 exit 0 secs 750 end 22:24:08 end-load { 1.54 1.86 2.26 }
+== rt-cand-s1000 start 2026-11-29 22:24:08 load { 1.54 1.86 2.26 }
+== rt-cand-s1000 exit 0 secs 756 end 22:36:44 end-load { 2.00 2.07 2.20 }
+== budget 09f992c-s1000 exit 1
+== cal-09f992c-s5000 start 2026-11-29 22:36:44 load { 2.00 2.07 2.20 }
+== cal-09f992c-s5000 exit 0 secs 141 end 22:39:05 end-load { 1.63 1.89 2.10 }
+== cal-cand-s5000 start 2026-11-29 22:39:05 load { 1.63 1.89 2.10 }
+== cal-cand-s5000 exit 0 secs 143 end 22:41:28 end-load { 2.52 2.06 2.13 }
+== union-k s5000 exit 0
+== rt-09f992c-s5000 start 2026-11-29 22:41:28 load { 2.52 2.06 2.13 }
+== rt-09f992c-s5000 exit 0 secs 3065 end 23:32:33 end-load { 2.08 1.87 1.86 }
+== rt-cand-s5000 start 2026-11-29 23:32:33 load { 2.08 1.87 1.86 }
+== rt-cand-s5000 exit 0 secs 3041 end 00:23:14 end-load { 2.57 2.08 1.96 }
+== budget 09f992c-s5000 exit 0
+== campaign done 2026-11-30 00:23:14 load { 2.57 2.08 1.96 }

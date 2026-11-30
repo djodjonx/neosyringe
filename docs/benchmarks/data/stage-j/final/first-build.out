@@ -1,0 +1,82 @@
+{
+  "root": "/Users/jonathan/projects/neo-syringe-worktrees/feat-neosyringe-global",
+  "command": "node scripts/measure-first-build.mjs --root /Users/jonathan/projects/neo-syringe-worktrees/feat-neosyringe-global --runs 15",
+  "env": {
+    "node": "v22.23.2",
+    "os": "Darwin 27.2.0 darwin",
+    "cpu": "Apple M4 Max x16",
+    "loadavgBefore": [
+      3.33,
+      3.07,
+      3.41
+    ],
+    "startedAt": "2026-11-30T00:48:54.380Z",
+    "loadavgAfter": [
+      3.04,
+      3.02,
+      3.39
+    ],
+    "endedAt": "2026-11-30T00:49:08.420Z"
+  },
+  "staleDist": [],
+  "rows": [
+    {
+      "scenario": "first-build",
+      "runs": 15,
+      "importMs": {
+        "median": 161.27104200000002,
+        "min": 160.143875,
+        "p90": 165.073375
+      },
+      "firstBuildMs": {
+        "median": 199.895375,
+        "min": 196.9655,
+        "p90": 202.7725
+      },
+      "rssMb": {
+        "median": 194.28125,
+        "min": 193.1875,
+        "p90": 195.71875
+      }
+    },
+    {
+      "scenario": "first-devtools",
+      "runs": 15,
+      "importMs": {
+        "median": 161.012583,
+        "min": 157.01670800000002,
+        "p90": 164.68366699999999
+      },
+      "firstBuildMs": {
+        "median": 199.885,
+        "min": 195.14316699999998,
+        "p90": 200.861291
+      },
+      "configureMs": {
+        "median": 0.8499160000000074,
+        "min": 0.8039580000000228,
+        "p90": 0.8827499999999873
+      },
+      "firstGetMs": {
+        "median": 0.37466700000004494,
+        "min": 0.36095799999998235,
+        "p90": 0.407792000000029
+      },
+      "secondGetMs": {
+        "median": 0.038584000000014385,
+        "min": 0.03449999999997999,
+        "p90": 0.04270800000000463
+      },
+      "pageBytes": {
+        "median": 18489,
+        "min": 18489,
+        "p90": 18489
+      },
+      "rssMb": {
+        "median": 233.078125,
+        "min": 231.984375,
+        "p90": 235.71875
+      }
+    }
+  ]
+}

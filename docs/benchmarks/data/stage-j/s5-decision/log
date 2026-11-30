@@ -1,0 +1,10 @@
+== cal-ba start 21:00:58 load { 3.63 5.01 5.41 }
+== cal-ba exit 0 21:01:26 load { 3.74 4.92 5.36 }
+== cal-s5 start 21:01:26 load { 3.74 4.92 5.36 }
+== cal-s5 exit 0 21:01:55 load { 3.33 4.69 5.26 }
+== rt-ba start 21:01:55 load { 3.33 4.69 5.26 }
+== rt-ba exit 0 21:04:06 load { 3.88 4.39 5.06 }
+== rt-s5 start 21:04:06 load { 3.88 4.39 5.06 }
+== rt-s5 exit 0 21:05:58 load { 3.86 4.29 4.94 }
+== budget exit 1
+== done 21:05:58

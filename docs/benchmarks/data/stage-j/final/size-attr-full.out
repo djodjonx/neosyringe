@@ -1,0 +1,711 @@
+{
+  "node": "v22.23.2",
+  "compression": {
+    "input": "minified",
+    "gzipLevel": 9
+  },
+  "unit": "marginal bytes: full text minus the text without that span",
+  "graph": {
+    "providers": 12,
+    "multiContributions": 3,
+    "asyncSingletons": 1,
+    "emitter": "optimized",
+    "profile": "full"
+  },
+  "attribution": {
+    "total": {
+      "raw": 59014,
+      "min": 27867,
+      "gzip": 5088
+    },
+    "categories": {
+      "creators": {
+        "raw": 14316,
+        "min": 6050,
+        "gzip": 516
+      },
+      "factory-policy": {
+        "raw": 10872,
+        "min": 5587,
+        "gzip": 843
+      },
+      "accessors": {
+        "raw": 7335,
+        "min": 4393,
+        "gzip": 528
+      },
+      "dispatch-tables": {
+        "raw": 0,
+        "min": 0,
+        "gzip": 0
+      },
+      "resolve": {
+        "raw": 2622,
+        "min": 1690,
+        "gzip": 337
+      },
+      "lifecycle": {
+        "raw": 16957,
+        "min": 6983,
+        "gzip": 1316
+      },
+      "events": {
+        "raw": 565,
+        "min": 233,
+        "gzip": 55
+      },
+      "runtime-helpers": {
+        "raw": 4796,
+        "min": 2347,
+        "gzip": 697
+      },
+      "observation": {
+        "raw": 0,
+        "min": 0,
+        "gzip": 0
+      },
+      "debug-metadata": {
+        "raw": 149,
+        "min": 54,
+        "gzip": 17
+      },
+      "user-code": {
+        "raw": 575,
+        "min": 456,
+        "gzip": 79
+      },
+      "state": {
+        "raw": 490,
+        "min": 330,
+        "gzip": 110
+      },
+      "other-members": {
+        "raw": 0,
+        "min": 0,
+        "gzip": 0
+      },
+      "class-shell": {
+        "raw": 42,
+        "min": 0,
+        "gzip": 0
+      },
+      "imports": {
+        "raw": 0,
+        "min": 0,
+        "gzip": 0
+      },
+      "glue": {
+        "raw": 295,
+        "min": 138,
+        "gzip": 73
+      }
+    },
+    "members": {
+      "__neoContext": {
+        "raw": 427,
+        "min": 196,
+        "gzip": 58
+      },
+      "__neoController": {
+        "raw": 910,
+        "min": 357,
+        "gzip": 125
+      },
+      "__neoIdle": {
+        "raw": 118,
+        "min": 73,
+        "gzip": 9
+      },
+      "__neoIdleSignal": {
+        "raw": 28,
+        "min": 23,
+        "gzip": 2
+      },
+      "__neoInstalled": {
+        "raw": 27,
+        "min": 22,
+        "gzip": 7
+      },
+      "__neoLease": {
+        "raw": 1808,
+        "min": 842,
+        "gzip": 268
+      },
+      "__neoNoListeners": {
+        "raw": 41,
+        "min": 32,
+        "gzip": 5
+      },
+      "__neoNoOverrides": {
+        "raw": 41,
+        "min": 32,
+        "gzip": 1
+      },
+      "__neoPolicyOf": {
+        "raw": 270,
+        "min": 134,
+        "gzip": 58
+      },
+      "__neoPolicy_create_Port0_3e63c932": {
+        "raw": 46,
+        "min": 41,
+        "gzip": 5
+      },
+      "__neoPolicy_create_Port0_3e63c932Get": {
+        "raw": 474,
+        "min": 221,
+        "gzip": 10
+      },
+      "__neoPolicy_create_Port10_bd3283a1": {
+        "raw": 47,
+        "min": 42,
+        "gzip": 2
+      },
+      "__neoPolicy_create_Port10_bd3283a1Get": {
+        "raw": 505,
+        "min": 251,
+        "gzip": 16
+      },
+      "__neoPolicy_create_Port11_f44e9011": {
+        "raw": 47,
+        "min": 42,
+        "gzip": 2
+      },
+      "__neoPolicy_create_Port11_f44e9011Get": {
+        "raw": 506,
+        "min": 252,
+        "gzip": 18
+      },
+      "__neoPolicy_create_Port1_31b73d01": {
+        "raw": 46,
+        "min": 41,
+        "gzip": 2
+      },
+      "__neoPolicy_create_Port1_31b73d01Get": {
+        "raw": 502,
+        "min": 248,
+        "gzip": 14
+      },
+      "__neoPolicy_create_Port2_56acdf86": {
+        "raw": 46,
+        "min": 41,
+        "gzip": 2
+      },
+      "__neoPolicy_create_Port2_56acdf86Get": {
+        "raw": 502,
+        "min": 248,
+        "gzip": 15
+      },
+      "__neoPolicy_create_Port3_d8c55e23": {
+        "raw": 46,
+        "min": 41,
+        "gzip": 2
+      },
+      "__neoPolicy_create_Port3_d8c55e23Get": {
+        "raw": 502,
+        "min": 248,
+        "gzip": 15
+      },
+      "__neoPolicy_create_Port4_694164db": {
+        "raw": 46,
+        "min": 41,
+        "gzip": 2
+      },
+      "__neoPolicy_create_Port4_694164dbGet": {
+        "raw": 502,
+        "min": 248,
+        "gzip": 15
+      },
+      "__neoPolicy_create_Port5_2f593409": {
+        "raw": 46,
+        "min": 41,
+        "gzip": 2
+      },
+      "__neoPolicy_create_Port5_2f593409Get": {
+        "raw": 502,
+        "min": 248,
+        "gzip": 15
+      },
+      "__neoPolicy_create_Port6_779270ca": {
+        "raw": 46,
+        "min": 41,
+        "gzip": 2
+      },
+      "__neoPolicy_create_Port6_779270caGet": {
+        "raw": 502,
+        "min": 248,
+        "gzip": 15
+      },
+      "__neoPolicy_create_Port7_8227698b": {
+        "raw": 46,
+        "min": 41,
+        "gzip": 2
+      },
+      "__neoPolicy_create_Port7_8227698bGet": {
+        "raw": 502,
+        "min": 248,
+        "gzip": 15
+      },
+      "__neoPolicy_create_Port8_e275a895": {
+        "raw": 46,
+        "min": 41,
+        "gzip": 2
+      },
+      "__neoPolicy_create_Port8_e275a895Get": {
+        "raw": 502,
+        "min": 248,
+        "gzip": 15
+      },
+      "__neoPolicy_create_Port9_0c729b4a": {
+        "raw": 46,
+        "min": 41,
+        "gzip": 2
+      },
+      "__neoPolicy_create_Port9_0c729b4aGet": {
+        "raw": 502,
+        "min": 248,
+        "gzip": 17
+      },
+      "__neoRead_create_Port0_3e63c932": {
+        "raw": 135,
+        "min": 60,
+        "gzip": 11
+      },
+      "__neoRead_create_Port10_bd3283a1": {
+        "raw": 153,
+        "min": 83,
+        "gzip": 7
+      },
+      "__neoRead_create_Port11_f44e9011": {
+        "raw": 154,
+        "min": 84,
+        "gzip": 8
+      },
+      "__neoRead_create_Port1_31b73d01": {
+        "raw": 152,
+        "min": 82,
+        "gzip": 6
+      },
+      "__neoRead_create_Port2_56acdf86": {
+        "raw": 152,
+        "min": 82,
+        "gzip": 5
+      },
+      "__neoRead_create_Port3_d8c55e23": {
+        "raw": 152,
+        "min": 82,
+        "gzip": 5
+      },
+      "__neoRead_create_Port4_694164db": {
+        "raw": 152,
+        "min": 82,
+        "gzip": 5
+      },
+      "__neoRead_create_Port5_2f593409": {
+        "raw": 152,
+        "min": 82,
+        "gzip": 5
+      },
+      "__neoRead_create_Port6_779270ca": {
+        "raw": 152,
+        "min": 82,
+        "gzip": 5
+      },
+      "__neoRead_create_Port7_8227698b": {
+        "raw": 152,
+        "min": 82,
+        "gzip": 5
+      },
+      "__neoRead_create_Port8_e275a895": {
+        "raw": 152,
+        "min": 82,
+        "gzip": 5
+      },
+      "__neoRead_create_Port9_0c729b4a": {
+        "raw": 152,
+        "min": 82,
+        "gzip": 7
+      },
+      "_borrowed": {
+        "raw": 29,
+        "min": 22,
+        "gzip": 10
+      },
+      "_close": {
+        "raw": 7433,
+        "min": 2332,
+        "gzip": 189
+      },
+      "_closed": {
+        "raw": 21,
+        "min": 11,
+        "gzip": 4
+      },
+      "_dependencyGraph": {
+        "raw": 42,
+        "min": 32,
+        "gzip": 5
+      },
+      "_destroyWork": {
+        "raw": 18,
+        "min": 13,
+        "gzip": 3
+      },
+      "_direct_Plugin_da7f17c6_0": {
+        "raw": 355,
+        "min": 245,
+        "gzip": 8
+      },
+      "_direct_Plugin_da7f17c6_1": {
+        "raw": 355,
+        "min": 245,
+        "gzip": 14
+      },
+      "_direct_Plugin_da7f17c6_2": {
+        "raw": 355,
+        "min": 245,
+        "gzip": 14
+      },
+      "_failure": {
+        "raw": 14,
+        "min": 9,
+        "gzip": 5
+      },
+      "_get_Boot_2716c27d": {
+        "raw": 341,
+        "min": 236,
+        "gzip": 52
+      },
+      "_get_Port0_3e63c932": {
+        "raw": 514,
+        "min": 284,
+        "gzip": 31
+      },
+      "_get_Port10_bd3283a1": {
+        "raw": 498,
+        "min": 291,
+        "gzip": 31
+      },
+      "_get_Port11_f44e9011": {
+        "raw": 498,
+        "min": 291,
+        "gzip": 31
+      },
+      "_get_Port1_31b73d01": {
+        "raw": 491,
+        "min": 284,
+        "gzip": 34
+      },
+      "_get_Port2_56acdf86": {
+        "raw": 491,
+        "min": 284,
+        "gzip": 31
+      },
+      "_get_Port3_d8c55e23": {
+        "raw": 491,
+        "min": 284,
+        "gzip": 31
+      },
+      "_get_Port4_694164db": {
+        "raw": 491,
+        "min": 284,
+        "gzip": 31
+      },
+      "_get_Port5_2f593409": {
+        "raw": 491,
+        "min": 284,
+        "gzip": 31
+      },
+      "_get_Port6_779270ca": {
+        "raw": 491,
+        "min": 284,
+        "gzip": 31
+      },
+      "_get_Port7_8227698b": {
+        "raw": 491,
+        "min": 284,
+        "gzip": 31
+      },
+      "_get_Port8_e275a895": {
+        "raw": 491,
+        "min": 284,
+        "gzip": 31
+      },
+      "_get_Port9_0c729b4a": {
+        "raw": 491,
+        "min": 284,
+        "gzip": 32
+      },
+      "_graph": {
+        "raw": 107,
+        "min": 22,
+        "gzip": 2
+      },
+      "_guardPublic": {
+        "raw": 113,
+        "min": 70,
+        "gzip": 22
+      },
+      "_initJournal": {
+        "raw": 23,
+        "min": 16,
+        "gzip": 7
+      },
+      "_initRunning": {
+        "raw": 26,
+        "min": 16,
+        "gzip": 2
+      },
+      "_initWork": {
+        "raw": 15,
+        "min": 10,
+        "gzip": 1
+      },
+      "_neoAbort": {
+        "raw": 160,
+        "min": 81,
+        "gzip": 19
+      },
+      "_neoCheck": {
+        "raw": 192,
+        "min": 100,
+        "gzip": 20
+      },
+      "_neoDisposer": {
+        "raw": 854,
+        "min": 403,
+        "gzip": 139
+      },
+      "_neoEarlyJoin": {
+        "raw": 581,
+        "min": 177,
+        "gzip": 57
+      },
+      "_neoFail": {
+        "raw": 234,
+        "min": 111,
+        "gzip": 44
+      },
+      "_neoPend": {
+        "raw": 159,
+        "min": 54,
+        "gzip": 13
+      },
+      "_neoRefuse": {
+        "raw": 578,
+        "min": 435,
+        "gzip": 66
+      },
+      "_neoSignal": {
+        "raw": 519,
+        "min": 210,
+        "gzip": 43
+      },
+      "_neoTake": {
+        "raw": 387,
+        "min": 153,
+        "gzip": 40
+      },
+      "_resolveAllInternal": {
+        "raw": 529,
+        "min": 342,
+        "gzip": 41
+      },
+      "_resolveInternal": {
+        "raw": 1592,
+        "min": 1082,
+        "gzip": 214
+      },
+      "_runInitialize": {
+        "raw": 2459,
+        "min": 1020,
+        "gzip": 232
+      },
+      "_startInitialize": {
+        "raw": 2480,
+        "min": 1011,
+        "gzip": 268
+      },
+      "_state": {
+        "raw": 24,
+        "min": 17,
+        "gzip": 7
+      },
+      "_touchClosed": {
+        "raw": 111,
+        "min": 57,
+        "gzip": 19
+      },
+      "clearOverrides": {
+        "raw": 131,
+        "min": 109,
+        "gzip": 10
+      },
+      "constructor": {
+        "raw": 73,
+        "min": 42,
+        "gzip": 14
+      },
+      "createScope": {
+        "raw": 584,
+        "min": 425,
+        "gzip": 38
+      },
+      "create_Boot_2716c27d": {
+        "raw": 473,
+        "min": 209,
+        "gzip": 17
+      },
+      "create_Plugin_da7f17c6_0": {
+        "raw": 464,
+        "min": 203,
+        "gzip": 5
+      },
+      "create_Plugin_da7f17c6_1": {
+        "raw": 464,
+        "min": 203,
+        "gzip": 8
+      },
+      "create_Plugin_da7f17c6_2": {
+        "raw": 464,
+        "min": 203,
+        "gzip": 8
+      },
+      "create_Port0_3e63c932": {
+        "raw": 1048,
+        "min": 393,
+        "gzip": 15
+      },
+      "create_Port10_bd3283a1": {
+        "raw": 1092,
+        "min": 443,
+        "gzip": 25
+      },
+      "create_Port11_f44e9011": {
+        "raw": 1094,
+        "min": 445,
+        "gzip": 25
+      },
+      "create_Port1_31b73d01": {
+        "raw": 1088,
+        "min": 439,
+        "gzip": 18
+      },
+      "create_Port2_56acdf86": {
+        "raw": 1088,
+        "min": 439,
+        "gzip": 25
+      },
+      "create_Port3_d8c55e23": {
+        "raw": 1088,
+        "min": 439,
+        "gzip": 25
+      },
+      "create_Port4_694164db": {
+        "raw": 1088,
+        "min": 439,
+        "gzip": 24
+      },
+      "create_Port5_2f593409": {
+        "raw": 1088,
+        "min": 439,
+        "gzip": 25
+      },
+      "create_Port6_779270ca": {
+        "raw": 1088,
+        "min": 439,
+        "gzip": 25
+      },
+      "create_Port7_8227698b": {
+        "raw": 1088,
+        "min": 439,
+        "gzip": 24
+      },
+      "create_Port8_e275a895": {
+        "raw": 1088,
+        "min": 439,
+        "gzip": 26
+      },
+      "create_Port9_0c729b4a": {
+        "raw": 1088,
+        "min": 439,
+        "gzip": 26
+      },
+      "destroy": {
+        "raw": 1375,
+        "min": 624,
+        "gzip": 117
+      },
+      "formatToken": {
+        "raw": 433,
+        "min": 220,
+        "gzip": 97
+      },
+      "initialize": {
+        "raw": 1306,
+        "min": 886,
+        "gzip": 186
+      },
+      "instances": {
+        "raw": 27,
+        "min": 18,
+        "gzip": 2
+      },
+      "name": {
+        "raw": 10,
+        "min": 5,
+        "gzip": 2
+      },
+      "notifyResolve": {
+        "raw": 306,
+        "min": 75,
+        "gzip": 20
+      },
+      "on": {
+        "raw": 259,
+        "min": 158,
+        "gzip": 33
+      },
+      "override": {
+        "raw": 141,
+        "min": 106,
+        "gzip": 7
+      },
+      "overrideMany": {
+        "raw": 137,
+        "min": 108,
+        "gzip": 9
+      },
+      "overrides": {
+        "raw": 47,
+        "min": 29,
+        "gzip": 6
+      },
+      "resolve": {
+        "raw": 101,
+        "min": 63,
+        "gzip": 8
+      },
+      "resolveAll": {
+        "raw": 121,
+        "min": 83,
+        "gzip": 13
+      },
+      "resolveListeners": {
+        "raw": 54,
+        "min": 36,
+        "gzip": 7
+      },
+      "resolveMany": {
+        "raw": 279,
+        "min": 120,
+        "gzip": 29
+      }
+    },
+    "residual": {
+      "raw": 0,
+      "min": -394,
+      "gzip": 517
+    }
+  }
+}

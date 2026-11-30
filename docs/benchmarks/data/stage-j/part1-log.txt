@@ -1,0 +1,20 @@
+== campaign start 2026-11-29 18:34:34 load { 7.58 16.73 13.99 } node v22.23.2 cpu Apple M4 Max head 921eb38
+wait load 7.58 18:34:34
+== cal-ba192b4-s10 start 2026-11-29 18:35:34 load { 3.30 13.83 13.09 }
+== cal-ba192b4-s10 exit 0 secs 57 end 18:36:31 end-load { 4.58 12.40 12.60 }
+wait load 4.58 18:36:31
+== cal-09f992c-s10 start 2026-11-29 18:37:31 load { 3.42 10.59 11.91 }
+== cal-09f992c-s10 exit 0 secs 57 end 18:38:28 end-load { 2.68 9.18 11.30 }
+== cal-cand-s10 start 2026-11-29 18:38:28 load { 2.68 9.18 11.30 }
+== cal-cand-s10 exit 0 secs 58 end 18:39:26 end-load { 3.97 8.33 10.83 }
+== union-k s10 exit 0
+== rt-ba192b4-s10 start 2026-11-29 18:39:26 load { 3.97 8.33 10.83 }
+== rt-ba192b4-s10 exit 0 secs 290 end 18:44:16 end-load { 3.89 5.27 8.64 }
+== rt-09f992c-s10 start 2026-11-29 18:44:16 load { 3.89 5.27 8.64 }
+== rt-09f992c-s10 exit 0 secs 258 end 18:48:34 end-load { 3.06 3.96 7.16 }
+== rt-cand-s10 start 2026-11-29 18:48:34 load { 3.06 3.96 7.16 }
+== rt-cand-s10 exit 0 secs 244 end 18:52:38 end-load { 3.20 3.29 6.05 }
+== budget ba192b4-s10 exit 1
+== budget 09f992c-s10 exit 0
+== cal-ba192b4-s100 start 2026-11-29 18:52:38 load { 3.20 3.29 6.05 }
+== part1 stopped for S5 18:53:35

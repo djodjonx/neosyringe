@@ -1,0 +1,25 @@
+di	2ms mock database delay	cpuMsPerRequest	1.010	0.008	pass
+di	2ms mock database delay	allocatedBytesPerRequest	1.007	953.120	pass
+di	2ms mock database delay	latencyP50	0.991	0.284	pass
+di	2ms mock database delay	latencyP95	1.005	0.114	pass
+di	2ms mock database delay	latencyP99	0.995	0.268	pass
+di	2ms mock database delay	throughputInverse	0.999	0.000	pass
+di	no delay	cpuMsPerRequest	0.988	0.004	pass
+di	no delay	allocatedBytesPerRequest	1.007	953.120	pass
+di	no delay	latencyP50	0.974	0.063	pass
+di	no delay	latencyP95	0.980	0.090	pass
+di	no delay	latencyP99	1.010	0.137	inconclusive
+di	no delay	throughputInverse	0.971	0.000	pass
+manual	2ms mock database delay	cpuMsPerRequest	1.027	0.013	pass
+manual	2ms mock database delay	allocatedBytesPerRequest	0.997	793.344	pass
+manual	2ms mock database delay	latencyP50	0.991	0.056	pass
+manual	2ms mock database delay	latencyP95	1.023	0.182	pass
+manual	2ms mock database delay	latencyP99	0.996	0.410	pass
+manual	2ms mock database delay	throughputInverse	1.013	0.000	pass
+manual	no delay	cpuMsPerRequest	0.988	0.009	pass
+manual	no delay	allocatedBytesPerRequest	0.997	793.344	pass
+manual	no delay	latencyP50	1.002	0.020	pass
+manual	no delay	latencyP95	1.016	0.090	pass
+manual	no delay	latencyP99	0.997	0.134	inconclusive
+manual	no delay	throughputInverse	0.996	0.000	pass
+verdict inconclusive

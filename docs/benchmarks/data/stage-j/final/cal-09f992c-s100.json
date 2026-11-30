@@ -1,0 +1,206 @@
+{
+  "environment": {
+    "node": "v22.23.2",
+    "typescript": "5.9.3",
+    "sha": "c6bc9a59e5ff35145badb752271ba5ede4d0ef5f",
+    "dirty": false,
+    "cpu": "Apple M4 Max",
+    "cores": 16,
+    "memory": 68719476736,
+    "os": "Darwin 27.2.0 darwin",
+    "flags": "[\"--expose-gc\"]",
+    "timerResolutionNs": 84.00000000108321
+  },
+  "params": {
+    "sizes": [
+      100
+    ],
+    "shapes": [
+      "flat",
+      "chain",
+      "diamond",
+      "multi",
+      "parent"
+    ],
+    "profiles": [
+      "full",
+      "minimal"
+    ],
+    "modes": [
+      "open",
+      "closed"
+    ],
+    "processes": 5,
+    "samples": 7,
+    "resolveCount": 100000,
+    "resolveBatches": 7,
+    "sampleMinimumNs": 1000000,
+    "k": {
+      "flat|full|open|100": {
+        "create": 100000,
+        "createScope": 100000,
+        "initialize": 10000,
+        "destroy": 1000,
+        "cold-resolve": 100000,
+        "warm-resolve": 100000
+      },
+      "flat|full|closed|100": {
+        "create": 100000,
+        "createScope": 100000,
+        "initialize": 10000,
+        "destroy": 1000,
+        "cold-resolve": 100000,
+        "warm-resolve": 100000
+      },
+      "flat|minimal|open|100": {
+        "create": 100000,
+        "createScope": 100000,
+        "initialize": 10000,
+        "destroy": 1000,
+        "cold-resolve": 100000,
+        "warm-resolve": 100000
+      },
+      "flat|minimal|closed|100": {
+        "create": 100000,
+        "createScope": 100000,
+        "initialize": 10000,
+        "destroy": 1000,
+        "cold-resolve": 100000,
+        "warm-resolve": 100000
+      },
+      "chain|full|open|100": {
+        "create": 100000,
+        "createScope": 100000,
+        "initialize": 10000,
+        "destroy": 1000,
+        "cold-resolve": 1000,
+        "warm-resolve": 100000
+      },
+      "chain|full|closed|100": {
+        "create": 10000,
+        "createScope": 100000,
+        "initialize": 10000,
+        "destroy": 1000,
+        "cold-resolve": 1000,
+        "warm-resolve": 100000
+      },
+      "chain|minimal|open|100": {
+        "create": 100000,
+        "createScope": 100000,
+        "initialize": 10000,
+        "destroy": 1000,
+        "cold-resolve": 1000,
+        "warm-resolve": 100000
+      },
+      "chain|minimal|closed|100": {
+        "create": 100000,
+        "createScope": 100000,
+        "initialize": 10000,
+        "destroy": 1000,
+        "cold-resolve": 1000,
+        "warm-resolve": 100000
+      },
+      "diamond|full|open|100": {
+        "create": 100000,
+        "createScope": 100000,
+        "initialize": 10000,
+        "destroy": 1000,
+        "cold-resolve": 10000,
+        "warm-resolve": 100000
+      },
+      "diamond|full|closed|100": {
+        "create": 100000,
+        "createScope": 100000,
+        "initialize": 10000,
+        "destroy": 1000,
+        "cold-resolve": 10000,
+        "warm-resolve": 100000
+      },
+      "diamond|minimal|open|100": {
+        "create": 100000,
+        "createScope": 100000,
+        "initialize": 10000,
+        "destroy": 1000,
+        "cold-resolve": 10000,
+        "warm-resolve": 100000
+      },
+      "diamond|minimal|closed|100": {
+        "create": 100000,
+        "createScope": 100000,
+        "initialize": 10000,
+        "destroy": 1000,
+        "cold-resolve": 10000,
+        "warm-resolve": 100000
+      },
+      "multi|full|open|100": {
+        "create": 100000,
+        "createScope": 100000,
+        "initialize": 10000,
+        "destroy": 1000,
+        "cold-resolve": 1000,
+        "warm-resolve": 500
+      },
+      "multi|full|closed|100": {
+        "create": 10000,
+        "createScope": 10000,
+        "initialize": 10000,
+        "destroy": 1000,
+        "cold-resolve": 100,
+        "warm-resolve": 500
+      },
+      "multi|minimal|open|100": {
+        "create": 100000,
+        "createScope": 100000,
+        "initialize": 10000,
+        "destroy": 1000,
+        "cold-resolve": 1000,
+        "warm-resolve": 1000
+      },
+      "multi|minimal|closed|100": {
+        "create": 100000,
+        "createScope": 100000,
+        "initialize": 10000,
+        "destroy": 1000,
+        "cold-resolve": 1000,
+        "warm-resolve": 1000
+      },
+      "parent|full|open|100": {
+        "create": 100000,
+        "createScope": 100000,
+        "initialize": 10000,
+        "destroy": 1000,
+        "cold-resolve": 100000,
+        "warm-resolve": 100000
+      },
+      "parent|full|closed|100": {
+        "create": 10000,
+        "createScope": 100000,
+        "initialize": 10000,
+        "destroy": 1000,
+        "cold-resolve": 10000,
+        "warm-resolve": 100000
+      },
+      "parent|minimal|open|100": {
+        "create": 100000,
+        "createScope": 100000,
+        "initialize": 10000,
+        "destroy": 1000,
+        "cold-resolve": 100000,
+        "warm-resolve": 100000
+      },
+      "parent|minimal|closed|100": {
+        "create": 100000,
+        "createScope": 100000,
+        "initialize": 10000,
+        "destroy": 1000,
+        "cold-resolve": 10000,
+        "warm-resolve": 100000
+      }
+    },
+    "multiResolveCount": "max(256, floor(50000 / size))",
+    "buildGroups": "5x7; size>=1000 is 1x7",
+    "caseOrder": "process-outer, reverse-odd"
+  },
+  "schedule": [],
+  "calibrateOnly": true
+}
