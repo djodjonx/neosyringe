@@ -23,18 +23,18 @@ const STUB = `
   function useInterface<T>(): any { return null; }
 `;
 
-const DIAMOND = path.join(ROOT, 'diamond.ts');
-const OTHER = path.join(ROOT, 'other.ts');
-const OPAQUE = path.join(ROOT, 'opaque.ts');
-const MISSING = path.join(ROOT, 'missing.ts');
-const CYCLE = path.join(ROOT, 'cycle.ts');
-const DUPLICATE = path.join(ROOT, 'duplicate.ts');
-const SUPPLIER = path.join(ROOT, 'supplier.ts');
-const NEEDY = path.join(ROOT, 'needy.ts');
-const TWO = path.join(ROOT, 'two.ts');
-const PARTS = path.join(ROOT, 'parts.ts');
-const STRAY_TWO = path.join(ROOT, 'stray-two.ts');
-const STRAY_ONE = path.join(ROOT, 'stray-one.ts');
+const DIAMOND = path.posix.join(ROOT, 'diamond.ts');
+const OTHER = path.posix.join(ROOT, 'other.ts');
+const OPAQUE = path.posix.join(ROOT, 'opaque.ts');
+const MISSING = path.posix.join(ROOT, 'missing.ts');
+const CYCLE = path.posix.join(ROOT, 'cycle.ts');
+const DUPLICATE = path.posix.join(ROOT, 'duplicate.ts');
+const SUPPLIER = path.posix.join(ROOT, 'supplier.ts');
+const NEEDY = path.posix.join(ROOT, 'needy.ts');
+const TWO = path.posix.join(ROOT, 'two.ts');
+const PARTS = path.posix.join(ROOT, 'parts.ts');
+const STRAY_TWO = path.posix.join(ROOT, 'stray-two.ts');
+const STRAY_ONE = path.posix.join(ROOT, 'stray-one.ts');
 
 const files = new Map<string, string>([
   [DIAMOND, `${STUB}

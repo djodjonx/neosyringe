@@ -1,3 +1,4 @@
+import { sameFile } from '../../core/tests/helpers/tsPath';
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -71,7 +72,7 @@ function check(profile: 'full' | 'minimal', closed: boolean, invalid: boolean, c
   const original = ts.createProgram([file], parsed.options);
   const transformed = transformer(original, undefined, { project: configPath }, { ts });
   expect(transformed.getSourceFile(file)?.text).toContain('class NeoContainer_');
-  const diagnostics = ts.getPreEmitDiagnostics(transformed).filter(d => !d.file || d.file.fileName === file);
+  const diagnostics = ts.getPreEmitDiagnostics(transformed).filter(d => !d.file || sameFile(d.file.fileName, file));
   if (!invalid) expect(diagnostics.map(d => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual([]);
   return diagnostics.map(d => d.code);
 }

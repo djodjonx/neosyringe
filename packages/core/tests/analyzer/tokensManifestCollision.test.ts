@@ -12,6 +12,7 @@ import { readTokensManifest } from '../../src/analyzer/shared/tokensManifest';
 import { emitTokensManifest } from '../../../cli/src/tokensManifest';
 import { TSContext } from '../../src/TSContext';
 import { createFastProgram, warmLibCache } from '../fastProgram';
+import { textAt } from '../helpers/tsPath';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const neosyringeEntry = path.join(repoRoot, 'packages/neosyringe/dist/index.d.mts');
@@ -44,13 +45,14 @@ function variableType(program: ts.Program, fileName: string, name: string): ts.T
 }
 
 function programOf(files: Record<string, string>): { program: ts.Program; file: string } {
+  const virtualFiles = new Map(Object.entries(files));
   const file = Object.keys(files)[0];
   if (!file) throw new Error('missing file');
   const options = { strict: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext };
   const host = ts.createCompilerHost(options);
   const original = host.getSourceFile.bind(host);
   host.getSourceFile = (fileName, languageVersion, onError, create) => {
-    const text = files[fileName];
+    const text = textAt(virtualFiles, fileName);
     if (text !== undefined) return ts.createSourceFile(fileName, text, languageVersion, true);
     return original(fileName, languageVersion, onError, create);
   };

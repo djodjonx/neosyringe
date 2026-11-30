@@ -1,7 +1,7 @@
 // scripts/ci/lib/pack-archive.mjs
 // Where a consumer finds the types of the package: its source, a fresh `pnpm pack` archive, a given archive or an
 // extracted folder. Used by scripts/ci/consumer-types.mjs and scripts/ci/consumer-types-scale.mjs.
-import { spawnSync } from 'node:child_process';
+import crossSpawn from 'cross-spawn';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { assertDistNewerThanSrc, assertTarballFromBuild, extractTarball } from './tarball-proof.mjs';
@@ -33,7 +33,7 @@ export function typesEntry(dir, subpath = '.') {
  * Returns the tarball path.
  */
 export function packFresh(packageDir, destDir) {
-  const packed = spawnSync('pnpm', ['pack', '--json', '--pack-destination', destDir], {
+  const packed = crossSpawn.sync('pnpm', ['pack', '--json', '--pack-destination', destDir], {
     cwd: packageDir,
     encoding: 'utf8',
     maxBuffer: 32 * 1024 * 1024,

@@ -65,7 +65,7 @@ const PRODUCER = { neosyringe: { tokensManifest: './dist/tokens-manifest.json' }
 
 /** The error the resolver raises for the type of `probe` in a consumer file that imports `User` from the linked package. */
 function typeId(app: string, options: ts.CompilerOptions, from = '@acme/unit/dist/user'): string | NeoTokenError {
-  const file = path.join(app, 'consumer.ts');
+  const file = path.join(app, 'consumer.ts').replace(/\\/g, '/');
   const text = `import type { User } from '${from}';\nexport const probe: User = null!;\n`;
   const compiler: ts.CompilerOptions = {
     strict: true,

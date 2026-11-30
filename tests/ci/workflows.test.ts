@@ -383,7 +383,7 @@ describe('CI workflows', () => {
     expect(windows?.runsOn).toBe('windows-latest');
     const setup = windows?.steps.find((step) => step.uses === './.github/actions/setup-node-pnpm');
     expect(String(setup?.with['node-version'])).toBe('22');
-    expect(runs(windows!)).toEqual(['pnpm build', 'pnpm test', 'pnpm test:e2e']);
+    expect(runs(windows!)).toEqual(['pnpm build', 'pnpm -r --workspace-concurrency=1 --no-bail run test', 'pnpm test:e2e', 'node scripts/ci/consumer-dist.mjs']);
     const checkoutAt = windows!.steps.findIndex((step) => step.uses === 'actions/checkout@v4');
     const firstRunAt = windows!.steps.findIndex((step) => step.run !== undefined);
     expect(checkoutAt).toBeGreaterThanOrEqual(0);
@@ -397,8 +397,9 @@ describe('CI workflows', () => {
       'actions/checkout@v4',
       './.github/actions/setup-node-pnpm',
       'pnpm build',
-      'pnpm test',
+      'pnpm -r --workspace-concurrency=1 --no-bail run test',
       'pnpm test:e2e',
+      'node scripts/ci/consumer-dist.mjs',
     ]);
   });
 

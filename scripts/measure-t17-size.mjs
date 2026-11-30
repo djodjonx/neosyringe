@@ -42,7 +42,7 @@ const plugin = unpluginRequire('./dist/index.cjs');
 const { Analyzer } = await import(pathToFileURL(resolve(root, 'packages/core/dist/analyzer/index.mjs')).href);
 const { Generator } = await import(pathToFileURL(resolve(root, 'packages/core/dist/generator/index.mjs')).href);
 
-const FIXTURE = resolve(root, 'virtual-t17-size/fixture.ts');
+const FIXTURE = resolve(root, 'virtual-t17-size/fixture.ts').replace(/\\/g, '/');
 const PROVIDERS = 12;
 const JSON_OUTPUT = process.argv.includes('--json');
 const BREAKDOWN = process.argv.includes('--breakdown');

@@ -10,6 +10,7 @@ import type { AnalysisError } from '../../packages/core/src/analyzer';
 import type { TokensManifest } from '../../packages/core/src/analyzer/shared/tokensManifest';
 import { emitTokensManifest } from '../../packages/cli/src/tokensManifest';
 import { TSContext } from '../../packages/core/src/TSContext';
+import { textAt } from '../../packages/core/tests/helpers/tsPath';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const fixtureSrc = path.join(repoRoot, 'tests/e2e/fixtures/t15-producer/src');
@@ -77,11 +78,12 @@ function consumerSource(imports: { binding: string; from: string }[], body: stri
 }
 
 function programFrom(files: Record<string, string>): ts.Program {
+  const virtualFiles = new Map(Object.entries(files));
   const names = Object.keys(files);
   const host = ts.createCompilerHost({ strict: true, target: ts.ScriptTarget.ES2022 });
   const original = host.getSourceFile.bind(host);
   host.getSourceFile = (fileName, languageVersion, onError, create) => {
-    const text = files[fileName];
+    const text = textAt(virtualFiles, fileName);
     if (text !== undefined) return ts.createSourceFile(fileName, text, languageVersion, true);
     return original(fileName, languageVersion, onError, create);
   };
@@ -174,8 +176,8 @@ describe('T15 token manifest', () => {
     TSContext.runWithProjectRoot(producerRoot, () => {
       const checker = program.getTypeChecker();
       const service = new TokenResolverService(checker);
-      const userFile = resolved.fileNames.find((file) => file.endsWith(`${path.sep}types.ts`));
-      const tokenFile = resolved.fileNames.find((file) => file.endsWith(`${path.sep}tokens.ts`));
+      const userFile = resolved.fileNames.find((file) => path.basename(file) === 'types.ts');
+      const tokenFile = resolved.fileNames.find((file) => path.basename(file) === 'tokens.ts');
       if (!userFile || !tokenFile) throw new Error('producer sources missing');
       producerUserKey = service.getTypeId(variableType(program, userFile, 'userProbe'));
       producerRepoKey = service.getTypeId(variableType(program, tokenFile, 'repoProbe'));

@@ -13,7 +13,7 @@
 // byte against its manifest, instead of packing again; each installed package is then audited (archive-audit.mjs):
 // declared runtime imports only, no local path, no tooling import.
 import { checkTransformedConsumerTypes } from './lib/transformed-consumer-types.mjs';
-import { spawnSync } from 'node:child_process';
+import crossSpawn from 'cross-spawn';
 import { createRequire } from 'node:module';
 import {
   cpSync,
@@ -83,7 +83,7 @@ function fail(message) {
 }
 
 function run(command, args, cwd) {
-  const result = spawnSync(command, args, {
+  const result = crossSpawn.sync(command, args, {
     cwd,
     encoding: 'utf8',
     maxBuffer: 32 * 1024 * 1024,
@@ -93,7 +93,7 @@ function run(command, args, cwd) {
     status: result.status ?? 1,
     stdout: result.stdout ?? '',
     stderr: result.stderr ?? '',
-    output: `${result.stdout ?? ''}\n${result.stderr ?? ''}`,
+    output: `${result.stdout ?? ''}\n${result.stderr ?? ''}${result.error ? `\n${result.error.message}` : ''}`,
   };
 }
 
@@ -381,14 +381,18 @@ insideConsumer(require.resolve('@djodjonx/neosyringe-lsp'));
   if (probe.status !== 0) fail(`import/require failed\n${probe.output}`);
   step('import and require ok');
 
-  const bin = path.join(consumerDir, 'node_modules/.bin/neosyringe-check');
+  const bin = path.join(consumerDir, 'node_modules/.bin', process.platform === 'win32' ? 'neosyringe-check.cmd' : 'neosyringe-check');
   if (!existsSync(bin)) fail(`installed CLI bin is missing: ${bin}`);
-  if (!lstatSync(bin).isSymbolicLink()) fail('installed CLI bin is not the npm symlink');
+  if (process.platform === 'win32') {
+    if (!lstatSync(bin).isFile()) fail('installed CLI bin is not the npm command shim');
+  } else if (!lstatSync(bin).isSymbolicLink()) {
+    fail('installed CLI bin is not the npm symlink');
+  }
   assertInsideConsumer(bin, 'cli bin');
   const cli = run(bin, ['--project', 'does-not-exist.json'], consumerDir);
-  if (cli.status === 0) fail(`installed CLI through its symlink exited 0\n${cli.output}`);
-  if (!cli.output.includes('[NeoSyringe]')) fail(`installed CLI through its symlink printed nothing\n${cli.output}`);
-  step('installed CLI symlink prints and exits non-zero');
+  if (cli.status === 0) fail(`installed CLI through its installed executable exited 0\n${cli.output}`);
+  if (!cli.output.includes('[NeoSyringe]')) fail(`installed CLI through its installed executable printed nothing\n${cli.output}`);
+  step('installed CLI executable prints and exits non-zero');
 
   const effectDir = path.join(consumerDir, 'node_modules/@acme/effect');
   mkdirSync(effectDir, { recursive: true });

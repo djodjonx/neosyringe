@@ -3,7 +3,7 @@
 // (implementation/src/reference/t08-release.mjs) without its topic 11 decision, which the global gate replaces.
 // Every refusal is a QualificationRefused: the message is the one of the reference, `.code` names the cause.
 import { createHash } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import crossSpawn from 'cross-spawn';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { assertDistNewerThanSrc, assertTarballFromBuild, declaredEntries } from './tarball-proof.mjs';
@@ -78,7 +78,7 @@ export function readCandidate(manifestPath) {
 
 /** The commit of `root`, refused while the worktree has any change, staged, unstaged or untracked. */
 export function sourceShaOf(root) {
-  const git = (args) => spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+  const git = (args) => crossSpawn.sync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
   const status = git(['status', '--porcelain']);
   if (status.status !== 0) throw new QualificationRefused('DIRTY_TREE', `not a git worktree: ${root}`);
   if (status.stdout.trim() !== '') throw new QualificationRefused('DIRTY_TREE', 'worktree is dirty');
@@ -99,7 +99,7 @@ export function packOnce(packageDir, destDir) {
       throw new Error(`prebuilt dist is missing: ${path.join(packageDir, rel)}. Build first.`);
     }
   }
-  const packed = spawnSync('pnpm', ['pack', '--json', '--pack-destination', destDir], {
+  const packed = crossSpawn.sync('pnpm', ['pack', '--json', '--pack-destination', destDir], {
     cwd: packageDir,
     encoding: 'utf8',
     maxBuffer: 32 * 1024 * 1024,

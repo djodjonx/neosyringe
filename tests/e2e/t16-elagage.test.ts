@@ -7,6 +7,7 @@ import ts from 'typescript';
 import { Analyzer } from '../../packages/core/src/analyzer/Analyzer';
 import type { DependencyGraph } from '../../packages/core/src/analyzer/types';
 import { createFastProgram } from '../../packages/core/tests/fastProgram';
+import { hasText, textAt } from '../../packages/core/tests/helpers/tsPath';
 
 const pluginRequire = createRequire(path.join(process.cwd(), 'packages/unplugin/package.json'));
 
@@ -204,11 +205,11 @@ function openGraphs(): DependencyGraph[] {
   const host = ts.createCompilerHost(options);
   const read = host.getSourceFile.bind(host);
   host.getSourceFile = (fileName, languageVersion, onError, shouldCreateNewSourceFile) => {
-    const text = sources.get(fileName);
+    const text = textAt(sources, fileName);
     if (text !== undefined) return ts.createSourceFile(fileName, text, languageVersion, true);
     return read(fileName, languageVersion, onError, shouldCreateNewSourceFile);
   };
-  host.fileExists = (fileName) => sources.has(fileName) || ts.sys.fileExists(fileName);
+  host.fileExists = (fileName) => hasText(sources, fileName) || ts.sys.fileExists(fileName);
   const program = createFastProgram([...sources.keys()], options, host);
   return new Analyzer(program).extractAll();
 }

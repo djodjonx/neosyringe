@@ -19,12 +19,12 @@ function source(body: string): string {
   return `${STUB}\n${body}\n`;
 }
 
-const LIB = path.join(ROOT, 'lib.d.ts');
-const DECLARED = path.join(ROOT, 'declared.ts');
-const MIXIN = path.join(ROOT, 'mixin-host.ts');
-const COMPUTED = path.join(ROOT, 'computed-host.ts');
-const DECORATED = path.join(ROOT, 'decorated-host.ts');
-const DEFINITION = path.join(ROOT, 'definition.ts');
+const LIB = path.posix.join(ROOT, 'lib.d.ts');
+const DECLARED = path.posix.join(ROOT, 'declared.ts');
+const MIXIN = path.posix.join(ROOT, 'mixin-host.ts');
+const COMPUTED = path.posix.join(ROOT, 'computed-host.ts');
+const DECORATED = path.posix.join(ROOT, 'decorated-host.ts');
+const DEFINITION = path.posix.join(ROOT, 'definition.ts');
 
 const files = new Map<string, string>([
   [LIB, `

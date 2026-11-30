@@ -1,3 +1,4 @@
+import { hasText, textAt } from '../../core/tests/helpers/tsPath';
 import { createRequire } from 'node:module';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -225,10 +226,10 @@ function memoryProgram(
   const readSource = host.getSourceFile.bind(host);
   const readFile = host.readFile.bind(host);
   const fileExists = host.fileExists.bind(host);
-  host.fileExists = (fileName) => files.has(fileName) || fileExists(fileName);
-  host.readFile = (fileName) => files.get(fileName) ?? readFile(fileName);
+  host.fileExists = (fileName) => hasText(files, fileName) || fileExists(fileName);
+  host.readFile = (fileName) => textAt(files, fileName) ?? readFile(fileName);
   host.getSourceFile = (fileName, languageVersion, onError, shouldCreateNewSourceFile) => {
-    const text = files.get(fileName);
+    const text = textAt(files, fileName);
     if (text !== undefined) return ts.createSourceFile(fileName, text, languageVersion, true);
     return readSource(fileName, languageVersion, onError, shouldCreateNewSourceFile);
   };

@@ -1,0 +1,4 @@
+# Keep TypeScript fixtures and source text identical on every checkout.
+* text=auto eol=lf
+# Historical audit inputs have pinned byte-level hashes: never convert them.
+audit/historical/** -text

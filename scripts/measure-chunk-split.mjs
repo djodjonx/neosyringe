@@ -119,7 +119,7 @@ function scenarioSource(template, scenario) {
   const extra = [];
   if (scenario.mode === 'closed') extra.push("  optimization: { mode: 'closed', roots: [port] },");
   if (scenario.profile === 'minimal') extra.push("  runtime: { profile: 'minimal' },");
-  let text = template;
+  let text = template.replace(/\r\n/g, '\n');
   if (extra.length > 0) {
     if (!text.includes(NAME_LINE)) throw new Error('fixture anchor missing');
     text = text.replace(NAME_LINE, `${NAME_LINE}\n${extra.join('\n')}`);

@@ -34,24 +34,24 @@ function source(body: string): string {
   return `${STUB}\n${body}\n`;
 }
 
-const DIAMOND = path.join(ROOT, 'diamond.ts');
-const CAUSES = path.join(ROOT, 'causes.ts');
-const OPEN = path.join(ROOT, 'open.ts');
-const ABSENT = path.join(ROOT, 'absent.ts');
-const OPAQUE = path.join(ROOT, 'opaque.ts');
-const ALPHA = path.join(ROOT, 'alpha.ts');
-const BETA = path.join(ROOT, 'beta.ts');
-const TWINS = path.join(ROOT, 'twins.ts');
-const SUPPLIER = path.join(ROOT, 'supplier.ts');
-const NEEDY = path.join(ROOT, 'needy.ts');
-const SECRETS = path.join(ROOT, 'secrets.ts');
-const MISSING = path.join(ROOT, 'missing.ts');
-const DUPLICATE = path.join(ROOT, 'duplicate.ts');
-const CYCLE = path.join(ROOT, 'cycle.ts');
-const MULTI_CYCLE = path.join(ROOT, 'multi-cycle.ts');
-const RESOLVE = path.join(ROOT, 'resolve.ts');
-const STRAY_TWO = path.join(ROOT, 'stray-two.ts');
-const STRAY_ONE = path.join(ROOT, 'stray-one.ts');
+const DIAMOND = path.posix.join(ROOT, 'diamond.ts');
+const CAUSES = path.posix.join(ROOT, 'causes.ts');
+const OPEN = path.posix.join(ROOT, 'open.ts');
+const ABSENT = path.posix.join(ROOT, 'absent.ts');
+const OPAQUE = path.posix.join(ROOT, 'opaque.ts');
+const ALPHA = path.posix.join(ROOT, 'alpha.ts');
+const BETA = path.posix.join(ROOT, 'beta.ts');
+const TWINS = path.posix.join(ROOT, 'twins.ts');
+const SUPPLIER = path.posix.join(ROOT, 'supplier.ts');
+const NEEDY = path.posix.join(ROOT, 'needy.ts');
+const SECRETS = path.posix.join(ROOT, 'secrets.ts');
+const MISSING = path.posix.join(ROOT, 'missing.ts');
+const DUPLICATE = path.posix.join(ROOT, 'duplicate.ts');
+const CYCLE = path.posix.join(ROOT, 'cycle.ts');
+const MULTI_CYCLE = path.posix.join(ROOT, 'multi-cycle.ts');
+const RESOLVE = path.posix.join(ROOT, 'resolve.ts');
+const STRAY_TWO = path.posix.join(ROOT, 'stray-two.ts');
+const STRAY_ONE = path.posix.join(ROOT, 'stray-one.ts');
 
 const files = new Map<string, string>([
   [DIAMOND, source(`

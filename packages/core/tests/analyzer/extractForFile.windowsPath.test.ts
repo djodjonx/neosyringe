@@ -7,8 +7,8 @@ const BACKSLASH = 'C:\\virtual\\win-extract\\app.ts';
 
 const SOURCE = `
   import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
-  function defineBuilderConfig(c: any) { return c; }
-  function useInterface<T>(): any { return null; }
+  declare function defineBuilderConfig<T>(config: T): T;
+  declare function useInterface<T>(): T;
   export const container = defineBuilderConfig({
     injections: [
       { token: useInterface<number>(), useValue: 42 }
