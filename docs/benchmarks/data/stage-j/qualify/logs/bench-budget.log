@@ -1,0 +1,6 @@
+$ sh -c NEOSYRINGE_BENCH_SIZES=10 NEOSYRINGE_BENCH_SHAPES=flat NEOSYRINGE_BENCH_PROFILES=full NEOSYRINGE_BENCH_MODES=open NEOSYRINGE_BENCH_REPORT="/private/tmp/claude-501/-Users-jonathan-projects-neo-syringe-worktrees-feat-neosyringe-global/1fb28c8b-f31c-4331-9544-327d8d44fdea/scratchpad/qualify/logs/runtime-report.json" node tests/bench/runtime-cost.mjs && node scripts/ci/performance-budget.mjs --baseline docs/benchmarks/data/runtime-ba192b4/base-s10-a.json --candidate "/private/tmp/claude-501/-Users-jonathan-projects-neo-syringe-worktrees-feat-neosyringe-global/1fb28c8b-f31c-4331-9544-327d8d44fdea/scratchpad/qualify/logs/runtime-report.json"
+report /private/tmp/claude-501/-Users-jonathan-projects-neo-syringe-worktrees-feat-neosyringe-global/1fb28c8b-f31c-4331-9544-327d8d44fdea/scratchpad/qualify/logs/runtime-report.json
+cases 1
+params mismatch
+
+exit 1

@@ -1,0 +1,24 @@
+$ pnpm docs:examples
+
+> neosyringe-monorepo@0.0.1 docs:examples /Users/jonathan/projects/neo-syringe-worktrees/feat-neosyringe-global
+> vitest run tests/e2e/t20-docs-examples.test.ts tests/e2e/t20-migration.test.ts tests/e2e/g07-docs-examples.test.ts tests/e2e/production-http.test.ts
+
+
+[1m[46m RUN [49m[22m [36mv4.0.17 [39m[90m/Users/jonathan/projects/neo-syringe-worktrees/feat-neosyringe-global[39m
+
+ [32m✓[39m tests/e2e/production-http.test.ts [2m([22m[2m28 tests[22m[2m)[22m[33m 950[2mms[22m[39m
+     [33m[2m✓[22m[39m T12-P1 1000 interleaved requests keep tenant, request services and the app service apart [33m 615[2mms[22m[39m
+ [32m✓[39m tests/e2e/t20-migration.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 1165[2mms[22m[39m
+     [33m[2m✓[22m[39m T20-A06 before (compatible, opaque factory) and after (strict, declared) give the same values and disposals [33m 572[2mms[22m[39m
+ [32m✓[39m tests/e2e/g07-docs-examples.test.ts [2m([22m[2m31 tests[22m[2m)[22m[33m 2238[2mms[22m[39m
+ [32m✓[39m tests/e2e/t20-docs-examples.test.ts [2m([22m[2m52 tests[22m[2m)[22m[33m 4352[2mms[22m[39m
+     [33m[2m✓[22m[39m T20-A01 every examples/new-api file typechecks against the built packages [33m 318[2mms[22m[39m
+     [33m[2m✓[22m[39m T20-A01 factories example: every factory shape the guides show builds and returns its value [33m 408[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m4 passed[39m[22m[90m (4)[39m
+[2m      Tests [22m [1m[32m118 passed[39m[22m[90m (118)[39m
+[2m   Start at [22m 02:47:36
+[2m   Duration [22m 4.67s[2m (transform 458ms, setup 0ms, import 890ms, tests 8.70s, environment 0ms)[22m
+
+
+exit 0

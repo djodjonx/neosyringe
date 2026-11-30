@@ -1,0 +1,119 @@
+$ pnpm lint
+
+> neosyringe-monorepo@0.0.1 lint /Users/jonathan/projects/neo-syringe-worktrees/feat-neosyringe-global
+> oxlint .
+
+
+  ! eslint(no-unused-vars): Variable 'dagre' is declared but never used. Unused variables should start with a '_'.
+   ,-[packages/vscode-extension/src/cytoscape-bundle.js:3:7]
+ 2 | const cytoscape = require('cytoscape');
+ 3 | const dagre = require('dagre');
+   :       ^^|^^
+   :         `-- 'dagre' is declared here
+ 4 | const cytoscapeDagre = require('cytoscape-dagre');
+   `----
+  help: Consider removing this declaration.
+
+  ! eslint(no-unused-vars): Parameter 'msg' is declared but never used. Unused parameters should start with a '_'.
+   ,-[packages/unplugin/tests/__fixtures__/debug-option/container.ts:4:46]
+ 3 | interface ILogger { log(msg: string): void; }
+ 4 | class ConsoleLogger implements ILogger { log(msg: string) {} }
+   :                                              ^|^
+   :                                               `-- 'msg' is declared here
+ 5 | 
+   `----
+  help: Consider removing this parameter.
+
+  ! eslint(no-unused-vars): Variable 'matches' is declared but never used. Unused variables should start with a '_'.
+     ,-[packages/vscode-extension/src/GraphPanel.ts:116:11]
+ 115 |   for (const folder of workspaceFolders) {
+ 116 |     const matches = vscode.workspace.findFiles(
+     :           ^^^|^^^
+     :              `-- 'matches' is declared here
+ 117 |       new vscode.RelativePattern(folder, '**/tsconfig.json'),
+     `----
+  help: Consider removing this declaration.
+
+  ! eslint(no-unused-vars): Variable 'file' is declared but never used. Unused variables should start with a '_'.
+     ,-[packages/core/tests/analyzer/tokensManifestLegacy.test.ts:155:22]
+ 154 |     }, 'export interface Clock { now(): number }\n');
+ 155 |     const { program, file } = programAt(root, `
+     :                      ^^|^
+     :                        `-- 'file' is declared here
+ 156 |       import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+     `----
+  help: Consider removing this declaration.
+
+  ! eslint(no-unused-vars): Variable 'tokenId' is declared but never used. Unused variables should start with a '_'.
+     ,-[packages/unplugin/tests/useInterfaceTransform.test.ts:176:17]
+ 175 |     let foundEntry: UsedTokenEntry | undefined;
+ 176 |     for (const [tokenId, entry] of usedTokens) {
+     :                 ^^^|^^^
+     :                    `-- 'tokenId' is declared here
+ 177 |       if (entry.interfaceName === 'IMyService') {
+     `----
+  help: Consider removing this declaration.
+
+  ! eslint(no-unused-vars): Identifier 'mkdirSync' is imported but never used.
+   ,-[docs/benchmarks/data/stage-d-fix/partB-lease-size.mjs:5:10]
+ 4 | // read), minifies it with esbuild (minify, no bundle) and prints raw, minified and gzip level 9 bytes.
+ 5 | import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+   :          ^^^^|^^^^
+   :              `-- 'mkdirSync' is imported here
+ 6 | import { createRequire } from 'node:module';
+   `----
+  help: Consider removing this import.
+
+  ! eslint(no-unused-vars): Variable 'testService' is declared but never used. Unused variables should start with a '_'.
+     ,-[packages/core/tests/shared/TokenResolverService.test.ts:398:13]
+ 397 |       const mockLogger: ILogger = { warn: vi.fn() };
+ 398 |       const testService = new TokenResolverService(testChecker, mockLogger);
+     :             ^^^^^|^^^^^
+     :                  `-- 'testService' is declared here
+ 399 | 
+     `----
+  help: Consider removing this declaration.
+
+  ! eslint(no-unused-vars): Variable 'n' is declared but never used. Unused variables should start with a '_'.
+     ,-[packages/ui/src/html.ts:112:9]
+ 111 | 
+ 112 |   const n = nonce ?? getNonce();
+     :         |
+     :         `-- 'n' is declared here
+ 113 | 
+     `----
+  help: Consider removing this declaration.
+
+  ! eslint-plugin-unicorn(no-thenable): Do not add `then` to an object.
+     ,-[packages/core/tests/helpers/f-build.ts:329:13]
+ 328 |       return {
+ 329 |         get then(): unknown {
+     :             ^^^^
+ 330 |           reads += 1;
+     `----
+  help: If an object is defined as 'thenable', once it's accidentally used in an await expression, it may cause problems
+
+  ! eslint(no-unsafe-finally): Unsafe `finally` block.
+     ,-[packages/core/tests/helpers/e18-build.ts:175:67]
+ 174 |       } catch (error) {
+ 175 |         if (readKey(error, 'code') !== 'NEO_CONTAINER_DESTROYED') throw error;
+     :                                                                   ^^^^^^^^^^^^
+ 176 |       }
+     `----
+  help: Control flow inside `try` or `catch` blocks will be overwritten by this statement.
+
+  ! eslint(no-unused-vars): Type 'CreateCatInput' is imported but never used.
+   ,-[examples/nestjs/src/domain/i-cat-repository.ts:1:20]
+ 1 | import type { Cat, CreateCatInput } from './cat.entity';
+   :                    ^^^^^^^|^^^^^^
+   :                           `-- 'CreateCatInput' is imported here
+ 2 | 
+   `----
+  help: Consider removing this import.
+
+  ! File is too long to fit on the screen
+
+Found 1765 warnings and 0 errors.
+Finished in 31ms on 676 files with 90 rules using 16 threads.
+
+exit 0

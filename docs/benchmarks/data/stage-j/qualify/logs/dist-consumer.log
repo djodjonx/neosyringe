@@ -1,0 +1,19 @@
+$ node scripts/ci/consumer-dist.mjs --candidate /private/tmp/claude-501/-Users-jonathan-projects-neo-syringe-worktrees-feat-neosyringe-global/1fb28c8b-f31c-4331-9544-327d8d44fdea/scratchpad/qualify/cand/candidate.json
+consumer-dist: candidate 30faf790b3a27a73aabcfc9218c95f23bc4d5589: 6 archives verified, none packed again
+consumer-dist: packed 6 tarballs
+consumer-dist: installed tarballs (typescript 5.9.3, esbuild 0.27.2, rollup 4.55.2, npm network: no)
+consumer-dist: installed entries exist, imports declared, no local path, no tooling import
+consumer-dist: tsc ok
+consumer-dist: import and require ok
+consumer-dist: installed CLI symlink prints and exits non-zero
+consumer-dist: unused runtime import dropped; listed sideEffects file kept; unlisted effect dropped
+consumer-dist: runtime bundle esbuild 232 bytes, rollup 1374 bytes, bound 3072
+consumer-dist: t21 integrated scenario run from the tarballs equals the pinned report (10 slices, no warnings)
+consumer-dist: t21 closed bundle from the tarballs: sentinel absent, effect run once, eager root started
+consumer-dist: g07 examples from the tarballs (6): typechecked, built by the installed plugin and run, equal to the pinned values
+consumer-dist: pilot from the tarballs (@types/node 22.19.17): typechecked, built by the installed plugin and run, equal to the pinned report
+consumer-dist: producer key User_b38260d6 stable after move
+consumer-dist: cleaned /var/folders/vc/41dnkkc11kqfyrhq8hmhj9400000gn/T/neosyringe-consumer-dist-BPlQuH
+consumer-dist: done in 6.3s
+
+exit 0

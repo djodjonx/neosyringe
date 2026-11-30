@@ -1,0 +1,142 @@
+$ pnpm build
+
+> neosyringe-monorepo@0.0.1 build /Users/jonathan/projects/neo-syringe-worktrees/feat-neosyringe-global
+> pnpm --filter './packages/**' run build
+
+Scope: 7 of 8 workspace projects
+packages/core build$ tsdown
+packages/neosyringe build$ tsdown
+packages/neosyringe build: ℹ tsdown v0.20.0-beta.3 powered by rolldown v1.0.0-beta.60
+packages/core build: ℹ tsdown v0.20.0-beta.3 powered by rolldown v1.0.0-beta.60
+packages/neosyringe build: ℹ config file: /Users/jonathan/projects/neo-syringe-worktrees/feat-neosyringe-global/packages/neosyringe/tsdown.config.ts 
+packages/core build: ℹ config file: /Users/jonathan/projects/neo-syringe-worktrees/feat-neosyringe-global/packages/core/tsdown.config.ts 
+packages/neosyringe build: ℹ entry: src/index.ts, src/types.ts
+packages/neosyringe build: ℹ tsconfig: ../../tsconfig.json
+packages/neosyringe build: ℹ Build start
+packages/core build: ℹ entry: src/analyzer/index.ts, src/generator/index.ts, src/TSContext.ts
+packages/core build: ℹ tsconfig: ../../tsconfig.json
+packages/core build: ℹ Build start
+packages/neosyringe build: ℹ Cleaning 8 files
+packages/core build: ℹ Cleaning 20 files
+packages/neosyringe build: ℹ [CJS] dist/types.cjs  3.15 kB │ gzip: 1.34 kB
+packages/neosyringe build: ℹ [CJS] dist/index.cjs  1.12 kB │ gzip: 0.53 kB
+packages/neosyringe build: ℹ [CJS] 2 files, total: 4.27 kB
+packages/neosyringe build: ℹ [CJS] dist/types.d.cts  33.97 kB │ gzip: 10.76 kB
+packages/neosyringe build: ℹ [CJS] dist/index.d.cts   2.67 kB │ gzip:  0.91 kB
+packages/neosyringe build: ℹ [CJS] 2 files, total: 36.64 kB
+packages/neosyringe build: ✔ Build complete in 289ms
+packages/neosyringe build: ℹ [ESM] dist/types.mjs     3.03 kB │ gzip:  1.32 kB
+packages/neosyringe build: ℹ [ESM] dist/index.mjs     0.97 kB │ gzip:  0.50 kB
+packages/neosyringe build: ℹ [ESM] dist/types.d.mts  33.97 kB │ gzip: 10.76 kB
+packages/neosyringe build: ℹ [ESM] dist/index.d.mts   2.67 kB │ gzip:  0.91 kB
+packages/neosyringe build: ℹ [ESM] 4 files, total: 40.63 kB
+packages/neosyringe build: ✔ Build complete in 289ms
+packages/neosyringe build: Done
+packages/core build: ℹ [CJS] dist/generator/index.cjs     282.60 kB │ gzip: 74.55 kB
+packages/core build: ℹ [CJS] dist/analyzer/index.cjs       11.94 kB │ gzip:  3.49 kB
+packages/core build: ℹ [CJS] dist/TSContext.cjs             0.11 kB │ gzip:  0.09 kB
+packages/core build: ℹ [CJS] dist/Analyzer-DUhY3Pk4.cjs   312.70 kB │ gzip: 72.69 kB
+packages/core build: ℹ [CJS] dist/TSContext-7C_kFEgq.cjs    3.15 kB │ gzip:  1.36 kB
+packages/core build: ℹ [CJS] 5 files, total: 610.51 kB
+packages/core build: ℹ [CJS] dist/analyzer/index.d.cts           75.14 kB │ gzip: 20.42 kB
+packages/core build: ℹ [CJS] dist/generator/index.d.cts          40.36 kB │ gzip: 12.16 kB
+packages/core build: ℹ [CJS] dist/TSContext.d.cts                 1.62 kB │ gzip:  0.80 kB
+packages/core build: ℹ [CJS] dist/tokensManifest-Cv2fnHC3.d.cts  31.79 kB │ gzip:  9.87 kB
+packages/core build: ℹ [CJS] 4 files, total: 148.91 kB
+packages/core build: ✔ Build complete in 519ms
+packages/core build: ℹ [ESM] dist/generator/index.mjs            280.24 kB │ gzip: 74.42 kB
+packages/core build: ℹ [ESM] dist/analyzer/index.mjs              10.20 kB │ gzip:  3.52 kB
+packages/core build: ℹ [ESM] dist/TSContext.mjs                    0.08 kB │ gzip:  0.08 kB
+packages/core build: ℹ [ESM] dist/Analyzer--ksKdNlQ.mjs          298.38 kB │ gzip: 72.04 kB
+packages/core build: ℹ [ESM] dist/TSContext-HKT6A6Q7.mjs           1.90 kB │ gzip:  0.88 kB
+packages/core build: ℹ [ESM] dist/analyzer/index.d.mts            75.30 kB │ gzip: 20.44 kB
+packages/core build: ℹ [ESM] dist/generator/index.d.mts           40.36 kB │ gzip: 12.16 kB
+packages/core build: ℹ [ESM] dist/TSContext.d.mts                  1.62 kB │ gzip:  0.80 kB
+packages/core build: ℹ [ESM] dist/tokensManifest-4N9fKYGG.d.mts   31.79 kB │ gzip:  9.87 kB
+packages/core build: ℹ [ESM] 9 files, total: 739.87 kB
+packages/core build: ✔ Build complete in 528ms
+packages/core build: Done
+packages/ui build$ tsdown
+packages/lsp build$ tsdown
+packages/lsp build: ℹ tsdown v0.20.0-beta.3 powered by rolldown v1.0.0-beta.60
+packages/ui build: ℹ tsdown v0.20.0-beta.3 powered by rolldown v1.0.0-beta.60
+packages/lsp build: ℹ config file: /Users/jonathan/projects/neo-syringe-worktrees/feat-neosyringe-global/packages/lsp/tsdown.config.ts 
+packages/lsp build: ℹ entry: src/index.ts
+packages/lsp build: ℹ tsconfig: ../../tsconfig.json
+packages/ui build: ℹ config file: /Users/jonathan/projects/neo-syringe-worktrees/feat-neosyringe-global/packages/ui/tsdown.config.ts 
+packages/lsp build: ℹ Build start
+packages/ui build: ℹ entry: src/index.ts, src/serialize.ts
+packages/ui build: ℹ tsconfig: ../../tsconfig.json
+packages/ui build: ℹ Build start
+packages/lsp build: ℹ Cleaning 2 files
+packages/ui build: ℹ Cleaning 10 files
+packages/lsp build: ℹ dist/index.cjs  9.40 kB │ gzip: 3.05 kB
+packages/lsp build: ℹ 1 files, total: 9.40 kB
+packages/lsp build: ℹ dist/index.d.cts  0.58 kB │ gzip: 0.33 kB
+packages/lsp build: ℹ 1 files, total: 0.58 kB
+packages/lsp build: ✔ Build complete in 338ms
+packages/lsp build: Done
+packages/ui build: ℹ [CJS] dist/index.cjs      23.99 kB │ gzip: 7.61 kB
+packages/ui build: ℹ [CJS] dist/serialize.cjs   4.20 kB │ gzip: 1.41 kB
+packages/ui build: ℹ [CJS] 2 files, total: 28.20 kB
+packages/ui build: ℹ [CJS] dist/index.d.cts               2.05 kB │ gzip: 0.89 kB
+packages/ui build: ℹ [CJS] dist/serialize.d.cts           0.48 kB │ gzip: 0.20 kB
+packages/ui build: ℹ [CJS] dist/serialize-DDGxaKFN.d.cts  3.86 kB │ gzip: 1.36 kB
+packages/ui build: ℹ [CJS] 3 files, total: 6.40 kB
+packages/ui build: ✔ Build complete in 359ms
+packages/ui build: ℹ [ESM] dist/index.mjs                 23.82 kB │ gzip: 7.58 kB
+packages/ui build: ℹ [ESM] dist/serialize.mjs              4.06 kB │ gzip: 1.39 kB
+packages/ui build: ℹ [ESM] dist/index.d.mts                2.05 kB │ gzip: 0.89 kB
+packages/ui build: ℹ [ESM] dist/serialize.d.mts            0.48 kB │ gzip: 0.20 kB
+packages/ui build: ℹ [ESM] dist/serialize-k-3fLAvK.d.mts   3.86 kB │ gzip: 1.36 kB
+packages/ui build: ℹ [ESM] 5 files, total: 34.27 kB
+packages/ui build: ✔ Build complete in 360ms
+packages/ui build: Done
+packages/cli build$ tsdown
+packages/unplugin build$ tsdown
+packages/vscode-extension build$ node esbuild.mjs
+packages/cli build: ℹ tsdown v0.20.0-beta.3 powered by rolldown v1.0.0-beta.60
+packages/unplugin build: ℹ tsdown v0.20.0-beta.3 powered by rolldown v1.0.0-beta.60
+packages/vscode-extension build:   media/cytoscape.js  565.4kb
+packages/vscode-extension build: ⚡ Done in 46ms
+packages/unplugin build: ℹ config file: /Users/jonathan/projects/neo-syringe-worktrees/feat-neosyringe-global/packages/unplugin/tsdown.config.ts 
+packages/unplugin build: ℹ entry: src/index.ts, src/transformer.ts
+packages/unplugin build: ℹ tsconfig: ../../tsconfig.json
+packages/unplugin build: ℹ Build start
+packages/cli build: ℹ config file: /Users/jonathan/projects/neo-syringe-worktrees/feat-neosyringe-global/packages/cli/tsdown.config.ts 
+packages/cli build: ℹ entry: src/index.ts
+packages/cli build: ℹ tsconfig: ../../tsconfig.json
+packages/cli build: ℹ Build start
+packages/unplugin build: ℹ Cleaning 12 files
+packages/cli build: ℹ Cleaning 2 files
+packages/vscode-extension build:   dist/extension.js       9.8mb ⚠️
+packages/vscode-extension build:   dist/extension.js.map  14.2mb
+packages/vscode-extension build: ⚡ Done in 326ms
+packages/vscode-extension build: Done
+packages/cli build: ℹ Granting execute permission to dist/index.d.mts
+packages/cli build: ℹ Granting execute permission to dist/index.mjs
+packages/cli build: ℹ dist/index.mjs    44.20 kB │ gzip: 13.22 kB
+packages/cli build: ℹ dist/index.d.mts   0.24 kB │ gzip:  0.19 kB
+packages/cli build: ℹ 2 files, total: 44.44 kB
+packages/cli build: ✔ Build complete in 382ms
+packages/cli build: Done
+packages/unplugin build: ℹ [CJS] dist/index.d.cts        2.87 kB │ gzip: 1.25 kB
+packages/unplugin build: ℹ [CJS] dist/transformer.d.cts  0.34 kB │ gzip: 0.22 kB
+packages/unplugin build: ℹ [CJS] 2 files, total: 3.21 kB
+packages/unplugin build: ℹ [CJS] dist/index.cjs                     10.91 kB │ gzip:  3.58 kB
+packages/unplugin build: ℹ [CJS] dist/transformer.cjs                7.77 kB │ gzip:  2.40 kB
+packages/unplugin build: ℹ [CJS] dist/buildEndUsages-BvbXkxNx.cjs  101.30 kB │ gzip: 27.59 kB
+packages/unplugin build: ℹ [CJS] dist/devtools-CQDYBG0r.cjs          1.02 kB │ gzip:  0.51 kB
+packages/unplugin build: ℹ [CJS] 4 files, total: 120.99 kB
+packages/unplugin build: ✔ Build complete in 715ms
+packages/unplugin build: ℹ [ESM] dist/index.mjs                    10.39 kB │ gzip:  3.58 kB
+packages/unplugin build: ℹ [ESM] dist/transformer.mjs               7.60 kB │ gzip:  2.42 kB
+packages/unplugin build: ℹ [ESM] dist/buildEndUsages-BZvB-j85.mjs  96.08 kB │ gzip: 26.96 kB
+packages/unplugin build: ℹ [ESM] dist/devtools-WwmFYMa7.mjs         0.89 kB │ gzip:  0.46 kB
+packages/unplugin build: ℹ [ESM] dist/index.d.mts                   2.87 kB │ gzip:  1.25 kB
+packages/unplugin build: ℹ [ESM] dist/transformer.d.mts             0.37 kB │ gzip:  0.23 kB
+packages/unplugin build: ℹ [ESM] 6 files, total: 118.19 kB
+packages/unplugin build: ✔ Build complete in 718ms
+packages/unplugin build: Done
+
+exit 0

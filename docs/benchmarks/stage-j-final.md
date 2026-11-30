@@ -469,3 +469,70 @@ On the full open container, a singleton alias of one link is `1.04` times the ta
 | minimal | closed | on-subscriber | 48729 | 22648 | 5853 | 549999.999999999 | 714.3929200000003 | 29.532920000000047 | 201.3166999999953 | 190.09874999999965 | 671.6083000000026 | 3183.042000000114 | 3717496 | 75.08433299999888 |
 
 `registrationId` equals the `runtimeKey` of the tokens manifest: `O10m registrationId equals the runtimeKey of the tokens manifest, a multi contribution is multi:<runtimeKey>:<index> (${emitter})` (`packages/core/tests/generator/f22-registration-manifest.test.ts:113`).
+
+## qualify --run --measure
+
+`node scripts/ci/qualify.mjs --candidate <cand>/candidate.json --ledger docs/release/qualification-ledger.json --logs <logs> --run --measure` ran at source `30faf790b3a27a73aabcfc9218c95f23bc4d5589`. The copied logs are `docs/benchmarks/data/stage-j/qualify/logs/`. `results.json` is in that folder. The candidate manifest is `docs/benchmarks/data/stage-j/qualify/candidate.json`. The verdict text is `docs/benchmarks/data/stage-j/qualify/qualify.out`. File mtimes of the logs run from `2026-11-30 02:45` to `2026-11-30 02:48`.
+
+Exit code of each command, from `docs/benchmarks/data/stage-j/qualify/logs/results.json`:
+
+| command | exit |
+| --- | --- |
+| lint | 0 |
+| typecheck | 0 |
+| build | 0 |
+| unit | 0 |
+| e2e | 0 |
+| test-ci | 0 |
+| docs-examples | 0 |
+| dist-consumer | 0 |
+| docs-build | 0 |
+| no-unsafe | 0 |
+| bench-budget | 1 |
+| scopes-soak | 0 |
+| watch-soak | 0 |
+
+### scopes-soak
+
+`docs/benchmarks/data/stage-j/qualify/logs/scopes-soak.log`. The report row has `cycles` 10000, `ownedBuilt` 6250, `ownedDisposed` 6250, `borrowedBuilt` 10000, `borrowedDisposed` 0, `activeScopes` 0, `listeners` 0, `inFlight` 0, `same` true. `baselineHeapBytes` is 37376456. Node `v22.23.2`, `gc` true, `wave` 50.
+
+Heap curve, one `kind: memory` line each:
+
+| cycles | heapUsedBytes |
+| --- | --- |
+| 1000 | 39172136 |
+| 2000 | 39474568 |
+| 3000 | 39790904 |
+| 4000 | 40129864 |
+| 5000 | 40245776 |
+| 6000 | 40314560 |
+| 7000 | 40469696 |
+| 8000 | 40487376 |
+| 9000 | 40525824 |
+| 10000 | 40568368 |
+
+### watch-soak
+
+`docs/benchmarks/data/stage-j/qualify/logs/watch-soak.log`. The soak row: `edits` 1000, `mismatches` 0, seven kinds. Steps and mismatches:
+
+| kind | steps | mismatches |
+| --- | --- | --- |
+| leaf-edit | 143 | 0 |
+| dependency-type | 143 | 0 |
+| create-delete | 143 | 0 |
+| tsconfig-paths | 143 | 0 |
+| package-exports | 143 | 0 |
+| rename | 143 | 0 |
+| missing-then-present | 142 | 0 |
+
+`missingThenPresent` is `missingBefore` true, `presentSteps` 71, `missingSteps` 71. `heapMb` is `[43.6, 43, 43.5, 43.7, 44, 44.2, 44.3, 44.4, 44.5, 44.7, 44.8, 46.3, 45.2, 45.1, 45.1, 45.1, 45.3, 45.6, 45.6, 47]`. `firstQuarterMedianMb` is 43.6. `lastQuarterMedianMb` is 45.6. `growthMb` is 2.
+
+Close mode, the `kind: close` row. Before: `program` true, `sources` `[true, true, true]`, `session` true. After: `program` false, `sources` `[false, false, false]`, `session` false.
+
+### bench-budget
+
+`docs/benchmarks/data/stage-j/qualify/logs/bench-budget.log` exits 1. The last lines are `params mismatch` and `exit 1`. The command is `scripts/ci/lib/qualification.mjs:107-114`. It sets `NEOSYRINGE_BENCH_SIZES=10`, `NEOSYRINGE_BENCH_SHAPES=flat`, `NEOSYRINGE_BENCH_PROFILES=full`, `NEOSYRINGE_BENCH_MODES=open`, and it does not set `NEOSYRINGE_BENCH_K_FROM` (`scripts/ci/lib/qualification.mjs:112-114`). Those lines are the command as it was added. The candidate report therefore has one case. Its `params.shapes` is `["flat"]`, `params.profiles` is `["full"]`, `params.modes` is `["open"]` (`docs/benchmarks/data/stage-j/qualify/logs/runtime-report.json`).
+
+`docs/benchmarks/data/runtime-ba192b4/base-s10-a.json` holds the full size-10 matrix: shapes `flat`, `chain`, `diamond`, `multi`, `parent`, profiles `full` and `minimal`, modes `open` and `closed` (`base-s10-a.json:14-32`), and a `k` map for those other cases. `comparableParams` copies `params`, deletes `k`, and compares the rest (`scripts/ci/lib/performance-budget.mjs:34-38`). The rest differs, so `assertEnvironment` throws `params mismatch` (`scripts/ci/lib/performance-budget.mjs:58`). That check runs before the per-case `k` check. The shared case `flat|full|open|10` also has a different `k` (`initialize` 10000 in `base-s10-a.json:42`, 100000 in `runtime-report.json:36`) because the command does not lock `NEOSYRINGE_BENCH_K_FROM`. The thrown text is the shapes comparison, not `params mismatch: k`.
+
+This is a tooling defect of the command. The same comparison done inside the stage J campaign, the full size-10 matrix against `ba192b4`, has no fail. `docs/benchmarks/data/stage-j/final/budget-ba192b4-s10.txt` ends `verdict inconclusive`. The size-10 section of this page counts fail 0.

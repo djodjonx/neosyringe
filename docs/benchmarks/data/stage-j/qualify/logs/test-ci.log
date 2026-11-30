@@ -1,0 +1,158 @@
+$ pnpm test:ci
+
+> neosyringe-monorepo@0.0.1 test:ci /Users/jonathan/projects/neo-syringe-worktrees/feat-neosyringe-global
+> vitest run tests/ci
+
+
+[1m[46m RUN [49m[22m [36mv4.0.17 [39m[90m/Users/jonathan/projects/neo-syringe-worktrees/feat-neosyringe-global[39m
+
+[90mstdout[2m | tests/ci/workspace-consumer.test.ts
+[22m[39mworkspace-consumer: archives of the candidate /private/tmp/claude-501/-Users-jonathan-projects-neo-syringe-worktrees-feat-neosyringe-global/1fb28c8b-f31c-4331-9544-327d8d44fdea/scratchpad/qualify/cand/candidate.json
+workspace-consumer: installer pnpm install --offline
+
+ [32m✓[39m tests/ci/g15-serialize-types.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 2696[2mms[22m[39m
+     [33m[2m✓[22m[39m positive consumer typechecks from source [33m 539[2mms[22m[39m
+     [33m[2m✓[22m[39m positive consumer typechecks from the packed archive [33m 822[2mms[22m[39m
+     [33m[2m✓[22m[39m negative consumer fails with TS2305 from source [33m 610[2mms[22m[39m
+     [33m[2m✓[22m[39m negative consumer fails with TS2305 from the packed archive [33m 725[2mms[22m[39m
+ [32m✓[39m tests/ci/override-many-bench.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 2746[2mms[22m[39m
+     [33m[2m✓[22m[39m P21 the bench reports both strategies on 10 services and 1 mock, and prints no verdict [33m 888[2mms[22m[39m
+     [33m[2m✓[22m[39m P21 the suite mode runs a real vitest run per strategy on 2 generated tests and prints no verdict [33m 1803[2mms[22m[39m
+ [32m✓[39m tests/ci/no-unsafe-types.test.ts [2m([22m[2m18 tests[22m[2m)[22m[33m 2735[2mms[22m[39m
+     [33m[2m✓[22m[39m CLI exits 1 and writes the message [33m 365[2mms[22m[39m
+     [33m[2m✓[22m[39m CLI exits 0 with no arguments [33m 301[2mms[22m[39m
+     [33m[2m✓[22m[39m CLI exits 0 on every stage A file [33m 437[2mms[22m[39m
+     [33m[2m✓[22m[39m P23-NU1 the candidate sources hold no unsafe type [33m 711[2mms[22m[39m
+     [33m[2m✓[22m[39m P23-NU2 a candidate source with an any fails the flag and names its path; declarations and tests are not read [33m 315[2mms[22m[39m
+ [32m✓[39m tests/ci/e17-resolve-many-types.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 3313[2mms[22m[39m
+     [33m[2m✓[22m[39m E17-P12 a heterogeneous tuple of class, interface and property tokens has one value type per position [33m 439[2mms[22m[39m
+     [33m[2m✓[22m[39m E17-P12 a readonly tuple, a dynamic array, an empty list and a union keep their value types [33m 532[2mms[22m[39m
+     [33m[2m✓[22m[39m E17-P12 a scope and the minimal profile have the method, with the same types [33m 578[2mms[22m[39m
+     [33m[2m✓[22m[39m E17-P12 the context of a factory infers the tuple of its tokens [33m 535[2mms[22m[39m
+     [33m[2m✓[22m[39m E17-P12 a value that is not a token is refused, and a tuple of the wrong value type is refused [33m 530[2mms[22m[39m
+     [33m[2m✓[22m[39m E17-P13 1000 tokens give a tuple of 1000 values, with no TS2589 [33m 698[2mms[22m[39m
+ [32m✓[39m tests/ci/t21-disposal-types.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 3851[2mms[22m[39m
+     [33m[2m✓[22m[39m T21-P20 positive-disposable compiles against the source of the package [33m 363[2mms[22m[39m
+     [33m[2m✓[22m[39m T21-P20 positive-disposable compiles against the packed archive [33m 672[2mms[22m[39m
+     [33m[2m✓[22m[39m T21-P20 the existing consumer, whose lib has no disposable types, still compiles from the source and from the archive [33m 1508[2mms[22m[39m
+     [33m[2m✓[22m[39m T21-P21 negative-disposable reports TS2850 for a container, a minimal one and a scope, from the source and from the archive [33m 551[2mms[22m[39m
+     [33m[2m✓[22m[39m T21-P25 CoreContainer, Container, ContainerTemplate and BoundContainer refuse an object without the member, from the source and from the archive [33m 495[2mms[22m[39m
+ [32m✓[39m tests/ci/g07-archive-examples.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 3917[2mms[22m[39m
+     [33m[2m✓[22m[39m G07-P10 every example typechecks against the extracted archive of the real package [33m 3209[2mms[22m[39m
+     [33m[2m✓[22m[39m G07-P10 an example whose type is wrong fails against the archive (the check reads the archive) [33m 706[2mms[22m[39m
+ [32m✓[39m tests/ci/e20-alias-types.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 4510[2mms[22m[39m
+     [33m[2m✓[22m[39m E20-P21 a subtype, a tuple of aliases and the helper type are accepted and keep their value types [33m 525[2mms[22m[39m
+     [33m[2m✓[22m[39m E20-P21 a wrong value type, an alias with a provider or with multi, and the helper type on a wrong pair are refused [33m 559[2mms[22m[39m
+     [33m[2m✓[22m[39m E20-P21 override and overrideMany keep their types: the alias is refused at run time, not by the type [33m 564[2mms[22m[39m
+     [33m[2m✓[22m[39m E20-P22 the positive fixtures, alias.ts and public-api.ts included, pass against the packed archive [33m 1029[2mms[22m[39m
+     [33m[2m✓[22m[39m E20-P22 the negative fixtures report every pinned alias and public-api line from the archive, and an unpinned line fails [33m 1833[2mms[22m[39m
+ [32m✓[39m tests/ci/g15-first-build.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 4841[2mms[22m[39m
+     [33m[2m✓[22m[39m G15-M3 the first-build script prints a row per scenario with positive time and RSS [33m 4840[2mms[22m[39m
+ [32m✓[39m tests/ci/e17-consumer-pack.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 5120[2mms[22m[39m
+     [33m[2m✓[22m[39m control: without --pack the fixture reads the source and the same fixture passes (green on the base too) [33m 485[2mms[22m[39m
+     [33m[2m✓[22m[39m E17-P12 with --pack the fixture is typechecked against the archive, and an archive that disagrees fails it [33m 453[2mms[22m[39m
+     [33m[2m✓[22m[39m E17-P12 with --pack an archive that agrees passes and names itself [33m 472[2mms[22m[39m
+     [33m[2m✓[22m[39m E17-P12 with --pack and --expect-file the expected diagnostic must come from the archive [33m 451[2mms[22m[39m
+     [33m[2m✓[22m[39m E17-P12 with --pack and --expect-file a missing expected line fails [33m 406[2mms[22m[39m
+     [33m[2m✓[22m[39m E17-P12 --pack of the real package: the positive fixture passes and reads the extracted dist [33m 945[2mms[22m[39m
+     [33m[2m✓[22m[39m E17-P12 --pack of the real package: the negative fixture passes, and a missing expected line fails [33m 1906[2mms[22m[39m
+ [32m✓[39m tests/ci/consumer-types-harness.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 1869[2mms[22m[39m
+     [33m[2m✓[22m[39m positive passes [33m 326[2mms[22m[39m
+     [33m[2m✓[22m[39m negative with the expected code passes [33m 339[2mms[22m[39m
+     [33m[2m✓[22m[39m each expected line is required [33m 353[2mms[22m[39m
+     [33m[2m✓[22m[39m missing second expected line fails [33m 461[2mms[22m[39m
+     [33m[2m✓[22m[39m absent diagnostic fails [33m 345[2mms[22m[39m
+ [32m✓[39m tests/ci/bench-union-k.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 1884[2mms[22m[39m
+     [33m[2m✓[22m[39m calibrate-only writes params.k and does not publish an empty cases list [33m 1691[2mms[22m[39m
+ [32m✓[39m tests/ci/e18-scope-inputs-types.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 2618[2mms[22m[39m
+     [33m[2m✓[22m[39m E18-P14 the values are accepted in any order, the scope has the API of its profile, and no input means no change [33m 487[2mms[22m[39m
+     [33m[2m✓[22m[39m E18-P14 a missing, an extra and a wrong-type value are refused [33m 488[2mms[22m[39m
+     [33m[2m✓[22m[39m E18-P14 the template has createScope and destroy only, and a scope asks for its values again [33m 489[2mms[22m[39m
+     [33m[2m✓[22m[39m E18-P14 a union of incoherent pairs is refused in a widened readonly array, a union of coherent pairs is accepted [33m 600[2mms[22m[39m
+     [33m[2m✓[22m[39m E18-P14 inputs the builder does not state as a literal, a class token and a partial with inputs are refused [33m 552[2mms[22m[39m
+ [32m✓[39m tests/ci/performance-budget.test.ts [2m([22m[2m18 tests[22m[2m)[22m[33m 382[2mms[22m[39m
+ [32m✓[39m tests/ci/candidate.test.ts [2m([22m[2m11 tests[22m[2m)[22m[33m 1674[2mms[22m[39m
+     [33m[2m✓[22m[39m B1 candidate.mjs packs a clean worktree once: the archive bytes equal the manifest [33m 510[2mms[22m[39m
+     [33m[2m✓[22m[39m B1 consumer-dist --candidate refuses a changed archive before it installs anything [33m 336[2mms[22m[39m
+ [32m✓[39m tests/ci/watch-soak.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 5604[2mms[22m[39m
+     [33m[2m✓[22m[39m B6 the short soak covers all 7 kinds with 0 mismatch against clean builds [33m 1261[2mms[22m[39m
+     [33m[2m✓[22m[39m B6 the importer of a missing file holds the missing-import error before the first present state, then goes both ways in one session [33m 1111[2mms[22m[39m
+     [33m[2m✓[22m[39m B6 the close mode holds a Program, three SourceFiles and the session before the close and none of them after it [33m 1330[2mms[22m[39m
+     [33m[2m✓[22m[39m B6 the row of the script satisfies the watch-soak rule of the qualification once it has 1000 edits and a curve [33m 1139[2mms[22m[39m
+     [33m[2m✓[22m[39m B6 an esbuild rebuild parses only the edited file after the cold build [33m 759[2mms[22m[39m
+ [32m✓[39m tests/ci/g15-cold-import.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 1056[2mms[22m[39m
+     [33m[2m✓[22m[39m plugin dist loads no html module with devtools off (esm) [33m 688[2mms[22m[39m
+     [33m[2m✓[22m[39m plugin dist loads no html module with devtools off (cjs) [33m 365[2mms[22m[39m
+ [32m✓[39m tests/ci/g15-serialize-entry.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 368[2mms[22m[39m
+     [33m[2m✓[22m[39m serialize subpath ESM and CJS expose exactly the two functions [33m 363[2mms[22m[39m
+ [32m✓[39m tests/ci/e16-override-many-types.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 871[2mms[22m[39m
+     [33m[2m✓[22m[39m E16-P1 a tuple, a readonly tuple, a coherent union, the empty list and a scope compile and answer Promise<void> [33m 443[2mms[22m[39m
+     [33m[2m✓[22m[39m E16-P2 a wrong return type, a union of incoherent pairs and a value that is not a token are refused; minimal has no method [33m 426[2mms[22m[39m
+ [32m✓[39m tests/ci/docs-version-markers.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 24[2mms[22m[39m
+ [32m✓[39m tests/ci/tarball-proof.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 323[2mms[22m[39m
+ [32m✓[39m tests/ci/check-dist.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 132[2mms[22m[39m
+ [32m✓[39m tests/ci/workspace-archives.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 43[2mms[22m[39m
+ [32m✓[39m tests/ci/workflows.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 112[2mms[22m[39m
+ [32m✓[39m tests/ci/archive-audit.test.ts [2m([22m[2m17 tests[22m[2m)[22m[33m 1507[2mms[22m[39m
+     [33m[2m✓[22m[39m B2 the doctor probe of the real CLI archive passes by its named exception, and is refused without it [33m 506[2mms[22m[39m
+     [33m[2m✓[22m[39m B2 every real archive of packages/* is clean and the audit read their imports [33m 941[2mms[22m[39m
+ [32m✓[39m tests/ci/g15-consumer-types-branches.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 687[2mms[22m[39m
+     [33m[2m✓[22m[39m a package folder that declares the types for the export typechecks the consumer [33m 501[2mms[22m[39m
+ [32m✓[39m tests/ci/t21-dossier.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+ [32m✓[39m tests/ci/changelog-migration.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 4[2mms[22m[39m
+ [32m✓[39m tests/ci/historical-migration.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m tests/ci/reproducible-dist.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+ [32m✓[39m tests/ci/t12-pilot.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m tests/ci/evidence.test.ts [2m([22m[2m24 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m tests/ci/pilot-bench.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m tests/ci/pilot-budget.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 66[2mms[22m[39m
+ [32m✓[39m tests/ci/side-effects-audit.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 47[2mms[22m[39m
+ [32m✓[39m tests/ci/qualification.test.ts [2m([22m[2m42 tests[22m[2m)[22m[33m 3560[2mms[22m[39m
+     [33m[2m✓[22m[39m B3 the dist-consumer log must hold the import and require line, the soak logs their verdict rows [33m 833[2mms[22m[39m
+ [32m✓[39m tests/ci/t07-install-examples.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 6914[2mms[22m[39m
+     [33m[2m✓[22m[39m T07-1 the vite snippet builds a mini-project from the archives and the bundle runs [33m 1204[2mms[22m[39m
+     [33m[2m✓[22m[39m T07-1 the rollup snippet builds a mini-project from the archives and the bundle runs [33m 1183[2mms[22m[39m
+     [33m[2m✓[22m[39m T07-1 the webpack snippet builds a mini-project from the archives and the bundle runs [33m 1449[2mms[22m[39m
+     [33m[2m✓[22m[39m T07-1 the rspack snippet builds a mini-project from the archives and the bundle runs [33m 1010[2mms[22m[39m
+     [33m[2m✓[22m[39m T07-1 the esbuild snippet runs as the page writes it, with nothing injected, and the bundle runs [33m 632[2mms[22m[39m
+     [33m[2m✓[22m[39m T07-1 L1b-P3 the tsc + ts-patch snippet compiles a mini-project from the archives with a patched copy of TypeScript, and the output runs [33m 713[2mms[22m[39m
+ [32m✓[39m tests/ci/consumer-types-guards.test.ts [2m([22m[2m19 tests[22m[2m)[22m[33m 9459[2mms[22m[39m
+     [33m[2m✓[22m[39m P3 bad factory at start middle and end [33m 3854[2mms[22m[39m
+     [33m[2m✓[22m[39m P5 required-args class is a token and a Constructor call with an arg is refused [33m 438[2mms[22m[39m
+     [33m[2m✓[22m[39m P6 a default Token does not yield an unsafe value [33m 534[2mms[22m[39m
+     [33m[2m✓[22m[39m P6b declareContainerTokens takes the map of an interface, a type literal and an empty record, and refuses a primitive [33m 882[2mms[22m[39m
+     [33m[2m✓[22m[39m P7 FactoryContext rejects an invented method [33m 326[2mms[22m[39m
+ [32m✓[39m tests/ci/workspace-consumer.test.ts [2m([22m[2m15 tests[22m[2m)[22m[33m 11870[2mms[22m[39m
+     [33m[2m✓[22m[39m same token identity through the archive install, the declaration path, the producer source and the re-export [33m 3258[2mms[22m[39m
+     [33m[2m✓[22m[39m compatible contract versions share a key, an incompatible one gives NEO_TOKEN_BOUNDARY_UNSUPPORTED: contract-version [33m 432[2mms[22m[39m
+     [33m[2m✓[22m[39m an unlisted token and an unknown schemaVersion give the explicit boundary reason [33m 369[2mms[22m[39m
+     [33m[2m✓[22m[39m the pnpm link of a producer without preserveSymlinks gives the workspace-link diagnostic, with it the manifest key [33m 1086[2mms[22m[39m
+     [33m[2m✓[22m[39m editing a linked workspace source invalidates the consumer in one warmed session, through the freshness probe (no watcher event) [33m 528[2mms[22m[39m
+     [33m[2m✓[22m[39m a root tsconfig with references yields the references warning once and still analyses the root [33m 420[2mms[22m[39m
+     [33m[2m✓[22m[39m npm installs an archive and links a directory with a file: specifier [33m 336[2mms[22m[39m
+     [33m[2m✓[22m[39m under CI=true pnpm installs a second time with a package added (the lockfile is not frozen) [33m 426[2mms[22m[39m
+     [33m[2m✓[22m[39m when pnpm fails with and without the network, npm is the installer that ran [33m 431[2mms[22m[39m
+     [33m[2m✓[22m[39m the log of the failed attempts keeps the reason of each one, even after a long output [33m 331[2mms[22m[39m
+     [33m[2m✓[22m[39m every installer is tried in the order pnpm offline, pnpm, npm offline, npm [33m 687[2mms[22m[39m
+     [33m[2m✓[22m[39m the error keeps the output of each failed attempt, the reason the installer printed [33m 686[2mms[22m[39m
+ [32m✓[39m tests/ci/consumer-types-scale.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 15167[2mms[22m[39m
+     [33m[2m✓[22m[39m P1 1000 inline registrations have no TS2589 [33m 983[2mms[22m[39m
+     [33m[2m✓[22m[39m P2 10000 inline registrations have no TS2589 [33m 3336[2mms[22m[39m
+     [33m[2m✓[22m[39m P3b 10000 inline registrations with a bad factory at start, middle and end are refused at the bad entry [33m 8975[2mms[22m[39m
+     [33m[2m✓[22m[39m W12 1000 inline registrations from the packed archive have no TS2589 [33m 537[2mms[22m[39m
+     [33m[2m✓[22m[39m W13 10000 inline registrations from the packed archive have no TS2589 [33m 1335[2mms[22m[39m
+ [32m✓[39m tests/ci/runtime-bench.test.ts [2m([22m[2m26 tests[22m[2m)[22m[33m 59841[2mms[22m[39m
+     [33m[2m✓[22m[39m report environment [33m 18957[2mms[22m[39m
+     [33m[2m✓[22m[39m P29 the dispatch threshold reaches the generated code and the report, and a bad value is refused [33m 5948[2mms[22m[39m
+     [33m[2m✓[22m[39m case order alternates by process [33m 29145[2mms[22m[39m
+     [33m[2m✓[22m[39m K_FROM keeps params.k [33m 4748[2mms[22m[39m
+     [33m[2m✓[22m[39m K_FROM rejects a k that cannot reach the minimum [33m 356[2mms[22m[39m
+     [33m[2m✓[22m[39m K_FROM missing case is an error [33m 326[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m40 passed[39m[22m[90m (40)[39m
+[2m      Tests [22m [1m[32m359 passed[39m[22m[90m (359)[39m
+[2m   Start at [22m 02:46:35
+[2m   Duration [22m 60.40s[2m (transform 1.34s, setup 0ms, import 2.94s, tests 159.87s, environment 2ms)[22m
+
+
+exit 0

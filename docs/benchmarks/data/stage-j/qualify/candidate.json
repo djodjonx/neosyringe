@@ -1,0 +1,47 @@
+{
+  "sourceSha": "30faf790b3a27a73aabcfc9218c95f23bc4d5589",
+  "packages": [
+    {
+      "name": "@djodjonx/neosyringe-cli",
+      "version": "0.4.1",
+      "sourceSha": "30faf790b3a27a73aabcfc9218c95f23bc4d5589",
+      "integrity": "sha512-CY8Wvr3Sz/6K89sQ8op90supGrKwFo8pPReWOF0/2oAdfF3WFNMdi0PBKpVrhHrSUnJTmQICno9JjLLTi3AAuQ==",
+      "file": "archives/djodjonx-neosyringe-cli-0.4.1.tgz"
+    },
+    {
+      "name": "@djodjonx/neosyringe-core",
+      "version": "3.2.0",
+      "sourceSha": "30faf790b3a27a73aabcfc9218c95f23bc4d5589",
+      "integrity": "sha512-OSjtXF/WDwyHvXpt6dImBPZuqJXsIhAFujkeeMHArIe7ad55cMZE/6gnR9zKVwA4CKMwBHiu1SdMH5yeB4yroQ==",
+      "file": "archives/djodjonx-neosyringe-core-3.2.0.tgz"
+    },
+    {
+      "name": "@djodjonx/neosyringe-lsp",
+      "version": "0.4.6",
+      "sourceSha": "30faf790b3a27a73aabcfc9218c95f23bc4d5589",
+      "integrity": "sha512-x3bTrpPaGOaZtx90yNHZ69x48nSH4r0RWA8Kp5nYdFn83FPwNu2qY5kFoBkN/RE5/3OWh3mo5dgW8QrHnSeLsA==",
+      "file": "archives/djodjonx-neosyringe-lsp-0.4.6.tgz"
+    },
+    {
+      "name": "@djodjonx/neosyringe",
+      "version": "0.3.0",
+      "sourceSha": "30faf790b3a27a73aabcfc9218c95f23bc4d5589",
+      "integrity": "sha512-A6Rb3+YVVzTkygvEE3qFvj3QjKQW1dEtZ6MxR6a0Gi2Uning+PKzonRtwSkDLuNt5jDnacYJ7ihBZ1NVO/epIw==",
+      "file": "archives/djodjonx-neosyringe-0.3.0.tgz"
+    },
+    {
+      "name": "@djodjonx/neosyringe-ui",
+      "version": "0.2.1",
+      "sourceSha": "30faf790b3a27a73aabcfc9218c95f23bc4d5589",
+      "integrity": "sha512-Yelbcw7PwGgxlB07/wdtTHEU892N+ZQ82+S+tCMAnMRwMau//lEQJN+LuQpxEBMfycliK7kzL8TdqrTp3Rmqhw==",
+      "file": "archives/djodjonx-neosyringe-ui-0.2.1.tgz"
+    },
+    {
+      "name": "@djodjonx/neosyringe-plugin",
+      "version": "0.6.1",
+      "sourceSha": "30faf790b3a27a73aabcfc9218c95f23bc4d5589",
+      "integrity": "sha512-4dxeEC5W3y5deZPV133YJAyz0/30H6zDGwAzrnlscOLVYLhiialwH/zXWyaXcPOLSkgJfT8wnP4X52INh7EMOw==",
+      "file": "archives/djodjonx-neosyringe-plugin-0.6.1.tgz"
+    }
+  ]
+}

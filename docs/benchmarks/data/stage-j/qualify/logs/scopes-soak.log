@@ -1,0 +1,14 @@
+$ node --expose-gc tests/bench/scopes-soak.mjs
+{"kind":"memory","cycles":1000,"heapUsedBytes":39172136}
+{"kind":"memory","cycles":2000,"heapUsedBytes":39474568}
+{"kind":"memory","cycles":3000,"heapUsedBytes":39790904}
+{"kind":"memory","cycles":4000,"heapUsedBytes":40129864}
+{"kind":"memory","cycles":5000,"heapUsedBytes":40245776}
+{"kind":"memory","cycles":6000,"heapUsedBytes":40314560}
+{"kind":"memory","cycles":7000,"heapUsedBytes":40469696}
+{"kind":"memory","cycles":8000,"heapUsedBytes":40487376}
+{"kind":"memory","cycles":9000,"heapUsedBytes":40525824}
+{"kind":"memory","cycles":10000,"heapUsedBytes":40568368}
+{"kind":"report","node":"v22.23.2","gc":true,"wave":50,"baselineHeapBytes":37376456,"report":{"cycles":10000,"ownedBuilt":6250,"ownedDisposed":6250,"borrowedBuilt":10000,"borrowedDisposed":0,"txLate":2500,"activeScopes":0,"listeners":0,"inFlight":0,"skipped":0,"reported":7500,"drained":{"completed":true,"pending":0}},"expected":{"cycles":10000,"ownedBuilt":6250,"ownedDisposed":6250,"borrowedBuilt":10000,"borrowedDisposed":0,"txLate":2500,"activeScopes":0,"listeners":0,"inFlight":0,"skipped":0,"reported":7500,"drained":{"completed":true,"pending":0}},"same":true}
+
+exit 0

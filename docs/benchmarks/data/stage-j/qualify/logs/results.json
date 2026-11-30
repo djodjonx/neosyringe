@@ -1,0 +1,119 @@
+[
+  {
+    "id": "lint",
+    "command": "pnpm lint",
+    "exitCode": 0,
+    "log": "lint.log",
+    "logSha256": "c771d219c2ec39d629cd6cfbaf2f29bd0ef0cd3152da863cf5d39885aa1b49cc",
+    "sourceSha": "30faf790b3a27a73aabcfc9218c95f23bc4d5589",
+    "artifactSet": "sha512-58cVrZZwUv2q9K+4ij3XgGdwU14HEFRYDutZxiX+ZNxD37oFrEjxKnmzdBQ3Nof+Ei3ISG71G1p5UF8pWFqZcQ=="
+  },
+  {
+    "id": "typecheck",
+    "command": "pnpm typecheck",
+    "exitCode": 0,
+    "log": "typecheck.log",
+    "logSha256": "95c11001e3310185cacc1a000021969902dcfae12ec7df8f559129acc0291acd",
+    "sourceSha": "30faf790b3a27a73aabcfc9218c95f23bc4d5589",
+    "artifactSet": "sha512-58cVrZZwUv2q9K+4ij3XgGdwU14HEFRYDutZxiX+ZNxD37oFrEjxKnmzdBQ3Nof+Ei3ISG71G1p5UF8pWFqZcQ=="
+  },
+  {
+    "id": "build",
+    "command": "pnpm build",
+    "exitCode": 0,
+    "log": "build.log",
+    "logSha256": "62118b772c739ac4aa88cd9083cb6a84df61165f5b66db1c207b3e5ae4a6a9fb",
+    "sourceSha": "30faf790b3a27a73aabcfc9218c95f23bc4d5589",
+    "artifactSet": "sha512-58cVrZZwUv2q9K+4ij3XgGdwU14HEFRYDutZxiX+ZNxD37oFrEjxKnmzdBQ3Nof+Ei3ISG71G1p5UF8pWFqZcQ=="
+  },
+  {
+    "id": "unit",
+    "command": "pnpm test",
+    "exitCode": 0,
+    "log": "unit.log",
+    "logSha256": "ab58368917a596df30a904c7447f7803aa781642cd1c08e7070bc9729705e701",
+    "sourceSha": "30faf790b3a27a73aabcfc9218c95f23bc4d5589",
+    "artifactSet": "sha512-58cVrZZwUv2q9K+4ij3XgGdwU14HEFRYDutZxiX+ZNxD37oFrEjxKnmzdBQ3Nof+Ei3ISG71G1p5UF8pWFqZcQ=="
+  },
+  {
+    "id": "e2e",
+    "command": "pnpm test:e2e",
+    "exitCode": 0,
+    "log": "e2e.log",
+    "logSha256": "73859353972fc0db640c704517368021711a7330355cdaccf32530043c9cfd46",
+    "sourceSha": "30faf790b3a27a73aabcfc9218c95f23bc4d5589",
+    "artifactSet": "sha512-58cVrZZwUv2q9K+4ij3XgGdwU14HEFRYDutZxiX+ZNxD37oFrEjxKnmzdBQ3Nof+Ei3ISG71G1p5UF8pWFqZcQ=="
+  },
+  {
+    "id": "test-ci",
+    "command": "pnpm test:ci",
+    "exitCode": 0,
+    "log": "test-ci.log",
+    "logSha256": "88fa35b66e28637cda623003fbe29f971c68f0312f81d4f9136f460f2a89b603",
+    "sourceSha": "30faf790b3a27a73aabcfc9218c95f23bc4d5589",
+    "artifactSet": "sha512-58cVrZZwUv2q9K+4ij3XgGdwU14HEFRYDutZxiX+ZNxD37oFrEjxKnmzdBQ3Nof+Ei3ISG71G1p5UF8pWFqZcQ=="
+  },
+  {
+    "id": "docs-examples",
+    "command": "pnpm docs:examples",
+    "exitCode": 0,
+    "log": "docs-examples.log",
+    "logSha256": "18bc27e3184cbdc5d292aad3dad0d9309fdb7c50935bc9bae6bbea5ba4c29f9e",
+    "sourceSha": "30faf790b3a27a73aabcfc9218c95f23bc4d5589",
+    "artifactSet": "sha512-58cVrZZwUv2q9K+4ij3XgGdwU14HEFRYDutZxiX+ZNxD37oFrEjxKnmzdBQ3Nof+Ei3ISG71G1p5UF8pWFqZcQ=="
+  },
+  {
+    "id": "dist-consumer",
+    "command": "node scripts/ci/consumer-dist.mjs --candidate /private/tmp/claude-501/-Users-jonathan-projects-neo-syringe-worktrees-feat-neosyringe-global/1fb28c8b-f31c-4331-9544-327d8d44fdea/scratchpad/qualify/cand/candidate.json",
+    "exitCode": 0,
+    "log": "dist-consumer.log",
+    "logSha256": "89d64f8795b9ca35014bc708e1f8b4c1c79543f5febcb4c83595f9925f57c553",
+    "sourceSha": "30faf790b3a27a73aabcfc9218c95f23bc4d5589",
+    "artifactSet": "sha512-58cVrZZwUv2q9K+4ij3XgGdwU14HEFRYDutZxiX+ZNxD37oFrEjxKnmzdBQ3Nof+Ei3ISG71G1p5UF8pWFqZcQ=="
+  },
+  {
+    "id": "docs-build",
+    "command": "pnpm docs:build",
+    "exitCode": 0,
+    "log": "docs-build.log",
+    "logSha256": "c362c742fd58a88f6f66dcf732dd74c9a81f842b00cb29cc59a318dd0c3d38eb",
+    "sourceSha": "30faf790b3a27a73aabcfc9218c95f23bc4d5589",
+    "artifactSet": "sha512-58cVrZZwUv2q9K+4ij3XgGdwU14HEFRYDutZxiX+ZNxD37oFrEjxKnmzdBQ3Nof+Ei3ISG71G1p5UF8pWFqZcQ=="
+  },
+  {
+    "id": "no-unsafe",
+    "command": "node scripts/ci/no-unsafe-types.mjs --candidate-sources scripts/ci/lib/candidate.mjs scripts/ci/lib/archive-audit.mjs scripts/ci/lib/qualification.mjs scripts/ci/candidate.mjs scripts/ci/qualify.mjs tests/ci/candidate.test.ts tests/ci/archive-audit.test.ts tests/ci/qualification.test.ts tests/ci/workspace-consumer.test.ts tests/ci/watch-soak.test.ts tests/ci/docs-version-markers.test.ts tests/ci/changelog-migration.test.ts packages/unplugin/tests/t07-sourcemap-bundlers.test.ts packages/lsp/tests/t07-multi-project.test.ts tests/ci/t07-install-examples.test.ts tests/ci/g15-first-build.test.ts tests/e2e/t07-fix-snippets.test.ts tests/e2e/t10-two-root-bundle.test.ts packages/cli/tests/t07-doctor-probe.test.ts packages/cli/tests/t10-two-root-declarations.test.ts packages/core/tests/shared/workspaceLink.test.ts packages/core/tests/shared/t10-unrooted-id.test.ts packages/core/tests/shared/t10-symlink-root.test.ts packages/core/tests/generator/t10-line-endings.test.ts packages/unplugin/tests/t10-symlink-root.test.ts packages/unplugin/tests/t04-closure-scope.test.ts packages/unplugin/tests/t04-dev-close.test.ts packages/unplugin/tests/t04-environments.test.ts packages/unplugin/tests/t04-rebuild-store.test.ts packages/unplugin/tests/t04-references.test.ts packages/unplugin/tests/t04-root-order.test.ts",
+    "exitCode": 0,
+    "log": "no-unsafe.log",
+    "logSha256": "793057622b892c09c91ef2c062ba492c9304d2fdf2f921567015e4b26a5b9404",
+    "sourceSha": "30faf790b3a27a73aabcfc9218c95f23bc4d5589",
+    "artifactSet": "sha512-58cVrZZwUv2q9K+4ij3XgGdwU14HEFRYDutZxiX+ZNxD37oFrEjxKnmzdBQ3Nof+Ei3ISG71G1p5UF8pWFqZcQ=="
+  },
+  {
+    "id": "bench-budget",
+    "command": "sh -c NEOSYRINGE_BENCH_SIZES=10 NEOSYRINGE_BENCH_SHAPES=flat NEOSYRINGE_BENCH_PROFILES=full NEOSYRINGE_BENCH_MODES=open NEOSYRINGE_BENCH_REPORT=\"/private/tmp/claude-501/-Users-jonathan-projects-neo-syringe-worktrees-feat-neosyringe-global/1fb28c8b-f31c-4331-9544-327d8d44fdea/scratchpad/qualify/logs/runtime-report.json\" node tests/bench/runtime-cost.mjs && node scripts/ci/performance-budget.mjs --baseline docs/benchmarks/data/runtime-ba192b4/base-s10-a.json --candidate \"/private/tmp/claude-501/-Users-jonathan-projects-neo-syringe-worktrees-feat-neosyringe-global/1fb28c8b-f31c-4331-9544-327d8d44fdea/scratchpad/qualify/logs/runtime-report.json\"",
+    "exitCode": 1,
+    "log": "bench-budget.log",
+    "logSha256": "ba066064e0026f95d98440cacdb53845bbe74f732200195817182002b8cafb83",
+    "sourceSha": "30faf790b3a27a73aabcfc9218c95f23bc4d5589",
+    "artifactSet": "sha512-58cVrZZwUv2q9K+4ij3XgGdwU14HEFRYDutZxiX+ZNxD37oFrEjxKnmzdBQ3Nof+Ei3ISG71G1p5UF8pWFqZcQ=="
+  },
+  {
+    "id": "scopes-soak",
+    "command": "node --expose-gc tests/bench/scopes-soak.mjs",
+    "exitCode": 0,
+    "log": "scopes-soak.log",
+    "logSha256": "acf858c9b35155719c93104aea0910d824824a51470d710ee7d1ecb1cf69f4d4",
+    "sourceSha": "30faf790b3a27a73aabcfc9218c95f23bc4d5589",
+    "artifactSet": "sha512-58cVrZZwUv2q9K+4ij3XgGdwU14HEFRYDutZxiX+ZNxD37oFrEjxKnmzdBQ3Nof+Ei3ISG71G1p5UF8pWFqZcQ=="
+  },
+  {
+    "id": "watch-soak",
+    "command": "sh -c node --expose-gc tests/bench/g04-soak.mjs && NEOSYRINGE_G04_MODE=close node --expose-gc tests/bench/g04-soak.mjs",
+    "exitCode": 0,
+    "log": "watch-soak.log",
+    "logSha256": "6d20fcdc519c2bdec234f5b39215647ca9f331dfd78d598bc0b94b1389c1dafd",
+    "sourceSha": "30faf790b3a27a73aabcfc9218c95f23bc4d5589",
+    "artifactSet": "sha512-58cVrZZwUv2q9K+4ij3XgGdwU14HEFRYDutZxiX+ZNxD37oFrEjxKnmzdBQ3Nof+Ei3ISG71G1p5UF8pWFqZcQ=="
+  }
+]

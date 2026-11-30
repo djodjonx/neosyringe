@@ -1,0 +1,7 @@
+$ pnpm typecheck
+
+> neosyringe-monorepo@0.0.1 typecheck /Users/jonathan/projects/neo-syringe-worktrees/feat-neosyringe-global
+> tsc --noEmit
+
+
+exit 0
