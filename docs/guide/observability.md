@@ -112,7 +112,7 @@ An OpenTelemetry bridge is a subscriber of that channel, in your application: it
 
 A build that does not ask for the observation is the build that never heard of it: its text is byte for byte the same. A build that asks for it adds, to each container, one helper class, two public members, a few private ones, and for each creator a wrapper method and the body under a second name. An observed container keeps the creator of every class provider, so a class provider that the accessor of the full open profile would have built in place is built by its creator instead (`packages/core/src/generator/DirectEmitter.ts:348`).
 
-The runtime bench measures the three modes. With `NEOSYRINGE_BENCH_OBSERVATION=off,on-no-subscriber,on-subscriber` it adds the observation axis to each case: the module sizes (`module.raw`, `module.min`, `module.gzip`) and every time metric are reported per mode, `on-subscriber` subscribing one sink that does nothing. No number is quoted on this page: the figures of a run are in [Qualification](/release/qualification#topic-22-optional-production-observation).
+The runtime bench measures the three modes. With `NEOSYRINGE_BENCH_OBSERVATION=off,on-no-subscriber,on-subscriber` it adds the observation axis to each case: the module sizes (`module.raw`, `module.min`, `module.gzip`) and every time metric are reported per mode, `on-subscriber` subscribing one sink that does nothing. The stage J run of the twelve flat size-10 cases is in [Stage J](/benchmarks/stage-j-final). Flat full open, module raw/min/gzip: off 33211/15368/4208, on with no subscriber 50396/23150/5883, on with one subscriber 50393/23147/5880.
 
 ## What it does not do
 

@@ -113,7 +113,7 @@ Adopted for the structural reason only. The base against candidate table shows n
 
 Costs of the change: `configureServer` is now asynchronous (Vite awaits it), one more published file group, and a second UI export to keep in step with the root entry.
 
-### Time to the first build, memory, first access to the devtools: the script, not yet the numbers
+### Time to the first build, memory, first access to the devtools
 
 The scenarios above stop at the import and at `configureServer`. The audit sheet also asks for the time to the first build, the memory, and the first access to the devtools page. `scripts/measure-first-build.mjs` measures them (`scripts/measure-first-build.mjs:1-14`):
 
@@ -125,11 +125,10 @@ Each run is a new process. Scenario `first-build`: `await import` of the built p
 
 `tests/ci/g15-first-build.test.ts::G15-M3 the first-build script prints a row per scenario with positive time and RSS` runs it once (`--runs 1`) and asserts only that each scenario has a row with positive times and a positive RSS. It records no number.
 
-No number of this script is in this document: the change that adds it was made while other work ran on the machine, so no timing or memory run was made for it. The command to run alone on a quiet machine (`uptime` 1-minute load at most 4 before and after), at the HEAD of the delivery:
+The stage J run is in [Stage J](/benchmarks/stage-j-final), file `docs/benchmarks/data/stage-j/final/first-build.out`. Command `node scripts/measure-first-build.mjs --root /Users/jonathan/projects/neo-syringe-worktrees/feat-neosyringe-global --runs 15`. Started `2026-11-30T00:48:54.380Z`, ended `2026-11-30T00:49:08.420Z`. Load before `3.33 3.07 3.41`, after `3.04 3.02 3.39`. `staleDist` is empty. Each figure is the `median` field.
 
-```bash
-uptime && node scripts/measure-first-build.mjs --runs 15 && uptime
-```
-
-Its output, with the machine, the Node version, the start and end times and the load, belongs in this section.
+| scenario | importMs | firstBuildMs | rssMb | configureMs | firstGetMs | secondGetMs | pageBytes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| first-build | 161.27104200000002 | 199.895375 | 194.28125 |  |  |  |  |
+| first-devtools | 161.012583 | 199.885 | 233.078125 | 0.8499160000000074 | 0.37466700000004494 | 0.038584000000014385 | 18489 |
 
