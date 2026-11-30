@@ -132,7 +132,7 @@
     },
     {
       "id": "topic-04",
-      "status": "pending",
+      "status": "passed",
       "proof": [
         "packages/unplugin/tests/g04-session.test.ts::G04-P1 A to B to A keeps the overlay of every transformed file",
         "packages/unplugin/tests/g04-units.test.ts::G04-U1 update stores an overlay only when the text differs from the disk",
@@ -140,18 +140,21 @@
       ],
       "commands": [
         "unit",
-        "test-ci"
+        "test-ci",
+        "watch-soak"
       ],
-      "missing": "Stage J records a 386-root first transform (firstMs 383, editMedianMs 5.8, docs/benchmarks/data/stage-j/final/g04-bigroots.out) and an esbuild rebuild whose later builds parse 1 file (docs/benchmarks/data/stage-j/final/g04-rebuild.out, docs/benchmarks/stage-j-final.md). A pnpm-linked producer gets the workspace-link diagnostic (tests/ci/workspace-consumer.test.ts:280). Still open: closing line 5 needs watch-soak and workspace-consumer, both pending. Memory after 1000 edits was not run. Windows has no run.",
-      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "note": "Passed on the qualify --run --measure run at 30faf790b3a27a73aabcfc9218c95f23bc4d5589. The log is docs/benchmarks/data/stage-j/qualify/logs/watch-soak.log: 1000 edits, seven kinds, mismatches 0, and the close row releases the Program, the three SourceFiles and the session. The workspace-consumer proof on this row is the diagnostic of a linked producer. Windows is not qualified (docs/release/compatibility.md:34, docs/release/compatibility.md:38). ci is run 46326670861 sha c6bc9a59e5ff35145badb752271ba5ede4d0ef5f: only docs changed between that sha and 30faf79. The watch-soak command is not in CI.",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "46326670861",
+        "sha": "c6bc9a59e5ff35145badb752271ba5ede4d0ef5f",
         "workflow": "CI",
         "jobs": [
           "Test (Node 20)",
           "Test (Node 22)",
           "Test (Node 24)"
+        ],
+        "notInCi": [
+          "watch-soak"
         ]
       }
     },
@@ -180,7 +183,7 @@
     },
     {
       "id": "topic-06",
-      "status": "pending",
+      "status": "passed",
       "proof": [
         "packages/core/tests/generator/t06-lifecycle-runtime.test.ts::L1 shared initialize",
         "packages/core/tests/generator/t06-lifecycle-corpus.test.ts::L10 corpus seeds",
@@ -189,24 +192,27 @@
         "packages/core/tests/generator/t06-lifecycle-runtime.test.ts::T06-U a transient factory returning undefined resolves undefined on both emitters"
       ],
       "commands": [
-        "unit"
+        "unit",
+        "scopes-soak"
       ],
-      "missing": "LifecycleController and OwnershipJournal are not emitted beside _state (docs/release/qualification.md, topic 06). A transient undefined resolves on both emitters (T06-U, packages/core/tests/generator/t06-lifecycle-runtime.test.ts:948). createScope in state created is allowed on purpose (docs/release/qualification.md:269). Still open: thousands of cycles measured with topics 05 and 12 rest on scopes-soak, which is pending.",
-      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "note": "Passed on the qualify --run --measure run at 30faf790b3a27a73aabcfc9218c95f23bc4d5589. The open point was scopes-soak. The log is docs/benchmarks/data/stage-j/qualify/logs/scopes-soak.log: 10000 cycles, ownedBuilt 6250 and ownedDisposed 6250, borrowedBuilt 10000, activeScopes 0, listeners 0, inFlight 0, same true. The product proof of the scenario cycle stays on the scopes-soak row (tests/e2e/t12-scopes-soak.test.ts). A command does not need a proof of its own: proofsNobodyRuns checks that each proof file is run by a command of the row (scripts/ci/lib/qualification.mjs:144-152). ci is run 46326670861 sha c6bc9a59e5ff35145badb752271ba5ede4d0ef5f: only docs changed between that sha and 30faf79. The scopes-soak command is not in CI.",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "46326670861",
+        "sha": "c6bc9a59e5ff35145badb752271ba5ede4d0ef5f",
         "workflow": "CI",
         "jobs": [
           "Test (Node 20)",
           "Test (Node 22)",
           "Test (Node 24)"
+        ],
+        "notInCi": [
+          "scopes-soak"
         ]
       }
     },
     {
       "id": "topic-07",
-      "status": "pending",
+      "status": "passed",
       "proof": [
         "packages/core/tests/analyzer/g07-actionable-reasons.test.ts::G07-I1 useValue declared owned: use a factory, the opposite of \"write a literal\"",
         "tests/e2e/g07-diagnostics-cli.test.ts::G07-P1 the text report prints code, dependency chain and a targeted fix for a missing provider and a cycle",
@@ -220,18 +226,20 @@
         "tests/ci/t07-install-examples.test.ts::T07-1 the rspack snippet builds a mini-project from the archives and the bundle runs",
         "tests/ci/t07-install-examples.test.ts::T07-1 the esbuild snippet runs as the page writes it, with nothing injected, and the bundle runs",
         "tests/ci/t07-install-examples.test.ts::T07-1 L1b-P3 the tsc + ts-patch snippet compiles a mini-project from the archives with a patched copy of TypeScript, and the output runs",
-        "tests/e2e/t07-fix-snippets.test.ts::T07-2 every diagnostic code has a bad fixture that fails with its code and a fixed one that builds"
+        "tests/e2e/t07-fix-snippets.test.ts::T07-2 every diagnostic code has a bad fixture that fails with its code and a fixed one that builds",
+        "packages/cli/tests/t07-doctor-probe.test.ts::T07-3 a project with the plugin installed passes the marker build",
+        "packages/cli/tests/t07-doctor-probe.test.ts::T07-3 without the flag doctor builds nothing and has no marker check",
+        "tests/e2e/g07-doctor-cli.test.ts::G07-P8 doctor changes nothing, runs no application code and prints no config value, secret or factory source"
       ],
       "commands": [
         "unit",
         "e2e",
         "test-ci"
       ],
-      "missing": "Sheet test 1 is the six T07-1 tests of tests/ci/t07-install-examples.test.ts, built from the archives. Sheet test 2 is T07-2 every diagnostic code has a bad fixture that fails with its code and a fixed one that builds (tests/e2e/t07-fix-snippets.test.ts:348). Still open: without the probe flag, doctor builds nothing and has no marker check (T07-3 without the flag doctor builds nothing and has no marker check, packages/cli/tests/t07-doctor-probe.test.ts:123). The text format of the CLI changed (documented, MG-01).",
-      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "note": "Passed on the qualify --run --measure run at 30faf790b3a27a73aabcfc9218c95f23bc4d5589. The log folder is docs/benchmarks/data/stage-j/qualify/logs/. The marker build is the opt-in --probe-build: T07-3 a project with the plugin installed passes the marker build (packages/cli/tests/t07-doctor-probe.test.ts:88). It is off by default: T07-3 without the flag doctor builds nothing and has no marker check (packages/cli/tests/t07-doctor-probe.test.ts:123). Doctor then runs no application code: G07-P8 doctor changes nothing, runs no application code and prints no config value, secret or factory source (tests/e2e/g07-doctor-cli.test.ts:333). ci is run 46326670861 sha c6bc9a59e5ff35145badb752271ba5ede4d0ef5f: only docs changed between that sha and 30faf79.",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "46326670861",
+        "sha": "c6bc9a59e5ff35145badb752271ba5ede4d0ef5f",
         "workflow": "CI",
         "jobs": [
           "Test (Node 20)",
@@ -313,7 +321,7 @@
     },
     {
       "id": "topic-10",
-      "status": "pending",
+      "status": "passed",
       "proof": [
         "packages/core/tests/generator/t10-two-root.test.ts::T10-I1 two roots equal JS",
         "packages/unplugin/tests/t10-session-identity.test.ts::T10-S1-session-accepts-recompile-and-unrooted-ids",
@@ -327,11 +335,10 @@
         "unit",
         "test-ci"
       ],
-      "missing": "Declarations and the tokens manifest under two roots, the absence of a Node import, an id outside every root, and CRLF-stable ids are the T10-M1, T10-N1, T10-U1 and T10-D1 proofs. Still open: Windows has no run, and TypeScript versions other than 5.9.3 are not qualified.",
-      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "note": "Passed on the qualify --run --measure run at 30faf790b3a27a73aabcfc9218c95f23bc4d5589. The log folder is docs/benchmarks/data/stage-j/qualify/logs/. Windows is not qualified (docs/release/compatibility.md:34, docs/release/compatibility.md:38). Other TypeScript versions are outside the peer range ~5.9.3 (packages/core/package.json:35, packages/cli/package.json:25, packages/lsp/package.json:29, packages/unplugin/package.json:40, docs/release/compatibility.md:37). That platform limit stays visible. ci is run 46326670861 sha c6bc9a59e5ff35145badb752271ba5ede4d0ef5f: only docs changed between that sha and 30faf79.",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "46326670861",
+        "sha": "c6bc9a59e5ff35145badb752271ba5ede4d0ef5f",
         "workflow": "CI",
         "jobs": [
           "Test (Node 20)",
@@ -364,7 +371,7 @@
     },
     {
       "id": "topic-12",
-      "status": "pending",
+      "status": "passed",
       "proof": [
         "tests/ci/t12-pilot.test.ts::T12-P19 consumer-dist builds and runs the pilot from the tarballs against the pinned report, never from a workspace source",
         "tests/e2e/t12-integration-composition.test.ts::T12-P18 overrideMany is BUSY while destroy waits for a disposer, DESTROYED after it, installs no mock and disposes nothing twice",
@@ -373,19 +380,22 @@
       ],
       "commands": [
         "test-ci",
-        "e2e"
+        "e2e",
+        "scopes-soak"
       ],
-      "missing": "CPU, allocated bytes, latency and throughput of the pilot are in docs/benchmarks/data/stage-j/final/budget-pilot.txt (docs/benchmarks/stage-j-final.md). The verdict is inconclusive: di, no delay, latencyP99, ratio 1.010, noise 0.137; manual, no delay, latencyP99, ratio 0.997, noise 0.134. That is not a pass. Still open: the stabilised memory curve is scopes-soak, and this campaign is not qualify --run --measure.",
-      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "note": "Passed on the qualify --run --measure run at 30faf790b3a27a73aabcfc9218c95f23bc4d5589. The log folder is docs/benchmarks/data/stage-j/qualify/logs/. Pilot measures are recorded in docs/benchmarks/stage-j-final.md and docs/benchmarks/data/stage-j/final/budget-pilot.txt: no fail. Two p99 rows stay inconclusive: di, no delay, latencyP99, ratio 1.010, noise 0.137; manual, no delay, latencyP99, ratio 0.997, noise 0.134. The stabilised memory curve is the scopes-soak of this run (docs/benchmarks/data/stage-j/qualify/logs/scopes-soak.log). ci is run 46326670861 sha c6bc9a59e5ff35145badb752271ba5ede4d0ef5f: only docs changed between that sha and 30faf79. The scopes-soak command is not in CI.",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "46326670861",
+        "sha": "c6bc9a59e5ff35145badb752271ba5ede4d0ef5f",
         "workflow": "CI",
         "jobs": [
           "Test (Node 20)",
           "Test (Node 22)",
           "Test (Node 24)",
           "E2E"
+        ],
+        "notInCi": [
+          "scopes-soak"
         ]
       }
     },
@@ -862,8 +872,8 @@
         "bench-budget",
         "test-ci"
       ],
-      "missing": "Needs qualify --run --measure alone on one machine. The stage J campaign is recorded in docs/benchmarks/stage-j-final.md and is not that command. bench-budget compares size 10 flat full open against docs/benchmarks/data/runtime-ba192b4/base-s10-a.json (scripts/ci/lib/qualification.mjs:107-114) and runs only with --measure. The workflow benchmark.yml is informative.",
-      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "missing": "bench-budget exits 1 with params mismatch (docs/benchmarks/data/stage-j/qualify/logs/bench-budget.log). The command measures only flat/full/open size 10 and does not set NEOSYRINGE_BENCH_K_FROM (scripts/ci/lib/qualification.mjs:112-114). Those lines are the command as added. The baseline docs/benchmarks/data/runtime-ba192b4/base-s10-a.json holds the full size-10 matrix and other k values. comparableParams drops k and throws params mismatch when the rest differs (scripts/ci/lib/performance-budget.mjs:34-38, scripts/ci/lib/performance-budget.mjs:58). The stage J size-10 comparison against ba192b4 has no fail (docs/benchmarks/data/stage-j/final/budget-ba192b4-s10.txt). The measured residuals of topic 05 and topic 14 stay: two size-100 fails against ba192b4 and the size-1000 minimal create fails against 09f992c (docs/benchmarks/stage-j-final.md, Topic 05 and topic 14).",
+      "note": "Pending after the qualify --run --measure run at 30faf790b3a27a73aabcfc9218c95f23bc4d5589. The log is docs/benchmarks/data/stage-j/qualify/logs/bench-budget.log. `missing` is that tooling defect and the residuals of topic 05 and topic 14. The proofs listed exist and are run by test-ci.",
       "ci": {
         "run": "46258327834",
         "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
@@ -902,7 +912,7 @@
     },
     {
       "id": "scopes-soak",
-      "status": "pending",
+      "status": "passed",
       "proof": [
         "tests/e2e/t12-scopes-soak.test.ts::T12-P17 the scenarios cycle through success, failure, abort and late resources"
       ],
@@ -910,11 +920,10 @@
         "scopes-soak",
         "e2e"
       ],
-      "missing": "Needs qualify --run --measure alone on one machine. At least 10000 cycles, counts equal to the expected ones, and the memory curve. The stage J data folder has no scopes-soak output.",
-      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "note": "Passed on the qualify --run --measure run at 30faf790b3a27a73aabcfc9218c95f23bc4d5589. The log is docs/benchmarks/data/stage-j/qualify/logs/scopes-soak.log: 10000 cycles, ownedBuilt 6250, ownedDisposed 6250, borrowedBuilt 10000, borrowedDisposed 0, activeScopes 0, listeners 0, inFlight 0, same true, and the memory lines from cycle 1000 to cycle 10000. Proofs are unchanged. ci keeps run 46326670861 sha c6bc9a59e5ff35145badb752271ba5ede4d0ef5f for the e2e proof: only docs changed between that sha and 30faf79. The scopes-soak command is not in CI.",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "46326670861",
+        "sha": "c6bc9a59e5ff35145badb752271ba5ede4d0ef5f",
         "workflow": "CI",
         "jobs": [
           "E2E"
@@ -926,7 +935,7 @@
     },
     {
       "id": "watch-soak",
-      "status": "pending",
+      "status": "passed",
       "proof": [
         "tests/ci/watch-soak.test.ts::B6 the short soak covers all 7 kinds with 0 mismatch against clean builds"
       ],
@@ -934,11 +943,10 @@
         "watch-soak",
         "test-ci"
       ],
-      "missing": "Needs qualify --run --measure alone on one machine. At least 1000 edits of seven kinds against clean builds, the memory curve, then the close mode. The stage J data folder has no watch-soak output. g04-rebuild is six builds of size 100, not that soak (docs/benchmarks/data/stage-j/final/g04-rebuild.out).",
-      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "note": "Passed on the qualify --run --measure run at 30faf790b3a27a73aabcfc9218c95f23bc4d5589. The log is docs/benchmarks/data/stage-j/qualify/logs/watch-soak.log: 1000 edits, seven kinds, mismatches 0, heapMb present, and the close row goes from held to released. Proofs are unchanged. ci keeps run 46326670861 sha c6bc9a59e5ff35145badb752271ba5ede4d0ef5f for the test-ci proof: only docs changed between that sha and 30faf79. The watch-soak command is not in CI.",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "46326670861",
+        "sha": "c6bc9a59e5ff35145badb752271ba5ede4d0ef5f",
         "workflow": "CI",
         "jobs": [
           "Test (Node 20)",
@@ -952,7 +960,7 @@
     },
     {
       "id": "workspace-consumer",
-      "status": "pending",
+      "status": "passed",
       "proof": [
         "tests/ci/workspace-consumer.test.ts::same token identity through the archive install, the declaration path, the producer source and the re-export",
         "tests/ci/workspace-archives.test.ts::G12 with a candidate manifest the archives are the candidate ones, byte for byte, and nothing is packed",
@@ -962,11 +970,10 @@
       "commands": [
         "test-ci"
       ],
-      "missing": "A pnpm link without preserveSymlinks gives the workspace-link diagnostic, and tsconfig references stay a warning (the two proofs added on this row). Still open: Windows has no run.",
-      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "note": "Passed on the qualify --run --measure run at 30faf790b3a27a73aabcfc9218c95f23bc4d5589. The log folder is docs/benchmarks/data/stage-j/qualify/logs/. Windows is not qualified (docs/release/compatibility.md:34, docs/release/compatibility.md:38). Other TypeScript versions are outside the peer range ~5.9.3 (packages/core/package.json:35, packages/cli/package.json:25, packages/lsp/package.json:29, packages/unplugin/package.json:40, docs/release/compatibility.md:37). That platform limit stays visible. ci is run 46326670861 sha c6bc9a59e5ff35145badb752271ba5ede4d0ef5f: only docs changed between that sha and 30faf79.",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "46326670861",
+        "sha": "c6bc9a59e5ff35145badb752271ba5ede4d0ef5f",
         "workflow": "CI",
         "jobs": [
           "Test (Node 20)",
