@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { artifactSetOf, integrityOf } from '../../scripts/ci/lib/candidate.mjs';
-import { COMMANDS, executedLedger, LOG_RULES, REQUIRED_IDS, WATCH_KINDS } from '../../scripts/ci/lib/qualification.mjs';
+import { COMMANDS, executedLedger, LOG_RULES, RELEASE_COMMANDS, REQUIRED_IDS, WATCH_KINDS } from '../../scripts/ci/lib/qualification.mjs';
 import { publicationOrder, publishPlan, verifyReleaseBundle } from '../../scripts/ci/lib/release-bundle.mjs';
 import { readPerformancePlan, assertMeasuredGroup } from '../../scripts/ci/lib/performance-plan.mjs';
 import { loadPackageVersions } from '../../docs/.vitepress/package-versions.data';
@@ -25,6 +25,7 @@ function temporary() {
 function passingLog(id) {
   if (id === 'dist-consumer') return 'import and require ok';
   if (id === 'consumer-types') return 'candidate consumer types: source and exact archives passed';
+  if (id === 'workspace-consumer') return 'workspace-consumer: archives of the candidate /candidate/candidate.json';
   if (id === 'bench-budget') return 'verdict pass';
   if (id === 'scopes-soak') return JSON.stringify({ kind: 'report', same: true, report: { cycles: 10000 } });
   if (id === 'watch-soak') return [
@@ -35,7 +36,7 @@ function passingLog(id) {
 }
 
 // Fixture evidence is deliberately synthetic: these tests exercise the verifier, never certify a release.
-function bundle() {
+function bundle(profile) {
   const dir = temporary();
   const archives = path.join(dir, 'archives');
   const logs = path.join(dir, 'qualification');
@@ -54,7 +55,7 @@ function bundle() {
   const candidatePath = path.join(dir, 'candidate.json');
   writeJson(candidatePath, candidate);
   const ledger = { entries: REQUIRED_IDS.map(id => ({ id, status: 'passed', commands: ['test-ci'], proof: ['tests/ci/evidence.test.ts::evidence rejects a missing topic-23'] })) };
-  const results = COMMANDS.map(command => {
+  const results = (profile === 'release' ? RELEASE_COMMANDS : COMMANDS).map(command => {
     const log = `${command.id}.log`;
     const text = passingLog(command.id);
     writeFileSync(path.join(logs, log), text);
@@ -75,9 +76,15 @@ function bundle() {
   });
   const performance = { sourceSha: SHA, artifactSet, verdict: 'pass', planSha256: hash(readFileSync(planFile)), groups };
   writeJson(path.join(logs, 'performance/qualification.json'), performance);
-  const receipt = { schemaVersion: 1, mode: 'executed', sourceSha: SHA, artifactSet,
+  const receipt = { schemaVersion: profile ? 2 : 1, ...(profile ? { profile } : {}), mode: 'executed', sourceSha: SHA, artifactSet,
     ledgerSha256: hash(readFileSync(path.join(logs, 'ledger.json'))), resultsSha256: hash(readFileSync(path.join(logs, 'results.json'))),
     performanceSha256: hash(readFileSync(path.join(logs, 'performance/qualification.json'))) };
+  if (profile === 'release') {
+    delete receipt.ledgerSha256;
+    delete receipt.performanceSha256;
+    rmSync(path.join(logs, 'ledger.json'));
+    rmSync(path.join(logs, 'performance'), { recursive: true });
+  }
   const qualificationPath = path.join(logs, 'qualification.json');
   writeJson(qualificationPath, receipt);
   return { dir, logs, candidatePath, qualificationPath, root, sourceSha: SHA, candidate, ledger, results, receipt, performance, artifactSet };
@@ -128,6 +135,93 @@ describe('qualification and exact release artifacts', () => {
     expect(LOG_RULES['bench-budget']('verdict pass\nexit 0')).toBeUndefined();
     for (const text of ['verdict inconclusive\nexit 0', 'verdict fail\nexit 0', 'verdict pass\nverdict pass', '']) {
       expect(LOG_RULES['bench-budget'](text)).toContain('exactly one verdict pass');
+    }
+  });
+});
+
+describe('release and full qualification profiles', () => {
+  function updateResults(fixture, results) {
+    const file = path.join(fixture.logs, 'results.json');
+    writeJson(file, results);
+    writeJson(fixture.qualificationPath, { ...fixture.receipt, resultsSha256: hash(readFileSync(file)) });
+  }
+
+  it('accepts exact archive checks without claiming performance or endurance evidence', () => {
+    const fixture = bundle('release');
+    const plan = verifyReleaseBundle(fixture);
+    expect(plan.profile).toBe('release');
+    expect(plan.packages).toHaveLength(6);
+    expect(fixture.results.map(row => row.id)).toEqual(['dist-consumer', 'consumer-types', 'workspace-consumer']);
+    expect(fixture.receipt).not.toHaveProperty('ledgerSha256');
+    expect(fixture.receipt).not.toHaveProperty('performanceSha256');
+  });
+
+  for (const id of ['dist-consumer', 'consumer-types', 'workspace-consumer']) {
+    it(`refuses a missing ${id} in a release profile`, () => {
+      const fixture = bundle('release');
+      updateResults(fixture, fixture.results.filter(row => row.id !== id));
+      expect(() => verifyReleaseBundle(fixture)).toThrow(`missing log: ${id}`);
+    });
+    it(`refuses a failed ${id} in a release profile`, () => {
+      const fixture = bundle('release');
+      updateResults(fixture, fixture.results.map(row => row.id === id ? { ...row, exitCode: 1 } : row));
+      expect(() => verifyReleaseBundle(fixture)).toThrow(`command failed: ${id}`);
+    });
+    it(`refuses a stale or altered ${id} in a release profile`, () => {
+      const fixture = bundle('release');
+      updateResults(fixture, fixture.results.map(row => row.id === id ? { ...row, sourceSha: 'd'.repeat(40) } : row));
+      expect(() => verifyReleaseBundle(fixture)).toThrow(`stale log: ${id}`);
+      updateResults(fixture, fixture.results);
+      appendFileSync(path.join(fixture.logs, `${id}.log`), 'changed');
+      expect(() => verifyReleaseBundle(fixture)).toThrow(`log changed: ${id}`);
+    });
+  }
+
+  it('refuses duplicate commands and a workspace run that packed new archives', () => {
+    const fixture = bundle('release');
+    updateResults(fixture, [...fixture.results, fixture.results[0]]);
+    expect(() => verifyReleaseBundle(fixture)).toThrow('duplicate release command');
+    const file = path.join(fixture.logs, 'workspace-consumer.log');
+    writeFileSync(file, 'workspace-consumer: archives packed from the build on disk');
+    updateResults(fixture, fixture.results.map(row => row.id === 'workspace-consumer' ? { ...row, logSha256: hash(readFileSync(file)) } : row));
+    expect(() => verifyReleaseBundle(fixture)).toThrow('workspace consumer did not install candidate archives');
+  });
+
+  it('refuses archives changed after release-profile qualification and recorded receipts', () => {
+    const fixture = bundle('release');
+    writeJson(fixture.qualificationPath, { ...fixture.receipt, mode: 'recorded' });
+    expect(() => verifyReleaseBundle(fixture)).toThrow('identity mismatch');
+    writeJson(fixture.qualificationPath, fixture.receipt);
+    appendFileSync(path.join(fixture.dir, fixture.candidate.packages[0].file), 'changed');
+    expect(() => verifyReleaseBundle(fixture)).toThrow('archive changed');
+  });
+
+  it('refuses unknown profiles, old receipts with a profile, and relabelled release evidence', () => {
+    const fixture = bundle('release');
+    for (const override of [{ profile: 'fast' }, { profile: undefined }, { schemaVersion: 1 }]) {
+      writeJson(fixture.qualificationPath, { ...fixture.receipt, ...override });
+      expect(() => verifyReleaseBundle(fixture)).toThrow('identity mismatch');
+    }
+    writeJson(fixture.qualificationPath, { ...fixture.receipt, performanceSha256: 'invented' });
+    expect(() => verifyReleaseBundle(fixture)).toThrow('cannot claim full qualification evidence');
+    writeJson(fixture.qualificationPath, { ...fixture.receipt, profile: 'full' });
+    expect(() => verifyReleaseBundle(fixture)).toThrow();
+  });
+
+  it('keeps the complete performance contract for version 2 full receipts', () => {
+    const fixture = bundle('full');
+    expect(verifyReleaseBundle(fixture).profile).toBe('full');
+    const file = path.join(fixture.logs, 'performance/qualification.json');
+    writeJson(file, { ...fixture.performance, verdict: 'inconclusive' });
+    writeJson(fixture.qualificationPath, { ...fixture.receipt, performanceSha256: hash(readFileSync(file)) });
+    expect(() => verifyReleaseBundle(fixture)).toThrow('performance evidence mismatch');
+  });
+
+  it('rejects invalid CLI profiles and release measurements before starting commands', () => {
+    for (const args of [['--profile', 'fast'], ['--profile'], ['--profile', 'release', '--measure']]) {
+      const ran = spawnSync(process.execPath, ['scripts/ci/qualify.mjs', '--candidate', '/missing.json', '--logs', '/missing', '--run', ...args], { cwd: root, encoding: 'utf8' });
+      expect(ran.status, ran.stdout + ran.stderr).toBe(2);
+      expect(ran.stderr).toContain('usage:');
     }
   });
 });

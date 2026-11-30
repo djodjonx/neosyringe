@@ -59,6 +59,7 @@ export const EXTRA_PROOFS: readonly string[];
 export const DOSSIER_MARKER: string;
 export const WATCH_KINDS: readonly string[];
 export const COMMANDS: readonly QualificationCommand[];
+export const RELEASE_COMMANDS: readonly QualificationCommand[];
 export const LOG_RULES: Readonly<Record<string, (text: string) => string | undefined>>;
 export function runCommands(
   table: readonly QualificationCommand[],
@@ -73,3 +74,9 @@ export function gapsOf(input: QualificationInput): Gap[];
 export function evidenceFrom(input: QualificationInput & { sourceSha: string; artifactSet: string }): CheckEvidence[];
 export function assertQualified(input: QualificationInput & { sourceSha: string; artifactSet: string }): void;
 export function executedLedger(input: QualificationInput & { sourceSha: string; artifactSet: string }): Ledger;
+export function assertReleaseQualified(input: {
+  readonly results: readonly CommandResult[];
+  readonly logsDir: string;
+  readonly sourceSha: string;
+  readonly artifactSet: string;
+}): void;

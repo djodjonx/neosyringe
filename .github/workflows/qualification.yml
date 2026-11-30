@@ -1,0 +1,55 @@
+name: Full qualification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  qualify:
+    name: Performance and endurance qualification
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: 22
+
+      - name: Build
+        run: pnpm build
+
+      - name: Prepare package README from this revision
+        run: pnpm sync-readme
+
+      - name: Pack candidate once
+        run: node scripts/ci/candidate.mjs --out "$RUNNER_TEMP/neosyringe-full/candidate"
+
+      - name: Prepare pinned performance baselines
+        env:
+          NEOSYRINGE_BASELINES: ${{ runner.temp }}/neosyringe-baselines
+        run: node scripts/ci/prepare-performance-baselines.mjs --out "$NEOSYRINGE_BASELINES"
+
+      - name: Run full qualification
+        env:
+          NEOSYRINGE_BASELINES: ${{ runner.temp }}/neosyringe-baselines
+        run: >-
+          node scripts/ci/qualify.mjs
+          --candidate "$RUNNER_TEMP/neosyringe-full/candidate/candidate.json"
+          --ledger docs/release/qualification-ledger.json
+          --logs "$RUNNER_TEMP/neosyringe-full/qualification"
+          --profile full --run --measure
+
+      - name: Upload qualification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-qualification-${{ github.sha }}
+          path: ${{ runner.temp }}/neosyringe-full
+          if-no-files-found: warn
+          retention-days: 30

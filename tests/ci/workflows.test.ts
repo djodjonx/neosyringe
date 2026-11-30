@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { COMMANDS } from '../../scripts/ci/lib/qualification.mjs';
+import { RELEASE_COMMANDS } from '../../scripts/ci/lib/qualification.mjs';
 import { consumerTypeCommands } from '../../scripts/ci/lib/candidate-types.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -89,13 +89,13 @@ function runs(job: Job): string[] {
 /** Expand the checked release entry point into its actual qualification commands. */
 function releaseCommands(): string[] {
   const steps = runs(loadJobs('.github/workflows/release.yml').verify!);
-  expect(steps.some(command => command.includes('scripts/ci/qualify.mjs') && command.includes('--run --measure'))).toBe(true);
+  expect(steps.some(command => command.includes('scripts/ci/qualify.mjs') && command.includes('--profile release --run'))).toBe(true);
   const context = { candidate: '/candidate/candidate.json', logsDir: '/qualification' };
   const consumers = consumerTypeCommands({ packages: [
     { name: '@djodjonx/neosyringe', file: '/candidate/api.tgz' },
     { name: '@djodjonx/neosyringe-ui', file: '/candidate/ui.tgz' },
   ] });
-  return [...steps, ...COMMANDS.map(command => [command.command, ...command.args(context)].join(' ')),
+  return [...steps, ...RELEASE_COMMANDS.map(command => [command.command, ...command.args(context)].join(' ')),
     ...consumers.map(args => ['node', ...args].join(' '))];
 }
 
@@ -148,16 +148,44 @@ describe('CI workflows', () => {
     expect(publish?.permissions['id-token']).toBe('write');
     const verifyCommands = releaseCommands();
     expect(verifyCommands).toContain('pnpm build');
-    expect(verifyCommands).toContain('pnpm lint');
-    expect(verifyCommands).toContain('pnpm typecheck');
-    expect(verifyCommands).toContain('pnpm test:coverage');
-    expect(verifyCommands).toContain('pnpm test:ci');
-    expect(verifyCommands).toContain('pnpm test:e2e');
+    const sourceCi = runs(loadJobs('.github/workflows/ci.yml').test!);
+    expect(sourceCi.some(command => command.includes('pnpm lint'))).toBe(true);
+    expect(sourceCi).toContain('pnpm typecheck');
+    expect(sourceCi).toContain('pnpm test:coverage');
+    expect(sourceCi).toContain('pnpm test:ci');
+    expect(runs(loadJobs('.github/workflows/ci.yml').e2e!)).toContain('pnpm test:e2e');
+    for (const repeated of ['pnpm lint', 'pnpm typecheck', 'pnpm test:coverage', 'pnpm test:ci', 'pnpm test:e2e']) {
+      expect(verifyCommands).not.toContain(repeated);
+    }
+    expect(verifyCommands.some(command => command.includes('--measure') || command.includes('prepare-performance-baselines'))).toBe(false);
+    expect(verifyCommands).toContain('node scripts/ci/consumer-dist.mjs --candidate /candidate/candidate.json');
+    expect(verifyCommands.some(command => command.includes('tests/ci/workspace-consumer.test.ts'))).toBe(true);
+    const bundleCheck = jobs.verify!.steps.find(step => step.run?.includes('scripts/ci/publish-candidate.mjs'));
+    expect(bundleCheck?.run).toContain('--qualification');
+    expect(bundleCheck?.run).not.toContain('--publish');
+    expect(bundleCheck?.continueOnError).toBe(false);
     expect(verifyCommands).toContain('node scripts/ci/consumer-types.mjs tests/consumer-types/positive');
     expect(verifyCommands).toContain(
       'node scripts/ci/consumer-types.mjs tests/consumer-types/negative --expect-file expected-diagnostic.txt',
     );
     expect(verifyCommands).toContain('node scripts/ci/check-dist.mjs');
+  });
+
+  it('full qualification is manual, preserves strict measurements and has no publishing step', () => {
+    const file = '.github/workflows/qualification.yml';
+    const parsed: unknown = parse(readFileSync(path.join(root, file), 'utf8'));
+    if (!isRecord(parsed) || !isRecord(parsed.on)) throw new Error('missing workflow triggers');
+    expect(Object.keys(parsed.on)).toEqual(['workflow_dispatch']);
+    expect(parsed.permissions).toEqual({ contents: 'read' });
+    const jobs = loadJobs(file);
+    expect(Object.keys(jobs)).toEqual(['qualify']);
+    const commands = runs(jobs.qualify!);
+    expect(commands.some(command => command.includes('prepare-performance-baselines.mjs'))).toBe(true);
+    expect(commands.some(command => command.includes('qualify.mjs') && command.includes('--profile full --run --measure'))).toBe(true);
+    expect(commands.some(command => command.includes('--publish') || command.includes('npm publish'))).toBe(false);
+    expect(jobs.qualify!.steps.every(step => !step.continueOnError)).toBe(true);
+    const checkout = jobs.qualify!.steps.find(step => step.uses === 'actions/checkout@v4');
+    expect(checkout?.with.ref).toBe('${{ github.sha }}');
   });
 
   it('consumer-types job runs negative-ownership after negative', () => {
@@ -272,7 +300,7 @@ describe('CI workflows', () => {
   });
 
   it('T13-A06 jobs that run repo scripts check out first', () => {
-    const files = ['.github/workflows/ci.yml', '.github/workflows/release.yml'];
+    const files = ['.github/workflows/ci.yml', '.github/workflows/release.yml', '.github/workflows/qualification.yml'];
     for (const file of files) {
       const jobs = loadJobs(file);
       for (const [name, job] of Object.entries(jobs)) {

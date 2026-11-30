@@ -137,6 +137,18 @@ export const COMMANDS = [
   },
 ];
 
+/** The publication checks run after the source revision has passed CI. */
+export const RELEASE_COMMANDS = [
+  ...COMMANDS.filter(command => ['dist-consumer', 'consumer-types'].includes(command.id)),
+  {
+    id: 'workspace-consumer',
+    group: 'default',
+    command: 'pnpm',
+    args: () => ['exec', 'vitest', 'run', 'tests/ci/workspace-consumer.test.ts', 'tests/ci/workspace-archives.test.ts', '--maxWorkers=2'],
+    env: ({ candidate }) => ({ NEOSYRINGE_CANDIDATE: candidate }),
+  },
+];
+
 /**
  * The command ids that run a proof file, from its folder: `pnpm test:ci` runs tests/ci, `pnpm test:e2e` tests/e2e,
  * `pnpm test` the tests folder of each package (package.json scripts).
@@ -187,6 +199,7 @@ export function dossierOnlyProofs(ledger, root) {
 
 /** What a log must hold, by command id, besides an exit code of 0. Returns a reason, or undefined when it holds it. */
 export const LOG_RULES = {
+  'workspace-consumer': text => text.includes('workspace-consumer: archives of the candidate') ? undefined : 'workspace consumer did not install candidate archives',
   'consumer-types': text => text.includes('candidate consumer types: source and exact archives passed') ? undefined : 'missing candidate consumer type checks',
   'bench-budget': (text) => {
     const verdicts = text.split(/\r?\n/).filter(line => /^verdict\s/.test(line));
@@ -320,6 +333,18 @@ function commandProblem(id, results, logsDir, identity) {
   return undefined;
 }
 
+/** Validate publication checks without claiming that the long qualification ran. */
+export function assertReleaseQualified(input) {
+  const ids = input.results.map(result => result.id);
+  if (new Set(ids).size !== ids.length || ids.some(id => !RELEASE_COMMANDS.some(command => command.id === id))) {
+    throw new QualificationRefused('MISSING_EVIDENCE', 'unexpected or duplicate release command');
+  }
+  for (const command of RELEASE_COMMANDS) {
+    const problem = commandProblem(command.id, input.results, input.logsDir, input);
+    if (problem) throw new QualificationRefused(problem.code, problem.message);
+  }
+}
+
 /**
  * Every gap between the ledger and a qualification of this candidate, for each required id, in order:
  * `{ id, code, message }`. With a `sourceSha`, a log of another revision or archive set is stale. A pending row, a row that is missing, a command without a clean log, a proof that names no
@@ -393,7 +418,7 @@ export function executedLedger(input) {
   }
   const uncovered = proofsNobodyRuns(ledger);
   if (uncovered.length) throw new QualificationRefused('MISSING_EVIDENCE', `unexecuted proof: ${uncovered[0].ref}`);
-  // All commands are mandatory for an executed release qualification, even if a ledger row omitted one.
+  // All commands remain mandatory for the full qualification, even if a ledger row omitted one.
   for (const command of COMMANDS) {
     const problem = commandProblem(command.id, input.results, input.logsDir, input);
     if (problem) throw new QualificationRefused(problem.code, problem.message);

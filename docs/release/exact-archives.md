@@ -1,6 +1,16 @@
 # Qualify and publish the same archives
 
-The release pipeline builds a clean revision, packs its six public packages once, qualifies those archives, and uploads them with the evidence. The npm job downloads that bundle and verifies it before publishing the same bytes. It does not build or pack again. A retry skips an existing npm version only when its integrity equals the qualified archive; a conflicting version stops the whole preflight before the first publication.
+The release pipeline starts after CI succeeds on the same source revision. It builds that clean revision, packs its six public packages once, checks those exact archives, and uploads them with the evidence. The npm job downloads that bundle and verifies it before publishing the same bytes. It does not build or pack again. A retry skips an existing npm version only when its integrity equals the qualified archive; a conflicting version stops the whole preflight before the first publication.
+
+## Verification levels
+
+| When | Checks |
+|---|---|
+| Every PR and push to main | Existing CI: lint, unsafe types, typecheck, unit coverage, E2E, consumer types, distribution and workflow validation. |
+| Every release, after successful source CI | `--profile release`: ESM/CJS and bundler consumers, positive/negative consumer types, and the workspace consumer using the exact candidate archives. Archive integrity, package metadata, versions and dependency order are checked before publication. |
+| Before a major release, a substantial engine change or a new performance claim | Explicit `--profile full --run --measure`: all source checks, the 64-case performance plan, 10,000 scope cycles and 1,000 watch edits. |
+
+The release profile does not certify performance or endurance. Its receipt names `profile: "release"`; the full campaign names `profile: "full"`. A release receipt cannot satisfy the full contract. The full campaign is a deliberate engineering check, not an automatic gate on every publication. Historical version 1 receipts still require the complete campaign.
 
 ## Prepare a candidate locally
 
@@ -11,18 +21,32 @@ pnpm install --frozen-lockfile
 pnpm build
 pnpm sync-readme
 node scripts/ci/candidate.mjs --out /tmp/neosyringe-release/candidate
+node scripts/ci/qualify.mjs \
+  --candidate /tmp/neosyringe-release/candidate/candidate.json \
+  --logs /tmp/neosyringe-release/qualification --profile release --run
+```
+
+Locally, confirm that the candidate revision passed CI before using the release profile. The CLI checks the archives; it does not query GitHub for CI results. In the release workflow, the successful CI push is a mandatory prerequisite.
+
+## Run the full campaign explicitly
+
+Use **Actions → Full qualification → Run workflow**, selecting the intended branch or tag. This workflow checks out that exact revision, runs the full campaign and uploads the candidate and diagnostics. It has read-only repository permissions and no publication step. It is available after the workflow file reaches the default branch.
+
+Or, after preparing a local candidate as above:
+
+```sh
 node scripts/ci/prepare-performance-baselines.mjs --out /tmp/neosyringe-baselines
 NEOSYRINGE_BASELINES=/tmp/neosyringe-baselines node scripts/ci/qualify.mjs \
   --candidate /tmp/neosyringe-release/candidate/candidate.json \
   --ledger docs/release/qualification-ledger.json \
-  --logs /tmp/neosyringe-release/qualification --run --measure
+  --logs /tmp/neosyringe-release/full-qualification --profile full --run --measure
 ```
 
 `prepare-performance-baselines.mjs` checks out the exact commits pinned in `scripts/ci/performance-plan.json`, fetches a pinned commit if absent, installs its lockfile and builds it. The baseline worktrees remain available for inspection; remove them with `git worktree remove` when no longer needed. No source dist is swapped between checkouts.
 
-The tracked ledger is a planning document. In `--run` mode, the tool derives an executed ledger from this invocation: every mandatory command must pass, every referenced proof must exist and be covered by a command, and every required topic must have evidence. It writes that executed ledger beside the logs without changing the planning document. `--accept-recorded` remains available for inspecting historical evidence, but it cannot produce an executable publication receipt.
+The tracked ledger is a planning document for the full profile. In `--run` mode, that profile derives an executed ledger from this invocation: every mandatory command must pass, every referenced proof must exist and be covered by a command, and every required topic must have evidence. It writes that executed ledger beside the logs without changing the planning document. `--accept-recorded` remains available for inspecting historical evidence, but it cannot produce an executable publication receipt.
 
-An ordinary `--run` without `--measure` cannot qualify a release: the mandatory performance and soak commands would be missing. The complete campaign may take hours and should run without competing work. Shared CI runners can legitimately give an inconclusive result. Use a controlled runner to investigate such results; do not turn them into successes.
+Omitting `--profile` keeps the historical `full` behavior. A full run without `--measure` cannot pass: the mandatory performance and soak commands would be missing. The complete campaign may take hours and should run without competing work. Shared CI runners can legitimately give an inconclusive result. Use a controlled runner to investigate such results; do not turn them into successes.
 
 ## Performance contract
 
@@ -40,7 +64,7 @@ Each pair uses the current measurement harness and the same TypeScript, Node, ma
 
 The runner calibrates both variants, takes the union of their batch sizes and measures them sequentially. It requires five process groups and seven samples, including builds at 1000 and 5000. No large build is silently exempted. `--strict` rejects both failing and inconclusive budgets. The qualification also validates complete case coverage and all required metrics. Existing informative comparisons keep their original behavior without `--strict`.
 
-The previously recorded regressions are not declared fixed by a tooling change. This gate must measure them again and refuses publication if they remain outside the unchanged budget.
+The previously recorded regressions are not declared fixed by changing the publication policy. The full profile must measure them again and fails if they remain outside the unchanged budget. Passing the release profile makes no claim about those regressions.
 
 ## Verify without publishing
 
@@ -51,6 +75,6 @@ node scripts/ci/publish-candidate.mjs \
   --source <qualified-40-character-source-sha>
 ```
 
-This command only verifies the local bundle and prints its publication order. The release workflow adds the explicit publication and provenance flags when it is authorized to publish. The verifier checks the source, complete package set, archive bytes, metadata, dependencies, logs, executed ledger and performance reports. It snapshots the verified archive bytes before passing their paths to npm with lifecycle scripts disabled.
+This command only verifies the local bundle and prints its profile and publication order. The release workflow adds the explicit publication and provenance flags when it is authorized to publish. The verifier checks the source, complete package set, archive bytes, metadata, dependencies and all required command logs. Full receipts additionally require the executed ledger and performance reports. It snapshots the verified archive bytes before passing their paths to npm with lifecycle scripts disabled.
 
 The evidence format is an integrity contract inside the trusted workflow, not a cryptographic attestation of an arbitrary third-party run. A person who controls all files can forge a bundle. The CI upload/download boundary and the trusted job producing the bundle remain part of the trust model. npm provenance is additional evidence, not a substitute for verifying the bundle.

@@ -30,7 +30,7 @@ jobs:
   verify:
     name: Qualify exact release archives
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 60
     needs: [release-please]
     if: needs.release-please.outputs.releases_created == 'true'
     steps:
@@ -55,20 +55,22 @@ jobs:
       - name: Pack release once
         run: node scripts/ci/candidate.mjs --out "$RUNNER_TEMP/neosyringe-release/candidate"
 
-      - name: Prepare pinned performance baselines
-        env:
-          NEOSYRINGE_BASELINES: ${{ runner.temp }}/neosyringe-baselines
-        run: node scripts/ci/prepare-performance-baselines.mjs --out "$NEOSYRINGE_BASELINES"
-
-      - name: Qualify source and exact archives
-        env:
-          NEOSYRINGE_BASELINES: ${{ runner.temp }}/neosyringe-baselines
+      # The triggering CI already tested this source revision. Check the exact npm bytes here.
+      - name: Qualify exact archives
         run: >-
           node scripts/ci/qualify.mjs
           --candidate "$RUNNER_TEMP/neosyringe-release/candidate/candidate.json"
-          --ledger docs/release/qualification-ledger.json
           --logs "$RUNNER_TEMP/neosyringe-release/qualification"
-          --run --measure
+          --profile release --run
+
+      - name: Verify publication bundle without publishing
+        env:
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: >-
+          node scripts/ci/publish-candidate.mjs
+          --candidate "$RUNNER_TEMP/neosyringe-release/candidate/candidate.json"
+          --qualification "$RUNNER_TEMP/neosyringe-release/qualification/qualification.json"
+          --source "$SOURCE_SHA"
 
       - name: Upload qualified release
         uses: actions/upload-artifact@v4

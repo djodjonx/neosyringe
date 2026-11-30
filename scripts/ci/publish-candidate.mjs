@@ -18,7 +18,7 @@ try {
   const sourceSha = option('--source');
   if (sourceShaOf(root) !== sourceSha) throw new Error('publication checkout is not the qualified revision');
   const plan = verifyReleaseBundle({ candidatePath: option('--candidate'), qualificationPath: option('--qualification'), root, sourceSha });
-  console.log(JSON.stringify({ sourceSha, artifactSet: plan.artifactSet, packages: plan.packages.map(({ name, version, integrity }) => ({ name, version, integrity })) }, null, 2));
+  console.log(JSON.stringify({ sourceSha, artifactSet: plan.artifactSet, profile: plan.profile, packages: plan.packages.map(({ name, version, integrity }) => ({ name, version, integrity })) }, null, 2));
   if (process.argv.includes('--publish')) {
     if (!process.argv.includes('--provenance')) throw new Error('publication requires --provenance');
     scratch = mkdtempSync(path.join(tmpdir(), 'neosyringe-publish-'));

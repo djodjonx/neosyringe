@@ -525,6 +525,7 @@ describe('B4 qualify.mjs', () => {
     expect(accepted.status, accepted.output).toBe(0);
     expect(accepted.stdout).toBe(
       `QUALIFIED ${candidate.sourceSha} ${candidate.artifactSet}\n`
+      + 'PROFILE full\n'
       + `RECORDED EVIDENCE: results.json and the logs of ${logsDir} were read, not produced by this invocation\n`,
     );
     expect(accepted.stderr).toBe('');

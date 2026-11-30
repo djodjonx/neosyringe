@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { artifactSetOf, readCandidate, verifyCandidate } from './candidate.mjs';
-import { assertQualified, executedLedger } from './qualification.mjs';
+import { assertQualified, assertReleaseQualified, executedLedger } from './qualification.mjs';
 import { sha256 } from '../../../tests/bench/lib/provenance.mjs';
 import { readPerformancePlan } from './performance-plan.mjs';
 
@@ -32,19 +32,11 @@ export function publicationOrder(packages, manifests) {
   return ordered;
 }
 
-export function verifyReleaseBundle({ candidatePath, qualificationPath, root, sourceSha }) {
-  if (!/^[a-f0-9]{40}$/.test(sourceSha)) throw new Error('invalid release source');
-  const candidate = readCandidate(candidatePath);
-  verifyCandidate(candidate);
-  const receipt = json(qualificationPath);
-  const artifactSet = artifactSetOf(candidate);
-  if (receipt.schemaVersion !== 1 || receipt.mode !== 'executed' || receipt.sourceSha !== sourceSha
-    || candidate.sourceSha !== sourceSha || receipt.artifactSet !== artifactSet) throw new Error('release qualification identity mismatch');
-  const logsDir = path.dirname(path.resolve(qualificationPath));
-  for (const [file, digest] of [['ledger.json', receipt.ledgerSha256], ['results.json', receipt.resultsSha256], ['performance/qualification.json', receipt.performanceSha256]]) {
+function verifyFullQualification({ receipt, results, logsDir, root, sourceSha, artifactSet }) {
+  for (const [file, digest] of [['ledger.json', receipt.ledgerSha256], ['performance/qualification.json', receipt.performanceSha256]]) {
     if (sha256(readFileSync(path.join(logsDir, file))) !== digest) throw new Error(`release evidence changed: ${file}`);
   }
-  const input = { ledger: json(path.join(logsDir, 'ledger.json')), results: json(path.join(logsDir, 'results.json')), logsDir, root, sourceSha, artifactSet };
+  const input = { ledger: json(path.join(logsDir, 'ledger.json')), results, logsDir, root, sourceSha, artifactSet };
   assertQualified(input);
   executedLedger(input); // also checks every mandatory command, beyond the per-topic lists
   const performance = json(path.join(logsDir, 'performance/qualification.json'));
@@ -60,6 +52,29 @@ export function verifyReleaseBundle({ candidatePath, qualificationPath, root, so
     const directory = path.join(logsDir, 'performance', group.id);
     if (sha256(readFileSync(path.join(directory, 'baseline.json'))) !== measured.baselineReportSha256
       || sha256(readFileSync(path.join(directory, 'candidate.json'))) !== measured.candidateReportSha256) throw new Error('release performance reports changed');
+  }
+}
+
+export function verifyReleaseBundle({ candidatePath, qualificationPath, root, sourceSha }) {
+  if (!/^[a-f0-9]{40}$/.test(sourceSha)) throw new Error('invalid release source');
+  const candidate = readCandidate(candidatePath);
+  verifyCandidate(candidate);
+  const receipt = json(qualificationPath);
+  // Version 1 receipts predate profiles and always require the complete campaign.
+  const profile = receipt.schemaVersion === 1 && receipt.profile === undefined ? 'full'
+    : receipt.schemaVersion === 2 && ['release', 'full'].includes(receipt.profile) ? receipt.profile : undefined;
+  const artifactSet = artifactSetOf(candidate);
+  if (!profile || receipt.mode !== 'executed' || receipt.sourceSha !== sourceSha
+    || candidate.sourceSha !== sourceSha || receipt.artifactSet !== artifactSet) throw new Error('release qualification identity mismatch');
+  const logsDir = path.dirname(path.resolve(qualificationPath));
+  const resultsFile = path.join(logsDir, 'results.json');
+  if (sha256(readFileSync(resultsFile)) !== receipt.resultsSha256) throw new Error('release evidence changed: results.json');
+  const results = json(resultsFile);
+  if (profile === 'release') {
+    if (receipt.performanceSha256 !== undefined || receipt.ledgerSha256 !== undefined) throw new Error('release profile cannot claim full qualification evidence');
+    assertReleaseQualified({ results, logsDir, sourceSha, artifactSet });
+  } else {
+    verifyFullQualification({ receipt, results, logsDir, root, sourceSha, artifactSet });
   }
   const expected = readdirSync(path.join(root, 'packages')).flatMap(directory => {
     const file = path.join(root, 'packages', directory, 'package.json');
@@ -78,7 +93,7 @@ export function verifyReleaseBundle({ candidatePath, qualificationPath, root, so
     if (manifest.name !== pkg.name || manifest.version !== pkg.version || manifest.private === true) throw new Error('archive package metadata mismatch');
     manifests.set(pkg.name, manifest);
   }
-  return { sourceSha, artifactSet, packages: publicationOrder(candidate.packages, manifests) };
+  return { sourceSha, artifactSet, profile, packages: publicationOrder(candidate.packages, manifests) };
 }
 
 /** Preflight all versions before the first write. A retry skips only an identical published archive. */
