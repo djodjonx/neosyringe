@@ -12,7 +12,7 @@ import { renderTextReport } from '../src/diagnostics';
 import { buildJsonReport, findDoctorUsageError, isDoctorCommand } from '../src/report';
 
 const ROOT = path.resolve('/virtual/g07-cli');
-const FILE = path.join(ROOT, 'src/app.ts');
+const FILE = path.join(ROOT, 'src/app.ts').replace(/\\/g, '/');
 const SOURCE = `
   import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
   function defineBuilderConfig(config: any) { return config; }

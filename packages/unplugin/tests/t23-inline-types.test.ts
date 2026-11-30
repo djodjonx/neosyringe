@@ -555,7 +555,7 @@ function diagnosticsOf(files: readonly string[], config: { testOverrides?: boole
   const found: string[] = [];
   for (const diagnostic of ts.getPreEmitDiagnostics(transformed)) {
     const file = diagnostic.file;
-    if (!file || file.fileName.includes('node_modules') || !file.fileName.startsWith(dir)) continue;
+    if (!file || file.fileName.includes('node_modules') || !file.fileName.startsWith(dir.replace(/\\/g, '/') + '/')) continue;
     const position = file.getLineAndCharacterOfPosition(diagnostic.start ?? 0);
     const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, ' ');
     found.push(`TS${diagnostic.code} ${path.basename(file.fileName)}:${position.line + 1}:${position.character + 1} ${message}`);

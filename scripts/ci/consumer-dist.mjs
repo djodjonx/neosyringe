@@ -43,6 +43,7 @@ const packDir = path.join(tmp, 'packs');
 const consumerDir = path.join(tmp, 'consumer');
 const producerDir = path.join(tmp, 'producer');
 let failed = false;
+let stopEsbuild;
 let networkUsed = false;
 
 // Measured on this tree (consumer-dist, 2026-11-01): esbuild 232 bytes, rollup 1374 bytes.
@@ -425,6 +426,7 @@ insideConsumer(require.resolve('@djodjonx/neosyringe-lsp'));
   checkTransformedConsumerTypes(consumerDir, requireConsumer);
   step('source and transformed resolution types agree in all profiles from the exact archives');
   const esbuild = requireConsumer('esbuild');
+  stopEsbuild = () => esbuild.stop();
   const rollupPkg = requireConsumer('rollup');
   const rollup = rollupPkg.rollup;
   async function bundleEsbuild(entry) {
@@ -895,7 +897,8 @@ console.log(userKey);
     failed = true;
   }
 } finally {
-  rmSync(tmp, { recursive: true, force: true });
+  await stopEsbuild?.();
+  rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   step(`cleaned ${tmp}`);
   step(`done in ${((Date.now() - started) / 1000).toFixed(1)}s`);
 }

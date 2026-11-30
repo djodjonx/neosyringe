@@ -515,7 +515,7 @@ function resolveCached(input: SessionInput): ResolvedSessionConfig {
 
 /** The root tsconfig names `references`. They are not inherited through `extends`, so only its own text counts. */
 function declaresReferences(configPath: string): boolean {
-  const config: unknown = ts.readConfigFile(configPath, ts.sys.readFile).config;
+  const config: unknown = ts.readConfigFile(configPath.replace(/\\/g, '/'), ts.sys.readFile).config;
   return typeof config === 'object' && config !== null && 'references' in config
     && Array.isArray(config.references) && config.references.length > 0;
 }

@@ -66,7 +66,7 @@ describe('T22 real bundlers', () => {
     } catch (error) {
       webpackMissing = error;
     }
-  });
+  }, 60_000); // Six real bundler builds, including cold Windows module loading.
 
   it('T22 vite open bundle returns names and keeps the sentinel', async () => {
     expect(namesOf(await runBundle(viteOpen.code))).toEqual(['auth', 'log']);

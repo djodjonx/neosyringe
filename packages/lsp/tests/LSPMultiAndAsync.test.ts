@@ -44,7 +44,7 @@ describe('LSP Diagnostics — multi-registration and async factories', () => {
   // ---------------------------------------------------------------------------
 
   it('should not report error for valid multi-registration', () => {
-    const fileName = path.resolve('/tmp/multi-valid.ts');
+    const fileName = path.resolve('/tmp/multi-valid.ts').replace(/\\/g, '/');
     const fileContent = `
       import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 
@@ -73,7 +73,7 @@ describe('LSP Diagnostics — multi-registration and async factories', () => {
   });
 
   it('should report type-mismatch error when multi provider does not satisfy interface', () => {
-    const fileName = path.resolve('/tmp/multi-type-mismatch.ts');
+    const fileName = path.resolve('/tmp/multi-type-mismatch.ts').replace(/\\/g, '/');
     const fileContent = `
       import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 
@@ -104,7 +104,7 @@ describe('LSP Diagnostics — multi-registration and async factories', () => {
   });
 
   it('should report missing dependency for a multi-provider that needs an unregistered dep', () => {
-    const fileName = path.resolve('/tmp/multi-missing-dep.ts');
+    const fileName = path.resolve('/tmp/multi-missing-dep.ts').replace(/\\/g, '/');
     const fileContent = `
       import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 
@@ -138,7 +138,7 @@ describe('LSP Diagnostics — multi-registration and async factories', () => {
   });
 
   it('should report error for mixing multi and non-multi registrations of the same token', () => {
-    const fileName = path.resolve('/tmp/multi-mixed.ts');
+    const fileName = path.resolve('/tmp/multi-mixed.ts').replace(/\\/g, '/');
     const fileContent = `
       import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 
@@ -171,7 +171,7 @@ describe('LSP Diagnostics — multi-registration and async factories', () => {
   // ---------------------------------------------------------------------------
 
   it('should not report error for valid async factory (singleton)', () => {
-    const fileName = path.resolve('/tmp/async-valid.ts');
+    const fileName = path.resolve('/tmp/async-valid.ts').replace(/\\/g, '/');
     const fileContent = `
       import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 
@@ -202,7 +202,7 @@ describe('LSP Diagnostics — multi-registration and async factories', () => {
   });
 
   it('should report error for async factory with lifecycle: transient', () => {
-    const fileName = path.resolve('/tmp/async-transient.ts');
+    const fileName = path.resolve('/tmp/async-transient.ts').replace(/\\/g, '/');
     const fileContent = `
       import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 

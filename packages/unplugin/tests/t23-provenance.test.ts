@@ -16,13 +16,14 @@ const ROOT = repoRoot();
 const dirs: string[] = [];
 let cwdToRestore: string | undefined;
 
-afterEach(() => {
+afterEach(async () => {
+  await esbuild.stop();
   if (cwdToRestore !== undefined) {
     process.chdir(cwdToRestore);
     cwdToRestore = undefined;
   }
   TSContext.reset();
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 function repoRoot(): string {
@@ -60,7 +61,7 @@ function isMap(value: unknown): value is PluginMap {
 interface Workspace { dir: string; project: string }
 
 function workspace(files: Record<string, string>): Workspace {
-  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 't23-provenance-')));
+  const dir = realpathSync.native(mkdtempSync(path.join(tmpdir(), 't23-provenance-')));
   dirs.push(dir);
   if (cwdToRestore === undefined) cwdToRestore = process.cwd();
   process.chdir(dir);
@@ -624,7 +625,7 @@ async function thrownFrames(
   }
   if (!(thrown instanceof Error)) throw new Error('aucune erreur levée');
   const tracer = chunkMap ? new TraceMap(chunkMap) : null;
-  const markers = [bundle, realpathSync(bundle), pathToFileURL(bundle).href, pathToFileURL(realpathSync(bundle)).href]
+  const markers = [bundle, realpathSync.native(bundle), pathToFileURL(bundle).href, pathToFileURL(realpathSync.native(bundle)).href]
     .map((value) => value.replace(/\\/g, '/'));
   const frames = (thrown.stack ?? '').split('\n').flatMap((frame) => {
     const normalized = frame.replace(/\\/g, '/');

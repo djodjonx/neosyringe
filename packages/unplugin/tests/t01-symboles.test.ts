@@ -295,7 +295,7 @@ export function run() {
       endBuild(plugin);
     }
     expect(caught?.message ?? '').toContain('NEO_CONFIG_UNSUPPORTED');
-    expect(caught?.message ?? '').toContain(id);
+    expect(caught?.message ?? '').toContain(id.replace(/\\/g, '/'));
     expect(caught?.message ?? '').toContain(':3:');
     expect(caught?.message ?? '').toMatch(/defineBuilderConfig/);
     expect(caught?.message ?? '').toMatch(/alternative/i);

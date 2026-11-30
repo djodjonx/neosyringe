@@ -505,7 +505,7 @@ export const used = token;
     chdir(brokenDir);
     const broken = path.join(process.cwd(), 'tsconfig.json');
     writeFileSync(broken, '{');
-    const read = ts.readConfigFile(broken, ts.sys.readFile);
+    const read = ts.readConfigFile(broken.replace(/\\/g, '/'), ts.sys.readFile);
     const tsMessage = ts.flattenDiagnosticMessageText(read.error?.messageText ?? '', '\n');
     let brokenMessage = '';
     try {

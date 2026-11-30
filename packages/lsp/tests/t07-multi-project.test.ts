@@ -44,7 +44,7 @@ interface Project {
 function project(label: string, text: string): Project {
   const root = mkdtempSync(path.join(tmpdir(), `neosyringe-lsp-${label}-`));
   scratch.push(root);
-  const file = path.join(root, 'container.ts');
+  const file = path.join(root, 'container.ts').replace(/\\/g, '/');
   mkdirSync(root, { recursive: true });
   writeFileSync(file, text);
   const versions = new Map<string, number>();

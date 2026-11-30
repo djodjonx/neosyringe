@@ -63,6 +63,11 @@ function errorWith(predicate: (error: AnalysisError) => boolean): AnalysisError 
   return found;
 }
 
+it('keeps forward slashes in nested relative diagnostic paths on every platform', () => {
+  const error = errorWith((item) => item.code === 'NEO_MISSING_PROVIDER');
+  expect(toActionableDiagnostic(error, { root: '/virtual' }).file).toBe('g07/app.ts');
+});
+
 // A record, so that a new DiagnosticCode is a compile error here until the test lists it.
 const EVERY_CODE: Record<DiagnosticCode, true> = {
   NEO_CONFIG_UNSUPPORTED: true,

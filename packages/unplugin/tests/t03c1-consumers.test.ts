@@ -206,7 +206,7 @@ function viaCli(program: ts.Program): NormalizedDiagnostic[] {
   const errors = new Analyzer(program).extractAllErrors();
   const report = buildJsonReport(errors, dir);
   return sorted(report.errors.map((item) => {
-    const file = path.join(dir, item.file);
+    const file = path.join(dir, item.file).replace(/\\/g, '/');
     const text = readFileSync(file, 'utf8');
     const lines = text.split('\n');
     let start = 0;
@@ -310,7 +310,7 @@ function viaPlugin(): NormalizedDiagnostic[] {
   const transform = plugin.transform as (code: string, id: string) => unknown;
   const buildEnd = plugin.buildEnd as () => void;
   const errors: AnalysisError[] = [];
-  const containerFile = path.join(dir, 'container.ts');
+  const containerFile = path.join(dir, 'container.ts').replace(/\\/g, '/');
   errors.push(...failedWith(() => transform(containerText, containerFile)));
   errors.push(...failedWith(() => transform(callerText, path.join(dir, 'caller.ts'))));
   errors.push(...failedWith(() => buildEnd()));
@@ -421,7 +421,7 @@ describe('T03 C1 every consumer reports the same normalized diagnostics', () => 
     const at = (start: number) => ({
       code: 'NEO_TOKEN_BOUNDARY_UNSUPPORTED',
       severity: 'error',
-      file: path.join(dir, 'container.ts'),
+      file: path.join(dir, 'container.ts').replace(/\\/g, '/'),
       start,
     });
     // One per injection that reaches the boundary: the value of Clock, and the constructor of NeedsClock.
@@ -445,7 +445,7 @@ describe('T03 C1 every consumer reports the same normalized diagnostics', () => 
     expect(cli).toEqual([{
       code: 'NEO_MISSING_PROVIDER',
       severity: 'error',
-      file: path.join(dir, 'container.ts'),
+      file: path.join(dir, 'container.ts').replace(/\\/g, '/'),
       start: CLOSED_CONTAINER.indexOf('token: NeedsSecret'),
     }]);
     expect(viaLsp(programOf())).toEqual(cli);
@@ -461,7 +461,7 @@ describe('T03 C1 every consumer reports the same normalized diagnostics', () => 
     const at = (start: number) => ({
       code: 'NEO_CYCLE',
       severity: 'error',
-      file: path.join(dir, 'container.ts'),
+      file: path.join(dir, 'container.ts').replace(/\\/g, '/'),
       start,
     });
     // One error on each contribution of M that closes the cycle, none on A.

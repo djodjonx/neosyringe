@@ -24,13 +24,14 @@ const RUNTIME = path.join(ROOT, 'packages/neosyringe/dist/index.mjs');
 const dirs: string[] = [];
 let cwdToRestore: string | undefined;
 
-afterEach(() => {
+afterEach(async () => {
+  await esbuild.stop();
   if (cwdToRestore !== undefined) {
     process.chdir(cwdToRestore);
     cwdToRestore = undefined;
   }
   TSContext.reset();
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 const LOCAL = 'UNIQUE_LOCAL_BOOM_T07';
