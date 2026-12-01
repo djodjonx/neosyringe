@@ -198,7 +198,7 @@ Result: 0 error, 0 warning, 1 unknown. Exit code 0. Unknown means doctor could n
 |------|---------|
 | 0 | Validation passed. For `doctor`: no check is an `error` (`warning` and `unknown` are printed and do not fail) |
 | 1 | Validation failed, or a fatal error occurred before validation could run (missing/invalid tsconfig). For `doctor`: a check is an `error` |
-| 2 | A usage error: a flag misused, or an argument `doctor` does not take |
+| 2 | A usage error: an unknown argument, a missing flag value, or an unsupported flag combination |
 
 ## CI/CD Integration
 

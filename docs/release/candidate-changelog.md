@@ -73,6 +73,7 @@ Packages with code changes: `@djodjonx/neosyringe-core`, `@djodjonx/neosyringe`,
 Packages with code changes: `@djodjonx/neosyringe-cli`, `@djodjonx/neosyringe-core`, `@djodjonx/neosyringe-lsp`, `@djodjonx/neosyringe`, `@djodjonx/neosyringe-ui`, `@djodjonx/neosyringe-plugin`.
 
 - One incremental project session for each environment (`816be37`, `c5d147e`).
+- **Breaking** [MG-13]: `neosyringe-check` exits with status 2 on unknown arguments or missing values before it analyzes a project. Pass values as `--project path` (this change).
 - **Breaking** [MG-01]: one converter gives each analysis error a stable code, a chain, a source position and a fix. The CLI text report is now one block for each error. A read-only `neosyringe-check doctor` and executed examples come with it (`a2c4975`, `8f35328`).
 - **Breaking** [MG-02]: `@djodjonx/neosyringe-ui/serialize` is a light entry, and the plugin loads the devtools middleware from an `async configureServer` when devtools are active (`4da1e80`, `b8d25c4`).
 - The cancellation and lease helpers are shared once for each module (`1b8290d`, `7fb3767`, `2a64e2d`, `e0b576e`, `50ff410`).

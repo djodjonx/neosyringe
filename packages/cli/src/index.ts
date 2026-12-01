@@ -82,11 +82,6 @@ function main() {
   const { project: projectArg, json, graph, mermaid } = args;
   const cwd = process.cwd();
 
-  if (args.help) {
-    console.log(CLI_USAGE);
-    process.exit(0);
-  }
-
   const usageError = findUsageError(process.argv.slice(2), args);
   if (usageError) {
     if (json) {
@@ -95,6 +90,11 @@ function main() {
       console.error(`❌ ${usageError}\n   Run with --help for the flags.`);
     }
     process.exit(2);
+  }
+
+  if (args.help) {
+    console.log(CLI_USAGE);
+    process.exit(0);
   }
 
   // `--retention-report` with no path: stdout holds the report only, so every

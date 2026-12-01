@@ -53,7 +53,8 @@ Commands:
 --mermaid it is a usage error (exit 2).
 --retention-report <path> writes the file and still validates. --retention-report alone prints only the
 report on stdout (banner and errors go to stderr) and cannot be combined with --json or --mermaid.
-A flag without its value, or --container without --explain, is a usage error (exit 2).
+An unknown argument, a flag without its value, or --container without --explain is a usage error (exit 2).
+Use a space, not an equals sign, between an option and its value.
 The retention report gives causes and paths only: no size attribution.
 `;
 
@@ -84,7 +85,7 @@ export function parseArgs(argv: string[]): CliArgs {
     }
     if (argv[i] === '--graph') {
       const next = argv[i + 1];
-      graph = next && !next.startsWith('--') ? next : true;
+      graph = isValue(next) ? next : true;
     }
     if (argv[i] === '--mermaid') {
       mermaid = true;
@@ -115,17 +116,48 @@ export function parseArgs(argv: string[]): CliArgs {
   return { project, json, graph, mermaid, tokensManifest, contractVersion, explain, container, retentionReport, help };
 }
 
-/**
- * The first misuse of the new flags, or undefined. Pure: the caller prints it and exits 2.
- * `argv` is needed because `parseArgs` drops a flag that has no value.
- */
+const switches = new Set(['--json', '--mermaid', '--help']);
+const optionalValues = new Set(['--graph', '--retention-report']);
+const requiredValues = new Map([
+  ['--project', 'a tsconfig path'], ['-p', 'a tsconfig path'],
+  ['--tokens-manifest', 'a value'], ['--contract-version', 'a value'],
+  ['--explain', 'a token (a simple name or a full token id)'],
+  ['--container', 'a container name or key'],
+]);
+
+/** The first token that does not belong to the validation command. */
+function findUnknownArgument(argv: string[]): string | undefined {
+  for (let i = 0; i < argv.length; i++) {
+    const argument = argv[i] ?? '';
+    if (switches.has(argument)) continue;
+    const value = requiredValues.get(argument);
+    if (value !== undefined) {
+      if (!isValue(argv[i + 1])) return `${argument} needs ${value}.`;
+      i += 1;
+      continue;
+    }
+    if (optionalValues.has(argument)) {
+      if (isValue(argv[i + 1])) i += 1;
+      continue;
+    }
+    const equals = argument.startsWith('--') ? argument.indexOf('=') : -1;
+    if (equals !== -1) {
+      const name = argument.slice(0, equals);
+      const supplied = argument.slice(equals + 1);
+      if (requiredValues.has(name) || optionalValues.has(name)) {
+        return `unknown argument ${argument}. Write ${name} ${supplied || '<value>'}.`;
+      }
+      if (switches.has(name)) return `unknown argument ${argument}. Write ${name} without a value.`;
+    }
+    return `unknown argument ${argument}.`;
+  }
+  return undefined;
+}
+
+/** The first usage error, before analysis or output. */
 export function findUsageError(argv: string[], args: CliArgs): string | undefined {
-  if (argv.includes('--explain') && args.explain === undefined) {
-    return '--explain needs a token (a simple name or a full token id).';
-  }
-  if (argv.includes('--container') && args.container === undefined) {
-    return '--container needs a container name or key.';
-  }
+  const invalidArgument = findUnknownArgument(argv);
+  if (invalidArgument !== undefined) return invalidArgument;
   if (args.container !== undefined && args.explain === undefined) {
     return '--container only narrows --explain; it has no effect alone.';
   }

@@ -2,7 +2,45 @@ import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import path from 'node:path';
 import { Analyzer } from '../../core/src/analyzer/Analyzer.js';
-import { parseArgs, buildJsonReport } from '../src/report';
+import { parseArgs, buildJsonReport, findUsageError } from '../src/report';
+
+describe('CLI report — argument validation', () => {
+  function error(argv: string[]) {
+    return findUsageError(argv, parseArgs(argv));
+  }
+
+  it.each([
+    [['--project=tsconfig.build.json'], 'Write --project tsconfig.build.json'],
+    [['--strict'], 'unknown argument --strict'],
+    [['--json', '--strict'], 'unknown argument --strict'],
+    [['extra.ts'], 'unknown argument extra.ts'],
+    [['--project', 'tsconfig.json', 'extra.ts'], 'unknown argument extra.ts'],
+    [['--unknown=value'], 'unknown argument --unknown=value'],
+  ] as const)('names the refused argument %j', (argv, expected) => {
+    expect(error([...argv])).toContain(expected);
+  });
+
+  it.each(['-p', '--project', '--tokens-manifest', '--contract-version', '--explain', '--container'])(
+    'refuses missing values for %s',
+    (flag) => {
+      expect(error([flag])).toContain(`${flag} needs`);
+      expect(error([flag, '--json'])).toContain(`${flag} needs`);
+    },
+  );
+
+  it('keeps the graph default when a short flag follows it', () => {
+    const argv = ['--graph', '-p', 'tsconfig.json'];
+    expect(error(argv)).toBeUndefined();
+    expect(parseArgs(argv)).toMatchObject({ graph: true, project: 'tsconfig.json' });
+  });
+
+  it('accepts spaced values and supported free-standing switches', () => {
+    expect(error(['--json', '--project', 'tsconfig.json', '--graph', 'out.html'])).toBeUndefined();
+    expect(error(['--mermaid', '--tokens-manifest', 'out.json', '--contract-version', 'v1'])).toBeUndefined();
+    expect(error(['--explain', 'Token', '--container', 'App'])).toBeUndefined();
+    expect(error(['--retention-report', 'out.json'])).toBeUndefined();
+  });
+});
 
 describe('CLI report — parseArgs', () => {
   it('parses --project and its value', () => {
