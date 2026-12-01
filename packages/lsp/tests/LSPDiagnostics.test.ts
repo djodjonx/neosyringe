@@ -1,4 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, it, expect } from 'vitest';
+import { TSContext } from '@djodjonx/neosyringe-core/context';
 import init from '../src/index';
 import * as ts from 'typescript';
 import * as path from 'path';
@@ -386,6 +390,159 @@ describe('LSP Diagnostics Integration', () => {
 
     expect(() => proxy.getSemanticDiagnostics(fileName)).not.toThrow();
     expect(loggedMessages.some(m => m.includes('NeoSyringe analysis failed'))).toBe(true);
+  });
+});
+
+const neosyringeSource = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../neosyringe/src/index.ts');
+const scratch: string[] = [];
+const services: ts.LanguageService[] = [];
+
+const BARE = `import { defineBuilderConfig } from '@djodjonx/neosyringe';
+export class Missing {}
+export class Service { constructor(public dep: Missing) {} }
+export function makeContainer() {
+  return defineBuilderConfig({ injections: [{ token: Service }] });
+}
+`;
+
+const ASSIGNED = `import { defineBuilderConfig } from '@djodjonx/neosyringe';
+export class Missing {}
+export class Service { constructor(public dep: Missing) {} }
+export function makeContainer() {
+  const container = defineBuilderConfig({ injections: [{ token: Service }] });
+  return container;
+}
+`;
+
+const OTHER = `import { defineBuilderConfig } from '@djodjonx/neosyringe';
+export class Missing {}
+export class Needs { constructor(public dep: Missing) {} }
+export const container = defineBuilderConfig({ injections: [{ token: Needs }] });
+`;
+
+afterEach(() => {
+  for (const service of services.splice(0)) service.dispose();
+  TSContext.reset();
+  for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+/** A real language service over one or two container files. */
+function project(label: string, texts: Record<string, string>): { root: string; files: Record<string, string>; service: ts.LanguageService } {
+  const root = mkdtempSync(path.join(tmpdir(), `neosyringe-lsp-f92-${label}-`));
+  scratch.push(root);
+  const files: Record<string, string> = {};
+  for (const [name, text] of Object.entries(texts)) {
+    const file = path.join(root, name).replace(/\\/g, '/');
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, text);
+    files[name] = file;
+  }
+  const names = Object.values(files);
+  const options: ts.CompilerOptions = {
+    strict: true,
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    noLib: true,
+    types: [],
+    skipLibCheck: true,
+    baseUrl: root,
+    paths: { '@djodjonx/neosyringe': [neosyringeSource] },
+  };
+  const host: ts.LanguageServiceHost = {
+    getScriptFileNames: () => names,
+    getScriptVersion: () => '1',
+    getScriptSnapshot: (name) => {
+      const content = ts.sys.readFile(name);
+      return content === undefined ? undefined : ts.ScriptSnapshot.fromString(content);
+    },
+    getCurrentDirectory: () => root,
+    getCompilationSettings: () => options,
+    getDefaultLibFileName: () => 'lib.d.ts',
+    fileExists: (name) => ts.sys.fileExists(name),
+    readFile: (name) => ts.sys.readFile(name),
+    readDirectory: (dir, extensions, exclude, include, depth) => ts.sys.readDirectory(dir, extensions, exclude, include, depth),
+    directoryExists: (dir) => ts.sys.directoryExists(dir),
+  };
+  const service = ts.createLanguageService(host, ts.createDocumentRegistry());
+  services.push(service);
+  return { root, files, service };
+}
+
+function neo(diagnostics: readonly ts.Diagnostic[]): ts.Diagnostic[] {
+  return diagnostics.filter((diagnostic) => {
+    const text = typeof diagnostic.messageText === 'string' ? diagnostic.messageText : diagnostic.messageText.messageText;
+    return text.includes('[NeoSyringe]');
+  });
+}
+
+function textOf(diagnostic: ts.Diagnostic): string {
+  return typeof diagnostic.messageText === 'string' ? diagnostic.messageText : diagnostic.messageText.messageText;
+}
+
+function builderCall(service: ts.LanguageService, file: string): ts.CallExpression {
+  const sourceFile = service.getProgram()?.getSourceFile(file);
+  if (sourceFile === undefined) throw new Error(`file missing: ${file}`);
+  let found: ts.CallExpression | undefined;
+  const visit = (node: ts.Node): void => {
+    if (found !== undefined) return;
+    if (ts.isCallExpression(node) && node.expression.getText(sourceFile) === 'defineBuilderConfig') found = node;
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  if (found === undefined) throw new Error('defineBuilderConfig call missing');
+  return found;
+}
+
+describe('a bare return in the editor', () => {
+  it('one diagnostic on the defineBuilderConfig call', () => {
+    const opened = project('bare', { 'src/container.ts': BARE });
+    const file = opened.files['src/container.ts'];
+    if (file === undefined) throw new Error('file missing');
+    const plugin = init({ typescript: ts }).create({
+      languageService: opened.service,
+      project: { getCurrentDirectory: () => opened.root },
+    });
+    const found = neo(plugin.getSemanticDiagnostics(file));
+    expect(found).toHaveLength(1);
+    const diagnostic = found[0];
+    if (diagnostic === undefined) throw new Error('diagnostic missing');
+    const call = builderCall(opened.service, file);
+    const start = call.getStart(call.getSourceFile());
+    expect(diagnostic.code).toBe(9994);
+    expect(diagnostic.category).toBe(ts.DiagnosticCategory.Error);
+    expect(textOf(diagnostic).startsWith('[NeoSyringe] NEO_CONFIG_UNSUPPORTED:')).toBe(true);
+    expect(diagnostic.start).toBe(start);
+    expect(diagnostic.length).toBe(call.getEnd() - start);
+  });
+
+  it('the assigned form reports only the missing provider', () => {
+    const opened = project('assigned', { 'src/container.ts': ASSIGNED });
+    const file = opened.files['src/container.ts'];
+    if (file === undefined) throw new Error('file missing');
+    const plugin = init({ typescript: ts }).create({
+      languageService: opened.service,
+      project: { getCurrentDirectory: () => opened.root },
+    });
+    const found = neo(plugin.getSemanticDiagnostics(file));
+    expect(found).toHaveLength(1);
+    expect(found.filter((diagnostic) => textOf(diagnostic).includes('NEO_MISSING_PROVIDER'))).toHaveLength(1);
+  });
+
+  it('a second file keeps its missing provider diagnostic', () => {
+    const opened = project('two', { 'src/container.ts': BARE, 'src/other.ts': OTHER });
+    const bare = opened.files['src/container.ts'];
+    const other = opened.files['src/other.ts'];
+    if (bare === undefined || other === undefined) throw new Error('file missing');
+    const plugin = init({ typescript: ts }).create({
+      languageService: opened.service,
+      project: { getCurrentDirectory: () => opened.root },
+    });
+    const ofBare = neo(plugin.getSemanticDiagnostics(bare));
+    const ofOther = neo(plugin.getSemanticDiagnostics(other));
+    expect(ofBare.filter((diagnostic) => textOf(diagnostic).includes('NEO_CONFIG_UNSUPPORTED'))).toHaveLength(1);
+    expect(ofOther.filter((diagnostic) => textOf(diagnostic).includes('NEO_MISSING_PROVIDER'))).toHaveLength(1);
+    expect(ofOther.filter((diagnostic) => textOf(diagnostic).includes('NEO_CONFIG_UNSUPPORTED'))).toHaveLength(0);
   });
 });
 

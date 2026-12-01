@@ -847,4 +847,53 @@ export const DIVERGENCES: readonly Divergence[] = [
     "reason": "a closed builder counts the opaque factories of the partials folded into it, as the built graph does (packages/core/src/analyzer/graphAdapter.ts:316 opaqueFactoryNames), and a root registered by an extended partial is known, so the false root-not-registered of the IDE disappears",
     "spec": "topics/03.md step 4 (\"R\u00e9soudre extends/useContainer par identit\u00e9s de configuration\") and 03-analyse-commune.md \"Acceptation\" (same diagnostics in the CLI, the IDE and the build)"
   },
+  {
+    "id": "D8-rejected-builder#bare-return#0",
+    "fixture": "bare-return",
+    "path": [
+      "extractAllErrors"
+    ],
+    "old": [],
+    "next": [
+      {
+        "type": "unsupported",
+        "code": "NEO_CONFIG_UNSUPPORTED",
+        "severity": null,
+        "message": "defineBuilderConfig() must be assigned to a variable — 'const container = defineBuilderConfig({...})' (then `return container;` separately if inside a function) — or used as 'export default defineBuilderConfig({...})'. A bare 'return defineBuilderConfig({...})' (or any other shape) cannot be located for replacement and would silently ship the untransformed call, which is unsafe at runtime.",
+        "file": "/virtual/t09-capture/bare-return/bare.ts",
+        "start": 175,
+        "end": 240,
+        "tokenText": null,
+        "chain": null,
+        "containerId": null
+      }
+    ],
+    "reason": "a rejected builder is a diagnostic of the shared snapshot: validateFile reports one NEO_CONFIG_UNSUPPORTED for the bare return (packages/core/src/analyzer/snapshot.ts:185)",
+    "spec": "GitHub issue #92, Technical spec, Solution step 1 (a rejected builder is a diagnostic of the shared snapshot)"
+  },
+  {
+    "id": "D8-rejected-builder#bare-return#1",
+    "fixture": "bare-return",
+    "path": [
+      "extractForFile",
+      "/virtual/t09-capture/bare-return/bare.ts"
+    ],
+    "old": [],
+    "next": [
+      {
+        "type": "unsupported",
+        "code": "NEO_CONFIG_UNSUPPORTED",
+        "severity": null,
+        "message": "defineBuilderConfig() must be assigned to a variable — 'const container = defineBuilderConfig({...})' (then `return container;` separately if inside a function) — or used as 'export default defineBuilderConfig({...})'. A bare 'return defineBuilderConfig({...})' (or any other shape) cannot be located for replacement and would silently ship the untransformed call, which is unsafe at runtime.",
+        "file": "/virtual/t09-capture/bare-return/bare.ts",
+        "start": 175,
+        "end": 240,
+        "tokenText": null,
+        "chain": null,
+        "containerId": null
+      }
+    ],
+    "reason": "a rejected builder is a diagnostic of the shared snapshot: validateFile reports one NEO_CONFIG_UNSUPPORTED for the bare return (packages/core/src/analyzer/snapshot.ts:185)",
+    "spec": "GitHub issue #92, Technical spec, Solution step 1 (a rejected builder is a diagnostic of the shared snapshot)"
+  },
 ];
