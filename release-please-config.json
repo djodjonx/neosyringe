@@ -1,6 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
   "release-type": "node",
+  "bump-minor-pre-major": true,
   "plugins": [
     {
       "type": "node-workspace"
@@ -13,27 +14,33 @@
     },
     "packages/ui": {
       "package-name": "@djodjonx/neosyringe-ui",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "release-as": "0.3.0"
     },
     "packages/neosyringe": {
       "package-name": "@djodjonx/neosyringe",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "release-as": "0.4.0"
     },
     "packages/core": {
       "package-name": "@djodjonx/neosyringe-core",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "release-as": "4.0.0"
     },
     "packages/lsp": {
       "package-name": "@djodjonx/neosyringe-lsp",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "release-as": "0.5.0"
     },
     "packages/cli": {
       "package-name": "@djodjonx/neosyringe-cli",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "release-as": "0.5.0"
     },
     "packages/unplugin": {
       "package-name": "@djodjonx/neosyringe-plugin",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "release-as": "0.7.0"
     }
   }
 }
