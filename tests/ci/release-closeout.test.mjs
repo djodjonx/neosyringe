@@ -4,7 +4,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFile
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { artifactSetOf, integrityOf } from '../../scripts/ci/lib/candidate.mjs';
 import { COMMANDS, executedLedger, LOG_RULES, RELEASE_COMMANDS, REQUIRED_IDS, WATCH_KINDS } from '../../scripts/ci/lib/qualification.mjs';
 import { publicationOrder, publishPlan, verifyReleaseBundle } from '../../scripts/ci/lib/release-bundle.mjs';
@@ -16,7 +16,12 @@ const scratch = [];
 const SHA = 'c'.repeat(40);
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const writeJson = (file, value) => writeFileSync(file, JSON.stringify(value, null, 2));
-afterEach(() => { for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true }); });
+const DEFAULT_REPOSITORY = 'git+https://github.com/djodjonx/neosyringe.git';
+beforeEach(() => { vi.stubEnv('GITHUB_REPOSITORY', undefined); });
+afterEach(() => {
+  vi.unstubAllEnvs();
+  for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
 function temporary() {
   const dir = mkdtempSync(path.join(tmpdir(), 'neosyringe-closeout-'));
   scratch.push(dir);
@@ -36,15 +41,20 @@ function passingLog(id) {
 }
 
 // Fixture evidence is deliberately synthetic: these tests exercise the verifier, never certify a release.
-function bundle(profile) {
+function bundle(profile, options = {}) {
+  const repositoryUrl = options.repositoryUrl ?? DEFAULT_REPOSITORY;
+  const repositoryUrls = options.repositoryUrls ?? {};
   const dir = temporary();
   const archives = path.join(dir, 'archives');
   const logs = path.join(dir, 'qualification');
   mkdirSync(archives); mkdirSync(logs);
-  const packages = loadPackageVersions(root).filter(pkg => pkg.name !== 'neosyringe-vscode').map((pkg, index) => {
+  const published = loadPackageVersions(root).filter(pkg => pkg.name !== 'neosyringe-vscode');
+  const packages = published.map((pkg, index) => {
     const build = path.join(dir, `package-${index}`);
     mkdirSync(path.join(build, 'package'), { recursive: true });
-    writeJson(path.join(build, 'package/package.json'), { name: pkg.name, version: pkg.version });
+    const manifest = { name: pkg.name, version: pkg.version };
+    if (options.includeRepository !== false) manifest.repository = { type: 'git', url: repositoryUrls[pkg.name] ?? repositoryUrl };
+    writeJson(path.join(build, 'package/package.json'), manifest);
     const file = `archives/${index}.tgz`;
     const packed = spawnSync('tar', ['-czf', path.join(dir, file), '-C', build, 'package'], { encoding: 'utf8' });
     expect(packed.status, packed.stderr).toBe(0);
@@ -87,7 +97,17 @@ function bundle(profile) {
   }
   const qualificationPath = path.join(logs, 'qualification.json');
   writeJson(qualificationPath, receipt);
-  return { dir, logs, candidatePath, qualificationPath, root, sourceSha: SHA, candidate, ledger, results, receipt, performance, artifactSet };
+  let bundleRoot = root;
+  if (options.emptyRepositoryRoot === true) {
+    bundleRoot = dir;
+    writeJson(path.join(dir, 'package.json'), { name: 'neosyringe', private: true });
+    for (const pkg of published) {
+      const folder = path.join(dir, pkg.directory);
+      mkdirSync(folder, { recursive: true });
+      writeJson(path.join(folder, 'package.json'), { name: pkg.name, version: pkg.version });
+    }
+  }
+  return { dir, logs, candidatePath, qualificationPath, root: bundleRoot, sourceSha: SHA, candidate, ledger, results, receipt, performance, artifactSet };
 }
 
 describe('qualification and exact release artifacts', () => {
@@ -255,6 +275,68 @@ describe('npm publication plan without network calls', () => {
     const calls = [];
     expect(publishPlan({ packages: [one] }, args => { calls.push(args); return { status: 0, stdout: JSON.stringify(one.integrity), stderr: '' }; }, () => '/unused')).toEqual([]);
     expect(calls).toHaveLength(1);
+  });
+
+  it('publishPlan publishes only the missing packages in dependency order', () => {
+    const chain = ['z-base', 'y-mid', 'x-top', 'w-leaf', 'v-leaf', 'u-leaf'];
+    const packages = chain.map(name => ({ name, version: '1.0.0', integrity: 'sha512-same', file: `${name}.tgz` }));
+    const manifests = new Map(chain.map((name, index) => [name, {
+      dependencies: index === 0 ? {} : { [chain[index - 1]]: '1.0.0' },
+    }]));
+    const ordered = publicationOrder(packages, manifests);
+    expect(ordered.map(pkg => pkg.name)).toEqual(chain);
+    const plan = { packages: ordered };
+    const publishCalls = (calls) => calls.filter(args => args[0] === 'publish');
+    const respond = (missing) => (args) => {
+      if (args[0] !== 'view') return { status: 0, stdout: '', stderr: '' };
+      const name = String(args[1]).slice(0, String(args[1]).lastIndexOf('@'));
+      if (missing === 'different' && name === 'z-base') return { status: 0, stdout: JSON.stringify('sha512-other'), stderr: '' };
+      if (missing instanceof Set && missing.has(name)) return { status: 1, stdout: '', stderr: 'npm ERR! code E404' };
+      return { status: 0, stdout: JSON.stringify('sha512-same'), stderr: '' };
+    };
+
+    const partialCalls = [];
+    const partial = publishPlan(plan, args => { partialCalls.push(args); return respond(new Set(chain.slice(3)))(args); }, pkg => pkg.file, 'next');
+    expect(partial).toEqual(chain.slice(3).map(name => `${name}@1.0.0`));
+    expect(publishCalls(partialCalls)).toHaveLength(3);
+    expect(publishCalls(partialCalls).every(args => args.at(-2) === '--tag' && args.at(-1) === 'next')).toBe(true);
+
+    const noneCalls = [];
+    expect(publishPlan(plan, args => { noneCalls.push(args); return respond(new Set())(args); }, pkg => pkg.file, 'next')).toEqual([]);
+    expect(publishCalls(noneCalls)).toHaveLength(0);
+
+    const allCalls = [];
+    expect(publishPlan(plan, args => { allCalls.push(args); return respond(new Set(chain))(args); }, pkg => pkg.file, 'next'))
+      .toEqual(chain.map(name => `${name}@1.0.0`));
+    expect(publishCalls(allCalls)).toHaveLength(6);
+
+    const conflictCalls = [];
+    expect(() => publishPlan(plan, args => { conflictCalls.push(args); return respond('different')(args); }, pkg => pkg.file, 'next'))
+      .toThrow('npm already has different bytes: z-base@1.0.0');
+    expect(publishCalls(conflictCalls)).toHaveLength(0);
+  });
+});
+
+describe('archive repository provenance', () => {
+  it('verifyReleaseBundle refuses another repository owner or case', () => {
+    expect(verifyReleaseBundle(bundle('release')).packages).toHaveLength(6);
+    const other = bundle('release', { repositoryUrls: { '@djodjonx/neosyringe': 'git+https://github.com/other/neosyringe.git' } });
+    expect(() => verifyReleaseBundle(other)).toThrow('archive repository mismatch: @djodjonx/neosyringe');
+    const cased = bundle('release', { repositoryUrl: 'git+https://github.com/DjodjonX/neosyringe.git' });
+    expect(() => verifyReleaseBundle(cased)).toThrow(`archive repository mismatch: ${cased.candidate.packages[0].name}`);
+  });
+
+  it('GITHUB_REPOSITORY wins over the root manifest', () => {
+    vi.stubEnv('GITHUB_REPOSITORY', 'other/neosyringe');
+    const foreign = bundle('release');
+    expect(() => verifyReleaseBundle(foreign)).toThrow(`archive repository mismatch: ${foreign.candidate.packages[0].name}`);
+    vi.stubEnv('GITHUB_REPOSITORY', 'djodjonx/neosyringe');
+    expect(verifyReleaseBundle(bundle('release')).packages).toHaveLength(6);
+  });
+
+  it('verifyReleaseBundle rejects an archive when the expected repository is empty', () => {
+    const fixture = bundle('release', { emptyRepositoryRoot: true, includeRepository: false });
+    expect(() => verifyReleaseBundle(fixture)).toThrow(`archive repository mismatch: ${fixture.candidate.packages[0].name}`);
   });
 });
 

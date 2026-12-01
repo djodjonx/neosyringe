@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -16,6 +16,7 @@ interface Step {
   if?: string;
   continueOnError: boolean;
   with: Record<string, string | number>;
+  env: Record<string, string>;
 }
 
 interface Job {
@@ -63,6 +64,7 @@ function asStep(value: unknown): Step {
     if: typeof value.if === 'string' ? value.if : undefined,
     continueOnError: value['continue-on-error'] === true,
     with: withValues,
+    env: stringMap(value.env),
   };
 }
 
@@ -90,6 +92,14 @@ function loadJobs(file: string): Record<string, Job> {
 
 function runs(job: Job): string[] {
   return job.steps.map((step) => step.run).filter((run): run is string => run !== undefined);
+}
+
+function workflowOn(file: string): Record<string, unknown> {
+  const absolute = path.join(root, file);
+  if (!existsSync(absolute)) return {};
+  const parsed: unknown = parse(readFileSync(absolute, 'utf8'));
+  if (!isRecord(parsed) || !isRecord(parsed.on)) return {};
+  return parsed.on;
 }
 
 /** Expand the checked release entry point into its actual qualification commands. */
@@ -479,5 +489,43 @@ describe('CI workflows', () => {
     expect(windows?.continueOnError).toBe(false);
     expect((windows?.steps ?? []).length).toBeGreaterThan(0);
     expect(windows?.steps.every((step) => step.continueOnError === false)).toBe(true);
+  });
+
+  it('release accepts a manual sha and stages on next', () => {
+    const on = workflowOn('.github/workflows/release.yml');
+    expect(on.workflow_run).toBeDefined();
+    const dispatch = on.workflow_dispatch;
+    expect(isRecord(dispatch) && isRecord(dispatch.inputs) && isRecord(dispatch.inputs.sha)).toBe(true);
+    const jobs = loadJobs('.github/workflows/release.yml');
+    const publishRun = runs(jobs.publish!).join('\n');
+    expect(publishRun).toContain('--tag next');
+    expect(publishRun).not.toContain('--tag latest');
+    expect(jobs.verify?.if).toContain("github.event_name == 'workflow_dispatch'");
+    expect(jobs.publish?.if).toContain("github.event_name == 'workflow_dispatch'");
+    expect(jobs['release-please']?.if).toContain("github.event_name == 'workflow_dispatch'");
+    const releaseStep = jobs['release-please']?.steps.find((step) => step.uses === 'googleapis/release-please-action@v4');
+    expect(releaseStep?.if).toBe("github.event_name == 'workflow_run'");
+    const sha = '${{ inputs.sha || github.event.workflow_run.head_sha }}';
+    const uploadName = jobs.verify?.steps.find((step) => step.name === 'Upload qualified release')?.with.name;
+    const downloadName = jobs.publish?.steps.find((step) => step.uses === 'actions/download-artifact@v4')?.with.name;
+    const verifySha = jobs.verify?.steps.find((step) => step.env.SOURCE_SHA !== undefined)?.env.SOURCE_SHA;
+    const publishSha = jobs.publish?.steps.find((step) => step.env.SOURCE_SHA !== undefined)?.env.SOURCE_SHA;
+    expect(uploadName).toBe(`qualified-release-${sha}`);
+    expect(downloadName).toBe(`qualified-release-${sha}`);
+    expect(verifySha).toBe(sha);
+    expect(publishSha).toBe(sha);
+    const verifyRef = jobs.verify?.steps.find((step) => step.uses === 'actions/checkout@v4')?.with.ref;
+    const publishRef = jobs.publish?.steps.find((step) => step.uses === 'actions/checkout@v4')?.with.ref;
+    expect(String(verifyRef)).toContain('inputs.sha');
+    expect(String(publishRef)).toContain('inputs.sha');
+    expect(jobs['update-examples']?.if ?? '').not.toContain('workflow_dispatch');
+    expect(jobs['publish-vscode']?.if ?? '').not.toContain('workflow_dispatch');
+  });
+
+  it('promote moves latest manually for the six packages', () => {
+    expect(Object.keys(workflowOn('.github/workflows/promote.yml'))).toEqual(['workflow_dispatch']);
+    const command = runs(loadJobs('.github/workflows/promote.yml').promote!).join('\n');
+    expect(command).toContain('npm dist-tag add "$name@$version" latest');
+    for (const dir of ['neosyringe', 'core', 'unplugin', 'cli', 'lsp', 'ui']) expect(command).toContain(dir);
   });
 });
