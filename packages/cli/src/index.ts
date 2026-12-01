@@ -21,7 +21,7 @@ import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Analyzer, containerLookupOf, resolveProjectConfig, snapshotFor } from '@djodjonx/neosyringe-core/analyzer';
-import { TSContext } from '@djodjonx/neosyringe-core/context';
+import { TSContext, SUPPORTED_TYPESCRIPT, checkTypeScript, unsupportedTypeScriptMessage } from '@djodjonx/neosyringe-core/context';
 import { parseArgs, buildJsonReport, buildFatalReport, findUsageError, findDoctorUsageError, isDoctorCommand, CLI_USAGE } from './report';
 import { renderTextReport } from './diagnostics';
 import { buildDoctorReport, doctorResult, probeMarkerBuild, renderDoctorText, runDoctor } from './doctor';
@@ -95,6 +95,20 @@ function main() {
       console.error(`❌ ${usageError}\n   Run with --help for the flags.`);
     }
     process.exit(2);
+  }
+
+  if (checkTypeScript(ts.version) === 'unsupported') {
+    const message = unsupportedTypeScriptMessage(ts.version);
+    if (json) {
+      console.log(JSON.stringify(buildFatalReport(message)));
+    } else {
+      console.error(`❌ ${message}`);
+    }
+    process.exit(1);
+  }
+
+  if (checkTypeScript(ts.version) === 'unknown') {
+    console.error(`[neosyringe-check] typescript ${ts.version} is a pre-release: NeoSyringe cannot compare it with the supported range ${SUPPORTED_TYPESCRIPT}.`);
   }
 
   // `--retention-report` with no path: stdout holds the report only, so every

@@ -2,6 +2,7 @@ import * as path from 'node:path';
 import { createUnplugin, type UnpluginOptions } from 'unplugin';
 import * as ts from 'typescript';
 import { textCallsResolve, type AnalysisError, type ValidationMode } from '@djodjonx/neosyringe-core/analyzer';
+import { checkTypeScript, SUPPORTED_TYPESCRIPT, unsupportedTypeScriptMessage } from '@djodjonx/neosyringe-core/context';
 import { resolveDebugFlag, resolveTestOverridesFlag } from '@djodjonx/neosyringe-core/generator';
 import { canonicalPath, releaseGraphCache } from './analysisCache';
 import { usageErrorsAtBuildEnd } from './buildEndUsages';
@@ -159,6 +160,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
   };
   // A watch build keeps the usage files between builds: a changed dependency can break a file nobody touched.
   let watching = false;
+  let warnedTypeScript = false;
   // dependency file -> module ids, per environment. Vite hard-invalidates these when the file changes.
   const dependents = new Map<string, Map<string, Set<string>>>();
   const closeSession = (declarations: 'keep' | 'free'): void => {
@@ -199,6 +201,17 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
     },
 
     buildStart() {
+      const typescriptSupport = checkTypeScript(ts.version);
+      if (typescriptSupport === 'unsupported') {
+        throw new Error(unsupportedTypeScriptMessage(ts.version));
+      }
+      if (typescriptSupport === 'unknown' && !warnedTypeScript) {
+        warnedTypeScript = true;
+        const message = `[neosyringe-plugin] typescript ${ts.version} is a pre-release: NeoSyringe cannot compare it with the supported range ${SUPPORTED_TYPESCRIPT}.`;
+        const host = this as { warn?: (message: string) => void } | undefined;
+        if (typeof host?.warn === 'function') host.warn(message);
+        else console.warn(message);
+      }
       if (isWatchBuild(this)) watching = true;
       // One revalidation of every file per build: the watcher events are not trusted alone.
       revalidateSessions(state);

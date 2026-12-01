@@ -2,7 +2,7 @@ import type * as ts from 'typescript';
 import { Analyzer, textCallsResolve } from '@djodjonx/neosyringe-core/analyzer';
 import { toTsDiagnostic } from './diagnostic';
 import { LSPLogger } from './logger';
-import { TSContext } from '@djodjonx/neosyringe-core/context';
+import { TSContext, checkTypeScript, unsupportedTypeScriptMessage } from '@djodjonx/neosyringe-core/context';
 
 /** What the plugin reads of `ts.server.PluginCreateInfo`: the language service, and the project when tsserver has one. */
 export interface PluginInfo {
@@ -13,11 +13,49 @@ export interface PluginInfo {
   };
 }
 
+/** The language service plus one 9994 on a file that names a container. No analyzer. */
+function typescriptUnsupportedProxy(
+  ts: typeof import('typescript'),
+  info: PluginInfo,
+): ts.LanguageService {
+  const proxy: ts.LanguageService = Object.create(null);
+  for (const k of Object.keys(info.languageService) as Array<keyof ts.LanguageService>) {
+    const x = info.languageService[k];
+    // @ts-expect-error - dynamic proxy
+    proxy[k] = (...args: Array<unknown>) => x.apply(info.languageService, args);
+  }
+  proxy.getSemanticDiagnostics = (fileName) => {
+    const prior = info.languageService.getSemanticDiagnostics(fileName).slice();
+    const sourceFile = info.languageService.getProgram()?.getSourceFile(fileName);
+    const text = sourceFile?.getText() ?? '';
+    if (!sourceFile || (!text.includes('defineBuilderConfig') && !text.includes('definePartialConfig'))) return prior;
+    prior.push({
+      file: sourceFile,
+      start: 0,
+      length: 0,
+      messageText: unsupportedTypeScriptMessage(ts.version),
+      category: ts.DiagnosticCategory.Error,
+      code: 9994,
+    });
+    return prior;
+  };
+  return proxy;
+}
+
 function init(modules: { typescript: typeof import('typescript') }) {
   const ts = modules.typescript;
-  TSContext.ts = ts;
+  const typescriptSupport = checkTypeScript(ts.version);
+  if (typescriptSupport !== 'unsupported') TSContext.ts = ts;
+  let loggedUnsupportedTypeScript = false;
 
   function create(info: PluginInfo) {
+    if (typescriptSupport === 'unsupported') {
+      if (!loggedUnsupportedTypeScript) {
+        loggedUnsupportedTypeScript = true;
+        new LSPLogger(info.project?.projectService?.logger).error(unsupportedTypeScriptMessage(ts.version));
+      }
+      return typescriptUnsupportedProxy(ts, info);
+    }
     // Set the project root so HashUtils produces identical token IDs to the build plugin.
     // tsserver loads this module once and calls `create` once per project: the analysis below runs under the root of
     // the project that created this service, not under whichever project called `create` last.

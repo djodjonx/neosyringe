@@ -36,7 +36,7 @@
     "unplugin": "^2.0.0"
   },
   "peerDependencies": {
-    "ts-patch": ">=3.0.0",
+    "ts-patch": ">=3.0.0 <4.0.0",
     "typescript": "~5.9.3"
   },
   "peerDependenciesMeta": {

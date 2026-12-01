@@ -912,6 +912,8 @@ console.log(userKey);
     fail(`producer key changed: manifest ${userToken.runtimeKey}, first ${firstKey}, moved ${secondKey}`);
   }
   step(`producer key ${firstKey} stable after move`);
+  proveUnsupportedTypeScript(packed);
+  proveTsPatchOnSupportedTypeScript(moved);
 } catch (error) {
   if (!failed) {
     console.error(error instanceof Error ? error.stack ?? error.message : error);
@@ -919,6 +921,104 @@ console.log(userKey);
   }
 } finally {
   await stopEsbuild?.();
+}
+
+/** One consumer per TypeScript version outside the range. Each directory is removed here. */
+function proveUnsupportedTypeScript(packed) {
+  const versions = registryDeps();
+  for (const version of ['7.0.2', '6.0.3']) {
+    const dir = path.join(tmp, `typescript-${version}`);
+    try {
+      mkdirSync(dir, { recursive: true });
+      const dependencies = { typescript: version, esbuild: versions.esbuild };
+      for (const item of packed) dependencies[item.name] = fileSpec(item.tarball);
+      writeFileSync(path.join(dir, 'package.json'), `${JSON.stringify({
+        name: `typescript-${version}`,
+        private: true,
+        type: 'module',
+        dependencies,
+      }, null, 2)}\n`);
+      const installed = npmInstall(dir, ['--legacy-peer-deps']);
+      if (installed.status !== 0) fail(`npm install typescript@${version} failed\n${installed.output}`);
+      writeFileSync(path.join(dir, 'container.ts'), [
+        "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+        'class A {}',
+        'export const container = defineBuilderConfig({ injections: [{ token: A }] });',
+        '',
+      ].join('\n'));
+      writeFileSync(path.join(dir, 'tsconfig.json'), `${JSON.stringify({
+        compilerOptions: { module: 'esnext', moduleResolution: 'bundler', strict: true },
+        include: ['container.ts'],
+      }, null, 2)}\n`);
+      writeFileSync(path.join(dir, 'build.mjs'), [
+        "import * as esbuild from 'esbuild';",
+        "import { neoSyringePlugin } from '@djodjonx/neosyringe-plugin';",
+        'await esbuild.build({',
+        '  entryPoints: ["container.ts"],',
+        '  bundle: true,',
+        '  format: "esm",',
+        '  platform: "node",',
+        '  write: false,',
+        '  plugins: [neoSyringePlugin.esbuild()],',
+        '});',
+        '',
+      ].join('\n'));
+      const expected = `NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3; found ${version}. Install a supported version: npm install -D "typescript@~5.9.3".`;
+      const built = run(process.execPath, ['build.mjs'], dir);
+      if (built.status === 0 || !built.output.includes(expected) || built.output.includes('TypeError')) {
+        fail(`esbuild on typescript ${version} did not stop with the message\n${built.output}`);
+      }
+      const binName = process.platform === 'win32' ? 'neosyringe-check.cmd' : 'neosyringe-check';
+      const bin = path.join(dir, 'node_modules/.bin', binName);
+      const text = run(bin, [], dir);
+      if (text.status !== 1 || !`${text.stdout}\n${text.stderr}`.includes(expected) || text.stderr.includes('TypeError')) {
+        fail(`neosyringe-check on typescript ${version} did not print the message\n${text.output}`);
+      }
+      const json = run(bin, ['--json'], dir);
+      let fatal;
+      try {
+        fatal = JSON.parse(json.stdout).fatal;
+      } catch {
+        fatal = undefined;
+      }
+      if (json.status !== 1 || fatal !== expected) {
+        fail(`neosyringe-check --json on typescript ${version} fatal is ${String(fatal)}\n${json.output}`);
+      }
+      const doctor = run(bin, ['doctor'], dir);
+      const doctorText = `${doctor.stdout}\n${doctor.stderr}`;
+      const ids = ['typescript', 'neosyringe-packages', 'package-exports', 'tsconfig', 'integration'];
+      if (
+        doctor.status !== 1
+        || ids.some((id) => !doctorText.includes(id))
+        || !/ERROR\s+typescript:/.test(doctorText)
+        || !/unknown\s+tsconfig:/.test(doctorText)
+        || doctorText.includes('typescript@latest')
+      ) {
+        fail(`doctor on typescript ${version} did not report every check\n${doctor.output}`);
+      }
+      step(`typescript ${version}: build, check and doctor stop with NEO_TYPESCRIPT_UNSUPPORTED`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+}
+
+/**
+ * The 5.9.3 consumer. The documented command is `pnpm add -D ts-patch@3 @djodjonx/neosyringe-plugin`.
+ * The plugin is already the installed tarball, so this adds `ts-patch@3`, then patches and checks.
+ */
+function proveTsPatchOnSupportedTypeScript(dir) {
+  const installed = npmInstall(dir, ['--legacy-peer-deps', 'ts-patch@3']);
+  if (installed.status !== 0) fail(`ts-patch@3 install failed\n${installed.output}`);
+  const patched = run('npx', ['--no-install', 'ts-patch', 'install', '-s'], dir);
+  if (patched.status !== 0 || patched.output.includes('PatchError')) {
+    fail(`ts-patch install on 5.9.3 failed\n${patched.output}`);
+  }
+  const checked = run('npx', ['--no-install', 'ts-patch', 'check'], dir);
+  if (checked.status !== 0 || checked.output.includes('PatchError') || !checked.output.includes('is patched')) {
+    fail(`ts-patch check on 5.9.3 failed\n${checked.output}`);
+  }
+  step('ts-patch@3 patched typescript 5.9.3');
 }
 
 if (failed) process.exit(1);
