@@ -301,6 +301,27 @@ defineBuilderConfig({
 });
 ```
 
+## Supported shapes
+
+The build reads a configuration only from an object written inline in `defineBuilderConfig` or `definePartialConfig`.
+
+In that object, a spread (`...base`), a key written as a string (`'injections'`), or a computed key (`[key]`) fails at that property with `NEO_CONFIG_UNSUPPORTED`. The message names `a configuration property` and says to write it as `` `key: value` `` with an identifier key. A shorthand property other than `injections` or `extends` stays as it is.
+
+A registration, a list, or an `extends` element outside the rows below fails at that node with `NEO_CONFIG_UNSUPPORTED`. To share registrations, write them in `definePartialConfig` and list that partial in `extends`.
+
+A `definePartialConfig(...)` call written directly inside `extends` is not refused, and its registrations are not read either. Declare the partial in a variable and list that variable.
+
+| Shape | Read | Refused |
+|-------|------|---------|
+| Configuration argument | An object written inline | A variable, `satisfies`, or `as` |
+| Configuration property | `name: 'A'` with an identifier key | A spread, a string key, or a computed key |
+| `injections` | An array written inline, including `[]` | A variable, or `as` around the array |
+| One registration | `{ token: Name }` with an identifier key | A spread, a variable, a conditional, `satisfies`, a shorthand (`{ token }`), or a quoted key |
+| `extends` | An array of partials written inline (`part`, or `ns.part`) | A variable, a spread, or a call or conditional that names no partial (`pick()`, `flag ? a : b`) |
+| `lifecycle` | A static `'singleton'` or `'transient'`: a literal, a template literal, `as const`, a const binding, a const annotated `Lifecycle`, or a string enum member | A value TypeScript only knows as `string` (`declare const life: string`) |
+| `multi`, `scoped`, `useFactory` | A static `true` or `false`, including a const binding | A value TypeScript only knows as `boolean` (`declare const flag: boolean`) |
+| Class token | An identifier, or a member of a namespace import (`import * as t`, then `t.Db`) | |
+
 ## PartialConfig Options
 
 ### injections

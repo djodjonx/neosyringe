@@ -415,11 +415,11 @@ export interface ExtendsLink {
 /**
  * A `defineBuilderConfig` call the collector could not turn into a config.
  * `shape`: not assigned to a variable or `export default`, so it cannot be located for replacement.
- * `not-object-literal`: the argument is not an object literal.
+ * An argument that is not an object literal is a config with `NEO_CONFIG_UNSUPPORTED`, not a rejection.
  */
 export interface RejectedBuilder {
   node: CallExpression;
-  reason: 'shape' | 'not-object-literal';
+  reason: 'shape';
 }
 
 /** Everything one collection found, in discovery order. */
@@ -672,7 +672,7 @@ export interface ErrorContext {
 /**
  * Causes of a diagnostic code that need their own fix. A cause without a reason keeps the hint of its code.
  * - `NEO_CONFIG_UNSUPPORTED`: `value-owned`, `open-mode-roots`, `unsupported-mode`, `eager-alias`,
- *   `partial-scope-inputs`, `partial-initialization`.
+ *   `partial-scope-inputs`, `partial-initialization`, `inline-shape`, `static-option`.
  * - `NEO_DUPLICATE_PROVIDER`: `parent-override` (a token the parent container already registers).
  * - `NEO_UNKNOWN_CONTAINER`: `unknown-receiver`, `dynamic-list` (a `resolveMany` list that is not a literal).
  */
@@ -685,7 +685,9 @@ export type DiagnosticReason =
   | 'partial-initialization'
   | 'parent-override'
   | 'unknown-receiver'
-  | 'dynamic-list';
+  | 'dynamic-list'
+  | 'inline-shape'
+  | 'static-option';
 
 /** Machine-readable diagnostic codes this analyzer emits. */
 export type DiagnosticCode =

@@ -656,7 +656,7 @@ export const container = defineBuilderConfig({ injections: [] });
       'class MarkerImpl implements Marker { id = 1 }',
       'const token = useInterface<Marker>();',
       'export const container = defineBuilderConfig({',
-      '  injections: [{ token, provider: MarkerImpl }],',
+      '  injections: [{ token: token, provider: MarkerImpl }],',
       '});',
       'export const used = token;',
       '',
