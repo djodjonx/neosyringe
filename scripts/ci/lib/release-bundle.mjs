@@ -8,6 +8,11 @@ import { readPerformancePlan } from './performance-plan.mjs';
 
 function json(file) { return JSON.parse(readFileSync(file, 'utf8')); }
 
+function normalizeRepositoryUrl(url) {
+  if (typeof url !== 'string') return '';
+  return url.replace(/^git\+/, '').replace(/\.git$/, '');
+}
+
 export function publicationOrder(packages, manifests) {
   const byName = new Map(packages.map(pkg => [pkg.name, pkg]));
   const pending = new Set(byName.keys());
@@ -85,12 +90,15 @@ export function verifyReleaseBundle({ candidatePath, qualificationPath, root, so
   if (JSON.stringify(expected) !== JSON.stringify(candidate.packages.map(pkg => `${pkg.name}@${pkg.version}`).sort())) throw new Error('release package set mismatch');
   const manifests = new Map();
   const archiveRoot = realpathSync(path.join(path.dirname(path.resolve(candidatePath)), 'archives'));
+  const expectedRepository = process.env.GITHUB_REPOSITORY ? `https://github.com/${process.env.GITHUB_REPOSITORY}` : json(path.join(root, 'package.json')).repository?.url;
   for (const pkg of candidate.packages) {
     if (!realpathSync(pkg.file).startsWith(`${archiveRoot}${path.sep}`)) throw new Error('archive outside release bundle');
     const ran = spawnSync('tar', ['-xOf', pkg.file, 'package/package.json'], { encoding: 'utf8', maxBuffer: 2 * 1024 * 1024 });
     if (ran.status !== 0) throw new Error(`cannot read archive metadata: ${pkg.name}`);
     const manifest = JSON.parse(ran.stdout);
     if (manifest.name !== pkg.name || manifest.version !== pkg.version || manifest.private === true) throw new Error('archive package metadata mismatch');
+    if (normalizeRepositoryUrl(expectedRepository) === '') throw new Error(`archive repository mismatch: ${pkg.name}`);
+    if (normalizeRepositoryUrl(manifest.repository?.url) !== normalizeRepositoryUrl(expectedRepository)) throw new Error(`archive repository mismatch: ${pkg.name}`);
     manifests.set(pkg.name, manifest);
   }
   return { sourceSha, artifactSet, profile, packages: publicationOrder(candidate.packages, manifests) };

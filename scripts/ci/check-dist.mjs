@@ -3,6 +3,7 @@
 // Fails when a published package declares an entry that is not on disk.
 // Private packages are skipped (the VS Code extension is not an npm publish).
 // A package with only a bin, and no main, is still checked.
+// A workspace also requires each public manifest to name the root repository.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
@@ -53,20 +54,52 @@ function packageEntries(pkg) {
 }
 
 const missing = [];
+const failures = [];
 
 function requireFile(dir, rel) {
   const file = path.join(dir, rel);
   if (!existsSync(file)) missing.push(file);
 }
 
+function readWorkspace(start) {
+  const packagesDir = path.join(start, 'packages');
+  if (!existsSync(packagesDir) || !statSync(packagesDir).isDirectory()) return undefined;
+  const rootPkg = JSON.parse(readFileSync(path.join(start, 'package.json'), 'utf8'));
+  const rootUrl = rootPkg.repository?.url;
+  if (typeof rootUrl !== 'string' || rootUrl === '') failures.push(`${rootPkg.name}: missing repository.url`);
+  return { rootUrl };
+}
+
+function dotted(pkg, field) {
+  let value = pkg;
+  for (const key of field.split('.')) {
+    if (!value || typeof value !== 'object') return undefined;
+    value = value[key];
+  }
+  return value;
+}
+
+const workspace = readWorkspace(root);
+
 for (const dir of packageDirs(root)) {
   const pkg = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'));
   if (pkg.private === true) continue;
+  if (workspace) {
+    const rel = path.relative(root, dir).split(path.sep).join('/');
+    if (pkg.repository?.url !== workspace.rootUrl || pkg.repository?.directory !== rel) {
+      failures.push(`${pkg.name}: repository must be ${workspace.rootUrl} with directory ${rel}`);
+    }
+    for (const field of ['homepage', 'bugs.url', 'engines.node']) {
+      const value = dotted(pkg, field);
+      if (typeof value !== 'string' || value === '') failures.push(`${pkg.name}: missing ${field}`);
+    }
+  }
   for (const rel of binEntries(pkg)) requireFile(dir, rel);
   for (const rel of packageEntries(pkg)) requireFile(dir, rel);
 }
 
-if (missing.length > 0) {
+if (failures.length > 0 || missing.length > 0) {
+  for (const line of failures) console.error(line);
   for (const file of missing) console.error(`missing dist entry: ${file}`);
   process.exit(1);
 }

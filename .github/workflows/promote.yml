@@ -1,0 +1,35 @@
+name: Promote
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Git ref whose six package versions become the latest dist-tag
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  promote:
+    name: Move latest to the released versions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Promote the six packages to latest
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          for dir in neosyringe core unplugin cli lsp ui; do
+            name=$(node -p "require('./packages/$dir/package.json').name")
+            version=$(node -p "require('./packages/$dir/package.json').version")
+            npm dist-tag add "$name@$version" latest
+          done
