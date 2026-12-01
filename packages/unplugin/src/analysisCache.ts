@@ -66,9 +66,9 @@ export function configChainTexts(configPath: string): string {
     fileExists: ts.sys.fileExists,
     readFile,
   };
-  const read = ts.readConfigFile(root, readFile);
+  const read = ts.readConfigFile(root.replace(/\\/g, '/'), readFile);
   if (!read.error) {
-    ts.parseJsonConfigFileContent(read.config, host, path.dirname(root), undefined, root);
+    ts.parseJsonConfigFileContent(read.config, host, path.dirname(root), undefined, root.replace(/\\/g, '/'));
   }
   const rootText = reads.find((row) => row.file === root)?.text ?? '';
   const extended = reads

@@ -4,7 +4,7 @@ import { assertDistFresh } from './execute-fixture';
 
 // Runs the built core with `validation: 'compatible'`. The plugin has no such path:
 // packages/unplugin/src/session.ts:527 builds its Analyzer without options.
-const COMPAT_FILE = path.join(process.cwd(), 'tests/e2e/fixtures/t20-compat-program.ts');
+const COMPAT_FILE = path.join(process.cwd(), 'tests/e2e/fixtures/t20-compat-program.ts').replace(/\\/g, '/');
 
 export type CompatOutcome =
   | { phase: 'build'; errors: string[] }

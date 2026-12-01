@@ -14,8 +14,8 @@ import { NEO, Workspace } from './helpers/session-harness';
 const workspace = new Workspace();
 const links: string[] = [];
 
-afterEach(() => {
-  workspace.release();
+afterEach(async () => {
+  await workspace.release();
   for (const dir of links.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 

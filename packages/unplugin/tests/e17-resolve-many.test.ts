@@ -169,7 +169,7 @@ describe('E17-P11 resolveMany in the plugin', () => {
     );
     const position = positionOf(CONSUMER, 'useInterface<IFoo>()]');
     expect(message).toContain(`NEO_MISSING_PROVIDER: 'IFoo' is not in container`);
-    expect(message).toContain(` at ${path.join(dir, 'consumer.ts')}:${position}`);
+    expect(message).toContain(` at ${path.join(dir, 'consumer.ts').replace(/\\/g, '/')}:${position}`);
     expect(message).not.toContain("'IBar' is not in container");
   });
 
@@ -180,7 +180,7 @@ describe('E17-P11 resolveMany in the plugin', () => {
       'strict',
     );
     expect(message).toContain('NEO_UNKNOWN_CONTAINER: resolveMany tokens are not a literal list');
-    expect(message).toContain(` at ${path.join(dir, 'consumer.ts')}:${positionOf(DYNAMIC, 'list);')}`);
+    expect(message).toContain(` at ${path.join(dir, 'consumer.ts').replace(/\\/g, '/')}:${positionOf(DYNAMIC, 'list);')}`);
     expect(message).not.toContain('NEO_MISSING_PROVIDER');
   });
 
@@ -192,13 +192,13 @@ describe('E17-P11 resolveMany in the plugin', () => {
     );
     expect(message).toBe('');
     expect(warned).toContain('NEO_UNKNOWN_CONTAINER: resolveMany tokens are not a literal list');
-    expect(warned).toContain(` at ${path.join(dir, 'consumer.ts')}:${positionOf(DYNAMIC, 'list);')}`);
+    expect(warned).toContain(` at ${path.join(dir, 'consumer.ts').replace(/\\/g, '/')}:${positionOf(DYNAMIC, 'list);')}`);
   });
 
   it('E17-P11 an object that only has a resolveMany method is not a usage, a real call beside it is', () => {
     const files = { 'tokens.ts': TOKENS, 'container.ts': CONTAINER, 'consumer.ts': HOMONYM, 'real.ts': CONSUMER };
     const { dir, message } = run(files, { 'container.ts': CONTAINER, 'consumer.ts': HOMONYM, 'real.ts': CONSUMER });
-    expect(message).toContain(` at ${path.join(dir, 'real.ts')}:${positionOf(CONSUMER, 'useInterface<IFoo>()]')}`);
+    expect(message).toContain(` at ${path.join(dir, 'real.ts').replace(/\\/g, '/')}:${positionOf(CONSUMER, 'useInterface<IFoo>()]')}`);
     expect(message).not.toContain(path.join(dir, 'consumer.ts'));
   });
 
@@ -208,7 +208,7 @@ describe('E17-P11 resolveMany in the plugin', () => {
       { 'class-container.ts': CLASS_CONTAINER, 'class-consumer.ts': CLASS_CONSUMER },
     );
     expect(message).toContain(`NEO_MISSING_PROVIDER: 'FooSvc' is not in container`);
-    expect(message).toContain(` at ${path.join(dir, 'class-consumer.ts')}:${positionOf(CLASS_CONSUMER, 'FooSvc])')}`);
+    expect(message).toContain(` at ${path.join(dir, 'class-consumer.ts').replace(/\\/g, '/')}:${positionOf(CLASS_CONSUMER, 'FooSvc])')}`);
   });
 
   it('E17-P11 a file whose only NeoSyringe trace is a resolveMany call is still in the check', () => {
@@ -218,6 +218,6 @@ describe('E17-P11 resolveMany in the plugin', () => {
       { 'container.ts': CONTAINER, 'type-only.ts': TYPE_ONLY_CONSUMER },
     );
     expect(message).toContain('NEO_UNKNOWN_CONTAINER: resolve receiver is not a known container');
-    expect(message).toContain(` at ${path.join(dir, 'type-only.ts')}:${positionOf(TYPE_ONLY_CONSUMER, 'container.resolveMany')}`);
+    expect(message).toContain(` at ${path.join(dir, 'type-only.ts').replace(/\\/g, '/')}:${positionOf(TYPE_ONLY_CONSUMER, 'container.resolveMany')}`);
   });
 });

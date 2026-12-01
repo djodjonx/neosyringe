@@ -1,5 +1,6 @@
 import type * as ts from 'typescript';
-import { relative, isAbsolute, dirname } from 'node:path';
+import { dirname } from 'node:path';
+import { moduleSpecifier } from './moduleSpecifier';
 import { DependencyGraph, DependencyNode, SourceRewrite, TokenId, TypeReference } from '../analyzer/types';
 import { DuplicateRegistrationError, TypeMismatchError } from '../analyzer/Analyzer';
 import { topologicalSort } from './TopologicalSorter';
@@ -284,13 +285,7 @@ export class Generator {
       ? (sourceGraph.sourceFileName ? dirname(sourceGraph.sourceFileName) : process.cwd())
       : (this.outputDir ?? process.cwd());
     const specifierFor = (filePath: string): string => {
-      let importPath: string;
-      if (isAbsolute(filePath)) {
-        const rel = relative(base, filePath).replace(/\\/g, '/');
-        importPath = rel.startsWith('.') ? rel : `./${rel}`;
-      } else {
-        importPath = filePath;
-      }
+      let importPath = moduleSpecifier(base, filePath);
       // Strip TS/TSX extensions in inline mode: the user's own import of the same file
       // typically uses no extension (or .js). Using './login.ts' alongside './login'
       // risks two distinct module specifiers which some toolchains won't deduplicate,

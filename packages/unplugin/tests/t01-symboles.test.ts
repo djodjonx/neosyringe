@@ -1,3 +1,4 @@
+import { hasText, textAt } from '../../core/tests/helpers/tsPath';
 import { createRequire } from 'node:module';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -41,10 +42,10 @@ function transpile(source: string): string {
 function virtualProgram(files: Map<string, string>, options: ts.CompilerOptions): ts.Program {
   const host = cacheLibHost(ts.createCompilerHost(options));
   const readCached = host.getSourceFile.bind(host);
-  host.fileExists = (fileName) => files.has(fileName) || ts.sys.fileExists(fileName);
-  host.readFile = (fileName) => (files.has(fileName) ? files.get(fileName) : ts.sys.readFile(fileName));
+  host.fileExists = (fileName) => hasText(files, fileName) || ts.sys.fileExists(fileName);
+  host.readFile = (fileName) => (hasText(files, fileName) ? textAt(files, fileName) : ts.sys.readFile(fileName));
   host.getSourceFile = (fileName, languageVersion, onError, shouldCreateNewSourceFile) => {
-    const text = files.get(fileName);
+    const text = textAt(files, fileName);
     if (text !== undefined) return ts.createSourceFile(fileName, text, languageVersion, true);
     return readCached(fileName, languageVersion, onError, shouldCreateNewSourceFile);
   };
@@ -294,7 +295,7 @@ export function run() {
       endBuild(plugin);
     }
     expect(caught?.message ?? '').toContain('NEO_CONFIG_UNSUPPORTED');
-    expect(caught?.message ?? '').toContain(id);
+    expect(caught?.message ?? '').toContain(id.replace(/\\/g, '/'));
     expect(caught?.message ?? '').toContain(':3:');
     expect(caught?.message ?? '').toMatch(/defineBuilderConfig/);
     expect(caught?.message ?? '').toMatch(/alternative/i);

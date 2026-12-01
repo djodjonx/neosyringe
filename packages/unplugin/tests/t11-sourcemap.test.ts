@@ -1,4 +1,5 @@
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -17,13 +18,14 @@ const ROOT = repoRoot();
 const dirs: string[] = [];
 let cwdToRestore: string | undefined;
 
-afterEach(() => {
+afterEach(async () => {
+  await esbuild.stop();
   if (cwdToRestore !== undefined) {
     process.chdir(cwdToRestore);
     cwdToRestore = undefined;
   }
   TSContext.reset();
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 function repoRoot(): string {
@@ -46,7 +48,7 @@ function readExists(file: string): boolean {
 }
 
 function tempDir(prefix: string): string {
-  const dir = mkdtempSync(path.join(tmpdir(), prefix));
+  const dir = realpathSync.native(mkdtempSync(path.join(tmpdir(), prefix)));
   dirs.push(dir);
   return dir;
 }
@@ -201,7 +203,7 @@ describe('T11 source maps', () => {
 
     const tracer = chunkMap ? new TraceMap(chunkMap as never) : null;
     const stack = (thrown as Error).stack ?? '';
-    const bundleReal = realpathSync(bundle);
+    const bundleReal = realpathSync.native(bundle);
     const bundleMarkers = [bundle, bundleReal, pathToFileURL(bundle).href, pathToFileURL(bundleReal).href]
       .map((value) => value.replace(/\\/g, '/'));
     const frames = stack.split('\n').flatMap((frame) => {
@@ -518,7 +520,7 @@ describe('T11 source maps', () => {
       expect((thrown as Error).message).toContain('UNIQUE_FACTORY_BOOM_T11_P21');
       const tracer = new TraceMap(mapText);
       const stack = (thrown as Error).stack ?? '';
-      const bundleReal = realpathSync(bundle);
+      const bundleReal = realpathSync.native(bundle);
       const bundleMarkers = [bundle, bundleReal, pathToFileURL(bundle).href, pathToFileURL(bundleReal).href]
         .map((value) => value.replace(/\\/g, '/'));
       const frames = stack.split('\n').flatMap((frame) => {
@@ -564,7 +566,7 @@ describe('T11 source maps', () => {
   });
 
   it('T11-R7-basename-collision', () => {
-    const dir = realpathSync(tempDir('t11-r7-base-'));
+    const dir = realpathSync.native(tempDir('t11-r7-base-'));
     writeSources(dir, { 'a/index.ts': CONTAINER_SOURCE, 'b/index.ts': PLAIN_SOURCE });
     const parsed = parseProject(dir, {
       sourceMap: true,
@@ -575,7 +577,7 @@ describe('T11 source maps', () => {
     if (cwdToRestore === undefined) cwdToRestore = process.cwd();
     process.chdir(path.dirname(transformedFile));
     try {
-      expect(path.resolve('index.ts')).toBe(transformedFile);
+      expect(path.resolve('index.ts').replace(/\\/g, '/')).toBe(transformedFile);
       const host = ts.createCompilerHost(parsed.options);
       const program = ts.createProgram(parsed.fileNames, parsed.options, host);
       const native = emitProgram(program);
@@ -665,7 +667,7 @@ describe('T11 source maps', () => {
   });
 
   it('T11-R9-unbound-sources', () => {
-    const dir = realpathSync(tempDir('t11-r9-unbound-'));
+    const dir = realpathSync.native(tempDir('t11-r9-unbound-'));
     mkdirSync(path.join(dir, 'a'), { recursive: true });
     mkdirSync(path.join(dir, 'b'), { recursive: true });
     const sessionFile = path.join(dir, 'a', 'index.ts');
@@ -706,7 +708,7 @@ function sameSource(source: string | null, entry: string): boolean {
   if (!source) return false;
   const absolute = path.isAbsolute(source) ? source : path.resolve(path.dirname(entry), source);
   try {
-    return realpathSync(absolute) === realpathSync(entry);
+    return realpathSync.native(absolute) === realpathSync.native(entry);
   } catch {
     return absolute === entry;
   }

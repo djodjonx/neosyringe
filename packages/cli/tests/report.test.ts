@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
+import path from 'node:path';
 import { Analyzer } from '../../core/src/analyzer/Analyzer.js';
 import { parseArgs, buildJsonReport } from '../src/report';
 
@@ -54,7 +55,8 @@ describe('CLI report — buildJsonReport', () => {
   });
 
   it('reports ok: false with structured file/line/column/type/message per error', () => {
-    const fileName = '/project/container.ts';
+    const cwd = path.resolve('report-fixture');
+    const fileName = path.join(cwd, 'src/container.ts').replace(/\\/g, '/');
     const source = `
       import { definePartialConfig } from '@djodjonx/neosyringe';
       class Repository {}
@@ -70,11 +72,11 @@ describe('CLI report — buildJsonReport', () => {
     const errors = analyzer.extractAllErrors();
     expect(errors.length).toBeGreaterThan(0);
 
-    const report = buildJsonReport(errors, '/project');
+    const report = buildJsonReport(errors, cwd);
     expect(report.ok).toBe(false);
     expect(report.errorCount).toBe(errors.length);
     expect(report.errors[0]).toMatchObject({
-      file: 'container.ts', // relative to cwd
+      file: 'src/container.ts', // relative to cwd, with portable JSON separators
       type: 'missing',
     });
     expect(report.errors[0].line).toBeGreaterThan(0);

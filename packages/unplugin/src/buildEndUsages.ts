@@ -28,6 +28,14 @@ export function usageErrorsAtBuildEnd(
   validation: ValidationMode,
   environment?: string,
 ): BuildEndUsageReport {
+  // Hooks already use canonical keys; native-path callers must use the same keys
+  // as the Program. Only allocate a copy when normalization is actually needed.
+  for (const file of sourceTexts.keys()) {
+    if (file.includes('\\')) {
+      sourceTexts = new Map([...sourceTexts].map(([name, text]) => [name.replace(/\\/g, '/'), text]));
+      break;
+    }
+  }
   const used = usageProgram(sourceTexts, state, environment);
   if (!used) return { errors: [], warnings: [], analysisErrors: [] };
   try {

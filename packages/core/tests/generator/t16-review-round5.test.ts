@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
+import { hasText, textAt, virtualResolved } from '../helpers/tsPath';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import type { DependencyGraph } from '../../src/analyzer/types';
 import { Generator } from '../../src/generator/Generator';
@@ -18,12 +19,12 @@ function source(body: string): string {
   return `${STUB}\n${body}\n`;
 }
 
-const LIB = path.join(ROOT, 'lib.d.ts');
-const DECLARED = path.join(ROOT, 'declared.ts');
-const MIXIN = path.join(ROOT, 'mixin-host.ts');
-const COMPUTED = path.join(ROOT, 'computed-host.ts');
-const DECORATED = path.join(ROOT, 'decorated-host.ts');
-const DEFINITION = path.join(ROOT, 'definition.ts');
+const LIB = path.posix.join(ROOT, 'lib.d.ts');
+const DECLARED = path.posix.join(ROOT, 'declared.ts');
+const MIXIN = path.posix.join(ROOT, 'mixin-host.ts');
+const COMPUTED = path.posix.join(ROOT, 'computed-host.ts');
+const DECORATED = path.posix.join(ROOT, 'decorated-host.ts');
+const DEFINITION = path.posix.join(ROOT, 'definition.ts');
 
 const files = new Map<string, string>([
   [LIB, `
@@ -109,21 +110,17 @@ function programFrom(sources: Map<string, string>): ts.Program {
   const exists = host.fileExists.bind(host);
   const readFile = host.readFile.bind(host);
   host.getSourceFile = (fileName, languageVersion, onError, shouldCreateNewSourceFile) => {
-    const text = sources.get(fileName);
+    const text = textAt(sources, fileName);
     if (text !== undefined) return ts.createSourceFile(fileName, text, languageVersion, true);
     return read(fileName, languageVersion, onError, shouldCreateNewSourceFile);
   };
-  host.fileExists = (fileName) => sources.has(fileName) || exists(fileName);
-  host.readFile = (fileName) => sources.get(fileName) ?? readFile(fileName);
+  host.fileExists = (fileName) => hasText(sources, fileName) || exists(fileName);
+  host.readFile = (fileName) => textAt(sources, fileName) ?? readFile(fileName);
   host.resolveModuleNames = (moduleNames, containingFile) => moduleNames.map((moduleName) => {
-    if (moduleName.startsWith('.')) {
-      const base = path.resolve(path.dirname(containingFile), moduleName);
-      const candidates = [base, `${base}.ts`, `${base}.d.ts`];
-      for (const candidate of candidates) {
-        if (!sources.has(candidate)) continue;
-        const extension = candidate.endsWith('.d.ts') ? ts.Extension.Dts : ts.Extension.Ts;
-        return { resolvedFileName: candidate, extension, isExternalLibraryImport: false };
-      }
+    const candidate = virtualResolved(sources, containingFile, moduleName, ['.ts', '.d.ts']);
+    if (candidate !== undefined) {
+      const extension = candidate.endsWith('.d.ts') ? ts.Extension.Dts : ts.Extension.Ts;
+      return { resolvedFileName: candidate, extension, isExternalLibraryImport: false };
     }
     return ts.resolveModuleName(moduleName, containingFile, options, host).resolvedModule;
   });

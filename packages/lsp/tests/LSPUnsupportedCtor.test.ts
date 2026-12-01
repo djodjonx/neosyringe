@@ -6,7 +6,7 @@ import * as path from 'path';
 describe('LSP unsupported constructor diagnostic', () => {
   const modules = { typescript: ts };
   const pluginFactory = init(modules);
-  const fileName = path.resolve('/tmp/untyped-ctor.ts');
+  const fileName = path.resolve('/tmp/untyped-ctor.ts').replace(/\\/g, '/');
   const fileContent = `
     import { defineBuilderConfig } from '@djodjonx/neosyringe';
     class UserService { constructor(logger) {} }

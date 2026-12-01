@@ -599,7 +599,7 @@ describe('G04 units: plugin state, watcher, close, analysis cache', () => {
     expect(state.project?.snapshot()).toBe(program);
   });
 
-  it('G04-U36 usageErrorsAtBuildEnd without a session reads the texts through a short-lived session', () => {
+  it.each(['native', 'backslash'] as const)('G04-U36 usageErrorsAtBuildEnd reads buffered texts with %s paths', (pathForm) => {
     const dir = tempDir('g04-u36-');
     const config = tsconfig(dir, 'ES2022');
     const ts1 = ts.readConfigFile(config, ts.sys.readFile);
@@ -610,7 +610,10 @@ describe('G04 units: plugin state, watcher, close, analysis cache', () => {
     const usage = path.join(dir, 'u.ts');
     writeFiles(dir, { 'c.ts': CONTAINER, 'u.ts': 'export const v = 1;\n' });
     const texts = new Map([[container, CONTAINER], [usage, "import { c } from './c';\nclass Missing {}\nexport const v = c.resolve(Missing);\n"]]);
-    const report = usageErrorsAtBuildEnd(texts, state, 'strict');
+    const inputs = pathForm === 'backslash'
+      ? new Map([...texts].map(([file, text]) => [file.replace(/\//g, '\\'), text]))
+      : texts;
+    const report = usageErrorsAtBuildEnd(inputs, state, 'strict');
     expect(report.errors).toHaveLength(1);
     expect(report.errors[0]).toMatch(/u\.ts:3:/);
     expect(state.project).toBeUndefined();

@@ -5,7 +5,7 @@ import { Analyzer, type AnalysisError } from '@djodjonx/neosyringe-core/analyzer
 import { toTsDiagnostic } from '../src/diagnostic';
 import init from '../src/index';
 
-const FILE = path.resolve('/tmp/t19-stable-code.ts');
+const FILE = path.resolve('/tmp/t19-stable-code.ts').replace(/\\/g, '/');
 const SOURCE = `
   import { defineBuilderConfig } from '@djodjonx/neosyringe';
   function defineBuilderConfig(config: any) { return config; }

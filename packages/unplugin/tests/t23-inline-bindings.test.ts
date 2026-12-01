@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -35,20 +36,21 @@ const extras: ProgramTransformerExtras = { ts };
 const dirs: string[] = [];
 let cwdToRestore: string | undefined;
 
-afterEach(() => {
+afterEach(async () => {
+  await esbuild.stop();
   if (cwdToRestore !== undefined) {
     process.chdir(cwdToRestore);
     cwdToRestore = undefined;
   }
   TSContext.reset();
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 interface Workspace { dir: string; project: string }
 
 /** A strict project on disk. The directory is a real path, so the program and the plugin spell it alike. */
 function workspace(files: Record<string, string>): Workspace {
-  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 't23-bindings-')));
+  const dir = realpathSync.native(mkdtempSync(path.join(tmpdir(), 't23-bindings-')));
   dirs.push(dir);
   if (cwdToRestore === undefined) cwdToRestore = process.cwd();
   process.chdir(dir);
@@ -150,7 +152,7 @@ function diagnosticsOf(files: Record<string, string>): string[] {
   const found: string[] = [];
   for (const diagnostic of ts.getPreEmitDiagnostics(transformed)) {
     const file = diagnostic.file;
-    if (!file || file.fileName.includes('node_modules') || !file.fileName.startsWith(space.dir)) continue;
+    if (!file || file.fileName.includes('node_modules') || !file.fileName.startsWith(space.dir.replace(/\\/g, '/') + '/')) continue;
     const position = file.getLineAndCharacterOfPosition(diagnostic.start ?? 0);
     const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, ' ');
     found.push(`TS${diagnostic.code} ${path.basename(file.fileName)}:${position.line + 1}:${position.character + 1} ${message}`);

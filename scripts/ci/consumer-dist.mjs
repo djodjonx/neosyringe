@@ -13,7 +13,7 @@
 // byte against its manifest, instead of packing again; each installed package is then audited (archive-audit.mjs):
 // declared runtime imports only, no local path, no tooling import.
 import { checkTransformedConsumerTypes } from './lib/transformed-consumer-types.mjs';
-import { spawnSync } from 'node:child_process';
+import crossSpawn from 'cross-spawn';
 import { createRequire } from 'node:module';
 import {
   cpSync,
@@ -38,11 +38,32 @@ import { assertDistNewerThanSrc, assertTarballFromBuild, declaredEntries } from 
 
 const root = realpathSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'));
 const started = Date.now();
-const tmp = mkdtempSync(path.join(os.tmpdir(), 'neosyringe-consumer-dist-'));
+const workerDirectory = process.env.NEOSYRINGE_CONSUMER_WORKDIR;
+if (workerDirectory === undefined) {
+  // Windows locks loaded native addons (including Rollup's .node file) until
+  // process exit. The parent owns cleanup; only the child loads the packages.
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'neosyringe-consumer-dist-'));
+  let status = 1;
+  try {
+    const child = crossSpawn.sync(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2)], {
+      stdio: 'inherit',
+      env: { ...process.env, NEOSYRINGE_CONSUMER_WORKDIR: directory },
+    });
+    if (child.error) console.error(child.error);
+    status = child.status ?? 1;
+  } finally {
+    rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    console.log(`consumer-dist: cleaned ${directory}`);
+    console.log(`consumer-dist: done in ${((Date.now() - started) / 1000).toFixed(1)}s`);
+  }
+  process.exit(status);
+}
+const tmp = workerDirectory;
 const packDir = path.join(tmp, 'packs');
 const consumerDir = path.join(tmp, 'consumer');
 const producerDir = path.join(tmp, 'producer');
 let failed = false;
+let stopEsbuild;
 let networkUsed = false;
 
 // Measured on this tree (consumer-dist, 2026-11-01): esbuild 232 bytes, rollup 1374 bytes.
@@ -83,7 +104,7 @@ function fail(message) {
 }
 
 function run(command, args, cwd) {
-  const result = spawnSync(command, args, {
+  const result = crossSpawn.sync(command, args, {
     cwd,
     encoding: 'utf8',
     maxBuffer: 32 * 1024 * 1024,
@@ -93,7 +114,7 @@ function run(command, args, cwd) {
     status: result.status ?? 1,
     stdout: result.stdout ?? '',
     stderr: result.stderr ?? '',
-    output: `${result.stdout ?? ''}\n${result.stderr ?? ''}`,
+    output: `${result.stdout ?? ''}\n${result.stderr ?? ''}${result.error ? `\n${result.error.message}` : ''}`,
   };
 }
 
@@ -381,14 +402,18 @@ insideConsumer(require.resolve('@djodjonx/neosyringe-lsp'));
   if (probe.status !== 0) fail(`import/require failed\n${probe.output}`);
   step('import and require ok');
 
-  const bin = path.join(consumerDir, 'node_modules/.bin/neosyringe-check');
+  const bin = path.join(consumerDir, 'node_modules/.bin', process.platform === 'win32' ? 'neosyringe-check.cmd' : 'neosyringe-check');
   if (!existsSync(bin)) fail(`installed CLI bin is missing: ${bin}`);
-  if (!lstatSync(bin).isSymbolicLink()) fail('installed CLI bin is not the npm symlink');
+  if (process.platform === 'win32') {
+    if (!lstatSync(bin).isFile()) fail('installed CLI bin is not the npm command shim');
+  } else if (!lstatSync(bin).isSymbolicLink()) {
+    fail('installed CLI bin is not the npm symlink');
+  }
   assertInsideConsumer(bin, 'cli bin');
   const cli = run(bin, ['--project', 'does-not-exist.json'], consumerDir);
-  if (cli.status === 0) fail(`installed CLI through its symlink exited 0\n${cli.output}`);
-  if (!cli.output.includes('[NeoSyringe]')) fail(`installed CLI through its symlink printed nothing\n${cli.output}`);
-  step('installed CLI symlink prints and exits non-zero');
+  if (cli.status === 0) fail(`installed CLI through its installed executable exited 0\n${cli.output}`);
+  if (!cli.output.includes('[NeoSyringe]')) fail(`installed CLI through its installed executable printed nothing\n${cli.output}`);
+  step('installed CLI executable prints and exits non-zero');
 
   const effectDir = path.join(consumerDir, 'node_modules/@acme/effect');
   mkdirSync(effectDir, { recursive: true });
@@ -421,6 +446,7 @@ insideConsumer(require.resolve('@djodjonx/neosyringe-lsp'));
   checkTransformedConsumerTypes(consumerDir, requireConsumer);
   step('source and transformed resolution types agree in all profiles from the exact archives');
   const esbuild = requireConsumer('esbuild');
+  stopEsbuild = () => esbuild.stop();
   const rollupPkg = requireConsumer('rollup');
   const rollup = rollupPkg.rollup;
   async function bundleEsbuild(entry) {
@@ -891,9 +917,7 @@ console.log(userKey);
     failed = true;
   }
 } finally {
-  rmSync(tmp, { recursive: true, force: true });
-  step(`cleaned ${tmp}`);
-  step(`done in ${((Date.now() - started) / 1000).toFixed(1)}s`);
+  await stopEsbuild?.();
 }
 
 if (failed) process.exit(1);

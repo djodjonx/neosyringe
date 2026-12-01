@@ -59,7 +59,7 @@ function prewarmLibSourceCache(): void {
   if (!configPath) throw new Error('tsconfig.json introuvable');
   const readConfig = ts.readConfigFile(configPath, ts.sys.readFile);
   const parsed = ts.parseJsonConfigFileContent(readConfig.config, ts.sys, process.cwd());
-  const entry = path.join(tmpdir(), `t01-lib-cache-${process.pid}.ts`);
+  const entry = path.join(tmpdir(), `t01-lib-cache-${process.pid}.ts`).replace(/\\/g, '/');
   const source = `import '@djodjonx/neosyringe';\nexport {};\n`;
   const host = cacheLibHost(ts.createCompilerHost(parsed.options));
   const readSource = host.getSourceFile.bind(host);

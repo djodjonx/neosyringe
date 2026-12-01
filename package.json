@@ -6,7 +6,7 @@
   "type": "module",
   "license": "MIT",
   "scripts": {
-    "build": "pnpm --filter './packages/**' run build",
+    "build": "pnpm --filter \"./packages/**\" run build",
     "test": "pnpm -r run test",
     "test:e2e": "vitest run tests/e2e",
     "docs:examples": "vitest run tests/e2e/t20-docs-examples.test.ts tests/e2e/t20-migration.test.ts tests/e2e/g07-docs-examples.test.ts tests/e2e/production-http.test.ts",
@@ -38,6 +38,7 @@
     "@commitlint/cli": "^20.3.1",
     "@commitlint/config-conventional": "^20.3.1",
     "@vitest/coverage-v8": "^4.0.17",
+    "cross-spawn": "7.0.6",
     "husky": "^9.1.7",
     "inversify": "^7.11.0",
     "lint-staged": "^16.2.7",

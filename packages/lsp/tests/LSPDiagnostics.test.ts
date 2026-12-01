@@ -22,7 +22,7 @@ describe('LSP Diagnostics Integration', () => {
   };
 
   it('should report circular dependency diagnostics', () => {
-    const fileName = path.resolve('/tmp/cycle-test.ts');
+    const fileName = path.resolve('/tmp/cycle-test.ts').replace(/\\/g, '/');
     const fileContent = `
       import { defineBuilderConfig } from '@djodjonx/neosyringe';
       class A { constructor(b: B) {} }
@@ -66,7 +66,7 @@ describe('LSP Diagnostics Integration', () => {
   });
 
   it('should report missing binding diagnostics', () => {
-    const fileName = path.resolve('/tmp/missing-test.ts');
+    const fileName = path.resolve('/tmp/missing-test.ts').replace(/\\/g, '/');
     const fileContent = `
       import { defineBuilderConfig } from '@djodjonx/neosyringe';
       interface B {}
@@ -108,7 +108,7 @@ describe('LSP Diagnostics Integration', () => {
   });
 
   it('should not report error when dependency is in legacy container', () => {
-    const fileName = path.resolve('/tmp/legacy-valid.ts');
+    const fileName = path.resolve('/tmp/legacy-valid.ts').replace(/\\/g, '/');
     const fileContent = `
       import { defineBuilderConfig, declareContainerTokens } from '@djodjonx/neosyringe';
 
@@ -160,7 +160,7 @@ describe('LSP Diagnostics Integration', () => {
   });
 
   it('should report duplicate error when overriding legacy token', () => {
-    const fileName = path.resolve('/tmp/legacy-duplicate.ts');
+    const fileName = path.resolve('/tmp/legacy-duplicate.ts').replace(/\\/g, '/');
     const fileContent = `
       import { defineBuilderConfig, declareContainerTokens } from '@djodjonx/neosyringe';
 
@@ -210,7 +210,7 @@ describe('LSP Diagnostics Integration', () => {
   });
 
   it('should report duplicate error at exact position of duplicate registration', () => {
-    const fileName = path.resolve('/tmp/duplicate-position.ts');
+    const fileName = path.resolve('/tmp/duplicate-position.ts').replace(/\\/g, '/');
     const fileContent = `
       import { defineBuilderConfig } from '@djodjonx/neosyringe';
 
@@ -279,7 +279,7 @@ describe('LSP Diagnostics Integration', () => {
   });
 
   it('should report type mismatch error when provider does not satisfy token type', () => {
-    const fileName = path.resolve('/tmp/type-mismatch.ts');
+    const fileName = path.resolve('/tmp/type-mismatch.ts').replace(/\\/g, '/');
     const fileContent = `
       import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 
@@ -356,7 +356,7 @@ describe('LSP Diagnostics Integration', () => {
   it('catches errors thrown by extractForFile and logs them without propagating', () => {
     // Covers index.ts:98 — the catch block when analysis throws unexpectedly.
     // A broken TypeChecker (mock returning {}) causes the real Analyzer to throw.
-    const fileName = path.resolve('/tmp/catch-block-test.ts');
+    const fileName = path.resolve('/tmp/catch-block-test.ts').replace(/\\/g, '/');
     const fileContent = 'function defineBuilderConfig(c) { return c; }\nexport const app = defineBuilderConfig({ injections: [] });';
 
     const loggedMessages: string[] = [];

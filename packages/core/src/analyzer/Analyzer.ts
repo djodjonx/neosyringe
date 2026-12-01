@@ -114,6 +114,8 @@ export class Analyzer {
    */
   public extractForFile(fileName: string): AnalysisResult {
     const snapshot = this.snapshot();
-    return { configs: snapshot.configs(), errors: [...snapshot.diagnosticsOfFile(fileName)] };
+    // TypeScript stores forward slashes, including on Windows.
+    const normalized = fileName.replace(/\\/g, '/');
+    return { configs: snapshot.configs(), errors: [...snapshot.diagnosticsOfFile(normalized)] };
   }
 }

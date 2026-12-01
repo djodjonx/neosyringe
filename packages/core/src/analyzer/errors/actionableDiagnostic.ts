@@ -117,7 +117,7 @@ export function toActionableDiagnostic(error: AnalysisError, options: Actionable
   return {
     code: stable.code ?? stable.type,
     severity: stable.severity,
-    file: options.root !== undefined ? relative(options.root, stable.file) : stable.file,
+    file: (options.root !== undefined ? relative(options.root, stable.file) : stable.file).replace(/\\/g, '/'),
     line: stable.line,
     column: stable.column,
     message: stable.message,

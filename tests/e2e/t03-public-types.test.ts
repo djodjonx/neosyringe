@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 // The fixture sources import the real package types. Nothing is left open.
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const virtualFile = path.join(repoRoot, 't03-virtual-consumer.ts');
+const virtualFile = path.join(repoRoot, 't03-virtual-consumer.ts').replace(/\\/g, '/');
 const srcTypes = './packages/neosyringe/src/types';
 const distTypesFile = path.join(repoRoot, 'packages/neosyringe/dist/index.d.mts');
 
@@ -40,6 +40,7 @@ function compile(source: string, options: ts.CompilerOptions = compilerOptions):
   };
 
   const program = ts.createProgram([virtualFile], options, host);
+  expect(program.getSourceFile(virtualFile), 'virtual consumer must participate in type checking').toBeDefined();
   return ts.getPreEmitDiagnostics(program)
     .filter((diagnostic) => diagnostic.file !== undefined && path.resolve(diagnostic.file.fileName) === path.resolve(virtualFile))
     .map((diagnostic) => diagnostic.code);

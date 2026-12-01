@@ -391,9 +391,9 @@ describe('T23-P10 analysisSnapshot holds the texts the graphs copy from, read fr
     const { program, graphs, dir } = project({ 'app.ts': APP, 'part.ts': PART, 'unrelated.ts': UNRELATED });
     const container = graphs.filter((graph) => graph.exportedVariableName === 'container');
     const snapshot = analysisSnapshot(container, program);
-    expect([...snapshot.files.keys()].sort()).toEqual([path.join(dir, 'app.ts'), path.join(dir, 'part.ts')]);
-    expect(snapshot.files.get(path.join(dir, 'part.ts'))).toBe(PART);
-    expect(snapshot.files.get(path.join(dir, 'app.ts'))).toBe(APP);
+    expect([...snapshot.files.keys()].sort()).toEqual([path.join(dir, 'app.ts').replace(/\\/g, '/'), path.join(dir, 'part.ts').replace(/\\/g, '/')]);
+    expect(snapshot.files.get(path.join(dir, 'part.ts').replace(/\\/g, '/'))).toBe(PART);
+    expect(snapshot.files.get(path.join(dir, 'app.ts').replace(/\\/g, '/'))).toBe(APP);
     expect(snapshot.id).toBe(snapshotOfFiles(snapshot.files).id);
   });
 
@@ -401,7 +401,7 @@ describe('T23-P10 analysisSnapshot holds the texts the graphs copy from, read fr
     const { graphs, dir } = project({ 'app.ts': APP, 'part.ts': PART, 'unrelated.ts': UNRELATED });
     const container = graphs.filter((graph) => graph.exportedVariableName === 'container');
     const other = ts.createProgram([path.join(dir, 'unrelated.ts')], { noLib: true, types: [] });
-    expect(other.getSourceFile(path.join(dir, 'app.ts'))).toBeUndefined();
+    expect(other.getSourceFile(path.join(dir, 'app.ts').replace(/\\/g, '/'))).toBeUndefined();
     expect(analysisSnapshot(container, other).files.size).toBe(0);
   });
 
@@ -449,7 +449,7 @@ describe('T23-P10 attachRewrites carries the use-site rewrites of a provider and
   function attached(mutate?: (service: DependencyNode['service']) => void) {
     const { program, graphs, dir } = project({ 'app.ts': MARKED_APP, 'part.ts': MARKED_PART });
     const graph = graphs.find((item) => item.exportedVariableName === 'container');
-    const sourceFile = program.getSourceFile(path.join(dir, 'app.ts'));
+    const sourceFile = program.getSourceFile(path.join(dir, 'app.ts').replace(/\\/g, '/'));
     if (!graph || !sourceFile) throw new Error('graphe absent');
     const checker = program.getTypeChecker();
     const usedTokens = new Map<string, UsedTokenEntry>();

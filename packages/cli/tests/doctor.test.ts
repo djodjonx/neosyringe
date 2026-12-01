@@ -311,7 +311,7 @@ function pnpmProject(dir: string, plugin: Record<string, unknown>, storeBase = p
   const real = path.join(store, '@djodjonx/neosyringe-plugin');
   write(real, 'package.json', JSON.stringify({ name: '@djodjonx/neosyringe-plugin', version: '1.0.0', ...plugin }));
   mkdirSync(path.join(dir, 'node_modules/@djodjonx'), { recursive: true });
-  symlinkSync(real, path.join(dir, 'node_modules/@djodjonx/neosyringe-plugin'), 'dir');
+  symlinkSync(real, path.join(dir, 'node_modules/@djodjonx/neosyringe-plugin'), 'junction');
   return { store };
 }
 
@@ -570,7 +570,7 @@ describe('G07 runDoctor', () => {
     write(dir, 'tsconfig.json', JSON.stringify({ compilerOptions: { strict: true }, include: ['src'] }));
     write(dir, 'src/a.ts', 'export const a = 1;');
     mkdirSync(path.join(dir, 'node_modules'), { recursive: true });
-    symlinkSync(path.resolve(__dirname, '../../../node_modules/typescript'), path.join(dir, 'node_modules/typescript'));
+    symlinkSync(path.resolve(__dirname, '../../../node_modules/typescript'), path.join(dir, 'node_modules/typescript'), 'junction');
     const result = runDoctor({ cwd: dir });
 
     expect(result.checks.map((item) => item.id)).toEqual(['typescript', 'neosyringe-packages', 'package-exports', 'tsconfig', 'integration']);

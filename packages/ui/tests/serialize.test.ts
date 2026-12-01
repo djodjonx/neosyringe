@@ -127,7 +127,7 @@ describe('serializeGraph', () => {
   });
 
   it('T12-serialize keeps containerKey, multiNodes and borrowedRegistrations', () => {
-    const fileName = path.join(tmpdir(), 't12-serialize-graph.ts');
+    const fileName = path.join(tmpdir(), 't12-serialize-graph.ts').replace(/\\/g, '/');
     const source = `
       import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
       function defineBuilderConfig(config: any) { return config; }
@@ -227,7 +227,7 @@ const T19_SOURCE = `
 `;
 
 describe('T19 serializeGraph retention and diagnostics', () => {
-  const fileName = path.join(tmpdir(), 't19-serialize-graph.ts');
+  const fileName = path.join(tmpdir(), 't19-serialize-graph.ts').replace(/\\/g, '/');
   const program = createProgram(fileName, T19_SOURCE);
   const graphs = new Analyzer(program).extractAll();
   const compatible = new Analyzer(program, { validation: 'compatible' });

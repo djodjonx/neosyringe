@@ -114,7 +114,7 @@ function linkedProject(prefix: string, packageJson: Record<string, unknown>, ext
     ...Object.fromEntries(Object.entries(extra).map(([name, text]) => [`shipped-tokens/${name}`, text])),
   });
   mkdirSync(path.join(dir, 'node_modules/@acme'), { recursive: true });
-  symlinkSync(path.join(dir, 'shipped-tokens'), path.join(dir, 'node_modules/@acme/tokens'));
+  symlinkSync(path.join(dir, 'shipped-tokens'), path.join(dir, 'node_modules/@acme/tokens'), 'junction');
   return { dir, project: path.join(dir, 'tsconfig.json') };
 }
 

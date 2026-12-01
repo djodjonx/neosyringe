@@ -140,14 +140,14 @@ function makeProject(options: ProjectOptions = {}): string {
     };
     writeFileSync(path.join(target, 'package.json'), JSON.stringify(copy, null, 2));
     if (options.withoutDist !== `@djodjonx/${installed}`) {
-      symlinkSync(path.join(repoRoot, 'packages', folder, 'dist'), path.join(target, 'dist'));
+      symlinkSync(path.join(repoRoot, 'packages', folder, 'dist'), path.join(target, 'dist'), 'junction');
     }
   }
   if (options.isolated !== undefined) {
-    symlinkSync(path.join(isolatedStore, 'neosyringe-plugin'), path.join(modules, '@djodjonx/neosyringe-plugin'), 'dir');
+    symlinkSync(path.join(isolatedStore, 'neosyringe-plugin'), path.join(modules, '@djodjonx/neosyringe-plugin'), 'junction');
   }
   if (options.typescript === undefined) {
-    symlinkSync(path.join(repoRoot, 'node_modules/typescript'), path.join(modules, 'typescript'));
+    symlinkSync(path.join(repoRoot, 'node_modules/typescript'), path.join(modules, 'typescript'), 'junction');
   } else if (options.typescript !== 'absent') {
     mkdirSync(path.join(modules, 'typescript'), { recursive: true });
     writeFileSync(path.join(modules, 'typescript/package.json'), JSON.stringify({ name: 'typescript', version: options.typescript.version }));

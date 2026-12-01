@@ -22,7 +22,8 @@ export function resolveProjectConfig(cwd: string, project?: string, hint?: strin
       `[NeoSyringe] Could not find tsconfig.json in ${cwd}. ${hint ?? 'Pass project to select a tsconfig.'}`,
     );
   }
-  const read = ts.readConfigFile(configPath, ts.sys.readFile);
+  // Invalid JSON diagnostics also require the same slash form as their SourceFile.
+  const read = ts.readConfigFile(configPath.replace(/\\/g, '/'), ts.sys.readFile);
   if (read.error) {
     const tsMessage = ts.flattenDiagnosticMessageText(read.error.messageText, '\n');
     throw new Error(`[NeoSyringe] Could not read ${configPath}: ${tsMessage}`);

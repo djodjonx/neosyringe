@@ -1,7 +1,8 @@
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type * as esbuild from 'esbuild';
+import * as esbuild from 'esbuild';
 import { TSContext } from '@djodjonx/neosyringe-core/context';
 import { neoSyringePlugin } from '../../src/index';
 import { sessionStateKey, type SessionState } from '../../src/session';
@@ -128,7 +129,7 @@ export class Workspace {
 
   /** The real path of a new temporary directory: a bundler hands the plugin real paths, never the `/var` of macOS. */
   tempDir(prefix: string): string {
-    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), prefix)));
+    const dir = realpathSync.native(mkdtempSync(path.join(tmpdir(), prefix)));
     this.#dirs.push(dir);
     return dir;
   }
@@ -196,13 +197,14 @@ export class Workspace {
     return new Hooks(plugin);
   }
 
-  release(): void {
+  async release(): Promise<void> {
+    await esbuild.stop();
     for (const plugin of this.#plugins.splice(0)) callHook(plugin, 'closeWatcher', { meta: { watchMode: false } }, []);
     if (this.#cwd !== undefined) {
       process.chdir(this.#cwd);
       this.#cwd = undefined;
     }
     TSContext.reset();
-    for (const dir of this.#dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+    for (const dir of this.#dirs.splice(0)) await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }

@@ -4,7 +4,7 @@ import * as path from 'path';
 import { Analyzer, type AnalysisError } from '@djodjonx/neosyringe-core/analyzer';
 import { toTsDiagnostic } from '../src/diagnostic';
 
-const FILE = path.resolve('/tmp/g07-lsp-actionable.ts');
+const FILE = path.resolve('/tmp/g07-lsp-actionable.ts').replace(/\\/g, '/');
 const SOURCE = `
   import { defineBuilderConfig } from '@djodjonx/neosyringe';
   function defineBuilderConfig(config: any) { return config; }

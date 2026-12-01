@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
+import { hasText, textAt, virtualResolved } from '../helpers/tsPath';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { Generator } from '../../src/generator/Generator';
 import { GraphValidator } from '../../src/generator/GraphValidator';
@@ -20,27 +21,27 @@ function source(body: string): string {
   return `${STUB}\n${body}\n`;
 }
 
-const TRANSITIVE = path.join(ROOT, 'transitive.ts');
-const PRIVATE = path.join(ROOT, 'private.ts');
-const ALL = path.join(ROOT, 'all.ts');
-const OPAQUE_CLOSED = path.join(ROOT, 'opaque-closed.ts');
-const OPAQUE_OPEN = path.join(ROOT, 'opaque-open.ts');
-const EAGER = path.join(ROOT, 'eager.ts');
-const ASYNC = path.join(ROOT, 'async.ts');
-const EFFECTS = path.join(ROOT, 'effects.ts');
-const EFFECT_MOD = path.join(ROOT, 'effect-mod.ts');
-const PARTIAL = path.join(ROOT, 'partial.ts');
-const VALUE_PARTIAL = path.join(ROOT, 'value-partial.ts');
-const INLINE_VALUES = path.join(ROOT, 'inline-values.ts');
-const CYCLE = path.join(ROOT, 'cycle.ts');
-const MISSING_DEP = path.join(ROOT, 'missing-dep.ts');
-const DUP = path.join(ROOT, 'dup.ts');
-const EMIT = path.join(ROOT, 'emit.ts');
-const HEAVY = path.join(ROOT, 'heavy.ts');
-const OPEN_ABSENT = path.join(ROOT, 'open-absent.ts');
-const OPEN_EXPLICIT = path.join(ROOT, 'open-explicit.ts');
-const CLOSED_SAME = path.join(ROOT, 'closed-same.ts');
-const COMPAT_CLOSED = path.join(ROOT, 'compat-closed.ts');
+const TRANSITIVE = path.posix.join(ROOT, 'transitive.ts');
+const PRIVATE = path.posix.join(ROOT, 'private.ts');
+const ALL = path.posix.join(ROOT, 'all.ts');
+const OPAQUE_CLOSED = path.posix.join(ROOT, 'opaque-closed.ts');
+const OPAQUE_OPEN = path.posix.join(ROOT, 'opaque-open.ts');
+const EAGER = path.posix.join(ROOT, 'eager.ts');
+const ASYNC = path.posix.join(ROOT, 'async.ts');
+const EFFECTS = path.posix.join(ROOT, 'effects.ts');
+const EFFECT_MOD = path.posix.join(ROOT, 'effect-mod.ts');
+const PARTIAL = path.posix.join(ROOT, 'partial.ts');
+const VALUE_PARTIAL = path.posix.join(ROOT, 'value-partial.ts');
+const INLINE_VALUES = path.posix.join(ROOT, 'inline-values.ts');
+const CYCLE = path.posix.join(ROOT, 'cycle.ts');
+const MISSING_DEP = path.posix.join(ROOT, 'missing-dep.ts');
+const DUP = path.posix.join(ROOT, 'dup.ts');
+const EMIT = path.posix.join(ROOT, 'emit.ts');
+const HEAVY = path.posix.join(ROOT, 'heavy.ts');
+const OPEN_ABSENT = path.posix.join(ROOT, 'open-absent.ts');
+const OPEN_EXPLICIT = path.posix.join(ROOT, 'open-explicit.ts');
+const CLOSED_SAME = path.posix.join(ROOT, 'closed-same.ts');
+const COMPAT_CLOSED = path.posix.join(ROOT, 'compat-closed.ts');
 
 const files = new Map<string, string>([
   [HEAVY, `
@@ -415,18 +416,15 @@ function programFrom(sources: Map<string, string>): ts.Program {
   const read = host.getSourceFile.bind(host);
   const exists = host.fileExists.bind(host);
   host.getSourceFile = (fileName, languageVersion, onError, shouldCreateNewSourceFile) => {
-    const text = sources.get(fileName);
+    const text = textAt(sources, fileName);
     if (text !== undefined) return ts.createSourceFile(fileName, text, languageVersion, true);
     return read(fileName, languageVersion, onError, shouldCreateNewSourceFile);
   };
-  host.fileExists = (fileName) => sources.has(fileName) || exists(fileName);
+  host.fileExists = (fileName) => hasText(sources, fileName) || exists(fileName);
   host.resolveModuleNames = (moduleNames, containingFile) => moduleNames.map((moduleName) => {
-    if (moduleName.startsWith('.')) {
-      const base = path.resolve(path.dirname(containingFile), moduleName);
-      const candidate = sources.has(base) ? base : `${base}.ts`;
-      if (sources.has(candidate)) {
-        return { resolvedFileName: candidate, extension: ts.Extension.Ts, isExternalLibraryImport: false };
-      }
+    const candidate = virtualResolved(sources, containingFile, moduleName);
+    if (candidate !== undefined) {
+      return { resolvedFileName: candidate, extension: ts.Extension.Ts, isExternalLibraryImport: false };
     }
     return ts.resolveModuleName(moduleName, containingFile, options, host).resolvedModule;
   });
