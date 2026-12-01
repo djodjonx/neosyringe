@@ -1256,7 +1256,9 @@ function registrationOf(slot: DisposalSlot): string {
  *   (`__neoSeen`) or a key that was never built is not the slot's to dispose and answers `__neoSeen` itself, which no
  *   cache holds; a live one is marked seen before its disposer runs. Whatever else it answers, `null` included, is called
  *   at the slot, so a missing method throws the same TypeError as before;
- * - `_neoPend` hands a promise the disposer returned to `__neoPending` (an early slot: the caller awaits them together);
+ * - `_neoPend` wraps the promise a disposer returned with `Promise.resolve`, attaches a rejection handler when it
+ *   collects it so a rejection is never unhandled, and stores the wrapped promise on `__neoPending`; the await loop
+ *   of `sharedDisposalLines` then reads each outcome in slot order;
  * - `_neoLateEnd` answers a promise the disposer returned, with its rejection gathered, for the caller to await at once
  *   (a late slot, whose dependents must wait). It exists only when the graph has a late slot.
  * A member exists only when a slot of the graph reads it.
@@ -1275,7 +1277,11 @@ function disposeSlotMembers(slots: DisposalSlot[]): string {
   ];
   if (slots.some((slot) => !slot.late)) {
     members.push(`private _neoPend(__neoResult: unknown, __neoPending: unknown[]): void {
-    if (__neoResult && typeof (__neoResult as { then?: unknown }).then === 'function') __neoPending.push(__neoResult);
+    if (__neoResult && typeof (__neoResult as { then?: unknown }).then === 'function') {
+      const __neoHeld = Promise.resolve(__neoResult);
+      void __neoHeld.then(undefined, () => {});
+      __neoPending.push(__neoHeld);
+    }
   }`);
   }
   if (slots.some((slot) => slot.late)) {
