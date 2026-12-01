@@ -90,6 +90,8 @@ export interface Env {
 
 export interface CellOptions {
   testOverrides?: boolean;
+  /** Generator `observation` (topic 22): the container has `observe()`. Absent: off. */
+  observation?: boolean;
   runtimeSymbol?: object;
   /** The lib of the analysed program. Default: {@link DISPOSABLE_LIB}. */
   lib?: readonly string[];
@@ -99,6 +101,7 @@ export function buildCell(cell: Cell, parts: Parts, options: CellOptions = {}): 
   return build(sourceFor(cell, parts), {
     emitter: cell.emitter,
     testOverrides: options.testOverrides ?? false,
+    observation: options.observation,
     lib: options.lib ?? DISPOSABLE_LIB,
     runtimeSymbol: options.runtimeSymbol,
   });

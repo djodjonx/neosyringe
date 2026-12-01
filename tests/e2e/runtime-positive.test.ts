@@ -2,6 +2,11 @@
  * Runtime proof for the generated container, before any stale text or snapshot
  * is updated. Each test executes the container and asserts a value.
  */
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
 import { Generator } from '../../packages/core/src/generator/Generator';
@@ -370,4 +375,85 @@ describe('T13 runtime proof', () => {
       '[SimpleApp] Service not found or token not registered: MissingService',
     );
   });
+});
+
+/** The reproduction of issue 72: a real plugin transform, then a child process. */
+const T72_REPRO = `
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const SOURCE = \`
+import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+export const log: string[] = [];
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+interface Tx { dispose(): Promise<void> }
+interface Lock { dispose(): Promise<void> }
+export const tx = useInterface<Tx>();
+export const lock = useInterface<Lock>();
+export class Flush { dispose(): void { return sleep(30).then(() => { log.push('flushed'); }) as unknown as void; } }
+export class Quit { dispose(): void { return sleep(2).then(() => { throw new Error('quit failed'); }) as unknown as void; } }
+export const requests = defineBuilderConfig({
+  name: 'Requests',
+  injections: [
+    { token: lock, useFactory: true, dependencies: [], provider: () => ({ async dispose() { await sleep(2); throw new Error('lock already released'); } }) },
+    { token: tx, useFactory: true, dependencies: [], provider: () => ({ async dispose() { await sleep(30); log.push('tx committed'); } }) },
+    { token: Quit }, { token: Flush },
+  ],
+});
+\`;
+
+const mode = process.argv[2];
+const root = process.cwd();
+const req = createRequire(pathToFileURL(path.join(root, 'packages/unplugin/package.json')).href);
+const ts = req('typescript');
+const { neoSyringePlugin } = await import(pathToFileURL(path.join(root, 'packages/unplugin/dist/index.mjs')).href);
+const plugin = neoSyringePlugin.vite({
+  project: path.join(root, 'tests/e2e/fixtures/tsconfig.harness.json'),
+  observation: mode === 'observe',
+  testOverrides: mode === 'override',
+});
+const out = plugin.transform(SOURCE, path.join(root, 'tests/e2e/fixtures/repro.ts'));
+const js = ts.transpileModule(typeof out === 'string' ? out : out.code, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const m = {};
+new Function('exports', 'require', js)(m, req);
+
+process.on('exit', (code) => console.log('exit code', code, '| log', JSON.stringify(m.log)));
+const box = m.requests.createScope();
+if (mode === 'observe') box.observe(() => {});
+if (mode === 'void') { box.resolve(m.Flush); box.resolve(m.Quit); } else { box.resolve(m.tx); box.resolve(m.lock); }
+try {
+  await (mode === 'override' ? box.override(m.Flush, () => ({ dispose() {} })) : box.destroy());
+  console.log('settled: resolved');
+} catch (error) {
+  console.log('settled: rejected', error.constructor.name, error.errors?.map((e) => e.message));
+}
+`;
+
+describe('T72 a rejecting disposer does not kill the process', () => {
+  it('T72 destroy, observe, override and a void dispose settle as an AggregateError', () => {
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+    const dir = mkdtempSync(path.join(tmpdir(), 't72-'));
+    const file = path.join(dir, 'repro.mjs');
+    writeFileSync(file, T72_REPRO);
+    try {
+      for (const mode of ['', 'observe', 'override', 'void']) {
+        const args = mode === '' ? [file] : [file, mode];
+        const childEnv: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1' };
+        delete childEnv.FORCE_COLOR;
+        const result = spawnSync(process.execPath, args, { cwd: repoRoot, encoding: 'utf8', timeout: 50_000, env: childEnv });
+        const label = mode === '' ? 'destroy' : mode;
+        const failure = mode === 'void' ? 'quit failed' : 'lock already released';
+        const slowLog = mode === 'void' ? '["flushed"]' : '["tx committed"]';
+        expect(result.error, `${label}\n${result.stdout}\n${result.stderr}`).toBeUndefined();
+        expect(result.status, `${label}\n${result.stdout}\n${result.stderr}`).toBe(0);
+        expect(result.stdout, label).toContain(`settled: rejected AggregateError [ '${failure}' ]`);
+        expect(result.stdout, label).toContain(`exit code 0 | log ${slowLog}`);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
