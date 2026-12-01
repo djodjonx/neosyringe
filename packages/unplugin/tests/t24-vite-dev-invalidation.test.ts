@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -82,7 +82,8 @@ function place(dir: string, name: string, text: string): void {
 }
 
 function project(files: Record<string, string>): { dir: string; project: string } {
-  const dir = mkdtempSync(path.join(tmpdir(), 't24-vite-'));
+  // os.tmpdir() is an 8.3 short path on the Windows CI runner; Vite isFileLoadingAllowed rejects it (node_modules/.pnpm/vite@8.3.6_@types+node@25.0.9_esbuild@0.27.2_jiti@2.6.1_terser@5.51.2_yaml@2.8.2/node_modules/vite/dist/node/chunks/node.js:18008).
+  const dir = realpathSync.native(mkdtempSync(path.join(tmpdir(), 't24-vite-')));
   dirs.push(dir);
   for (const [name, text] of Object.entries(files)) place(dir, name, text);
   const config = path.join(dir, 'tsconfig.json');
