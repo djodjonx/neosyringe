@@ -166,14 +166,7 @@ export class GraphAdapter {
     const graphs: DependencyGraph[] = [];
     for (const entry of this.collection.discovery) {
       if (isRejected(entry)) {
-        if (entry.reason === 'shape') throw shapeError(entry.node);
-        const graph = emptyGraph();
-        if (!positionsOfCall(entry.node, graph)) throw shapeError(entry.node);
-        this.stampCall(graph, entry.node);
-        rememberCaptureSites(graph);
-        this.resolve(graph, true);
-        graphs.push(graph);
-        continue;
+        throw shapeError(entry.node);
       }
       if (entry.type !== 'builder') continue;
       const graph = emptyGraph();
@@ -200,8 +193,7 @@ export class GraphAdapter {
     }
     for (const entry of this.collection.discovery) {
       if (isRejected(entry)) {
-        if (entry.reason === 'shape') throw shapeError(entry.node);
-        continue;
+        throw shapeError(entry.node);
       }
       const key = entry.containerKey ?? '';
       if (entry.type === 'builder') {

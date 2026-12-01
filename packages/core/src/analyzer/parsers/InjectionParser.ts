@@ -25,6 +25,13 @@ function identifierText(node: ts.Expression | undefined): string | undefined {
   return node !== undefined && TSContext.ts.isIdentifier(node) ? node.text : undefined;
 }
 
+/** A class token written as a name (`Db`) or as a member of a namespace import (`t.Db`). */
+function isNamedToken(node: ts.Expression): node is ts.Identifier | ts.PropertyAccessExpression {
+  return TSContext.ts.isIdentifier(node) || TSContext.ts.isPropertyAccessExpression(node);
+}
+
+type ConfigMarker = 'defineBuilderConfig' | 'definePartialConfig';
+
 /**
  * How a type releases itself. `symbolDisposer`: the disposer is the method keyed by `Symbol.asyncDispose` (async) or
  * `Symbol.dispose` (sync) and not a method named `dispose`, so the generated code must look it up at run time.
@@ -120,7 +127,8 @@ export class InjectionParser {
 
   parse(
     obj: ts.ObjectLiteralExpression,
-    sourceFile: ts.SourceFile
+    sourceFile: ts.SourceFile,
+    marker: ConfigMarker,
   ): ParsedInjection | AnalysisError | null {
     // 1. Extract properties
     let tokenNode: ts.Expression | undefined;
@@ -136,33 +144,54 @@ export class InjectionParser {
     const declared = new Set<string>();
 
     for (const prop of obj.properties) {
-      if (!TSContext.ts.isPropertyAssignment(prop) || !TSContext.ts.isIdentifier(prop.name)) continue;
+      if (!TSContext.ts.isPropertyAssignment(prop) || !TSContext.ts.isIdentifier(prop.name)) {
+        return this.propertyShapeError(prop, sourceFile, marker);
+      }
       declared.add(prop.name.text);
 
       switch (prop.name.text) {
         case 'useExisting': aliasNode = prop.initializer; break;
         case 'token': tokenNode = prop.initializer; break;
         case 'provider': providerNode = prop.initializer; break;
-        case 'lifecycle':
-          if (TSContext.ts.isStringLiteral(prop.initializer) && prop.initializer.text === 'transient') {
-            lifecycle = 'transient';
+        case 'lifecycle': {
+          const value = this.staticLiteral(prop.initializer);
+          if (value !== 'singleton' && value !== 'transient') {
+            return this.scalarError(prop.initializer, sourceFile, "lifecycle must be a static 'singleton' or 'transient' literal.");
           }
+          lifecycle = value;
           break;
-        case 'useFactory':
-          // `.kind` comparison is used because TypeScript has no `isTrue()` type-guard helper.
-          if (prop.initializer.kind === TSContext.ts.SyntaxKind.TrueKeyword) useFactory = true;
+        }
+        case 'useFactory': {
+          const value = this.staticLiteral(prop.initializer);
+          if (value !== true && value !== false) {
+            return this.scalarError(prop.initializer, sourceFile, 'useFactory must be a static true or false literal.');
+          }
+          useFactory = value;
           break;
-        case 'scoped':
-          if (prop.initializer.kind === TSContext.ts.SyntaxKind.TrueKeyword) isScoped = true;
+        }
+        case 'scoped': {
+          const value = this.staticLiteral(prop.initializer);
+          if (value !== true && value !== false) {
+            return this.scalarError(prop.initializer, sourceFile, 'scoped must be a static true or false literal.');
+          }
+          isScoped = value;
           break;
+        }
         case 'useValue': valueNode = prop.initializer; break;
-        case 'multi':
-          if (prop.initializer.kind === TSContext.ts.SyntaxKind.TrueKeyword) isMulti = true;
+        case 'multi': {
+          const value = this.staticLiteral(prop.initializer);
+          if (value !== true && value !== false) {
+            return this.scalarError(prop.initializer, sourceFile, 'multi must be a static true or false literal.');
+          }
+          isMulti = value;
           break;
-        case 'ownership':
+        }
+        case 'ownership': {
           ownershipSeen = true;
-          ownershipText = this.staticOwnership(prop.initializer);
+          const value = this.staticLiteral(prop.initializer);
+          ownershipText = value === 'owned' || value === 'borrowed' ? value : undefined;
           break;
+        }
       }
     }
 
@@ -222,7 +251,7 @@ export class InjectionParser {
     } else {
       const tokenType = this.checker.getTypeAtLocation(tokenNode);
       tokenId = this.tokenResolverService.getTypeIdFromConstructor(tokenType);
-      if (TSContext.ts.isIdentifier(tokenNode)) {
+      if (isNamedToken(tokenNode)) {
         tokenSymbol = this.checker.getSymbolAtLocation(tokenNode) ?? undefined;
       }
     }
@@ -320,7 +349,7 @@ export class InjectionParser {
     if (registrationType !== 'factory') {
       if (providerNode) {
         implementationSymbol = this.checker.getSymbolAtLocation(providerNode) ?? undefined;
-      } else if (TSContext.ts.isIdentifier(tokenNode)) {
+      } else if (isNamedToken(tokenNode)) {
         implementationSymbol = this.checker.getSymbolAtLocation(tokenNode) ?? undefined;
       }
     }
@@ -346,11 +375,11 @@ export class InjectionParser {
     // the local binding name. We capture it here while we still have the original AST nodes.
     const implementationLocalName = this.resolveDefaultLocalName(
       implementationSymbol,
-      providerNode ?? (TSContext.ts.isIdentifier(tokenNode) ? tokenNode : undefined)
+      providerNode ?? (isNamedToken(tokenNode) ? tokenNode : undefined)
     );
     const tokenLocalName = this.resolveDefaultLocalName(
       tokenSymbol,
-      TSContext.ts.isIdentifier(tokenNode) ? tokenNode : undefined
+      isNamedToken(tokenNode) ? tokenNode : undefined
     );
 
     return {
@@ -430,7 +459,7 @@ export class InjectionParser {
       isInterfaceToken = true;
     } else {
       tokenId = namedToken(() => this.tokenResolverService.getTypeIdFromConstructor(this.checker.getTypeAtLocation(tokenNode)));
-      if (TSContext.ts.isIdentifier(tokenNode)) tokenSymbol = this.checker.getSymbolAtLocation(tokenNode) ?? undefined;
+      if (isNamedToken(tokenNode)) tokenSymbol = this.checker.getSymbolAtLocation(tokenNode) ?? undefined;
     }
     const targetId = namedToken(() => this.tokenResolverService.resolveTokenId(aliasNode));
     if (!tokenId || !targetId) {
@@ -456,7 +485,7 @@ export class InjectionParser {
       registrationType: 'alias',
       isDisposable: false,
       isAsyncDisposable: false,
-      tokenLocalName: this.resolveDefaultLocalName(tokenSymbol, TSContext.ts.isIdentifier(tokenNode) ? tokenNode : undefined),
+      tokenLocalName: this.resolveDefaultLocalName(tokenSymbol, isNamedToken(tokenNode) ? tokenNode : undefined),
       tokenBinding: tokenSymbol ? identifierText(tokenNode) : undefined,
       tokenType: isInterfaceToken ? this.interfaceTokenType(resolvedTokenNode) : undefined,
       aliasTarget: {
@@ -466,8 +495,8 @@ export class InjectionParser {
     };
   }
 
-  /** `'borrowed' as const` and a const binding of that literal are both static. */
-  private staticOwnership(expr: ts.Expression): 'owned' | 'borrowed' | undefined {
+  /** A string or boolean the checker can know without running the file: a literal, `as const`, or a const binding. */
+  private staticLiteral(expr: ts.Expression): string | boolean | undefined {
     let current = expr;
     while (
       TSContext.ts.isParenthesizedExpression(current)
@@ -476,14 +505,42 @@ export class InjectionParser {
     ) {
       current = current.expression;
     }
-    if (TSContext.ts.isStringLiteralLike(current)) {
-      return current.text === 'owned' || current.text === 'borrowed' ? current.text : undefined;
-    }
+    if (TSContext.ts.isStringLiteralLike(current)) return current.text;
+    if (current.kind === TSContext.ts.SyntaxKind.TrueKeyword) return true;
+    if (current.kind === TSContext.ts.SyntaxKind.FalseKeyword) return false;
+    // Flow type at the use. `const L: Lifecycle = 'transient'` and
+    // `const O: 'owned' | 'borrowed' = 'borrowed'` are that literal here.
+    // `declare const flag: boolean` and `declare const life: string` are not.
     const type = this.checker.getTypeAtLocation(current);
-    if (type.isStringLiteral()) {
-      return type.value === 'owned' || type.value === 'borrowed' ? type.value : undefined;
+    if (type.isStringLiteral()) return type.value;
+    if ((type.flags & TSContext.ts.TypeFlags.BooleanLiteral) !== 0 && (type.flags & TSContext.ts.TypeFlags.Union) === 0) {
+      const text = this.checker.typeToString(type);
+      if (text === 'true') return true;
+      if (text === 'false') return false;
     }
     return undefined;
+  }
+
+  private propertyShapeError(node: ts.Node, sourceFile: ts.SourceFile, marker: ConfigMarker): AnalysisError {
+    return {
+      type: 'unsupported',
+      code: 'NEO_CONFIG_UNSUPPORTED',
+      message: `NEO_CONFIG_UNSUPPORTED: a registration property must be written inline in ${marker}. Write it as \`key: value\` with an identifier key.`,
+      node,
+      sourceFile,
+      context: { reason: 'inline-shape' },
+    };
+  }
+
+  private scalarError(node: ts.Node, sourceFile: ts.SourceFile, sentence: string): AnalysisError {
+    return {
+      type: 'unsupported',
+      code: 'NEO_CONFIG_UNSUPPORTED',
+      message: `NEO_CONFIG_UNSUPPORTED: ${sentence}`,
+      node,
+      sourceFile,
+      context: { reason: 'static-option' },
+    };
   }
 
   private checkPrimitiveTokenForValue(

@@ -12,6 +12,35 @@ import { PARTIAL_INITIALIZATION_MESSAGE, PARTIAL_SCOPE_INPUTS_MESSAGE, closedMod
 import { InjectionParser } from '../parsers/InjectionParser';
 import { DependencyAnalyzer } from '../validators/DependencyAnalyzer';
 
+const LIST_REMEDY = 'Share registrations with definePartialConfig and list the partial in extends.';
+
+type ConfigMarker = 'defineBuilderConfig' | 'definePartialConfig';
+
+function inlineShapeMessage(what: string, marker: ConfigMarker, remedy: string): string {
+  return `NEO_CONFIG_UNSUPPORTED: ${what} must be written inline in ${marker}. ${remedy}`;
+}
+
+function inlineShapeError(
+  node: ts.Node,
+  sourceFile: ts.SourceFile,
+  what: string,
+  marker: ConfigMarker,
+  remedy: string = LIST_REMEDY,
+): AnalysisError {
+  return {
+    type: 'unsupported',
+    code: 'NEO_CONFIG_UNSUPPORTED',
+    message: inlineShapeMessage(what, marker, remedy),
+    node,
+    sourceFile,
+    context: { reason: 'inline-shape' },
+  };
+}
+
+function markerOf(type: ConfigType): ConfigMarker {
+  return type === 'partial' ? 'definePartialConfig' : 'defineBuilderConfig';
+}
+
 /** Opaque factories of a closed builder and of the partials folded into it: single registrations, then multi ones. */
 interface OpaqueNames {
   single: string[];
@@ -276,7 +305,21 @@ export class ConfigCollector implements IConfigCollector {
     // Parse the config object
     const configArg = node.arguments[0];
     if (!configArg || !TSContext.ts.isObjectLiteralExpression(configArg)) {
-      return type === 'builder' ? { node, reason: 'not-object-literal' } : null;
+      const fileName = basename(sourceFile.fileName, '.ts');
+      return {
+        containerId: HashUtils.generateContainerId(fileName, node.getStart(), node.getText()),
+        containerKey: containerKeyFor(node),
+        name,
+        type,
+        sourceFile,
+        node,
+        localInjections: new Map(),
+        duplicates: [],
+        extendsRefs: [],
+        useContainerRef: null,
+        containerName: undefined,
+        valueErrors: [inlineShapeError(configArg ?? node, sourceFile, 'the configuration argument', markerOf(type))],
+      };
     }
 
     // Generate unique container ID from 'name' field or hash
@@ -298,7 +341,7 @@ export class ConfigCollector implements IConfigCollector {
 
     // The parent is named by identity, not by text: `useContainer: P` may be an alias of another variable.
     const parent = type === 'builder' ? this.resolveUseContainer(configArg) : undefined;
-    const extendsLinks = this.extendsLinksOf(configArg);
+    const { links: extendsLinks, errors: extendsErrors } = this.extendsLinksOf(configArg, type, sourceFile);
 
     // Get legacy parent tokens (for builders with declareContainerTokens parent)
     const legacyParentTokens = parent?.kind === 'declared' ? parent.tokens : undefined;
@@ -311,7 +354,7 @@ export class ConfigCollector implements IConfigCollector {
     // Get container name
     const containerName = this.getContainerName(configArg);
     // Optimization and runtime are read in finalizeOptimization, once every partial is known.
-    const mergedValueErrors = [...valueErrors, ...expectedErrors, ...this.partialInputErrors(configArg, type, sourceFile), ...this.partialInitializationErrors(configArg, type, sourceFile)];
+    const mergedValueErrors = [...this.configPropertyErrors(configArg, sourceFile, markerOf(type)), ...valueErrors, ...expectedErrors, ...extendsErrors, ...this.partialInputErrors(configArg, type, sourceFile), ...this.partialInitializationErrors(configArg, type, sourceFile)];
 
     return {
       containerId,
@@ -366,14 +409,20 @@ export class ConfigCollector implements IConfigCollector {
     const conflicts: InjectionInfo[] = [];
     let multiInjections: Map<TokenId, InjectionInfo[]> | undefined;
 
-    // Find the 'injections' property
-    const injectionsProperty = this.findProperty(configObj, 'injections');
-    if (!injectionsProperty || !TSContext.ts.isArrayLiteralExpression(injectionsProperty.initializer)) {
+    const marker = markerOf(isPartial ? 'partial' : 'builder');
+    const injectionsBinding = this.namedValue(configObj, 'injections');
+    if (!injectionsBinding) {
+      return { injections, duplicates, valueErrors, rejected, conflicts };
+    }
+    if (!TSContext.ts.isArrayLiteralExpression(injectionsBinding.value)) {
+      const error = inlineShapeError(injectionsBinding.value, sourceFile, 'injections', marker);
+      valueErrors.push(error);
+      rejected.push(error);
       return { injections, duplicates, valueErrors, rejected, conflicts };
     }
 
     if (isPartial) {
-      const spread = partialInjectionsSpreadError(injectionsProperty.initializer.elements);
+      const spread = partialInjectionsSpreadError(injectionsBinding.value.elements);
       if (spread) {
         const error: AnalysisError = {
           type: 'unsupported',
@@ -388,10 +437,17 @@ export class ConfigCollector implements IConfigCollector {
       }
     }
 
-    // Parse each injection
-    for (let index = 0; index < injectionsProperty.initializer.elements.length; index++) {
-      const element = injectionsProperty.initializer.elements[index];
-      if (!element || !TSContext.ts.isObjectLiteralExpression(element)) continue;
+    // Parse each injection. A spread, a variable or any other non-object element is an error at that element.
+    for (let index = 0; index < injectionsBinding.value.elements.length; index++) {
+      const element = injectionsBinding.value.elements[index];
+      if (!element || !TSContext.ts.isObjectLiteralExpression(element)) {
+        if (element) {
+          const error = inlineShapeError(element, sourceFile, 'an injections element', marker);
+          valueErrors.push(error);
+          rejected.push(error);
+        }
+        continue;
+      }
 
       const info = this.parseInjection(element, sourceFile, containerKey, index, isPartial);
       if (info) {
@@ -511,7 +567,7 @@ export class ConfigCollector implements IConfigCollector {
   ): InjectionInfo | AnalysisError | null {
     let result: ReturnType<InjectionParser['parse']>;
     try {
-      result = this.injectionParser.parse(obj, sourceFile);
+      result = this.injectionParser.parse(obj, sourceFile, isPartial ? 'definePartialConfig' : 'defineBuilderConfig');
     } catch (error) {
       if (error instanceof NeoTokenError && error.code === 'NEO_TOKEN_BOUNDARY_UNSUPPORTED') {
         return {
@@ -737,17 +793,83 @@ export class ConfigCollector implements IConfigCollector {
     return undefined;
   }
 
-  /** The partials listed in `extends`, by identity. A first-class element that is not a partial is skipped. */
-  private extendsLinksOf(configObj: ts.ObjectLiteralExpression): ExtendsLink[] {
+  /** The partials listed in `extends`, by identity. A list that is not inline, and a spread, are errors. */
+  private extendsLinksOf(
+    configObj: ts.ObjectLiteralExpression,
+    type: ConfigType,
+    sourceFile: ts.SourceFile,
+  ): { links: ExtendsLink[]; errors: AnalysisError[] } {
     const links: ExtendsLink[] = [];
-    const extendsProp = this.findProperty(configObj, 'extends');
-    if (!extendsProp || !TSContext.ts.isArrayLiteralExpression(extendsProp.initializer)) return links;
-    for (const element of extendsProp.initializer.elements) {
+    const errors: AnalysisError[] = [];
+    const marker = markerOf(type);
+    const extendsBinding = this.namedValue(configObj, 'extends');
+    if (!extendsBinding) return { links, errors };
+    if (!TSContext.ts.isArrayLiteralExpression(extendsBinding.value)) {
+      errors.push(inlineShapeError(extendsBinding.value, sourceFile, 'extends', marker));
+      return { links, errors };
+    }
+    for (const element of extendsBinding.value.elements) {
+      if (TSContext.ts.isSpreadElement(element)) {
+        errors.push(inlineShapeError(element, sourceFile, 'an extends element', marker));
+        continue;
+      }
       const binding = extendsCaptureText(element);
       const call = binding ? this.partialCallFor(element) : undefined;
-      if (binding && call) links.push({ key: containerKeyFor(call), binding });
+      // A direct definePartialConfig(...) call is not this error (packages/unplugin/tests/t14-pure.test.ts:631).
+      // pick() and a conditional name no partial, so they are refused here.
+      if (
+        !binding
+        && TSContext.ts.isCallExpression(element)
+        && resolveNeoMarker(this.checker, element) === 'definePartialConfig'
+      ) {
+        continue;
+      }
+      if (!binding || !call) {
+        errors.push(inlineShapeError(element, sourceFile, 'an extends element', marker));
+        continue;
+      }
+      links.push({ key: containerKeyFor(call), binding });
     }
-    return links;
+    return { links, errors };
+  }
+
+  /** A spread, a string key, or a computed key is not a configuration property the build reads. Shorthand stays. */
+  private configPropertyErrors(
+    configObj: ts.ObjectLiteralExpression,
+    sourceFile: ts.SourceFile,
+    marker: ConfigMarker,
+  ): AnalysisError[] {
+    const errors: AnalysisError[] = [];
+    const remedy = 'Write it as `key: value` with an identifier key.';
+    for (const prop of configObj.properties) {
+      if (this.isRefusedConfigProperty(prop)) {
+        errors.push(inlineShapeError(prop, sourceFile, 'a configuration property', marker, remedy));
+      }
+    }
+    return errors;
+  }
+
+  private isRefusedConfigProperty(prop: ts.ObjectLiteralElement): boolean {
+    if (TSContext.ts.isSpreadAssignment(prop)) return true;
+    if (!TSContext.ts.isPropertyAssignment(prop)) return false;
+    return TSContext.ts.isStringLiteral(prop.name) || TSContext.ts.isComputedPropertyName(prop.name);
+  }
+
+  /** A property written `name: value`, or the shorthand `name`. */
+  private namedValue(obj: ts.ObjectLiteralExpression, name: string): { value: ts.Expression } | undefined {
+    for (const prop of obj.properties) {
+      if (
+        TSContext.ts.isPropertyAssignment(prop)
+        && TSContext.ts.isIdentifier(prop.name)
+        && prop.name.text === name
+      ) {
+        return { value: prop.initializer };
+      }
+      if (TSContext.ts.isShorthandPropertyAssignment(prop) && prop.name.text === name) {
+        return { value: prop.name };
+      }
+    }
+    return undefined;
   }
 
   /**

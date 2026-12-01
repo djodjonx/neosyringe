@@ -5,6 +5,7 @@ import { Analyzer } from '../../src/analyzer/Analyzer';
 import { ConfigCollector } from '../../src/analyzer/collectors/ConfigCollector';
 
 const MISSING_A = "missing: Missing injection: 'A' required by 'Svc' is not registered in this builder nor its parents/extends";
+const UNBOUND_EXTENDS = "unsupported: NEO_CONFIG_UNSUPPORTED: an extends element must be written inline in defineBuilderConfig. Share registrations with definePartialConfig and list the partial in extends.";
 
 const ROOT = '/virtual/t11-extends';
 const STUB_NAME = `${ROOT}/neo-stub.ts`;
@@ -74,8 +75,8 @@ describe('T11 extends property access', () => {
   it('T11-R9-extends-unbound', () => {
     for (const source of unboundSources()) {
       const result = analyzeSource(source);
-      expect(signatures(result.errors)).toEqual([MISSING_A]);
-      expect(signatures(result.fileErrors)).toEqual([MISSING_A]);
+      expect(signatures(result.errors)).toEqual([MISSING_A, UNBOUND_EXTENDS]);
+      expect(signatures(result.fileErrors)).toEqual([MISSING_A, UNBOUND_EXTENDS]);
     }
   });
 });

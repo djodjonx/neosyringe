@@ -101,7 +101,7 @@ const CLASS_TOKENS = `
 const CLASS_CONTAINER = `
   import { defineBuilderConfig } from '@djodjonx/neosyringe';
   import { BarSvc } from './class-tokens';
-  export const containerC = defineBuilderConfig({ injections: [BarSvc] });
+  export const containerC = defineBuilderConfig({ injections: [{ token: BarSvc }] });
 `;
 
 const CLASS_CONSUMER = `
