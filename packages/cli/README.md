@@ -14,6 +14,7 @@ See [Documentation](https://djodjonx.github.io/neosyringe/guide/cli).
 
 - `--project <path>` (`-p`): tsconfig to analyze.
 - `--json`: machine-readable output.
+- `--allow-empty`: exit 0 when the project holds no container.
 - `--graph [path]`: write the HTML dependency graph.
 - `--mermaid`: print the graph as a Mermaid diagram.
 - `--tokens-manifest <path>`: write the tokens manifest (needs `--contract-version`).

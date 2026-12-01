@@ -418,6 +418,15 @@ export function checkTsconfig(cwd: string, project: string | undefined): DoctorC
         remedy: `Run: npx tsc -p ${where} --noEmit to read them.`,
       };
     }
+    if (resolved.fileNames.length === 0) {
+      const listed = resolved.references.map((reference) => shown(cwd, reference)).join(', ');
+      return {
+        id: 'tsconfig',
+        status: 'error',
+        message: `${where} includes no file${listed.length > 0 ? `; it references ${listed}` : ''}`,
+        remedy: 'Run neosyringe-check -p <path> for each project, or list their files in "include".',
+      };
+    }
     return { id: 'tsconfig', status: 'ok', message: `${where} is read (${resolved.fileNames.length} file(s) included).` };
   } catch {
     return {

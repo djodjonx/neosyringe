@@ -1,5 +1,7 @@
+import { spawnSync } from 'node:child_process';
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
@@ -578,5 +580,30 @@ describe('G07 runDoctor', () => {
     expect(result.checks.find((item) => item.id === 'tsconfig')?.status).toBe('ok');
     expect(result.checks.find((item) => item.id === 'neosyringe-packages')?.status).toBe('error');
     expect(result.exitCode).toBe(1);
+  });
+});
+
+describe('empty tsconfig', () => {
+  it('doctor --json marks tsconfig error on zero files', () => {
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'neo-doctor-empty-')));
+    scratch.push(dir);
+    write(dir, 'tsconfig.json', JSON.stringify({ files: [], references: [{ path: './tsconfig.app.json' }] }));
+    write(dir, 'tsconfig.app.json', JSON.stringify({
+      compilerOptions: { composite: true, strict: true, types: [], outDir: 'out' },
+      include: ['src'],
+    }));
+    write(dir, 'src/container.ts', 'export const x = 1;\n');
+    const cli = path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..'), 'packages/cli/dist/index.mjs');
+    const ran = spawnSync(process.execPath, [cli, 'doctor', '--json'], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: { ...process.env, NO_COLOR: '1' },
+    });
+    const report = JSON.parse(ran.stdout) as { checks: { id: string; status: string; message: string }[] };
+    const tsconfig = report.checks.find((check) => check.id === 'tsconfig');
+
+    expect(ran.status).toBe(1);
+    expect(tsconfig?.status).toBe('error');
+    expect(tsconfig?.message).toContain('tsconfig.app.json');
   });
 });

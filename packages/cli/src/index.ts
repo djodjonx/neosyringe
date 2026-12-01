@@ -20,7 +20,7 @@ import * as ts from 'typescript';
 import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Analyzer, containerLookupOf, resolveProjectConfig } from '@djodjonx/neosyringe-core/analyzer';
+import { Analyzer, containerLookupOf, resolveProjectConfig, snapshotFor } from '@djodjonx/neosyringe-core/analyzer';
 import { TSContext } from '@djodjonx/neosyringe-core/context';
 import { parseArgs, buildJsonReport, buildFatalReport, findUsageError, findDoctorUsageError, isDoctorCommand, CLI_USAGE } from './report';
 import { renderTextReport } from './diagnostics';
@@ -106,6 +106,7 @@ function main() {
   let options: ts.CompilerOptions;
   let fileNames: string[];
   let parseErrors: readonly ts.Diagnostic[];
+  let references: string[];
   try {
     const resolved = resolveProjectConfig(cwd, projectArg, 'Use --project <path>.');
     tsconfigPath = resolved.configPath;
@@ -113,6 +114,7 @@ function main() {
     options = resolved.options;
     fileNames = resolved.fileNames;
     parseErrors = resolved.parseErrors;
+    references = resolved.references;
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
     if (json) {
@@ -128,7 +130,7 @@ function main() {
   if (parseErrors.length > 0) {
     const messages = parseErrors.map(e => ts.flattenDiagnosticMessageText(e.messageText, '\n'));
     if (json) {
-      console.log(JSON.stringify(buildFatalReport(messages.join('\n'))));
+      console.log(JSON.stringify(buildFatalReport(messages.join('\n'), { filesAnalyzed: fileNames.length })));
     } else {
       console.error('❌ TypeScript config errors:');
       messages.forEach(m => console.error(`   ${m}`));
@@ -136,13 +138,43 @@ function main() {
     process.exit(1);
   }
 
+  // Root names only. A references-only tsconfig has none, and its references are not opened.
+  if (fileNames.length === 0) {
+    const message = references.length > 0
+      ? `NEO_PROJECT_REFERENCES_UNSUPPORTED: ${tsconfigPath} includes no file and its "references" are not followed: ${references.join(', ')}. Run neosyringe-check -p <path> for each project, or list their files in "include".`
+      : `${tsconfigPath} includes no file.`;
+    if (json) {
+      console.log(JSON.stringify(buildFatalReport(message, { filesAnalyzed: 0 })));
+    } else {
+      console.error(`❌ ${message}`);
+    }
+    process.exit(1);
+  }
+
+  if (references.length > 0) {
+    console.error(`NEO_PROJECT_REFERENCES_UNSUPPORTED: ${tsconfigPath} lists "references" that are not followed: ${references.join(', ')}. Run neosyringe-check -p <path> for each project, or list their files in "include". The root project is still analysed.`);
+  }
+
   // The project is the tsconfig that is analysed, not the folder the CLI was started from: the declaration files of
   // this project are its own, and its ids are relative to it, as the plugin reads them.
   TSContext.runWithProjectRoot(projectRoot, () => {
     const program = ts.createProgram(fileNames, options);
+    const missing = fileNames.find((name) => program.getSourceFile(name) === undefined);
+    if (missing !== undefined) {
+      const message = `${tsconfigPath} lists a file that cannot be read: ${missing}.`;
+      if (json) {
+        console.log(JSON.stringify(buildFatalReport(message, { filesAnalyzed: fileNames.length })));
+      } else {
+        console.error(`❌ ${message}`);
+      }
+      process.exit(1);
+    }
     const analyzer = new Analyzer(program);
 
+    const filesAnalyzed = fileNames.length;
+    let containerCount: number | undefined;
     try {
+      containerCount = snapshotFor(program, 'strict').collection().discovery.length;
       // Explain reads the recorded retention. It does not validate.
       if (args.explain !== undefined) {
         const run = runExplain(analyzer.extractAll(), args.explain, { container: args.container, json, cwd });
@@ -152,6 +184,16 @@ function main() {
 
       if (!json) info('🔍 Validating all dependency containers...');
       const errors = analyzer.extractAllErrors();
+      if (!json) info(`Analysed ${filesAnalyzed} file(s), ${containerCount} container(s).`);
+      if (errors.length === 0 && containerCount === 0 && !args.allowEmpty) {
+        const message = `No container found in ${filesAnalyzed} file(s) of ${tsconfigPath}: nothing was validated. Pass --allow-empty if this project has none.`;
+        if (json) {
+          console.log(JSON.stringify(buildFatalReport(message, { filesAnalyzed, containerCount })));
+        } else {
+          console.error(`❌ ${message}`);
+        }
+        process.exit(1);
+      }
 
       let cachedGraphs: DependencyGraph[] | undefined;
       const graphsOnce = (): DependencyGraph[] => (cachedGraphs ??= analyzer.extractAll());
@@ -179,7 +221,7 @@ function main() {
         } catch (error: unknown) {
           const message = error instanceof Error ? error.message : String(error);
           if (json) {
-            console.log(JSON.stringify(buildFatalReport(message)));
+            console.log(JSON.stringify(buildFatalReport(message, { filesAnalyzed, containerCount })));
           } else {
             console.error(`❌ ${message}`);
           }
@@ -203,7 +245,7 @@ function main() {
 
       if (json) {
         writeManifest();
-        console.log(JSON.stringify(buildJsonReport(errors, cwd, lookupFor(errors, graphsOnce))));
+        console.log(JSON.stringify(buildJsonReport(errors, cwd, lookupFor(errors, graphsOnce), { filesAnalyzed, containerCount })));
         process.exit(errors.length > 0 ? 1 : 0);
       }
 
@@ -220,7 +262,10 @@ function main() {
     } catch (e: unknown) {
       const message = e instanceof Error ? e.message : String(e);
       if (json) {
-        console.log(JSON.stringify(buildFatalReport(message)));
+        console.log(JSON.stringify(buildFatalReport(message, {
+          filesAnalyzed,
+          ...(containerCount !== undefined ? { containerCount } : {}),
+        })));
       } else {
         console.error(`\n❌ Unexpected error: ${message}`);
       }

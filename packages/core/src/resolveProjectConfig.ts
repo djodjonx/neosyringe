@@ -7,6 +7,8 @@ export interface ResolvedProjectConfig {
   options: ts.CompilerOptions;
   fileNames: string[];
   parseErrors: readonly ts.Diagnostic[];
+  /** Absolute paths of `references`. Empty when the tsconfig lists none. */
+  references: string[];
 }
 
 /**
@@ -35,5 +37,6 @@ export function resolveProjectConfig(cwd: string, project?: string, hint?: strin
     options: parsed.options,
     fileNames: parsed.fileNames,
     parseErrors: parsed.errors,
+    references: (parsed.projectReferences ?? []).map((reference) => path.resolve(ts.resolveProjectReferencePath(reference))),
   };
 }
