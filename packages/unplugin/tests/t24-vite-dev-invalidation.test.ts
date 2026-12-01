@@ -115,13 +115,20 @@ function recorder(kind: 'watchChange' | 'hotUpdate', read: () => Promise<string>
   // Read inside the hook: Vite's later soft pass has not replaced a hard invalidation yet.
   const fire = async (): Promise<void> => {
     if (!armed) return;
-    captured = await read();
+    console.log('[t24diag] fire', kind);
+    try {
+      captured = await read();
+    } catch (error) {
+      console.log('[t24diag] fire failed', kind, String(error), (error as { code?: string }).code, (error as Error).stack);
+      throw error;
+    }
     resolve();
   };
   const plugin: Plugin = {
     name: 't24-recorder',
     enforce: 'post',
-    watchChange() {
+    watchChange(id, change) {
+      console.log('[t24diag] watchChange', id, change.event, armed);
       if (kind === 'watchChange') return fire();
       return undefined;
     },
@@ -176,11 +183,22 @@ describe('t24 vite dev invalidation', () => {
     process.chdir(dir);
     const { server, done, arm, code } = await open(dir, config, false, 'watchChange');
     try {
-      const first = await server.environments.client.transformRequest('/container.ts');
+      const { existsSync, realpathSync } = await import('node:fs');
+      console.log('[t24diag] dir', dir, realpathSync.native(dir), process.cwd(), server.config.root, JSON.stringify(server.config.server.fs.allow), existsSync(path.join(dir, 'container.ts')));
+      let first;
+      try {
+        first = await server.environments.client.transformRequest('/container.ts');
+      } catch (error) {
+        console.log('[t24diag] first request failed', String(error), (error as Error).stack);
+        throw error;
+      }
+      console.log('[t24diag] first ok');
       expect(first?.code).toContain('new UserService(');
       arm();
       place(dir, 'services.ts', SERVICES_DB);
+      console.log('[t24diag] placed');
       await done;
+      console.log('[t24diag] done');
       expect(constructorCall(code(), 'UserService')).toContain('_get_Db_');
     } finally {
       process.chdir(cwd);
