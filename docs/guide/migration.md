@@ -3,7 +3,7 @@
 How to move a consumer from the previous behaviour to the current one. This page is about NeoSyringe's own changes. To move a tsyringe or InversifyJS app to NeoSyringe, see [Legacy Migration](./legacy-migration.md).
 
 ::: warning Which version?
-These changes are for the next major version. The destruction rule and the factory rule are not patch-level changes. No version number is fixed here.
+These changes are for the next breaking release. The destruction rule and the factory rule are not patch-level changes. No version number is fixed here.
 :::
 
 ## What changed, and what to do

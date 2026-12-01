@@ -1,107 +1,112 @@
 # Guide de Publication (Release)
 
-## Prérequis
+Le dépôt publie avec release-please. Personne ne lance `npm publish` à la main. Le flux a quatre temps :
 
-1. Être connecté à npm : `npm login`
-2. Avoir configuré le 2FA sur votre compte npm
-3. Être sur la branche `main` avec un dépôt propre
+1. chaque pull request porte un titre conventionnel ;
+2. release-please ouvre et tient à jour une pull request de release ;
+3. un mainteneur fusionne cette pull request ;
+4. le workflow `Release` qualifie les archives et les publie.
 
-## Processus de publication
+## 1. Titres conventionnels
 
-### 1. Créer un changeset
+release-please lit les sujets des commits de `main` pour calculer les versions et écrire les notes.
 
-Après avoir fait des modifications, créez un changeset pour documenter les changements :
-
-```bash
-pnpm changeset
-```
-
-Suivez les instructions interactives :
-- Sélectionnez les packages qui ont changé
-- Choisissez le type de version (major, minor, patch)
-- Ajoutez un résumé des changements
-
-### 2. Mettre à jour les versions
-
-Quand vous êtes prêt à publier, mettez à jour les versions :
+Règle à suivre : fusionnez avec « Squash and merge », et le sujet du squash doit être le titre de la pull request. Le dépôt ne l'impose pas : il accepte aussi le merge commit et le rebase. Pour une pull request d'un seul commit, GitHub propose le sujet de ce commit, pas le titre. Donnez le sujet vous-même :
 
 ```bash
-pnpm version-packages
+gh pr merge <n> --squash --subject "<titre de la pull request>"
 ```
 
-Cette commande :
-- Applique les changesets
-- Met à jour les versions dans les `package.json`
-- Met à jour les CHANGELOGs
-- Met à jour `pnpm-lock.yaml`
-- **Crée automatiquement un commit git avec les changements**
+- La règle est celle de `@commitlint/config-conventional` (`commitlint.config.cjs:2`). `@commitlint/cli` est une dépendance de développement de la racine (`package.json:38`).
+- En local, le hook `.husky/commit-msg` lance commitlint sur chaque message de commit (`.husky/commit-msg:1`). Il ne voit pas le titre de squash.
+- En CI, le job requis `pr-title` de `.github/workflows/ci.yml` lance `scripts/ci/pr-title.mjs`. Sur une pull request, il vérifie le titre. Il tourne de nouveau quand le titre est modifié : l'événement `pull_request` inclut le type `edited`.
+- Sur un push vers `main`, le même job ne vérifie que le sujet du dernier commit (`git log -1`). Il tourne après la fusion : il signale, il ne bloque pas. Avec un merge commit ou un rebase, les autres sujets arrivent sur `main` sans contrôle du marqueur, et release-please les lit.
 
-### 3. Push les changements de version
+Format : `type(scope): description`, par exemple `fix(core): ...` ou `feat(cli): ...`. Un `fix` donne un patch, un `feat` une version mineure, un `!` une rupture (section 3).
 
-```bash
-git push
+## 2. Marqueur de rupture
+
+Une ligne de `docs/guide/migration.md` qui porte un id `(MG-nn)` décrit une rupture (`docs/guide/migration.md:35`).
+
+- Une pull request qui ajoute une ligne `MG-nn` à `docs/guide/migration.md` doit avoir un titre `type(scope)!: ...`. Sans le `!`, le job `pr-title` refuse la pull request.
+- La même pull request ajoute l'entrée `**Breaking** [MG-nn]` de même id dans `docs/release/candidate-changelog.md` (`docs/release/candidate-changelog.md:5`). `tests/ci/changelog-migration.test.ts` vérifie les deux sens.
+
+## 3. La pull request de release
+
+Le workflow `Release` démarre quand le workflow `CI` se termine sur `main` (`.github/workflows/release.yml:3-7`). Le job `release-please` ne tourne que si ce CI a réussi sur un push (`.github/workflows/release.yml:13`). Il lance `googleapis/release-please-action@v4` avec `release-please-config.json` et `.release-please-manifest.json` (`.github/workflows/release.yml:22-27`).
+
+Tant que la pull request de release n'est pas fusionnée, release-please ouvre une seule pull request de release, puis la met à jour à chaque push sur `main`. Elle écrit :
+
+- le fichier CHANGELOG.md de chacun des sept paquets, par exemple `packages/core/CHANGELOG.md` (`.release-please-manifest.json:2-8`) ;
+- leurs nouvelles versions, dans les `package.json` et dans `.release-please-manifest.json` (`.release-please-manifest.json:1-9`). Le plugin `node-workspace` met aussi à jour les dépendances entre paquets du workspace (plugin déclaré dans `release-please-config.json`).
+
+Règle de version, avec `"bump-minor-pre-major": true` à la racine de `release-please-config.json` :
+
+| Version actuelle | Commit avec `!` | Exemple |
+|---|---|---|
+| `0.x` | version mineure | `0.3.0` -> `0.4.0` |
+| `>= 1.0` | version majeure | `3.2.0` -> `4.0.0` |
+
+Aujourd'hui `packages/core` est en `3.2.0` et les six autres paquets sont en `0.x` (`.release-please-manifest.json:2-8`). Une plage `^0.3.0` n'accepte pas `0.4.0` : un consommateur ne reçoit pas une rupture sans le demander.
+
+### Versions fixées pour la ligne B
+
+`release-please-config.json` fixe une version par paquet avec `"release-as"` :
+
+| Paquet | Version publiée | `release-as` |
+|---|---|---|
+| `packages/neosyringe` | `0.3.0` (`.release-please-manifest.json:4`) | `0.4.0` |
+| `packages/unplugin` | `0.6.1` (`.release-please-manifest.json:8`) | `0.7.0` |
+| `packages/cli` | `0.4.1` (`.release-please-manifest.json:7`) | `0.5.0` |
+| `packages/lsp` | `0.4.6` (`.release-please-manifest.json:6`) | `0.5.0` |
+| `packages/ui` | `0.2.1` (`.release-please-manifest.json:3`) | `0.3.0` |
+| `packages/core` | `3.2.0` (`.release-please-manifest.json:5`) | `4.0.0` |
+
+`packages/vscode-extension` n'est pas fixé. `"bump-minor-pre-major": true` reste.
+
+Pourquoi : aucun commit fusionné depuis la dernière release ne porte de `!`. Sans ces versions, release-please proposerait `0.3.1`, `0.6.2` et `3.3.0`. Ces versions sont dans la plage `^` des versions publiées : un consommateur recevrait la rupture sans la demander.
+
+À faire : dans la première pull request après la publication, le mainteneur retire tous les `release-as`. La documentation de release-please le dit : « once the release PR is merged you should either remove this or update it to a higher version ». La même pull request traite les badges « main only » (étape 9 de l'issue #69).
+
+Ne modifiez jamais les versions à la main dans la pull request de release. release-please réécrit sa branche à chaque push sur `main` et efface la modification. Corrigez la source : le titre du commit (section 6) ou la configuration.
+
+Fusionner la pull request de release est une action de mainteneur. Relisez d'abord les versions et les fichiers CHANGELOG.md proposés.
+
+## 4. Ce que déclenche la fusion
+
+La fusion pousse un commit sur `main`. `CI` tourne, puis `Release`. Cette fois release-please crée les tags et les releases GitHub, avec le nom du composant dans le tag (`.github/workflows/release.yml:28`). Sa sortie `releases_created` vaut `true` (`.github/workflows/release.yml:18`) et les jobs suivants tournent.
+
+| Job | Quand | Ce qu'il fait |
+|---|---|---|
+| `verify` | une release est créée (`.github/workflows/release.yml:34-35`) | Sur le commit exact que le CI a validé (`.github/workflows/release.yml:39`) : build, contrôle des entrées `dist`, README du paquet, un seul pack, qualification `--profile release`, contrôle du bundle de publication sans publier. Il téléverse le résultat sous `qualified-release-<sha>`, gardé 30 jours (`.github/workflows/release.yml:46-81`). |
+| `publish` | après `verify` (`.github/workflows/release.yml:94-95`) | Télécharge le bundle qualifié, le vérifie et publie les mêmes archives sur npm avec `--provenance --tag latest` et le secret `NPM_TOKEN` (`.github/workflows/release.yml:108-122`). |
+| `update-examples` | après `publish` (`.github/workflows/release.yml:127-128`) | `scripts/update-examples.mjs` recopie les versions de `.release-please-manifest.json` dans les exemples (`scripts/update-examples.mjs:2-4`). Le job pousse sur `main` un commit `chore(examples): ... [skip ci]` qui touche `examples/nuxt/package.json` et `examples/nestjs/package.json` (`.github/workflows/release.yml:139-148`). |
+| `publish-vscode` | après `verify`, si l'extension a une release (`.github/workflows/release.yml:153-154`) | Build et VSIX de l'extension, envoi du VSIX sur la release GitHub `neosyringe-vscode-v<version>`, publication sur Open VSX puis sur le VS Code Marketplace (`.github/workflows/release.yml:164-200`). L'étape Marketplace a `continue-on-error` : son échec n'annule pas Open VSX (`.github/workflows/release.yml:194`). |
+
+Les exemples ne sont pas publiés sur npm. Le pack contient les six paquets publics (`docs/release/exact-archives.md:3`).
+
+Secrets utilisés : `RELEASE_PLEASE_TOKEN` (`.github/workflows/release.yml:25`, `.github/workflows/release.yml:135`), `NPM_TOKEN` (`.github/workflows/release.yml:122`), `OVSX_TOKEN` (`.github/workflows/release.yml:187`), `VSCE_TOKEN` (`.github/workflows/release.yml:196`).
+
+## 5. Archives exactes
+
+Le job `publish` publie les octets que `verify` a qualifiés. Il ne rebuild pas et ne repack pas. Un nouvel essai saute une version déjà sur npm seulement si son intégrité égale celle de l'archive qualifiée. Sinon, tout s'arrête avant la première publication (`docs/release/exact-archives.md:3`).
+
+Les niveaux de vérification et la préparation d'un candidat en local : [Qualify and publish the same archives](docs/release/exact-archives.md).
+
+## 6. Corriger les notes d'une pull request déjà fusionnée
+
+Comportement de release-please : dans le corps d'une pull request fusionnée en squash, il lit un bloc entre `BEGIN_COMMIT_OVERRIDE` et `END_COMMIT_OVERRIDE`. Il utilise ce bloc à la place du message du commit. Une ligne par message conventionnel. Cela ne marche pas avec un merge simple.
+
+```text
+BEGIN_COMMIT_OVERRIDE
+feat(core)!: [MG-nn] <ce qui change pour le consommateur>
+fix(cli): <la correction>
+END_COMMIT_OVERRIDE
 ```
 
-### 4. Publier sur npm
+Éditez le corps de la pull request fusionnée. Au prochain passage de release-please, la pull request de release reprend ces messages.
 
-```bash
-pnpm release
-```
-
-Cette commande :
-- Synchronise le README
-- Build tous les packages
-- Publie sur npm avec `changeset publish`
-- **Crée les tags git pour chaque package publié avec `changeset tag`**
-- **Push automatiquement les tags vers le dépôt distant**
-- **Vous demandera votre code 2FA de npm pendant la publication**
-
-**Important** : 
-- `changeset publish` gère automatiquement le 2FA de manière interactive. Il vous demandera votre code OTP pendant la publication de chaque package.
-- Les exemples (comme `examples/nuxt`) ne sont PAS publiés sur npm, ils restent dans le repo avec des versions fixes pour CodeSandbox.
-
-## Workflow complet en résumé
-
-```bash
-# 1. Créer un changeset après vos modifications
-pnpm changeset
-
-# 2. Mettre à jour les versions (crée un commit auto)
-pnpm version-packages
-
-# 3. Push le commit de version
-git push
-
-# 4. Publier et créer les tags (demande 2FA, push auto des tags)
-pnpm release
-```
-
-Les tags seront au format `@djodjonx/package-name@version` (ex: `@djodjonx/neosyringe@0.1.2`).
-
-## Publication avec Token (CI/CD)
-
-Si vous souhaitez automatiser la publication via GitHub Actions :
-
-1. Créez un token npm d'automatisation (Automation token) sur npmjs.com
-2. Ajoutez-le comme secret `NPM_TOKEN` dans votre repo GitHub
-3. Décommentez la ligne dans `.npmrc` et utilisez `${NPM_TOKEN}`
-
-## Résolution des problèmes
-
-### Erreur 2FA lors de la publication
-
-Si vous obtenez une erreur 2FA :
-
-1. Assurez-vous d'être connecté : `npm whoami`
-2. Si déconnecté, reconnectez-vous : `npm login`
-3. Vérifiez que votre 2FA fonctionne sur npmjs.com
-4. Relancez `pnpm release`
-
-### Les versions ne sont pas remplacées
-
-Les dépendances `workspace:*` sont **automatiquement remplacées** par les versions réelles lors de `changeset publish`. Vous n'avez rien à faire manuellement.
-
-### Annuler une publication
+## Annuler une publication
 
 Si vous avez publié par erreur :
 

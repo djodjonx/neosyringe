@@ -3,8 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
+  pull_request: {branches: [main], types: [opened, synchronize, reopened, edited]}
+    # edited: the pr-title job must re-check a renamed title
 
 jobs:
   test:
@@ -211,7 +211,7 @@ jobs:
     name: Required checks
     runs-on: ubuntu-latest
     if: always()
-    needs: [test, security, e2e, consumer-types, distribution, workflow-lint]
+    needs: [test, security, e2e, consumer-types, distribution, workflow-lint, pr-title]
     steps:
       - uses: actions/checkout@v4
 
@@ -236,3 +236,29 @@ jobs:
       # Check GitHub workflow syntax and expression contexts, independently of optional shell/Python linters.
       - name: Validate every workflow
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes=
+
+  pr-title:
+    name: PR title
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: 22
+
+      - name: Check the title
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            node scripts/ci/pr-title.mjs --base "$PR_BASE" --head "$HEAD_SHA" --title "$PR_TITLE"
+          else
+            node scripts/ci/pr-title.mjs --base "$PUSH_BEFORE" --head "$HEAD_SHA" --title "$(git log -1 --format=%s)"
+          fi
