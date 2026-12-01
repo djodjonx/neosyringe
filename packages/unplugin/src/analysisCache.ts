@@ -47,12 +47,23 @@ export function canonicalPath(file: string): string {
   }
 }
 
+/** Paths of the last chain read, so a transform does not read the same tsconfig twice. */
+let lastChain: { root: string; files: string[] } | undefined;
+
+function chainFiles(reads: { file: string }[]): string[] {
+  const files: string[] = [];
+  for (const row of reads) {
+    const file = row.file.replace(/\\/g, '/');
+    if (!files.includes(file)) files.push(file);
+  }
+  return files;
+}
+
 /**
- * Text of the tsconfig plus every file `extends` makes TypeScript read.
- * The root file is separated from the chain so a chain-only edit is visible.
+ * The tsconfig plus every file `extends` makes TypeScript read.
  * `readDirectory` stays empty: the analysis program is built from the entry, and `include` is not an input.
  */
-export function configChainTexts(configPath: string): string {
+function readConfigChain(configPath: string): { file: string; text: string }[] {
   const root = path.resolve(configPath);
   const reads: { file: string; text: string }[] = [];
   const readFile = (file: string): string | undefined => {
@@ -70,12 +81,32 @@ export function configChainTexts(configPath: string): string {
   if (!read.error) {
     ts.parseJsonConfigFileContent(read.config, host, path.dirname(root), undefined, root.replace(/\\/g, '/'));
   }
+  return reads;
+}
+
+/**
+ * Text of the tsconfig plus every file `extends` makes TypeScript read.
+ * The root file is separated from the chain so a chain-only edit is visible.
+ */
+export function configChainTexts(configPath: string): string {
+  const reads = readConfigChain(configPath);
+  const root = path.resolve(configPath);
+  lastChain = { root, files: chainFiles(reads) };
   const rootText = reads.find((row) => row.file === root)?.text ?? '';
   const extended = reads
     .filter((row) => row.file !== root)
     .map((row) => `${row.file}\0${row.text}`)
     .join('\0\0');
   return `${root}\0${rootText}\0${extended}`;
+}
+
+/** Absolute paths `configChainTexts` reads: the tsconfig and its `extends` chain. */
+export function configChainFiles(configPath: string): string[] {
+  const root = path.resolve(configPath);
+  if (lastChain?.root === root) return lastChain.files;
+  const files = chainFiles(readConfigChain(configPath));
+  lastChain = { root, files };
+  return files;
 }
 
 function cloneNode(node: DependencyNode): DependencyNode {

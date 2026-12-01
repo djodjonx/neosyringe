@@ -245,9 +245,7 @@ Import services directly instead of using barrel exports (`index.ts`) for better
 
 ## Development Mode
 
-✅ **The plugin works in dev mode** with full HMR support!
-
-The `transform` hook is called on every file change, so your container is regenerated on each change during development.
+The plugin tells each bundler which files a container was computed from. The Vite 6+ dev server re-transforms that container after one of those files changes, with HMR on or off.
 
 ## What's Next?
 
