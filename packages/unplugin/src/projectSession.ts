@@ -1,5 +1,6 @@
 import * as path from 'node:path';
 import * as ts from 'typescript';
+import { configChainFiles } from './analysisCache';
 
 /** A lib or declaration SourceFile kept by a plugin instance. The stamp is the file text it was parsed from. */
 export type DeclarationStore = Map<string, { stamp: string; source: ts.SourceFile }>;
@@ -287,6 +288,34 @@ export class ProjectSession {
     if (deleted) this.invalidateEnvironment('probe-delete');
     else if (changed.length > 0 || manifest) this.invalidateFiles(changed, manifest ? 'probe-manifest' : 'probe');
     return deleted || changed.length > 0 || manifest;
+  }
+
+  /**
+   * Files this entry was computed from: its import closure, the script roots, the project declaration files,
+   * the package manifests, and the tsconfig chain. The entry itself is not included. Held sources are not read again.
+   */
+  dependenciesOf(entry: string, configPath?: string): string[] {
+    this.#assertOpen();
+    const files = new Set<string>();
+    const seen = new Set<string>();
+    const start = this.#key(entry);
+    const queue = this.#sources.has(start) ? [start, ...this.#ambientRoots] : [...this.#sources.keys(), ...this.#declared.keys()];
+    for (let cursor = 0; cursor < queue.length; cursor += 1) {
+      const key = queue[cursor];
+      if (seen.has(key)) continue;
+      seen.add(key);
+      for (const imported of this.#edges.get(key) ?? []) queue.push(imported);
+      if (key === start) continue;
+      const held = this.#sources.get(key);
+      const declared = held ? undefined : this.#declared.get(key);
+      const file = held?.file ?? declared?.file;
+      if (file !== undefined) files.add(path.resolve(this.#cwd, file).replace(/\\/g, '/'));
+    }
+    for (const file of this.#manifests.keys()) files.add(path.resolve(file).replace(/\\/g, '/'));
+    if (configPath !== undefined && configPath !== '') {
+      for (const file of configChainFiles(configPath)) files.add(file.replace(/\\/g, '/'));
+    }
+    return [...files];
   }
 
   /** The overlays and the extra roots, to hand to a new instance that replaces this one. */

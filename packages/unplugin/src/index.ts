@@ -1,8 +1,9 @@
+import * as path from 'node:path';
 import { createUnplugin, type UnpluginOptions } from 'unplugin';
 import * as ts from 'typescript';
 import { textCallsResolve, type AnalysisError, type ValidationMode } from '@djodjonx/neosyringe-core/analyzer';
 import { resolveDebugFlag, resolveTestOverridesFlag } from '@djodjonx/neosyringe-core/generator';
-import { releaseGraphCache } from './analysisCache';
+import { canonicalPath, releaseGraphCache } from './analysisCache';
 import { usageErrorsAtBuildEnd } from './buildEndUsages';
 import { callsCanReachNeoSyringe, hasNeoSyringeMarkers } from './markerUtils';
 import { restoreBundle, type FoldedModule } from './foldedMap';
@@ -11,6 +12,7 @@ import {
   applyWatchChange,
   closeProjectSession,
   moduleExtension,
+  liveSession,
   normalizeModuleId,
   programFileName,
   revalidateSessions,
@@ -157,9 +159,31 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
   };
   // A watch build keeps the usage files between builds: a changed dependency can break a file nobody touched.
   let watching = false;
+  // dependency file -> module ids, per environment. Vite hard-invalidates these when the file changes.
+  const dependents = new Map<string, Map<string, Set<string>>>();
   const closeSession = (declarations: 'keep' | 'free'): void => {
     closeProjectSession(state, declarations);
     sourceTexts.clear();
+    dependents.clear();
+  };
+  const hardInvalidateDependents = (context: object, file: string, timestamp: number): void => {
+    if (!('environment' in context)) return;
+    const environment = context.environment;
+    if (typeof environment !== 'object' || environment === null || !('moduleGraph' in environment)) return;
+    const moduleGraph = environment.moduleGraph;
+    if (typeof moduleGraph !== 'object' || moduleGraph === null || !('getModuleById' in moduleGraph) || !('invalidateModule' in moduleGraph)) return;
+    const getModuleById = moduleGraph.getModuleById;
+    const invalidateModule = moduleGraph.invalidateModule;
+    if (typeof getModuleById !== 'function' || typeof invalidateModule !== 'function') return;
+    const ids = dependents.get(environmentName(context) ?? '')?.get(canonicalPath(file));
+    if (ids === undefined) return;
+    const seen = new Set<object>();
+    // 4th argument is isHmr, 5th is softInvalidate (packages/unplugin/node_modules/vite/dist/node/chunks/node.js:36709).
+    const softInvalidate = false;
+    for (const moduleId of ids) {
+      const mod: unknown = getModuleById.call(moduleGraph, moduleId);
+      if (typeof mod === 'object' && mod !== null) invalidateModule.call(moduleGraph, mod, seen, timestamp, true, softInvalidate);
+    }
   };
 
   const plugin: UnpluginOptions = {
@@ -230,6 +254,25 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
         },
       });
       if (output.code === code && output.map == null) return undefined;
+      const session = liveSession(state, environment);
+      if (session) {
+        const byFile = dependents.get(environment ?? '') ?? new Map<string, Set<string>>();
+        dependents.set(environment ?? '', byFile);
+        for (const ids of byFile.values()) ids.delete(id);
+        const configPath = state.resolved?.configPath;
+        for (const name of session.dependenciesOf(programFileName(id), configPath === '' ? undefined : configPath)) {
+          const absolute = canonicalPath(name);
+          if (meta.framework === 'rspack') {
+            const native = this.getNativeBuildContext?.();
+            if (native?.framework === 'rspack') native.loaderContext?.addDependency(path.resolve(absolute));
+          } else if (typeof this === 'object' && this !== null && typeof this.addWatchFile === 'function') {
+            this.addWatchFile(absolute);
+          }
+          const ids = byFile.get(absolute) ?? new Set<string>();
+          ids.add(id);
+          byFile.set(absolute, ids);
+        }
+      }
       if (output.folded) foldedModules.set(id, { id, layout: output.folded });
       else foldedModules.delete(id);
       return { code: output.code, map: output.map };
@@ -295,6 +338,9 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
         for (const texts of sourceTexts.values()) texts.delete(programFileName(id));
       }
       applyWatchChange(state, normalizeModuleId(id), change.event, process.cwd(), project);
+      // Vite runs watchChange before hotUpdate, and also when hmr is false
+      // (packages/unplugin/node_modules/vite/dist/node/chunks/node.js:24955, :24979).
+      hardInvalidateDependents(this, id, Date.now());
     },
 
     rollup: {
