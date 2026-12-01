@@ -75,6 +75,8 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
         return 'Declare scopeInputs on the builder (defineBuilderConfig): a partial cannot declare it.';
       case 'partial-initialization':
         return 'Declare initialization on the builder (defineBuilderConfig): a partial cannot declare it.';
+      case 'container-shape':
+        return 'Assign the container to a const, then return the const.';
       default:
         return 'Rewrite this option in the form the message above accepts: the build reads only forms it can resolve without running your code.';
     }
