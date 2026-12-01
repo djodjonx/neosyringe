@@ -3430,7 +3430,11 @@ class NeoContainer {
   }
 
   private _neoPend(__neoResult: unknown, __neoPending: unknown[]): void {
-    if (__neoResult && typeof (__neoResult as { then?: unknown }).then === 'function') __neoPending.push(__neoResult);
+    if (__neoResult && typeof (__neoResult as { then?: unknown }).then === 'function') {
+      const __neoHeld = Promise.resolve(__neoResult);
+      void __neoHeld.then(undefined, () => {});
+      __neoPending.push(__neoHeld);
+    }
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];

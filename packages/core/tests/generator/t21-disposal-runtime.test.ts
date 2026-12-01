@@ -1,3 +1,4 @@
+import { setImmediate as tick } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
 import {
   DISPOSABLE_LIB,
@@ -261,6 +262,335 @@ describe('T21-P6 D2 every failure is reported together and the cleanup goes on',
         expect(sorted(messages(errorsOf(rejected)))).toEqual(['async', 'legacy', 'sync']);
         expect(env.log()).toEqual(['fine']);
       }));
+  }
+});
+
+const GATED_HEAD = `
+export const gates: Record<string, { open(): void; fail(message: string): void }> = {};
+const hold = (name: string): Promise<void> => {
+  log('start:' + name);
+  const work = new Promise<void>((resolve, reject) => {
+    gates[name] = { open(): void { resolve(); }, fail(message: string): void { reject(new Error(message)); } };
+  });
+  return work.then(() => { log('end:' + name); });
+};
+`;
+
+/** Two factory disposers the test holds. Disposal order is read from the log, not assumed. */
+const GATED: Parts = {
+  declarations: `${GATED_HEAD}
+interface First { dispose(): Promise<void> }
+interface Second { dispose(): Promise<void> }
+const first = useInterface<First>();
+const second = useInterface<Second>();
+`,
+  injections: `{ token: first, useFactory: true, dependencies: [], provider: () => ({ dispose: () => hold('a') }) },
+    { token: second, useFactory: true, dependencies: [], provider: () => ({ dispose: () => hold('b') }) },`,
+  roots: '[first, second]',
+};
+
+/** A `dispose(): void` that returns a promise, the same cast as a compiled `void` method. */
+const GATED_VOID: Parts = {
+  declarations: `${GATED_HEAD}
+export class SlowVoid { dispose(): void { return hold('a') as unknown as void; } }
+export class FastVoid { dispose(): void { return hold('b') as unknown as void; } }
+`,
+  injections: '{ token: SlowVoid }, { token: FastVoid },',
+  roots: '[SlowVoid, FastVoid]',
+};
+
+/**
+ * The rejections `scenario` left unhandled. Same listener as `withoutUnhandled`
+ * (f19-cancellation-runtime.test.ts), and it returns what it saw.
+ * The runner's own listeners are set aside for the duration (same file, `reportedToHost`): otherwise the runner
+ * fails the test before the assertion on `seen` can run, and puts them back in `finally`.
+ */
+async function unhandledDuring(scenario: () => Promise<void>): Promise<unknown[]> {
+  const seen: unknown[] = [];
+  const saved = process.listeners('unhandledRejection');
+  process.removeAllListeners('unhandledRejection');
+  const onUnhandled = (reason: unknown): void => {
+    seen.push(reason);
+  };
+  process.on('unhandledRejection', onUnhandled);
+  try {
+    await scenario();
+    await tick();
+    await tick();
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+    for (const listener of saved) process.on('unhandledRejection', listener);
+  }
+  return seen;
+}
+
+function startsFrom(env: Env, from: number): string[] {
+  return env.log().slice(from).filter((entry) => entry.startsWith('start:')).map((entry) => entry.slice('start:'.length));
+}
+
+function gate(env: Env, name: string): { open(): void; fail(message: string): void } {
+  const gates: unknown = env.built.exports['gates'];
+  const one: unknown = readKey(gates, name);
+  const open = readKey(one, 'open');
+  const fail = readKey(one, 'fail');
+  if (typeof open !== 'function' || typeof fail !== 'function') throw new Error(`gate ${name} is missing`);
+  return {
+    open: () => { Reflect.apply(open, one, []); },
+    fail: (message: string) => { Reflect.apply(fail, one, [message]); },
+  };
+}
+
+/** A scope a test opened is closed here, and a second time when the first disposal rejected. */
+async function closeScope(scope: unknown): Promise<void> {
+  try {
+    await call(scope, 'destroy');
+  } catch {
+    await call(scope, 'destroy');
+  }
+}
+
+/**
+ * Opens every gate `hold` published. An assertion that fails before `open` or `fail`
+ * leaves the disposal waiting, and a later `destroy()` returns that same work
+ * (packages/core/src/generator/LifecycleEmitter.ts:1127).
+ */
+function releaseGates(env: Env): void {
+  const gates: unknown = env.built.exports['gates'];
+  if (typeof gates !== 'object' || gates === null) return;
+  for (const name of Object.keys(gates)) {
+    const one: unknown = readKey(gates, name);
+    const open = readKey(one, 'open');
+    if (typeof open === 'function') Reflect.apply(open, one, []);
+  }
+}
+
+interface Settled {
+  rejected: unknown;
+  order: string[];
+  atSettle: readonly string[];
+}
+
+/** Fails the second disposer with `lock` after one turn, then opens the first. */
+async function lockBehind(env: Env, owner: unknown, settle: (owner: unknown) => Promise<unknown>): Promise<Settled> {
+  const from = env.log().length;
+  let atSettle: readonly string[] = [];
+  const outcome = settle(owner).then((value) => {
+    atSettle = env.log().slice();
+    return value;
+  });
+  await tick();
+  const order = startsFrom(env, from);
+  expect(order, 'both disposers were called').toHaveLength(2);
+  gate(env, order[1]).fail('lock');
+  await tick();
+  gate(env, order[0]).open();
+  return { rejected: await outcome, order, atSettle };
+}
+
+describe('T21-P26 a disposer promise is observed when it is collected', () => {
+  for (const cell of MATRIX) {
+    it(`T21-P26 ${label(cell)}: a rejection behind a slower disposer is the AggregateError and nothing is unhandled`, () =>
+      withCell(cell, GATED, async (env) => {
+        const first = createScope(env.box);
+        const second = createScope(env.box);
+        const seen = await unhandledDuring(async () => {
+          try {
+            for (const scope of [first, second]) {
+              use(scope, 'resolve', env.built.id('First'));
+              use(scope, 'resolve', env.built.id('Second'));
+              const { rejected } = await lockBehind(env, scope, destroyFailure);
+              expect(rejected).toBeInstanceOf(AggregateError);
+              expect(messages(errorsOf(rejected))).toEqual(['lock']);
+            }
+          } finally {
+            releaseGates(env);
+            await closeScope(first);
+            await closeScope(second);
+          }
+        });
+        expect(seen).toEqual([]);
+      }));
+
+    it(`T21-P26 ${label(cell)}: the slower disposer finishes before destroy settles and a second destroy resolves`, () =>
+      withCell(cell, GATED, async (env) => {
+        const scope = createScope(env.box);
+        const seen = await unhandledDuring(async () => {
+          try {
+            use(scope, 'resolve', env.built.id('First'));
+            use(scope, 'resolve', env.built.id('Second'));
+            const { atSettle, order } = await lockBehind(env, scope, destroyFailure);
+            expect(atSettle).toContain(`end:${order[0]}`);
+            expect(await destroyFailure(scope)).toBeUndefined();
+          } finally {
+            releaseGates(env);
+            await closeScope(scope);
+          }
+        });
+        expect(seen).toEqual([]);
+      }));
+
+    it(`T21-P26 ${label(cell)}: two rejections stay in disposal order and nothing is unhandled`, () =>
+      withCell(cell, GATED, async (env) => {
+        const scope = createScope(env.box);
+        const seen = await unhandledDuring(async () => {
+          try {
+            use(scope, 'resolve', env.built.id('First'));
+            use(scope, 'resolve', env.built.id('Second'));
+            const from = env.log().length;
+            const outcome = destroyFailure(scope);
+            await tick();
+            const order = startsFrom(env, from);
+            expect(order, 'both disposers were called').toHaveLength(2);
+            gate(env, order[1]).fail(order[1]);
+            await tick();
+            gate(env, order[0]).fail(order[0]);
+            const rejected = await outcome;
+            expect(rejected).toBeInstanceOf(AggregateError);
+            expect(messages(errorsOf(rejected))).toEqual(order);
+          } finally {
+            releaseGates(env);
+            await closeScope(scope);
+          }
+        });
+        expect(seen).toEqual([]);
+      }));
+
+    it(`T21-P26 ${label(cell)}: a dispose typed void that returns a promise rejects destroy and nothing is unhandled`, () =>
+      withCell(cell, GATED_VOID, async (env) => {
+        const scope = createScope(env.box);
+        const seen = await unhandledDuring(async () => {
+          try {
+            use(scope, 'resolve', env.token('SlowVoid'));
+            use(scope, 'resolve', env.token('FastVoid'));
+            const { rejected, atSettle, order } = await lockBehind(env, scope, destroyFailure);
+            expect(rejected).toBeInstanceOf(AggregateError);
+            expect(messages(errorsOf(rejected))).toEqual(['lock']);
+            expect(atSettle).toContain(`end:${order[0]}`);
+          } finally {
+            releaseGates(env);
+            await closeScope(scope);
+          }
+        });
+        expect(seen).toEqual([]);
+      }));
+
+    it(`T21-P26 ${label(cell)}: observation sees the rejection and nothing is unhandled`, () =>
+      withCell(cell, GATED, async (env) => {
+        const scope = createScope(env.box);
+        const observe = readKey(scope, 'observe');
+        expect(typeof observe, 'the cell has observe()').toBe('function');
+        if (typeof observe !== 'function') throw new Error('observe is not a function');
+        const stop = Reflect.apply(observe, scope, [() => {}]);
+        const seen = await unhandledDuring(async () => {
+          try {
+            use(scope, 'resolve', env.built.id('First'));
+            use(scope, 'resolve', env.built.id('Second'));
+            const { rejected, atSettle, order } = await lockBehind(env, scope, destroyFailure);
+            expect(rejected).toBeInstanceOf(AggregateError);
+            expect(messages(errorsOf(rejected))).toEqual(['lock']);
+            expect(atSettle).toContain(`end:${order[0]}`);
+          } finally {
+            if (typeof stop === 'function') Reflect.apply(stop, undefined, []);
+            releaseGates(env);
+            await closeScope(scope);
+          }
+        });
+        expect(seen).toEqual([]);
+      }, { observation: true }));
+
+    it(`T21-P26 ${label(cell)}: every disposer resolves, destroy resolves, and nothing is unhandled`, () =>
+      withCell(cell, GATED, async (env) => {
+        const scope = createScope(env.box);
+        const seen = await unhandledDuring(async () => {
+          try {
+            use(scope, 'resolve', env.built.id('First'));
+            use(scope, 'resolve', env.built.id('Second'));
+            const from = env.log().length;
+            let atSettle: readonly string[] = [];
+            const outcome = call(scope, 'destroy').then((value) => {
+              atSettle = env.log().slice();
+              return value;
+            });
+            await tick();
+            const order = startsFrom(env, from);
+            expect(order, 'both disposers were called').toHaveLength(2);
+            gate(env, order[0]).open();
+            await tick();
+            gate(env, order[1]).open();
+            expect(await outcome).toBeUndefined();
+            expect(atSettle).toContain(`end:${order[0]}`);
+            expect(atSettle).toContain(`end:${order[1]}`);
+          } finally {
+            releaseGates(env);
+            await closeScope(scope);
+          }
+        });
+        expect(seen).toEqual([]);
+      }));
+  }
+
+  for (const cell of FULL_CELLS) {
+    it(`T21-P26 ${label(cell)}: override rejects the disposer failure and nothing is unhandled`, () =>
+      withCell(cell, GATED, async (env) => {
+        const seen = await unhandledDuring(async () => {
+          try {
+            use(env.box, 'resolve', env.built.id('First'));
+            use(env.box, 'resolve', env.built.id('Second'));
+            const token = env.built.id('First');
+            const { rejected, atSettle, order } = await lockBehind(env, env.box, (owner) => {
+              const run = call(owner, 'override', [token, () => ({ dispose() {} })]);
+              return run.then((value) => value, (error: unknown) => error);
+            });
+            expect(rejected).toBeInstanceOf(AggregateError);
+            expect(messages(errorsOf(rejected))).toEqual(['lock']);
+            expect(atSettle).toContain(`end:${order[0]}`);
+          } finally {
+            releaseGates(env);
+          }
+        });
+        expect(seen).toEqual([]);
+      }, { testOverrides: true }));
+
+    it(`T21-P26 ${label(cell)}: overrideMany rejects the disposer failure and nothing is unhandled`, () =>
+      withCell(cell, GATED, async (env) => {
+        const seen = await unhandledDuring(async () => {
+          try {
+            use(env.box, 'resolve', env.built.id('First'));
+            use(env.box, 'resolve', env.built.id('Second'));
+            const token = env.built.id('First');
+            const { rejected, atSettle, order } = await lockBehind(env, env.box, (owner) => {
+              const run = call(owner, 'overrideMany', [[[token, () => ({ dispose() {} })]]]);
+              return run.then((value) => value, (error: unknown) => error);
+            });
+            expect(rejected).toBeInstanceOf(AggregateError);
+            expect(messages(errorsOf(rejected))).toEqual(['lock']);
+            expect(atSettle).toContain(`end:${order[0]}`);
+          } finally {
+            releaseGates(env);
+          }
+        });
+        expect(seen).toEqual([]);
+      }, { testOverrides: true }));
+
+    it(`T21-P26 ${label(cell)}: clearOverrides rejects the disposer failure and nothing is unhandled`, () =>
+      withCell(cell, GATED, async (env) => {
+        const seen = await unhandledDuring(async () => {
+          try {
+            use(env.box, 'resolve', env.built.id('First'));
+            use(env.box, 'resolve', env.built.id('Second'));
+            const { rejected, atSettle, order } = await lockBehind(env, env.box, (owner) => {
+              const run = call(owner, 'clearOverrides');
+              return run.then((value) => value, (error: unknown) => error);
+            });
+            expect(rejected).toBeInstanceOf(AggregateError);
+            expect(messages(errorsOf(rejected))).toEqual(['lock']);
+            expect(atSettle).toContain(`end:${order[0]}`);
+          } finally {
+            releaseGates(env);
+          }
+        });
+        expect(seen).toEqual([]);
+      }, { testOverrides: true }));
   }
 });
 
