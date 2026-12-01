@@ -43,6 +43,7 @@ Options:
   --graph [path]         Write a standalone HTML visualization of the dependency graph
                          (default filename: neosyringe-graph.html)
   --mermaid              Print Mermaid flowchart syntax to stdout
+  --allow-empty          Exit 0 when the project holds no container
 ```
 
 ## Output
@@ -112,7 +113,7 @@ Prints a single JSON object to stdout instead of the human-readable format, and 
 
 `code`, `chain` and `hint` are fields: read them, do not parse the message. `hint` is the sentence the text report prints after `Fix:`. It is absent when the error has no code. `hint` was added without removing or renaming a field, so `schemaVersion` stays `1`. The language service plugin reports the same code at the same position, and puts the chain and the fix in the related information of the diagnostic.
 
-On success: `{"schemaVersion":1,"ok":true,"errorCount":0,"errors":[]}`. A fatal error before analysis even starts (e.g. no `tsconfig.json` found) instead produces `{"schemaVersion":1,"ok":false,"errorCount":0,"errors":[],"fatal":"<message>"}`.
+On success: `{"schemaVersion":1,"ok":true,"errorCount":0,"errors":[],"filesAnalyzed":1,"containerCount":1}`. `filesAnalyzed` is the number of root files and `containerCount` the number of containers. Adding them does not change `schemaVersion`. A fatal error before a tsconfig is read (e.g. no `tsconfig.json` found) instead produces `{"schemaVersion":1,"ok":false,"errorCount":0,"errors":[],"fatal":"<message>"}`. A fatal error after the tsconfig is read adds `filesAnalyzed` and, when the container count is known, `containerCount`.
 
 ```bash
 # Example: fail the build and show only the messages
@@ -168,7 +169,7 @@ neosyringe-check doctor [--json] [--probe-build] [-p, --project <path>]
 | `typescript` | the nearest `node_modules/typescript`, compared with the `typescript` peer range of the resolved `@djodjonx/neosyringe-plugin` and of the CLI | it is absent or outside that range |
 | `neosyringe-packages` | the version of each NeoSyringe package found, and each `@djodjonx/*` dependency it declares, looked up from the real path of the package that declares it (`packages/cli/src/doctor.ts:225`) | a found dependency is outside the declared range |
 | `package-exports` | every `exports`, `main`, `module`, `types` and `bin` target of those packages | a target is not on disk (`unknown` when the packages name none: nothing was checked, `packages/cli/src/doctor.ts:394`) |
-| `tsconfig` | the tsconfig used (`--project`, else the nearest `tsconfig.json`) | it is missing or has errors |
+| `tsconfig` | the tsconfig used (`--project`, else the nearest `tsconfig.json`) | it is missing, has errors, or includes no file |
 | `integration` | the text of `vite`, `rollup`, `webpack`, `rspack` or `nuxt` config files in the working directory | never |
 
 An example (the versions and counts are illustrative):
@@ -197,7 +198,7 @@ Result: 0 error, 0 warning, 1 unknown. Exit code 0. Unknown means doctor could n
 | Code | Meaning |
 |------|---------|
 | 0 | Validation passed. For `doctor`: no check is an `error` (`warning` and `unknown` are printed and do not fail) |
-| 1 | Validation failed, or a fatal error occurred before validation could run (missing/invalid tsconfig). For `doctor`: a check is an `error` |
+| 1 | Validation failed, or a fatal error before validation: a tsconfig that includes no file (a references-only root names `NEO_PROJECT_REFERENCES_UNSUPPORTED` and `-p`), a listed file that cannot be read, or no container unless `--allow-empty`. For `doctor`: a check is an `error` |
 | 2 | A usage error: a flag misused, or an argument `doctor` does not take |
 
 ## CI/CD Integration

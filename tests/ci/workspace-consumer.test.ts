@@ -155,7 +155,7 @@ beforeAll(() => {
     include: ['src'],
   });
   run(process.execPath, [path.join(root, 'node_modules/typescript/bin/tsc'), '-p', 'tsconfig.json'], tokens);
-  run(process.execPath, [path.join(ws, 'node_modules/@djodjonx/neosyringe-cli/dist/index.mjs'), '--tokens-manifest', 'dist/tokens-manifest.json', '--contract-version', 'tokens-v1'], tokens);
+  run(process.execPath, [path.join(ws, 'node_modules/@djodjonx/neosyringe-cli/dist/index.mjs'), '--allow-empty', '--tokens-manifest', 'dist/tokens-manifest.json', '--contract-version', 'tokens-v1'], tokens);
   const manifest = recordOf(readFileSync(path.join(tokens, 'dist/tokens-manifest.json'), 'utf8'), 'the tokens manifest');
   const listed = listField(manifest, 'tokens', (entry) => (isRecord(entry) ? { exportName: stringField(entry, 'exportName'), runtimeKey: stringField(entry, 'runtimeKey') } : undefined));
   manifestKey = listed.find((token) => token.exportName === 'UserToken')?.runtimeKey ?? '';

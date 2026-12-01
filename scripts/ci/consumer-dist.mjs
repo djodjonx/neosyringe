@@ -754,6 +754,7 @@ insideConsumer(require.resolve('@djodjonx/neosyringe-lsp'));
     '--project', 'tsconfig.json',
     '--tokens-manifest', 'dist/tokens-manifest.json',
     '--contract-version', '1',
+    '--allow-empty',
   ], producerDir);
   if (manifestCmd.status !== 0) fail(`installed CLI --tokens-manifest failed\n${manifestCmd.output}`);
   const manifestPath = path.join(producerDir, 'dist/tokens-manifest.json');

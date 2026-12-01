@@ -17,6 +17,8 @@ export interface CliArgs {
   container: string | undefined;
   /** Path to write the retention report, true for stdout, false if not requested. */
   retentionReport: string | true | false;
+  /** Exit 0 when the project holds no container. */
+  allowEmpty: boolean;
   help: boolean;
 }
 
@@ -28,6 +30,7 @@ Validates the dependency injection graph of a TypeScript project.
 Options:
   -p, --project <path>          tsconfig to analyze (default: ./tsconfig.json)
   --json                        machine-readable output, schemaVersion 1
+  --allow-empty                 exit 0 when the project holds no container
   --graph [path]                write the HTML dependency graph
   --mermaid                     print the graph as a Mermaid diagram
   --tokens-manifest <path>      write the tokens manifest (needs --contract-version)
@@ -73,6 +76,7 @@ export function parseArgs(argv: string[]): CliArgs {
   let explain: string | undefined;
   let container: string | undefined;
   let retentionReport: string | true | false = false;
+  let allowEmpty = false;
   let help = false;
 
   for (let i = 0; i < argv.length; i++) {
@@ -105,6 +109,9 @@ export function parseArgs(argv: string[]): CliArgs {
       const next = argv[i + 1];
       retentionReport = isValue(next) ? next : true;
     }
+    if (argv[i] === '--allow-empty') {
+      allowEmpty = true;
+    }
     if (argv[i] === '--help') {
       help = true;
     }
@@ -112,7 +119,7 @@ export function parseArgs(argv: string[]): CliArgs {
 
   if (tokensManifest?.startsWith('--')) tokensManifest = '';
   if (contractVersion?.startsWith('--')) contractVersion = undefined;
-  return { project, json, graph, mermaid, tokensManifest, contractVersion, explain, container, retentionReport, help };
+  return { project, json, graph, mermaid, tokensManifest, contractVersion, explain, container, retentionReport, allowEmpty, help };
 }
 
 /**
@@ -189,11 +196,29 @@ export interface JsonReport {
   ok: boolean;
   errorCount: number;
   errors: JsonReportError[];
+  /** Root names of the tsconfig. Absent when no tsconfig was read. */
+  filesAnalyzed?: number;
+  /** Builders found. Absent when the program was not built. */
+  containerCount?: number;
+}
+
+/** Counts known when the run stops. `containerCount` is set only after the program exists. */
+export interface ReportCounts {
+  filesAnalyzed: number;
+  containerCount?: number;
 }
 
 /** Report for a failure that stops the run before any validation. */
-export function buildFatalReport(message: string): JsonReport & { fatal: string } {
-  return { schemaVersion: REPORT_SCHEMA_VERSION, ok: false, errorCount: 0, errors: [], fatal: message };
+export function buildFatalReport(message: string, counts?: ReportCounts): JsonReport & { fatal: string } {
+  return {
+    schemaVersion: REPORT_SCHEMA_VERSION,
+    ok: false,
+    errorCount: 0,
+    errors: [],
+    fatal: message,
+    ...(counts?.filesAnalyzed !== undefined ? { filesAnalyzed: counts.filesAnalyzed } : {}),
+    ...(counts?.containerCount !== undefined ? { containerCount: counts.containerCount } : {}),
+  };
 }
 
 /**
@@ -201,7 +226,7 @@ export function buildFatalReport(message: string): JsonReport & { fatal: string 
  * integration (e.g. `neosyringe-check --json | jq '.errors'`).
  * Code and severity come from the shared stable diagnostic, never from the message.
  */
-export function buildJsonReport(errors: AnalysisError[], cwd: string, lookup?: ContainerLookup): JsonReport {
+export function buildJsonReport(errors: AnalysisError[], cwd: string, lookup?: ContainerLookup, counts?: ReportCounts): JsonReport {
   return {
     schemaVersion: REPORT_SCHEMA_VERSION,
     ok: errors.length === 0,
@@ -225,5 +250,6 @@ export function buildJsonReport(errors: AnalysisError[], cwd: string, lookup?: C
         ...(hint !== undefined ? { hint } : {}),
       };
     }),
+    ...(counts !== undefined ? { filesAnalyzed: counts.filesAnalyzed, containerCount: counts.containerCount } : {}),
   };
 }
