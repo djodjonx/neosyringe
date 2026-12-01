@@ -261,7 +261,7 @@ describe('CI workflows', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     const required = jobs.required;
     expect(required?.if).toBe('always()');
-    expect(required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'workflow-lint']);
+    expect(required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'workflow-lint', 'pr-title']);
     expect(runs(required!)).toContain('node scripts/ci/required-results.mjs');
     expect(runs(jobs['workflow-lint']!)).toContain('go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes=');
     expect(runs(jobs.test!)).toContain('pnpm test:ci');
@@ -414,7 +414,63 @@ describe('CI workflows', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     expect(jobs.windows).toBeDefined();
     expect(jobs.required?.needs).not.toContain('windows');
-    expect(jobs.required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'workflow-lint']);
+    expect(jobs.required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'workflow-lint', 'pr-title']);
+  });
+
+  it('pr-title job is required and runs on push and pull_request', () => {
+    const jobs = loadJobs('.github/workflows/ci.yml');
+    expect(jobs.required?.needs).toContain('pr-title');
+    expect(jobs['pr-title']?.if).toBeUndefined();
+    const checkout = jobs['pr-title']?.steps.find((step) => step.uses === 'actions/checkout@v4');
+    expect(checkout?.with['fetch-depth']).toBe(0);
+    const text = readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8');
+    const start = text.indexOf('\n  pr-title:\n');
+    expect(start).toBeGreaterThan(0);
+    const job = text.slice(start);
+    expect(job).toContain('github.event.pull_request.title');
+    expect(job).toContain('node scripts/ci/pr-title.mjs --base "$PR_BASE" --head "$HEAD_SHA" --title "$PR_TITLE"');
+    expect(job).toContain('node scripts/ci/pr-title.mjs --base "$PUSH_BEFORE" --head "$HEAD_SHA" --title "$(git log -1 --format=%s)"');
+    const parsed: unknown = parse(text);
+    if (!isRecord(parsed) || !isRecord(parsed.jobs)) throw new Error('no jobs in ci.yml');
+    const prTitle = parsed.jobs['pr-title'];
+    if (!isRecord(prTitle) || !Array.isArray(prTitle.steps)) throw new Error('pr-title has no steps');
+    const check = prTitle.steps.find((step) => isRecord(step) && step.name === 'Check the title');
+    if (!isRecord(check) || !isRecord(check.env)) throw new Error('pr-title has no title check');
+    expect(check.env.PR_BASE).toBe('${{ github.event.pull_request.base.sha }}');
+    expect(check.env.PUSH_BEFORE).toBe('${{ github.event.before }}');
+  });
+
+  it('pull_request types include edited', () => {
+    const parsed: unknown = parse(readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8'));
+    if (!isRecord(parsed) || !isRecord(parsed.on) || !isRecord(parsed.on.pull_request)) {
+      throw new Error('ci.yml has no pull_request trigger');
+    }
+    expect(parsed.on.pull_request.branches).toEqual(['main']);
+    expect(parsed.on.pull_request.types).toContain('edited');
+  });
+
+  it('release-please bumps a minor for breaking pre-1.0 changes', () => {
+    const config: unknown = JSON.parse(readFileSync(path.join(root, 'release-please-config.json'), 'utf8'));
+    if (!isRecord(config)) throw new Error('release-please-config.json is not an object');
+    expect(config['bump-minor-pre-major']).toBe(true);
+  });
+
+  it('release-please pins the six breaking package versions', () => {
+    const config: unknown = JSON.parse(readFileSync(path.join(root, 'release-please-config.json'), 'utf8'));
+    if (!isRecord(config) || !isRecord(config.packages)) throw new Error('release-please-config.json has no packages');
+    const packages = config.packages;
+    const releaseAs = (name: string): unknown => {
+      const entry = packages[name];
+      if (!isRecord(entry)) throw new Error(`${name} is not an object`);
+      return entry['release-as'];
+    };
+    expect(releaseAs('packages/neosyringe')).toBe('0.4.0');
+    expect(releaseAs('packages/unplugin')).toBe('0.7.0');
+    expect(releaseAs('packages/cli')).toBe('0.5.0');
+    expect(releaseAs('packages/lsp')).toBe('0.5.0');
+    expect(releaseAs('packages/ui')).toBe('0.3.0');
+    expect(releaseAs('packages/core')).toBe('4.0.0');
+    expect(releaseAs('packages/vscode-extension')).toBeUndefined();
   });
 
   it('windows job fails visibly: no continue-on-error', () => {
