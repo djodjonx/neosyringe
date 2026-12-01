@@ -38,7 +38,27 @@ import { assertDistNewerThanSrc, assertTarballFromBuild, declaredEntries } from 
 
 const root = realpathSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'));
 const started = Date.now();
-const tmp = mkdtempSync(path.join(os.tmpdir(), 'neosyringe-consumer-dist-'));
+const workerDirectory = process.env.NEOSYRINGE_CONSUMER_WORKDIR;
+if (workerDirectory === undefined) {
+  // Windows locks loaded native addons (including Rollup's .node file) until
+  // process exit. The parent owns cleanup; only the child loads the packages.
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'neosyringe-consumer-dist-'));
+  let status = 1;
+  try {
+    const child = crossSpawn.sync(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2)], {
+      stdio: 'inherit',
+      env: { ...process.env, NEOSYRINGE_CONSUMER_WORKDIR: directory },
+    });
+    if (child.error) console.error(child.error);
+    status = child.status ?? 1;
+  } finally {
+    rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    console.log(`consumer-dist: cleaned ${directory}`);
+    console.log(`consumer-dist: done in ${((Date.now() - started) / 1000).toFixed(1)}s`);
+  }
+  process.exit(status);
+}
+const tmp = workerDirectory;
 const packDir = path.join(tmp, 'packs');
 const consumerDir = path.join(tmp, 'consumer');
 const producerDir = path.join(tmp, 'producer');
@@ -898,9 +918,6 @@ console.log(userKey);
   }
 } finally {
   await stopEsbuild?.();
-  rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  step(`cleaned ${tmp}`);
-  step(`done in ${((Date.now() - started) / 1000).toFixed(1)}s`);
 }
 
 if (failed) process.exit(1);

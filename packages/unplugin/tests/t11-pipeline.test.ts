@@ -513,7 +513,7 @@ export const used = token;
     } catch (error) {
       brokenMessage = error instanceof Error ? error.message : String(error);
     }
-    expect(brokenMessage).toBe(`[NeoSyringe] Could not read ${broken}: ${tsMessage}`);
+    expect(brokenMessage).toBe(`[NeoSyringe] Could not read ${broken.replace(/\\/g, '/')}: ${tsMessage}`);
 
     const root = tempDir('t11-p6-alias-');
     const boxA = `export default class BoxA { tag = 'from-a'; }\n`;
