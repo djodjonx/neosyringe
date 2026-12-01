@@ -2,7 +2,7 @@
   "name": "neosyringe-monorepo",
   "version": "0.0.1",
   "description": "A monorepo for Neosyringe packages",
-  "private": false,
+  "private": true,
   "type": "module",
   "license": "MIT",
   "scripts": {
@@ -53,5 +53,9 @@
     "vitest": "^4.0.17",
     "yaml": "2.8.2"
   },
-  "packageManager": "pnpm@10.19.0"
+  "packageManager": "pnpm@10.19.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/djodjonx/neosyringe.git"
+  }
 }

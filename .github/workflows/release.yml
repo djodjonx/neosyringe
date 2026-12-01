@@ -5,12 +5,18 @@ on:
     workflows: ["CI"]
     types: [completed]
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Released commit to verify and publish
+        required: true
+        type: string
 
 jobs:
   release-please:
     name: Release Please
     runs-on: ubuntu-latest
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     permissions:
       contents: write
       pull-requests: write
@@ -21,6 +27,7 @@ jobs:
     steps:
       - uses: googleapis/release-please-action@v4
         id: release
+        if: github.event_name == 'workflow_run'
         with:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           config-file: release-please-config.json
@@ -32,11 +39,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     needs: [release-please]
-    if: needs.release-please.outputs.releases_created == 'true'
+    if: needs.release-please.outputs.releases_created == 'true' || github.event_name == 'workflow_dispatch'
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ inputs.sha || github.event.workflow_run.head_sha }}
           fetch-depth: 0
 
       - uses: ./.github/actions/setup-node-pnpm
@@ -65,7 +72,7 @@ jobs:
 
       - name: Verify publication bundle without publishing
         env:
-          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+          SOURCE_SHA: ${{ inputs.sha || github.event.workflow_run.head_sha }}
         run: >-
           node scripts/ci/publish-candidate.mjs
           --candidate "$RUNNER_TEMP/neosyringe-release/candidate/candidate.json"
@@ -75,7 +82,7 @@ jobs:
       - name: Upload qualified release
         uses: actions/upload-artifact@v4
         with:
-          name: qualified-release-${{ github.event.workflow_run.head_sha }}
+          name: qualified-release-${{ inputs.sha || github.event.workflow_run.head_sha }}
           path: ${{ runner.temp }}/neosyringe-release
           if-no-files-found: error
           retention-days: 30
@@ -84,7 +91,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: failed-qualification-${{ github.event.workflow_run.head_sha }}
+          name: failed-qualification-${{ inputs.sha || github.event.workflow_run.head_sha }}
           path: ${{ runner.temp }}/neosyringe-release/qualification
           if-no-files-found: warn
 
@@ -92,14 +99,14 @@ jobs:
     name: Publish to npm
     runs-on: ubuntu-latest
     needs: [release-please, verify]
-    if: needs.release-please.outputs.releases_created == 'true'
+    if: needs.release-please.outputs.releases_created == 'true' || github.event_name == 'workflow_dispatch'
     permissions:
       contents: read
       id-token: write
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ inputs.sha || github.event.workflow_run.head_sha }}
 
       - uses: ./.github/actions/setup-node-pnpm
         with:
@@ -108,7 +115,7 @@ jobs:
       - name: Download qualified release
         uses: actions/download-artifact@v4
         with:
-          name: qualified-release-${{ github.event.workflow_run.head_sha }}
+          name: qualified-release-${{ inputs.sha || github.event.workflow_run.head_sha }}
           path: ${{ runner.temp }}/neosyringe-release
 
       - name: Verify and publish exact archives
@@ -116,9 +123,9 @@ jobs:
           node scripts/ci/publish-candidate.mjs
           --candidate "$RUNNER_TEMP/neosyringe-release/candidate/candidate.json"
           --qualification "$RUNNER_TEMP/neosyringe-release/qualification/qualification.json"
-          --source "$SOURCE_SHA" --publish --provenance --tag latest
+          --source "$SOURCE_SHA" --publish --provenance --tag next
         env:
-          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+          SOURCE_SHA: ${{ inputs.sha || github.event.workflow_run.head_sha }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   update-examples:

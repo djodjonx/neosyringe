@@ -54,5 +54,17 @@
     "vite": "8.3.6",
     "vitest": "^4.0.17",
     "webpack": "5.112.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/djodjonx/neosyringe.git",
+    "directory": "packages/unplugin"
+  },
+  "homepage": "https://djodjonx.github.io/neosyringe/",
+  "bugs": {
+    "url": "https://github.com/djodjonx/neosyringe/issues"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

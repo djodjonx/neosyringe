@@ -33,7 +33,7 @@ Une ligne de `docs/guide/migration.md` qui porte un id `(MG-nn)` décrit une rup
 
 ## 3. La pull request de release
 
-Le workflow `Release` démarre quand le workflow `CI` se termine sur `main` (`.github/workflows/release.yml:3-7`). Le job `release-please` ne tourne que si ce CI a réussi sur un push (`.github/workflows/release.yml:13`). Il lance `googleapis/release-please-action@v4` avec `release-please-config.json` et `.release-please-manifest.json` (`.github/workflows/release.yml:22-27`).
+Le workflow `Release` démarre quand le workflow `CI` se termine sur `main` (`.github/workflows/release.yml:3-7`). On peut aussi le lancer à la main, avec l'entrée `sha` (`.github/workflows/release.yml:8-13`). Le job `release-please` tourne dans les deux cas. Sur un CI, il exige un succès sur un push (`.github/workflows/release.yml:19`). L'action `googleapis/release-please-action@v4` ne part que sur `workflow_run` (`.github/workflows/release.yml:28-35`). Un lancement manuel laisse donc ses sorties vides.
 
 Tant que la pull request de release n'est pas fusionnée, release-please ouvre une seule pull request de release, puis la met à jour à chaque push sur `main`. Elle écrit :
 
@@ -74,18 +74,59 @@ Fusionner la pull request de release est une action de mainteneur. Relisez d'abo
 
 ## 4. Ce que déclenche la fusion
 
-La fusion pousse un commit sur `main`. `CI` tourne, puis `Release`. Cette fois release-please crée les tags et les releases GitHub, avec le nom du composant dans le tag (`.github/workflows/release.yml:28`). Sa sortie `releases_created` vaut `true` (`.github/workflows/release.yml:18`) et les jobs suivants tournent.
+La fusion pousse un commit sur `main`. `CI` tourne, puis `Release`. Cette fois release-please crée les tags et les releases GitHub, avec le nom du composant dans le tag (`.github/workflows/release.yml:35`). Sa sortie `releases_created` vaut `true` (`.github/workflows/release.yml:24`) et les jobs suivants tournent.
 
 | Job | Quand | Ce qu'il fait |
 |---|---|---|
-| `verify` | une release est créée (`.github/workflows/release.yml:34-35`) | Sur le commit exact que le CI a validé (`.github/workflows/release.yml:39`) : build, contrôle des entrées `dist`, README du paquet, un seul pack, qualification `--profile release`, contrôle du bundle de publication sans publier. Il téléverse le résultat sous `qualified-release-<sha>`, gardé 30 jours (`.github/workflows/release.yml:46-81`). |
-| `publish` | après `verify` (`.github/workflows/release.yml:94-95`) | Télécharge le bundle qualifié, le vérifie et publie les mêmes archives sur npm avec `--provenance --tag latest` et le secret `NPM_TOKEN` (`.github/workflows/release.yml:108-122`). |
-| `update-examples` | après `publish` (`.github/workflows/release.yml:127-128`) | `scripts/update-examples.mjs` recopie les versions de `.release-please-manifest.json` dans les exemples (`scripts/update-examples.mjs:2-4`). Le job pousse sur `main` un commit `chore(examples): ... [skip ci]` qui touche `examples/nuxt/package.json` et `examples/nestjs/package.json` (`.github/workflows/release.yml:139-148`). |
-| `publish-vscode` | après `verify`, si l'extension a une release (`.github/workflows/release.yml:153-154`) | Build et VSIX de l'extension, envoi du VSIX sur la release GitHub `neosyringe-vscode-v<version>`, publication sur Open VSX puis sur le VS Code Marketplace (`.github/workflows/release.yml:164-200`). L'étape Marketplace a `continue-on-error` : son échec n'annule pas Open VSX (`.github/workflows/release.yml:194`). |
+| `verify` | une release est créée, ou le workflow est lancé à la main (`.github/workflows/release.yml:41-42`) | Sur le commit du CI, ou sur l'entrée `sha` (`.github/workflows/release.yml:46`) : build, contrôle des entrées `dist`, README du paquet, un seul pack, qualification `--profile release`, contrôle du bundle de publication sans publier. Il téléverse le résultat sous `qualified-release-<sha>`, gardé 30 jours (`.github/workflows/release.yml:82-88`). |
+| `publish` | après `verify`, quand une release est créée ou sur un lancement manuel (`.github/workflows/release.yml:101-102`) | Télécharge le bundle qualifié, le vérifie et publie les mêmes archives sur npm avec `--provenance --tag next` et le secret `NPM_TOKEN` (`.github/workflows/release.yml:115-129`). |
+| `update-examples` | après `publish` (`.github/workflows/release.yml:134-135`) | `scripts/update-examples.mjs` recopie les versions de `.release-please-manifest.json` dans les exemples (`scripts/update-examples.mjs:2-4`). Le job pousse sur `main` un commit `chore(examples): ... [skip ci]` qui touche `examples/nuxt/package.json` et `examples/nestjs/package.json` (`.github/workflows/release.yml:149-155`). Il ne tourne pas sur un lancement manuel : sa condition ne regarde que `releases_created`. |
+| `publish-vscode` | après `verify`, si l'extension a une release (`.github/workflows/release.yml:160-161`) | Build et VSIX de l'extension, envoi du VSIX sur la release GitHub `neosyringe-vscode-v<version>`, publication sur Open VSX puis sur le VS Code Marketplace (`.github/workflows/release.yml:171-207`). L'étape Marketplace a `continue-on-error` : son échec n'annule pas Open VSX (`.github/workflows/release.yml:201`). Il ne tourne pas sur un lancement manuel. |
 
 Les exemples ne sont pas publiés sur npm. Le pack contient les six paquets publics (`docs/release/exact-archives.md:3`).
 
-Secrets utilisés : `RELEASE_PLEASE_TOKEN` (`.github/workflows/release.yml:25`, `.github/workflows/release.yml:135`), `NPM_TOKEN` (`.github/workflows/release.yml:122`), `OVSX_TOKEN` (`.github/workflows/release.yml:187`), `VSCE_TOKEN` (`.github/workflows/release.yml:196`).
+Secrets utilisés : `RELEASE_PLEASE_TOKEN` (`.github/workflows/release.yml:32`, `.github/workflows/release.yml:142`), `NPM_TOKEN` (`.github/workflows/release.yml:129`), `OVSX_TOKEN` (`.github/workflows/release.yml:194`), `VSCE_TOKEN` (`.github/workflows/release.yml:203`).
+
+## Staging et promotion
+
+`publish` pose la nouvelle version sur le dist-tag `next` (`.github/workflows/release.yml:126`). `latest` ne bouge pas.
+
+Avant de promouvoir :
+
+```bash
+npm view @djodjonx/neosyringe dist-tags --json
+```
+
+`next` doit être la nouvelle version. `latest` reste la précédente.
+
+Dans un projet vide, installez le staging puis suivez le build de Getting Started (`docs/guide/getting-started.md:24-27`, `docs/guide/getting-started.md:41`) :
+
+```bash
+npm install @djodjonx/neosyringe@next
+```
+
+Un `npm install` sans tag installe encore la version précédente, tant que `latest` n'a pas bougé.
+
+Avant l'étape Promote, pour chacun des six paquets, vérifiez qu'une entrée d'attestation est présente :
+
+```bash
+npm view @djodjonx/neosyringe@<version> dist --json
+npm view @djodjonx/neosyringe-core@<version> dist --json
+npm view @djodjonx/neosyringe-plugin@<version> dist --json
+npm view @djodjonx/neosyringe-cli@<version> dist --json
+npm view @djodjonx/neosyringe-lsp@<version> dist --json
+npm view @djodjonx/neosyringe-ui@<version> dist --json
+```
+
+Quand le staging convient, lancez `Promote` (`.github/workflows/promote.yml:3-8`) avec le sha publié. Le job lit les six versions et exécute `npm dist-tag add <nom>@<version> latest` (`.github/workflows/promote.yml:31-34`).
+
+## Échec de publication
+
+Tant que l'artefact `qualified-release-<sha>` existe (30 jours, `.github/workflows/release.yml:85`, `.github/workflows/release.yml:88`), relancez les jobs en échec sur la même exécution. `publish` reprend le même bundle.
+
+Après ces 30 jours, relancez `Release` en choisissant, dans « Use workflow from », un tag de cette release. N'importe lequel convient : chaque tag de la release pointe sur le commit publié. Passez ce même commit dans l'entrée `sha` (`.github/workflows/release.yml:8-13`). `verify` reconstruit et requalifie ce commit. `publish` republie. Sinon, l'attestation nomme le HEAD de `main`.
+
+Une version déjà sur npm avec la même intégrité est sautée (`scripts/ci/lib/release-bundle.mjs:112-114`). Des octets différents arrêtent tout, avant la première publication, avec `npm already has different bytes` (`scripts/ci/lib/release-bundle.mjs:113`).
 
 ## 5. Archives exactes
 
@@ -135,7 +176,7 @@ Vérifié sur ce dépôt :
 Déclaré seulement, non vérifié sur d'autres versions :
 
 - Le pair `typescript` est `>=5.0.0` (`packages/core/package.json:35`, `packages/unplugin/package.json:40`, `packages/cli/package.json:25`, `packages/lsp/package.json:29`).
-- Aucun paquet publié ne déclare `engines.node`. L'extension VS Code déclare `engines.vscode` (`packages/vscode-extension/package.json:11-13`).
+- Chaque paquet publié déclare `engines.node` `>=20` (`packages/cli/package.json:42`). L'extension VS Code déclare `engines.vscode` (`packages/vscode-extension/package.json:11-13`).
 - Cette machine a exécuté le contrôle avec Node v24.7.0. La CI déclare 20 et 22. Node 24 n'est pas une promesse de support.
 
 ### Protocole du manifeste, version 1
