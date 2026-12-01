@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -14,6 +14,15 @@ const loaderPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'esbu
 
 export interface BundlerBuild {
   code: string;
+}
+
+/**
+ * A second build on the same tree. `dir` is kept (the caller removes it).
+ * `cache` is the bundler's cache option. Unset: a fresh directory, deleted after the build.
+ */
+export interface RepeatedBuild {
+  dir?: string;
+  cache?: object;
 }
 
 interface PluginApi {
@@ -54,17 +63,22 @@ interface RspackModule {
   rspack: (config: object) => RspackCompiler;
 }
 
-function writeProject(files: Record<string, string>): string {
-  const dir = mkdtempSync(path.join(tmpdir(), 't22-bundle-'));
+function place(dir: string, name: string, text: string): void {
+  const full = path.join(dir, name);
+  mkdirSync(path.dirname(full), { recursive: true });
+  // A repeated build must not touch a file whose text is unchanged: a new mtime would bust the cache.
+  if (existsSync(full) && readFileSync(full, 'utf8') === text) return;
+  writeFileSync(full, text);
+}
+
+function writeProject(files: Record<string, string>, dir?: string): string {
+  const root = dir ?? mkdtempSync(path.join(tmpdir(), 't22-bundle-'));
   const syringe = path.join(repoRoot, 'packages/neosyringe').replace(/\\/g, '/');
-  for (const [name, text] of Object.entries(files)) {
-    mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
-    writeFileSync(path.join(dir, name), text);
-  }
+  for (const [name, text] of Object.entries(files)) place(root, name, text);
   // Same paths block as tests/e2e/helpers/t21-bundle.ts:54-64.
   // Passed as `project` (packages/unplugin/src/index.ts:30) and loaded at
   // packages/unplugin/src/session.ts:306-308.
-  writeFileSync(path.join(dir, 'tsconfig.json'), JSON.stringify({
+  place(root, 'tsconfig.json', JSON.stringify({
     compilerOptions: {
       target: 'ES2022',
       module: 'ESNext',
@@ -75,7 +89,7 @@ function writeProject(files: Record<string, string>): string {
     },
     include: ['**/*.ts'],
   }));
-  return dir;
+  return root;
 }
 
 function restoreEnv(previous: string | undefined): void {
@@ -146,8 +160,8 @@ export async function buildWithVite(files: Record<string, string>): Promise<Bund
   }
 }
 
-export async function buildWithWebpack(files: Record<string, string>): Promise<BundlerBuild> {
-  const dir = writeProject(files);
+export async function buildWithWebpack(files: Record<string, string>, options?: RepeatedBuild): Promise<BundlerBuild> {
+  const dir = writeProject(files, options?.dir);
   const outDir = path.join(dir, 'dist');
   const previous = process.env.NODE_ENV;
   try {
@@ -190,6 +204,8 @@ export async function buildWithWebpack(files: Record<string, string>): Promise<B
           },
           plugins: [plugin.neoSyringePlugin.webpack({ project })],
           infrastructureLogging: { level: 'error' },
+          ...(options?.cache !== undefined ? { cache: options.cache } : {}),
+          ...(options !== undefined ? { optimization: { minimize: false } } : {}),
         }, (error) => {
           // Callback error only. A missing provider throws at
           // packages/unplugin/src/index.ts:168. This helper does not read stats.
@@ -202,12 +218,12 @@ export async function buildWithWebpack(files: Record<string, string>): Promise<B
     return { code: readFileSync(path.join(outDir, 'app.cjs'), 'utf8') };
   } finally {
     restoreEnv(previous);
-    rmSync(dir, { recursive: true, force: true });
+    if (options?.dir === undefined) rmSync(dir, { recursive: true, force: true });
   }
 }
 
-export async function buildWithRspack(files: Record<string, string>): Promise<BundlerBuild> {
-  const dir = writeProject(files);
+export async function buildWithRspack(files: Record<string, string>, options?: RepeatedBuild): Promise<BundlerBuild> {
+  const dir = writeProject(files, options?.dir);
   const outDir = path.join(dir, 'dist');
   const previous = process.env.NODE_ENV;
   try {
@@ -253,10 +269,16 @@ export async function buildWithRspack(files: Record<string, string>): Promise<Bu
           },
           plugins: [plugin.neoSyringePlugin.rspack({ project })],
           infrastructureLogging: { level: 'error' },
+          ...(options?.cache !== undefined ? { cache: options.cache } : {}),
+          ...(options !== undefined ? { optimization: { minimize: false } } : {}),
         });
-        compiler.run((error) => {
-          // Callback error only. A missing provider throws at
-          // packages/unplugin/src/index.ts:168. This helper does not read stats.
+        compiler.run((error, stats?: { hasErrors: () => boolean; toString: (options?: object) => string }) => {
+          // A missing provider throws in the transform. Rspack reports that on stats, with a null
+          // callback error, when a persistent-cache rebuild runs the loader again.
+          if (!error && options !== undefined && stats?.hasErrors()) {
+            finish(new Error(stats.toString({ errors: true })));
+            return;
+          }
           finish(error);
         });
       } catch (error) {
@@ -266,6 +288,6 @@ export async function buildWithRspack(files: Record<string, string>): Promise<Bu
     return { code: readFileSync(path.join(outDir, 'rspack.cjs'), 'utf8') };
   } finally {
     restoreEnv(previous);
-    rmSync(dir, { recursive: true, force: true });
+    if (options?.dir === undefined) rmSync(dir, { recursive: true, force: true });
   }
 }
