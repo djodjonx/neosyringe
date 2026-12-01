@@ -14,6 +14,7 @@ import {
   type ValidationContext,
 } from './validators';
 import { CycleError, ErrorFormatter } from './errors';
+import { UNSUPPORTED_SHAPE_MESSAGE } from './errors/registrationErrors';
 import { TokenResolverService } from './shared';
 import { graphsFromSnapshot, mergedGraphFromSnapshot } from './graphAdapter';
 
@@ -180,6 +181,18 @@ function createSnapshot(program: ts.Program, validation: ValidationMode): Projec
         // (useValue+primitive, async+transient, mixed multi/non-multi)
         if (config.valueErrors) errors.push(...config.valueErrors);
         errors.push(...validator.validate(config, context));
+      }
+      for (const entry of collection.rejected) {
+        if (entry.reason === 'shape' && entry.node.getSourceFile().fileName === fileName) {
+          errors.push({
+            type: 'unsupported',
+            code: 'NEO_CONFIG_UNSUPPORTED',
+            message: UNSUPPORTED_SHAPE_MESSAGE,
+            node: entry.node,
+            sourceFile: entry.node.getSourceFile(),
+            context: { reason: 'container-shape' },
+          });
+        }
       }
       const sourceFile = program.getSourceFile(fileName);
       if (sourceFile && !sourceFile.isDeclarationFile) {

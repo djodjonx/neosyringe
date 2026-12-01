@@ -403,7 +403,7 @@ export const containerB = defineBuilderConfig({ name: 'ContainerB', /* ... */ })
 
 ### `defineBuilderConfig() called at runtime` / unresolved `defineBuilderConfig(` in the output
 
-**Cause**: The call site couldn't be transformed — most commonly a bare `return defineBuilderConfig({...})` with no intermediate variable. The build now rejects this shape explicitly (`UnsupportedContainerShapeError`) instead of shipping it untransformed. See the [error reference](/api/errors#unsupported-container-shape-build-time-not-a-coded-diagnostic).
+**Cause**: The call site couldn't be transformed — most commonly a bare `return defineBuilderConfig({...})` with no intermediate variable. The CLI and the editor report `NEO_CONFIG_UNSUPPORTED` at the call; the build fails with the same message. See the [error reference](/api/errors#unsupported-container-shape).
 
 **Fix**: Assign to a `const` first: `const container = defineBuilderConfig({...}); return container;`.
 

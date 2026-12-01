@@ -12,7 +12,7 @@ Each code below exists in `packages/*/src`. `tests/e2e/t20-docs-examples.test.ts
 
 | Code | Raised when | Run |
 |------|-------------|-----|
-| `NEO_CONFIG_UNSUPPORTED` | A configuration shape the build cannot read: a non-literal `runtime.profile`, `useValue` declared `owned`, `mode: 'open'` with `roots`. For `initialization`: a `concurrency` that is not a positive integer literal (`0`, a negative number, `1.5`, a variable, a string), a spread or computed member, an `initialization` that is not an object literal (`packages/core/src/analyzer/parsers/ConfigParser.ts:215`), and a partial that declares `initialization` (`packages/core/src/analyzer/collectors/ConfigCollector.ts:927`). For `scopeInputs`: a list that is not a literal array, a spread, an element that is not a `useInterface<T>()` or `useProperty(...)` token (a class token, `{ token, multi: true }`), an alias (`useExisting`) that carries a `provider`, `useFactory`, `useValue`, `lifecycle`, `ownership`, `dependencies` or `multi`, an alias whose token is a property token, and an alias listed in `optimization.eager` (list its target; `packages/core/src/analyzer/parsers/InjectionParser.ts:410` to `:405`, `packages/core/src/analyzer/parsers/ConfigParser.ts:397`), and a partial that declares `scopeInputs` (not supported in a partial in this version, `packages/core/src/analyzer/parsers/ConfigParser.ts:266`). Each is reported at its own element, or at the list (`packages/core/src/analyzer/parsers/ConfigParser.ts:258` to `:276`). Also a configuration argument, an `injections` list, an `extends` list, or an element of those lists that is not written inline (`packages/core/src/analyzer/collectors/ConfigCollector.ts:321`, `:418`, `:445`, `:808` and `:813`); a shorthand, a spread assignment, a string key or a computed key inside a registration (`packages/core/src/analyzer/parsers/InjectionParser.ts:148`); and `lifecycle`, `multi`, `scoped` or `useFactory` when the value is not a static literal (`packages/core/src/analyzer/parsers/InjectionParser.ts:159`, `:167`, `:175` and `:184`). The literal is the flow type at the use (`packages/core/src/analyzer/parsers/InjectionParser.ts:514`). A spread, a string key or a computed key of the configuration object is the same code (`packages/core/src/analyzer/collectors/ConfigCollector.ts:846`). An `extends` element that is not a partial is too (`packages/core/src/analyzer/collectors/ConfigCollector.ts:828`). | yes |
+| `NEO_CONFIG_UNSUPPORTED` | A configuration shape the build cannot read: a non-literal `runtime.profile`, `useValue` declared `owned`, `mode: 'open'` with `roots`. For `initialization`: a `concurrency` that is not a positive integer literal (`0`, a negative number, `1.5`, a variable, a string), a spread or computed member, an `initialization` that is not an object literal (`packages/core/src/analyzer/parsers/ConfigParser.ts:215`), and a partial that declares `initialization` (`packages/core/src/analyzer/collectors/ConfigCollector.ts:927`). For `scopeInputs`: a list that is not a literal array, a spread, an element that is not a `useInterface<T>()` or `useProperty(...)` token (a class token, `{ token, multi: true }`), an alias (`useExisting`) that carries a `provider`, `useFactory`, `useValue`, `lifecycle`, `ownership`, `dependencies` or `multi`, an alias whose token is a property token, and an alias listed in `optimization.eager` (list its target; `packages/core/src/analyzer/parsers/InjectionParser.ts:410` to `:405`, `packages/core/src/analyzer/parsers/ConfigParser.ts:397`), and a partial that declares `scopeInputs` (not supported in a partial in this version, `packages/core/src/analyzer/parsers/ConfigParser.ts:266`). Each is reported at its own element, or at the list (`packages/core/src/analyzer/parsers/ConfigParser.ts:258` to `:276`). Also a configuration argument, an `injections` list, an `extends` list, or an element of those lists that is not written inline (`packages/core/src/analyzer/collectors/ConfigCollector.ts:321`, `:418`, `:445`, `:808` and `:813`); a shorthand, a spread assignment, a string key or a computed key inside a registration (`packages/core/src/analyzer/parsers/InjectionParser.ts:148`); and `lifecycle`, `multi`, `scoped` or `useFactory` when the value is not a static literal (`packages/core/src/analyzer/parsers/InjectionParser.ts:159`, `:167`, `:175` and `:184`). The literal is the flow type at the use (`packages/core/src/analyzer/parsers/InjectionParser.ts:514`). A spread, a string key or a computed key of the configuration object is the same code (`packages/core/src/analyzer/collectors/ConfigCollector.ts:846`). An `extends` element that is not a partial is too (`packages/core/src/analyzer/collectors/ConfigCollector.ts:828`). A `defineBuilderConfig` call that is neither assigned to a variable nor `export default` is the same code, reported at the call (`packages/core/src/analyzer/snapshot.ts:187`). | yes |
 | `NEO_FACTORY_DEPENDENCIES_REQUIRED` | A factory has no `dependencies` list in strict validation. In `compatible` it is a warning (the factory is opaque). | yes |
 | `NEO_ASYNC_TRANSIENT` | An async factory with `lifecycle: 'transient'`. | yes |
 | `NEO_DISPOSABLE_TRANSIENT_CAPTURED` | A singleton captures a disposable transient, including through a chain of non-disposable transients. A singleton with `scoped: true` is still refused. A transient consumer, including one with `scoped: true`, is not. Strict is an error. `validation: 'compatible'` is a warning only on the core analyzer (`packages/core/src/analyzer/validators/DisposableTransientCaptureValidator.ts:304`). The plugin and the CLI stay strict (`packages/unplugin/src/session.ts:561`, `packages/cli/src/index.ts:105`). | yes |
@@ -231,22 +231,14 @@ All registrations for a token must consistently use multi: true or not at all.
 
 ---
 
-## Unsupported Container Shape (build time, not a coded diagnostic)
+## Unsupported Container Shape
 
-`defineBuilderConfig(...)` was called in a shape the build plugin cannot locate and replace — most commonly, returned directly from a function with no intermediate variable.
+`NEO_CONFIG_UNSUPPORTED` at a `defineBuilderConfig(...)` call that is neither assigned to a variable nor `export default` (`packages/core/src/analyzer/snapshot.ts:187`). The CLI and the editor report it at that call. The build still fails with the same message (`packages/core/src/analyzer/errors/registrationErrors.ts:87`, `packages/core/src/analyzer/graphAdapter.ts:169`).
 
-```
-defineBuilderConfig() must be assigned to a variable — 'const container = defineBuilderConfig({...})'
-(then `return container;` separately if inside a function) — or used as
-'export default defineBuilderConfig({...})'. A bare 'return defineBuilderConfig({...})' (or any other
-shape) cannot be located for replacement and would silently ship the untransformed call, which is
-unsafe at runtime.
-```
-
-**Fix:** Assign the result to a `const` first, then return it:
+**Fix:** Assign the container to a const, then return the const.
 
 ```typescript
-// ❌ Fails the build
+// ❌ Fails the build, the CLI and the editor
 export function buildContainer() {
   return defineBuilderConfig({ injections: [ /* ... */ ] });
 }
@@ -257,8 +249,6 @@ export function buildContainer() {
   return container;
 }
 ```
-
-This used to fail silently — no error, and the raw `defineBuilderConfig()` call shipped untouched, throwing an unrelated runtime error the first time it was ever invoked. It is now caught and rejected at build time.
 
 ---
 

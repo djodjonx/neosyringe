@@ -672,7 +672,7 @@ export interface ErrorContext {
 /**
  * Causes of a diagnostic code that need their own fix. A cause without a reason keeps the hint of its code.
  * - `NEO_CONFIG_UNSUPPORTED`: `value-owned`, `open-mode-roots`, `unsupported-mode`, `eager-alias`,
- *   `partial-scope-inputs`, `partial-initialization`, `inline-shape`, `static-option`.
+ *   `partial-scope-inputs`, `partial-initialization`, `inline-shape`, `static-option`, `container-shape`.
  * - `NEO_DUPLICATE_PROVIDER`: `parent-override` (a token the parent container already registers).
  * - `NEO_UNKNOWN_CONTAINER`: `unknown-receiver`, `dynamic-list` (a `resolveMany` list that is not a literal).
  */
@@ -687,7 +687,8 @@ export type DiagnosticReason =
   | 'unknown-receiver'
   | 'dynamic-list'
   | 'inline-shape'
-  | 'static-option';
+  | 'static-option'
+  | 'container-shape';
 
 /** Machine-readable diagnostic codes this analyzer emits. */
 export type DiagnosticCode =
