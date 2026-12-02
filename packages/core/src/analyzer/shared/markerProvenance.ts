@@ -224,6 +224,127 @@ export function resolveNeoMarker(checker: ts.TypeChecker, node: ts.Node): NeoMar
   return null;
 }
 
+function typeOnlyImport(decl: ts.Node): boolean {
+  if (TSContext.ts.isImportSpecifier(decl)) {
+    if (decl.isTypeOnly) return true;
+    const clause = decl.parent.parent;
+    return TSContext.ts.isImportClause(clause) && clause.isTypeOnly;
+  }
+  if (TSContext.ts.isNamespaceImport(decl)) {
+    const clause = decl.parent;
+    return TSContext.ts.isImportClause(clause) && clause.isTypeOnly;
+  }
+  return false;
+}
+
+function recordedResolution(
+  program: ts.Program,
+  sourceFile: ts.SourceFile,
+  moduleName: string,
+  mode: ts.ResolutionMode,
+): { resolvedModule?: unknown } | undefined {
+  const lookup = program as ts.Program & {
+    getResolvedModule?(
+      file: ts.SourceFile,
+      moduleName: string,
+      mode: ts.ResolutionMode,
+    ): { resolvedModule?: unknown } | undefined;
+  };
+  if (typeof lookup.getResolvedModule !== 'function') return undefined;
+  return lookup.getResolvedModule(sourceFile, moduleName, mode);
+}
+
+/** True when module resolution finds no file. A file with no types still counts as found. */
+function specifierResolvesToNoFile(program: ts.Program, spec: ts.StringLiteral): boolean {
+  const sourceFile = spec.getSourceFile();
+  const mode = program.getModeForUsageLocation(sourceFile, spec);
+  const recorded = recordedResolution(program, sourceFile, spec.text, mode);
+  if (recorded !== undefined) return recorded.resolvedModule === undefined;
+  return TSContext.ts.resolveModuleName(
+    spec.text,
+    sourceFile.fileName,
+    program.getCompilerOptions(),
+    TSContext.ts.sys,
+    undefined,
+    undefined,
+    mode,
+  ).resolvedModule === undefined;
+}
+
+function unresolvedSpecifier(
+  program: ts.Program,
+  call: ts.CallExpression,
+  decl: ts.Node,
+  marker: NeoMarkerName,
+): { call: ts.CallExpression; specifier: ts.StringLiteral; marker: NeoMarkerName } | undefined {
+  const spec = moduleSpecifierNode(decl);
+  if (!spec || !TSContext.ts.isStringLiteral(spec)) return undefined;
+  if (spec.text === NEO_SYRINGE_SPECIFIER) return undefined;
+  if (!specifierResolvesToNoFile(program, spec)) return undefined;
+  return { call, specifier: spec, marker };
+}
+
+function unresolvedOf(
+  program: ts.Program,
+  checker: ts.TypeChecker,
+  call: ts.CallExpression,
+): { call: ts.CallExpression; specifier: ts.StringLiteral; marker: NeoMarkerName } | undefined {
+  const expr = call.expression;
+  let root: ts.Identifier | undefined;
+  let member: string | undefined;
+  if (TSContext.ts.isIdentifier(expr)) {
+    root = expr;
+  } else if (TSContext.ts.isPropertyAccessExpression(expr) && TSContext.ts.isIdentifier(expr.expression)) {
+    root = expr.expression;
+    member = expr.name.text;
+  } else {
+    return undefined;
+  }
+  const symbol = checker.getSymbolAtLocation(root);
+  if (!symbol) return undefined;
+  for (const decl of symbol.declarations ?? []) {
+    if (typeOnlyImport(decl)) continue;
+    if (TSContext.ts.isImportSpecifier(decl)) {
+      const marker = asMarker(exportedName(decl));
+      if (!marker) continue;
+      const hit = unresolvedSpecifier(program, call, decl, marker);
+      if (hit) return hit;
+    } else if (TSContext.ts.isNamespaceImport(decl) && member !== undefined) {
+      const marker = asMarker(member);
+      if (!marker) continue;
+      const hit = unresolvedSpecifier(program, call, decl, marker);
+      if (hit) return hit;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The first call whose callee is a marker imported from a module that
+ * resolution does not find. A type-only import is skipped. A specifier that
+ * resolves to a file is not a hit, even when that file has no types.
+ */
+export function unresolvedMarkerCall(
+  checker: ts.TypeChecker,
+  sourceFile: ts.SourceFile,
+  program: ts.Program,
+): { call: ts.CallExpression; specifier: ts.StringLiteral; marker: NeoMarkerName } | undefined {
+  let unresolved: { call: ts.CallExpression; specifier: ts.StringLiteral; marker: NeoMarkerName } | undefined;
+  const visit = (node: ts.Node): void => {
+    if (unresolved) return;
+    if (TSContext.ts.isCallExpression(node)) {
+      const hit = unresolvedOf(program, checker, node);
+      if (hit) {
+        unresolved = hit;
+        return;
+      }
+    }
+    TSContext.ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return unresolved;
+}
+
 /** True when any call in the file resolves to a NeoSyringe marker. */
 export function sourceFileUsesMarker(checker: ts.TypeChecker, sourceFile: ts.SourceFile): boolean {
   let found = false;

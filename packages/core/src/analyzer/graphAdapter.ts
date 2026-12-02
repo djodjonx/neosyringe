@@ -27,7 +27,7 @@ import { getSimpleName } from './utils/TokenUtils';
 import type { TokenResolverService } from './shared/TokenResolverService';
 import { declaredFactoryEdges, stampRegistration, valueCaptureFor } from './shared/registrationGraph';
 import { aliasMismatchMessage, aliasTypeMismatch } from './shared/aliasLinks';
-import { UNSUPPORTED_SHAPE_MESSAGE, UnsupportedContainerShapeError } from './errors/registrationErrors';
+import { SHARED_STATEMENT_MESSAGE, UNSUPPORTED_SHAPE_MESSAGE, UnsupportedContainerShapeError } from './errors/registrationErrors';
 
 /** What the adapter needs from the analyzer: the checker, the shared token service and the validation mode. */
 export interface AdapterEnv {
@@ -44,8 +44,11 @@ function emptyGraph(): DependencyGraph {
   return { containerId: 'DefaultContainer', nodes: new Map(), roots: [], errors: [] };
 }
 
-function shapeError(node: ts.CallExpression): UnsupportedContainerShapeError {
-  return new UnsupportedContainerShapeError(UNSUPPORTED_SHAPE_MESSAGE, node, node.getSourceFile());
+function shapeError(
+  node: ts.CallExpression,
+  message = UNSUPPORTED_SHAPE_MESSAGE,
+): UnsupportedContainerShapeError {
+  return new UnsupportedContainerShapeError(message, node, node.getSourceFile());
 }
 
 /**
@@ -164,6 +167,7 @@ export class GraphAdapter {
   /** One graph per defineBuilderConfig call, parents included, in discovery order. */
   graphs(): DependencyGraph[] {
     const graphs: DependencyGraph[] = [];
+    const statements = new Set<string>();
     for (const entry of this.collection.discovery) {
       if (isRejected(entry)) {
         throw shapeError(entry.node);
@@ -172,6 +176,9 @@ export class GraphAdapter {
       const graph = emptyGraph();
       if (!positionsOfCall(entry.node, graph)) throw shapeError(entry.node);
       this.stampCall(graph, entry.node);
+      const statementKey = `${graph.sourceFileName}\n${graph.variableStatementStart}`;
+      if (statements.has(statementKey)) throw shapeError(entry.node, SHARED_STATEMENT_MESSAGE);
+      statements.add(statementKey);
       this.build(graph, entry);
       this.resolve(graph, true);
       graphs.push(graph);

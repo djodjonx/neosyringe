@@ -89,3 +89,6 @@ export const UNSUPPORTED_SHAPE_MESSAGE =
   "(then `return container;` separately if inside a function) — or used as 'export default defineBuilderConfig({...})'. " +
   "A bare 'return defineBuilderConfig({...})' (or any other shape) cannot be located for replacement and would " +
   "silently ship the untransformed call, which is unsafe at runtime.";
+
+export const SHARED_STATEMENT_MESSAGE =
+  'defineBuilderConfig() calls must each have their own variable statement.';
