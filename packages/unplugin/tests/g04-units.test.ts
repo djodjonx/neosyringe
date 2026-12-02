@@ -605,7 +605,7 @@ describe('G04 units: plugin state, watcher, close, analysis cache', () => {
     const ts1 = ts.readConfigFile(config, ts.sys.readFile);
     const parsed = ts.parseJsonConfigFileContent(ts1.config, ts.sys, dir, undefined, config);
     const state = blankState();
-    state.resolved = { root: dir, options: parsed.options, configPath: config };
+    state.resolved = { root: dir, options: parsed.options, configPath: config, references: [] };
     const container = path.join(dir, 'c.ts');
     const usage = path.join(dir, 'u.ts');
     writeFiles(dir, { 'c.ts': CONTAINER, 'u.ts': 'export const v = 1;\n' });
@@ -750,7 +750,7 @@ describe('G04 units: plugin state, watcher, close, analysis cache', () => {
 
 describe('G04 units: environments, roots, declaration probe', () => {
   function slot(dir: string, session: ProjectSession): ProjectSlot {
-    return { key: 'k', session, config: { root: dir, options: OPTIONS, configPath: path.join(dir, 'tsconfig.json') } };
+    return { key: 'k', session, config: { root: dir, options: OPTIONS, configPath: path.join(dir, 'tsconfig.json'), references: [] } };
   }
 
   it('G04-U43 each environment has its own session: alternating them builds no Program and closes nothing', () => {

@@ -8,7 +8,7 @@ Use this table when choosing a layout for a production pilot. The detailed evide
 | Installed token producer with a compatible tokens manifest | Supported; identity survives relocation and compatible package copies |
 | Linked `workspace:*` token producer | Requires the documented package boundary; the CLI/editor may require `preserveSymlinks` or an archive install |
 | Relative/paths import of another producer's declaration files | Refused for an unsupported manifest boundary; install the producer as a package |
-| Root tsconfig with project references | References are not traversed automatically; configure a plugin per project or an explicit root include. A references-only root makes `neosyringe-check` exit 1 with `NEO_PROJECT_REFERENCES_UNSUPPORTED` |
+| Root tsconfig with project references | References are not traversed automatically. A references-only root fails the plugin build and makes `neosyringe-check` exit 1 with `NEO_PROJECT_REFERENCES_UNSUPPORTED`. A root that also lists its own files keeps one warning and is still analysed. |
 | Very large registration list | 10 000 registrations have consumer-type coverage; this is not an HTTP throughput guarantee |
 | Very deep constructor chain | Analysis and runtime have different limits; recursive runtime construction remains subject to engine stack limits |
 | Node versions | The main CI matrix exercises Node 20/22/24; cite the run for the exact release candidate |

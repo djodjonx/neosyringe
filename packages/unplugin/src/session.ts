@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import { TraceMap, decodedMappings, encodedMappings, originalPositionFor, type SourceMapSegment } from '@jridgewell/trace-mapping';
 import * as ts from 'typescript';
-import { Analyzer, CollisionRegistry, formatUnsupportedMarker, resolveNeoMarker, resolveProjectConfig, sourceFileUsesMarker, stableCodeOf, stableSeverityOf, unresolvedMarkerCall } from '@djodjonx/neosyringe-core/analyzer';
+import { Analyzer, CollisionRegistry, formatUnsupportedMarker, projectReferencesMessage, referenceListing, resolveNeoMarker, resolveProjectConfig, sourceFileUsesMarker, stableCodeOf, stableSeverityOf, unresolvedMarkerCall } from '@djodjonx/neosyringe-core/analyzer';
 import type { AnalysisError, DependencyGraph, DependencyNode, SourceOrigin, SourceRewrite } from '@djodjonx/neosyringe-core/analyzer';
 import { Generator, GraphValidator, ModuleHelpers, NamePool, reservedNamesOf, snapshotOfFiles, type CopyMapping, type GraphValidationError, type Snapshot } from '@djodjonx/neosyringe-core/generator';
 import { TSContext } from '@djodjonx/neosyringe-core/context';
@@ -44,8 +44,8 @@ export interface ResolvedSessionConfig {
   fileNames?: readonly string[];
   /** `optionsFingerprint(options)`, computed once per resolution. */
   fingerprint?: string;
-  /** The tsconfig names `references`. The session analyses the root project only. */
-  references?: boolean;
+  /** Absolute paths of `references`. Empty when the tsconfig lists none. The session analyses the root project only. */
+  references: readonly string[];
 }
 
 /** Session map for one transformed file, plus the user's original text. */
@@ -518,17 +518,10 @@ function resolveCached(input: SessionInput): ResolvedSessionConfig {
     contentStamp: chain,
     fileNames: resolved.fileNames,
     fingerprint: optionsFingerprint(resolved.options),
-    references: declaresReferences(resolved.configPath),
+    references: resolved.references,
   };
   input.state.resolved = stored;
   return stored;
-}
-
-/** The root tsconfig names `references`. They are not inherited through `extends`, so only its own text counts. */
-function declaresReferences(configPath: string): boolean {
-  const config: unknown = ts.readConfigFile(configPath.replace(/\\/g, '/'), ts.sys.readFile).config;
-  return typeof config === 'object' && config !== null && 'references' in config
-    && Array.isArray(config.references) && config.references.length > 0;
 }
 
 const REFERENCES_NOTICE =
@@ -912,7 +905,7 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
     program = input.hostProgram;
     analysisProgram = input.hostProgram;
   } else {
-    const config: ResolvedSessionConfig = resolved ?? { root: input.cwd, options: {}, configPath: '' };
+    const config: ResolvedSessionConfig = resolved ?? { root: input.cwd, options: {}, configPath: '', references: [] };
     const project = projectFor(input, config);
     // The text of this file as the bundler gives it, then whatever changed on disk since the last build
     // of the program (no watcher event needed), then the program of every root and every overlay.
@@ -1163,7 +1156,19 @@ export function runCompilationSession(input: SessionInput): SessionOutput {
     return TSContext.runWithProjectRoot(path.dirname(configFilePath), () => compileWith(input, undefined));
   }
   const resolved = resolveCached(input);
-  if (resolved.references === true && !input.state.referencesNoticed) {
+  const references = resolved.references;
+  if ((resolved.fileNames ?? []).length === 0 && references.length > 0) {
+    const file = programFileName(input.id);
+    const listing = referenceListing(references, file);
+    throw new Error(`${input.errorPrefix} ${projectReferencesMessage({
+      configPath: resolved.configPath,
+      references,
+      file,
+      listing,
+      base: input.cwd,
+    })}`);
+  }
+  if (references.length > 0 && !input.state.referencesNoticed) {
     input.state.referencesNoticed = true;
     if (input.warn) input.warn(REFERENCES_NOTICE);
     else console.warn(REFERENCES_NOTICE);

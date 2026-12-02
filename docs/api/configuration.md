@@ -71,16 +71,16 @@ module.exports = {
 
 ### Plugin options <Badge type="tip" text="main only" />
 
-Every entry point (`.vite()`, `.rollup()`, `.webpack()`, `.esbuild()`) takes `NeoSyringePluginOptions` (`packages/unplugin/src/index.ts:13`):
+Every entry point (`.vite()`, `.rollup()`, `.webpack()`, `.esbuild()`) takes `NeoSyringePluginOptions` (`packages/unplugin/src/index.ts:30`):
 
 | Option | Default | Effect |
 |--------|---------|--------|
-| `project` | nearest `tsconfig.json` | tsconfig to compile with. |
+| `project` | nearest `tsconfig.json` from the bundler root | tsconfig to compile with. A relative path starts at that root (Vite `root`, webpack/Rspack `context`, esbuild `absWorkingDir`; Rollup: the working directory) (`packages/unplugin/src/index.ts:44`, `packages/unplugin/src/index.ts:120`). |
 | `debug` | `false` | Embeds `_graph` data. Forced off when `NODE_ENV=production`. |
 | `devtools` | `false` | Graph page on the Vite dev server only. |
-| `validation` | `'strict'` | **Drives only the usage check at the end of the build.** The analyzer that transforms each file stays strict, so `'compatible'` does not make a factory without `dependencies` legal (`packages/unplugin/src/index.ts:34` to `:37`). See the [migration guide](/guide/migration#validation-compatible-does-not-rescue-it-in-the-plugin). |
+| `validation` | `'strict'` | **Drives only the usage check at the end of the build.** The analyzer that transforms each file stays strict, so `'compatible'` does not make a factory without `dependencies` legal (`packages/unplugin/src/index.ts:50` to `:55`). See the [migration guide](/guide/migration#validation-compatible-does-not-rescue-it-in-the-plugin). |
 | `testOverrides` | `false` | Turns on `override()`, `overrideMany()` and `clearOverrides()`. Refused when `NODE_ENV=production`. |
-| `observation` | `false` | Adds `observe()` and `stateSnapshot()` to every container, and events around each construct, initialize step and dispose (`packages/unplugin/src/index.ts:51`). Allowed when `NODE_ENV=production`: it is meant for production. Off, the output is the output of a build without the option. See [Observability](/guide/observability). |
+| `observation` | `false` | Adds `observe()` and `stateSnapshot()` to every container, and events around each construct, initialize step and dispose (`packages/unplugin/src/index.ts:64`). Allowed when `NODE_ENV=production`: it is meant for production. Off, the output is the output of a build without the option. See [Observability](/guide/observability). |
 
 ## TypeScript LSP Plugin
 

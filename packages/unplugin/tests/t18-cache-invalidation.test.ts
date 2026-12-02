@@ -486,8 +486,8 @@ describe('T18 cache invalidation', () => {
     const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, dir, undefined, config);
     const stateA = blankState();
     const stateB = blankState();
-    stateA.resolved = { root: dir, options: parsed.options, configPath: config };
-    stateB.resolved = { root: dir, options: parsed.options, configPath: config };
+    stateA.resolved = { root: dir, options: parsed.options, configPath: config, references: [] };
+    stateB.resolved = { root: dir, options: parsed.options, configPath: config, references: [] };
     const sources = new Map<string, string>([[path.join(dir, 'app.ts'), user]]);
     usageErrorsAtBuildEnd(sources, stateA, 'strict');
     writeFileSync(dts, textB);
