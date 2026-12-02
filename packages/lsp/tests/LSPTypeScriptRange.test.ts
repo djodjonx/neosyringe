@@ -67,6 +67,45 @@ describe('editor typescript range', () => {
     expect(onPlain.filter((diagnostic) => diagnostic.code === 9994)).toEqual([]);
   });
 
+  it('an unsupported editor TypeScript keeps every other language-service method', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'neo-lsp-ts-range-forward-'));
+    scratch.push(root);
+    const container = path.join(root, 'container.ts');
+    const source = "const bad: number = 'no';\nexport const container = defineBuilderConfig({ injections: [] });\n";
+    mkdirSync(root, { recursive: true });
+    writeFileSync(container, source);
+    const names = [container];
+    const options: ts.CompilerOptions = { strict: true, noLib: true, types: [], noEmit: true };
+    const host: ts.LanguageServiceHost = {
+      getScriptFileNames: () => names,
+      getScriptVersion: () => '1',
+      getScriptSnapshot: (name) => {
+        const content = ts.sys.readFile(name);
+        return content === undefined ? undefined : ts.ScriptSnapshot.fromString(content);
+      },
+      getCurrentDirectory: () => root,
+      getCompilationSettings: () => options,
+      getDefaultLibFileName: () => 'lib.d.ts',
+      fileExists: (name) => ts.sys.fileExists(name),
+      readFile: (name) => ts.sys.readFile(name),
+      readDirectory: (dir, extensions, exclude, include, depth) => ts.sys.readDirectory(dir, extensions, exclude, include, depth),
+      directoryExists: (dir) => ts.sys.directoryExists(dir),
+    };
+    const service = ts.createLanguageService(host, ts.createDocumentRegistry());
+    services.push(service);
+    const editorTs = { ...ts, version: '6.0.3' } as typeof ts;
+    const proxy = init({ typescript: editorTs }).create({ languageService: service });
+    const position = source.indexOf('container');
+    const quickInfo = proxy.getQuickInfoAtPosition(container, position);
+    const bareQuickInfo = service.getQuickInfoAtPosition(container, position);
+    const syntax = proxy.getSyntacticDiagnostics(container);
+    const bareSyntax = service.getSyntacticDiagnostics(container);
+
+    expect(quickInfo).toBeDefined();
+    expect(quickInfo).toEqual(bareQuickInfo);
+    expect(syntax).toEqual(bareSyntax);
+  });
+
   it('definePartialConfig file gets exactly one 9994', () => {
     const root = mkdtempSync(path.join(tmpdir(), 'neo-lsp-ts-range-partial-'));
     scratch.push(root);
