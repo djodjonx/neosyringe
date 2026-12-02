@@ -57,6 +57,7 @@ Commands:
 --retention-report <path> writes the file and still validates. --retention-report alone prints only the
 report on stdout (banner and errors go to stderr) and cannot be combined with --json or --mermaid.
 A flag without its value, or --container without --explain, is a usage error (exit 2).
+An unknown argument, a positional argument or a --name=value form is a usage error (exit 2).
 The retention report gives causes and paths only: no size attribution.
 `;
 
@@ -88,7 +89,7 @@ export function parseArgs(argv: string[]): CliArgs {
     }
     if (argv[i] === '--graph') {
       const next = argv[i + 1];
-      graph = next && !next.startsWith('--') ? next : true;
+      graph = isValue(next) ? next : true;
     }
     if (argv[i] === '--mermaid') {
       mermaid = true;
@@ -127,6 +128,8 @@ export function parseArgs(argv: string[]): CliArgs {
  * `argv` is needed because `parseArgs` drops a flag that has no value.
  */
 export function findUsageError(argv: string[], args: CliArgs): string | undefined {
+  const unknown = findUnknownArgument(argv);
+  if (unknown !== undefined) return unknown;
   if (argv.includes('--explain') && args.explain === undefined) {
     return '--explain needs a token (a simple name or a full token id).';
   }
@@ -164,6 +167,47 @@ export function findDoctorUsageError(argv: string[]): string | undefined {
       continue;
     }
     return `doctor: unknown argument ${argument}. It takes --json, --probe-build and --project <path>.`;
+  }
+  return undefined;
+}
+
+const NO_VALUE = new Set(['--json', '--mermaid', '--help', '--allow-empty']);
+const REQUIRED = new Set(['--project', '-p', '--tokens-manifest', '--contract-version']);
+const CONSUMED = new Set(['--explain', '--container']);
+const OPTIONAL = new Set(['--graph', '--retention-report']);
+const VALUE_TAKING = new Set(['--project', '-p', '--tokens-manifest', '--contract-version', '--explain', '--container', '--graph', '--retention-report']);
+
+function missingRequired(flag: string): string {
+  if (flag === '-p' || flag === '--project') return `${flag} needs a tsconfig path.`;
+  return `${flag} needs a value.`;
+}
+
+/**
+ * The first argument the main command does not take, or undefined.
+ * `--explain` and `--container` without a value are left to `findUsageError`, so those messages stay as they are.
+ */
+export function findUnknownArgument(argv: string[]): string | undefined {
+  for (let i = 0; i < argv.length; i++) {
+    const argument = argv[i] ?? '';
+    const equals = argument.indexOf('=');
+    if (equals !== -1 && argument.startsWith('-')) {
+      const name = argument.slice(0, equals);
+      const value = argument.slice(equals + 1);
+      if (VALUE_TAKING.has(name)) return `unknown argument ${argument}. Write ${name} ${value}.`;
+      return `unknown argument ${argument}.`;
+    }
+    if (NO_VALUE.has(argument)) continue;
+    if (REQUIRED.has(argument)) {
+      const next = argv[i + 1];
+      if (!isValue(next)) return missingRequired(argument);
+      i += 1;
+      continue;
+    }
+    if (OPTIONAL.has(argument) || CONSUMED.has(argument)) {
+      if (isValue(argv[i + 1])) i += 1;
+      continue;
+    }
+    return `unknown argument ${argument}.`;
   }
   return undefined;
 }

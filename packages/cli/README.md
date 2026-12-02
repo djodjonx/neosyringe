@@ -107,6 +107,7 @@ so the redirect gives a valid JSON file. With a path, the report is written to t
 | `--retention-report` (no path) with `--json` or `--mermaid` | usage error (exit 2): two documents cannot share stdout; give a path |
 | `--explain` with `--retention-report`, `--graph` or `--mermaid` | usage error (exit 2) |
 | `--explain` without a token, `--container` without a value, `--container` without `--explain` | usage error (exit 2) |
+| unknown argument, positional argument, `--name=value`, `-p`/`--tokens-manifest`/`--contract-version` without a value | usage error (exit 2) |
 
 | Exit | Meaning |
 |---|---|
