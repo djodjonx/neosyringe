@@ -11,7 +11,7 @@ export {
   type SourceSpan,
 } from './ir';
 export { GraphAdapter, graphsFromSnapshot, mergedGraphFromSnapshot, positionsOfCall, type AdapterEnv } from './graphAdapter';
-export { resolveProjectConfig } from '../resolveProjectConfig';
+export { projectReferencesMessage, referenceListing, resolveProjectConfig } from '../resolveProjectConfig';
 export type { ResolvedProjectConfig } from '../resolveProjectConfig';
 export * from './types';
 export * from './shared';

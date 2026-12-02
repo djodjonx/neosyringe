@@ -42,8 +42,8 @@ export interface NeoSyringePluginOptions {
    */
   devtools?: boolean;
   /**
-   * tsconfig to compile with. Resolved from the working directory.
-   * When omitted, the nearest tsconfig.json is used.
+   * tsconfig to compile with. Resolved from the bundler root (Vite `root`, webpack/Rspack `context`,
+   * esbuild `absWorkingDir`; Rollup: working directory). When omitted, the nearest tsconfig.json from that root.
    */
   project?: string;
   /**
@@ -115,6 +115,9 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
   const testOverrides = resolveTestOverridesFlag(options.testOverrides);
   const observation = options.observation === true;
   const project = options.project || undefined;
+  // Set by the bundler hook. Rollup never sets it, so each call reads the working directory then.
+  let bundlerRoot: string | undefined;
+  const rootDir = () => bundlerRoot ?? process.cwd();
   const state: SessionState = {
     registeredTokens: new Set(),
     usedTokens: new Map(),
@@ -231,7 +234,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
       if (extension !== '.ts' && extension !== '.tsx') return undefined;
       if (devtoolsActive()) forgetDevtoolsFile(id);
       const environment = environmentName(this);
-      trackSourceText(state, process.cwd(), programFileName(id), code, environment);
+      trackSourceText(state, rootDir(), programFileName(id), code, environment);
       // A file that stops matching leaves the check: a text kept from an earlier build of a watch would be judged.
       if (hasNeoSyringeMarkers(code) || textCallsResolve(code)) {
         textsOf(environment).set(programFileName(id), code);
@@ -241,7 +244,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
       if (!hasNeoSyringeMarkers(code)) return;
 
       // Missing tsconfig is an error only when a call can reach a marker.
-      if (!project && !state.resolved && !ts.findConfigFile(process.cwd(), ts.sys.fileExists, 'tsconfig.json')) {
+      if (!project && !state.resolved && !ts.findConfigFile(rootDir(), ts.sys.fileExists, 'tsconfig.json')) {
         const probe: ts.CompilerOptions = {
           module: ts.ModuleKind.ESNext,
           moduleResolution: ts.ModuleResolutionKind.Bundler,
@@ -254,7 +257,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
         code,
         id,
         project,
-        cwd: process.cwd(),
+        cwd: rootDir(),
         emitDebugHelpers,
         testOverrides,
         observation,
@@ -353,7 +356,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
         state.collisions?.bind(programFileName(id));
         for (const texts of sourceTexts.values()) texts.delete(programFileName(id));
       }
-      applyWatchChange(state, normalizeModuleId(id), change.event, process.cwd(), project);
+      applyWatchChange(state, normalizeModuleId(id), change.event, rootDir(), project);
       // Vite runs watchChange before hotUpdate, and also when hmr is false
       // (packages/unplugin/node_modules/vite/dist/node/chunks/node.js:24955, :24979).
       hardInvalidateDependents(this, id, Date.now());
@@ -377,9 +380,21 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
       },
     },
 
+    webpack(compiler) {
+      bundlerRoot = compiler.context;
+    },
+    rspack(compiler) {
+      bundlerRoot = compiler.context;
+    },
+    esbuild: {
+      config(options) {
+        if (options.absWorkingDir) bundlerRoot = options.absWorkingDir;
+      },
+    },
     vite: {
       configResolved(config) {
         foldSources = config.command === 'build';
+        bundlerRoot = config.root;
       },
       generateBundle(outputOptions, bundle) {
         restoreFolded(outputOptions, bundle);

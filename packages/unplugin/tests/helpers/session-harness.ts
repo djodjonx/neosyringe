@@ -153,9 +153,9 @@ export class Workspace {
     return file;
   }
 
-  /** A Vite plugin on a tsconfig. It is closed by `release`. */
-  vite(project: string): Hooks {
-    const plugin = neoSyringePlugin.vite({ project });
+  /** A Vite plugin. `project` is omitted when the test resolves the tsconfig itself. Closed by `release`. */
+  vite(project?: string): Hooks {
+    const plugin = neoSyringePlugin.vite(project === undefined ? {} : { project });
     this.#plugins.push(plugin);
     return new Hooks(plugin);
   }
@@ -190,9 +190,9 @@ export class Workspace {
     return { plugin, hooks };
   }
 
-  /** A Rollup plugin on a tsconfig. It is closed by `release`. */
-  rollup(project: string): Hooks {
-    const plugin = neoSyringePlugin.rollup({ project });
+  /** A Rollup plugin. `project` is omitted when the test resolves the tsconfig itself. Closed by `release`. */
+  rollup(project?: string): Hooks {
+    const plugin = neoSyringePlugin.rollup(project === undefined ? {} : { project });
     this.#plugins.push(plugin);
     return new Hooks(plugin);
   }
