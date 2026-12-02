@@ -627,6 +627,26 @@ export const parent = defineBuilderConfig({ name: 'T21Parent', injections: [{ to
   roots: '[Owned, Holder, shared]',
 };
 
+const MARK_PRIMITIVES: Parts = {
+  declarations: `
+interface Nothing { id: string }
+interface Count { id: string }
+interface Maybe { id: string }
+interface ParentText { id: string }
+const nothing = useInterface<Nothing>();
+const count = useInterface<Count>();
+const maybe = useInterface<Maybe>();
+const parentText = useInterface<ParentText>();
+`,
+  before: `export const parent = defineBuilderConfig({
+  name: 'T21PrimParent',
+  injections: [{ token: parentText, useFactory: true, dependencies: [], provider: () => 'from-parent' }],
+});`,
+  options: 'useContainer: parent, scopeInputs: [count, maybe],',
+  injections: '{ token: nothing, useValue: null },',
+  roots: '[nothing, count, maybe]',
+};
+
 const WITH_INPUT: Parts = {
   declarations: `
 interface InputRes { [Symbol.dispose](): void }
@@ -670,6 +690,213 @@ describe('T21-P7 D6 a value that is borrowed is never disposed, an owned one is 
         expect(env.log()).toEqual(['disposed:usesInput']);
         await call(env.box, 'destroy');
         expect(env.log()).toEqual(['disposed:usesInput']);
+      }));
+  }
+});
+
+describe('T21-P7 a parent instance read through the child, and a primitive mark', () => {
+  for (const cell of MATRIX.filter((cell) => cell.mode === 'open')) {
+    it(`T21-P7 ${label(cell)}: a parent resource read 1000 times through the child is disposed once, by the parent`, () =>
+      withCell(cell, WITH_PARENT, async (env) => {
+        env.read(env.token('Owned'));
+        for (let time = 0; time < 1000; time += 1) env.read(env.token('ParentRes'));
+        env.read(env.built.id('Shared'));
+        await call(env.box, 'destroy');
+        expect(env.log()).toEqual(['disposed:owned']);
+        await call(env.built.exports['parent'], 'destroy');
+        expect(env.log()).toEqual(['disposed:owned', 'disposed:parent']);
+        expect(env.log().filter((entry) => entry === 'disposed:parent')).toHaveLength(1);
+      }));
+
+    it(`T21-P7 ${label(cell)}: null value, scope inputs 3 and undefined, a parent string: resolve returns them, destroy resolves`, () =>
+      withCell(cell, MARK_PRIMITIVES, async (env) => {
+        const scope = createScope(env.box, {
+          values: [
+            { token: env.built.id('Count'), useValue: 3 },
+            { token: env.built.id('Maybe'), useValue: undefined },
+          ],
+        });
+        try {
+          expect(use(scope, 'resolve', env.built.id('Nothing'))).toBeNull();
+          expect(use(scope, 'resolve', env.built.id('Count'))).toBe(3);
+          expect(use(scope, 'resolve', env.built.id('Maybe'))).toBeUndefined();
+          expect(use(scope, 'resolve', env.built.id('ParentText'))).toBe('from-parent');
+          await call(scope, 'destroy');
+          await call(env.box, 'destroy');
+          await call(env.built.exports['parent'], 'destroy');
+        } finally {
+          await call(scope, 'destroy').then(() => undefined, () => undefined);
+        }
+      }));
+  }
+});
+
+/** An alias of a parent class, and a factory of the child that returns that alias: the read is `_neoParent`. */
+const PARENT_ALIAS: Parts = {
+  declarations: `export class Owned { [Symbol.dispose](): void { log('disposed:owned'); } }
+export class Via {}
+export class Back {}`,
+  before: `export class ParentRes { [Symbol.dispose](): void { log('disposed:parent'); } }
+export const parent = defineBuilderConfig({ name: 'T21AliasParent', injections: [{ token: ParentRes }] });`,
+  options: 'useContainer: parent,',
+  injections: `{ token: Owned },
+    { token: Via, useExisting: ParentRes },
+    { token: Back, useFactory: true, dependencies: [Via], provider: (ctx) => ctx.resolve(Via) },`,
+  roots: '[Owned, Via, Back]',
+};
+
+/** The alias target is the disposable. An override of that target is what `destroy` must leave open. */
+const ALIAS_TARGET: Parts = {
+  declarations: `export class Owned { [Symbol.dispose](): void { log('disposed:owned'); } }
+interface AliasRes { [Symbol.dispose](): void }
+const aliasToken = useInterface<AliasRes>();`,
+  injections: `{ token: Owned }, { token: aliasToken, useExisting: Owned },`,
+  roots: '[Owned, aliasToken]',
+};
+
+/**
+ * A borrowed factory has no disposal slot of its own. An owned factory that returns the same object does:
+ * `destroy` leaves it open only when the store marked it borrowed.
+ */
+const HELD_BORROW: Parts = {
+  declarations: `export class BorrowedRes {}
+export class KeepsBorrowed {}`,
+  injections: `{ token: BorrowedRes, useFactory: true, dependencies: [], ownership: 'borrowed', provider: () => ({ [Symbol.dispose](): void { log('disposed:borrowed'); } }) },
+    { token: KeepsBorrowed, useFactory: true, dependencies: [BorrowedRes], provider: (ctx) => ctx.resolve(BorrowedRes) },`,
+  roots: '[BorrowedRes, KeepsBorrowed]',
+};
+
+const REFERENCE_OPEN = { emitter: 'reference' as const, profile: 'full' as const, mode: 'open' as const };
+
+describe('T21-P7 an alias read of a parent, an override of an alias target, a borrowed store', () => {
+  it(`T21-P7 ${label(REFERENCE_OPEN)}: an alias of a parent resource returned by a child factory is disposed once, by the parent`, () =>
+    withCell(REFERENCE_OPEN, PARENT_ALIAS, async (env) => {
+      capabilitySymbol(env.built, 'Owned');
+      env.read(env.token('Owned'));
+      env.read(env.token('Back'));
+      await call(env.box, 'destroy');
+      expect(env.log()).toEqual(['disposed:owned']);
+      await call(env.built.exports['parent'], 'destroy');
+      expect(env.log()).toEqual(['disposed:owned', 'disposed:parent']);
+      expect(env.log().filter((entry) => entry === 'disposed:parent')).toHaveLength(1);
+    }));
+
+  it(`T21-P7 ${label(REFERENCE_OPEN)}: an override of an alias target is not disposed by destroy`, () =>
+    withCell(REFERENCE_OPEN, ALIAS_TARGET, async (env) => {
+      capabilitySymbol(env.built, 'Owned');
+      const mock = { [Symbol.dispose](): void { env.log().push('disposed:mock'); } };
+      await call(env.box, 'override', [env.token('Owned'), () => mock]);
+      expect(env.read(env.built.id('AliasRes'))).toBe(mock);
+      await call(env.box, 'destroy');
+      expect(env.log()).toEqual([]);
+    }, { testOverrides: true }));
+
+  it(`T21-P7 ${label(REFERENCE_OPEN)}: a borrowed factory held by an owned factory stays open`, () =>
+    withCell(REFERENCE_OPEN, HELD_BORROW, async (env) => {
+      env.read(env.token('KeepsBorrowed'));
+      await call(env.box, 'destroy');
+      expect(env.log()).toEqual([]);
+    }));
+});
+
+const OPEN_CELLS = MATRIX.filter((cell) => cell.mode === 'open');
+
+/** The constructor returns the parent's instance. The child slot holds that instance, and must not dispose it. */
+const RETURNS_PARENT: Parts = {
+  declarations: `export class ReturnsParent {
+  constructor(dep: ParentRes) { return dep; }
+  [Symbol.dispose](): void { log('disposed:declared'); }
+}`,
+  before: `export class ParentRes { [Symbol.dispose](): void { log('disposed:parent'); } }
+export const parent = defineBuilderConfig({ name: 'T21ReturnParent', injections: [{ token: ParentRes }] });`,
+  options: 'useContainer: parent,',
+  injections: '{ token: ReturnsParent },',
+  roots: '[ReturnsParent]',
+};
+
+/** A parent singleton that is a function. The child factory returns it, so only `_neoBorrow` can keep the child from disposing it. */
+const PARENT_FN: Parts = {
+  declarations: 'export class Back {}',
+  before: `export class FnKey {}
+export const parent = defineBuilderConfig({
+  name: 'T21FnParent',
+  injections: [{ token: FnKey, useFactory: true, dependencies: [], provider: () => Object.assign(function parentFn() { return 1; }, { dispose() { log('disposed:fn'); } }) }],
+});`,
+  options: 'useContainer: parent,',
+  injections: '{ token: Back, useFactory: true, dependencies: [FnKey], provider: (ctx) => ctx.resolve(FnKey) },',
+  roots: '[Back]',
+};
+
+/** The function is seeded from the useValue. The owned factory returns it without resolving the token. */
+const FN_VALUE: Parts = {
+  declarations: `const fn = Object.assign(function held() { return 1; }, { dispose() { log('disposed:fn'); } });
+export interface FnPort { (): number; dispose(): void }
+const fnPort = useInterface<FnPort>();
+export class Holds {}`,
+  injections: `{ token: fnPort, useValue: fn },
+    { token: Holds, useFactory: true, dependencies: [], provider: () => fn },`,
+  roots: '[Holds, fnPort]',
+};
+
+/** `resolveAll` of a parent multi marks each item. The child factory returns the first. */
+const PARENT_LIST: Parts = {
+  declarations: 'export class Back {}',
+  before: `export class Item { disposed = false; [Symbol.dispose](): void { this.disposed = true; log('disposed:item'); } }
+export const parent = defineBuilderConfig({
+  name: 'T21ListParent',
+  injections: [{ token: Item, multi: true }, { token: Item, multi: true }],
+});`,
+  options: 'useContainer: parent,',
+  injections: '{ token: Back, useFactory: true, dependencies: [{ all: Item }], provider: (ctx) => ctx.resolveAll(Item)[0] },',
+  roots: '[Back]',
+};
+
+describe('T21-P7 a constructor that returns a parent, a function, and resolveAll', () => {
+  for (const cell of OPEN_CELLS) {
+    it(`T21-P7 ${label(cell)}: a child class that returns its parent argument is disposed once, by the parent`, () =>
+      withCell(cell, RETURNS_PARENT, async (env) => {
+        capabilitySymbol(env.built, 'ReturnsParent');
+        const parentBox = env.built.exports['parent'];
+        if (parentBox === undefined || parentBox === null) throw new Error('missing parent');
+        const fromParent = env.read(env.built.exports['ParentRes'], parentBox);
+        const value = env.read(env.token('ReturnsParent'));
+        expect(value, label(cell)).toBe(fromParent);
+        await call(env.box, 'destroy');
+        expect(env.log(), label(cell)).toEqual([]);
+        await call(parentBox, 'destroy');
+        expect(env.log(), label(cell)).toEqual(['disposed:parent']);
+        expect(env.log().filter((entry) => entry === 'disposed:parent')).toHaveLength(1);
+      }));
+
+    it(`T21-P7 ${label(cell)}: a child factory that returns a parent function singleton is disposed once, by the parent`, () =>
+      withCell(cell, PARENT_FN, async (env) => {
+        const fn = env.read(env.token('Back'));
+        expect(typeof fn, label(cell)).toBe('function');
+        await call(env.box, 'destroy');
+        expect(env.log(), label(cell)).toEqual([]);
+        await call(env.built.exports['parent'], 'destroy');
+        expect(env.log(), label(cell)).toEqual(['disposed:fn']);
+        expect(env.log().filter((entry) => entry === 'disposed:fn')).toHaveLength(1);
+      }));
+
+    it(`T21-P7 ${label(cell)}: a useValue function held by an owned factory is not disposed`, () =>
+      withCell(cell, FN_VALUE, async (env) => {
+        const fn = env.read(env.token('Holds'));
+        expect(typeof fn, label(cell)).toBe('function');
+        await call(env.box, 'destroy');
+        expect(env.log(), label(cell)).toEqual([]);
+      }));
+
+    it(`T21-P7 ${label(cell)}: a child factory that returns resolveAll of a parent multi is not disposed by the child`, () =>
+      withCell(cell, PARENT_LIST, async (env) => {
+        const item = env.read(env.token('Back'));
+        expect(Reflect.get(item as object, 'disposed'), label(cell)).toBe(false);
+        await call(env.box, 'destroy');
+        expect(Reflect.get(item as object, 'disposed'), label(cell)).toBe(false);
+        expect(env.log(), label(cell)).toEqual([]);
+        await call(env.built.exports['parent'], 'destroy');
+        expect(Reflect.get(item as object, 'disposed'), label(cell)).toBe(true);
+        expect(env.log().filter((entry) => entry === 'disposed:item').length, label(cell)).toBeGreaterThan(0);
       }));
   }
 });

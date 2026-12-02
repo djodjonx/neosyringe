@@ -1,3 +1,6 @@
+import { setImmediate as tick } from 'node:timers/promises';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { EMITTERS, errorCode, loadSource, type Container, type Emitter, type Loaded, type OpenOptions } from '../helpers/t06-run';
 
@@ -47,6 +50,9 @@ const SOURCE = `
   interface UndefPort { n: number }
   interface TransientUndefPort { n: number }
   interface ParentTransient { n: number }
+  interface LeakTransient { n: number }
+  interface ParentMany { n: number }
+  interface ChildHolder { held: LeakTransient }
   interface UndefUserPort { saw: unknown }
   interface MockPort { n: number; dispose(): void }
   interface ParentPort { n: number; dispose(): void }
@@ -85,6 +91,9 @@ const SOURCE = `
   const undefPort = useInterface<UndefPort>();
   const transientUndefPort = useInterface<TransientUndefPort>();
   const parentTransient = useInterface<ParentTransient>();
+  const leakTransient = useInterface<LeakTransient>();
+  const parentMany = useInterface<ParentMany>();
+  const childHolder = useInterface<ChildHolder>();
   const undefUserPort = useInterface<UndefUserPort>();
   const mockPort = useInterface<MockPort>();
   const parentPort = useInterface<ParentPort>();
@@ -450,6 +459,47 @@ const SOURCE = `
     }],
   });
 
+  export const leakParent = defineBuilderConfig({
+    name: 'T06LeakParent',
+    injections: [
+      {
+        token: leakTransient,
+        useFactory: true,
+        lifecycle: 'transient',
+        dependencies: [],
+        provider: () => ({ n: 1 }),
+      },
+      {
+        token: parentMany,
+        useFactory: true,
+        lifecycle: 'transient',
+        multi: true,
+        dependencies: [],
+        provider: () => ({ n: 1 }),
+      },
+      {
+        token: parentMany,
+        useFactory: true,
+        lifecycle: 'transient',
+        multi: true,
+        dependencies: [],
+        provider: () => ({ n: 2 }),
+      },
+    ],
+  });
+
+  export const leakChild = defineBuilderConfig({
+    name: 'T06LeakChild',
+    useContainer: leakParent,
+    injections: [{
+      token: childHolder,
+      useFactory: true,
+      lifecycle: 'transient',
+      dependencies: [leakTransient],
+      provider: (ctx) => ({ held: ctx.resolve(leakTransient) }),
+    }],
+  });
+
   export const lifeMin = defineBuilderConfig({
     name: 'T06LifeMin',
     runtime: { profile: 'minimal' },
@@ -695,6 +745,32 @@ function readN(value: unknown): number {
   if (typeof value !== 'object' || value === null) return -1;
   const n = Reflect.get(value, 'n');
   return typeof n === 'number' ? n : -1;
+}
+
+/** A `gc()` that needs no `--expose-gc`: the flag is turned on, and the function read from a fresh context. */
+function collector(): () => void {
+  setFlagsFromString('--expose-gc');
+  const collect: unknown = runInNewContext('gc');
+  if (typeof collect !== 'function') throw new Error('no gc');
+  return () => {
+    Reflect.apply(collect, undefined, []);
+  };
+}
+
+function resolveAllOf(container: Container, token: unknown): unknown[] {
+  const member = Reflect.get(container, 'resolveAll');
+  if (typeof member !== 'function') throw new Error('resolveAll is not a function');
+  const listed: unknown = Reflect.apply(member, container, [token]);
+  if (!Array.isArray(listed)) throw new Error('resolveAll did not return an array');
+  return listed;
+}
+
+async function untilCollected(references: readonly WeakRef<object>[]): Promise<void> {
+  const collect = collector();
+  for (let attempt = 0; attempt < 5 && references.some((reference) => reference.deref() !== undefined); attempt += 1) {
+    await tick();
+    collect();
+  }
 }
 
 function causeOf(error: unknown): unknown {
@@ -990,6 +1066,100 @@ describe('T06 lifecycle runtime', () => {
       expect(readN(child.resolve(token)), emitter).toBe(2);
       expect(slot.parentTransientBuilds, emitter).toBe(2);
       await child.destroy();
+    }
+  });
+
+  it('T06-U2b a child does not keep a parent transient alive: two children of one parent', async () => {
+    for (const emitter of EMITTERS) {
+      freshSlot();
+      const parentBox = openNamed('parent', { emitter });
+      const childA = openNamed('childA', { emitter, parent: parentBox });
+      const childB = openNamed('childB', { emitter, parent: parentBox });
+      const token = loaded.token(loaded.graph('parent'), 'ParentTransient');
+      const taken = (child: Container): WeakRef<object> => {
+        const value = child.resolve(token);
+        expect(readN(value), emitter).toBeGreaterThan(0);
+        if (typeof value !== 'object' || value === null) throw new Error('not an object');
+        return new WeakRef(value);
+      };
+      const left = taken(childA);
+      const right = taken(childB);
+      expect(readN(left.deref()), emitter).toBe(1);
+      expect(readN(right.deref()), emitter).toBe(2);
+      await untilCollected([left, right]);
+      expect(left.deref(), emitter).toBeUndefined();
+      expect(right.deref(), emitter).toBeUndefined();
+    }
+  });
+
+  it('T06-U2c a child transient that takes a parent transient does not keep it alive', async () => {
+    for (const emitter of EMITTERS) {
+      freshSlot();
+      const parentBox = openNamed('leakParent', { emitter });
+      const leakToken = loaded.token(loaded.graph('leakParent'), 'LeakTransient');
+      const child = openNamed('leakChild', {
+        emitter,
+        parent: parentBox,
+        prelude: `const leakParent = parent; const leakTransient = ${JSON.stringify(leakToken)};`,
+      });
+      const token = loaded.token(loaded.graph('leakChild'), 'ChildHolder');
+      const reference = ((): WeakRef<object> => {
+        const value = child.resolve(token);
+        if (typeof value !== 'object' || value === null) throw new Error('not an object');
+        const held: unknown = Reflect.get(value, 'held');
+        expect(readN(held), emitter).toBe(1);
+        if (typeof held !== 'object' || held === null) throw new Error('not an object');
+        return new WeakRef(held);
+      })();
+      await untilCollected([reference]);
+      expect(reference.deref(), emitter).toBeUndefined();
+    }
+  });
+
+  it('T06-U2d resolveAll of a parent multi transient through a child: every item is collected; a token with no contribution answers []', async () => {
+    for (const emitter of EMITTERS) {
+      freshSlot();
+      const parentBox = openNamed('leakParent', { emitter });
+      const leakToken = loaded.token(loaded.graph('leakParent'), 'LeakTransient');
+      const child = openNamed('leakChild', {
+        emitter,
+        parent: parentBox,
+        prelude: `const leakParent = parent; const leakTransient = ${JSON.stringify(leakToken)};`,
+      });
+      const many = loaded.token(loaded.graph('leakParent'), 'ParentMany');
+      const references = ((): WeakRef<object>[] => {
+        const listed = resolveAllOf(child, many);
+        expect(listed.map(readN), emitter).toEqual([1, 2]);
+        return listed.map((item) => {
+          if (typeof item !== 'object' || item === null) throw new Error('not an object');
+          return new WeakRef(item);
+        });
+      })();
+      await untilCollected(references);
+      for (const reference of references) expect(reference.deref(), emitter).toBeUndefined();
+      expect(resolveAllOf(child, Symbol('absent')), emitter).toEqual([]);
+    }
+  });
+
+  it('T06-U2e an override() mock is not disposed by destroy(), nor by clearOverrides() then destroy()', async () => {
+    for (const emitter of EMITTERS) {
+      freshSlot();
+      const own = openNamed('ownBox', { emitter, testOverrides: true });
+      const token = loaded.token(loaded.graph('ownBox'), 'MockPort');
+      const mock = { n: 8, dispose() { slot.mockDisposals += 1; } };
+      await own.override(token, () => mock);
+      expect(own.resolve(token), emitter).toBe(mock);
+      await own.destroy();
+      expect(slot.mockDisposals, emitter).toBe(0);
+
+      freshSlot();
+      const second = openNamed('ownBox', { emitter, testOverrides: true });
+      const next = { n: 9, dispose() { slot.mockDisposals += 1; } };
+      await second.override(token, () => next);
+      expect(second.resolve(token), emitter).toBe(next);
+      await second.clearOverrides();
+      await second.destroy();
+      expect(slot.mockDisposals, emitter).toBe(0);
     }
   });
 
