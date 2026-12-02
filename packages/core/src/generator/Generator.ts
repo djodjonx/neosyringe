@@ -4,8 +4,8 @@ import { moduleSpecifier } from './moduleSpecifier';
 import { DependencyGraph, DependencyNode, SourceRewrite, TokenId, TypeReference } from '../analyzer/types';
 import { DuplicateRegistrationError, TypeMismatchError } from '../analyzer/Analyzer';
 import { topologicalSort } from './TopologicalSorter';
-import { generateFactories, generateMultiFactories, getFactoryName, resolveTokenKey, type GetImport } from './FactoryEmitter';
-import { generateAliasMembers, generateResolveCases, transientTokenTest, generateResolveAllMethod, generateMultiResolveGuard, buildAsyncResolveGuard, containerHasParent, legacyParentInterface, manyEntryGuard, parentOpenCheck, resolveListenerOverload, singleOverload, isBorrowedInstance, afterStore } from './ResolveEmitter';
+import { generateFactories, generateMultiFactories, getFactoryName, readsParentConstructorArg, resolveTokenKey, type GetImport } from './FactoryEmitter';
+import { generateAliasMembers, generateResolveCases, transientTokenTest, generateResolveAllMethod, generateMultiResolveGuard, buildAsyncResolveGuard, containerHasParent, ctorArgReadMethod, legacyParentInterface, manyEntryGuard, parentOpenCheck, resolveListenerOverload, singleOverload, isBorrowedInstance, afterStore } from './ResolveEmitter';
 import { emitManyAliases, emitOverrideAliases, emitResolveMany, type ManyNames } from './manyEmitter';
 import { hasAsyncFactories, generateInitializeMethod, initSchedulerMember, initializationJobs, generateSyncInitializeMethod, generateEagerSyncInitialize, generateDestroyMethod, generateScopeMethod, generateOverrideMethods, touchClosedMethod, assertParentsMethod, syncNeoFailMethod, disposerMember, needsDisposer, asyncDisposalTypes, asyncDisposalBase, pureInstalledNew, installedCacheField } from './LifecycleEmitter';
 import { exportedRootIds } from '../analyzer/parsers/ConfigParser';
@@ -664,7 +664,7 @@ ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
     // A successful legacy resolve borrows that instance. A throw must not mark the caller's own result.
     const borrowReset = '';
     const borrowBefore = `const legacyResult = legacyContainer.resolve(token);
-                    if (legacyResult != null) this._borrowed.add(legacyResult);`;
+                    this._neoBorrow(legacyResult);`;
     const borrowNotify = '';
     const { stateFields, eagerField } = containerState(emitted, hasAsync, eagerLines, this.containerClassName, false, reconfigurable);
     const runtimeHelpersText = runtimeHelpers(hasAsync, needsDisposer(emitted, hasAsync), runsJobs(emitted, sorted, getImport, hasAsync), needsSignal(emitted, hasAsync) ? this.containerClassName : undefined, observed(false), this.shared, parents);
@@ -697,7 +697,7 @@ ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
       if (!this.instances.has(token)) {
         const __neoMock = this.overrides.get(token)!();
         this.instances.set(token, __neoMock);
-        if (__neoMock != null) this._borrowed.add(__neoMock);
+        this._neoBorrow(__neoMock);
       }
       const overridden = this.instances.get(token);
       this.notifyResolve(token, overridden);
@@ -736,6 +736,21 @@ ${legacyLoop}
   }`;
 
     const { rootFields, assertRootMethod } = rootMembers(emitted, closed, getImport, this.containerClassName);
+    const ctorArg = readsParentConstructorArg(emitted, sorted)
+      ? `${ctorArgReadMethod(
+        emitted,
+        getImport,
+        this.notFoundErrorClassName,
+        this.helperRefs.formatToken,
+        hasAsync,
+        false,
+        reconfigurable,
+        parents,
+        true,
+        'inline',
+        !hasAsync && !closed ? boundGuard(emitted, 'resolve()') : '',
+      )}\n\n  `
+      : '';
 
     return fragment`${generatedContainerHeader()}${openModeMark(sourceGraph.optimizationMode)}
 ${importLines.join('\n')}
@@ -800,7 +815,7 @@ class ${this.containerClassName} {
     }
   }
 
-  ${resolveMethod}
+  ${ctorArg}${resolveMethod}
 
   ${this.shared === undefined ? `${this.formatTokenMember()}\n\n  ` : ''}${destroyMethod}
 
@@ -942,6 +957,10 @@ export const ${variableName || 'container'} = ${instantiation};
   }
 }
 
+/** An object or a function can be marked borrowed. A primitive has no disposer. */
+const BORROWED_OBJECT = "typeof __neoHeld === 'object' && __neoHeld !== null";
+const BORROWED_HELD = `(${BORROWED_OBJECT}) || typeof __neoHeld === 'function'`;
+
 /** Scope and lifecycle fields shared by both emitters. */
 function containerState(
   graph: DependencyGraph,
@@ -952,8 +971,15 @@ function containerState(
   reconfigurable = !minimal,
   hoistLife = false,
 ): { stateFields: string; eagerField: string } {
-  const borrowedList = borrowedSeeds(graph).join(', ');
-  const borrowed = `private _borrowed = new Set<unknown>([${borrowedList}]);`;
+  const seeds = borrowedSeeds(graph);
+  const seedArg = seeds.length === 0
+    ? ''
+    : `((__neoSeeds: readonly unknown[]) => __neoSeeds.filter((__neoHeld): __neoHeld is object => ${BORROWED_HELD}))([${seeds.join(', ')}])`;
+  const borrowed = `private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } = new WeakSet<object>(${seedArg});
+  private _neoBorrow(__neoHeld: unknown): void {
+    if (typeof __neoHeld === 'function') this._borrowed.add(__neoHeld);
+    else if (${BORROWED_OBJECT}) this._borrowed.add(__neoHeld);
+  }`;
   const scopeFields = `private _closed = false;
   ${borrowed}
   private _destroyWork?: Promise<void>;`;

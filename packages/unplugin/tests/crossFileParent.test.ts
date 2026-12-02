@@ -47,14 +47,14 @@ describe('Plugin — cross-file useContainer wiring', () => {
     };
   }
 
-  it('wires the auto-wired consumer to the cross-file parent via this.resolve(), not undefined', () => {
+  it('wires the auto-wired consumer to the cross-file parent via the parent read, not undefined', () => {
     const transform = makeTransform();
     const childCode = fs.readFileSync(CHILD_FILE, 'utf8');
 
     const result = transform(childCode, CHILD_FILE) ?? childCode;
 
     expect(result).not.toContain('new ConsumerA(undefined)');
-    expect(result).toMatch(/new ConsumerA\(this\._resolveInternal\("Logger_[a-f0-9]+"\)\)/);
+    expect(result).toMatch(/const __neoArg0 = this\._neoCtorArg<ConstructorParameters<typeof ConsumerA>\[0\]>\("Logger_[a-f0-9]+"\); const __neoBuilt = new ConsumerA\(__neoArg0\)/);
   });
 
   it('does not throw a build error for the cross-file parent scenario (matches the working direct-resolve case)', () => {

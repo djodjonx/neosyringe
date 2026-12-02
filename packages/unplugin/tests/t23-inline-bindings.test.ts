@@ -782,7 +782,7 @@ describe('T23-G4 a parent class declared in the container file is read by its ow
   it('T23-G4 the container file does not import itself and reads the parent class as `Logger`', () => {
     const code = transformedApp(PARENT_CLASS_OWN_FILE);
     expect(code).not.toMatch(/from '\.\/app'/);
-    expect(code).toMatch(/new Svc\(this\._resolveInternal\(Logger\)\)/);
+    expect(code).toMatch(/const __neoArg0 = this\._neoCtorArg<ConstructorParameters<typeof Svc>\[0\]>\(Logger\); const __neoBuilt = new Svc\(__neoArg0\)/);
   });
 
   it('T23-G4 the transformed program has no diagnostic and the bundle runs', async () => {

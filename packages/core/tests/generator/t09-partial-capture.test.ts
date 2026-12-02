@@ -9,6 +9,8 @@ const PART = captureRoot('part.ts');
 const NAMED = captureRoot('named.ts');
 const ALIAS = captureRoot('alias.ts');
 const NAMESPACE = captureRoot('ns.ts');
+const PRIM = captureRoot('prim.ts');
+const PRIM_HOST = captureRoot('prim-host.ts');
 
 const PART_SOURCE = [
   "import { definePartialConfig, useInterface } from '@djodjonx/neosyringe';",
@@ -17,6 +19,19 @@ const PART_SOURCE = [
   'export const part = definePartialConfig({',
   '  injections: [',
   "    { token: useInterface<Port>(), useValue: globalThis.__t09Next('once') },",
+  '  ],',
+  '});',
+  '',
+].join('\n');
+
+const PRIM_SOURCE = [
+  "import { definePartialConfig, useInterface } from '@djodjonx/neosyringe';",
+  'export interface NullPort { id: number }',
+  'export interface CountPort { id: number }',
+  'export const part = definePartialConfig({',
+  '  injections: [',
+  '    { token: useInterface<NullPort>(), useValue: null },',
+  '    { token: useInterface<CountPort>(), useValue: 3 },',
   '  ],',
   '});',
   '',
@@ -65,9 +80,11 @@ function calls(): number {
   return typeof value === 'number' ? value : 0;
 }
 
-function execute(graph: DependencyGraph, prelude: string): { error: string; resolved: unknown } {
+function execute(graph: DependencyGraph, prelude: string, tokens?: readonly string[]): { error: string; resolved: unknown[] } {
   const errors = (graph.errors ?? []).filter((error) => error.severity !== 'warning');
-  if (errors.length > 0) return { error: errors.map((error) => error.message).join('\n'), resolved: undefined };
+  if (errors.length > 0) return { error: errors.map((error) => error.message).join('\n'), resolved: [] };
+  const selected = tokens ?? [...graph.nodes.keys()].filter((id) => id.includes('Port')).slice(0, 1);
+  if (selected.length === 0) return { error: 'missing token', resolved: [] };
   try {
     const generator = new Generator(graph, true);
     const name = graph.exportedVariableName ?? 'container';
@@ -82,14 +99,16 @@ function execute(graph: DependencyGraph, prelude: string): { error: string; reso
     ) => void;
     run(moduleRecord, moduleRecord.exports);
     const container = moduleRecord.exports[name];
-    if (!container) return { error: `generated module did not export ${name}`, resolved: undefined };
+    if (!container) return { error: `generated module did not export ${name}`, resolved: [] };
     opened.push(container);
-    const token = [...graph.nodes.keys()].find((id) => id.includes('Port'));
-    if (!token) return { error: 'missing token Port', resolved: undefined };
-    return { error: '', resolved: container.resolve(token) };
+    return { error: '', resolved: selected.map((token) => container.resolve(token)) };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error), resolved: undefined };
+    return { error: error instanceof Error ? error.message : String(error), resolved: [] };
   }
+}
+
+function executeAll(graph: DependencyGraph, prelude: string): { error: string; resolved: unknown[] } {
+  return execute(graph, prelude, [...graph.nodes.keys()]);
 }
 
 describe('T09 partial capture', () => {
@@ -128,8 +147,23 @@ describe('T09 partial capture', () => {
       if (!graph) throw new Error(`missing ${spec.containerName}`);
       const result = execute(graph, spec.prelude);
       expect(result.error, spec.containerName).toBe('');
-      expect(result.resolved, spec.containerName).toBe(partial.injections[0]?.useValue);
+      expect(result.resolved[0], spec.containerName).toBe(partial.injections[0]?.useValue);
       expect(calls(), spec.containerName).toBe(1);
     }
+  });
+
+  it('T09-P17 a primitive partial useValue (null, 3) seeds no WeakSet entry and resolves', () => {
+    const files = new Map<string, string>([
+      [PRIM, PRIM_SOURCE],
+      [PRIM_HOST, host("import { part } from './prim';", 'part', 'T09Prim')],
+    ]);
+    let graph: DependencyGraph | undefined;
+    for (const found of new Analyzer(memoryProgram(files)).extractAll()) {
+      if (found.containerId === 'T09Prim') graph = found;
+    }
+    if (!graph) throw new Error('missing T09Prim');
+    const result = executeAll(graph, 'const part = { injections: [{ useValue: null }, { useValue: 3 }] };');
+    expect(result.error).toBe('');
+    expect(result.resolved).toEqual([null, 3]);
   });
 });

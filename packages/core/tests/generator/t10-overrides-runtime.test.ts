@@ -26,7 +26,7 @@ interface RuntimeContainer {
   _state?: string;
   _failure?: unknown;
   _reconfiguring?: boolean;
-  _borrowed?: Set<unknown>;
+  _borrowed?: WeakSet<object>;
   instances?: Map<unknown, unknown>;
   overrides?: Map<unknown, unknown>;
   resolveListeners?: Set<unknown>;

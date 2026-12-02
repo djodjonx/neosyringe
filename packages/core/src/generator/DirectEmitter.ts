@@ -22,6 +22,7 @@ import {
   aliasReadExpressions,
   constructionExpression,
   generateFactories,
+  readsParentConstructorArg,
   generateMultiFactories,
   getReadName,
   getDirectName,
@@ -39,6 +40,7 @@ import {
   legacyParentInterface,
   type ListReader,
   manyEntryGuard,
+  ctorArgReadMethod,
   parentOpenCheck,
   parentReadMethod,
   readsParentForAlias,
@@ -119,7 +121,7 @@ function mockMethod(): string {
     if (!this.instances.has(token)) {
       const __neoMock = this.overrides.get(token)!();
       this.instances.set(token, __neoMock);
-      if (__neoMock != null) this._borrowed.add(__neoMock);
+      this._neoBorrow(__neoMock);
     }
     return this.instances.get(token);
   }`;
@@ -186,7 +188,7 @@ function legacyAndNotFound(input: OptimizedContainerInput, parents: boolean): st
             try {
                 if (legacyContainer.resolve) {
                     const legacyResult = legacyContainer.resolve(token);
-                    if (legacyResult != null) this._borrowed.add(legacyResult);${notify}
+                    this._neoBorrow(legacyResult);${notify}
                     return legacyResult;
                 }
             } catch (e) {
@@ -445,6 +447,21 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   else input.shared.claim('formatToken');
   members.push(destroy, resolveAllPublic);
   if (readsParentForAlias(graph)) members.push(parentReadMethod(input.notFoundErrorClassName, input.className, refs.formatToken));
+  if (readsParentConstructorArg(graph, sorted)) {
+    members.push(ctorArgReadMethod(
+      graph,
+      getImport,
+      input.notFoundErrorClassName,
+      refs.formatToken,
+      hasAsync,
+      minimal,
+      input.reconfigurable,
+      parents,
+      !minimal,
+      honourOverrides ? 'mock' : 'none',
+      '',
+    ));
+  }
   // A public member: it loops over the public `resolve`, so a token has the guard, the closed-root check and the events of a single call.
   members.push(emitResolveMany(`${boundGuard(graph, 'resolveMany()')}${manyEntryGuard(hasAsync, minimal, input.reconfigurable, parents)}`, manyNames));
   const many = linked.get('resolveAll');

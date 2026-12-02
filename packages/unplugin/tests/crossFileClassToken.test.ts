@@ -22,8 +22,9 @@ vi.mock('typescript', async (importOriginal) => {
  *
  * The generator now captures the class's symbol from the parent's
  * registration and emits an explicit namespace import in the child's
- * generated code (getForeignImport), so `this.resolve(TheClass)` correctly
- * references the exact same class value the parent's own resolveLocal()
+ * generated code (getForeignImport), so the parent read
+ * `_neoCtorArg<...>(__neo_Import_N.SharedRepo)` references the exact same class
+ * value the parent's own resolveLocal()
  * compares by identity — even though the child file itself only ever
  * `import type`s that class (see child-root.ts: SharedRepo is never in the
  * child's own runtime scope).
@@ -59,7 +60,7 @@ describe('Plugin — cross-file bare class token wiring', () => {
     // "SharedRepo" identifier (which would be a ReferenceError — the child file only
     // ever imports the *type*, never the runtime value).
     expect(result).toMatch(/import \* as __neo_Import_\d+ from '\.\/parent-root';/);
-    expect(result).toMatch(/new ConsumerA\(this\._resolveInternal\(__neo_Import_\d+\.SharedRepo\)\)/);
+    expect(result).toMatch(/const __neoArg0 = this\._neoCtorArg<ConstructorParameters<typeof ConsumerA>\[0\]>\(__neo_Import_\d+\.SharedRepo\); const __neoBuilt = new ConsumerA\(__neoArg0\)/);
   });
 
   it('does not throw building the child', () => {

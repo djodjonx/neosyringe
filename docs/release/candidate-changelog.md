@@ -62,6 +62,7 @@ Packages with code changes: `@djodjonx/neosyringe-core`, `@djodjonx/neosyringe`,
 - **Breaking** [MG-17]: `destroy()`, `override()`, `overrideMany()` and `clearOverrides()` await the disposer of a factory-built singleton or `multi` contribution before they dispose the services it depends on. A factory-built value with no disposed dependency still closes without waiting (this change).
 - `destroy()`, `override()`, `overrideMany()` and `clearOverrides()` observe a promise a disposer returns as soon as it is collected: a disposer that rejects while another is still pending is reported in the `AggregateError` and no `unhandledRejection` is emitted (this change).
 - `destroy()`, `override()`, `overrideMany()` and `clearOverrides()` dispose a service before every disposable service it reaches through services with no disposer or through a `multi` token, and the dependency of an asynchronously disposed service waits for its promise (this change).
+- A child container no longer keeps a value it read from its parent alive: a parent transient resolved through a child is collected once the caller drops it (this change).
 
 ## Stage F: initialization, cancellation, observation (topics 11, 12, 19, 22)
 
