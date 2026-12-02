@@ -15,8 +15,10 @@ const NEO_SYRINGE_SPECIFIER = '@djodjonx/neosyringe';
  * A value import, an import-equals, or a call whose root is one of the five
  * marker names is enough. Type-only imports, comments and string literals are not.
  */
-export function hasNeoSyringeMarkers(code: string): boolean {
-  const sourceFile = ts.createSourceFile('marker-filter.ts', code, ts.ScriptTarget.Latest, true);
+export function hasNeoSyringeMarkers(input: string | ts.SourceFile): boolean {
+  const sourceFile = typeof input === 'string'
+    ? ts.createSourceFile('marker-filter.ts', input, ts.ScriptTarget.Latest, true)
+    : input;
   let found = false;
   const imported = new Set<string>();
 
@@ -115,17 +117,56 @@ function resolveFile(specifier: string, from: string, options: ts.CompilerOption
   return ts.resolveModuleName(specifier, from, options, ts.sys).resolvedModule?.resolvedFileName;
 }
 
-function loadFile(fileName: string, cache: Map<string, ts.SourceFile | null>): ts.SourceFile | undefined {
-  const cached = cache.get(fileName);
-  if (cached !== undefined) return cached ?? undefined;
+interface FilterMemoEntry {
+  text: string;
+  source: ts.SourceFile;
+  /** Export names, built the first time a lookup asks. */
+  exports?: Set<string>;
+}
+
+/** Parses of modules the import filter followed. Without one, each call keeps its own map. */
+export interface FilterMemo {
+  entries: Map<string, FilterMemoEntry | null>;
+  /** Once per parse. A text that did not change is not a parse. */
+  onParse?: () => void;
+}
+
+function loadFile(
+  fileName: string,
+  cache: Map<string, ts.SourceFile | null>,
+  memo?: FilterMemo,
+): ts.SourceFile | undefined {
+  if (!memo) {
+    const cached = cache.get(fileName);
+    if (cached !== undefined) return cached ?? undefined;
+    const text = ts.sys.readFile(fileName);
+    if (text === undefined) {
+      cache.set(fileName, null);
+      return undefined;
+    }
+    const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true);
+    cache.set(fileName, source);
+    return source;
+  }
   const text = ts.sys.readFile(fileName);
+  const known = memo.entries.get(fileName);
   if (text === undefined) {
-    cache.set(fileName, null);
+    memo.entries.set(fileName, null);
     return undefined;
   }
+  if (known && known.text === text) return known.source;
   const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true);
-  cache.set(fileName, source);
+  memo.entries.set(fileName, { text, source });
+  memo.onParse?.();
   return source;
+}
+
+function reachedExportNames(source: ts.SourceFile, memo: FilterMemo | undefined): Set<string> {
+  if (!memo) return localExportNames(source);
+  const known = memo.entries.get(source.fileName);
+  if (!known) return localExportNames(source);
+  if (!known.exports) known.exports = localExportNames(known.source);
+  return known.exports;
 }
 
 function hasExportKeyword(node: ts.Node): boolean {
@@ -163,6 +204,7 @@ function exportAssignmentReaches(
   options: ts.CompilerOptions,
   cache: Map<string, ts.SourceFile | null>,
   seen: Set<string>,
+  memo?: FilterMemo,
 ): boolean {
   for (const stmt of source.statements) {
     if (!ts.isExportAssignment(stmt) || stmt.isExportEquals) continue;
@@ -170,8 +212,8 @@ function exportAssignmentReaches(
     const binding = importBinding(source, stmt.expression.text);
     if (!binding) continue;
     if (binding.kind === 'namespace') {
-      if (namespaceReaches(binding.specifier, source.fileName, options, cache, seen)) return true;
-    } else if (namedReaches(binding.specifier, binding.imported, source.fileName, options, cache, seen)) {
+      if (namespaceReaches(binding.specifier, source.fileName, options, cache, seen, memo)) return true;
+    } else if (namedReaches(binding.specifier, binding.imported, source.fileName, options, cache, seen, memo)) {
       return true;
     }
   }
@@ -192,6 +234,7 @@ function namedReaches(
   options: ts.CompilerOptions,
   cache: Map<string, ts.SourceFile | null>,
   seen: Set<string>,
+  memo?: FilterMemo,
 ): boolean {
   if (specifier === NEO_SYRINGE_SPECIFIER) return MARKER_NAMES.has(imported);
   const resolved = resolveFile(specifier, from, options);
@@ -199,10 +242,10 @@ function namedReaches(
   const key = `${resolved}\n${imported}`;
   if (seen.has(key)) return false;
   seen.add(key);
-  const source = loadFile(resolved, cache);
+  const source = loadFile(resolved, cache, memo);
   if (!source) return false;
-  if (localExportNames(source).has(imported)) return false;
-  if (imported === 'default' && exportAssignmentReaches(source, options, cache, seen)) return true;
+  if (reachedExportNames(source, memo).has(imported)) return false;
+  if (imported === 'default' && exportAssignmentReaches(source, options, cache, seen, memo)) return true;
 
   for (const stmt of source.statements) {
     if (!ts.isExportDeclaration(stmt)) continue;
@@ -210,12 +253,12 @@ function namedReaches(
     const spec = specNode && ts.isStringLiteral(specNode) ? specNode.text : undefined;
     if (!stmt.exportClause) {
       if (!spec) continue;
-      if (namedReaches(spec, imported, source.fileName, options, cache, seen)) return true;
+      if (namedReaches(spec, imported, source.fileName, options, cache, seen, memo)) return true;
       continue;
     }
     if (ts.isNamespaceExport(stmt.exportClause)) {
       if (!spec || stmt.exportClause.name.text !== imported) continue;
-      if (spec === NEO_SYRINGE_SPECIFIER || namespaceReaches(spec, source.fileName, options, cache, seen)) return true;
+      if (spec === NEO_SYRINGE_SPECIFIER || namespaceReaches(spec, source.fileName, options, cache, seen, memo)) return true;
       continue;
     }
     if (!ts.isNamedExports(stmt.exportClause)) continue;
@@ -226,13 +269,13 @@ function namedReaches(
           ? element.propertyName.text
           : element.name.text;
       if (spec) {
-        if (namedReaches(spec, original, source.fileName, options, cache, seen)) return true;
+        if (namedReaches(spec, original, source.fileName, options, cache, seen, memo)) return true;
       } else {
         const binding = importBinding(source, original);
         if (!binding) continue;
         if (binding.kind === 'namespace') {
-          if (namespaceReaches(binding.specifier, source.fileName, options, cache, seen)) return true;
-        } else if (namedReaches(binding.specifier, binding.imported, source.fileName, options, cache, seen)) {
+          if (namespaceReaches(binding.specifier, source.fileName, options, cache, seen, memo)) return true;
+        } else if (namedReaches(binding.specifier, binding.imported, source.fileName, options, cache, seen, memo)) {
           return true;
         }
       }
@@ -253,6 +296,7 @@ function namespaceReaches(
   options: ts.CompilerOptions,
   cache: Map<string, ts.SourceFile | null>,
   seen: Set<string>,
+  memo?: FilterMemo,
 ): boolean {
   if (specifier === NEO_SYRINGE_SPECIFIER) return true;
   const resolved = resolveFile(specifier, from, options);
@@ -260,19 +304,19 @@ function namespaceReaches(
   const key = `${resolved}\n*`;
   if (seen.has(key)) return false;
   seen.add(key);
-  const source = loadFile(resolved, cache);
+  const source = loadFile(resolved, cache, memo);
   if (!source) return false;
-  if (exportAssignmentReaches(source, options, cache, seen)) return true;
+  if (exportAssignmentReaches(source, options, cache, seen, memo)) return true;
   for (const stmt of source.statements) {
     if (!ts.isExportDeclaration(stmt) || stmt.isTypeOnly) continue;
     const specNode = stmt.moduleSpecifier;
     const spec = specNode && ts.isStringLiteral(specNode) ? specNode.text : undefined;
     if (!stmt.exportClause) {
-      if (spec && namespaceReaches(spec, source.fileName, options, cache, seen)) return true;
+      if (spec && namespaceReaches(spec, source.fileName, options, cache, seen, memo)) return true;
       continue;
     }
     if (ts.isNamespaceExport(stmt.exportClause)) {
-      if (spec && namespaceReaches(spec, source.fileName, options, cache, seen)) return true;
+      if (spec && namespaceReaches(spec, source.fileName, options, cache, seen, memo)) return true;
       continue;
     }
     if (!ts.isNamedExports(stmt.exportClause)) continue;
@@ -283,13 +327,13 @@ function namespaceReaches(
           ? element.propertyName.text
           : element.name.text;
       if (spec) {
-        if (namedReaches(spec, original, source.fileName, options, cache, seen)) return true;
+        if (namedReaches(spec, original, source.fileName, options, cache, seen, memo)) return true;
       } else {
         const binding = importBinding(source, original);
         if (!binding) continue;
         if (binding.kind === 'namespace') {
-          if (namespaceReaches(binding.specifier, source.fileName, options, cache, seen)) return true;
-        } else if (namedReaches(binding.specifier, binding.imported, source.fileName, options, cache, seen)) {
+          if (namespaceReaches(binding.specifier, source.fileName, options, cache, seen, memo)) return true;
+        } else if (namedReaches(binding.specifier, binding.imported, source.fileName, options, cache, seen, memo)) {
           return true;
         }
       }
@@ -303,8 +347,15 @@ function namespaceReaches(
  * A marker-name callee still enters the checker. A barrel rename passes
  * because its import is followed. A module these options cannot read does not.
  */
-export function callsCanReachNeoSyringe(code: string, fileName: string, options: ts.CompilerOptions): boolean {
-  const sourceFile = ts.createSourceFile(fileName, code, ts.ScriptTarget.Latest, true);
+export function callsCanReachNeoSyringe(
+  input: string | ts.SourceFile,
+  fileName: string,
+  options: ts.CompilerOptions,
+  memo?: FilterMemo,
+): boolean {
+  const sourceFile = typeof input === 'string'
+    ? ts.createSourceFile(fileName, input, ts.ScriptTarget.Latest, true)
+    : input;
   const bindings = collectBindings(sourceFile);
   const cache = new Map<string, ts.SourceFile | null>();
   const seen = new Set<string>();
@@ -320,9 +371,9 @@ export function callsCanReachNeoSyringe(code: string, fileName: string, options:
       }
       const binding = root && bindings.get(root.text);
       if (binding?.kind === 'namespace') {
-        hit = namespaceReaches(binding.specifier, fileName, options, cache, seen);
+        hit = namespaceReaches(binding.specifier, sourceFile.fileName, options, cache, seen, memo);
       } else if (binding?.kind === 'named') {
-        hit = namedReaches(binding.specifier, binding.imported, fileName, options, cache, seen);
+        hit = namedReaches(binding.specifier, binding.imported, sourceFile.fileName, options, cache, seen, memo);
       }
     }
     ts.forEachChild(node, visit);

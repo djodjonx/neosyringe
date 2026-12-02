@@ -6,7 +6,7 @@ import { checkTypeScript, SUPPORTED_TYPESCRIPT, unsupportedTypeScriptMessage } f
 import { resolveDebugFlag, resolveTestOverridesFlag } from '@djodjonx/neosyringe-core/generator';
 import { canonicalPath, releaseGraphCache } from './analysisCache';
 import { usageErrorsAtBuildEnd } from './buildEndUsages';
-import { callsCanReachNeoSyringe, hasNeoSyringeMarkers } from './markerUtils';
+import { callsCanReachNeoSyringe, hasNeoSyringeMarkers, type FilterMemo } from './markerUtils';
 import { restoreBundle, type FoldedModule } from './foldedMap';
 import { lazyOnce } from './lazy';
 import {
@@ -69,6 +69,19 @@ export interface NeoSyringePluginOptions {
   observation?: boolean;
 }
 
+function ensureFilterMemo(state: SessionState): FilterMemo {
+  const existing = state.filterMemo;
+  if (existing) return existing;
+  const created: FilterMemo = {
+    entries: new Map(),
+    onParse() {
+      state.filterParses = (state.filterParses ?? 0) + 1;
+    },
+  };
+  state.filterMemo = created;
+  return created;
+}
+
 /** True when the hook context says the build is a watch build (Rollup and Vite: `this.meta.watchMode`). */
 function isWatchBuild(context: object | undefined): boolean {
   if (typeof context !== 'object' || context === null || !('meta' in context)) return false;
@@ -126,6 +139,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
     cachedSources: new Map(),
     filesParsed: 0,
     graphsBuilt: 0,
+    filterParses: 0,
     declarationSources: new Map(),
     // esbuild rebuilds on one instance with no hook that ends a build for good: its sources outlive each session.
     projectSources: meta.framework === 'esbuild' ? new Map() : undefined,
@@ -170,6 +184,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
   const dependents = new Map<string, Map<string, Set<string>>>();
   const closeSession = (declarations: 'keep' | 'free'): void => {
     closeProjectSession(state, declarations);
+    state.filterMemo = undefined;
     sourceTexts.clear();
     dependents.clear();
   };
@@ -226,7 +241,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
       const extension = moduleExtension(id);
       if (refusedScriptExtension(extension)) {
         if (plainJavaScriptExtension(extension) && !code.includes('@djodjonx/neosyringe')) return undefined;
-        if (callsCanReachNeoSyringe(code, programFileName(id), {})) {
+        if (callsCanReachNeoSyringe(code, programFileName(id), {}, ensureFilterMemo(state))) {
           throw new Error(`[NeoSyringe] ${extension} is not supported. Supported extensions: .ts, .tsx.`);
         }
         return undefined;
@@ -234,14 +249,18 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
       if (extension !== '.ts' && extension !== '.tsx') return undefined;
       if (devtoolsActive()) forgetDevtoolsFile(id);
       const environment = environmentName(this);
-      trackSourceText(state, rootDir(), programFileName(id), code, environment);
+      const fileName = programFileName(id);
+      trackSourceText(state, rootDir(), fileName, code, environment);
+      const parsed = ts.createSourceFile(fileName, code, ts.ScriptTarget.Latest, true);
+      const markers = hasNeoSyringeMarkers(parsed);
       // A file that stops matching leaves the check: a text kept from an earlier build of a watch would be judged.
-      if (hasNeoSyringeMarkers(code) || textCallsResolve(code)) {
-        textsOf(environment).set(programFileName(id), code);
+      if (markers || textCallsResolve(code)) {
+        textsOf(environment).set(fileName, code);
       } else {
-        textsOf(environment).delete(programFileName(id));
+        textsOf(environment).delete(fileName);
       }
-      if (!hasNeoSyringeMarkers(code)) return;
+      if (!markers) return;
+      ensureFilterMemo(state);
 
       // Missing tsconfig is an error only when a call can reach a marker.
       if (!project && !state.resolved && !ts.findConfigFile(rootDir(), ts.sys.fileExists, 'tsconfig.json')) {
@@ -250,7 +269,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
           moduleResolution: ts.ModuleResolutionKind.Bundler,
           target: ts.ScriptTarget.ES2020,
         };
-        if (!callsCanReachNeoSyringe(code, programFileName(id), probe)) return undefined;
+        if (!callsCanReachNeoSyringe(parsed, fileName, probe, state.filterMemo)) return undefined;
       }
 
       const output = runCompilationSession({
@@ -266,6 +285,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
         errorPrefix: '[neosyringe-plugin]',
         environment,
         foldSources,
+        filterSource: parsed,
         warn: (message) => {
           const host = this as { warn?: (message: string) => void } | undefined;
           if (typeof host?.warn === 'function') host.warn(message);
