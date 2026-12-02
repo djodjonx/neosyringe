@@ -794,7 +794,8 @@ describe('T17 direct accessors and runtime profiles', () => {
     expect(container.resolve('Owned')).toBe(owned);
     expect((container.resolve('Consumer') as { owned: unknown }).owned).toBe(owned);
     await container.destroy();
-    expect(run.trace).toEqual(['create db', 'create owned', 'create consumer', 'dispose owned', 'dispose db']);
+    // Db has no slot after it, so it stays early; Consumer is a factory with Owned after it, so both are late and Owned closes after Db (packages/core/src/generator/LifecycleEmitter.ts:1298, :1410).
+    expect(run.trace).toEqual(['create db', 'create owned', 'create consumer', 'dispose db', 'dispose owned']);
 
     const parentGraph = graphOf(
       [['Parent_1', valueNode('Parent_1', '"from-parent"')]],

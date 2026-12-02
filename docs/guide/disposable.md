@@ -57,7 +57,7 @@ NeoSyringe detects the disposer at compile time by inspecting the class's declar
 2. Checks `instances.has()` first — services never resolved are skipped
 3. Clears the instance cache last
 
-When a container has a disposal slot, the generated `destroy()` is `async` (`packages/core/src/generator/LifecycleEmitter.ts:997`): the disposers are called at once, in the same order, and `destroy()` resolves when every promise they returned has settled.
+When a container has a disposal slot, `destroy()` calls the disposers in reverse dependency order. A disposer is awaited before the services it depends on when its class declares an asynchronous disposer, or when the value was built by a factory (`packages/core/src/generator/LifecycleEmitter.ts:1298`). Every other disposer is called without waiting. The services such a disposer depends on are disposed after the disposers that do not wait, one after the other (`packages/core/src/generator/LifecycleEmitter.ts:1410`). `destroy()` resolves when every promise has settled. A rejection is gathered, the dependency is still disposed, and `destroy()` rejects with one `AggregateError` (`packages/core/src/generator/LifecycleEmitter.ts:1419`).
 
 ## Standard protocols <Badge type="tip" text="main only" />
 
