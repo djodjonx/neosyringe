@@ -1,5 +1,11 @@
 import * as ts from 'typescript';
-import { formatUnsupportedMarker, NeoTokenError, resolveNeoMarker, TokenResolverService } from '@djodjonx/neosyringe-core/analyzer';
+import {
+  formatUnsupportedMarker,
+  NeoTokenError,
+  resolveNeoMarker,
+  TokenResolverService,
+  type AnalysisError,
+} from '@djodjonx/neosyringe-core/analyzer';
 
 export type SourceEdit = { start: number; end: number; text: string };
 
@@ -148,22 +154,41 @@ export function collectUseSiteEdits(
     edits.push({ start: classArg.getEnd(), end: node.getEnd(), text: `>${nameField} }` });
   };
 
+  const tokenErrorAt = (error: NeoTokenError, node: ts.CallExpression): never => {
+    const failure = error as NeoTokenError & { analysisErrors?: AnalysisError[] };
+    const code = error.code === 'NEO_TOKEN_BOUNDARY_UNSUPPORTED' ? error.code : undefined;
+    failure.analysisErrors = [{
+      type: 'unsupported',
+      ...(code !== undefined ? { code } : {}),
+      message: error.message,
+      node,
+      sourceFile,
+    }];
+    throw failure;
+  };
+
   const record = (node: ts.CallExpression, marker: 'useInterface' | 'useProperty'): void => {
     if (marker === 'useInterface' && node.typeArguments && node.typeArguments.length > 0) {
       const nodeStart = node.getStart(sourceFile);
       const typeArg = node.typeArguments[0];
       const type = checker.getTypeFromTypeNode(typeArg);
-      const tokenId = resolver.getTypeId(type);
+      let tokenId: string;
+      try {
+        tokenId = resolver.getTypeId(type);
+      } catch (error: unknown) {
+        if (!(error instanceof NeoTokenError)) throw error;
+        throw tokenErrorAt(error, node);
+      }
       const descriptor = resolver.describeType(type);
       if (typed) pushTyped(node, typeArg, 'InterfaceToken', tokenId, '');
       else edits.push({ start: nodeStart, end: node.getEnd(), text: `"${tokenId}"` });
       if (usedTokens) {
         const previous = usedTokens.get(tokenId);
         if (previous && previous.descriptor !== descriptor) {
-          throw new NeoTokenError(
+          throw tokenErrorAt(new NeoTokenError(
             'NEO_TOKEN_COLLISION',
             `NEO_TOKEN_COLLISION: ${previous.descriptor} <> ${descriptor}`,
-          );
+          ), node);
         }
         if (!previous) {
           const line = sourceFile.getLineAndCharacterOfPosition(nodeStart);
