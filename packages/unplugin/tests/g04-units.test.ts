@@ -862,3 +862,235 @@ describe('G04 units: environments, roots, declaration probe', () => {
     expect(errors()).toBe(1);
   });
 });
+
+describe('G04 units: one analysis per container', () => {
+  const plugins: object[] = [];
+
+  afterEach(() => {
+    for (const plugin of plugins.splice(0)) callHook(plugin, 'closeWatcher', { meta: { watchMode: true } }, []);
+  });
+
+  function openPlugin(dir: string): object {
+    const plugin = neoSyringePlugin.vite({ project: path.join(dir, 'tsconfig.json') });
+    plugins.push(plugin);
+    return plugin;
+  }
+
+  function transformed(plugin: object, file: string, text: string): string | undefined {
+    const result: unknown = callHook(plugin, 'transform', {}, [text, file]);
+    if (typeof result === 'string') return result;
+    if (typeof result === 'object' && result !== null && 'code' in result && typeof result.code === 'string') return result.code;
+    return undefined;
+  }
+
+  function start(plugin: object): void {
+    callHook(plugin, 'buildStart', { meta: { watchMode: true } }, []);
+  }
+
+  const CONTAINER_ALPHA = [
+    "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';",
+    'export interface IAlpha { id(): number }',
+    'export class Alpha implements IAlpha { id(): number { return 1; } }',
+    'export const container = defineBuilderConfig({ injections: [{ token: useInterface<IAlpha>(), provider: Alpha }] });',
+    '',
+  ].join('\n');
+
+  function useAlpha(index: number): string {
+    return [
+      "import { useInterface } from '@djodjonx/neosyringe';",
+      "import { container } from './c';",
+      "import type { IAlpha } from './c';",
+      `export const v${index} = container.resolve(useInterface<IAlpha>());`,
+      '',
+    ].join('\n');
+  }
+
+  it('G04-U48 one container and K use sites run one analysis', () => {
+    for (const count of [0, 1, 100]) {
+      const dir = tempDir(`g04-u48-${count}-`);
+      chdir(dir);
+      tsconfig(dir, 'ES2022');
+      const container = path.join(dir, 'c.ts');
+      writeFileSync(container, CONTAINER_ALPHA);
+      const plugin = openPlugin(dir);
+      start(plugin);
+      transformed(plugin, container, CONTAINER_ALPHA);
+      for (let index = 0; index < count; index += 1) {
+        const text = useAlpha(index);
+        const file = path.join(dir, `u${index}.ts`);
+        writeFileSync(file, text);
+        transformed(plugin, file, text);
+      }
+      callHook(plugin, 'buildEnd', {}, []);
+      expect(pluginState(plugin).analysesBuilt, `K=${count}`).toBe(1);
+    }
+
+    const dir = tempDir('g04-u48-two-');
+    chdir(dir);
+    tsconfig(dir, 'ES2022');
+    const first = path.join(dir, 'a.ts');
+    const second = path.join(dir, 'b.ts');
+    const beta = CONTAINER_ALPHA.replaceAll('Alpha', 'Beta');
+    writeFileSync(first, CONTAINER_ALPHA);
+    writeFileSync(second, beta);
+    const plugin = openPlugin(dir);
+    start(plugin);
+    transformed(plugin, first, CONTAINER_ALPHA);
+    transformed(plugin, second, beta);
+    callHook(plugin, 'buildEnd', {}, []);
+    expect(pluginState(plugin).analysesBuilt).toBe(2);
+  }, 120_000);
+
+  it('G04-U49 the import filter parses a shared module once', () => {
+    const idleDir = tempDir('g04-u49-zero-');
+    chdir(idleDir);
+    tsconfig(idleDir, 'ES2022');
+    const idle = openPlugin(idleDir);
+    expect(pluginState(idle).filterParses ?? 0).toBe(0);
+
+    const run = (modules: 1 | 2): number => {
+      const dir = tempDir(`g04-u49-${modules}-`);
+      chdir(dir);
+      tsconfig(dir, 'ES2022');
+      for (let index = 0; index < modules; index += 1) {
+        writeFileSync(path.join(dir, `m${index}.ts`), 'export function utilA(): number { return 1; }\n');
+      }
+      const plugin = openPlugin(dir);
+      start(plugin);
+      for (let index = 0; index < 500; index += 1) {
+        const moduleName = `m${index % modules}`;
+        const text = `import { utilA } from './${moduleName}';\nexport const v${index} = utilA();\n`;
+        const file = path.join(dir, `p${index}.ts`);
+        writeFileSync(file, text);
+        transformed(plugin, file, text);
+      }
+      callHook(plugin, 'buildEnd', {}, []);
+      return pluginState(plugin).filterParses ?? 0;
+    };
+
+    expect(run(1)).toBe(1);
+    expect(run(2)).toBe(2);
+  }, 120_000);
+
+  it('G04-U50 an unregistered token in a use site fails buildEnd with NEO_MISSING_PROVIDER', () => {
+    const dir = tempDir('g04-u50-');
+    chdir(dir);
+    tsconfig(dir, 'ES2022');
+    const container = path.join(dir, 'c.ts');
+    const use = path.join(dir, 'u.ts');
+    const missing = [
+      "import { useInterface } from '@djodjonx/neosyringe';",
+      "import { container } from './c';",
+      'export interface IMissing { id(): number }',
+      'export const v = container.resolve(useInterface<IMissing>());',
+      '',
+    ].join('\n');
+    writeFileSync(container, CONTAINER_ALPHA);
+    writeFileSync(use, missing);
+    const plugin = openPlugin(dir);
+    start(plugin);
+    transformed(plugin, container, CONTAINER_ALPHA);
+    transformed(plugin, use, missing);
+    expect(() => callHook(plugin, 'buildEnd', {}, [])).toThrow(/NEO_MISSING_PROVIDER/);
+  });
+
+  it('G04-U51 useInterface<any>() in a use site throws NEO_TOKEN_UNSUPPORTED: any', () => {
+    const dir = tempDir('g04-u51-');
+    chdir(dir);
+    tsconfig(dir, 'ES2022');
+    const file = path.join(dir, 'u.ts');
+    const text = "import { useInterface } from '@djodjonx/neosyringe';\nexport const v = useInterface<any>();\n";
+    writeFileSync(file, text);
+    const plugin = openPlugin(dir);
+    start(plugin);
+    let message = '';
+    try {
+      transformed(plugin, file, text);
+    } catch (error: unknown) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    expect(message).toBe('NEO_TOKEN_UNSUPPORTED: any');
+  });
+
+  it('G04-U52 the filter memo sees an edit of the shared module, then its undo', () => {
+    const dir = tempDir('g04-u52-');
+    chdir(dir);
+    tsconfig(dir, 'ES2022');
+    const util = path.join(dir, 'util.ts');
+    const page = path.join(dir, 'p.ts');
+    const plain = 'export function helper(value: unknown): unknown { return value; }\n';
+    const marked = "export { useInterface as helper } from '@djodjonx/neosyringe';\n";
+    const text = "import { helper } from './util';\nexport interface IWidget { id(): number }\nexport const v = helper<IWidget>();\n";
+    writeFileSync(util, plain);
+    writeFileSync(page, text);
+    const plugin = openPlugin(dir);
+    start(plugin);
+    const first = transformed(plugin, page, text);
+    const afterFirst = pluginState(plugin).filterParses;
+    writeFileSync(util, marked);
+    const second = transformed(plugin, page, text);
+    const afterSecond = pluginState(plugin).filterParses;
+    writeFileSync(util, plain);
+    const third = transformed(plugin, page, text);
+    expect(first).toBeUndefined();
+    expect(second).toContain('"');
+    expect(second).not.toContain('helper<IWidget>');
+    expect(third).toBeUndefined();
+    expect([afterFirst, afterSecond, pluginState(plugin).filterParses]).toEqual([1, 2, 3]);
+  });
+
+  it('G04-U53 a watch rebuild analyses the changed container once and sees its new registration', () => {
+    const dir = tempDir('g04-u53-');
+    chdir(dir);
+    tsconfig(dir, 'ES2022');
+    const container = path.join(dir, 'c.ts');
+    const alpha = path.join(dir, 'a.ts');
+    const beta = path.join(dir, 'b.ts');
+    const useA = [
+      "import { useInterface } from '@djodjonx/neosyringe';",
+      "import { container } from './c';",
+      "import type { IAlpha } from './c';",
+      'export const a = container.resolve(useInterface<IAlpha>());',
+      '',
+    ].join('\n');
+    const useB = [
+      "import { useInterface } from '@djodjonx/neosyringe';",
+      "import { container } from './c';",
+      "import type { IBeta } from './c';",
+      'export const b = container.resolve(useInterface<IBeta>());',
+      '',
+    ].join('\n');
+    const next = [
+      "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';",
+      'export interface IAlpha { id(): number }',
+      'export class Alpha implements IAlpha { id(): number { return 1; } }',
+      'export interface IBeta { id(): number }',
+      'export class Beta implements IBeta { id(): number { return 2; } }',
+      'export const container = defineBuilderConfig({ injections: [',
+      '  { token: useInterface<IAlpha>(), provider: Alpha },',
+      '  { token: useInterface<IBeta>(), provider: Beta },',
+      '] });',
+      '',
+    ].join('\n');
+    writeFileSync(container, CONTAINER_ALPHA);
+    writeFileSync(alpha, useA);
+    writeFileSync(beta, useA);
+    const plugin = openPlugin(dir);
+    start(plugin);
+    transformed(plugin, container, CONTAINER_ALPHA);
+    transformed(plugin, alpha, useA);
+    transformed(plugin, beta, useA);
+    callHook(plugin, 'buildEnd', {}, []);
+    const before = pluginState(plugin).analysesBuilt ?? 0;
+    writeFileSync(container, next);
+    callHook(plugin, 'watchChange', {}, [container, { event: 'update' }]);
+    start(plugin);
+    const output = transformed(plugin, container, next);
+    transformed(plugin, alpha, useA);
+    transformed(plugin, beta, useB);
+    callHook(plugin, 'buildEnd', {}, []);
+    expect((pluginState(plugin).analysesBuilt ?? 0) - before).toBe(1);
+    // The rebuilt container builds the new registration: user text alone never holds `new Beta()`.
+    expect(output).toContain('new Beta()');
+  });
+});
