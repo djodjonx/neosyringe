@@ -338,8 +338,8 @@ describe('T23 a class that reads a parent token asks for the generic resolver (B
     if (!graph) throw new Error('missing child graph');
     expect(graph.errors ?? []).toHaveLength(0);
     const code = new Generator(graph, true).generate();
-    expect(code).toMatch(/new UserService\(this\._resolveInternal\("ILogger_[a-f0-9]+"\)\)/);
-    expect(code).toContain('private _resolveInternal<T>(');
+    expect(code).toMatch(/this\._neoCtorArg<ConstructorParameters<typeof UserService>\[0\]>\("ILogger_[a-f0-9]+"\)/);
+    expect(code).toContain('private _neoCtorArg<T>(token: unknown): T;');
     expect(code).not.toContain('private _resolveAllInternal<T>(');
   });
 });
@@ -403,7 +403,7 @@ describe('T23 the constructor arguments carry the helpers their text calls (R3, 
   it('T23-R3 the need is declared by the same value that picks the call: a closed parent read', () => {
     const graph = graphOf([['Local', factoryNode('Local', '() => 2')]], { parentResolvableTokens: new Set(['Parent']) });
     const wired = resolveConstructorArgs(['Parent'], graph, () => 'Unused', () => 'Unused', false, true);
-    expect(wired).toEqual({ text: 'this._resolveInternal("Parent")', needs: ['resolveSingle'] });
+    expect(wired).toEqual({ text: 'this._neoCtorArg("Parent")', needs: [] });
   });
 });
 

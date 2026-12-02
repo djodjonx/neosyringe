@@ -39,7 +39,11 @@ class NeoContainer {
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
   private _failure?: unknown;
   private _closed = false;
-  private _borrowed = new Set<unknown>([]);
+  private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } = new WeakSet<object>();
+  private _neoBorrow(__neoHeld: unknown): void {
+    if (typeof __neoHeld === 'function') this._borrowed.add(__neoHeld);
+    else if (typeof __neoHeld === 'object' && __neoHeld !== null) this._borrowed.add(__neoHeld);
+  }
   private _destroyWork?: Promise<void>;
   private readonly _singleRoots: ReadonlySet<unknown> = NeoContainer.__neoReadRootSets()[0];
   private readonly _multiRoots: ReadonlySet<unknown> = NeoContainer.__neoReadRootSets()[1];
@@ -306,7 +310,11 @@ class NeoContainer {
   private resolveListeners: Set<(token: unknown, instance: unknown) => void> = NeoContainer.__neoNoListeners;
   private _failure?: unknown;
   private _closed = false;
-  private _borrowed = new Set<unknown>([]);
+  private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } = new WeakSet<object>();
+  private _neoBorrow(__neoHeld: unknown): void {
+    if (typeof __neoHeld === 'function') this._borrowed.add(__neoHeld);
+    else if (typeof __neoHeld === 'object' && __neoHeld !== null) this._borrowed.add(__neoHeld);
+  }
   private _destroyWork?: Promise<void>;
 
   // -- Factories --
@@ -540,7 +548,11 @@ class NeoContainer {
   private instances = new Map<unknown, unknown>();
   private _failure?: unknown;
   private _closed = false;
-  private _borrowed = new Set<unknown>([]);
+  private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } = new WeakSet<object>();
+  private _neoBorrow(__neoHeld: unknown): void {
+    if (typeof __neoHeld === 'function') this._borrowed.add(__neoHeld);
+    else if (typeof __neoHeld === 'object' && __neoHeld !== null) this._borrowed.add(__neoHeld);
+  }
   private _destroyWork?: Promise<void>;
   private readonly _singleRoots: ReadonlySet<unknown> = NeoContainer.__neoReadRootSets()[0];
   private readonly _multiRoots: ReadonlySet<unknown> = NeoContainer.__neoReadRootSets()[1];
@@ -734,7 +746,11 @@ class NeoContainer {
   private instances = new Map<unknown, unknown>();
   private _failure?: unknown;
   private _closed = false;
-  private _borrowed = new Set<unknown>([]);
+  private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } = new WeakSet<object>();
+  private _neoBorrow(__neoHeld: unknown): void {
+    if (typeof __neoHeld === 'function') this._borrowed.add(__neoHeld);
+    else if (typeof __neoHeld === 'object' && __neoHeld !== null) this._borrowed.add(__neoHeld);
+  }
   private _destroyWork?: Promise<void>;
 
   // -- Factories --
@@ -926,7 +942,11 @@ class NeoContainer {
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
   private _failure?: unknown;
   private _closed = false;
-  private _borrowed = new Set<unknown>([]);
+  private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } = new WeakSet<object>();
+  private _neoBorrow(__neoHeld: unknown): void {
+    if (typeof __neoHeld === 'function') this._borrowed.add(__neoHeld);
+    else if (typeof __neoHeld === 'object' && __neoHeld !== null) this._borrowed.add(__neoHeld);
+  }
   private _destroyWork?: Promise<void>;
   private readonly _singleRoots: ReadonlySet<unknown> = NeoContainer.__neoReadRootSets()[0];
   private readonly _multiRoots: ReadonlySet<unknown> = NeoContainer.__neoReadRootSets()[1];
@@ -1045,7 +1065,7 @@ class NeoContainer {
       if (!this.instances.has(token)) {
         const __neoMock = this.overrides.get(token)!();
         this.instances.set(token, __neoMock);
-        if (__neoMock != null) this._borrowed.add(__neoMock);
+        this._neoBorrow(__neoMock);
       }
       const overridden = this.instances.get(token);
       this.notifyResolve(token, overridden);
@@ -1151,7 +1171,7 @@ class NeoContainer {
       if (!this.instances.has(target)) {
         const __neoMock = this.overrides.get(target)!();
         this.instances.set(target, __neoMock);
-        if (__neoMock != null) this._borrowed.add(__neoMock);
+        this._neoBorrow(__neoMock);
       }
       return this.instances.get(target);
     }
@@ -1220,7 +1240,11 @@ class NeoContainer {
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
   private _failure?: unknown;
   private _closed = false;
-  private _borrowed = new Set<unknown>([]);
+  private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } = new WeakSet<object>();
+  private _neoBorrow(__neoHeld: unknown): void {
+    if (typeof __neoHeld === 'function') this._borrowed.add(__neoHeld);
+    else if (typeof __neoHeld === 'object' && __neoHeld !== null) this._borrowed.add(__neoHeld);
+  }
   private _destroyWork?: Promise<void>;
 
   // -- Factories --
@@ -1314,7 +1338,7 @@ class NeoContainer {
       if (!this.instances.has(token)) {
         const __neoMock = this.overrides.get(token)!();
         this.instances.set(token, __neoMock);
-        if (__neoMock != null) this._borrowed.add(__neoMock);
+        this._neoBorrow(__neoMock);
       }
       const overridden = this.instances.get(token);
       this.notifyResolve(token, overridden);
@@ -1414,7 +1438,7 @@ class NeoContainer {
       if (!this.instances.has(target)) {
         const __neoMock = this.overrides.get(target)!();
         this.instances.set(target, __neoMock);
-        if (__neoMock != null) this._borrowed.add(__neoMock);
+        this._neoBorrow(__neoMock);
       }
       return this.instances.get(target);
     }
@@ -1477,7 +1501,11 @@ class NeoContainer {
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
   private _failure?: unknown;
   private _closed = false;
-  private _borrowed = new Set<unknown>([]);
+  private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } = new WeakSet<object>();
+  private _neoBorrow(__neoHeld: unknown): void {
+    if (typeof __neoHeld === 'function') this._borrowed.add(__neoHeld);
+    else if (typeof __neoHeld === 'object' && __neoHeld !== null) this._borrowed.add(__neoHeld);
+  }
   private _destroyWork?: Promise<void>;
   private readonly _singleRoots: ReadonlySet<unknown> = NeoContainer.__neoReadRootSets()[0];
   private readonly _multiRoots: ReadonlySet<unknown> = NeoContainer.__neoReadRootSets()[1];
@@ -1590,7 +1618,7 @@ class NeoContainer {
       if (!this.instances.has(token)) {
         const __neoMock = this.overrides.get(token)!();
         this.instances.set(token, __neoMock);
-        if (__neoMock != null) this._borrowed.add(__neoMock);
+        this._neoBorrow(__neoMock);
       }
       const overridden = this.instances.get(token);
       this.notifyResolve(token, overridden);
@@ -1696,7 +1724,7 @@ class NeoContainer {
       if (!this.instances.has(target)) {
         const __neoMock = this.overrides.get(target)!();
         this.instances.set(target, __neoMock);
-        if (__neoMock != null) this._borrowed.add(__neoMock);
+        this._neoBorrow(__neoMock);
       }
       return this.instances.get(target);
     }
@@ -1759,7 +1787,11 @@ class NeoContainer {
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
   private _failure?: unknown;
   private _closed = false;
-  private _borrowed = new Set<unknown>([]);
+  private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } = new WeakSet<object>();
+  private _neoBorrow(__neoHeld: unknown): void {
+    if (typeof __neoHeld === 'function') this._borrowed.add(__neoHeld);
+    else if (typeof __neoHeld === 'object' && __neoHeld !== null) this._borrowed.add(__neoHeld);
+  }
   private _destroyWork?: Promise<void>;
 
   // -- Factories --
@@ -1847,7 +1879,7 @@ class NeoContainer {
       if (!this.instances.has(token)) {
         const __neoMock = this.overrides.get(token)!();
         this.instances.set(token, __neoMock);
-        if (__neoMock != null) this._borrowed.add(__neoMock);
+        this._neoBorrow(__neoMock);
       }
       const overridden = this.instances.get(token);
       this.notifyResolve(token, overridden);
@@ -1947,7 +1979,7 @@ class NeoContainer {
       if (!this.instances.has(target)) {
         const __neoMock = this.overrides.get(target)!();
         this.instances.set(target, __neoMock);
-        if (__neoMock != null) this._borrowed.add(__neoMock);
+        this._neoBorrow(__neoMock);
       }
       return this.instances.get(target);
     }
@@ -2018,7 +2050,11 @@ class NeoContainer {
   private resolveListeners: Set<(token: unknown, instance: unknown) => void> = NeoContainer.__neoNoListeners;
   private _failure?: unknown;
   private _closed = false;
-  private _borrowed = new Set<unknown>([]);
+  private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } = new WeakSet<object>();
+  private _neoBorrow(__neoHeld: unknown): void {
+    if (typeof __neoHeld === 'function') this._borrowed.add(__neoHeld);
+    else if (typeof __neoHeld === 'object' && __neoHeld !== null) this._borrowed.add(__neoHeld);
+  }
   private _destroyWork?: Promise<void>;
 
   // -- Factories --
@@ -2291,7 +2327,11 @@ class NeoContainer {
   private resolveListeners: Set<(token: unknown, instance: unknown) => void> = NeoContainer.__neoNoListeners;
   private _failure?: unknown;
   private _closed = false;
-  private _borrowed = new Set<unknown>([]);
+  private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } = new WeakSet<object>();
+  private _neoBorrow(__neoHeld: unknown): void {
+    if (typeof __neoHeld === 'function') this._borrowed.add(__neoHeld);
+    else if (typeof __neoHeld === 'object' && __neoHeld !== null) this._borrowed.add(__neoHeld);
+  }
   private _destroyWork?: Promise<void>;
 
   // -- Factories --
@@ -2510,7 +2550,11 @@ class NeoContainer {
   private resolveListeners: Set<(token: unknown, instance: unknown) => void> = NeoContainer.__neoNoListeners;
   private _failure?: unknown;
   private _closed = false;
-  private _borrowed = new Set<unknown>([]);
+  private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } = new WeakSet<object>();
+  private _neoBorrow(__neoHeld: unknown): void {
+    if (typeof __neoHeld === 'function') this._borrowed.add(__neoHeld);
+    else if (typeof __neoHeld === 'object' && __neoHeld !== null) this._borrowed.add(__neoHeld);
+  }
   private _destroyWork?: Promise<void>;
 
   // -- Factories --
@@ -2522,7 +2566,7 @@ class NeoContainer {
     let __neoValue: InstanceType<typeof Import_0.NewService>;
     if (this.instances.has(Import_0.NewService)) __neoValue = this.instances.get(Import_0.NewService) as InstanceType<typeof Import_0.NewService>;
     else {
-      __neoValue = new Import_0.NewService(this._resolveInternal("LegacyService_46f42bdb"));
+      __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof Import_0.NewService>[0]>("LegacyService_46f42bdb"); const __neoBuilt = new Import_0.NewService(__neoArg0); if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
       this.instances.set(Import_0.NewService, __neoValue);
     }
     this.notifyResolve(Import_0.NewService, __neoValue);
@@ -2628,7 +2672,7 @@ class NeoContainer {
             try {
                 if (legacyContainer.resolve) {
                     const legacyResult = legacyContainer.resolve(token);
-                    if (legacyResult != null) this._borrowed.add(legacyResult);
+                    this._neoBorrow(legacyResult);
                     this.notifyResolve(token, legacyResult);
                     return legacyResult;
                 }
@@ -2668,6 +2712,30 @@ class NeoContainer {
     return this._resolveAllInternal(token);
   }
 
+  private _neoCtorArg<T>(token: unknown): T;
+  private _neoCtorArg(token: unknown): unknown {
+    if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
+    if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
+    this._assertParents();
+    
+    
+    if (this.legacy) {
+        for (const legacyContainer of this.legacy) {
+            try {
+                if (legacyContainer.resolve) {
+                    const legacyResult = legacyContainer.resolve(token);
+                    this.notifyResolve(token, legacyResult);
+                    return legacyResult;
+                }
+            } catch (e) {
+                if (!(e instanceof Error && e.name === 'NeoServiceNotFoundError')) throw e;
+            }
+        }
+    }
+
+    throw new NeoServiceNotFoundError(\`[\${this.name}] Service not found or token not registered: \${NeoContainer.formatToken(token)}\`);
+  }
+
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
   public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
@@ -2689,7 +2757,7 @@ class NeoContainer {
       for (const __neoLegacy of this.legacy) {
         if (typeof __neoLegacy?.resolveAll === 'function') {
           const __neoListed = __neoLegacy.resolveAll(token);
-          if (Array.isArray(__neoListed)) { for (const __neoItem of __neoListed) { if (__neoItem != null) this._borrowed.add(__neoItem); } for (const __neoItem of __neoListed) this.notifyResolve(token, __neoItem); return __neoListed.slice(); }
+          if (Array.isArray(__neoListed)) { for (const __neoItem of __neoListed) this._neoBorrow(__neoItem); for (const __neoItem of __neoListed) this.notifyResolve(token, __neoItem); return __neoListed.slice(); }
         }
       }
     }
@@ -2759,7 +2827,11 @@ class NeoContainer {
   private resolveListeners: Set<(token: unknown, instance: unknown) => void> = NeoContainer.__neoNoListeners;
   private _failure?: unknown;
   private _closed = false;
-  private _borrowed = new Set<unknown>([]);
+  private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } = new WeakSet<object>();
+  private _neoBorrow(__neoHeld: unknown): void {
+    if (typeof __neoHeld === 'function') this._borrowed.add(__neoHeld);
+    else if (typeof __neoHeld === 'object' && __neoHeld !== null) this._borrowed.add(__neoHeld);
+  }
   private _destroyWork?: Promise<void>;
 
   // -- Factories --
@@ -2985,7 +3057,11 @@ class NeoContainer {
   private resolveListeners: Set<(token: unknown, instance: unknown) => void> = NeoContainer.__neoNoListeners;
   private _failure?: unknown;
   private _closed = false;
-  private _borrowed = new Set<unknown>([]);
+  private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } = new WeakSet<object>();
+  private _neoBorrow(__neoHeld: unknown): void {
+    if (typeof __neoHeld === 'function') this._borrowed.add(__neoHeld);
+    else if (typeof __neoHeld === 'object' && __neoHeld !== null) this._borrowed.add(__neoHeld);
+  }
   private _destroyWork?: Promise<void>;
 
   // -- Factories --
@@ -3103,7 +3179,7 @@ class NeoContainer {
             try {
                 if (legacyContainer.resolve) {
                     const legacyResult = legacyContainer.resolve(token);
-                    if (legacyResult != null) this._borrowed.add(legacyResult);
+                    this._neoBorrow(legacyResult);
                     this.notifyResolve(token, legacyResult);
                     return legacyResult;
                 }
@@ -3164,7 +3240,7 @@ class NeoContainer {
       for (const __neoLegacy of this.legacy) {
         if (typeof __neoLegacy?.resolveAll === 'function') {
           const __neoListed = __neoLegacy.resolveAll(token);
-          if (Array.isArray(__neoListed)) { for (const __neoItem of __neoListed) { if (__neoItem != null) this._borrowed.add(__neoItem); } for (const __neoItem of __neoListed) this.notifyResolve(token, __neoItem); return __neoListed.slice(); }
+          if (Array.isArray(__neoListed)) { for (const __neoItem of __neoListed) this._neoBorrow(__neoItem); for (const __neoItem of __neoListed) this.notifyResolve(token, __neoItem); return __neoListed.slice(); }
         }
       }
     }
@@ -3234,7 +3310,11 @@ class NeoContainer {
   private resolveListeners: Set<(token: unknown, instance: unknown) => void> = NeoContainer.__neoNoListeners;
   private _failure?: unknown;
   private _closed = false;
-  private _borrowed = new Set<unknown>([]);
+  private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } = new WeakSet<object>();
+  private _neoBorrow(__neoHeld: unknown): void {
+    if (typeof __neoHeld === 'function') this._borrowed.add(__neoHeld);
+    else if (typeof __neoHeld === 'object' && __neoHeld !== null) this._borrowed.add(__neoHeld);
+  }
   private _destroyWork?: Promise<void>;
 
   // -- Factories --
@@ -3526,7 +3606,11 @@ class NeoContainer {
   private resolveListeners: Set<(token: unknown, instance: unknown) => void> = NeoContainer.__neoNoListeners;
   private _failure?: unknown;
   private _closed = false;
-  private _borrowed = new Set<unknown>([]);
+  private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } = new WeakSet<object>();
+  private _neoBorrow(__neoHeld: unknown): void {
+    if (typeof __neoHeld === 'function') this._borrowed.add(__neoHeld);
+    else if (typeof __neoHeld === 'object' && __neoHeld !== null) this._borrowed.add(__neoHeld);
+  }
   private _destroyWork?: Promise<void>;
 
   // -- Factories --
@@ -3546,7 +3630,7 @@ class NeoContainer {
     if (this.instances.has("IRequest_14ace9a4")) __neoValue = this.instances.get("IRequest_14ace9a4");
     else {
       __neoValue = this.create_IRequest_14ace9a4();
-      this.instances.set("IRequest_14ace9a4", __neoValue); this._borrowed.add(__neoValue);
+      this.instances.set("IRequest_14ace9a4", __neoValue); this._neoBorrow(__neoValue);
     }
     this.notifyResolve("IRequest_14ace9a4", __neoValue);
     return __neoValue;
@@ -3557,7 +3641,7 @@ class NeoContainer {
     if (this.instances.has("PropertyToken:Handler.retries_69193ec7")) __neoValue = this.instances.get("PropertyToken:Handler.retries_69193ec7");
     else {
       __neoValue = this.create_PropertyToken_Handler_retries_69193ec7();
-      this.instances.set("PropertyToken:Handler.retries_69193ec7", __neoValue); this._borrowed.add(__neoValue);
+      this.instances.set("PropertyToken:Handler.retries_69193ec7", __neoValue); this._neoBorrow(__neoValue);
     }
     this.notifyResolve("PropertyToken:Handler.retries_69193ec7", __neoValue);
     return __neoValue;
@@ -3833,7 +3917,11 @@ class NeoContainer {
   private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
   private _failure?: unknown;
   private _closed = false;
-  private _borrowed = new Set<unknown>([]);
+  private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } = new WeakSet<object>();
+  private _neoBorrow(__neoHeld: unknown): void {
+    if (typeof __neoHeld === 'function') this._borrowed.add(__neoHeld);
+    else if (typeof __neoHeld === 'object' && __neoHeld !== null) this._borrowed.add(__neoHeld);
+  }
   private _destroyWork?: Promise<void>;
 
   // -- Factories --
@@ -3983,7 +4071,7 @@ class NeoContainer {
       if (!this.instances.has(token)) {
         const __neoMock = this.overrides.get(token)!();
         this.instances.set(token, __neoMock);
-        if (__neoMock != null) this._borrowed.add(__neoMock);
+        this._neoBorrow(__neoMock);
       }
       const overridden = this.instances.get(token);
       this.notifyResolve(token, overridden);
@@ -4062,7 +4150,7 @@ class NeoContainer {
     if (token === "IRequest_14ace9a4") { 
             if (!this.instances.has("IRequest_14ace9a4")) {
                 const instance = this.create_IRequest_14ace9a4();
-                this.instances.set("IRequest_14ace9a4", instance); this._borrowed.add(instance);
+                this.instances.set("IRequest_14ace9a4", instance); this._neoBorrow(instance);
                 return instance;
             }
             return this.instances.get("IRequest_14ace9a4");
@@ -4070,7 +4158,7 @@ class NeoContainer {
     if (token === "PropertyToken:Handler.retries_69193ec7") { 
             if (!this.instances.has("PropertyToken:Handler.retries_69193ec7")) {
                 const instance = this.create_PropertyToken_Handler_retries_69193ec7();
-                this.instances.set("PropertyToken:Handler.retries_69193ec7", instance); this._borrowed.add(instance);
+                this.instances.set("PropertyToken:Handler.retries_69193ec7", instance); this._neoBorrow(instance);
                 return instance;
             }
             return this.instances.get("PropertyToken:Handler.retries_69193ec7");
@@ -4149,7 +4237,11 @@ class NeoContainer {
   private resolveListeners: Set<(token: unknown, instance: unknown) => void> = NeoContainer.__neoNoListeners;
   private _failure?: unknown;
   private _closed = false;
-  private _borrowed = new Set<unknown>([]);
+  private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } = new WeakSet<object>();
+  private _neoBorrow(__neoHeld: unknown): void {
+    if (typeof __neoHeld === 'function') this._borrowed.add(__neoHeld);
+    else if (typeof __neoHeld === 'object' && __neoHeld !== null) this._borrowed.add(__neoHeld);
+  }
   private _destroyWork?: Promise<void>;
 
   // -- Factories --
@@ -4374,7 +4466,11 @@ class NeoContainer {
   private resolveListeners: Set<(token: unknown, instance: unknown) => void> = NeoContainer.__neoNoListeners;
   private _failure?: unknown;
   private _closed = false;
-  private _borrowed = new Set<unknown>([]);
+  private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } = new WeakSet<object>();
+  private _neoBorrow(__neoHeld: unknown): void {
+    if (typeof __neoHeld === 'function') this._borrowed.add(__neoHeld);
+    else if (typeof __neoHeld === 'object' && __neoHeld !== null) this._borrowed.add(__neoHeld);
+  }
   private _destroyWork?: Promise<void>;
 
   // -- Factories --

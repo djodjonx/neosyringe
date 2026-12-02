@@ -335,7 +335,7 @@ export const parent = defineBuilderConfig({ name: 'E18Parent', injections: [{ to
         await svcOf(cell, env, scope);
         const held = (): boolean => {
           const borrowed = readKey(scope, '_borrowed');
-          return borrowed instanceof Set && borrowed.has(given);
+          return borrowed instanceof WeakSet && borrowed.has(given);
         };
         expect(held(), `${name}: a live scope holds the value it resolved`).toBe(true);
         await call(scope, 'destroy');
@@ -418,7 +418,7 @@ export const second = defineBuilderConfig({ name: 'E18Two', scopeInputs: [req], 
         expect(outcome, `${name}: the disposal error reaches the caller`).toBe('rejected');
         expect(readKey(scope, '_inputs'), `${name}: the scope is closed, its values are released`).toBeUndefined();
         const borrowed = readKey(scope, '_borrowed');
-        expect(borrowed instanceof Set && borrowed.has(given), `${name}: and the object it was given`).toBe(false);
+        expect(borrowed instanceof WeakSet && borrowed.has(given), `${name}: and the object it was given`).toBe(false);
       });
     }
   }, 240_000);

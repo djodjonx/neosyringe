@@ -118,7 +118,62 @@ export function resolveConstructorArgs(
   className?: string,
   providerTypes: GetProviderTypes = noProviderTypes,
 ): { text: string; needs: HelperId[] } {
-  return constructorArguments(dependencies, graph, getImport, getForeignImport, hasAsync, closed, direct, className, providerTypes);
+  const built = constructorArguments(dependencies, graph, getImport, getForeignImport, hasAsync, closed, direct, className, providerTypes);
+  return { text: built.text, needs: built.needs };
+}
+
+interface ConstructorArgs {
+  text: string;
+  needs: HelperId[];
+  args: string[];
+  /** Positions whose value came from `_neoCtorArg` (a parent read that does not mark). */
+  parentIndexes: number[];
+}
+
+/** A constructor dependency the child does not register, answered by a parent. The slot stores `new C(arg)`, not `arg`. */
+function isUnmarkedParentArg(graph: DependencyGraph, depId: TokenId): boolean {
+  if (graph.nodes.has(depId)) return false;
+  return graph.parentResolvableTokens?.has(depId) === true || graph.parentClassTokenSymbols?.has(depId) === true;
+}
+
+/** True when a class creator of `sorted` (or a multi contribution) reads a parent through `_neoCtorArg`. */
+export function readsParentConstructorArg(graph: DependencyGraph, sorted: readonly TokenId[]): boolean {
+  const hit = (node: DependencyNode): boolean => {
+    if (node.service.implementationSymbol === undefined) return false;
+    if (node.service.type === 'factory' || node.service.type === 'value' || node.service.type === 'alias' || node.service.type === 'parent') return false;
+    return node.dependencies.some((depId) => isUnmarkedParentArg(graph, depId));
+  };
+  for (const tokenId of sorted) {
+    const node = graph.nodes.get(tokenId);
+    if (node !== undefined && hit(node)) return true;
+  }
+  if (graph.multiNodes !== undefined) {
+    for (const nodes of graph.multiNodes.values()) {
+      if (nodes.some(hit)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * `new Class(args)`, or a block that marks the result when it is one of the unmarked parent arguments.
+ * The mark text is one line: a mutation drops it and the constructor-return test goes red.
+ */
+function builtClass(className: string, args: readonly string[], parentIndexes: readonly number[]): { expression: string; body: string } {
+  if (parentIndexes.length === 0) {
+    const expression = `new ${className}(${args.join(', ')})`;
+    return { expression, body: `return ${expression};` };
+  }
+  const bound = parentIndexes.map((index) => `const __neoArg${index} = ${args[index]};`);
+  const callArgs = args.map((arg, index) => (parentIndexes.includes(index) ? `__neoArg${index}` : arg)).join(', ');
+  const same = parentIndexes.map((index) => `(__neoBuilt as unknown) === __neoArg${index}`).join(' || ');
+  const mark = `if (${same}) this._neoBorrow(__neoBuilt);`;
+  const body = `${bound.join('\n    ')}
+    const __neoBuilt = new ${className}(${callArgs});
+    ${mark}
+    return __neoBuilt;`;
+  const expression = `(() => { ${bound.join(' ')} const __neoBuilt = new ${className}(${callArgs}); ${mark} return __neoBuilt; })()`;
+  return { expression, body };
 }
 
 function constructorArguments(
@@ -131,7 +186,7 @@ function constructorArguments(
   direct: DirectReads | undefined,
   className?: string,
   providerTypes: GetProviderTypes = noProviderTypes,
-): { text: string; needs: HelperId[] } {
+): ConstructorArgs {
   const calls = resolutionCalls(hasAsync, closed || direct !== undefined);
   let reads = false;
   const called = (argument: string): string => {
@@ -144,13 +199,28 @@ function constructorArguments(
     const read = called(JSON.stringify(tokenId));
     return calls.internal || className === undefined ? read : `${read} as ConstructorParameters<typeof ${className}>[${position}]`;
   };
-  const text = dependencies.map((depId, position) => {
+  const args: string[] = [];
+  const parentIndexes: number[] = [];
+  // A parent read used as a constructor argument. It does not mark: the slot stores the new object.
+  const parentArg = (argument: string, position: number): string => {
+    parentIndexes.push(position);
+    // The type argument is the parameter the class declares, so `new` stays checked. A direct call
+    // would infer it; the binding that the identity mark compares cannot.
+    return className === undefined
+      ? `this._neoCtorArg(${argument})`
+      : `this._neoCtorArg<ConstructorParameters<typeof ${className}>[${position}]>(${argument})`;
+  };
+  for (let position = 0; position < dependencies.length; position += 1) {
+    const depId = dependencies[position]!;
     const depNode = graph.nodes.get(depId);
     if (direct && isLocalRegistration(graph, depId)) {
       const read = directRead(depId, direct);
       // The accessor has the type of its provider, so the compiler checks this argument against the parameter
       // the class declares: a provider that does not fit its token is an error in the output.
-      if (depNode !== undefined && providerTypes(depNode).accessor !== undefined) return read;
+      if (depNode !== undefined && providerTypes(depNode).accessor !== undefined) {
+        args.push(read);
+        continue;
+      }
       // Fallback, for a provider whose type the output cannot name (a type declared in another file and not
       // exported, an anonymous or generic type, a partial useValue read from `extends`, a hand-built graph):
       // the accessor answers `unknown`, and the argument is narrowed where the class declares its parameter.
@@ -162,20 +232,24 @@ function constructorArguments(
       // TypeValidation.test.ts, 'should throw TypeMismatchError when provider does not implement token
       // interface'). A class token is not checked there: the public `Injection` type is its only check.
       // Tested: packages/core/tests/generator/t23-getter-types.test.ts, 'keeps `unknown` and narrows at the read'.
-      return className === undefined ? read : `${read} as ConstructorParameters<typeof ${className}>[${position}]`;
+      args.push(className === undefined ? read : `${read} as ConstructorParameters<typeof ${className}>[${position}]`);
+      continue;
     }
     if (!depNode) {
       // Not registered locally — check whether it's satisfied by a parent/legacy
       // container (see DependencyGraph.parentResolvableTokens for why only this
       // subset of parent-provided tokens is safe to wire this way via a string key).
+      // The read is `_neoCtorArg`, not `resolve`: the generic tail would mark a value the slot does not store.
       if (graph.parentResolvableTokens?.has(depId)) {
-        return calledString(depId, position);
+        args.push(parentArg(JSON.stringify(depId), position));
+        continue;
       }
       // A bare class token from the parent: resolved by class identity, not by
       // string, so we need the actual class reference — see parentClassTokenSymbols.
       const classSymbol = graph.parentClassTokenSymbols?.get(depId);
       if (classSymbol) {
-        return called(getForeignImport(classSymbol));
+        args.push(parentArg(getForeignImport(classSymbol), position));
+        continue;
       }
       if (graph.parentProvidedTokens?.has(depId)) {
         // GraphValidator considers this dependency satisfied, but no symbol could
@@ -188,19 +262,21 @@ function constructorArguments(
           `useInterface<...>() in the parent container, or register it directly in this container.`
         );
       }
-      return 'undefined';
+      args.push('undefined');
+      continue;
     }
 
     if (depNode.service.isInterfaceToken || depNode.service.isValueToken) {
-      return calledString(depNode.service.tokenId, position);
+      args.push(calledString(depNode.service.tokenId, position));
     } else if (depNode.service.tokenSymbol) {
-      return called(getImport(depNode.service.tokenSymbol));
+      args.push(called(getImport(depNode.service.tokenSymbol)));
     } else if (depNode.service.implementationSymbol) {
-      return called(getImport(depNode.service.implementationSymbol));
+      args.push(called(getImport(depNode.service.implementationSymbol)));
+    } else {
+      args.push('undefined');
     }
-    return 'undefined';
-  }).join(', ');
-  return { text, needs: reads && calls.internal ? ['resolveSingle'] : [] };
+  }
+  return { text: args.join(', '), args, parentIndexes, needs: reads && calls.internal ? ['resolveSingle'] : [] };
 }
 
 /**
@@ -606,7 +682,7 @@ export function constructionExpression(
 ): string {
   const className = getImport(symbol);
   const args = constructorArguments(node.dependencies, graph, getImport, getForeignImport, hasAsync, closed, direct, className, providerTypes);
-  return `new ${className}(${args.text})`;
+  return builtClass(className, args.args, args.parentIndexes).expression;
 }
 
 /** `return new Class(args);`, with the need of the generic resolver its arguments call. */
@@ -622,7 +698,7 @@ function construction(
   providerTypes: GetProviderTypes,
 ): { body: string; needs: HelperId[] } {
   const args = constructorArguments(node.dependencies, graph, getImport, getForeignImport, hasAsync, closed, direct, className, providerTypes);
-  return { body: `return new ${className}(${args.text});`, needs: args.needs };
+  return { body: builtClass(className, args.args, args.parentIndexes).body, needs: args.needs };
 }
 
 /**

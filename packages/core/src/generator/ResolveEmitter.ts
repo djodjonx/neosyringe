@@ -71,7 +71,7 @@ export function isBorrowedInstance(service: ServiceDefinition): boolean {
 
 /** Cache a singleton. The journal keeps the token key, not the instance (T07-B07). */
 export function afterStore(valueExpr: string, tokenKey: string, hasAsync: boolean, borrowed: boolean): string {
-  const mark = borrowed ? ` this._borrowed.add(${valueExpr});` : '';
+  const mark = borrowed ? ` this._neoBorrow(${valueExpr});` : '';
   const journal = hasAsync ? ` if (this._initRunning) this._initJournal.push(${tokenKey});` : '';
   return `this.instances.set(${tokenKey}, ${valueExpr});${mark}${journal}`;
 }
@@ -272,7 +272,7 @@ function legacyResolveAll(notify = true, parents = true): string {
       for (const __neoLegacy of this.legacy) {
         if (typeof __neoLegacy?.resolveAll === 'function') {
           const __neoListed = __neoLegacy.resolveAll(token);
-          if (Array.isArray(__neoListed)) { for (const __neoItem of __neoListed) { if (__neoItem != null) this._borrowed.add(__neoItem); }${noted} return __neoListed.slice(); }
+          if (Array.isArray(__neoListed)) { for (const __neoItem of __neoListed) this._neoBorrow(__neoItem);${noted} return __neoListed.slice(); }
         }
       }
     }
@@ -712,7 +712,7 @@ export function parentReadMethod(notFoundErrorClassName: string, className: stri
             try {
                 if (legacyContainer.resolve) {
                     const legacyResult = legacyContainer.resolve(token);
-                    if (legacyResult != null) this._borrowed.add(legacyResult);
+                    this._neoBorrow(legacyResult);
                     return legacyResult;
                 }
             } catch (e) {
@@ -722,6 +722,71 @@ export function parentReadMethod(notFoundErrorClassName: string, className: stri
     }
 
     throw new ${notFoundErrorClassName}(\`[\${this.name}] Service not found or token not registered: \${${formatToken}(token)}\`);
+  }`;
+}
+
+/**
+ * `_neoCtorArg(token)`: the parent read a constructor argument uses. Same delegation, override check, resolve
+ * event and not-found error as the generic tail, and no `_neoBorrow`: the slot stores `new C(arg)`, not `arg`.
+ * `overrides` is `mock` when the class has `_mock` (optimized, test overrides on), `inline` for the reference
+ * resolver's own block, `none` when that resolver does not check overrides. `bound` is the public `resolve`
+ * guard, and only when the argument used to call it.
+ */
+export function ctorArgReadMethod(
+  graph: DependencyGraph,
+  getImport: GetImport,
+  notFoundErrorClassName: string,
+  formatToken: string,
+  hasAsync: boolean,
+  minimal: boolean,
+  reconfigurable: boolean,
+  parents: boolean,
+  notify: boolean,
+  overrides: 'mock' | 'inline' | 'none',
+  bound: string,
+): string {
+  const noted = notify ? '\n      this.notifyResolve(token, overridden);' : '';
+  const override = overrides === 'mock'
+    ? `if (this.overrides.has(token)) {
+      const overridden = this._mock(token);${noted}
+      return overridden;
+    }`
+    : overrides === 'inline'
+      ? `if (this.overrides.has(token)) {
+      if (!this.instances.has(token)) {
+        const __neoStandIn = this.overrides.get(token)!();
+        this.instances.set(token, __neoStandIn);
+        this._neoBorrow(__neoStandIn);
+      }
+      const overridden = this.instances.get(token);${noted}
+      return overridden;
+    }`
+      : '';
+  const missing = `throw new ${notFoundErrorClassName}(\`[\${this.name}] Service not found or token not registered: \${${formatToken}(token)}\`);`;
+  const event = notify ? '\n                    this.notifyResolve(token, legacyResult);' : '';
+  const tail = parents
+    ? `if (this.legacy) {
+        for (const legacyContainer of this.legacy) {
+            try {
+                if (legacyContainer.resolve) {
+                    const legacyResult = legacyContainer.resolve(token);${event}
+                    return legacyResult;
+                }
+            } catch (e) {
+                if (!(e instanceof Error && e.name === 'NeoServiceNotFoundError')) throw e;
+            }
+        }
+    }
+
+    ${missing}`
+    : missing;
+  const multi = generateMultiResolveGuard(graph, getImport, hasAsync);
+  return `private _neoCtorArg<T>(token: unknown): T;
+  private _neoCtorArg(token: unknown): unknown {
+    ${bound}${parentOpenCheck(hasAsync, minimal, reconfigurable, parents)}
+    ${multi}
+    ${override}
+    ${tail}
   }`;
 }
 
@@ -774,7 +839,7 @@ export function generateAliasMembers(
       if (!this.instances.has(target)) {
         const __neoMock = this.overrides.get(target)!();
         this.instances.set(target, __neoMock);
-        if (__neoMock != null) this._borrowed.add(__neoMock);
+        this._neoBorrow(__neoMock);
       }
       return this.instances.get(target);
     }

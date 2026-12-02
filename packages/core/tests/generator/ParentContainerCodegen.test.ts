@@ -63,7 +63,8 @@ describe('FactoryEmitter — parent/legacy container wiring', () => {
     const code = new Generator(graph, true, undefined, true, false, 'reference').generate();
 
     expect(code).not.toContain('new UserService(undefined)');
-    expect(code).toMatch(/new UserService\(this\.resolve\("ILogger_[a-f0-9]+"\) as ConstructorParameters<typeof UserService>\[0\]\)/);
+    expect(code).toMatch(/this\._neoCtorArg<ConstructorParameters<typeof UserService>\[0\]>\("ILogger_[a-f0-9]+"\)/);
+    expect(code).toContain('if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt);');
   });
 
   it('wires a dependency satisfied by a declareContainerTokens legacy container via this.resolve()', () => {
@@ -99,7 +100,8 @@ describe('FactoryEmitter — parent/legacy container wiring', () => {
     const code = new Generator(graph, true, undefined, true, false, 'reference').generate();
 
     expect(code).not.toContain('new UserService(undefined)');
-    expect(code).toMatch(/new UserService\(this\.resolve\("AuthService_[a-f0-9]+"\) as ConstructorParameters<typeof UserService>\[0\]\)/);
+    expect(code).toMatch(/this\._neoCtorArg<ConstructorParameters<typeof UserService>\[0\]>\("AuthService_[a-f0-9]+"\)/);
+    expect(code).toContain('if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt);');
   });
 
   it('wires a bare class token from the parent via this.resolve(<the class>), not undefined', () => {
@@ -140,7 +142,8 @@ describe('FactoryEmitter — parent/legacy container wiring', () => {
     // Referenced via an explicit namespace import (not a bare "SharedRepo" identifier —
     // the child never itself imports it, only the parent's registration did), and the
     // same class reference the parent's own resolveLocal() compares by identity.
-    expect(code).toMatch(/new UserService\(this\.resolve\(__neo_Import_\d+\.SharedRepo\)\)/);
+    expect(code).toMatch(/this\._neoCtorArg<ConstructorParameters<typeof UserService>\[0\]>\(__neo_Import_\d+\.SharedRepo\)/);
+    expect(code).toContain('if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt);');
     expect(code).toMatch(/import \* as __neo_Import_\d+ from '.*parent-class-token';/);
   });
 
