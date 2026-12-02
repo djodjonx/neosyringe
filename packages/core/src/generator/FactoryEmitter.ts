@@ -321,7 +321,7 @@ export function parentTokenKey(graph: DependencyGraph, tokenId: TokenId, getFore
   const symbol = graph.parentClassTokenSymbols?.get(tokenId);
   if (symbol) return getForeignImport(symbol);
   throw new Error(
-    `[Generator] Cannot read '${getSimpleName(tokenId)}' from a parent/legacy container for an alias: ` +
+    `[Generator] Cannot read '${getSimpleName(tokenId)}' from a parent/legacy container for an alias or a factory dependency: ` +
     `no registration provides it, and no symbol could be captured to reference it. Register it in this container or in the parent.`,
   );
 }
@@ -338,10 +338,15 @@ export function resolveTokenKey(service: DependencyNode['service'], getImport: G
   return JSON.stringify(service.tokenId);
 }
 
-function dependencyKeyExpression(dep: FactoryDependency, graph: DependencyGraph, getImport: GetImport): string {
+function dependencyKeyExpression(
+  dep: FactoryDependency,
+  graph: DependencyGraph,
+  getImport: GetImport,
+  getForeignImport: GetImport,
+): string {
   const service = graph.nodes.get(dep.tokenId)?.service ?? graph.multiNodes?.get(dep.tokenId)?.[0]?.service;
   if (service) return resolveTokenKey(service, getImport);
-  return dep.source;
+  return parentTokenKey(graph, dep.tokenId, getForeignImport);
 }
 
 function isTransientDependency(dep: FactoryDependency, graph: DependencyGraph): boolean {
@@ -358,12 +363,13 @@ function factoryAllowList(
   service: DependencyNode['service'],
   graph: DependencyGraph,
   getImport: GetImport,
+  getForeignImport: GetImport,
 ): { entries: Array<[string, boolean]>; skipWarm: Map<string, boolean>; locals: Map<string, TokenId> } {
   const flags = new Map<string, boolean>();
   const skipWarm = new Map<string, boolean>();
   const locals = new Map<string, TokenId>();
   for (const dep of service.factoryDependencies ?? []) {
-    const key = dependencyKeyExpression(dep, graph, getImport);
+    const key = dependencyKeyExpression(dep, graph, getImport, getForeignImport);
     if (isLocalRegistration(graph, dep.tokenId)) locals.set(key, dep.tokenId);
     const previous = flags.get(key);
     const allFlag = previous || dep.all;
@@ -486,6 +492,7 @@ function emitFactoryBody(
   service: DependencyNode['service'],
   graph: DependencyGraph,
   getImport: GetImport,
+  getForeignImport: GetImport,
   hasAsync: boolean,
   closed: boolean,
   direct: DirectReads | undefined,
@@ -503,7 +510,7 @@ function emitFactoryBody(
   );
   const label = JSON.stringify(getSimpleName(service.tokenId));
   const opaqueFactory = service.opaque === true;
-  const listed = factoryAllowList(service, graph, getImport);
+  const listed = factoryAllowList(service, graph, getImport, getForeignImport);
   const allowed = listed.entries;
   const callsOn = (receiver: string): ReturnType<typeof resolutionCalls> =>
     resolutionCalls(hasAsync, closed || direct !== undefined, receiver);
@@ -749,7 +756,7 @@ export function generateFactories(
     }
 
     if (node.service.type === 'factory' && node.service.factorySource) {
-      const emitted = emitFactoryBody(node.service, graph, getImport, hasAsync, closed, direct, copy, className, factoryId, providerTypes(node).accessor, names, refs);
+      const emitted = emitFactoryBody(node.service, graph, getImport, getForeignImport, hasAsync, closed, direct, copy, className, factoryId, providerTypes(node).accessor, names, refs);
       factories.push(creator(factoryId, emitted.body, emitted.body.needs, 'unknown', emitted.members, observation ? { id: tokenId, settles: true } : undefined));
     } else {
       if (!node.service.implementationSymbol) {
@@ -790,7 +797,7 @@ export function generateMultiFactories(
       const factoryId = `${getFactoryName(tokenId)}_${index}`;
 
       if (node.service.type === 'factory' && node.service.factorySource) {
-        const emitted = emitFactoryBody(node.service, graph, getImport, hasAsync, closed, direct, copy, className, factoryId, providerTypes(node).accessor, names, refs);
+        const emitted = emitFactoryBody(node.service, graph, getImport, getForeignImport, hasAsync, closed, direct, copy, className, factoryId, providerTypes(node).accessor, names, refs);
         factories.push(creator(factoryId, emitted.body, emitted.body.needs, 'unknown', emitted.members, observation ? { id: `multi:${tokenId}:${index}`, settles: true } : undefined));
       } else if (node.service.type === 'value' && node.service.valueSource !== undefined) {
         factories.push(creator(factoryId, fragment`return ${capturedValue(node, copy)};`, [], providerTypes(node).creator));

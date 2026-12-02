@@ -120,7 +120,14 @@ describe('T23 helpers come from needs, never from text (P1)', () => {
   it('T23-P1 a factory that reads a parent token declares _resolveInternal and reaches the parent', () => {
     const graph = graphOf(
       [['Consumer', factoryNode('Consumer', '(ctx) => ({ p: ctx.resolve("Parent_1") })', [dep('Parent_1')])]],
-      { optimizationMode: 'closed', publicRoots: ['Consumer'], legacyContainers: ['parent'] },
+      {
+        optimizationMode: 'closed',
+        publicRoots: ['Consumer'],
+        legacyContainers: ['parent'],
+        // A declared legacy container puts every token in both sets (packages/core/src/analyzer/resolvers/ParentContainerResolver.ts:237-247).
+        parentProvidedTokens: new Set(['Parent_1']),
+        parentResolvableTokens: new Set(['Parent_1']),
+      },
     );
     const code = new Generator(graph, false).generate();
     expect(code).toContain('private _resolveInternal<T>(');

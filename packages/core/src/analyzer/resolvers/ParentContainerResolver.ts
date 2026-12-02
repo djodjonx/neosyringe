@@ -84,9 +84,9 @@ export class ParentContainerResolver {
       return;
     }
 
-    // Add all parent tokens to parentProvidedTokens. Only interface tokens are
-    // also added to parentResolvableTokens — the parent's generated resolveLocal()
-    // matches those by string, so a child can safely delegate to them via
+    // Add all parent tokens to parentProvidedTokens. Interface tokens and value
+    // tokens (useProperty) also go in parentResolvableTokens: their runtime key
+    // is the JSON id (resolveTokenKey), so a child can delegate with
     // this.resolve(tokenId). Bare class tokens match by identity instead; the
     // symbol needed to reference that class from the child's own generated code
     // is captured separately in parentClassTokenSymbols (see field doc).
@@ -94,7 +94,7 @@ export class ParentContainerResolver {
       // A scope input is the value of one scope, never a service a child can read from its parent.
       if (node.service.inputSlot !== undefined) continue;
       graph.parentProvidedTokens.add(tokenId);
-      if (node.service.isInterfaceToken) {
+      if (node.service.isInterfaceToken || node.service.isValueToken) {
         graph.parentResolvableTokens.add(tokenId);
       } else {
         const symbol = node.service.tokenSymbol ?? node.service.implementationSymbol;
@@ -110,7 +110,7 @@ export class ParentContainerResolver {
       for (const [tokenId, nodes] of parentGraph.multiNodes) {
         const node = nodes[0];
         graph.parentProvidedTokens.add(tokenId);
-        if (node?.service.isInterfaceToken) {
+        if (node?.service.isInterfaceToken || node?.service.isValueToken) {
           graph.parentResolvableTokens.add(tokenId);
         } else {
           const symbol = node?.service.tokenSymbol ?? node?.service.implementationSymbol;
@@ -161,7 +161,7 @@ export class ParentContainerResolver {
     const take = (tokenId: TokenId, node: DependencyNode | undefined) => {
       if (!allow.has(tokenId)) return;
       graph.parentProvidedTokens?.add(tokenId);
-      if (node?.service.isInterfaceToken) {
+      if (node?.service.isInterfaceToken || node?.service.isValueToken) {
         graph.parentResolvableTokens?.add(tokenId);
         return;
       }
