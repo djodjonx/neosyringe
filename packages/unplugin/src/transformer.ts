@@ -1,6 +1,13 @@
 import * as ts from 'typescript';
 import type { PluginConfig, ProgramTransformerExtras } from 'ts-patch';
-import { Analyzer, resolveProjectConfig, textCallsResolve, type AnalysisError } from '@djodjonx/neosyringe-core/analyzer';
+import {
+  Analyzer,
+  resolveProjectConfig,
+  textCallsResolve,
+  toTsDiagnostic,
+  UnsupportedContainerShapeError,
+  type AnalysisError,
+} from '@djodjonx/neosyringe-core/analyzer';
 import { checkTypeScript, unsupportedTypeScriptMessage } from '@djodjonx/neosyringe-core/context';
 import { resolveDebugFlag, resolveTestOverridesFlag } from '@djodjonx/neosyringe-core/generator';
 import { hasNeoSyringeMarkers } from './markerUtils';
@@ -75,15 +82,20 @@ export default function neoSyringeTransformer(
 
   let analysisProgram = program;
   let analysisOptions = compilerOptions;
+  let referencesOnly = false;
   if (project) {
     const resolved = resolveProjectConfig(process.cwd(), project);
     const messages = blockingConfigMessage(resolved.parseErrors, tsInstance);
     if (messages !== undefined) {
       throw new Error(`[neosyringe-transformer]\n  ${messages}`);
     }
+    referencesOnly = resolved.fileNames.length === 0 && resolved.references.length > 0;
     analysisOptions = resolved.options;
     analysisProgram = programWithHostTexts(program, analysisOptions, tsInstance);
   }
+
+  reportedShapeKeys.clear();
+  shapeProgram = analysisProgram;
 
   const transformedSources = new Map<string, string>();
   const sessionMaps = new Map<string, SessionFileMap>();
@@ -99,6 +111,7 @@ export default function neoSyringeTransformer(
   };
 
   // A program in which no file has a marker or a resolve call has nothing to analyse: it is returned as it came.
+  const diagnostics: ts.Diagnostic[] = [];
   let canReachNeoSyringe = false;
   for (const sourceFile of analysisProgram.getSourceFiles()) {
     if (sourceFile.isDeclarationFile) continue;
@@ -123,7 +136,9 @@ export default function neoSyringeTransformer(
         typedTokens: true,
       });
     } catch (error: unknown) {
-      throw withResolutionUsages(error, analysisProgram);
+      if (referencesOnly) throw error;
+      diagnostics.push(...diagnosticsOfFailure(error, sourceFile, tsInstance));
+      continue;
     }
     if (output.map) {
       sessionMaps.set(sourceFile.fileName, { map: output.map, originalText: sourceFile.text });
@@ -134,8 +149,12 @@ export default function neoSyringeTransformer(
   // A resolve / resolveAll / resolveMany call is checked against its container once every file is known,
   // as the bundler plugin does at buildEnd. The same snapshot answers for the whole program.
   const usageErrors = canReachNeoSyringe ? resolutionUsageErrors(analysisProgram) : [];
-  if (usageErrors.length > 0) {
-    throw usageFailure(usageErrors);
+  for (const error of usageErrors) {
+    diagnostics.push(toTsDiagnostic(tsInstance, error, error.sourceFile));
+  }
+
+  if (diagnostics.length > 0) {
+    return withNeoDiagnostics(program, diagnostics);
   }
 
   if (transformedSources.size === 0) {
@@ -191,33 +210,58 @@ function resolutionUsageErrors(program: ts.Program): AnalysisError[] {
   return errors;
 }
 
-type AnalysisFailure = Error & { analysisErrors?: AnalysisError[] };
+type CarriedFailure = Error & { analysisErrors?: AnalysisError[] };
 
-function usageFailure(usageErrors: readonly AnalysisError[]): AnalysisFailure {
-  const failure: AnalysisFailure = new Error(
-    `[neosyringe-transformer]\n  ${usageErrors.map((error) => locatedMessage(error)).join('\n  ')}`,
-  );
-  failure.analysisErrors = [...usageErrors];
-  return failure;
+const reportedShapeKeys = new Set<string>();
+let shapeProgram: ts.Program | undefined;
+
+function diagnosticsOfFailure(error: unknown, sourceFile: ts.SourceFile, tsInstance: typeof ts): ts.Diagnostic[] {
+  if (!(error instanceof Error)) throw error;
+  if (error instanceof UnsupportedContainerShapeError) {
+    const shapeKey = `${error.fileName}:${error.line}:${error.character}`;
+    if (reportedShapeKeys.has(shapeKey)) return [];
+    reportedShapeKeys.add(shapeKey);
+    const owner = shapeProgram?.getSourceFile(error.fileName) ?? sourceFile;
+    const start = owner.getPositionOfLineAndCharacter(error.line, error.character);
+    const length = Math.max(0, error.endOffset - start);
+    return [positionedDiagnostic(tsInstance, owner, error.message, 9994, start, length)];
+  }
+  const carried = (error as CarriedFailure).analysisErrors;
+  if (carried && carried.length > 0 && carried.every((item) => item.node !== undefined && item.sourceFile !== undefined)) {
+    return carried.map((item) => toTsDiagnostic(tsInstance, item, item.sourceFile));
+  }
+  return [positionedDiagnostic(tsInstance, sourceFile, error.message, 9999, 0, 0)];
 }
 
-/**
- * A file that fails to transform still gets its resolve calls checked, so the build reports
- * the same set the CLI and the IDE report instead of the first failure only.
- */
-function withResolutionUsages(error: unknown, program: ts.Program): unknown {
-  if (!(error instanceof Error)) return error;
-  const failure: AnalysisFailure = error;
-  const usageErrors = resolutionUsageErrors(program);
-  if (usageErrors.length === 0) return failure;
-  failure.analysisErrors = [...(failure.analysisErrors ?? []), ...usageErrors];
-  failure.message = `${failure.message}\n  ${usageErrors.map((item) => locatedMessage(item)).join('\n  ')}`;
-  return failure;
+function positionedDiagnostic(
+  tsInstance: typeof ts,
+  sourceFile: ts.SourceFile,
+  message: string,
+  code: number,
+  start: number,
+  length: number,
+): ts.Diagnostic {
+  return {
+    file: sourceFile,
+    start,
+    length,
+    messageText: message.startsWith('[NeoSyringe] ') ? message : `[NeoSyringe] ${message}`,
+    category: tsInstance.DiagnosticCategory.Error,
+    code,
+  };
 }
 
-function locatedMessage(error: AnalysisError): string {
-  const position = error.sourceFile.getLineAndCharacterOfPosition(error.node.getStart(error.sourceFile));
-  return `${error.message} at ${error.sourceFile.fileName}:${position.line + 1}:${position.character + 1}`;
+function withNeoDiagnostics(program: ts.Program, list: readonly ts.Diagnostic[]): ts.Program {
+  const readGlobalDiagnostics = program.getGlobalDiagnostics.bind(program);
+  const skippedEmit: ts.Program['emit'] = () => ({ emitSkipped: true, diagnostics: [], emittedFiles: [] });
+  Object.assign(program, {
+    getGlobalDiagnostics: (cancellationToken?: ts.CancellationToken) => [
+      ...readGlobalDiagnostics(cancellationToken),
+      ...list,
+    ],
+    emit: skippedEmit,
+  });
+  return program;
 }
 
 function withComposedEmit(

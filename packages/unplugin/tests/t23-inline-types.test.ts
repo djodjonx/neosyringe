@@ -725,7 +725,7 @@ describe('T23 B5 the transformed program type-checks with the consumer options (
   }, TEST_TIMEOUT);
 
   it('E20-P23 an alias whose target has not the type of its token reaches an analyzer error', () => {
-    expect(diagnosticsOrThrown(['alias-wrong.ts']).join('\n')).toMatch(/threw: .*not assignable to token type 'Other'/);
+    expect(diagnosticsOrThrown(['alias-wrong.ts']).join('\n')).toMatch(/TS9997 alias-wrong\.ts:\d+:\d+ \[NeoSyringe\].*not assignable to token type 'Other'/);
   }, TEST_TIMEOUT);
 
   it('T23-R2 the inline program is really transformed: the container class is in the user file', () => {

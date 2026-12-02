@@ -1,0 +1,189 @@
+import { ConsoleLogger, Db, UserService } from './types';
+// -- Shared helpers --
+function __neoSharedFormatToken(token) {
+    if (typeof token === 'function')
+        return token.name || String(token);
+    if (typeof token !== 'string')
+        return String(token);
+    const parts = token.split('_');
+    const last = parts[parts.length - 1];
+    if (parts.length > 1 && /^[a-f0-9]{6,12}$/i.test(last)) {
+        return parts.slice(0, -1).join('_');
+    }
+    return token;
+}
+function __neoSharedInstallAsyncDispose(ctor) {
+    const key = Symbol.asyncDispose;
+    if (key !== undefined && !Object.prototype.hasOwnProperty.call(ctor.prototype, key)) {
+        Object.defineProperty(ctor.prototype, key, { writable: true, configurable: true, value() { return this.destroy(); } });
+    }
+    return ctor;
+}
+class NeoServiceNotFoundError_9e11d69d3a3b9035656f9448 extends Error {
+    constructor(msg) { super(msg); this.name = 'NeoServiceNotFoundError'; }
+}
+// -- Container --
+class NeoContainer_9e11d69d3a3b9035656f9448 {
+    name;
+    static __neoInstalled;
+    instances = new Map();
+    static __neoNoListeners = new Set();
+    static __neoNoOverrides = new Map();
+    overrides = NeoContainer_9e11d69d3a3b9035656f9448.__neoNoOverrides;
+    resolveListeners = NeoContainer_9e11d69d3a3b9035656f9448.__neoNoListeners;
+    _failure;
+    _closed = false;
+    _borrowed = new WeakSet();
+    _neoBorrow(__neoHeld) {
+        if (typeof __neoHeld === 'function')
+            this._borrowed.add(__neoHeld);
+        else if (typeof __neoHeld === 'object' && __neoHeld !== null)
+            this._borrowed.add(__neoHeld);
+    }
+    _destroyWork;
+    // -- Factories --
+    // -- Accessors --
+    _get_ILogger_2b702d81() {
+        let __neoValue;
+        if (this.instances.has("ILogger_2b702d81"))
+            __neoValue = this.instances.get("ILogger_2b702d81");
+        else {
+            __neoValue = new ConsoleLogger();
+            this.instances.set("ILogger_2b702d81", __neoValue);
+        }
+        this.notifyResolve("ILogger_2b702d81", __neoValue);
+        return __neoValue;
+    }
+    _get_Db_2b833ea5() {
+        let __neoValue;
+        if (this.instances.has(Db))
+            __neoValue = this.instances.get(Db);
+        else {
+            __neoValue = new Db();
+            this.instances.set(Db, __neoValue);
+        }
+        this.notifyResolve(Db, __neoValue);
+        return __neoValue;
+    }
+    _get_UserService_cafd93e2() {
+        let __neoValue;
+        if (this.instances.has(UserService))
+            __neoValue = this.instances.get(UserService);
+        else {
+            __neoValue = new UserService(this._get_ILogger_2b702d81(), this._get_Db_2b833ea5());
+            this.instances.set(UserService, __neoValue);
+        }
+        this.notifyResolve(UserService, __neoValue);
+        return __neoValue;
+    }
+    constructor(name = 'NeoContainer') {
+        this.name = name;
+    }
+    _touchClosed(mark) {
+        if (mark)
+            this._closed = true;
+        return this._closed;
+    }
+    _neoFail(code, detail, cause) {
+        const error = new Error(code + ': [' + this.name + '] ' + detail);
+        error.code = code;
+        if (arguments.length >= 3)
+            error.cause = cause;
+        return error;
+    }
+    initialize(options) {
+        if (this._touchClosed(false))
+            return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
+        if (this._failure !== undefined)
+            return Promise.reject(this._failure);
+        if (options?.signal?.aborted)
+            return Promise.reject(options.signal.reason);
+        return Promise.resolve();
+    }
+    createScope() {
+        if (this._failure !== undefined) {
+            throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
+        }
+        if (this._touchClosed(false)) {
+            throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
+        }
+        return new NeoContainer_9e11d69d3a3b9035656f9448(this.name);
+    }
+    override(_token, _factory) {
+        return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
+    }
+    overrideMany(_entries) {
+        return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
+    }
+    clearOverrides() {
+        return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
+    }
+    on(event, listener) {
+        if (this.resolveListeners === NeoContainer_9e11d69d3a3b9035656f9448.__neoNoListeners)
+            this.resolveListeners = new Set();
+        this.resolveListeners.add(listener);
+        return () => { this.resolveListeners.delete(listener); };
+    }
+    notifyResolve(token, instance) {
+        for (const listener of this.resolveListeners) {
+            try {
+                listener(token, instance);
+            }
+            catch {
+                // A listener's own bug must never break the resolution it's observing.
+            }
+        }
+    }
+    resolve(token) {
+        return this._resolveInternal(token);
+    }
+    _resolveInternal(token) {
+        if (this._failure !== undefined)
+            throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
+        if (this._touchClosed(false))
+            throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
+        if (token === "ILogger_2b702d81")
+            return this._get_ILogger_2b702d81();
+        if (token === Db)
+            return this._get_Db_2b833ea5();
+        if (token === UserService)
+            return this._get_UserService_cafd93e2();
+        throw new NeoServiceNotFoundError_9e11d69d3a3b9035656f9448(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
+    }
+    destroy() {
+        if (this._destroyWork)
+            return this._destroyWork;
+        if (this._touchClosed(false))
+            return Promise.resolve();
+        this._touchClosed(true);
+        this.instances.clear();
+        this.overrides.clear();
+        this.resolveListeners.clear();
+        return Promise.resolve();
+    }
+    resolveAll(token) {
+        return this._resolveAllInternal(token);
+    }
+    resolveMany(tokens) {
+        if (this._failure !== undefined)
+            throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
+        if (this._touchClosed(false))
+            throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
+        const __neoTokens = [...tokens];
+        const __neoValues = [];
+        for (const __neoToken of __neoTokens)
+            __neoValues.push(this.resolve(__neoToken));
+        return __neoValues;
+    }
+    _resolveAllInternal(token) {
+        if (this._failure !== undefined)
+            throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
+        if (this._touchClosed(false))
+            throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
+        return [];
+    }
+    // Debug data stripped at build time (see the plugin's `debug` option)
+    get _graph() { return []; }
+    get _dependencyGraph() { return []; }
+}
+export const container = /* @__PURE__ */ new (NeoContainer_9e11d69d3a3b9035656f9448.__neoInstalled ??= __neoSharedInstallAsyncDispose(NeoContainer_9e11d69d3a3b9035656f9448))("A");

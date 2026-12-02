@@ -1,7 +1,13 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+
+vi.mock('@djodjonx/neosyringe-core/generator', () => import('../../core/src/generator/index'));
+vi.mock('@djodjonx/neosyringe-core/analyzer', () => import('../../core/src/analyzer/index'));
+vi.mock('@djodjonx/neosyringe-core/context', () => import('../../core/src/TSContext'));
+
 import ts from 'typescript';
 
 // Default libs are parsed by a real ts.Program on every transform. Keep one SourceFile per .d.ts.
@@ -144,5 +150,102 @@ export const c = b({
     expect(consumerOut).not.toContain('export const c = b(');
     expect(consumerOut).toContain('class NeoContainer');
     expect(plainOut).toBe(plainSource);
+  });
+});
+
+const syringeTypes = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../neosyringe/dist/index.d.mts');
+
+function programOf(dir: string, names: readonly string[]): ts.Program {
+  return ts.createProgram({
+    rootNames: names.map((name) => path.join(dir, name)),
+    options: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      strict: true,
+      noLib: true,
+      types: [],
+      skipLibCheck: true,
+      baseUrl: dir,
+      paths: { '@djodjonx/neosyringe': [syringeTypes] },
+    },
+  });
+}
+
+describe('t01 transformer diagnostics', () => {
+  const dirs: string[] = [];
+
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('collects diagnostics and skips emit', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 't01-diag-'));
+    dirs.push(dir);
+    const types = `export interface ILogger { log(m: string): string }
+export class UserService { constructor(readonly logger: ILogger) {} }
+`;
+    const container = `import { defineBuilderConfig } from "@djodjonx/neosyringe";
+import { UserService, type ILogger } from "./types";
+export const container = defineBuilderConfig({ name: "A", injections: [{ token: UserService }] });
+`;
+    writeFileSync(path.join(dir, 'types.ts'), types);
+    writeFileSync(path.join(dir, 'container.ts'), container);
+    const program = programOf(dir, ['types.ts', 'container.ts']);
+    const { default: neoSyringeTransformer } = await import('../src/transformer');
+    const written: string[] = [];
+    let fileName: string | undefined;
+    let start: number | undefined;
+    let emitSkipped = false;
+    try {
+      const next = neoSyringeTransformer(program, undefined, {}, { ts });
+      const found = next.getGlobalDiagnostics().find((item) => item.code === 9995);
+      fileName = found?.file?.fileName;
+      start = found?.start;
+      emitSkipped = next.emit(undefined, (name) => { written.push(name); }).emitSkipped;
+    } catch {
+      // Still a throw: the assertions below stay false.
+    }
+    expect(fileName?.endsWith('/container.ts')).toBe(true);
+    expect(start).toBe(container.indexOf('token: UserService'));
+    expect(emitSkipped).toBe(true);
+    expect(written).toEqual([]);
+  });
+
+  it('zero-container program returns the same Program', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 't01-empty-'));
+    dirs.push(dir);
+    writeFileSync(path.join(dir, 'plain.ts'), 'export const n = 1;\n');
+    const program = programOf(dir, ['plain.ts']);
+    const emit = program.emit;
+    const getGlobalDiagnostics = program.getGlobalDiagnostics;
+    const { default: neoSyringeTransformer } = await import('../src/transformer');
+    const next = neoSyringeTransformer(program, undefined, {}, { ts });
+    const written: string[] = [];
+    const emitted = next.emit(undefined, (_name, text) => { written.push(text); });
+    expect(next).toBe(program);
+    expect(next.emit).toBe(emit);
+    expect(next.getGlobalDiagnostics).toBe(getGlobalDiagnostics);
+    expect(emitted.emitSkipped).toBe(false);
+    expect(written.join('')).toContain('export const n = 1');
+  });
+
+  it('a references-only project option still throws', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 't01-refs-'));
+    dirs.push(dir);
+    mkdirSync(path.join(dir, 'child'));
+    writeFileSync(path.join(dir, 'tsconfig.json'), JSON.stringify({ files: [], references: [{ path: './child' }] }));
+    writeFileSync(path.join(dir, 'child/tsconfig.json'), JSON.stringify({
+      compilerOptions: { composite: true },
+      files: ['container.ts'],
+    }));
+    writeFileSync(
+      path.join(dir, 'child/container.ts'),
+      "import { defineBuilderConfig } from '@djodjonx/neosyringe';\nexport const container = defineBuilderConfig({ injections: [] });\n",
+    );
+    const program = programOf(dir, ['child/container.ts']);
+    const { default: neoSyringeTransformer } = await import('../src/transformer');
+    expect(() => neoSyringeTransformer(program, undefined, { project: path.join(dir, 'tsconfig.json') }, { ts }))
+      .toThrow(/NEO_PROJECT_REFERENCES_UNSUPPORTED/);
   });
 });

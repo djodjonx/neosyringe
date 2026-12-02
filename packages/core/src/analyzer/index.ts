@@ -21,4 +21,5 @@ export * from './collectors';
 export * from './validators';
 export * from './resolvers';
 export * from './errors';
+export * from './tsDiagnostic';
 
