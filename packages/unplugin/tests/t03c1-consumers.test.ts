@@ -319,17 +319,29 @@ function viaPlugin(): NormalizedDiagnostic[] {
 
 const transformerExtras: ProgramTransformerExtras = { ts };
 
-/** ts-patch transformer: one program, the failure of the container file, with the resolve calls added. */
+/** ts-patch transformer: one program. Analysis and usage errors are diagnostics on the returned program. */
 function viaTransformer(program: ts.Program): NormalizedDiagnostic[] {
-  return fromAnalysisErrors(failedWith(() => neoSyringeTransformer(program, undefined, {}, transformerExtras)));
+  const returned = neoSyringeTransformer(program, undefined, {}, transformerExtras);
+  const found: NormalizedDiagnostic[] = [];
+  for (const diagnostic of returned.getGlobalDiagnostics()) {
+    const text = typeof diagnostic.messageText === 'string' ? diagnostic.messageText : '';
+    if (!text.includes('[NeoSyringe]')) continue;
+    const named = /\[NeoSyringe\] (NEO_[A-Z_]+)/.exec(text);
+    found.push({
+      code: named?.[1] ?? TYPE_OF_LSP_CODE[diagnostic.code] ?? String(diagnostic.code),
+      severity: diagnostic.category === ts.DiagnosticCategory.Warning ? 'warning' : 'error',
+      file: diagnostic.file?.fileName ?? '',
+      start: diagnostic.start ?? -1,
+    });
+  }
+  return sorted(found);
 }
 
 // The text each consumer shows. The core message is the same everywhere; only the presentation around it differs:
-// the CLI report holds it as is, the LSP diagnostic writes `[NeoSyringe] <code>: ` in front, the plugin and the transformer
-// throw one line per error behind their own tag (`errorPrefix`, set at packages/unplugin/src/index.ts:211 and packages/unplugin/src/transformer.ts:116, written in front of each message at packages/unplugin/src/session.ts:952; the LSP text is built at packages/lsp/src/diagnostic.ts:65; the CLI message is `diagnostic.message` at packages/cli/src/report.ts:216).
+// the CLI report holds it as is, the LSP and the transformer write `[NeoSyringe] <code>: ` in front, and the plugin
+// throws one line per error behind its own tag.
 const LSP_PREFIX = /^\[NeoSyringe\] NEO_[A-Z_]+: /;
 const PLUGIN_PREFIX = /^\[neosyringe-plugin\] /;
-const TRANSFORMER_PREFIX = /^\[neosyringe-transformer\] /;
 
 function withoutPrefix(text: string, prefix: RegExp): string {
   if (!prefix.test(text)) throw new Error(`the message has not the expected presentation prefix: ${text}`);
@@ -378,7 +390,14 @@ function messagesViaPlugin(): string[] {
 }
 
 function messagesViaTransformer(program: ts.Program): string[] {
-  return linesOfFailure(() => neoSyringeTransformer(program, undefined, {}, transformerExtras), TRANSFORMER_PREFIX);
+  const returned = neoSyringeTransformer(program, undefined, {}, transformerExtras);
+  const shown: string[] = [];
+  for (const diagnostic of returned.getGlobalDiagnostics()) {
+    const text = typeof diagnostic.messageText === 'string' ? diagnostic.messageText : '';
+    if (!text.includes('[NeoSyringe]')) continue;
+    shown.push(withoutPrefix(text, LSP_PREFIX));
+  }
+  return shown;
 }
 
 describe('T03 C1 every consumer reports the same normalized diagnostics', () => {

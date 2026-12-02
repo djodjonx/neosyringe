@@ -214,14 +214,16 @@ describe('T02 parité du transform', () => {
     const leftCode = sourceOf('a: string');
     const left = applyEdits(leftCode, editsOf(leftCode, leftId, options, usedTokens, hash.hash));
     expect(left).toMatch(/Port_[0-9a-f]{8}/);
+    const rightCode = sourceOf('b: number');
     let thrown: unknown;
     try {
-      const rightCode = sourceOf('b: number');
       editsOf(rightCode, rightId, options, usedTokens, hash.hash);
     } catch (error) {
       thrown = error;
     }
     expect(thrown).toBeInstanceOf(NeoTokenError);
+    const collision = (thrown as { analysisErrors?: { node?: { getStart(): number } }[] }).analysisErrors?.[0]?.node;
+    expect(collision?.getStart()).toBe(rightCode.indexOf('useInterface<Port>()'));
     expect((thrown as NeoTokenError).code).toBe('NEO_TOKEN_COLLISION');
     const message = (thrown as Error).message;
     const stored = [...usedTokens.values()][0]?.descriptor;

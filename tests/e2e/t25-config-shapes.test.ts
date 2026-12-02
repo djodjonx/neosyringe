@@ -60,18 +60,19 @@ function programOf(dir: string, app: string): ts.Program {
   return ts.createProgram({ rootNames: [app], options: parsed.options });
 }
 
-function transformerOf(): (program: ts.Program) => void {
+function transformerOf(program: ts.Program): string {
   const loaded = pluginRequire('./dist/transformer.cjs') as { default?: unknown };
   const fn = typeof loaded.default === 'function' ? loaded.default : loaded;
   if (typeof fn !== 'function') throw new Error('transformer default export missing');
-  return (program) => {
-    (fn as (program: ts.Program, host: undefined, config: object, extras: object) => unknown)(
-      program,
-      undefined,
-      {},
-      { ts },
-    );
-  };
+  const returned = (fn as (program: ts.Program, host: undefined, config: object, extras: object) => ts.Program)(
+    program,
+    undefined,
+    {},
+    { ts },
+  );
+  return returned.getGlobalDiagnostics()
+    .map((item) => (typeof item.messageText === 'string' ? item.messageText : messageOf(item)))
+    .join('\n');
 }
 
 function editorTexts(program: ts.Program, app: string): string[] {
@@ -427,13 +428,7 @@ export async function run() {
     }
     const { dir, app } = project(files);
     const program = programOf(dir, app);
-    let transformer = '';
-    try {
-      transformerOf()(program);
-      transformer = 'transformer succeeded';
-    } catch (error) {
-      transformer = String(error);
-    }
+    const transformer = transformerOf(program);
     const cli = cliCodes(dir);
     const editor = editorTexts(program, app);
 

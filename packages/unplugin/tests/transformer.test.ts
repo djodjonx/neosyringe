@@ -65,6 +65,7 @@ function makeProgram(sourceFiles: ts.SourceFile[] = []): ts.Program {
     getTypeChecker: () => checkerDouble,
     getRootFileNames: () => sourceFiles.map(sf => sf.fileName),
     emit: vi.fn(),
+    getGlobalDiagnostics: () => [],
   } as unknown as ts.Program;
 }
 
@@ -216,7 +217,11 @@ describe('neoSyringeTransformer', () => {
     const sf = makeSourceFile(code);
     const program = makeProgram([sf]);
 
-    await expect(callTransformer(program)).rejects.toThrow('[neosyringe-transformer]');
-    await expect(callTransformer(program)).rejects.toThrow('Missing dep');
+    const result = await callTransformer(program);
+    const text = result.getGlobalDiagnostics().map((item) => (
+      typeof item.messageText === 'string' ? item.messageText : ''
+    )).join('\n');
+    expect(text).toContain('[neosyringe-transformer]');
+    expect(text).toContain('Missing dep');
   });
 });

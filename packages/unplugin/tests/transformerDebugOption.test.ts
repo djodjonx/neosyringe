@@ -147,6 +147,14 @@ function thrownBy(program: ts.Program): unknown {
   }
 }
 
+function neoText(program: ts.Program): string {
+  const returned = neoSyringeTransformer(program, undefined, {}, { ts });
+  return returned.getGlobalDiagnostics()
+    .filter((item) => item.code >= 9994 && item.code <= 9999)
+    .map((item) => (typeof item.messageText === 'string' ? item.messageText : ''))
+    .join('\n');
+}
+
 describe('neoSyringeTransformer — untransformed calls', () => {
   afterEach(() => {
     for (const dir of patchDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -157,9 +165,7 @@ describe('neoSyringeTransformer — untransformed calls', () => {
       'src/container.ts': "import { defineBuilderConfig } from '@/di';\nexport const container = defineBuilderConfig({ injections: [] });\n",
     });
     const sourceFile = sourceNamed(program, '/src/container.ts');
-    const caught = thrownBy(program);
-    expect(caught).toBeInstanceOf(Error);
-    expect((caught as Error).message).toBe(unresolvedText(sourceFile, '@/di', 'defineBuilderConfig', configFilePath));
+    expect(neoText(program)).toBe(`[NeoSyringe] ${unresolvedText(sourceFile, '@/di', 'defineBuilderConfig', configFilePath)}`);
   });
 
   it('fails two containers in one variable statement', () => {
@@ -172,9 +178,17 @@ describe('neoSyringeTransformer — untransformed calls', () => {
         '',
       ].join('\n'),
     });
-    const caught = thrownBy(program);
-    expect(caught).toBeInstanceOf(Error);
-    expect((caught as Error).message).toBe('defineBuilderConfig() calls must each have their own variable statement.');
+    const sourceFile = sourceNamed(program, '/src/container.ts');
+    const returned = neoSyringeTransformer(program, undefined, {}, { ts });
+    const diagnostic = returned.getGlobalDiagnostics().find((item) => item.code >= 9994 && item.code <= 9999);
+    const first = sourceFile.text.indexOf('defineBuilderConfig({');
+    const second = sourceFile.text.indexOf('defineBuilderConfig({', first + 1);
+    expect(diagnostic?.code).toBe(9994);
+    expect(diagnostic?.file?.fileName).toBe(sourceFile.fileName);
+    expect(diagnostic?.start).toBe(second);
+    expect(typeof diagnostic?.messageText === 'string' ? diagnostic.messageText : '').toBe(
+      '[NeoSyringe] defineBuilderConfig() calls must each have their own variable statement.',
+    );
   });
 
   it('fails a namespace marker imported from a module the program cannot resolve', () => {
@@ -182,9 +196,7 @@ describe('neoSyringeTransformer — untransformed calls', () => {
       'src/container.ts': "import * as neo from '@/di';\nexport const container = neo.defineBuilderConfig({ injections: [] });\n",
     });
     const sourceFile = sourceNamed(program, '/src/container.ts');
-    const caught = thrownBy(program);
-    expect(caught).toBeInstanceOf(Error);
-    expect((caught as Error).message).toBe(unresolvedText(sourceFile, '@/di', 'defineBuilderConfig', configFilePath));
+    expect(neoText(program)).toBe(`[NeoSyringe] ${unresolvedText(sourceFile, '@/di', 'defineBuilderConfig', configFilePath)}`);
   });
 
   it('leaves a type-only import of a marker untransformed', () => {
