@@ -15,7 +15,9 @@ import {
   moduleExtension,
   liveSession,
   normalizeModuleId,
+  plainJavaScriptExtension,
   programFileName,
+  refusedScriptExtension,
   revalidateSessions,
   runCompilationSession,
   sessionStateKey,
@@ -219,7 +221,8 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
 
     transform(code, id) {
       const extension = moduleExtension(id);
-      if (extension === '.mts' || extension === '.cts') {
+      if (refusedScriptExtension(extension)) {
+        if (plainJavaScriptExtension(extension) && !code.includes('@djodjonx/neosyringe')) return undefined;
         if (callsCanReachNeoSyringe(code, programFileName(id), {})) {
           throw new Error(`[NeoSyringe] ${extension} is not supported. Supported extensions: .ts, .tsx.`);
         }

@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import { TraceMap, decodedMappings, encodedMappings, originalPositionFor, type SourceMapSegment } from '@jridgewell/trace-mapping';
 import * as ts from 'typescript';
-import { Analyzer, CollisionRegistry, formatUnsupportedMarker, resolveNeoMarker, resolveProjectConfig, sourceFileUsesMarker, stableCodeOf, stableSeverityOf } from '@djodjonx/neosyringe-core/analyzer';
+import { Analyzer, CollisionRegistry, formatUnsupportedMarker, resolveNeoMarker, resolveProjectConfig, sourceFileUsesMarker, stableCodeOf, stableSeverityOf, unresolvedMarkerCall } from '@djodjonx/neosyringe-core/analyzer';
 import type { AnalysisError, DependencyGraph, DependencyNode, SourceOrigin, SourceRewrite } from '@djodjonx/neosyringe-core/analyzer';
 import { Generator, GraphValidator, ModuleHelpers, NamePool, reservedNamesOf, snapshotOfFiles, type CopyMapping, type GraphValidationError, type Snapshot } from '@djodjonx/neosyringe-core/generator';
 import { TSContext } from '@djodjonx/neosyringe-core/context';
@@ -251,9 +251,20 @@ export function moduleExtension(id: string): string {
   return base.slice(dot).toLowerCase();
 }
 
+const PLAIN_JS_EXTENSIONS = ['.js', '.jsx', '.mjs', '.cjs'];
+const MODULE_SCRIPT_EXTENSIONS = ['.mts', '.cts'];
+
+export function plainJavaScriptExtension(extension: string): boolean {
+  return PLAIN_JS_EXTENSIONS.includes(extension);
+}
+
+export function refusedScriptExtension(extension: string): boolean {
+  return PLAIN_JS_EXTENSIONS.includes(extension) || MODULE_SCRIPT_EXTENSIONS.includes(extension);
+}
+
 export function shouldTransformId(id: string): boolean {
   const ext = moduleExtension(id);
-  return ext === '.ts' || ext === '.tsx' || ext === '.mts' || ext === '.cts';
+  return ext === '.ts' || ext === '.tsx' || refusedScriptExtension(ext);
 }
 
 function vlq(value: number): string {
@@ -916,6 +927,12 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
   const checker = program.getTypeChecker();
   const sourceFile = input.hostSource
     ?? (typeof program.getSourceFile === 'function' ? program.getSourceFile(key) ?? program.getSourceFile(input.id) : undefined);
+  if (sourceFile && typeof checker.getSymbolAtLocation === 'function') {
+    const unresolved = unresolvedMarkerCall(checker, sourceFile, program);
+    if (unresolved) {
+      throw new Error(formatUnresolvedMarker(unresolved, tsconfigLabel(resolved, program)));
+    }
+  }
   if (
     sourceFile &&
     typeof checker.getSymbolAtLocation === 'function' &&
@@ -1044,6 +1061,8 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
     if (graph.exportedVariableName) input.state.generatedContainerVars.add(graph.exportedVariableName);
   }
 
+  assertNoOverlappingContainerEdits(edits, sourceFile?.fileName ?? key);
+
   if (sourceFile && shared?.used) {
     // Before any statement that can run: a hoisted function that holds a container can be called by the first of them, and a
     // container in a nested scope reads the block too.
@@ -1099,6 +1118,42 @@ function firstRuntimeStatementStart(sourceFile: ts.SourceFile): number {
     !ts.isImportDeclaration(statement) && !(ts.isExpressionStatement(statement) && ts.isStringLiteral(statement.expression)));
   // The doc comment of that statement stays with it: the block goes in front of the comment.
   return first === undefined ? sourceFile.end : first.getStart(sourceFile, true);
+}
+
+export function assertNoOverlappingContainerEdits(edits: readonly MappedEdit[], fileName: string): void {
+  const ordered = [...edits].sort((a, b) => a.start - b.start);
+  for (let index = 1; index < ordered.length; index += 1) {
+    const prev = ordered[index - 1];
+    const next = ordered[index];
+    if (prev === undefined || next === undefined) continue;
+    if (next.start < prev.end) {
+      throw new Error(
+        `[NeoSyringe] two container edits overlap in ${fileName}; a container would be left untransformed.`,
+      );
+    }
+  }
+}
+
+function formatUnresolvedMarker(
+  hit: { specifier: ts.StringLiteral; marker: string },
+  tsconfig: string,
+): string {
+  const sourceFile = hit.specifier.getSourceFile();
+  const position = hit.specifier.getStart(sourceFile, false);
+  const { line, character } = sourceFile.getLineAndCharacterOfPosition(position);
+  return (
+    `NEO_CONFIG_UNSUPPORTED: cannot resolve '${hit.specifier.text}' imported at ` +
+    `${sourceFile.fileName}:${line + 1}:${character + 1} with ${tsconfig}; ` +
+    `${hit.marker}() would be left untransformed. ` +
+    'Declare the alias in that tsconfig "paths", or pass the plugin option project.'
+  );
+}
+
+function tsconfigLabel(resolved: ResolvedSessionConfig | undefined, program: ts.Program): string {
+  if (resolved?.configPath) return resolved.configPath;
+  const fromProgram = program.getCompilerOptions().configFilePath;
+  if (typeof fromProgram === 'string' && fromProgram.length > 0) return fromProgram;
+  return '(no tsconfig)';
 }
 
 export function runCompilationSession(input: SessionInput): SessionOutput {

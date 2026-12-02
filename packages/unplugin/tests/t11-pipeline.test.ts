@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { TSContext } from '@djodjonx/neosyringe-core/context';
 import { neoSyringePlugin } from '../src/index';
+import { assertNoOverlappingContainerEdits } from '../src/session';
 import neoSyringeTransformer from '../src/transformer';
 
 // A TypeScript Program built in the worker takes about 2 s here and up to 7.4 s under CPU load and coverage (6.6 s on CI run
@@ -1051,5 +1052,108 @@ export const container = defineBuilderConfig({ injections: [] });
     expect(first).toContain('class NeoContainer');
     expect(second).toContain('class NeoContainer');
     expect(second).not.toBe(first);
+  });
+
+  function unresolvedMessage(source: string, file: string, project: string): string {
+    return (
+      `NEO_CONFIG_UNSUPPORTED: cannot resolve '@/di' imported at ${specifierAt(source, file)} with ${project}; ` +
+      'defineBuilderConfig() would be left untransformed. ' +
+      'Declare the alias in that tsconfig "paths", or pass the plugin option project.'
+    );
+  }
+
+  function specifierAt(source: string, file: string): string {
+    const at = source.indexOf("'@/di'");
+    const line = source.slice(0, at).split('\n').length;
+    const lineStart = source.lastIndexOf('\n', at - 1) + 1;
+    return `${file.replace(/\\/g, '/')}:${line}:${at - lineStart + 1}`;
+  }
+
+  it('T11 rejects a marker imported from an unresolved module', () => {
+    const dir = tempDir('t11-unresolved-');
+    chdir(dir);
+    const project = writeTsconfig(dir);
+    const only = "import { defineBuilderConfig } from '@/di';\nexport const container = defineBuilderConfig({ injections: [] });\n";
+    const file = path.join(dir, 'only.ts').replace(/\\/g, '/');
+    const plugin = hooks({ project });
+    let onlyMessage = '';
+    try {
+      plugin.transform(only, file);
+    } catch (error) {
+      onlyMessage = error instanceof Error ? error.message : String(error);
+    }
+    expect(onlyMessage).toBe(unresolvedMessage(only, file, project));
+
+    const mixed = [
+      "import { useInterface } from '@djodjonx/neosyringe';",
+      "import { defineBuilderConfig } from '@/di';",
+      'export interface Need { id: number }',
+      'export const token = useInterface<Need>();',
+      'export const container = defineBuilderConfig({ injections: [] });',
+      '',
+    ].join('\n');
+    const mixedFile = path.join(dir, 'mixed.ts').replace(/\\/g, '/');
+    let mixedMessage = '';
+    try {
+      plugin.transform(mixed, mixedFile);
+    } catch (error) {
+      mixedMessage = error instanceof Error ? error.message : String(error);
+    }
+    expect(mixedMessage).toBe(unresolvedMessage(mixed, mixedFile, project));
+  });
+
+  it('T11 leaves a local defineBuilderConfig untouched', () => {
+    const dir = tempDir('t11-local-');
+    chdir(dir);
+    const project = writeTsconfig(dir);
+    const plugin = hooks({ project });
+    const declared = [
+      'function defineBuilderConfig(value: { ok: number }) { return value; }',
+      'export const local = defineBuilderConfig({ ok: 1 });',
+      '',
+    ].join('\n');
+    expect(plugin.transform(declared, path.join(dir, 'declared.ts'))).toBeUndefined();
+
+    writeFiles(dir, {
+      'own.ts': 'export function defineBuilderConfig(value: { ok: number }) { return value; }\n',
+    });
+    const imported = [
+      "import { defineBuilderConfig } from './own';",
+      'export const local = defineBuilderConfig({ ok: 1 });',
+      '',
+    ].join('\n');
+    expect(plugin.transform(imported, path.join(dir, 'imported.ts'))).toBeUndefined();
+  });
+
+  it('T11 leaves a marker name imported from an untyped JavaScript package untouched', () => {
+    const dir = tempDir('t11-untyped-');
+    chdir(dir);
+    const project = writeTsconfig(dir);
+    writeFiles(dir, {
+      'node_modules/untyped/package.json': JSON.stringify({ name: 'untyped', main: 'index.js' }),
+      'node_modules/untyped/index.js': 'export function useProperty(value) { return value; }\n',
+    });
+    const plugin = hooks({ project });
+    const source = "import { useProperty } from 'untyped';\nexport const a = useProperty(1);\n";
+    expect(plugin.transform(source, path.join(dir, 'app.ts'))).toBeUndefined();
+  });
+
+  it('assertNoOverlappingContainerEdits rejects overlapping edits', () => {
+    const file = 'src/overlap.ts';
+    const overlap = [
+      { start: 0, end: 10, text: 'a' },
+      { start: 5, end: 15, text: 'b' },
+    ];
+    expect(() => assertNoOverlappingContainerEdits(overlap, file)).toThrow(file);
+    expect(overlap.map((edit) => edit.start)).toEqual([0, 5]);
+
+    const disjoint = [
+      { start: 10, end: 20, text: 'b' },
+      { start: 0, end: 4, text: 'a' },
+      { start: 4, end: 4, text: 'z' },
+    ];
+    assertNoOverlappingContainerEdits(disjoint, file);
+    expect(disjoint.map((edit) => edit.start)).toEqual([10, 0, 4]);
+    assertNoOverlappingContainerEdits([], file);
   });
 });

@@ -32,6 +32,7 @@ export {
   NEO_SYRINGE_SPECIFIER,
   resolveNeoMarker,
   sourceFileUsesMarker,
+  unresolvedMarkerCall,
 } from './markerProvenance';
 export type { NeoMarkerName, NeoMarkerResolution } from './markerProvenance';
 export type { ILogger } from './Logger';

@@ -67,13 +67,15 @@ describe('neoSyringePlugin', () => {
     expect(ts.createProgram).toHaveBeenCalled();
   });
 
-  it('should include .ts and .tsx files', () => {
+  it('should include .ts, .tsx and JavaScript files, and nothing else', () => {
       // @ts-expect-error - testing specific method
       const include = plugin.transformInclude as (id: string) => boolean;
 
       expect(include('test.ts')).toBe(true);
       expect(include('test.tsx')).toBe(true);
-      expect(include('test.js')).toBe(false);
+      // JavaScript ids reach transform so that a container there is refused, not shipped (#82).
+      expect(include('test.js')).toBe(true);
+      expect(include('test.css')).toBe(false);
   });
 });
 
