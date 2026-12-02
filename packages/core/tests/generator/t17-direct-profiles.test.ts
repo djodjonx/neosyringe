@@ -617,7 +617,12 @@ describe('T17 direct accessors and runtime profiles', () => {
         )],
         ['Local', factoryNode('Local', '() => { log("create Local"); return { name: "Local" }; }')],
       ],
-      { legacyContainers: ['parent'] },
+      {
+        legacyContainers: ['parent'],
+        // A declared legacy container puts every token in both sets (packages/core/src/analyzer/resolvers/ParentContainerResolver.ts:237-247).
+        parentProvidedTokens: new Set(['P']),
+        parentResolvableTokens: new Set(['P']),
+      },
     );
     const { reference, optimized } = await differential(graph, async ({ container, log, parent }) => {
       if (!parent) throw new Error('parent missing');
@@ -943,6 +948,9 @@ describe('T17 direct accessors and runtime profiles', () => {
         publicRoots: ['Consumer'],
         publicMultiRoots: ['Other_1'],
         legacyContainers: ['parent'],
+        // A declared legacy container puts every token in both sets (packages/core/src/analyzer/resolvers/ParentContainerResolver.ts:237-247).
+        parentProvidedTokens: new Set(['Parent_1']),
+        parentResolvableTokens: new Set(['Parent_1']),
         multiNodes: new Map([
           ['Item_1', [factoryNode('Item_1', '() => ({ n: 1 })'), factoryNode('Item_1', '() => ({ n: 2 })')]],
           ['Other_1', [factoryNode('Other_1', '() => ({ n: 3 })')]],

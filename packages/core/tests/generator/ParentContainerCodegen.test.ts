@@ -177,4 +177,48 @@ describe('FactoryEmitter — parent/legacy container wiring', () => {
 
     expect(() => new Generator(graph, true).generate()).toThrow(/Cannot wire dependency 'SharedRepo'/);
   });
+
+  it('P7 a parent-provided factory dependency is emitted as its runtime key', () => {
+    const fileName = 'parent-factory-keys.ts';
+    const fileContent = `
+      import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+      function defineBuilderConfig(config: any) { return config; }
+      function useInterface<T>(): any { return null; }
+
+      interface ILogger { log(msg: string): string; }
+      class ConsoleLogger implements ILogger { log(msg: string) { return msg; } }
+      class SharedRepo { find() { return 'repo'; } }
+      interface IThing { n: string }
+
+      const sharedKernel = defineBuilderConfig({
+        injections: [
+          { token: useInterface<ILogger>(), provider: ConsoleLogger },
+          { token: SharedRepo },
+        ]
+      });
+
+      export const childContainer = defineBuilderConfig({
+        useContainer: sharedKernel,
+        optimization: { mode: 'closed', roots: [useInterface<IThing>()] },
+        injections: [
+          {
+            token: useInterface<IThing>(),
+            useFactory: true,
+            dependencies: [useInterface<ILogger>(), SharedRepo],
+            provider: (ctx) => ({ n: ctx.resolve(useInterface<ILogger>()).log(ctx.resolve(SharedRepo).find()) }),
+          }
+        ]
+      });
+    `;
+
+    const program = createProgram(fileName, fileContent);
+    const analyzer = new Analyzer(program);
+    const graph = analyzer.extract();
+    const code = new Generator(graph, true, undefined, true, false, 'reference').generate();
+
+    expect(code).toMatch(/\["ILogger_[a-f0-9]+", "simple"\]/);
+    expect(code).toMatch(/_resolveInternal\("ILogger_[a-f0-9]+"\)/);
+    expect(code).toMatch(/\[__neo_Import_\d+\.SharedRepo, "simple"\]/);
+    expect(code).toMatch(/_resolveInternal\(__neo_Import_\d+\.SharedRepo\)/);
+  });
 });
