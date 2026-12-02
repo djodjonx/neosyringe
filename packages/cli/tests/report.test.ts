@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import path from 'node:path';
 import { Analyzer } from '../../core/src/analyzer/Analyzer.js';
-import { parseArgs, buildJsonReport } from '../src/report';
+import { parseArgs, buildJsonReport, findUsageError } from '../src/report';
 
 describe('CLI report — parseArgs', () => {
   it('parses --project and its value', () => {
@@ -83,5 +83,69 @@ describe('CLI report — buildJsonReport', () => {
     expect(report.errors[0].line).toBeGreaterThan(0);
     expect(report.errors[0].column).toBeGreaterThan(0);
     expect(report.errors[0].message).toContain('Repository');
+  });
+});
+
+function usage(argv: string[]): string | undefined {
+  return findUsageError(argv, parseArgs(argv));
+}
+
+describe('CLI report — unknown arguments', () => {
+  it('equals form refused', () => {
+    expect(usage(['--project=tsconfig.build.json']) ?? '').toContain('Write --project tsconfig.build.json');
+    expect(usage(['--foo=1'])).toBe('unknown argument --foo=1.');
+  });
+
+  it('unknown flag first and last', () => {
+    expect(usage(['--strict']) ?? '').toContain('--strict');
+    expect(usage(['--strict', '-p', 'x']) ?? '').toContain('--strict');
+    expect(usage(['-p', 'x', '--strict']) ?? '').toContain('--strict');
+  });
+
+  it('positional refused, consumed value accepted', () => {
+    expect(usage(['extra.ts']) ?? '').toContain('extra.ts');
+    expect(usage(['--explain', 'Token'])).toBeUndefined();
+  });
+
+  it('refuses -p without a value', () => {
+    expect(usage(['-p'])).toBe('-p needs a tsconfig path.');
+    expect(usage(['-p', '--json'])).toBe('-p needs a tsconfig path.');
+    expect(usage(['--project'])).toBe('--project needs a tsconfig path.');
+    expect(usage(['--project', '--json'])).toBe('--project needs a tsconfig path.');
+  });
+
+  it('refuses tokens-manifest and contract-version without a value', () => {
+    expect(usage(['--tokens-manifest'])).toBe('--tokens-manifest needs a value.');
+    expect(usage(['--contract-version'])).toBe('--contract-version needs a value.');
+    expect(usage(['--tokens-manifest', '--contract-version', 'v1'])).toBe('--tokens-manifest needs a value.');
+    expect(usage(['--contract-version', '--json'])).toBe('--contract-version needs a value.');
+  });
+
+  it('graph followed by -p parses the project', () => {
+    expect(parseArgs(['--graph', '-p', 'tsconfig.json'])).toMatchObject({ graph: true, project: 'tsconfig.json' });
+    expect(parseArgs(['--graph', 'g.html']).graph).toBe('g.html');
+    expect(parseArgs(['--graph']).graph).toBe(true);
+  });
+
+  it('documented command lines accepted', () => {
+    const lines = [
+      [],
+      ['--help'],
+      ['--json'],
+      ['--graph'],
+      ['--graph', 'out/graph.html'],
+      ['--mermaid'],
+      ['--explain', 'UserRepository'],
+      ['--explain', 'UserRepository', '--container', 'AppContainer', '--json'],
+      ['--json', '--retention-report', 'retention.json'],
+      ['--retention-report', 'retention.json'],
+      ['--retention-report'],
+      ['--retention-report', '-p', 'tsconfig.json'],
+      ['-p', 'tsconfig.json'],
+      ['--project', 'tsconfig.json'],
+      ['--allow-empty'],
+      ['--tokens-manifest', 'dist/tokens-manifest.json', '--contract-version', 'tokens-v1'],
+    ];
+    for (const argv of lines) expect(usage(argv), JSON.stringify(argv)).toBeUndefined();
   });
 });
