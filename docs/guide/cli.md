@@ -199,7 +199,7 @@ Result: 0 error, 0 warning, 1 unknown. Exit code 0. Unknown means doctor could n
 |------|---------|
 | 0 | Validation passed. For `doctor`: no check is an `error` (`warning` and `unknown` are printed and do not fail) |
 | 1 | Validation failed, or a fatal error before validation: a tsconfig that includes no file (a references-only root names `NEO_PROJECT_REFERENCES_UNSUPPORTED` and `-p`), a listed file that cannot be read, or no container unless `--allow-empty`. For `doctor`: a check is an `error` |
-| 2 | A usage error: a flag misused, or an argument `doctor` does not take |
+| 2 | A usage error: an unknown argument, a flag misused, or an argument `doctor` does not take |
 
 ## CI/CD Integration
 
