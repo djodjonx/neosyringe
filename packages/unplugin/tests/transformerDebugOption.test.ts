@@ -1,6 +1,8 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import * as ts from 'typescript';
 import * as path from 'node:path';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import type { PluginConfig } from 'ts-patch';
 import neoSyringeTransformer from '../src/transformer';
 
@@ -80,4 +82,115 @@ describe('neoSyringeTransformer — debug option (real, unmocked)', () => {
     },
     REAL_FS_PROGRAM_TIMEOUT,
   );
+});
+
+const PACKAGE_ENTRY = path.resolve(__dirname, '..', '..', '..', 'packages/neosyringe/src/index.ts');
+const patchDirs: string[] = [];
+
+function patchProject(files: Record<string, string>): { program: ts.Program; configFilePath: string } {
+  const dir = mkdtempSync(path.join(tmpdir(), 'ts-patch-unresolved-'));
+  patchDirs.push(dir);
+  mkdirSync(path.join(dir, 'src'));
+  for (const [name, text] of Object.entries(files)) {
+    const file = path.join(dir, name);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  }
+  const configPath = path.join(dir, 'tsconfig.json');
+  writeFileSync(configPath, JSON.stringify({
+    compilerOptions: {
+      target: 'ES2022',
+      module: 'ESNext',
+      moduleResolution: 'bundler',
+      strict: true,
+      noLib: true,
+      types: [],
+      skipLibCheck: true,
+      baseUrl: '.',
+      paths: { '@djodjonx/neosyringe': [PACKAGE_ENTRY] },
+    },
+    include: ['src'],
+  }));
+  const read = ts.readConfigFile(configPath, ts.sys.readFile);
+  const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, dir, undefined, configPath);
+  const program = ts.createProgram({ rootNames: parsed.fileNames, options: parsed.options });
+  const label = program.getCompilerOptions().configFilePath;
+  if (typeof label !== 'string' || label.length === 0) {
+    throw new Error('program has no configFilePath');
+  }
+  return { program, configFilePath: label };
+}
+
+function sourceNamed(program: ts.Program, suffix: string): ts.SourceFile {
+  const sourceFile = program.getSourceFiles().find((file) => file.fileName.endsWith(suffix) && !file.isDeclarationFile);
+  if (!sourceFile) throw new Error(`missing ${suffix}`);
+  return sourceFile;
+}
+
+function unresolvedText(sourceFile: ts.SourceFile, specifier: string, marker: string, tsconfig: string): string {
+  const at = sourceFile.text.indexOf(`'${specifier}'`);
+  const { line, character } = sourceFile.getLineAndCharacterOfPosition(at);
+  return (
+    `NEO_CONFIG_UNSUPPORTED: cannot resolve '${specifier}' imported at ` +
+    `${sourceFile.fileName}:${line + 1}:${character + 1} with ${tsconfig}; ` +
+    `${marker}() would be left untransformed. ` +
+    'Declare the alias in that tsconfig "paths", or pass the plugin option project.'
+  );
+}
+
+function thrownBy(program: ts.Program): unknown {
+  try {
+    neoSyringeTransformer(program, undefined, {}, { ts });
+    return undefined;
+  } catch (error) {
+    return error;
+  }
+}
+
+describe('neoSyringeTransformer — untransformed calls', () => {
+  afterEach(() => {
+    for (const dir of patchDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('fails a marker imported from a module the program cannot resolve', () => {
+    const { program, configFilePath } = patchProject({
+      'src/container.ts': "import { defineBuilderConfig } from '@/di';\nexport const container = defineBuilderConfig({ injections: [] });\n",
+    });
+    const sourceFile = sourceNamed(program, '/src/container.ts');
+    const caught = thrownBy(program);
+    expect(caught).toBeInstanceOf(Error);
+    expect((caught as Error).message).toBe(unresolvedText(sourceFile, '@/di', 'defineBuilderConfig', configFilePath));
+  });
+
+  it('fails two containers in one variable statement', () => {
+    const { program } = patchProject({
+      'src/container.ts': [
+        "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+        'class Db {}',
+        'export const a = defineBuilderConfig({ injections: [{ token: Db }] }),',
+        '  b = defineBuilderConfig({ injections: [{ token: Db }] });',
+        '',
+      ].join('\n'),
+    });
+    const caught = thrownBy(program);
+    expect(caught).toBeInstanceOf(Error);
+    expect((caught as Error).message).toBe('defineBuilderConfig() calls must each have their own variable statement.');
+  });
+
+  it('fails a namespace marker imported from a module the program cannot resolve', () => {
+    const { program, configFilePath } = patchProject({
+      'src/container.ts': "import * as neo from '@/di';\nexport const container = neo.defineBuilderConfig({ injections: [] });\n",
+    });
+    const sourceFile = sourceNamed(program, '/src/container.ts');
+    const caught = thrownBy(program);
+    expect(caught).toBeInstanceOf(Error);
+    expect((caught as Error).message).toBe(unresolvedText(sourceFile, '@/di', 'defineBuilderConfig', configFilePath));
+  });
+
+  it('leaves a type-only import of a marker untransformed', () => {
+    const { program } = patchProject({
+      'src/container.ts': "import type { defineBuilderConfig } from '@/di';\nexport const local = defineBuilderConfig({ ok: 1 });\n",
+    });
+    expect(thrownBy(program)).toBeUndefined();
+  });
 });

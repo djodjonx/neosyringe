@@ -71,7 +71,16 @@ function place(dir: string, name: string, text: string): void {
   writeFileSync(full, text);
 }
 
-function writeProject(files: Record<string, string>, dir?: string): string {
+export interface ViteBuildOptions {
+  /** Vite `resolve.alias`. A relative target is joined to the project root. */
+  alias?: Record<string, string>;
+  /** Extra `compilerOptions.paths`, merged onto the NeoSyringe path. */
+  paths?: Record<string, string[]>;
+  /** Project-relative lib entry. Default `app.ts`. */
+  entry?: string;
+}
+
+function writeProject(files: Record<string, string>, dir?: string, paths?: Record<string, string[]>): string {
   const root = dir ?? mkdtempSync(path.join(tmpdir(), 't22-bundle-'));
   const syringe = path.join(repoRoot, 'packages/neosyringe').replace(/\\/g, '/');
   for (const [name, text] of Object.entries(files)) place(root, name, text);
@@ -85,11 +94,19 @@ function writeProject(files: Record<string, string>, dir?: string): string {
       moduleResolution: 'bundler',
       strict: true,
       baseUrl: '.',
-      paths: { '@djodjonx/neosyringe': [syringe] },
+      paths: { '@djodjonx/neosyringe': [syringe], ...paths },
     },
     include: ['**/*.ts'],
   }));
   return root;
+}
+
+function resolvedAlias(root: string, alias: Record<string, string>): Record<string, string> {
+  const resolved: Record<string, string> = {};
+  for (const [key, target] of Object.entries(alias)) {
+    resolved[key] = path.isAbsolute(target) ? target : path.join(root, target);
+  }
+  return resolved;
 }
 
 function restoreEnv(previous: string | undefined): void {
@@ -129,8 +146,8 @@ export function errorText(error: unknown): string {
   return parts.join('\n');
 }
 
-export async function buildWithVite(files: Record<string, string>): Promise<BundlerBuild> {
-  const dir = writeProject(files);
+export async function buildWithVite(files: Record<string, string>, options?: ViteBuildOptions): Promise<BundlerBuild> {
+  const dir = writeProject(files, undefined, options?.paths);
   const previous = process.env.NODE_ENV;
   try {
     process.env.NODE_ENV = 'production';
@@ -143,10 +160,11 @@ export async function buildWithVite(files: Record<string, string>): Promise<Bund
       root: dir,
       publicDir: false,
       logLevel: 'silent',
+      ...(options?.alias ? { resolve: { alias: resolvedAlias(dir, options.alias) } } : {}),
       plugins: [plugin.neoSyringePlugin.vite({ project })],
       build: {
         lib: {
-          entry: path.join(dir, 'app.ts'),
+          entry: path.join(dir, options?.entry ?? 'app.ts'),
           formats: ['cjs'],
           fileName: 'app',
         },

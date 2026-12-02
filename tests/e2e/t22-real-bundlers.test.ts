@@ -5,6 +5,25 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { buildWithRspack, buildWithVite, buildWithWebpack, errorText, type BundlerBuild } from './helpers/bundler-builds';
 import { runBundle } from './helpers/t21-bundle';
 
+const ALIAS_DI = "export { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';\n";
+const ALIAS_TYPES = 'export class Db { q() { return 1; } }\n';
+const ALIAS_CONTAINER = `
+import { defineBuilderConfig } from '@/di';
+import { Db } from './types';
+export const container = defineBuilderConfig({ name: 'A', injections: [{ token: Db }] });
+export function run() {
+  return container.resolve(Db).q();
+}
+`;
+
+function aliasProject(): Record<string, string> {
+  return {
+    'src/di.ts': ALIAS_DI,
+    'src/types.ts': ALIAS_TYPES,
+    'src/container.ts': ALIAS_CONTAINER,
+  };
+}
+
 // Real production builds of tests/e2e/fixtures/t21-closed. One build per fixture
 // per bundler, shared by the asserts below. Needs a fresh `pnpm build`.
 
@@ -156,5 +175,29 @@ describe('T22 rspack real bundler', () => {
     const text = errorText(rspackMissing);
     expect(text).toContain('NEO_MISSING_PROVIDER');
     expect(text).toContain('IFromA');
+  });
+});
+
+describe('T22 bundler alias', () => {
+  it('fails a Vite build whose marker import only a bundler alias resolves', async () => {
+    let caught: unknown;
+    try {
+      await buildWithVite(aliasProject(), { alias: { '@': 'src' }, entry: 'src/container.ts' });
+    } catch (error) {
+      caught = error;
+    }
+    const text = errorText(caught);
+    expect(text).toContain('NEO_CONFIG_UNSUPPORTED');
+    expect(text).toContain("'@/di'");
+    expect(text).toContain('tsconfig.json');
+  });
+
+  it('builds the same project when the alias is in tsconfig paths', async () => {
+    const built = await buildWithVite(aliasProject(), {
+      alias: { '@': 'src' },
+      paths: { '@/*': ['src/*'] },
+      entry: 'src/container.ts',
+    });
+    expect(await runBundle(built.code)).toBe(1);
   });
 });
