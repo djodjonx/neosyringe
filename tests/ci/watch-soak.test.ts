@@ -131,4 +131,21 @@ describe('B6 watch soak', () => {
     expect(row.builds[0]?.filesParsed).toBeGreaterThan(1);
     for (const build of row.builds.slice(1)) expect(build.filesParsed).toBe(1);
   }, 180_000);
+
+  it('B6 the usesites and plain modes count one analysis and one filter parse', () => {
+    const run = (mode: string) => spawnSync(process.execPath, ['--expose-gc', script], {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 32 * 1024 * 1024,
+      env: { ...process.env, NEOSYRINGE_G04_MODE: mode, NEOSYRINGE_G04_COLD_SIZES: '0,10' },
+    });
+    const uses = run('usesites');
+    expect(uses.status, `${uses.stdout}\n${uses.stderr}`).toBe(0);
+    const useRows = rowsOf(uses.stdout).filter((row): row is { analysesBuilt: number } => isRecord(row) && row.kind === 'usesites' && typeof row.analysesBuilt === 'number');
+    expect(useRows.map((row) => row.analysesBuilt)).toEqual([1, 1]);
+    const plain = run('plain');
+    expect(plain.status, `${plain.stdout}\n${plain.stderr}`).toBe(0);
+    const plainRows = rowsOf(plain.stdout).filter((row): row is { filterParses: number | null } => isRecord(row) && row.kind === 'plain' && (row.filterParses === null || typeof row.filterParses === 'number'));
+    expect(plainRows.map((row) => row.filterParses)).toEqual([0, 1]);
+  }, 180_000);
 });

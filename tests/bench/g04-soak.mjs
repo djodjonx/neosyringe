@@ -6,8 +6,8 @@
  * `os.tmpdir()`, so nothing has to be built first. The output is JSON lines with counts, timings and
  * heap sizes only: no source text and no configuration value.
  *
- * Env: NEOSYRINGE_G04_MODE (cold | warm | soak | close | multi | rebuild | bigroots | all, default all; `all` runs
- *      none of multi, rebuild and bigroots),
+ * Env: NEOSYRINGE_G04_MODE (cold | warm | soak | close | multi | rebuild | bigroots | usesites | plain | all, default all;
+ *      `all` runs none of multi, rebuild, bigroots, usesites and plain),
  *      NEOSYRINGE_G04_SRC (a directory holding `packages/unplugin/src`, to measure another copy of the plugin, e.g. a
  *      `git archive` of the base commit; default: this repository),
  *      NEOSYRINGE_G04_ROOTS (tsconfig roots of the bigroots tree, default 386),
@@ -35,6 +35,10 @@
  *        Cold build (every transform, then buildEnd), then an edit of one leaf of container X and a transform of X,
  *        median of 5 edits on five different containers. Reports the time and the number of containers analysed
  *        per edit: it must follow what X imports, not M.
+ * usesites: opt-in, not part of `all`. `size` service files, `size` use sites and one container. The row is
+ *        `{kind:'usesites', size, analysesBuilt, filterParses, transformMs}`. Sizes come from NEOSYRINGE_G04_COLD_SIZES.
+ * plain: opt-in, not part of `all`. `size` files that import `{utilA, utilB}` from `./util`, a module of 8000 exports.
+ *        Same row shape with `kind:'plain'`. `filterParses` is null when the plugin under NEOSYRINGE_G04_SRC has no counter.
  */
 import { createRequire } from 'node:module';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -680,6 +684,110 @@ async function close(api) {
   }
 }
 
+function counterConfig() {
+  return JSON.stringify({
+    compilerOptions: {
+      target: 'ES2022',
+      module: 'ESNext',
+      moduleResolution: 'Bundler',
+      strict: true,
+      ...(withLib ? { lib: ['es5'] } : { noLib: true }),
+      types: [],
+      skipLibCheck: true,
+      baseUrl: '.',
+      paths: { '@djodjonx/neosyringe': [neosyringeSrc] },
+    },
+    include: ['**/*.ts'],
+  });
+}
+
+function usesitesContainer(size) {
+  const imports = ["import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';"];
+  const rows = [];
+  for (let i = 0; i < size; i += 1) {
+    imports.push(`import { S${i}, type I${i} } from './s${i}';`);
+    rows.push(`{ token: useInterface<I${i}>(), provider: S${i} },`);
+  }
+  return `${imports.join('\n')}\nexport const container = defineBuilderConfig({ injections: [\n${rows.join('\n')}\n] });\n`;
+}
+
+function utilModule() {
+  const lines = ['export const utilA = 1;', 'export const utilB = 2;'];
+  for (let i = 0; i < 7998; i += 1) lines.push(`export const e${i} = ${i};`);
+  return `${lines.join('\n')}\n`;
+}
+
+function emitCounters(kind, size, state, transformMs) {
+  emit({
+    kind,
+    size,
+    analysesBuilt: state.analysesBuilt ?? 0,
+    filterParses: state.filterParses ?? null,
+    transformMs,
+  });
+}
+
+async function usesites(api, size) {
+  const dir = mkdtempSync(path.join(tmpdir(), `g04-usesites-${size}-`));
+  const previous = process.cwd();
+  process.chdir(dir);
+  try {
+    const config = path.join(dir, 'tsconfig.json');
+    writeFileSync(config, counterConfig());
+    const files = [];
+    for (let i = 0; i < size; i += 1) {
+      const file = path.join(dir, `s${i}.ts`);
+      writeFileSync(file, `export interface I${i} { id(): number }\nexport class S${i} implements I${i} { id() { return ${i}; } }\n`);
+      files.push(file);
+    }
+    const container = path.join(dir, 'container.ts');
+    writeFileSync(container, usesitesContainer(size));
+    files.push(container);
+    for (let i = 0; i < size; i += 1) {
+      const file = path.join(dir, `u${i}.ts`);
+      writeFileSync(file, `import { useInterface } from '@djodjonx/neosyringe';\nimport { container } from './container';\nimport type { I${i} } from './s${i}';\nexport const v${i} = () => container.resolve(useInterface<I${i}>()).id();\n`);
+      files.push(file);
+    }
+    const plugin = api.neoSyringePlugin.vite({ project: config });
+    const start = performance.now();
+    for (const file of files) transform(plugin, file);
+    const transformMs = Math.round(performance.now() - start);
+    hook(plugin, 'buildEnd', {}, []);
+    emitCounters('usesites', size, stateOf(api, plugin), transformMs);
+    hook(plugin, 'closeWatcher', { meta: { watchMode: true } }, []);
+  } finally {
+    process.chdir(previous);
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+async function plain(api, size) {
+  const dir = mkdtempSync(path.join(tmpdir(), `g04-plain-${size}-`));
+  const previous = process.cwd();
+  process.chdir(dir);
+  try {
+    const config = path.join(dir, 'tsconfig.json');
+    writeFileSync(config, counterConfig());
+    const files = [];
+    if (size > 0) writeFileSync(path.join(dir, 'util.ts'), utilModule());
+    for (let i = 0; i < size; i += 1) {
+      const file = path.join(dir, `p${i}.ts`);
+      writeFileSync(file, "import { utilA, utilB } from './util';\nexport const v = utilA() + utilB();\n");
+      files.push(file);
+    }
+    const plugin = api.neoSyringePlugin.vite({ project: config });
+    const start = performance.now();
+    for (const file of files) transform(plugin, file);
+    const transformMs = Math.round(performance.now() - start);
+    hook(plugin, 'buildEnd', {}, []);
+    emitCounters('plain', size, stateOf(api, plugin), transformMs);
+    hook(plugin, 'closeWatcher', { meta: { watchMode: true } }, []);
+  } finally {
+    process.chdir(previous);
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 async function main() {
   if (typeof global.gc !== 'function') throw new Error('lancer avec --expose-gc (pnpm bench:g04)');
   const api = await loadPlugin();
@@ -691,6 +799,8 @@ async function main() {
     if (mode === 'multi') for (const size of multiSizes) await multi(api, size);
     if (mode === 'rebuild') for (const size of coldSizes) await rebuild(api, size);
     if (mode === 'bigroots') await bigroots(api, bigRoots);
+    if (mode === 'usesites') for (const size of coldSizes) await usesites(api, size);
+    if (mode === 'plain') for (const size of coldSizes) await plain(api, size);
   } finally {
     rmSync(api.outdir, { recursive: true, force: true });
   }

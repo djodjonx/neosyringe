@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import { TraceMap, decodedMappings, encodedMappings, originalPositionFor, type SourceMapSegment } from '@jridgewell/trace-mapping';
 import * as ts from 'typescript';
-import { Analyzer, CollisionRegistry, formatUnsupportedMarker, projectReferencesMessage, referenceListing, resolveNeoMarker, resolveProjectConfig, sourceFileUsesMarker, stableCodeOf, stableSeverityOf, unresolvedMarkerCall } from '@djodjonx/neosyringe-core/analyzer';
+import { Analyzer, CollisionRegistry, formatUnsupportedMarker, projectReferencesMessage, referenceListing, resolveNeoMarker, resolveProjectConfig, stableCodeOf, stableSeverityOf, unresolvedMarkerCall } from '@djodjonx/neosyringe-core/analyzer';
 import type { AnalysisError, DependencyGraph, DependencyNode, SourceOrigin, SourceRewrite } from '@djodjonx/neosyringe-core/analyzer';
 import { Generator, GraphValidator, ModuleHelpers, NamePool, reservedNamesOf, snapshotOfFiles, type CopyMapping, type GraphValidationError, type Snapshot } from '@djodjonx/neosyringe-core/generator';
 import { TSContext } from '@djodjonx/neosyringe-core/context';
@@ -19,7 +19,7 @@ import { classifyWatchChange, isEnvironmentFile, type SnapshotCache, type WatchE
 import { ProjectSession, optionsFingerprint, type DeclarationStore } from './projectSession';
 import { collectDefinePartialConfigPureEdits, collectUseSiteEdits, type SourceEdit, type UsedTokenEntry } from './useInterfaceTransform';
 import { foldExtraSources, type FoldedLayout } from './foldedMap';
-import { callsCanReachNeoSyringe } from './markerUtils';
+import { callsCanReachNeoSyringe, type FilterMemo } from './markerUtils';
 import { isResolutionUsageError } from './buildEndUsages';
 
 const VLQ_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -80,6 +80,10 @@ export interface SessionState {
   analysesBuilt?: number;
   /** Containers those analyses collected, added up. */
   containersAnalysed?: number;
+  /** Parses the import filter did. A module is counted again when its text changes. */
+  filterParses?: number;
+  /** Modules the import filter already parsed for this plugin instance. Cleared when the session closes. */
+  filterMemo?: FilterMemo;
   /** Lib and declaration SourceFiles for this plugin instance only. */
   declarationSources: Map<string, { stamp: string; source: ts.SourceFile }>;
   /**
@@ -148,6 +152,8 @@ export interface SessionInput {
   typedTokens?: boolean;
   /** Rollup and Vite builds: the map carries ONE source, the sources of other files are folded into it (`foldedMap.ts`). */
   foldSources?: boolean;
+  /** The SourceFile `transform` already parsed. The import filter does not parse this file again. */
+  filterSource?: ts.SourceFile;
 }
 
 export interface SessionOutput {
@@ -696,17 +702,25 @@ export function closeProjectSession(state: SessionState, declarations: 'keep' | 
   releaseGraphCache(state);
 }
 
-function rejectUnsupportedMarkers(sourceFile: ts.SourceFile, checker: ts.TypeChecker): void {
+/** One walk: a marker call, a container or partial declaration, and the first non-analysable call. */
+function markerFacts(sourceFile: ts.SourceFile, checker: ts.TypeChecker): { usesMarker: boolean; declaresContainer: boolean } {
+  let usesMarker = false;
+  let declaresContainer = false;
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node)) {
       const marker = resolveNeoMarker(checker, node);
       if (marker && typeof marker === 'object') {
         throw new Error(formatUnsupportedMarker(node));
       }
+      if (typeof marker === 'string') {
+        usesMarker = true;
+        if (marker === 'defineBuilderConfig' || marker === 'definePartialConfig') declaresContainer = true;
+      }
     }
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);
+  return { usesMarker, declaresContainer };
 }
 
 function visitServices(graph: DependencyGraph, visit: (node: DependencyNode) => void): void {
@@ -895,7 +909,7 @@ function analysisErrorsOfValidation(errors: readonly GraphValidationError[]): An
 
 function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | undefined): SessionOutput {
   const key = programFileName(input.id);
-  if (!input.hostProgram && !callsCanReachNeoSyringe(input.code, key, resolved?.options ?? {})) {
+  if (!input.hostProgram && !callsCanReachNeoSyringe(input.filterSource ?? input.code, key, resolved?.options ?? {}, input.state.filterMemo)) {
     return { code: input.code, map: null };
   }
   let program: ts.Program;
@@ -926,20 +940,19 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
       throw new Error(formatUnresolvedMarker(unresolved, tsconfigLabel(resolved, program)));
     }
   }
-  if (
-    sourceFile &&
-    typeof checker.getSymbolAtLocation === 'function' &&
-    !sourceFileUsesMarker(checker, sourceFile)
-  ) {
-    return { code: input.code, map: null };
-  }
+  let declaresContainer = true;
   if (sourceFile && typeof checker.getSymbolAtLocation === 'function') {
-    rejectUnsupportedMarkers(sourceFile, checker);
+    const facts = markerFacts(sourceFile, checker);
+    if (!facts.usesMarker) return { code: input.code, map: null };
+    declaresContainer = facts.declaresContainer;
   }
 
   // Same host program object: the files cannot have changed inside this call.
+  // A file that declares no container keeps none of the graphs: its resolve errors are checked at the end of the build.
   let allGraphs: DependencyGraph[];
-  if (input.hostProgram && input.state.graphProgram === program && input.state.graphs) {
+  if (!declaresContainer) {
+    allGraphs = [];
+  } else if (input.hostProgram && input.state.graphProgram === program && input.state.graphs) {
     allGraphs = input.state.graphs.map(cloneGraph);
   } else {
     allGraphs = graphsForProgram(
@@ -959,7 +972,9 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
   // The diagnostics of this file come from the same snapshot as the graphs, so the build reports
   // what the CLI and the IDE report. A resolve call is checked once every file is known (buildEnd).
   // The text keeps the wording the build has always printed when the graph says the same thing.
-  const fileErrors = sourceFile ? blockingErrors(new Analyzer(analysisProgram).extractForFile(sourceFile.fileName).errors) : [];
+  const fileErrors = declaresContainer && sourceFile
+    ? blockingErrors(new Analyzer(analysisProgram).extractForFile(sourceFile.fileName).errors)
+    : [];
   if (fileErrors.length > 0) {
     const messages = blockingMessages(fileErrors, graphFailures(sameFileGraphs, thisFileGraphs))
       .map((message) => `${input.errorPrefix} ${message}`)
