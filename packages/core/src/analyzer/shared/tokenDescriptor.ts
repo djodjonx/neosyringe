@@ -16,18 +16,27 @@ const MAX_DEPTH = 32;
 
 const SKIPPED_SYMBOL_NAMES = new Set(['__type', '__brand', 'InterfaceToken']);
 
-const PRIMITIVE_FLAGS: ReadonlyArray<readonly [ts.TypeFlags, string]> = [
-  [TSContext.ts.TypeFlags.String, 'string'],
-  [TSContext.ts.TypeFlags.Number, 'number'],
-  [TSContext.ts.TypeFlags.BigInt, 'bigint'],
-  [TSContext.ts.TypeFlags.Boolean, 'boolean'],
-  [TSContext.ts.TypeFlags.Void, 'void'],
-  [TSContext.ts.TypeFlags.Undefined, 'undefined'],
-  [TSContext.ts.TypeFlags.Null, 'null'],
-  [TSContext.ts.TypeFlags.Never, 'never'],
-  [TSContext.ts.TypeFlags.ESSymbol, 'symbol'],
-  [TSContext.ts.TypeFlags.NonPrimitive, 'object'],
-];
+let cachedPrimitiveFlags: ReadonlyArray<readonly [ts.TypeFlags, string]> | undefined;
+
+/** Built on the first call. Loading this module reads nothing from the TypeScript namespace. */
+function primitiveFlags(): ReadonlyArray<readonly [ts.TypeFlags, string]> {
+  const cached = cachedPrimitiveFlags;
+  if (cached !== undefined) return cached;
+  const flags: ReadonlyArray<readonly [ts.TypeFlags, string]> = [
+    [TSContext.ts.TypeFlags.String, 'string'],
+    [TSContext.ts.TypeFlags.Number, 'number'],
+    [TSContext.ts.TypeFlags.BigInt, 'bigint'],
+    [TSContext.ts.TypeFlags.Boolean, 'boolean'],
+    [TSContext.ts.TypeFlags.Void, 'void'],
+    [TSContext.ts.TypeFlags.Undefined, 'undefined'],
+    [TSContext.ts.TypeFlags.Null, 'null'],
+    [TSContext.ts.TypeFlags.Never, 'never'],
+    [TSContext.ts.TypeFlags.ESSymbol, 'symbol'],
+    [TSContext.ts.TypeFlags.NonPrimitive, 'object'],
+  ];
+  cachedPrimitiveFlags = flags;
+  return flags;
+}
 
 export interface CanonicalParts {
   name: string;
@@ -247,7 +256,7 @@ function primitiveName(type: ts.Type): string | undefined {
   ) {
     return intrinsic;
   }
-  for (const [flag, name] of PRIMITIVE_FLAGS) {
+  for (const [flag, name] of primitiveFlags()) {
     if ((type.flags & flag) !== 0) return name;
   }
   return undefined;

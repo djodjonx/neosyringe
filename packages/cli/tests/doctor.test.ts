@@ -607,3 +607,35 @@ describe('empty tsconfig', () => {
     expect(tsconfig?.message).toContain('tsconfig.app.json');
   });
 });
+
+describe('G102 typescript outside the range', () => {
+  const ids = ['typescript', 'neosyringe-packages', 'package-exports', 'tsconfig', 'integration'];
+
+  function unsupportedProject(): string {
+    const dir = temp();
+    write(dir, 'tsconfig.json', JSON.stringify({ compilerOptions: { strict: true }, include: ['src'] }));
+    write(dir, 'src/a.ts', 'export const a = 1;\n');
+    installedAt(dir, 'typescript', { name: 'typescript', version: '7.0.2' });
+    return dir;
+  }
+
+  it('G102 remedy names the range, never typescript@latest', () => {
+    const result = runDoctor({ cwd: unsupportedProject() });
+    const typescript = result.checks.find((item) => item.id === 'typescript');
+
+    expect(typescript?.status).toBe('error');
+    expect(typescript?.remedy).toBe('npm install -D "typescript@~5.9.3"');
+    expect(typescript?.remedy ?? '').not.toContain('typescript@latest');
+  });
+
+  it('G102 tsconfig is unknown when typescript is an error, every check printed', () => {
+    const result = runDoctor({ cwd: unsupportedProject() });
+    const text = renderDoctorText(result);
+
+    expect(result.exitCode).toBe(1);
+    expect(result.checks.map((item) => item.id)).toEqual(ids);
+    expect(result.checks.find((item) => item.id === 'typescript')?.status).toBe('error');
+    expect(result.checks.find((item) => item.id === 'tsconfig')?.status).toBe('unknown');
+    for (const id of ids) expect(text).toContain(id);
+  });
+});

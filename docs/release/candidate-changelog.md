@@ -58,6 +58,7 @@ Packages with code changes: `@djodjonx/neosyringe-core`, `@djodjonx/neosyringe`,
 - **Breaking** [MG-13]: a configuration the build cannot read fails with `NEO_CONFIG_UNSUPPORTED` at that node, a static `'transient'` stays transient, and a class token written through a namespace import is registered (this change).
 - **Breaking** [MG-14]: `neosyringe-check` exits 1 on a references-only root, on a project without a container (including a token producer running `--tokens-manifest`), and on a tsconfig that lists a missing file. Pass `-p <path>`, `--allow-empty`, or fix the file list (this change).
 - **Breaking** [MG-15]: `neosyringe-check` and the editor report `NEO_CONFIG_UNSUPPORTED` for a `defineBuilderConfig` call that is neither assigned to a variable nor `export default`. The build message is unchanged (this change).
+- **Breaking** [MG-16]: a TypeScript outside the supported range stops the build, the transformer and `neosyringe-check` with `NEO_TYPESCRIPT_UNSUPPORTED`. The editor adds one diagnostic and keeps working. `neosyringe-check doctor` reports the error. A pre-release warns once and the build and `neosyringe-check` continue (this change).
 - `destroy()`, `override()`, `overrideMany()` and `clearOverrides()` observe a promise a disposer returns as soon as it is collected: a disposer that rejects while another is still pending is reported in the `AggregateError` and no `unhandledRejection` is emitted (this change).
 
 ## Stage F: initialization, cancellation, observation (topics 11, 12, 19, 22)

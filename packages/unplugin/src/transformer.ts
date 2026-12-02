@@ -1,6 +1,7 @@
 import * as ts from 'typescript';
 import type { PluginConfig, ProgramTransformerExtras } from 'ts-patch';
 import { Analyzer, resolveProjectConfig, textCallsResolve, type AnalysisError } from '@djodjonx/neosyringe-core/analyzer';
+import { checkTypeScript, unsupportedTypeScriptMessage } from '@djodjonx/neosyringe-core/context';
 import { resolveDebugFlag, resolveTestOverridesFlag } from '@djodjonx/neosyringe-core/generator';
 import { hasNeoSyringeMarkers } from './markerUtils';
 import { isResolutionUsageError } from './buildEndUsages';
@@ -58,6 +59,9 @@ export default function neoSyringeTransformer(
   config: PluginConfig,
   { ts: tsInstance }: ProgramTransformerExtras,
 ): ts.Program {
+  if (checkTypeScript(tsInstance.version) === 'unsupported') {
+    throw new Error(unsupportedTypeScriptMessage(tsInstance.version));
+  }
   const compilerOptions = program.getCompilerOptions();
   // Reads a `debug` key from the plugin's own tsconfig.json entry, e.g.
   // { "transform": "@djodjonx/neosyringe-plugin/transformer", "debug": false }.

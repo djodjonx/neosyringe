@@ -34,7 +34,7 @@ yarn add -D @djodjonx/neosyringe-plugin
 :::
 
 ::: info Peer Dependencies
-- `typescript` `~5.9.3` — the version the release is qualified with (`packages/unplugin/package.json:40`). Another TypeScript version, TypeScript 6 included, is not qualified (`docs/release/compatibility.md`).
+- `typescript` `~5.9.3` — the version the release is qualified with (`packages/unplugin/package.json:40`). Another TypeScript version, TypeScript 6 included, is not qualified (`docs/release/compatibility.md`). Outside it, the build, the ts-patch transformer and `neosyringe-check` stop with `NEO_TYPESCRIPT_UNSUPPORTED` (`packages/unplugin/src/index.ts:205`, `packages/unplugin/src/transformer.ts:62`, `packages/cli/src/index.ts:100`). The editor adds one diagnostic and keeps working (`packages/lsp/src/index.ts:32`). `neosyringe-check doctor` reports a `typescript` error and does not print that code (`packages/cli/src/doctor.ts:205`). A pre-release is a warning: the build warns once and continues (`packages/unplugin/src/index.ts:208`), and `neosyringe-check` prints one warning on stderr and continues (`packages/cli/src/index.ts:110`). <Badge type="tip" text="main only" />
 - `unplugin` (required for build plugin)
 :::
 
@@ -113,7 +113,7 @@ await esbuild.build({
 Install ts-patch and add a `prepare` script so it patches TypeScript automatically after `npm/pnpm install`:
 
 ```bash
-pnpm add -D ts-patch @djodjonx/neosyringe-plugin
+pnpm add -D ts-patch@3 @djodjonx/neosyringe-plugin
 ```
 
 ```json

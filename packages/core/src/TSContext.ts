@@ -2,6 +2,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type * as ts from 'typescript';
 import * as defaultTs from 'typescript';
 
+export * from './typescriptSupport';
+
 const projectRootStore = new AsyncLocalStorage<string>();
 
 /**
