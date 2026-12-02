@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest';
+import { Generator } from '../../src/generator/Generator';
 import {
+  HEAD,
   MATRIX,
+  analyse,
   call,
   capabilitySymbol,
   destroyFailure,
+  errorsOf,
   label,
   readKey,
   serviceOf,
+  sourceFor,
   withCell,
+  type Cell,
   type Env,
   type Parts,
 } from '../helpers/t21-build';
@@ -139,6 +145,225 @@ describe('L4 a slot whose instance was never built disposes nothing and fails no
           env.read(env.token('Built'));
           expect(await destroyFailure(env.box), 'a registration with no instance is not a failure').toBeUndefined();
           expect(env.log(), 'only what was built is disposed').toEqual(['dispose:Built']);
+        }));
+    }
+  }
+});
+
+/** `Server` disposes asynchronously and reaches `Connection` only through `Repository`, which has no disposer. */
+const THROUGH_PLAIN = `
+export class Connection { dispose(): void { log('dispose:Connection'); } }
+export class Repository { constructor(readonly connection: Connection) {} }
+export class Server {
+  constructor(readonly repository: Repository) {}
+  async dispose(): Promise<void> { log('start:Server'); await Promise.resolve(); await Promise.resolve(); log('end:Server'); }
+}
+`;
+
+const THROUGH_PLAIN_INJECTIONS = '{ token: Server }, { token: Repository }, { token: Connection },';
+
+describe('L5 destroy disposes the server, waits, then the connection', () => {
+  for (const cell of MATRIX) {
+    for (const shape of SHAPES) {
+      it(`L5 destroy disposes the server, waits, then the connection (${shape.title}, ${label(cell)})`, () =>
+        withCell(cell, parts(shape, THROUGH_PLAIN, THROUGH_PLAIN_INJECTIONS, 'Server'), async (env) => {
+          await ready(env, shape);
+          env.read(env.token('Server'));
+          await call(env.box, 'destroy');
+          expect(env.log(), 'the connection stays until the server disposer has ended').toEqual([
+            'start:Server',
+            'end:Server',
+            'dispose:Connection',
+          ]);
+        }));
+    }
+  }
+
+  it('L5 a scope destroy keeps that order (sync graph, reference full open)', () =>
+    withCell(MATRIX[0]!, parts(SHAPES[0]!, THROUGH_PLAIN, THROUGH_PLAIN_INJECTIONS, 'Server'), async (env) => {
+      const scope = await call(env.box, 'createScope');
+      if (typeof scope !== 'object' || scope === null) throw new Error('createScope returned nothing');
+      try {
+        env.read(env.token('Server'), scope);
+        await call(scope, 'destroy');
+        expect(env.log(), 'a scope disposes the server before the connection').toEqual([
+          'start:Server',
+          'end:Server',
+          'dispose:Connection',
+        ]);
+      } finally {
+        await call(scope, 'destroy');
+      }
+    }));
+});
+
+describe('L1b a second destroy logs nothing more', () => {
+  for (const cell of MATRIX) {
+    for (const shape of SHAPES) {
+      it(`L1b a second destroy logs nothing more (${shape.title}, ${label(cell)})`, () =>
+        withCell(cell, parts(shape, CONSUMER, '{ token: Late }, { token: Dep },', 'Late, Dep'), async (env) => {
+          expectLate(env);
+          await ready(env, shape);
+          env.read(env.token('Late'));
+          await call(env.box, 'destroy');
+          const first = [...env.log()];
+          expect(first, 'the direct dependency still waits for Late').toEqual(['start:Late', 'end:Late', 'dispose:Dep']);
+          await call(env.box, 'destroy');
+          expect(env.log(), 'a second destroy adds nothing').toEqual(first);
+        }));
+    }
+  }
+});
+
+const GATEWAY = `
+interface Middleware { name: string }
+const middleware = useInterface<Middleware>();
+export class One implements Middleware { name = 'one'; dispose(): void { log('dispose:Middleware:One'); } }
+export class Two implements Middleware { name = 'two'; dispose(): void { log('dispose:Middleware:Two'); } }
+export class Pipeline { constructor(readonly list: Middleware[]) {} }
+export class Gateway {
+  constructor(readonly pipeline: Pipeline) {}
+  async dispose(): Promise<void> { log('start:Gateway'); await Promise.resolve(); await Promise.resolve(); log('end:Gateway'); }
+}
+`;
+
+const GATEWAY_INJECTIONS = `{ token: middleware, provider: One, multi: true },
+    { token: middleware, provider: Two, multi: true },
+    { token: Pipeline, useFactory: true, dependencies: [{ all: middleware }], provider: () => new Pipeline([]) },
+    { token: Gateway },`;
+
+describe('L6 every middleware is disposed after the gateway settles', () => {
+  for (const cell of MATRIX) {
+    for (const shape of SHAPES) {
+      it(`L6 every middleware is disposed after the gateway settles (${shape.title}, ${label(cell)})`, () =>
+        withCell(cell, parts(shape, GATEWAY, GATEWAY_INJECTIONS, 'Gateway'), async (env) => {
+          await ready(env, shape);
+          env.read(env.token('Gateway'));
+          await call(env.box, 'destroy');
+          expect(env.log(), 'both contributions wait until the gateway has ended').toEqual([
+            'start:Gateway',
+            'end:Gateway',
+            'dispose:Middleware:One',
+            'dispose:Middleware:Two',
+          ]);
+        }));
+    }
+  }
+});
+
+const MULTI_PAIR = `
+interface A { n: number }
+interface B { n: number }
+const a = useInterface<A>();
+const b = useInterface<B>();
+export class Consumer { constructor(readonly list: A[]) {} dispose(): void { log('dispose:Consumer'); } }
+export class FromA { n = 1; dispose(): void { log('dispose:FromA'); } }
+export class Quiet { n = 1; }
+export class FromB {
+  n = 1;
+  constructor(readonly consumer: Consumer) {}
+  async dispose(): Promise<void> { log('dispose:FromB'); await Promise.resolve(); }
+}
+`;
+
+const MULTI_PAIR_INJECTIONS = `{ token: b, provider: FromB, multi: true },
+    { token: a, provider: FromA, multi: true },
+    { token: Consumer, useFactory: true, dependencies: [{ all: a }], provider: () => new Consumer([]) },`;
+
+const MULTI_PAIR_EMPTY = `{ token: b, provider: FromB, multi: true },
+    { token: a, provider: Quiet, multi: true },
+    { token: Consumer, useFactory: true, dependencies: [{ all: a }], provider: () => new Consumer([]) },`;
+
+describe('L7 a consumer of all a is disposed before a and after b', () => {
+  for (const cell of MATRIX) {
+    for (const shape of SHAPES) {
+      it(`L7 a consumer of all a is disposed before a and after b (${shape.title}, ${label(cell)})`, () =>
+        withCell(cell, parts(shape, MULTI_PAIR, MULTI_PAIR_INJECTIONS, '{ all: b }, Consumer'), async (env) => {
+          await ready(env, shape);
+          await call(env.box, 'resolveAll', [env.built.id('B')]);
+          await call(env.box, 'destroy');
+          expect(env.log(), 'b, then the consumer, then a').toEqual(['dispose:FromB', 'dispose:Consumer', 'dispose:FromA']);
+        }));
+
+      it(`L7 empty a contribution with no disposer logs b then the consumer (${shape.title}, ${label(cell)})`, () =>
+        withCell(cell, parts(shape, MULTI_PAIR, MULTI_PAIR_EMPTY, '{ all: b }, Consumer'), async (env) => {
+          await ready(env, shape);
+          await call(env.box, 'resolveAll', [env.built.id('B')]);
+          await call(env.box, 'destroy');
+          expect(env.log(), 'a contribution with no disposer is absent').toEqual(['dispose:FromB', 'dispose:Consumer']);
+        }));
+    }
+  }
+});
+
+/** Two disposable classes and 4998 classes with no disposer between them: 5000 registrations. */
+const CHAIN = 5000;
+
+function chainParts(shape: { async: boolean }): Parts {
+  const lines: string[] = ['export class Leaf { dispose(): void { log("dispose:Leaf"); } }'];
+  for (let index = 0; index < CHAIN - 2; index += 1) {
+    const next = index === 0 ? 'Leaf' : `N${index - 1}`;
+    lines.push(`class N${index} { constructor(readonly d: ${next}) {} }`);
+  }
+  lines.push(
+    `export class Dependent { constructor(readonly d: N${CHAIN - 3}) {} async dispose(): Promise<void> { log('start:Dependent'); await Promise.resolve(); log('end:Dependent'); } }`,
+  );
+  const tokens = ['Leaf', ...Array.from({ length: CHAIN - 2 }, (_, index) => `N${index}`), 'Dependent'];
+  return parts(
+    shape,
+    lines.join('\n'),
+    tokens.map((name) => `{ token: ${name} },`).join('\n    '),
+    'Dependent',
+  );
+}
+
+/** The destroy text of one cell. The container is not built and not run. */
+function emittedDestroy(cell: Cell, shape: { async: boolean }): string {
+  const graphs = analyse(sourceFor(cell, chainParts(shape)).slice(HEAD.length));
+  const graph = graphs[0];
+  if (!graph) throw new Error('missing chain graph');
+  return new Generator(graph, true, undefined, false, false, cell.emitter).generate();
+}
+
+describe('L8 a chain of 5000 classes with no disposer between two disposable ones', () => {
+  for (const cell of MATRIX) {
+    for (const shape of SHAPES) {
+      it(
+        `L8 the dependent slot is written before the dependency (${shape.title}, ${label(cell)})`,
+        () => {
+          const text = emittedDestroy(cell, shape);
+          const dependent = text.indexOf('_neoTake(Dependent');
+          const leaf = text.indexOf('_neoTake(Leaf');
+          expect(dependent, 'the dependent slot is in the destroy text').toBeGreaterThanOrEqual(0);
+          expect(leaf, 'the dependency slot is in the destroy text').toBeGreaterThanOrEqual(0);
+          expect(dependent, 'Dependent is written before Leaf').toBeLessThan(leaf);
+        },
+        180_000,
+      );
+    }
+  }
+});
+
+const REJECTING_SERVER = `
+export class Connection { dispose(): void { log('dispose:Connection'); } }
+export class Repository { constructor(readonly connection: Connection) {} }
+export class Server {
+  constructor(readonly repository: Repository) {}
+  async dispose(): Promise<void> { await Promise.resolve(); log('refused:Server'); throw new Error('server refused'); }
+}
+`;
+
+describe('L9 a rejecting server disposer still disposes the connection after it', () => {
+  for (const cell of MATRIX) {
+    for (const shape of SHAPES) {
+      it(`L9 a rejecting server disposer still disposes the connection after it (${shape.title}, ${label(cell)})`, () =>
+        withCell(cell, parts(shape, REJECTING_SERVER, THROUGH_PLAIN_INJECTIONS, 'Server'), async (env) => {
+          await ready(env, shape);
+          env.read(env.token('Server'));
+          const rejected = await destroyFailure(env.box);
+          expect(rejected, 'destroy rejects').toBeInstanceOf(AggregateError);
+          expect(errorsOf(rejected), 'one error is gathered').toHaveLength(1);
+          expect(env.log(), 'the connection is disposed after the server refused').toEqual(['refused:Server', 'dispose:Connection']);
         }));
     }
   }

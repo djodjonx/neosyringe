@@ -1136,29 +1136,97 @@ interface DisposalSlot {
   late: boolean;
 }
 
-function linkContributionDependencies(
+/**
+ * Edges between disposal slots, including through a registration that is not a slot.
+ * A dependency that is a slot is one edge and the walk stops. A dependency that is not a slot (no disposer, a
+ * transient, a borrowed value, a parent) is walked through. A dependency that names a multi token visits each
+ * `multi:<token>:<index>`. One memo per registration, and an explicit stack: a long chain does not recurse.
+ */
+function slotDependencies(
   graph: DependencyGraph,
-  edge: (first: string, later: string) => void,
-): void {
-  if (!graph.multiNodes) return;
-  for (const [tokenId, nodes] of graph.multiNodes) {
-    nodes.forEach((node, index) => {
-      const id = `multi:${tokenId}:${index}`;
-      for (const dep of orderingDependencies(aliasPlanOf(graph), node.dependencies)) edge(id, `node:${dep}`);
-    });
-  }
-}
-
-function linkNodeDisposal(
-  graph: DependencyGraph,
-  sorted: TokenId[],
+  slots: ReadonlySet<string>,
   edge: (first: string, later: string) => void,
 ): void {
   const plan = aliasPlanOf(graph);
-  for (const tokenId of sorted) {
-    const node = graph.nodes.get(tokenId);
-    if (!node) continue;
-    for (const dep of orderingDependencies(plan, node.dependencies)) edge(`node:${tokenId}`, `node:${dep}`);
+  const own = new Map<string, DependencyNode>();
+  for (const [tokenId, node] of graph.nodes) own.set(`node:${tokenId}`, node);
+  for (const [tokenId, nodes] of graph.multiNodes ?? []) {
+    nodes.forEach((node, index) => own.set(`multi:${tokenId}:${index}`, node));
+  }
+
+  const memo = new Map<string, ReadonlySet<string>>();
+  const onStack = new Set<string>();
+  const stack: Array<{ id: string; pending: string[]; index: number; acc: Set<string> }> = [];
+
+  const registrationsOf = (dependency: TokenId): string[] => {
+    const found: string[] = [];
+    if (graph.nodes.has(dependency)) found.push(`node:${dependency}`);
+    const many = graph.multiNodes?.get(dependency);
+    if (many) for (let index = 0; index < many.length; index += 1) found.push(`multi:${dependency}:${index}`);
+    return found;
+  };
+
+  const start = (id: string): void => {
+    if (memo.has(id) || onStack.has(id)) return;
+    const node = own.get(id);
+    if (!node) return;
+    if (slots.has(id)) {
+      memo.set(id, new Set([id]));
+      return;
+    }
+    const pending: string[] = [];
+    for (const dependency of orderingDependencies(plan, node.dependencies)) {
+      for (const registration of registrationsOf(dependency)) pending.push(registration);
+    }
+    stack.push({ id, pending, index: 0, acc: new Set() });
+    onStack.add(id);
+  };
+
+  const reach = (id: string): void => {
+    start(id);
+    while (stack.length > 0) {
+      const frame = stack[stack.length - 1];
+      if (!frame) break;
+      if (frame.index >= frame.pending.length) {
+        stack.pop();
+        onStack.delete(frame.id);
+        memo.set(frame.id, frame.acc);
+        continue;
+      }
+      const next = frame.pending[frame.index];
+      if (next === undefined) break;
+      const known = memo.get(next);
+      if (known) {
+        for (const item of known) frame.acc.add(item);
+        frame.index += 1;
+        continue;
+      }
+      if (onStack.has(next)) {
+        frame.index += 1;
+        continue;
+      }
+      start(next);
+      const ready = memo.get(next);
+      if (ready) {
+        for (const item of ready) frame.acc.add(item);
+        frame.index += 1;
+      }
+    }
+  };
+
+  for (const [id, node] of own) {
+    if (!slots.has(id)) continue;
+    const targets: string[] = [];
+    for (const dependency of orderingDependencies(plan, node.dependencies)) {
+      for (const registration of registrationsOf(dependency)) targets.push(registration);
+    }
+    for (const target of targets) reach(target);
+    for (const target of targets) {
+      const found = memo.get(target);
+      if (found === undefined) continue;
+      if (slots.has(target)) edge(id, target);
+      else for (const reached of found) edge(id, reached);
+    }
   }
 }
 
@@ -1217,8 +1285,7 @@ function combinedDisposals(
     set.add(first);
     before.set(later, set);
   };
-  linkContributionDependencies(graph, edge);
-  linkNodeDisposal(graph, sorted, edge);
+  slotDependencies(graph, seen, edge);
   const ordered = stableOrder(slots, before);
 
   const blocking = new Set(ordered.filter((slot) => slot.isAsync).map((slot) => slot.id));

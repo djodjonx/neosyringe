@@ -60,6 +60,7 @@ Packages with code changes: `@djodjonx/neosyringe-core`, `@djodjonx/neosyringe`,
 - **Breaking** [MG-15]: `neosyringe-check` and the editor report `NEO_CONFIG_UNSUPPORTED` for a `defineBuilderConfig` call that is neither assigned to a variable nor `export default`. The build message is unchanged (this change).
 - **Breaking** [MG-16]: a TypeScript outside the supported range stops the build, the transformer and `neosyringe-check` with `NEO_TYPESCRIPT_UNSUPPORTED`. The editor adds one diagnostic and keeps working. `neosyringe-check doctor` reports the error. A pre-release warns once and the build and `neosyringe-check` continue (this change).
 - `destroy()`, `override()`, `overrideMany()` and `clearOverrides()` observe a promise a disposer returns as soon as it is collected: a disposer that rejects while another is still pending is reported in the `AggregateError` and no `unhandledRejection` is emitted (this change).
+- `destroy()`, `override()`, `overrideMany()` and `clearOverrides()` dispose a service before every disposable service it reaches through services with no disposer or through a `multi` token, and the dependency of an asynchronously disposed service waits for its promise (this change).
 
 ## Stage F: initialization, cancellation, observation (topics 11, 12, 19, 22)
 
