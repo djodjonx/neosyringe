@@ -1022,15 +1022,20 @@ ${reconfigurable ? "    if (this._reconfiguring) return Promise.reject(this._neo
   }`;
 }
 
-/** Sync eager roots run once. A second initialize() is a no-op. ADR006 line 12. */
+/** Sync eager roots run once. A throw is the container failure: `initialize()` rejects it. ADR006 line 12. */
 export function generateEagerSyncInitialize(lines: string[], minimal = false, bound = '', reconfigurable = !minimal): string {
   return `public initialize(options?: ${SYNC_OPTIONS}): Promise<void> {
-    ${bound}if (this._eagerOnce) return Promise.resolve();
-    if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
+    ${bound}if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
 ${reconfigurable ? "    if (this._reconfiguring) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));\n" : ''}    if (this._failure !== undefined) return Promise.reject(this._failure);
+    if (this._eagerOnce) return Promise.resolve();
     if (options?.signal?.aborted) return Promise.reject(options.signal.reason);
     this._eagerOnce = true;
-    ${lines.join('\n    ')}
+    try {
+      ${lines.join('\n      ')}
+    } catch (__neoEagerError) {
+      this._failure = __neoEagerError;
+      return Promise.reject(__neoEagerError);
+    }
     return Promise.resolve();
   }`;
 }
