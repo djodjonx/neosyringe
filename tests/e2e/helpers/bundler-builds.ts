@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { neoSyringePlugin } from '../../../packages/unplugin/src/index';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -144,6 +145,61 @@ export function errorText(error: unknown): string {
   };
   visit(error);
   return parts.join('\n');
+}
+
+export interface ViteAtBuild {
+  code: string;
+  warnings: string[];
+}
+
+/**
+ * A Vite build of a tree the caller already wrote. `project` is passed only when the caller sets it.
+ * The working directory is `cwd` for the build and restored afterwards.
+ */
+export async function buildViteAt(input: {
+  dir: string;
+  root: string;
+  cwd: string;
+  project?: string;
+  entry: string;
+}): Promise<ViteAtBuild> {
+  if (!existsSync(input.dir)) throw new Error(`buildViteAt: missing ${input.dir}`);
+  const previous = process.env.NODE_ENV;
+  const previousCwd = process.cwd();
+  const warnings: string[] = [];
+  try {
+    process.env.NODE_ENV = 'production';
+    process.chdir(input.cwd);
+    const vite = pluginRequire('vite') as ViteModule;
+    const entry = path.isAbsolute(input.entry) ? input.entry : path.join(input.root, input.entry);
+    const result = await vite.build({
+      configFile: false,
+      mode: 'production',
+      root: input.root,
+      publicDir: false,
+      logLevel: 'silent',
+      plugins: [neoSyringePlugin.vite(input.project === undefined ? {} : { project: input.project })],
+      build: {
+        lib: {
+          entry,
+          formats: ['es'],
+          fileName: 'app',
+        },
+        minify: false,
+        write: false,
+        rollupOptions: {
+          onwarn(warning: { message?: string }, handler: (item: { message?: string }) => void) {
+            if (typeof warning.message === 'string') warnings.push(warning.message);
+            handler(warning);
+          },
+        },
+      },
+    });
+    return { code: chunkCode(result), warnings };
+  } finally {
+    process.chdir(previousCwd);
+    restoreEnv(previous);
+  }
 }
 
 export async function buildWithVite(files: Record<string, string>, options?: ViteBuildOptions): Promise<BundlerBuild> {

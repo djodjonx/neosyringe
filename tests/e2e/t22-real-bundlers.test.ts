@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { beforeAll, describe, expect, it } from 'vitest';
-import { buildWithRspack, buildWithVite, buildWithWebpack, errorText, type BundlerBuild } from './helpers/bundler-builds';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { buildViteAt, buildWithRspack, buildWithVite, buildWithWebpack, errorText, type BundlerBuild } from './helpers/bundler-builds';
 import { runBundle } from './helpers/t21-bundle';
 
 const ALIAS_DI = "export { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';\n";
@@ -200,4 +201,108 @@ describe('T22 bundler alias', () => {
     });
     expect(await runBundle(built.code)).toBe(1);
   });
+});
+
+const kept: string[] = [];
+afterEach(() => {
+  for (const dir of kept.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+const TYPES = [
+  'export interface ILogger { log(m: string): string }',
+  'export class ConsoleLogger implements ILogger { log(m: string) { return m; } }',
+  'export class Maybe { constructor(readonly logger: ILogger | undefined) {} }',
+  '',
+].join('\n');
+const CONTAINER = [
+  "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';",
+  "import { ConsoleLogger, Maybe, type ILogger } from './types';",
+  'export const container = defineBuilderConfig({ name: \'A\', injections: [',
+  '  { token: useInterface<ILogger>(), provider: ConsoleLogger }, { token: Maybe },',
+  '] });',
+  '',
+].join('\n');
+
+function place(dir: string, name: string, text: string): void {
+  const file = path.join(dir, name);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, text);
+}
+
+function options(strict: boolean): string {
+  const syringe = path.join(repo, 'packages/neosyringe').replace(/\\/g, '/');
+  return JSON.stringify({
+    target: 'ES2022',
+    module: 'ESNext',
+    moduleResolution: 'bundler',
+    strict,
+    baseUrl: '.',
+    paths: { '@djodjonx/neosyringe': [syringe] },
+  });
+}
+
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+
+describe('T22 tsconfig root', () => {
+  it('T22 vite builds the same bundle from the package folder and from the monorepo root', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 't22-root-'));
+    kept.push(dir);
+    place(dir, 'tsconfig.json', `{"compilerOptions":${options(false)},"include":["packages/*/**/*.ts"]}`);
+    place(dir, 'packages/app/tsconfig.json', `{"compilerOptions":${options(true)},"include":["*.ts"]}`);
+    place(dir, 'packages/app/types.ts', TYPES);
+    place(dir, 'packages/app/container.ts', CONTAINER);
+    const app = path.join(dir, 'packages/app');
+    let fromPackage = '';
+    let fromRoot = '';
+    try {
+      fromPackage = (await buildViteAt({ dir, root: app, cwd: app, entry: 'container.ts' })).code;
+      fromRoot = (await buildViteAt({ dir, root: app, cwd: dir, entry: 'container.ts' })).code;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      kept.pop();
+    }
+    // Vite names each module in a line comment relative to the working directory, so the two
+    // bundles differ by that comment and match once those lines are removed.
+    const norm = (code: string): string => code.replace(/^\/\/.*$/gm, '');
+    expect(fromPackage).toContain('new Maybe(void 0)');
+    expect(fromRoot).toContain('new Maybe(void 0)');
+    expect(norm(fromRoot)).toBe(norm(fromPackage));
+  }, 60_000);
+
+  it('T22 vite builds a create-vite layout with project set to the app tsconfig', async () => {
+    const parent = mkdtempSync(path.join(tmpdir(), 't22-create-vite-'));
+    kept.push(parent);
+    const layout = path.join(parent, 'layout');
+    place(layout, 'tsconfig.json', JSON.stringify({
+      files: [],
+      references: [{ path: './tsconfig.app.json' }, { path: './tsconfig.node.json' }],
+    }));
+    place(layout, 'tsconfig.app.json', `{"compilerOptions":${options(true)},"include":["src"]}`);
+    place(layout, 'tsconfig.node.json', `{"compilerOptions":${options(true)},"include":["vite.config.ts"]}`);
+    place(layout, 'vite.config.ts', 'export {};\n');
+    place(layout, 'src/types.ts', TYPES);
+    place(layout, 'src/container.ts', CONTAINER);
+    let code = '';
+    let warnings: string[] = [];
+    let failed = '';
+    try {
+      const built = await buildViteAt({
+        dir: parent,
+        root: layout,
+        cwd: parent,
+        project: 'tsconfig.app.json',
+        entry: 'src/container.ts',
+      });
+      code = built.code;
+      warnings = built.warnings;
+    } catch (error) {
+      failed = error instanceof Error ? error.message : String(error);
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+      kept.pop();
+    }
+    expect(failed).toBe('');
+    expect(code).toContain('new Maybe(void 0)');
+    expect(warnings.some((warning) => warning.includes('NEO_PROJECT_REFERENCES_UNSUPPORTED'))).toBe(false);
+  }, 60_000);
 });
