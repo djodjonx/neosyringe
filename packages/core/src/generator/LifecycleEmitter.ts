@@ -1239,6 +1239,7 @@ function slotKind(service: ServiceDefinition): 'skip' | 'unguarded' | 'guarded' 
   return 'skip';
 }
 
+/** A factory-built slot that has another slot after it is awaited, as a slot with an asynchronous disposer is. */
 function combinedDisposals(
   graph: DependencyGraph,
   sorted: TokenId[],
@@ -1246,9 +1247,11 @@ function combinedDisposals(
 ): { slots: DisposalSlot[]; awaitClose: boolean } {
   const slots: DisposalSlot[] = [];
   const seen = new Set<string>();
+  const factoryBuilt = new Set<string>();
   const add = (id: string, service: ServiceDefinition, tokenKey: string, kind: 'unguarded' | 'guarded') => {
     if (seen.has(id)) return;
     seen.add(id);
+    if (service.type === 'factory') factoryBuilt.add(id);
     slots.push({
       id,
       tokenKey,
@@ -1288,7 +1291,11 @@ function combinedDisposals(
   slotDependencies(graph, seen, edge);
   const ordered = stableOrder(slots, before);
 
-  const blocking = new Set(ordered.filter((slot) => slot.isAsync).map((slot) => slot.id));
+  const hasLater = new Set<string>();
+  for (const predecessors of before.values()) {
+    for (const id of predecessors) hasLater.add(id);
+  }
+  const blocking = new Set(ordered.filter((slot) => slot.isAsync || (factoryBuilt.has(slot.id) && hasLater.has(slot.id))).map((slot) => slot.id));
   let changed = true;
   while (changed) {
     changed = false;
