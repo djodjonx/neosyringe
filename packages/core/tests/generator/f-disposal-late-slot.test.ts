@@ -368,3 +368,207 @@ describe('L9 a rejecting server disposer still disposes the connection after it'
     }
   }
 });
+
+/**
+ * A factory-built slot is awaited before the slots after it (F1–F4). `open` releases a disposer the test holds.
+ * `flush` drains the microtasks already queued and does not wait on a clock.
+ */
+const GATES = `const held = new Map<string, () => void>();
+const gate = (n: string) => new Promise<void>((r) => { held.set(n, r); });
+export const open = (n: string): void => { held.get(n)?.(); };
+`;
+
+const POOL = `${GATES}
+interface Pool { dispose(): Promise<void> }
+const pool = useInterface<Pool>();
+export class Socket { dispose(): void { log('dispose:Socket'); } }
+`;
+
+const POOL_INJECTIONS = `{ token: Socket }, { token: pool, useFactory: true, dependencies: [Socket], provider: (ctx) => { ctx.resolve(Socket); return { async dispose() { log('start:Pool'); await gate('Pool'); log('end:Pool'); } }; } },`;
+
+const POOL_MULTI_INJECTIONS = `{ token: Socket }, { token: pool, multi: true, useFactory: true, dependencies: [Socket], provider: (ctx) => { ctx.resolve(Socket); return { async dispose() { log('start:Pool'); await gate('Pool'); log('end:Pool'); } }; } },`;
+
+const REJECTING_POOL = `${GATES}
+interface Pool { dispose(): Promise<void> }
+const pool = useInterface<Pool>();
+export class Socket { dispose(): void { log('dispose:Socket'); } }
+`;
+
+const REJECTING_POOL_INJECTIONS = `{ token: Socket }, { token: pool, useFactory: true, dependencies: [Socket], provider: (ctx) => { ctx.resolve(Socket); return { async dispose() { await Promise.resolve(); await Promise.resolve(); log('refused:Pool'); throw new Error('pool refused'); } }; } },`;
+
+const PAIR = `${GATES}
+interface A { name: string }
+interface B { name: string }
+const a = useInterface<A>();
+const b = useInterface<B>();
+`;
+
+const PAIR_INJECTIONS = `{ token: a, useFactory: true, dependencies: [], provider: () => ({ async dispose() { log('start:A'); await gate('A'); log('end:A'); } }) },
+    { token: b, useFactory: true, dependencies: [], provider: () => ({ async dispose() { log('start:B'); await gate('B'); log('end:B'); } }) },`;
+
+const SYNC_POOL = `
+interface Pool { dispose(): void }
+const pool = useInterface<Pool>();
+export class Socket { dispose(): void { log('dispose:Socket'); } }
+`;
+
+const SYNC_POOL_INJECTIONS = `{ token: Socket }, { token: pool, useFactory: true, dependencies: [Socket], provider: (ctx) => { ctx.resolve(Socket); return { dispose() { log('dispose:Pool'); } }; } },`;
+
+const PLAIN_OVER_SOCKET = `
+interface Plain { name: string }
+const plain = useInterface<Plain>();
+export class Socket { dispose(): void { log('dispose:Socket'); } }
+`;
+
+const PLAIN_OVER_SOCKET_INJECTIONS = `{ token: Socket }, { token: plain, useFactory: true, dependencies: [Socket], provider: (ctx) => { ctx.resolve(Socket); return { name: 'plain' }; } },`;
+
+function flush(): Promise<void> {
+  return new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  });
+}
+
+/** Opens one gate through the exported `open`. */
+function openGate(env: Env, name: string): void {
+  const open = env.token('open');
+  if (typeof open !== 'function') throw new Error('open is not a function');
+  Reflect.apply(open, undefined, [name]);
+}
+
+/** Releases every named gate. A missing `open` is ignored so a failed build is not hidden. */
+function release(env: Env, names: readonly string[]): void {
+  const open = env.token('open');
+  if (typeof open !== 'function') return;
+  for (const name of names) Reflect.apply(open, undefined, [name]);
+}
+
+describe('F1 a factory-built pool is disposed before its socket', () => {
+  for (const cell of MATRIX) {
+    for (const shape of SHAPES) {
+      it(`F1 destroy waits for a factory-built pool before its socket (${shape.title}, ${label(cell)})`, () =>
+        withCell(cell, parts(shape, POOL, POOL_INJECTIONS, 'pool'), async (env) => {
+          try {
+            await ready(env, shape);
+            env.read(env.built.id('Pool'));
+            const done = call(env.box, 'destroy');
+            await flush();
+            expect(env.log(), 'the socket is still open while the pool disposer is pending').toEqual(['start:Pool']);
+            openGate(env, 'Pool');
+            await done;
+            expect(env.log(), 'the socket is disposed once the pool disposer has ended').toEqual([
+              'start:Pool',
+              'end:Pool',
+              'dispose:Socket',
+            ]);
+          } finally {
+            release(env, ['Pool']);
+          }
+        }));
+    }
+  }
+
+  it('F1 a scope destroy keeps that order (sync graph, reference full open)', () =>
+    withCell(MATRIX[0]!, parts(SHAPES[0]!, POOL, POOL_INJECTIONS, 'pool'), async (env) => {
+      const scope = await call(env.box, 'createScope');
+      if (typeof scope !== 'object' || scope === null) throw new Error('createScope returned nothing');
+      try {
+        env.read(env.built.id('Pool'), scope);
+        const done = call(scope, 'destroy');
+        await flush();
+        expect(env.log(), 'the socket is still open while the pool disposer is pending').toEqual(['start:Pool']);
+        openGate(env, 'Pool');
+        await done;
+        expect(env.log(), 'a scope disposes the pool before the socket').toEqual(['start:Pool', 'end:Pool', 'dispose:Socket']);
+      } finally {
+        release(env, ['Pool']);
+        await call(scope, 'destroy');
+      }
+    }));
+
+  for (const cell of MATRIX) {
+    for (const shape of SHAPES) {
+      it(`F1 a multi pool contribution waits too (${shape.title}, ${label(cell)})`, () =>
+        withCell(cell, parts(shape, POOL, POOL_MULTI_INJECTIONS, '{ all: pool }'), async (env) => {
+          try {
+            await ready(env, shape);
+            await call(env.box, 'resolveAll', [env.built.id('Pool')]);
+            const done = call(env.box, 'destroy');
+            await flush();
+            expect(env.log(), 'the socket is still open while the pool disposer is pending').toEqual(['start:Pool']);
+            openGate(env, 'Pool');
+            await done;
+            expect(env.log(), 'the socket is disposed once the multi pool disposer has ended').toEqual([
+              'start:Pool',
+              'end:Pool',
+              'dispose:Socket',
+            ]);
+          } finally {
+            release(env, ['Pool']);
+          }
+        }));
+    }
+  }
+});
+
+describe('F2 a rejecting factory disposer is gathered and the dependency still runs', () => {
+  for (const cell of MATRIX) {
+    for (const shape of SHAPES) {
+      it(`F2 a rejecting pool disposer is gathered and the socket still disposed (${shape.title}, ${label(cell)})`, () =>
+        withCell(cell, parts(shape, REJECTING_POOL, REJECTING_POOL_INJECTIONS, 'pool'), async (env) => {
+          await ready(env, shape);
+          env.read(env.built.id('Pool'));
+          const rejected = await destroyFailure(env.box);
+          expect(rejected, 'destroy rejects').toBeInstanceOf(AggregateError);
+          const errors: unknown = readKey(rejected, 'errors');
+          expect(Array.isArray(errors) ? errors.map((error: unknown) => readKey(error, 'message')) : errors).toEqual(['pool refused']);
+          expect(env.log(), 'the socket is disposed after the pool disposer refused').toEqual(['refused:Pool', 'dispose:Socket']);
+        }));
+    }
+  }
+});
+
+describe('F3 factory resources with no dependency stay concurrent', () => {
+  for (const cell of MATRIX) {
+    for (const shape of SHAPES) {
+      it(`F3 two factory resources with no dependency stay concurrent (${shape.title}, ${label(cell)})`, () =>
+        withCell(cell, parts(shape, PAIR, PAIR_INJECTIONS, 'a, b'), async (env) => {
+          try {
+            await ready(env, shape);
+            env.read(env.built.id('A'));
+            env.read(env.built.id('B'));
+            const done = call(env.box, 'destroy');
+            await flush();
+            expect(env.log(), 'both disposers have started').toEqual(expect.arrayContaining(['start:A', 'start:B']));
+            expect(env.log(), 'neither disposer has ended').toHaveLength(2);
+            openGate(env, 'A');
+            openGate(env, 'B');
+            await done;
+          } finally {
+            release(env, ['A', 'B']);
+          }
+        }));
+    }
+  }
+});
+
+describe('F4 a factory value that does not return a promise keeps the previous order', () => {
+  for (const cell of MATRIX) {
+    for (const shape of SHAPES) {
+      it(`F4 a factory value with a sync disposer over a disposable class keeps the order (${shape.title}, ${label(cell)})`, () =>
+        withCell(cell, parts(shape, SYNC_POOL, SYNC_POOL_INJECTIONS, 'pool'), async (env) => {
+          await ready(env, shape);
+          env.read(env.built.id('Pool'));
+          expect(await destroyFailure(env.box), 'a synchronous disposer is not a failure').toBeUndefined();
+          expect(env.log(), 'the pool is disposed before the socket').toEqual(['dispose:Pool', 'dispose:Socket']);
+        }));
+
+      it(`F4 a factory value with no disposer over a disposable class (${shape.title}, ${label(cell)})`, () =>
+        withCell(cell, parts(shape, PLAIN_OVER_SOCKET, PLAIN_OVER_SOCKET_INJECTIONS, 'plain'), async (env) => {
+          await ready(env, shape);
+          env.read(env.built.id('Plain'));
+          expect(await destroyFailure(env.box), 'a value with nothing to call is not an error').toBeUndefined();
+          expect(env.log(), 'only the socket is disposed').toEqual(['dispose:Socket']);
+        }));
+    }
+  }
+});
