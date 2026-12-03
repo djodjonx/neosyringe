@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import * as ts from 'typescript';
+import { Analyzer } from '../../src/analyzer/Analyzer';
 import type { AnalysisError, DependencyGraph } from '../../src/analyzer/types';
+import { HEAD } from '../helpers/e17-build';
 import { analyse, readKey, serviceIn } from '../helpers/t21-build';
 
 /**
@@ -169,4 +172,45 @@ export const lookBox = defineBuilderConfig({
     expect(captured(graphs, 'FactoryBox'), 'FactoryBox').toHaveLength(1);
     expect(captured(graphs, 'LookBox'), 'LookBox').toHaveLength(0);
   });
+});
+
+describe('T21-P27 D5 a default library is one the program lists, not one that carries the pragma', () => {
+  it('T21-P27 a lib without the no-default-lib pragma still gives symbol disposers; a local Symbol is not one', () => {
+    const libs = ['lib.es2022.d.ts', 'lib.es2015.symbol.d.ts', 'lib.esnext.disposable.d.ts'];
+    const libFile = '/virtual/t21/pragma/lib-symbol.ts';
+    const localFile = '/virtual/t21/pragma/local-symbol.ts';
+    const files = new Map<string, string>([
+      [libFile, `${HEAD}\nexport class Keyed { [Symbol.dispose](): void {} }\nexport const box = defineBuilderConfig({ name: 'LibBox', injections: [{ token: Keyed }] });\n`],
+      [localFile, `${HEAD}\ndeclare const Symbol: { readonly dispose: unique symbol };\nexport class Local { [Symbol.dispose](): void {} }\nexport const box = defineBuilderConfig({ name: 'LocalBox', injections: [{ token: Local }] });\n`],
+    ]);
+    const options: ts.CompilerOptions = {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      strict: true,
+      lib: libs,
+      types: [],
+      skipLibCheck: true,
+    };
+    const host = ts.createCompilerHost(options);
+    const readFile = host.readFile.bind(host);
+    const readSource = host.getSourceFile.bind(host);
+    const strip = (text: string): string => text.replace(/\/\/\/\s*<reference\s+no-default-lib\s*=\s*"true"\s*\/>\s*\r?\n?/, '');
+    host.readFile = (name) => {
+      const text = files.get(name) ?? readFile(name);
+      return text === undefined ? undefined : strip(text);
+    };
+    host.getSourceFile = (name, languageVersion, onError, shouldCreateNewSourceFile) => {
+      const text = files.get(name);
+      if (text !== undefined) return ts.createSourceFile(name, text, languageVersion, true);
+      const created = readSource(name, languageVersion, onError, shouldCreateNewSourceFile);
+      if (!created) return undefined;
+      const stripped = strip(created.text);
+      if (stripped === created.text) return created;
+      return ts.createSourceFile(name, stripped, languageVersion, true);
+    };
+    const graphs = new Analyzer(ts.createProgram([libFile, localFile], options, host)).extractAll();
+    expect(readKey(serviceIn(graphs, 'LibBox', 'Keyed'), 'symbolDisposer'), 'Keyed').toBe(true);
+    expect(readKey(serviceIn(graphs, 'LocalBox', 'Local'), 'symbolDisposer'), 'Local').toBeUndefined();
+  }, 10_000);
 });

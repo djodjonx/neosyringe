@@ -14,9 +14,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const require = createRequire(import.meta.url);
 const realTypeScript = require.resolve('typescript');
-const MESSAGE = 'NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3; found 7.0.2. Install a supported version: npm install -D "typescript@~5.9.3".';
-const PRE_RELEASE_WARNING = '[neosyringe-check] typescript 6.1.0-beta is a pre-release: NeoSyringe cannot compare it with the supported range ~5.9.3.';
-const PRE_RELEASE_UNSUPPORTED = 'NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3; found 6.1.0-beta. Install a supported version: npm install -D "typescript@~5.9.3".';
+const MESSAGE = 'NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3 || ~6.0.3; found 7.0.2. Install a supported version: npm install -D "typescript@~5.9.3 || ~6.0.3".';
+const PRE_RELEASE_WARNING = '[neosyringe-check] typescript 6.1.0-beta is a pre-release: NeoSyringe cannot compare it with the supported range ~5.9.3 || ~6.0.3.';
+const PRE_RELEASE_UNSUPPORTED = 'NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3 || ~6.0.3; found 6.1.0-beta. Install a supported version: npm install -D "typescript@~5.9.3 || ~6.0.3".';
 const scratch: string[] = [];
 
 afterEach(() => {

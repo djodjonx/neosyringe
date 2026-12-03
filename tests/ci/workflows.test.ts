@@ -262,16 +262,32 @@ describe('CI workflows', () => {
   it('T15 distribution runs consumer-dist after check-dist', () => {
     const commands = runs(loadJobs('.github/workflows/ci.yml').distribution!);
     const checkAt = commands.indexOf('node scripts/ci/check-dist.mjs');
-    const consumerAt = commands.indexOf('node scripts/ci/consumer-dist.mjs');
+    const consumerAt = commands.findIndex((command) => command.startsWith('node scripts/ci/consumer-dist.mjs'));
     expect(checkAt).toBeGreaterThanOrEqual(0);
     expect(consumerAt).toBeGreaterThan(checkAt);
+  });
+
+  it('T15 distribution runs consumer-dist after check-dist on each TypeScript of the matrix', () => {
+    const parsed: unknown = parse(readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8'));
+    if (!isRecord(parsed) || !isRecord(parsed.jobs) || !isRecord(parsed.jobs.distribution)) throw new Error('no distribution job');
+    const job = parsed.jobs.distribution;
+    const strategy = isRecord(job.strategy) ? job.strategy : {};
+    const matrix = isRecord(strategy.matrix) ? strategy.matrix : {};
+    expect(matrix.typescript).toEqual(['5.9.3', '6.0.3']);
+    expect(strategy['fail-fast']).toBe(false);
+    const commands = runs(loadJobs('.github/workflows/ci.yml').distribution!);
+    const checkAt = commands.indexOf('node scripts/ci/check-dist.mjs');
+    const consumerAt = commands.indexOf('node scripts/ci/consumer-dist.mjs --typescript ${{ matrix.typescript }}');
+    expect(checkAt).toBeGreaterThanOrEqual(0);
+    expect(consumerAt).toBeGreaterThan(checkAt);
+    expect(commands).toContain('node scripts/ci/consumer-dist.mjs --typescript 7.0.2');
   });
 
   it('T13-A06 required aggregator', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     const required = jobs.required;
     expect(required?.if).toBe('always()');
-    expect(required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'workflow-lint', 'pr-title']);
+    expect(required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'workflow-lint', 'pr-title']);
     expect(runs(required!)).toContain('node scripts/ci/required-results.mjs');
     expect(runs(jobs['workflow-lint']!)).toContain('go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes=');
     expect(runs(jobs.test!)).toContain('pnpm test:ci');
@@ -305,6 +321,26 @@ describe('CI workflows', () => {
       },
     });
     expect(success.status).toBe(0);
+  });
+
+  it('typescript-6 job overrides TypeScript then builds, typechecks and runs both suites', () => {
+    const job = loadJobs('.github/workflows/ci.yml')['typescript-6'];
+    expect(job?.name).toBe('TypeScript 6 (Node 22)');
+    if (!job) return;
+    expect(job.runsOn).toBe('ubuntu-latest');
+    const setup = job.steps.find((step) => step.uses === './.github/actions/setup-node-pnpm');
+    expect(setup?.with['node-version']).toBe(22);
+    const commands = runs(job);
+    const overrideAt = commands.findIndex((command) => command.includes("typescript: 6.0.3") && command.includes('pnpm install --no-frozen-lockfile'));
+    const buildAt = commands.indexOf('pnpm build');
+    const typeAt = commands.indexOf('pnpm typecheck');
+    const testAt = commands.indexOf('pnpm test');
+    const e2eAt = commands.indexOf('pnpm test:e2e');
+    expect(overrideAt).toBeGreaterThanOrEqual(0);
+    expect(buildAt).toBeGreaterThan(overrideAt);
+    expect(typeAt).toBeGreaterThan(buildAt);
+    expect(testAt).toBeGreaterThan(typeAt);
+    expect(e2eAt).toBeGreaterThan(testAt);
   });
 
   it('historical migration job is informative and not required', () => {
@@ -383,7 +419,7 @@ describe('CI workflows', () => {
     expect(ci[14]).toContain('node-version:');
     expect(ci[56]).toMatch(/^\s+continue-on-error: true # continue-on-error: /);
     expect(ci[66]).toBe('          node-version: 22');
-    expect(ci[169]).toMatch(/^\s+continue-on-error: true # continue-on-error: /);
+    expect(ci[203]).toMatch(/^\s+continue-on-error: true # continue-on-error: /);
   });
 
   it('windows job runs build, unit and e2e on windows-latest', () => {
@@ -424,7 +460,7 @@ describe('CI workflows', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     expect(jobs.windows).toBeDefined();
     expect(jobs.required?.needs).not.toContain('windows');
-    expect(jobs.required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'workflow-lint', 'pr-title']);
+    expect(jobs.required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'workflow-lint', 'pr-title']);
   });
 
   it('pr-title job is required and runs on push and pull_request', () => {

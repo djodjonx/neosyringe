@@ -64,7 +64,7 @@ function check(profile: 'full' | 'minimal', closed: boolean, invalid: boolean, c
   const config = { compilerOptions: {
     target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler',
     strict: true, skipLibCheck: true, lib: ['ES2022'], types: [],
-    baseUrl: root, paths: { '@djodjonx/neosyringe': ['packages/neosyringe/src/index.ts'] },
+    paths: { '@djodjonx/neosyringe': [path.join(root, 'packages/neosyringe/src/index.ts')] },
   } };
   const configPath = path.join(dir, 'tsconfig.json');
   writeFileSync(configPath, JSON.stringify(config));

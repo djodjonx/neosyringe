@@ -1,0 +1,17 @@
+import { describe, expect, it } from 'vitest';
+import { SUPPORTED_TYPESCRIPT } from '../../packages/core/src/typescriptSupport';
+import { PAIRINGS, tsPatchMajorFor } from '../../scripts/ci/lib/typescript-pairing.mjs';
+
+describe('typescript and ts-patch pairing', () => {
+  it('ts-patch 3 pairs with 5.9.3, ts-patch 4 with 6.0.3, none outside the range', () => {
+    expect(tsPatchMajorFor('5.9.3')).toBe(3);
+    expect(tsPatchMajorFor('6.0.3')).toBe(4);
+    expect(tsPatchMajorFor('5.9.2')).toBeUndefined();
+    expect(tsPatchMajorFor('6.1.0')).toBeUndefined();
+    expect(tsPatchMajorFor('7.0.2')).toBeUndefined();
+  });
+
+  it('the pairing lines join into SUPPORTED_TYPESCRIPT', () => {
+    expect(PAIRINGS.map((pairing) => pairing.typescript).join(' || ')).toBe(SUPPORTED_TYPESCRIPT);
+  });
+});

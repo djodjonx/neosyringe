@@ -124,7 +124,6 @@ describe('G07 compiled examples', () => {
         moduleResolution: 'bundler',
         noEmit: true,
         skipLibCheck: true,
-        baseUrl: '.',
         paths: { '@djodjonx/neosyringe': [syringe] },
       },
       files: [`${name}.ts`],

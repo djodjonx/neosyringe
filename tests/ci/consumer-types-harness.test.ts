@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -94,5 +94,26 @@ describe('consumer-types harness', () => {
   it('missing dir fails', () => {
     const missing = path.join(tmpdir(), 'neosyringe-consumer-missing-does-not-exist');
     expect(run([missing]).status).toBe(1);
+  });
+
+  it('the harness config sets no baseUrl', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'neosyringe-consumer-baseurl-'));
+    try {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, 'tsconfig.json'), TSCONFIG);
+      writeFileSync(path.join(dir, 'helper.ts'), 'export const value = 1;\n');
+      writeFileSync(path.join(dir, 'consumer.ts'), "import { value } from 'helper';\nexport const checked = value;\n");
+      const result = run([dir]);
+      const output = `${result.stdout}\n${result.stderr}`;
+      expect(result.status).not.toBe(0);
+      expect(output).toContain('TS2307');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    const fixture = JSON.parse(readFileSync(path.join(root, 'tests/consumer-types/positive/tsconfig.json'), 'utf8')) as {
+      compilerOptions?: { baseUrl?: string };
+    };
+    expect(fixture.compilerOptions?.baseUrl).toBeUndefined();
+    expect(readFileSync(path.join(root, 'scripts/ci/consumer-types.mjs'), 'utf8')).not.toContain("baseUrl: '.'");
   });
 });

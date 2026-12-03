@@ -328,7 +328,7 @@ describe('T15 token manifest', () => {
     const root = keep(mkdtempSync(path.join(tmpdir(), 'neosyringe-t15-copies-')));
     const left = installLayout(path.join(root, 'left'), 'flat', '1.0.0', 'tokens-v1');
     const right = installLayout(path.join(root, 'right'), 'flat', '1.0.1', 'tokens-v1');
-    const other = installLayout(path.join(root, 'other'), 'flat', '1.0.0', 'tokens-v2');
+    const other = installLayout(path.join(root, 'other'), 'flat', '1.0.2', 'tokens-v2');
     const file = path.join(root, 'consumer.ts');
     const program = programFrom({
       [file]: consumerSource([

@@ -31,7 +31,7 @@ function run(code: string, names: string[]): Record<string, RuntimeContainer> {
     exports: typeof record.exports,
     require: (id: string) => unknown,
   ) => void;
-  load(record, record.exports, () => ({ default: Login }));
+  load(record, record.exports, () => ({ __esModule: true, default: Login }));
   const found: Record<string, RuntimeContainer> = {};
   for (const name of names) {
     const container = record.exports[name];

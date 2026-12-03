@@ -6,7 +6,7 @@ import * as ts from 'typescript';
 import { TSContext } from '@djodjonx/neosyringe-core/context';
 import init from '../src/index';
 
-const MESSAGE = 'NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3; found 6.0.3. Install a supported version: npm install -D "typescript@~5.9.3".';
+const MESSAGE = 'NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3 || ~6.0.3; found 7.0.2. Install a supported version: npm install -D "typescript@~5.9.3 || ~6.0.3".';
 const scratch: string[] = [];
 const services: ts.LanguageService[] = [];
 
@@ -48,7 +48,7 @@ describe('editor typescript range', () => {
     };
     const service = ts.createLanguageService(host, ts.createDocumentRegistry());
     services.push(service);
-    const editorTs = { ...ts, version: '6.0.3' } as typeof ts;
+    const editorTs = { ...ts, version: '7.0.2' } as typeof ts;
     const proxy = init({ typescript: editorTs }).create({ languageService: service });
     const prior = service.getSemanticDiagnostics(container);
     const onContainer = proxy.getSemanticDiagnostics(container);
@@ -93,7 +93,7 @@ describe('editor typescript range', () => {
     };
     const service = ts.createLanguageService(host, ts.createDocumentRegistry());
     services.push(service);
-    const editorTs = { ...ts, version: '6.0.3' } as typeof ts;
+    const editorTs = { ...ts, version: '7.0.2' } as typeof ts;
     const proxy = init({ typescript: editorTs }).create({ languageService: service });
     const position = source.indexOf('container');
     const quickInfo = proxy.getQuickInfoAtPosition(container, position);
@@ -130,7 +130,7 @@ describe('editor typescript range', () => {
     };
     const service = ts.createLanguageService(host, ts.createDocumentRegistry());
     services.push(service);
-    const editorTs = { ...ts, version: '6.0.3' } as typeof ts;
+    const editorTs = { ...ts, version: '7.0.2' } as typeof ts;
     const proxy = init({ typescript: editorTs }).create({ languageService: service });
     const added = proxy.getSemanticDiagnostics(partial).filter((diagnostic) => diagnostic.code === 9994);
 
@@ -164,7 +164,7 @@ describe('editor typescript range', () => {
     services.push(service);
     const logged: string[] = [];
     const logger = { info(message: string) { logged.push(message); } } as ts.server.Logger;
-    const editorTs = { ...ts, version: '6.0.3' } as typeof ts;
+    const editorTs = { ...ts, version: '7.0.2' } as typeof ts;
     const plugin = init({ typescript: editorTs });
     const project = { projectService: { logger } };
     plugin.create({ languageService: service, project });

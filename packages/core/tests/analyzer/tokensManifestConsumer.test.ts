@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -244,6 +244,9 @@ describe('tokens manifest consumer', () => {
     const right = path.join(root, 'right/node_modules/@acme/unit');
     cpSync(templatePkg, left, { recursive: true });
     cpSync(templatePkg, right, { recursive: true });
+    const rightPackage = JSON.parse(readFileSync(path.join(right, 'package.json'), 'utf8')) as { version: string };
+    rightPackage.version = '1.0.1';
+    writeFileSync(path.join(right, 'package.json'), JSON.stringify(rightPackage));
     writeFileSync(path.join(left, 'dist/tokens-manifest.json'), manifestText('tokens-v1', runtimeKey));
     writeFileSync(path.join(right, 'dist/tokens-manifest.json'), manifestText('tokens-v2', runtimeKey));
     const { program, file } = consumer(root, [
