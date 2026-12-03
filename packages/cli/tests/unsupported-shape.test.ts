@@ -14,6 +14,10 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 const cli = path.join(repoRoot, 'packages/cli/dist/index.mjs');
 const neosyringeTypes = path.join(repoRoot, 'packages/neosyringe/dist/index.d.mts');
 const scratch: string[] = [];
+// Each case spawns the built CLI, which loads TypeScript. These cases neared or exceeded Vitest's 5 s
+// default under TypeScript 6 with the packages tested in parallel (CI run 47130680274,
+// job "TypeScript 6 (Node 22)", `pnpm test`).
+const TEST_TIMEOUT = 30_000;
 
 const HINT = 'Assign the container to a const, then return the const.';
 
@@ -86,7 +90,7 @@ function check(cwd: string, args: string[]): { status: number | null; stdout: st
   return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr, out: `${ran.stdout}${ran.stderr}` };
 }
 
-describe('unsupported container shape', () => {
+describe('unsupported container shape', { timeout: TEST_TIMEOUT }, () => {
   it('exits 1 with the position of the call', () => {
     const root = project({ 'src/container.ts': CONTAINER });
     const ran = check(root, []);

@@ -4,6 +4,10 @@ import path from 'node:path';
 import { Analyzer } from '../../core/src/analyzer/Analyzer.js';
 import { parseArgs, buildJsonReport, findUsageError } from '../src/report';
 
+// buildJsonReport cases build a TypeScript program in process. One took 2.1 s under TypeScript 6
+// with the packages tested in parallel (CI run 47130680274, job "TypeScript 6 (Node 22)", `pnpm test`).
+const TEST_TIMEOUT = 30_000;
+
 describe('CLI report — parseArgs', () => {
   it('parses --project and its value', () => {
     expect(parseArgs(['--project', './tsconfig.build.json'])).toEqual({
@@ -39,7 +43,7 @@ describe('CLI report — parseArgs', () => {
   });
 });
 
-describe('CLI report — buildJsonReport', () => {
+describe('CLI report — buildJsonReport', { timeout: TEST_TIMEOUT }, () => {
   const createProgram = (fileName: string, fileContent: string) => {
     const compilerHost = ts.createCompilerHost({});
     const originalGetSourceFile = compilerHost.getSourceFile;

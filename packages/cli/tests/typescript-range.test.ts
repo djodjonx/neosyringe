@@ -16,6 +16,10 @@ const require = createRequire(import.meta.url);
 const realTypeScript = require.resolve('typescript');
 const MESSAGE = 'NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3 || ~6.0.3; found 7.0.2. Install a supported version: npm install -D "typescript@~5.9.3 || ~6.0.3".';
 const PRE_RELEASE_WARNING = '[neosyringe-check] typescript 6.1.0-beta is a pre-release: NeoSyringe cannot compare it with the supported range ~5.9.3 || ~6.0.3.';
+// Each case spawns the built CLI, which loads TypeScript. These cases neared or exceeded Vitest's 5 s
+// default under TypeScript 6 with the packages tested in parallel (CI run 47130680274,
+// job "TypeScript 6 (Node 22)", `pnpm test`).
+const TEST_TIMEOUT = 30_000;
 const PRE_RELEASE_UNSUPPORTED = 'NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3 || ~6.0.3; found 6.1.0-beta. Install a supported version: npm install -D "typescript@~5.9.3 || ~6.0.3".';
 const scratch: string[] = [];
 
@@ -72,7 +76,7 @@ function run(dir: string, bin: string, args: string[]): { status: number | null;
   return { status: ran.status, stdout: ran.stdout ?? '', stderr: ran.stderr ?? '' };
 }
 
-describe('CLI typescript range', () => {
+describe('CLI typescript range', { timeout: TEST_TIMEOUT }, () => {
   it('neosyringe-check exits 1 with the message on 7.0.2, text and --json fatal', () => {
     const { dir, bin } = layout();
     const text = run(dir, bin, []);
