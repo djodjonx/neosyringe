@@ -304,6 +304,15 @@ function functionParameterType(fileName: string, functionName: string): ts.Type 
   return checker.getTypeFromTypeNode(parameter.type);
 }
 
+function registrationSource(body: string, tokenName: string): string {
+  const header = `import { defineBuilderConfig } from '@djodjonx/neosyringe';\n`;
+  return `${header}${body}\nexport const c = defineBuilderConfig({ injections: [{ token: ${tokenName} }] });\n`;
+}
+
+// Each case builds its own TypeScript program. Kept in one test, they exceeded
+// Vitest's 5 s default under coverage (CI run 47080367916, job "Test (Node 24)", 5772 ms).
+const TEST_TIMEOUT = 30_000;
+
 describe('T02 identité des tokens', () => {
   beforeAll(() => {
     program = createProgram(files);
@@ -438,14 +447,13 @@ describe('T02 identité des tokens', () => {
     expect(() => validator.validate(graph)).toThrow(/Missing injection/);
   });
 
-  it('T02 constructeur any ou nom non résolu donne NEO_TOKEN_UNSUPPORTED à l\'enregistrement', () => {
-    const header = `import { defineBuilderConfig } from '@djodjonx/neosyringe';\n`;
+  it('T02 constructeur any ou nom non résolu donne NEO_TOKEN_UNSUPPORTED à l\'enregistrement', { timeout: TEST_TIMEOUT }, () => {
     const required = [
       ['TakesAny', 'export class TakesAny { constructor(public value: any) {} }'],
       ['TakesMissing', 'export class TakesMissing { constructor(public value: MissingName) {} }'],
     ] as const;
     for (const [name, body] of required) {
-      const source = `${header}${body}\nexport const c = defineBuilderConfig({ injections: [{ token: ${name} }] });\n`;
+      const source = registrationSource(body, name);
       const fileName = path.join(process.cwd(), 't02-virtual/ctor-param.ts');
       const local = createProgram(new Map([[fileName, source]]));
       const analyzer = new Analyzer(local);
@@ -465,8 +473,13 @@ describe('T02 identité des tokens', () => {
       expect(error.message.startsWith('NEO_TOKEN_UNSUPPORTED:')).toBe(true);
       expect(error.node.getStart(error.sourceFile)).toBe(source.indexOf(`{ token: ${name} }`));
     }
+  });
 
-    const optional = `${header}export class TakesOptional { constructor(public value?: MissingName) {} }\nexport const c = defineBuilderConfig({ injections: [{ token: TakesOptional }] });\n`;
+  it('T02 un paramètre optionnel de type non résolu ne lève rien et ne donne aucun diagnostic', { timeout: TEST_TIMEOUT }, () => {
+    const optional = registrationSource(
+      'export class TakesOptional { constructor(public value?: MissingName) {} }',
+      'TakesOptional',
+    );
     const optionalFile = path.join(process.cwd(), 't02-virtual/ctor-optional.ts');
     const optionalProgram = createProgram(new Map([[optionalFile, optional]]));
     const optionalAnalyzer = new Analyzer(optionalProgram);
