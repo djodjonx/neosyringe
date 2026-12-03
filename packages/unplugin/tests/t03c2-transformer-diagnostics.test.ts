@@ -102,7 +102,6 @@ function project(files: Record<string, string>): string {
       moduleResolution: 'bundler',
       strict: true,
       outDir: 'out',
-      baseUrl: '.',
       paths: { '@djodjonx/neosyringe': [syringeTypes] },
       plugins: [{ transform: transformer, transformProgram: true }],
     },

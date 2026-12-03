@@ -80,7 +80,7 @@ function project() {
   const config = path.join(scratch, 'tsconfig.json');
   writeFileSync(config, JSON.stringify({
     extends: tsconfig,
-    compilerOptions: { baseUrl: '.', paths: { [target.specifier]: [entry] } },
+    compilerOptions: { paths: { [target.specifier]: [entry] } },
   }));
   const shown = entry.startsWith(scratch) ? path.relative(scratch, entry) : path.relative(root, entry);
   return { config, label: `ok from=${label} types=${shown}` };

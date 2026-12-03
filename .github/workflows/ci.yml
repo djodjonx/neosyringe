@@ -146,8 +146,12 @@ jobs:
         run: node scripts/ci/consumer-types-scale.mjs 10000 --pack
 
   distribution:
-    name: Distribution
+    name: Distribution (TypeScript ${{ matrix.typescript }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        typescript: [5.9.3, 6.0.3]
     steps:
       - uses: actions/checkout@v4
 
@@ -162,7 +166,37 @@ jobs:
         run: node scripts/ci/check-dist.mjs
 
       - name: Consumer distribution
-        run: node scripts/ci/consumer-dist.mjs
+        run: node scripts/ci/consumer-dist.mjs --typescript ${{ matrix.typescript }}
+
+      - name: TypeScript above the range
+        if: matrix.typescript == '6.0.3'
+        run: node scripts/ci/consumer-dist.mjs --typescript 7.0.2
+
+  typescript-6:
+    name: TypeScript 6 (Node 22)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: 22
+
+      - name: Use TypeScript 6.0.3
+        run: |
+          printf 'overrides:\n  typescript: 6.0.3\n' >> pnpm-workspace.yaml && pnpm install --no-frozen-lockfile --ignore-scripts && test "$(node -p "require('typescript').version")" = 6.0.3
+
+      - name: Build packages
+        run: pnpm build
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
+
+      - name: Run e2e
+        run: pnpm test:e2e
 
   historical-migration:
     name: Historical migration
@@ -211,7 +245,7 @@ jobs:
     name: Required checks
     runs-on: ubuntu-latest
     if: always()
-    needs: [test, security, e2e, consumer-types, distribution, workflow-lint, pr-title]
+    needs: [test, security, e2e, consumer-types, distribution, typescript-6, workflow-lint, pr-title]
     steps:
       - uses: actions/checkout@v4
 

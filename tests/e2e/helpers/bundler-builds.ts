@@ -94,7 +94,6 @@ function writeProject(files: Record<string, string>, dir?: string, paths?: Recor
       module: 'ESNext',
       moduleResolution: 'bundler',
       strict: true,
-      baseUrl: '.',
       paths: { '@djodjonx/neosyringe': [syringe], ...paths },
     },
     include: ['**/*.ts'],

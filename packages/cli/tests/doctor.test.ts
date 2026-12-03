@@ -624,7 +624,7 @@ describe('G102 typescript outside the range', () => {
     const typescript = result.checks.find((item) => item.id === 'typescript');
 
     expect(typescript?.status).toBe('error');
-    expect(typescript?.remedy).toBe('npm install -D "typescript@~5.9.3"');
+    expect(typescript?.remedy).toBe('npm install -D "typescript@~5.9.3 || ~6.0.3"');
     expect(typescript?.remedy ?? '').not.toContain('typescript@latest');
   });
 

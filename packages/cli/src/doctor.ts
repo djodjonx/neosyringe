@@ -515,7 +515,6 @@ export async function probeMarkerBuild(cwd: string): Promise<DoctorCheck> {
           strict: true,
           skipLibCheck: true,
           types: [],
-          baseUrl: '.',
           paths: { [PROBE_RUNTIME]: [runtime.dir.replace(/\\/g, '/')] },
         },
         include: ['marker.ts'],

@@ -35,8 +35,8 @@ function link(target: string, at: string): void {
 }
 
 interface Options {
-  /** `real`: the plugin of this repository. `inert`: a plugin that transforms nothing. `throws`: a plugin whose main file throws on load. */
-  plugin: 'real' | 'inert' | 'throws';
+  /** `real`: the plugin of this repository. `inert`: a plugin that transforms nothing. `throws`: a plugin whose main file throws on load. `options`: the esbuild factory throws the compiler option keys. */
+  plugin: 'real' | 'inert' | 'throws' | 'options';
   bundler: boolean;
 }
 
@@ -56,7 +56,9 @@ function project({ plugin, bundler }: Options): string {
     writeFileSync(path.join(placed, 'package.json'), JSON.stringify({ name: '@djodjonx/neosyringe-plugin', version: '0.0.0', main: 'index.cjs' }));
     const body = plugin === 'throws'
       ? "throw new Error('probe-plugin-cannot-load');\n"
-      : "exports.neoSyringePlugin = { esbuild: () => ({ name: 'inert', setup() {} }) };\n";
+      : plugin === 'options'
+        ? "const { readFileSync } = require('node:fs');\nexports.neoSyringePlugin = { esbuild({ project }) { const config = JSON.parse(readFileSync(project, 'utf8')); throw new Error('options ' + Object.keys(config.compilerOptions).join(',')); } };\n"
+        : "exports.neoSyringePlugin = { esbuild: () => ({ name: 'inert', setup() {} }) };\n";
     writeFileSync(path.join(placed, 'index.cjs'), body);
   }
   if (bundler) link(realpathSync(path.join(repoRoot, 'packages/unplugin/node_modules/esbuild')), path.join(modules, 'esbuild'));
@@ -147,6 +149,14 @@ describe('T07 doctor --probe-build', { timeout: TEST_TIMEOUT }, () => {
     expect(result.check?.message).not.toMatch(/\n\s+at /);
     expect(result.stderr).not.toMatch(/UnhandledPromiseRejection|^\s+at /m);
     expect(readdirSync(tmpRoot)).toEqual([]);
+  });
+
+  it('T07-3 the probe tsconfig has paths and no baseUrl', () => {
+    const dir = project({ plugin: 'options', bundler: true });
+    const result = probe(dir, temp('t07-probe-tmp-'));
+    expect(result.check?.status).toBe('error');
+    expect(result.check?.message).toContain('paths');
+    expect(result.check?.message).not.toContain('baseUrl');
   });
 
   it('T07-3 a temporary folder the OS cannot give is an unknown check in the report, not a crash', () => {

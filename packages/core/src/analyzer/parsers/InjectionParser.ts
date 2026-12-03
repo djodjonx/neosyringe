@@ -122,6 +122,7 @@ export class InjectionParser {
   constructor(
     private readonly checker: ts.TypeChecker,
     private readonly tokenResolverService: TokenResolverService,
+    private readonly program: ts.Program,
     private readonly validation: ValidationMode = 'strict',
   ) {}
 
@@ -711,7 +712,7 @@ export class InjectionParser {
   private readDisposalKeys(location: ts.Node): DisposalKeys | null {
     const constructor = this.checker
       .getSymbolsInScope(location, TSContext.ts.SymbolFlags.Value)
-      .find((candidate) => candidate.name === 'Symbol' && (candidate.declarations ?? []).some((declaration) => declaration.getSourceFile().hasNoDefaultLib));
+      .find((candidate) => candidate.name === 'Symbol' && (candidate.declarations ?? []).some((declaration) => this.program.isSourceFileDefaultLibrary(declaration.getSourceFile())));
     if (!constructor) return null;
     const type = this.checker.getTypeOfSymbolAtLocation(constructor, location);
     const read = (name: string): ts.Type | undefined => {
