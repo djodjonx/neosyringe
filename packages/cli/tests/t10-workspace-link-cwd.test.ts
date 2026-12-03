@@ -15,6 +15,10 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 const cli = path.join(repoRoot, 'packages/cli/dist/index.mjs');
 const neosyringeTypes = path.join(repoRoot, 'packages/neosyringe/dist/index.d.mts');
 const scratch: string[] = [];
+// Each case spawns the built CLI, which loads TypeScript. These cases neared or exceeded Vitest's 5 s
+// default under TypeScript 6 with the packages tested in parallel (CI run 47130680274,
+// job "TypeScript 6 (Node 22)", `pnpm test`).
+const TEST_TIMEOUT = 30_000;
 
 afterEach(() => {
   for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -67,7 +71,7 @@ function check(cwd: string, args: string[]): { status: number | null; out: strin
   return { status: ran.status, out: `${ran.stdout}${ran.stderr}` };
 }
 
-describe('T10 workspace-link, where the CLI is started from', () => {
+describe('T10 workspace-link, where the CLI is started from', { timeout: TEST_TIMEOUT }, () => {
   it('T10-W6 the producer checked from its folder is not a workspace link', () => {
     const { producer } = monorepo();
     const ran = check(producer, ['--project', 'tsconfig.json']);
