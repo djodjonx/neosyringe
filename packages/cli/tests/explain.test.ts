@@ -315,6 +315,9 @@ describe('T19 CLI explain and report', () => {
     expect(check(['--explain', 'CliD', '--mermaid'])).toBeDefined();
     expect(check(['--retention-report', '--json'])).toBeDefined();
     expect(check(['--retention-report', '--mermaid'])).toBeDefined();
+    const mermaidJson = '--mermaid prints the diagram on stdout; it cannot be combined with --json.';
+    expect(check(['--json', '--mermaid'])).toBe(mermaidJson);
+    expect(check(['--mermaid', '--json'])).toBe(mermaidJson);
   });
 
   it('T19 exit codes and flag combinations are documented', () => {
