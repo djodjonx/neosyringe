@@ -42,6 +42,37 @@ function typescriptUnsupportedProxy(
   return proxy;
 }
 
+/** One diagnostic when the analysis still throws. The range is the error's own when it names this file. */
+function analysisFailedDiagnostic(
+  ts: typeof import('typescript'),
+  error: unknown,
+  sourceFile: ts.SourceFile,
+): ts.Diagnostic {
+  const message = error instanceof Error ? error.message : String(error);
+  let start = 0;
+  let length = 1;
+  if (typeof error === 'object' && error !== null) {
+    const positioned = error as { fileName?: unknown; line?: unknown; character?: unknown; endOffset?: unknown };
+    if (
+      positioned.fileName === sourceFile.fileName
+      && typeof positioned.line === 'number'
+      && typeof positioned.character === 'number'
+    ) {
+      start = sourceFile.getPositionOfLineAndCharacter(positioned.line, positioned.character);
+      const end = typeof positioned.endOffset === 'number' ? positioned.endOffset : start + 1;
+      length = Math.max(1, end - start);
+    }
+  }
+  return {
+    file: sourceFile,
+    start,
+    length,
+    messageText: `[NeoSyringe] analysis failed: ${message}`,
+    category: ts.DiagnosticCategory.Error,
+    code: 9999,
+  };
+}
+
 function init(modules: { typescript: typeof import('typescript') }) {
   const ts = modules.typescript;
   const typescriptSupport = checkTypeScript(ts.version);
@@ -116,6 +147,7 @@ function init(modules: { typescript: typeof import('typescript') }) {
         }
       } catch (e: unknown) {
         logger.error(`NeoSyringe analysis failed: ${e instanceof Error ? e.message : String(e)}`);
+        prior.push(analysisFailedDiagnostic(ts, e, sourceFile));
       }
 
       return prior;

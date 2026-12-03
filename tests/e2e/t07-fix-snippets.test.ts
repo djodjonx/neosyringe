@@ -200,6 +200,60 @@ export function run() { return c.resolve(tok).greet(); }
       },
     },
   },
+  NEO_TOKEN_UNSUPPORTED: {
+    seen: 'build',
+    bad: plugin(`class Service { constructor(public dep: Absent) {} }
+export const c = defineBuilderConfig({ name: 'T07Unsupported', injections: [{ token: Service }] });
+export function run() { return 1; }`),
+    fixed: plugin(`class Absent {}
+class Service { constructor(public dep: Absent) {} }
+export const c = defineBuilderConfig({ name: 'T07Unsupported', injections: [{ token: Absent }, { token: Service }] });
+export function run() { return c.resolve(Service).dep instanceof Absent; }`),
+  },
+  NEO_TOKEN_COLLISION: {
+    seen: 'build',
+    bad: {
+      how: 'bundle',
+      files: {
+        'node_modules/@acme/a/package.json': JSON.stringify({
+          name: '@acme/a',
+          version: '1.0.0',
+          types: 'index.d.ts',
+          peerDependencies: { '@djodjonx/neosyringe': '*' },
+          neosyringe: { tokensManifest: './tokens-manifest.json' },
+        }),
+        'node_modules/@acme/a/index.d.ts': 'export interface User { id: string }\n',
+        'node_modules/@acme/a/tokens-manifest.json': JSON.stringify({
+          schemaVersion: 1,
+          packageName: '@acme/a',
+          contractVersion: 'tokens-v1',
+          tokens: [{
+            exportPath: 'index.d.ts',
+            exportName: 'User',
+            runtimeKey: 'User_4157d09e',
+            descriptor: 'v1|named|app.ts|User|',
+            typeExport: { exportPath: 'index.d.ts', exportName: 'User' },
+          }],
+        }),
+        'app.ts': `${HEADER}import type { User as Foreign } from '@acme/a';
+export interface User { id: string }
+const local = useInterface<User>();
+const foreign = useInterface<Foreign>();
+export const c = defineBuilderConfig({ name: 'T07Collision', injections: [
+  { token: local, useFactory: true, dependencies: [], provider: () => ({ id: 'a' }) },
+  { token: foreign, useFactory: true, dependencies: [], provider: () => ({ id: 'b' }) },
+] });
+export function run() { return c.resolve(local).id; }
+`,
+      },
+    },
+    fixed: plugin(`export interface User { id: string }
+const local = useInterface<User>();
+export const c = defineBuilderConfig({ name: 'T07Collision', injections: [
+  { token: local, useFactory: true, dependencies: [], provider: () => ({ id: 'a' }) },
+] });
+export function run() { return c.resolve(local).id; }`),
+  },
   NEO_ROOT_NOT_EXPORTED: {
     seen: 'build',
     bad: plugin(`interface RA { n: number }

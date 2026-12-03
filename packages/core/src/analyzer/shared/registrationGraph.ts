@@ -279,6 +279,14 @@ function pushSlot(
       });
       return;
     }
+    if (error instanceof NeoTokenError && error.code === 'NEO_TOKEN_UNSUPPORTED' && !optional) {
+      diagnostics.push({
+        code: 'NEO_TOKEN_UNSUPPORTED',
+        message: error.message,
+        paramName: name,
+      });
+      return;
+    }
     if (!(error instanceof NeoTokenError) || error.code !== 'NEO_TOKEN_UNSUPPORTED' || !optional) throw error;
     pushAbsentOptional(edges, className, index, origin);
   }
