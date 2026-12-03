@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -205,6 +205,73 @@ function aliasFile(name: string, options: string, tail: readonly string[]): stri
   ].join('\n');
 }
 
+/** A multi token and an alias. Closed mode keeps both, so the override guards stay in the class. */
+function multiAliasFile(name: string, options: string): string {
+  return [
+    "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';",
+    'export interface Item { n: number }',
+    'export interface Alias { n: number }',
+    'export class Leaf { n = 1; }',
+    'const item = useInterface<Item>();',
+    'const alias = useInterface<Alias>();',
+    'export const box = defineBuilderConfig({',
+    `  name: '${name}',`,
+    `  ${options}`,
+    '  injections: [',
+    '    { token: item, useFactory: true, dependencies: [], multi: true, provider: () => ({ n: 1 }) },',
+    '    { token: item, useFactory: true, dependencies: [], multi: true, provider: () => ({ n: 2 }) },',
+    '    { token: Leaf },',
+    '    { token: alias, useExisting: Leaf },',
+    '  ],',
+    '});',
+    '',
+  ].join('\n');
+}
+
+const MULTI_ALIAS_CLOSED = "optimization: { mode: 'closed', roots: [item, alias, Leaf] },";
+
+/**
+ * One file, every shape the tsc --init project compiles: a sync container, an async container with a
+ * disposable service, and a container with a multi token and an alias. testOverrides and observation
+ * are transformer flags, so they cover the last two shapes.
+ */
+function initShapeFile(profile: 'full' | 'minimal'): string {
+  const runtime = `runtime: { profile: '${profile}' },`;
+  return [
+    "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';",
+    'export class SyncSvc { n = 1; }',
+    'export class AsyncDb { dispose(): void {} }',
+    'export interface Item { n: number }',
+    'export interface Alias { n: number }',
+    'const item = useInterface<Item>();',
+    'const alias = useInterface<Alias>();',
+    'export const syncBox = defineBuilderConfig({',
+    "  name: 'InitSync',",
+    `  ${runtime}`,
+    '  injections: [{ token: SyncSvc }],',
+    '});',
+    'export const asyncBox = defineBuilderConfig({',
+    "  name: 'InitAsync',",
+    `  ${runtime}`,
+    '  injections: [',
+    '    { token: AsyncDb },',
+    '    { token: item, useFactory: true, dependencies: [], provider: async () => ({ n: 1 }) },',
+    '  ],',
+    '});',
+    'export const multiBox = defineBuilderConfig({',
+    "  name: 'InitMulti',",
+    `  ${runtime}`,
+    '  injections: [',
+    '    { token: item, useFactory: true, dependencies: [], multi: true, provider: () => ({ n: 1 }) },',
+    '    { token: item, useFactory: true, dependencies: [], multi: true, provider: () => ({ n: 2 }) },',
+    '    { token: SyncSvc },',
+    '    { token: alias, useExisting: SyncSvc },',
+    '  ],',
+    '});',
+    '',
+  ].join('\n');
+}
+
 const ALIAS_READS = [
   'export const viaAlias: Logger = box.resolve(logger);',
   'export const viaType: Logger = box.resolve(useInterface<Logger>());',
@@ -382,7 +449,7 @@ const RESOLVE_ALL = [
   "  name: 'ResolveAllClass',",
   '  injections: [{ token: Greeter }],',
   '});',
-  'export const greeted = container.resolveAll(Greeter)[0].greet();',
+  'export const greeted = container.resolveAll(Greeter).map((item) => item.greet());',
   'export const n: number = container.resolveAll(Greeter);',
   '',
 ].join('\n');
@@ -508,10 +575,13 @@ const FILES: Record<string, string> = {
   'resolve-interface.ts': RESOLVE_INTERFACE,
   'resolve-closed.ts': RESOLVE_CLOSED,
   'resolve-property.ts': RESOLVE_PROPERTY,
+  'multi-alias-open.ts': multiAliasFile('InlineMultiAlias', ''),
+  'multi-alias-closed.ts': multiAliasFile('InlineMultiAliasClosed', MULTI_ALIAS_CLOSED),
 };
 
 let dir = '';
 let previousCwd = '';
+let initDir = '';
 
 beforeAll(() => {
   previousCwd = process.cwd();
@@ -523,6 +593,12 @@ beforeAll(() => {
       moduleResolution: 'bundler',
       strict: true,
       skipLibCheck: true,
+      noUncheckedIndexedAccess: true,
+      exactOptionalPropertyTypes: true,
+      noPropertyAccessFromIndexSignature: true,
+      noUncheckedSideEffectImports: true,
+      isolatedModules: true,
+      verbatimModuleSyntax: true,
       lib: ['ES2022'],
       types: [],
       baseUrl: REPO,
@@ -541,6 +617,7 @@ afterEach(() => {
 afterAll(() => {
   process.chdir(previousCwd);
   rmSync(dir, { recursive: true, force: true });
+  if (initDir !== '') rmSync(initDir, { recursive: true, force: true });
 });
 
 function programOf(files: readonly string[]): ts.Program {
@@ -550,7 +627,7 @@ function programOf(files: readonly string[]): ts.Program {
 }
 
 /** `TS2345 open.ts:18:9 message`, one line per diagnostic of the user's files in the transformed program. */
-function diagnosticsOf(files: readonly string[], config: { testOverrides?: boolean } = {}): string[] {
+function diagnosticsOf(files: readonly string[], config: { testOverrides?: boolean; observation?: boolean } = {}): string[] {
   const transformed = neoSyringeTransformer(programOf(files), undefined, config, extras);
   const found: string[] = [];
   for (const diagnostic of ts.getPreEmitDiagnostics(transformed)) {
@@ -662,6 +739,16 @@ describe('T23 B5 the transformed program type-checks with the consumer options (
     expect(found.join('\n')).toMatch(/'Mail'.*'Other'/);
   }, TEST_TIMEOUT);
 
+  it('T23-S3 transformed Program: multi token, alias, testOverrides, open and closed', () => {
+    expect(diagnosticsOf(['multi-alias-open.ts'], { testOverrides: true })).toEqual([]);
+    expect(diagnosticsOf(['multi-alias-closed.ts'], { testOverrides: true })).toEqual([]);
+  }, TEST_TIMEOUT);
+
+  it('T23-S3 transformed Program: multi token, alias, testOverrides, open and closed with observation', () => {
+    expect(diagnosticsOf(['multi-alias-open.ts'], { testOverrides: true, observation: true })).toEqual([]);
+    expect(diagnosticsOf(['multi-alias-closed.ts'], { testOverrides: true, observation: true })).toEqual([]);
+  }, TEST_TIMEOUT);
+
   it('E16-P17 overrideMany takes a class, an interface and a property token on the transformed program, open and closed', () => {
     expect(diagnosticsOf(['override-many-open.ts'], { testOverrides: true })).toEqual([]);
     expect(diagnosticsOf(['override-many-closed.ts'], { testOverrides: true })).toEqual([]);
@@ -770,5 +857,59 @@ describe('T23 B5 the transformed program type-checks with the consumer options (
     expect(found.map((line) => line.replace(/:\d+:\d+/, ''))).toEqual([
       "TS2322 resolve-property.ts Type 'number' is not assignable to type 'string'.",
     ]);
+  }, TEST_TIMEOUT);
+
+  it('T23-S4 a project with the tsc --init options compiles a container of each shape, full and minimal', () => {
+    initDir = realpathSync(mkdtempSync(path.join(tmpdir(), 't23-init-')));
+    mkdirSync(path.join(initDir, 'node_modules', '@djodjonx'), { recursive: true });
+    symlinkSync(path.join(REPO, 'packages/neosyringe'), path.join(initDir, 'node_modules', '@djodjonx', 'neosyringe'), 'junction');
+    writeFileSync(path.join(initDir, 'package.json'), JSON.stringify({ type: 'module' }));
+    // The options `tsc --init` writes on TypeScript 5.9.3 (node_modules/typescript/lib/_tsc.js generateTSConfig), plus the transformer entry.
+    writeFileSync(path.join(initDir, 'tsconfig.json'), JSON.stringify({
+      compilerOptions: {
+        module: 'nodenext',
+        target: 'esnext',
+        types: [],
+        sourceMap: true,
+        declaration: true,
+        declarationMap: true,
+        noUncheckedIndexedAccess: true,
+        exactOptionalPropertyTypes: true,
+        strict: true,
+        jsx: 'react-jsx',
+        verbatimModuleSyntax: true,
+        isolatedModules: true,
+        noUncheckedSideEffectImports: true,
+        moduleDetection: 'force',
+        skipLibCheck: true,
+        plugins: [{ transform: '@djodjonx/neosyringe-plugin/transformer', transformProgram: true, testOverrides: true, observation: true }],
+      },
+      include: ['src'],
+    }));
+    mkdirSync(path.join(initDir, 'src'));
+    const previous = process.cwd();
+    process.chdir(initDir);
+    try {
+      for (const profile of ['full', 'minimal'] as const) {
+        const name = `${profile}.ts`;
+        writeFileSync(path.join(initDir, 'src', name), initShapeFile(profile));
+        const configPath = path.join(initDir, 'tsconfig.json');
+        const config = ts.readConfigFile(configPath, ts.sys.readFile);
+        const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, initDir, undefined, configPath);
+        const program = ts.createProgram([path.join(initDir, 'src', name)], parsed.options);
+        const transformed = neoSyringeTransformer(program, undefined, { testOverrides: true, observation: true }, extras);
+        const found: string[] = [];
+        for (const diagnostic of ts.getPreEmitDiagnostics(transformed)) {
+          const file = diagnostic.file;
+          if (!file || file.fileName.includes('node_modules') || !file.fileName.startsWith(initDir.replace(/\\/g, '/') + '/')) continue;
+          const position = file.getLineAndCharacterOfPosition(diagnostic.start ?? 0);
+          const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, ' ');
+          found.push(`TS${diagnostic.code} ${path.basename(file.fileName)}:${position.line + 1}:${position.character + 1} ${message}`);
+        }
+        expect(found, profile).toEqual([]);
+      }
+    } finally {
+      process.chdir(previous);
+    }
   }, TEST_TIMEOUT);
 });

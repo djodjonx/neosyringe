@@ -261,9 +261,8 @@ describe('Generator', () => {
       expect(code).toContain('private static formatToken(token: unknown): string {');
       // Class tokens: use the declared name, not the whole stringified class body.
       expect(code).toContain(`if (typeof token === 'function') return token.name || String(token);`);
-      // String tokens: strip the trailing content-hash suffix, same convention as
-      // the analyzer's own getSimpleName() used for build-time messages.
-      expect(code).toContain(`/^[a-f0-9]{6,12}$/i.test(last)`);
+      // String tokens: drop a trailing _<hex> content-hash suffix.
+      expect(code).toContain(`return token.replace(/_[a-f0-9]{6,12}$/i, '');`);
     });
   });
 
