@@ -142,9 +142,9 @@ function run(argv: string[]): number | Promise<number> {
     console.error(`[neosyringe-check] typescript ${ts.version} is a pre-release: NeoSyringe cannot compare it with the supported range ${SUPPORTED_TYPESCRIPT}.`);
   }
 
-  // `--retention-report` with no path: stdout holds the report only, so every
-  // progress line goes to stderr.
-  const info = args.retentionReport === true ? console.error : console.log;
+  // `--retention-report` with no path, `--mermaid` and `--explain`: stdout holds
+  // the document only, so every progress line goes to stderr.
+  const info = (args.retentionReport === true || mermaid || args.explain !== undefined) ? console.error : console.log;
 
   let tsconfigPath: string;
   let projectRoot: string;
@@ -283,9 +283,7 @@ function run(argv: string[]): number | Promise<number> {
           if (!json) info(`📊 Graph written to: ${filePath}`);
         }
         if (mermaid) {
-          if (writeManifest()) return 1;
           console.log(exportMermaid(allGraphs));
-          return 0;
         }
       }
 

@@ -42,7 +42,8 @@ Options:
   --json                 Machine-readable output for CI (see below)
   --graph [path]         Write a standalone HTML visualization of the dependency graph
                          (default filename: neosyringe-graph.html)
-  --mermaid              Print Mermaid flowchart syntax to stdout
+  --mermaid              Print the Mermaid diagram on stdout. Validation still runs
+                         (exit 1 on errors). Cannot be combined with --json (exit 2)
   --allow-empty          Exit 0 when the project holds no container
 ```
 
@@ -116,8 +117,9 @@ Prints a single JSON object to stdout instead of the human-readable format, and 
 On success: `{"schemaVersion":1,"ok":true,"errorCount":0,"errors":[],"filesAnalyzed":1,"containerCount":1}`. `filesAnalyzed` is the number of root files and `containerCount` the number of containers. Adding them does not change `schemaVersion`. A fatal error before a tsconfig is read (e.g. no `tsconfig.json` found) instead produces `{"schemaVersion":1,"ok":false,"errorCount":0,"errors":[],"fatal":"<message>"}`. A fatal error after the tsconfig is read adds `filesAnalyzed` and, when the container count is known, `containerCount`.
 
 ```bash
-# Example: fail the build and show only the messages
-neosyringe-check --json | jq -e '.ok or (.errors[] | .message)'
+neosyringe-check --json > neosyringe-report.json || status=$?
+jq -r '.fatal // empty, .errors[].message' neosyringe-report.json
+exit "${status:-0}"
 ```
 
 ### `--graph` — export graph as HTML
@@ -147,10 +149,12 @@ Solid arrows = required dependencies, dashed arrows = optional dependencies.
 neosyringe-check --mermaid
 ```
 
-Prints Mermaid flowchart syntax to stdout. Useful for embedding in Markdown documentation or feeding into other tools.
+Prints the Mermaid diagram on stdout and nothing else. Progress lines go to stderr, then the text error report when there are errors. The run exits 1 when the graph has errors, otherwise 0.
+
+`--json` cannot be combined with `--mermaid`: that is a usage error (exit 2), because the diagram and the JSON report would share stdout.
 
 ```bash
-# Append to a markdown file
+# Append to a markdown file. Progress and errors stay on the terminal.
 neosyringe-check --mermaid >> docs/architecture.md
 ```
 

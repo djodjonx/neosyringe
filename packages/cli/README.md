@@ -16,7 +16,7 @@ See [Documentation](https://djodjonx.github.io/neosyringe/guide/cli).
 - `--json`: machine-readable output.
 - `--allow-empty`: exit 0 when the project holds no container.
 - `--graph [path]`: write the HTML dependency graph.
-- `--mermaid`: print the graph as a Mermaid diagram.
+- `--mermaid`: print the Mermaid diagram on stdout. Progress goes to stderr. Exit 1 when the graph has errors.
 - `--tokens-manifest <path>`: write the tokens manifest (needs `--contract-version`).
 - `--contract-version <version>`: explicit token contract version.
 - `--explain <token>`: tell why a token is kept.
@@ -105,6 +105,8 @@ so the redirect gives a valid JSON file. With a path, the report is written to t
 | `--retention-report <path>` (with or without `--json`) | writes the file, then validates as usual: `--json` still prints the validation report on stdout and the run exits 1 on errors |
 | `--retention-report` (no path) | prints the report on stdout, validation messages on stderr, exit 1 when validation fails, else 0 |
 | `--retention-report` (no path) with `--json` or `--mermaid` | usage error (exit 2): two documents cannot share stdout; give a path |
+| `--mermaid` | prints the diagram on stdout only. Progress goes to stderr, then the text error report. Exit 1 when the graph has errors, else 0 |
+| `--json` with `--mermaid` | usage error (exit 2): the diagram and the JSON report cannot share stdout |
 | `--explain` with `--retention-report`, `--graph` or `--mermaid` | usage error (exit 2) |
 | `--explain` without a token, `--container` without a value, `--container` without `--explain` | usage error (exit 2) |
 | unknown argument, positional argument, `--name=value`, `-p`/`--tokens-manifest`/`--contract-version` without a value | usage error (exit 2) |
