@@ -125,7 +125,7 @@ export interface ILogger { log(msg: string): void; }
 ```typescript
 // parent-root.ts
 import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
-import { ILogger } from './logger';
+import type { ILogger } from './logger';
 import { ConsoleLogger } from './console-logger';
 
 export const parentContainer = defineBuilderConfig({

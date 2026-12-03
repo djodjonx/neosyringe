@@ -42,11 +42,20 @@ No bundler? Use ts-patch instead — see `tsconfig.json` snippet below.
 
 ## Your First Container
 
+Import an interface with `type`, and assign constructor parameters to declared fields: the Vite TypeScript template sets `verbatimModuleSyntax` and `erasableSyntaxOnly`.
+
+In `container.ts`, a bare `return defineBuilderConfig(...)` is NOT supported (see "Key Facts" below); assign to a const first.
+
 ```typescript
 // services/logger.ts
-export interface ILogger { log(msg: string): void; }
+export interface ILogger {
+  log(msg: string): void;
+}
+
 export class ConsoleLogger implements ILogger {
-  log(msg: string) { console.log(`[LOG] ${msg}`); }
+  log(msg: string) {
+    console.log(`[LOG] ${msg}`);
+  }
 }
 ```
 
@@ -55,7 +64,12 @@ export class ConsoleLogger implements ILogger {
 import type { ILogger } from './logger';
 
 export class UserService {
-  constructor(private logger: ILogger) {}
+  private logger: ILogger;
+
+  constructor(logger: ILogger) {
+    this.logger = logger;
+  }
+
   createUser(name: string) {
     this.logger.log(`Creating user: ${name}`);
     return { id: crypto.randomUUID(), name };
@@ -64,18 +78,20 @@ export class UserService {
 ```
 
 ```typescript
-// container.ts — a bare `return defineBuilderConfig(...)` is NOT supported (see
-// "Unsupported Container Shape" below); assign to a const first.
+// container.ts
 import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
-import { ILogger, ConsoleLogger } from './services/logger';
+import { type ILogger, ConsoleLogger } from './services/logger';
 import { UserService } from './services/user.service';
 
 export const container = defineBuilderConfig({
   name: 'AppContainer',
   injections: [
+    // Bind interface to implementation
     { token: useInterface<ILogger>(), provider: ConsoleLogger },
-    { token: UserService },
-  ],
+
+    // Autowire class (dependencies resolved automatically)
+    { token: UserService }
+  ]
 });
 ```
 
@@ -84,8 +100,14 @@ export const container = defineBuilderConfig({
 import { container } from './container';
 import { UserService } from './services/user.service';
 
-const userService = container.resolve(UserService); // fully typed, no assertions
-userService.createUser('John Doe');
+// Resolve with full type safety - no type assertions!
+const userService = container.resolve(UserService);
+// Type: UserService ✅ (automatically inferred)
+
+const user = userService.createUser('John Doe');
+// Full auto-completion available!
+
+console.log(user); // { id: 'xxx-xxx', name: 'John Doe' }
 ```
 
 ## Key Facts (easy to get wrong)

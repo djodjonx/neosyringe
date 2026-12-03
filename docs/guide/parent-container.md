@@ -99,7 +99,7 @@ export const sharedKernel = defineBuilderConfig({
 
 ```typescript
 // user-module/container.ts
-import { sharedKernel, ILogger, IEventBus } from '../shared-kernel';
+import { sharedKernel, type ILogger, type IEventBus } from '../shared-kernel';
 
 class UserRepository {
   constructor(private logger: ILogger) {}
@@ -137,7 +137,7 @@ export const userModule = defineBuilderConfig({
 
 ```typescript
 // order-module/container.ts
-import { sharedKernel, ILogger } from '../shared-kernel';
+import { sharedKernel, type ILogger } from '../shared-kernel';
 
 class OrderService {
   constructor(private logger: ILogger) {}  // From SharedKernel

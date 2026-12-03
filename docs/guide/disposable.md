@@ -11,7 +11,7 @@ Services that hold external resources need explicit cleanup. Without a lifecycle
 Implement `IDisposable` or `IAsyncDisposable`. NeoSyringe calls `dispose()` automatically when `container.destroy()` is invoked. A class that implements the standard `[Symbol.dispose]()` or `[Symbol.asyncDispose]()` (TypeScript 5.2, `lib: ["ESNext.Disposable"]`) <Badge type="tip" text="main only" /> is released the same way. See [Standard protocols](#standard-protocols).
 
 ```typescript
-import { IDisposable, IAsyncDisposable } from '@djodjonx/neosyringe';
+import type { IDisposable, IAsyncDisposable } from '@djodjonx/neosyringe';
 
 // Sync cleanup
 class DbConnection implements IDisposable {

@@ -21,18 +21,23 @@ const pluginRequire = createRequire(path.join(repoRoot, 'packages/unplugin/packa
 // One name per example file. scripts/ci/consumer-dist.mjs reads the same names from the expected file.
 const EXAMPLES = ['resolve-many', 'scope-inputs', 'alias', 'signal', 'disposal', 'usage-recipes'] as const;
 
-// Page, example file, region the page includes: every include of the six examples, none left unchecked.
+// Page, example file, region the page includes, example folder: every include of the six examples and of the
+// Getting Started files (#105), none left unchecked.
 const INCLUDES = [
-  ['guide/basic-usage.md', 'resolve-many.ts', 'container'],
-  ['guide/basic-usage.md', 'resolve-many.ts', 'resolve-many'],
-  ['guide/states-and-ownership.md', 'scope-inputs.ts', 'container'],
-  ['guide/states-and-ownership.md', 'scope-inputs.ts', 'scopes'],
-  ['guide/aliases.md', 'alias.ts', 'container'],
-  ['guide/aliases.md', 'alias.ts', 'reads'],
-  ['guide/async-factories.md', 'signal.ts', 'container'],
-  ['guide/async-factories.md', 'signal.ts', 'cancel'],
-  ['guide/disposable.md', 'disposal.ts', 'container'],
-  ['guide/disposable.md', 'disposal.ts', 'destroy'],
+  ['guide/basic-usage.md', 'resolve-many.ts', 'container', 'new-api'],
+  ['guide/basic-usage.md', 'resolve-many.ts', 'resolve-many', 'new-api'],
+  ['guide/states-and-ownership.md', 'scope-inputs.ts', 'container', 'new-api'],
+  ['guide/states-and-ownership.md', 'scope-inputs.ts', 'scopes', 'new-api'],
+  ['guide/aliases.md', 'alias.ts', 'container', 'new-api'],
+  ['guide/aliases.md', 'alias.ts', 'reads', 'new-api'],
+  ['guide/async-factories.md', 'signal.ts', 'container', 'new-api'],
+  ['guide/async-factories.md', 'signal.ts', 'cancel', 'new-api'],
+  ['guide/disposable.md', 'disposal.ts', 'container', 'new-api'],
+  ['guide/disposable.md', 'disposal.ts', 'destroy', 'new-api'],
+  ['guide/getting-started.md', 'services/logger.ts', 'logger', 'getting-started'],
+  ['guide/getting-started.md', 'services/user.service.ts', 'user-service', 'getting-started'],
+  ['guide/getting-started.md', 'container.ts', 'container', 'getting-started'],
+  ['guide/getting-started.md', 'main.ts', 'main', 'getting-started'],
 ] as const;
 
 const scratch: string[] = [];
@@ -145,11 +150,11 @@ describe('G07 compiled examples', () => {
 });
 
 describe('G07 guides', () => {
-  it.each(INCLUDES)('G07-P11 %s includes %s#%s from the example, not a copy', (page, file, region) => {
+  it.each(INCLUDES)('G07-P11 %s includes %s#%s from the example, not a copy', (page, file, region, folder) => {
     const text = textOf(path.join(docsDir, page));
-    const source = exampleText(file.replace(/\.ts$/, ''));
+    const source = textOf(path.join(repoRoot, 'examples', folder, file));
 
-    expect(text).toContain(`<<< @/../examples/new-api/${file}#${region}`);
+    expect(text).toContain(`<<< @/../examples/${folder}/${file}#${region}`);
     expect(source).toContain(`// #region ${region}`);
     expect(source).toContain(`// #endregion ${region}`);
   });
@@ -158,12 +163,12 @@ describe('G07 guides', () => {
     const found: string[] = [];
     for (const file of markdownFiles(docsDir, ['benchmarks'])) {
       const page = path.relative(docsDir, file).split(path.sep).join('/');
-      for (const match of textOf(file).matchAll(/<<< @\/\.\.\/examples\/new-api\/(resolve-many|scope-inputs|alias|signal|disposal|usage-recipes)\.ts#([\w-]+)/g)) {
-        found.push(`${page} ${match[1]}.ts#${match[2]}`);
+      for (const match of textOf(file).matchAll(/<<< @\/\.\.\/examples\/(new-api\/(?:resolve-many|scope-inputs|alias|signal|disposal|usage-recipes)\.ts|getting-started\/[\w./-]+\.ts)#([\w-]+)/g)) {
+        found.push(`${page} ${match[1]}#${match[2]}`);
       }
     }
 
-    expect(found.sort()).toEqual(INCLUDES.map(([page, file, region]) => `${page} ${file}#${region}`).sort());
+    expect(found.sort()).toEqual(INCLUDES.map(([page, file, region, folder]) => `${page} ${folder}/${file}#${region}`).sort());
   });
 
   it('G07-P11 the guides state the full / minimal difference and that an async scope must be initialized', () => {

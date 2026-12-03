@@ -58,36 +58,70 @@ pnpm add -D @djodjonx/neosyringe-plugin
 
 ## 🚀 Quick Example
 
+Pure TypeScript classes, no decorators.
+
 ```typescript
-// Pure TypeScript - no decorators!
-interface ILogger {
+// services/logger.ts
+export interface ILogger {
   log(msg: string): void;
 }
 
-class ConsoleLogger implements ILogger {
-  log(msg: string) { console.log(msg); }
+export class ConsoleLogger implements ILogger {
+  log(msg: string) {
+    console.log(`[LOG] ${msg}`);
+  }
 }
+```
 
-class UserService {
-  constructor(private logger: ILogger) {}
-  greet(name: string) { this.logger.log(`Hello, ${name}`); }
+```typescript
+// services/user.service.ts
+import type { ILogger } from './logger';
+
+export class UserService {
+  private logger: ILogger;
+
+  constructor(logger: ILogger) {
+    this.logger = logger;
+  }
+
+  createUser(name: string) {
+    this.logger.log(`Creating user: ${name}`);
+    return { id: crypto.randomUUID(), name };
+  }
 }
 ```
 
 ```typescript
 // container.ts
 import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+import { type ILogger, ConsoleLogger } from './services/logger';
+import { UserService } from './services/user.service';
 
 export const container = defineBuilderConfig({
+  name: 'AppContainer',
   injections: [
+    // Bind interface to implementation
     { token: useInterface<ILogger>(), provider: ConsoleLogger },
-    { token: UserService },
+
+    // Autowire class (dependencies resolved automatically)
+    { token: UserService }
   ]
 });
+```
 
-// main.ts — full type safety, no assertions
-const userService = container.resolve(UserService); // Type: UserService ✅
-userService.greet('World');
+```typescript
+// main.ts
+import { container } from './container';
+import { UserService } from './services/user.service';
+
+// Resolve with full type safety - no type assertions!
+const userService = container.resolve(UserService);
+// Type: UserService ✅ (automatically inferred)
+
+const user = userService.createUser('John Doe');
+// Full auto-completion available!
+
+console.log(user); // { id: 'xxx-xxx', name: 'John Doe' }
 ```
 
 At build time, the plugin replaces `defineBuilderConfig(...)` with a generated container. No decorators, no reflection.
