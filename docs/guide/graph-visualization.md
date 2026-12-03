@@ -105,9 +105,9 @@ A `$(type-hierarchy) Show Dependency Graph` lens appears above every `defineBuil
 ### Behavior
 
 - The panel opens to the side of your current editor (`ViewColumn.Beside`)
-- On every **file save**, the analyzer re-runs and the panel refreshes
+- Saving a TypeScript file of the workspace refreshes the graph in the background. Only the projects whose tsconfig includes that file are analysed again
 - If no `defineBuilderConfig` is found in the workspace, a "No containers found" message is shown
-- Analysis errors (e.g. invalid `tsconfig.json`) display an error page inside the panel instead of crashing
+- When no project has a graph, the error page names each failing tsconfig and its message. When another project has a graph, the panel title gives the number of failed projects and the NeoSyringe output channel names them
 
 ### Requirements
 
