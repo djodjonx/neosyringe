@@ -14,6 +14,8 @@ NeoSyringe is split across three packages — you'll only ever install and impor
 
 ## Installation
 
+TypeScript 7 is not supported (checked on typescript 7.0.2 on 2026-12-03, [report](../release/typescript-7)). If your template installs TypeScript 7, install TypeScript 6 first: `npm install -D typescript@~6.0.3`.
+
 ::: code-group
 
 ```bash [pnpm]

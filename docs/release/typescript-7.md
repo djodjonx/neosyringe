@@ -1,0 +1,149 @@
+# TypeScript 7
+
+Examined: typescript 7.0.2 on 2026-12-03.
+
+This page records what NeoSyringe needs from the compiler, what `typescript@7.0.2` offers, and the decision for each integration (issue #104). Runs: Node 24.7.0, npm 11.5.1, ts-patch 4.0.1, archives packed from this repository. The decision is published on the [compatibility page](./compatibility).
+
+## Setup
+
+Every command below runs in this consumer, outside the repository:
+
+```sh
+mkdir ts7 && cd ts7 && npm init -y && npm pkg set type=module
+npm install -D typescript@7.0.2
+node -p "Object.keys(require('typescript'))"                        # [ 'version', 'versionMajorMinor' ]
+node -p "JSON.stringify(require('typescript/package.json').exports)" # "." is ./lib/version.cjs, 11 subpaths under ./unstable/
+cat > has.mjs <<'EOF'
+// node has.mjs <name...>: prints "<name>: yes|no" for typescript 7. ts.X: a key of any ./unstable/* subpath.
+// API.X, Program.X, Checker.X: a member of that class of typescript/unstable/sync.
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const subpaths = Object.keys(require('typescript/package.json').exports).filter((key) => key.startsWith('./unstable/'));
+const namespace = new Set();
+for (const subpath of subpaths) for (const key of Object.keys(await import(`typescript${subpath.slice(1)}`))) namespace.add(key);
+const sync = await import('typescript/unstable/sync');
+for (const name of process.argv.slice(2)) {
+  const [owner, member] = name.split('.');
+  const found = owner === 'ts' ? namespace.has(member) : member in sync[owner].prototype;
+  console.log(`${name}: ${found ? 'yes' : 'no'}`);
+}
+EOF
+```
+
+The main entry of 7.0.2 exports `version` and `versionMajorMinor` only. The compiler API lives under the eleven `typescript/unstable/*` subpaths. A name found there proves neither its signature nor its behaviour.
+
+## Capabilities
+
+| Capability | Call on 5.9 | TypeScript 7.0.2 | Command |
+|---|---|---|---|
+| Config reading | `ts.findConfigFile`, `ts.readConfigFile`, `ts.parseJsonConfigFileContent`, `ts.sys` (`packages/core/src/resolveProjectConfig.ts:21`, `:28`, `:33`) | None of the four. `API.parseConfigFile` exists. | `node has.mjs ts.findConfigFile ts.readConfigFile ts.parseJsonConfigFileContent ts.sys API.parseConfigFile` |
+| Program creation | `ts.createProgram`, `ts.createCompilerHost` (`packages/cli/src/index.ts:206`, `packages/unplugin/src/projectSession.ts:332`, `packages/unplugin/src/transformer.ts:49`, `:60`) | Neither. A program is `Project.program` of a snapshot opened with `API.updateSnapshot`. | `node has.mjs ts.createProgram ts.createCompilerHost API.updateSnapshot` |
+| Source file access | `Program.getSourceFiles`, `Program.getSourceFile`, `Program.getRootFileNames` (`packages/core/src/analyzer/collectors/ConfigCollector.ts:109`, `packages/cli/src/index.ts:207`, `packages/unplugin/src/transformer.ts:60`) | `getSourceFile` yes. `getSourceFiles` and `getRootFileNames` no; `getSourceFileNames` exists. | `node has.mjs Program.getSourceFile Program.getSourceFiles Program.getRootFileNames Program.getSourceFileNames` |
+| AST guards and traversal | `ts.isCallExpression`, `ts.isTypeAssertionExpression`, `ts.forEachChild`, `ts.createSourceFile` (`packages/core/src/analyzer/parsers/InjectionParser.ts:552`, `:1016`, `:958`, `packages/unplugin/src/markerUtils.ts:20`) | `isCallExpression` and `createSourceFile` yes. `isTypeAssertion` instead of `isTypeAssertionExpression`. No `forEachChild` function; a node has a `forEachChild` method. | `node has.mjs ts.isCallExpression ts.isTypeAssertionExpression ts.isTypeAssertion ts.forEachChild ts.createSourceFile` |
+| Symbol and type queries | `Program.getTypeChecker`, `Checker.getSymbolAtLocation`, `Checker.getTypeAtLocation`, `Checker.getAliasedSymbol` (`packages/core/src/analyzer/snapshot.ts:138`, `packages/core/src/generator/tokensManifest.ts:189`, `packages/core/src/analyzer/parsers/InjectionParser.ts:253`, `packages/core/src/generator/tokensManifest.ts:181`) | No `getTypeChecker`: the checker is `Project.checker`. The three checker methods exist. | `node has.mjs Program.getTypeChecker Checker.getSymbolAtLocation Checker.getTypeAtLocation Checker.getAliasedSymbol` |
+| Scope lookup | `Checker.getSymbolsInScope` (`packages/core/src/generator/reservedNames.ts:22`, `packages/core/src/analyzer/parsers/InjectionParser.ts:714`) | No. `Checker.resolveName` exists. | `node has.mjs Checker.getSymbolsInScope Checker.resolveName` |
+| Module resolution | `ts.resolveModuleName`, `ts.createModuleResolutionCache` (`packages/unplugin/src/projectSession.ts:346`, `:350`, `packages/core/src/analyzer/shared/markerProvenance.ts:263`) | Neither. | `node has.mjs ts.resolveModuleName ts.createModuleResolutionCache` |
+| Emit interception | `program.emit` is wrapped (`packages/unplugin/src/transformer.ts:272`) | No `Program.emit`. An `Emitter` export exists; it was not examined. | `node has.mjs Program.emit ts.Emitter` |
+| Editor plugin host | tsserver plugin: `init` receives the TypeScript module (`packages/lsp/src/index.ts:62`) | No JS `tsserver` library: the package's lib folder has five files, none of them `tsserver.js` or `tsserverlibrary.js`; no `server` namespace, no `createLanguageService`. So the `init({ typescript })` plugin of `packages/lsp` has no host. 7.0.2 has a native language server, `tsc --lsp` (its help prints `Usage of lsp:` with `-pipe`, `-socket`, `-stdio`, exit 2); whether it loads plugins was not examined. | `ls node_modules/typescript/lib && node has.mjs ts.server ts.createLanguageService && npx tsc --lsp --help` |
+| Transformer host | ts-patch Program transformer (`packages/unplugin/src/transformer.ts:63`) | The package's `tsc` bin imports the package's `tsc.js`, which starts a native executable with `process.execve` or `execFileSync`. ts-patch 4.0.1 cannot patch 7.0.2. | `cat node_modules/typescript/bin/tsc node_modules/typescript/lib/tsc.js && npx --no-install ts-patch install -s` |
+
+## Signature differences
+
+Read in `node_modules/typescript/dist` of 7.0.2. Only the names below were read; the other names that match by name were not.
+
+- `Checker.getSymbolAtLocation` and `Checker.getTypeAtLocation` also take an array of nodes and return an array (`grep -n "getSymbolAtLocation\|getTypeAtLocation" node_modules/typescript/dist/api/sync/api.d.ts`).
+- `Program.getSourceFile` takes a `DocumentIdentifier`, not a file name string with a language version (`grep -n "getSourceFile(file" node_modules/typescript/dist/api/sync/api.d.ts`).
+- `Symbol.declarations` holds `NodeHandle` objects, not nodes (`grep -n "readonly declarations" node_modules/typescript/dist/api/sync/api.d.ts`).
+- A type's `symbol` field is a number; the symbol comes from `getSymbol()` (`grep -n "readonly symbol: number\|getSymbol()" node_modules/typescript/dist/api/sync/api.d.ts`).
+- `Checker.resolveName(name, meaning, location?, excludeGlobals?)` takes a node or a document position (`grep -n "resolveName" node_modules/typescript/dist/api/sync/api.d.ts`).
+- Traversal is a method, `node.forEachChild(visitor, visitArray?)` (`grep -n "forEachChild<T>" node_modules/typescript/dist/ast/ast.d.ts`).
+- `TypeFlags` values differ. The ten flags read by `packages/core/src/analyzer/shared/tokenDescriptor.ts:26-35` give, on 7.0.2, `String=32 Number=64 BigInt=128 Boolean=256 Void=16 Undefined=4 Null=8 Never=262144 ESSymbol=512 NonPrimitive=131072`, and on 5.9.3 `String=4 Number=8 BigInt=64 Boolean=16 Void=16384 Undefined=32768 Null=65536 Never=131072 ESSymbol=4096 NonPrimitive=67108864`. `NonPrimitive` on 7.0.2 has the value of `Never` on 5.9.3 (`node -p "const f=require('typescript/unstable/sync').TypeFlags; ['String','Number','BigInt','Boolean','Void','Undefined','Null','Never','ESSymbol','NonPrimitive'].map(n=>n+'='+f[n]).join(' ')"`, and the same on `require('typescript')` in this repository).
+
+## Prototype
+
+The analysis runs on a `ts.Program` (`packages/core/src/analyzer/Analyzer.ts:44`). The trace below runs the real `Analyzer` of `packages/core/dist` on TypeScript 5.9.3, on a container whose `Service` needs an unregistered `ILogger`, and records each function member read on `TSContext.ts`, the Program and its checker (`typeof value === 'function'`), in first-read order. Other reads are not traced: the enums `ts.SymbolFlags`, `ts.TypeFlags` and `ts.InternalSymbolName` (the same trace with every key of `TSContext.ts` adds these three, and `node has.mjs` answers `yes` for each on 7.0.2), and every read on nodes, types and symbols.
+
+```sh
+# from the repository root, after pnpm build; F is an empty temp directory
+mkdir -p $F/src $F/node_modules/@djodjonx && ln -s $PWD/packages/neosyringe $F/node_modules/@djodjonx/neosyringe
+echo '{"type":"module"}' > $F/package.json
+cat > $F/src/main.ts <<'EOF'
+import { defineBuilderConfig } from '@djodjonx/neosyringe';
+interface ILogger { log(message: string): void }
+class Service { constructor(private logger: ILogger) {} }
+export const container = defineBuilderConfig({ injections: [{ token: Service }] });
+EOF
+cat > $F/trace.mjs <<'EOF'
+import { createRequire } from 'node:module';
+import path from 'node:path';
+const [root, fixture] = process.argv.slice(2);
+const ts = createRequire(path.join(root, 'packages/core/package.json'))('typescript');
+const { Analyzer } = await import(path.join(root, 'packages/core/dist/analyzer/index.mjs'));
+const { TSContext } = await import(path.join(root, 'packages/core/dist/TSContext.mjs'));
+const order = [];
+const note = (name) => { if (!order.includes(name)) order.push(name); };
+const record = (target, label, wrap = {}) => new Proxy(target, {
+  get(object, key) {
+    const value = Reflect.get(object, key);
+    if (typeof key !== 'string' || typeof value !== 'function') return value;
+    note(`${label}.${key}`);
+    return wrap[key] ?? value.bind(object);
+  },
+});
+TSContext.ts = new Proxy(ts, { get(object, key) { if (typeof key === 'string' && typeof object[key] === 'function') note(`ts.${key}`); return Reflect.get(object, key); } });
+const program = ts.createProgram([path.join(fixture, 'src/main.ts')], { strict: true, module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext, target: ts.ScriptTarget.ES2022, skipLibCheck: true });
+const checker = record(program.getTypeChecker(), 'Checker');
+for (const error of new Analyzer(record(program, 'Program', { getTypeChecker: () => checker })).extractAllErrors()) {
+  const at = error.sourceFile.getLineAndCharacterOfPosition(error.node.getStart());
+  console.log(error.code, path.basename(error.sourceFile.fileName), at.line + 1, at.character + 1, error.message.split('\n')[0]);
+}
+console.log(`${order.length} members, first ${order[0]}`);
+console.log(order.join(' '));
+EOF
+node $F/trace.mjs $PWD $F
+```
+
+On 5.9.3 it prints `NEO_MISSING_PROVIDER main.ts 4 63 Missing injection: 'ILogger' required by 'Service' is not registered in this builder nor its parents/extends`, then `41 members, first Program.getTypeChecker`. The 41 names given to `node has.mjs` in the consumer above answer `no` for five of them:
+
+Calls absent by name on 7.0.2: `Program.getTypeChecker`, `Program.getSourceFiles`, `ts.forEachChild`, `ts.isTypeAssertionExpression`, `Checker.getSymbolsInScope`
+
+They are listed in trace order. They are absent by name, which does not prove the capability is missing. So the unchanged `Analyzer` cannot run on 7.0.2: it takes a `ts.Program` (`packages/core/src/analyzer/Analyzer.ts:44`), and the analysis reads the checker with `program.getTypeChecker()` (`packages/core/src/analyzer/snapshot.ts:138`). Four of the five have a counterpart in the Capabilities table: `Project.checker` for `Program.getTypeChecker`, `Program.getSourceFileNames` with `Program.getSourceFile` for `Program.getSourceFiles`, the `node.forEachChild` method for `ts.forEachChild`, `ts.isTypeAssertion` for `ts.isTypeAssertionExpression`. The prototype below uses `project.checker` and `node.forEachChild` (`scripts/ci/consumer-dist.mjs:1111`, `:1106`). `Checker.getSymbolsInScope` is the first call with no counterpart verified: `Checker.resolveName` is a candidate and was not tried. No adapter of the `Analyzer` was tried.
+
+The prototype on 7.0.2 runs in CI. `scripts/ci/consumer-dist.mjs:970` installs the packed archives and `typescript@7.0.2`. `scripts/ci/consumer-dist.mjs:1065` opens a project through `typescript/unstable/sync` (`new API`, `updateSnapshot({ openProjects })`, `project.program.getSourceFile`, `project.checker`), and reads the callee `defineBuilderConfig` and the constructor parameter type `ILogger` of the missing-provider container, and the callee of a valid container. It then fails if one of the five names above exists on that TypeScript (`scripts/ci/consumer-dist.mjs:1125`, `:1145`). A 7.x run that skips this prototype or the no-bundler pin fails too (`scripts/ci/consumer-dist.mjs:1043`). It does not report `NEO_MISSING_PROVIDER`: the unchanged `Analyzer` cannot run on 7.0.2, and no adapter was tried. `tests/ci/typescript-7-statement.test.ts` checks that each of the five exists on the workspace TypeScript, so the list names real calls.
+
+Command: `node scripts/ci/consumer-dist.mjs --typescript 7.0.2`.
+
+## No-bundler tsc path
+
+Measured in the consumer above with the archives (`npm pkg set scripts.prepare="ts-patch install -s"` first, as Getting Started asks):
+
+| Command | Exit | Output |
+|---|---|---|
+| `npm install -D typescript@7.0.2 ts-patch@4.0.1 <archives>` | 1 | `ERESOLVE`, `peer typescript@"~5.9.3 \|\| ~6.0.3" from @djodjonx/neosyringe-lsp@0.4.6` |
+| the same with `--legacy-peer-deps` | 0 | `added 59 packages`; `prepare` does not run |
+| `npm install --legacy-peer-deps` | 1 | `prepare` runs `ts-patch install -s`: `TypeError: Cannot read properties of undefined (reading 'LineFeed')` |
+| `npx --no-install ts-patch install -s`, `npx --no-install ts-patch check` | 1 | the same `TypeError` |
+| `npx tsc -p tsconfig.json` (the transformer listed in `plugins`) | 0 | no output; `npx tsc -v` prints `Version 7.0.2` |
+| `node dist/main.js` | 1 | `Error: NeoSyringe: defineBuilderConfig() called at runtime. ...` (`packages/neosyringe/src/types.ts:730`) |
+| `npx --no-install neosyringe-check` | 1 | `NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3 \|\| ~6.0.3; found 7.0.2. ...` |
+
+`tsc` 7 is a native executable (Transformer host row above) and runs no NeoSyringe code, so the transformer gate (`packages/unplugin/src/transformer.ts:69`) is never reached. The only failure that names NeoSyringe on this path is the npm peer check, and `--legacy-peer-deps` skips it. So a no-bundler build on 7.0.2 still exits 0 with a program that throws at start. `scripts/ci/consumer-dist.mjs:1157` pins that recorded behaviour, with `ts-patch@4.0.1`: it fails as soon as one of the ts-patch, tsc or program results above changes.
+
+Making this path fail with a message that names NeoSyringe is follow-up #134. Candidate mechanisms, none measured here: a check of the TypeScript version in the documented `prepare` step, run before `ts-patch install -s` (skipped by `--ignore-scripts`); a build command of NeoSyringe that wraps `tsc`. Neither makes a bare `tsc` 7 fail. #134 owns the choice.
+
+## Decision
+
+| Integration | Status on 7.0.2 | Reason | Follow-up |
+|---|---|---|---|
+| Bundler plugin | not supported | The unchanged analysis calls `Program.getTypeChecker`, `Program.getSourceFiles`, `ts.forEachChild`, `ts.isTypeAssertionExpression` and `Checker.getSymbolsInScope`, absent by name from 7.0.2, so it cannot run; `Checker.getSymbolsInScope` has no counterpart verified and no adapter was tried (Prototype); the plugin also creates programs and resolves modules itself (Program creation, Module resolution rows). The build stops with `NEO_TYPESCRIPT_UNSUPPORTED`. | — |
+| CLI | not supported | Same analysis; `ts.createProgram` and the config readers are absent (Program creation, Config reading rows). `neosyringe-check` exits 1 with `NEO_TYPESCRIPT_UNSUPPORTED`. | — |
+| Editor plugin | not supported | 7.0.2 ships no JS `tsserver` library, so the `init({ typescript })` plugin of `packages/lsp` has no host (Editor plugin host row). 7.0.2 has a native server (`tsc --lsp`); its plugin loading was not examined. No editor was run. | — |
+| No-bundler tsc path | not supported | `tsc` 7 is native and loads no transformer; ts-patch 4.0.1 crashes on 7.0.2 (Transformer host row, No-bundler tsc path). | #134 |
+
+No second compiler package is added, and no published package depends on `typescript/unstable/*`. Install TypeScript 6 (`npm install -D typescript@~6.0.3`) or 5.9.
+
+## Sources
+
+- The installed `typescript@7.0.2` package: its `package.json`, `lib/` and `dist/` declarations, read with the commands above. Its `README.md` says nothing about transformers or language-service plugins (`cat node_modules/typescript/README.md`).
+- `ts-patch@4.0.1`, run as above.
+- No statement of the TypeScript team was used. Every line of this page rests on a command shown here.
