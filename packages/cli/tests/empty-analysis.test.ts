@@ -13,6 +13,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const cli = path.join(repoRoot, 'packages/cli/dist/index.mjs');
 const scratch: string[] = [];
+// Each case spawns the built CLI, which loads TypeScript. These cases neared or exceeded Vitest's 5 s
+// default under TypeScript 6 with the packages tested in parallel (CI run 47130680274,
+// job "TypeScript 6 (Node 22)", `pnpm test`).
+const TEST_TIMEOUT = 30_000;
 
 const STUB = `import { defineBuilderConfig } from '@djodjonx/neosyringe';
 function defineBuilderConfig(config: any) { return config; }
@@ -78,7 +82,7 @@ function oneFile(prefix: string, source: string, files: string[]): string {
   return dir;
 }
 
-describe('empty analysis', () => {
+describe('empty analysis', { timeout: TEST_TIMEOUT }, () => {
   it('references-only root exits 1 and names each reference and -p', () => {
     const dir = referencesRoot();
     const ran = run(dir, []);

@@ -14,6 +14,10 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 const cli = path.join(repoRoot, 'packages/cli/dist/index.mjs');
 const neosyringeTypes = path.join(repoRoot, 'packages/neosyringe/dist/index.d.mts');
 const scratch: string[] = [];
+// Each case spawns the built CLI, which loads TypeScript. These cases neared or exceeded Vitest's 5 s
+// default under TypeScript 6 with the packages tested in parallel (CI run 47130680274,
+// job "TypeScript 6 (Node 22)", `pnpm test`).
+const TEST_TIMEOUT = 30_000;
 
 afterEach(() => {
   for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -62,7 +66,7 @@ function run(cwd: string, args: string[]): { status: number | null; stdout: stri
   return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr };
 }
 
-describe('neosyringe-check usage errors', () => {
+describe('neosyringe-check usage errors', { timeout: TEST_TIMEOUT }, () => {
   it('refuses --strict in json and text mode', () => {
     const root = fixture();
     const json = run(root, ['--json', '--strict']);
