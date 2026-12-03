@@ -1,6 +1,7 @@
 import { getEventListeners } from 'node:events';
 import { setImmediate as tick } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
+import { withBuilt } from '../helpers/e17-build';
 import { MATRIX, label, member, withRun, type Cell, type Run, type Spec } from '../helpers/f-build';
 
 /**
@@ -328,6 +329,327 @@ describe('F19 an option that is not a signal', () => {
       });
     });
   }
+});
+
+/** How far behind the factory gate the abort is scheduled. 0 is still in the work; 8 is after the promise settled. */
+const LATE_HOPS = 8;
+
+interface HopResult {
+  code: unknown;
+  ok: boolean;
+  error: unknown;
+}
+
+/**
+ * Opens `gate` once `hops` empty reactions are chained on it, then reads `resolve()` and aborts.
+ * The factory awaits the same promise, so the abort lands on the microtask the hop number names.
+ */
+async function abortAfterGate(
+  gate: Promise<void>,
+  open: () => void,
+  hops: number,
+  read: () => unknown,
+  abort: () => void,
+  settle: () => Promise<void>,
+  watched: Watched,
+): Promise<HopResult> {
+  let chain: Promise<void> = gate;
+  for (let hop = 0; hop < hops; hop += 1) chain = chain.then(() => undefined);
+  const code = chain.then(() => {
+    const seen = read();
+    abort();
+    return seen;
+  });
+  open();
+  const seen = await code;
+  await settle();
+  await settle();
+  return { code: seen, ok: watched.ok, error: watched.error };
+}
+
+function cancellationsOf(owner: object): number {
+  const snapshot = call(owner, 'stateSnapshot');
+  if (typeof snapshot !== 'object' || snapshot === null) throw new Error('stateSnapshot() did not answer an object');
+  const value: unknown = Reflect.get(snapshot, 'cancellations');
+  if (typeof value !== 'number') throw new Error('stateSnapshot().cancellations is not a number');
+  return value;
+}
+
+async function destroyScopes(scopes: readonly object[]): Promise<void> {
+  for (const scope of scopes) {
+    try {
+      await call(scope, 'destroy');
+    } catch (error) {
+      if (codeOf(error) !== 'NEO_CONTAINER_DESTROYED') throw error;
+    }
+  }
+}
+
+/** One scope, one fresh gate, an abort `n` microtasks after that gate opens. */
+async function hopScope(run: Run, scopes: object[], n: number, reason: Error): Promise<HopResult & { settledBeforeAbort: boolean }> {
+  run.ctl.hold('A');
+  const gate = run.ctl.gate('A');
+  const scope = objectOf(call(run.box, 'createScope'));
+  scopes.push(scope);
+  const controller = new AbortController();
+  const watched = watch(call(scope, 'initialize', { signal: controller.signal }));
+  let settledBeforeAbort = false;
+  const hop = await abortAfterGate(
+    gate,
+    () => {
+      run.ctl.open('A');
+    },
+    n,
+    () => {
+      settledBeforeAbort = watched.done;
+      return codeOf(thrown(() => call(scope, 'resolve', run.token('A'))));
+    },
+    () => {
+      controller.abort(reason);
+    },
+    () => run.settle(),
+    watched,
+  );
+  expect(getEventListeners(controller.signal, 'abort'), `n=${n}`).toHaveLength(0);
+  return { ...hop, settledBeforeAbort };
+}
+
+describe('F19 an abort that arrives after the work of initialize ended changes nothing', () => {
+  for (const cell of MATRIX) {
+    it(`Q7 too late, ready: when resolve() returns the service, initialize() resolves; an earlier hop still rejects (${label(cell)})`, async () => {
+      const scopes: object[] = [];
+      try {
+        await withRun(cell, [{ name: 'A', dispose: true }], {}, async (run) => {
+          let sawInTime = false;
+          let sawLate = false;
+          for (let n = 0; n <= LATE_HOPS; n += 1) {
+            const hop = await hopScope(run, scopes, n, REASON);
+            if (n === LATE_HOPS) expect(hop.settledBeforeAbort, `n=${n}`).toBe(true);
+            if (hop.code === undefined) {
+              expect(hop.ok, `n=${n}`).toBe(true);
+              sawLate = true;
+            } else if (hop.code === 'NEO_NOT_INITIALIZED') {
+              expect(hop.error, `n=${n}`).toBe(REASON);
+              sawInTime = true;
+            } else {
+              throw new Error(`n=${n} resolve() threw ${String(hop.code)}`);
+            }
+          }
+          expect(sawInTime).toBe(true);
+          expect(sawLate).toBe(true);
+        });
+      } finally {
+        await destroyScopes(scopes);
+      }
+    });
+
+    it(`Q7 too late, after a failure: when resolve() throws NEO_CONTAINER_FAILED, initialize() rejects with the factory error (${label(cell)})`, async () => {
+      const scopes: object[] = [];
+      try {
+        await withRun(cell, [{ name: 'A', dispose: true }], {}, async (run) => {
+          run.ctl.failWith('A', FACTORY_ERROR);
+          let sawInTime = false;
+          let sawFailed = false;
+          for (let n = 0; n <= LATE_HOPS; n += 1) {
+            const hop = await hopScope(run, scopes, n, REASON);
+            if (hop.code === 'NEO_CONTAINER_FAILED') {
+              expect(hop.error, `n=${n}`).toBe(FACTORY_ERROR);
+              sawFailed = true;
+            } else if (hop.code === 'NEO_NOT_INITIALIZED') {
+              expect(hop.error, `n=${n}`).toBe(REASON);
+              sawInTime = true;
+            } else {
+              throw new Error(`n=${n} resolve() threw ${String(hop.code)}`);
+            }
+          }
+          expect(sawInTime).toBe(true);
+          expect(sawFailed).toBe(true);
+        });
+      } finally {
+        await destroyScopes(scopes);
+      }
+    });
+
+    it(`Q7 observation: cancellations rises only when initialize() rejects with the reason (${label(cell)})`, async () => {
+      const scopes: object[] = [];
+      try {
+        await withRun(cell, [{ name: 'A', dispose: true }], { observation: true }, async (run) => {
+          let sawReason = false;
+          let ready: object | undefined;
+          for (let n = 0; n <= LATE_HOPS; n += 1) {
+            run.ctl.hold('A');
+            const gate = run.ctl.gate('A');
+            const scope = objectOf(call(run.box, 'createScope'));
+            scopes.push(scope);
+            const before = cancellationsOf(scope);
+            const controller = new AbortController();
+            const watched = watch(call(scope, 'initialize', { signal: controller.signal }));
+            const hop = await abortAfterGate(
+              gate,
+              () => {
+                run.ctl.open('A');
+              },
+              n,
+              () => codeOf(thrown(() => call(scope, 'resolve', run.token('A')))),
+              () => {
+                controller.abort(REASON);
+              },
+              () => run.settle(),
+              watched,
+            );
+            expect(getEventListeners(controller.signal, 'abort'), `n=${n}`).toHaveLength(0);
+            const after = cancellationsOf(scope);
+            if (hop.error === REASON) {
+              expect(hop.code, `n=${n}`).toBe('NEO_NOT_INITIALIZED');
+              expect(after, `n=${n}`).toBe(before + 1);
+              sawReason = true;
+            } else {
+              expect(after, `n=${n}`).toBe(before);
+              if (hop.code === undefined) {
+                expect(hop.ok, `n=${n}`).toBe(true);
+                ready = scope;
+              }
+            }
+          }
+          expect(sawReason).toBe(true);
+          if (ready === undefined) throw new Error('no hop left the container ready');
+          const beforeSecond = cancellationsOf(ready);
+          const again = watch(call(ready, 'initialize'));
+          await run.settle();
+          expect(again.ok).toBe(true);
+          expect(again.error).toBeUndefined();
+          expect(cancellationsOf(ready)).toBe(beforeSecond);
+        });
+      } finally {
+        await destroyScopes(scopes);
+      }
+    });
+
+    it(`Q7 listeners: two scopes on one signal hold no abort listener once the case has settled (${label(cell)})`, async () => {
+      const scopes: object[] = [];
+      try {
+        await withRun(cell, [{ name: 'A', dispose: true }], {}, async (run) => {
+          const pair = (signal: AbortSignal): [Watched, Watched] => {
+            const first = objectOf(call(run.box, 'createScope'));
+            const second = objectOf(call(run.box, 'createScope'));
+            scopes.push(first, second);
+            return [
+              watch(call(first, 'initialize', { signal })),
+              watch(call(second, 'initialize', { signal })),
+            ];
+          };
+          const settled = new AbortController();
+          run.ctl.hold('A');
+          const [left, right] = pair(settled.signal);
+          expect(getEventListeners(settled.signal, 'abort')).toHaveLength(2);
+          run.ctl.open('A');
+          await run.settle();
+          await run.settle();
+          expect(left.ok).toBe(true);
+          expect(right.ok).toBe(true);
+          expect(getEventListeners(settled.signal, 'abort')).toHaveLength(0);
+
+          const early = new AbortController();
+          run.ctl.hold('A');
+          const [earlyLeft, earlyRight] = pair(early.signal);
+          await run.settle();
+          expect(getEventListeners(early.signal, 'abort')).toHaveLength(2);
+          early.abort(REASON);
+          run.ctl.open('A');
+          await run.settle();
+          await run.settle();
+          expect(earlyLeft.error).toBe(REASON);
+          expect(earlyRight.error).toBe(REASON);
+          expect(getEventListeners(early.signal, 'abort')).toHaveLength(0);
+
+          const failed = new AbortController();
+          run.ctl.failWith('A', FACTORY_ERROR);
+          run.ctl.hold('A');
+          const [failedLeft, failedRight] = pair(failed.signal);
+          expect(getEventListeners(failed.signal, 'abort')).toHaveLength(2);
+          run.ctl.open('A');
+          await run.settle();
+          await run.settle();
+          expect(failedLeft.error).toBe(FACTORY_ERROR);
+          expect(failedRight.error).toBe(FACTORY_ERROR);
+          expect(getEventListeners(failed.signal, 'abort')).toHaveLength(0);
+        });
+      } finally {
+        await destroyScopes(scopes);
+      }
+    });
+  }
+
+  it('Q7 shared copy: the optimized minimal container with shared helpers resolves once resolve() returns the service', async () => {
+    const source = `
+import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+declare function defineBuilderConfig<T>(config: T): T;
+declare function useInterface<T>(): T;
+interface Client { dispose(): void }
+export const gate: { promise: Promise<void>; open: () => void } = { promise: Promise.resolve(), open: () => {} };
+export const arm = (): void => { gate.promise = new Promise<void>((resolve) => { gate.open = resolve; }); };
+const client = useInterface<Client>();
+export const box = defineBuilderConfig({
+  name: 'SharedLate',
+  runtime: { profile: 'minimal' },
+  injections: [
+    { token: client, useFactory: true, dependencies: [], provider: async () => {
+      await gate.promise;
+      return { dispose() {} };
+    } },
+  ],
+});
+`;
+    const scopes: object[] = [];
+    try {
+      await withBuilt(source, { emitter: 'optimized', shared: true }, async (built) => {
+        const token = built.id('Client');
+        const arm = built.exports.arm;
+        const gate = built.exports.gate;
+        if (typeof arm !== 'function') throw new Error('missing arm');
+        if (typeof gate !== 'object' || gate === null) throw new Error('missing gate');
+        let sawInTime = false;
+        let sawLate = false;
+        for (let n = 0; n <= LATE_HOPS; n += 1) {
+          Reflect.apply(arm, undefined, []);
+          const promise: unknown = Reflect.get(gate, 'promise');
+          const open: unknown = Reflect.get(gate, 'open');
+          if (!(promise instanceof Promise) || typeof open !== 'function') throw new Error('gate is not armed');
+          const scope = objectOf(call(built.box(), 'createScope'));
+          scopes.push(scope);
+          const controller = new AbortController();
+          const watched = watch(call(scope, 'initialize', { signal: controller.signal }));
+          const hop = await abortAfterGate(
+            promise,
+            () => {
+              Reflect.apply(open, gate, []);
+            },
+            n,
+            () => codeOf(thrown(() => call(scope, 'resolve', token))),
+            () => {
+              controller.abort(REASON);
+            },
+            () => tick(),
+            watched,
+          );
+          expect(getEventListeners(controller.signal, 'abort'), `n=${n}`).toHaveLength(0);
+          if (hop.code === undefined) {
+            expect(hop.ok, `n=${n}`).toBe(true);
+            sawLate = true;
+          } else if (hop.code === 'NEO_NOT_INITIALIZED') {
+            expect(hop.error, `n=${n}`).toBe(REASON);
+            sawInTime = true;
+          } else {
+            throw new Error(`n=${n} resolve() threw ${String(hop.code)}`);
+          }
+        }
+        expect(sawInTime).toBe(true);
+        expect(sawLate).toBe(true);
+      });
+    } finally {
+      await destroyScopes(scopes);
+    }
+  });
 });
 
 describe('F19 a ready container ignores a signal that comes later', () => {
