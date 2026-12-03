@@ -71,7 +71,7 @@ function programOf(root: string): ts.Program {
 }
 
 function appFile(program: ts.Program): ts.SourceFile {
-  const source = program.getSourceFiles().find((file) => file.fileName.endsWith(`${path.sep}app.ts`));
+  const source = program.getSourceFiles().find((file) => file.fileName.endsWith('/app.ts'));
   if (!source) throw new Error('app.ts missing');
   return source;
 }
