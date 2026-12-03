@@ -98,6 +98,7 @@ describe('T07 doctor --probe-build', { timeout: TEST_TIMEOUT }, () => {
     expect(result.check?.status).toBe('ok');
     expect(result.check?.message).toContain('esbuild');
     expect(result.check?.message).toContain('does not prove the wiring of your config');
+    expect(result.status).toBe(1);
   });
 
   it('T07-3 a project whose plugin does not transform the marker is an error', () => {

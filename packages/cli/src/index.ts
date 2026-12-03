@@ -44,11 +44,11 @@ function lookupFor(errors: AnalysisError[], graphs: () => DependencyGraph[]): Co
 }
 
 /** `doctor`: reads the environment, never the application. Exit 1 when a check is an error, 2 on a usage error. */
-async function runDoctorCommand(argv: string[]): Promise<never> {
+async function runDoctorCommand(argv: string[]): Promise<number> {
   const args = parseArgs(argv);
   if (args.help) {
     console.log(CLI_USAGE);
-    process.exit(0);
+    return 0;
   }
   const usageError = findDoctorUsageError(argv);
   if (usageError) {
@@ -57,7 +57,7 @@ async function runDoctorCommand(argv: string[]): Promise<never> {
     } else {
       console.error(`❌ ${usageError}\n   Run with --help for the flags.`);
     }
-    process.exit(2);
+    return 2;
   }
   const first = runDoctor({ cwd: process.cwd(), project: args.project });
   // Opt-in: one more check that builds a marker of its own with the project's plugin and esbuild.
@@ -65,7 +65,39 @@ async function runDoctorCommand(argv: string[]): Promise<never> {
     ? doctorResult([...first.checks, await probeMarkerBuild(process.cwd())])
     : first;
   console.log(args.json ? JSON.stringify(buildDoctorReport(result)) : renderDoctorText(result));
-  process.exit(result.exitCode);
+  return result.exitCode;
+}
+
+/**
+ * `process.exit` drops bytes still queued on a full pipe. Leave once both streams have accepted
+ * an empty write. A failed write calls its callback and then emits `error`. That callback does
+ * not count: the `error` listener is what exits, so a reader that closes the pipe still ends.
+ */
+function exitWhenFlushed(code: number): void {
+  process.exitCode = code;
+  let stdoutDone = false;
+  let stderrDone = false;
+  let stopped = false;
+  const stop = (): void => {
+    if (stopped) return;
+    stopped = true;
+    process.exit(code);
+  };
+  const finish = (): void => {
+    if (stdoutDone && stderrDone) stop();
+  };
+  process.stdout.on('error', stop);
+  process.stderr.on('error', stop);
+  process.stdout.write('', (err) => {
+    if (err) return;
+    stdoutDone = true;
+    finish();
+  });
+  process.stderr.write('', (err) => {
+    if (err) return;
+    stderrDone = true;
+    finish();
+  });
 }
 
 /**
@@ -73,28 +105,27 @@ async function runDoctorCommand(argv: string[]): Promise<never> {
  * Reads tsconfig.json (or --project override), analyzes all containers,
  * and reports any validation errors.
  */
-function main() {
-  if (isDoctorCommand(process.argv.slice(2))) {
-    void runDoctorCommand(process.argv.slice(3));
-    return;
+function run(argv: string[]): number | Promise<number> {
+  if (isDoctorCommand(argv)) {
+    return runDoctorCommand(argv.slice(1));
   }
-  const args = parseArgs(process.argv.slice(2));
+  const args = parseArgs(argv);
   const { project: projectArg, json, graph, mermaid } = args;
   const cwd = process.cwd();
 
   if (args.help) {
     console.log(CLI_USAGE);
-    process.exit(0);
+    return 0;
   }
 
-  const usageError = findUsageError(process.argv.slice(2), args);
+  const usageError = findUsageError(argv, args);
   if (usageError) {
     if (json) {
       console.log(JSON.stringify(buildFatalReport(usageError)));
     } else {
       console.error(`❌ ${usageError}\n   Run with --help for the flags.`);
     }
-    process.exit(2);
+    return 2;
   }
 
   if (checkTypeScript(ts.version) === 'unsupported') {
@@ -104,7 +135,7 @@ function main() {
     } else {
       console.error(`❌ ${message}`);
     }
-    process.exit(1);
+    return 1;
   }
 
   if (checkTypeScript(ts.version) === 'unknown') {
@@ -136,7 +167,7 @@ function main() {
     } else {
       console.error(`❌ ${message}`);
     }
-    process.exit(1);
+    return 1;
   }
 
   if (!json) info(`Analyzing project: ${tsconfigPath}`);
@@ -149,7 +180,7 @@ function main() {
       console.error('❌ TypeScript config errors:');
       messages.forEach(m => console.error(`   ${m}`));
     }
-    process.exit(1);
+    return 1;
   }
 
   // Root names only. A references-only tsconfig has none, and its references are not opened.
@@ -162,7 +193,7 @@ function main() {
     } else {
       console.error(`❌ ${message}`);
     }
-    process.exit(1);
+    return 1;
   }
 
   if (references.length > 0) {
@@ -171,7 +202,7 @@ function main() {
 
   // The project is the tsconfig that is analysed, not the folder the CLI was started from: the declaration files of
   // this project are its own, and its ids are relative to it, as the plugin reads them.
-  TSContext.runWithProjectRoot(projectRoot, () => {
+  return TSContext.runWithProjectRoot(projectRoot, () => {
     const program = ts.createProgram(fileNames, options);
     const missing = fileNames.find((name) => program.getSourceFile(name) === undefined);
     if (missing !== undefined) {
@@ -181,7 +212,7 @@ function main() {
       } else {
         console.error(`❌ ${message}`);
       }
-      process.exit(1);
+      return 1;
     }
     const analyzer = new Analyzer(program);
 
@@ -193,7 +224,7 @@ function main() {
       if (args.explain !== undefined) {
         const run = runExplain(analyzer.extractAll(), args.explain, { container: args.container, json, cwd });
         console.log(run.output);
-        process.exit(run.exitCode);
+        return run.exitCode;
       }
 
       if (!json) info('🔍 Validating all dependency containers...');
@@ -206,7 +237,7 @@ function main() {
         } else {
           console.error(`❌ ${message}`);
         }
-        process.exit(1);
+        return 1;
       }
 
       let cachedGraphs: DependencyGraph[] | undefined;
@@ -220,9 +251,9 @@ function main() {
         if (!json) info(`retention report written to: ${written}`);
       }
 
-      const writeManifest = (): void => {
-        if (args.tokensManifest === undefined && args.contractVersion === undefined) return;
-        if (errors.length > 0) return;
+      const writeManifest = (): boolean => {
+        if (args.tokensManifest === undefined && args.contractVersion === undefined) return false;
+        if (errors.length > 0) return false;
         try {
           const written = emitTokensManifest({
             tokensManifest: args.tokensManifest,
@@ -232,6 +263,7 @@ function main() {
             program,
           });
           if (!json) info(`tokens manifest written to: ${written}`);
+          return false;
         } catch (error: unknown) {
           const message = error instanceof Error ? error.message : String(error);
           if (json) {
@@ -239,7 +271,7 @@ function main() {
           } else {
             console.error(`❌ ${message}`);
           }
-          process.exit(1);
+          return true;
         }
       };
 
@@ -251,28 +283,28 @@ function main() {
           if (!json) info(`📊 Graph written to: ${filePath}`);
         }
         if (mermaid) {
-          writeManifest();
+          if (writeManifest()) return 1;
           console.log(exportMermaid(allGraphs));
-          process.exit(0);
+          return 0;
         }
       }
 
       if (json) {
-        writeManifest();
+        if (writeManifest()) return 1;
         console.log(JSON.stringify(buildJsonReport(errors, cwd, lookupFor(errors, graphsOnce), { filesAnalyzed, containerCount })));
-        process.exit(errors.length > 0 ? 1 : 0);
+        return errors.length > 0 ? 1 : 0;
       }
 
       if (errors.length > 0) {
         console.error(`\n❌ Validation failed — ${errors.length} error(s) found:\n`);
         console.error(renderTextReport(errors, cwd, lookupFor(errors, graphsOnce)));
         console.error('');
-        process.exit(1);
+        return 1;
       }
 
-      writeManifest();
+      if (writeManifest()) return 1;
       info('✅ Validation passed! No errors found.');
-      process.exit(0);
+      return 0;
     } catch (e: unknown) {
       const message = e instanceof Error ? e.message : String(e);
       if (json) {
@@ -283,7 +315,7 @@ function main() {
       } else {
         console.error(`\n❌ Unexpected error: ${message}`);
       }
-      process.exit(1);
+      return 1;
     }
   });
 }
@@ -304,5 +336,13 @@ function isCliEntry(): boolean {
 }
 
 if (isCliEntry()) {
-  main();
+  void Promise.resolve()
+    .then(() => run(process.argv.slice(2)))
+    .then((code) => {
+      exitWhenFlushed(code);
+    })
+    .catch((error: unknown) => {
+      console.error(error instanceof Error ? error : String(error));
+      exitWhenFlushed(1);
+    });
 }
