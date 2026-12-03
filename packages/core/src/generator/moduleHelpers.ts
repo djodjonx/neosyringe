@@ -80,12 +80,7 @@ export function formatTokenText(head: string): string {
   return `${head}(token: unknown): string {
     if (typeof token === 'function') return token.name || String(token);
     if (typeof token !== 'string') return String(token);
-    const parts = token.split('_');
-    const last = parts[parts.length - 1];
-    if (parts.length > 1 && /^[a-f0-9]{6,12}$/i.test(last)) {
-      return parts.slice(0, -1).join('_');
-    }
-    return token;
+    return token.replace(/_[a-f0-9]{6,12}$/i, '');
   }`;
 }
 

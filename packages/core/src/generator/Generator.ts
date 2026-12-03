@@ -943,7 +943,7 @@ export const ${variableName || 'container'} = ${instantiation};
 
     return `// For debugging/inspection — token IDs are stripped by DCE in production
   public get _graph() {
-    if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'production') return [];
+    if (typeof process !== 'undefined' && process.env?.['NODE_ENV'] === 'production') return [];
     return ${JSON.stringify(Array.from(graph.nodes.keys()))};
   }
 
@@ -951,7 +951,7 @@ export const ${variableName || 'container'} = ${instantiation};
   // enough to render an actual dependency graph (e.g. as DOT or mermaid)
   // instead of just a flat list. Stripped by DCE in production, same as _graph.
   public get _dependencyGraph() {
-    if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'production') return [];
+    if (typeof process !== 'undefined' && process.env?.['NODE_ENV'] === 'production') return [];
     return ${JSON.stringify(edges)};
   }`;
   }
@@ -982,14 +982,14 @@ function containerState(
   }`;
   const scopeFields = `private _closed = false;
   ${borrowed}
-  private _destroyWork?: Promise<void>;`;
+  private _destroyWork?: Promise<void> | undefined;`;
   const eagerField = !hasAsync && eagerLines.length > 0 ? '\n  private _eagerOnce = false;' : '';
   if (hoistLife) return { stateFields: `private _initJournal: unknown[] = [];\n  ${borrowed}`, eagerField: '' };
   const stateFields = hasAsync
     ? `private _state: 'created' | 'initializing' | 'cancelling' ${reconfigurable ? "| 'reconfiguring' " : ''}| 'ready' | 'failed' | 'destroying' | 'destroyed' = 'created';
-  private _initWork?: Promise<void>;
-  declare private _initObserved?: Promise<void>;
-  declare private _ic?: { controller?: ${controllerTypeName(className)}; signal?: ${signalTypeName(className)}; cancel?: { readonly reason: unknown }; aborted?: { readonly reason: unknown }; early?: { readonly promise: Promise<void>; readonly resolve: () => void; readonly reject: (reason: unknown) => void } };
+  private _initWork?: Promise<void> | undefined;
+  declare private _initObserved?: Promise<void> | undefined;
+  declare private _ic?: { controller?: ${controllerTypeName(className)} | undefined; signal?: ${signalTypeName(className)} | undefined; cancel?: { readonly reason: unknown } | undefined; aborted?: { readonly reason: unknown } | undefined; early?: { readonly promise: Promise<void>; readonly resolve: () => void; readonly reject: (reason: unknown) => void } | undefined } | undefined;
   private _failure: unknown;
   private _initRunning = false;
   private _initJournal: unknown[] = [];

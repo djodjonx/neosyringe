@@ -950,13 +950,13 @@ export function asyncLifeClass(className: string, signal: string, controller: st
   return `abstract class ${className} {
   declare protected name: string;
   declare protected _state: 'created' | 'initializing' | 'cancelling' | 'ready' | 'failed' | 'destroying' | 'destroyed';
-  declare protected _initWork?: Promise<void>;
-  declare protected _initObserved?: Promise<void>;
-  declare protected _ic?: { controller?: ${controller}; signal?: ${signal}; cancel?: { readonly reason: unknown }; aborted?: { readonly reason: unknown }; early?: { readonly promise: Promise<void>; readonly resolve: () => void; readonly reject: (reason: unknown) => void } };
+  declare protected _initWork?: Promise<void> | undefined;
+  declare protected _initObserved?: Promise<void> | undefined;
+  declare protected _ic?: { controller?: ${controller} | undefined; signal?: ${signal} | undefined; cancel?: { readonly reason: unknown } | undefined; aborted?: { readonly reason: unknown } | undefined; early?: { readonly promise: Promise<void>; readonly resolve: () => void; readonly reject: (reason: unknown) => void } | undefined } | undefined;
   declare protected _failure: unknown;
   declare protected _initRunning: boolean;
   declare protected _closed: boolean;
-  declare protected _destroyWork?: Promise<void>;
+  declare protected _destroyWork?: Promise<void> | undefined;
   declare protected _syncInit: number;
 
   ${touchClosedMethod(false, 'protected')}

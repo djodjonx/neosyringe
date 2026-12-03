@@ -135,7 +135,7 @@ export function emitOverrideMany(input: OverrideManyInput, names: ManyNames): st
   public overrideMany(entries: readonly ${names.overrideEntry}[]): Promise<void> {
     try {
       ${input.gates}
-      const __neoEntries = entries.map(([token, factory]) => [token, factory] as const);
+      const __neoEntries: readonly (readonly [unknown, () => unknown])[] = entries.map(([token, factory]) => [token, factory] as const);
       const __neoNext = new Map(this.overrides);
       const __neoSeen = new Set<unknown>();
       for (const [token, factory] of __neoEntries) {
