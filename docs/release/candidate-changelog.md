@@ -71,6 +71,7 @@ Packages with code changes: `@djodjonx/neosyringe-core`, `@djodjonx/neosyringe`,
 - `destroy()`, `override()`, `overrideMany()` and `clearOverrides()` observe a promise a disposer returns as soon as it is collected: a disposer that rejects while another is still pending is reported in the `AggregateError` and no `unhandledRejection` is emitted (this change).
 - `destroy()`, `override()`, `overrideMany()` and `clearOverrides()` dispose a service before every disposable service it reaches through services with no disposer or through a `multi` token, and the dependency of an asynchronously disposed service waits for its promise (this change).
 - A child container no longer keeps a value it read from its parent alive: a parent transient resolved through a child is collected once the caller drops it (this change).
+- An abort delivered after `initialize({ signal })` finished its work no longer changes what the promise settles with and is not counted in `cancellations` (this change).
 
 ## Stage F: initialization, cancellation, observation (topics 11, 12, 19, 22)
 

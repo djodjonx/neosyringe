@@ -62,6 +62,7 @@ export const FROZEN_INITIALIZE_FULL = `public initialize(options?: { readonly si
     });
     this._initObserved = __neoObserved;
     const __neoRelay = (): void => {
+      if (!this._initRunning && this._state !== 'initializing') return;
       const __neoReason: unknown = __neoUser?.reason;
       const __neoSlot = this._ic ??= {};
       __neoSlot.cancel = { reason: __neoReason };
@@ -209,6 +210,7 @@ export const FROZEN_INITIALIZE_MINIMAL = `public initialize(options?: { readonly
     });
     this._initObserved = __neoObserved;
     const __neoRelay = (): void => {
+      if (!this._initRunning && this._state !== 'initializing') return;
       const __neoReason: unknown = __neoUser?.reason;
       const __neoSlot = this._ic ??= {};
       __neoSlot.cancel = { reason: __neoReason };

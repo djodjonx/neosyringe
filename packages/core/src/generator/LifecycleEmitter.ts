@@ -673,6 +673,7 @@ ${reconfigurable ? "    if (this._state === 'reconfiguring') return Promise.reje
     });
     this._initObserved = __neoObserved;
     const __neoRelay = (): void => {
+      if (!this._initRunning && this._state !== 'initializing') return;
       ${observation ? 'this._neoObs().cancelled();\n      ' : ''}const __neoReason: unknown = __neoUser?.reason;
       const __neoSlot = this._ic ??= {};
       __neoSlot.cancel = { reason: __neoReason };
@@ -878,6 +879,7 @@ function initializeHead(signal: string): string {
     });
     this._initObserved = __neoObserved;
     const __neoRelay = (): void => {
+      if (!this._initRunning && this._state !== 'initializing') return;
       const __neoReason: unknown = __neoUser?.reason;
       const __neoSlot = this._ic ??= {};
       __neoSlot.cancel = { reason: __neoReason };
