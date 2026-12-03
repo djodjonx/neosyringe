@@ -200,7 +200,7 @@ describe('CI workflows', () => {
     expect(commands.some(command => command.includes('qualify.mjs') && command.includes('--profile full --run --measure'))).toBe(true);
     expect(commands.some(command => command.includes('--publish') || command.includes('npm publish'))).toBe(false);
     expect(jobs.qualify!.steps.every(step => !step.continueOnError)).toBe(true);
-    const checkout = jobs.qualify!.steps.find(step => step.uses === 'actions/checkout@v4');
+    const checkout = jobs.qualify!.steps.find(step => step.uses === 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262');
     expect(checkout?.with.ref).toBe('${{ github.sha }}');
   });
 
@@ -287,7 +287,7 @@ describe('CI workflows', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     const required = jobs.required;
     expect(required?.if).toBe('always()');
-    expect(required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'workflow-lint', 'pr-title']);
+    expect(required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'workflow-lint', 'pr-title', 'windows']);
     expect(runs(required!)).toContain('node scripts/ci/required-results.mjs');
     expect(runs(jobs['workflow-lint']!)).toContain('go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes=');
     expect(runs(jobs.test!)).toContain('pnpm test:ci');
@@ -381,7 +381,7 @@ describe('CI workflows', () => {
   it('B9 every continue-on-error is allow-listed and carries a same-line reason', () => {
     // A new continue-on-error fails here until it is added with the reason of its line.
     const allowed: Record<string, string[]> = {
-      '.github/workflows/ci.yml': ['Audit dependencies', 'historical-migration'],
+      '.github/workflows/ci.yml': ['historical-migration'],
       '.github/workflows/release.yml': ['Publish to VS Code Marketplace'],
       '.github/workflows/vscode-release.yml': ['Publish to VS Code Marketplace'],
       '.github/workflows/benchmark.yml': ['Compare'],
@@ -417,7 +417,7 @@ describe('CI workflows', () => {
     const ci = readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8').split('\n');
     expect(ci[11]).toBe('    runs-on: ubuntu-latest');
     expect(ci[14]).toContain('node-version:');
-    expect(ci[56]).toMatch(/^\s+continue-on-error: true # continue-on-error: /);
+    expect(ci[55]).toBe('        run: pnpm audit --prod --audit-level=high --ignore-registry-errors');
     expect(ci[66]).toBe('          node-version: 22');
     expect(ci[203]).toMatch(/^\s+continue-on-error: true # continue-on-error: /);
   });
@@ -430,7 +430,7 @@ describe('CI workflows', () => {
     const setup = windows?.steps.find((step) => step.uses === './.github/actions/setup-node-pnpm');
     expect(String(setup?.with['node-version'])).toBe('22');
     expect(runs(windows!)).toEqual(['pnpm build', 'pnpm -r --workspace-concurrency=1 --no-bail run test', 'pnpm test:e2e', 'node scripts/ci/consumer-dist.mjs']);
-    const checkoutAt = windows!.steps.findIndex((step) => step.uses === 'actions/checkout@v4');
+    const checkoutAt = windows!.steps.findIndex((step) => step.uses === 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262');
     const firstRunAt = windows!.steps.findIndex((step) => step.run !== undefined);
     expect(checkoutAt).toBeGreaterThanOrEqual(0);
     expect(firstRunAt).toBeGreaterThan(checkoutAt);
@@ -440,7 +440,7 @@ describe('CI workflows', () => {
   it('windows job full step sequence', () => {
     const windows = loadJobs('.github/workflows/ci.yml').windows;
     expect(windows?.steps.map((step) => step.uses ?? step.run)).toEqual([
-      'actions/checkout@v4',
+      'actions/checkout@11d5960a326750d5838078e36cf38b85af677262',
       './.github/actions/setup-node-pnpm',
       'pnpm build',
       'pnpm -r --workspace-concurrency=1 --no-bail run test',
@@ -456,18 +456,18 @@ describe('CI workflows', () => {
     expect(e2e?.if).toBe('${{ !cancelled() }}');
   });
 
-  it('windows job is not part of required.needs', () => {
+  it('windows job is part of required.needs', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     expect(jobs.windows).toBeDefined();
-    expect(jobs.required?.needs).not.toContain('windows');
-    expect(jobs.required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'workflow-lint', 'pr-title']);
+    expect(jobs.required?.needs).toContain('windows');
+    expect(jobs.required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'workflow-lint', 'pr-title', 'windows']);
   });
 
   it('pr-title job is required and runs on push and pull_request', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     expect(jobs.required?.needs).toContain('pr-title');
     expect(jobs['pr-title']?.if).toBeUndefined();
-    const checkout = jobs['pr-title']?.steps.find((step) => step.uses === 'actions/checkout@v4');
+    const checkout = jobs['pr-title']?.steps.find((step) => step.uses === 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262');
     expect(checkout?.with['fetch-depth']).toBe(0);
     const text = readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8');
     const start = text.indexOf('\n  pr-title:\n');
@@ -539,19 +539,19 @@ describe('CI workflows', () => {
     expect(jobs.verify?.if).toContain("github.event_name == 'workflow_dispatch'");
     expect(jobs.publish?.if).toContain("github.event_name == 'workflow_dispatch'");
     expect(jobs['release-please']?.if).toContain("github.event_name == 'workflow_dispatch'");
-    const releaseStep = jobs['release-please']?.steps.find((step) => step.uses === 'googleapis/release-please-action@v4');
+    const releaseStep = jobs['release-please']?.steps.find((step) => step.uses === 'googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071');
     expect(releaseStep?.if).toBe("github.event_name == 'workflow_run'");
     const sha = '${{ inputs.sha || github.event.workflow_run.head_sha }}';
     const uploadName = jobs.verify?.steps.find((step) => step.name === 'Upload qualified release')?.with.name;
-    const downloadName = jobs.publish?.steps.find((step) => step.uses === 'actions/download-artifact@v4')?.with.name;
+    const downloadName = jobs.publish?.steps.find((step) => step.uses === 'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093')?.with.name;
     const verifySha = jobs.verify?.steps.find((step) => step.env.SOURCE_SHA !== undefined)?.env.SOURCE_SHA;
     const publishSha = jobs.publish?.steps.find((step) => step.env.SOURCE_SHA !== undefined)?.env.SOURCE_SHA;
     expect(uploadName).toBe(`qualified-release-${sha}`);
     expect(downloadName).toBe(`qualified-release-${sha}`);
     expect(verifySha).toBe(sha);
     expect(publishSha).toBe(sha);
-    const verifyRef = jobs.verify?.steps.find((step) => step.uses === 'actions/checkout@v4')?.with.ref;
-    const publishRef = jobs.publish?.steps.find((step) => step.uses === 'actions/checkout@v4')?.with.ref;
+    const verifyRef = jobs.verify?.steps.find((step) => step.uses === 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262')?.with.ref;
+    const publishRef = jobs.publish?.steps.find((step) => step.uses === 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262')?.with.ref;
     expect(String(verifyRef)).toContain('inputs.sha');
     expect(String(publishRef)).toContain('inputs.sha');
     expect(jobs['update-examples']?.if ?? '').not.toContain('workflow_dispatch');
@@ -564,4 +564,138 @@ describe('CI workflows', () => {
     expect(command).toContain('npm dist-tag add "$name@$version" latest');
     for (const dir of ['neosyringe', 'core', 'unplugin', 'cli', 'lsp', 'ui']) expect(command).toContain(dir);
   });
+
+  it('#71 AC1 security job gates the production audit', () => {
+    const security = loadJobs('.github/workflows/ci.yml').security;
+    expect(security).toBeDefined();
+    const audit = security?.steps.find((step) => step.run === 'pnpm audit --prod --audit-level=high --ignore-registry-errors');
+    expect(audit?.run).toBe('pnpm audit --prod --audit-level=high --ignore-registry-errors');
+    expect(security?.continueOnError).toBe(false);
+    expect(security?.steps.every((step) => step.continueOnError === false)).toBe(true);
+  });
+
+  it('#71 AC3 audit.yml audits every dependency on schedule and manual only', () => {
+    const file = '.github/workflows/audit.yml';
+    expect(Object.keys(workflowOn(file)).sort()).toEqual(['schedule', 'workflow_dispatch']);
+    const jobs = loadJobs(file);
+    const lines = Object.values(jobs).flatMap((job) => runs(job).flatMap((command) => command.split('\n')));
+    expect(lines.some((line) => line.trim() === 'pnpm audit --audit-level=high')).toBe(true);
+    expect(lines.some((line) => line.includes('--prod'))).toBe(false);
+    const required = loadJobs('.github/workflows/ci.yml').required?.needs ?? [];
+    for (const id of Object.keys(jobs)) expect(required, id).not.toContain(id);
+  });
+
+  it('#71 AC4 every ignored advisory in audit.yml carries a same-line reason', () => {
+    const file = path.join(root, '.github/workflows/audit.yml');
+    const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+    expect(text).toContain('ignores=(');
+    expect(ignoresWithoutReason(text)).toEqual([]);
+    expect(ignoresWithoutReason('ignores=(\n)')).toEqual([]);
+    expect(ignoresWithoutReason('ignores=(\n  GHSA-0000-0000-0000\n)')).toEqual(['  GHSA-0000-0000-0000']);
+    const command = runs(loadJobs('.github/workflows/audit.yml').audit!).join('\n');
+    const configAt = command.indexOf('pnpm.auditConfig.ignoreGhsas');
+    const auditAt = command.indexOf('pnpm audit --audit-level=high');
+    expect(configAt).toBeGreaterThanOrEqual(0);
+    expect(auditAt).toBeGreaterThan(configAt);
+  });
+
+  it('#71 AC5 Required checks fail and name windows', () => {
+    const needs = loadJobs('.github/workflows/ci.yml').required?.needs ?? [];
+    expect(needs).toContain('windows');
+    const failure = spawnSync(process.execPath, ['scripts/ci/required-results.mjs'], {
+      cwd: root,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        JOB_RESULTS: JSON.stringify({ windows: { result: 'failure' }, test: { result: 'success' } }),
+      },
+    });
+    expect(failure.status).toBe(1);
+    expect(failure.stderr).toContain('windows=failure');
+    const success = spawnSync(process.execPath, ['scripts/ci/required-results.mjs'], {
+      cwd: root,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        JOB_RESULTS: JSON.stringify({
+          test: { result: 'success' },
+          security: { result: 'success' },
+          e2e: { result: 'success' },
+          'consumer-types': { result: 'success' },
+          distribution: { result: 'success' },
+          'typescript-6': { result: 'success' },
+          'workflow-lint': { result: 'success' },
+          'pr-title': { result: 'success' },
+          windows: { result: 'success' },
+        }),
+      },
+    });
+    expect(success.status).toBe(0);
+    const skipped = spawnSync(process.execPath, ['scripts/ci/required-results.mjs'], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, JOB_RESULTS: JSON.stringify({ windows: { result: 'skipped' } }) },
+    });
+    expect(skipped.status).toBe(1);
+  });
+
+  it('#71 AC6 every third-party action is pinned by commit', () => {
+    const files = readdirSync(path.join(root, '.github/workflows'))
+      .filter((name) => name.endsWith('.yml'))
+      .map((name) => `.github/workflows/${name}`);
+    files.push('.github/actions/setup-node-pnpm/action.yml');
+    const usesLine = /^\s*(?:-\s+)?uses:\s*(\S+)(.*)$/;
+    for (const file of files) {
+      const lines = readFileSync(path.join(root, file), 'utf8').split('\n');
+      for (const [index, line] of lines.entries()) {
+        const match = usesLine.exec(line);
+        if (!match) continue;
+        const ref = match[1] ?? '';
+        if (ref.startsWith('./')) continue;
+        expect(ref, `${file}:${index + 1}`).toMatch(/@[0-9a-f]{40}$/);
+        expect(match[2], `${file}:${index + 1}`).toMatch(/^\s+# v\d+$/);
+      }
+    }
+  });
+
+  it('#71 AC7 release workflows run vsce and ovsx from the lockfile', () => {
+    const files = readdirSync(path.join(root, '.github/workflows')).filter((name) => name.endsWith('.yml'));
+    for (const name of files) {
+      const file = `.github/workflows/${name}`;
+      for (const job of Object.values(loadJobs(file))) {
+        for (const command of runs(job)) expect(command, file).not.toContain('npx ');
+      }
+    }
+    const release = runs(loadJobs('.github/workflows/release.yml')['publish-vscode']!).join('\n');
+    const manual = runs(loadJobs('.github/workflows/vscode-release.yml')['publish-vscode']!).join('\n');
+    for (const command of [release, manual]) {
+      expect(command).toContain('pnpm exec vsce package --no-dependencies');
+      expect(command.split('\n').some((line) => line.trimStart().startsWith('pnpm exec ovsx publish'))).toBe(true);
+    }
+    const manifest: unknown = JSON.parse(readFileSync(path.join(root, 'packages/vscode-extension/package.json'), 'utf8'));
+    if (!isRecord(manifest) || !isRecord(manifest.devDependencies)) throw new Error('vscode-extension has no devDependencies');
+    expect(typeof manifest.devDependencies.ovsx).toBe('string');
+  });
 });
+
+/** Lines whose ignore would hide an advisory without a written reason. */
+function ignoresWithoutReason(text: string): string[] {
+  const bad: string[] = [];
+  let inArray = false;
+  for (const line of text.split('\n')) {
+    const flag = line.includes('--ignore');
+    if (!inArray) {
+      if (line.includes('ignores=(')) inArray = true;
+      if (flag) bad.push(line);
+      continue;
+    }
+    if (/^\s*\)$/.test(line)) {
+      inArray = false;
+      if (flag) bad.push(line);
+      continue;
+    }
+    if (line.trim() === '') continue;
+    if (flag || !/^\s*GHSA(-[0-9a-z]{4}){3} # \S.{19,}$/.test(line)) bad.push(line);
+  }
+  return bad;
+}
