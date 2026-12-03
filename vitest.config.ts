@@ -1,6 +1,13 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  // Vite 8 transforms TS with Oxc. Oxc leaves legacy decorators in the
+  // output unless this is set, and Node then rejects the file.
+  oxc: {
+    decorator: {
+      legacy: true,
+    },
+  },
   test: {
     globals: true,
     environment: 'node',
