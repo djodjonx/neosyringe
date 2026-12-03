@@ -29,7 +29,7 @@
   "devDependencies": {
     "tsdown": "0.20.0-beta.3",
     "typescript": "^5.9.3",
-    "vitest": "^4.0.17"
+    "vitest": "^4.1.0"
   },
   "repository": {
     "type": "git",

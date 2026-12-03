@@ -43,8 +43,9 @@
   },
   "devDependencies": {
     "@types/vscode": "^1.85.0",
-    "@vscode/vsce": "^3.0.0",
+    "@vscode/vsce": "^3.9.2",
     "esbuild": "^0.25.0",
-    "vitest": "^4.0.17"
+    "ovsx": "1.4.0",
+    "vitest": "^4.1.0"
   }
 }

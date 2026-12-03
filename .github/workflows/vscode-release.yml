@@ -16,7 +16,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - uses: ./.github/actions/setup-node-pnpm
 
@@ -32,7 +32,7 @@ jobs:
         working-directory: packages/vscode-extension
 
       - name: Package VSIX
-        run: npx @vscode/vsce package --no-dependencies
+        run: pnpm exec vsce package --no-dependencies
         working-directory: packages/vscode-extension
 
       - name: Create GitHub Release and upload VSIX
@@ -55,7 +55,7 @@ jobs:
         working-directory: packages/vscode-extension
         run: |
           VSIX=$(ls *.vsix | head -1)
-          npx ovsx publish "$VSIX" -p "$OVSX_TOKEN"
+          pnpm exec ovsx publish "$VSIX" -p "$OVSX_TOKEN"
           echo "Published $VSIX to Open VSX"
 
       - name: Publish to VS Code Marketplace
@@ -65,5 +65,5 @@ jobs:
         working-directory: packages/vscode-extension
         run: |
           VSIX=$(ls *.vsix | head -1)
-          npx @vscode/vsce publish --packagePath "$VSIX" -p "$VSCE_TOKEN"
+          pnpm exec vsce publish --packagePath "$VSIX" -p "$VSCE_TOKEN"
           echo "Published $VSIX to VS Code Marketplace"
