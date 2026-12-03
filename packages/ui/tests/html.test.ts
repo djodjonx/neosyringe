@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildProjectHtml, buildStandaloneHtml } from '../src/html';
+import { buildProjectHtml, buildStandaloneHtml, buildWebviewScript } from '../src/html';
 import type { SerializableGraph, SerializableNode } from '../src/types';
 
 const node: SerializableNode = {
@@ -298,13 +298,35 @@ describe('buildProjectHtml', () => {
     expect(html, 'the detail panel names it').toContain("'alias \u00B7 '");
   });
 
-  it('uses cspSource in the CSP script-src', () => {
+  it('webview policy pinned to the nonce', () => {
     const graphs = [{ projectName: 'App', graphs: [graph({ containerId: 'C', nodes: [svc('S')] })] }];
-    const withCsp = buildProjectHtml(graphs, undefined, 'https://vscode.example');
+    const uri = 'https://webview.test/media/file.js';
+    const withCsp = buildProjectHtml(graphs, 'N0nce', 'https://webview.test', uri, uri);
     const without = buildProjectHtml(graphs);
-    expect(withCsp).toContain('script-src https://cdn.jsdelivr.net https://vscode.example;');
-    expect(withCsp).not.toContain("script-src https://cdn.jsdelivr.net 'unsafe-inline'");
+    const directive = withCsp.match(/script-src ([^;]*);/)?.[1] ?? '';
+    expect(withCsp).toContain("script-src 'nonce-N0nce';");
+    expect(withCsp).not.toContain('cdn.jsdelivr.net');
+    expect(directive).not.toContain("'unsafe-inline'");
     expect(without).toContain("script-src https://cdn.jsdelivr.net 'unsafe-inline';");
+  });
+
+  it('every script tag carries the nonce in webview mode', () => {
+    const graphs = [{ projectName: 'App', graphs: [graph({ containerId: 'C', nodes: [svc('S')] })] }];
+    const uri = 'https://webview.test/media/file.js';
+    const html = buildProjectHtml(graphs, 'N0nce', 'https://webview.test', uri, uri);
+    const tags = html.match(/<script\b[^>]*>/g) ?? [];
+    expect(tags).toHaveLength(3);
+    for (const tag of tags) expect(tag).toContain('nonce="N0nce"');
+  });
+
+  it('error text escaped in the page script', () => {
+    const script = buildWebviewScript();
+    expect(script).toContain('esc(msg)');
+    expect(script).toContain('esc(line)');
+    expect(script).toContain('esc(String(err))');
+    expect(script).not.toContain('+ msg +');
+    expect(script).not.toContain('+ line +');
+    expect(script).not.toContain('+ String(err) +');
   });
 
   it('loads the main script from scriptUri', () => {
