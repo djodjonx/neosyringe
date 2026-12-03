@@ -37,7 +37,15 @@ yarn add -D @djodjonx/neosyringe-plugin
 
 ::: info Peer Dependencies
 - `typescript` `~5.9.3 || ~6.0.3` — the versions the release is qualified with (`packages/unplugin/package.json:40`, `docs/release/compatibility.md`). Outside it, the build, the ts-patch transformer and `neosyringe-check` stop with `NEO_TYPESCRIPT_UNSUPPORTED` (`packages/unplugin/src/index.ts:205`, `packages/unplugin/src/transformer.ts:62`, `packages/cli/src/index.ts:100`). The editor adds one diagnostic and keeps working (`packages/lsp/src/index.ts:32`). `neosyringe-check doctor` reports a `typescript` error and does not print that code (`packages/cli/src/doctor.ts:205`). A pre-release is a warning: the build warns once and continues (`packages/unplugin/src/index.ts:208`), and `neosyringe-check` prints one warning on stderr and continues (`packages/cli/src/index.ts:110`). <Badge type="tip" text="main only" />
-- `unplugin` (required for build plugin)
+- No other peer to install. `unplugin` is a dependency of the plugin and comes with it (`packages/unplugin/package.json:36`). `ts-patch` is an optional peer, only for the `tsc` route below (`packages/unplugin/package.json:39`, `packages/unplugin/package.json:42-45`).
+:::
+
+::: warning A tsconfig.json is required
+The plugin reads your compiler options from a `tsconfig.json`: the one its `project` option names (`packages/unplugin/src/index.ts:48`), or else the one TypeScript finds from the project root, the Vite `root` for Vite (`packages/unplugin/src/index.ts:133`, `packages/unplugin/src/index.ts:417`, `packages/core/src/resolveProjectConfig.ts:19-21`). Without one, the build of a container file stops with this error (`packages/core/src/resolveProjectConfig.ts:22-25`):
+
+```text
+[NeoSyringe] Could not find tsconfig.json in <project root>. Pass project to select a tsconfig.
+```
 :::
 
 ## Configure Your Build
@@ -159,32 +167,11 @@ Verified end-to-end against a real Rspack build (`@rspack/core`) outside of Nest
 
 Create pure TypeScript classes and interfaces. **No decorators needed!**
 
-```typescript
-// services/logger.ts
-export interface ILogger {
-  log(msg: string): void;
-}
+<<< @/../examples/getting-started/services/logger.ts#logger
 
-export class ConsoleLogger implements ILogger {
-  log(msg: string) {
-    console.log(`[LOG] ${msg}`);
-  }
-}
-```
+<<< @/../examples/getting-started/services/user.service.ts#user-service
 
-```typescript
-// services/user.service.ts
-import type { ILogger } from './logger';
-
-export class UserService {
-  constructor(private logger: ILogger) {}
-
-  createUser(name: string) {
-    this.logger.log(`Creating user: ${name}`);
-    return { id: crypto.randomUUID(), name };
-  }
-}
-```
+The service declares its field and assigns it in the constructor. A constructor parameter property (`constructor(private logger: ILogger) {}`) works with NeoSyringe too (`tests/e2e/generated-code.test.ts:548`), but the Vite TypeScript template sets `erasableSyntaxOnly`, which forbids it.
 
 ### Step 2: Configure the Container
 
@@ -192,40 +179,13 @@ export class UserService {
 Put your container configuration in a **dedicated file** (e.g., `container.ts`). The plugin replaces the entire file content with generated code.
 :::
 
-```typescript
-// container.ts
-import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
-import { ILogger, ConsoleLogger } from './services/logger';
-import { UserService } from './services/user.service';
+<<< @/../examples/getting-started/container.ts#container
 
-export const container = defineBuilderConfig({
-  name: 'AppContainer',
-  injections: [
-    // Bind interface to implementation
-    { token: useInterface<ILogger>(), provider: ConsoleLogger },
-    
-    // Autowire class (dependencies resolved automatically)
-    { token: UserService }
-  ]
-});
-```
+`ILogger` is an interface, so it is imported with `type`. The Vite TypeScript template sets `verbatimModuleSyntax`, and a plain import of a type fails with `TS1484`.
 
 ### Step 3: Use the Container
 
-```typescript
-// main.ts
-import { container } from './container';
-import { UserService } from './services/user.service';
-
-// Resolve with full type safety - no type assertions!
-const userService = container.resolve(UserService);
-// Type: UserService ✅ (automatically inferred)
-
-const user = userService.createUser('John Doe');
-// Full auto-completion available!
-
-console.log(user); // { id: 'xxx-xxx', name: 'John Doe' }
-```
+<<< @/../examples/getting-started/main.ts#main
 
 ::: tip Type Safety
 The `resolve()` method automatically infers the return type from the token. No manual type assertions needed!
