@@ -36,6 +36,10 @@ The generated container needs the global `AggregateError`. In TypeScript terms t
 
 - A Node 24 run of the candidate. The matrix lists 24 (`.github/workflows/ci.yml:15`); no run of it is cited on this page, and the local checks named here used Node v22.23.2.
 - A TypeScript version outside the declared range. The peer range of core, the CLI, the language server and the plugin is `SUPPORTED_TYPESCRIPT`: the two versions listed under Tested and their later patches (`packages/core/src/typescriptSupport.ts:6`, `packages/core/package.json:35`, `packages/unplugin/package.json:40`). It used to be `>=5.0.0`, which announced versions nobody ran. A version above it, TypeScript 7 included, is outside the range. The `distribution` job installs 7.0.2 and expects `NEO_TYPESCRIPT_UNSUPPORTED` (`.github/workflows/ci.yml:171-173`, `scripts/ci/consumer-dist.mjs:283-285`, `scripts/ci/consumer-dist.mjs:997`).
+- TypeScript 7, bundler plugin: not supported, checked on typescript 7.0.2 on 2026-12-03 ([report](./typescript-7)).
+- TypeScript 7, CLI: not supported, checked on typescript 7.0.2 on 2026-12-03 ([report](./typescript-7)).
+- TypeScript 7, editor plugin: not supported, checked on typescript 7.0.2 on 2026-12-03 ([report](./typescript-7)).
+- TypeScript 7, no-bundler tsc path: not supported, checked on typescript 7.0.2 on 2026-12-03 ([report](./typescript-7)).
 - Windows is not qualified. The CI jobs in this workflow use `ubuntu-latest` (`.github/workflows/ci.yml:12`). No file under `.github/workflows` sets `windows-latest`. `packages/unplugin/tests/t11-pipeline.test.ts:433` feeds Windows-shaped strings to the transform on the machine that runs the suite. That is not a Windows run.
 - `.mts` and `.cts` as container entries. A marker file whose name ends in `.mts` throws (`packages/unplugin/tests/t11-pipeline.test.ts:463-465`). A plain `.mts` or `.cts` file is left unchanged (`packages/unplugin/tests/t11-pipeline.test.ts:468-469`).
 - Bundled `.d.ts`. The manifest step asks for per-file declaration emit and says bundled declarations are not supported (`packages/core/src/generator/tokensManifest.ts:23-24`).
