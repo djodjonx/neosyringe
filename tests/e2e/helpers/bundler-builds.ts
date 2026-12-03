@@ -79,9 +79,16 @@ export interface ViteBuildOptions {
   paths?: Record<string, string[]>;
   /** Project-relative lib entry. Default `app.ts`. */
   entry?: string;
+  /** Extra `compilerOptions` of the written tsconfig, set after the defaults. `paths` is still merged. */
+  compilerOptions?: Record<string, unknown>;
 }
 
-function writeProject(files: Record<string, string>, dir?: string, paths?: Record<string, string[]>): string {
+function writeProject(
+  files: Record<string, string>,
+  dir?: string,
+  paths?: Record<string, string[]>,
+  compilerOptions?: Record<string, unknown>,
+): string {
   const root = dir ?? mkdtempSync(path.join(tmpdir(), 't22-bundle-'));
   const syringe = path.join(repoRoot, 'packages/neosyringe').replace(/\\/g, '/');
   for (const [name, text] of Object.entries(files)) place(root, name, text);
@@ -94,6 +101,7 @@ function writeProject(files: Record<string, string>, dir?: string, paths?: Recor
       module: 'ESNext',
       moduleResolution: 'bundler',
       strict: true,
+      ...compilerOptions,
       paths: { '@djodjonx/neosyringe': [syringe], ...paths },
     },
     include: ['**/*.ts'],
@@ -202,7 +210,7 @@ export async function buildViteAt(input: {
 }
 
 export async function buildWithVite(files: Record<string, string>, options?: ViteBuildOptions): Promise<BundlerBuild> {
-  const dir = writeProject(files, undefined, options?.paths);
+  const dir = writeProject(files, undefined, options?.paths, options?.compilerOptions);
   const previous = process.env.NODE_ENV;
   try {
     process.env.NODE_ENV = 'production';
