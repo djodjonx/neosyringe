@@ -243,6 +243,8 @@ export interface Controller {
   peak(): number;
   /** The factories of `names` wait until `open(name)`. */
   hold(...names: string[]): void;
+  /** The promise `hold` installed for `name`, the one the factory awaits. */
+  gate(name: string): Promise<void>;
   open(...names: string[]): void;
   openAll(): void;
   /** The factory `name` throws `error` once its gate is open; `undefined` lets it succeed again. */
@@ -275,6 +277,11 @@ function wire(): { ctl: Controller; probe: object } {
     peak: () => state.peak,
     hold(...names) {
       for (const name of names) gates.set(name, deferred());
+    },
+    gate(name) {
+      const found = gates.get(name);
+      if (found === undefined) throw new Error(`no gate for ${name}`);
+      return found.promise;
     },
     open(...names) {
       for (const name of names) gates.get(name)?.open();
