@@ -546,3 +546,124 @@ describe('a bare return in the editor', () => {
   });
 });
 
+const CONTAINER = `import { defineBuilderConfig } from '@djodjonx/neosyringe';
+export class Missing {}
+export class Service { constructor(public dep: Missing) {} }
+export const container = defineBuilderConfig({ injections: [{ token: Service }] });
+`;
+
+const OTHER_UNRESOLVED = `import { defineBuilderConfig } from '@djodjonx/neosyringe';
+import { Repo } from './not-written-yet';
+export const other = defineBuilderConfig({ injections: [{ token: Repo }] });
+`;
+
+const THIRD_UNRESOLVED = `import { defineBuilderConfig } from '@djodjonx/neosyringe';
+import { Repo } from './missing-a';
+export const third = defineBuilderConfig({ injections: [{ token: Repo }] });
+`;
+
+const OTHER_INTERFACE = `import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+export class A {}
+export const other = defineBuilderConfig({ injections: [{ token: useInterface(), provider: A }] });
+`;
+
+const USAGE = `import { useInterface } from '@djodjonx/neosyringe';
+import { container } from './container';
+container.resolve(useInterface());
+`;
+
+function editor(label: string, texts: Record<string, string>) {
+  const opened = project(label, texts);
+  const plugin = init({ typescript: ts }).create({
+    languageService: opened.service,
+    project: { getCurrentDirectory: () => opened.root },
+  });
+  return { opened, plugin };
+}
+
+function fileOf(opened: { files: Record<string, string> }, name: string): string {
+  const file = opened.files[name];
+  if (file === undefined) throw new Error(`file missing: ${name}`);
+  return file;
+}
+
+describe('analysis failures in the editor', () => {
+  it('keeps NEO_MISSING_PROVIDER of container.ts while other.ts imports an unresolved token', () => {
+    const two = editor('two-unresolved', { 'src/container.ts': CONTAINER, 'src/other.ts': OTHER_UNRESOLVED });
+    const container = fileOf(two.opened, 'src/container.ts');
+    const ofContainer = neo(two.plugin.getSemanticDiagnostics(container));
+    expect(ofContainer.filter((diagnostic) => textOf(diagnostic).includes('NEO_MISSING_PROVIDER'))).toHaveLength(1);
+
+    const three = editor('three-unresolved', {
+      'src/container.ts': CONTAINER,
+      'src/other.ts': OTHER_UNRESOLVED,
+      'src/third.ts': THIRD_UNRESOLVED,
+    });
+    const containerAgain = fileOf(three.opened, 'src/container.ts');
+    const ofThree = neo(three.plugin.getSemanticDiagnostics(containerAgain));
+    expect(ofThree.filter((diagnostic) => textOf(diagnostic).includes('NEO_MISSING_PROVIDER'))).toHaveLength(1);
+  });
+
+  it('keeps NEO_MISSING_PROVIDER when another builder fails to parse', () => {
+    const opened = editor('failed-builder', { 'src/container.ts': CONTAINER, 'src/other.ts': OTHER_INTERFACE });
+    const container = fileOf(opened.opened, 'src/container.ts');
+    const other = fileOf(opened.opened, 'src/other.ts');
+    const ofContainer = neo(opened.plugin.getSemanticDiagnostics(container));
+    expect(ofContainer.filter((diagnostic) => textOf(diagnostic).includes('NEO_MISSING_PROVIDER'))).toHaveLength(1);
+
+    const ofOther = neo(opened.plugin.getSemanticDiagnostics(other));
+    expect(ofOther).toHaveLength(1);
+    const diagnostic = ofOther[0];
+    if (diagnostic === undefined) throw new Error('diagnostic missing');
+    expect(diagnostic.code).toBe(9994);
+    expect(textOf(diagnostic)).toContain('analysis failed: useInterface() must have a type argument');
+    expect(diagnostic.start).toBe(OTHER_INTERFACE.indexOf('defineBuilderConfig('));
+  });
+
+  it('reports NEO_TOKEN_UNSUPPORTED on the registration', () => {
+    const one = editor('one-registration', { 'src/other.ts': OTHER_UNRESOLVED });
+    const other = fileOf(one.opened, 'src/other.ts');
+    const found = neo(one.plugin.getSemanticDiagnostics(other));
+    expect(found).toHaveLength(1);
+    const diagnostic = found[0];
+    if (diagnostic === undefined) throw new Error('diagnostic missing');
+    expect(diagnostic.code).toBe(9994);
+    expect(textOf(diagnostic)).toContain('NEO_TOKEN_UNSUPPORTED');
+    expect(diagnostic.start).toBe(OTHER_UNRESOLVED.indexOf('{ token: Repo }'));
+
+    const twoText = `import { defineBuilderConfig } from '@djodjonx/neosyringe';
+import { Repo, Other } from './not-written-yet';
+export const other = defineBuilderConfig({ injections: [{ token: Repo }, { token: Other }] });
+`;
+    const two = editor('two-registrations', { 'src/other.ts': twoText });
+    const file = fileOf(two.opened, 'src/other.ts');
+    const both = neo(two.plugin.getSemanticDiagnostics(file));
+    expect(both).toHaveLength(2);
+    expect(both.every((item) => item.code === 9994 && textOf(item).includes('NEO_TOKEN_UNSUPPORTED'))).toBe(true);
+    expect(both.map((item) => item.start).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual(
+      [twoText.indexOf('{ token: Repo }'), twoText.indexOf('{ token: Other }')].sort((a, b) => a - b),
+    );
+  });
+
+  it('shows one analysis-failed diagnostic when the analysis still throws', () => {
+    const opened = editor('analysis-failed', { 'src/container.ts': CONTAINER, 'src/usage.ts': USAGE });
+    const usage = fileOf(opened.opened, 'src/usage.ts');
+    const container = fileOf(opened.opened, 'src/container.ts');
+    const first = neo(opened.plugin.getSemanticDiagnostics(usage));
+    const second = neo(opened.plugin.getSemanticDiagnostics(usage));
+    expect(first).toHaveLength(1);
+    expect(second).toHaveLength(1);
+    const diagnostic = first[0];
+    if (diagnostic === undefined || second[0] === undefined) throw new Error('diagnostic missing');
+    expect(textOf(diagnostic).startsWith('[NeoSyringe] analysis failed')).toBe(true);
+    expect(diagnostic.code).toBe(9999);
+    expect(diagnostic.category).toBe(ts.DiagnosticCategory.Error);
+    expect(diagnostic.start).toBe(0);
+    expect(textOf(second[0])).toBe(textOf(diagnostic));
+    expect(second[0].start).toBe(0);
+    expect(second[0].code).toBe(9999);
+    const ofContainer = neo(opened.plugin.getSemanticDiagnostics(container));
+    expect(ofContainer.filter((item) => item.code === 9995 && textOf(item).includes('NEO_MISSING_PROVIDER'))).toHaveLength(1);
+  });
+});
+

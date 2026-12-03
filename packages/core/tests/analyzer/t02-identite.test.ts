@@ -438,41 +438,48 @@ describe('T02 identité des tokens', () => {
     expect(() => validator.validate(graph)).toThrow(/Missing injection/);
   });
 
-  it('T02 constructeur any ou nom non résolu lève NEO_TOKEN_UNSUPPORTED', () => {
+  it('T02 constructeur any ou nom non résolu donne NEO_TOKEN_UNSUPPORTED à l\'enregistrement', () => {
     const header = `import { defineBuilderConfig } from '@djodjonx/neosyringe';\n`;
-    const sources = [
-      `
-        ${header}
-        export class TakesAny { constructor(public value: any) {} }
-        export const c = defineBuilderConfig({ injections: [{ token: TakesAny }] });
-      `,
-      `
-        ${header}
-        export class TakesMissing { constructor(public value: MissingName) {} }
-        export const c = defineBuilderConfig({ injections: [{ token: TakesMissing }] });
-      `,
-    ];
-    for (const source of sources) {
+    const required = [
+      ['TakesAny', 'export class TakesAny { constructor(public value: any) {} }'],
+      ['TakesMissing', 'export class TakesMissing { constructor(public value: MissingName) {} }'],
+    ] as const;
+    for (const [name, body] of required) {
+      const source = `${header}${body}\nexport const c = defineBuilderConfig({ injections: [{ token: ${name} }] });\n`;
       const fileName = path.join(process.cwd(), 't02-virtual/ctor-param.ts');
       const local = createProgram(new Map([[fileName, source]]));
       const analyzer = new Analyzer(local);
-      const thrown: unknown[] = [];
+      let extracted = false;
       try {
         analyzer.extract();
+        extracted = true;
       } catch (error) {
-        thrown.push(error);
+        expect(error).toBeUndefined();
       }
-      try {
-        analyzer.extractForFile(fileName);
-      } catch (error) {
-        thrown.push(error);
-      }
-      expect(thrown).toHaveLength(2);
-      for (const error of thrown) {
-        expect(error).toBeInstanceOf(NeoTokenError);
-        expect((error as NeoTokenError).code).toBe('NEO_TOKEN_UNSUPPORTED');
-      }
+      expect(extracted).toBe(true);
+      const result = analyzer.extractForFile(fileName);
+      const tokenErrors = result.errors.filter((error) => error.code === 'NEO_TOKEN_UNSUPPORTED');
+      expect(tokenErrors).toHaveLength(1);
+      const error = tokenErrors[0];
+      if (error === undefined) throw new Error('diagnostic missing');
+      expect(error.message.startsWith('NEO_TOKEN_UNSUPPORTED:')).toBe(true);
+      expect(error.node.getStart(error.sourceFile)).toBe(source.indexOf(`{ token: ${name} }`));
     }
+
+    const optional = `${header}export class TakesOptional { constructor(public value?: MissingName) {} }\nexport const c = defineBuilderConfig({ injections: [{ token: TakesOptional }] });\n`;
+    const optionalFile = path.join(process.cwd(), 't02-virtual/ctor-optional.ts');
+    const optionalProgram = createProgram(new Map([[optionalFile, optional]]));
+    const optionalAnalyzer = new Analyzer(optionalProgram);
+    let optionalExtracted = false;
+    try {
+      optionalAnalyzer.extract();
+      optionalExtracted = true;
+    } catch (error) {
+      expect(error).toBeUndefined();
+    }
+    expect(optionalExtracted).toBe(true);
+    const optionalResult = optionalAnalyzer.extractForFile(optionalFile);
+    expect(optionalResult.errors.filter((error) => error.code === 'NEO_TOKEN_UNSUPPORTED')).toHaveLength(0);
   });
 
   it('T02-P14 Repo<N1.User> et Repo<N2.User> sont distincts', () => {
