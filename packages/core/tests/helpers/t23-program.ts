@@ -17,7 +17,8 @@ import {
  * Real strict Program over emitted output, topic 23 B5.
  * `createFastProgram` forces `lib.es5` and `types: []`, so it cannot see `AggregateError`,
  * `Promise.allSettled` or `Error.cause`. Here the lib is a real es2022 lib (parsed once, cached),
- * and the options are the strict set a consumer turns on: strict, noImplicitAny, strictFunctionTypes.
+ * and the options are the strict set a consumer turns on: strict, noImplicitAny, strictFunctionTypes,
+ * plus the six flags a `tsc --init` project (and `noPropertyAccessFromIndexSignature`) type-checks with.
  */
 const STRICT_OPTIONS: ts.CompilerOptions = {
   target: ts.ScriptTarget.ES2022,
@@ -28,6 +29,12 @@ const STRICT_OPTIONS: ts.CompilerOptions = {
   strict: true,
   noImplicitAny: true,
   strictFunctionTypes: true,
+  noUncheckedIndexedAccess: true,
+  exactOptionalPropertyTypes: true,
+  noPropertyAccessFromIndexSignature: true,
+  noUncheckedSideEffectImports: true,
+  isolatedModules: true,
+  verbatimModuleSyntax: true,
   allowImportingTsExtensions: true,
   noEmit: true,
   skipLibCheck: true,
@@ -342,6 +349,37 @@ function extraCases(profile: 'full' | 'minimal'): EmissionCase[] {
   ];
 }
 
+/** A multi token and an alias in one container. The profile is in the source, so full and minimal emit differently. */
+function multiAliasSource(profile: 'full' | 'minimal'): string {
+  return `
+  ${STUB}
+  interface T23Item { n: number }
+  interface T23Alias { n: number }
+  const item = useInterface<T23Item>();
+  const alias = useInterface<T23Alias>();
+  export class T23Leaf { n = 1; }
+  export const box = defineBuilderConfig({
+    name: 'T23MultiAlias',
+    runtime: { profile: '${profile}' },
+    injections: [
+      { token: item, useFactory: true, dependencies: [], multi: true, provider: () => ({ n: 1 }) },
+      { token: item, useFactory: true, dependencies: [], multi: true, provider: () => ({ n: 2 }) },
+      { token: T23Leaf },
+      { token: alias, useExisting: T23Leaf },
+    ],
+  });
+`;
+}
+
+function multiAliasCases(profile: 'full' | 'minimal'): EmissionCase[] {
+  const source = multiAliasSource(profile);
+  const base = { profile, source, parent: false };
+  return [
+    { ...base, name: `${profile} multi alias overrides`, testOverrides: true },
+    { ...base, name: `${profile} multi alias observation`, testOverrides: false, observation: true },
+  ];
+}
+
 /**
  * Every matrix cell, the full cells again with `testOverrides` on (the override variant),
  * then multi registrations and disposable lifecycles in both profiles.
@@ -363,6 +401,8 @@ export const CASES: readonly EmissionCase[] = [
   })),
   ...extraCases('full'),
   ...extraCases('minimal'),
+  ...multiAliasCases('full'),
+  ...multiAliasCases('minimal'),
   ...ctxCases('full'),
   ...ctxCases('minimal'),
 ];

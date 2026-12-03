@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
+import { EMITTERS as BUILD_EMITTERS, withBuilt } from '../helpers/e17-build';
 import {
   CASES,
   EMITTERS,
@@ -13,7 +14,7 @@ import { warmLibCache } from '../fastProgram';
 
 /**
  * T23 B5, slice S3a. Emitted code carries no unsafe explicit type and type-checks in a real strict Program
- * (strict, noImplicitAny, strictFunctionTypes, lib es2022) together with a consumer source.
+ * (strict, noImplicitAny, strictFunctionTypes, the tsc --init flags, lib es2022) together with a consumer source.
  * One test per emitter file: a `: any` put back in a template of that file turns its test red.
  */
 
@@ -52,6 +53,53 @@ describe('T23-P7 no unsafe types in emitted output', () => {
     },
     240_000,
   );
+});
+
+describe('T23 strict flags on the shapes that failed under them', () => {
+  it('T23-S2 exactOptionalPropertyTypes: async and lifecycle cases type-check', () => {
+    const issues = issuesOf(CASES.filter((item) => /async|lifecycle/.test(item.name)));
+    expect(issues.diagnostics, 'exactOptionalPropertyTypes on async and lifecycle output').toEqual([]);
+  }, 120_000);
+
+  it('T23-S3 a multi token and an alias with testOverrides type-check, full and minimal', () => {
+    const issues = issuesOf(CASES.filter((item) => item.name.endsWith('multi alias overrides')));
+    expect(issues.diagnostics, 'strict Program of a multi token and an alias with testOverrides').toEqual([]);
+  }, 120_000);
+
+  it('T23-S5 a not-found error names an interface token without its hash', async () => {
+    const source = `
+      import { defineBuilderConfig } from '@djodjonx/neosyringe';
+      declare function defineBuilderConfig<T>(config: T): T;
+      export class T23Present { n = 1; }
+      export const box = defineBuilderConfig({
+        name: 'T23Missing',
+        injections: [{ token: T23Present }],
+      });
+    `;
+    const end = (box: object, token: string): string => {
+      const resolve = Reflect.get(box, 'resolve');
+      if (typeof resolve !== 'function') throw new Error('no resolve');
+      try {
+        Reflect.apply(resolve, box, [token]);
+      } catch (error) {
+        if (error instanceof Error) return error.message;
+        throw error;
+      }
+      throw new Error(`resolve(${JSON.stringify(token)}) did not throw`);
+    };
+    for (const emitter of BUILD_EMITTERS) {
+      for (const shared of [false, true]) {
+        await withBuilt(source, { emitter, shared }, (built) => {
+          const box = built.box();
+          const where = `${emitter} shared=${shared}`;
+          expect(end(box, 'ILogger_dd2da041'), where).toMatch(/: ILogger$/);
+          expect(end(box, 'A_B'), where).toMatch(/: A_B$/);
+          expect(end(box, '_abcdef'), where).toMatch(/: $/);
+          expect(end(box, ''), where).toMatch(/: $/);
+        });
+      }
+    }
+  }, 120_000);
 });
 
 const GOOD_MODULE = `
@@ -100,6 +148,13 @@ describe('T23-P7 the strict Program harness itself', () => {
   it('T23-W5 the unsafe-type check flags an explicit any and names the file', () => {
     const source = 'export const value: any = 1;\n';
     expect(unsafeTypesMessage(source, 'out.ts')).toBe(`out.ts: unsafe type at ${source.indexOf('any')}`);
+  });
+
+  it('T23-W6 reports an undefined write to an optional member, and accepts it with | undefined', () => {
+    const broken = strictOf('class A { x?: number; c(): void { this.x = undefined; } }\nexport {};\n');
+    expect(broken.map((item) => item.code)).toEqual([2412]);
+    const fixed = strictOf('class A { x?: number | undefined; c(): void { this.x = undefined; } }\nexport {};\n');
+    expect(fixed).toEqual([]);
   });
 });
 
