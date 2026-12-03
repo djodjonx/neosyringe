@@ -47,12 +47,12 @@
   "devDependencies": {
     "@rspack/core": "2.3.1",
     "esbuild": "0.27.2",
-    "rollup": "4.55.2",
+    "rollup": "4.59.0",
     "ts-patch": "^3.3.0",
     "tsdown": "0.20.0-beta.3",
     "typescript": "^5.9.3",
     "vite": "8.3.6",
-    "vitest": "^4.0.17",
+    "vitest": "^4.1.0",
     "webpack": "5.112.2"
   },
   "repository": {

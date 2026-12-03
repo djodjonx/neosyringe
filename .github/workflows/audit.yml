@@ -1,0 +1,27 @@
+name: Dependency audit
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Audit every dependency
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: ./.github/actions/setup-node-pnpm
+
+      - name: Audit dependencies
+        shell: bash
+        run: |
+          ignores=(
+            GHSA-587h-7wmj-h5pm # vite 5.4.21 comes only from vitepress 1.6.4 (latest stable, requires vite ^5) for the docs site; the fix is vite 6.4.4, no 5.x fix exists
+          )
+          npm pkg set "pnpm.auditConfig.ignoreGhsas=$(node -p 'JSON.stringify(process.argv.slice(1))' "${ignores[@]}")" --json
+          pnpm audit --audit-level=high

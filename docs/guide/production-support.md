@@ -12,7 +12,8 @@ Use this table when choosing a layout for a production pilot. The detailed evide
 | Very large registration list | 10 000 registrations have consumer-type coverage; this is not an HTTP throughput guarantee |
 | Very deep constructor chain | Analysis and runtime have different limits; recursive runtime construction remains subject to engine stack limits |
 | Node versions | The main CI matrix exercises Node 20/22/24; cite the run for the exact release candidate |
-| Windows and browsers | No qualification is implied by a Linux/Node run; run the relevant platform suite before announcing support |
+| Windows | The required `windows` CI job runs the build, the unit tests of every package, the end-to-end tests and the installed archives on `windows-latest` with Node 22; cite its run for the exact release candidate |
+| Browsers | No qualification is implied by a Node run; run a browser suite before announcing support |
 
 The plugin, CLI and editor share analysis, but their TypeScript hosts can resolve workspace links differently. A successful bundler build alone does not validate the corresponding editor/CLI workspace layout. Exercise the actual development and CI entry points in the pilot.
 
