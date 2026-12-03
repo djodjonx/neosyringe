@@ -55,6 +55,13 @@ const BAD = [
   '',
 ].join('\n');
 
+const BARE_INTERFACE = [
+  "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';",
+  'export class A {}',
+  'export const container = defineBuilderConfig({ injections: [{ token: useInterface(), provider: A }] });',
+  '',
+].join('\n');
+
 afterEach(() => {
   for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
@@ -142,5 +149,13 @@ describe('analysis failures on the command line', () => {
     expect(json.status).toBe(1);
     const report = JSON.parse(json.stdout) as { fatal?: string };
     expect(report.fatal).toBe(positioned);
+  });
+
+  it('the retention report prints the stored useInterface error', () => {
+    const root = project({ 'src/container.ts': BARE_INTERFACE });
+    const text = check(root, ['--retention-report']);
+    expect(text.status).toBe(1);
+    expect(text.out).toContain('useInterface() must have a type argument');
+    expect(text.out).not.toContain('must be assigned');
   });
 });
