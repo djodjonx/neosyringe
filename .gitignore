@@ -5,6 +5,7 @@ node_modules/
 # Build outputs
 dist/
 build/
+packages/vscode-extension/media/webview.js
 *.tsbuildinfo
 # IDE
 .idea/

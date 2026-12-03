@@ -1,19 +1,16 @@
-import * as fs from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import * as path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import * as vscode from 'vscode';
 // The "." entry of @djodjonx/neosyringe-ui pulls the analyzer and TypeScript into the host bundle.
-import { buildProjectHtml, buildWebviewScript } from '../../ui/src/html';
+import { buildProjectHtml } from '../../ui/src/html';
 import type { AnalysisAnswer, AnalysisFailure, AnalysisRequest, AnalysisResult, AnalysisSuccess } from './analysis';
 import { outputChannel } from './extension';
 
 const ANALYZING = '<p style="font-family:system-ui;padding:24px;background:#1e1e2e;color:#cdd6f4">Analyzing…</p>';
 
 function getNonce(): string {
-  let text = '';
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  for (let i = 0; i < 32; i++) text += chars.charAt(Math.floor(Math.random() * chars.length));
-  return text;
+  return randomBytes(16).toString('base64');
 }
 
 export class GraphPanel {
@@ -28,6 +25,7 @@ export class GraphPanel {
   private _stale = false;
   private _disposed = false;
   private _workspaceRoot = '';
+  private readonly _sources = new Set<string>();
 
   private constructor(extensionUri: vscode.Uri, initialFilePath?: string) {
     this._extensionUri = extensionUri;
@@ -51,11 +49,17 @@ export class GraphPanel {
         this._dispatch(undefined);
       }
     });
-    this._panel.webview.onDidReceiveMessage((msg: { command?: string; path?: string }) => {
-      if (msg.command === 'openFile' && msg.path) {
-        vscode.workspace.openTextDocument(msg.path).then((doc) => vscode.window.showTextDocument(doc));
+    this._panel.webview.onDidReceiveMessage((msg: unknown) => {
+      if (typeof msg !== 'object' || msg === null) return;
+      const command = 'command' in msg ? msg.command : undefined;
+      const file = 'path' in msg ? msg.path : undefined;
+      if (command === 'openFile' && typeof file === 'string' && this._sources.has(file)) {
+        vscode.workspace.openTextDocument(file).then((doc) => vscode.window.showTextDocument(doc)).then(undefined, (error: unknown) => {
+          outputChannel.appendLine(error instanceof Error ? error.message : String(error));
+        });
+        return;
       }
-      if (msg.command === 'refresh') this._dispatch(undefined);
+      if (command === 'refresh') this._dispatch(undefined);
     });
     this._panel.webview.html = ANALYZING;
     this._dispatch(undefined);
@@ -142,6 +146,7 @@ export class GraphPanel {
   private _send(tsconfigs: string[] | null): void {
     const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (!root) {
+      this._sources.clear();
       this._panel.webview.html = errorPage('No workspace folder open.');
       return;
     }
@@ -169,11 +174,13 @@ export class GraphPanel {
     worker.on('error', (error: unknown) => {
       if (this._disposed || this._worker !== worker) return;
       this._worker = undefined;
+      this._sources.clear();
       this._panel.webview.html = errorPage(error instanceof Error ? error.message : String(error));
     });
     worker.on('exit', (code) => {
       if (this._disposed || this._worker !== worker) return;
       this._worker = undefined;
+      this._sources.clear();
       this._panel.webview.html = errorPage(`Analysis worker exited (${code})`);
     });
     return worker;
@@ -210,17 +217,22 @@ export class GraphPanel {
     }
     this._panel.title = 'NeoSyringe Graph';
     if (failed.length > 0) {
+      this._sources.clear();
       this._panel.webview.html = errorPage(failed.map((failure) => failureLine(this._workspaceRoot, failure)).join('\n'));
       return;
     }
+    this._sources.clear();
     this._panel.webview.html = noContainersPage();
   }
 
   private _graphHtml(projects: AnalysisSuccess[]): string {
     const nonce = getNonce();
-    const mediaDir = vscode.Uri.joinPath(this._extensionUri, 'media').fsPath;
-    if (!fs.existsSync(mediaDir)) fs.mkdirSync(mediaDir, { recursive: true });
-    fs.writeFileSync(path.join(mediaDir, 'webview.js'), buildWebviewScript(), 'utf-8');
+    this._sources.clear();
+    for (const project of projects) {
+      for (const graph of project.graphs) {
+        if (typeof graph.sourceFileName === 'string') this._sources.add(graph.sourceFileName);
+      }
+    }
     const scriptUri = this._panel.webview.asWebviewUri(
       vscode.Uri.joinPath(this._extensionUri, 'media', 'webview.js'),
     );
