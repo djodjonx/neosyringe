@@ -42,31 +42,17 @@ function typescriptUnsupportedProxy(
   return proxy;
 }
 
-/** One diagnostic when the analysis still throws. The range is the error's own when it names this file. */
+/** One diagnostic when the analysis still throws. It always covers the first character of the file. */
 function analysisFailedDiagnostic(
   ts: typeof import('typescript'),
   error: unknown,
   sourceFile: ts.SourceFile,
 ): ts.Diagnostic {
   const message = error instanceof Error ? error.message : String(error);
-  let start = 0;
-  let length = 1;
-  if (typeof error === 'object' && error !== null) {
-    const positioned = error as { fileName?: unknown; line?: unknown; character?: unknown; endOffset?: unknown };
-    if (
-      positioned.fileName === sourceFile.fileName
-      && typeof positioned.line === 'number'
-      && typeof positioned.character === 'number'
-    ) {
-      start = sourceFile.getPositionOfLineAndCharacter(positioned.line, positioned.character);
-      const end = typeof positioned.endOffset === 'number' ? positioned.endOffset : start + 1;
-      length = Math.max(1, end - start);
-    }
-  }
   return {
     file: sourceFile,
-    start,
-    length,
+    start: 0,
+    length: 1,
     messageText: `[NeoSyringe] analysis failed: ${message}`,
     category: ts.DiagnosticCategory.Error,
     code: 9999,
