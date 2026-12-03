@@ -1,4 +1,5 @@
 import * as esbuild from 'esbuild';
+import { buildWebviewScript } from '@djodjonx/neosyringe-ui';
 import { createRequire } from 'node:module';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -38,6 +39,15 @@ const cytoscapeConfig = {
   logLevel: 'info',
 };
 
+/** Ships the panel script with the extension so a load never writes it. */
+function writeWebviewScript() {
+  const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'media');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'webview.js');
+  fs.rmSync(file, { force: true });
+  fs.writeFileSync(file, buildWebviewScript(), 'utf8');
+}
+
 /** The bundled compiler looks for `lib.*.d.ts` next to the file it runs from. */
 function copyTypeScriptLibs() {
   const require = createRequire(import.meta.url);
@@ -55,6 +65,7 @@ if (isWatch) {
   const worker = await esbuild.context(workerConfig);
   await Promise.all([extension.watch(), worker.watch()]);
   copyTypeScriptLibs();
+  writeWebviewScript();
   console.log('Watching...');
 } else {
   await Promise.all([
@@ -63,4 +74,5 @@ if (isWatch) {
     esbuild.build(workerConfig),
   ]);
   copyTypeScriptLibs();
+  writeWebviewScript();
 }

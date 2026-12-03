@@ -1,18 +1,22 @@
 import { createRequire } from 'node:module';
 import { Worker } from 'node:worker_threads';
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildWebviewScript } from '@djodjonx/neosyringe-ui';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 
 /**
@@ -78,7 +82,10 @@ interface Loaded {
   deactivate: () => void;
   save: (languageId: string, file: string) => void;
   show: () => Promise<void>;
+  showGraph: () => void;
+  message: (value: unknown) => void;
   pages: string[];
+  opened: unknown[];
   outputLines: string[];
   panel: { title: string };
   setVisible: (visible: boolean) => void;
@@ -121,12 +128,38 @@ function services(names: readonly string[]): string {
 
 let extDir = '';
 const scratch: string[] = [];
+const extensionDirs: string[] = [];
+const restores: Array<{ path: string; mode: number }> = [];
 let current: Loaded | undefined;
 
 function temp(prefix: string): string {
   const dir = realpathSync(mkdtempSync(path.join(tmpdir(), prefix)));
   scratch.push(dir);
   return dir;
+}
+
+function lockExtension(root: string): void {
+  const files: string[] = [];
+  const dirs = [root];
+  const walk = (dir: string): void => {
+    for (const name of readdirSync(dir, { withFileTypes: true })) {
+      const abs = path.join(dir, name.name);
+      if (name.isDirectory()) {
+        dirs.push(abs);
+        walk(abs);
+      } else {
+        files.push(abs);
+      }
+    }
+  };
+  walk(root);
+  const saved = [
+    ...dirs.map((dir) => ({ path: dir, mode: statSync(dir).mode & 0o777 })),
+    ...files.map((file) => ({ path: file, mode: statSync(file).mode & 0o777 })),
+  ];
+  for (const file of files) chmodSync(file, 0o444);
+  for (const dir of [...dirs].reverse()) chmodSync(dir, 0o555);
+  restores.push(...saved);
 }
 
 function copyExtension(target: string): void {
@@ -141,6 +174,8 @@ function copyExtension(target: string): void {
     }
   }
   cpSync(path.join(packageRoot, 'media/cytoscape.js'), path.join(target, 'media/cytoscape.js'));
+  const webview = path.join(packageRoot, 'media/webview.js');
+  if (existsSync(webview)) cpSync(webview, path.join(target, 'media/webview.js'));
   mkdirSync(path.join(target, 'node_modules/vscode'), { recursive: true });
   writeFileSync(
     path.join(target, 'node_modules/vscode/index.js'),
@@ -161,9 +196,59 @@ function workersOf(loaded: Loaded): Worker[] {
   return found;
 }
 
-function load(workspace: string): Loaded {
+function rememberExtension(dir: string): void {
+  if (!extensionDirs.includes(dir)) extensionDirs.push(dir);
+}
+
+function listing(root: string): Record<string, { size: number; mtimeMs: number }> {
+  const found: Record<string, { size: number; mtimeMs: number }> = {};
+  const walk = (dir: string): void => {
+    for (const name of readdirSync(dir, { withFileTypes: true })) {
+      const abs = path.join(dir, name.name);
+      if (name.isDirectory()) {
+        walk(abs);
+        continue;
+      }
+      const rel = path.relative(root, abs).split(path.sep).join('/');
+      const info = statSync(abs);
+      found[rel] = { size: info.size, mtimeMs: info.mtimeMs };
+    }
+  };
+  walk(root);
+  return found;
+}
+
+function policyNonce(page: string): string {
+  const match = page.match(/'nonce-([^']+)'/);
+  if (match === null || match[1] === undefined) throw new Error('missing nonce');
+  return match[1];
+}
+
+function sourcePathOf(page: string): string {
+  const match = page.match(/<script\b[^>]*id="neosyringe-data"[^>]*>([\s\S]*?)<\/script>/);
+  if (match === null || match[1] === undefined) throw new Error('missing neosyringe-data');
+  const parsed: unknown = JSON.parse(match[1]);
+  if (!Array.isArray(parsed)) throw new Error('neosyringe-data is not an array');
+  const project: unknown = parsed[0];
+  if (typeof project !== 'object' || project === null || !('containers' in project)) {
+    throw new Error('missing project');
+  }
+  const containers: unknown = project.containers;
+  if (!Array.isArray(containers)) throw new Error('missing containers');
+  const container: unknown = containers[0];
+  if (typeof container !== 'object' || container === null || !('sourcePath' in container)) {
+    throw new Error('missing sourcePath');
+  }
+  if (typeof container.sourcePath !== 'string') throw new Error('sourcePath is not a string');
+  return container.sourcePath;
+}
+
+function load(workspace: string, ext = extDir): Loaded {
+  rememberExtension(ext);
   const pages: string[] = [];
+  const opened: unknown[] = [];
   const outputLines: string[] = [];
+  let onMessage: ((value: unknown) => void) | undefined;
   const saves: Array<(document: SaveDocument) => void> = [];
   const commands = new Map<string, (file?: string) => void>();
   const viewListeners: Array<(event: { webviewPanel: { visible: boolean } }) => void> = [];
@@ -185,7 +270,8 @@ function load(workspace: string): Loaded {
     postMessage() {
       return Promise.resolve(true);
     },
-    onDidReceiveMessage() {
+    onDidReceiveMessage(handler: (value: unknown) => void) {
+      onMessage = handler;
       return { dispose() {} };
     },
     set html(value: string) {
@@ -252,7 +338,8 @@ function load(workspace: string): Loaded {
       findFiles() {
         return Promise.resolve([]);
       },
-      openTextDocument() {
+      openTextDocument(target: unknown) {
+        opened.push(target);
         return Promise.resolve();
       },
       onDidSaveTextDocument(handler: (document: SaveDocument) => void) {
@@ -262,10 +349,10 @@ function load(workspace: string): Loaded {
     },
   };
   Reflect.set(globalThis, '__neosyringeVscode', api);
-  const require = createRequire(path.join(extDir, 'package.json'));
-  const loaded: unknown = require(path.join(extDir, 'dist/extension.js'));
+  const require = createRequire(path.join(ext, 'package.json'));
+  const loaded: unknown = require(path.join(ext, 'dist/extension.js'));
   if (!isExtension(loaded)) throw new Error('extension bundle has no activate');
-  loaded.activate({ extensionUri: uri.file(extDir), subscriptions: [] });
+  loaded.activate({ extensionUri: uri.file(ext), subscriptions: [] });
   const spy = vi.spyOn(Worker.prototype, 'postMessage');
   const handle: Loaded = {
     deactivate: () => loaded.deactivate(),
@@ -282,7 +369,17 @@ function load(workspace: string): Loaded {
         expect(pages.at(-1)?.includes('Analyzing')).toBe(false);
       }, { timeout: 15_000 });
     },
+    showGraph() {
+      const command = commands.get('neosyringe.showGraph');
+      if (!command) throw new Error('showGraph is not registered');
+      command();
+    },
+    message(value: unknown) {
+      if (!onMessage) throw new Error('no message handler');
+      onMessage(value);
+    },
     pages,
+    opened,
     outputLines,
     panel,
     setVisible(visible) {
@@ -310,15 +407,18 @@ function isExtension(value: unknown): value is { activate: (context: {
 }
 
 function dropCache(): void {
-  const require = createRequire(path.join(extDir, 'package.json'));
-  for (const key of Object.keys(require.cache)) {
-    if (key.startsWith(extDir)) delete require.cache[key];
+  for (const root of extensionDirs) {
+    const require = createRequire(path.join(root, 'package.json'));
+    for (const key of Object.keys(require.cache)) {
+      if (key.startsWith(root)) delete require.cache[key];
+    }
   }
 }
 
 beforeAll(() => {
   extDir = realpathSync(mkdtempSync(path.join(tmpdir(), 'neo-ext-')));
   copyExtension(extDir);
+  rememberExtension(extDir);
 });
 
 afterEach(async () => {
@@ -333,8 +433,9 @@ afterEach(async () => {
   }
   vi.useRealTimers();
   vi.restoreAllMocks();
-  if (extDir) dropCache();
+  dropCache();
   Reflect.deleteProperty(globalThis, '__neosyringeVscode');
+  for (const entry of restores.splice(0)) chmodSync(entry.path, entry.mode);
   for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -655,4 +756,113 @@ it('a crashed worker shows an error page and the next save uses a new worker', a
   expect(next).not.toBe(crashed);
   expect(host.spy.mock.calls).toHaveLength(calls + 1);
   if (thrown !== undefined) throw thrown;
+}, 20_000);
+
+it.skipIf(process.platform === 'win32')('the panel shows the graph when the extension folder is read-only', async () => {
+  const root = temp('neo-ro-');
+  writeProject(root, '.', CONTAINER);
+  const copy = temp('neo-ext-');
+  copyExtension(copy);
+  lockExtension(copy);
+  const host = load(root, copy);
+  host.showGraph();
+  await vi.waitFor(() => {
+    const page = host.pages.at(-1) ?? '';
+    expect(page).toContain('id="neosyringe-data"');
+    expect(page.includes('Analysis Error')).toBe(false);
+  }, { timeout: 15_000 });
+}, 20_000);
+
+it('opening the panel writes nothing in the extension folder', async () => {
+  const root = temp('neo-write-');
+  writeProject(root, '.', CONTAINER);
+  const copy = temp('neo-ext-');
+  copyExtension(copy);
+  const before = listing(copy);
+  const host = load(root, copy);
+  await host.show();
+  expect(listing(copy)).toEqual(before);
+}, 20_000);
+
+it('the build ships media/webview.js', () => {
+  const file = path.join(packageRoot, 'media/webview.js');
+  const shipped = existsSync(file) ? readFileSync(file, 'utf8') : '';
+  expect(shipped).toBe(buildWebviewScript());
+}, 20_000);
+
+it('two panel loads use different nonces carried by every script tag', async () => {
+  const root = temp('neo-nonce-');
+  writeProject(root, '.', CONTAINER);
+  const host = load(root);
+  await host.show();
+  const page1 = host.pages.at(-1) ?? '';
+  const n1 = policyNonce(page1);
+  host.message({ command: 'refresh' });
+  await vi.waitFor(() => {
+    const page = host.pages.at(-1) ?? '';
+    expect(page.includes('id="neosyringe-data"')).toBe(true);
+    expect(page).not.toBe(page1);
+  }, { timeout: 15_000 });
+  const page2 = host.pages.at(-1) ?? '';
+  const n2 = policyNonce(page2);
+  expect(n2).not.toBe(n1);
+  for (const page of [page1, page2]) {
+    const nonce = policyNonce(page);
+    const tags = page.match(/<script\b[^>]*>/g) ?? [];
+    expect(tags.length).toBeGreaterThan(0);
+    for (const tag of tags) expect(tag).toContain(`nonce="${nonce}"`);
+  }
+}, 20_000);
+
+it('openFile outside the graph opens nothing', async () => {
+  const root = temp('neo-outpath-');
+  writeProject(root, '.', CONTAINER);
+  const host = load(root);
+  await host.show();
+  host.message({ command: 'openFile', path: '/etc/hosts' });
+  expect(host.opened).toEqual([]);
+}, 20_000);
+
+it('openFile does nothing after the graph is gone', async () => {
+  const root = temp('neo-gone-');
+  writeProject(root, '.', CONTAINER);
+  const host = load(root);
+  await host.show();
+  const sourcePath = sourcePathOf(host.pages.at(-1) ?? '');
+  writeFileSync(path.join(root, 'src', 'container.ts'), 'export const x = 1;\n');
+  host.message({ command: 'refresh' });
+  await vi.waitFor(() => {
+    const page = host.pages.at(-1) ?? '';
+    expect(page).toContain('No Containers Found');
+    expect(page.includes('id="neosyringe-data"')).toBe(false);
+  }, { timeout: 15_000 });
+  host.message({ command: 'openFile', path: sourcePath });
+  expect(host.opened).toEqual([]);
+}, 20_000);
+
+it('openFile on a shown container source opens it', async () => {
+  const root = temp('neo-srcpath-');
+  writeProject(root, '.', CONTAINER);
+  const host = load(root);
+  await host.show();
+  const sourcePath = sourcePathOf(host.pages.at(-1) ?? '');
+  expect(slash(sourcePath)).toBe(slash(path.join(root, 'src', 'container.ts')));
+  host.message({ command: 'openFile', path: sourcePath });
+  expect(host.opened).toEqual([sourcePath]);
+}, 20_000);
+
+it('malformed messages do nothing', async () => {
+  const root = temp('neo-badmsg-');
+  writeProject(root, '.', CONTAINER);
+  const host = load(root);
+  await host.show();
+  const calls = host.spy.mock.calls.length;
+  const samples: unknown[] = [
+    { command: 'openFile', path: { scheme: 'untitled' } },
+    { command: 'other' },
+    null,
+  ];
+  for (const sample of samples) expect(() => host.message(sample)).not.toThrow();
+  expect(host.opened).toEqual([]);
+  expect(host.spy.mock.calls).toHaveLength(calls);
 }, 20_000);

@@ -112,25 +112,26 @@ export function buildProjectHtml(projects: ProjectGraphs[], nonce?: string, cspS
   const n = nonce ?? getNonce();
 
   // When a scriptUri is provided (VSCode WebView), load JS as external file.
-  // Otherwise inline it (CLI/browser).
+  // Otherwise inline it (CLI/browser). The webview pins every script to the nonce.
   const scriptSrc = cspSource
-    ? `https://cdn.jsdelivr.net ${cspSource}`
+    ? `'nonce-${n}'`
     : `https://cdn.jsdelivr.net 'unsafe-inline'`;
+  const nonceAttr = cspSource ? ` nonce="${n}"` : '';
 
   // Inline path (CLI/browser) must declare `DATA` itself by reading the JSON
   // script tag below — buildMainJs() alone assumes `DATA` already exists as a
   // global, which is only true for the VSCode WebView path (buildWebviewScript
   // is loaded as a separate <script src>, after the JSON tag has parsed).
   const mainScript = scriptUri
-    ? `<script src="${scriptUri}"></script>`
-    : `<script>${buildWebviewScript()}</script>`;
+    ? `<script${nonceAttr} src="${scriptUri}"></script>`
+    : `<script${nonceAttr}>${buildWebviewScript()}</script>`;
 
-  const dataScript = `<script type="application/json" id="neosyringe-data">${dataJson}</script>`;
+  const dataScript = `<script${nonceAttr} type="application/json" id="neosyringe-data">${dataJson}</script>`;
 
   // CDN scripts OR local bundle
   const cytoscapeScripts = cytoscapeUri
-    ? `<script src="${cytoscapeUri}"></script>`
-    : `<script src="${DAGRE_CDN}"></script>\n  <script src="${CYTOSCAPE_CDN}"></script>\n  <script src="${CYTOSCAPE_DAGRE_CDN}"></script>`;
+    ? `<script${nonceAttr} src="${cytoscapeUri}"></script>`
+    : `<script${nonceAttr} src="${DAGRE_CDN}"></script>\n  <script${nonceAttr} src="${CYTOSCAPE_CDN}"></script>\n  <script${nonceAttr} src="${CYTOSCAPE_DAGRE_CDN}"></script>`;
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -245,7 +246,7 @@ let activePkg = 0, activeTab = 0, cy = null;
 
 window.onerror = function(msg, src, line) {
   const el = document.getElementById('graph-area');
-  if (el) el.innerHTML = '<div style="padding:20px;color:#f38ba8;font-family:monospace;font-size:12px"><b>JS Error:</b> ' + msg + '<br>Line: ' + line + '</div>';
+  if (el) el.innerHTML = '<div style="padding:20px;color:#f38ba8;font-family:monospace;font-size:12px"><b>JS Error:</b> ' + esc(msg) + '<br>Line: ' + esc(line) + '</div>';
 };
 
 const NODE_COLORS = {
@@ -314,7 +315,7 @@ function renderGraph() {
     if (!cyEl) { document.getElementById('graph-area').innerHTML = '<div style="padding:20px;color:#f38ba8">Error: cy-inner not found</div>'; return; }
     buildCytoscape(cyEl, c);
   } catch(err) {
-    document.getElementById('graph-area').innerHTML = '<div style="padding:20px;color:#f38ba8;font-family:monospace;font-size:12px"><b>Graph Error:</b><br>' + String(err) + '</div>';
+    document.getElementById('graph-area').innerHTML = '<div style="padding:20px;color:#f38ba8;font-family:monospace;font-size:12px"><b>Graph Error:</b><br>' + esc(String(err)) + '</div>';
   }
 }
 
