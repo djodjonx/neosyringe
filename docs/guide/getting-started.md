@@ -34,7 +34,7 @@ yarn add -D @djodjonx/neosyringe-plugin
 :::
 
 ::: info Peer Dependencies
-- `typescript` `~5.9.3` — the version the release is qualified with (`packages/unplugin/package.json:40`). Another TypeScript version, TypeScript 6 included, is not qualified (`docs/release/compatibility.md`). Outside it, the build, the ts-patch transformer and `neosyringe-check` stop with `NEO_TYPESCRIPT_UNSUPPORTED` (`packages/unplugin/src/index.ts:205`, `packages/unplugin/src/transformer.ts:62`, `packages/cli/src/index.ts:100`). The editor adds one diagnostic and keeps working (`packages/lsp/src/index.ts:32`). `neosyringe-check doctor` reports a `typescript` error and does not print that code (`packages/cli/src/doctor.ts:205`). A pre-release is a warning: the build warns once and continues (`packages/unplugin/src/index.ts:208`), and `neosyringe-check` prints one warning on stderr and continues (`packages/cli/src/index.ts:110`). <Badge type="tip" text="main only" />
+- `typescript` `~5.9.3 || ~6.0.3` — the versions the release is qualified with (`packages/unplugin/package.json:40`, `docs/release/compatibility.md`). Outside it, the build, the ts-patch transformer and `neosyringe-check` stop with `NEO_TYPESCRIPT_UNSUPPORTED` (`packages/unplugin/src/index.ts:205`, `packages/unplugin/src/transformer.ts:62`, `packages/cli/src/index.ts:100`). The editor adds one diagnostic and keeps working (`packages/lsp/src/index.ts:32`). `neosyringe-check doctor` reports a `typescript` error and does not print that code (`packages/cli/src/doctor.ts:205`). A pre-release is a warning: the build warns once and continues (`packages/unplugin/src/index.ts:208`), and `neosyringe-check` prints one warning on stderr and continues (`packages/cli/src/index.ts:110`). <Badge type="tip" text="main only" />
 - `unplugin` (required for build plugin)
 :::
 
@@ -110,10 +110,13 @@ await esbuild.build({
 :::
 
 ::: details ts-patch setup
-Install ts-patch and add a `prepare` script so it patches TypeScript automatically after `npm/pnpm install`:
+Install ts-patch and add a `prepare` script so it patches TypeScript automatically after `npm/pnpm install`. The ts-patch major follows the TypeScript line (`scripts/ci/lib/typescript-pairing.mjs:5-8`): ts-patch 3 with TypeScript 5.9, ts-patch 4 with TypeScript 6. ts-patch 4 refuses TypeScript 5.9 (`scripts/ci/consumer-dist.mjs:1083-1098`), and its own `engines` field asks for Node 22.15 or later.
 
 ```bash
+# TypeScript 5.9
 pnpm add -D ts-patch@3 @djodjonx/neosyringe-plugin
+# TypeScript 6 (Node 22.15 or later)
+pnpm add -D ts-patch@4 @djodjonx/neosyringe-plugin
 ```
 
 ```json

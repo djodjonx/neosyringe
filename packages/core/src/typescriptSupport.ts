@@ -3,7 +3,7 @@
  * No import of `typescript`: this module loads when the installed compiler does not.
  */
 
-export const SUPPORTED_TYPESCRIPT = '~5.9.3';
+export const SUPPORTED_TYPESCRIPT = '~5.9.3 || ~6.0.3';
 
 export type TypeScriptSupport = 'ok' | 'unsupported' | 'unknown';
 

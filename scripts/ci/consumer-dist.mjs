@@ -35,6 +35,15 @@ import { isDeepStrictEqual } from 'node:util';
 import { assertPackedClean } from './lib/archive-audit.mjs';
 import { readCandidate, verifyCandidate } from './lib/candidate.mjs';
 import { assertDistNewerThanSrc, assertTarballFromBuild, declaredEntries } from './lib/tarball-proof.mjs';
+import { tsPatchMajorFor } from './lib/typescript-pairing.mjs';
+
+/** Thrown after the above-range proof, so the in-range consumer does not also run. */
+class AboveRange extends Error {
+  constructor() {
+    super('above the typescript range');
+    this.name = 'AboveRange';
+  }
+}
 
 const root = realpathSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'));
 const started = Date.now();
@@ -207,6 +216,15 @@ function registryDeps() {
   };
 }
 
+/** `--typescript <x.y.z>`. Absent: the lockfile version. Anything else stops the script. */
+function typescriptVersionFlag() {
+  const index = process.argv.indexOf('--typescript');
+  if (index < 0) return undefined;
+  const version = process.argv[index + 1];
+  if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) fail('--typescript needs an exact x.y.z version');
+  return version;
+}
+
 function assertInsideConsumer(file, label) {
   const real = realpathSync(file);
   const consumer = realpathSync(consumerDir);
@@ -222,7 +240,10 @@ try {
   mkdirSync(packDir, { recursive: true });
   mkdirSync(consumerDir, { recursive: true });
 
+  const requestedTypeScript = typescriptVersionFlag();
   const versions = registryDeps();
+  if (requestedTypeScript !== undefined) versions.typescript = requestedTypeScript;
+  const tsPatchMajor = tsPatchMajorFor(versions.typescript);
   const packed = [];
   const candidateIndex = process.argv.indexOf('--candidate');
   if (candidateIndex >= 0) {
@@ -259,6 +280,11 @@ try {
   }
   step(`packed ${packed.length} tarballs`);
 
+  if (tsPatchMajor === undefined) {
+    proveUnsupportedTypeScript(packed, [versions.typescript]);
+    throw new AboveRange();
+  }
+
   const dependencies = {};
   for (const item of packed) dependencies[item.name] = fileSpec(item.tarball);
   Object.assign(dependencies, versions);
@@ -274,7 +300,7 @@ try {
     rmSync(path.join(consumerDir, 'package-lock.json'), { force: true });
     installed = npmInstall(consumerDir, []);
   }
-  if (installed.status !== 0) fail(`npm install failed\n${installed.output}`);
+  if (installed.status !== 0 || installed.output.includes('ERESOLVE')) fail(`npm install failed\n${installed.output}`);
   step(`installed tarballs (typescript ${versions.typescript}, esbuild ${versions.esbuild}, rollup ${versions.rollup}, npm network: ${networkUsed ? 'yes' : 'no'})`);
 
   for (const item of packed) {
@@ -912,10 +938,12 @@ console.log(userKey);
     fail(`producer key changed: manifest ${userToken.runtimeKey}, first ${firstKey}, moved ${secondKey}`);
   }
   step(`producer key ${firstKey} stable after move`);
-  proveUnsupportedTypeScript(packed);
-  proveTsPatchOnSupportedTypeScript(moved);
+  if (requestedTypeScript === undefined) proveUnsupportedTypeScript(packed, ['7.0.2']);
+  proveTsPatch(moved, tsPatchMajor, versions.typescript);
 } catch (error) {
-  if (!failed) {
+  if (error instanceof AboveRange) {
+    // the version is outside the range: only the unsupported proof ran
+  } else if (!failed) {
     console.error(error instanceof Error ? error.stack ?? error.message : error);
     failed = true;
   }
@@ -924,9 +952,9 @@ console.log(userKey);
 }
 
 /** One consumer per TypeScript version outside the range. Each directory is removed here. */
-function proveUnsupportedTypeScript(packed) {
+function proveUnsupportedTypeScript(packed, versionsToProve) {
   const versions = registryDeps();
-  for (const version of ['7.0.2', '6.0.3']) {
+  for (const version of versionsToProve) {
     const dir = path.join(tmp, `typescript-${version}`);
     try {
       mkdirSync(dir, { recursive: true });
@@ -963,7 +991,10 @@ function proveUnsupportedTypeScript(packed) {
         '});',
         '',
       ].join('\n'));
-      const expected = `NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3; found ${version}. Install a supported version: npm install -D "typescript@~5.9.3".`;
+      const pluginJson = readJson(path.join(installedPackageDir('@djodjonx/neosyringe-plugin', dir), 'package.json'));
+      const range = pluginJson.peerDependencies?.typescript;
+      if (typeof range !== 'string' || range === '') fail('installed plugin has no typescript peer');
+      const expected = `NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ${range}; found ${version}. Install a supported version: npm install -D "typescript@${range}".`;
       const built = run(process.execPath, ['build.mjs'], dir);
       if (built.status === 0 || !built.output.includes(expected) || built.output.includes('TypeError')) {
         fail(`esbuild on typescript ${version} did not stop with the message\n${built.output}`);
@@ -1004,21 +1035,76 @@ function proveUnsupportedTypeScript(packed) {
 }
 
 /**
- * The 5.9.3 consumer. The documented command is `pnpm add -D ts-patch@3 @djodjonx/neosyringe-plugin`.
- * The plugin is already the installed tarball, so this adds `ts-patch@3`, then patches and checks.
+ * The in-range consumer. Installs `ts-patch@<major>`, patches, then `tsc` with the transformer.
+ * Major 3 also proves that ts-patch 4 refuses this TypeScript, in its own directory.
  */
-function proveTsPatchOnSupportedTypeScript(dir) {
-  const installed = npmInstall(dir, ['--legacy-peer-deps', 'ts-patch@3']);
-  if (installed.status !== 0) fail(`ts-patch@3 install failed\n${installed.output}`);
+function proveTsPatch(dir, major, typescriptVersion) {
+  const installed = npmInstall(dir, [`ts-patch@${major}`]);
+  if (installed.status !== 0 || installed.output.includes('ERESOLVE')) fail(`ts-patch@${major} install failed\n${installed.output}`);
   const patched = run('npx', ['--no-install', 'ts-patch', 'install', '-s'], dir);
   if (patched.status !== 0 || patched.output.includes('PatchError')) {
-    fail(`ts-patch install on 5.9.3 failed\n${patched.output}`);
+    fail(`ts-patch install on ${typescriptVersion} failed\n${patched.output}`);
   }
   const checked = run('npx', ['--no-install', 'ts-patch', 'check'], dir);
   if (checked.status !== 0 || checked.output.includes('PatchError') || !checked.output.includes('is patched')) {
-    fail(`ts-patch check on 5.9.3 failed\n${checked.output}`);
+    fail(`ts-patch check on ${typescriptVersion} failed\n${checked.output}`);
   }
-  step('ts-patch@3 patched typescript 5.9.3');
+  // .mts: scripts/ci/consumer-dist.mjs:291 writes the consumer package.json with no "type" field.
+  writeFileSync(path.join(dir, 'patch-app.mts'), [
+    "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+    "class Greeter { hello(): string { return 'hello'; } }",
+    'export const container = defineBuilderConfig({ injections: [{ token: Greeter }] });',
+    'console.log(container.resolve(Greeter).hello());',
+    '',
+  ].join('\n'));
+  writeFileSync(path.join(dir, 'tsconfig.patch.json'), `${JSON.stringify({
+    compilerOptions: {
+      target: 'ES2022',
+      module: 'Node16',
+      moduleResolution: 'Node16',
+      strict: true,
+      skipLibCheck: true,
+      types: [],
+      outDir: 'patch-out',
+      plugins: [{ transform: '@djodjonx/neosyringe-plugin/transformer', transformProgram: true }],
+    },
+    files: ['patch-app.mts'],
+  }, null, 2)}\n`);
+  const compiled = run(path.join(dir, 'node_modules/.bin/tsc'), ['-p', 'tsconfig.patch.json'], dir);
+  if (compiled.status !== 0) fail(`tsc with ts-patch@${major} failed\n${compiled.output}`);
+  const emitted = path.join(dir, 'patch-out', 'patch-app.mjs');
+  const text = readFileSync(emitted, 'utf8');
+  if (text.includes('defineBuilderConfig')) fail(`defineBuilderConfig left in ${emitted}`);
+  const ran = run(process.execPath, [emitted], dir);
+  if (ran.status !== 0 || ran.stdout.trim() !== 'hello') fail(`emitted program did not print hello\n${ran.output}`);
+  step(`ts-patch@${major} patched typescript ${typescriptVersion} and tsc printed hello`);
+  if (major === 3) proveWrongTsPatch(typescriptVersion);
+}
+
+/** ts-patch 4 on the TypeScript 5.9 line refuses by PatchError text, not by exit code. `ts-patch install` (no -s) and `ts-patch check` both print PatchError; check does not say "is patched". */
+function proveWrongTsPatch(version) {
+  const dir = path.join(tmp, 'ts-patch-wrong-major');
+  try {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, 'package.json'), `${JSON.stringify({
+      name: 'ts-patch-wrong',
+      private: true,
+      dependencies: { typescript: version, 'ts-patch': '4' },
+    }, null, 2)}\n`);
+    const installed = npmInstall(dir, ['--legacy-peer-deps']);
+    if (installed.status !== 0) fail(`ts-patch@4 install on ${version} failed\n${installed.output}`);
+    const patched = run('npx', ['--no-install', 'ts-patch', 'install'], dir);
+    if (!patched.output.includes('PatchError')) {
+      fail(`ts-patch@4 on typescript ${version} did not refuse\n${patched.output}`);
+    }
+    const checked = run('npx', ['--no-install', 'ts-patch', 'check'], dir);
+    if (!checked.output.includes('PatchError') || checked.output.includes('is patched')) {
+      fail(`ts-patch@4 check on typescript ${version} did not refuse\n${checked.output}`);
+    }
+    step(`ts-patch@4 on typescript ${version} refused with PatchError`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 if (failed) process.exit(1);

@@ -88,7 +88,7 @@ export class ConfigCollector implements IConfigCollector {
     private validation: ValidationMode = 'strict',
   ) {
     this.tokenResolverService = tokenResolverService ?? new TokenResolverService(checker);
-    this.injectionParser = new InjectionParser(checker, this.tokenResolverService, validation);
+    this.injectionParser = new InjectionParser(checker, this.tokenResolverService, this.program, validation);
     this.dependencyAnalyzer = new DependencyAnalyzer(checker, this.tokenResolverService);
   }
 

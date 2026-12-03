@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://www.npmjs.com/package/@djodjonx/neosyringe"><img src="https://img.shields.io/npm/v/@djodjonx/neosyringe.svg?style=flat-square" alt="npm version"></a>
   <a href="https://github.com/djodjonx/neosyringe/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/djodjonx/neosyringe/ci.yml?style=flat-square&label=tests" alt="Tests"></a>
-  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-5.9-blue.svg?style=flat-square" alt="TypeScript"></a>
+  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-5.9%20%7C%206.0-blue.svg?style=flat-square" alt="TypeScript"></a>
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square" alt="License: MIT"></a>
   <a href="https://djodjonx.github.io/neosyringe/"><img src="https://img.shields.io/badge/docs-VitePress-0d9488.svg?style=flat-square" alt="Documentation"></a>
 </p>
@@ -180,10 +180,16 @@ For NestJS specifically, merge it into the `plugins` array of a custom Rspack co
 <details>
 <summary><strong>TypeScript compiler (ts-patch) — no bundler needed</strong></summary>
 
-Install ts-patch and add the transformer to your `tsconfig.json`:
+Install ts-patch and add the transformer to your `tsconfig.json`. Use ts-patch 3 with TypeScript 5.9:
 
 ```bash
 pnpm add -D ts-patch@3 @djodjonx/neosyringe-plugin
+```
+
+Use ts-patch 4 with TypeScript 6 (Node 22.15 or later; ts-patch 4 refuses TypeScript 5.9):
+
+```bash
+pnpm add -D ts-patch@4 @djodjonx/neosyringe-plugin
 ```
 
 ```json
