@@ -273,7 +273,7 @@ export interface DependencyEdge {
 
 /** Diagnostic for a constructor shape the analyzer will not treat as zero dependencies. */
 export interface ConstructorDiagnostic {
-  code: 'NEO_CONFIG_UNSUPPORTED' | 'NEO_TOKEN_BOUNDARY_UNSUPPORTED';
+  code: 'NEO_CONFIG_UNSUPPORTED' | 'NEO_TOKEN_BOUNDARY_UNSUPPORTED' | 'NEO_TOKEN_UNSUPPORTED';
   message: string;
   paramName?: string;
 }
@@ -415,12 +415,12 @@ export interface ExtendsLink {
 /**
  * A `defineBuilderConfig` call the collector could not turn into a config.
  * `shape`: not assigned to a variable or `export default`, so it cannot be located for replacement.
+ * `failed`: parsing the call threw. The snapshot reports that error at the call. The graph step throws it again.
  * An argument that is not an object literal is a config with `NEO_CONFIG_UNSUPPORTED`, not a rejection.
  */
-export interface RejectedBuilder {
-  node: CallExpression;
-  reason: 'shape';
-}
+export type RejectedBuilder =
+  | { node: CallExpression; reason: 'shape' }
+  | { node: CallExpression; reason: 'failed'; error: unknown };
 
 /** Everything one collection found, in discovery order. */
 export interface ConfigCollection {
@@ -703,6 +703,8 @@ export type DiagnosticCode =
   | 'NEO_FACTORY_CONTEXT_EXPIRED'
   | 'NEO_ASYNC_TRANSIENT'
   | 'NEO_TOKEN_BOUNDARY_UNSUPPORTED'
+  | 'NEO_TOKEN_UNSUPPORTED'
+  | 'NEO_TOKEN_COLLISION'
   | 'NEO_ROOT_NOT_EXPORTED'
   | 'NEO_CLOSED_REQUIRES_STRICT'
   | 'NEO_DISPOSABLE_TRANSIENT_CAPTURED';

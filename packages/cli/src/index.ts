@@ -304,7 +304,7 @@ function run(argv: string[]): number | Promise<number> {
       info('✅ Validation passed! No errors found.');
       return 0;
     } catch (e: unknown) {
-      const message = e instanceof Error ? e.message : String(e);
+      const message = describeUnexpected(e, cwd);
       if (json) {
         console.log(JSON.stringify(buildFatalReport(message, {
           filesAnalyzed,
@@ -316,6 +316,23 @@ function run(argv: string[]): number | Promise<number> {
       return 1;
     }
   });
+}
+
+/** A positioned failure keeps `file:line:column`. Any other failure keeps its message. */
+function describeUnexpected(error: unknown, cwd: string): string {
+  const message = error instanceof Error ? error.message : String(error);
+  if (typeof error === 'object' && error !== null) {
+    const positioned = error as { fileName?: unknown; line?: unknown; character?: unknown };
+    if (
+      typeof positioned.fileName === 'string'
+      && typeof positioned.line === 'number'
+      && typeof positioned.character === 'number'
+    ) {
+      const file = path.relative(cwd, positioned.fileName).replace(/\\/g, '/');
+      return `${file}:${positioned.line + 1}:${positioned.character + 1} ${message}`;
+    }
+  }
+  return message;
 }
 
 /** True when `entry` is this module. A missing path is compared as text. */

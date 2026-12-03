@@ -93,6 +93,10 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
     'Use the factory context only while the factory runs: resolve what you need before it returns.',
   NEO_TOKEN_BOUNDARY_UNSUPPORTED: () =>
     'Describe the external token in the token manifest of the package that owns it, or register it in this project.',
+  NEO_TOKEN_UNSUPPORTED: () =>
+    'Use a token the build can identify (an exported class, useInterface<T>() or useProperty()), and check that its import resolves.',
+  NEO_TOKEN_COLLISION: () =>
+    'Give the two tokens distinct declarations: they have the same identity.',
   NEO_ROOT_NOT_EXPORTED: ({ token }) =>
     `Add ${quoted(token, 'the token')} to optimization.roots of the closed container, or resolve one of its roots.`,
   NEO_CLOSED_REQUIRES_STRICT: () => "Use validation: 'strict' with a closed container, or set optimization.mode to 'open'.",

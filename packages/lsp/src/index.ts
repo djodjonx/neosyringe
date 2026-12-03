@@ -42,6 +42,23 @@ function typescriptUnsupportedProxy(
   return proxy;
 }
 
+/** One diagnostic when the analysis still throws. It always covers the first character of the file. */
+function analysisFailedDiagnostic(
+  ts: typeof import('typescript'),
+  error: unknown,
+  sourceFile: ts.SourceFile,
+): ts.Diagnostic {
+  const message = error instanceof Error ? error.message : String(error);
+  return {
+    file: sourceFile,
+    start: 0,
+    length: 1,
+    messageText: `[NeoSyringe] analysis failed: ${message}`,
+    category: ts.DiagnosticCategory.Error,
+    code: 9999,
+  };
+}
+
 function init(modules: { typescript: typeof import('typescript') }) {
   const ts = modules.typescript;
   const typescriptSupport = checkTypeScript(ts.version);
@@ -116,6 +133,7 @@ function init(modules: { typescript: typeof import('typescript') }) {
         }
       } catch (e: unknown) {
         logger.error(`NeoSyringe analysis failed: ${e instanceof Error ? e.message : String(e)}`);
+        prior.push(analysisFailedDiagnostic(ts, e, sourceFile));
       }
 
       return prior;

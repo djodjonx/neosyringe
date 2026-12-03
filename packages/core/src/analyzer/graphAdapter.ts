@@ -170,7 +170,7 @@ export class GraphAdapter {
     const statements = new Set<string>();
     for (const entry of this.collection.discovery) {
       if (isRejected(entry)) {
-        throw shapeError(entry.node);
+        throw entry.reason === 'failed' ? entry.error : shapeError(entry.node);
       }
       if (entry.type !== 'builder') continue;
       const graph = emptyGraph();
@@ -200,7 +200,7 @@ export class GraphAdapter {
     }
     for (const entry of this.collection.discovery) {
       if (isRejected(entry)) {
-        throw shapeError(entry.node);
+        throw entry.reason === 'failed' ? entry.error : shapeError(entry.node);
       }
       const key = entry.containerKey ?? '';
       if (entry.type === 'builder') {

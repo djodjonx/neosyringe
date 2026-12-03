@@ -183,7 +183,8 @@ function createSnapshot(program: ts.Program, validation: ValidationMode): Projec
         errors.push(...validator.validate(config, context));
       }
       for (const entry of collection.rejected) {
-        if (entry.reason === 'shape' && entry.node.getSourceFile().fileName === fileName) {
+        if (entry.node.getSourceFile().fileName !== fileName) continue;
+        if (entry.reason === 'shape') {
           errors.push({
             type: 'unsupported',
             code: 'NEO_CONFIG_UNSUPPORTED',
@@ -192,7 +193,16 @@ function createSnapshot(program: ts.Program, validation: ValidationMode): Projec
             sourceFile: entry.node.getSourceFile(),
             context: { reason: 'container-shape' },
           });
+          continue;
         }
+        const error = entry.error;
+        errors.push({
+          type: 'unsupported',
+          code: 'NEO_CONFIG_UNSUPPORTED',
+          message: `analysis failed: ${error instanceof Error ? error.message : String(error)}`,
+          node: entry.node,
+          sourceFile: entry.node.getSourceFile(),
+        });
       }
       const sourceFile = program.getSourceFile(fileName);
       if (sourceFile && !sourceFile.isDeclarationFile) {

@@ -282,12 +282,16 @@ export class ConfigCollector implements IConfigCollector {
   ): ConfigGraph | RejectedBuilder | null {
     const marker = resolveNeoMarker(this.checker, node);
 
-    if (marker === 'defineBuilderConfig') {
-      return this.parseConfig(node, sourceFile, 'builder');
-    }
+    try {
+      if (marker === 'defineBuilderConfig') {
+        return this.parseConfig(node, sourceFile, 'builder');
+      }
 
-    if (marker === 'definePartialConfig') {
-      return this.parseConfig(node, sourceFile, 'partial');
+      if (marker === 'definePartialConfig') {
+        return this.parseConfig(node, sourceFile, 'partial');
+      }
+    } catch (error) {
+      return { node, reason: 'failed', error };
     }
 
     return null;
@@ -569,14 +573,8 @@ export class ConfigCollector implements IConfigCollector {
     try {
       result = this.injectionParser.parse(obj, sourceFile, isPartial ? 'definePartialConfig' : 'defineBuilderConfig');
     } catch (error) {
-      if (error instanceof NeoTokenError && error.code === 'NEO_TOKEN_BOUNDARY_UNSUPPORTED') {
-        return {
-          type: 'unsupported',
-          code: 'NEO_TOKEN_BOUNDARY_UNSUPPORTED',
-          message: error.message,
-          node: obj,
-          sourceFile,
-        };
+      if (error instanceof NeoTokenError) {
+        return { type: 'unsupported', code: error.code, message: error.message, node: obj, sourceFile };
       }
       throw error;
     }
