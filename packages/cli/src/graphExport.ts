@@ -1,5 +1,5 @@
-import { writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { attributeErrors, type AnalysisError, type DependencyGraph } from '@djodjonx/neosyringe-core/analyzer';
 import { serializeGraph, serializeGraphWithErrors, graphToMermaid, buildStandaloneHtml, type SerializableGraph } from '@djodjonx/neosyringe-ui';
 
@@ -28,6 +28,7 @@ export function exportGraphHtml(
 ): string {
   const html = buildStandaloneHtml(serializeGraphs(graphs, errors));
   const filePath = resolve(cwd, outputPath === true ? DEFAULT_HTML_FILENAME : outputPath);
+  mkdirSync(dirname(filePath), { recursive: true });
   writeFileSync(filePath, html, 'utf-8');
   return filePath;
 }
