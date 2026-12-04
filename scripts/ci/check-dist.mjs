@@ -96,6 +96,37 @@ for (const dir of packageDirs(root)) {
   }
   for (const rel of binEntries(pkg)) requireFile(dir, rel);
   for (const rel of packageEntries(pkg)) requireFile(dir, rel);
+  checkExportFormats(pkg);
+}
+
+function mismatch(name, entry, condition) {
+  return `types of ${name} ${entry} (${condition}) do not match its module format`;
+}
+
+function checkExportFormats(pkg) {
+  const map = pkg.exports;
+  if (!map || typeof map !== 'object') return;
+  for (const [entry, node] of Object.entries(map)) {
+    if (!node || typeof node !== 'object') continue;
+    if (typeof node.types === 'string') {
+      if (typeof node.require === 'string' && node.require.endsWith('.cjs') && !node.types.endsWith('.d.cts')) {
+        failures.push(mismatch(pkg.name, entry, 'require'));
+      }
+      if (typeof node.import === 'string' && node.import.endsWith('.mjs') && !node.types.endsWith('.d.mts')) {
+        failures.push(mismatch(pkg.name, entry, 'import'));
+      }
+    }
+    for (const condition of ['import', 'require']) {
+      const branch = node[condition];
+      if (!branch || typeof branch !== 'object' || typeof branch.default !== 'string' || typeof branch.types !== 'string') continue;
+      if (branch.default.endsWith('.cjs') && !branch.types.endsWith('.d.cts')) {
+        failures.push(mismatch(pkg.name, entry, condition));
+      }
+      if (branch.default.endsWith('.mjs') && !branch.types.endsWith('.d.mts')) {
+        failures.push(mismatch(pkg.name, entry, condition));
+      }
+    }
+  }
 }
 
 if (failures.length > 0 || missing.length > 0) {

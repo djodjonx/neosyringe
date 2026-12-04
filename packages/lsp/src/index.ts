@@ -5,7 +5,7 @@ import { LSPLogger } from './logger';
 import { TSContext, checkTypeScript, unsupportedTypeScriptMessage } from '@djodjonx/neosyringe-core/context';
 
 /** What the plugin reads of `ts.server.PluginCreateInfo`: the language service, and the project when tsserver has one. */
-export interface PluginInfo {
+interface PluginInfo {
   languageService: ts.LanguageService;
   project?: {
     getCurrentDirectory?(): string;
