@@ -1,21 +1,23 @@
 import * as vscode from 'vscode';
+import { containerCallOffsets } from './containerCalls';
+
+type CodeLensDocument = Pick<vscode.TextDocument, 'getText' | 'positionAt'> & {
+  uri: { fsPath: string };
+};
 
 export class NeoSyringeCodeLensProvider implements vscode.CodeLensProvider {
-  provideCodeLenses(document: vscode.TextDocument): vscode.CodeLens[] {
+  provideCodeLenses(document: CodeLensDocument): vscode.CodeLens[] {
     const lenses: vscode.CodeLens[] = [];
     const text = document.getText();
-    const regex = /defineBuilderConfig/g;
-    let match: RegExpExecArray | null;
-
-    while ((match = regex.exec(text)) !== null) {
-      const pos = document.positionAt(match.index);
+    for (const offset of containerCallOffsets(text)) {
+      const pos = document.positionAt(offset);
       const range = new vscode.Range(pos, pos);
       lenses.push(
         new vscode.CodeLens(range, {
           title: '$(type-hierarchy) Show Dependency Graph',
           command: 'neosyringe.showGraph',
           arguments: [document.uri.fsPath],
-        })
+        }),
       );
     }
 

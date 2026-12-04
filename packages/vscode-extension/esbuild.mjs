@@ -14,6 +14,7 @@ const extensionConfig = {
   platform: 'node',
   format: 'cjs',
   external: ['vscode'],
+  minify: true,
   sourcemap: true,
   logLevel: 'info',
 };
@@ -24,6 +25,7 @@ const workerConfig = {
   outfile: 'dist/analysisWorker.js',
   platform: 'node',
   format: 'cjs',
+  minify: true,
   sourcemap: true,
   logLevel: 'info',
 };

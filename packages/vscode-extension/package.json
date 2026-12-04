@@ -15,7 +15,6 @@
     "Other"
   ],
   "activationEvents": [
-    "workspaceContains:**/tsconfig.json",
     "onLanguage:typescript"
   ],
   "contributes": {
