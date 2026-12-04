@@ -36,8 +36,8 @@ yarn add -D @djodjonx/neosyringe-plugin
 :::
 
 ::: info Peer Dependencies
-- `typescript` `~5.9.3 || ~6.0.3` — the versions the release is qualified with (`packages/unplugin/package.json:40`, `docs/release/compatibility.md`). Outside it, the build, the ts-patch transformer and `neosyringe-check` stop with `NEO_TYPESCRIPT_UNSUPPORTED` (`packages/unplugin/src/index.ts:205`, `packages/unplugin/src/transformer.ts:62`, `packages/cli/src/index.ts:100`). The editor adds one diagnostic and keeps working (`packages/lsp/src/index.ts:32`). `neosyringe-check doctor` reports a `typescript` error and does not print that code (`packages/cli/src/doctor.ts:205`). A pre-release is a warning: the build warns once and continues (`packages/unplugin/src/index.ts:208`), and `neosyringe-check` prints one warning on stderr and continues (`packages/cli/src/index.ts:110`). <Badge type="tip" text="main only" />
-- No other peer to install. `unplugin` is a dependency of the plugin and comes with it (`packages/unplugin/package.json:36`). `ts-patch` is an optional peer, only for the `tsc` route below (`packages/unplugin/package.json:39`, `packages/unplugin/package.json:42-45`).
+- `typescript` `~5.9.3 || ~6.0.3` — the versions the release is qualified with (`packages/unplugin/package.json:41`, `docs/release/compatibility.md`). Outside it, the build, the ts-patch transformer and `neosyringe-check` stop with `NEO_TYPESCRIPT_UNSUPPORTED` (`packages/unplugin/src/index.ts:205`, `packages/unplugin/src/transformer.ts:62`, `packages/cli/src/index.ts:100`). The editor adds one diagnostic and keeps working (`packages/lsp/src/index.ts:32`). `neosyringe-check doctor` reports a `typescript` error and does not print that code (`packages/cli/src/doctor.ts:205`). A pre-release is a warning: the build warns once and continues (`packages/unplugin/src/index.ts:208`), and `neosyringe-check` prints one warning on stderr and continues (`packages/cli/src/index.ts:110`). <Badge type="tip" text="main only" />
+- No other peer to install. `unplugin` is a dependency of the plugin and comes with it (`packages/unplugin/package.json:37`). `ts-patch` is an optional peer, only for the `tsc` route below (`packages/unplugin/package.json:40`, `packages/unplugin/package.json:43-47`).
 :::
 
 ::: warning A tsconfig.json is required
@@ -120,7 +120,7 @@ await esbuild.build({
 :::
 
 ::: details ts-patch setup
-Install ts-patch and add a `prepare` script so it patches TypeScript automatically after `npm/pnpm install`. The ts-patch major follows the TypeScript line (`scripts/ci/lib/typescript-pairing.mjs:5-8`): ts-patch 3 with TypeScript 5.9, ts-patch 4 with TypeScript 6. ts-patch 4 refuses TypeScript 5.9 (`scripts/ci/consumer-dist.mjs:1083-1098`), and its own `engines` field asks for Node 22.15 or later.
+Install ts-patch, add a `prepare` script so it patches TypeScript automatically after `npm/pnpm install`, and put `neosyringe-tsc-guard` before `tsc` in your `build` script. The ts-patch major follows the TypeScript line (`scripts/ci/lib/typescript-pairing.mjs:5-8`): ts-patch 3 with TypeScript 5.9, ts-patch 4 with TypeScript 6. ts-patch 4 refuses TypeScript 5.9 (`scripts/ci/consumer-dist.mjs:1312-1333`), and its own `engines` field asks for Node 22.15 or later.
 
 ```bash
 # TypeScript 5.9
@@ -133,12 +133,15 @@ pnpm add -D ts-patch@4 @djodjonx/neosyringe-plugin
 // package.json
 {
   "scripts": {
-    "prepare": "ts-patch install -s"
+    "prepare": "ts-patch install -s",
+    "build": "neosyringe-tsc-guard && tsc"
   }
 }
 ```
 
 `tsc` and any tool that delegates to it (NestJS CLI's `nest build`, `ts-node`, etc.) will then pick up the transformer automatically.
+
+Run `npm run build`, not a bare `tsc`. `neosyringe-tsc-guard` reads the installed TypeScript and exits 1 with `NEO_TYPESCRIPT_UNSUPPORTED` outside `~5.9.3 || ~6.0.3` (`packages/unplugin/src/tscGuard.ts:15`, `packages/unplugin/package.json:10-12`). A pre-release prints one warning and the build continues (`packages/unplugin/src/tscGuard.ts:16-20`). On TypeScript 7, `tsc` is a native executable that never loads the transformer, so a bare `tsc` and any command that skips the `build` script still exit 0 and emit a program that throws `defineBuilderConfig() called at runtime` (`scripts/ci/consumer-dist.mjs:1250-1258`).
 
 **Interface tokens on ts-patch.** On the program the transformer builds, an interface or property token is written `"id" as string & { __brand: 'InterfaceToken'; __type: X }`. The checker sees the interface type, so the factory of an interface token is checked as the one of a class token, and a factory annotated with the public `FactoryContext` can call `ctx.resolve(useInterface<X>())`. The emitted JavaScript is the same string `"id"`. No string overload exists and no public type was loosened.
 :::

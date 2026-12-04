@@ -74,6 +74,13 @@ describe('TypeScript 7 statement', () => {
     expect(requirement).toBeLessThan(firstInstall);
   });
 
+  it('Getting Started and README put neosyringe-tsc-guard before tsc in the ts-patch build script', () => {
+    // #134: tsc 7 is native and loads no transformer, so the guard has to run first, in the script the pages document.
+    for (const file of ['docs/guide/getting-started.md', 'README.md']) {
+      expect(read(file), file).toMatch(/"build":\s*"neosyringe-tsc-guard && tsc/);
+    }
+  });
+
   it('every capability row of the report has a command', () => {
     const rows = tableRows(report(), '## Capabilities');
     expect(rows.map((cells) => cells[0])).toEqual(CAPABILITIES);

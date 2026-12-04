@@ -236,17 +236,18 @@ pnpm add -D ts-patch@4 @djodjonx/neosyringe-plugin
 }
 ```
 
-Add to `package.json` scripts so ts-patch patches TypeScript on install:
+Add to `package.json` scripts so ts-patch patches TypeScript on install, and so `neosyringe-tsc-guard` stops the build on a TypeScript outside the supported range:
 
 ```json
 {
   "scripts": {
-    "prepare": "ts-patch install -s"
+    "prepare": "ts-patch install -s",
+    "build": "neosyringe-tsc-guard && tsc"
   }
 }
 ```
 
-`tsc` (and any CLI that uses it, like `nest build`) will then run the NeoSyringe transformer automatically.
+`tsc` (and any CLI that uses it, like `nest build`) will then run the NeoSyringe transformer automatically. Run `npm run build`, not a bare `tsc`: on TypeScript 7, `tsc` is native and loads no transformer, so only the guard stops the build with `NEO_TYPESCRIPT_UNSUPPORTED`.
 </details>
 
 ## 🛡️ IDE Support

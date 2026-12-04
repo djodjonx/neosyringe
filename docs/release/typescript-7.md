@@ -109,13 +109,13 @@ Calls absent by name on 7.0.2: `Program.getTypeChecker`, `Program.getSourceFiles
 
 They are listed in trace order. They are absent by name, which does not prove the capability is missing. So the unchanged `Analyzer` cannot run on 7.0.2: it takes a `ts.Program` (`packages/core/src/analyzer/Analyzer.ts:44`), and the analysis reads the checker with `program.getTypeChecker()` (`packages/core/src/analyzer/snapshot.ts:138`). Four of the five have a counterpart in the Capabilities table: `Project.checker` for `Program.getTypeChecker`, `Program.getSourceFileNames` with `Program.getSourceFile` for `Program.getSourceFiles`, the `node.forEachChild` method for `ts.forEachChild`, `ts.isTypeAssertion` for `ts.isTypeAssertionExpression`. The prototype below uses `project.checker` and `node.forEachChild` (`scripts/ci/consumer-dist.mjs:1111`, `:1106`). `Checker.getSymbolsInScope` is the first call with no counterpart verified: `Checker.resolveName` is a candidate and was not tried. No adapter of the `Analyzer` was tried.
 
-The prototype on 7.0.2 runs in CI. `scripts/ci/consumer-dist.mjs:970` installs the packed archives and `typescript@7.0.2`. `scripts/ci/consumer-dist.mjs:1065` opens a project through `typescript/unstable/sync` (`new API`, `updateSnapshot({ openProjects })`, `project.program.getSourceFile`, `project.checker`), and reads the callee `defineBuilderConfig` and the constructor parameter type `ILogger` of the missing-provider container, and the callee of a valid container. It then fails if one of the five names above exists on that TypeScript (`scripts/ci/consumer-dist.mjs:1125`, `:1145`). A 7.x run that skips this prototype or the no-bundler pin fails too (`scripts/ci/consumer-dist.mjs:1043`). It does not report `NEO_MISSING_PROVIDER`: the unchanged `Analyzer` cannot run on 7.0.2, and no adapter was tried. `tests/ci/typescript-7-statement.test.ts` checks that each of the five exists on the workspace TypeScript, so the list names real calls.
+The prototype on 7.0.2 runs in CI. `scripts/ci/consumer-dist.mjs:970` installs the packed archives and `typescript@7.0.2`. `scripts/ci/consumer-dist.mjs:1065` opens a project through `typescript/unstable/sync` (`new API`, `updateSnapshot({ openProjects })`, `project.program.getSourceFile`, `project.checker`), and reads the callee `defineBuilderConfig` and the constructor parameter type `ILogger` of the missing-provider container, and the callee of a valid container. It then fails if one of the five names above exists on that TypeScript (`scripts/ci/consumer-dist.mjs:1125`, `:1145`). A 7.x run that skips this prototype or the no-bundler proof fails too (`scripts/ci/consumer-dist.mjs:1093-1098`). It does not report `NEO_MISSING_PROVIDER`: the unchanged `Analyzer` cannot run on 7.0.2, and no adapter was tried. `tests/ci/typescript-7-statement.test.ts` checks that each of the five exists on the workspace TypeScript, so the list names real calls.
 
 Command: `node scripts/ci/consumer-dist.mjs --typescript 7.0.2`.
 
 ## No-bundler tsc path
 
-Measured in the consumer above with the archives (`npm pkg set scripts.prepare="ts-patch install -s"` first, as Getting Started asks):
+Measured in the consumer above with the archives (`npm pkg set scripts.prepare="ts-patch install -s"` first, then `npm pkg set scripts.build="neosyringe-tsc-guard && tsc -p no-bundler/tsconfig.json"`, as Getting Started asks):
 
 | Command | Exit | Output |
 |---|---|---|
@@ -123,13 +123,21 @@ Measured in the consumer above with the archives (`npm pkg set scripts.prepare="
 | the same with `--legacy-peer-deps` | 0 | `added 59 packages`; `prepare` does not run |
 | `npm install --legacy-peer-deps` | 1 | `prepare` runs `ts-patch install -s`: `TypeError: Cannot read properties of undefined (reading 'LineFeed')` |
 | `npx --no-install ts-patch install -s`, `npx --no-install ts-patch check` | 1 | the same `TypeError` |
-| `npx tsc -p tsconfig.json` (the transformer listed in `plugins`) | 0 | no output; `npx tsc -v` prints `Version 7.0.2` |
+| `npm run build` (`neosyringe-tsc-guard && tsc -p no-bundler/tsconfig.json`) | 1 | `NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3 \|\| ~6.0.3; found 7.0.2. ...`; no `dist/main.js` |
+| `npx tsc -p tsconfig.json` (the transformer listed in `plugins`), no guard | 0 | no output; `npx tsc -v` prints `Version 7.0.2` |
 | `node dist/main.js` | 1 | `Error: NeoSyringe: defineBuilderConfig() called at runtime. ...` (`packages/neosyringe/src/types.ts:730`) |
 | `npx --no-install neosyringe-check` | 1 | `NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3 \|\| ~6.0.3; found 7.0.2. ...` |
 
-`tsc` 7 is a native executable (Transformer host row above) and runs no NeoSyringe code, so the transformer gate (`packages/unplugin/src/transformer.ts:69`) is never reached. The only failure that names NeoSyringe on this path is the npm peer check, and `--legacy-peer-deps` skips it. So a no-bundler build on 7.0.2 still exits 0 with a program that throws at start. `scripts/ci/consumer-dist.mjs:1157` pins that recorded behaviour, with `ts-patch@4.0.1`: it fails as soon as one of the ts-patch, tsc or program results above changes.
+`tsc` 7 is a native executable (Transformer host row above) and runs no NeoSyringe code, so the transformer gate (`packages/unplugin/src/transformer.ts:69`) is never reached. The documented build script puts the `neosyringe-tsc-guard` bin before `tsc` (`packages/unplugin/package.json:10-12`, `packages/unplugin/src/tscGuard.ts:13-23`). It reads the installed TypeScript version and, outside the supported range, exits 1 with the `NEO_TYPESCRIPT_UNSUPPORTED` message of the other integrations. `scripts/ci/consumer-dist.mjs:1211-1259` proves it on the real `typescript@7.0.2`, with `ts-patch@4.0.1`: `npm run build` exits 1 with that message and writes no `dist/main.js`.
 
-Making this path fail with a message that names NeoSyringe is follow-up #134. Candidate mechanisms, none measured here: a check of the TypeScript version in the documented `prepare` step, run before `ts-patch install -s` (skipped by `--ignore-scripts`); a build command of NeoSyringe that wraps `tsc`. Neither makes a bare `tsc` 7 fail. #134 owns the choice.
+Limits, pinned by the same proof (`scripts/ci/consumer-dist.mjs:1250-1258`):
+
+- A bare `tsc` or `npx tsc`, and any command that skips the `build` script, still exits 0 and emits a program that throws at start. The guard runs only where the script puts it.
+- A 7.x pre-release such as `7.1.0-beta` cannot be compared with the range: the guard prints one warning and exits 0, as `neosyringe-check` does (`packages/unplugin/src/tscGuard.ts:16-20`).
+- A project that keeps its old `build` script gets no guard (migration row MG-30).
+- `npm install` on 7.0.2 still fails first, on the ts-patch `TypeError` of the rows above.
+
+Not chosen: a guard in the `prepare` script alone, which does not run after `npm install -D <packages>`, `pnpm add` or `--ignore-scripts`.
 
 ## Decision
 
@@ -138,7 +146,7 @@ Making this path fail with a message that names NeoSyringe is follow-up #134. Ca
 | Bundler plugin | not supported | The unchanged analysis calls `Program.getTypeChecker`, `Program.getSourceFiles`, `ts.forEachChild`, `ts.isTypeAssertionExpression` and `Checker.getSymbolsInScope`, absent by name from 7.0.2, so it cannot run; `Checker.getSymbolsInScope` has no counterpart verified and no adapter was tried (Prototype); the plugin also creates programs and resolves modules itself (Program creation, Module resolution rows). The build stops with `NEO_TYPESCRIPT_UNSUPPORTED`. | — |
 | CLI | not supported | Same analysis; `ts.createProgram` and the config readers are absent (Program creation, Config reading rows). `neosyringe-check` exits 1 with `NEO_TYPESCRIPT_UNSUPPORTED`. | — |
 | Editor plugin | not supported | 7.0.2 ships no JS `tsserver` library, so the `init({ typescript })` plugin of `packages/lsp` has no host (Editor plugin host row). 7.0.2 has a native server (`tsc --lsp`); its plugin loading was not examined. No editor was run. | — |
-| No-bundler tsc path | not supported | `tsc` 7 is native and loads no transformer; ts-patch 4.0.1 crashes on 7.0.2 (Transformer host row, No-bundler tsc path). | #134 |
+| No-bundler tsc path | not supported | `tsc` 7 is native and loads no transformer; ts-patch 4.0.1 crashes on 7.0.2 (Transformer host row, No-bundler tsc path). The documented `npm run build` stops with `NEO_TYPESCRIPT_UNSUPPORTED`; a bare `tsc` does not. | — |
 
 No second compiler package is added, and no published package depends on `typescript/unstable/*`. Install TypeScript 6 (`npm install -D typescript@~6.0.3`) or 5.9.
 

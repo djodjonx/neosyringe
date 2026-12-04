@@ -1203,8 +1203,9 @@ function proveTypeScript7Prototype(dir, version) {
 }
 
 /**
- * #104 A5, recorded and owned by #134. On TypeScript 7, ts-patch 4.0.1 cannot patch, `tsc` exits 0 without the transformer,
- * and the emitted program throws at start. Any change of that behaviour fails here, so docs/release/typescript-7.md is updated.
+ * #134: the documented no-bundler build, `neosyringe-tsc-guard && tsc`, stops on TypeScript 7 with NEO_TYPESCRIPT_UNSUPPORTED.
+ * `tsc` 7 is native and loads no transformer, so a bare `tsc` still exits 0 and the program throws at start: that limit is
+ * pinned here too, so docs/release/typescript-7.md changes when it does.
  * Returns the proof name checked by proveUnsupportedTypeScript.
  */
 function proveNoBundlerTypeScript7(dir, version) {
@@ -1235,15 +1236,26 @@ function proveNoBundlerTypeScript7(dir, version) {
     },
     include: ['src'],
   }, null, 2)}\n`);
-  const tscRun = run(path.join(dir, 'node_modules/.bin/tsc'), ['-p', 'tsconfig.json'], project);
-  if (tscRun.status !== 0) fail(`tsc on typescript ${version} no longer exits 0 as recorded\n${tscRun.output}`);
+  const range = readJson(path.join(installedPackageDir('@djodjonx/neosyringe-plugin', dir), 'package.json')).peerDependencies?.typescript;
+  if (typeof range !== 'string' || range === '') fail('installed plugin has no typescript peer');
+  const expected = `NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ${range}; found ${version}. Install a supported version: npm install -D "typescript@${range}".`;
+  const script = run('npm', ['pkg', 'set', 'scripts.build=neosyringe-tsc-guard && tsc -p no-bundler/tsconfig.json'], dir);
+  if (script.status !== 0) fail(`npm pkg set scripts.build failed\n${script.output}`);
   const emitted = path.join(project, 'dist', 'main.js');
-  if (!readFileSync(emitted, 'utf8').includes('defineBuilderConfig')) fail(`tsc on typescript ${version} transformed ${emitted}`);
+  const built = run('npm', ['run', 'build'], dir);
+  if (built.status === 0 || !built.output.includes(expected) || built.output.includes('TypeError') || existsSync(emitted)) {
+    fail(`the documented build on typescript ${version} did not stop with the message\n${built.output}`);
+  }
+  step(`typescript ${version}: the documented no-bundler build stops with NEO_TYPESCRIPT_UNSUPPORTED`);
+  // The limit: a bare `tsc` runs no NeoSyringe code, so it exits 0 and the program throws at start.
+  const tscRun = run(path.join(dir, 'node_modules/.bin/tsc'), ['-p', 'tsconfig.json'], project);
+  if (tscRun.status !== 0) fail(`bare tsc on typescript ${version} no longer exits 0 as recorded\n${tscRun.output}`);
+  if (!readFileSync(emitted, 'utf8').includes('defineBuilderConfig')) fail(`bare tsc on typescript ${version} transformed ${emitted}`);
   const executed = run(process.execPath, [emitted], project);
   if (executed.status !== 1 || !executed.output.includes('NeoSyringe: defineBuilderConfig() called at runtime')) {
-    fail(`the no-bundler program on typescript ${version} no longer throws as recorded\n${executed.output}`);
+    fail(`the program of a bare tsc on typescript ${version} no longer throws as recorded\n${executed.output}`);
   }
-  step(`typescript ${version}: no-bundler tsc exits 0 and the program throws (recorded)`);
+  step(`typescript ${version}: a bare tsc still exits 0 and the program throws (recorded limit)`);
   return `no-bundler ${version}`;
 }
 
@@ -1283,14 +1295,17 @@ function proveTsPatch(dir, major, typescriptVersion) {
     },
     files: ['patch-app.mts'],
   }, null, 2)}\n`);
-  const compiled = run(path.join(dir, 'node_modules/.bin/tsc'), ['-p', 'tsconfig.patch.json'], dir);
-  if (compiled.status !== 0) fail(`tsc with ts-patch@${major} failed\n${compiled.output}`);
+  // The documented build script: the guard runs before tsc, and must let a supported TypeScript through.
+  const script = run('npm', ['pkg', 'set', 'scripts.build=neosyringe-tsc-guard && tsc -p tsconfig.patch.json'], dir);
+  if (script.status !== 0) fail(`npm pkg set scripts.build failed\n${script.output}`);
+  const compiled = run('npm', ['run', 'build'], dir);
+  if (compiled.status !== 0) fail(`the documented build with ts-patch@${major} failed\n${compiled.output}`);
   const emitted = path.join(dir, 'patch-out', 'patch-app.mjs');
   const text = readFileSync(emitted, 'utf8');
   if (text.includes('defineBuilderConfig')) fail(`defineBuilderConfig left in ${emitted}`);
   const ran = run(process.execPath, [emitted], dir);
   if (ran.status !== 0 || ran.stdout.trim() !== 'hello') fail(`emitted program did not print hello\n${ran.output}`);
-  step(`ts-patch@${major} patched typescript ${typescriptVersion} and tsc printed hello`);
+  step(`ts-patch@${major} patched typescript ${typescriptVersion} and the documented build printed hello`);
   if (major === 3) proveWrongTsPatch(typescriptVersion);
 }
 
