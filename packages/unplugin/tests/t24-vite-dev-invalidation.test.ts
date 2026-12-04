@@ -29,6 +29,7 @@ function constructorCall(code: string, name: string): string {
 }
 const dirs: string[] = [];
 const servers: ViteDevServer[] = [];
+const originalCwd = process.cwd();
 
 const SERVICES = [
   'export interface ILogger { log(m: string): void }',
@@ -69,6 +70,7 @@ const PARTIAL_MAIL = [
 ].join('\n');
 
 afterEach(async () => {
+  process.chdir(originalCwd);
   for (const server of servers) await server.close();
   servers.length = 0;
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
@@ -170,40 +172,71 @@ async function open(dir: string, config: string, hmr: boolean, kind: 'watchChang
   return { server, done: recorded.done, arm: recorded.arm, code: recorded.code };
 }
 
+function settled(server: ViteDevServer, quietMs = 100): Promise<void> {
+  // A replayed creation event starts chokidar's 50 ms per-path change throttle; wait until raw goes quiet.
+  const watcher = server.watcher;
+  return new Promise((resolve) => {
+    let timer = setTimeout(finish, quietMs);
+    const onRaw = (): void => {
+      clearTimeout(timer);
+      timer = setTimeout(finish, quietMs);
+    };
+    function finish(): void {
+      clearTimeout(timer);
+      watcher.off('raw', onRaw);
+      resolve();
+    }
+    watcher.on('raw', onRaw);
+  });
+}
+
+function untilHook(done: Promise<void>, file: string, kind: 'watchChange' | 'hotUpdate'): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`no ${kind} after writing ${file} within 20000 ms`));
+    }, 20_000);
+    done.then(() => {
+      clearTimeout(timer);
+      resolve();
+    }, (error: unknown) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+  });
+}
+
 describe('t24 vite dev invalidation', () => {
   it('t24 vite dev server serves the new container with hmr off', async () => {
     const { dir, project: config } = project({ 'container.ts': CONTAINER, 'services.ts': SERVICES });
-    const cwd = process.cwd();
     process.chdir(dir);
-    const { server, done, arm, code } = await open(dir, config, false, 'watchChange');
     try {
+      const { server, done, arm, code } = await open(dir, config, false, 'watchChange');
       const first = await server.environments.client.transformRequest('/container.ts');
       expect(first?.code).toContain('new UserService(');
+      await settled(server);
       arm();
       place(dir, 'services.ts', SERVICES_DB);
-      await done;
+      await untilHook(done, 'services.ts', 'watchChange');
       expect(constructorCall(code(), 'UserService')).toContain('_get_Db_');
     } finally {
-      process.chdir(cwd);
-      await server.close();
+      process.chdir(originalCwd);
     }
   }, 60_000);
 
   it('t24 vite dev server serves the new container with hmr on', async () => {
     const { dir, project: config } = project({ 'container.ts': CONTAINER, 'services.ts': SERVICES });
-    const cwd = process.cwd();
     process.chdir(dir);
-    const { server, done, arm, code } = await open(dir, config, true, 'hotUpdate');
     try {
+      const { server, done, arm, code } = await open(dir, config, true, 'hotUpdate');
       const first = await server.environments.client.transformRequest('/container.ts');
       expect(first?.code).toContain('new UserService(');
+      await settled(server);
       arm();
       place(dir, 'services.ts', SERVICES_DB);
-      await done;
+      await untilHook(done, 'services.ts', 'hotUpdate');
       expect(constructorCall(code(), 'UserService')).toContain('_get_Db_');
     } finally {
-      process.chdir(cwd);
-      await server.close();
+      process.chdir(originalCwd);
     }
   }, 60_000);
 
@@ -219,19 +252,18 @@ describe('t24 vite dev invalidation', () => {
       'partial.ts': PARTIAL,
       'mailer.ts': 'export class Mailer { send() { return 1; } }\n',
     });
-    const cwd = process.cwd();
     process.chdir(dir);
-    const { server, done, arm, code } = await open(dir, config, false, 'watchChange');
     try {
+      const { server, done, arm, code } = await open(dir, config, false, 'watchChange');
       const first = await server.environments.client.transformRequest('/container.ts');
       expect(first?.code).toContain('class ');
+      await settled(server);
       arm();
       place(dir, 'partial.ts', PARTIAL_MAIL);
-      await done;
+      await untilHook(done, 'partial.ts', 'watchChange');
       expect(code()).toContain('_get_Mailer_');
     } finally {
-      process.chdir(cwd);
-      await server.close();
+      process.chdir(originalCwd);
     }
   }, 60_000);
 });
