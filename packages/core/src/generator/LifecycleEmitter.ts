@@ -230,7 +230,7 @@ function collectMultiAsyncLines(
       const id = `multi:${tokenId}:${index}`;
       const key = multiRegistrationKey(node, tokenId, index);
       const factoryId = `${getFactoryName(tokenId)}_${index}`;
-      add(id, `{ ${observedStep(observation, id, `const __neoValue = await this.${factoryId}(); ${afterStore('__neoValue', key, true, isBorrowedInstance(node.service))}`)} }`);
+      add(id, `{ ${observedStep(observation, id, `const __neoValue = await this.${factoryId}(); ${afterStore('__neoValue', key, true, isBorrowedInstance(node.service))}`, key)} }`);
       ids.push(id);
     });
     multiIds.set(tokenId, ids);
@@ -289,7 +289,7 @@ function asyncSteps(
     if (!node?.service.isAsync || node.service.lifecycle !== 'singleton') continue;
     const factoryId = getFactoryName(tokenId);
     const tokenKey = resolveTokenKey(node.service, getImport);
-    const create = observedStep(observation, tokenId, `const __neoValue = await this.${factoryId}(); ${afterStore('__neoValue', tokenKey, true, isBorrowedInstance(node.service))}`);
+    const create = observedStep(observation, tokenId, `const __neoValue = await this.${factoryId}(); ${afterStore('__neoValue', tokenKey, true, isBorrowedInstance(node.service))}`, tokenKey);
     // The minimal profile has no override table to consult.
     add(`node:${tokenId}`, minimal ? `{ ${create} }` : `if (!this.overrides.has(${tokenKey})) { ${create} }`);
   }
@@ -329,9 +329,21 @@ function orderedAsyncLines(graph: DependencyGraph, sorted: TokenId[], getImport:
  * once, when its construct and its store have settled, or with the error that stops it. `registration` is the token id of
  * the graph, or `multi:<id>:<index>` for a contribution.
  */
-function observedStep(observation: boolean, registration: string, step: string): string {
-  if (!observation) return step;
-  return `const __neoOp = ${observeBegin('initialize', registration)}; try { ${step} __neoOp('ok'); } catch (__neoThrown) { __neoOp('error', __neoThrown); throw __neoThrown; }`;
+function observedStep(observation: boolean, registration: string, step: string, failedAt: string): string {
+  const remember = `this._neoFailedAt ??= ${failedAt};`;
+  if (!observation) return `try { ${step} } catch (__neoThrown) { ${remember} throw __neoThrown; }`;
+  return `const __neoOp = ${observeBegin('initialize', registration)}; try { ${step} __neoOp('ok'); } catch (__neoThrown) { ${remember} __neoOp('error', __neoThrown); throw __neoThrown; }`;
+}
+
+/** Cleared at the start of every `_runInitialize`, so a retry does not keep the previous step. */
+const resetFailedAt = 'this._neoFailedAt = undefined;';
+
+/** The no-cleanup path of `_runInitialize` rejects with the factory error itself. */
+const rethrowFactoryError = 'throw __neoInitError;';
+
+/** The detail of `NEO_CONTAINER_FAILED`: the fixed text, plus the first step that failed when one was stored. */
+function initFailedDetail(formatToken: string): string {
+  return `'container initialization failed' + (this._neoFailedAt === undefined ? '' : ' at ' + ${formatToken}(this._neoFailedAt))`;
 }
 
 /** One initialization step as the scheduler runs it: the ranks of the steps it waits for, and the step itself. */
@@ -578,6 +590,7 @@ export function generateInitializeMethod(
   sorted: TokenId[],
   getImport: GetImport,
   hasAsync: boolean,
+  formatToken: string,
   eagerLines: string[] = [],
   minimal = false,
   className = 'NeoContainer',
@@ -715,6 +728,7 @@ ${reconfigurable ? "    if (this._state === 'reconfiguring') return Promise.reje
 
   private async _runInitialize(): Promise<void> {
     this._initRunning = true;
+    ${resetFailedAt}
     try {
       ${lines.join('\n      ')}
       if (this._state === 'initializing') this._state = 'ready';
@@ -740,7 +754,7 @@ ${reconfigurable ? "    if (this._state === 'reconfiguring') return Promise.reje
       }
       if (__neoCleanup.length === 0) {
         if ((this._state as string) !== 'destroying') this._state = 'failed';
-        throw __neoInitError;
+        ${rethrowFactoryError}
       }
       const __neoWrapped = new Error(__neoInitError instanceof Error ? __neoInitError.message : String(__neoInitError)) as Error & { cause?: unknown; cleanupErrors?: unknown[] };
       __neoWrapped.cause = __neoInitError;
@@ -766,7 +780,7 @@ ${reconfigurable ? "    if (this._state === 'reconfiguring') return Promise.reje
       throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     }
     ` : ''}if (this._state === 'failed') {
-      throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
+      throw this._neoFail('NEO_CONTAINER_FAILED', ${initFailedDetail(formatToken)}, this._failure);
     }
     if (this._state === 'destroying' || this._state === 'destroyed') {
       throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
@@ -786,6 +800,7 @@ ${reconfigurable ? "    if (this._state === 'reconfiguring') return Promise.reje
 function runInitialize(lines: readonly string[], observation: boolean): string {
   return `protected async _runInitialize(): Promise<void> {
     this._initRunning = true;
+    ${resetFailedAt}
     try {
       ${lines.join('\n      ')}
       if (this._state === 'initializing') this._state = 'ready';
@@ -811,7 +826,7 @@ function runInitialize(lines: readonly string[], observation: boolean): string {
       }
       if (__neoCleanup.length === 0) {
         if ((this._state as string) !== 'destroying') this._state = 'failed';
-        throw __neoInitError;
+        ${rethrowFactoryError}
       }
       const __neoWrapped = new Error(__neoInitError instanceof Error ? __neoInitError.message : String(__neoInitError)) as Error & { cause?: unknown; cleanupErrors?: unknown[] };
       __neoWrapped.cause = __neoInitError;
@@ -827,7 +842,7 @@ function runInitialize(lines: readonly string[], observation: boolean): string {
 }
 
 /** `initialize` and the guards, with no graph and no reconfiguration. One copy for every container that extends the life base. */
-function initializeHead(signal: string): string {
+function initializeHead(signal: string, lifeFormat: string): string {
   return `public initialize(options?: { readonly signal?: ${signal} }): Promise<void> {
     if ((this._state === 'initializing' || this._state === 'cancelling') && this._syncInit > 0) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     const __neoUser = options?.signal;
@@ -928,7 +943,7 @@ function initializeHead(signal: string): string {
       throw this._neoFail('NEO_NOT_INITIALIZED', 'call await container.initialize() before ' + op);
     }
     if (this._state === 'failed') {
-      throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
+      throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed' + (this._neoFailedAt === undefined ? '' : ' at ' + ${lifeFormat}(this._neoFailedAt)), this._failure);
     }
     if (this._state === 'destroying' || this._state === 'destroyed') {
       throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
@@ -948,7 +963,7 @@ function initializeHead(signal: string): string {
  * A container keeps its own `_runInitialize` and its own idle signal. The class is not hoisted: write it before the containers.
  * Fields are declared here and initialised in the container constructor, so `create` does not run a second constructor.
  */
-export function asyncLifeClass(className: string, signal: string, controller: string, make: string): string {
+export function asyncLifeClass(className: string, signal: string, controller: string, make: string, formatToken: string): string {
   return `abstract class ${className} {
   declare protected name: string;
   declare protected _state: 'created' | 'initializing' | 'cancelling' | 'ready' | 'failed' | 'destroying' | 'destroyed';
@@ -956,6 +971,7 @@ export function asyncLifeClass(className: string, signal: string, controller: st
   declare protected _initObserved?: Promise<void> | undefined;
   declare protected _ic?: { controller?: ${controller} | undefined; signal?: ${signal} | undefined; cancel?: { readonly reason: unknown } | undefined; aborted?: { readonly reason: unknown } | undefined; early?: { readonly promise: Promise<void>; readonly resolve: () => void; readonly reject: (reason: unknown) => void } | undefined } | undefined;
   declare protected _failure: unknown;
+  declare protected _neoFailedAt: unknown;
   declare protected _initRunning: boolean;
   declare protected _closed: boolean;
   declare protected _destroyWork?: Promise<void> | undefined;
@@ -969,7 +985,7 @@ export function asyncLifeClass(className: string, signal: string, controller: st
 
   protected abstract _runInitialize(): Promise<void>;
 
-  ${initializeHead(signal)}
+  ${initializeHead(signal, formatToken)}
 }`;
 }
 
@@ -1043,13 +1059,13 @@ ${reconfigurable ? "    if (this._reconfiguring) return Promise.reject(this._neo
 }
 
 /** The state checks every `createScope` makes before it builds a scope, whatever the scope is given. */
-function createScopeGuard(hasAsync: boolean, minimal: boolean, reconfigurable = !minimal): string {
+function createScopeGuard(hasAsync: boolean, minimal: boolean, formatToken: string, reconfigurable = !minimal): string {
   return hasAsync
     ? `if (this._state === 'destroying' || this._state === 'destroyed' || this._touchClosed(false)) {
     throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
   }
   if (this._state === 'failed') {
-    throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed');
+    throw this._neoFail('NEO_CONTAINER_FAILED', ${initFailedDetail(formatToken)});
   }
   if (this._state === 'initializing' || this._state === 'cancelling'${reconfigurable ? " || this._state === 'reconfiguring'" : ''}) {
     throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
@@ -1066,7 +1082,7 @@ function createScopeGuard(hasAsync: boolean, minimal: boolean, reconfigurable = 
 }
 
 /** A scope shares the parent list and the name. It does not copy caches or call initialize(). The `new` names the class: it does not call the asyncDispose installer. */
-export function generateCreateScopeMethod(className: string, hasAsync: boolean, minimal = false, observation = false, reconfigurable = !minimal, parents = true): string {
+export function generateCreateScopeMethod(className: string, hasAsync: boolean, formatToken: string, minimal = false, observation = false, reconfigurable = !minimal, parents = true): string {
   const args = parents ? 'this.legacy, this.name' : 'this.name';
   const build = observation
     ? `const __neoScope = new ${className}(${args});
@@ -1074,7 +1090,7 @@ export function generateCreateScopeMethod(className: string, hasAsync: boolean, 
     return __neoScope;`
     : `return new ${className}(${args});`;
   return `public createScope(): ${className} {
-    ${createScopeGuard(hasAsync, minimal, reconfigurable)}
+    ${createScopeGuard(hasAsync, minimal, formatToken, reconfigurable)}
     ${build}
   }`;
 }
@@ -1083,10 +1099,10 @@ export function generateCreateScopeMethod(className: string, hasAsync: boolean, 
  * `createScope` of a container: the plain one, or the one that takes the values of its inputs when the graph
  * declares some. The state checks are the same text.
  */
-export function generateScopeMethod(graph: DependencyGraph, className: string, hasAsync: boolean, minimal = false, observation = false, reconfigurable = !minimal, parents = true): string {
+export function generateScopeMethod(graph: DependencyGraph, className: string, hasAsync: boolean, formatToken: string, minimal = false, observation = false, reconfigurable = !minimal, parents = true): string {
   return hasScopeInputs(graph)
-    ? inputCreateScopeMethod(className, createScopeGuard(hasAsync, minimal, reconfigurable), observation, parents)
-    : generateCreateScopeMethod(className, hasAsync, minimal, observation, reconfigurable, parents);
+    ? inputCreateScopeMethod(className, createScopeGuard(hasAsync, minimal, formatToken, reconfigurable), observation, parents)
+    : generateCreateScopeMethod(className, hasAsync, formatToken, minimal, observation, reconfigurable, parents);
 }
 
 /**
@@ -1346,7 +1362,10 @@ function registrationOf(slot: DisposalSlot): string {
  */
 function disposeSlotMembers(slots: DisposalSlot[]): string {
   const members = [
-    `private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
+    `declare private _neoAt: unknown; declare private _neoMissed: unknown[];
+  private _neoMiss(__neoErrors: unknown[], __neoError: unknown, __neoKey: unknown = this._neoAt): void { __neoErrors.push(__neoError); this._neoMissed.push(__neoKey); }
+  private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
+    this._neoAt = __neoKey;
     if (!this.instances.has(__neoKey)) return __neoSeen;
     const __neoInst = this.instances.get(__neoKey);
     if (__neoInst != null) {
@@ -1361,14 +1380,15 @@ function disposeSlotMembers(slots: DisposalSlot[]): string {
     if (__neoResult && typeof (__neoResult as { then?: unknown }).then === 'function') {
       const __neoHeld = Promise.resolve(__neoResult);
       void __neoHeld.then(undefined, () => {});
-      __neoPending.push(__neoHeld);
+      __neoPending.push([__neoHeld, this._neoAt]);
     }
   }`);
   }
   if (slots.some((slot) => slot.late)) {
     members.push(`private _neoLateEnd(__neoResult: unknown, __neoErrors: unknown[]): Promise<unknown> | undefined {
     if (!(__neoResult && typeof (__neoResult as { then?: unknown }).then === 'function')) return undefined;
-    return Promise.resolve(__neoResult).then(undefined, (__neoDisposeError: unknown) => { __neoErrors.push(__neoDisposeError); });
+    const __neoKey = this._neoAt;
+    return Promise.resolve(__neoResult).then(undefined, (__neoDisposeError: unknown) => { this._neoMiss(__neoErrors, __neoDisposeError, __neoKey); });
   }`);
   }
   return members.join('\n\n  ');
@@ -1394,7 +1414,7 @@ function disposeSlot(slot: DisposalSlot, immediateAwait: boolean, observation: b
   const run = slot.guarded
     ? `const __neoRun = this._neoDisposer(__neoGot); if (__neoRun) { ${finish('__neoRun()', false)} }`
     : `const __neoInst = __neoGot as ${DISPOSABLE}; ${finish('__neoInst.dispose()', true)}`;
-  const body = `try { const __neoGot = this._neoTake(${slot.tokenKey}, __neoSeen); if (__neoGot !== __neoSeen) { ${run} } } catch (__neoDisposeError) { __neoErrors.push(__neoDisposeError); }`;
+  const body = `try { const __neoGot = this._neoTake(${slot.tokenKey}, __neoSeen); if (__neoGot !== __neoSeen) { ${run} } } catch (__neoDisposeError) { this._neoMiss(__neoErrors, __neoDisposeError); }`;
   return immediateAwait ? `{ let __neoLate: Promise<unknown> | undefined; ${body} if (__neoLate) await __neoLate; }` : body;
 }
 
@@ -1403,27 +1423,31 @@ function disposeSlot(slot: DisposalSlot, immediateAwait: boolean, observation: b
  * "Floor of the emitted code"). A graph with no disposal slot has nothing to gather: no collector, no throw, no name
  * the output's lib must provide.
  */
+function disposalFailure(formatToken: string): string {
+  return `new AggregateError(__neoErrors, '[' + this.name + '] disposal failed: ' + this._neoMissed.map(${formatToken}).join(', '))`;
+}
+
 function sharedDisposalLines(slots: DisposalSlot[], awaitClose: boolean, observation = false): string[] {
   if (slots.length === 0) return ['this.instances.clear();'];
-  const lines = ['const __neoSeen = new Set();', 'const __neoErrors: unknown[] = [];'];
+  const lines = ['const __neoSeen = new Set();', 'const __neoErrors: unknown[] = [];', 'this._neoMissed = [];'];
   const early = slots.filter((slot) => !slot.late);
   const late = slots.filter((slot) => slot.late);
   const defer = awaitClose && early.length > 0;
   if (defer) lines.push('const __neoPending: unknown[] = [];');
   for (const slot of early) lines.push(disposeSlot(slot, false, observation));
   if (defer) {
-    lines.push('for (const __neoPendingItem of __neoPending) { try { await __neoPendingItem; } catch (__neoDisposeError) { __neoErrors.push(__neoDisposeError); } }');
+    lines.push('for (const __neoPendingItem of __neoPending) { const [__neoHeld, __neoKey] = __neoPendingItem as [unknown, unknown]; try { await __neoHeld; } catch (__neoDisposeError) { this._neoMiss(__neoErrors, __neoDisposeError, __neoKey); } }');
   }
   for (const slot of late) lines.push(disposeSlot(slot, true, observation));
   lines.push('this.instances.clear();');
   return lines;
 }
 
-function disposalLines(slots: DisposalSlot[], awaitClose: boolean, minimal = false, observation = false): string[] {
+function disposalLines(slots: DisposalSlot[], awaitClose: boolean, formatToken: string, minimal = false, observation = false): string[] {
   return [
     ...sharedDisposalLines(slots, awaitClose, observation),
     ...(minimal ? [] : ['this.overrides.clear();', 'this.resolveListeners.clear();']),
-    ...(slots.length === 0 ? [] : ['if (__neoErrors.length > 0) { const __neoDisposeFailure = new AggregateError(__neoErrors); throw __neoDisposeFailure; }']),
+    ...(slots.length === 0 ? [] : [`if (__neoErrors.length > 0) { const __neoDisposeFailure = ${disposalFailure(formatToken)}; throw __neoDisposeFailure; }`]),
   ];
 }
 
@@ -1473,6 +1497,7 @@ export function generateOverrideMethods(
   hasAsync: boolean,
   testOverrides: boolean,
   names: ManyNames | undefined,
+  formatToken: string,
   observation = false,
 ): string {
   const refused = `return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));`;
@@ -1525,7 +1550,7 @@ export function generateOverrideMethods(
     ? `if (this._state === 'reconfiguring') { this._failure = __neoDisposeFailure; this._state = 'failed'; }`
     : `if (this._reconfiguring) { this._failure = __neoDisposeFailure; this._reconfiguring = false; }`;
   const onSuccess = hasAsync
-    ? `this._initJournal = []; this._initWork = undefined; this._failure = undefined; this._initRunning = false; this._state = 'created';`
+    ? `this._initJournal = []; this._initWork = undefined; this._failure = undefined; this._neoFailedAt = undefined; this._initRunning = false; this._state = 'created';`
     : `if (this._reconfiguring) { this._failure = undefined; this._reconfiguring = false; }`;
   const stillOpen = hasAsync ? `this._state === 'reconfiguring'` : `this._reconfiguring`;
   const park = hasAsync
@@ -1535,7 +1560,7 @@ export function generateOverrideMethods(
   const failureBlock = collected.slots.length === 0
     ? ''
     : `if (__neoErrors.length > 0) {
-        const __neoDisposeFailure = new AggregateError(__neoErrors);
+        const __neoDisposeFailure = ${disposalFailure(formatToken)};
         ${onFailure}
         throw __neoDisposeFailure;
       }`;
@@ -1587,6 +1612,7 @@ export function generateDestroyMethod(
   graph: DependencyGraph,
   sorted: TokenId[],
   getImport: GetImport,
+  formatToken: string,
   hasAsync = false,
   minimal = false,
   observation = false,
@@ -1595,19 +1621,20 @@ export function generateDestroyMethod(
   const collected = combinedDisposals(graph, sorted, getImport);
   // The disposal of one slot is written once, and only for a graph that has a slot (`_reconfigure` calls it too).
   const slotMember = collected.slots.length === 0 ? '' : `\n\n  ${disposeSlotMembers(collected.slots)}`;
-  const members = `${destroyMembers(graph, collected, hasAsync, minimal, observation, reconfigurable)}${slotMember}`;
+  const members = `${destroyMembers(graph, collected, formatToken, hasAsync, minimal, observation, reconfigurable)}${slotMember}`;
   return hasScopeInputs(graph) ? `${inputDestroyMethod()}\n\n  ${members}` : members;
 }
 
 function destroyMembers(
   graph: DependencyGraph,
   collected: ReturnType<typeof combinedDisposals>,
+  formatToken: string,
   hasAsync = false,
   minimal = false,
   observation = false,
   reconfigurable = !minimal,
 ): string {
-  const lines = disposalLines(collected.slots, collected.awaitClose, minimal, observation);
+  const lines = disposalLines(collected.slots, collected.awaitClose, formatToken, minimal, observation);
   const body = lines.join('\n    ');
   const join = destroyJoinPrefix();
   // A container with inputs releases its values once its destroy is over: its own destroy has another name.

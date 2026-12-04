@@ -651,13 +651,13 @@ ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
     }
     const resolveAllMethod = generateResolveAllMethod(emitted, getImport, hasAsync, closed, this.manyNames.token, reconfigurable, parents);
     const initializeMethod = hasAsync
-      ? generateInitializeMethod(emitted, sorted, getImport, hasAsync, eagerLines, false, this.containerClassName, observation, reconfigurable, parents)
+      ? generateInitializeMethod(emitted, sorted, getImport, hasAsync, this.helperRefs.formatToken, eagerLines, false, this.containerClassName, observation, reconfigurable, parents)
       : eagerLines.length > 0
         ? generateEagerSyncInitialize(eagerLines, false, boundInitializeGuard(emitted), reconfigurable)
         : generateSyncInitializeMethod(false, boundInitializeGuard(emitted), reconfigurable);
-    const createScopeMethod = generateScopeMethod(emitted, this.containerClassName, hasAsync, false, observation, reconfigurable, parents);
-    const destroyMethod = generateDestroyMethod(emitted, sorted, getImport, hasAsync, false, observation, reconfigurable);
-    const overrideMethods = generateOverrideMethods(emitted, sorted, getImport, hasAsync, this.testOverrides, emitted.runtimeProfile === 'minimal' ? undefined : this.manyNames, observation);
+    const createScopeMethod = generateScopeMethod(emitted, this.containerClassName, hasAsync, this.helperRefs.formatToken, false, observation, reconfigurable, parents);
+    const destroyMethod = generateDestroyMethod(emitted, sorted, getImport, this.helperRefs.formatToken, hasAsync, false, observation, reconfigurable);
+    const overrideMethods = generateOverrideMethods(emitted, sorted, getImport, hasAsync, this.testOverrides, emitted.runtimeProfile === 'minimal' ? undefined : this.manyNames, this.helperRefs.formatToken, observation);
 
     const importLines = this.renderImportLines(imports, sourceGraph, typeImports);
 
@@ -991,6 +991,7 @@ function containerState(
   declare private _initObserved?: Promise<void> | undefined;
   declare private _ic?: { controller?: ${controllerTypeName(className)} | undefined; signal?: ${signalTypeName(className)} | undefined; cancel?: { readonly reason: unknown } | undefined; aborted?: { readonly reason: unknown } | undefined; early?: { readonly promise: Promise<void>; readonly resolve: () => void; readonly reject: (reason: unknown) => void } | undefined } | undefined;
   private _failure: unknown;
+  private _neoFailedAt: unknown;
   private _initRunning = false;
   private _initJournal: unknown[] = [];
   ${scopeFields}

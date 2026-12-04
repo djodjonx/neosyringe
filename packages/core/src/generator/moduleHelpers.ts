@@ -78,7 +78,7 @@ const PREFERRED: Readonly<Record<SharedHelperId | 'signal' | 'controllerType' | 
 /** `formatToken`, as the text of its function or of a static member of a class. */
 export function formatTokenText(head: string): string {
   return `${head}(token: unknown): string {
-    if (typeof token === 'function') return token.name || String(token);
+    if (typeof token === 'function') return token.name || '(anonymous)';
     if (typeof token !== 'string') return String(token);
     return token.replace(/_[a-f0-9]{6,12}$/i, '');
   }`;
@@ -170,13 +170,13 @@ export class ModuleHelpers {
     if (policy) blocks.push(policyAlias(form));
     if (controller) blocks.push(controllerFunction(this.nameOf('controller'), this.aliases.controller));
     if (this.lifeName !== undefined) {
-      blocks.push(asyncLifeClass(this.lifeName, this.aliases.signal, this.aliases.controller, this.nameOf('controller')));
+      blocks.push(asyncLifeClass(this.lifeName, this.aliases.signal, this.aliases.controller, this.nameOf('controller'), this.nameOf('formatToken')));
     }
     if (has('formatToken')) blocks.push(formatTokenText(`function ${this.nameOf('formatToken')}`));
     if (has('asyncDisposalBase')) blocks.push(asyncDisposalBase(this.nameOf('asyncDisposalBase')));
     if (policyOf) blocks.push(policyFunction(this.nameOf('factoryPolicy'), form));
     if (context) blocks.push(contextClassDeclaration(this.nameOf('factoryContext'), form));
-    if (lease) blocks.push(leaseFunction(this.nameOf('factoryLease'), this.nameOf('factoryContext'), form));
+    if (lease) blocks.push(leaseFunction(this.nameOf('factoryLease'), this.nameOf('factoryContext'), form, this.nameOf('formatToken')));
     if (blocks.length === 0) return '';
     return `// -- Shared helpers --\n${blocks.join('\n')}\n`;
   }

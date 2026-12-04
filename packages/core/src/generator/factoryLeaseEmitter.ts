@@ -140,6 +140,7 @@ function leaseHelper(className: string, names: ManyNames): string {
     form,
     'host._neoSignal()',
     `${className}.${CONTEXT_CLASS}`,
+    `${className}.formatToken`,
   );
 }
 
@@ -151,7 +152,7 @@ function leaseHelper(className: string, names: ManyNames): string {
  * itself, never an arrow function around it: a function made for each call added about 157 ns to the 219 ns of an
  * `initialize()` that makes one factory call (docs/benchmarks/stage-f-compile-overhead.md, "Round 6").
  */
-export function leaseFunction(name: string, contextClass: string, form: LeaseForm): string {
+export function leaseFunction(name: string, contextClass: string, form: LeaseForm, formatToken: string): string {
   return leaseText(
     `function ${name}<H>(
     policy: ${form.policy},
@@ -163,11 +164,13 @@ export function leaseFunction(name: string, contextClass: string, form: LeaseFor
     form,
     'hostSignal.call(host)',
     contextClass,
+    formatToken,
   );
 }
 
-function leaseText(head: string, form: LeaseForm, signalRead: string, contextClass: string): string {
+function leaseText(head: string, form: LeaseForm, signalRead: string, contextClass: string, formatToken: string): string {
   const expiredCheck = "if (expired) fail('NEO_FACTORY_CONTEXT_EXPIRED', 'context used after the factory returned');";
+  const undeclaredSuffix = `': ' + ${formatToken}(token)`;
   return `${head}: { readonly context: ${form.context}; readonly expire: () => void } {
     let expired = false;
     const fail = (code: string, detail: string): never => {
@@ -178,12 +181,12 @@ function leaseText(head: string, form: LeaseForm, signalRead: string, contextCla
     const resolve = <T,>(token: ${form.names.token}<T>): T => {
       ${expiredCheck}
       const mode = policy.mode(token);
-      if (mode !== 'simple' && mode !== 'all') fail('NEO_UNDECLARED_FACTORY_DEP', 'cannot resolve an undeclared dependency');
+      if (mode !== 'simple' && mode !== 'all') fail('NEO_UNDECLARED_FACTORY_DEP', 'cannot resolve an undeclared dependency' + ${undeclaredSuffix});
       return read(host, token, false) as T;
     };
     const resolveAll = <T,>(token: ${form.names.token}<T>): T[] => {
       ${expiredCheck}
-      if (policy.mode(token) !== 'all') fail('NEO_UNDECLARED_FACTORY_DEP', 'cannot resolveAll an undeclared dependency');
+      if (policy.mode(token) !== 'all') fail('NEO_UNDECLARED_FACTORY_DEP', 'cannot resolveAll an undeclared dependency' + ${undeclaredSuffix});
       return read(host, token, true) as T[];
     };
     ${manyContextFunction(form.names, 'resolveMany', 'resolve', expiredCheck)}
