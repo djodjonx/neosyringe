@@ -42,6 +42,8 @@ export class TypeValidator implements IValidator {
 
   private checkTypeCompatibility(info: InjectionInfo): AnalysisError | null {
     const { definition } = info;
+    const abstractError = this.abstractClassError(info);
+    if (abstractError) return abstractError;
 
     if (definition.type === 'factory') return this.checkFactoryReturn(info);
     if (definition.type === 'alias') return this.checkAlias(info);
@@ -62,6 +64,29 @@ export class TypeValidator implements IValidator {
     }
 
     return null;
+  }
+
+  private abstractClassError(info: InjectionInfo): AnalysisError | null {
+    const { definition } = info;
+    if (definition.type !== 'explicit' && definition.type !== 'autowire') return null;
+    const symbol = this.instantiatedSymbol(info);
+    const declaration = symbol?.valueDeclaration;
+    if (
+      !symbol
+      || !declaration
+      || !TSContext.ts.isClassDeclaration(declaration)
+      || (TSContext.ts.getCombinedModifierFlags(declaration) & TSContext.ts.ModifierFlags.Abstract) === 0
+    ) {
+      return null;
+    }
+    return this.errorFormatter.formatAbstractProviderError(
+      info,
+      declaration.name?.text ?? symbol.getName(),
+    );
+  }
+
+  private instantiatedSymbol(info: InjectionInfo): ts.Symbol | undefined {
+    return info.definition.implementationSymbol;
   }
 
   /**

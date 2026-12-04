@@ -18,6 +18,8 @@ export interface IErrorFormatter {
     actualType: string
   ): AnalysisError;
 
+  formatAbstractProviderError(injection: InjectionInfo, className: string): AnalysisError;
+
   formatCycleError(
     chain: string[],
     node: Node,
@@ -72,6 +74,20 @@ export class ErrorFormatter implements IErrorFormatter {
     return {
       type: 'type-mismatch',
       message: `Type mismatch: Provider '${actualType}' is not assignable to token type '${expectedType}'.`,
+      node: errorNode,
+      sourceFile: errorNode.getSourceFile(),
+      context: {
+        tokenText: injection.tokenText,
+      },
+    };
+  }
+
+  formatAbstractProviderError(injection: InjectionInfo, className: string): AnalysisError {
+    const errorNode = injection.node;
+
+    return {
+      type: 'type-mismatch',
+      message: `Type mismatch: '${className}' is abstract and cannot be instantiated. Add a concrete provider, or a factory.`,
       node: errorNode,
       sourceFile: errorNode.getSourceFile(),
       context: {
