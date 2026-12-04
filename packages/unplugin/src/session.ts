@@ -224,6 +224,28 @@ export function normalizeModuleId(id: string): string {
   return noQuery.replace(/\\/g, '/');
 }
 
+/** Query parameter names for which the module is a wrapper, not the file. */
+const CONTENT_QUERY_NAMES = new Set(['raw', 'url', 'worker', 'sharedworker']);
+
+/**
+ * True when a query parameter is exactly `raw`, `url`, `worker` or `sharedworker`.
+ * The query is the text between the first `?` and a `#`. No query, or an empty one, is false.
+ */
+export function isContentQuery(id: string): boolean {
+  const hash = id.indexOf('#');
+  const noHash = hash === -1 ? id : id.slice(0, hash);
+  const queryAt = noHash.indexOf('?');
+  if (queryAt === -1) return false;
+  const query = noHash.slice(queryAt + 1);
+  if (query.length === 0) return false;
+  for (const part of query.split('&')) {
+    const eq = part.indexOf('=');
+    const name = eq === -1 ? part : part.slice(0, eq);
+    if (CONTENT_QUERY_NAMES.has(name)) return true;
+  }
+  return false;
+}
+
 /** Extension of `id` before a query is removed. `.ts?v=1` is not `.ts`. */
 function rawExtension(id: string): string {
   const hash = id.indexOf('#');
@@ -269,6 +291,7 @@ export function refusedScriptExtension(extension: string): boolean {
 }
 
 export function shouldTransformId(id: string): boolean {
+  if (isContentQuery(id)) return false;
   const ext = moduleExtension(id);
   return ext === '.ts' || ext === '.tsx' || refusedScriptExtension(ext);
 }
