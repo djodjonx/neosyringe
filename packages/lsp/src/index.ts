@@ -1,5 +1,5 @@
 import type * as ts from 'typescript';
-import { Analyzer, textCallsResolve } from '@djodjonx/neosyringe-core/analyzer';
+import { Analyzer, collectResolutionUsages, textCallsResolve } from '@djodjonx/neosyringe-core/analyzer';
 import { toTsDiagnostic } from './diagnostic';
 import { LSPLogger } from './logger';
 import { TSContext, checkTypeScript, unsupportedTypeScriptMessage } from '@djodjonx/neosyringe-core/context';
@@ -115,13 +115,17 @@ function init(modules: { typescript: typeof import('typescript') }) {
       if (!sourceFile) return prior;
 
       const text = sourceFile.getText();
-      if (
-        !text.includes('defineBuilderConfig')
-        && !text.includes('definePartialConfig')
-        && !textCallsResolve(text)
-      ) return prior;
+      const holdsBuilder = text.includes('defineBuilderConfig');
+      const holdsPartial = text.includes('definePartialConfig');
+      if (!holdsBuilder && !holdsPartial && !textCallsResolve(text)) return prior;
 
       try {
+        // The text matched only a resolve call. Skip the project when none of them is a container.
+        if (!holdsBuilder && !holdsPartial) {
+          const usages = collectResolutionUsages(sourceFile, program.getTypeChecker());
+          if (usages.length === 0) return prior;
+        }
+
         const analyzer = getAnalyzer(program);
 
         // Modular validation: duplicates, type mismatches, missing dependencies, cycles
