@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Generator } from '../../src/generator/Generator';
+import { CELLS, thrown, use, withEnv } from '../helpers/e18-build';
 import { DependencyGraph, DependencyNode, ServiceDefinition, TokenId } from '../../src/analyzer/types';
 import * as ts from 'typescript';
 
@@ -260,9 +261,29 @@ describe('Generator', () => {
       expect(code).toContain('throw new NeoServiceNotFoundError(`[${this.name}] Service not found or token not registered: ${NeoContainer.formatToken(token)}`);');
       expect(code).toContain('private static formatToken(token: unknown): string {');
       // Class tokens: use the declared name, not the whole stringified class body.
-      expect(code).toContain(`if (typeof token === 'function') return token.name || String(token);`);
+      expect(code).toContain(`if (typeof token === 'function') return token.name || '(anonymous)';`);
       // String tokens: drop a trailing _<hex> content-hash suffix.
       expect(code).toContain(`return token.replace(/_[a-f0-9]{6,12}$/i, '');`);
+    });
+
+    it('formatToken prints (anonymous) for a nameless function', async () => {
+      const arrow = ((): (() => string) => () => {
+        const secret = 'a long function body';
+        return secret;
+      })();
+      const anon = ((): new () => { secret(): string } => class { secret(): string { const secret = 'a long class body'; return secret; } })();
+      const cells = CELLS.filter((cell) => cell.mode === 'open' && cell.timing === 'sync');
+      for (const cell of cells) {
+        await withEnv(cell, {}, (env) => {
+          const scope = env.scope();
+          const arrowFailure = thrown(() => use(scope, 'resolve', arrow));
+          expect(arrowFailure.message.endsWith('(anonymous)'), cell.emitter).toBe(true);
+          expect(arrowFailure.message, cell.emitter).not.toContain('a long function body');
+          const classFailure = thrown(() => use(scope, 'resolve', anon));
+          expect(classFailure.message.endsWith('(anonymous)'), cell.emitter).toBe(true);
+          expect(classFailure.message, cell.emitter).not.toContain('a long class body');
+        });
+      }
     });
   });
 

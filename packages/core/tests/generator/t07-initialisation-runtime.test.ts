@@ -21,6 +21,8 @@ const REJECT_CLOSE_FILE = path.join(ROOT, 'reject-close.ts');
 const FAILED_PARENT_FILE = path.join(ROOT, 'failed-parent.ts');
 const JOURNAL_FILE = path.join(ROOT, 'journal.ts');
 const FAIL_CLOSE_FILE = path.join(ROOT, 'fail-close.ts');
+const NAMED_FILE = path.join(ROOT, 'named.ts');
+const RACE_FILE = path.join(ROOT, 'race.ts');
 
 const STUB = `
   import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
@@ -437,10 +439,77 @@ const files = new Map<string, string>([
       ],
     });
   `],
+  [NAMED_FILE, `
+    ${STUB}
+    interface Alpha { n: number }
+    interface Beta { n: number }
+    const alpha = useInterface<Alpha>();
+    const beta = useInterface<Beta>();
+    export const firstContainer = defineBuilderConfig({
+      name: 'T07First',
+      injections: [
+        {
+          token: alpha,
+          useFactory: true,
+          dependencies: [],
+          provider: async () => { throw (globalThis as { __t07Boom?: Error }).__t07Boom; },
+        },
+        {
+          token: beta,
+          useFactory: true,
+          dependencies: [alpha],
+          provider: async () => ({ n: 2 }),
+        },
+      ],
+    });
+    export const lastContainer = defineBuilderConfig({
+      name: 'T07Last',
+      injections: [
+        {
+          token: alpha,
+          useFactory: true,
+          dependencies: [],
+          provider: async () => ({ n: 1 }),
+        },
+        {
+          token: beta,
+          useFactory: true,
+          dependencies: [alpha],
+          provider: async () => { throw (globalThis as { __t07Boom?: Error }).__t07Boom; },
+        },
+      ],
+    });
+  `],
+  [RACE_FILE, `
+    ${STUB}
+    interface First { n: number }
+    interface Second { n: number }
+    export const raceContainer = defineBuilderConfig({
+      name: 'T07Race',
+      initialization: { concurrency: 2 },
+      injections: [
+        {
+          token: useInterface<First>(),
+          useFactory: true,
+          dependencies: [],
+          provider: async () => { throw (globalThis as { __t07Boom?: Error }).__t07Boom; },
+        },
+        {
+          token: useInterface<Second>(),
+          useFactory: true,
+          dependencies: [],
+          provider: async () => {
+            await (globalThis as { __t07Gate?: { ready: Promise<void> } }).__t07Gate!.ready;
+            throw (globalThis as { __t07Boom2?: Error }).__t07Boom2;
+          },
+        },
+      ],
+    });
+  `],
 ]);
 
 interface RuntimeContainer {
-  initialize: () => Promise<void>;
+  initialize: (options?: { signal?: AbortSignal }) => Promise<void>;
   resolve: (token: unknown) => unknown;
   resolveAll: (token: unknown) => unknown[];
   destroy: () => Promise<void>;
@@ -485,9 +554,9 @@ function tokenId(graph: DependencyGraph, name: string): string {
 function execute(
   graph: DependencyGraph,
   bindings: Record<string, string> = {},
-  options: { prelude?: string; direct?: boolean } = {},
+  options: { prelude?: string; direct?: boolean; emitter?: 'reference' | 'optimized' } = {},
 ): RuntimeContainer {
-  const generator = new Generator(graph, options.direct === true);
+  const generator = new Generator(graph, options.direct === true, undefined, true, false, options.emitter);
   const name = graph.exportedVariableName ?? 'container';
   const prelude = [
     options.prelude ?? '',
@@ -598,6 +667,7 @@ describe('T07 initialisation runtime', () => {
     Reflect.deleteProperty(globalThis, '__t07Created');
     Reflect.deleteProperty(globalThis, '__t07Disposes');
     Reflect.deleteProperty(globalThis, '__t07Boom');
+    Reflect.deleteProperty(globalThis, '__t07Boom2');
     Reflect.deleteProperty(globalThis, '__t07ParentCalls');
     Reflect.deleteProperty(globalThis, '__t07Leaked');
   });
@@ -736,6 +806,121 @@ describe('T07 initialisation runtime', () => {
     const failure = readFailure(resolved);
     expect(failure.code).toBe('NEO_CONTAINER_FAILED');
     expect(failure.cause).toBe(boom);
+  });
+
+  it('T07-N1 failed step is named, first of two and last of two', async () => {
+    const boom = new Error('step down');
+    Reflect.set(globalThis, '__t07Boom', boom);
+    for (const name of ['T07First', 'T07Last'] as const) {
+      const graph = graphs.get(name);
+      if (!graph) throw new Error(`missing ${name}`);
+      const token = tokenId(graph, name === 'T07First' ? 'Alpha' : 'Beta');
+      const shown = name === 'T07First' ? 'Alpha' : 'Beta';
+      for (const emitter of ['reference', 'optimized'] as const) {
+        const container = execute(graph, {}, { emitter });
+        try {
+          await container.initialize();
+        } catch {
+          // The factory error is asserted by T07-N2. This test reads the name on resolve().
+        }
+        let resolved: unknown;
+        try {
+          container.resolve(token);
+        } catch (error) {
+          resolved = error;
+        }
+        const failure = readFailure(resolved);
+        expect(failure.message, `${name} ${emitter}`).toBe(`NEO_CONTAINER_FAILED: [${name}] container initialization failed at ${shown}`);
+        expect(failure.cause, `${name} ${emitter}`).toBe(boom);
+      }
+    }
+  });
+
+  it('T07-N2 initialize rejects with the factory\'s own error, twice', async () => {
+    const graph = graphs.get('T07First');
+    if (!graph) throw new Error('missing T07First');
+    const boom = new Error('kept-step');
+    Reflect.set(globalThis, '__t07Boom', boom);
+    for (const emitter of ['reference', 'optimized'] as const) {
+      const container = execute(graph, {}, { emitter });
+      let first: unknown;
+      try {
+        await container.initialize();
+      } catch (error) {
+        first = error;
+      }
+      let second: unknown;
+      try {
+        await container.initialize();
+      } catch (error) {
+        second = error;
+      }
+      expect(first, emitter).toBe(boom);
+      expect(second, emitter).toBe(boom);
+    }
+  });
+
+  it('T07-N3 aborted before start keeps the exact text', async () => {
+    const graph = graphs.get('T07Once');
+    if (!graph) throw new Error('missing T07Once');
+    const reason = new Error('stopped');
+    const controller = new AbortController();
+    controller.abort(reason);
+    for (const emitter of ['reference', 'optimized'] as const) {
+      const container = execute(graph, {}, { emitter });
+      let init: unknown;
+      try {
+        await container.initialize({ signal: controller.signal });
+      } catch (error) {
+        init = error;
+      }
+      expect(init, emitter).toBe(reason);
+      let resolved: unknown;
+      try {
+        container.resolve(tokenId(graph, 'OncePort'));
+      } catch (error) {
+        resolved = error;
+      }
+      expect(readFailure(resolved).message, emitter).toBe('NEO_CONTAINER_FAILED: [T07Once] container initialization failed');
+    }
+  });
+
+  it('T07-N4 concurrency 2, two failures name the first', async () => {
+    const graph = graphs.get('T07Race');
+    if (!graph) throw new Error('missing T07Race');
+    const first = new Error('first');
+    const second = new Error('second');
+    Reflect.set(globalThis, '__t07Boom', first);
+    Reflect.set(globalThis, '__t07Boom2', second);
+    for (const emitter of ['reference', 'optimized'] as const) {
+      const gate = shutGate();
+      const container = execute(graph, {}, { emitter });
+      const pending = container.initialize();
+      await flush();
+      gate.open();
+      try {
+        await pending;
+      } catch {
+        // Two factories failed. The refusal names the one that failed first.
+      }
+      let resolved: unknown;
+      try {
+        container.resolve(tokenId(graph, 'First'));
+      } catch (error) {
+        resolved = error;
+      }
+      expect(readFailure(resolved).message, emitter).toBe('NEO_CONTAINER_FAILED: [T07Race] container initialization failed at First');
+    }
+  });
+
+  it('T07-N5 a new initialization clears a stale failed step', () => {
+    const graph = graphs.get('T07First');
+    if (!graph) throw new Error('missing T07First');
+    for (const emitter of ['reference', 'optimized'] as const) {
+      const code = new Generator(graph, false, undefined, true, true, emitter).generate();
+      expect(code, emitter).toContain('this._initRunning = true;\n    this._neoFailedAt = undefined;');
+      expect(code, emitter).toContain("this._failure = undefined; this._neoFailedAt = undefined; this._initRunning = false; this._state = 'created';");
+    }
   });
 
   it('T07-A06 destroy during initialize waits then closes', async () => {

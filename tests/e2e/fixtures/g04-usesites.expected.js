@@ -5,7 +5,7 @@ class Box {
 // -- Shared helpers --
 function __neoSharedFormatToken(token) {
     if (typeof token === 'function')
-        return token.name || String(token);
+        return token.name || '(anonymous)';
     if (typeof token !== 'string')
         return String(token);
     return token.replace(/_[a-f0-9]{6,12}$/i, '');

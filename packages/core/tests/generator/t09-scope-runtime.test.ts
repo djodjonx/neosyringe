@@ -1033,7 +1033,7 @@ describe('T09 scope runtime', () => {
     }
     const failedRead = readFailure(failedScope);
     expect(failedRead.code).toBe('NEO_CONTAINER_FAILED');
-    expect(failedRead.message).toBe('NEO_CONTAINER_FAILED: [T09GuardFail] container initialization failed');
+    expect(failedRead.message).toBe('NEO_CONTAINER_FAILED: [T09GuardFail] container initialization failed at GuardPort');
     const gate = shutGate('__t09Gate');
     const busy = execute(busyGraph, { prelude: stash(RACE_CLASSES, ['RaceBox']) });
     const pending = busy.initialize();

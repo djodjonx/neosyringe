@@ -414,17 +414,17 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   );
 
   const initialize = hasAsync
-    ? generateInitializeMethod(graph, sorted, getImport, hasAsync, input.eagerLines, minimal, input.className, observation, input.reconfigurable, parents, input.lifeBase === undefined ? 'inline' : 'run')
+    ? generateInitializeMethod(graph, sorted, getImport, hasAsync, refs.formatToken, input.eagerLines, minimal, input.className, observation, input.reconfigurable, parents, input.lifeBase === undefined ? 'inline' : 'run')
     : input.eagerLines.length > 0
       ? generateEagerSyncInitialize(input.eagerLines, minimal, boundInitializeGuard(graph), input.reconfigurable)
       : generateSyncInitializeMethod(minimal, boundInitializeGuard(graph), input.reconfigurable);
-  const destroy = generateDestroyMethod(graph, sorted, getImport, hasAsync, minimal, observation, input.reconfigurable);
+  const destroy = generateDestroyMethod(graph, sorted, getImport, refs.formatToken, hasAsync, minimal, observation, input.reconfigurable);
   const tableFields = minimal ? '' : tableFieldsOf(input.className, unified, input.testOverrides);
   const lifeHead = input.runtimeHelpers + input.assertRootMethod;
   const members: Piece[] = [
     ...(lifeHead.trim() === '' ? [] : [lifeHead]),
     initialize,
-    generateScopeMethod(graph, input.className, hasAsync, minimal, observation, input.reconfigurable, parents),
+    generateScopeMethod(graph, input.className, hasAsync, refs.formatToken, minimal, observation, input.reconfigurable, parents),
   ];
   // The policy and the lease of the declared factories, and the context class every factory shares: only the helpers a creator asks for.
   // Shared, they are written once for the module, and the class only calls them.
@@ -435,7 +435,7 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
     else input.shared.claim(id);
   }
   if (!minimal) {
-    members.push(generateOverrideMethods(graph, sorted, getImport, hasAsync, input.testOverrides, manyNames, observation));
+    members.push(generateOverrideMethods(graph, sorted, getImport, hasAsync, input.testOverrides, manyNames, refs.formatToken, observation));
     members.push(eventMembers(input.className, unified));
   }
   if (honourOverrides) members.push(mockMethod());

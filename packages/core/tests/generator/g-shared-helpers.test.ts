@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMITTERS, HEAD, failureOf, readKey, withBuilt, type Failure } from '../helpers/e17-build';
+import { EMITTERS, HEAD, failureOf, readKey, thrownBy, withBuilt, type Failure } from '../helpers/e17-build';
 import { CELLS, call as callAsync, createScope, label as cellLabel, shown, thrown, withEnv } from '../helpers/e18-build';
 
 /**
@@ -140,8 +140,8 @@ describe('G the lease and the context class of the module answer what the ones o
           signal = readKey(ctx, 'signal');
         });
         call(built.box(), 'resolve', built.id('Made'));
-        const undeclared = { code: UNDECLARED, message: `${UNDECLARED}: factory Made cannot resolve an undeclared dependency` };
-        const refusedAll = { code: UNDECLARED, message: `${UNDECLARED}: factory Made cannot resolveAll an undeclared dependency` };
+        const undeclared = { code: UNDECLARED, message: `${UNDECLARED}: factory Made cannot resolve an undeclared dependency: Other` };
+        const refusedAll = { code: UNDECLARED, message: `${UNDECLARED}: factory Made cannot resolveAll an undeclared dependency: Dep` };
         expect(seen).toEqual([undefined, undefined, undefined, undeclared, refusedAll, undeclared]);
         expect(signal).toBeInstanceOf(AbortSignal);
       });
@@ -204,4 +204,40 @@ describe('G formatToken of the module words the scope-input messages like the on
       });
     });
   }
+});
+
+const LIFE_SOURCE = `${HEAD}
+export class Cache {}
+export const box = defineBuilderConfig({
+  name: 'App',
+  runtime: { profile: 'minimal' },
+  injections: [
+    { token: Cache, useFactory: true, dependencies: [], provider: async () => { throw (globalThis as { __gBoom?: Error }).__gBoom; } },
+  ],
+});
+`;
+
+describe('G the life class names the failed step', () => {
+  it('L-life failed step named through the life class _neoRefuse', async () => {
+    const boom = new Error('cache down');
+    Reflect.set(globalThis, '__gBoom', boom);
+    try {
+      await withBuilt(LIFE_SOURCE, { emitter: 'optimized', shared: true }, async (built) => {
+        expect(built.code).toContain('extends ');
+        const box = built.box();
+        let init: unknown;
+        try {
+          await call(box, 'initialize');
+        } catch (error) {
+          init = error;
+        }
+        expect(init).toBe(boom);
+        const refused = thrownBy(() => call(box, 'resolve', built.exports.Cache));
+        expect(readKey(refused, 'message')).toBe('NEO_CONTAINER_FAILED: [App] container initialization failed at Cache');
+        expect(readKey(refused, 'cause')).toBe(boom);
+      });
+    } finally {
+      Reflect.deleteProperty(globalThis, '__gBoom');
+    }
+  });
 });

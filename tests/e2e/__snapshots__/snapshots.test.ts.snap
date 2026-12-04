@@ -207,7 +207,7 @@ class NeoContainer {
   }
 
   private static formatToken(token: unknown): string {
-    if (typeof token === 'function') return token.name || String(token);
+    if (typeof token === 'function') return token.name || '(anonymous)';
     if (typeof token !== 'string') return String(token);
     return token.replace(/_[a-f0-9]{6,12}$/i, '');
   }
@@ -446,7 +446,7 @@ class NeoContainer {
   }
 
   private static formatToken(token: unknown): string {
-    if (typeof token === 'function') return token.name || String(token);
+    if (typeof token === 'function') return token.name || '(anonymous)';
     if (typeof token !== 'string') return String(token);
     return token.replace(/_[a-f0-9]{6,12}$/i, '');
   }
@@ -645,7 +645,7 @@ class NeoContainer {
   }
 
   private static formatToken(token: unknown): string {
-    if (typeof token === 'function') return token.name || String(token);
+    if (typeof token === 'function') return token.name || '(anonymous)';
     if (typeof token !== 'string') return String(token);
     return token.replace(/_[a-f0-9]{6,12}$/i, '');
   }
@@ -824,7 +824,7 @@ class NeoContainer {
   }
 
   private static formatToken(token: unknown): string {
-    if (typeof token === 'function') return token.name || String(token);
+    if (typeof token === 'function') return token.name || '(anonymous)';
     if (typeof token !== 'string') return String(token);
     return token.replace(/_[a-f0-9]{6,12}$/i, '');
   }
@@ -1077,7 +1077,7 @@ class NeoContainer {
    * trailing content-hash suffix stripped (not the raw hashed id).
    */
   private static formatToken(token: unknown): string {
-    if (typeof token === 'function') return token.name || String(token);
+    if (typeof token === 'function') return token.name || '(anonymous)';
     if (typeof token !== 'string') return String(token);
     return token.replace(/_[a-f0-9]{6,12}$/i, '');
   }
@@ -1345,7 +1345,7 @@ class NeoContainer {
    * trailing content-hash suffix stripped (not the raw hashed id).
    */
   private static formatToken(token: unknown): string {
-    if (typeof token === 'function') return token.name || String(token);
+    if (typeof token === 'function') return token.name || '(anonymous)';
     if (typeof token !== 'string') return String(token);
     return token.replace(/_[a-f0-9]{6,12}$/i, '');
   }
@@ -1620,7 +1620,7 @@ class NeoContainer {
    * trailing content-hash suffix stripped (not the raw hashed id).
    */
   private static formatToken(token: unknown): string {
-    if (typeof token === 'function') return token.name || String(token);
+    if (typeof token === 'function') return token.name || '(anonymous)';
     if (typeof token !== 'string') return String(token);
     return token.replace(/_[a-f0-9]{6,12}$/i, '');
   }
@@ -1876,7 +1876,7 @@ class NeoContainer {
    * trailing content-hash suffix stripped (not the raw hashed id).
    */
   private static formatToken(token: unknown): string {
-    if (typeof token === 'function') return token.name || String(token);
+    if (typeof token === 'function') return token.name || '(anonymous)';
     if (typeof token !== 'string') return String(token);
     return token.replace(/_[a-f0-9]{6,12}$/i, '');
   }
@@ -2180,7 +2180,7 @@ class NeoContainer {
   }
 
   private static formatToken(token: unknown): string {
-    if (typeof token === 'function') return token.name || String(token);
+    if (typeof token === 'function') return token.name || '(anonymous)';
     if (typeof token !== 'string') return String(token);
     return token.replace(/_[a-f0-9]{6,12}$/i, '');
   }
@@ -2392,7 +2392,7 @@ class NeoContainer {
   }
 
   private static formatToken(token: unknown): string {
-    if (typeof token === 'function') return token.name || String(token);
+    if (typeof token === 'function') return token.name || '(anonymous)';
     if (typeof token !== 'string') return String(token);
     return token.replace(/_[a-f0-9]{6,12}$/i, '');
   }
@@ -2636,7 +2636,7 @@ class NeoContainer {
   }
 
   private static formatToken(token: unknown): string {
-    if (typeof token === 'function') return token.name || String(token);
+    if (typeof token === 'function') return token.name || '(anonymous)';
     if (typeof token !== 'string') return String(token);
     return token.replace(/_[a-f0-9]{6,12}$/i, '');
   }
@@ -2889,7 +2889,7 @@ class NeoContainer {
   }
 
   private static formatToken(token: unknown): string {
-    if (typeof token === 'function') return token.name || String(token);
+    if (typeof token === 'function') return token.name || '(anonymous)';
     if (typeof token !== 'string') return String(token);
     return token.replace(/_[a-f0-9]{6,12}$/i, '');
   }
@@ -3133,7 +3133,7 @@ class NeoContainer {
   }
 
   private static formatToken(token: unknown): string {
-    if (typeof token === 'function') return token.name || String(token);
+    if (typeof token === 'function') return token.name || '(anonymous)';
     if (typeof token !== 'string') return String(token);
     return token.replace(/_[a-f0-9]{6,12}$/i, '');
   }
@@ -3399,7 +3399,7 @@ class NeoContainer {
   }
 
   private static formatToken(token: unknown): string {
-    if (typeof token === 'function') return token.name || String(token);
+    if (typeof token === 'function') return token.name || '(anonymous)';
     if (typeof token !== 'string') return String(token);
     return token.replace(/_[a-f0-9]{6,12}$/i, '');
   }
@@ -3420,16 +3420,20 @@ class NeoContainer {
   private async _runDestroy(): Promise<void> {
     const __neoSeen = new Set();
     const __neoErrors: unknown[] = [];
+    this._neoMissed = [];
     const __neoPending: unknown[] = [];
-    try { const __neoGot = this._neoTake("PropertyToken:ApiService.apiUrl_8db03951", __neoSeen); if (__neoGot !== __neoSeen) { const __neoRun = this._neoDisposer(__neoGot); if (__neoRun) { this._neoPend(__neoRun(), __neoPending); } } } catch (__neoDisposeError) { __neoErrors.push(__neoDisposeError); }
-    for (const __neoPendingItem of __neoPending) { try { await __neoPendingItem; } catch (__neoDisposeError) { __neoErrors.push(__neoDisposeError); } }
+    try { const __neoGot = this._neoTake("PropertyToken:ApiService.apiUrl_8db03951", __neoSeen); if (__neoGot !== __neoSeen) { const __neoRun = this._neoDisposer(__neoGot); if (__neoRun) { this._neoPend(__neoRun(), __neoPending); } } } catch (__neoDisposeError) { this._neoMiss(__neoErrors, __neoDisposeError); }
+    for (const __neoPendingItem of __neoPending) { const [__neoHeld, __neoKey] = __neoPendingItem as [unknown, unknown]; try { await __neoHeld; } catch (__neoDisposeError) { this._neoMiss(__neoErrors, __neoDisposeError, __neoKey); } }
     this.instances.clear();
     this.overrides.clear();
     this.resolveListeners.clear();
-    if (__neoErrors.length > 0) { const __neoDisposeFailure = new AggregateError(__neoErrors); throw __neoDisposeFailure; }
+    if (__neoErrors.length > 0) { const __neoDisposeFailure = new AggregateError(__neoErrors, '[' + this.name + '] disposal failed: ' + this._neoMissed.map(NeoContainer.formatToken).join(', ')); throw __neoDisposeFailure; }
   }
 
+  declare private _neoAt: unknown; declare private _neoMissed: unknown[];
+  private _neoMiss(__neoErrors: unknown[], __neoError: unknown, __neoKey: unknown = this._neoAt): void { __neoErrors.push(__neoError); this._neoMissed.push(__neoKey); }
   private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
+    this._neoAt = __neoKey;
     if (!this.instances.has(__neoKey)) return __neoSeen;
     const __neoInst = this.instances.get(__neoKey);
     if (__neoInst != null) {
@@ -3443,7 +3447,7 @@ class NeoContainer {
     if (__neoResult && typeof (__neoResult as { then?: unknown }).then === 'function') {
       const __neoHeld = Promise.resolve(__neoResult);
       void __neoHeld.then(undefined, () => {});
-      __neoPending.push(__neoHeld);
+      __neoPending.push([__neoHeld, this._neoAt]);
     }
   }
 
@@ -3729,7 +3733,7 @@ class NeoContainer {
   }
 
   private static formatToken(token: unknown): string {
-    if (typeof token === 'function') return token.name || String(token);
+    if (typeof token === 'function') return token.name || '(anonymous)';
     if (typeof token !== 'string') return String(token);
     return token.replace(/_[a-f0-9]{6,12}$/i, '');
   }
@@ -4020,7 +4024,7 @@ class NeoContainer {
    * trailing content-hash suffix stripped (not the raw hashed id).
    */
   private static formatToken(token: unknown): string {
-    if (typeof token === 'function') return token.name || String(token);
+    if (typeof token === 'function') return token.name || '(anonymous)';
     if (typeof token !== 'string') return String(token);
     return token.replace(/_[a-f0-9]{6,12}$/i, '');
   }
@@ -4279,7 +4283,7 @@ class NeoContainer {
   }
 
   private static formatToken(token: unknown): string {
-    if (typeof token === 'function') return token.name || String(token);
+    if (typeof token === 'function') return token.name || '(anonymous)';
     if (typeof token !== 'string') return String(token);
     return token.replace(/_[a-f0-9]{6,12}$/i, '');
   }
@@ -4491,7 +4495,7 @@ class NeoContainer {
   }
 
   private static formatToken(token: unknown): string {
-    if (typeof token === 'function') return token.name || String(token);
+    if (typeof token === 'function') return token.name || '(anonymous)';
     if (typeof token !== 'string') return String(token);
     return token.replace(/_[a-f0-9]{6,12}$/i, '');
   }
