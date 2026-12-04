@@ -347,7 +347,31 @@ try {
       noEmit: true,
       types: [],
     },
-    files: ['app.mts', 'lsp.cts'],
+    files: ['app.mts', 'lsp.cts', 'cjs.cts'],
+  }, null, 2)}\n`);
+  writeFileSync(path.join(consumerDir, 'tsconfig.node16.json'), `${JSON.stringify({
+    compilerOptions: {
+      target: 'ES2022',
+      module: 'Node16',
+      moduleResolution: 'Node16',
+      strict: true,
+      skipLibCheck: true,
+      noEmit: true,
+      types: [],
+    },
+    files: ['app.mts', 'cjs.cts'],
+  }, null, 2)}\n`);
+  writeFileSync(path.join(consumerDir, 'tsconfig.bundler.json'), `${JSON.stringify({
+    compilerOptions: {
+      target: 'ES2022',
+      module: 'ESNext',
+      moduleResolution: 'Bundler',
+      strict: true,
+      skipLibCheck: true,
+      noEmit: true,
+      types: [],
+    },
+    files: ['app.mts'],
   }, null, 2)}\n`);
   writeFileSync(path.join(consumerDir, 'app.mts'), [
     "import { Analyzer } from '@djodjonx/neosyringe-core/analyzer';",
@@ -366,9 +390,35 @@ try {
     'export const surface = lsp;',
     '',
   ].join('\n'));
+  writeFileSync(path.join(consumerDir, 'cjs.cts'), [
+    "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+    "import type { Container } from '@djodjonx/neosyringe';",
+    "import { neoSyringePlugin } from '@djodjonx/neosyringe-plugin';",
+    "import { Analyzer } from '@djodjonx/neosyringe-core/analyzer';",
+    "import { Generator } from '@djodjonx/neosyringe-core/generator';",
+    "import { TSContext } from '@djodjonx/neosyringe-core/context';",
+    "import { buildStandaloneHtml } from '@djodjonx/neosyringe-ui';",
+    "import { serializeGraph } from '@djodjonx/neosyringe-ui/serialize';",
+    "import typescript = require('typescript');",
+    "import transformer = require('@djodjonx/neosyringe-plugin/transformer');",
+    "import lsp = require('@djodjonx/neosyringe-lsp');",
+    'export type T = Container;',
+    'function apply(program: typescript.Program): typescript.Program {',
+    '  return transformer(program, undefined, {}, { ts: typescript });',
+    '}',
+    'export const plugin = lsp({ typescript });',
+    'export const applied = apply;',
+    '',
+  ].join('\n'));
 
-  const typecheck = run(tsc, ['--noEmit', '-p', path.join(consumerDir, 'tsconfig.json')], consumerDir);
-  if (typecheck.status !== 0) fail(`tsc failed\n${typecheck.output}`);
+  for (const [mode, configFile] of [
+    ['Node16', 'tsconfig.node16.json'],
+    ['NodeNext', 'tsconfig.json'],
+    ['Bundler', 'tsconfig.bundler.json'],
+  ]) {
+    const typecheck = run(tsc, ['--noEmit', '-p', path.join(consumerDir, configFile)], consumerDir);
+    if (typecheck.status !== 0) fail(`tsc ${mode} failed\n${typecheck.output}`);
+  }
   step('tsc ok');
 
   writeFileSync(path.join(consumerDir, 'probe.mjs'), `
@@ -513,6 +563,9 @@ insideConsumer(require.resolve('@djodjonx/neosyringe-lsp'));
     if (typeof node === 'string') return node;
     if (node && typeof node === 'object') {
       if (typeof node.import === 'string') return node.import;
+      if (node.import && typeof node.import === 'object') {
+        return typeof node.import.default === 'string' ? node.import.default : null;
+      }
       if (typeof node.default === 'string') return node.default;
     }
     if (subpath === '.') return pkg.module ?? pkg.main ?? null;

@@ -10,19 +10,22 @@ import { assertDistNewerThanSrc, assertTarballFromBuild, extractTarball } from '
 export class PackError extends Error {}
 
 /**
- * The `.d.ts` entry a package folder declares for `subpath`. The root (`.`): `exports['.'].types`, `types`, or `index.ts`.
- * Any other subpath: `exports[subpath].types`, and an error when the package declares none.
+ * The `.d.ts` entry a package folder declares for `subpath`. The root (`.`): `exports['.'].import.types`, then
+ * `exports['.'].types`, `types`, or `index.ts`.
+ * Any other subpath: `exports[subpath].import.types`, then `exports[subpath].types`, and an error when the package declares none.
  */
 export function typesEntry(dir, subpath = '.') {
   const pkgFile = path.join(dir, 'package.json');
+  const pkg = existsSync(pkgFile) ? JSON.parse(readFileSync(pkgFile, 'utf8')) : undefined;
   if (subpath !== '.') {
-    const subpathTypes = existsSync(pkgFile) ? JSON.parse(readFileSync(pkgFile, 'utf8')).exports?.[subpath]?.types : undefined;
+    const subpathNode = pkg?.exports?.[subpath];
+    const subpathTypes = subpathNode?.import?.types ?? subpathNode?.types;
     if (typeof subpathTypes !== 'string') throw new PackError(`${pkgFile} declares no types for the export ${subpath}`);
     return path.resolve(dir, subpathTypes);
   }
-  if (!existsSync(pkgFile)) return path.join(dir, 'index.ts');
-  const pkg = JSON.parse(readFileSync(pkgFile, 'utf8'));
-  const exported = pkg.exports?.['.']?.types;
+  if (!pkg) return path.join(dir, 'index.ts');
+  const rootNode = pkg.exports?.['.'];
+  const exported = rootNode?.import?.types ?? rootNode?.types;
   const relative = typeof exported === 'string' ? exported : pkg.types;
   if (typeof relative !== 'string') return path.join(dir, 'index.ts');
   return path.resolve(dir, relative);

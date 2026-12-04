@@ -65,6 +65,97 @@ describe('check-dist', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  function writeExportPackage(name: string, entry: Record<string, unknown>): string {
+    const dir = mkdtempSync(path.join(tmpdir(), 'neosyringe-dist-types-'));
+    const files = new Set<string>();
+    function collect(node: unknown) {
+      if (typeof node === 'string' && node.startsWith('.')) files.add(node);
+      else if (node && typeof node === 'object') {
+        for (const value of Object.values(node)) collect(value);
+      }
+    }
+    collect(entry);
+    writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name, exports: { '.': entry } }));
+    for (const rel of files) {
+      const file = path.join(dir, ...rel.split('/'));
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, '');
+    }
+    return dir;
+  }
+
+  it('fails when require.types is an ES module declaration', () => {
+    const dir = writeExportPackage('cjs-esm-types', {
+      require: { types: './dist/index.d.mts', default: './dist/index.cjs' },
+    });
+    try {
+      const result = run(dir);
+      const output = `${result.stdout}\n${result.stderr}`;
+      expect(result.status).toBe(1);
+      expect(output).toContain('types of cjs-esm-types . (require) do not match its module format');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('fails when import.types is a CommonJS declaration', () => {
+    const bad = writeExportPackage('esm-cjs-types', {
+      import: { types: './dist/index.d.cts', default: './dist/index.mjs' },
+    });
+    const good = writeExportPackage('matched-types', {
+      import: { types: './dist/index.d.mts', default: './dist/index.mjs' },
+      require: { types: './dist/index.d.cts', default: './dist/index.cjs' },
+    });
+    try {
+      const result = run(bad);
+      const output = `${result.stdout}\n${result.stderr}`;
+      expect(result.status).toBe(1);
+      expect(output).toContain('types of esm-cjs-types . (import) do not match its module format');
+      expect(run(good).status).toBe(0);
+    } finally {
+      rmSync(bad, { recursive: true, force: true });
+      rmSync(good, { recursive: true, force: true });
+    }
+  });
+
+  it('fails when a flat map sends require to an ES module declaration', () => {
+    const flat = writeExportPackage('flat-esm-types', {
+      types: './dist/index.d.mts',
+      import: './dist/index.mjs',
+      require: './dist/index.cjs',
+    });
+    const lsp = writeExportPackage('flat-cjs-types', {
+      types: './dist/index.d.cts',
+      require: './dist/index.cjs',
+    });
+    try {
+      const result = run(flat);
+      const output = `${result.stdout}\n${result.stderr}`;
+      expect(result.status).toBe(1);
+      expect(output).toContain('types of flat-esm-types . (require) do not match its module format');
+      expect(run(lsp).status).toBe(0);
+    } finally {
+      rmSync(flat, { recursive: true, force: true });
+      rmSync(lsp, { recursive: true, force: true });
+    }
+  });
+
+  it('fails when a flat map sends import to a CommonJS declaration', () => {
+    const flat = writeExportPackage('flat-cjs-import-types', {
+      types: './dist/index.d.cts',
+      import: './dist/index.mjs',
+      require: './dist/index.cjs',
+    });
+    try {
+      const result = run(flat);
+      const output = `${result.stdout}\n${result.stderr}`;
+      expect(result.status).toBe(1);
+      expect(output).toContain('types of flat-cjs-import-types . (import) do not match its module format');
+    } finally {
+      rmSync(flat, { recursive: true, force: true });
+    }
+  });
 });
 
 const REPOSITORY_URL = 'git+https://github.com/djodjonx/neosyringe.git';

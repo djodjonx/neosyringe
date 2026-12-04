@@ -17,7 +17,7 @@ Topic 15 of the global delivery. The plugin no longer loads the HTML renderer un
 | Claim | Test |
 | --- | --- |
 | The light entry exposes exactly the two functions, ESM and CJS | `tests/ci/g15-serialize-entry.test.ts::serialize subpath ESM and CJS expose exactly the two functions` |
-| The light entry has types, import and require | `tests/ci/g15-serialize-entry.test.ts::package.json declares the serialize subpath with types, import and require` |
+| The light entry has an import and a require branch, each with its types | `tests/ci/g15-serialize-entry.test.ts::package.json declares the serialize subpath with an import and a require branch, each with its types` |
 | It reaches no renderer in any format, and imports only the analyzer | `tests/ci/g15-serialize-entry.test.ts::serialize entry reaches no html, mermaid or panel code in any format` |
 | Importing the plugin with `devtools: false` loads no module that holds the renderer (ESM, CJS) | `tests/ci/g15-cold-import.test.ts::plugin dist loads no html module with devtools off` |
 | The devtools chunk is separate, reached only by a dynamic import (ESM, CJS) | `tests/ci/g15-cold-import.test.ts::unplugin dist entry reaches devtools only through a dynamic import` |

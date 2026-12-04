@@ -6,19 +6,16 @@
   "license": "MIT",
   "exports": {
     "./analyzer": {
-      "types": "./dist/analyzer/index.d.mts",
-      "import": "./dist/analyzer/index.mjs",
-      "require": "./dist/analyzer/index.cjs"
+      "import": { "types": "./dist/analyzer/index.d.mts", "default": "./dist/analyzer/index.mjs" },
+      "require": { "types": "./dist/analyzer/index.d.cts", "default": "./dist/analyzer/index.cjs" }
     },
     "./generator": {
-      "types": "./dist/generator/index.d.mts",
-      "import": "./dist/generator/index.mjs",
-      "require": "./dist/generator/index.cjs"
+      "import": { "types": "./dist/generator/index.d.mts", "default": "./dist/generator/index.mjs" },
+      "require": { "types": "./dist/generator/index.d.cts", "default": "./dist/generator/index.cjs" }
     },
     "./context": {
-      "types": "./dist/TSContext.d.mts",
-      "import": "./dist/TSContext.mjs",
-      "require": "./dist/TSContext.cjs"
+      "import": { "types": "./dist/TSContext.d.mts", "default": "./dist/TSContext.mjs" },
+      "require": { "types": "./dist/TSContext.d.cts", "default": "./dist/TSContext.cjs" }
     }
   },
   "files": [

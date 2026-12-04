@@ -69,11 +69,10 @@ describe('G15 serialize entry', () => {
     }
   });
 
-  it('package.json declares the serialize subpath with types, import and require', () => {
+  it('package.json declares the serialize subpath with an import and a require branch, each with its types', () => {
     expect(declaredExports()['./serialize']).toEqual({
-      types: './dist/serialize.d.mts',
-      import: './dist/serialize.mjs',
-      require: './dist/serialize.cjs',
+      import: { types: './dist/serialize.d.mts', default: './dist/serialize.mjs' },
+      require: { types: './dist/serialize.d.cts', default: './dist/serialize.cjs' },
     });
   });
 

@@ -9,14 +9,12 @@
   "types": "dist/index.d.mts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.mts",
-      "import": "./dist/index.mjs",
-      "require": "./dist/index.cjs"
+      "import": { "types": "./dist/index.d.mts", "default": "./dist/index.mjs" },
+      "require": { "types": "./dist/index.d.cts", "default": "./dist/index.cjs" }
     },
     "./transformer": {
-      "types": "./dist/transformer.d.mts",
-      "import": "./dist/transformer.mjs",
-      "require": "./dist/transformer.cjs"
+      "import": { "types": "./dist/transformer.d.mts", "default": "./dist/transformer.mjs" },
+      "require": { "types": "./dist/transformer.d.cts", "default": "./dist/transformer.cjs" }
     }
   },
   "files": [
