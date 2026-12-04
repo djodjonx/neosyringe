@@ -1,7 +1,9 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { analysisCounters } from '@djodjonx/neosyringe-core/analyzer';
 import init from '../src/index';
 import * as ts from 'typescript';
 
@@ -164,4 +166,187 @@ describe('LSP resolution usages', () => {
     expect(missing[0]?.category).toBe(ts.DiagnosticCategory.Error);
     expect(missing[0]?.start).toBe(text.indexOf('Missing]'));
   });
+});
+
+// Issue 97: a file whose only `resolve` calls are not on a container builds no project-wide collection.
+// Each test owns a real language service over a temp directory. File names use `/` on every platform.
+describe('LSP resolve gate', () => {
+  const neosyringeSource = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../neosyringe/src/index.ts').replace(/\\/g, '/');
+  const containerText = "import { defineBuilderConfig } from '@djodjonx/neosyringe';\nclass Dup {}\nexport const container = defineBuilderConfig({ injections: [{ token: Dup }, { token: Dup }] });\n";
+  const pathTypesText = "declare module 'node:path' { export function resolve(...paths: string[]): string; }\n";
+  const utilText = "import * as path from 'node:path';\nexport const later = (): Promise<number> => Promise.resolve(1);\nexport const joined = (p: string): string => path.resolve(p);\n";
+  const consumerText = "import { container } from './container';\nclass Unregistered {}\ncontainer.resolve(Unregistered);\n";
+  const foreignText = 'interface Container { resolve<T>(x: unknown): T }\ndeclare const ioc: Container;\nclass Svc {}\nioc.resolve(Svc);\n';
+  // No defineBuilderConfig and no `.resolve(`: only definePartialConfig brings this file to the analysis.
+  const partialText = "import { definePartialConfig } from '@djodjonx/neosyringe';\nexport const partial = definePartialConfig({ injections: [], scopeInputs: [] });\n";
+
+  let root = '';
+  let service: ts.LanguageService | undefined;
+  let plugin: ts.LanguageService | undefined;
+  let containerFile = '';
+  let utilFile = '';
+  let consumerFile = '';
+  let foreignFile = '';
+  let partialFile = '';
+  const texts = new Map<string, string>();
+  const versions = new Map<string, number>();
+  // tsserver reports one project version until a file changes. Without it this host builds a new program on every call.
+  let projectVersion = 0;
+
+  function slash(name: string): string {
+    return name.replace(/\\/g, '/');
+  }
+
+  beforeEach(() => {
+    root = slash(realpathSync(mkdtempSync(path.join(tmpdir(), 'neo-lsp-gate-'))));
+    texts.clear();
+    versions.clear();
+    projectVersion = 0;
+    const write = (name: string, text: string): string => {
+      const fileName = `${root}/${name}`;
+      writeFileSync(fileName, text);
+      texts.set(fileName, text);
+      versions.set(fileName, 0);
+      return fileName;
+    };
+    write('node-path.d.ts', pathTypesText);
+    containerFile = write('container.ts', containerText);
+    utilFile = write('util.ts', utilText);
+    consumerFile = write('consumer.ts', consumerText);
+    foreignFile = write('foreign.ts', foreignText);
+    partialFile = write('partial.ts', partialText);
+
+    const options: ts.CompilerOptions = {
+      strict: true,
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      types: [],
+      skipLibCheck: true,
+      baseUrl: root,
+      paths: { '@djodjonx/neosyringe': [neosyringeSource] },
+    };
+    const host: ts.LanguageServiceHost = {
+      getScriptFileNames: () => [...texts.keys()],
+      getProjectVersion: () => String(projectVersion),
+      getScriptVersion: (name) => String(versions.get(slash(name)) ?? 0),
+      getScriptSnapshot: (name) => {
+        const text = texts.get(slash(name)) ?? ts.sys.readFile(name);
+        return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
+      },
+      getCurrentDirectory: () => root,
+      getCompilationSettings: () => options,
+      getDefaultLibFileName: (settings) => ts.getDefaultLibFilePath(settings),
+      fileExists: (name) => texts.has(slash(name)) || ts.sys.fileExists(name),
+      readFile: (name) => texts.get(slash(name)) ?? ts.sys.readFile(name),
+      readDirectory: (dir, extensions, exclude, include, depth) => ts.sys.readDirectory(dir, extensions, exclude, include, depth),
+      directoryExists: (dir) => ts.sys.directoryExists(dir),
+    };
+    service = ts.createLanguageService(host, ts.createDocumentRegistry());
+    plugin = init({ typescript: ts }).create({
+      languageService: service,
+      project: { getCurrentDirectory: () => root },
+    });
+  });
+
+  afterEach(() => {
+    service?.dispose();
+    service = undefined;
+    plugin = undefined;
+    if (root) rmSync(root, { recursive: true, force: true });
+    root = '';
+  });
+
+  function edit(fileName: string, text: string): void {
+    writeFileSync(fileName, text);
+    texts.set(fileName, text);
+    versions.set(fileName, (versions.get(fileName) ?? 0) + 1);
+    projectVersion += 1;
+  }
+
+  function ask(fileName: string): { delta: number; diagnostics: readonly ts.Diagnostic[] } {
+    const language = plugin;
+    if (!language) throw new Error('missing language service');
+    const before = analysisCounters().collections;
+    const diagnostics = language.getSemanticDiagnostics(fileName);
+    return { delta: analysisCounters().collections - before, diagnostics };
+  }
+
+  function neoOf(diagnostics: readonly ts.Diagnostic[]): ts.Diagnostic[] {
+    return diagnostics.filter((item) => {
+      const message = typeof item.messageText === 'string' ? item.messageText : item.messageText.messageText;
+      return message.includes('[NeoSyringe]');
+    });
+  }
+
+  function outline(diagnostics: readonly ts.Diagnostic[]): Array<{ code: number; start: number | undefined; message: string }> {
+    return diagnostics.map((item) => ({
+      code: item.code,
+      start: item.start,
+      message: typeof item.messageText === 'string' ? item.messageText : item.messageText.messageText,
+    }));
+  }
+
+  it('an ordinary file builds zero collections', () => {
+    const language = service;
+    if (!language) throw new Error('missing language service');
+    const first = ask(utilFile);
+    const raw = language.getSemanticDiagnostics(utilFile);
+    expect(first.delta).toBe(0);
+    expect(raw).toEqual([]);
+    expect(outline(first.diagnostics)).toEqual(outline(raw));
+    expect(neoOf(first.diagnostics)).toEqual([]);
+
+    edit(utilFile, `${utilText}export const again = 1;\n`);
+    const second = ask(utilFile);
+    expect(second.delta).toBe(0);
+    expect(neoOf(second.diagnostics)).toEqual([]);
+  }, 5000);
+
+  it('a consumer file builds one collection and reports the missing provider', () => {
+    const first = ask(consumerFile);
+    const missing = neoOf(first.diagnostics).find((item) =>
+      typeof item.messageText === 'string' && item.messageText.includes('NEO_MISSING_PROVIDER'),
+    );
+    expect(first.delta).toBe(1);
+    expect(missing?.category).toBe(ts.DiagnosticCategory.Error);
+    expect(missing?.messageText).toContain("NEO_MISSING_PROVIDER: 'Unregistered'");
+    expect(missing?.start).toBe(consumerText.indexOf('container.resolve'));
+    expect(slash(missing?.file?.fileName ?? '')).toBe(consumerFile);
+
+    const second = ask(consumerFile);
+    expect(second.delta).toBe(0);
+    expect(neoOf(second.diagnostics).some((item) =>
+      typeof item.messageText === 'string' && item.messageText.includes('NEO_MISSING_PROVIDER'),
+    )).toBe(true);
+  }, 5000);
+
+  it('a file that holds a container builds one collection', () => {
+    // The fixture has no `.resolve(` text: defineBuilderConfig alone brings the file to the analysis.
+    const result = ask(containerFile);
+    const duplicate = neoOf(result.diagnostics).find((item) =>
+      typeof item.messageText === 'string' && item.messageText.includes('NEO_DUPLICATE_PROVIDER'),
+    );
+    const second = containerText.lastIndexOf('{ token: Dup }');
+    expect(result.delta).toBe(1);
+    expect(duplicate?.category).toBe(ts.DiagnosticCategory.Error);
+    expect(duplicate?.messageText).toBe("[NeoSyringe] NEO_DUPLICATE_PROVIDER: Duplicate registration: 'Dup' is already registered.");
+    expect(duplicate?.start).toBe(containerText.indexOf('token', second));
+  }, 5000);
+
+  it('a file that holds only a partial config builds one collection', () => {
+    const result = ask(partialFile);
+    const unsupported = neoOf(result.diagnostics).find((item) =>
+      typeof item.messageText === 'string' && item.messageText.includes('NEO_CONFIG_UNSUPPORTED'),
+    );
+    expect(result.delta).toBe(1);
+    expect(unsupported?.messageText).toBe('[NeoSyringe] NEO_CONFIG_UNSUPPORTED: scopeInputs is not supported in a partial config in this version: declare it on the builder.');
+    expect(unsupported?.start).toBe(partialText.indexOf('scopeInputs'));
+  }, 5000);
+
+  it('a foreign Container receiver builds zero collections and reports nothing', () => {
+    const result = ask(foreignFile);
+    expect(result.delta).toBe(0);
+    expect(neoOf(result.diagnostics)).toEqual([]);
+  }, 5000);
 });
