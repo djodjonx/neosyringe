@@ -36,10 +36,10 @@ export default {
 
 ```javascript
 // webpack.config.js
-const { webpack } = require('@djodjonx/neosyringe-plugin');
+const { neoSyringePlugin } = require('@djodjonx/neosyringe-plugin');
 
 module.exports = {
-  plugins: [webpack()]
+  plugins: [neoSyringePlugin.webpack()]
 };
 ```
 
@@ -62,16 +62,16 @@ await esbuild.build({
 
 ```javascript
 // rspack.config.js
-const { rspack } = require('@djodjonx/neosyringe-plugin');
+const { neoSyringePlugin } = require('@djodjonx/neosyringe-plugin');
 
 module.exports = {
-  plugins: [rspack()]
+  plugins: [neoSyringePlugin.rspack()]
 };
 ```
 
 ### Plugin options <Badge type="tip" text="main only" />
 
-Every entry point (`.vite()`, `.rollup()`, `.webpack()`, `.esbuild()`) takes `NeoSyringePluginOptions` (`packages/unplugin/src/index.ts:30`):
+Every entry point (`.vite()`, `.rollup()`, `.webpack()`, `.esbuild()`, `.rspack()`) takes `NeoSyringePluginOptions` (`packages/unplugin/src/index.ts:30`):
 
 | Option | Default | Effect |
 |--------|---------|--------|

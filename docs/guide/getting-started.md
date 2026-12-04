@@ -176,7 +176,7 @@ The service declares its field and assigns it in the constructor. A constructor 
 ### Step 2: Configure the Container
 
 ::: tip Best Practice
-Put your container configuration in a **dedicated file** (e.g., `container.ts`). The plugin replaces the entire file content with generated code.
+Put your container configuration in a **dedicated file** (e.g., `container.ts`). The plugin replaces the `defineBuilderConfig(...)` call with generated code and keeps the rest of the file ([How It Works](./generated-code.md#what-ends-up-in-your-build)): `main.ts` still imports `container` from it, and the built bundle runs (`tests/e2e/getting-started.test.ts:164-172`).
 :::
 
 <<< @/../examples/getting-started/container.ts#container

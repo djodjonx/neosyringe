@@ -20,7 +20,7 @@ const child = defineBuilderConfig({
     { token: useInterface<ILogger>(), provider: FileLogger }  // Duplicate!
   ]
 });
-// Error: Duplicate registration: 'ILogger' is already registered in parent container 'parent'.
+// Error: Duplicate registration: 'useInterface<ILogger>()' is already registered in parent container 'parent'.
 ```
 
 ## The Solution: `scoped: true`
@@ -235,10 +235,10 @@ If `UserRepository` must use `MockLogger`, register `UserRepository` in `test` a
 
 ## Error Messages
 
-When you forget `scoped: true`, the build reports `NEO_DUPLICATE_PROVIDER` with this message (`packages/core/src/analyzer/errors/ErrorFormatter.ts:41`):
+When you forget `scoped: true`, the build reports `NEO_DUPLICATE_PROVIDER` with this message (`packages/core/src/analyzer/errors/ErrorFormatter.ts:43`):
 
 ```
-Duplicate registration: 'ILogger' is already registered in parent container 'parent'.
+Duplicate registration: 'useInterface<ILogger>()' is already registered in parent container 'parent'.
 ```
 
 Add `scoped: true` if replacing the parent's registration is intended.
