@@ -94,6 +94,21 @@ function runs(job: Job): string[] {
   return job.steps.map((step) => step.run).filter((run): run is string => run !== undefined);
 }
 
+/** What the compatibility page gets wrong about the jobs that run on windows-latest: a denial, or a step it does not name. */
+function windowsPageProblems(jobs: Record<string, Job>, page: string): string[] {
+  const problems: string[] = [];
+  for (const [name, job] of Object.entries(jobs)) {
+    if (job.runsOn !== 'windows-latest') continue;
+    if (/no file under `?\.github\/workflows`? sets `?windows-latest/i.test(page)) {
+      problems.push(`the page says no workflow sets windows-latest, job ${name} does`);
+    }
+    for (const command of runs(job)) {
+      if (!page.includes(`\`${command}\``)) problems.push(`job ${name} runs \`${command}\`, the page does not name it`);
+    }
+  }
+  return problems;
+}
+
 function workflowOn(file: string): Record<string, unknown> {
   const absolute = path.join(root, file);
   if (!existsSync(absolute)) return {};
@@ -435,6 +450,19 @@ describe('CI workflows', () => {
     expect(checkoutAt).toBeGreaterThanOrEqual(0);
     expect(firstRunAt).toBeGreaterThan(checkoutAt);
     expect(windows?.timeoutMinutes).toBe(30);
+  });
+
+  it('#107 the compatibility page describes the windows job that ci.yml declares', () => {
+    const jobs = loadJobs('.github/workflows/ci.yml');
+    const page = readFileSync(path.join(root, 'docs/release/compatibility.md'), 'utf8');
+    const denial = 'No file under `.github/workflows` sets `windows-latest`.';
+    const withoutWindows = Object.fromEntries(Object.entries(jobs).filter(([, job]) => job.runsOn !== 'windows-latest'));
+
+    expect(Object.keys(jobs)).toContain('windows');
+    expect(windowsPageProblems(jobs, page)).toEqual([]);
+    // Both sides: the denial is refused while a windows job exists, and a page with no windows job asks for no step.
+    expect(windowsPageProblems(jobs, `${page}\n${denial}`)).toEqual(['the page says no workflow sets windows-latest, job windows does']);
+    expect(windowsPageProblems(withoutWindows, denial)).toEqual([]);
   });
 
   it('windows job full step sequence', () => {

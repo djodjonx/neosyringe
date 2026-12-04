@@ -38,14 +38,24 @@ pnpm exec neosyringe-check
 neosyringe-check [options]
 
 Options:
-  -p, --project <path>   Path to tsconfig.json (default: auto-detected in cwd)
-  --json                 Machine-readable output for CI (see below)
-  --graph [path]         Write a standalone HTML visualization of the dependency graph
-                         (default filename: neosyringe-graph.html)
-  --mermaid              Print the Mermaid diagram on stdout. Validation still runs
-                         (exit 1 on errors). Cannot be combined with --json (exit 2)
-  --allow-empty          Exit 0 when the project holds no container
+  -p, --project <path>          tsconfig to analyze (default: ./tsconfig.json)
+  --json                        machine-readable output, schemaVersion 1
+  --allow-empty                 exit 0 when the project holds no container
+  --graph [path]                write the HTML dependency graph
+  --mermaid                     print the Mermaid diagram on stdout (validation still runs)
+  --tokens-manifest <path>      write the tokens manifest (needs --contract-version)
+  --contract-version <version>  explicit token contract version
+  --explain <token>             tell why a token is kept (simple name or full token id)
+  --container <name|key>        narrow --explain to one container (containerKey first, then name)
+  --retention-report [path]     write the versioned retention report to path, or print it to stdout
+  --help                        print this text
 ```
+
+This is the `Options` section that `neosyringe-check --help` prints (`packages/cli/src/report.ts:30-41`). Where each flag is explained:
+
+- `--json`, `--graph`, `--mermaid`: the sections below. `--graph` with no path writes `neosyringe-graph.html` (`packages/cli/src/graphExport.ts:6`). `--mermaid` cannot be combined with `--json`: exit 2 (`packages/cli/src/report.ts:150`).
+- `--tokens-manifest`, `--contract-version`: [Monorepos](./monorepos.md).
+- `--explain`, `--container`, `--retention-report`: [From Open to Closed](./closed-mode.md#see-why-something-was-kept). `--container` narrows `--explain` to one container (`packages/cli/src/report.ts:39`).
 
 ## Output
 
@@ -129,7 +139,7 @@ neosyringe-check --graph                    # writes neosyringe-graph.html
 neosyringe-check --graph out/graph.html     # custom output path
 ```
 
-Generates a standalone HTML file with an interactive Cytoscape diagram of your dependency graph. Open it in any browser — no server required.
+Generates a standalone HTML file with an interactive Cytoscape diagram of your dependency graph, laid out with dagre. The library is inlined in the file. The page loads no external script. Open it in any browser — no server required.
 
 Nodes are color-coded by type:
 - 🟢 **Green** — singleton services

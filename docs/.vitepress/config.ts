@@ -106,6 +106,7 @@ export default withMermaid(defineConfig({
             { text: 'Profiles and Capabilities', link: '/guide/profiles' },
             { text: 'Observability', link: '/guide/observability' },
             { text: 'Request Scopes in Node HTTP', link: '/guide/production-http' },
+            { text: 'Production Support', link: '/guide/production-support' },
             { text: 'Disposable Services', link: '/guide/disposable' },
             { text: 'How It Works', link: '/guide/generated-code' },
           ]

@@ -121,6 +121,12 @@ sequenceDiagram
     Container-->>App: instance ✅ no reflection · compile-time errors
 ```
 
+## Version markers
+
+<Badge type="tip" text="main only" /> marks a heading, a line or a code block that describes an API on the `main` branch that the published npm versions do not have yet. A page or section without it describes what the published versions do. `tests/ci/docs-version-markers.test.ts` fails when a guide or API page names such an API without the marker.
+
+The published versions are listed on npm (`npm view @djodjonx/neosyringe versions`). What each version changed is in the `CHANGELOG.md` of its package, for example `packages/neosyringe/CHANGELOG.md`.
+
 ## Next Steps
 
 - [Getting Started](/guide/getting-started) - Install and configure NeoSyringe

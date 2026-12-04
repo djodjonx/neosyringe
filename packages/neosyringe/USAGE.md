@@ -8,7 +8,7 @@ without access to the full docs at <https://djodjonx.github.io/neosyringe/>.
 | Package | What it's for | Import from it? |
 |---|---|---|
 | `@djodjonx/neosyringe` | Runtime API: `defineBuilderConfig`, `useInterface`, `useProperty`, types | Yes — your application code |
-| `@djodjonx/neosyringe-plugin` | Build integration (Vite/Rollup/Webpack/esbuild plugin, `tsc`/ts-patch transformer) | Yes — build config only |
+| `@djodjonx/neosyringe-plugin` | Build integration (Vite/Rollup/Webpack/esbuild/Rspack plugin, `tsc`/ts-patch transformer) | Yes — build config only |
 | `@djodjonx/neosyringe-core` | Internal analyzer/generator, shared by the plugin, LSP, and CLI | No — implementation detail |
 
 ## Minimal Setup
@@ -19,13 +19,15 @@ npm install -D @djodjonx/neosyringe-plugin
 ```
 
 ```typescript
-// vite.config.ts (or rollup.config.js / webpack.config.js / esbuild build script)
+// vite.config.ts (or rollup.config.js / webpack.config.js / rspack.config.js / esbuild build script)
 import { neoSyringePlugin } from '@djodjonx/neosyringe-plugin';
 
 export default {
-  plugins: [neoSyringePlugin.vite()], // .rollup() / .webpack() / .esbuild()
+  plugins: [neoSyringePlugin.vite()], // .rollup() / .webpack() / .esbuild() / .rspack()
 };
 ```
+
+TypeScript `~5.9.3 || ~6.0.3` is supported. Every route needs a `tsconfig.json`: the plugin reads your compiler options from it, and the build of a container file stops without one.
 
 No bundler? Use ts-patch instead — see `tsconfig.json` snippet below.
 
@@ -108,6 +110,23 @@ const user = userService.createUser('John Doe');
 // Full auto-completion available!
 
 console.log(user); // { id: 'xxx-xxx', name: 'John Doe' }
+```
+
+## Lifecycle of a Container
+
+```typescript
+// A graph with an async factory: initialize before the first resolve.
+await container.initialize();
+const userService = container.resolve(UserService);
+
+// A scope: a new container with the same recipes and the same parents, and empty caches.
+const scope = container.createScope();
+await scope.initialize(); // only needed when the graph has async work
+// ... use scope.resolve(...)
+await scope.destroy();
+
+// At shutdown: dispose the services the container owns.
+await container.destroy();
 ```
 
 ## Key Facts (easy to get wrong)

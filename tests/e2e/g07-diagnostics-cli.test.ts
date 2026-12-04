@@ -215,3 +215,108 @@ describe('G07 actionable diagnostics, CLI text / JSON / LSP', () => {
     expect(cliText).toContain(`Fix: ${cliError.hint}`);
   });
 });
+
+// #107: what the guides say about the CLI is what the built CLI does.
+describe('G07 the CLI guides against the built CLI', () => {
+  let guideScratch = '';
+
+  const GUIDE_TSCONFIG = JSON.stringify({
+    compilerOptions: { target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler', strict: true, noEmit: true, skipLibCheck: true },
+    include: ['src/**/*.ts'],
+  });
+  // The declarations the guide's example leaves out. The import is not installed: the analysis reads the call names.
+  const GUIDE_PREAMBLE = `import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+interface ILogger { log(message: string): void }
+class ConsoleLogger implements ILogger { log(): void {} }
+class FileLogger implements ILogger { log(): void {} }
+`;
+
+  function guideText(page: string): string {
+    return readFileSync(path.join(repoRoot, 'docs/guide', page), 'utf8');
+  }
+
+  function fenced(markdown: string): string[] {
+    return [...markdown.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].map((match) => match[1] ?? '');
+  }
+
+  /** The text of `markdown` from `heading` to the next heading of the same or a higher level. */
+  function sectionOf(markdown: string, heading: string): string {
+    const start = markdown.indexOf(`${heading}\n`);
+    expect(start, `missing ${heading}`).toBeGreaterThanOrEqual(0);
+    const level = /^#+/.exec(heading)?.[0] ?? '#';
+    const rest = markdown.slice(start + heading.length);
+    const next = rest.search(new RegExp(`\\n#{1,${level.length}} `));
+    return next === -1 ? rest : rest.slice(0, next);
+  }
+
+  function guideProject(name: string, source: string): string {
+    const dir = path.join(guideScratch, name);
+    mkdirSync(path.join(dir, 'src'), { recursive: true });
+    writeFileSync(path.join(dir, 'tsconfig.json'), GUIDE_TSCONFIG);
+    writeFileSync(path.join(dir, 'src/app.ts'), source);
+    return dir;
+  }
+
+  function runIn(dir: string, args: string[]): { status: number | null; stdout: string; stderr: string } {
+    const result = spawnSync(process.execPath, [cli, ...args], { cwd: dir, encoding: 'utf8' });
+    return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+  }
+
+  beforeAll(() => {
+    guideScratch = mkdtempSync(path.join(tmpdir(), 'g07-cli-guides-'));
+  });
+
+  afterAll(() => {
+    rmSync(guideScratch, { recursive: true, force: true });
+  });
+
+  it('G07-P5 the graph page loads the external scripts the guides state', () => {
+    const out = path.join(guideScratch, 'graph.html');
+    const dir = guideProject('graph', `${GUIDE_PREAMBLE}export const app = defineBuilderConfig({ injections: [{ token: useInterface<ILogger>(), provider: ConsoleLogger }, { token: FileLogger }] });\n`);
+    const run = runIn(dir, ['--graph', out]);
+
+    expect(run.status, run.stderr).toBe(0);
+    const page = readFileSync(out, 'utf8');
+
+    expect([...page.matchAll(/<script\b[^>]*\ssrc=/gi)]).toHaveLength(0);
+    expect(page).toMatch(/cytoscape/i);
+    for (const guide of ['graph-visualization.md', 'cli.md']) {
+      const text = guideText(guide);
+      expect(text, guide).toContain('Cytoscape');
+      expect(text, guide).toContain('The page loads no external script.');
+    }
+  }, 20_000);
+
+  it('G07-P6 the duplicate message quoted in the scoped injections guide is what the CLI prints', () => {
+    const guide = guideText('scoped-injections.md');
+    const blocks = fenced(guide);
+    const problem = blocks.find((block) => block.includes('// Duplicate!')) ?? '';
+    const solution = blocks.find((block) => block.includes('scoped: true  // ✅')) ?? '';
+    const quoted = (fenced(sectionOf(guide, '## Error Messages'))[0] ?? '').trim();
+    const inline = /\/\/ Error: (.*)/.exec(problem)?.[1] ?? '';
+    // The solution block redeclares `child` only: it runs after the parent of the problem block.
+    const parent = problem.slice(0, problem.indexOf('// ❌'));
+
+    const duplicate = runIn(guideProject('duplicate', `${GUIDE_PREAMBLE}${problem}`), ['--json']);
+    const report = JSON.parse(duplicate.stdout) as JsonReport;
+    const scoped = runIn(guideProject('scoped', `${GUIDE_PREAMBLE}${parent}${solution}`), []);
+
+    expect(duplicate.status).toBe(1);
+    expect(report.errors.map((item) => item.code)).toEqual(['NEO_DUPLICATE_PROVIDER']);
+    expect(quoted).toBe(report.errors[0]?.message);
+    expect(inline).toBe(report.errors[0]?.message);
+    expect(scoped.status, scoped.stderr).toBe(0);
+    expect(scoped.stdout).toContain('Validation passed');
+  }, 20_000);
+
+  it('G07-P7 every flag of --help is in the options list of the CLI guide', () => {
+    const help = runIn(guideScratch, ['--help']);
+    const options = help.stdout.slice(help.stdout.indexOf('Options:'), help.stdout.indexOf('Commands:'));
+    const flags = [...new Set([...options.matchAll(/(?<![\w-])--[a-z][\w-]*/g)].map((match) => match[0]))];
+    const listed = sectionOf(guideText('cli.md'), '### Options');
+
+    expect(help.status).toBe(0);
+    expect(flags.length).toBeGreaterThanOrEqual(11);
+    expect(flags.filter((flag) => !new RegExp(`(?<![\\w-])${flag}(?![\\w-])`).test(listed))).toEqual([]);
+  });
+});

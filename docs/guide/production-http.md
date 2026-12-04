@@ -82,6 +82,34 @@ Limits, each checked in the code:
 - **A sink sees the tree of the scope it was taken through** (`docs/guide/observability.md:42`), that is the request container and its scopes. The application container is a parent, and a container with a parent reports its own operations only (`docs/guide/observability.md:120`): the pool of the application is not in the stream.
 - The count includes a scope that a task made by hand with `bind` and did not destroy: it comes from the container, not from the handlers.
 
+## Run the example <Badge type="tip" text="main only" />
+
+The pilot uses APIs that the published npm versions do not have yet, such as `observationChannel` (`examples/production-http/src/observation.ts:1`) and `scopeInputs` (`examples/production-http/src/container.ts:64`). Until a published version has them, put the packages of this repository in `node_modules` instead of the npm ones: `tests/e2e/production-http.test.ts` runs the build and start commands below that way, then sends the same request as the `curl` line.
+
+Copy the folder `examples/production-http`, then, inside the copy:
+
+```bash
+npm install -D esbuild @types/node @djodjonx/neosyringe @djodjonx/neosyringe-plugin
+node build.mjs     # writes dist/pilot.mjs
+node serve.mjs     # prints "listening 3000"; PORT=0 asks for a free port
+```
+
+`build.mjs` bundles the pilot with the esbuild plugin, in strict validation and with observation:
+
+<<< @/../examples/production-http/build.mjs
+
+`serve.mjs` starts it, and on `SIGTERM` drains it and prints the result of the drain (`{"completed":true,"pending":0}` after a clean drain):
+
+<<< @/../examples/production-http/serve.mjs
+
+The pilot reads three headers (`examples/production-http/src/app.ts:63`). A request:
+
+```bash
+curl -i -H 'x-request-id: r1' -H 'x-tenant: acme' -H 'x-scenario: ok' http://127.0.0.1:3000/
+```
+
+It answers `200`.
+
 ## What the tests prove, and what they do not
 
 The scenarios run on a real server through the built plugin: a thousand interleaved requests with no mix of tenant or request service and one shared application service; success, a business error, a failed `initialize`, a failed cleanup, a disconnect during `initialize`, a stream and a disconnect during a stream; a resource that arrives after an abort; no listener left after the drain; a stuck handler given up at the deadline; a keep-alive client that has a request queued when the drain starts; a background task that the shutdown waits for; a handler that fails after its headers went out. A soak runs ten thousand cycles in waves and counts what was built and disposed. The container is also compared with a **manual assembly** of the same business classes, mock I/O and cleanup, which the bench uses.

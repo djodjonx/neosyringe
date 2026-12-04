@@ -11,7 +11,7 @@ neosyringe-check --graph                    # writes neosyringe-graph.html
 neosyringe-check --graph out/graph.html     # custom output path
 ```
 
-Open the file in any browser. The diagram is rendered with Cytoscape, embedded in the page — no server and no network required.
+Open the file in any browser. The diagram is rendered with Cytoscape and its dagre layout, inlined in the page. The page loads no external script. No server and no network are required.
 
 ### Node colors
 
