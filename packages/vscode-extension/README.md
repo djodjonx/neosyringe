@@ -4,7 +4,7 @@ Visualize your [NeoSyringe](https://github.com/djodjonx/neosyringe) dependency i
 
 ## Features
 
-- **Interactive graph panel** — opens beside your editor with a Mermaid diagram of all your DI containers
+- **Interactive graph panel** — opens beside your editor with a Cytoscape diagram of all your DI containers
 - **CodeLens** — a _Show Dependency Graph_ lens appears above every `defineBuilderConfig` call
 - **Auto-refresh** — saving a TypeScript file of the workspace refreshes the graph in the background. Only the projects that include that file are analysed again. When no project has a graph, the error page names each failing tsconfig and its message. When another project has a graph, the panel title gives the number of failed projects and the NeoSyringe output channel names them
 - **Color-coded nodes** — singletons in green, transient in blue, factories in orange, values in grey

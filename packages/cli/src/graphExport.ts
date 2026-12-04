@@ -1,9 +1,28 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 import { attributeErrors, type AnalysisError, type DependencyGraph } from '@djodjonx/neosyringe-core/analyzer';
 import { serializeGraph, serializeGraphWithErrors, graphToMermaid, buildStandaloneHtml, type SerializableGraph } from '@djodjonx/neosyringe-ui';
 
 const DEFAULT_HTML_FILENAME = 'neosyringe-graph.html';
+
+function slash(cwd: string, filePath: string): string {
+  return relative(cwd, filePath).replace(/\\/g, '/');
+}
+
+/** Paths in the written page are relative to `cwd`. The caller's graphs stay unchanged. */
+function relativeGraphs(graphs: SerializableGraph[], cwd: string): SerializableGraph[] {
+  return graphs.map((graph) => ({
+    ...graph,
+    ...(graph.sourceFileName === undefined ? {} : { sourceFileName: slash(cwd, graph.sourceFileName) }),
+    ...(graph.diagnostics === undefined ? {} : {
+      diagnostics: graph.diagnostics.map((diagnostic) => ({
+        ...diagnostic,
+        file: slash(cwd, diagnostic.file),
+        ...(diagnostic.containerFile === undefined ? {} : { containerFile: slash(cwd, diagnostic.containerFile) }),
+      })),
+    }),
+  }));
+}
 
 /**
  * Serializes every graph for the devtools. With `errors`, each graph carries the
@@ -26,7 +45,7 @@ export function exportGraphHtml(
   cwd: string,
   errors?: AnalysisError[],
 ): string {
-  const html = buildStandaloneHtml(serializeGraphs(graphs, errors));
+  const html = buildStandaloneHtml(relativeGraphs(serializeGraphs(graphs, errors), cwd));
   const filePath = resolve(cwd, outputPath === true ? DEFAULT_HTML_FILENAME : outputPath);
   mkdirSync(dirname(filePath), { recursive: true });
   writeFileSync(filePath, html, 'utf-8');

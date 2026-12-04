@@ -127,6 +127,18 @@ importers:
         specifier: workspace:*
         version: link:../core
     devDependencies:
+      cytoscape:
+        specifier: ^3.34.3
+        version: 3.34.3
+      cytoscape-dagre:
+        specifier: ^4.0.1
+        version: 4.0.1(cytoscape@3.34.3)
+      dagre:
+        specifier: ^0.8.5
+        version: 0.8.5
+      esbuild:
+        specifier: ^0.25.0
+        version: 0.25.12
       tsdown:
         specifier: 0.20.0-beta.3
         version: 0.20.0-beta.3(typescript@5.9.3)
@@ -135,7 +147,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^4.1.0
-        version: 4.1.12(@types/node@25.0.9)(@vitest/coverage-v8@4.1.12)(vite@8.3.6(@types/node@25.0.9)(esbuild@0.27.2)(jiti@2.6.1)(terser@5.51.2)(yaml@2.8.2))
+        version: 4.1.12(@types/node@25.0.9)(@vitest/coverage-v8@4.1.12)(vite@8.3.6(@types/node@25.0.9)(esbuild@0.25.12)(jiti@2.6.1)(terser@5.51.2)(yaml@2.8.2))
 
   packages/unplugin:
     dependencies:

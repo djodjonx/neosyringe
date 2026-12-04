@@ -1,8 +1,28 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import type { SerializableGraph } from './types';
 
-const CYTOSCAPE_CDN = 'https://cdn.jsdelivr.net/npm/cytoscape@3.30.4/dist/cytoscape.min.js';
-const DAGRE_CDN = 'https://cdn.jsdelivr.net/npm/dagre@0.8.5/dist/dagre.min.js';
-const CYTOSCAPE_DAGRE_CDN = 'https://cdn.jsdelivr.net/npm/cytoscape-dagre@2.5.0/cytoscape-dagre.js';
+let libraryText: string | undefined;
+
+/** The minified browser bundle. The esbuild entry beside this file is not that bundle. */
+function graphLibrary(): string {
+  if (libraryText !== undefined) return libraryText;
+  const candidates = [
+    new URL('./graph-library.js', import.meta.url),
+    new URL('../dist/graph-library.js', import.meta.url),
+  ];
+  for (const url of candidates) {
+    if (url.pathname.endsWith('/src/graph-library.js')) continue;
+    try {
+      libraryText = readFileSync(url, 'utf8');
+      return libraryText;
+    } catch {
+      // The next candidate is the bundle when this module is the TypeScript source.
+    }
+  }
+  throw new Error(`NeoSyringe graph library not found: ${fileURLToPath(candidates[0])}. Build @djodjonx/neosyringe-ui.`);
+}
+
 /**
  * A named group of graphs for one project/package.
  */
@@ -13,9 +33,11 @@ export interface ProjectGraphs {
 
 /** Generates a random nonce for CSP. */
 function getNonce(): string {
-  let text = '';
   const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  for (let i = 0; i < 32; i++) text += possible.charAt(Math.floor(Math.random() * possible.length));
+  const bytes = new Uint8Array(32);
+  globalThis.crypto.getRandomValues(bytes);
+  let text = '';
+  for (let i = 0; i < bytes.length; i++) text += possible.charAt((bytes[i] ?? 0) % possible.length);
   return text;
 }
 
@@ -112,11 +134,9 @@ export function buildProjectHtml(projects: ProjectGraphs[], nonce?: string, cspS
   const n = nonce ?? getNonce();
 
   // When a scriptUri is provided (VSCode WebView), load JS as external file.
-  // Otherwise inline it (CLI/browser). The webview pins every script to the nonce.
-  const scriptSrc = cspSource
-    ? `'nonce-${n}'`
-    : `https://cdn.jsdelivr.net 'unsafe-inline'`;
-  const nonceAttr = cspSource ? ` nonce="${n}"` : '';
+  // Otherwise inline it (CLI/browser). Every script is pinned to the nonce.
+  const scriptSrc = `'nonce-${n}'`;
+  const nonceAttr = ` nonce="${n}"`;
 
   // Inline path (CLI/browser) must declare `DATA` itself by reading the JSON
   // script tag below — buildMainJs() alone assumes `DATA` already exists as a
@@ -128,10 +148,10 @@ export function buildProjectHtml(projects: ProjectGraphs[], nonce?: string, cspS
 
   const dataScript = `<script${nonceAttr} type="application/json" id="neosyringe-data">${dataJson}</script>`;
 
-  // CDN scripts OR local bundle
+  // Local bundle URI (the extension) or the library inlined in the page.
   const cytoscapeScripts = cytoscapeUri
     ? `<script${nonceAttr} src="${cytoscapeUri}"></script>`
-    : `<script${nonceAttr} src="${DAGRE_CDN}"></script>\n  <script${nonceAttr} src="${CYTOSCAPE_CDN}"></script>\n  <script${nonceAttr} src="${CYTOSCAPE_DAGRE_CDN}"></script>`;
+    : `<script${nonceAttr}>${graphLibrary()}</script>`;
 
   return `<!DOCTYPE html>
 <html lang="en">

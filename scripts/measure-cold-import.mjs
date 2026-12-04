@@ -91,7 +91,7 @@ const hook = plugin.configureServer ?? plugin.vite?.configureServer;
 const used = [];
 const log = console.log;
 console.log = () => {};
-await hook.call(plugin, { middlewares: { use: (fn) => used.push(fn) } });
+await hook.call(plugin, { config: { root: ${JSON.stringify(root)} }, middlewares: { use: (fn) => used.push(fn) } });
 console.log = log;
 const t2 = performance.now();
 console.log(JSON.stringify({ importMs: t1 - t0, configureMs: t2 - t1, installed: used.length, rssMb: process.memoryUsage().rss / 1048576 }));

@@ -129,7 +129,7 @@ neosyringe-check --graph                    # writes neosyringe-graph.html
 neosyringe-check --graph out/graph.html     # custom output path
 ```
 
-Generates a standalone HTML file with an interactive Mermaid diagram of your dependency graph. Open it in any browser — no server required.
+Generates a standalone HTML file with an interactive Cytoscape diagram of your dependency graph. Open it in any browser — no server required.
 
 Nodes are color-coded by type:
 - 🟢 **Green** — singleton services

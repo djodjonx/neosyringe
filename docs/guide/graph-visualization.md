@@ -11,7 +11,7 @@ neosyringe-check --graph                    # writes neosyringe-graph.html
 neosyringe-check --graph out/graph.html     # custom output path
 ```
 
-Open the file in any browser. The diagram is rendered with [Mermaid](https://mermaid.js.org/) — no server required, no external dependencies beyond the CDN script.
+Open the file in any browser. The diagram is rendered with Cytoscape, embedded in the page — no server and no network required.
 
 ### Node colors
 
