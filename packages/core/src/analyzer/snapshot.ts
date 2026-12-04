@@ -134,6 +134,13 @@ export function listedCaptures(errors: readonly AnalysisError[]): AnalysisError[
   return kept;
 }
 
+let collectionsBuilt = 0;
+
+/** How many project-wide collections the snapshots have built. */
+export function analysisCounters(): { collections: number } {
+  return { collections: collectionsBuilt };
+}
+
 function createSnapshot(program: ts.Program, validation: ValidationMode): ProjectSnapshot {
   const checker = program.getTypeChecker();
   const tokens = new TokenResolverService(checker);
@@ -151,7 +158,10 @@ function createSnapshot(program: ts.Program, validation: ValidationMode): Projec
   const env = { checker, tokens, validation };
 
   const analysis = new SnapshotAnalysis<ts.Program, ConfigCollection, DependencyGraph, AnalysisError>(program, {
-    collect: () => new ConfigCollector(program, checker, tokens, validation).collectAll(),
+    collect: () => {
+      ++collectionsBuilt;
+      return new ConfigCollector(program, checker, tokens, validation).collectAll();
+    },
     files: () => program.getSourceFiles().filter((file) => !file.isDeclarationFile).map((file) => file.fileName),
     validateFile: (_program, collection, fileName) => {
       const allConfigs = collection.configs;

@@ -1,5 +1,5 @@
 export * from './Analyzer';
-export { snapshotFor, SnapshotAnalysis, listedCaptures, type AnalysisAdapters, type ProjectSnapshot } from './snapshot';
+export { analysisCounters, snapshotFor, SnapshotAnalysis, listedCaptures, type AnalysisAdapters, type ProjectSnapshot } from './snapshot';
 export {
   assertLocalReferences,
   containerIROf,
