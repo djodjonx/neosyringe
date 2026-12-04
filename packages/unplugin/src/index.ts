@@ -6,7 +6,7 @@ import { textCallsResolve, type AnalysisError, type ValidationMode } from '@djod
 import { checkTypeScript, SUPPORTED_TYPESCRIPT, unsupportedTypeScriptMessage } from '@djodjonx/neosyringe-core/context';
 import { resolveDebugFlag, resolveTestOverridesFlag } from '@djodjonx/neosyringe-core/generator';
 import { canonicalPath, releaseGraphCache } from './analysisCache';
-import { usageErrorsAtBuildEnd } from './buildEndUsages';
+import { usageErrorsAtBuildEnd, type BuildEndUsageReport } from './buildEndUsages';
 import { callsCanReachNeoSyringe, hasNeoSyringeMarkers, type FilterMemo } from './markerUtils';
 import { restoreBundle, type FoldedModule } from './foldedMap';
 import { lazyOnce } from './lazy';
@@ -109,6 +109,33 @@ const loadDevtools = lazyOnce(() => import('./devtools'));
 interface TransformHost {
   addWatchFile?(file: string): void;
   warn?(message: string): void;
+}
+
+/**
+ * The buildEnd failure and its warnings. Dev and build share this text.
+ * Warnings stay out of the thrown error. `analysisErrors` on the error omits warnings.
+ */
+function reportUsageFindings(
+  errors: readonly string[],
+  warnings: readonly string[],
+  analysisErrors: readonly AnalysisError[],
+  warn: ((message: string) => void) | undefined,
+): void {
+  for (const warning of warnings) {
+    if (typeof warn === 'function') warn(warning);
+    else console.warn(warning);
+  }
+  if (errors.length > 0) {
+    const failure = new Error(
+      `\n${'='.repeat(60)}\n` +
+      `NEO-SYRINGE: ${errors.length} unregistered token(s) found!\n` +
+      `${'='.repeat(60)}\n\n` +
+      errors.join('\n\n') +
+      `\n\n${'='.repeat(60)}\n`
+    ) as Error & { analysisErrors?: AnalysisError[] };
+    failure.analysisErrors = analysisErrors.filter((error) => error.severity !== 'warning');
+    throw failure;
+  }
 }
 
 interface BundlerLoaderContext {
@@ -225,6 +252,10 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
 
   const bundlerLoader = meta.framework === 'webpack' || meta.framework === 'rspack';
 
+  function devUsageReport(fileName: string, code: string, environment: string | undefined): BuildEndUsageReport {
+    return usageErrorsAtBuildEnd(new Map([[fileName, code]]), state, options?.validation ?? 'strict', environment);
+  }
+
   function transformModule(this: TransformHost, code: string, id: string) {
     const extension = moduleExtension(id);
     if (refusedScriptExtension(extension)) {
@@ -241,13 +272,27 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
     trackSourceText(state, rootDir(), fileName, code, environment);
     const parsed = ts.createSourceFile(fileName, code, ts.ScriptTarget.Latest, true);
     const markers = hasNeoSyringeMarkers(parsed);
+    const usageFile = markers || textCallsResolve(code);
     // A file that stops matching leaves the check: a text kept from an earlier build of a watch would be judged.
-    if (markers || textCallsResolve(code)) {
+    if (usageFile) {
       textsOf(environment).set(fileName, code);
     } else {
       textsOf(environment).delete(fileName);
     }
-    if (!markers) return;
+    // A Vite dev server reaches buildEnd only when it closes. The same check runs on this file while it serves.
+    // The guard returns for every other caller, including a test that invokes the hook as a plain function.
+    // A Vite dev transform always has a context, so the warning goes through `this.warn`.
+    const guardDevUsage = (): void => {
+      if (!devServer || !usageFile) return;
+      const report = devUsageReport(fileName, code, environment);
+      const hostWarn = this.warn;
+      const warn = typeof hostWarn === 'function' ? (message: string) => hostWarn.call(this, message) : undefined;
+      reportUsageFindings(report.errors, report.warnings, report.analysisErrors, warn);
+    };
+    if (!markers) {
+      guardDevUsage();
+      return;
+    }
     ensureFilterMemo(state);
 
     // Missing tsconfig is an error only when a call can reach a marker.
@@ -257,7 +302,10 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
         moduleResolution: ts.ModuleResolutionKind.Bundler,
         target: ts.ScriptTarget.ES2020,
       };
-      if (!callsCanReachNeoSyringe(parsed, fileName, probe, state.filterMemo)) return undefined;
+      if (!callsCanReachNeoSyringe(parsed, fileName, probe, state.filterMemo)) {
+        guardDevUsage();
+        return undefined;
+      }
     }
 
     const output = runCompilationSession({
@@ -279,7 +327,10 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
         else console.warn(message);
       },
     });
-    if (output.code === code && output.map == null) return undefined;
+    if (output.code === code && output.map == null) {
+      guardDevUsage();
+      return undefined;
+    }
     const session = liveSession(state, environment);
     if (session) {
       const byFile = dependents.get(environment ?? '') ?? new Map<string, Set<string>>();
@@ -296,6 +347,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
     }
     if (output.folded) foldedModules.set(id, { id, layout: output.folded });
     else foldedModules.delete(id);
+    guardDevUsage();
     return { code: output.code, map: output.map };
   }
 
@@ -375,22 +427,10 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
       }
 
       const host = this as { warn?: (message: string) => void } | undefined;
-      for (const warning of warnings) {
-        if (typeof host?.warn === 'function') host.warn(warning);
-        else console.warn(warning);
-      }
-
-      if (errors.length > 0) {
-        const failure = new Error(
-          `\n${'='.repeat(60)}\n` +
-          `NEO-SYRINGE: ${errors.length} unregistered token(s) found!\n` +
-          `${'='.repeat(60)}\n\n` +
-          errors.join('\n\n') +
-          `\n\n${'='.repeat(60)}\n`
-        ) as Error & { analysisErrors?: AnalysisError[] };
-        failure.analysisErrors = analysisErrors.filter((error) => error.severity !== 'warning');
-        throw failure;
-      }
+      // Vite's dev PluginContext.warn reads `this` (`_formatLog`). A bare method loses it when the server closes.
+      const hostWarn = host?.warn;
+      const warn = typeof hostWarn === 'function' ? (message: string) => hostWarn.call(host, message) : undefined;
+      reportUsageFindings(errors, warnings, analysisErrors, warn);
     },
 
     watchChange(id, change) {
