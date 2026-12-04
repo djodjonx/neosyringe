@@ -1396,3 +1396,116 @@ describe('T21-W3 D1 a callable dispose() wins over both symbols when the selecto
       }));
   }
 });
+
+const NAMED_PAIR: Parts = {
+  declarations: `
+export class BoomA { dispose(): void { throw (globalThis as { __t21Thrown?: unknown }).__t21Thrown; } }
+export class BoomB { dispose(): Promise<void> { return Promise.reject((globalThis as { __t21Rejected?: unknown }).__t21Rejected); } }
+`,
+  injections: '{ token: BoomA }, { token: BoomB },',
+  roots: '[BoomA, BoomB]',
+};
+
+const NAMED_SCOPE: Parts = {
+  declarations: `
+export class ScopeA { dispose(): void { throw new Error('scope-a'); } }
+export class ScopeB { dispose(): Promise<void> { return Promise.reject(new Error('scope-b')); } }
+export class ScopeC { dispose(): void { throw new Error('scope-c'); } }
+export class ScopeFine { dispose(): void { log('fine'); } }
+`,
+  injections: '{ token: ScopeA }, { token: ScopeB }, { token: ScopeC }, { token: ScopeFine },',
+  roots: '[ScopeA, ScopeB, ScopeC, ScopeFine]',
+};
+
+function stashPair(): { thrown: Error; rejected: Error } {
+  const thrownError = new Error('thrown');
+  const rejectedError = new Error('rejected');
+  Reflect.set(globalThis, '__t21Thrown', thrownError);
+  Reflect.set(globalThis, '__t21Rejected', rejectedError);
+  return { thrown: thrownError, rejected: rejectedError };
+}
+
+function clearPair(): void {
+  Reflect.deleteProperty(globalThis, '__t21Thrown');
+  Reflect.deleteProperty(globalThis, '__t21Rejected');
+}
+
+function disposalMessage(failure: unknown): string {
+  const message = readKey(failure, 'message');
+  return typeof message === 'string' ? message : '';
+}
+
+describe('T21-P30 two failing disposers name both, in the order of errors', () => {
+  for (const cell of MATRIX) {
+    it(`T21-P30 ${label(cell)}: two failing disposers (one throws, one rejects) name both in the order of errors`, () =>
+      withCell(cell, NAMED_PAIR, async (env) => {
+        const pair = stashPair();
+        try {
+          resolveAll(env, 'BoomA', 'BoomB');
+          const rejected = await destroyFailure(env.box);
+          const errors = errorsOf(rejected);
+          const names = errors.map((error) => (error === pair.thrown ? 'BoomA' : error === pair.rejected ? 'BoomB' : 'unknown'));
+          expect(disposalMessage(rejected)).toBe(`[T21] disposal failed: ${names.join(', ')}`);
+        } finally {
+          clearPair();
+        }
+      }));
+
+    it(`T21-P30 ${label(cell)}: every failing disposer is named in the order of errors`, () =>
+      withCell(cell, MANY_ERRORS, async (env) => {
+        capabilitySymbol(env.built, 'AsyncBoom');
+        resolveAll(env, 'LegacyBoom', 'AsyncBoom', 'SyncBoom', 'Fine');
+        const rejected = await destroyFailure(env.box);
+        const names = messages(errorsOf(rejected)).map((message) => (
+          message === 'legacy' ? 'LegacyBoom' : message === 'async' ? 'AsyncBoom' : message === 'sync' ? 'SyncBoom' : message
+        ));
+        expect(disposalMessage(rejected)).toBe(`[T21] disposal failed: ${names.join(', ')}`);
+      }));
+  }
+});
+
+describe('T21-P30 errors are the raw failures', () => {
+  for (const cell of MATRIX) {
+    it(`T21-P30 ${label(cell)}: errors are the raw failures`, () =>
+      withCell(cell, NAMED_PAIR, async (env) => {
+        const pair = stashPair();
+        try {
+          resolveAll(env, 'BoomA', 'BoomB');
+          const rejected = await destroyFailure(env.box);
+          const errors = errorsOf(rejected);
+          expect(errors[0]).toBe(pair.thrown);
+          expect(errors[1]).toBe(pair.rejected);
+        } finally {
+          clearPair();
+        }
+      }));
+  }
+});
+
+describe('T21-P31 a second scope lists only its own names', () => {
+  for (const cell of MATRIX) {
+    it(`T21-P31 ${label(cell)}: a second scope's failed destroy lists only its own names; a healthy destroy resolves`, () =>
+      withCell(cell, NAMED_SCOPE, async (env) => {
+        const first = objectOf(createScope(env.box), 'the first scope');
+        const second = objectOf(createScope(env.box), 'the second scope');
+        const healthy = objectOf(createScope(env.box), 'the healthy scope');
+        try {
+          env.read(env.token('ScopeA'), first);
+          env.read(env.token('ScopeB'), first);
+          env.read(env.token('ScopeC'), second);
+          env.read(env.token('ScopeFine'), healthy);
+          const firstFailure = await destroyFailure(first);
+          const secondFailure = await destroyFailure(second);
+          const firstNames = messages(errorsOf(firstFailure)).map((message) => (message === 'scope-a' ? 'ScopeA' : 'ScopeB'));
+          expect(disposalMessage(firstFailure)).toBe(`[T21] disposal failed: ${firstNames.join(', ')}`);
+          expect(disposalMessage(secondFailure)).toBe('[T21] disposal failed: ScopeC');
+          expect(await destroyFailure(healthy)).toBeUndefined();
+          expect(env.log()).toEqual(['fine']);
+        } finally {
+          await closeScope(first);
+          await closeScope(second);
+          await closeScope(healthy);
+        }
+      }));
+  }
+});

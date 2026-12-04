@@ -439,14 +439,55 @@ export const box = defineBuilderConfig({
           seen.push(failureOf(() => call(ctx, 'resolve', built.exports.Dep)));
         };
         built.box().resolve(built.id('Made'));
-        const undeclared = `${UNDECLARED}: factory Made cannot resolve an undeclared dependency`;
-        const refusedAll = `${UNDECLARED}: factory Made cannot resolveAll an undeclared dependency`;
+        const undeclared = (token: string): string => `${UNDECLARED}: factory Made cannot resolve an undeclared dependency: ${token}`;
+        const refusedAll = (token: string): string => `${UNDECLARED}: factory Made cannot resolveAll an undeclared dependency: ${token}`;
         expect(seen, label(emitter)).toEqual([
-          { code: UNDECLARED, message: undeclared },
-          { code: UNDECLARED, message: undeclared },
-          { code: UNDECLARED, message: refusedAll },
-          { code: UNDECLARED, message: refusedAll },
+          { code: UNDECLARED, message: undeclared('Other') },
+          { code: UNDECLARED, message: undeclared('NOT_DECLARED') },
+          { code: UNDECLARED, message: refusedAll('Dep') },
+          { code: UNDECLARED, message: refusedAll('Other') },
           undefined,
+        ]);
+      });
+    }
+  });
+
+  it('P4b undeclared dep names class and interface token', async () => {
+    const source = `${HEAD}
+export class Dep { n = 1; }
+export class Report {}
+interface Hidden { n: number }
+const hidden = useInterface<Hidden>();
+interface Made { ok: boolean }
+const made = useInterface<Made>();
+export const box = defineBuilderConfig({
+  name: 'Box',
+  injections: [
+    { token: Dep },
+    { token: Report },
+    { token: hidden, useFactory: true, dependencies: [], provider: () => ({ n: 1 }) },
+    { token: made, lifecycle: 'transient', useFactory: true, dependencies: [Dep],
+      provider: (ctx) => { probe.run?.(ctx); return { ok: true }; } },
+  ],
+});
+`;
+    for (const emitter of EMITTERS) {
+      await withBuilt(source, { emitter }, (built) => {
+        const seen: Array<Failure | undefined> = [];
+        built.probe.run = (ctx) => {
+          seen.push(failureOf(() => call(ctx, 'resolve', built.exports.Report)));
+          seen.push(failureOf(() => call(ctx, 'resolveAll', built.exports.Report)));
+          seen.push(failureOf(() => call(ctx, 'resolve', built.id('Hidden'))));
+          seen.push(failureOf(() => call(ctx, 'resolveAll', built.id('Hidden'))));
+        };
+        built.box().resolve(built.id('Made'));
+        const resolve = (token: string): string => `${UNDECLARED}: factory Made cannot resolve an undeclared dependency: ${token}`;
+        const resolveAll = (token: string): string => `${UNDECLARED}: factory Made cannot resolveAll an undeclared dependency: ${token}`;
+        expect(seen, label(emitter)).toEqual([
+          { code: UNDECLARED, message: resolve('Report') },
+          { code: UNDECLARED, message: resolveAll('Report') },
+          { code: UNDECLARED, message: resolve('Hidden') },
+          { code: UNDECLARED, message: resolveAll('Hidden') },
         ]);
       });
     }
@@ -729,7 +770,7 @@ export const box = defineBuilderConfig({
               seen.push(call(ctx, 'resolve', built.exports.DepA) === (Array.isArray(both) ? both[0] : undefined));
             };
             expect(box.resolve(built.id('Made')), where).toEqual({ sum: 3 });
-            const undeclared = { code: UNDECLARED, message: `${UNDECLARED}: factory Made cannot resolve an undeclared dependency` };
+            const undeclared = { code: UNDECLARED, message: `${UNDECLARED}: factory Made cannot resolve an undeclared dependency: DepC` };
             expect(seen.slice(1), where).toEqual([[], undeclared, undeclared, true]);
             expect(Array.isArray(seen[0]) ? seen[0].map((value) => read(value, 'n')) : seen[0], `${where}: left to right`).toEqual([1, 2]);
             // Every element is a read of the context, and the full profile and the reference emitter notify each read:

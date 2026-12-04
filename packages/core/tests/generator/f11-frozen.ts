@@ -104,20 +104,21 @@ export const FROZEN_INITIALIZE_FULL = `public initialize(options?: { readonly si
 
   private async _runInitialize(): Promise<void> {
     this._initRunning = true;
+    this._neoFailedAt = undefined;
     try {
       this._neoCheck();
       if (this._neoCheck()) return;
-      if (!this.overrides.has("K")) { const __neoValue = await this.create_IDb_H(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); }
+      if (!this.overrides.has("K")) { try { const __neoValue = await this.create_IDb_H(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); } catch (__neoThrown) { this._neoFailedAt ??= "K"; throw __neoThrown; } }
       if (this._neoCheck()) return;
-      if (!this.overrides.has("K")) { const __neoValue = await this.create_ICache_H(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); }
+      if (!this.overrides.has("K")) { try { const __neoValue = await this.create_ICache_H(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); } catch (__neoThrown) { this._neoFailedAt ??= "K"; throw __neoThrown; } }
       if (this._neoCheck()) return;
-      { const __neoValue = await this.create_IItem_H_0(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); }
+      { try { const __neoValue = await this.create_IItem_H_0(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); } catch (__neoThrown) { this._neoFailedAt ??= "K"; throw __neoThrown; } }
       if (this._neoCheck()) return;
-      { const __neoValue = await this.create_IItem_H_2(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); }
+      { try { const __neoValue = await this.create_IItem_H_2(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); } catch (__neoThrown) { this._neoFailedAt ??= "K"; throw __neoThrown; } }
       if (this._neoCheck()) return;
-      if (!this.overrides.has("K")) { const __neoValue = await this.create_IRep_H(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); }
+      if (!this.overrides.has("K")) { try { const __neoValue = await this.create_IRep_H(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); } catch (__neoThrown) { this._neoFailedAt ??= "K"; throw __neoThrown; } }
       if (this._neoCheck()) return;
-      if (!this.overrides.has("K")) { const __neoValue = await this.create_ISvc_H(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); }
+      if (!this.overrides.has("K")) { try { const __neoValue = await this.create_ISvc_H(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); } catch (__neoThrown) { this._neoFailedAt ??= "K"; throw __neoThrown; } }
       if (this._neoCheck()) return;
       if (this._state === 'initializing') this._state = 'ready';
     } catch (__neoInitError) {
@@ -252,20 +253,21 @@ export const FROZEN_INITIALIZE_MINIMAL = `public initialize(options?: { readonly
 
   private async _runInitialize(): Promise<void> {
     this._initRunning = true;
+    this._neoFailedAt = undefined;
     try {
       this._neoCheck();
       if (this._neoCheck()) return;
-      { const __neoValue = await this.create_IDb_H(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); }
+      { try { const __neoValue = await this.create_IDb_H(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); } catch (__neoThrown) { this._neoFailedAt ??= "K"; throw __neoThrown; } }
       if (this._neoCheck()) return;
-      { const __neoValue = await this.create_ICache_H(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); }
+      { try { const __neoValue = await this.create_ICache_H(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); } catch (__neoThrown) { this._neoFailedAt ??= "K"; throw __neoThrown; } }
       if (this._neoCheck()) return;
-      { const __neoValue = await this.create_IItem_H_0(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); }
+      { try { const __neoValue = await this.create_IItem_H_0(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); } catch (__neoThrown) { this._neoFailedAt ??= "K"; throw __neoThrown; } }
       if (this._neoCheck()) return;
-      { const __neoValue = await this.create_IItem_H_2(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); }
+      { try { const __neoValue = await this.create_IItem_H_2(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); } catch (__neoThrown) { this._neoFailedAt ??= "K"; throw __neoThrown; } }
       if (this._neoCheck()) return;
-      { const __neoValue = await this.create_IRep_H(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); }
+      { try { const __neoValue = await this.create_IRep_H(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); } catch (__neoThrown) { this._neoFailedAt ??= "K"; throw __neoThrown; } }
       if (this._neoCheck()) return;
-      { const __neoValue = await this.create_ISvc_H(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); }
+      { try { const __neoValue = await this.create_ISvc_H(); this.instances.set("K", __neoValue); if (this._initRunning) this._initJournal.push("K"); } catch (__neoThrown) { this._neoFailedAt ??= "K"; throw __neoThrown; } }
       if (this._neoCheck()) return;
       if (this._state === 'initializing') this._state = 'ready';
     } catch (__neoInitError) {
