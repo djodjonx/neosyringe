@@ -83,6 +83,8 @@ interface Loaded {
   save: (languageId: string, file: string) => void;
   show: () => Promise<void>;
   showGraph: () => void;
+  panelsCreated: () => number;
+  reveals: () => number;
   message: (value: unknown) => void;
   pages: string[];
   opened: unknown[];
@@ -251,6 +253,8 @@ function load(workspace: string, ext = extDir): Loaded {
   let onMessage: ((value: unknown) => void) | undefined;
   const saves: Array<(document: SaveDocument) => void> = [];
   const commands = new Map<string, (file?: string) => void>();
+  let created = 0;
+  let revealed = 0;
   const viewListeners: Array<(event: { webviewPanel: { visible: boolean } }) => void> = [];
   const disposeListeners: Array<() => void> = [];
   const state = { visible: true };
@@ -287,7 +291,9 @@ function load(workspace: string, ext = extDir): Loaded {
       return state.visible;
     },
     webview,
-    reveal() {},
+    reveal() {
+      revealed += 1;
+    },
     dispose() {
       for (const listener of disposeListeners.splice(0)) listener();
     },
@@ -316,6 +322,7 @@ function load(workspace: string, ext = extDir): Loaded {
         };
       },
       createWebviewPanel() {
+        created += 1;
         return panel;
       },
       showTextDocument() {
@@ -374,6 +381,8 @@ function load(workspace: string, ext = extDir): Loaded {
       if (!command) throw new Error('showGraph is not registered');
       command();
     },
+    panelsCreated: () => created,
+    reveals: () => revealed,
     message(value: unknown) {
       if (!onMessage) throw new Error('no message handler');
       onMessage(value);
@@ -771,6 +780,18 @@ it.skipIf(process.platform === 'win32')('the panel shows the graph when the exte
     expect(page).toContain('id="neosyringe-data"');
     expect(page.includes('Analysis Error')).toBe(false);
   }, { timeout: 15_000 });
+}, 20_000);
+
+it('showGraph opens a panel and a second call reveals the same panel', async () => {
+  const root = temp('neo-panel-');
+  writeProject(root, '.', CONTAINER);
+  const host = load(root);
+  await host.show();
+  expect(host.panelsCreated()).toBe(1);
+  expect(host.reveals()).toBe(0);
+  host.showGraph();
+  expect(host.panelsCreated()).toBe(1);
+  expect(host.reveals()).toBe(1);
 }, 20_000);
 
 it('opening the panel writes nothing in the extension folder', async () => {
