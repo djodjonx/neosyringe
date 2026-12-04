@@ -1509,3 +1509,41 @@ describe('T21-P31 a second scope lists only its own names', () => {
       }));
   }
 });
+
+/**
+ * `Mailer` throws from `dispose()`. `Iface` is an async factory whose `dispose()` rejects: the factory is disposed
+ * before `Held`, so that slot is late and its name is recorded when the rejection is gathered. `Held` itself resolves.
+ */
+const LATE_NAMED: Parts = {
+  declarations: `
+export class Mailer { dispose(): void { throw (globalThis as { __t21Thrown?: unknown }).__t21Thrown; } }
+export class Held { dispose(): void { log('held'); } }
+interface Iface { id: string }
+const iface = useInterface<Iface>();
+`,
+  injections: `{ token: Mailer },
+    { token: Held },
+    { token: iface, useFactory: true, dependencies: [Held], provider: async (ctx) => { ctx.resolve(Held); return { id: 'db', dispose(): Promise<void> { return Promise.reject((globalThis as { __t21Rejected?: unknown }).__t21Rejected); } }; } },`,
+  roots: '[Mailer, Held, iface]',
+};
+
+describe('T21-P32 a late slot (async factory) is named in the order of errors', () => {
+  for (const cell of MATRIX) {
+    it(`T21-P32 ${label(cell)}: a class that throws and an async factory that rejects name both, in the order of errors`, () =>
+      withCell(cell, LATE_NAMED, async (env) => {
+        const pair = stashPair();
+        try {
+          await call(env.box, 'initialize');
+          resolveAll(env, 'Mailer');
+          env.read(env.built.id('Iface'));
+          const rejected = await destroyFailure(env.box);
+          const errors = errorsOf(rejected);
+          expect(disposalMessage(rejected)).toBe('[T21] disposal failed: Mailer, Iface');
+          expect(errors[0]).toBe(pair.thrown);
+          expect(errors[1]).toBe(pair.rejected);
+        } finally {
+          clearPair();
+        }
+      }));
+  }
+});

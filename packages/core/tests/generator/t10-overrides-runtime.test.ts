@@ -921,4 +921,55 @@ describe('T10 overrides runtime', () => {
     expect(real).toMatchObject({ id: 'real' });
     expect(scope).toBeUndefined();
   });
+
+  it('T10-P23 failing override disposal names its registrations, a second failure lists only its own', async () => {
+    const errA = new Error('cleanup-a');
+    const errB = new Error('cleanup-b');
+    const errOnly = new Error('cleanup-only');
+    Reflect.set(globalThis, '__t10A', errA);
+    Reflect.set(globalThis, '__t10B', errB);
+    Reflect.set(globalThis, '__t10Only', errOnly);
+    try {
+      const container = execute(graphOf([
+        ['Boom_1', factoryNode(
+          'Boom_1',
+          'async () => ({ dispose() { return Promise.reject(globalThis.__t10A); } })',
+          { async: true, asyncDisposable: true },
+        )],
+        ['Boom_2', factoryNode(
+          'Boom_2',
+          'async () => ({ dispose() { return Promise.reject(globalThis.__t10B); } })',
+          { async: true, asyncDisposable: true },
+        )],
+      ]));
+      await container.initialize();
+      container.resolve('Boom_1');
+      container.resolve('Boom_2');
+      const failure = await container.override('Boom_1', () => ({ id: 'mock' })).then(() => undefined, (error: unknown) => error);
+      expect(failure).toBeInstanceOf(AggregateError);
+      const errors = (failure as AggregateError).errors;
+      expect((failure as AggregateError).message).toBe('[NeoContainer] disposal failed: Boom_2, Boom_1');
+      expect(errors[0]).toBe(errB);
+      expect(errors[1]).toBe(errA);
+
+      const second = execute(graphOf([
+        ['Only_1', factoryNode(
+          'Only_1',
+          'async () => ({ dispose() { return Promise.reject(globalThis.__t10Only); } })',
+          { async: true, asyncDisposable: true },
+        )],
+      ]));
+      await second.initialize();
+      second.resolve('Only_1');
+      const secondFailure = await second.override('Only_1', () => ({ id: 'mock' })).then(() => undefined, (error: unknown) => error);
+      expect(secondFailure).toBeInstanceOf(AggregateError);
+      const secondErrors = (secondFailure as AggregateError).errors;
+      expect((secondFailure as AggregateError).message).toBe('[NeoContainer] disposal failed: Only_1');
+      expect(secondErrors[0]).toBe(errOnly);
+    } finally {
+      Reflect.deleteProperty(globalThis, '__t10A');
+      Reflect.deleteProperty(globalThis, '__t10B');
+      Reflect.deleteProperty(globalThis, '__t10Only');
+    }
+  });
 });
