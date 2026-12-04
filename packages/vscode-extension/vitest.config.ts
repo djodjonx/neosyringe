@@ -7,7 +7,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'clover'],
-      include: ['src/analysis.ts'],
+      include: ['src/analysis.ts', 'src/containerCalls.ts'],
       thresholds: {
         statements: 85,
         branches: 75,

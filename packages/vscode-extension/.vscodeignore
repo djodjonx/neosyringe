@@ -1,7 +1,7 @@
 src/
 *.mjs
 *.ts
-!dist/
+dist/**/*.map
 !media/
 node_modules/
 .git/
