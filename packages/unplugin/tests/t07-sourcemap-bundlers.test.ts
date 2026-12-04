@@ -8,10 +8,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as esbuild from 'esbuild';
 import { rollup, type InputPluginOption, type OutputOptions } from 'rollup';
 import webpack from 'webpack';
+import { rspack } from '@rspack/core';
+import { createUnplugin } from 'unplugin';
 import { createServer, build as viteBuild } from 'vite';
-import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
+import { TraceMap, eachMapping, originalPositionFor, sourceContentFor } from '@jridgewell/trace-mapping';
 import { TSContext } from '@djodjonx/neosyringe-core/context';
-import { neoSyringePlugin } from '../src/index';
+import { neoSyringePlugin, type NeoSyringePluginOptions } from '../src/index';
 
 // Topic 07, test 4: a provider that throws is traced back, after minification (Rollup and Vite builds) and in the Vite dev
 // transform, to the file and line of the user statement that throws. The provider is local to the container file, imported
@@ -152,7 +154,10 @@ function thrownBy(dir: string, code: string, marker: string): { stack: string; b
   const bundle = path.join(dir, 'bundle.mjs');
   // The map is read by this test, not by the runtime: a Vite build appends a `sourceMappingURL` comment, a hidden Rollup map does not.
   writeFileSync(bundle, code.replace(/\n?\/\/# sourceMappingURL=.*$/m, ''));
-  const ran = spawnSync(process.execPath, [bundle], { cwd: dir, encoding: 'utf8' });
+  const env = { ...process.env };
+  delete env.FORCE_COLOR;
+  env.NO_COLOR = '1';
+  const ran = spawnSync(process.execPath, [bundle], { cwd: dir, encoding: 'utf8', env });
   expect(ran.status).not.toBe(0);
   expect(ran.stderr).toContain(marker);
   return { stack: ran.stderr, bundle };
@@ -291,19 +296,31 @@ async function esbuildMinified(fixtureValue: Fixture): Promise<Built> {
   return { code: code.text, map: map.text, sourceMap: { toString: () => map.text, toUrl: () => '' } };
 }
 
-async function webpackMinified(fixtureValue: Fixture): Promise<Built> {
-  const out = path.join(fixtureValue.dir, 'dist');
+interface WebpackBuildOptions {
+  minimize?: boolean;
+  devtool?: webpack.Configuration['devtool'];
+  plugins?: webpack.Configuration['plugins'];
+  /** Directory under the fixture. Two builds of one fixture must not share it. */
+  outDir?: string;
+}
+
+async function webpackMinified(fixtureValue: Fixture, options: WebpackBuildOptions = {}): Promise<Built> {
+  const minimize = options.minimize ?? true;
+  const devtool = options.devtool === undefined ? 'source-map' : options.devtool;
+  const plugins = options.plugins ?? [neoSyringePlugin.webpack({ project: fixtureValue.project })];
+  const out = path.join(fixtureValue.dir, options.outDir ?? 'dist');
   await new Promise<void>((resolve, reject) => {
     const compiler: webpack.Compiler | null = webpack({
-      mode: 'production',
+      mode: minimize ? 'production' : 'development',
       target: 'node',
       context: fixtureValue.dir,
       entry: fixtureValue.entry,
-      devtool: 'source-map',
+      devtool,
+      optimization: { minimize },
       output: { path: out, filename: 'bundle.js' },
       resolve: { extensions: ['.ts', '.js'], alias: { '@djodjonx/neosyringe': RUNTIME } },
       module: { rules: [{ test: /\.ts$/, loader: path.join(ROOT, 'packages/unplugin/tests/helpers/ts-loader-with-map.cjs') }] },
-      plugins: [neoSyringePlugin.webpack({ project: fixtureValue.project })],
+      plugins,
       infrastructureLogging: { level: 'error' },
       stats: 'none',
     }, (error, stats) => {
@@ -317,8 +334,53 @@ async function webpackMinified(fixtureValue: Fixture): Promise<Built> {
     });
   });
   const code = readFileSync(path.join(out, 'bundle.js'), 'utf8');
+  if (!devtool) return { code, map: '', sourceMap: { toString: () => '', toUrl: () => '' } };
   const map = readFileSync(path.join(out, 'bundle.js.map'), 'utf8');
   return { code, map, sourceMap: { toString: () => map, toUrl: () => '' } };
+}
+
+/** Rspack has no callback form that leaves the compiler open: `rspack(config)`, then `run`, then `close`. */
+async function rspackMinified(fixtureValue: Fixture): Promise<Built> {
+  const out = path.join(fixtureValue.dir, 'dist-rspack');
+  await new Promise<void>((resolve, reject) => {
+    const compiler = rspack({
+      mode: 'production',
+      target: 'node',
+      context: fixtureValue.dir,
+      entry: fixtureValue.entry,
+      devtool: 'source-map',
+      output: { path: out, filename: 'bundle.js' },
+      resolve: { extensions: ['.ts', '.js'], alias: { '@djodjonx/neosyringe': RUNTIME } },
+      module: { rules: [{ test: /\.ts$/, loader: path.join(ROOT, 'packages/unplugin/tests/helpers/ts-loader-with-map.cjs') }] },
+      plugins: [neoSyringePlugin.rspack({ project: fixtureValue.project })],
+      infrastructureLogging: { level: 'error' },
+    });
+    compiler.run((error, stats) => {
+      const failed = error ?? (stats?.hasErrors() ? new Error(stats.toString({ all: false, errors: true })) : undefined);
+      compiler.close(() => {
+        if (failed) reject(failed);
+        else resolve();
+      });
+    });
+  });
+  const code = readFileSync(path.join(out, 'bundle.js'), 'utf8');
+  const map = readFileSync(path.join(out, 'bundle.js.map'), 'utf8');
+  return { code, map, sourceMap: { toString: () => map, toUrl: () => '' } };
+}
+
+/** Mappings of `plain.ts` inside a bundle map: original line, column and name, plus the embedded source text. Paths use `/`. */
+function plainMappings(mapText: string): { segments: { line: number; column: number; name: string | null }[]; content: string | null } {
+  const tracer = new TraceMap(mapText);
+  const segments: { line: number; column: number; name: string | null }[] = [];
+  let content: string | null = null;
+  eachMapping(tracer, (mapping) => {
+    if (mapping.source === null || mapping.originalLine === null) return;
+    const source = mapping.source.replace(/\\/g, '/');
+    if (!source.endsWith('/plain.ts')) return;
+    segments.push({ line: mapping.originalLine, column: mapping.originalColumn, name: mapping.name });
+    content ??= sourceContentFor(tracer, mapping.source);
+  });
+  return { segments, content };
 }
 
 describe('T07 test 4: source maps after minification and in the Vite dev transform', () => {
@@ -338,19 +400,68 @@ describe('T07 test 4: source maps after minification and in the Vite dev transfo
     expect(originalFrames(stack, bundle, built.map)).toContainEqual(f.throwsAt);
   }, 60_000);
 
-  it('webpack build minified (terser, source-map): the unplugin loader drops the transform map, so the frame stays on generated lines (known limit)', async () => {
-    // unplugin@2.3.11 webpack/loaders/transform.js ends with `callback(null, res.code, map == null ? map : res.map || map)`:
-    // with no map from an earlier loader (always so for a `pre` loader) it hands webpack no map at all, and the map the plugin
-    // returns for the container is lost. The frame is then read through the maps of the other steps only: it lands in
-    // app.ts, on a line of the generated container, not on the statement that throws. A release of unplugin that keeps the
-    // map turns this test red: flip it to the statement line.
+  it.each([true, false])('webpack build (minimize %s, source-map): thrown stack maps to the user statement file:line', async (minimize) => {
     const f = fixture('local');
-    const built = await webpackMinified(f);
-    expect(built.code.split('\n').length).toBeLessThan(8);
+    const built = await webpackMinified(f, { minimize });
+    if (minimize) expect(built.code.split('\n').length).toBeLessThan(8);
+    // The container was rewritten. Without that rewrite the original lines already map, so a missing loader would stay green.
+    expect(built.code).not.toContain('defineBuilderConfig');
     const { stack, bundle } = thrownBy(f.dir, built.code, LOCAL);
     const frames = originalFrames(stack, bundle, built.map);
-    expect(frames.some((frame) => frame.file === 'app.ts')).toBe(true);
-    expect(frames).not.toContainEqual(f.throwsAt);
+    expect(frames).toContainEqual(f.throwsAt);
+    expect(frames).toContainEqual(f.resolvesAt);
+  }, 60_000);
+
+  it('rspack build minified (source-map): thrown stack maps to the user statement file:line', async () => {
+    const f = fixture('local');
+    const built = await rspackMinified(f);
+    expect(built.code.split('\n').length).toBeLessThan(8);
+    expect(built.code).not.toContain('defineBuilderConfig');
+    const { stack, bundle } = thrownBy(f.dir, built.code, LOCAL);
+    const frames = originalFrames(stack, bundle, built.map);
+    expect(frames).toContainEqual(f.throwsAt);
+    expect(frames).toContainEqual(f.resolvesAt);
+  }, 60_000);
+
+  it('webpack build of a factory copied from another file maps the throw to that file:line', async () => {
+    const f = fixture('foreign');
+    const built = await webpackMinified(f);
+    expect(built.code).not.toContain('defineBuilderConfig');
+    const { stack, bundle } = thrownBy(f.dir, built.code, FOREIGN);
+    expect(originalFrames(stack, bundle, built.map)).toContainEqual(f.throwsAt);
+  }, 60_000);
+
+  it('webpack build keeps the map of a file the plugin does not change', async () => {
+    const f = fixture('local');
+    writeFileSync(path.join(f.dir, 'util.ts'), 'export const helper = (n: number) => n + 1;\n');
+    writeFileSync(path.join(f.dir, 'plain.ts'), "import { helper } from './util';\nexport const value = helper(1);\n");
+    writeFileSync(f.entry, `import { value } from './plain';\n${readFileSync(f.entry, 'utf8')}export const used = value;\n`);
+    const withPlugin = await webpackMinified(f, { minimize: false, outDir: 'dist-plugin' });
+    const withoutPlugin = await webpackMinified(f, { minimize: false, plugins: [], outDir: 'dist-bare' });
+    const bare = plainMappings(withoutPlugin.map);
+    expect(bare.segments.length).toBeGreaterThan(0);
+    expect(plainMappings(withPlugin.map)).toEqual(bare);
+  }, 60_000);
+
+  it('webpack build reports NEO_CONFIG_UNSUPPORTED when analysis rejects the container', async () => {
+    const f = fixture('local');
+    // A computed call is a marker the analyzer refuses while the file is transformed. The loader must give that throw to webpack.
+    writeFileSync(f.entry, [
+      "import * as neo from '@djodjonx/neosyringe';",
+      "const name = 'defineBuilderConfig';",
+      'export const container = neo[name]({ injections: [] });',
+      '',
+    ].join('\n'));
+    await expect(webpackMinified(f, { minimize: false })).rejects.toThrow(/NEO_CONFIG_UNSUPPORTED: non-analysable config form/);
+  }, 60_000);
+
+  it('webpack build without source maps emits the same bundle as the unplugin transform loader', async () => {
+    const f = fixture('local');
+    // `raw` with the vite framework keeps the transform hook, so unplugin's own loader runs it.
+    const referencePlugin = createUnplugin((options: NeoSyringePluginOptions | undefined) => neoSyringePlugin.raw(options, { framework: 'vite' })).webpack({ project: f.project });
+    const ours = await webpackMinified(f, { devtool: false, outDir: 'dist-ours' });
+    const reference = await webpackMinified(f, { devtool: false, plugins: [referencePlugin], outDir: 'dist-reference' });
+    expect(ours.code).toBe(reference.code);
   }, 60_000);
 
   it('esbuild build minified (external map): thrown stack maps to the user statement file:line', async () => {
