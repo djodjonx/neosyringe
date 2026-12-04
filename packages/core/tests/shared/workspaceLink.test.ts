@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -156,5 +156,215 @@ describe('workspace link', () => {
     expect(message).toContain('relative import');
     expect(message).toContain('install it from its archive');
     expect(message).not.toContain('a package linked with workspace:*');
+  });
+});
+
+/**
+ * Topic 86: one type name at the same path in two installed copies of a package.
+ * Two versions are refused. Two copies of one version share one id. The descriptor text stays.
+ */
+describe('T86 package version', () => {
+  const scratch: string[] = [];
+  const CLIENT_ID = 'Client_3ff4cb3f';
+  const V1_DTS = 'export interface Client { query(sql: string): number }\nexport declare class Pool implements Client { constructor(); query(sql: string): number }\n';
+  const V2_DTS = 'export interface Client { queryV2(sql: string, params: unknown[]): Promise<number> }\n';
+  const TWO = [
+    "import type { Client } from 'fakelib';",
+    "import type { NestedClient } from '@scope/otherlib';",
+    'export const top: Client = null!;',
+    'export const nested: NestedClient = null!;',
+    '',
+  ].join('\n');
+
+  beforeAll(() => {
+    warmLibCache();
+  });
+
+  afterEach(() => {
+    TSContext.reset();
+    for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  function write(file: string, text: string): void {
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  }
+
+  function installFakelib(dir: string, version: string, peers: boolean, dts: string): void {
+    const pkg: Record<string, unknown> = { name: 'fakelib', version, main: 'index.js', types: 'index.d.ts' };
+    if (peers) pkg.peerDependencies = { peerlib: '*' };
+    write(path.join(dir, 'package.json'), JSON.stringify(pkg));
+    write(path.join(dir, 'index.d.ts'), dts);
+    write(path.join(dir, 'index.js'), version === '1.0.0' ? 'export class Pool { query() { return 1; } }\n' : 'export {};\n');
+  }
+
+  /** Spec tree under realpath(mkdtemp). `nestedVersion` absent: the top copy only. */
+  function tree(probe: string, nestedVersion?: string, peers = false): string {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'neosyringe-t86-')));
+    scratch.push(root);
+    installFakelib(path.join(root, 'node_modules/fakelib'), '1.0.0', peers, V1_DTS);
+    if (peers) {
+      write(path.join(root, 'node_modules/peerlib/package.json'), JSON.stringify({ name: 'peerlib', version: '1.0.0' }));
+    }
+    if (nestedVersion !== undefined) {
+      const other = path.join(root, 'node_modules/@scope/otherlib');
+      write(path.join(other, 'package.json'), JSON.stringify({
+        name: '@scope/otherlib', version: '1.0.0', main: 'index.js', types: 'index.d.ts',
+      }));
+      write(path.join(other, 'index.d.ts'), "export type { Client as NestedClient } from 'fakelib';\n");
+      write(path.join(other, 'index.js'), 'export {};\n');
+      installFakelib(
+        path.join(other, 'node_modules/fakelib'),
+        nestedVersion,
+        peers,
+        nestedVersion === '1.0.0' ? V1_DTS : V2_DTS,
+      );
+      if (peers) {
+        write(path.join(other, 'node_modules/peerlib/package.json'), JSON.stringify({ name: 'peerlib', version: '2.0.0' }));
+      }
+    }
+    write(path.join(root, 'probe.ts'), probe);
+    return root;
+  }
+
+  function open(root: string): { checker: ts.TypeChecker; typeOf: (name: string) => ts.Type } {
+    const file = path.join(root, 'probe.ts').replace(/\\/g, '/');
+    const built = createFastProgram([file], {
+      strict: true,
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+    });
+    const source = built.getSourceFile(file);
+    if (!source) throw new Error('missing probe');
+    const checker = built.getTypeChecker();
+    const types = new Map<string, ts.Type>();
+    const visit = (node: ts.Node): void => {
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.type) {
+        types.set(node.name.text, checker.getTypeFromTypeNode(node.type));
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+    return {
+      checker,
+      typeOf(name: string): ts.Type {
+        const found = types.get(name);
+        if (!found) throw new Error(`missing type ${name}`);
+        return found;
+      },
+    };
+  }
+
+  function declarationFile(checker: ts.TypeChecker, type: ts.Type): string {
+    const symbol = type.getSymbol() ?? type.aliasSymbol;
+    if (!symbol) return '';
+    const resolved = (symbol.flags & ts.SymbolFlags.Alias) !== 0 ? checker.getAliasedSymbol(symbol) : symbol;
+    return (resolved.declarations?.[0]?.getSourceFile().fileName ?? '').replace(/\\/g, '/');
+  }
+
+  it('T86-P1 the same type from two versions gives NEO_TOKEN_BOUNDARY_UNSUPPORTED: package-version naming the package and both versions', () => {
+    const root = tree(TWO, '2.0.0');
+    const { checker, typeOf } = open(root);
+    let caught: unknown;
+    TSContext.runWithProjectRoot(root, () => {
+      const service = new TokenResolverService(checker);
+      service.getTypeId(typeOf('top'));
+      try {
+        service.getTypeId(typeOf('nested'));
+      } catch (error) {
+        caught = error;
+      }
+    });
+    expect(caught).toBeInstanceOf(NeoTokenError);
+    const error = caught as NeoTokenError;
+    expect(error.code).toBe('NEO_TOKEN_BOUNDARY_UNSUPPORTED');
+    expect(error.message).toContain('package-version fakelib Client 1.0.0 <> 2.0.0');
+  });
+
+  it('T86-P2 a nested copy as a type argument is refused and names the type', () => {
+    const probe = [
+      "import type { Client } from 'fakelib';",
+      "import type { NestedClient } from '@scope/otherlib';",
+      'export interface Repo<T> { value: T }',
+      'export const top: Client = null!;',
+      'export const boxed: Repo<NestedClient> = null!;',
+      '',
+    ].join('\n');
+    const root = tree(probe, '2.0.0');
+    const { checker, typeOf } = open(root);
+    let caught: unknown;
+    TSContext.runWithProjectRoot(root, () => {
+      const service = new TokenResolverService(checker);
+      service.getTypeId(typeOf('top'));
+      try {
+        service.getTypeId(typeOf('boxed'));
+      } catch (error) {
+        caught = error;
+      }
+    });
+    expect(caught).toBeInstanceOf(NeoTokenError);
+    const error = caught as NeoTokenError;
+    expect(error.message).toContain('package-version fakelib Client 1.0.0 <> 2.0.0');
+  });
+
+  it('T86-P3 two copies of one version share one id', () => {
+    const root = tree(TWO, '1.0.0', true);
+    const { checker, typeOf } = open(root);
+    const top = typeOf('top');
+    const nested = typeOf('nested');
+    expect(declarationFile(checker, top)).not.toBe(declarationFile(checker, nested));
+    const ids = TSContext.runWithProjectRoot(root, () => {
+      const service = new TokenResolverService(checker);
+      return [service.getTypeId(top), service.getTypeId(nested)];
+    });
+    expect(ids[0]).toBe(CLIENT_ID);
+    expect(ids[1]).toBe(CLIENT_ID);
+  });
+
+  it('T86-P3c a copy with no version next to 1.0.0 keeps one id', () => {
+    const root = tree(TWO, '1.0.0', true);
+    const nestedPkg = path.join(root, 'node_modules/@scope/otherlib/node_modules/fakelib/package.json');
+    const parsed = JSON.parse(readFileSync(nestedPkg, 'utf8')) as { version?: string };
+    delete parsed.version;
+    write(nestedPkg, JSON.stringify(parsed));
+    const { checker, typeOf } = open(root);
+    const top = typeOf('top');
+    const nested = typeOf('nested');
+    expect(declarationFile(checker, top)).not.toBe(declarationFile(checker, nested));
+    const ids = TSContext.runWithProjectRoot(root, () => {
+      const service = new TokenResolverService(checker);
+      return [service.getTypeId(top), service.getTypeId(nested)];
+    });
+    expect(ids[0]).toBe(CLIENT_ID);
+    expect(ids[1]).toBe(CLIENT_ID);
+  });
+
+  it('T86-P3b two resolver instances keep separate registries', () => {
+    const root = tree(TWO, '2.0.0');
+    const { checker, typeOf } = open(root);
+    const id = TSContext.runWithProjectRoot(root, () => {
+      new TokenResolverService(checker).getTypeId(typeOf('top'));
+      return new TokenResolverService(checker).getTypeId(typeOf('nested'));
+    });
+    expect(id).toBe(CLIENT_ID);
+  });
+
+  it('T86-P4 one copy keeps its id', () => {
+    const probe = [
+      "import type { Client } from 'fakelib';",
+      'export interface Local {}',
+      'export const top: Client = null!;',
+      'export const local: Local = null!;',
+      '',
+    ].join('\n');
+    const root = tree(probe);
+    const { checker, typeOf } = open(root);
+    const ids = TSContext.runWithProjectRoot(root, () => {
+      const service = new TokenResolverService(checker);
+      return [service.getTypeId(typeOf('top')), service.getTypeId(typeOf('local'))];
+    });
+    expect(ids[0]).toBe(CLIENT_ID);
+    expect(ids[1]).toMatch(/^Local_[0-9a-f]{8}$/);
   });
 });
