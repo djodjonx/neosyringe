@@ -1,9 +1,11 @@
-import { readFileSync } from 'node:fs';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { Agent } from 'node:http';
 import { connect } from 'node:net';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   buildPilot,
   disposePilotBuilds,
@@ -866,4 +868,89 @@ describe('T12 production-http: the built bundle', () => {
     expect(required).toEqual(new Set(['node:http', 'node:stream', 'node:stream/promises']));
     expect(code).not.toContain('async_hooks');
   });
+});
+
+// #107: the guide gives the commands that build and start the example. They run here on a copy of the folder, with the
+// workspace packages in its node_modules (the published versions lack the main-only APIs the pilot uses).
+describe('T12 production-http: the run commands of the guide', () => {
+  let copy = '';
+  let build: { status: number | null; output: string } = { status: null, output: 'not built' };
+
+  interface Served {
+    readonly status: number | Error;
+    readonly code: number | null;
+    readonly signal: NodeJS.Signals | null;
+    readonly stdout: string;
+  }
+
+  function exited(child: ChildProcess): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
+    if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve({ code: child.exitCode, signal: child.signalCode });
+    return new Promise((resolve) => child.once('exit', (code, signal) => resolve({ code, signal })));
+  }
+
+  /** Starts `node serve.mjs` on a free port, sends one request, sends SIGTERM and waits for the process to end. */
+  async function serveOnce(): Promise<Served> {
+    const child = spawn(process.execPath, ['serve.mjs'], { cwd: copy, env: { ...process.env, PORT: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stderr?.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString('utf8');
+    });
+    try {
+      const port = await new Promise<number | Error>((resolve) => {
+        child.stdout?.on('data', (chunk: Buffer) => {
+          stdout += chunk.toString('utf8');
+          const found = /listening (\d+)/.exec(stdout);
+          if (found) resolve(Number(found[1]));
+        });
+        child.once('exit', () => resolve(new Error(`serve.mjs ended before it listened: ${stdout}${stderr}`)));
+      });
+      const status = port instanceof Error ? port : (await send(port, { headers: requestHeaders('r1', 'acme') })).status;
+      const end = exited(child);
+      child.kill('SIGTERM');
+      const { code, signal } = await end;
+      return { status, code, signal, stdout };
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    }
+  }
+
+  beforeAll(() => {
+    copy = mkdtempSync(path.join(tmpdir(), 't12-guide-run-'));
+    cpSync(path.join(repoRoot, 'examples/production-http'), copy, {
+      recursive: true,
+      filter: (source) => !/[\\/](node_modules|dist)$/.test(source),
+    });
+    const modules = path.join(copy, 'node_modules');
+    mkdirSync(path.join(modules, '@djodjonx'), { recursive: true });
+    symlinkSync(path.join(repoRoot, 'packages/neosyringe'), path.join(modules, '@djodjonx/neosyringe'), 'junction');
+    symlinkSync(path.join(repoRoot, 'packages/unplugin'), path.join(modules, '@djodjonx/neosyringe-plugin'), 'junction');
+    symlinkSync(realpathSync(path.join(repoRoot, 'packages/unplugin/node_modules/esbuild')), path.join(modules, 'esbuild'), 'junction');
+    const run = spawnSync(process.execPath, ['build.mjs'], { cwd: copy, encoding: 'utf8' });
+    build = { status: run.status, output: `${run.stdout}\n${run.stderr}` };
+  }, 60000);
+
+  afterAll(() => {
+    if (copy !== '') rmSync(copy, { recursive: true, force: true });
+  });
+
+  it('#107 the guide\'s build and serve scripts answer 200 and stop on SIGTERM', async () => {
+    const guide = readFileSync(path.join(repoRoot, 'docs/guide/production-http.md'), 'utf8');
+
+    expect(guide).toMatch(/npm install -D [^\n]*esbuild[^\n]*@djodjonx\/neosyringe-plugin/);
+    expect(guide).toContain('node build.mjs');
+    expect(guide).toContain('node serve.mjs');
+    expect(build.status, build.output).toBe(0);
+    const served = await serveOnce();
+    expect(served.status).toBe(200);
+    expect(served.code !== null || served.signal !== null).toBe(true);
+  }, 60000);
+
+  // On Windows, kill('SIGTERM') ends the process without running its handler: the drain is checked elsewhere.
+  it.runIf(process.platform !== 'win32')('#107 serve.mjs drains on SIGTERM and prints the result of the drain', async () => {
+    expect(build.status, build.output).toBe(0);
+    const served = await serveOnce();
+    expect(served.stdout).toContain(JSON.stringify({ completed: true, pending: 0 }));
+    expect(served.code).toBe(0);
+  }, 60000);
 });

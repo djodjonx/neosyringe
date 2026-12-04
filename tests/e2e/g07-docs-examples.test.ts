@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -231,6 +231,41 @@ describe('G07 guides', () => {
 });
 
 describe('G07 immediate corrections', () => {
+  afterAll(() => {
+    for (const dir of scratch) rmSync(dir, { recursive: true, force: true });
+    scratch.length = 0;
+  });
+
+  it('G07-P13 every plugin require of the configuration reference yields a plugin object (webpack and rspack)', () => {
+    const page = path.join(docsDir, 'api/configuration.md');
+    const blocks = fencedBlocks(textOf(page)).filter((block) => /require\(['"]@djodjonx\/neosyringe-plugin['"]\)/.test(block));
+    const bundlers = blocks.map((block) => /rspack/i.test(block) ? 'rspack' : 'webpack');
+
+    expect(bundlers).toContain('webpack');
+    expect(bundlers).toContain('rspack');
+    for (const block of blocks) {
+      // The block runs as the user's config file would: a CommonJS file next to a node_modules that holds the built plugin.
+      const dir = scratchDir('g07-config-');
+      mkdirSync(path.join(dir, 'node_modules/@djodjonx'), { recursive: true });
+      symlinkSync(path.join(repoRoot, 'packages/unplugin'), path.join(dir, 'node_modules/@djodjonx/neosyringe-plugin'), 'junction');
+      const report = '\nprocess.stdout.write(JSON.stringify(module.exports.plugins.map((item) => typeof item === \'object\' && item !== null && typeof item.apply === \'function\')));\n';
+      writeFileSync(path.join(dir, 'bundler.config.cjs'), `${block}${report}`);
+      const run = spawnSync(process.execPath, ['bundler.config.cjs'], { cwd: dir, encoding: 'utf8' });
+
+      expect(run.status, `${block}\n${run.stderr}`).toBe(0);
+      expect(run.stdout, block).toBe('[true]');
+    }
+
+    // No page of the plugin calls a bare `webpack()` or `rspack()`: the package exports neither name.
+    const bare: string[] = [];
+    for (const file of ['README.md', 'docs/guide/getting-started.md', 'docs/api/configuration.md', 'packages/neosyringe/USAGE.md']) {
+      for (const block of fencedBlocks(textOf(path.join(repoRoot, file)))) {
+        for (const found of block.matchAll(/(?<![.\w])(webpack|rspack)\(/g)) bare.push(`${file}: ${found[0]}`);
+      }
+    }
+    expect(bare).toEqual([]);
+  });
+
   it('G07-P13 the webpack snippets call neoSyringePlugin.webpack, which is what the built package exports', () => {
     const plugin: { webpack?: unknown; neoSyringePlugin?: { webpack?: unknown } } = pluginRequire('./dist/index.cjs');
     const pages = [path.join(repoRoot, 'README.md'), path.join(docsDir, 'guide/getting-started.md')];

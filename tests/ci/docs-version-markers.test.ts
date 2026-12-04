@@ -49,6 +49,9 @@ const NEW_SECTIONS: Record<string, readonly string[]> = {
   'docs/guide/lifecycle.md': ['Cancelling an initialization'],
 };
 
+/** The legend of the Badge: one section of one page reachable from the sidebar. Its Badge shows the marker and names no API. */
+const LEGEND = { file: 'docs/guide/what-is-neo-syringe.md', heading: 'Version markers' } as const;
+
 const MAIN_ONLY: readonly RegExp[] = [
   /\bresolveMany\b/,
   /\boverrideMany\b/,
@@ -114,15 +117,18 @@ function unbadged(markdown: string): string[] {
 function unearned(file: string, markdown: string): string[] {
   const problems: string[] = [];
   let fenced = false;
+  let title = '';
   markdown.split('\n').forEach((line, index) => {
     if (line.startsWith('```')) fenced = !fenced;
+    const heading = fenced ? null : /^#{1,6} (.*)$/.exec(line);
+    if (heading) title = (heading[1] ?? '').trim();
     if (fenced || !line.includes(BADGE)) return;
-    const heading = /^#{1,6} (.*)$/.exec(line);
+    if (!heading && file === LEGEND.file && title === LEGEND.heading) return;
     const bare = line.replace(BADGE, '').trim();
     if (heading) {
-      const title = (heading[1] ?? '').replace(BADGE, '').trim();
-      if (names(title) || NEW_PAGES.includes(file) || (NEW_SECTIONS[file] ?? []).includes(title)) return;
-      problems.push(`${file}:${index + 1} heading "${title}" names no main-only API`);
+      const bareTitle = (heading[1] ?? '').replace(BADGE, '').trim();
+      if (names(bareTitle) || NEW_PAGES.includes(file) || (NEW_SECTIONS[file] ?? []).includes(bareTitle)) return;
+      problems.push(`${file}:${index + 1} heading "${bareTitle}" names no main-only API`);
     } else if (!names(bare)) {
       problems.push(`${file}:${index + 1} the line names no main-only API`);
     }
@@ -208,6 +214,13 @@ describe('B10 version markers in the stable docs', () => {
     expect(unearned('docs/guide/cli.md', `## \`doctor\` — check the environment ${BADGE}`)).toEqual([]);
     expect(unearned('docs/guide/cli.md', `## Another heading ${BADGE}`)).toEqual(['docs/guide/cli.md:1 heading "Another heading" names no main-only API']);
     expect(unearned('docs/guide/x.md', ['```ts', `// ${BADGE}`, '```'].join('\n'))).toEqual([]);
+    // The legend section is exempt, and only that section of that page.
+    const legend = [`## ${LEGEND.heading}`, `${BADGE} marks a part that is on main only.`, '## Next', `A stable sentence ${BADGE}`].join('\n');
+    expect(unearned(LEGEND.file, legend)).toEqual([`${LEGEND.file}:4 the line names no main-only API`]);
+    expect(unearned('docs/guide/x.md', legend)).toEqual([
+      'docs/guide/x.md:2 the line names no main-only API',
+      'docs/guide/x.md:4 the line names no main-only API',
+    ]);
   });
 
   it('B10 every Badge of the stable docs sits on a heading or a line that names a main-only API, or on a listed new page or section', () => {
@@ -252,6 +265,21 @@ describe('B10 version markers in the stable docs', () => {
       });
     }
     expect(problems).toEqual([]);
+  });
+
+  it('#107 the badge legend is on one sidebar page and the production support page is in the sidebar', () => {
+    const sidebar = readFileSync(path.join(root, 'docs/.vitepress/config.ts'), 'utf8');
+    const legends = pageFiles().filter((file) => {
+      const text = readFileSync(path.join(root, file), 'utf8');
+      const start = text.indexOf(`\n## ${LEGEND.heading}\n`);
+      if (start === -1) return false;
+      const section = text.slice(start + 1).split(/\n#{1,2} /)[0] ?? '';
+      return section.includes(BADGE);
+    });
+
+    expect(legends).toEqual([LEGEND.file]);
+    expect(sidebar).toContain(`link: '/${LEGEND.file.replace(/^docs\//, '').replace(/\.md$/, '')}'`);
+    expect(sidebar).toContain("link: '/guide/production-support'");
   });
 
   it('B10 the pages that cite a Badge are inside the docs tree that the site builds', () => {
