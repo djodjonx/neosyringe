@@ -5,4 +5,5 @@ export default defineConfig({
   format: ['esm', 'cjs'],
   clean: true,
   dts: true,
+  copy: ['src/bundlerLoader.cjs'],
 });
