@@ -120,7 +120,7 @@ if (scenario === 'first-devtools') {
   const used = [];
   const log = console.log;
   console.log = () => {};
-  await plugin.configureServer.call(plugin, { middlewares: { use: (fn) => used.push(fn) } });
+  await plugin.configureServer.call(plugin, { config: { root: dir }, middlewares: { use: (fn) => used.push(fn) } });
   console.log = log;
   const t3 = performance.now();
   const source = (await import('node:fs')).readFileSync(dir + '/src/app.ts', 'utf8');

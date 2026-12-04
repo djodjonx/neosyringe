@@ -24,6 +24,7 @@ function mockDevtools(): void {
 type Middleware = (req: IncomingMessage, res: ServerResponse, next: () => void) => void;
 
 interface FakeServer {
+  config: { root: string };
   middlewares: { use: (fn: Middleware) => void };
 }
 
@@ -34,9 +35,11 @@ interface Served {
 
 function fakeServer(): Served {
   const installed: Middleware[] = [];
+  const dir = tmpdir();
   return {
     installed,
     server: {
+      config: { root: dir },
       middlewares: {
         use(fn) {
           installed.push(fn);

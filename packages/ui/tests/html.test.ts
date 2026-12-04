@@ -1,6 +1,16 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { buildProjectHtml, buildStandaloneHtml, buildWebviewScript } from '../src/html';
 import type { SerializableGraph, SerializableNode } from '../src/types';
+
+/** The browser bundle produced by the UI build. The page must embed this text, not the source entry. */
+function bundledLibrary(): string {
+  return readFileSync(new URL('../dist/graph-library.js', import.meta.url), 'utf8');
+}
+
+function scriptSrcDirective(html: string): string {
+  return html.match(/script-src ([^;]*);/)?.[1] ?? '';
+}
 
 const node: SerializableNode = {
   tokenId: 'TestService',
@@ -24,10 +34,14 @@ describe('buildStandaloneHtml', () => {
     expect(html).toContain('</html>');
   });
 
-  it('includes Cytoscape CDN script', () => {
-    const html = buildStandaloneHtml([graphWithNode]);
-    expect(html).toContain('cytoscape');
-    expect(html).toContain('cdn.jsdelivr.net');
+  it('standalone page loads no remote script', () => {
+    const library = bundledLibrary();
+    const second: SerializableGraph = { ...graphWithNode, containerId: 'Second', containerName: 'SecondContainer' };
+    for (const graphs of [[], [graphWithNode, second]] as const) {
+      const html = buildStandaloneHtml([...graphs]);
+      expect(html).not.toMatch(/<script[^>]*\ssrc=/);
+      expect(html.replace(library, '')).not.toMatch(/https?:\/\//);
+    }
   });
 
   it('includes the container name as heading', () => {
@@ -63,6 +77,32 @@ describe('buildStandaloneHtml', () => {
   it('declares DATA in the inlined script (no scriptUri) — buildMainJs() alone references DATA as a global', () => {
     const html = buildStandaloneHtml([graphWithNode]);
     expect(html).toContain("const DATA = JSON.parse(document.getElementById('neosyringe-data')");
+  });
+
+  it('standalone policy uses a nonce', () => {
+    const first = buildStandaloneHtml([graphWithNode]);
+    const second = buildStandaloneHtml([graphWithNode]);
+    for (const html of [first, second]) {
+      const directive = scriptSrcDirective(html);
+      expect(directive).toMatch(/^'nonce-[A-Za-z0-9]{32}'$/);
+      expect(directive).not.toContain("'unsafe-inline'");
+      const nonce = directive.match(/^'nonce-([A-Za-z0-9]{32})'$/)?.[1] ?? '';
+      const tags = html.match(/<script\b[^>]*>/g) ?? [];
+      expect(tags.length).toBeGreaterThan(0);
+      for (const tag of tags) expect(tag).toContain(`nonce="${nonce}"`);
+    }
+    const firstNonce = scriptSrcDirective(first).match(/^'nonce-([A-Za-z0-9]{32})'$/)?.[1];
+    const secondNonce = scriptSrcDirective(second).match(/^'nonce-([A-Za-z0-9]{32})'$/)?.[1];
+    expect(firstNonce).not.toBe(secondNonce);
+  });
+
+  it('standalone page embeds the graph library', () => {
+    const library = bundledLibrary();
+    const page = buildStandaloneHtml([graphWithNode]);
+    const nonce = scriptSrcDirective(page).match(/^'nonce-([A-Za-z0-9]{32})'$/)?.[1] ?? '';
+    const tag = `<script nonce="${nonce}">${library}</script>`;
+    expect(page).toContain(tag);
+    expect(page.indexOf(tag)).toBeLessThan(page.indexOf('const DATA = JSON.parse'));
   });
 });
 
@@ -103,7 +143,7 @@ interface ProjectData {
 }
 
 function readData(html: string): ProjectData[] {
-  const match = html.match(/<script type="application\/json" id="neosyringe-data">([\s\S]*?)<\/script>/);
+  const match = html.match(/<script\b[^>]*\btype="application\/json"[^>]*\bid="neosyringe-data"[^>]*>([\s\S]*?)<\/script>/);
   if (match === null || match[1] === undefined) {
     throw new Error('missing neosyringe-data');
   }
@@ -130,10 +170,6 @@ function svc(
 function graph(overrides: Partial<SerializableGraph> & Pick<SerializableGraph, 'containerId'>): SerializableGraph {
   return { nodes: [], roots: [], ...overrides };
 }
-
-const DAGRE_SRC = 'https://cdn.jsdelivr.net/npm/dagre@0.8.5/dist/dagre.min.js';
-const CYTOSCAPE_SRC = 'https://cdn.jsdelivr.net/npm/cytoscape@3.30.4/dist/cytoscape.min.js';
-const CYTOSCAPE_DAGRE_SRC = 'https://cdn.jsdelivr.net/npm/cytoscape-dagre@2.5.0/cytoscape-dagre.js';
 
 function one(graphs: SerializableGraph[]): ContainerData {
   const container = readData(buildProjectHtml([{ projectName: 'App', graphs }]))[0]?.containers[0];
@@ -307,7 +343,7 @@ describe('buildProjectHtml', () => {
     expect(withCsp).toContain("script-src 'nonce-N0nce';");
     expect(withCsp).not.toContain('cdn.jsdelivr.net');
     expect(directive).not.toContain("'unsafe-inline'");
-    expect(without).toContain("script-src https://cdn.jsdelivr.net 'unsafe-inline';");
+    expect(scriptSrcDirective(without)).toMatch(/^'nonce-[A-Za-z0-9]{32}'$/);
   });
 
   it('every script tag carries the nonce in webview mode', () => {
@@ -333,26 +369,22 @@ describe('buildProjectHtml', () => {
     const graphs = [{ projectName: 'App', graphs: [graph({ containerId: 'C', nodes: [svc('S')] })] }];
     const external = buildProjectHtml(graphs, undefined, undefined, 'https://ext.example/webview.js');
     const inline = buildProjectHtml(graphs);
-    expect(external).toContain('<script src="https://ext.example/webview.js"></script>');
+    expect(external).toMatch(/<script nonce="[A-Za-z0-9]{32}" src="https:\/\/ext\.example\/webview\.js"><\/script>/);
     expect(external).not.toContain('const DATA = JSON.parse');
     expect(inline).toContain("const DATA = JSON.parse(document.getElementById('neosyringe-data')");
     expect(inline).not.toContain('<script src="https://ext.example/webview.js"></script>');
   });
 
-  it('emits the cytoscape CDN scripts only when cytoscapeUri is absent', () => {
+  it('inlines the graph library only when cytoscapeUri is absent', () => {
     const graphs = [{ projectName: 'App', graphs: [graph({ containerId: 'C', nodes: [svc('S')] })] }];
     const localUri = 'https://local.example/cy.js';
     const local = buildProjectHtml(graphs, undefined, undefined, undefined, localUri);
-    const cdn = buildProjectHtml(graphs);
-    const localTag = `<script src="${localUri}"></script>`;
-    expect(local.split(localTag)).toHaveLength(2);
-    expect(local).not.toContain(`<script src="${DAGRE_SRC}"></script>`);
-    expect(local).not.toContain(`<script src="${CYTOSCAPE_SRC}"></script>`);
-    expect(local).not.toContain(`<script src="${CYTOSCAPE_DAGRE_SRC}"></script>`);
-    expect(cdn).toContain(`<script src="${DAGRE_SRC}"></script>`);
-    expect(cdn).toContain(`<script src="${CYTOSCAPE_SRC}"></script>`);
-    expect(cdn).toContain(`<script src="${CYTOSCAPE_DAGRE_SRC}"></script>`);
-    expect(cdn).not.toContain(localTag);
+    const standalone = buildProjectHtml(graphs);
+    const library = bundledLibrary();
+    expect(local).toMatch(/<script nonce="[A-Za-z0-9]{32}" src="https:\/\/local\.example\/cy\.js"><\/script>/);
+    expect(local).not.toContain(library);
+    expect(standalone).toContain(library);
+    expect(standalone).not.toMatch(/<script[^>]*\ssrc=/);
   });
 
   it('drops projects that contain no graphs', () => {

@@ -521,7 +521,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
         // `serving` turns on after the load: a failed load installs no middleware, so no graph may be kept for it.
         const { createDevtoolsMiddleware } = await loadDevtools();
         serving = true;
-        const middleware = createDevtoolsMiddleware(() => [...state.devtoolsGraphs.values()]);
+        const middleware = createDevtoolsMiddleware(() => [...state.devtoolsGraphs.values()], server.config.root);
         server.middlewares.use(middleware);
         // eslint-disable-next-line no-console
         console.log('[NeoSyringe] Devtools available at /__neosyringe/');

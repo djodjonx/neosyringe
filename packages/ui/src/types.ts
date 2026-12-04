@@ -6,7 +6,10 @@ export interface SerializableGraph {
   containerName?: string;
   /** Variable name from source code — most readable identifier (e.g. `appContainer`). */
   exportedVariableName?: string;
-  /** Absolute path of the source file containing the container definition. */
+  /**
+   * Absolute path of the source file containing the container definition.
+   * Relative to the working directory or the Vite root in exported pages and data.json.
+   */
   sourceFileName?: string;
   /** Identity of this config. Never the container name. */
   containerKey?: string;

@@ -26,13 +26,17 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsdown",
+    "build": "tsdown && esbuild src/graph-library.js --bundle --minify --format=iife --platform=browser --outfile=dist/graph-library.js",
     "test": "vitest run"
   },
   "dependencies": {
     "@djodjonx/neosyringe-core": "workspace:*"
   },
   "devDependencies": {
+    "cytoscape": "^3.34.3",
+    "cytoscape-dagre": "^4.0.1",
+    "dagre": "^0.8.5",
+    "esbuild": "^0.25.0",
     "tsdown": "0.20.0-beta.3",
     "typescript": "^5.9.3",
     "vitest": "^4.1.0"
