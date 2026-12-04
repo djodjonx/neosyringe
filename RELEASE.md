@@ -201,11 +201,11 @@ La commande, sur le binaire installé, est `neosyringe-check --project <tsconfig
 
 Route du type : `useInterface<T>()` quand `T` est un type exporté, non générique, listé dans `typeExport` (`packages/core/src/analyzer/shared/tokensManifest.ts:358-379`).
 
-Route du symbole : un `export const` est relié par `(exportPath, exportName)` et réutilise `runtimeKey` (`packages/core/src/analyzer/shared/tokensManifest.ts:381-408`). Un token spécialisé listé, comme `Repo<User>`, passe par cette route.
+Route du symbole : un `export const` est relié par `(exportPath, exportName)` et réutilise `runtimeKey` (`packages/core/src/analyzer/shared/tokensManifest.ts:465-492`). Un token spécialisé listé, comme `Repo<User>`, passe par cette route.
 
-Refus, avant une mauvaise résolution, code `NEO_TOKEN_BOUNDARY_UNSUPPORTED` (`packages/core/src/analyzer/errors/NeoTokenError.ts:8`) : manifeste absent, `schemaVersion` autre que 1, `runtimeKey` contradictoire, token non listé, `contractVersion` différente (`packages/core/src/analyzer/shared/tokensManifest.ts:41-46`, `packages/core/src/analyzer/shared/TokenResolverService.ts:440-466`).
+Refus, avant une mauvaise résolution, code `NEO_TOKEN_BOUNDARY_UNSUPPORTED` (`packages/core/src/analyzer/errors/NeoTokenError.ts:8`) : manifeste absent, `schemaVersion` autre que 1, `runtimeKey` contradictoire, token non listé, `contractVersion` différente (`packages/core/src/analyzer/shared/tokensManifest.ts:41-46`, `packages/core/src/analyzer/shared/TokenResolverService.ts:442-468`).
 
-Le message garde le code et le motif, puis le nom du paquet, le sujet, et le remède : publier le token avec `neosyringe-check --tokens-manifest <file> --contract-version <v>` et le référencer dans `package.json` `neosyringe.tokensManifest` (`packages/core/src/analyzer/shared/tokensManifest.ts:54-68`).
+Le message garde le code et le motif, puis le nom du paquet, le sujet, et le remède : publier le token avec `neosyringe-check --tokens-manifest <file> --contract-version <v>` et le référencer dans `package.json` `neosyringe.tokensManifest` (`packages/core/src/analyzer/shared/tokensManifest.ts:55-83`).
 
 `Analyzer.extractAllErrors()` remonte ce diagnostic. Un paquet qui n'est pas un producteur, et dont le `package.json` n'a pas le champ `neosyringe.tokensManifest`, garde l'origine `pkg/` (`packages/core/src/analyzer/shared/tokensManifest.ts:329-336`). Un producteur (`dependencies` ou `peerDependencies` sur `@djodjonx/neosyringe`, pas `devDependencies`) sans ce champ, ou un const `useInterface` (`InterfaceToken`) sans ce champ, est refusé `manifest-absent` (`packages/core/src/analyzer/shared/tokensManifest.ts:293-298`, `packages/core/src/analyzer/shared/tokensManifest.ts:329-334`). Si le champ est présent, les refus de schéma, de clé, de liste et de contrat restent.
 
@@ -213,7 +213,7 @@ La lecture du manifeste est mise en cache sur l'instance de `TokenResolverServic
 
 Une spécialisation générique demandée par le type, et non par le symbole exporté, est refusée (`packages/core/src/analyzer/shared/tokensManifest.ts:351`, `packages/core/src/analyzer/shared/tokensManifest.ts:371`).
 
-Deux copies avec le même nom de paquet, la même `contractVersion` et le même descriptor partagent la clé. Une autre `contractVersion` est refusée (`packages/core/src/analyzer/shared/TokenResolverService.ts:444-449`). La même `runtimeKey` réclamée par un autre paquet, ou par une déclaration locale, est `NEO_TOKEN_COLLISION` et nomme les deux propriétaires (`packages/core/src/analyzer/shared/TokenResolverService.ts:40-41`, `packages/core/src/analyzer/shared/TokenResolverService.ts:458-463`). Le format de la clé du producteur ne change pas.
+Deux copies avec le même nom de paquet, la même `contractVersion` et le même descriptor partagent la clé. Une autre `contractVersion` est refusée (`packages/core/src/analyzer/shared/TokenResolverService.ts:446-451`). La même `runtimeKey` réclamée par un autre paquet, ou par une déclaration locale, est `NEO_TOKEN_COLLISION` et nomme les deux propriétaires (`packages/core/src/analyzer/shared/TokenResolverService.ts:40-41`, `packages/core/src/analyzer/shared/TokenResolverService.ts:460-465`). Le format de la clé du producteur ne change pas.
 
 ### Migration : plus d'export racine pour core
 
@@ -225,7 +225,7 @@ Cet export racine n'a jamais résolu : les fichiers `dist/index.*` n'étaient pa
 
 L'ancienne liste d'exception de `check-dist` est supprimée (`tests/ci/check-dist.test.ts:21`).
 
-Un paquet tiers sans champ `neosyringe.tokensManifest` se résout encore avec l'origine `pkg/`. Seul un producteur sans manifeste, ou un paquet dont le manifeste est illisible ou contradictoire, est refusé. Deux propriétaires pour la même clé runtime (`NEO_TOKEN_COLLISION`) ne partagent plus un fournisseur en silence (`packages/core/src/analyzer/shared/TokenResolverService.ts:72-80`).
+Un paquet tiers sans champ `neosyringe.tokensManifest` se résout encore avec l'origine `pkg/`. Seul un producteur sans manifeste, ou un paquet dont le manifeste est illisible ou contradictoire, est refusé. Deux propriétaires pour la même clé runtime (`NEO_TOKEN_COLLISION`) ne partagent plus un fournisseur en silence (`packages/core/src/analyzer/shared/TokenResolverService.ts:74-82`).
 
 ### Contrôle du paquet installé
 

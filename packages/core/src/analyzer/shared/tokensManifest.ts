@@ -45,7 +45,8 @@ export type BoundaryReason =
   | 'runtime-key'
   | 'token-not-listed'
   | 'contract-version'
-  | 'workspace-link';
+  | 'workspace-link'
+  | 'package-version';
 
 const MANIFEST_KEYS = ['schemaVersion', 'packageName', 'contractVersion', 'tokens'] as const;
 const TOKEN_KEYS = ['exportPath', 'exportName', 'runtimeKey', 'descriptor', 'typeExport'] as const;
@@ -64,6 +65,20 @@ export const TOKEN_MANIFEST_REMEDY =
 export const WORKSPACE_LINK_REMEDY =
   'the producer is read as source, outside node_modules (through a workspace:* link, a relative import or a tsconfig "paths" entry): install it from its archive, so that it is read through node_modules; when it is a link, set "preserveSymlinks": true in the compilerOptions of the consumer tsconfig instead';
 
+/** Remedy of `package-version`. The token id stays the one of a single copy. The program that mixes two versions is refused. */
+export const PACKAGE_VERSION_REMEDY =
+  'install one version of the package (deduplicate it, or pin it with an "overrides" or "resolutions" entry), or declare an interface in the project and use it as the token in place of the package type';
+
+const BOUNDARY_REMEDY: Record<BoundaryReason, string> = {
+  'manifest-absent': TOKEN_MANIFEST_REMEDY,
+  'schema-version': TOKEN_MANIFEST_REMEDY,
+  'runtime-key': TOKEN_MANIFEST_REMEDY,
+  'token-not-listed': TOKEN_MANIFEST_REMEDY,
+  'contract-version': TOKEN_MANIFEST_REMEDY,
+  'workspace-link': WORKSPACE_LINK_REMEDY,
+  'package-version': PACKAGE_VERSION_REMEDY,
+};
+
 export interface BoundaryDetail {
   packageName?: string;
   subject?: string;
@@ -74,7 +89,7 @@ export function boundaryUnsupported(reason: BoundaryReason, detail?: BoundaryDet
   const tail = where === '' ? '' : ` ${where}`;
   throw new NeoTokenError(
     'NEO_TOKEN_BOUNDARY_UNSUPPORTED',
-    `NEO_TOKEN_BOUNDARY_UNSUPPORTED: ${reason}${tail}. ${reason === 'workspace-link' ? WORKSPACE_LINK_REMEDY : TOKEN_MANIFEST_REMEDY}`,
+    `NEO_TOKEN_BOUNDARY_UNSUPPORTED: ${reason}${tail}. ${BOUNDARY_REMEDY[reason]}`,
   );
 }
 
@@ -181,6 +196,75 @@ export function locatePackage(fileName: string): LocatedPackage | undefined {
     packageJsonPath,
     relativePath: parts.slice(nameCount).join('/'),
   };
+}
+
+export interface PackageCopy {
+  version: string | undefined;
+}
+
+/**
+ * One read of a package.json for this resolver.
+ * A failed read stores `version` only: there is no name to keep.
+ */
+interface RememberedPackage {
+  version: string | undefined;
+  packageName?: string;
+}
+
+/**
+ * `${origin}\\0${declName}` → the first copy, and `package.json` path → that one read.
+ * One object per resolver.
+ */
+export interface PackageCopies {
+  types: Map<string, PackageCopy>;
+  versions: Map<string, RememberedPackage>;
+}
+
+function versionOfJson(parsed: unknown): string | undefined {
+  if (isRecord(parsed) && typeof parsed.version === 'string' && parsed.version !== '') return parsed.version;
+  return undefined;
+}
+
+/** The path is the cache key. `locatePackage` already built it from the slash-normalized root. */
+function rememberedPackage(versions: Map<string, RememberedPackage>, packageJsonPath: string): RememberedPackage {
+  const hit = versions.get(packageJsonPath);
+  if (hit !== undefined) return hit;
+  let stored: RememberedPackage;
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
+    stored = { version: versionOfJson(parsed), packageName: packageNameOfJson(parsed, packageJsonPath) };
+  } catch {
+    stored = { version: undefined };
+  }
+  versions.set(packageJsonPath, stored);
+  return stored;
+}
+
+/**
+ * The first copy of `origin` + `typeName` is recorded.
+ * Each package.json is read at most once: a later type, or a second root, reuses `versions`.
+ * There is no same-root return. That root shares the cached version, so the compare below accepts it.
+ * Another root with the same version, or with no version on either side, is accepted. Another version is refused
+ * before the type map changes.
+ */
+export function claimPackageCopy(
+  copies: PackageCopies,
+  located: LocatedPackage,
+  origin: string,
+  typeName: string,
+): void {
+  const key = `${origin}\0${typeName}`;
+  const identity = rememberedPackage(copies.versions, located.packageJsonPath);
+  const previous = copies.types.get(key);
+  if (previous === undefined) {
+    copies.types.set(key, { version: identity.version });
+    return;
+  }
+  if (previous.version === identity.version || previous.version === undefined || identity.version === undefined) return;
+  boundaryUnsupported('package-version', {
+    packageName: identity.packageName,
+    subject: `${typeName} ${previous.version} <> ${identity.version}`,
+  });
 }
 
 /**

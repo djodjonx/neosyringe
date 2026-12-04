@@ -7,7 +7,7 @@ import { type ILogger, consoleLogger } from './Logger';
 import { resolveNeoMarker } from './markerProvenance';
 import { TOKEN_DESCRIPTOR_SCHEMA, canonicalDescriptor, canonicalParts } from './tokenDescriptor';
 import { boundaryUnsupported, publishedValueToken } from './tokensManifest';
-import type { ManifestCache, PublishedTokenRef } from './tokensManifest';
+import type { ManifestCache, PackageCopies, PublishedTokenRef } from './tokensManifest';
 
 /**
  * Service for resolving TypeScript nodes to token IDs.
@@ -41,6 +41,8 @@ export class TokenResolverService {
   private readonly keyOwners = new Map<string, string>();
   /** package.json path → manifest or the failure. This instance only. Stale until the next program. */
   private readonly manifestCache: ManifestCache = new Map();
+  /** First installed copy of a package type, and one read per package.json. This instance only. */
+  private readonly packageCopies: PackageCopies = { types: new Map(), versions: new Map() };
 
   constructor(
     private readonly checker: ts.TypeChecker,
@@ -411,7 +413,7 @@ export class TokenResolverService {
    * ```
    */
   getTypeId(type: ts.Type): TokenId {
-    const parts = canonicalParts(this.checker, type, { manifestCache: this.manifestCache });
+    const parts = canonicalParts(this.checker, type, { manifestCache: this.manifestCache, packageCopies: this.packageCopies });
     return this.emit(parts.name, parts.descriptor, parts.published);
   }
 
@@ -433,7 +435,7 @@ export class TokenResolverService {
    * ```
    */
   getTypeIdFromConstructor(type: ts.Type): TokenId {
-    const parts = canonicalParts(this.checker, type, { valueClass: true, manifestCache: this.manifestCache });
+    const parts = canonicalParts(this.checker, type, { valueClass: true, manifestCache: this.manifestCache, packageCopies: this.packageCopies });
     return this.emit(parts.name, parts.descriptor, parts.published);
   }
 
