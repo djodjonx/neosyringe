@@ -1,10 +1,11 @@
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildWithRspack, buildWithWebpack, errorText, type RepeatedBuild } from './helpers/bundler-builds';
+import { removeTree } from './helpers/remove-tree';
 
 // A container computed from another file. The second build reuses the cache directory.
 // The built plugin is packages/unplugin/dist (tests/e2e/helpers/bundler-builds.ts).
@@ -94,9 +95,8 @@ const CONTAINER_PARTIAL = [
   '',
 ].join('\n');
 
-afterEach(() => {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
-  dirs.length = 0;
+afterEach(async () => {
+  for (const dir of dirs.splice(0)) await removeTree(dir);
 });
 
 function keep(): string {
