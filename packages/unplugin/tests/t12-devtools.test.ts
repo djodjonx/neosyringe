@@ -15,9 +15,16 @@ vi.mock('@djodjonx/neosyringe-ui', () => import('../../ui/src/index'));
 import { neoSyringePlugin } from '../src/index';
 
 const dirs: string[] = [];
+const servers: http.Server[] = [];
 
-afterEach(() => {
+afterEach(async () => {
   TSContext.reset();
+  for (const server of servers.splice(0)) {
+    if (!server.listening) continue;
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -32,7 +39,10 @@ type ServedGraph = {
 
 type Hooks = {
   transform: (code: string, id: string) => unknown;
-  configureServer: (server: { middlewares: { use: (fn: Middleware) => void } }) => unknown;
+  configureServer: (server: {
+    config: { root: string };
+    middlewares: { use: (fn: Middleware) => void };
+  }) => unknown;
   watchChange?: (id: string, change: { event: 'create' | 'update' | 'delete' }) => void;
 };
 
@@ -216,6 +226,7 @@ function start(options?: { devtools?: boolean; project?: string; bundler?: 'vite
     const configure = plugin.configureServer ?? plugin.vite?.configureServer;
     if (!configure) throw new Error('configureServer absent');
     await configure({
+      config: { root: dir },
       middlewares: {
         use(fn) {
           installed = true;
@@ -468,6 +479,40 @@ describe('T12 devtools', () => {
       const json = await (await fetch(`${base}/__neosyringe/data.json`)).text();
       expect(html).toContain('appContainer');
       expect(json).toContain('Cache');
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      });
+    }
+  });
+
+  it('T12-P9 served graphs are relative to the root', async () => {
+    const session = start({ devtools: true });
+    await session.serve();
+    session.transform(BOTH);
+    const middleware = session.middleware();
+    const server = http.createServer((req, res) => {
+      middleware(req, res, () => {
+        res.statusCode = 404;
+        res.end('next');
+      });
+    });
+    servers.push(server);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', () => resolve());
+      });
+      const address = server.address();
+      if (address === null || typeof address === 'string') throw new Error('port manquant');
+      const base = `http://127.0.0.1:${address.port}`;
+      const page = await (await fetch(`${base}/__neosyringe/`)).text();
+      const json = await (await fetch(`${base}/__neosyringe/data.json`)).text();
+      const dir = path.dirname(session.id);
+      const data = JSON.parse(json) as { sourceFileName?: string }[];
+      expect(page).not.toContain(dir);
+      expect(json).not.toContain(dir);
+      expect(data.map((graph) => graph.sourceFileName)).toEqual(['container.ts']);
     } finally {
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
