@@ -1,4 +1,5 @@
 import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createUnplugin, type UnpluginOptions } from 'unplugin';
 import * as ts from 'typescript';
 import { textCallsResolve, type AnalysisError, type ValidationMode } from '@djodjonx/neosyringe-core/analyzer';
@@ -105,6 +106,20 @@ function environmentName(context: object | undefined): string | undefined {
  */
 const loadDevtools = lazyOnce(() => import('./devtools'));
 
+interface TransformHost {
+  addWatchFile?(file: string): void;
+  warn?(message: string): void;
+}
+
+interface BundlerLoaderContext {
+  resource: string;
+  addDependency(file: string): void;
+  emitWarning(error: Error): void;
+}
+
+// webpack and Rspack load this with Node's require. tsdown copies it beside the bundle.
+const BUNDLER_LOADER = fileURLToPath(new URL('./bundlerLoader.cjs', import.meta.url));
+
 /**
  * NeoSyringe build plugin for Vite, Rollup, Webpack, and other bundlers.
  *
@@ -208,6 +223,97 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
     }
   };
 
+  const bundlerLoader = meta.framework === 'webpack' || meta.framework === 'rspack';
+
+  function transformModule(this: TransformHost, code: string, id: string) {
+    const extension = moduleExtension(id);
+    if (refusedScriptExtension(extension)) {
+      if (plainJavaScriptExtension(extension) && !code.includes('@djodjonx/neosyringe')) return undefined;
+      if (callsCanReachNeoSyringe(code, programFileName(id), {}, ensureFilterMemo(state))) {
+        throw new Error(`[NeoSyringe] ${extension} is not supported. Supported extensions: .ts, .tsx.`);
+      }
+      return undefined;
+    }
+    if (extension !== '.ts' && extension !== '.tsx') return undefined;
+    if (devtoolsActive()) forgetDevtoolsFile(id);
+    const environment = environmentName(this);
+    const fileName = programFileName(id);
+    trackSourceText(state, rootDir(), fileName, code, environment);
+    const parsed = ts.createSourceFile(fileName, code, ts.ScriptTarget.Latest, true);
+    const markers = hasNeoSyringeMarkers(parsed);
+    // A file that stops matching leaves the check: a text kept from an earlier build of a watch would be judged.
+    if (markers || textCallsResolve(code)) {
+      textsOf(environment).set(fileName, code);
+    } else {
+      textsOf(environment).delete(fileName);
+    }
+    if (!markers) return;
+    ensureFilterMemo(state);
+
+    // Missing tsconfig is an error only when a call can reach a marker.
+    if (!project && !state.resolved && !ts.findConfigFile(rootDir(), ts.sys.fileExists, 'tsconfig.json')) {
+      const probe: ts.CompilerOptions = {
+        module: ts.ModuleKind.ESNext,
+        moduleResolution: ts.ModuleResolutionKind.Bundler,
+        target: ts.ScriptTarget.ES2020,
+      };
+      if (!callsCanReachNeoSyringe(parsed, fileName, probe, state.filterMemo)) return undefined;
+    }
+
+    const output = runCompilationSession({
+      code,
+      id,
+      project,
+      cwd: rootDir(),
+      emitDebugHelpers,
+      testOverrides,
+      observation,
+      devtools: devtoolsActive(),
+      state,
+      errorPrefix: '[neosyringe-plugin]',
+      environment,
+      foldSources,
+      filterSource: parsed,
+      warn: (message) => {
+        if (typeof this.warn === 'function') this.warn(message);
+        else console.warn(message);
+      },
+    });
+    if (output.code === code && output.map == null) return undefined;
+    const session = liveSession(state, environment);
+    if (session) {
+      const byFile = dependents.get(environment ?? '') ?? new Map<string, Set<string>>();
+      dependents.set(environment ?? '', byFile);
+      for (const ids of byFile.values()) ids.delete(id);
+      const configPath = state.resolved?.configPath;
+      for (const name of session.dependenciesOf(programFileName(id), configPath === '' ? undefined : configPath)) {
+        const absolute = canonicalPath(name);
+        this?.addWatchFile?.(absolute);
+        const ids = byFile.get(absolute) ?? new Set<string>();
+        ids.add(id);
+        byFile.set(absolute, ids);
+      }
+    }
+    if (output.folded) foldedModules.set(id, { id, layout: output.folded });
+    else foldedModules.delete(id);
+    return { code: output.code, map: output.map };
+  }
+
+  function runInLoader(loader: BundlerLoaderContext, source: string, map: unknown): { code: string; map: unknown } {
+    const host: TransformHost = {
+      warn: (message) => loader.emitWarning(new Error(message)),
+      addWatchFile: (file) => loader.addDependency(path.resolve(file)),
+    };
+    const result = transformModule.call(host, source, loader.resource);
+    if (result == null) return { code: source, map };
+    return { code: result.code, map: result.map };
+  }
+
+  function bundlerUse(data: { resource?: string; resourceQuery?: string }): { loader: string; options: { run: typeof runInLoader }; ident: string }[] {
+    if (data.resource == null || !shouldTransformId(data.resource + (data.resourceQuery ?? ''))) return [];
+    return [{ loader: BUNDLER_LOADER, options: { run: runInLoader }, ident: 'neosyringe-plugin' }];
+  }
+
   const plugin: UnpluginOptions = {
     name: 'neosyringe-plugin',
 
@@ -235,86 +341,6 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
       if (isWatchBuild(this)) watching = true;
       // One revalidation of every file per build: the watcher events are not trusted alone.
       revalidateSessions(state);
-    },
-
-    transform(code, id) {
-      const extension = moduleExtension(id);
-      if (refusedScriptExtension(extension)) {
-        if (plainJavaScriptExtension(extension) && !code.includes('@djodjonx/neosyringe')) return undefined;
-        if (callsCanReachNeoSyringe(code, programFileName(id), {}, ensureFilterMemo(state))) {
-          throw new Error(`[NeoSyringe] ${extension} is not supported. Supported extensions: .ts, .tsx.`);
-        }
-        return undefined;
-      }
-      if (extension !== '.ts' && extension !== '.tsx') return undefined;
-      if (devtoolsActive()) forgetDevtoolsFile(id);
-      const environment = environmentName(this);
-      const fileName = programFileName(id);
-      trackSourceText(state, rootDir(), fileName, code, environment);
-      const parsed = ts.createSourceFile(fileName, code, ts.ScriptTarget.Latest, true);
-      const markers = hasNeoSyringeMarkers(parsed);
-      // A file that stops matching leaves the check: a text kept from an earlier build of a watch would be judged.
-      if (markers || textCallsResolve(code)) {
-        textsOf(environment).set(fileName, code);
-      } else {
-        textsOf(environment).delete(fileName);
-      }
-      if (!markers) return;
-      ensureFilterMemo(state);
-
-      // Missing tsconfig is an error only when a call can reach a marker.
-      if (!project && !state.resolved && !ts.findConfigFile(rootDir(), ts.sys.fileExists, 'tsconfig.json')) {
-        const probe: ts.CompilerOptions = {
-          module: ts.ModuleKind.ESNext,
-          moduleResolution: ts.ModuleResolutionKind.Bundler,
-          target: ts.ScriptTarget.ES2020,
-        };
-        if (!callsCanReachNeoSyringe(parsed, fileName, probe, state.filterMemo)) return undefined;
-      }
-
-      const output = runCompilationSession({
-        code,
-        id,
-        project,
-        cwd: rootDir(),
-        emitDebugHelpers,
-        testOverrides,
-        observation,
-        devtools: devtoolsActive(),
-        state,
-        errorPrefix: '[neosyringe-plugin]',
-        environment,
-        foldSources,
-        filterSource: parsed,
-        warn: (message) => {
-          const host = this as { warn?: (message: string) => void } | undefined;
-          if (typeof host?.warn === 'function') host.warn(message);
-          else console.warn(message);
-        },
-      });
-      if (output.code === code && output.map == null) return undefined;
-      const session = liveSession(state, environment);
-      if (session) {
-        const byFile = dependents.get(environment ?? '') ?? new Map<string, Set<string>>();
-        dependents.set(environment ?? '', byFile);
-        for (const ids of byFile.values()) ids.delete(id);
-        const configPath = state.resolved?.configPath;
-        for (const name of session.dependenciesOf(programFileName(id), configPath === '' ? undefined : configPath)) {
-          const absolute = canonicalPath(name);
-          if (meta.framework === 'rspack') {
-            const native = this.getNativeBuildContext?.();
-            if (native?.framework === 'rspack') native.loaderContext?.addDependency(path.resolve(absolute));
-          } else if (typeof this === 'object' && this !== null && typeof this.addWatchFile === 'function') {
-            this.addWatchFile(absolute);
-          }
-          const ids = byFile.get(absolute) ?? new Set<string>();
-          ids.add(id);
-          byFile.set(absolute, ids);
-        }
-      }
-      if (output.folded) foldedModules.set(id, { id, layout: output.folded });
-      else foldedModules.delete(id);
-      return { code: output.code, map: output.map };
     },
 
     /**
@@ -402,9 +428,21 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
 
     webpack(compiler) {
       bundlerRoot = compiler.context;
+      if (meta.framework !== 'webpack') return;
+      compiler.options.module.rules.unshift({
+        enforce: 'pre',
+        use: (data) => bundlerUse(data),
+      });
     },
     rspack(compiler) {
       bundlerRoot = compiler.context;
+      if (meta.framework !== 'rspack') return;
+      const rspackRules = compiler.options.module?.rules;
+      if (!rspackRules) return;
+      rspackRules.unshift({
+        enforce: 'pre',
+        use: (data) => bundlerUse(data),
+      });
     },
     esbuild: {
       config(options) {
@@ -450,6 +488,11 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
       },
     },
   };
+  if (!bundlerLoader) {
+    plugin.transform = function transform(this: TransformHost, code: string, id: string) {
+      return transformModule.call(this, code, id);
+    };
+  }
   Object.defineProperty(plugin, sessionStateKey, { value: state });
   return plugin;
 });
