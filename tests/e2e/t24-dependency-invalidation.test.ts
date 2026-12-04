@@ -95,8 +95,7 @@ const CONTAINER_PARTIAL = [
 ].join('\n');
 
 afterEach(() => {
-  // rmSync of .rspack-cache hit ENOTEMPTY on CI (runs 47201142293, 47318763888); retry the removal.
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
   dirs.length = 0;
 });
 
