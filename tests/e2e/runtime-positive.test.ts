@@ -375,6 +375,68 @@ describe('T13 runtime proof', () => {
       '[SimpleApp] Service not found or token not registered: MissingService',
     );
   });
+
+  it('abstract token with a concrete provider resolves the subclass', async () => {
+    const outcome = await executeFixture(`
+import { defineBuilderConfig } from '@djodjonx/neosyringe';
+
+export abstract class Base { abstract go(): string }
+export class Impl extends Base { go() { return 'ok' } }
+
+export const c = defineBuilderConfig({
+  injections: [{ token: Base, provider: Impl }],
+});
+
+export async function run() {
+  const value = c.resolve(Base) instanceof Impl;
+  await c.destroy();
+  return value;
+}
+`);
+    expect(outcome.phase).toBe('ok');
+    expect(outcome.phase === 'ok' ? outcome.value : undefined).toBe(true);
+  }, 30_000);
+
+  it('build fails on an abstract token alone', async () => {
+    const outcome = await executeFixture(`
+import { defineBuilderConfig } from '@djodjonx/neosyringe';
+
+export abstract class Base { abstract go(): string }
+
+export const c = defineBuilderConfig({
+  injections: [{ token: Base }],
+});
+
+export function run() {
+  return 0;
+}
+`);
+    expect(outcome.phase).toBe('build');
+    expect(diagnosticOf(outcome)).toContain(
+      "Type mismatch: 'Base' is abstract and cannot be instantiated. Add a concrete provider, or a factory.",
+    );
+  }, 30_000);
+
+  it('build fails on an abstract provider for an interface', async () => {
+    const outcome = await executeFixture(`
+import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+
+export interface IRunner { go(): string }
+export abstract class AbstractRunner implements IRunner { abstract go(): string }
+
+export const c = defineBuilderConfig({
+  injections: [{ token: useInterface<IRunner>(), provider: AbstractRunner }],
+});
+
+export function run() {
+  return 0;
+}
+`);
+    expect(outcome.phase).toBe('build');
+    expect(diagnosticOf(outcome)).toContain(
+      "Type mismatch: 'AbstractRunner' is abstract and cannot be instantiated. Add a concrete provider, or a factory.",
+    );
+  }, 30_000);
 });
 
 /** The reproduction of issue 72: a real plugin transform, then a child process. */
