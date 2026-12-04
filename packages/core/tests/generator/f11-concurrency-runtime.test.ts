@@ -283,6 +283,7 @@ function emittedDeps(text: string): number[][] {
 describe('F11 an all-opaque graph writes a linear number of dependencies', () => {
   const STEPS = 200;
   for (const cell of OPEN_CELLS) {
+    // Measured on CI Node 22 with coverage: 4268–5032 ms (run 47285470763).
     it(`P13 ${STEPS} opaque steps at N=3: at most 2 emitted dependencies per job on average, still one after the other (${label(cell)})`, async () => {
       const specs: readonly Spec[] = names(STEPS, 'O').map((name) => ({ name, opaque: true }));
       await withRun(cell, specs, { concurrency: 3 }, async (run) => {
@@ -294,7 +295,7 @@ describe('F11 an all-opaque graph writes a linear number of dependencies', () =>
         expect(run.ctl.started).toEqual(specs.map((spec) => spec.name));
         expect(run.ctl.peak()).toBe(1);
       });
-    });
+    }, 30000);
 
     it(`P13 a second opaque step waits for the first one and for the free step between them, at N=3 (${label(cell)})`, async () => {
       const specs: readonly Spec[] = [{ name: 'B' }, { name: 'O1', opaque: true }, { name: 'D' }, { name: 'O2', opaque: true }];
