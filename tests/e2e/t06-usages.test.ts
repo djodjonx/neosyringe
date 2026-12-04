@@ -1,3 +1,8 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { executeFixture } from './helpers/execute-fixture';
 
@@ -277,4 +282,168 @@ describe('T06 e2e usages', () => {
     if (outcome.phase !== 'ok') return;
     expect(outcome.value).toBe(true);
   });
+});
+
+const E2E_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const e2eRequire = createRequire(path.join(E2E_ROOT, 'packages/unplugin/package.json'));
+
+const E2E_TYPES = [
+  'export interface ILogger { log(m: string): string }',
+  'export interface IMissing { x: number }',
+  'export interface IOther { y: number }',
+  'export class ConsoleLogger implements ILogger { log(m: string) { return m; } }',
+  '',
+].join('\n');
+
+const E2E_CONTAINER = [
+  "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';",
+  "import { ConsoleLogger, type ILogger } from './types';",
+  "export const container = defineBuilderConfig({ name: 'A', injections: [{ token: useInterface<ILogger>(), provider: ConsoleLogger }] });",
+  '',
+].join('\n');
+
+function e2eUse(token: string, exportName: string): string {
+  return [
+    "import { useInterface } from '@djodjonx/neosyringe';",
+    "import { container } from './container';",
+    `import type { ${token} } from './types';`,
+    `export const ${exportName} = () => container.resolve(useInterface<${token}>());`,
+    '',
+  ].join('\n');
+}
+
+function placeTree(files: Record<string, string>): string {
+  const dir = mkdtempSync(path.join(tmpdir(), 't06-e2e-'));
+  const syringe = path.join(E2E_ROOT, 'packages/neosyringe').replace(/\\/g, '/');
+  writeFileSync(path.join(dir, 'tsconfig.json'), JSON.stringify({
+    compilerOptions: {
+      target: 'ES2022',
+      module: 'ESNext',
+      moduleResolution: 'bundler',
+      strict: true,
+      paths: { '@djodjonx/neosyringe': [syringe] },
+    },
+    include: ['**/*.ts'],
+  }));
+  for (const [name, text] of Object.entries(files)) writeFileSync(path.join(dir, name), text);
+  return dir;
+}
+
+async function viteBuildWarnings(dir: string, entry: string): Promise<string[]> {
+  const plugin = e2eRequire('./dist/index.cjs') as {
+    neoSyringePlugin: { vite: (options: { project: string; validation: 'compatible' }) => { name: string } };
+  };
+  const vite = e2eRequire('vite') as { build: (config: object) => Promise<unknown> };
+  const seen: string[] = [];
+  const previous = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  try {
+    await vite.build({
+      configFile: false,
+      mode: 'production',
+      root: dir,
+      publicDir: false,
+      logLevel: 'silent',
+      plugins: [plugin.neoSyringePlugin.vite({ project: path.join(dir, 'tsconfig.json'), validation: 'compatible' })],
+      build: {
+        lib: { entry: path.join(dir, entry), formats: ['es'], fileName: 'app' },
+        minify: false,
+        write: false,
+        rollupOptions: {
+          onwarn(warning: { message?: string }, handler: (item: { message?: string }) => void) {
+            if (typeof warning.message === 'string') seen.push(warning.message);
+            handler(warning);
+          },
+        },
+      },
+    });
+    return seen;
+  } finally {
+    if (previous === undefined) Reflect.deleteProperty(process.env, 'NODE_ENV');
+    else process.env.NODE_ENV = previous;
+  }
+}
+
+async function viteBuildMessage(dir: string, entry: string): Promise<string> {
+  const plugin = e2eRequire('./dist/index.cjs') as {
+    neoSyringePlugin: { vite: (options: { project: string }) => { name: string } };
+  };
+  const vite = e2eRequire('vite') as { build: (config: object) => Promise<unknown> };
+  const previous = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  try {
+    await vite.build({
+      configFile: false,
+      mode: 'production',
+      root: dir,
+      publicDir: false,
+      logLevel: 'silent',
+      plugins: [plugin.neoSyringePlugin.vite({ project: path.join(dir, 'tsconfig.json') })],
+      build: {
+        lib: { entry: path.join(dir, entry), formats: ['es'], fileName: 'app' },
+        minify: false,
+        write: false,
+      },
+    });
+    return '';
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  } finally {
+    if (previous === undefined) Reflect.deleteProperty(process.env, 'NODE_ENV');
+    else process.env.NODE_ENV = previous;
+  }
+}
+
+describe('T06 vite build usage errors', () => {
+  it('T06-D5 vite build reports each usage error once', async () => {
+    const one = placeTree({
+      'types.ts': E2E_TYPES,
+      'container.ts': E2E_CONTAINER,
+      'use.ts': e2eUse('IMissing', 'broken'),
+    });
+    const two = placeTree({
+      'types.ts': E2E_TYPES,
+      'container.ts': E2E_CONTAINER,
+      'use.ts': e2eUse('IMissing', 'broken'),
+      'other.ts': e2eUse('IOther', 'also'),
+      'app.ts': "import './use';\nimport './other';\n",
+    });
+    try {
+      const single = await viteBuildMessage(one, 'use.ts');
+      expect(single).toContain('Build failed with 1 error');
+      expect(single).toContain('1 unregistered token(s)');
+      expect(single.split('unregistered token(s)').length - 1).toBe(1);
+      const both = await viteBuildMessage(two, 'app.ts');
+      expect(both).toContain('Build failed with 1 error');
+      expect(both).toContain('2 unregistered token(s)');
+      expect(both.split('unregistered token(s)').length - 1).toBe(1);
+      expect(both).toContain('/use.ts:');
+      expect(both).toContain('/other.ts:');
+    } finally {
+      rmSync(one, { recursive: true, force: true });
+      rmSync(two, { recursive: true, force: true });
+    }
+  }, 20_000);
+
+  it('T06-D5b compatible vite build warns once for an unknown receiver', async () => {
+    const dir = placeTree({
+      'tokens.ts': 'export interface IFoo { id: number }\n',
+      'f5.ts': [
+        "import { defineBuilderConfig, useInterface, type Container } from '@djodjonx/neosyringe';",
+        "import { IFoo } from './tokens';",
+        'export const containerB = defineBuilderConfig({ injections: [] });',
+        'function getContainer(): Container { return containerB; }',
+        'getContainer().resolve(useInterface<IFoo>());',
+        '',
+      ].join('\n'),
+    });
+    try {
+      const seen = await viteBuildWarnings(dir, 'f5.ts');
+      const unknown = seen.filter((message) => message.includes('NEO_UNKNOWN_CONTAINER'));
+      expect(unknown).toHaveLength(1);
+      expect(unknown[0]).toContain('/f5.ts:');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20_000);
 });

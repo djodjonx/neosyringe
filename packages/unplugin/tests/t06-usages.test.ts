@@ -1,8 +1,9 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createLogger, createServer, type Logger, type Plugin, type ViteDevServer } from 'vite';
 
 vi.mock('@djodjonx/neosyringe-core/generator', () => import('../../core/src/generator/index'));
 vi.mock('@djodjonx/neosyringe-core/analyzer', () => import('../../core/src/analyzer/index'));
@@ -436,4 +437,256 @@ describe('T06 plugin usages', () => {
       process.chdir(previous);
     }
   });
+});
+
+const DEV_TYPES = [
+  'export interface ILogger { log(m: string): string }',
+  'export interface IMissing { x: number }',
+  'export class ConsoleLogger implements ILogger { log(m: string) { return m; } }',
+  '',
+].join('\n');
+
+const DEV_CONTAINER = [
+  "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';",
+  "import { ConsoleLogger, type ILogger } from './types';",
+  "export const container = defineBuilderConfig({ name: 'A', injections: [{ token: useInterface<ILogger>(), provider: ConsoleLogger }] });",
+  '',
+].join('\n');
+
+const DEV_CONTAINER_BOTH = [
+  "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';",
+  "import { ConsoleLogger, type ILogger, type IMissing } from './types';",
+  'class MissingImpl implements IMissing { x = 1 }',
+  "export const container = defineBuilderConfig({ name: 'A', injections: [",
+  '  { token: useInterface<ILogger>(), provider: ConsoleLogger },',
+  '  { token: useInterface<IMissing>(), provider: MissingImpl },',
+  '] });',
+  '',
+].join('\n');
+
+const DEV_USE_MISSING = [
+  "import { useInterface } from '@djodjonx/neosyringe';",
+  "import { container } from './container';",
+  "import type { IMissing } from './types';",
+  'export const broken = () => container.resolve(useInterface<IMissing>());',
+  '',
+].join('\n');
+
+const DEV_USE_LOGGER = [
+  "import { useInterface } from '@djodjonx/neosyringe';",
+  "import { container } from './container';",
+  "import type { ILogger } from './types';",
+  'export const ok = () => container.resolve(useInterface<ILogger>());',
+  '',
+].join('\n');
+
+const DEV_CLOSED = [
+  "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+  'export class PublicRoot { label = 1 }',
+  'export class Hidden { label = 2 }',
+  'export const container = defineBuilderConfig({',
+  "  optimization: { mode: 'closed', roots: [PublicRoot] },",
+  '  injections: [{ token: PublicRoot }, { token: Hidden }],',
+  '});',
+  '',
+].join('\n');
+
+const DEV_USE_ROOT = [
+  "import { container, PublicRoot } from './container';",
+  'export const ok = () => container.resolve(PublicRoot);',
+  '',
+].join('\n');
+
+const DEV_USE_HIDDEN = [
+  "import { container, Hidden } from './container';",
+  'export const bad = () => container.resolve(Hidden);',
+  '',
+].join('\n');
+
+const SYRINGE = path.join(REPO, 'packages/neosyringe').replace(/\\/g, '/');
+
+function devProject(files: Record<string, string>): string {
+  const dir = realpathSync.native(mkdtempSync(path.join(tmpdir(), 't06-dev-')));
+  dirs.push(dir);
+  writeFileSync(path.join(dir, 'tsconfig.json'), JSON.stringify({
+    compilerOptions: {
+      target: 'ES2020',
+      module: 'ESNext',
+      moduleResolution: 'bundler',
+      strict: true,
+      skipLibCheck: true,
+      lib: ['ES2020'],
+      types: [],
+      baseUrl: '.',
+      paths: { '@djodjonx/neosyringe': [SYRINGE] },
+    },
+    include: ['**/*.ts'],
+  }));
+  for (const [name, text] of Object.entries(files)) writeFileSync(path.join(dir, name), text);
+  return dir;
+}
+
+function captureLogger(seen: string[]): Logger {
+  const logger = createLogger('silent');
+  logger.warn = (msg: string) => {
+    seen.push(String(msg));
+  };
+  logger.error = (msg: string) => {
+    seen.push(String(msg));
+  };
+  return logger;
+}
+
+async function openDev(
+  dir: string,
+  validation: 'strict' | 'compatible' | undefined,
+  watch: boolean,
+  extra?: Plugin,
+  seen?: string[],
+): Promise<ViteDevServer> {
+  return createServer({
+    root: dir,
+    configFile: false,
+    logLevel: 'silent',
+    customLogger: seen ? captureLogger(seen) : undefined,
+    appType: 'custom',
+    server: { middlewareMode: true, hmr: false, ws: false, watch: watch ? {} : null },
+    optimizeDeps: { noDiscovery: true },
+    plugins: [
+      neoSyringePlugin.vite({ project: path.join(dir, 'tsconfig.json'), validation }),
+      ...(extra ? [extra] : []),
+    ],
+  });
+}
+
+describe('T06 vite dev resolve check', () => {
+  it('T06-D1 dev server refuses an unregistered interface token', async () => {
+    const dir = devProject({ 'types.ts': DEV_TYPES, 'container.ts': DEV_CONTAINER, 'use.ts': DEV_USE_MISSING });
+    const previous = process.cwd();
+    process.chdir(dir);
+    const server = await openDev(dir, undefined, false);
+    try {
+      let failure: unknown;
+      try {
+        await server.environments.client.transformRequest('/use.ts');
+      } catch (error) {
+        failure = error;
+      }
+      const refused = failure as Error & { analysisErrors?: { code?: string }[] };
+      expect(refused.message).toMatch(/NEO_MISSING_PROVIDER[\s\S]*IMissing[\s\S]*use\.ts:4:\d+/);
+      expect(refused.analysisErrors?.map((entry) => entry.code)).toEqual(['NEO_MISSING_PROVIDER']);
+    } finally {
+      process.chdir(previous);
+      await server.close();
+    }
+  }, 20_000);
+
+  it('T06-D2 dev server serves a registered token', async () => {
+    const dir = devProject({ 'types.ts': DEV_TYPES, 'container.ts': DEV_CONTAINER, 'ok.ts': DEV_USE_LOGGER });
+    const previous = process.cwd();
+    process.chdir(dir);
+    const server = await openDev(dir, undefined, false);
+    try {
+      const served = await server.environments.client.transformRequest('/ok.ts');
+      expect(served?.code).toContain('resolve("ILogger_');
+    } finally {
+      process.chdir(previous);
+      await server.close();
+    }
+  }, 20_000);
+
+  it('T06-D3 dev server serves the module once the registration is added', async () => {
+    const dir = devProject({ 'types.ts': DEV_TYPES, 'container.ts': DEV_CONTAINER, 'use.ts': DEV_USE_MISSING });
+    const previous = process.cwd();
+    process.chdir(dir);
+    let armed = false;
+    let resolveWatch: () => void = () => {};
+    const watched = new Promise<void>((resolve) => {
+      resolveWatch = resolve;
+    });
+    const watcher: Plugin = {
+      name: 't06-d3-watch',
+      watchChange() {
+        if (armed) resolveWatch();
+      },
+    };
+    const server = await openDev(dir, undefined, true, watcher);
+    try {
+      await expect(server.environments.client.transformRequest('/use.ts')).rejects.toThrow(/NEO_MISSING_PROVIDER/);
+      armed = true;
+      writeFileSync(path.join(dir, 'container.ts'), DEV_CONTAINER_BOTH);
+      await watched;
+      const served = await server.environments.client.transformRequest('/use.ts');
+      expect(served?.code).toContain('resolve("IMissing_');
+    } finally {
+      process.chdir(previous);
+      await server.close();
+    }
+  }, 20_000);
+
+  it('T06-D4 compatible dev server warns on an unknown receiver and serves', async () => {
+    const dir = devProject({ 'tokens.ts': TOKENS, 'f5.ts': F5_SOURCE });
+    const previous = process.cwd();
+    process.chdir(dir);
+    const seen: string[] = [];
+    const compatible = await openDev(dir, 'compatible', false, undefined, seen);
+    try {
+      const served = await compatible.environments.client.transformRequest('/f5.ts');
+      expect(served?.code).toContain('resolve(');
+      const unknown = seen.filter((message) => message.includes('NEO_UNKNOWN_CONTAINER'));
+      expect(unknown).toHaveLength(1);
+    } finally {
+      process.chdir(previous);
+      await compatible.close();
+    }
+    process.chdir(dir);
+    const strict = await openDev(dir, 'strict', false);
+    try {
+      await expect(strict.environments.client.transformRequest('/f5.ts')).rejects.toThrow(/NEO_UNKNOWN_CONTAINER/);
+    } finally {
+      process.chdir(previous);
+      await strict.close();
+    }
+  }, 20_000);
+
+  it('T06-D6 dev server refuses a non-root of a closed container', async () => {
+    const dir = devProject({
+      'container.ts': DEV_CLOSED,
+      'root.ts': DEV_USE_ROOT,
+      'hidden.ts': DEV_USE_HIDDEN,
+    });
+    const previous = process.cwd();
+    process.chdir(dir);
+    const server = await openDev(dir, undefined, false);
+    try {
+      await server.environments.client.transformRequest('/container.ts');
+      await expect(server.environments.client.transformRequest('/hidden.ts')).rejects.toThrow(/NEO_ROOT_NOT_EXPORTED/);
+      const served = await server.environments.client.transformRequest('/root.ts');
+      expect(served?.code).toContain('resolve(PublicRoot)');
+    } finally {
+      process.chdir(previous);
+      await server.close();
+    }
+  }, 20_000);
+
+  it('T06-D7 compatible dev server still warns from buildEnd when it closes', async () => {
+    const dir = devProject({ 'tokens.ts': TOKENS, 'f5.ts': F5_SOURCE });
+    const previous = process.cwd();
+    process.chdir(dir);
+    const seen: string[] = [];
+    const server = await openDev(dir, 'compatible', false, undefined, seen);
+    try {
+      const served = await server.environments.client.transformRequest('/f5.ts');
+      expect(served?.code).toContain('resolve(');
+      const during = seen.filter((message) => message.includes('NEO_UNKNOWN_CONTAINER'));
+      expect(during).toHaveLength(1);
+      await server.close();
+      const unknown = seen.filter((message) => message.includes('NEO_UNKNOWN_CONTAINER'));
+      expect(unknown).toHaveLength(2);
+      expect(seen.join('\n')).not.toContain('_formatLog');
+    } finally {
+      process.chdir(previous);
+      await server.close();
+    }
+  }, 20_000);
 });
