@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { TSContext } from '@djodjonx/neosyringe-core/context';
 import { neoSyringePlugin } from '../src/index';
-import { assertNoOverlappingContainerEdits } from '../src/session';
+import { assertNoOverlappingContainerEdits, isContentQuery } from '../src/session';
 import neoSyringeTransformer from '../src/transformer';
 
 // A TypeScript Program built in the worker takes about 2 s here and up to 7.4 s under CPU load and coverage (6.6 s on CI run
@@ -484,6 +484,68 @@ export const used = token;
     const mod = runJs(dir, 'run.ts');
     expect(mod.used).toBe(tokenOf(first));
     expect(typeof (mod.container as { resolve?: unknown }).resolve).toBe('function');
+  });
+
+  it('T11-P5b-version-query', () => {
+    const dir = tempDir('t11-p5b-');
+    const project = writeTsconfig(dir);
+    const parentSource = [
+      "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';",
+      "import { ConsoleLogger, type ILogger } from './types';",
+      "export const parent = defineBuilderConfig({ name: 'P', injections: [{ token: useInterface<ILogger>(), provider: ConsoleLogger }] });",
+      '',
+    ].join('\n');
+    const types = [
+      'export interface ILogger { log(m: string): string }',
+      "export class ConsoleLogger implements ILogger { log(m: string) { return 'log:' + m; } }",
+      'export class UserService { constructor(readonly logger: ILogger) {} }',
+      '',
+    ].join('\n');
+    writeFiles(dir, { 'parent.ts': parentSource, 'types.ts': types });
+    chdir(dir);
+    const plugin = hooks({ project });
+    const versioned = codeOf(plugin.transform(parentSource, `${path.join(dir, 'parent.ts')}?v=1`));
+    const stamped = codeOf(plugin.transform(parentSource, `${path.join(dir, 'parent.ts')}?t=123`));
+    expect(versioned).toContain('class NeoContainer');
+    expect(stamped).toContain('class NeoContainer');
+  }, TEST_TIMEOUT);
+
+  it('T11-P5d-raw-query-transform', () => {
+    const dir = tempDir('t11-p5d-');
+    const project = writeTsconfig(dir);
+    const parentSource = [
+      "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';",
+      "import { ConsoleLogger, type ILogger } from './types';",
+      "export const parent = defineBuilderConfig({ name: 'P', injections: [{ token: useInterface<ILogger>(), provider: ConsoleLogger }] });",
+      '',
+    ].join('\n');
+    const types = [
+      'export interface ILogger { log(m: string): string }',
+      "export class ConsoleLogger implements ILogger { log(m: string) { return 'log:' + m; } }",
+      '',
+    ].join('\n');
+    writeFiles(dir, { 'parent.ts': parentSource, 'types.ts': types });
+    chdir(dir);
+    const plugin = hooks({ project });
+    expect(plugin.transform(parentSource, `${path.join(dir, 'parent.ts')}?raw`)).toBeUndefined();
+  });
+
+  it('T11-P5c-content-query-predicate', () => {
+    expect(isContentQuery('a.ts?raw')).toBe(true);
+    expect(isContentQuery('a.ts?x=1&url')).toBe(true);
+    expect(isContentQuery('a.ts?worker')).toBe(true);
+    expect(isContentQuery('a.ts?sharedworker')).toBe(true);
+    expect(isContentQuery('a.ts?raw#h')).toBe(true);
+    expect(isContentQuery('a.ts')).toBe(false);
+    expect(isContentQuery('a.ts?')).toBe(false);
+    expect(isContentQuery('a.ts?v=1')).toBe(false);
+    expect(isContentQuery('a.ts?t=123')).toBe(false);
+    expect(isContentQuery('a.ts?worker_file&type=module')).toBe(false);
+    expect(isContentQuery('App.vue?vue&type=script&lang.ts')).toBe(false);
+    expect(isContentQuery('a.ts?rawx')).toBe(false);
+    const plugin = hooks();
+    expect(plugin.transformInclude('/abs/a.ts?raw')).toBe(false);
+    expect(plugin.transformInclude('/abs/a.ts?worker_file&type=module')).toBe(true);
   });
 
   it('T11-P6-project-tsconfig', () => {
