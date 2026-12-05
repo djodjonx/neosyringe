@@ -1,5 +1,20 @@
 # @djodjonx/neosyringe
 
+## [0.4.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-v0.3.0...neosyringe-v0.4.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* give CommonJS consumers their own declarations under node16 ([#152](https://github.com/djodjonx/neosyringe/issues/152))
+
+### Bug Fixes
+
+* **core:** own, dispose and scope resources explicitly with terminal destroy and createScope (T09) ([#46](https://github.com/djodjonx/neosyringe/issues/46)) ([06cec7a](https://github.com/djodjonx/neosyringe/commit/06cec7afa89fd8722ef7e31f469264de52e73af9))
+* **core:** qualify package distribution and publish token manifests between packages (T15) ([#45](https://github.com/djodjonx/neosyringe/issues/45)) ([a324a56](https://github.com/djodjonx/neosyringe/commit/a324a56215277d3a6a2c913f3eb104d11f5d46c9))
+* give CommonJS consumers their own declarations under node16 ([#152](https://github.com/djodjonx/neosyringe/issues/152)) ([ed04d33](https://github.com/djodjonx/neosyringe/commit/ed04d336e38af2d51198e0a96e2af853ce4b4376))
+* **neosyringe:** align public container types with generated capabilities (T03) ([#34](https://github.com/djodjonx/neosyringe/issues/34)) ([c2bb025](https://github.com/djodjonx/neosyringe/commit/c2bb025261e92d0d93285ce84fe707fae45edc03))
+* **release:** publish npm packages with a valid provenance statement ([#111](https://github.com/djodjonx/neosyringe/issues/111)) ([3a81fd6](https://github.com/djodjonx/neosyringe/commit/3a81fd6adc4ae874f503340731b43c77009fa55d))
+
 ## [0.3.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-v0.2.2...neosyringe-v0.3.0) (2026-06-15)
 
 

@@ -1,5 +1,53 @@
 # @djodjonx/neosyringe-cli
 
+## [0.5.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-cli-v0.4.1...neosyringe-cli-v0.5.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **ui:** ship the graph page without CDN scripts or absolute paths ([#150](https://github.com/djodjonx/neosyringe/issues/150))
+* **core:** refuse an abstract class the container would instantiate ([#148](https://github.com/djodjonx/neosyringe/issues/148))
+* **core:** refuse a token type declared by two versions of one package ([#143](https://github.com/djodjonx/neosyringe/issues/143))
+* **core:** report unreadable tokens at their registration and show analysis failures ([#130](https://github.com/djodjonx/neosyringe/issues/130))
+* **cli:** fail graph exports on an invalid graph and keep stdout clean ([#129](https://github.com/djodjonx/neosyringe/issues/129))
+* **cli:** reject unknown arguments and flags without a value ([#127](https://github.com/djodjonx/neosyringe/issues/127))
+* **core:** stop every build tool on a TypeScript outside the supported range ([#117](https://github.com/djodjonx/neosyringe/issues/117))
+* **core:** report a container that is not assigned to a variable in the CLI and the editor ([#116](https://github.com/djodjonx/neosyringe/issues/116))
+* **cli:** fail the check when no file or container was analysed ([#115](https://github.com/djodjonx/neosyringe/issues/115))
+
+### Features
+
+* **core:** stable diagnostics, retention report and explain command (T19) ([#50](https://github.com/djodjonx/neosyringe/issues/50)) ([fc0bbb9](https://github.com/djodjonx/neosyringe/commit/fc0bbb9a87bed0ec123aa9630f992a4cc78a49bc))
+* support TypeScript 6 in the plugin, the CLI and the editor ([#133](https://github.com/djodjonx/neosyringe/issues/133)) ([32dd7ce](https://github.com/djodjonx/neosyringe/commit/32dd7ce945a064ca9565eb267a40c6304d697d6a))
+
+
+### Bug Fixes
+
+* **ci:** repair Windows paths, checkout and archive validation ([#63](https://github.com/djodjonx/neosyringe/issues/63)) ([d8dfed3](https://github.com/djodjonx/neosyringe/commit/d8dfed3b98a585999d596aed45e40ef9dd94372d))
+* **cli:** fail graph exports on an invalid graph and keep stdout clean ([#129](https://github.com/djodjonx/neosyringe/issues/129)) ([601b73e](https://github.com/djodjonx/neosyringe/commit/601b73edbdeee63a2abda7405376042f7a812a12))
+* **cli:** fail the check when no file or container was analysed ([#115](https://github.com/djodjonx/neosyringe/issues/115)) ([e9cf2b2](https://github.com/djodjonx/neosyringe/commit/e9cf2b2ca3ae87e4e19cf6178b43ee2dc558c49a))
+* **cli:** reject unknown arguments and flags without a value ([#127](https://github.com/djodjonx/neosyringe/issues/127)) ([a6c058f](https://github.com/djodjonx/neosyringe/commit/a6c058fdbb1a8595f9d6c605202f8e7fd43bcafe))
+* **cli:** write complete output when stdout is a pipe ([#128](https://github.com/djodjonx/neosyringe/issues/128)) ([ddb9d94](https://github.com/djodjonx/neosyringe/commit/ddb9d941c57ac0db65d4c76c30d2848ed41502fa))
+* **core:** qualify package distribution and publish token manifests between packages (T15) ([#45](https://github.com/djodjonx/neosyringe/issues/45)) ([a324a56](https://github.com/djodjonx/neosyringe/commit/a324a56215277d3a6a2c913f3eb104d11f5d46c9))
+* **core:** refuse a token type declared by two versions of one package ([#143](https://github.com/djodjonx/neosyringe/issues/143)) ([33f7f18](https://github.com/djodjonx/neosyringe/commit/33f7f18eaae423b8652f9812ff85a943dbe88861))
+* **core:** refuse an abstract class the container would instantiate ([#148](https://github.com/djodjonx/neosyringe/issues/148)) ([47de1ee](https://github.com/djodjonx/neosyringe/commit/47de1eeb7c4ba93b15fa3e3207126a8aa5fcbec2))
+* **core:** report a container that is not assigned to a variable in the CLI and the editor ([#116](https://github.com/djodjonx/neosyringe/issues/116)) ([f307c2a](https://github.com/djodjonx/neosyringe/commit/f307c2adcaeeb3f0559eb6a8639a5cbc05d3af66))
+* **core:** report unreadable tokens at their registration and show analysis failures ([#130](https://github.com/djodjonx/neosyringe/issues/130)) ([b0a331a](https://github.com/djodjonx/neosyringe/commit/b0a331acddc3c138155942e5f978ee9fb5e668ea))
+* **core:** stop every build tool on a TypeScript outside the supported range ([#117](https://github.com/djodjonx/neosyringe/issues/117)) ([a06beb6](https://github.com/djodjonx/neosyringe/commit/a06beb6e453052a69dee2e026eff37c2664563bd))
+* preserve generated token types and qualify exact release archives ([#65](https://github.com/djodjonx/neosyringe/issues/65)) ([5ba3347](https://github.com/djodjonx/neosyringe/commit/5ba3347a74a9cc6b49780dc436949d76093e232a))
+* **release:** publish npm packages with a valid provenance statement ([#111](https://github.com/djodjonx/neosyringe/issues/111)) ([3a81fd6](https://github.com/djodjonx/neosyringe/commit/3a81fd6adc4ae874f503340731b43c77009fa55d))
+* **ui:** ship the graph page without CDN scripts or absolute paths ([#150](https://github.com/djodjonx/neosyringe/issues/150)) ([76f787c](https://github.com/djodjonx/neosyringe/commit/76f787cf2bc2c953d788241d8455929cc35d9803))
+* **unplugin:** one compilation session for plugin, transformer and CLI (T11) ([#40](https://github.com/djodjonx/neosyringe/issues/40)) ([d02a5da](https://github.com/djodjonx/neosyringe/commit/d02a5da1498a7fa4d6bffba773eff9f5584021d0))
+* **unplugin:** recognise NeoSyringe markers by symbol provenance (T01) ([#35](https://github.com/djodjonx/neosyringe/issues/35)) ([f997f0f](https://github.com/djodjonx/neosyringe/commit/f997f0f253d7ba703ce8982fe57f48d5b3932282))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.0.0
+    * @djodjonx/neosyringe-ui bumped to 0.3.0
+
 ## [0.4.1](https://github.com/djodjonx/neosyringe/compare/neosyringe-cli-v0.4.0...neosyringe-cli-v0.4.1) (2026-09-12)
 
 

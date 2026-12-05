@@ -1,21 +1,39 @@
 {
   "name": "@djodjonx/neosyringe-core",
-  "version": "3.2.0",
+  "version": "4.0.0",
   "description": "Core analysis and generation logic for NeoSyringe",
   "type": "module",
   "license": "MIT",
   "exports": {
     "./analyzer": {
-      "import": { "types": "./dist/analyzer/index.d.mts", "default": "./dist/analyzer/index.mjs" },
-      "require": { "types": "./dist/analyzer/index.d.cts", "default": "./dist/analyzer/index.cjs" }
+      "import": {
+        "types": "./dist/analyzer/index.d.mts",
+        "default": "./dist/analyzer/index.mjs"
+      },
+      "require": {
+        "types": "./dist/analyzer/index.d.cts",
+        "default": "./dist/analyzer/index.cjs"
+      }
     },
     "./generator": {
-      "import": { "types": "./dist/generator/index.d.mts", "default": "./dist/generator/index.mjs" },
-      "require": { "types": "./dist/generator/index.d.cts", "default": "./dist/generator/index.cjs" }
+      "import": {
+        "types": "./dist/generator/index.d.mts",
+        "default": "./dist/generator/index.mjs"
+      },
+      "require": {
+        "types": "./dist/generator/index.d.cts",
+        "default": "./dist/generator/index.cjs"
+      }
     },
     "./context": {
-      "import": { "types": "./dist/TSContext.d.mts", "default": "./dist/TSContext.mjs" },
-      "require": { "types": "./dist/TSContext.d.cts", "default": "./dist/TSContext.cjs" }
+      "import": {
+        "types": "./dist/TSContext.d.mts",
+        "default": "./dist/TSContext.mjs"
+      },
+      "require": {
+        "types": "./dist/TSContext.d.cts",
+        "default": "./dist/TSContext.cjs"
+      }
     }
   },
   "files": [

@@ -1,6 +1,6 @@
 {
   "name": "@djodjonx/neosyringe-plugin",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "NeoSyringe build plugin (Vite, Rollup, Webpack)",
   "type": "module",
   "license": "MIT",
@@ -12,12 +12,24 @@
   },
   "exports": {
     ".": {
-      "import": { "types": "./dist/index.d.mts", "default": "./dist/index.mjs" },
-      "require": { "types": "./dist/index.d.cts", "default": "./dist/index.cjs" }
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     },
     "./transformer": {
-      "import": { "types": "./dist/transformer.d.mts", "default": "./dist/transformer.mjs" },
-      "require": { "types": "./dist/transformer.d.cts", "default": "./dist/transformer.cjs" }
+      "import": {
+        "types": "./dist/transformer.d.mts",
+        "default": "./dist/transformer.mjs"
+      },
+      "require": {
+        "types": "./dist/transformer.d.cts",
+        "default": "./dist/transformer.cjs"
+      }
     }
   },
   "files": [

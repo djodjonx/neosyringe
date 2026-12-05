@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.3.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-ui-v0.2.1...neosyringe-ui-v0.3.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* give CommonJS consumers their own declarations under node16 ([#152](https://github.com/djodjonx/neosyringe/issues/152))
+* **ui:** ship the graph page without CDN scripts or absolute paths ([#150](https://github.com/djodjonx/neosyringe/issues/150))
+
+### Features
+
+* **core:** stable diagnostics, retention report and explain command (T19) ([#50](https://github.com/djodjonx/neosyringe/issues/50)) ([fc0bbb9](https://github.com/djodjonx/neosyringe/commit/fc0bbb9a87bed0ec123aa9630f992a4cc78a49bc))
+* **vscode:** codelens opens graph on correct container via postMessage ([91e267b](https://github.com/djodjonx/neosyringe/commit/91e267bc6f78cce3a75095c16741ee41300bc88a))
+
+
+### Bug Fixes
+
+* **ci:** repair Windows paths, checkout and archive validation ([#63](https://github.com/djodjonx/neosyringe/issues/63)) ([d8dfed3](https://github.com/djodjonx/neosyringe/commit/d8dfed3b98a585999d596aed45e40ef9dd94372d))
+* give CommonJS consumers their own declarations under node16 ([#152](https://github.com/djodjonx/neosyringe/issues/152)) ([ed04d33](https://github.com/djodjonx/neosyringe/commit/ed04d336e38af2d51198e0a96e2af853ce4b4376))
+* **release:** publish npm packages with a valid provenance statement ([#111](https://github.com/djodjonx/neosyringe/issues/111)) ([3a81fd6](https://github.com/djodjonx/neosyringe/commit/3a81fd6adc4ae874f503340731b43c77009fa55d))
+* **ui:** declare DATA before running the inline standalone script ([cae054e](https://github.com/djodjonx/neosyringe/commit/cae054ecd8703913da3cb71ef1b9d9affef3ca43))
+* **ui:** rename 'Value' to 'useValue' in legend/stats, move detail panel below graph ([cbbbe5f](https://github.com/djodjonx/neosyringe/commit/cbbbe5f8e4a152dea7c75a57a5eec717b5280ed6))
+* **ui:** reset edge styles before highlighting new node selection ([b2d0033](https://github.com/djodjonx/neosyringe/commit/b2d0033ca3ff139fd50f1c74160d7de2939f64a2))
+* **ui:** ship the graph page without CDN scripts or absolute paths ([#150](https://github.com/djodjonx/neosyringe/issues/150)) ([76f787c](https://github.com/djodjonx/neosyringe/commit/76f787cf2bc2c953d788241d8455929cc35d9803))
+* **unplugin:** devtools registry per container and file, serve-only, full serialization (T12) ([#41](https://github.com/djodjonx/neosyringe/issues/41)) ([86cba45](https://github.com/djodjonx/neosyringe/commit/86cba45822111f2614360b511bf2f5a05cf03721))
+* **vscode:** fix CSP blocking, event delegation, refresh, layout improvements ([97545a3](https://github.com/djodjonx/neosyringe/commit/97545a3f3dbf4c232eb58ddeb779312cd064e8a2))
+* **vscode:** harden the graph webview ([#132](https://github.com/djodjonx/neosyringe/issues/132)) ([3dc9a0a](https://github.com/djodjonx/neosyringe/commit/3dc9a0a0793099b8bdcfc5353f68c2ecb9c5f305))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.0.0
+
 ## [0.2.1](https://github.com/djodjonx/neosyringe/compare/neosyringe-ui-v0.2.0...neosyringe-ui-v0.2.1) (2026-09-12)
 
 
