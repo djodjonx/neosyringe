@@ -1,5 +1,71 @@
 # @djodjonx/neosyringe-plugin
 
+## [0.7.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-plugin-v0.6.1...neosyringe-plugin-v0.7.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **unplugin:** fail the no-bundler tsc build on TypeScript 7 with NEO_TYPESCRIPT_UNSUPPORTED ([#154](https://github.com/djodjonx/neosyringe/issues/154))
+* give CommonJS consumers their own declarations under node16 ([#152](https://github.com/djodjonx/neosyringe/issues/152))
+* **ui:** ship the graph page without CDN scripts or absolute paths ([#150](https://github.com/djodjonx/neosyringe/issues/150))
+* **core:** report unreadable tokens at their registration and show analysis failures ([#130](https://github.com/djodjonx/neosyringe/issues/130))
+* **unplugin:** report transformer errors as TypeScript diagnostics ([#124](https://github.com/djodjonx/neosyringe/issues/124))
+* **unplugin:** resolve the tsconfig from the bundler root and refuse a references-only tsconfig ([#123](https://github.com/djodjonx/neosyringe/issues/123))
+* **unplugin:** fail the build when a container call is left untransformed ([#122](https://github.com/djodjonx/neosyringe/issues/122))
+* **core:** stop every build tool on a TypeScript outside the supported range ([#117](https://github.com/djodjonx/neosyringe/issues/117))
+* **core:** refuse configuration shapes the build cannot read ([#112](https://github.com/djodjonx/neosyringe/issues/112))
+
+### Features
+
+* support TypeScript 6 in the plugin, the CLI and the editor ([#133](https://github.com/djodjonx/neosyringe/issues/133)) ([32dd7ce](https://github.com/djodjonx/neosyringe/commit/32dd7ce945a064ca9565eb267a40c6304d697d6a))
+
+
+### Bug Fixes
+
+* **ci:** repair Windows paths, checkout and archive validation ([#63](https://github.com/djodjonx/neosyringe/issues/63)) ([d8dfed3](https://github.com/djodjonx/neosyringe/commit/d8dfed3b98a585999d596aed45e40ef9dd94372d))
+* **core:** canonical token identity without silent collision (T02) ([#37](https://github.com/djodjonx/neosyringe/issues/37)) ([c8be9d5](https://github.com/djodjonx/neosyringe/commit/c8be9d5e65f8fd170ba7bfd65e8aff3b9047913b))
+* **core:** closed optimization mode with roots, eager and safe graph pruning (T16) ([#48](https://github.com/djodjonx/neosyringe/issues/48)) ([f20cab3](https://github.com/djodjonx/neosyringe/commit/f20cab3c3bc90fb521d292f8faaa75cdb1d7da31))
+* **core:** emit generated code that typechecks under strict compiler flags ([#138](https://github.com/djodjonx/neosyringe/issues/138)) ([a66f324](https://github.com/djodjonx/neosyringe/commit/a66f324a7fb182754558993a9bf4ea2cc154dd10))
+* **core:** key parent-provided factory dependencies by their token id ([#125](https://github.com/djodjonx/neosyringe/issues/125)) ([4901794](https://github.com/djodjonx/neosyringe/commit/49017944026ba15d8af625be73c67808c9f2cdab))
+* **core:** name the token in runtime lifecycle errors ([#141](https://github.com/djodjonx/neosyringe/issues/141)) ([d4494ce](https://github.com/djodjonx/neosyringe/commit/d4494ce2fa838691858cc7a21be7b5c4c4e15592))
+* **core:** refuse configuration shapes the build cannot read ([#112](https://github.com/djodjonx/neosyringe/issues/112)) ([6f71699](https://github.com/djodjonx/neosyringe/commit/6f71699fcff2a64a153547f54f8d759fbbd0d9ef))
+* **core:** report unreadable tokens at their registration and show analysis failures ([#130](https://github.com/djodjonx/neosyringe/issues/130)) ([b0a331a](https://github.com/djodjonx/neosyringe/commit/b0a331acddc3c138155942e5f978ee9fb5e668ea))
+* **core:** reset caches on override and clearOverrides, build-time testOverrides (T10) ([#47](https://github.com/djodjonx/neosyringe/issues/47)) ([4ac260c](https://github.com/djodjonx/neosyringe/commit/4ac260c6fe20c59edb95a233e364b2cb2b2113e8))
+* **core:** stop child containers from retaining parent transients ([#120](https://github.com/djodjonx/neosyringe/issues/120)) ([bcc5dfb](https://github.com/djodjonx/neosyringe/commit/bcc5dfbc9d3c3e48c35051f8104bcc5e5a35d324))
+* **core:** stop every build tool on a TypeScript outside the supported range ([#117](https://github.com/djodjonx/neosyringe/issues/117)) ([a06beb6](https://github.com/djodjonx/neosyringe/commit/a06beb6e453052a69dee2e026eff37c2664563bd))
+* **core:** validate factory dependencies in the graph and limit the factory context (T05) ([#39](https://github.com/djodjonx/neosyringe/issues/39)) ([3ad0be1](https://github.com/djodjonx/neosyringe/commit/3ad0be187bb61e5dc6bb7f858f355b4e41b1a105))
+* **core:** validate resolve and resolveAll against the container each call targets (T06) ([#42](https://github.com/djodjonx/neosyringe/issues/42)) ([cfc9347](https://github.com/djodjonx/neosyringe/commit/cfc9347e996cfefba63a874fe9c5c79a27801d83))
+* give CommonJS consumers their own declarations under node16 ([#152](https://github.com/djodjonx/neosyringe/issues/152)) ([ed04d33](https://github.com/djodjonx/neosyringe/commit/ed04d336e38af2d51198e0a96e2af853ce4b4376))
+* preserve generated token types and qualify exact release archives ([#65](https://github.com/djodjonx/neosyringe/issues/65)) ([5ba3347](https://github.com/djodjonx/neosyringe/commit/5ba3347a74a9cc6b49780dc436949d76093e232a))
+* **release:** publish npm packages with a valid provenance statement ([#111](https://github.com/djodjonx/neosyringe/issues/111)) ([3a81fd6](https://github.com/djodjonx/neosyringe/commit/3a81fd6adc4ae874f503340731b43c77009fa55d))
+* **ui:** ship the graph page without CDN scripts or absolute paths ([#150](https://github.com/djodjonx/neosyringe/issues/150)) ([76f787c](https://github.com/djodjonx/neosyringe/commit/76f787cf2bc2c953d788241d8455929cc35d9803))
+* **unplugin:** annotate generated containers and definePartialConfig calls as PURE (T14) ([#36](https://github.com/djodjonx/neosyringe/issues/36)) ([33dc374](https://github.com/djodjonx/neosyringe/commit/33dc3741921fce3a464d6493b33f3d9072971286))
+* **unplugin:** devtools registry per container and file, serve-only, full serialization (T12) ([#41](https://github.com/djodjonx/neosyringe/issues/41)) ([86cba45](https://github.com/djodjonx/neosyringe/commit/86cba45822111f2614360b511bf2f5a05cf03721))
+* **unplugin:** emit source maps for transformed files in webpack and Rspack ([#142](https://github.com/djodjonx/neosyringe/issues/142)) ([75aaf47](https://github.com/djodjonx/neosyringe/commit/75aaf478029bc9ac7b8f7153bd54c70ce25e09ad))
+* **unplugin:** fail the build when a container call is left untransformed ([#122](https://github.com/djodjonx/neosyringe/issues/122)) ([5fb89f7](https://github.com/djodjonx/neosyringe/commit/5fb89f7c9342c44013816bf84730d5eedbeda935))
+* **unplugin:** fail the no-bundler tsc build on TypeScript 7 with NEO_TYPESCRIPT_UNSUPPORTED ([#154](https://github.com/djodjonx/neosyringe/issues/154)) ([5b1fe90](https://github.com/djodjonx/neosyringe/commit/5b1fe90f7dadf8926de41e0cf7f47762688b7799))
+* **unplugin:** ignore module ids whose query replaces the file content ([#144](https://github.com/djodjonx/neosyringe/issues/144)) ([678e2cd](https://github.com/djodjonx/neosyringe/commit/678e2cd389f0c73b44805f810e2fb4c6dcb4857a))
+* **unplugin:** one compilation session for plugin, transformer and CLI (T11) ([#40](https://github.com/djodjonx/neosyringe/issues/40)) ([d02a5da](https://github.com/djodjonx/neosyringe/commit/d02a5da1498a7fa4d6bffba773eff9f5584021d0))
+* **unplugin:** recognise NeoSyringe markers by symbol provenance (T01) ([#35](https://github.com/djodjonx/neosyringe/issues/35)) ([f997f0f](https://github.com/djodjonx/neosyringe/commit/f997f0f253d7ba703ce8982fe57f48d5b3932282))
+* **unplugin:** regenerate the container when a file it depends on changes ([#113](https://github.com/djodjonx/neosyringe/issues/113)) ([7632559](https://github.com/djodjonx/neosyringe/commit/7632559799810e4f2b6934bf97ae7bf4f9e340c5))
+* **unplugin:** report transformer errors as TypeScript diagnostics ([#124](https://github.com/djodjonx/neosyringe/issues/124)) ([73df310](https://github.com/djodjonx/neosyringe/commit/73df310a113a4cd1d8aff29c5ff015c960f7b4f3))
+* **unplugin:** resolve the tsconfig from the bundler root and refuse a references-only tsconfig ([#123](https://github.com/djodjonx/neosyringe/issues/123)) ([f657262](https://github.com/djodjonx/neosyringe/commit/f65726278a37cb43ed111fb0980dfb7e405385ac))
+* **unplugin:** run the resolve check in the Vite dev server ([#145](https://github.com/djodjonx/neosyringe/issues/145)) ([9dd1f58](https://github.com/djodjonx/neosyringe/commit/9dd1f58913ad7cd3057db290ed9194c5390c35fa))
+
+
+### Performance Improvements
+
+* **unplugin:** analyse each container once per build ([#126](https://github.com/djodjonx/neosyringe/issues/126)) ([770c4ee](https://github.com/djodjonx/neosyringe/commit/770c4ee00ed81fa2b9f8b3e23c3153dbed76a82a))
+* **unplugin:** content-based tsconfig invalidation, per-instance caches and compile-cost benchmark (T18) ([#52](https://github.com/djodjonx/neosyringe/issues/52)) ([bf23efa](https://github.com/djodjonx/neosyringe/commit/bf23efa6bff03ed0f67cc86b45996381f1305a08))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.0.0
+    * @djodjonx/neosyringe-ui bumped to 0.3.0
+
 ## [0.6.1](https://github.com/djodjonx/neosyringe/compare/neosyringe-plugin-v0.6.0...neosyringe-plugin-v0.6.1) (2026-09-12)
 
 

@@ -1,5 +1,80 @@
 # @djodjonx/neosyringe-core
 
+## [4.0.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-core-v3.2.0...neosyringe-core-v4.0.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* give CommonJS consumers their own declarations under node16 ([#152](https://github.com/djodjonx/neosyringe/issues/152))
+* **core:** refuse an abstract class the container would instantiate ([#148](https://github.com/djodjonx/neosyringe/issues/148))
+* **core:** refuse a token type declared by two versions of one package ([#143](https://github.com/djodjonx/neosyringe/issues/143))
+* **core:** report unreadable tokens at their registration and show analysis failures ([#130](https://github.com/djodjonx/neosyringe/issues/130))
+* **unplugin:** report transformer errors as TypeScript diagnostics ([#124](https://github.com/djodjonx/neosyringe/issues/124))
+* **unplugin:** resolve the tsconfig from the bundler root and refuse a references-only tsconfig ([#123](https://github.com/djodjonx/neosyringe/issues/123))
+* **unplugin:** fail the build when a container call is left untransformed ([#122](https://github.com/djodjonx/neosyringe/issues/122))
+* **core:** record an eager start failure on synchronous containers ([#121](https://github.com/djodjonx/neosyringe/issues/121))
+* **core:** wait for a factory-built resource before disposing its dependencies ([#119](https://github.com/djodjonx/neosyringe/issues/119))
+* **core:** stop every build tool on a TypeScript outside the supported range ([#117](https://github.com/djodjonx/neosyringe/issues/117))
+* **core:** report a container that is not assigned to a variable in the CLI and the editor ([#116](https://github.com/djodjonx/neosyringe/issues/116))
+* **cli:** fail the check when no file or container was analysed ([#115](https://github.com/djodjonx/neosyringe/issues/115))
+* **core:** refuse configuration shapes the build cannot read ([#112](https://github.com/djodjonx/neosyringe/issues/112))
+
+### Features
+
+* **core:** direct per-registration access and explicit full and minimal profiles (T17) ([#49](https://github.com/djodjonx/neosyringe/issues/49)) ([2ddfadb](https://github.com/djodjonx/neosyringe/commit/2ddfadb5273ce0a2b3ecec18e68dc66240a28f64))
+* **core:** stable diagnostics, retention report and explain command (T19) ([#50](https://github.com/djodjonx/neosyringe/issues/50)) ([fc0bbb9](https://github.com/djodjonx/neosyringe/commit/fc0bbb9a87bed0ec123aa9630f992a4cc78a49bc))
+* support TypeScript 6 in the plugin, the CLI and the editor ([#133](https://github.com/djodjonx/neosyringe/issues/133)) ([32dd7ce](https://github.com/djodjonx/neosyringe/commit/32dd7ce945a064ca9565eb267a40c6304d697d6a))
+
+
+### Bug Fixes
+
+* **ci:** repair Windows paths, checkout and archive validation ([#63](https://github.com/djodjonx/neosyringe/issues/63)) ([d8dfed3](https://github.com/djodjonx/neosyringe/commit/d8dfed3b98a585999d596aed45e40ef9dd94372d))
+* **ci:** validate release workflow contexts before merge ([#66](https://github.com/djodjonx/neosyringe/issues/66)) ([d29a1a0](https://github.com/djodjonx/neosyringe/commit/d29a1a08de6d3ae5fe47209fd4f78e5940fe9b6e))
+* **cli:** fail the check when no file or container was analysed ([#115](https://github.com/djodjonx/neosyringe/issues/115)) ([e9cf2b2](https://github.com/djodjonx/neosyringe/commit/e9cf2b2ca3ae87e4e19cf6178b43ee2dc558c49a))
+* **core:** canonical token identity without silent collision (T02) ([#37](https://github.com/djodjonx/neosyringe/issues/37)) ([c8be9d5](https://github.com/djodjonx/neosyringe/commit/c8be9d5e65f8fd170ba7bfd65e8aff3b9047913b))
+* **core:** closed optimization mode with roots, eager and safe graph pruning (T16) ([#48](https://github.com/djodjonx/neosyringe/issues/48)) ([f20cab3](https://github.com/djodjonx/neosyringe/commit/f20cab3c3bc90fb521d292f8faaa75cdb1d7da31))
+* **core:** dispose dependents before the services they depend on ([#118](https://github.com/djodjonx/neosyringe/issues/118)) ([96c1a9a](https://github.com/djodjonx/neosyringe/commit/96c1a9afe7b7bf3e5d3719279a38bd63f38083ef))
+* **core:** emit generated code that typechecks under strict compiler flags ([#138](https://github.com/djodjonx/neosyringe/issues/138)) ([a66f324](https://github.com/djodjonx/neosyringe/commit/a66f324a7fb182754558993a9bf4ea2cc154dd10))
+* **core:** follow the result of createScope() to its container in strict usage checks ([#57](https://github.com/djodjonx/neosyringe/issues/57)) ([84ceafd](https://github.com/djodjonx/neosyringe/commit/84ceafd8865171a54383dd4003be559ce7783a68))
+* **core:** give each multi contribution its own state, cache key and disposal (T08) ([#44](https://github.com/djodjonx/neosyringe/issues/44)) ([79e5409](https://github.com/djodjonx/neosyringe/commit/79e540904b849bc9885f54cb3fd0b056870e96d7))
+* **core:** ignore an abort that arrives after initialization completed ([#140](https://github.com/djodjonx/neosyringe/issues/140)) ([1da5f26](https://github.com/djodjonx/neosyringe/commit/1da5f26ef6ca2541207b7cc743c5f0717ac86fa0))
+* **core:** keep the process alive when a disposer rejects during destroy ([#114](https://github.com/djodjonx/neosyringe/issues/114)) ([a54b4e7](https://github.com/djodjonx/neosyringe/commit/a54b4e7ceb4163d297bbfca18f5deee8a3a5b7ca))
+* **core:** key parent-provided factory dependencies by their token id ([#125](https://github.com/djodjonx/neosyringe/issues/125)) ([4901794](https://github.com/djodjonx/neosyringe/commit/49017944026ba15d8af625be73c67808c9f2cdab))
+* **core:** name the token in runtime lifecycle errors ([#141](https://github.com/djodjonx/neosyringe/issues/141)) ([d4494ce](https://github.com/djodjonx/neosyringe/commit/d4494ce2fa838691858cc7a21be7b5c4c4e15592))
+* **core:** one constructor signature and registration graph for both analysis paths (T04) ([#38](https://github.com/djodjonx/neosyringe/issues/38)) ([a6f51ed](https://github.com/djodjonx/neosyringe/commit/a6f51edc48113263bd10c056008e8b29727834ec))
+* **core:** own, dispose and scope resources explicitly with terminal destroy and createScope (T09) ([#46](https://github.com/djodjonx/neosyringe/issues/46)) ([06cec7a](https://github.com/djodjonx/neosyringe/commit/06cec7afa89fd8722ef7e31f469264de52e73af9))
+* **core:** qualify package distribution and publish token manifests between packages (T15) ([#45](https://github.com/djodjonx/neosyringe/issues/45)) ([a324a56](https://github.com/djodjonx/neosyringe/commit/a324a56215277d3a6a2c913f3eb104d11f5d46c9))
+* **core:** record an eager start failure on synchronous containers ([#121](https://github.com/djodjonx/neosyringe/issues/121)) ([94cd019](https://github.com/djodjonx/neosyringe/commit/94cd019590d5269219b2567fc8bb60de65fa8b7e))
+* **core:** refuse a disposable transient captured by a singleton ([#56](https://github.com/djodjonx/neosyringe/issues/56)) ([9694a46](https://github.com/djodjonx/neosyringe/commit/9694a46a23a191aa88b2431402fcb6dae0ae9f0f))
+* **core:** refuse a token type declared by two versions of one package ([#143](https://github.com/djodjonx/neosyringe/issues/143)) ([33f7f18](https://github.com/djodjonx/neosyringe/commit/33f7f18eaae423b8652f9812ff85a943dbe88861))
+* **core:** refuse an abstract class the container would instantiate ([#148](https://github.com/djodjonx/neosyringe/issues/148)) ([47de1ee](https://github.com/djodjonx/neosyringe/commit/47de1eeb7c4ba93b15fa3e3207126a8aa5fcbec2))
+* **core:** refuse configuration shapes the build cannot read ([#112](https://github.com/djodjonx/neosyringe/issues/112)) ([6f71699](https://github.com/djodjonx/neosyringe/commit/6f71699fcff2a64a153547f54f8d759fbbd0d9ef))
+* **core:** report a container that is not assigned to a variable in the CLI and the editor ([#116](https://github.com/djodjonx/neosyringe/issues/116)) ([f307c2a](https://github.com/djodjonx/neosyringe/commit/f307c2adcaeeb3f0559eb6a8639a5cbc05d3af66))
+* **core:** report unreadable tokens at their registration and show analysis failures ([#130](https://github.com/djodjonx/neosyringe/issues/130)) ([b0a331a](https://github.com/djodjonx/neosyringe/commit/b0a331acddc3c138155942e5f978ee9fb5e668ea))
+* **core:** reset caches on override and clearOverrides, build-time testOverrides (T10) ([#47](https://github.com/djodjonx/neosyringe/issues/47)) ([4ac260c](https://github.com/djodjonx/neosyringe/commit/4ac260c6fe20c59edb95a233e364b2cb2b2113e8))
+* **core:** resolve { all } of an open parent multi token in child factories ([#54](https://github.com/djodjonx/neosyringe/issues/54)) ([65f3521](https://github.com/djodjonx/neosyringe/commit/65f3521ef28c6c64c4817ba16247b7b636bb60c6))
+* **core:** shared async initialization with an explicit container state machine (T07) ([#43](https://github.com/djodjonx/neosyringe/issues/43)) ([d4c149a](https://github.com/djodjonx/neosyringe/commit/d4c149a1bbf0cb90382275b3bb5f6ee57de01fbd))
+* **core:** stop child containers from retaining parent transients ([#120](https://github.com/djodjonx/neosyringe/issues/120)) ([bcc5dfb](https://github.com/djodjonx/neosyringe/commit/bcc5dfbc9d3c3e48c35051f8104bcc5e5a35d324))
+* **core:** stop every build tool on a TypeScript outside the supported range ([#117](https://github.com/djodjonx/neosyringe/issues/117)) ([a06beb6](https://github.com/djodjonx/neosyringe/commit/a06beb6e453052a69dee2e026eff37c2664563bd))
+* **core:** validate factory dependencies in the graph and limit the factory context (T05) ([#39](https://github.com/djodjonx/neosyringe/issues/39)) ([3ad0be1](https://github.com/djodjonx/neosyringe/commit/3ad0be187bb61e5dc6bb7f858f355b4e41b1a105))
+* **core:** validate resolve and resolveAll against the container each call targets (T06) ([#42](https://github.com/djodjonx/neosyringe/issues/42)) ([cfc9347](https://github.com/djodjonx/neosyringe/commit/cfc9347e996cfefba63a874fe9c5c79a27801d83))
+* **core:** wait for a factory-built resource before disposing its dependencies ([#119](https://github.com/djodjonx/neosyringe/issues/119)) ([35caad3](https://github.com/djodjonx/neosyringe/commit/35caad33e122271e279a364009a6c6821f8fb91c))
+* give CommonJS consumers their own declarations under node16 ([#152](https://github.com/djodjonx/neosyringe/issues/152)) ([ed04d33](https://github.com/djodjonx/neosyringe/commit/ed04d336e38af2d51198e0a96e2af853ce4b4376))
+* **neosyringe:** align public container types with generated capabilities (T03) ([#34](https://github.com/djodjonx/neosyringe/issues/34)) ([c2bb025](https://github.com/djodjonx/neosyringe/commit/c2bb025261e92d0d93285ce84fe707fae45edc03))
+* preserve generated token types and qualify exact release archives ([#65](https://github.com/djodjonx/neosyringe/issues/65)) ([5ba3347](https://github.com/djodjonx/neosyringe/commit/5ba3347a74a9cc6b49780dc436949d76093e232a))
+* **release:** publish npm packages with a valid provenance statement ([#111](https://github.com/djodjonx/neosyringe/issues/111)) ([3a81fd6](https://github.com/djodjonx/neosyringe/commit/3a81fd6adc4ae874f503340731b43c77009fa55d))
+* **unplugin:** annotate generated containers and definePartialConfig calls as PURE (T14) ([#36](https://github.com/djodjonx/neosyringe/issues/36)) ([33dc374](https://github.com/djodjonx/neosyringe/commit/33dc3741921fce3a464d6493b33f3d9072971286))
+* **unplugin:** fail the build when a container call is left untransformed ([#122](https://github.com/djodjonx/neosyringe/issues/122)) ([5fb89f7](https://github.com/djodjonx/neosyringe/commit/5fb89f7c9342c44013816bf84730d5eedbeda935))
+* **unplugin:** one compilation session for plugin, transformer and CLI (T11) ([#40](https://github.com/djodjonx/neosyringe/issues/40)) ([d02a5da](https://github.com/djodjonx/neosyringe/commit/d02a5da1498a7fa4d6bffba773eff9f5584021d0))
+* **unplugin:** recognise NeoSyringe markers by symbol provenance (T01) ([#35](https://github.com/djodjonx/neosyringe/issues/35)) ([f997f0f](https://github.com/djodjonx/neosyringe/commit/f997f0f253d7ba703ce8982fe57f48d5b3932282))
+* **unplugin:** report transformer errors as TypeScript diagnostics ([#124](https://github.com/djodjonx/neosyringe/issues/124)) ([73df310](https://github.com/djodjonx/neosyringe/commit/73df310a113a4cd1d8aff29c5ff015c960f7b4f3))
+* **unplugin:** resolve the tsconfig from the bundler root and refuse a references-only tsconfig ([#123](https://github.com/djodjonx/neosyringe/issues/123)) ([f657262](https://github.com/djodjonx/neosyringe/commit/f65726278a37cb43ed111fb0980dfb7e405385ac))
+
+
+### Performance Improvements
+
+* **lsp:** skip the project analysis for files without container calls ([#149](https://github.com/djodjonx/neosyringe/issues/149)) ([d1be754](https://github.com/djodjonx/neosyringe/commit/d1be7543af2ae2601d82ecd54bbfe43c3190e3cc))
+
 ## [3.2.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-core-v3.1.2...neosyringe-core-v3.2.0) (2026-09-12)
 
 

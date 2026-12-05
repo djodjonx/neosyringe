@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.3.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-vscode-v0.2.0...neosyringe-vscode-v0.3.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **ui:** ship the graph page without CDN scripts or absolute paths ([#150](https://github.com/djodjonx/neosyringe/issues/150))
+
+### Features
+
+* **vscode:** codelens opens graph on correct container via postMessage ([91e267b](https://github.com/djodjonx/neosyringe/commit/91e267bc6f78cce3a75095c16741ee41300bc88a))
+
+
+### Bug Fixes
+
+* **ui:** ship the graph page without CDN scripts or absolute paths ([#150](https://github.com/djodjonx/neosyringe/issues/150)) ([76f787c](https://github.com/djodjonx/neosyringe/commit/76f787cf2bc2c953d788241d8455929cc35d9803))
+* **vscode:** add onLanguage:typescript activationEvent for CodeLens ([65fb7c0](https://github.com/djodjonx/neosyringe/commit/65fb7c0bc98f969c78142d4619139fd834fe7425))
+* **vscode:** fix CSP blocking, event delegation, refresh, layout improvements ([97545a3](https://github.com/djodjonx/neosyringe/commit/97545a3f3dbf4c232eb58ddeb779312cd064e8a2))
+* **vscode:** harden the graph webview ([#132](https://github.com/djodjonx/neosyringe/issues/132)) ([3dc9a0a](https://github.com/djodjonx/neosyringe/commit/3dc9a0a0793099b8bdcfc5353f68c2ecb9c5f305))
+* **vscode:** refresh the graph in a worker after TypeScript saves only ([8e5a696](https://github.com/djodjonx/neosyringe/commit/8e5a696b7117e08ccd092262365b7fdf091779ba))
+
+
+### Performance Improvements
+
+* **vscode:** slim the extension bundle and its activation ([#151](https://github.com/djodjonx/neosyringe/issues/151)) ([0aa37cb](https://github.com/djodjonx/neosyringe/commit/0aa37cb7722d24a5ac8251a36068dc81e69ae218))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.0.0
+    * @djodjonx/neosyringe-ui bumped to 0.3.0
+
 ## [0.2.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-vscode-v0.1.1...neosyringe-vscode-v0.2.0) (2026-09-12)
 
 
