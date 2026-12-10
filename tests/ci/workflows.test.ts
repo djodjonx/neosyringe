@@ -411,7 +411,7 @@ describe('CI workflows', () => {
   });
 
   it('B9 no current page states a Node 20 CI matrix or floor', () => {
-    const pattern = /20\/22\/24|\[20, 22, 24\]|Node 20(,| et| and) (Node )?22|Node 20 was not run|>=20/;
+    const pattern = /20\/22\/24|\[20, 22, 24\]|Node 20(,| et| and) (Node )?22|Node 20 was not run|>=20|node-version: '?20'?/;
     const files = [
       ...readdirSync(path.join(root, 'docs/guide')).filter((name) => name.endsWith('.md') && name !== 'migration.md').map((name) => `docs/guide/${name}`),
       'docs/release/compatibility.md',
