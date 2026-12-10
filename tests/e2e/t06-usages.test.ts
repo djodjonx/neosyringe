@@ -1,9 +1,10 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
+import { errorText, rspackBuildErrors, webpackBuildErrors } from './helpers/bundler-builds';
 import { executeFixture } from './helpers/execute-fixture';
 
 const KNOWN_MISSING = `
@@ -538,3 +539,213 @@ describe('T06 vite build typeof receiver', () => {
     }
   }, 20_000);
 });
+
+// A container with `useInterface()` and no type argument: its transform throws. main.ts resolves from it.
+const FAILED_CONTAINER = [
+  "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';",
+  'export interface ILogger { log(message: string): void }',
+  'export class ConsoleLogger implements ILogger { log(message: string): void { console.log(message); } }',
+  'export class UserService { constructor(public logger: ILogger) {} }',
+  "export const container = defineBuilderConfig({ name: 'AppContainer', injections: [{ token: useInterface(), provider: ConsoleLogger }, { token: UserService }] });",
+  '',
+].join('\n');
+
+const FIXED_CONTAINER = [
+  "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';",
+  'export interface ILogger { log(message: string): void }',
+  'export class ConsoleLogger implements ILogger { log(message: string): void { console.log(message); } }',
+  'export class UserService { constructor(public logger: ILogger) {} }',
+  "export const container = defineBuilderConfig({ name: 'AppContainer', injections: [{ token: useInterface<ILogger>(), provider: ConsoleLogger }] });",
+  '',
+].join('\n');
+
+const FAILED_MAIN = [
+  "import { container, UserService } from './container';",
+  'console.log(container.resolve(UserService));',
+  '',
+].join('\n');
+
+// The same container once fixed: UserService is no longer a token of it.
+const UNREGISTERED_MAIN = FAILED_MAIN;
+
+const FAILED_FILES = { 'container.ts': FAILED_CONTAINER, 'main.ts': FAILED_MAIN };
+
+// TypeScript for Rollup: the plugin under test is 'pre', this one strips the types after it.
+function rollupTypeScript(): object {
+  const esbuild = e2eRequire('esbuild') as {
+    transformSync: (code: string, options: object) => { code: string };
+  };
+  return {
+    name: 't06-typescript',
+    resolveId(source: string, importer: string | undefined) {
+      if (source === '@djodjonx/neosyringe') return '\0t06-neosyringe';
+      if (!importer || !source.startsWith('.')) return null;
+      const base = path.resolve(path.dirname(importer), source);
+      if (existsSync(`${base}.ts`)) return `${base}.ts`;
+      return null;
+    },
+    load(id: string) {
+      if (id !== '\0t06-neosyringe') return null;
+      return [
+        'export function defineBuilderConfig(config) { return config; }',
+        'export function useInterface() { return {}; }',
+      ].join('\n');
+    },
+    transform(code: string, id: string) {
+      if (!id.endsWith('.ts')) return null;
+      return { code: esbuild.transformSync(code, { loader: 'ts', format: 'esm', target: 'es2022' }).code };
+    },
+  };
+}
+
+interface RollupPluginApi {
+  neoSyringePlugin: Record<'rollup' | 'esbuild', (options: { project: string }) => object>;
+}
+
+async function rollupBuildMessage(dir: string, entry: string): Promise<string> {
+  const plugin = e2eRequire('./dist/index.cjs') as RollupPluginApi;
+  const rollup = e2eRequire('rollup') as { rollup: (options: object) => Promise<{ close: () => Promise<void> }> };
+  vi.stubEnv('NODE_ENV', 'production');
+  try {
+    const bundle = await rollup.rollup({
+      input: path.join(dir, entry),
+      plugins: [plugin.neoSyringePlugin.rollup({ project: path.join(dir, 'tsconfig.json') }), rollupTypeScript()],
+      onwarn() {},
+    });
+    await bundle.close();
+    return '';
+  } catch (error) {
+    return errorText(error);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+}
+
+async function esbuildBuildErrors(dir: string, entry: string): Promise<string[]> {
+  const plugin = e2eRequire('./dist/index.cjs') as RollupPluginApi;
+  const esbuild = e2eRequire('esbuild') as { build: (options: object) => Promise<unknown> };
+  vi.stubEnv('NODE_ENV', 'production');
+  try {
+    await esbuild.build({
+      entryPoints: [path.join(dir, entry)],
+      bundle: true,
+      write: false,
+      format: 'esm',
+      logLevel: 'silent',
+      tsconfig: path.join(dir, 'tsconfig.json'),
+      plugins: [plugin.neoSyringePlugin.esbuild({ project: path.join(dir, 'tsconfig.json') })],
+    });
+    return [];
+  } catch (error) {
+    const errors = (error as { errors?: { text: string }[] }).errors;
+    return (errors ?? []).map((item) => item.text);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+}
+
+describe('T06-166 a failed container transform reports only its own error', () => {
+  it('T06-166 rollup build of a failed container reports only the transform error', async () => {
+    const dir = placeTree(FAILED_FILES);
+    try {
+      const message = await rollupBuildMessage(dir, 'main.ts');
+      expect(message).toContain('useInterface() must have a type argument');
+      expect(message).not.toContain('Additionally');
+      expect(message).not.toContain('NEO_UNKNOWN_CONTAINER');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20_000);
+
+  it('T06-166 vite build of a failed container reports only the transform error', async () => {
+    const dir = placeTree(FAILED_FILES);
+    try {
+      const message = await viteBuildMessage(dir, 'main.ts');
+      expect(message).toContain('useInterface() must have a type argument');
+      expect(message).not.toContain('NEO_UNKNOWN_CONTAINER');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20_000);
+
+  it('T06-166 esbuild build of a failed container reports one error', async () => {
+    const dir = placeTree(FAILED_FILES);
+    try {
+      const errors = await esbuildBuildErrors(dir, 'main.ts');
+      expect(errors, errors.join('\n---\n')).toHaveLength(1);
+      expect(errors[0]).toContain('useInterface()');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20_000);
+
+  it('T06-166 webpack and rspack builds of a failed container report only the transform error', async () => {
+    const files = { ...FAILED_FILES, 'app.ts': "import './main';\n" };
+    const webpackText = await webpackBuildErrors(files);
+    expect(webpackText).toContain('useInterface()');
+    expect(webpackText).not.toContain('NEO_UNKNOWN_CONTAINER');
+    const rspackText = await rspackBuildErrors(files);
+    expect(rspackText).toContain('useInterface()');
+    expect(rspackText).not.toContain('NEO_UNKNOWN_CONTAINER');
+  }, 60_000);
+
+  it('T06-166 rollup watch reports the usage error of the second build', async () => {
+    const dir = placeTree({ 'container.ts': FAILED_CONTAINER, 'main.ts': UNREGISTERED_MAIN });
+    const plugin = e2eRequire('./dist/index.cjs') as RollupPluginApi;
+    const rollup = e2eRequire('rollup') as { watch: (options: object) => RollupWatchHandle };
+    let watcher: RollupWatchHandle | undefined;
+    try {
+      vi.stubEnv('NODE_ENV', 'production');
+      watcher = rollup.watch({
+        input: path.join(dir, 'main.ts'),
+        output: { file: path.join(dir, 'out.cjs'), format: 'cjs' },
+        treeshake: false,
+        watch: { clearScreen: false, buildDelay: 300 },
+        plugins: [plugin.neoSyringePlugin.rollup({ project: path.join(dir, 'tsconfig.json') }), rollupTypeScript()],
+        onwarn() {},
+      });
+      const outcomes: { code: string; text: string; starts: number }[] = [];
+      let starts = 0;
+      let wake: (() => void) | undefined;
+      watcher.on('event', (event) => {
+        if (event.code === 'BUNDLE_START') starts += 1;
+        if (event.code === 'END' || event.code === 'ERROR') {
+          outcomes.push({ code: event.code, text: event.code === 'ERROR' ? errorText(event.error) : '', starts });
+        }
+        wake?.();
+      });
+      const outcomeOfBuild = (build: number): Promise<{ code: string; text: string }> => new Promise((resolve) => {
+        const check = (): void => {
+          const found = outcomes.find((item) => item.starts >= build);
+          if (!found) return;
+          wake = undefined;
+          resolve(found);
+        };
+        wake = check;
+        check();
+      });
+      const first = await outcomeOfBuild(1);
+      expect(first.text).toContain('useInterface() must have a type argument');
+      // Fix the container, and touch main.ts: a failed build may not watch the file whose transform threw.
+      // main.ts still resolves UserService, which the fixed container does not register. buildDelay merges both writes.
+      writeFileSync(path.join(dir, 'container.ts'), FIXED_CONTAINER);
+      writeFileSync(path.join(dir, 'main.ts'), `${UNREGISTERED_MAIN}// fixed\n`);
+      const second = await outcomeOfBuild(2);
+      expect(second.code).toBe('ERROR');
+      expect(second.text).toMatch(/NEO_MISSING_PROVIDER|NEO_UNKNOWN_CONTAINER/);
+      expect(second.text).toContain('main.ts');
+    } finally {
+      try {
+        await watcher?.close();
+      } finally {
+        vi.unstubAllEnvs();
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  }, 30_000);
+});
+
+interface RollupWatchHandle {
+  on: (name: 'event', handler: (event: { code: string; error?: unknown }) => void) => void;
+  close: () => Promise<void>;
+}

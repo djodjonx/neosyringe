@@ -13,6 +13,7 @@ import * as ts from 'typescript';
 import { Analyzer } from '@djodjonx/neosyringe-core/analyzer';
 import { TSContext } from '@djodjonx/neosyringe-core/context';
 import { neoSyringePlugin } from '../src/index';
+import { sessionStateKey } from '../src/session';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const dirs: string[] = [];
@@ -725,4 +726,97 @@ describe('T06 vite dev resolve check', () => {
       await server.close();
     }
   }, 20_000);
+});
+
+const FAILED_TRANSFORM_CONTAINER = `
+  import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+  export class UserService {}
+  export const container = defineBuilderConfig({
+    injections: [{ token: useInterface(), provider: UserService }],
+  });
+`;
+
+const FAILED_TRANSFORM_MAIN = `
+  import { container, UserService } from './container';
+  console.log(container.resolve(UserService));
+`;
+
+// A valid container that nothing resolves: transforming it opens the project session, main.ts alone does not.
+const FAILED_TRANSFORM_OTHER = `
+  import { defineBuilderConfig } from '@djodjonx/neosyringe';
+  export class Other {}
+  export const other = defineBuilderConfig({ injections: [{ token: Other }] });
+`;
+
+type FailedHooks = {
+  transform: (code: string, id: string) => unknown;
+  buildEnd: (this: object, error?: unknown) => void;
+};
+
+function failedHooks(): { plugin: FailedHooks; session: () => { closed: boolean } } {
+  const plugin = neoSyringePlugin.vite({ project: 'tsconfig.json' });
+  if (Array.isArray(plugin) || typeof plugin.transform !== 'function' || typeof plugin.buildEnd !== 'function') {
+    throw new Error('hooks transform et buildEnd attendus');
+  }
+  const state: unknown = Reflect.get(plugin, sessionStateKey);
+  if (typeof state !== 'object' || state === null) throw new Error('missing session state');
+  return {
+    plugin: plugin as FailedHooks,
+    // The open session, read after a file was transformed. A closed state forgets it: the test keeps the object.
+    session: () => {
+      const session: unknown = Reflect.get(state, 'project');
+      if (typeof session !== 'object' || session === null || !('closed' in session) || typeof session.closed !== 'boolean') {
+        throw new Error('no session');
+      }
+      return { get closed(): boolean { return Reflect.get(session, 'closed') === true; } };
+    },
+  };
+}
+
+describe('T06-166 buildEnd after a failed build', () => {
+  it('T06-166 buildEnd with an error argument skips the usage check and closes the session', () => {
+    const dir = writeProject({ 'container.ts': FAILED_TRANSFORM_CONTAINER, 'main.ts': FAILED_TRANSFORM_MAIN, 'other.ts': FAILED_TRANSFORM_OTHER });
+    const previous = process.cwd();
+    process.chdir(dir);
+    try {
+      // Control: main.ts alone, the container never registered. The check throws.
+      const control = failedHooks();
+      control.plugin.transform(FAILED_TRANSFORM_OTHER, path.join(dir, 'other.ts'));
+      control.plugin.transform(FAILED_TRANSFORM_MAIN, path.join(dir, 'main.ts'));
+      expect(thrownMessage(() => control.plugin.buildEnd.call({}))).toContain('NEO_UNKNOWN_CONTAINER');
+
+      // Same fixture, the bundler hands buildEnd the error of the build. No transform threw: only the argument can skip.
+      const failed = failedHooks();
+      failed.plugin.transform(FAILED_TRANSFORM_OTHER, path.join(dir, 'other.ts'));
+      failed.plugin.transform(FAILED_TRANSFORM_MAIN, path.join(dir, 'main.ts'));
+      const session = failed.session();
+      expect(session.closed).toBe(false);
+      expect(thrownMessage(() => failed.plugin.buildEnd.call({}, new Error('x')))).toBe('');
+      expect(session.closed).toBe(true);
+    } finally {
+      process.chdir(previous);
+    }
+  });
+
+  it('T06-166 buildEnd after a failed transform skips the usage check and closes the session', () => {
+    const dir = writeProject({ 'container.ts': FAILED_TRANSFORM_CONTAINER, 'main.ts': FAILED_TRANSFORM_MAIN, 'other.ts': FAILED_TRANSFORM_OTHER });
+    const previous = process.cwd();
+    process.chdir(dir);
+    try {
+      const { plugin, session: open } = failedHooks();
+      plugin.transform(FAILED_TRANSFORM_MAIN, path.join(dir, 'main.ts'));
+      expect(() => plugin.transform(FAILED_TRANSFORM_CONTAINER, path.join(dir, 'container.ts'))).toThrow(
+        'useInterface() must have a type argument',
+      );
+      const session = open();
+      expect(session.closed).toBe(false);
+      const warned: string[] = [];
+      // No argument, no watch mode: only the failed transform tells buildEnd to skip the check.
+      expect(thrownMessage(() => plugin.buildEnd.call({ warn: (message: string) => { warned.push(message); } }))).toBe('');
+      expect(warned).toEqual([]);
+      expect(session.closed).toBe(true);
+    } finally {
+      process.chdir(previous);
+    }
+  });
 });
