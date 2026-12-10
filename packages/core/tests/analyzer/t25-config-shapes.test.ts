@@ -398,6 +398,105 @@ describe('T25 config shapes the build cannot read', () => {
     expect(builder?.extendsLinks ?? []).toHaveLength(0);
   });
 
+  it('T25 extends inline partial with registrations is refused', () => {
+    const call = 'definePartialConfig({ injections: [{ token: Db }] })';
+    const result = analyze(`
+      ${CLASS}
+      export const container = defineBuilderConfig({ name: 'A', extends: [${call}], injections: [] });
+    `);
+    const errors = result.errors.filter((error) => error.code === 'NEO_CONFIG_UNSUPPORTED');
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.node.getText()).toBe(call);
+    expect(errors[0]?.message).toBe(
+      'NEO_CONFIG_UNSUPPORTED: a definePartialConfig(...) call inside extends of defineBuilderConfig is not read. Declare the partial in a const and list that const in extends.',
+    );
+  });
+
+  it('T25 extends inline partial with empty injections is refused', () => {
+    const call = 'definePartialConfig({ injections: [] })';
+    const errors = unsupported(`
+      ${CLASS}
+      export const container = defineBuilderConfig({ name: 'A', extends: [${call}], injections: [{ token: Db }] });
+    `);
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.node.getText()).toBe(call);
+  });
+
+  it('T25 partial extends inline partial names definePartialConfig', () => {
+    const call = 'definePartialConfig({ injections: [{ token: Db }] })';
+    const errors = unsupported(`
+      ${CLASS}
+      export const outer = definePartialConfig({ extends: [${call}], injections: [] });
+    `);
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.node.getText()).toBe(call);
+    expect(errors[0]?.message).toContain(
+      'inside extends of definePartialConfig is not read',
+    );
+  });
+
+  it('T25 extends inline partial through a renamed import is refused', () => {
+    const call = 'dp({ injections: [{ token: Db }] })';
+    const errors = unsupported(`
+      import { defineBuilderConfig, definePartialConfig as dp } from '@djodjonx/neosyringe';
+      class Db { q(): number { return 1; } }
+      export const container = defineBuilderConfig({ name: 'A', extends: [${call}], injections: [] });
+    `);
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.node.getText()).toBe(call);
+    expect(errors[0]?.message).toContain('definePartialConfig(...) call inside extends');
+  });
+
+  it('T25 extends inline partial through a namespace import is refused', () => {
+    const call = 'neo.definePartialConfig({ injections: [{ token: Db }] })';
+    const errors = unsupported(`
+      import * as neo from '@djodjonx/neosyringe';
+      class Db { q(): number { return 1; } }
+      export const container = neo.defineBuilderConfig({ name: 'A', extends: [${call}], injections: [] });
+    `);
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.node.getText()).toBe(call);
+    expect(errors[0]?.message).toContain('definePartialConfig(...) call inside extends');
+  });
+
+  it('T25 extends inline partial that a root needs is refused at the call', () => {
+    const call = 'definePartialConfig({ injections: [{ token: Dep }] })';
+    const errors = unsupported(`
+      ${CLASS}
+      class Dep { n = 1 }
+      class Root { constructor(readonly dep: Dep) {} }
+      export const container = defineBuilderConfig({
+        name: 'A',
+        extends: [${call}],
+        injections: [{ token: Root }],
+      });
+    `);
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.node.getText()).toBe(call);
+  });
+
+  it('T25 extends inline partial next to a const partial keeps the const link', () => {
+    const call = 'definePartialConfig({ injections: [{ token: Db }] })';
+    const result = analyze(`
+      ${CLASS}
+      class Other { n = 1 }
+      export const part = definePartialConfig({ injections: [{ token: Other }] });
+      export const container = defineBuilderConfig({ name: 'A', extends: [part, ${call}], injections: [] });
+    `);
+    const errors = result.errors.filter((error) => error.code === 'NEO_CONFIG_UNSUPPORTED');
+    const builder = [...result.configs.values()].find((config) => config.type === 'builder');
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.node.getText()).toBe(call);
+    expect(builder?.extendsLinks ?? []).toHaveLength(1);
+  });
+
   it.each([
     {
       label: 'spread',

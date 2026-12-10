@@ -1102,6 +1102,17 @@ describe('T20 guide claims that round 1 got wrong', () => {
     expect(text).toContain('packages/core/src/analyzer/collectors/ConfigCollector.ts:506');
   });
 
+  it('T20 configuration page refuses a definePartialConfig call inside extends', () => {
+    const page = guideText('api/configuration.md');
+    const row = page.split('\n').find((line) => line.startsWith('| `extends` |')) ?? '';
+    const errors = guideText('api/errors.md');
+    const errorRow = errors.split('\n').find((line) => line.includes('`NEO_CONFIG_UNSUPPORTED`')) ?? '';
+
+    expect(page).not.toContain('is not refused');
+    expect(row).toContain('definePartialConfig(...)');
+    expect(errorRow).toContain('a `definePartialConfig(...)` call inside `extends`');
+  });
+
   it('the migration table does not tell you to create a scope after destroy', () => {
     const text = guideText('guide/migration.md');
     const row = text.split('\n').find((line) => line.includes('createScope')) ?? '';
