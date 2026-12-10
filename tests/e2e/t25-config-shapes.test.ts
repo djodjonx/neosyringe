@@ -267,6 +267,19 @@ export const container = defineBuilderConfig({ name: 'A', extends: [pick()], inj
     },
   },
   {
+    label: 'extends inline partial',
+    files: {
+      'app.ts': `import { defineBuilderConfig, definePartialConfig } from '@djodjonx/neosyringe';
+class Db {}
+export const container = defineBuilderConfig({
+  name: 'A',
+  extends: [definePartialConfig({ injections: [{ token: Db }] })],
+  injections: [],
+});
+`,
+    },
+  },
+  {
     label: 'multi typed boolean',
     files: {
       'app.ts': `import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
@@ -416,6 +429,49 @@ export async function run() {
 
     expect(value.db).toBe(true);
     expect(value.user).toBe(true);
+  });
+
+  it('T25-P9 inline partial multi contribution is refused and the const form resolves from-inline', async () => {
+    const source = (extend: string, decl: string) => `import { defineBuilderConfig, definePartialConfig, useInterface } from '@djodjonx/neosyringe';
+export interface Svc { n: string }
+class Own implements Svc { n = 'own' }
+class FromInline implements Svc { n = 'from-inline' }
+const token = useInterface<Svc>();
+${decl}
+export const container = defineBuilderConfig({
+  name: 'P9',
+  extends: [${extend}],
+  injections: [{ token: token, provider: Own, multi: true }],
+});
+export async function run() {
+  try {
+    return container.resolveAll(token).map((svc) => svc.n);
+  } finally {
+    await container.destroy();
+  }
+}
+`;
+    const inline = source(
+      'definePartialConfig({ injections: [{ token: token, provider: FromInline, multi: true }] })',
+      '',
+    );
+    const withConst = source(
+      'part',
+      'const part = definePartialConfig({ injections: [{ token: token, provider: FromInline, multi: true }] });',
+    );
+    let refused = '';
+    try {
+      await bundleApp({ 'app.ts': inline });
+      refused = 'build succeeded';
+    } catch (error) {
+      refused = String(error);
+    }
+    const bundled = await bundleApp({ 'app.ts': withConst });
+    const names = await runBundle(bundled.code) as string[];
+
+    expect(refused).toContain('NEO_CONFIG_UNSUPPORTED');
+    expect(refused).toContain('a definePartialConfig(...) call inside extends');
+    expect(names).toContain('from-inline');
   });
 
   it.each(REFUSED)('T25-P7 plugin, transformer, CLI and editor agree on $label', async ({ files }) => {
