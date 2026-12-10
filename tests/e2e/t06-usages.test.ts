@@ -335,8 +335,7 @@ async function viteBuildWarnings(dir: string, entry: string): Promise<string[]> 
   };
   const vite = e2eRequire('vite') as { build: (config: object) => Promise<unknown> };
   const seen: string[] = [];
-  const previous = process.env.NODE_ENV;
-  process.env.NODE_ENV = 'production';
+  vi.stubEnv('NODE_ENV', 'production');
   try {
     await vite.build({
       configFile: false,
@@ -359,8 +358,7 @@ async function viteBuildWarnings(dir: string, entry: string): Promise<string[]> 
     });
     return seen;
   } finally {
-    if (previous === undefined) Reflect.deleteProperty(process.env, 'NODE_ENV');
-    else process.env.NODE_ENV = previous;
+    vi.unstubAllEnvs();
   }
 }
 
@@ -369,8 +367,7 @@ async function viteBuildMessage(dir: string, entry: string): Promise<string> {
     neoSyringePlugin: { vite: (options: { project: string }) => { name: string } };
   };
   const vite = e2eRequire('vite') as { build: (config: object) => Promise<unknown> };
-  const previous = process.env.NODE_ENV;
-  process.env.NODE_ENV = 'production';
+  vi.stubEnv('NODE_ENV', 'production');
   try {
     await vite.build({
       configFile: false,
@@ -389,8 +386,7 @@ async function viteBuildMessage(dir: string, entry: string): Promise<string> {
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   } finally {
-    if (previous === undefined) Reflect.deleteProperty(process.env, 'NODE_ENV');
-    else process.env.NODE_ENV = previous;
+    vi.unstubAllEnvs();
   }
 }
 

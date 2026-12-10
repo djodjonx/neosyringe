@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import ts from 'typescript';
 import { Analyzer } from '../../packages/core/src/analyzer/Analyzer';
 import type { DependencyGraph } from '../../packages/core/src/analyzer/types';
@@ -93,8 +93,7 @@ function writeProject(dir: string, files: Record<string, string>): void {
 }
 
 async function bundle(kind: 'esbuild' | 'rollup', dir: string, entry: string): Promise<string> {
-  const previous = process.env.NODE_ENV;
-  process.env.NODE_ENV = 'production';
+  vi.stubEnv('NODE_ENV', 'production');
   const project = path.join(dir, 'tsconfig.json');
   try {
     if (kind === 'esbuild') {
@@ -148,8 +147,7 @@ async function bundle(kind: 'esbuild' | 'rollup', dir: string, entry: string): P
       await built.close();
     }
   } finally {
-    if (previous === undefined) Reflect.deleteProperty(process.env, 'NODE_ENV');
-    else process.env.NODE_ENV = previous;
+    vi.unstubAllEnvs();
   }
 }
 

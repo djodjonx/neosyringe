@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { vi } from 'vitest';
 
 // Real esbuild plus the real built plugin, production mode, like tests/e2e/t20-docs-examples.test.ts.
 // Needs a fresh `pnpm build` (packages/unplugin/dist).
@@ -45,7 +46,6 @@ export interface BundleResult {
 export async function bundleApp(files: Record<string, string>): Promise<BundleResult> {
   const dir = mkdtempSync(path.join(tmpdir(), 't21-bundle-'));
   const syringe = path.join(repoRoot, 'packages/neosyringe').replace(/\\/g, '/');
-  const previous = process.env.NODE_ENV;
   try {
     for (const [name, text] of Object.entries(files)) {
       mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
@@ -64,7 +64,7 @@ export async function bundleApp(files: Record<string, string>): Promise<BundleRe
     }));
     const plugin = pluginRequire('./dist/index.cjs') as PluginBundle;
     const esbuild = pluginRequire('esbuild') as EsbuildBundle;
-    process.env.NODE_ENV = 'production';
+    vi.stubEnv('NODE_ENV', 'production');
     const result = await esbuild.build({
       absWorkingDir: dir,
       entryPoints: ['app.ts'],
@@ -87,8 +87,7 @@ export async function bundleApp(files: Record<string, string>): Promise<BundleRe
       )),
     };
   } finally {
-    if (previous === undefined) Reflect.deleteProperty(process.env, 'NODE_ENV');
-    else process.env.NODE_ENV = previous;
+    vi.unstubAllEnvs();
     rmSync(dir, { recursive: true, force: true });
   }
 }

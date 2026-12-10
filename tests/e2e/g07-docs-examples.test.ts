@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { assertNoUnsafeTypes } from '../../scripts/ci/lib/no-unsafe-types.mjs';
 import { executeFixture } from './helpers/execute-fixture';
 
@@ -296,13 +296,11 @@ describe('G07 immediate corrections', () => {
     const declaration = textOf(path.join(repoRoot, 'packages/unplugin/dist/index.d.mts'));
     const debugEnd = declaration.indexOf('debug?: boolean');
     const debugDoc = declaration.slice(declaration.lastIndexOf('/**', debugEnd), debugEnd);
-    const previous = process.env.NODE_ENV;
-    process.env.NODE_ENV = 'development';
+    vi.stubEnv('NODE_ENV', 'development');
     try {
       expect(generator.resolveDebugFlag(undefined)).toBe(false);
     } finally {
-      if (previous === undefined) Reflect.deleteProperty(process.env, 'NODE_ENV');
-      else process.env.NODE_ENV = previous;
+      vi.unstubAllEnvs();
     }
     expect(debugDoc).not.toMatch(/Defaults to `true`/);
     expect(debugDoc).toMatch(/Defaults to `false`/);
