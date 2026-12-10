@@ -1116,7 +1116,7 @@ describe('T20-ENV env isolation', () => {
     expect(process.env.NODE_ENV).toBe('production');
   });
 
-  it('the next test sees the NODE_ENV the file loaded with', () => {
+  it('T20-ENV the env of a test does not reach the next one', () => {
     expect(process.env.NODE_ENV).toBe(loadTimeNodeEnv);
   });
 });
