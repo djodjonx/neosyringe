@@ -364,3 +364,95 @@ export async function buildWithRspack(files: Record<string, string>, options?: R
     if (options?.dir === undefined) rmSync(dir, { recursive: true, force: true });
   }
 }
+
+interface BuildStats {
+  toString: (options?: object) => string;
+}
+
+/**
+ * A webpack build that is expected to fail in a loader. It never rejects on stats errors: it returns their text.
+ * The entry is `app.ts`. A callback error (no stats) is returned as its own text.
+ */
+export async function webpackBuildErrors(files: Record<string, string>): Promise<string> {
+  const dir = writeProject(files);
+  try {
+    vi.stubEnv('NODE_ENV', 'production');
+    const plugin = pluginRequire('./dist/index.cjs') as PluginApi;
+    const webpack = pluginRequire('webpack') as {
+      (config: object, callback: (error: Error | null, stats?: BuildStats) => void): WebpackCompiler;
+    };
+    const project = path.join(dir, 'tsconfig.json');
+    return await new Promise<string>((resolve) => {
+      let compiler: WebpackCompiler | undefined;
+      const finish = (text: string): void => {
+        if (!compiler) {
+          resolve(text);
+          return;
+        }
+        compiler.close(() => resolve(text));
+      };
+      try {
+        compiler = webpack({
+          mode: 'production',
+          target: 'node',
+          context: dir,
+          entry: path.join(dir, 'app.ts'),
+          output: { path: path.join(dir, 'dist'), filename: 'app.cjs', library: { type: 'commonjs2' } },
+          resolve: { extensions: ['.ts', '.js'] },
+          module: { rules: [{ test: /\.ts$/, use: [loaderPath] }] },
+          plugins: [plugin.neoSyringePlugin.webpack({ project })],
+          infrastructureLogging: { level: 'error' },
+        }, (error, stats) => {
+          finish(error ? errorText(error) : stats ? stats.toString({ errors: true }) : '');
+        });
+      } catch (error) {
+        finish(errorText(error));
+      }
+    });
+  } finally {
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** The Rspack twin of {@link webpackBuildErrors}: the text of the stats errors, never a rejection. */
+export async function rspackBuildErrors(files: Record<string, string>): Promise<string> {
+  const dir = writeProject(files);
+  try {
+    vi.stubEnv('NODE_ENV', 'production');
+    const plugin = pluginRequire('./dist/index.cjs') as PluginApi;
+    const { rspack } = pluginRequire('@rspack/core') as RspackModule;
+    const project = path.join(dir, 'tsconfig.json');
+    return await new Promise<string>((resolve) => {
+      let compiler: RspackCompiler | undefined;
+      const finish = (text: string): void => {
+        if (!compiler) {
+          resolve(text);
+          return;
+        }
+        compiler.close(() => resolve(text));
+      };
+      try {
+        compiler = rspack({
+          mode: 'production',
+          target: 'node',
+          context: dir,
+          entry: path.join(dir, 'app.ts'),
+          output: { path: path.join(dir, 'dist'), filename: 'rspack.cjs', library: { type: 'commonjs2' } },
+          resolve: { extensions: ['.ts', '.js'] },
+          module: { rules: [{ test: /\.ts$/, use: [loaderPath] }] },
+          plugins: [plugin.neoSyringePlugin.rspack({ project })],
+          infrastructureLogging: { level: 'error' },
+        });
+        compiler.run((error, stats?: BuildStats) => {
+          finish(error ? errorText(error) : stats ? stats.toString({ errors: true }) : '');
+        });
+      } catch (error) {
+        finish(errorText(error));
+      }
+    });
+  } finally {
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
