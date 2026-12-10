@@ -401,6 +401,8 @@ export async function webpackBuildErrors(files: Record<string, string>): Promise
           resolve: { extensions: ['.ts', '.js'] },
           module: { rules: [{ test: /\.ts$/, use: [loaderPath] }] },
           plugins: [plugin.neoSyringePlugin.webpack({ project })],
+          // Production mode skips the emit hook on errors, and unplugin runs buildEnd in that hook.
+          optimization: { emitOnErrors: true },
           infrastructureLogging: { level: 'error' },
         }, (error, stats) => {
           finish(error ? errorText(error) : stats ? stats.toString({ errors: true }) : '');
@@ -442,6 +444,8 @@ export async function rspackBuildErrors(files: Record<string, string>): Promise<
           resolve: { extensions: ['.ts', '.js'] },
           module: { rules: [{ test: /\.ts$/, use: [loaderPath] }] },
           plugins: [plugin.neoSyringePlugin.rspack({ project })],
+          // Production mode skips the emit hook on errors, and unplugin runs buildEnd in that hook.
+          optimization: { emitOnErrors: true },
           infrastructureLogging: { level: 'error' },
         });
         compiler.run((error, stats?: BuildStats) => {
