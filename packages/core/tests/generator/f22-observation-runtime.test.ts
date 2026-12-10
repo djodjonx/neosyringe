@@ -1307,44 +1307,88 @@ export const box = defineBuilderConfig({ name: 'F22SyncBad', injections: [{ toke
   }
 });
 
+type SyncKind = 'parameterless' | 'context' | 'opaque' | 'multi' | 'transient' | 'singleton';
+const SYNC_KINDS: readonly SyncKind[] = ['parameterless', 'context', 'opaque', 'multi', 'transient', 'singleton'];
+
+/** One registration of `token` whose factory answers `probe.saved[index]` through a call typed `any`: the build sees a sync factory. */
+function syncRegistration(kind: SyncKind, token: string, index: number): string {
+  const answer = `probe.saved[${index}] as any`;
+  switch (kind) {
+    case 'parameterless':
+    case 'singleton':
+      return `{ token: ${token}, useFactory: true, dependencies: [], provider: () => ${answer} }`;
+    case 'transient':
+      return `{ token: ${token}, useFactory: true, lifecycle: 'transient', dependencies: [], provider: () => ${answer} }`;
+    case 'multi':
+      return `{ token: ${token}, useFactory: true, multi: true, dependencies: [], provider: () => ${answer} }`;
+    case 'context':
+      return `{ token: ${token}, useFactory: true, dependencies: [Dep], provider: (ctx) => { ctx.resolve(Dep); return ${answer}; } }`;
+    case 'opaque':
+      return `{ token: ${token}, useFactory: true, provider: (ctx: any) => ${answer} }`;
+  }
+}
+
 describe('F22 a factory the build does not flag async is not awaited', () => {
   for (const emitter of ['reference', 'optimized'] as const) {
-    it(`O11 a sync thenable ends ok once and a native promise ends error with the code (${emitter})`, async () => {
-      const source = `${HEAD_22}
+    for (const kind of SYNC_KINDS) {
+      it(`O11 a sync thenable ends ok once and a native promise ends error with the code (${emitter}, ${kind})`, async () => {
+        const source = `${HEAD_22}
 interface IThen { readonly n: number }
 interface IPromised { readonly n: number }
+export class Dep { readonly n = 0; }
 const thenable = useInterface<IThen>();
 const promised = useInterface<IPromised>();
 export const box = defineBuilderConfig({
   name: 'F22SyncPromise',
   injections: [
-    { token: thenable, useFactory: true, dependencies: [], provider: () => probe.saved[0] as any },
-    { token: promised, useFactory: true, dependencies: [], provider: () => probe.saved[1] as any },
+    { token: Dep },
+    ${syncRegistration(kind, 'thenable', 0)},
+    ${syncRegistration(kind, 'promised', 1)},
   ],
 });
 `;
-      const built = build(source, { emitter, observation: true });
-      try {
-        const same = { n: 1, then: (): void => undefined };
-        built.probe.saved.push(same, Promise.resolve({ n: 2 }));
-        const box = built.box();
-        const events = recorder();
-        subscribe(box, events.sink, countingClock().now);
-        // The result is the exact instance, and its construct ended at once: no settlement is waited for.
-        expect(call(box, 'resolve', built.id('IThen'))).toBe(same);
-        expect(events.events.map((event) => `${String(entriesOf(event).kind)}:${String(entriesOf(event).outcome)}`)).toEqual(['start:undefined', 'end:ok']);
-        await tick();
-        expect(events.events).toHaveLength(2);
-        events.events.length = 0;
-        const caught = thrown(() => call(box, 'resolve', built.id('IPromised')));
-        expect(Reflect.get(objectOf(caught), 'code')).toBe('NEO_FACTORY_RETURNED_PROMISE');
-        await tick();
-        expect(events.events.map((event) => `${String(entriesOf(event).kind)}:${String(entriesOf(event).outcome)}`)).toEqual(['start:undefined', 'end:error']);
-        expect(entriesOf(events.events[1]).errorCode).toBe('NEO_FACTORY_RETURNED_PROMISE');
-        expectBalanced(events.events);
-      } finally {
-        await built.close();
-      }
-    });
+        const built = build(source, { emitter, observation: true, ...(kind === 'opaque' ? { validation: 'compatible' as const } : {}) });
+        try {
+          const same = { n: 1, then: (): void => undefined };
+          built.probe.saved.push(same, Promise.resolve({ n: 2 }));
+          const box = built.box();
+          const events = recorder();
+          subscribe(box, events.sink, countingClock().now);
+          const read = (name: string): unknown => {
+            const found = call(box, kind === 'multi' ? 'resolveAll' : 'resolve', built.id(name));
+            return kind === 'multi' ? (Array.isArray(found) ? found[0] : undefined) : found;
+          };
+          // The events of one registration: a dependency built by the factory has its own, nested.
+          const trace = (name: string): string[] => {
+            const id = kind === 'multi' ? `multi:${built.id(name)}:0` : built.id(name);
+            return events.events
+              .filter((event) => entriesOf(event).registrationId === id)
+              .map((event) => `${String(entriesOf(event).kind)}:${String(entriesOf(event).outcome)}`);
+          };
+          // The result is the exact instance, and its construct ended at once: no settlement is waited for.
+          expect(read('IThen')).toBe(same);
+          expect(trace('IThen')).toEqual(['start:undefined', 'end:ok']);
+          await tick();
+          expect(trace('IThen')).toEqual(['start:undefined', 'end:ok']);
+          if (kind === 'transient') {
+            expect(read('IThen')).toBe(same);
+            expect(trace('IThen')).toHaveLength(4);
+          }
+          if (kind === 'singleton') {
+            expect(read('IThen')).toBe(same);
+            expect(trace('IThen')).toHaveLength(2);
+          }
+          const caught = thrown(() => read('IPromised'));
+          expect(Reflect.get(objectOf(caught), 'code')).toBe('NEO_FACTORY_RETURNED_PROMISE');
+          await tick();
+          expect(trace('IPromised')).toEqual(['start:undefined', 'end:error']);
+          const end = events.events.filter((event) => entriesOf(event).kind === 'end' && entriesOf(event).outcome === 'error');
+          expect(end.map((event) => entriesOf(event).errorCode)).toEqual(['NEO_FACTORY_RETURNED_PROMISE']);
+          expectBalanced(events.events);
+        } finally {
+          await built.close();
+        }
+      });
+    }
   }
 });
