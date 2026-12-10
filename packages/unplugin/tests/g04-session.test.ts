@@ -388,7 +388,7 @@ describe('G04 incremental compilation session', () => {
     expect(readAnalysisCounters(hooks.state).filesParsed - parsed).toBe(held.length);
   });
 
-  it('G04-P8 buildEnd judges the overlay text of a dependency, from the program the transforms built', () => {
+  it('G04-P8 buildEnd judges the overlay text of a dependency and reports an invalid resolve call', () => {
     const dir = tempDir('g04-p8-');
     chdir(dir);
     writeTsconfig(dir);
@@ -416,7 +416,8 @@ describe('G04 incremental compilation session', () => {
     const reads = projectReads(dir, () => {
       message = captured(() => hooks.buildEnd());
     });
-    expect(message).toContain('unregistered token');
+    expect(message).toContain('1 invalid resolve call(s)');
+    expect(message).not.toContain('unregistered token');
     expect(reads).toBe(0);
   });
 

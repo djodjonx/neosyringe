@@ -391,7 +391,7 @@ async function viteBuildMessage(dir: string, entry: string): Promise<string> {
 }
 
 describe('T06 vite build usage errors', () => {
-  it('T06-D5 vite build reports each usage error once', async () => {
+  it('T06-D5 vite build reports each usage error once under one invalid resolve call header', async () => {
     const one = placeTree({
       'types.ts': E2E_TYPES,
       'container.ts': E2E_CONTAINER,
@@ -407,17 +407,49 @@ describe('T06 vite build usage errors', () => {
     try {
       const single = await viteBuildMessage(one, 'use.ts');
       expect(single).toContain('Build failed with 1 error');
-      expect(single).toContain('1 unregistered token(s)');
-      expect(single.split('unregistered token(s)').length - 1).toBe(1);
+      expect(single).toContain('NEO-SYRINGE: 1 invalid resolve call(s) found!');
+      expect(single.split('invalid resolve call(s)').length - 1).toBe(1);
       const both = await viteBuildMessage(two, 'app.ts');
       expect(both).toContain('Build failed with 1 error');
-      expect(both).toContain('2 unregistered token(s)');
-      expect(both.split('unregistered token(s)').length - 1).toBe(1);
+      expect(both).toContain('NEO-SYRINGE: 2 invalid resolve call(s) found!');
+      expect(both.split('invalid resolve call(s)').length - 1).toBe(1);
       expect(both).toContain('/use.ts:');
       expect(both).toContain('/other.ts:');
     } finally {
       rmSync(one, { recursive: true, force: true });
       rmSync(two, { recursive: true, force: true });
+    }
+  }, 20_000);
+
+  it('T06-D6 a lone usage error is announced as an invalid resolve call, not an unregistered token', async () => {
+    const unknown = placeTree({
+      'types.ts': E2E_TYPES,
+      'container.ts': E2E_CONTAINER,
+      'use.ts': [
+        "import { useInterface, type Container } from '@djodjonx/neosyringe';",
+        "import type { ILogger } from './types';",
+        'export const read = (box: Container) => box.resolve(useInterface<ILogger>());',
+        '',
+      ].join('\n'),
+    });
+    const missing = placeTree({
+      'types.ts': E2E_TYPES,
+      'container.ts': E2E_CONTAINER,
+      'use.ts': e2eUse('IMissing', 'broken'),
+    });
+    try {
+      const receiver = await viteBuildMessage(unknown, 'use.ts');
+      expect(receiver).toContain('NEO-SYRINGE: 1 invalid resolve call(s) found!');
+      expect(receiver).toMatch(/NEO_UNKNOWN_CONTAINER[^\n]*\/use\.ts:3:\d+|\/use\.ts:3:\d+[^\n]*NEO_UNKNOWN_CONTAINER/);
+      expect(receiver).not.toContain('unregistered token');
+      const provider = await viteBuildMessage(missing, 'use.ts');
+      expect(provider).toContain('NEO-SYRINGE: 1 invalid resolve call(s) found!');
+      expect(provider).toContain('NEO_MISSING_PROVIDER');
+      expect(provider).toContain('/use.ts:4:');
+      expect(provider).not.toContain('unregistered token');
+    } finally {
+      rmSync(unknown, { recursive: true, force: true });
+      rmSync(missing, { recursive: true, force: true });
     }
   }, 20_000);
 

@@ -309,6 +309,36 @@ class FileLogger implements ILogger { log(): void {} }
     expect(scoped.stdout).toContain('Validation passed');
   }, 20_000);
 
+  it('G07-P8 a parameter, a property and a field receiver print the createScope fix', () => {
+    const header = `import { defineBuilderConfig, type Container } from '@djodjonx/neosyringe';
+class Repo {}
+export const app = defineBuilderConfig({ injections: [{ token: Repo }] });
+`;
+    const receivers: Record<string, string> = {
+      parameter: 'export const fromParameter = (box: Container) => box.resolve(Repo);\n',
+      property: 'export const fromProperty = (holder: { box: Container }) => holder.box.resolve(Repo);\n',
+      field: 'export class Holder { constructor(private readonly box: Container) {} get() { return this.box.resolve(Repo); } }\n',
+    };
+    for (const [kind, line] of Object.entries(receivers)) {
+      // `Container` must resolve to the real type: the receiver rule reads the type of the receiver.
+      const dir = guideProject(`receiver-${kind}`, `${header}${line}`);
+      writeFileSync(path.join(dir, 'tsconfig.json'), JSON.stringify({
+        compilerOptions: {
+          target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler', strict: true, noEmit: true, skipLibCheck: true,
+          paths: { '@djodjonx/neosyringe': [path.join(repoRoot, 'packages/neosyringe')] },
+        },
+        include: ['src/**/*.ts'],
+      }));
+      const run = runIn(dir, []);
+      const fix = /^Fix: (.*)$/m.exec(run.stderr)?.[1] ?? '';
+
+      expect(run.status, `${kind}: ${run.stderr}`).toBe(1);
+      expect(run.stderr, kind).toContain('NEO_UNKNOWN_CONTAINER');
+      expect(fix, kind).toContain('createScope()');
+      expect(fix, kind).toContain('pass the resolved service');
+    }
+  }, 20_000);
+
   it('G07-P7 every flag of --help is in the options list of the CLI guide', () => {
     const help = runIn(guideScratch, ['--help']);
     const options = help.stdout.slice(help.stdout.indexOf('Options:'), help.stdout.indexOf('Commands:'));

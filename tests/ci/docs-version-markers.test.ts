@@ -42,6 +42,7 @@ const NEW_SECTIONS: Record<string, readonly string[]> = {
     'When initialization fails',
     'Overrides are awaited too',
   ],
+  'docs/guide/basic-usage.md': ['Where the build checks `resolve`'],
   'docs/guide/cli.md': ['`doctor` — check the environment'],
   'docs/guide/disposable.md': ['Standard protocols', '`await using`', 'Migration'],
   'docs/guide/generated-code.md': ['Scope inputs'],
@@ -238,6 +239,14 @@ describe('B10 version markers in the stable docs', () => {
         expect(lines.some((line) => new RegExp(`^#{1,6} ${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} ${BADGE}$`).test(line)), `${file}: ${title}`).toBe(true);
       }
     }
+  });
+
+  it('B10 the receiver section of basic-usage is listed and carries the Badge', () => {
+    const title = 'Where the build checks `resolve`';
+    const lines = readFileSync(path.join(root, 'docs/guide/basic-usage.md'), 'utf8').split('\n');
+
+    expect(NEW_SECTIONS['docs/guide/basic-usage.md']).toContain(title);
+    expect(lines).toContain(`## ${title} ${BADGE}`);
   });
 
   it('B10 the terms name the main-only spellings and leave the stable words alone', () => {

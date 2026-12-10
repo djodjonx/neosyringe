@@ -188,9 +188,9 @@ describe('G07 NEO_DUPLICATE_PROVIDER: scoped: true only where it applies', () =>
 });
 
 describe('G07 NEO_UNKNOWN_CONTAINER: one fix per kind', () => {
-  it('G07-M4 an unknown receiver: resolve on a const from defineBuilderConfig', () => {
+  it('G07-M4 an unknown receiver: call resolve on the const or on its createScope() result', () => {
     expect(hintAt('NEO_UNKNOWN_CONTAINER', 'getContainer().resolveMany([log])', 'getContainer()')).toBe(
-      'Call resolve on a const assigned from defineBuilderConfig: the build cannot tell which container this receiver is.',
+      'The build cannot tell which container this receiver is. Call resolve on the const from defineBuilderConfig or on its createScope() result, and pass the resolved service instead of the container.',
     );
   });
 

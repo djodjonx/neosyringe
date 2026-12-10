@@ -1121,6 +1121,64 @@ describe('T20 guide claims that round 1 got wrong', () => {
   });
 });
 
+describe('T20-R the receiver section of the basic usage guide', () => {
+  const RECEIVER_HEADING = '## Where the build checks `resolve` <Badge type="tip" text="main only" />';
+  const RECEIVER_INCLUDE = '<<< @/../examples/production-http/src/container.ts#bind';
+
+  function receiverSection(): string {
+    const page = guideText('guide/basic-usage.md');
+    const start = page.indexOf(`${RECEIVER_HEADING}\n`);
+    expect(start, 'missing the receiver section').toBeGreaterThanOrEqual(0);
+    expect(page.indexOf('## Resolving Services'), 'the section follows Resolving Services').toBeLessThan(start);
+    const next = page.indexOf('\n## ', start + 1);
+    expect(page.indexOf('## Partials'), 'the section comes before Partials').toBe(next + 1);
+    return page.slice(start, next);
+  }
+
+  it('T20-R1 the receiver section: supported forms build and run, unsupported forms fail with NEO_UNKNOWN_CONTAINER', async () => {
+    const section = receiverSection();
+    // The working form is the region of the pilot example, built and run by tests/e2e/production-http.test.ts.
+    expect(section).toContain(RECEIVER_INCLUDE);
+    expect(readFileSync(path.join(repoRoot, 'examples/production-http/src/container.ts'), 'utf8')).toContain('// #region bind');
+
+    const blocks = fencedBlocks(section);
+    const compatible = blocks.filter((block) => block.includes("validation: 'compatible'"));
+    const unsupported = blocks.filter((block) => !block.includes("validation: 'compatible'"));
+    expect(unsupported.length).toBeGreaterThanOrEqual(3);
+    expect(compatible).toHaveLength(1);
+
+    for (const block of unsupported) {
+      const outcome = await executeFixture(block, STRICT);
+      expect(outcome, block).toMatchObject({ phase: 'build' });
+      if (outcome.phase === 'build') expect(outcome.diagnostic, block).toContain('NEO_UNKNOWN_CONTAINER');
+    }
+
+    // The plugin judges the usages: its warning reaches console.warn when the bundler context has no warn.
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const warned = await executeFixture(compatible[0] ?? '', { validation: 'compatible' });
+      expect(warned, JSON.stringify(warned)).toMatchObject({ phase: 'ok' });
+      const unknown = warnings.mock.calls.map((call) => String(call[0])).filter((text) => text.includes('NEO_UNKNOWN_CONTAINER'));
+      expect(unknown).toHaveLength(1);
+    } finally {
+      warnings.mockRestore();
+    }
+  }, 60_000);
+
+  it('T20-R2 getting-started links to the receiver section and the citations point at classifyReceiver', () => {
+    expect(guideText('guide/getting-started.md')).toContain('(/guide/basic-usage#where-the-build-checks-resolve)');
+
+    const source = readFileSync(path.join(repoRoot, 'packages/core/src/analyzer/collectors/resolutionUsages.ts'), 'utf8');
+    const line = source.split('\n').findIndex((text) => text.startsWith('function classifyReceiver(')) + 1;
+    expect(line).toBeGreaterThan(0);
+    for (const page of ['api/errors.md', 'guide/states-and-ownership.md', 'guide/async-factories.md']) {
+      const cited = [...guideText(page).matchAll(/resolutionUsages\.ts:(\d+)/g)].map((match) => Number(match[1]));
+      expect(cited.length, page).toBeGreaterThan(0);
+      expect(cited, page).toEqual(cited.map(() => line));
+    }
+  });
+});
+
 describe('T20-ENV env isolation', () => {
   it('a test can stub NODE_ENV to production', () => {
     vi.stubEnv('NODE_ENV', 'production');
