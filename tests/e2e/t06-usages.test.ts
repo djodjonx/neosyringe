@@ -682,11 +682,12 @@ describe('T06-166 a failed container transform reports only its own error', () =
   it('T06-166 webpack and rspack builds of a failed container report only the transform error', async () => {
     const files = { ...FAILED_FILES, 'app.ts': "import './main';\n" };
     const webpackText = await webpackBuildErrors(files);
-    expect(webpackText).toContain('useInterface()');
-    expect(webpackText).not.toContain('NEO_UNKNOWN_CONTAINER');
     const rspackText = await rspackBuildErrors(files);
-    expect(rspackText).toContain('useInterface()');
-    expect(rspackText).not.toContain('NEO_UNKNOWN_CONTAINER');
+    // Soft: a failure of one bundler does not hide the other.
+    expect.soft(webpackText, 'webpack').toContain('useInterface()');
+    expect.soft(webpackText, 'webpack').not.toContain('NEO_UNKNOWN_CONTAINER');
+    expect.soft(rspackText, 'rspack').toContain('useInterface()');
+    expect.soft(rspackText, 'rspack').not.toContain('NEO_UNKNOWN_CONTAINER');
   }, 60_000);
 
   it('T06-166 rollup watch reports the usage error of the second build', async () => {
@@ -728,8 +729,12 @@ describe('T06-166 a failed container transform reports only its own error', () =
       expect(first.text).toContain('useInterface() must have a type argument');
       // Fix the container, and touch main.ts: a failed build may not watch the file whose transform threw.
       // main.ts still resolves UserService, which the fixed container does not register. buildDelay merges both writes.
-      writeFileSync(path.join(dir, 'container.ts'), FIXED_CONTAINER);
-      writeFileSync(path.join(dir, 'main.ts'), `${UNREGISTERED_MAIN}// fixed\n`);
+      // The file watcher of Rollup may not be ready when the first build ends: write again until a second build starts.
+      for (let attempt = 1; starts < 2; attempt += 1) {
+        writeFileSync(path.join(dir, 'container.ts'), FIXED_CONTAINER);
+        writeFileSync(path.join(dir, 'main.ts'), `${UNREGISTERED_MAIN}// fixed ${attempt}\n`);
+        await new Promise((resolve) => setTimeout(resolve, 600));
+      }
       const second = await outcomeOfBuild(2);
       expect(second.code).toBe('ERROR');
       expect(second.text).toMatch(/NEO_MISSING_PROVIDER|NEO_UNKNOWN_CONTAINER/);
