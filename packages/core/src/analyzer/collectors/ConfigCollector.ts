@@ -813,15 +813,23 @@ export class ConfigCollector implements IConfigCollector {
       }
       const binding = extendsCaptureText(element);
       const call = binding ? this.partialCallFor(element) : undefined;
-      // A direct definePartialConfig(...) call is not this error (packages/unplugin/tests/t14-pure.test.ts:631).
-      // pick() and a conditional name no partial, so they are refused here.
+      // A definePartialConfig(...) call written in extends is not read: its registrations would be lost.
       if (
         !binding
         && TSContext.ts.isCallExpression(element)
         && resolveNeoMarker(this.checker, element) === 'definePartialConfig'
       ) {
+        errors.push({
+          type: 'unsupported',
+          code: 'NEO_CONFIG_UNSUPPORTED',
+          message: `NEO_CONFIG_UNSUPPORTED: a definePartialConfig(...) call inside extends of ${marker} is not read. Declare the partial in a const and list that const in extends.`,
+          node: element,
+          sourceFile,
+          context: { reason: 'inline-shape' },
+        });
         continue;
       }
+      // pick() and a conditional name no partial, so they are refused here.
       if (!binding || !call) {
         errors.push(inlineShapeError(element, sourceFile, 'an extends element', marker));
         continue;

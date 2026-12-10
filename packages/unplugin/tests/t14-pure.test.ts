@@ -626,16 +626,20 @@ export default /* @__PURE__ */ dp({ injections: [] });
   it('T14-P11-partial-inside-splice', () => {
     const source = `import { defineBuilderConfig, definePartialConfig } from '@djodjonx/neosyringe';
 import { Used } from './used';
+const part = definePartialConfig({ injections: [] });
 const c = defineBuilderConfig({
   injections: [{ token: Used }],
-  extends: [definePartialConfig({ injections: [] })],
+  extends: [part],
 });
 `;
     const { entry } = writeFixture(source);
     const pluginOut = pluginText(entry);
     const transformerOut = transformerText(entry);
-    expect(pluginOut).not.toMatch(/definePartialConfig\(/);
-    expect(transformerOut).not.toMatch(/definePartialConfig\(/);
+    const keptPartial = 'const part = /* @__PURE__ */ definePartialConfig({ injections: [] });';
+    expect(pluginOut.match(/definePartialConfig\(/g)).toHaveLength(1);
+    expect(transformerOut.match(/definePartialConfig\(/g)).toHaveLength(1);
+    expect(pluginOut).toContain(keptPartial);
+    expect(transformerOut).toContain(keptPartial);
     expect(pluginOut).toContain(pureNew);
     expect(transformerOut).toContain(pureNew);
     expect(parseErrorCount(pluginOut)).toBe(0);
