@@ -15,6 +15,7 @@ interface LocatedUsage {
   line: number;
   character: number;
   text: string;
+  error: AnalysisError;
 }
 
 /**
@@ -49,7 +50,6 @@ function usageReport(program: ts.Program, sourceTexts: Map<string, string>, vali
   const analyzer = new Analyzer(program, { validation });
   const errors: LocatedUsage[] = [];
   const warnings: LocatedUsage[] = [];
-  const analysisErrors: AnalysisError[] = [];
   for (const sourceFile of program.getSourceFiles()) {
     if (sourceFile.isDeclarationFile) continue;
     const normalized = sourceFile.fileName.replace(/\\/g, '/');
@@ -62,19 +62,23 @@ function usageReport(program: ts.Program, sourceTexts: Map<string, string>, vali
         line: position.line,
         character: position.character,
         text: `${error.message} at ${sourceFile.fileName}:${position.line + 1}:${position.character + 1}`,
+        error,
       };
       if (isResolutionUsageError(error)) {
         errors.push(located);
-        analysisErrors.push(error);
       } else if (error.severity === 'warning' && error.code === 'NEO_UNKNOWN_CONTAINER') {
         warnings.push(located);
-        analysisErrors.push(error);
       }
     }
   }
   sortLocated(errors);
   sortLocated(warnings);
-  return { errors: errors.map((item) => item.text), warnings: warnings.map((item) => item.text), analysisErrors };
+  // The failure prints the errors in file order: the analysis errors follow the order of the texts.
+  return {
+    errors: errors.map((item) => item.text),
+    warnings: warnings.map((item) => item.text),
+    analysisErrors: [...errors, ...warnings].map((item) => item.error),
+  };
 }
 
 function sortLocated(items: LocatedUsage[]): void {

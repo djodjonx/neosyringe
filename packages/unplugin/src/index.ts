@@ -7,6 +7,7 @@ import { checkTypeScript, SUPPORTED_TYPESCRIPT, unsupportedTypeScriptMessage } f
 import { resolveDebugFlag, resolveTestOverridesFlag } from '@djodjonx/neosyringe-core/generator';
 import { canonicalPath, releaseGraphCache } from './analysisCache';
 import { usageErrorsAtBuildEnd, type BuildEndUsageReport } from './buildEndUsages';
+import { firstLocation, formatBuildErrors, isNeoBuildError, type BuildLocation } from './buildErrors';
 import { callsCanReachNeoSyringe, hasNeoSyringeMarkers, type FilterMemo } from './markerUtils';
 import { restoreBundle, type FoldedModule } from './foldedMap';
 import { lazyOnce } from './lazy';
@@ -109,6 +110,8 @@ const loadDevtools = lazyOnce(() => import('./devtools'));
 interface TransformHost {
   addWatchFile?(file: string): void;
   warn?(message: string): void;
+  /** Rollup and Vite throw from it. esbuild records the error and returns. Absent: the hook runs with no bundler context. */
+  error?(error: { message: string; id: string; loc: BuildLocation; analysisErrors?: AnalysisError[]; meta?: unknown }): void;
 }
 
 /**
@@ -116,24 +119,25 @@ interface TransformHost {
  * Warnings stay out of the thrown error. `analysisErrors` on the error omits warnings.
  */
 function reportUsageFindings(
-  errors: readonly string[],
   warnings: readonly string[],
   analysisErrors: readonly AnalysisError[],
+  root: string,
   warn: ((message: string) => void) | undefined,
 ): void {
   for (const warning of warnings) {
     if (typeof warn === 'function') warn(warning);
     else console.warn(warning);
   }
+  const errors = analysisErrors.filter((error) => error.severity !== 'warning');
   if (errors.length > 0) {
     const failure = new Error(
       `\n${'='.repeat(60)}\n` +
       `NEO-SYRINGE: ${errors.length} invalid resolve call(s) found!\n` +
       `${'='.repeat(60)}\n\n` +
-      errors.join('\n\n') +
+      formatBuildErrors(errors, root) +
       `\n\n${'='.repeat(60)}\n`
     ) as Error & { analysisErrors?: AnalysisError[] };
-    failure.analysisErrors = analysisErrors.filter((error) => error.severity !== 'warning');
+    failure.analysisErrors = errors;
     throw failure;
   }
 }
@@ -289,7 +293,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
       const report = devUsageReport(fileName, code, environment);
       const hostWarn = this.warn;
       const warn = typeof hostWarn === 'function' ? (message: string) => hostWarn.call(this, message) : undefined;
-      reportUsageFindings(report.errors, report.warnings, report.analysisErrors, warn);
+      reportUsageFindings(report.warnings, report.analysisErrors, rootDir(), warn);
     };
     if (!markers) {
       guardDevUsage();
@@ -408,7 +412,6 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
      * Re-check resolve / resolveAll / resolveMany against each call's container once every file is known.
      */
     buildEnd(error?: unknown) {
-      let errors: string[] = [];
       let warnings: string[] = [];
       let analysisErrors: AnalysisError[] = [];
       // A build that already failed (a bundler passes its error, or a transform threw) reports that failure only.
@@ -419,7 +422,6 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
         const seen = new Set<string>();
         for (const [name, texts] of failed ? [] : sourceTexts) {
           const report = usageErrorsAtBuildEnd(texts, state, options?.validation ?? 'strict', name === '' ? undefined : name);
-          for (const text of report.errors) if (!errors.includes(text)) errors.push(text);
           for (const text of report.warnings) if (!warnings.includes(text)) warnings.push(text);
           for (const error of report.analysisErrors) {
             const key = `${error.code ?? error.type}\0${error.sourceFile.fileName}\0${error.node.getStart(error.sourceFile)}\0${error.message}`;
@@ -442,7 +444,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
       // Vite's dev PluginContext.warn reads `this` (`_formatLog`). A bare method loses it when the server closes.
       const hostWarn = host?.warn;
       const warn = typeof hostWarn === 'function' ? (message: string) => hostWarn.call(host, message) : undefined;
-      if (!failed) reportUsageFindings(errors, warnings, analysisErrors, warn);
+      if (!failed) reportUsageFindings(warnings, analysisErrors, rootDir(), warn);
     },
 
     watchChange(id, change) {
@@ -545,7 +547,24 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
       try {
         return transformModule.call(this, code, id);
       } catch (error) {
+        // Set before `this.error`: Rollup and Vite throw from it, and buildEnd must not add usage errors about this file.
         transformFailed = true;
+        if (!isNeoBuildError(error) || typeof this?.error !== 'function') throw error;
+        if (meta.framework === 'esbuild') {
+          // esbuild keeps what `this.error` records only when the transform returns code: one error per block.
+          for (const analysisError of error.analysisErrors) {
+            this.error({
+              message: formatBuildErrors([analysisError], rootDir()),
+              id,
+              loc: firstLocation([analysisError]),
+              // esbuild hands `meta` back as `detail` of its error: the analysis error stays reachable.
+              meta: { analysisErrors: [analysisError] },
+            });
+          }
+          return { code, map: null };
+        }
+        // Rollup and Vite throw from here. A host that returns keeps the error as it is, with the same blocks.
+        this.error(error);
         throw error;
       }
     };

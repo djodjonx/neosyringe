@@ -4,7 +4,7 @@ All errors reported by NeoSyringe — in the IDE, the CLI, and at build time.
 
 ## Stable codes (`NEO_*`)
 
-The `NEO_*` codes are the machine-readable contract. The message text may change; the code does not. The CLI prints the code in the `code` field of each error with `--json` (`packages/cli/src/report.ts:135`). The plugin puts the code at the start of most build messages, but not all of them (the `NEO_ASYNC_TRANSIENT` message starts with the sentence, `packages/core/src/analyzer/parsers/InjectionParser.ts:268`): read the code from the CLI report when you need it.
+The `NEO_*` codes are the machine-readable contract. The message text may change; the code does not. The CLI prints the code in the `code` field of each error with `--json` (`packages/cli/src/report.ts:135`). The plugin prints each build error as the CLI does: `<file>:<line>:<col> error <CODE>`, the message, the dependency chain and the fix, with the file relative to the bundler root (`packages/unplugin/src/buildErrors.ts`). esbuild reports one error per block, Rollup and Vite point at the first one, webpack and Rspack print the blocks with no stack. An error that carries no code prints its type in place of the code.
 
 Each code below exists in `packages/*/src`. `tests/e2e/t20-docs-examples.test.ts` checks that every code listed on this page does, and runs the ones marked "run" to see them raised.
 
