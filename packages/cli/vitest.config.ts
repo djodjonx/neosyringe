@@ -9,13 +9,12 @@ export default defineConfig({
       reporter: ['text', 'clover'],
       include: ['src/**'],
       thresholds: {
-        // The CLI entry point (index.ts) is tested via integration tests that spawn a
-        // child process. Unit tests import from core directly and don't instrument the
-        // CLI source. Thresholds remain at 0 until CLI integration coverage is set up.
-        statements: 0,
-        branches: 0,
-        functions: 0,
-        lines: 0,
+        // The CLI is measured in-process only. src/index.ts is run by the spawned binaries
+        // of the integration tests, so it is not counted here.
+        statements: 54,
+        branches: 54,
+        functions: 66,
+        lines: 53,
       },
     },
   },

@@ -9,10 +9,10 @@ export default defineConfig({
       reporter: ['text', 'clover'],
       include: ['src/analysis.ts', 'src/containerCalls.ts'],
       thresholds: {
-        statements: 85,
-        branches: 75,
+        statements: 94,
+        branches: 88,
         functions: 90,
-        lines: 85,
+        lines: 94,
       },
     },
   },
