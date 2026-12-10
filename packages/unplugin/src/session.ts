@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import { TraceMap, decodedMappings, encodedMappings, originalPositionFor, type SourceMapSegment } from '@jridgewell/trace-mapping';
 import * as ts from 'typescript';
-import { Analyzer, CollisionRegistry, formatUnsupportedMarker, projectReferencesMessage, referenceListing, resolveNeoMarker, resolveProjectConfig, stableCodeOf, stableSeverityOf, unresolvedMarkerCall } from '@djodjonx/neosyringe-core/analyzer';
+import { Analyzer, CollisionRegistry, UnsupportedContainerShapeError, formatUnsupportedMarker, projectReferencesMessage, referenceListing, resolveNeoMarker, resolveProjectConfig, stableSeverityOf, unresolvedMarkerCall } from '@djodjonx/neosyringe-core/analyzer';
 import type { AnalysisError, DependencyGraph, DependencyNode, SourceOrigin, SourceRewrite } from '@djodjonx/neosyringe-core/analyzer';
 import { Generator, GraphValidator, ModuleHelpers, NamePool, reservedNamesOf, snapshotOfFiles, type CopyMapping, type GraphValidationError, type Snapshot } from '@djodjonx/neosyringe-core/generator';
 import { TSContext } from '@djodjonx/neosyringe-core/context';
@@ -21,6 +21,7 @@ import { collectDefinePartialConfigPureEdits, collectUseSiteEdits, type SourceEd
 import { foldExtraSources, type FoldedLayout } from './foldedMap';
 import { callsCanReachNeoSyringe, type FilterMemo } from './markerUtils';
 import { isResolutionUsageError } from './buildEndUsages';
+import { buildErrorOf } from './buildErrors';
 
 const VLQ_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
@@ -846,76 +847,19 @@ function blockingErrors(errors: readonly AnalysisError[]): AnalysisError[] {
   return errors.filter((error) => stableSeverityOf(error) === 'error' && !isResolutionUsageError(error));
 }
 
-/** A failure the graphs of a file report, with the wording the build has always printed for it. */
-interface GraphFailure {
-  code: string;
-  node: ts.Node;
-  sourceFile: ts.SourceFile;
-  /** The dependency a missing provider names. */
-  dependency?: string;
-  message: string;
+/** The error of a transform that found blocking errors in this file: the blocks of the CLI, the position of the first. */
+function buildFailure(input: SessionInput, errors: readonly AnalysisError[], name?: string): Error {
+  const first = errors[0];
+  return buildErrorOf(errors, input.cwd, input.id, name ?? (first?.type === 'duplicate' ? 'DuplicateRegistrationError' : 'TypeMismatchError'));
 }
 
-/**
- * What the graphs of this file report: their own errors, then the ones of GraphValidator. The wording is
- * pinned by tests/e2e/t08-child-all-open-parent.test.ts:257 and tests/e2e/t20-docs-examples.test.ts:1009:
- * the token name ('Needs', GraphValidator.ts:83), a final dot.
- */
-function graphFailures(sameFile: readonly DependencyGraph[], validated: readonly DependencyGraph[]): GraphFailure[] {
-  const found: GraphFailure[] = [];
-  for (const graph of sameFile) {
-    for (const error of graph.errors ?? []) {
-      found.push({
-        code: stableCodeOf(error) ?? error.type,
-        node: error.node,
-        sourceFile: error.sourceFile,
-        dependency: error.context?.tokenText,
-        message: error.message,
-      });
-    }
+/** What the snapshot reports for a file whose graphs could not be extracted. Empty when the snapshot cannot say either. */
+function snapshotFailure(program: ts.Program, sourceFile: ts.SourceFile): AnalysisError[] {
+  try {
+    return blockingErrors(new Analyzer(program).extractForFile(sourceFile.fileName).errors);
+  } catch {
+    return [];
   }
-  const validator = new GraphValidator();
-  for (const graph of validated) {
-    for (const error of validator.validateAll(graph).errors) {
-      found.push({
-        code: error.code ?? (error.type === 'duplicate' ? 'NEO_DUPLICATE_PROVIDER' : error.type),
-        node: error.node,
-        sourceFile: error.sourceFile,
-        dependency: error.dependencyId,
-        message: error.message,
-      });
-    }
-  }
-  return found;
-}
-
-/** The two nodes are one registration: one holds the other (the graph anchors the injection, the snapshot its token). */
-function nestedNodes(left: ts.Node, leftFile: ts.SourceFile, right: ts.Node, rightFile: ts.SourceFile): boolean {
-  const leftStart = left.getStart(leftFile);
-  const rightStart = right.getStart(rightFile);
-  return (leftStart >= rightStart && left.getEnd() <= right.getEnd())
-    || (rightStart >= leftStart && right.getEnd() <= left.getEnd());
-}
-
-/**
- * One line per blocking snapshot error. The text of the graph is kept for an error the graph reports too:
- * same code, same file, same registration, same dependency. Each graph failure words one error at most.
- * An error the graph does not report keeps the text of the snapshot, so none is hidden.
- */
-function blockingMessages(errors: readonly AnalysisError[], failures: readonly GraphFailure[]): string[] {
-  const unused = [...failures];
-  return errors.map((error) => {
-    const code = stableCodeOf(error) ?? error.type;
-    const wanted = error.context?.tokenText;
-    const at = unused.findIndex((failure) =>
-      failure.code === code
-      && failure.sourceFile.fileName === error.sourceFile.fileName
-      && (failure.dependency === undefined || wanted === undefined || failure.dependency === wanted)
-      && nestedNodes(failure.node, failure.sourceFile, error.node, error.sourceFile));
-    if (at < 0) return error.message;
-    const [match] = unused.splice(at, 1);
-    return match?.message ?? error.message;
-  });
 }
 
 /** What the GraphValidator throw carries as analysis errors: the same fields, the code of a missing provider and of a cycle. */
@@ -978,12 +922,21 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
   } else if (input.hostProgram && input.state.graphProgram === program && input.state.graphs) {
     allGraphs = input.state.graphs.map(cloneGraph);
   } else {
-    allGraphs = graphsForProgram(
-      input.state,
-      () => new Analyzer(analysisProgram).extractAll(),
-      input.hostProgram,
-      input.hostProgram ? undefined : { program: analysisProgram, file: key },
-    );
+    try {
+      allGraphs = graphsForProgram(
+        input.state,
+        () => new Analyzer(analysisProgram).extractAll(),
+        input.hostProgram,
+        input.hostProgram ? undefined : { program: analysisProgram, file: key },
+      );
+    } catch (error) {
+      // A container shape the build cannot read keeps its own error: the transformer reports it once per shape.
+      if (error instanceof UnsupportedContainerShapeError) throw error;
+      // An analysis that throws is a diagnostic of the snapshot (NEO_CONFIG_UNSUPPORTED "analysis failed"), as the CLI reports it.
+      const reported = sourceFile ? snapshotFailure(analysisProgram, sourceFile) : [];
+      if (reported.length === 0) throw error;
+      throw buildFailure(input, reported);
+    }
   }
 
   const sameFileGraphs = allGraphs.filter((graph) => (graph.sourceFileName ?? key).replace(/\\/g, '/') === key);
@@ -994,20 +947,11 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
 
   // The diagnostics of this file come from the same snapshot as the graphs, so the build reports
   // what the CLI and the IDE report. A resolve call is checked once every file is known (buildEnd).
-  // The text keeps the wording the build has always printed when the graph says the same thing.
+  // The build prints them as the CLI does: one block per error (buildErrors.ts).
   const fileErrors = declaresContainer && sourceFile
     ? blockingErrors(new Analyzer(analysisProgram).extractForFile(sourceFile.fileName).errors)
     : [];
-  if (fileErrors.length > 0) {
-    const messages = blockingMessages(fileErrors, graphFailures(sameFileGraphs, thisFileGraphs))
-      .map((message) => `${input.errorPrefix} ${message}`)
-      .join('\n');
-    const buildError = new Error(messages) as Error & { file?: string; analysisErrors?: AnalysisError[] };
-    buildError.name = fileErrors[0].type === 'duplicate' ? 'DuplicateRegistrationError' : 'TypeMismatchError';
-    buildError.file = input.id;
-    buildError.analysisErrors = fileErrors;
-    throw buildError;
-  }
+  if (fileErrors.length > 0) throw buildFailure(input, fileErrors);
 
   for (const graph of allGraphs) {
     for (const tokenId of graph.nodes.keys()) input.state.registeredTokens.add(tokenId);
@@ -1023,13 +967,7 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
     const validator = new GraphValidator();
     for (const graph of thisFileGraphs) {
       const validationResult = validator.validateAll(graph);
-      if (!validationResult.valid) {
-        const messages = validationResult.errors.map((error) => error.message).join('\n  ');
-        const buildError = new Error(`${input.errorPrefix}\n  ${messages}`) as Error & { file?: string; analysisErrors?: AnalysisError[] };
-        buildError.file = input.id;
-        buildError.analysisErrors = analysisErrorsOfValidation(validationResult.errors);
-        throw buildError;
-      }
+      if (!validationResult.valid) throw buildFailure(input, analysisErrorsOfValidation(validationResult.errors), 'Error');
     }
   }
 
