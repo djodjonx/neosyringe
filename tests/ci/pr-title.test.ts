@@ -49,11 +49,33 @@ function repo(headIds: string[], trailer = ''): { dir: string; base: string; hea
   return { dir, base, head };
 }
 
-function runAt(dir: string, base: string, head: string, title: string) {
-  return spawnSync(process.execPath, [script, '--base', base, '--head', head, '--title', title], {
+function runAt(dir: string, base: string, head: string, title: string, extra: string[] = []) {
+  return spawnSync(process.execPath, [script, ...extra, '--base', base, '--head', head, '--title', title], {
     cwd: dir,
     encoding: 'utf8',
   });
+}
+
+function rangeRepo(subjects: string[]): { dir: string; base: string; head: string } {
+  const dir = mkdtempSync(path.join(tmpdir(), 'neosyringe-pr-title-'));
+  dirs.push(dir);
+  git(dir, ['init', '-b', 'main']);
+  git(dir, ['config', 'user.name', 'NeoSyringe Test']);
+  git(dir, ['config', 'user.email', 'test@example.com']);
+  const guide = path.join(dir, 'docs/guide');
+  mkdirSync(guide, { recursive: true });
+  const file = path.join(guide, 'migration.md');
+  writeFileSync(file, migration(baseIds));
+  git(dir, ['add', 'docs/guide/migration.md']);
+  git(dir, ['commit', '-m', 'base']);
+  const base = git(dir, ['rev-parse', 'HEAD']);
+  subjects.forEach((subject, index) => {
+    writeFileSync(file, migration([...baseIds, 'MG-13'], `\nstep ${index}\n`));
+    git(dir, ['add', 'docs/guide/migration.md']);
+    git(dir, ['commit', '-m', subject]);
+  });
+  const head = git(dir, ['rev-parse', 'HEAD']);
+  return { dir, base, head };
 }
 
 function run(title: string, headIds: string[], trailer = '') {
@@ -130,5 +152,33 @@ describe('pr-title', () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('breaking marker missing: MG-13 added');
     expect(result.stderr).not.toContain('MG-13, MG-13');
+  });
+
+  it('push range with a marked first commit and a plain last subject passes', () => {
+    const { dir, base, head } = rangeRepo([breaking, plain]);
+    const result = runAt(dir, base, head, plain, ['--push']);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe('');
+  });
+
+  it('push range of unmarked subjects that adds MG-13 fails and names MG-13', () => {
+    const { dir, base, head } = rangeRepo([plain, 'fix(docs): reword the guide']);
+    const result = runAt(dir, base, head, 'fix(docs): reword the guide', ['--push']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('breaking marker missing: MG-13');
+  });
+
+  it('push range with title Global delivery, stages A to G fails as not conventional', () => {
+    const { dir, base, head } = rangeRepo([breaking, plain]);
+    const result = runAt(dir, base, head, 'Global delivery, stages A to G', ['--push']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('title is not a conventional commit: Global delivery, stages A to G');
+  });
+
+  it('no push flag, a range with a marked subject and a plain title fails', () => {
+    const { dir, base, head } = rangeRepo([breaking, plain]);
+    const result = runAt(dir, base, head, plain);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('breaking marker missing');
   });
 });
