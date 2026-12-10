@@ -267,19 +267,6 @@ export const container = defineBuilderConfig({ name: 'A', extends: [pick()], inj
     },
   },
   {
-    label: 'extends inline partial',
-    files: {
-      'app.ts': `import { defineBuilderConfig, definePartialConfig } from '@djodjonx/neosyringe';
-class Db {}
-export const container = defineBuilderConfig({
-  name: 'A',
-  extends: [definePartialConfig({ injections: [{ token: Db }] })],
-  injections: [],
-});
-`,
-    },
-  },
-  {
     label: 'multi typed boolean',
     files: {
       'app.ts': `import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
@@ -294,6 +281,17 @@ export const container = defineBuilderConfig({
     },
   },
 ];
+
+const EXTENDS_INLINE_PARTIAL: Record<string, string> = {
+  'app.ts': `import { defineBuilderConfig, definePartialConfig } from '@djodjonx/neosyringe';
+class Db {}
+export const container = defineBuilderConfig({
+  name: 'A',
+  extends: [definePartialConfig({ injections: [{ token: Db }] })],
+  injections: [],
+});
+`,
+};
 
 describe('T25 config shapes across the four tools', { timeout: 30_000 }, () => {
   it('T25-P4 transient via as const / string constant gives two instances', async () => {
@@ -474,7 +472,7 @@ export async function run() {
     expect(names).toContain('from-inline');
   });
 
-  it.each(REFUSED)('T25-P7 plugin, transformer, CLI and editor agree on $label', async ({ files }) => {
+  async function expectAgreement(files: Record<string, string>): Promise<void> {
     let plugin = '';
     try {
       await bundleApp(files);
@@ -493,5 +491,13 @@ export async function run() {
     expect(cli.status).toBe(1);
     expect(cli.codes).toContain('NEO_CONFIG_UNSUPPORTED');
     expect(editor.some((text) => text.includes('NEO_CONFIG_UNSUPPORTED'))).toBe(true);
+  }
+
+  it.each(REFUSED)('T25-P7 plugin, transformer, CLI and editor agree on $label', async ({ files }) => {
+    await expectAgreement(files);
+  });
+
+  it('T25-P7 plugin, transformer, CLI and editor agree on extends inline partial', async () => {
+    await expectAgreement(EXTENDS_INLINE_PARTIAL);
   });
 });
