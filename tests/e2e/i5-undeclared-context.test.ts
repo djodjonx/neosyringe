@@ -53,7 +53,7 @@ describe('I5 a factory resolves only what it declares', () => {
     for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
   });
 
-  it('plugin build fails at the call before any bundle, declared variant prints C+B+A', async () => {
+  it('plugin build fails at the call, declared variant prints C+B+A', async () => {
     let failure: EsbuildFailure | undefined;
     let bundled: string | undefined;
     try {
