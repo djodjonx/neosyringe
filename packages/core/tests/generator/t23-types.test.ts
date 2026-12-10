@@ -209,7 +209,7 @@ function tokenOf(box: Runtime, name: string): string {
 
 describe('T23-P7 the single local assertions hold their invariant at runtime', () => {
   it.each(['reference', 'optimized'] as const)(
-    'T23-W6 a factory result that is truthy but not thenable is returned as is, a thenable is awaited (%s)',
+    'T23-W6 a factory result that is truthy or thenable is returned as is (%s)',
     async (emitter) => {
       const source = `
         import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
@@ -217,23 +217,26 @@ describe('T23-P7 the single local assertions hold their invariant at runtime', (
         declare function useInterface<T>(): T;
         interface T23Text { readonly value: string }
         interface T23Later { readonly value: number }
+        declare const laterValue: T23Later;
         const text = useInterface<T23Text>();
         const later = useInterface<T23Later>();
         export const box = defineBuilderConfig({
           name: 'T23Thenable',
           injections: [
             { token: text, useFactory: true, dependencies: [], provider: () => 'plain text' },
-            { token: later, useFactory: true, dependencies: [], provider: () => ({ then(done: (value: number) => void) { done(7); } }) },
+            { token: later, useFactory: true, dependencies: [], provider: (): T23Later => laterValue },
           ],
         });
       `;
       const emission: EmissionCase = { name: 'thenable', profile: 'full', source, testOverrides: false, parent: false };
       const code = emitCase(emission, emitter).outputs[0]?.code ?? '';
-      const box = load(code, {});
+      let thenCalls = 0;
+      const thenable = { value: 7, then: (): void => { thenCalls += 1; } };
+      const box = load(code, {}, { laterValue: thenable });
       await box.initialize();
       expect(box.resolve(tokenOf(box, 'T23Text'))).toBe('plain text');
-      const value = box.resolve(tokenOf(box, 'T23Later'));
-      expect(await value).toBe(7);
+      expect(box.resolve(tokenOf(box, 'T23Later'))).toBe(thenable);
+      expect(thenCalls).toBe(0);
     },
   );
 

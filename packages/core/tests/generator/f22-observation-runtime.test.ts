@@ -1306,3 +1306,45 @@ export const box = defineBuilderConfig({ name: 'F22SyncBad', injections: [{ toke
     });
   }
 });
+
+describe('F22 a factory the build does not flag async is not awaited', () => {
+  for (const emitter of ['reference', 'optimized'] as const) {
+    it(`O11 a sync thenable ends ok once and a native promise ends error with the code (${emitter})`, async () => {
+      const source = `${HEAD_22}
+interface IThen { readonly n: number }
+interface IPromised { readonly n: number }
+const thenable = useInterface<IThen>();
+const promised = useInterface<IPromised>();
+export const box = defineBuilderConfig({
+  name: 'F22SyncPromise',
+  injections: [
+    { token: thenable, useFactory: true, dependencies: [], provider: () => probe.saved[0] as any },
+    { token: promised, useFactory: true, dependencies: [], provider: () => probe.saved[1] as any },
+  ],
+});
+`;
+      const built = build(source, { emitter, observation: true });
+      try {
+        const same = { n: 1, then: (): void => undefined };
+        built.probe.saved.push(same, Promise.resolve({ n: 2 }));
+        const box = built.box();
+        const events = recorder();
+        subscribe(box, events.sink, countingClock().now);
+        // The result is the exact instance, and its construct ended at once: no settlement is waited for.
+        expect(call(box, 'resolve', built.id('IThen'))).toBe(same);
+        expect(events.events.map((event) => `${String(entriesOf(event).kind)}:${String(entriesOf(event).outcome)}`)).toEqual(['start:undefined', 'end:ok']);
+        await tick();
+        expect(events.events).toHaveLength(2);
+        events.events.length = 0;
+        const caught = thrown(() => call(box, 'resolve', built.id('IPromised')));
+        expect(Reflect.get(objectOf(caught), 'code')).toBe('NEO_FACTORY_RETURNED_PROMISE');
+        await tick();
+        expect(events.events.map((event) => `${String(entriesOf(event).kind)}:${String(entriesOf(event).outcome)}`)).toEqual(['start:undefined', 'end:error']);
+        expect(entriesOf(events.events[1]).errorCode).toBe('NEO_FACTORY_RETURNED_PROMISE');
+        expectBalanced(events.events);
+      } finally {
+        await built.close();
+      }
+    });
+  }
+});
