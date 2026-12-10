@@ -32,7 +32,7 @@ Topic 15 of the global delivery. The plugin no longer loads the HTML renderer un
 | An unknown `--package` exits 1 (`scripts/ci/consumer-types.mjs:29`); a package folder without types for `./serialize` exits 1 with the manifest and the export named (`scripts/ci/lib/pack-archive.mjs:20`) | `tests/ci/g15-consumer-types-branches.test.ts` |
 | The CommonJS dynamic-load regex rejects a static `require` | `tests/ci/g15-cold-import.test.ts::the dynamic reference of $format matches $source: $dynamic` |
 
-The cold-import test loads the plugin in a child process with a `module.register` load hook, which exists from Node 20.6, so it runs on the Node 20 and 22 of the CI matrix (`.github/workflows/ci.yml:15`). The hook sees ESM loads. CommonJS loads come from `require.cache` at the end of the child.
+The cold-import test loads the plugin in a child process with a `module.register` load hook, which exists from Node 20.6, so it runs on the whole Node 22, 24 and 26 CI matrix (`.github/workflows/ci.yml:15`). The hook sees ESM loads. CommonJS loads come from `require.cache` at the end of the child.
 
 ## Measures
 

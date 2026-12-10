@@ -39,6 +39,6 @@
     "url": "https://github.com/djodjonx/neosyringe/issues"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   }
 }
