@@ -10,7 +10,7 @@ export default defineConfig({
       include: ['src/**'],
       thresholds: {
         statements: 96,
-        branches: 85,
+        branches: 89,
         functions: 95,
         lines: 98,
       },

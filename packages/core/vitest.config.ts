@@ -10,10 +10,10 @@ export default defineConfig({
       reporter: ['text', 'clover'],
       include: ['src/**'],
       thresholds: {
-        statements: 82,
-        branches: 75,
+        statements: 88,
+        branches: 82,
         functions: 91,
-        lines: 85,
+        lines: 91,
       },
     },
   },
