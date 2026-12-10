@@ -537,7 +537,7 @@ describe('CI workflows', () => {
     const job = text.slice(start);
     expect(job).toContain('github.event.pull_request.title');
     expect(job).toContain('node scripts/ci/pr-title.mjs --base "$PR_BASE" --head "$HEAD_SHA" --title "$PR_TITLE"');
-    expect(job).toContain('node scripts/ci/pr-title.mjs --base "$PUSH_BEFORE" --head "$HEAD_SHA" --title "$(git log -1 --format=%s)"');
+    expect(job).toContain('node scripts/ci/pr-title.mjs --push --base "$PUSH_BEFORE" --head "$HEAD_SHA" --title "$(git log -1 --format=%s)"');
     const parsed: unknown = parse(text);
     if (!isRecord(parsed) || !isRecord(parsed.jobs)) throw new Error('no jobs in ci.yml');
     const prTitle = parsed.jobs['pr-title'];
@@ -546,6 +546,14 @@ describe('CI workflows', () => {
     if (!isRecord(check) || !isRecord(check.env)) throw new Error('pr-title has no title check');
     expect(check.env.PR_BASE).toBe('${{ github.event.pull_request.base.sha }}');
     expect(check.env.PUSH_BEFORE).toBe('${{ github.event.before }}');
+  });
+
+  it('pr-title push step passes --push to the script', () => {
+    const text = readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8');
+    const job = text.slice(text.indexOf('\n  pr-title:\n'));
+    expect(job).toContain('node scripts/ci/pr-title.mjs --push --base "$PUSH_BEFORE" --head "$HEAD_SHA" --title "$(git log -1 --format=%s)"');
+    expect(job).toContain('node scripts/ci/pr-title.mjs --base "$PR_BASE" --head "$HEAD_SHA" --title "$PR_TITLE"');
+    expect(job).not.toContain('node scripts/ci/pr-title.mjs --push --base "$PR_BASE"');
   });
 
   it('pull_request types include edited', () => {
