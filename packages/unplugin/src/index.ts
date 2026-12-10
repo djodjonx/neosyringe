@@ -221,6 +221,8 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
   };
   // A watch build keeps the usage files between builds: a changed dependency can break a file nobody touched.
   let watching = false;
+  // A transform threw during this build: buildEnd must not add usage errors about the file that failed.
+  let transformFailed = false;
   let warnedTypeScript = false;
   // dependency file -> module ids, per environment. Vite hard-invalidates these when the file changes.
   const dependents = new Map<string, Map<string, Set<string>>>();
@@ -356,7 +358,13 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
       warn: (message) => loader.emitWarning(new Error(message)),
       addWatchFile: (file) => loader.addDependency(path.resolve(file)),
     };
-    const result = transformModule.call(host, source, loader.resource);
+    let result: ReturnType<typeof transformModule>;
+    try {
+      result = transformModule.call(host, source, loader.resource);
+    } catch (error) {
+      transformFailed = true;
+      throw error;
+    }
     if (result == null) return { code: source, map };
     return { code: result.code, map: result.map };
   }
@@ -391,6 +399,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
         else console.warn(message);
       }
       if (isWatchBuild(this)) watching = true;
+      transformFailed = false;
       // One revalidation of every file per build: the watcher events are not trusted alone.
       revalidateSessions(state);
     },
@@ -398,14 +407,17 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
     /**
      * Re-check resolve / resolveAll / resolveMany against each call's container once every file is known.
      */
-    buildEnd() {
+    buildEnd(error?: unknown) {
       let errors: string[] = [];
       let warnings: string[] = [];
       let analysisErrors: AnalysisError[] = [];
+      // A build that already failed (a bundler passes its error, or a transform threw) reports that failure only.
+      // The failed file was never registered: checking the other files against it would report it as unknown.
+      const failed = error !== undefined || transformFailed;
       try {
         // Each environment is checked on its own session and its own texts. The same finding is reported once.
         const seen = new Set<string>();
-        for (const [name, texts] of sourceTexts) {
+        for (const [name, texts] of failed ? [] : sourceTexts) {
           const report = usageErrorsAtBuildEnd(texts, state, options?.validation ?? 'strict', name === '' ? undefined : name);
           for (const text of report.errors) if (!errors.includes(text)) errors.push(text);
           for (const text of report.warnings) if (!warnings.includes(text)) warnings.push(text);
@@ -430,7 +442,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
       // Vite's dev PluginContext.warn reads `this` (`_formatLog`). A bare method loses it when the server closes.
       const hostWarn = host?.warn;
       const warn = typeof hostWarn === 'function' ? (message: string) => hostWarn.call(host, message) : undefined;
-      reportUsageFindings(errors, warnings, analysisErrors, warn);
+      if (!failed) reportUsageFindings(errors, warnings, analysisErrors, warn);
     },
 
     watchChange(id, change) {
@@ -530,7 +542,12 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
   };
   if (!bundlerLoader) {
     plugin.transform = function transform(this: TransformHost, code: string, id: string) {
-      return transformModule.call(this, code, id);
+      try {
+        return transformModule.call(this, code, id);
+      } catch (error) {
+        transformFailed = true;
+        throw error;
+      }
     };
   }
   Object.defineProperty(plugin, sessionStateKey, { value: state });
