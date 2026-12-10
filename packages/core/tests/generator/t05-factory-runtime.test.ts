@@ -424,7 +424,8 @@ describe('T05 factory runtime', () => {
   });
 
   it('resolveAll on a simple entry throws', () => {
-    const graph = graphs.get('SimpleAll');
+    // The strict build refuses this call (`NEO_UNDECLARED_FACTORY_DEP`): the compatible build keeps it for the run time guard.
+    const graph = compatibleGraphs.get('SimpleAll');
     if (!graph) throw new Error('missing SimpleAll');
     const simple = tokenId(graph, 'SimpleValue');
     let caught: unknown;

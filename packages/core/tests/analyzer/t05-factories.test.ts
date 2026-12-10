@@ -17,6 +17,39 @@ const BAD_ENTRY_FILE = path.join(ROOT, 'bad-entry.ts');
 const FACTORY_TYPED_FILE = path.join(ROOT, 'factory-typed.ts');
 const REFERENCED_FILE = path.join(ROOT, 'referenced.ts');
 const SELF_FILE = path.join(ROOT, 'self.ts');
+const UNDECLARED_FILE = path.join(ROOT, 'undeclared.ts');
+const PLAIN_ALL_FILE = path.join(ROOT, 'plain-all.ts');
+const ABSENT_ALL_FILE = path.join(ROOT, 'absent-all.ts');
+const ALL_ENTRY_FILE = path.join(ROOT, 'all-entry.ts');
+const MANY_FILE = path.join(ROOT, 'many.ts');
+const NESTED_FILE = path.join(ROOT, 'nested.ts');
+const SILENT_FILE = path.join(ROOT, 'silent.ts');
+
+const UNDECLARED_CODE = 'NEO_UNDECLARED_FACTORY_DEP';
+
+/** One container of classes `A`, `B`, `C` and the factory registrations `injections`, in the strict-mode stub. */
+function undeclaredSource(name: string, injections: string, extra = ''): string {
+  return `
+    ${STUB}
+    class A {}
+    class B {}
+    class C {}
+    ${extra}
+    export const box = defineBuilderConfig({
+      name: '${name}',
+      injections: [
+        { token: A },
+        { token: B },
+        { token: C },
+        ${injections}
+      ],
+    });
+  `;
+}
+
+function factory(token: string, dependencies: string, provider: string): string {
+  return `{ token: ${token}, useFactory: true, dependencies: ${dependencies}, provider: ${provider} },`;
+}
 
 const STUB = `
   import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
@@ -227,6 +260,42 @@ const files = new Map<string, string>([
       ],
     });
   `],
+  [UNDECLARED_FILE, undeclaredSource('UndeclaredResolve', `
+    ${factory('Empty', '[]', '(ctx) => { ctx.resolve(A); return {}; }')}
+    ${factory('Listed', '[B]', '(ctx) => { ctx.resolve(A); return {}; }')}
+  `, 'class Empty {} class Listed {}')],
+  [PLAIN_ALL_FILE, undeclaredSource('PlainAll', `
+    ${factory('Plain', '[A]', '(ctx) => { ctx.resolveAll(A); return {}; }')}
+  `, 'class Plain {}')],
+  [ABSENT_ALL_FILE, undeclaredSource('AbsentAll', `
+    ${factory('Absent', '[]', '(ctx) => { ctx.resolveAll(A); return {}; }')}
+  `, 'class Absent {}')],
+  [ALL_ENTRY_FILE, undeclaredSource('AllEntry', `
+    ${factory('Wide', '[{ all: A }]', '(ctx) => { ctx.resolve(A); ctx.resolveAll(A); return {}; }')}
+    ${factory('Narrow', '[A]', '(ctx) => { ctx.resolve(A); return {}; }')}
+    ${factory('Control', '[]', '(ctx) => { ctx.resolve(C); return {}; }')}
+  `, 'class Wide {} class Narrow {} class Control {}')],
+  [MANY_FILE, undeclaredSource('ManyResolve', `
+    ${factory('Mixed', '[A]', '(ctx) => { ctx.resolveMany([A, C]); return {}; }')}
+    ${factory('Nothing', '[]', '(ctx) => { ctx.resolveMany([]); return {}; }')}
+    ${factory('Dynamic', '[]', '(ctx) => { const list = [C]; ctx.resolveMany(list); return {}; }')}
+  `, 'class Mixed {} class Nothing {} class Dynamic {}')],
+  [NESTED_FILE, undeclaredSource('NestedResolve', `
+    ${factory('Inner', '[]', '(ctx) => { [1].map(() => ctx.resolve(A)); return {}; }')}
+    ${factory('Twice', '[]', '(ctx) => { ctx.resolve(A); ctx.resolve(C); return {}; }')}
+  `, 'class Inner {} class Twice {}')],
+  [SILENT_FILE, undeclaredSource('SilentForms', `
+    ${factory('Shadow', '[]', '(ctx) => { [1].map((ctx: any) => ctx.resolve(C)); return {}; }')}
+    ${factory('Helper', '[]', '(ctx) => { reach(ctx); return {}; }')}
+    ${factory('Destructured', '[]', '({ resolve }: any) => { resolve(C); return {}; }')}
+    ${factory('Alias', '[]', '(ctx) => { const other = ctx; other.resolve(C); return {}; }')}
+    ${factory('Reference', '[]', 'reference')}
+    ${factory('Unreadable', '[]', '(ctx) => { ctx.resolve(tokens[0]); return {}; }')}
+    ${factory('Control', '[]', '(ctx) => { ctx.resolve(C); return {}; }')}
+  `, `class Shadow {} class Helper {} class Destructured {} class Alias {} class Reference {} class Unreadable {} class Control {}
+    const tokens: unknown[] = [C];
+    function reach(context: any): unknown { return context.resolve(C); }
+    function reference(context: any): unknown { context.resolve(C); return {}; }`)],
 ]);
 
 function createProgram(sources: Map<string, string>): ts.Program {
@@ -374,5 +443,85 @@ describe('T05 factories', () => {
     expect(error?.code).toBe('NEO_UNDECLARED_FACTORY_DEP');
     expect(error?.message).toContain('SelfPort');
     expect(error?.message).toContain('resolves a captured container instead of its context');
+  });
+  function undeclaredErrors(file: string, source: Analyzer = analyzer): AnalysisError[] {
+    return source.extractForFile(file).errors.filter((error) => error.code === UNDECLARED_CODE);
+  }
+
+  it('undeclared resolve in an inline factory', () => {
+    const result = analyzer.extractForFile(UNDECLARED_FILE);
+    const errors = result.errors.filter((error) => error.code === UNDECLARED_CODE);
+    expect(errors.map((error) => error.message)).toEqual([
+      "NEO_UNDECLARED_FACTORY_DEP: factory 'Empty' resolves 'A', which is not in its dependencies.",
+      "NEO_UNDECLARED_FACTORY_DEP: factory 'Listed' resolves 'A', which is not in its dependencies.",
+    ]);
+    expect(errors.map((error) => error.node.getText())).toEqual(['ctx.resolve(A)', 'ctx.resolve(A)']);
+    expect(errors.map((error) => error.type)).toEqual(['unsupported', 'unsupported']);
+    // The factory stays registered: the finding is reported beside it, it does not reject it.
+    const config = [...result.configs.values()].find((item) => sameFile(item.sourceFile.fileName, UNDECLARED_FILE));
+    const kept = [...(config?.localInjections.values() ?? [])].map((info) => info.tokenText);
+    expect(kept).toEqual(expect.arrayContaining(['Empty', 'Listed']));
+  });
+
+  it('resolveAll on a plain entry', () => {
+    const errors = undeclaredErrors(PLAIN_ALL_FILE);
+    expect(errors.map((error) => error.message)).toEqual([
+      "NEO_UNDECLARED_FACTORY_DEP: factory 'Plain' calls resolveAll on 'A', which dependencies lists without { all }.",
+    ]);
+    expect(errors.map((error) => error.node.getText())).toEqual(['ctx.resolveAll(A)']);
+  });
+
+  it('resolveAll on an absent token', () => {
+    const errors = undeclaredErrors(ABSENT_ALL_FILE);
+    expect(errors.map((error) => error.message)).toEqual([
+      "NEO_UNDECLARED_FACTORY_DEP: factory 'Absent' resolves 'A', which is not in its dependencies.",
+    ]);
+    expect(errors.map((error) => error.node.getText())).toEqual(['ctx.resolveAll(A)']);
+  });
+
+  it('an all entry accepts resolve and resolveAll', () => {
+    const errors = undeclaredErrors(ALL_ENTRY_FILE);
+    // Only the control factory is refused: `{ all: A }` and `[A]` accept the calls they declare.
+    expect(errors.map((error) => error.message)).toEqual([
+      "NEO_UNDECLARED_FACTORY_DEP: factory 'Control' resolves 'C', which is not in its dependencies.",
+    ]);
+    expect(errors.map((error) => error.node.getText())).toEqual(['ctx.resolve(C)']);
+  });
+
+  it('resolveMany reports the undeclared element', () => {
+    const errors = undeclaredErrors(MANY_FILE);
+    // An empty list and a list the build cannot read report nothing.
+    expect(errors.map((error) => error.message)).toEqual([
+      "NEO_UNDECLARED_FACTORY_DEP: factory 'Mixed' resolves 'C', which is not in its dependencies.",
+    ]);
+    expect(errors.map((error) => error.node.getText())).toEqual(['C']);
+  });
+
+  it('nested calls and every finding', () => {
+    const errors = undeclaredErrors(NESTED_FILE);
+    expect(errors.map((error) => error.message)).toEqual([
+      "NEO_UNDECLARED_FACTORY_DEP: factory 'Inner' resolves 'A', which is not in its dependencies.",
+      "NEO_UNDECLARED_FACTORY_DEP: factory 'Twice' resolves 'A', which is not in its dependencies.",
+      "NEO_UNDECLARED_FACTORY_DEP: factory 'Twice' resolves 'C', which is not in its dependencies.",
+    ]);
+    expect(errors.map((error) => error.node.getText())).toEqual(['ctx.resolve(A)', 'ctx.resolve(A)', 'ctx.resolve(C)']);
+  });
+
+  it('forms the build cannot see stay silent', () => {
+    const errors = undeclaredErrors(SILENT_FILE);
+    // A shadowing parameter, a helper, a destructured parameter, an alias, a provider that is not inline and a token the
+    // build cannot read: nothing is reported. Only the control factory is.
+    expect(errors.map((error) => error.message)).toEqual([
+      "NEO_UNDECLARED_FACTORY_DEP: factory 'Control' resolves 'C', which is not in its dependencies.",
+    ]);
+    expect(errors.map((error) => error.node.getText())).toEqual(['ctx.resolve(C)']);
+  });
+
+  it('compatible reports nothing', () => {
+    const compatible = new Analyzer(program, { validation: 'compatible' });
+    const files = [UNDECLARED_FILE, PLAIN_ALL_FILE, ABSENT_ALL_FILE, ALL_ENTRY_FILE, MANY_FILE, NESTED_FILE, SILENT_FILE];
+    // Strict reports where compatible does not.
+    expect(files.map((file) => undeclaredErrors(file).length)).toEqual([2, 1, 1, 1, 1, 3, 1]);
+    expect(files.map((file) => undeclaredErrors(file, compatible).length)).toEqual([0, 0, 0, 0, 0, 0, 0]);
   });
 });
