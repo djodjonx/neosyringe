@@ -369,17 +369,19 @@ const SHAPE_WRONG_BODY = [
 /** 1000 interface tokens, one `resolveMany` of all of them in a factory annotated with the public context. */
 const MANY_COUNT = 1000;
 function ctxManyFile(): string {
-  const interfaces = Array.from({ length: MANY_COUNT }, (_, index) => `export interface Part${index} { part${index}: number; }`);
+  // One shape for the 1000 interfaces: one class provides all of them, each token an alias of it, so the container the
+  // transformer emits stays small. Measured on this fixture: 1000 `useValue` registrations took 2.9 s to transform and
+  // type-check, 1000 aliases of one class 1.4 s; 1000 factory registrations fail TS2563 (control flow analysis).
+  const interfaces = Array.from({ length: MANY_COUNT }, (_, index) => `export interface Part${index} { part: number; }`);
   const tokens = Array.from({ length: MANY_COUNT }, (_, index) => `useInterface<Part${index}>()`);
-  // The factory declares the 1000 tokens and the container provides each as a value. A value registration keeps the
-  // generated container small: 1000 factory registrations made it fail TS2563 (control flow analysis, measured).
-  const values = Array.from({ length: MANY_COUNT }, (_, index) => `    { token: useInterface<Part${index}>(), useValue: { part${index}: ${index} } },`);
+  const aliases = tokens.map((token) => `    { token: ${token}, useExisting: Source },`);
+  // The factory declares the 1000 tokens it reads.
   return ctxFile(
     'InlineCtxMany1000',
     [`const parts = ctx.resolveMany([${tokens.join(', ')}]);`, `const last: Part${MANY_COUNT - 1} = parts[${MANY_COUNT - 1}];`, 'void last;'],
     [],
-    interfaces,
-    { dependencies: tokens, injections: values },
+    [...interfaces, 'export class Source { part = 1; }'],
+    { dependencies: tokens, injections: ['    { token: Source },', ...aliases] },
   );
 }
 
