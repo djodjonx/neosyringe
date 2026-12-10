@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -769,3 +770,171 @@ function ignoresWithoutReason(text: string): string[] {
   }
   return bad;
 }
+
+const BUMP_BRANCH = 'chore/examples-bump-${{ github.run_id }}';
+const BUMP_SUBJECT = 'chore(examples): bump @djodjonx package versions';
+
+/** The non-empty lines of a run script, with a backslash continuation joined to its line. */
+function scriptLines(run: string): string[] {
+  return run
+    .replace(/\\\n\s*/g, ' ')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+}
+
+function updateExamples(): Job {
+  const job = loadJobs('.github/workflows/release.yml')['update-examples'];
+  if (!job) throw new Error('release.yml has no update-examples job');
+  return job;
+}
+
+function prStep(job: Job): Step {
+  const step = job.steps.find((candidate) => (candidate.run ?? '').includes('gh pr create'));
+  if (!step) throw new Error('update-examples has no step that opens a pull request');
+  return step;
+}
+
+/** The lines `from`..`to` (1-based, inclusive) of a repo file, joined. */
+function linesOf(file: string, from: number, to: number): string {
+  return readFileSync(path.join(root, file), 'utf8').split('\n').slice(from - 1, to).join('\n');
+}
+
+function releaseMdSection4(): string {
+  const text = readFileSync(path.join(root, 'RELEASE.md'), 'utf8');
+  const start = text.indexOf('## 4.');
+  const end = text.indexOf('\n## ', start + 1);
+  return text.slice(start, end < 0 ? undefined : end);
+}
+
+interface Citation {
+  from: number;
+  to: number;
+  text: string;
+}
+
+function releaseCitations(text: string): Citation[] {
+  const out: Citation[] = [];
+  for (const match of text.matchAll(/\.github\/workflows\/release\.yml:(\d+)(?:-(\d+))?/g)) {
+    const from = Number(match[1]);
+    const to = match[2] === undefined ? from : Number(match[2]);
+    out.push({ from, to, text: linesOf('.github/workflows/release.yml', from, to) });
+  }
+  return out;
+}
+
+describe('EXAMPLES-BUMP-PR release workflow', () => {
+  it('EXAMPLES-BUMP-PR update-examples opens a PR and never pushes to main', () => {
+    const job = updateExamples();
+    const pushes = job.steps.flatMap((step) => scriptLines(step.run ?? '')).filter((line) => /\bgit\s+push\b/.test(line));
+    expect(pushes).toEqual([`git push -u origin ${BUMP_BRANCH}`]);
+    for (const step of job.steps) expect(step.run ?? '').not.toContain('[skip ci]');
+    const withToken = job.steps.filter((step) => step.env.GH_TOKEN === '${{ secrets.RELEASE_PLEASE_TOKEN }}');
+    expect(withToken).toHaveLength(1);
+    const step = prStep(job);
+    expect(step).toBe(withToken[0]);
+    const command = scriptLines(step.run ?? '').find((line) => line.startsWith('gh pr create')) ?? '';
+    expect(command).toContain(`gh pr create --base main --head ${BUMP_BRANCH}`);
+    expect(/--title "([^"]*)"/.exec(command)?.[1]).toBe(BUMP_SUBJECT);
+    expect(/^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([\w-]+\))?!?: \S/.test(BUMP_SUBJECT)).toBe(true);
+    expect((/--body "([^"]*)"/.exec(command)?.[1] ?? '').trim()).not.toBe('');
+  });
+
+  it('EXAMPLES-BUMP-PR update-examples exits on no change then branches, commits, pushes and opens the PR in one step', () => {
+    const job = updateExamples();
+    expect(job.needs).toEqual(['release-please', 'publish']);
+    expect(job.if).toBe("needs.release-please.outputs.releases_created == 'true'");
+    expect(job.permissions['pull-requests']).toBe('write');
+    const step = prStep(job);
+    const lines = scriptLines(step.run ?? '');
+    const expected = [
+      'git add examples/nuxt/package.json examples/nestjs/package.json',
+      'git diff --staged --quiet && exit 0',
+      `git switch -c ${BUMP_BRANCH}`,
+      `git commit -m "${BUMP_SUBJECT}"`,
+      `git push -u origin ${BUMP_BRANCH}`,
+    ];
+    const at = expected.map((line) => lines.indexOf(line));
+    expect(at.every((index) => index >= 0), JSON.stringify(at)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    const create = lines.findIndex((line) => line.startsWith('gh pr create'));
+    expect(create).toBeGreaterThan(at[4]!);
+    for (const later of job.steps.slice(job.steps.indexOf(step) + 1)) expect(later.run ?? '').not.toMatch(/\b(git|gh)\b/);
+  });
+
+  it('EXAMPLES-BUMP-PR marketplace step skips with a notice when VSCE_TOKEN is empty', () => {
+    const step = loadJobs('.github/workflows/release.yml')['publish-vscode']?.steps.find((candidate) => candidate.name === 'Publish to VS Code Marketplace');
+    expect(step).toBeDefined();
+    expect(step!.continueOnError).toBe(true);
+    const run = step!.run ?? '';
+    expect(run).toContain('vsce publish');
+    expect(run.indexOf('VSCE_TOKEN')).toBeGreaterThanOrEqual(0);
+    expect(run.indexOf('VSCE_TOKEN')).toBeLessThan(run.indexOf('VSIX='));
+    const dir = mkdtempSync(path.join(tmpdir(), 'vsce-guard-'));
+    try {
+      writeFileSync(path.join(dir, 'a.vsix'), '');
+      const log = path.join(dir, 'pnpm.log');
+      const bin = path.join(dir, 'bin');
+      mkdirSync(bin);
+      writeFileSync(path.join(bin, 'pnpm'), `#!/bin/sh\necho "$@" >> "${log}"\n`);
+      chmodSync(path.join(bin, 'pnpm'), 0o755);
+      const exec = (token: string) => spawnSync('bash', ['-e', '-c', run], {
+        cwd: dir,
+        encoding: 'utf8',
+        env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}`, VSCE_TOKEN: token },
+      });
+      const skipped = exec('');
+      expect(skipped.stdout).toContain('::notice::VSCE_TOKEN is not set; skipping the VS Code Marketplace publication');
+      expect(skipped.status).toBe(0);
+      expect(existsSync(log)).toBe(false);
+      const published = exec('x');
+      expect(published.status).toBe(0);
+      expect(readFileSync(log, 'utf8')).toContain('exec vsce publish');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('EXAMPLES-BUMP-PR RELEASE.md section 4 describes the PR flow and cites true release.yml lines', () => {
+    const section = releaseMdSection4();
+    const row = (job: string) => section.split('\n').find((line) => line.startsWith(`| \`${job}\``)) ?? '';
+    const update = row('update-examples');
+    expect(update).toContain('ouvre une pull request');
+    expect(update).toContain('fusionne');
+    expect(update).not.toContain('[skip ci]');
+    const vscode = row('publish-vscode');
+    expect(vscode).toContain('uniquement si');
+    expect(vscode).toContain('`VSCE_TOKEN`');
+    expect(vscode).toContain('Open VSX');
+
+    const updateChecks: Array<(cite: Citation) => boolean> = [
+      (cite) => cite.text.includes('needs: [release-please, publish]') && cite.text.includes('releases_created'),
+      (cite) => cite.text.includes('gh pr create'),
+    ];
+    const updateCites = releaseCitations(update);
+    for (const check of updateChecks) expect(updateCites.some(check), update).toBe(true);
+    for (const cite of updateCites) expect(updateChecks.some((check) => check(cite)), `update-examples ${cite.from}-${cite.to}`).toBe(true);
+
+    const vscodeChecks: Array<(cite: Citation) => boolean> = [
+      (cite) => cite.text.includes('vscode_released'),
+      (cite) => cite.text.split('\n').at(-1)!.includes('vsce publish'),
+      (cite) => cite.text.includes('continue-on-error: true'),
+    ];
+    const vscodeCites = releaseCitations(vscode);
+    for (const check of vscodeChecks) expect(vscodeCites.some(check), vscode).toBe(true);
+    for (const cite of vscodeCites) expect(vscodeChecks.some((check) => check(cite)), `publish-vscode ${cite.from}-${cite.to}`).toBe(true);
+
+    const secrets = section.split('\n').find((line) => line.startsWith('Secrets utilisés')) ?? '';
+    const named = [...secrets.matchAll(/`(\w+)` \(([^)]*)\)/g)];
+    expect(named.map((match) => match[1])).toEqual(['RELEASE_PLEASE_TOKEN', 'NPM_TOKEN', 'OVSX_TOKEN', 'VSCE_TOKEN']);
+    for (const match of named) {
+      const cites = releaseCitations(match[2]!);
+      expect(cites.length, match[1]).toBeGreaterThan(0);
+      for (const cite of cites) expect(cite.text, `${match[1]} ${cite.from}`).toContain(`secrets.${match[1]}`);
+      if (match[1] === 'RELEASE_PLEASE_TOKEN') {
+        expect(cites).toHaveLength(3);
+        expect(cites.some((cite) => cite.text.includes('GH_TOKEN:'))).toBe(true);
+      }
+    }
+  });
+});
