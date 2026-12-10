@@ -2,6 +2,7 @@
 // scripts/ci/pr-title.mjs
 // The title must be a conventional commit. A new MG-nn id in
 // docs/guide/migration.md also requires a breaking marker in that title.
+// With --push, a breaking marker on any subject of base..head is enough.
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,6 +42,16 @@ function migrationIds(sha) {
   return [...new Set(ids)];
 }
 
+function rangeSubjects(from, to) {
+  const logged = spawnSync('git', ['log', '--format=%s', `${from}..${to}`], {
+    cwd: process.cwd(),
+    encoding: 'utf8',
+  });
+  if (logged.status !== 0) return [];
+  return logged.stdout.split('\n').filter((line) => line !== '');
+}
+
+const push = process.argv.includes('--push');
 const title = flag('--title');
 const base = flag('--base');
 const head = flag('--head');
@@ -61,7 +72,8 @@ if (!conventional) {
 const presentAtBase = new Set(migrationIds(base));
 const added = migrationIds(head).filter((id) => !presentAtBase.has(id));
 const breakingTitle = /^[a-z]+(\([^)]+\))?!: /;
-if (added.length > 0 && !breakingTitle.test(title)) {
+const judged = push ? [title, ...rangeSubjects(base, head)] : [title];
+if (added.length > 0 && !judged.some((subject) => breakingTitle.test(subject))) {
   console.error(`breaking marker missing: ${added.join(', ')} added to docs/guide/migration.md, the title must use "type(scope)!: ..."`);
   process.exit(1);
 }

@@ -294,5 +294,5 @@ jobs:
           if [ "$EVENT_NAME" = "pull_request" ]; then
             node scripts/ci/pr-title.mjs --base "$PR_BASE" --head "$HEAD_SHA" --title "$PR_TITLE"
           else
-            node scripts/ci/pr-title.mjs --base "$PUSH_BEFORE" --head "$HEAD_SHA" --title "$(git log -1 --format=%s)"
+            node scripts/ci/pr-title.mjs --push --base "$PUSH_BEFORE" --head "$HEAD_SHA" --title "$(git log -1 --format=%s)"
           fi
