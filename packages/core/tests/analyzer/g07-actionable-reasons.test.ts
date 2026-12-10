@@ -190,8 +190,16 @@ describe('G07 NEO_DUPLICATE_PROVIDER: scoped: true only where it applies', () =>
 describe('G07 NEO_UNKNOWN_CONTAINER: one fix per kind', () => {
   it('G07-M4 an unknown receiver: call resolve on the const or on its createScope() result', () => {
     expect(hintAt('NEO_UNKNOWN_CONTAINER', 'getContainer().resolveMany([log])', 'getContainer()')).toBe(
-      'The build cannot tell which container this receiver is. Call resolve on the const from defineBuilderConfig or on its createScope() result, and pass the resolved service instead of the container.',
+      'The build cannot tell which container this receiver is. Call resolve on the const from defineBuilderConfig or on its createScope() result, annotate the receiver as typeof that const (for example c: typeof container), or pass the resolved service instead of the container.',
     );
+  });
+
+  it('G07-TQ10 unknown receiver hint names the typeof annotation', () => {
+    const hint = hintAt('NEO_UNKNOWN_CONTAINER', 'getContainer().resolveMany([log])', 'getContainer()');
+    const dynamic = hintAt('NEO_UNKNOWN_CONTAINER', 'same.resolveMany(list)', 'list');
+
+    expect(hint).toContain('annotate the receiver as typeof that const (for example c: typeof container)');
+    expect(dynamic).not.toContain('typeof');
   });
 
   it('G07-M4 a resolveMany list that is not a literal: give a literal list of tokens', () => {

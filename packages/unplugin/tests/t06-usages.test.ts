@@ -258,6 +258,42 @@ describe('T06 plugin usages', () => {
     }
   });
 
+  it('T06-TQ6 plugin verdict on typeof receiver', () => {
+    const defs = `
+      import { defineBuilderConfig } from '@djodjonx/neosyringe';
+      export class A {}
+      export class B {}
+      export const container = defineBuilderConfig({ injections: [{ token: A }] });
+    `;
+    const ok = `
+      import { container, A } from './defs';
+      export const registered = (c: typeof container) => c.resolve(A);
+    `;
+    const bad = `
+      import { container as main, B } from './defs';
+      export const missing = (c: typeof main) => c.resolve(B);
+    `;
+    const dir = writeProject({ 'defs.ts': defs, 'ok.ts': ok, 'bad.ts': bad });
+    const previous = process.cwd();
+    process.chdir(dir);
+    try {
+      const good = hooks();
+      good.transform(defs, path.join(dir, 'defs.ts'));
+      good.transform(ok, path.join(dir, 'ok.ts'));
+      expect(thrownMessage(good.buildEnd)).toBe('');
+
+      const refused = hooks();
+      refused.transform(defs, path.join(dir, 'defs.ts'));
+      refused.transform(bad, path.join(dir, 'bad.ts'));
+      const message = thrownMessage(refused.buildEnd);
+      expect(message).toMatch(/NEO_MISSING_PROVIDER: 'B' is not in container 'Container_[0-9a-f]+'/);
+      expect(message).toMatch(/bad\.ts:3:\d+/);
+      expect(message).not.toContain('NEO_UNKNOWN_CONTAINER');
+    } finally {
+      process.chdir(previous);
+    }
+  });
+
   it('T06-P7 transform order (failing files)', () => {
     const forward = runOrder(['fail-a.ts', 'fail-b.ts']);
     const reverse = runOrder(['fail-b.ts', 'fail-a.ts']);

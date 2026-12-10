@@ -1142,8 +1142,11 @@ describe('T20-R the receiver section of the basic usage guide', () => {
     expect(readFileSync(path.join(repoRoot, 'examples/production-http/src/container.ts'), 'utf8')).toContain('// #region bind');
 
     const blocks = fencedBlocks(section);
+    // The `typeof` block is a supported form: T20-R3 builds it.
     const compatible = blocks.filter((block) => block.includes("validation: 'compatible'"));
-    const unsupported = blocks.filter((block) => !block.includes("validation: 'compatible'"));
+    const unsupported = blocks.filter(
+      (block) => !block.includes("validation: 'compatible'") && !block.includes('typeof'),
+    );
     expect(unsupported.length).toBeGreaterThanOrEqual(3);
     expect(compatible).toHaveLength(1);
 
@@ -1163,6 +1166,24 @@ describe('T20-R the receiver section of the basic usage guide', () => {
     } finally {
       warnings.mockRestore();
     }
+  }, 60_000);
+
+  it('T20-R3 receiver section lists typeof and its block builds', async () => {
+    const section = receiverSection();
+    const followed = section.slice(section.indexOf('It follows:'), section.indexOf('Bind a scope'));
+    const typed = fencedBlocks(section).filter((block) => block.includes('typeof'));
+    const changelog = readFileSync(path.join(repoRoot, 'docs/release/candidate-changelog.md'), 'utf8');
+    const entries = changelog.split('\n').filter((line) => line.startsWith('- ') && line.includes('`typeof'));
+
+    expect(followed).toMatch(/^- [^\n]*`typeof`/m);
+    expect(section).toContain('trusts the annotation');
+    expect(typed).toHaveLength(1);
+    const outcome = await executeFixture(typed[0] ?? '', STRICT);
+    expect(outcome, JSON.stringify(outcome)).toMatchObject({ phase: 'ok' });
+    expect((outcome.phase === 'ok' ? (outcome.value as object) : undefined)?.constructor.name).toBe('Repo');
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).not.toMatch(/\bMG-\d+/);
+    expect(entries[0]).not.toMatch(/breaking/i);
   }, 60_000);
 
   it('T20-R2 getting-started links to the receiver section and the citations point at classifyReceiver', () => {

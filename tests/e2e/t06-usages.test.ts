@@ -475,3 +475,66 @@ describe('T06 vite build usage errors', () => {
     }
   }, 20_000);
 });
+
+async function viteBuildBundle(dir: string, entry: string): Promise<{ error: string; code: string }> {
+  const plugin = e2eRequire('./dist/index.cjs') as {
+    neoSyringePlugin: { vite: (options: { project: string }) => { name: string } };
+  };
+  const vite = e2eRequire('vite') as { build: (config: object) => Promise<unknown> };
+  vi.stubEnv('NODE_ENV', 'production');
+  try {
+    const built = (await vite.build({
+      configFile: false,
+      mode: 'production',
+      root: dir,
+      publicDir: false,
+      logLevel: 'silent',
+      plugins: [plugin.neoSyringePlugin.vite({ project: path.join(dir, 'tsconfig.json') })],
+      build: {
+        lib: { entry: path.join(dir, entry), formats: ['es'], fileName: 'app' },
+        minify: false,
+        write: false,
+      },
+    })) as { output: { type: string; code?: string }[] }[];
+    const code = built.flatMap((item) => item.output).map((chunk) => chunk.code ?? '').join('\n');
+    return { error: '', code };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error), code: '' };
+  } finally {
+    vi.unstubAllEnvs();
+  }
+}
+
+describe('T06 vite build typeof receiver', () => {
+  it('T06-TQ9 typeof receiver builds and prints the value', async () => {
+    const dir = placeTree({
+      'container.ts': [
+        "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+        'export class Greeter { greet() { return "hello from typeof"; } }',
+        'export const container = defineBuilderConfig({ injections: [{ token: Greeter }] });',
+        '',
+      ].join('\n'),
+      'use.ts': [
+        "import { container as main, Greeter } from './container';",
+        'export const read = (c: typeof main) => c.resolve(Greeter).greet();',
+        '',
+      ].join('\n'),
+      'app.ts': [
+        "import { container } from './container';",
+        "import { read } from './use';",
+        'console.log(read(container));',
+        '',
+      ].join('\n'),
+    });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const built = await viteBuildBundle(dir, 'app.ts');
+      expect(built.error).toBe('');
+      await import(`data:text/javascript;base64,${Buffer.from(built.code).toString('base64')}`);
+      expect(log.mock.calls.map((call) => call.map(String).join(' '))).toEqual(['hello from typeof']);
+    } finally {
+      log.mockRestore();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20_000);
+});

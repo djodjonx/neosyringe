@@ -85,6 +85,36 @@ describe('neosyringe-check usage errors', { timeout: TEST_TIMEOUT }, () => {
     expect(ran.stderr).toContain('Write --project tsconfig.build.json');
   });
 
+  it('T06-TQ8 neosyringe-check exits 1 on a missing token through typeof', () => {
+    const root = fixture();
+    write(path.join(root, 'src/container.ts'), [
+      "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+      'export class A {}',
+      'export class B {}',
+      'export const container = defineBuilderConfig({ injections: [{ token: A }] });',
+      '',
+    ].join('\n'));
+    write(path.join(root, 'src/ok.ts'), [
+      "import { container, A } from './container';",
+      'export const registered = (c: typeof container) => c.resolve(A);',
+      '',
+    ].join('\n'));
+    const clean = run(root, []);
+    expect(clean.status).toBe(0);
+
+    write(path.join(root, 'src/bad.ts'), [
+      "import { container as main, B } from './container';",
+      'export const missing = (c: typeof main) => c.resolve(B);',
+      '',
+    ].join('\n'));
+    const ran = run(root, []);
+    expect(ran.status).toBe(1);
+    const output = ran.stdout + ran.stderr;
+    expect(output).toMatch(/NEO_MISSING_PROVIDER: 'B' is not in container 'Container_[0-9a-f]+'/);
+    expect(output).toMatch(/bad\.ts:2:\d+/);
+    expect(output).not.toContain('NEO_UNKNOWN_CONTAINER');
+  });
+
   it('refuses --tokens-manifest at the end', () => {
     const ran = run(fixture(), ['--tokens-manifest']);
     expect(ran.status).toBe(2);

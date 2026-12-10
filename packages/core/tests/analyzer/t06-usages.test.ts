@@ -37,6 +37,13 @@ const F7_USE = path.join(ROOT, 'f7-use.ts');
 const F7_ID = path.join(ROOT, 'f7-id.ts');
 const F7_ID_USE = path.join(ROOT, 'f7-id-use.ts');
 const P5_SCOPE = path.join(ROOT, 'p5-scope.ts');
+const TQ_DEF = path.join(ROOT, 'tq-def.ts');
+const TQ1 = path.join(ROOT, 'tq1.ts');
+const TQ1_IMPORT = path.join(ROOT, 'tq1-import.ts');
+const TQ2 = path.join(ROOT, 'tq2.ts');
+const TQ3 = path.join(ROOT, 'tq3.ts');
+const TQ4 = path.join(ROOT, 'tq4.ts');
+const TQ5 = path.join(ROOT, 'tq5.ts');
 
 const IMPORTS = `import { defineBuilderConfig, definePartialConfig, declareContainerTokens, useInterface, type Container, type FactoryContext } from '@djodjonx/neosyringe';`;
 
@@ -322,6 +329,98 @@ const files = new Map<string, string>([
     box.createScope().resolve(Missing);
     new ForeignScope().createScope().resolve(Missing);
   `],
+  [TQ_DEF, `
+    ${IMPORTS}
+    export class A {}
+    export class B {}
+    export const container = defineBuilderConfig({ injections: [{ token: A }] });
+  `],
+  [TQ1, `
+    ${IMPORTS}
+    class A {}
+    class B {}
+    export const container = defineBuilderConfig({ injections: [{ token: A }] });
+    export function registered(c: typeof container) { return c.resolve(A); }
+    export function missing(c: typeof container) { return c.resolve(B); }
+  `],
+  [TQ1_IMPORT, `
+    import { container as main, A, B } from './tq-def';
+    export function registered(c: typeof main) { return c.resolve(A); }
+    export function missing(c: typeof main) { return c.resolve(B); }
+  `],
+  [TQ2, `
+    ${IMPORTS}
+    import * as ns from './tq-def';
+    class A {}
+    class B {}
+    const container = defineBuilderConfig({ injections: [{ token: A }] });
+    const scope = container.createScope();
+    export class Holder {
+      constructor(private readonly param: typeof container) {}
+      field: typeof container = container;
+      declared!: typeof container;
+      run() {
+        this.param.resolve(A);
+        this.param.resolve(B);
+        this.field.resolve(A);
+        this.field.resolve(B);
+        this.declared.resolve(A);
+        this.declared.resolve(B);
+      }
+    }
+    interface Shape { box: typeof container }
+    export function viaInterface(s: Shape) { s.box.resolve(A); return s.box.resolve(B); }
+    export function viaObject(o: { box: typeof container }) { o.box.resolve(A); return o.box.resolve(B); }
+    declare const ambient: typeof container;
+    ambient.resolve(A);
+    ambient.resolve(B);
+    const initialised: typeof container = container;
+    initialised.resolve(A);
+    initialised.resolve(B);
+    export function viaScope(s: typeof scope) { s.resolve(A); return s.resolve(B); }
+    export function viaNamespace(c: typeof ns.container) { c.resolve(ns.A); return c.resolve(ns.B); }
+  `],
+  [TQ3, `
+    ${IMPORTS}
+    class A {}
+    class B {}
+    const a = defineBuilderConfig({ injections: [{ token: A }] });
+    const b = defineBuilderConfig({ injections: [{ token: B }] });
+    const o = defineBuilderConfig({ injections: [] });
+    const c1: typeof a = b as unknown as typeof a;
+    c1.resolve(A);
+    c1.resolve(B);
+    let c2: typeof a = a;
+    c2 = o as unknown as typeof a;
+    c2.resolve(A);
+    c2.resolve(B);
+    export function pick(x: typeof a, y: typeof b) { x.resolve(B); return y.resolve(A); }
+  `],
+  [TQ4, `
+    ${IMPORTS}
+    class A {}
+    class B {}
+    const full = defineBuilderConfig({ injections: [{ token: A }] });
+    const other = defineBuilderConfig({ injections: [] });
+    let swapped = full;
+    swapped = other;
+    export function neighbour(c: typeof full) { return c.resolve(B); }
+    export function viaLet(c: typeof swapped) { return c.resolve(B); }
+    export function viaParameter(p: Container) { return (c: typeof p) => c.resolve(B); }
+    export function viaContainer(box: Container) { return box.resolve(B); }
+    export class Unannotated { private c = full; run() { return this.c.resolve(B); } }
+  `],
+  [TQ5, `
+    ${IMPORTS}
+    import type { CoreContainer } from '@djodjonx/neosyringe';
+    class A {}
+    class B {}
+    const container = defineBuilderConfig({ injections: [{ token: A }] });
+    export function registered(c: typeof container) { return c.resolve(A); }
+    export function missing(c: typeof container) { return c.resolve(B); }
+    export function full(c: Container) { return c.resolve(A); }
+    export function core(c: CoreContainer) { return c.resolve(A); }
+  `],
 ]);
 
 function createProgram(sources: Map<string, string>): ts.Program {
@@ -528,6 +627,114 @@ describe('T06 usages par conteneur', () => {
     expect(absent?.code).toBe('NEO_MISSING_PROVIDER');
     expect(presentId).toBeUndefined();
     expect(absentId?.code).toBe('NEO_MISSING_PROVIDER');
+  });
+
+  /** The key of the container named `name` that lives in `file`. */
+  function keyOf(configs: Map<string, ConfigGraph>, name: string, file: string): string {
+    const config = [...configs.values()].find(
+      (item) => item.name === name && sameFile(item.sourceFile.fileName, file),
+    );
+    if (!config?.containerKey) throw new Error(`missing config ${name} in ${file}`);
+    return config.containerKey;
+  }
+
+  it('T06-TQ1 typeof parameter, same file, imported', () => {
+    const same = analyzer.extractForFile(TQ1);
+    const sameErrors = usageErrors(same.errors);
+    const sameKey = keyOf(same.configs, 'container', TQ1);
+    const imported = analyzer.extractForFile(TQ1_IMPORT);
+    const importedErrors = usageErrors(imported.errors);
+    const importedKey = keyOf(imported.configs, 'container', TQ_DEF);
+
+    expect(sameErrors.map((error) => error.node.getText())).toEqual(['c.resolve(B)']);
+    expect(sameErrors[0]?.code).toBe('NEO_MISSING_PROVIDER');
+    expect(sameErrors[0]?.severity).toBe('error');
+    expect(sameErrors[0]?.message).toBe(`NEO_MISSING_PROVIDER: 'B' is not in container '${sameKey}'`);
+    expect(sameErrors[0]?.containerId).toBe(sameKey);
+    expect(importedErrors.map((error) => error.node.getText())).toEqual(['c.resolve(B)']);
+    expect(importedErrors[0]?.code).toBe('NEO_MISSING_PROVIDER');
+    expect(importedErrors[0]?.message).toBe(`NEO_MISSING_PROVIDER: 'B' is not in container '${importedKey}'`);
+    expect(importedErrors[0]?.containerId).toBe(importedKey);
+  });
+
+  it('T06-TQ2 typeof on property forms, variable, scope, qualified name', () => {
+    const result = analyzer.extractForFile(TQ2);
+    const errors = usageErrors(result.errors);
+    const local = keyOf(result.configs, 'container', TQ2);
+    const qualified = keyOf(result.configs, 'container', TQ_DEF);
+
+    expect(errors.map((error) => error.node.getText())).toEqual([
+      'this.param.resolve(B)',
+      'this.field.resolve(B)',
+      'this.declared.resolve(B)',
+      's.box.resolve(B)',
+      'o.box.resolve(B)',
+      'ambient.resolve(B)',
+      'initialised.resolve(B)',
+      's.resolve(B)',
+      'c.resolve(ns.B)',
+    ]);
+    expect(errors.every((error) => error.code === 'NEO_MISSING_PROVIDER')).toBe(true);
+    expect(errors.slice(0, 8).every((error) => error.containerId === local)).toBe(true);
+    expect(errors[8]?.containerId).toBe(qualified);
+    expect(errors[8]?.message).toBe(`NEO_MISSING_PROVIDER: 'B' is not in container '${qualified}'`);
+  });
+
+  it('T06-TQ3 annotation wins, two keys kept', () => {
+    const result = analyzer.extractForFile(TQ3);
+    const errors = usageErrors(result.errors);
+    const a = keyOf(result.configs, 'a', TQ3);
+    const b = keyOf(result.configs, 'b', TQ3);
+
+    expect(a).not.toBe(b);
+    expect(errors.map((error) => `${error.node.getText()} ${error.containerId}`)).toEqual([
+      `c1.resolve(B) ${a}`,
+      `c2.resolve(B) ${a}`,
+      `x.resolve(B) ${a}`,
+      `y.resolve(A) ${b}`,
+    ]);
+    expect(errors.every((error) => error.code === 'NEO_MISSING_PROVIDER')).toBe(true);
+  });
+
+  it('T06-TQ4 let, parameter, Container, unannotated stay unknown', () => {
+    const errors = usageErrors(analyzer.extractForFile(TQ4).errors);
+    const byText = (text: string) => errors.find((error) => error.node.getText() === text);
+
+    expect(byText('c.resolve(B)')?.code).toBe('NEO_MISSING_PROVIDER');
+    expect(errors.map((error) => error.code)).toEqual([
+      'NEO_MISSING_PROVIDER',
+      'NEO_UNKNOWN_CONTAINER',
+      'NEO_UNKNOWN_CONTAINER',
+      'NEO_UNKNOWN_CONTAINER',
+      'NEO_UNKNOWN_CONTAINER',
+    ]);
+    expect(errors.map((error) => error.node.getText())).toEqual([
+      'c.resolve(B)',
+      'c.resolve(B)',
+      'c.resolve(B)',
+      'box.resolve(B)',
+      'this.c.resolve(B)',
+    ]);
+    expect(errors.slice(1).every((error) => error.severity === 'error')).toBe(true);
+  });
+
+  it('T06-TQ5 verdict per mode', () => {
+    for (const validation of ['strict', 'compatible'] as const) {
+      const result = new Analyzer(program, { validation }).extractForFile(TQ5);
+      const errors = usageErrors(result.errors);
+      const key = keyOf(result.configs, 'container', TQ5);
+      const typeofReceiver = errors.filter((error) => error.node.getText() === 'c.resolve(B)');
+      const generic = errors.filter((error) => error.code === 'NEO_UNKNOWN_CONTAINER');
+
+      expect(typeofReceiver).toHaveLength(1);
+      expect(typeofReceiver[0]?.code).toBe('NEO_MISSING_PROVIDER');
+      expect(typeofReceiver[0]?.severity).toBe('error');
+      expect(typeofReceiver[0]?.containerId).toBe(key);
+      expect(generic.map((error) => error.node.getText())).toEqual(['c.resolve(A)', 'c.resolve(A)']);
+      expect(generic.every((error) => error.severity === (validation === 'strict' ? 'error' : 'warning'))).toBe(
+        true,
+      );
+    }
   });
 
   it('a user class with method createScope() is ignored', () => {

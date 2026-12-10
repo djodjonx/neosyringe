@@ -14,6 +14,9 @@ const FOREIGN = path.join(ROOT, 'foreign.ts');
 const GENERIC = path.join(ROOT, 'generic.ts');
 const MANY = path.join(ROOT, 'many.ts');
 const MANY_PLAIN = path.join(ROOT, 'many-plain.ts');
+const TQ_DEF = path.join(ROOT, 'tq-def.ts');
+const TQ_OK = path.join(ROOT, 'tq-ok.ts');
+const TQ_BAD = path.join(ROOT, 'tq-bad.ts');
 
 const files = new Map<string, string>([
   [MAIN, `
@@ -63,6 +66,20 @@ const files = new Map<string, string>([
     import { containerB } from './usages';
     class Missing {}
     containerB.resolveMany([Missing]);
+  `],
+  [TQ_DEF, `
+    import { defineBuilderConfig } from '@djodjonx/neosyringe';
+    export class A {}
+    export class B {}
+    export const container = defineBuilderConfig({ injections: [{ token: A }] });
+  `],
+  [TQ_OK, `
+    import { container as main, A } from './tq-def';
+    export const registered = (c: typeof main) => c.resolve(A);
+  `],
+  [TQ_BAD, `
+    import { container as main, B } from './tq-def';
+    export const missing = (c: typeof main) => c.resolve(B);
   `],
 ]);
 
@@ -155,6 +172,19 @@ describe('LSP resolution usages', () => {
     expect(unknown[0]?.category).toBe(ts.DiagnosticCategory.Error);
     expect(message(unknown[0]!)).toContain('NEO_UNKNOWN_CONTAINER: resolveMany tokens are not a literal list');
     expect(unknown[0]?.start).toBe(text.indexOf('list);'));
+  });
+
+  it('T06-TQ7 editor verdict on typeof receiver', () => {
+    const text = files.get(TQ_BAD) ?? '';
+    const message = (item: ts.Diagnostic): string => (typeof item.messageText === 'string' ? item.messageText : '');
+    const ok = neoDiagnostics(TQ_OK);
+    const bad = neoDiagnostics(TQ_BAD);
+
+    expect(ok.map(message)).toEqual([]);
+    expect(bad).toHaveLength(1);
+    expect(bad[0]?.category).toBe(ts.DiagnosticCategory.Error);
+    expect(message(bad[0]!)).toMatch(/NEO_MISSING_PROVIDER: 'B' is not in container 'Container_[0-9a-f]+'/);
+    expect(bad[0]?.start).toBe(text.indexOf('c.resolve(B)'));
   });
 
   it('E17-P11lsp a file with only a resolveMany call is analysed and reports the element position', () => {
