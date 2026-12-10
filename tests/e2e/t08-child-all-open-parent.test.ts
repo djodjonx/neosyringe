@@ -252,9 +252,13 @@ describe('T08 child { all } of a parent multi token', () => {
   it('T08-ALL-3 missing multi token still NEO_MISSING_PROVIDER (code+message)', async () => {
     const outcome = await executeFixture(MISSING, STRICT);
     expect(outcome.phase).toBe('build');
-    // The thrown text is the validator message. The code is not copied into it
-    // (packages/unplugin/src/session.ts:598, packages/core/src/generator/GraphValidator.ts:84).
-    expect(diagnosticOf(outcome)).toContain("Missing injection: 'Ghost' required by 'Needs' is not registered.");
+    // The thrown text is the block of the CLI: position, code, the message of the snapshot, the chain and the fix.
+    expect(diagnosticOf(outcome)).toMatch(/error NEO_MISSING_PROVIDER\n/);
+    expect(diagnosticOf(outcome)).toContain([
+      "Missing injection: 'Ghost' required by 'needs' is not registered in this builder nor its parents/extends",
+      'Dependency chain: Needs -> Ghost',
+      "Fix: Register 'Ghost' in the same container as 'Needs', in a parent container (useContainer) or in an extended partial.",
+    ].join('\n'));
   });
 
   it('T08-ALL-4 closed parent exported multi root via {all} still resolves, private multi still refused', async () => {
@@ -263,6 +267,11 @@ describe('T08 child { all } of a parent multi token', () => {
     if (exported.phase === 'ok') expect(exported.value).toEqual(['auth', 'log']);
     const hidden = await executeFixture(CLOSED_PRIVATE, STRICT);
     expect(hidden.phase).toBe('build');
-    expect(diagnosticOf(hidden)).toContain("Missing injection: 'Secret' required by 'Leak' is not registered.");
+    expect(diagnosticOf(hidden)).toMatch(/error NEO_MISSING_PROVIDER\n/);
+    expect(diagnosticOf(hidden)).toContain([
+      "Missing injection: 'Secret' required by 'leak' is not registered in this builder nor its parents/extends",
+      'Dependency chain: Leak -> Secret',
+      "Fix: Register 'Secret' in the same container as 'Leak', in a parent container (useContainer) or in an extended partial.",
+    ].join('\n'));
   });
 });

@@ -163,24 +163,24 @@ function run(files: Record<string, string>, sources: Record<string, string>, val
 
 describe('E17-P11 resolveMany in the plugin', () => {
   it('E17-P11 a resolveMany-only consumer file fails the build at the position of the missing element', () => {
-    const { dir, message } = run(
+    const { message } = run(
       { 'tokens.ts': TOKENS, 'container.ts': CONTAINER, 'consumer.ts': CONSUMER },
       { 'container.ts': CONTAINER, 'consumer.ts': CONSUMER },
     );
     const position = positionOf(CONSUMER, 'useInterface<IFoo>()]');
     expect(message).toContain(`NEO_MISSING_PROVIDER: 'IFoo' is not in container`);
-    expect(message).toContain(` at ${path.join(dir, 'consumer.ts').replace(/\\/g, '/')}:${position}`);
+    expect(message).toContain(`consumer.ts:${position} error NEO_MISSING_PROVIDER\n`);
     expect(message).not.toContain("'IBar' is not in container");
   });
 
   it('E17-P11 a list that is not literal is an error in the strict mode', () => {
-    const { dir, message } = run(
+    const { message } = run(
       { 'tokens.ts': TOKENS, 'container.ts': CONTAINER, 'consumer.ts': DYNAMIC },
       { 'container.ts': CONTAINER, 'consumer.ts': DYNAMIC },
       'strict',
     );
     expect(message).toContain('NEO_UNKNOWN_CONTAINER: resolveMany tokens are not a literal list');
-    expect(message).toContain(` at ${path.join(dir, 'consumer.ts').replace(/\\/g, '/')}:${positionOf(DYNAMIC, 'list);')}`);
+    expect(message).toContain(`consumer.ts:${positionOf(DYNAMIC, 'list);')} error NEO_UNKNOWN_CONTAINER\n`);
     expect(message).not.toContain('NEO_MISSING_PROVIDER');
   });
 
@@ -198,26 +198,26 @@ describe('E17-P11 resolveMany in the plugin', () => {
   it('E17-P11 an object that only has a resolveMany method is not a usage, a real call beside it is', () => {
     const files = { 'tokens.ts': TOKENS, 'container.ts': CONTAINER, 'consumer.ts': HOMONYM, 'real.ts': CONSUMER };
     const { dir, message } = run(files, { 'container.ts': CONTAINER, 'consumer.ts': HOMONYM, 'real.ts': CONSUMER });
-    expect(message).toContain(` at ${path.join(dir, 'real.ts').replace(/\\/g, '/')}:${positionOf(CONSUMER, 'useInterface<IFoo>()]')}`);
+    expect(message).toContain(`real.ts:${positionOf(CONSUMER, 'useInterface<IFoo>()]')} error NEO_MISSING_PROVIDER\n`);
     expect(message).not.toContain(path.join(dir, 'consumer.ts'));
   });
 
   it('E17-P11 a consumer with no NeoSyringe import and only a resolveMany call still fails the build', () => {
-    const { dir, message } = run(
+    const { message } = run(
       { 'class-tokens.ts': CLASS_TOKENS, 'class-container.ts': CLASS_CONTAINER, 'class-consumer.ts': CLASS_CONSUMER },
       { 'class-container.ts': CLASS_CONTAINER, 'class-consumer.ts': CLASS_CONSUMER },
     );
     expect(message).toContain(`NEO_MISSING_PROVIDER: 'FooSvc' is not in container`);
-    expect(message).toContain(` at ${path.join(dir, 'class-consumer.ts').replace(/\\/g, '/')}:${positionOf(CLASS_CONSUMER, 'FooSvc])')}`);
+    expect(message).toContain(`class-consumer.ts:${positionOf(CLASS_CONSUMER, 'FooSvc])')} error NEO_MISSING_PROVIDER\n`);
   });
 
   it('E17-P11 a file whose only NeoSyringe trace is a resolveMany call is still in the check', () => {
     // The container file runs a compilation session, so buildEnd compiles with the tsconfig options and resolves the type.
-    const { dir, message } = run(
+    const { message } = run(
       { 'tokens.ts': TOKENS, 'container.ts': CONTAINER, 'type-only.ts': TYPE_ONLY_CONSUMER },
       { 'container.ts': CONTAINER, 'type-only.ts': TYPE_ONLY_CONSUMER },
     );
     expect(message).toContain('NEO_UNKNOWN_CONTAINER: resolve receiver is not a known container');
-    expect(message).toContain(` at ${path.join(dir, 'type-only.ts').replace(/\\/g, '/')}:${positionOf(TYPE_ONLY_CONSUMER, 'container.resolveMany')}`);
+    expect(message).toContain(`type-only.ts:${positionOf(TYPE_ONLY_CONSUMER, 'container.resolveMany')} error NEO_UNKNOWN_CONTAINER\n`);
   });
 });

@@ -206,22 +206,25 @@ describe('neoSyringeTransformer', () => {
       };
     } as any);
 
+    const sf = makeSourceFile(code);
     vi.mocked(GraphValidator).mockImplementation(function () {
       return {
-        validateAll: vi.fn().mockReturnValue({ valid: false, errors: [{ message: 'Missing dep' }] }),
+        validateAll: vi.fn().mockReturnValue({
+          valid: false,
+          errors: [{ type: 'missing', code: 'NEO_MISSING_PROVIDER', message: 'Missing dep', node: sf, sourceFile: sf, tokenId: 'A' }],
+        }),
       };
     } as any);
 
     vi.mocked(ts.createProgram).mockReturnValue(makeProgram());
 
-    const sf = makeSourceFile(code);
     const program = makeProgram([sf]);
 
     const result = await callTransformer(program);
     const text = result.getGlobalDiagnostics().map((item) => (
       typeof item.messageText === 'string' ? item.messageText : ''
     )).join('\n');
-    expect(text).toContain('[neosyringe-transformer]');
-    expect(text).toContain('Missing dep');
+    // The failure carries the analysis error: the transformer reports it as a diagnostic with its stable code.
+    expect(text).toContain('[NeoSyringe] NEO_MISSING_PROVIDER: Missing dep');
   });
 });

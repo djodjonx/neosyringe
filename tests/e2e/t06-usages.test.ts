@@ -414,8 +414,8 @@ describe('T06 vite build usage errors', () => {
       expect(both).toContain('Build failed with 1 error');
       expect(both).toContain('NEO-SYRINGE: 2 invalid resolve call(s) found!');
       expect(both.split('invalid resolve call(s)').length - 1).toBe(1);
-      expect(both).toContain('/use.ts:');
-      expect(both).toContain('/other.ts:');
+      expect(both).toMatch(/^use\.ts:4:\d+ error NEO_MISSING_PROVIDER$/m);
+      expect(both).toMatch(/^other\.ts:4:\d+ error NEO_MISSING_PROVIDER$/m);
     } finally {
       rmSync(one, { recursive: true, force: true });
       rmSync(two, { recursive: true, force: true });
@@ -441,12 +441,12 @@ describe('T06 vite build usage errors', () => {
     try {
       const receiver = await viteBuildMessage(unknown, 'use.ts');
       expect(receiver).toContain('NEO-SYRINGE: 1 invalid resolve call(s) found!');
-      expect(receiver).toMatch(/NEO_UNKNOWN_CONTAINER[^\n]*\/use\.ts:3:\d+|\/use\.ts:3:\d+[^\n]*NEO_UNKNOWN_CONTAINER/);
+      expect(receiver).toMatch(/^use\.ts:3:\d+ error NEO_UNKNOWN_CONTAINER$/m);
       expect(receiver).not.toContain('unregistered token');
       const provider = await viteBuildMessage(missing, 'use.ts');
       expect(provider).toContain('NEO-SYRINGE: 1 invalid resolve call(s) found!');
       expect(provider).toContain('NEO_MISSING_PROVIDER');
-      expect(provider).toContain('/use.ts:4:');
+      expect(provider).toMatch(/^use\.ts:4:\d+ error NEO_MISSING_PROVIDER$/m);
       expect(provider).not.toContain('unregistered token');
     } finally {
       rmSync(unknown, { recursive: true, force: true });

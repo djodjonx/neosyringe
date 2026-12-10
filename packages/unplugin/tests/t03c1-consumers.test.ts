@@ -339,9 +339,8 @@ function viaTransformer(program: ts.Program): NormalizedDiagnostic[] {
 
 // The text each consumer shows. The core message is the same everywhere; only the presentation around it differs:
 // the CLI report holds it as is, the LSP and the transformer write `[NeoSyringe] <code>: ` in front, and the plugin
-// throws one line per error behind its own tag.
+// throws the block of each error (position and code, message, chain, fix).
 const LSP_PREFIX = /^\[NeoSyringe\] NEO_[A-Z_]+: /;
-const PLUGIN_PREFIX = /^\[neosyringe-plugin\] /;
 
 function withoutPrefix(text: string, prefix: RegExp): string {
   if (!prefix.test(text)) throw new Error(`the message has not the expected presentation prefix: ${text}`);
@@ -364,13 +363,16 @@ function messagesViaLsp(program: ts.Program): string[] {
   return shown;
 }
 
-/** The message of the failure of `run`, one entry per line; none when the step did not fail. */
-function linesOfFailure(run: () => unknown, prefix: RegExp): string[] {
+/** The message of each error block of the failure of `run`: the second line of the block. None when the step did not fail. */
+function linesOfFailure(run: () => unknown): string[] {
   try {
     run();
   } catch (error: unknown) {
     if (!(error instanceof Error)) throw new Error('an Error was expected');
-    return error.message.split('\n').map((line) => withoutPrefix(line, prefix));
+    return error.message
+      .split('\n\n')
+      .filter((block) => /^\S+:\d+:\d+ error \S+\n/.test(block))
+      .map((block) => block.split('\n')[1] ?? '');
   }
   return [];
 }
@@ -383,9 +385,9 @@ function messagesViaPlugin(): string[] {
   const transform = plugin.transform as (code: string, id: string) => unknown;
   const buildEnd = plugin.buildEnd as () => void;
   return [
-    ...linesOfFailure(() => transform(containerText, path.join(dir, 'container.ts')), PLUGIN_PREFIX),
-    ...linesOfFailure(() => transform(callerText, path.join(dir, 'caller.ts')), PLUGIN_PREFIX),
-    ...linesOfFailure(() => buildEnd(), PLUGIN_PREFIX),
+    ...linesOfFailure(() => transform(containerText, path.join(dir, 'container.ts'))),
+    ...linesOfFailure(() => transform(callerText, path.join(dir, 'caller.ts'))),
+    ...linesOfFailure(() => buildEnd()),
   ];
 }
 
@@ -424,15 +426,20 @@ describe('T03 C1 every consumer reports the same normalized diagnostics', () => 
     expect(viaTransformer(programOf())).toEqual(cli);
   });
 
-  it('W8 the build keeps the wording of the graph for a missing dependency and still carries the snapshot errors', () => {
+  it('W8 the build prints the block of the snapshot for a missing dependency and still carries the snapshot errors', () => {
     useFixture(CONTAINER, CALLER);
     const plugin = neoSyringePlugin.vite({ project: 'tsconfig.json' });
     if (Array.isArray(plugin) || typeof plugin.transform !== 'function') throw new Error('hook transform attendu');
     const transform = plugin.transform as (code: string, id: string) => unknown;
     const failure = thrown(() => transform(CONTAINER, path.join(dir, 'container.ts')));
     if (!(failure instanceof Error)) throw new Error('an Error was expected');
-    // Token name and final dot: packages/core/src/generator/GraphValidator.ts:83, tests/e2e/t08-child-all-open-parent.test.ts:257.
-    expect(failure.message).toContain("Missing injection: 'Dep' required by 'NeedsMissing' is not registered.");
+    // The block of the CLI: position, code, the message of the snapshot, the chain and the fix.
+    expect(failure.message).toContain([
+      'container.ts:17:9 error NEO_MISSING_PROVIDER',
+      "Missing injection: 'Dep' required by 'NeedsMissing' is not registered in this builder nor its parents/extends",
+      'Dependency chain: NeedsMissing -> Dep',
+      "Fix: Register 'Dep' in the same container as 'NeedsMissing', in a parent container (useContainer) or in an extended partial.",
+    ].join('\n'));
     const carried = analysisErrorsOf(failure).map(normalizeDiagnostic);
     expect(carried.some((item) => item.code === 'NEO_MISSING_PROVIDER')).toBe(true);
   });
@@ -515,10 +522,17 @@ describe('T03 C1 every consumer reports the same normalized diagnostics', () => 
     if (!(failure instanceof Error)) throw new Error('an Error was expected');
     const carried = analysisErrorsOf(failure);
     expect(carried.map((error) => error.type).sort()).toEqual(['duplicate', 'type-mismatch']);
-    // One line per blocking snapshot error, each with the wording of its error.
-    const lines = failure.message.split('\n');
-    expect(lines).toHaveLength(2);
-    expect(lines.some((line) => line.includes("Duplicate registration: 'Dup' is already registered."))).toBe(true);
-    expect(lines.some((line) => line.includes("Type mismatch: Provider '{ name: string; }' is not assignable to token type 'IPort'."))).toBe(true);
+    // One block per blocking snapshot error, as the CLI prints it.
+    const blocks = failure.message.split('\n\n');
+    expect(blocks).toHaveLength(2);
+    expect(blocks).toContain([
+      'container.ts:11:9 error NEO_DUPLICATE_PROVIDER',
+      "Duplicate registration: 'Dup' is already registered.",
+      "Fix: Keep one declaration of 'Dup': remove the duplicate.",
+    ].join('\n'));
+    expect(blocks).toContain([
+      'container.ts:12:7 error type-mismatch',
+      "Type mismatch: Provider '{ name: string; }' is not assignable to token type 'IPort'.",
+    ].join('\n'));
   });
 });
