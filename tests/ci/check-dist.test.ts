@@ -185,7 +185,7 @@ function publishedFields(directory = 'packages/x'): Record<string, unknown> {
     name: 'x',
     homepage: HOMEPAGE,
     bugs: { url: BUGS_URL },
-    engines: { node: '>=20' },
+    engines: { node: '>=22' },
     repository: { type: 'git', url: REPOSITORY_URL, directory },
   };
 }
@@ -209,8 +209,17 @@ describe('published manifest provenance', () => {
       expect(pkg.repository).toEqual({ type: 'git', url: REPOSITORY_URL, directory: `packages/${dir}` });
       expect(pkg.homepage).toBe(HOMEPAGE);
       expect(pkg.bugs.url).toBe(BUGS_URL);
-      expect(pkg.engines.node).toBe('>=20');
+      expect(pkg.engines.node).toBe('>=22');
     }
+  });
+
+  it('the six published manifests declare engines.node >=22', () => {
+    for (const dir of PUBLISHED) {
+      const pkg = JSON.parse(readFileSync(path.join(root, 'packages', dir, 'package.json'), 'utf8')) as { engines: { node: string } };
+      expect(pkg.engines.node, dir).toBe('>=22');
+    }
+    const result = run(root);
+    expect(result.status, result.stderr).toBe(0);
   });
 
   it('missing repository fails and names the package', () => {

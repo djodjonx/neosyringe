@@ -382,15 +382,49 @@ describe('CI workflows', () => {
     }
   });
 
-  it('B9 test matrix is 20, 22, 24', () => {
+  it('B9 test matrix is 22, 24, 26', () => {
     const parsed: unknown = parse(readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8'));
     if (!isRecord(parsed) || !isRecord(parsed.jobs)) throw new Error('no jobs in ci.yml');
     const test = parsed.jobs.test;
     if (!isRecord(test) || !isRecord(test.strategy) || !isRecord(test.strategy.matrix)) throw new Error('the test job has no matrix');
-    expect(test.strategy.matrix['node-version']).toEqual([20, 22, 24]);
+    expect(test.strategy.matrix['node-version']).toEqual([22, 24, 26]);
     expect(test.strategy['fail-fast']).toBe(false);
     // docs/release/compatibility.md cites this line.
-    expect(readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8').split('\n')[14]).toBe('        node-version: [20, 22, 24]');
+    expect(readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8').split('\n')[14]).toBe('        node-version: [22, 24, 26]');
+  });
+
+  it('B9 no workflow names Node 20', () => {
+    const dir = path.join(root, '.github/workflows');
+    const found: string[] = [];
+    for (const file of readdirSync(dir).filter((name) => name.endsWith('.yml')).sort()) {
+      readFileSync(path.join(dir, file), 'utf8').split('\n').forEach((line, index) => {
+        if (/node-version:\s*['"]?20\b|==\s*['"]?20\b|\[\s*20\s*[,\]]/.test(line)) found.push(`${file}:${index + 1}: ${line.trim()}`);
+      });
+    }
+    expect(found).toEqual([]);
+  });
+
+  it('B9 coverage is uploaded from Node 22', () => {
+    const test = loadJobs('.github/workflows/ci.yml').test;
+    const upload = test?.steps.find((step) => step.uses?.startsWith('codecov/codecov-action') === true);
+    expect(upload?.if).toBe('matrix.node-version == 22');
+  });
+
+  it('B9 no current page states a Node 20 CI matrix or floor', () => {
+    const pattern = /20\/22\/24|\[20, 22, 24\]|Node 20(,| et| and) (Node )?22|Node 20 was not run|>=20/;
+    const files = [
+      ...readdirSync(path.join(root, 'docs/guide')).filter((name) => name.endsWith('.md') && name !== 'migration.md').map((name) => `docs/guide/${name}`),
+      'docs/release/compatibility.md',
+      'docs/benchmarks/G15-light-loading.md',
+      'RELEASE.md',
+    ];
+    const found: string[] = [];
+    for (const file of files) {
+      readFileSync(path.join(root, file), 'utf8').split('\n').forEach((line, index) => {
+        if (pattern.test(line)) found.push(`${file}:${index + 1}`);
+      });
+    }
+    expect(found).toEqual([]);
   });
 
   it('B9 every continue-on-error is allow-listed and carries a same-line reason', () => {
