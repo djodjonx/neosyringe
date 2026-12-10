@@ -462,6 +462,7 @@ export class ConfigCollector implements IConfigCollector {
           continue;
         }
         if (info.warnings) valueErrors.push(...info.warnings);
+        if (info.contextErrors) valueErrors.push(...info.contextErrors);
 
         // Check for mixed multi/non-multi
         if (info.isMulti && injections.has(info.definition.tokenId)) {
@@ -631,6 +632,7 @@ export class ConfigCollector implements IConfigCollector {
       isScoped: parsed.isScoped,
       isMulti: parsed.isMulti,
       warnings: parsed.dependenciesWarning ? [parsed.dependenciesWarning] : undefined,
+      contextErrors: parsed.contextErrors,
     };
   }
 

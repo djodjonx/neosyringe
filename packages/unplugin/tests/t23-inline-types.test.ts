@@ -301,7 +301,7 @@ function ctxFile(name: string, body: readonly string[], tail: readonly string[] 
     '    { token: clock, useFactory: true, dependencies: [], provider: () => ({ now: () => 1 }) },',
     '    { token: retries, useFactory: true, dependencies: [], provider: () => 3 },',
     '    {',
-    '      token: useInterface<Pair>(), useFactory: true, dependencies: [Mail, clock, retries],',
+    '      token: useInterface<Pair>(), useFactory: true, dependencies: [Mail, clock, { all: clock }, retries],',
     '      provider: (ctx: FactoryContext) => {',
     ...body.map((line) => `        ${line}`),
     '        return { mail: new Mail(), ready: true };',
@@ -364,11 +364,13 @@ const MANY_COUNT = 1000;
 function ctxManyFile(): string {
   const interfaces = Array.from({ length: MANY_COUNT }, (_, index) => `export interface Part${index} { part${index}: number; }`);
   const tokens = Array.from({ length: MANY_COUNT }, (_, index) => `useInterface<Part${index}>()`);
+  // The 1000 tokens are read in a helper that takes the public context: the factory could not declare 1000 registrations
+  // without the generated container outgrowing control flow analysis, and the call is still typed on `FactoryContext`.
   return ctxFile(
     'InlineCtxMany1000',
-    [`const parts = ctx.resolveMany([${tokens.join(', ')}]);`, `const last: Part${MANY_COUNT - 1} = parts[${MANY_COUNT - 1}];`, 'void last;'],
+    ['const parts = readMany(ctx);', `const last: Part${MANY_COUNT - 1} = parts[${MANY_COUNT - 1}];`, 'void last;'],
     [],
-    interfaces,
+    [...interfaces, `function readMany(ctx: FactoryContext) { return ctx.resolveMany([${tokens.join(', ')}]); }`],
   );
 }
 

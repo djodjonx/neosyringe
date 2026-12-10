@@ -88,6 +88,8 @@ export interface ParsedInjection {
   /** Arrow or function expression, zero parameters, and the body does not mention `arguments`. */
   factoryParameterless?: true;
   dependenciesWarning?: AnalysisError;
+  /** What a strict build found wrong in the calls the factory makes on its context. The registration is kept. */
+  contextErrors?: AnalysisError[];
   ownership?: 'owned' | 'borrowed';
   /** Only an alias has one: the token it stands for. */
   aliasTarget?: AliasTarget;
@@ -98,6 +100,7 @@ interface FactoryContract {
   factoryDependencies: FactoryDependency[];
   opaque?: boolean;
   dependenciesWarning?: AnalysisError;
+  contextErrors?: AnalysisError[];
 }
 
 /**
@@ -327,12 +330,14 @@ export class InjectionParser {
     let factoryDependencies: FactoryDependency[] | undefined;
     let opaque: boolean | undefined;
     let dependenciesWarning: AnalysisError | undefined;
+    let contextErrors: AnalysisError[] | undefined;
     if (useFactory) {
       const contract = this.readFactoryContract(obj, providerNode, tokenText, sourceFile);
       if (!('__factory' in contract)) return contract;
       factoryDependencies = contract.factoryDependencies;
       opaque = contract.opaque;
       dependenciesWarning = contract.dependenciesWarning;
+      contextErrors = contract.contextErrors;
     }
 
     // 6. Determine registration type
@@ -416,6 +421,7 @@ export class InjectionParser {
       opaque,
       factoryParameterless: registrationType === 'factory' ? this.factoryParameterless(providerNode) : undefined,
       dependenciesWarning,
+      contextErrors,
       ownership: ownershipText === 'owned' || ownershipText === 'borrowed' ? ownershipText : undefined,
     };
   }
@@ -856,6 +862,8 @@ export class InjectionParser {
     if (this.validation === 'strict' && providerNode) {
       const escape = this.findCapturedContainerResolve(providerNode, tokenText, obj, sourceFile);
       if (escape) return escape;
+      const contextErrors = this.findUndeclaredContextCalls(providerNode, parsed.deps, tokenText, sourceFile);
+      if (contextErrors.length > 0) return { __factory: true, factoryDependencies: parsed.deps, contextErrors };
     }
     return { __factory: true, factoryDependencies: parsed.deps };
   }
@@ -965,7 +973,73 @@ export class InjectionParser {
       message: `NEO_UNDECLARED_FACTORY_DEP: factory '${tokenText}' resolves a captured container instead of its context.`,
       node: obj,
       sourceFile,
+      context: { reason: 'captured-container' },
     };
+  }
+
+  /**
+   * Every literal `resolve(T)`, `resolveAll(T)` and element of a literal `resolveMany([...])` made on the factory
+   * parameter (a nested function included, a shadowing parameter not) whose token the factory does not declare. A token
+   * the build cannot read, a list that is not a literal, a helper, a destructured parameter and an alias of the context
+   * stay with the run time guard.
+   */
+  private findUndeclaredContextCalls(
+    providerNode: ts.Expression,
+    deps: readonly FactoryDependency[],
+    tokenText: string,
+    sourceFile: ts.SourceFile,
+  ): AnalysisError[] {
+    if (!TSContext.ts.isArrowFunction(providerNode) && !TSContext.ts.isFunctionExpression(providerNode)) return [];
+    const paramSymbol = this.factoryParameterSymbol(providerNode);
+    if (!paramSymbol) return [];
+    const errors: AnalysisError[] = [];
+    const check = (token: ts.Expression, node: ts.Node, method: 'resolve' | 'resolveAll'): void => {
+      // A token the build cannot read (a string, an object, a collision) is the run time guard's: no diagnostic here.
+      let tokenId: TokenId | null;
+      try {
+        tokenId = this.tokenResolverService.resolveTokenId(token);
+      } catch (error) {
+        if (error instanceof NeoTokenError) return;
+        throw error;
+      }
+      if (!tokenId) return;
+      const entries = deps.filter((dep) => dep.tokenId === tokenId);
+      const declaredAll = entries.some((entry) => entry.all);
+      if (method === 'resolve' ? entries.length > 0 : declaredAll) return;
+      const tokenSource = token.getText(sourceFile);
+      const message = entries.length === 0
+        ? `NEO_UNDECLARED_FACTORY_DEP: factory '${tokenText}' resolves '${tokenSource}', which is not in its dependencies.`
+        : `NEO_UNDECLARED_FACTORY_DEP: factory '${tokenText}' calls resolveAll on '${tokenSource}', which dependencies lists without { all }.`;
+      errors.push({
+        type: 'unsupported',
+        code: 'NEO_UNDECLARED_FACTORY_DEP',
+        message,
+        node,
+        sourceFile,
+        context: { reason: 'undeclared-token', tokenText: tokenSource },
+      });
+    };
+    const visit = (node: ts.Node): void => {
+      if (
+        TSContext.ts.isCallExpression(node)
+        && TSContext.ts.isPropertyAccessExpression(node.expression)
+        && TSContext.ts.isIdentifier(node.expression.expression)
+        && this.checker.getSymbolAtLocation(node.expression.expression) === paramSymbol
+      ) {
+        const method = node.expression.name.text;
+        const first = node.arguments[0];
+        if ((method === 'resolve' || method === 'resolveAll') && first) {
+          check(first, node, method);
+        } else if (method === 'resolveMany' && first && TSContext.ts.isArrayLiteralExpression(first)) {
+          for (const element of first.elements) {
+            if (!TSContext.ts.isSpreadElement(element) && !TSContext.ts.isOmittedExpression(element)) check(element, element, 'resolve');
+          }
+        }
+      }
+      TSContext.ts.forEachChild(node, visit);
+    };
+    visit(providerNode.body);
+    return errors;
   }
 
   /**

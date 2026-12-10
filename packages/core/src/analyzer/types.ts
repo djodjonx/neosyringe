@@ -453,6 +453,9 @@ export interface InjectionInfo {
 
   /** Warnings produced while parsing this injection. The registration is kept. */
   warnings?: AnalysisError[];
+
+  /** Errors found in the calls an inline factory makes on its context. The registration is kept. */
+  contextErrors?: AnalysisError[];
 }
 
 // ============================================================================
@@ -675,6 +678,8 @@ export interface ErrorContext {
  *   `partial-scope-inputs`, `partial-initialization`, `inline-shape`, `static-option`, `container-shape`.
  * - `NEO_DUPLICATE_PROVIDER`: `parent-override` (a token the parent container already registers).
  * - `NEO_UNKNOWN_CONTAINER`: `unknown-receiver`, `dynamic-list` (a `resolveMany` list that is not a literal).
+ * - `NEO_UNDECLARED_FACTORY_DEP`: `undeclared-token` (a literal call on the factory context for a token outside
+ *   `dependencies`), `captured-container` (a call on another container the factory captured).
  */
 export type DiagnosticReason =
   | 'value-owned'
@@ -688,7 +693,9 @@ export type DiagnosticReason =
   | 'dynamic-list'
   | 'inline-shape'
   | 'static-option'
-  | 'container-shape';
+  | 'container-shape'
+  | 'undeclared-token'
+  | 'captured-container';
 
 /** Machine-readable diagnostic codes this analyzer emits. */
 export type DiagnosticCode =
