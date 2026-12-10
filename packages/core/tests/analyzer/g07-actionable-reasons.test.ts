@@ -63,6 +63,19 @@ const SOURCE = `
   });
   export const same = defineBuilderConfig({ name: 'Same', injections: [{ token: Dup }, { token: Dup }] });
 
+  class Needed {}
+  class Holder {}
+  class Leaky {}
+  const rival = defineBuilderConfig({ name: 'Rival', injections: [{ token: Needed }] });
+  export const factories = defineBuilderConfig({
+    name: 'Factories',
+    injections: [
+      { token: Needed },
+      { token: Holder, useFactory: true, dependencies: [], provider: (ctx) => ctx.resolve(Needed) },
+      { token: Leaky, useFactory: true, dependencies: [], provider: () => rival.resolve(Needed) },
+    ],
+  });
+
   function getContainer(): typeof same { return same; }
   const list = [log];
   getContainer().resolveMany([log]);
@@ -184,6 +197,31 @@ describe('G07 NEO_UNKNOWN_CONTAINER: one fix per kind', () => {
   it('G07-M4 a resolveMany list that is not a literal: give a literal list of tokens', () => {
     expect(hintAt('NEO_UNKNOWN_CONTAINER', 'same.resolveMany(list)', 'list')).toBe(
       'Give resolveMany a literal list of tokens, without spread, so the build can read every token.',
+    );
+  });
+});
+
+describe('G07 NEO_UNDECLARED_FACTORY_DEP: one fix per reason', () => {
+  it('G07 hint by reason for NEO_UNDECLARED_FACTORY_DEP', () => {
+    const at = (needle: string): AnalysisError | undefined => {
+      const start = SOURCE.indexOf(needle);
+      expect(start, `missing ${needle}`).toBeGreaterThanOrEqual(0);
+      return errors.find((error) => error.code === 'NEO_UNDECLARED_FACTORY_DEP' && error.node.getStart(error.sourceFile) === start);
+    };
+
+    const undeclared = at('ctx.resolve(Needed)');
+    expect(undeclared?.context).toMatchObject({ reason: 'undeclared-token', tokenText: 'Needed' });
+    expect(hintAt('NEO_UNDECLARED_FACTORY_DEP', 'ctx.resolve(Needed)')).toBe(
+      'Add Needed to dependencies, or { all: Needed } for resolveAll.',
+    );
+
+    const captured = at('{ token: Leaky');
+    expect(captured?.context?.reason).toBe('captured-container');
+    expect(captured?.message).toBe(
+      "NEO_UNDECLARED_FACTORY_DEP: factory 'Leaky' resolves a captured container instead of its context.",
+    );
+    expect(hintAt('NEO_UNDECLARED_FACTORY_DEP', '{ token: Leaky')).toBe(
+      'Resolve through the factory context and list the token in dependencies: do not call resolve on a captured container.',
     );
   });
 });
