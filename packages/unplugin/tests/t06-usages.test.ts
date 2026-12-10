@@ -610,7 +610,7 @@ describe('T06 vite dev resolve check', () => {
         failure = error;
       }
       const refused = failure as Error & { analysisErrors?: { code?: string }[] };
-      expect(refused.message).toMatch(/NEO_MISSING_PROVIDER[\s\S]*IMissing[\s\S]*use\.ts:4:\d+/);
+      expect(refused.message).toMatch(/use\.ts:4:\d+ error NEO_MISSING_PROVIDER[\s\S]*IMissing/);
       expect(refused.analysisErrors?.map((entry) => entry.code)).toEqual(['NEO_MISSING_PROVIDER']);
     } finally {
       process.chdir(previous);

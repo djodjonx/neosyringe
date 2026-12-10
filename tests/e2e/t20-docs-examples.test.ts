@@ -1008,7 +1008,12 @@ describe('T20 failed initialize, busy states, captured containers, closed overri
       export function run() { return c.resolve(UserService); }`, STRICT);
     expect(outcome.phase).toBe('build');
     if (outcome.phase === 'build') {
-      expect(outcome.diagnostic).toContain("Missing injection: 'ILogger' required by 'UserService' is not registered.");
+      expect(outcome.diagnostic).toMatch(/error NEO_MISSING_PROVIDER\n/);
+      expect(outcome.diagnostic).toContain([
+        "Missing injection: 'ILogger' required by 'UserService' is not registered in this builder nor its parents/extends",
+        'Dependency chain: UserService -> ILogger',
+        "Fix: Register 'ILogger' in the same container as 'UserService', in a parent container (useContainer) or in an extended partial.",
+      ].join('\n'));
     }
   });
 

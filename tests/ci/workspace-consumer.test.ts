@@ -305,7 +305,12 @@ describe('B5 workspace consumer', () => {
     expect(result.before).not.toMatch(/^error:/);
     expect(result.before).toContain('NeoContainer_');
     // The new text of Dep needs an `Extra` that the container does not register: the session reports exactly that.
-    expect(result.after).toBe("error: [neosyringe-plugin] Missing injection: 'Extra' required by 'Dep' is not registered.");
+    expect(result.after).toBe([
+      'error: src/container.ts:4:63 error NEO_MISSING_PROVIDER',
+      "Missing injection: 'Extra' required by 'Dep' is not registered in this builder nor its parents/extends",
+      'Dependency chain: Dep -> Extra',
+      "Fix: Register 'Extra' in the same container as 'Dep', in a parent container (useContainer) or in an extended partial.",
+    ].join('\n'));
     expect(result.changed).toBe(true);
     expect(result.sameAsClean).toBe(true);
     expect(readFileSync(barrelDep, 'utf8')).toContain('class Extra');
