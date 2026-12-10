@@ -725,6 +725,15 @@ describe('T23 B5 the transformed program type-checks with the consumer options (
     expect(runForeign().stamped).toBe(42);
   }, TEST_TIMEOUT);
 
+  it('E17-P22 the 1000-token resolveMany is made inside the factory, and the factory declares every token', () => {
+    const source = ctxManyFile();
+    const factory = source.slice(source.indexOf('provider: (ctx: FactoryContext) => {'));
+    expect(factory.slice(0, factory.indexOf('return { mail'))).toContain('ctx.resolveMany([useInterface<Part0>(),');
+    expect(source).not.toContain('readMany');
+    const declared = source.slice(source.indexOf('dependencies: [Mail, clock'), source.indexOf('provider: (ctx: FactoryContext)'));
+    expect(declared).toContain(`useInterface<Part${MANY_COUNT - 1}>()`);
+  });
+
   it('E17-P22 1000 interface tokens in one resolveMany of a FactoryContext compile on the transformed program', () => {
     expect(diagnosticsOf(['ctx-many-1000.ts'])).toEqual([]);
   }, TEST_TIMEOUT);
