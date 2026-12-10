@@ -62,6 +62,7 @@ The rows above are the strict contracts of the base of the delivery (`ba192b4`),
 | `sourceFileName` of `/__neosyringe/data.json` was an absolute path. (MG-28) | It is relative to the Vite root, with forward slashes. The same applies to `diagnostics[].file`, `diagnostics[].containerFile`, and `sourcePath` of the `--graph` page (`packages/unplugin/src/devtools.ts:39`, `packages/cli/src/graphExport.ts:48`). | Resolve it against the Vite root or the working directory. |
 | `@djodjonx/neosyringe-lsp` exported type `PluginInfo`. (MG-29) | The export is removed (`packages/lsp/src/index.ts:8`). | Declare the shape locally or use `ts.server.PluginCreateInfo`. |
 | On TypeScript 7 the documented no-bundler build (`tsc`) exited 0; the program threw `defineBuilderConfig() called at runtime` at start. (MG-30) | The documented build is `neosyringe-tsc-guard && tsc`; on a TypeScript outside the range it exits 1 with `NEO_TYPESCRIPT_UNSUPPORTED` (`packages/unplugin/src/tscGuard.ts:15`, `packages/unplugin/package.json:10-12`). A bare `tsc` is not covered. | Add `neosyringe-tsc-guard &&` before `tsc` in the build script. |
+| The six published packages declared `engines.node` `>=20`, and Node 20 was in the CI matrix. (MG-31) | They declare `>=22`. The CI matrix runs Node 22, 24 and 26, and Node 20 is no longer tested. `npm install --engine-strict` on Node 20 fails with `EBADENGINE` (`packages/core/package.json:49`, `.github/workflows/ci.yml:15`). | Run Node 22 or later. Node 20 has reached end of life. |
 
 ## Before and after, executed
 

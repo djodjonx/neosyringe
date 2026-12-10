@@ -11,7 +11,7 @@ Use this table when choosing a layout for a production pilot. The detailed evide
 | Root tsconfig with project references | References are not traversed automatically. A references-only root fails the plugin build and makes `neosyringe-check` exit 1 with `NEO_PROJECT_REFERENCES_UNSUPPORTED`. A root that also lists its own files keeps one warning and is still analysed. |
 | Very large registration list | 10 000 registrations have consumer-type coverage; this is not an HTTP throughput guarantee |
 | Very deep constructor chain | Analysis and runtime have different limits; recursive runtime construction remains subject to engine stack limits |
-| Node versions | The main CI matrix exercises Node 20/22/24; cite the run for the exact release candidate |
+| Node versions | The main CI matrix exercises Node 22, 24 and 26; cite the run for the exact release candidate |
 | Windows | The required `windows` CI job runs the build, the unit tests of every package, the end-to-end tests and the installed archives on `windows-latest` with Node 22; cite its run for the exact release candidate |
 | Browsers | No qualification is implied by a Node run; run a browser suite before announcing support |
 
