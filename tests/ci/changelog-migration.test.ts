@@ -78,7 +78,7 @@ describe('B10 changelog and migration', () => {
     expect(stageText(changelog, 'H')).toContain('node:http');
   });
 
-  it('B10 every breaking MG entry has a migration row and back, MG-01 to MG-34', () => {
+  it('B10 every breaking MG entry has a migration row and back, MG-01 to MG-35', () => {
     const changelog = read('docs/release/candidate-changelog.md');
     const migration = read('docs/guide/migration.md');
     const entries = breakingIds(changelog);
@@ -87,7 +87,7 @@ describe('B10 changelog and migration', () => {
     expect(new Set(entries).size).toBe(entries.length);
     expect(new Set(rows).size).toBe(rows.length);
     expect([...entries].sort()).toEqual([...rows].sort());
-    expect(entries.sort()).toEqual(['MG-01', 'MG-02', 'MG-03', 'MG-04', 'MG-05', 'MG-06', 'MG-07', 'MG-08', 'MG-09', 'MG-10', 'MG-11', 'MG-12', 'MG-13', 'MG-14', 'MG-15', 'MG-16', 'MG-17', 'MG-18', 'MG-19', 'MG-20', 'MG-21', 'MG-22', 'MG-23', 'MG-24', 'MG-25', 'MG-26', 'MG-27', 'MG-28', 'MG-29', 'MG-30', 'MG-31', 'MG-32', 'MG-33', 'MG-34']);
+    expect(entries.sort()).toEqual(['MG-01', 'MG-02', 'MG-03', 'MG-04', 'MG-05', 'MG-06', 'MG-07', 'MG-08', 'MG-09', 'MG-10', 'MG-11', 'MG-12', 'MG-13', 'MG-14', 'MG-15', 'MG-16', 'MG-17', 'MG-18', 'MG-19', 'MG-20', 'MG-21', 'MG-22', 'MG-23', 'MG-24', 'MG-25', 'MG-26', 'MG-27', 'MG-28', 'MG-29', 'MG-30', 'MG-31', 'MG-32', 'MG-33', 'MG-34', 'MG-35']);
   });
 
   it('B10 MG-31 is a migration row and a breaking changelog entry', () => {
@@ -142,6 +142,33 @@ describe('B10 changelog and migration', () => {
     expect(row[0]).toContain('NEO_UNDECLARED_FACTORY_DEP');
     expect(row[0]).toContain('dependencies');
     expect(row[0]).toMatch(/resolveAll/);
+  });
+
+  it('B10 MG-35 migration row follows MG-34 and names the three fixes', () => {
+    const migration = read('docs/guide/migration.md');
+    const lines = migration.split('\n');
+    const rows = lines.filter((line) => line.startsWith('|') && line.includes('(MG-35)'));
+    expect(rows).toHaveLength(1);
+    const row = rows[0] ?? '';
+    const previous = lines.findIndex((line) => line.startsWith('|') && line.includes('(MG-34)'));
+    expect(previous).toBeGreaterThanOrEqual(0);
+    expect(lines.indexOf(row)).toBeGreaterThan(previous);
+    expect(row).toContain('NEO_MISSING_PROVIDER');
+    expect(row).toContain('compatible');
+    expect(row).toContain('NEO_UNKNOWN_CONTAINER');
+    // The third fix: type the receiver `Container` to keep the warning.
+    expect(row).toMatch(/`Container`/);
+  });
+
+  it('B10 MG-35 breaking changelog entry keeps its facts and drops the no-MG-row sentence', () => {
+    const changelog = read('docs/release/candidate-changelog.md');
+    const entry = changelog.split('\n').filter((line) => line.startsWith('- ') && line.includes('**Breaking** [MG-35]'));
+    expect(entry).toHaveLength(1);
+    expect(entry[0]).toContain('NEO_MISSING_PROVIDER');
+    expect(entry[0]).toContain('compatible');
+    expect(entry[0]).toContain('typeof');
+    expect(entry[0]).toContain('NEO_UNKNOWN_CONTAINER');
+    expect(entry[0]).not.toContain('It adds no `MG` row');
   });
 
   it('B10 an id with no counterpart is reported in either direction', () => {
