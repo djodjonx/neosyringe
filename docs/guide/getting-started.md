@@ -211,6 +211,10 @@ src/
 Import services directly instead of using barrel exports (`index.ts`) for better tree shaking in client-side code.
 :::
 
+## Calling `resolve`
+
+Call `resolve` on the const from `defineBuilderConfig` or on its `createScope()` result: [Where the build checks `resolve`](/guide/basic-usage#where-the-build-checks-resolve) lists the receivers the build follows and the ones it cannot.
+
 ## Development Mode
 
 The plugin tells each bundler which files a container was computed from. The Vite 6+ dev server re-transforms that container after one of those files changes, with HMR on or off.

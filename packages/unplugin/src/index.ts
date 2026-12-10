@@ -128,7 +128,7 @@ function reportUsageFindings(
   if (errors.length > 0) {
     const failure = new Error(
       `\n${'='.repeat(60)}\n` +
-      `NEO-SYRINGE: ${errors.length} unregistered token(s) found!\n` +
+      `NEO-SYRINGE: ${errors.length} invalid resolve call(s) found!\n` +
       `${'='.repeat(60)}\n\n` +
       errors.join('\n\n') +
       `\n\n${'='.repeat(60)}\n`
