@@ -230,4 +230,4 @@ afterEach(async () => {
 });
 ```
 
-`scope.resolve(...)` is checked against the container that `createScope()` came from when the build can tell which container it is; otherwise `NEO_UNKNOWN_CONTAINER` (`packages/core/src/analyzer/collectors/resolutionUsages.ts:149`, `packages/core/src/analyzer/validators/MissingDependencyValidator.ts:136`). See [States, Scopes and Ownership](./states-and-ownership.md#scopes).
+`scope.resolve(...)` is checked against the container that `createScope()` came from when the build can tell which container it is; otherwise `NEO_UNKNOWN_CONTAINER` (`packages/core/src/analyzer/collectors/resolutionUsages.ts:157`, `packages/core/src/analyzer/validators/MissingDependencyValidator.ts:136`). See [States, Scopes and Ownership](./states-and-ownership.md#scopes).

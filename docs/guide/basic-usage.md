@@ -200,6 +200,90 @@ Your IDE will provide full auto-completion for resolved services. No more guessi
 
 `tests/e2e/g07-docs-examples.test.ts` compiles this file and runs it with the built plugin in strict mode.
 
+## Where the build checks `resolve` <Badge type="tip" text="main only" />
+
+The build checks every `resolve`, `resolveAll` and `resolveMany` call against the container it is called on. It has to know which container that is without running your code.
+
+It follows:
+
+- the const assigned from `defineBuilderConfig`, also through an import or a property that holds it;
+- the result of `createScope()` on such a container.
+
+Bind a scope to the data of the request, and resolve on the scope:
+
+<<< @/../examples/production-http/src/container.ts#bind
+
+It cannot follow a container that reaches the call through a parameter, a property or a field typed `Container`, or through a function that returns one. Each of these fails with `NEO_UNKNOWN_CONTAINER`:
+
+```typescript
+import { defineBuilderConfig, type Container } from '@djodjonx/neosyringe';
+
+class Repo {}
+export const app = defineBuilderConfig({ injections: [{ token: Repo }] });
+
+// A parameter: the build does not know which container the caller passes.
+export function load(box: Container) {
+  return box.resolve(Repo);
+}
+```
+
+```typescript
+import { defineBuilderConfig, type Container } from '@djodjonx/neosyringe';
+
+class Repo {}
+export const app = defineBuilderConfig({ injections: [{ token: Repo }] });
+
+// A property of an object typed `Container`.
+export function load(holder: { box: Container }) {
+  return holder.box.resolve(Repo);
+}
+```
+
+```typescript
+import { defineBuilderConfig, type Container } from '@djodjonx/neosyringe';
+
+class Repo {}
+export const app = defineBuilderConfig({ injections: [{ token: Repo }] });
+
+// A field of a class.
+export class Loader {
+  constructor(private readonly box: Container) {}
+  load() {
+    return this.box.resolve(Repo);
+  }
+}
+```
+
+```typescript
+import { defineBuilderConfig, type Container } from '@djodjonx/neosyringe';
+
+class Repo {}
+export const app = defineBuilderConfig({ injections: [{ token: Repo }] });
+
+// A function that returns a container.
+function pick(): Container {
+  return app;
+}
+export const repo = pick().resolve(Repo);
+```
+
+Resolve on the const or on its `createScope()` result, and pass the resolved service to the code that needs it, not the container.
+
+With `validation: 'compatible'` in the options of the plugin, the build keeps going and prints one warning for each receiver it cannot follow. The CLI and the editor stay strict.
+
+```typescript
+import { defineBuilderConfig, type Container } from '@djodjonx/neosyringe';
+
+class Repo {}
+export const app = defineBuilderConfig({ injections: [{ token: Repo }] });
+
+// With validation: 'compatible': one NEO_UNKNOWN_CONTAINER warning, and the build goes on.
+function load(box: Container) {
+  return box.resolve(Repo);
+}
+export const run = () => load(app);
+```
+
 ## Partials (Modular Configuration)
 
 Split configuration into reusable modules:

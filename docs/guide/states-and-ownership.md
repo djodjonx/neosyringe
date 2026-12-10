@@ -73,7 +73,7 @@ await scope.destroy();         // closes this scope only
 - You cannot create a scope from a destroyed container: `createScope()` throws `NEO_CONTAINER_DESTROYED`.
 - There is no request context. A scope per request is something you create and close yourself.
 
-`createScope()` is the same container for the usage check (`packages/core/src/analyzer/collectors/resolutionUsages.ts:149`). `scope.resolve(Repo)` is checked like a resolve on that container. A receiver the build cannot decide, such as `get().createScope()`, stays `NEO_UNKNOWN_CONTAINER` (`packages/core/src/analyzer/validators/MissingDependencyValidator.ts:136`). In the usage check, `validation: 'compatible'` turns only that undecidable case into a warning (`packages/core/src/analyzer/validators/MissingDependencyValidator.ts:135`). It does not make legacy factories legal; see the [migration guide](./migration.md).
+`createScope()` is the same container for the usage check (`packages/core/src/analyzer/collectors/resolutionUsages.ts:157`). `scope.resolve(Repo)` is checked like a resolve on that container. A receiver the build cannot decide, such as `get().createScope()`, stays `NEO_UNKNOWN_CONTAINER` (`packages/core/src/analyzer/validators/MissingDependencyValidator.ts:136`). In the usage check, `validation: 'compatible'` turns only that undecidable case into a warning (`packages/core/src/analyzer/validators/MissingDependencyValidator.ts:135`). It does not make legacy factories legal; see the [migration guide](./migration.md).
 
 ### Scope inputs <Badge type="tip" text="main only" />
 
