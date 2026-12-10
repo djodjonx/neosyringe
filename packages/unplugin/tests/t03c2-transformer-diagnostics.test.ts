@@ -240,6 +240,30 @@ describe('t03c2 transformer diagnostics', () => {
     expect(ran.stdout).toMatch(/^resolve\.ts\(5,24\): error TS9995: \[NeoSyringe\] NEO_MISSING_PROVIDER/m);
   }, 60_000);
 
+  it('T06-TQ11 transformer reports the missing token through typeof', () => {
+    const defs = `import { defineBuilderConfig } from '@djodjonx/neosyringe';
+export class A {}
+export class B {}
+export const container = defineBuilderConfig({ name: 'A', injections: [{ token: A }] });
+`;
+    const ok = `import { container, A } from './defs';
+export const registered = (c: typeof container) => c.resolve(A);
+`;
+    const bad = `import { container as main, B } from './defs';
+export const missing = (c: typeof main) => c.resolve(B);
+`;
+    const clean = runTspc(project({ 'defs.ts': defs, 'ok.ts': ok }));
+    expect(clean.status).toBe(0);
+
+    const ran = runTspc(project({ 'defs.ts': defs, 'ok.ts': ok, 'bad.ts': bad }));
+    const site = callSite(bad, 'c.resolve(B)');
+    expect(ran.status).toBe(1);
+    expect(ran.stdout).toContain(
+      `bad.ts(${site.line},${site.column}): error TS9995: [NeoSyringe] NEO_MISSING_PROVIDER: 'B' is not in container`,
+    );
+    expect(ran.stdout).not.toContain('NEO_UNKNOWN_CONTAINER');
+  }, 60_000);
+
   it('valid project emits the same JS as before', () => {
     const dir = project({ 'types.ts': VALID_TYPES, 'container.ts': VALID_CONTAINER });
     const ran = runTspc(dir);
