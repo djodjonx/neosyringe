@@ -76,7 +76,7 @@ What creates instances:
 
 ## Factory
 
-A function that receives a limited context and returns an instance, or a promise of it.
+A function that receives a limited context and returns an instance, or a promise of it. Only a factory the build flags async is awaited by `initialize()`: an `async` function, or a function whose return type is named `Promise` or `PromiseLike`. A factory the build does not flag async that answers a native `Promise` throws `NEO_FACTORY_RETURNED_PROMISE`; any other value, a thenable included, is the service as it is.
 
 ### The context: `resolveMany` and `signal` <Badge type="tip" text="main only" />
 

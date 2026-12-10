@@ -26,6 +26,21 @@ await container.destroy();
 
 `tests/e2e/t20-docs-examples.test.ts` runs `examples/new-api/async.ts`. It checks the early error (`NEO_NOT_INITIALIZED`), the value after `initialize()`, one `dispose` call at `destroy()`, and `NEO_CONTAINER_DESTROYED` afterwards.
 
+## How the build decides a factory is async
+
+`initialize()` awaits a factory only when the build flags it async. The build flags a factory when it is an `async` arrow or function expression, or when its return type is named `Promise` or `PromiseLike`. It reads the text and the declared type, not the value the factory returns at run time.
+
+- A factory that is not flagged and answers a native `Promise` throws `NEO_FACTORY_RETURNED_PROMISE` at `resolve()`, or at `initialize()` for an eager singleton. This is the case of a call typed `any`: `() => lib.connect()` with `lib: any` is not flagged. Write it `async () => lib.connect()`.
+- A factory that is not flagged and answers anything else is the service as it is.
+- A factory that is flagged keeps its behaviour: its promise is awaited.
+- The test is `instanceof Promise`. A promise built in another realm, or a `PromiseLike` that is not a `Promise`, is not recognized: it is a thenable service.
+
+## Thenable services
+
+A **thenable service** is a value with a callable `then` that is not a native `Promise`, for example a query builder. NeoSyringe injects it as it is, whether it comes from a class token or from a factory the build does not flag async, and never calls its `then`. `resolve()` returns that exact instance.
+
+A thenable service cannot come from an `async` factory: JavaScript adopts a thenable that an `async` function returns, so the container receives what the thenable settles with. A consumer that `await`s a thenable service gets that settled value too.
+
 ## What initialize does
 
 - Every container has `initialize(options?: InitializeOptions): Promise<void>` (`packages/neosyringe/src/types.ts:163`). A container with no async work returns at once. You can call it everywhere without checking.

@@ -91,6 +91,8 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
     'Resolve through the factory context and list the token in dependencies: do not call resolve on a captured container.',
   NEO_FACTORY_CONTEXT_EXPIRED: () =>
     'Use the factory context only while the factory runs: resolve what you need before it returns.',
+  NEO_FACTORY_RETURNED_PROMISE: () =>
+    'Write the provider async, or declare its return type Promise<T>: the build awaits only a factory it can see is async.',
   NEO_TOKEN_BOUNDARY_UNSUPPORTED: () =>
     'Describe the external token in the token manifest of the package that owns it, or register it in this project.',
   NEO_TOKEN_UNSUPPORTED: () =>

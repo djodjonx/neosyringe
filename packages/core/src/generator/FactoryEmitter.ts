@@ -424,11 +424,29 @@ export function factoryContextNeeds(graph: DependencyGraph): { opaque: boolean; 
   return needs;
 }
 
-/** A sync throw from warmup or from the factory must expire the context before it escapes. */
-function emitInvocation(warmup: string, release: string, hasAsync: boolean): string {
+/**
+ * What a factory the build does not flag async does with a native `Promise` it answers: it refuses it. The error is
+ * built in place (a sync container has no `_neoFail` member) and names the token. `instanceof Promise` sees a promise of
+ * this realm only: a promise from another realm, or a PromiseLike that is not a `Promise`, is a thenable service.
+ */
+function refusePromise(label: string): string {
+  return `if (__neoResult instanceof Promise) {
+        const __neoRefused = new Error('NEO_FACTORY_RETURNED_PROMISE: factory ' + ${label} + ' returned a promise, but the build does not flag it async: write the provider async or declare its return type Promise<T>') as Error & { code: string };
+        __neoRefused.code = 'NEO_FACTORY_RETURNED_PROMISE';
+        throw __neoRefused;
+      }`;
+}
+
+/**
+ * A sync throw from warmup or from the factory must expire the context before it escapes. Only a factory the build
+ * flags async (`isAsync`) is awaited. Any other answer is the service as it is, a thenable included, and a native
+ * promise is refused with NEO_FACTORY_RETURNED_PROMISE after the context is expired (the catch below).
+ */
+function emitInvocation(warmup: string, release: string, hasAsync: boolean, isAsync: boolean, label: string): string {
   // The flag covers the synchronous factory call only, not an await continuation.
   // Sync containers never read it: their initialize() does not branch on _syncInit.
-  const call = `const __neoResult = userFactory(__neoContext);
+  const call = isAsync
+    ? `const __neoResult = userFactory(__neoContext);
       if (__neoResult && typeof (__neoResult as { then?: unknown }).then === 'function') {
         return Promise.resolve(__neoResult).then(
           (value) => { __neoExpire(); ${release} return value; },
@@ -437,6 +455,11 @@ function emitInvocation(warmup: string, release: string, hasAsync: boolean): str
       }
       __neoExpire();
       ${release}
+      return __neoResult;`
+    : `const __neoResult = userFactory(__neoContext);
+      __neoExpire();
+      ${release}
+      ${refusePromise(label)}
       return __neoResult;`;
   const resultBlock = hasAsync
     ? `this._syncInit = (this._syncInit ?? 0) + 1;
@@ -546,10 +569,14 @@ function emitFactoryBody(
   // No parameter and no `arguments`: call the function as written. No lease, no policy, no context.
   if (service.factoryParameterless === true && !opaqueFactory && !rewriteTouchesParameterList(service)) {
     const answer = declared === undefined ? 'unknown' : `${declared} | PromiseLike<${declared}>`;
-    const call = `const __neoResult = userFactory();
+    const call = service.isAsync === true
+      ? `const __neoResult = userFactory();
       if (__neoResult && typeof (__neoResult as { then?: unknown }).then === 'function') {
         return Promise.resolve(__neoResult);
       }
+      return __neoResult;`
+      : `const __neoResult = userFactory();
+      ${refusePromise(label)}
       return __neoResult;`;
     const resultBlock = hasAsync
       ? `this._syncInit = (this._syncInit ?? 0) + 1;
@@ -599,7 +626,7 @@ function emitFactoryBody(
       __neoResolveMany,
     );
     ${holdStart}
-    ${emitInvocation('', release, hasAsync)}`;
+    ${emitInvocation('', release, hasAsync, service.isAsync === true, label)}`;
     return { body: withNeeds(opaqueBody, [...needs, 'factoryContext']), members: '' };
   }
   // The read member answers `unknown` for the token of the call, from the `host` it is given.
@@ -613,7 +640,7 @@ function emitFactoryBody(
   const declaredBody = fragment`${typedFactory} ${userFactory};
     ${emitLeaseOpen(className, factoryId, label, refs)}
     ${holdStart}
-    ${emitInvocation(warmup, release, hasAsync)}`;
+    ${emitInvocation(warmup, release, hasAsync, service.isAsync === true, label)}`;
   return { body: withNeeds(declaredBody, [...needs, 'factoryPolicy', 'factoryLease']), members };
 }
 
@@ -625,17 +652,18 @@ function capturedValue(node: DependencyNode, copy: UserCopy): Piece {
   return 'undefined';
 }
 
-/** What the observation (topic 22) needs of a creator: the id its events carry, and whether its result may be a promise. */
+/** What the observation (topic 22) needs of a creator: the id its events carry, and whether its result is a promise it settles on: only a factory the build flags async. */
 interface ObservedCreator {
   /** The registration id: the token id of the graph, `multi:<id>:<index>` for a contribution. */
   id: string;
-  /** A factory may answer a promise, and its end is the settlement; a class provider builds in place. */
+  /** A factory the build flags async answers a promise, and its end is the settlement; a sync factory or a class provider ends when it returns. */
   settles: boolean;
 }
 
 /**
  * One `private create_X(): <type> { ... }` method, then the static members of its declaration. A creator with no type
- * of its own answers `unknown`: that is every factory's, because the thenable branch of the invocation may return a promise.
+ * of its own answers `unknown`: that is every factory's, because the creator of an async factory answers a promise and the copied
+ * factory is typed `T | PromiseLike<T>`.
  *
  * An observed creator (the build asked for the observation) keeps its body in `_neoRaw_create_X` and the method of the
  * creator wraps it: `begin` before, `end` exactly once, with the settlement of a promise or the error the body throws.
@@ -757,7 +785,7 @@ export function generateFactories(
 
     if (node.service.type === 'factory' && node.service.factorySource) {
       const emitted = emitFactoryBody(node.service, graph, getImport, getForeignImport, hasAsync, closed, direct, copy, className, factoryId, providerTypes(node).accessor, names, refs);
-      factories.push(creator(factoryId, emitted.body, emitted.body.needs, 'unknown', emitted.members, observation ? { id: tokenId, settles: true } : undefined));
+      factories.push(creator(factoryId, emitted.body, emitted.body.needs, 'unknown', emitted.members, observation ? { id: tokenId, settles: node.service.isAsync === true } : undefined));
     } else {
       if (!node.service.implementationSymbol) {
         throw new Error(
@@ -798,7 +826,7 @@ export function generateMultiFactories(
 
       if (node.service.type === 'factory' && node.service.factorySource) {
         const emitted = emitFactoryBody(node.service, graph, getImport, getForeignImport, hasAsync, closed, direct, copy, className, factoryId, providerTypes(node).accessor, names, refs);
-        factories.push(creator(factoryId, emitted.body, emitted.body.needs, 'unknown', emitted.members, observation ? { id: `multi:${tokenId}:${index}`, settles: true } : undefined));
+        factories.push(creator(factoryId, emitted.body, emitted.body.needs, 'unknown', emitted.members, observation ? { id: `multi:${tokenId}:${index}`, settles: node.service.isAsync === true } : undefined));
       } else if (node.service.type === 'value' && node.service.valueSource !== undefined) {
         factories.push(creator(factoryId, fragment`return ${capturedValue(node, copy)};`, [], providerTypes(node).creator));
       } else {

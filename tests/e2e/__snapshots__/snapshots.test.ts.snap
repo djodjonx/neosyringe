@@ -3258,8 +3258,10 @@ class NeoContainer {
     const userFactory: () => unknown = () => 'http://localhost';
     
     const __neoResult = userFactory();
-      if (__neoResult && typeof (__neoResult as { then?: unknown }).then === 'function') {
-        return Promise.resolve(__neoResult);
+      if (__neoResult instanceof Promise) {
+        const __neoRefused = new Error('NEO_FACTORY_RETURNED_PROMISE: factory ' + "PropertyToken:ApiService.apiUrl" + ' returned a promise, but the build does not flag it async: write the provider async or declare its return type Promise<T>') as Error & { code: string };
+        __neoRefused.code = 'NEO_FACTORY_RETURNED_PROMISE';
+        throw __neoRefused;
       }
       return __neoResult;
   }
