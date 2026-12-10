@@ -135,6 +135,7 @@ jobs:
     if: needs.release-please.outputs.releases_created == 'true'
     permissions:
       contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -146,13 +147,20 @@ jobs:
       - name: Bump example versions
         run: node scripts/update-examples.mjs
 
-      - name: Commit updated examples
+      - name: Open the examples bump pull request
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add examples/nuxt/package.json examples/nestjs/package.json
-          git diff --staged --quiet || git commit -m "chore(examples): bump @djodjonx package versions [skip ci]"
-          git push
+          git diff --staged --quiet && exit 0
+          git switch -c chore/examples-bump-${{ github.run_id }}
+          git commit -m "chore(examples): bump @djodjonx package versions"
+          git push -u origin chore/examples-bump-${{ github.run_id }}
+          gh pr create --base main --head chore/examples-bump-${{ github.run_id }} \
+            --title "chore(examples): bump @djodjonx package versions" \
+            --body "Bump the example package versions to the release that was just published."
 
   publish-vscode:
     name: Publish VSCode extension
@@ -203,5 +211,9 @@ jobs:
           VSCE_TOKEN: ${{ secrets.VSCE_TOKEN }}
         working-directory: packages/vscode-extension
         run: |
+          if [ -z "$VSCE_TOKEN" ]; then
+            echo "::notice::VSCE_TOKEN is not set; skipping the VS Code Marketplace publication"
+            exit 0
+          fi
           VSIX=$(ls *.vsix | head -1)
           pnpm exec vsce publish --packagePath "$VSIX" -p "$VSCE_TOKEN"
