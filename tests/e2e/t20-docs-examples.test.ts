@@ -1168,7 +1168,7 @@ describe('T20-R the receiver section of the basic usage guide', () => {
     }
   }, 60_000);
 
-  it('T20-R3 receiver section lists typeof and its block builds', async () => {
+  it('T20-R3 receiver section lists typeof, its block builds and its changelog entry is the MG-35 breaking one', async () => {
     const section = receiverSection();
     const followed = section.slice(section.indexOf('It follows:'), section.indexOf('Bind a scope'));
     const typed = fencedBlocks(section).filter((block) => block.includes('typeof'));
@@ -1182,8 +1182,8 @@ describe('T20-R the receiver section of the basic usage guide', () => {
     expect(outcome, JSON.stringify(outcome)).toMatchObject({ phase: 'ok' });
     expect((outcome.phase === 'ok' ? (outcome.value as object) : undefined)?.constructor.name).toBe('Repo');
     expect(entries).toHaveLength(1);
-    expect(entries[0]).not.toMatch(/\bMG-\d+/);
-    expect(entries[0]).not.toMatch(/breaking/i);
+    expect(entries[0]).toMatch(/\*\*Breaking\*\* \[MG-35\]/);
+    expect(entries[0]).toContain('NEO_MISSING_PROVIDER');
   }, 60_000);
 
   it('T20-R2 getting-started links to the receiver section and the citations point at classifyReceiver', () => {
