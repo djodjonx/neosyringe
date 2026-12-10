@@ -207,7 +207,23 @@ The build checks every `resolve`, `resolveAll` and `resolveMany` call against th
 It follows:
 
 - the const assigned from `defineBuilderConfig`, also through an import or a property that holds it;
-- the result of `createScope()` on such a container.
+- the result of `createScope()` on such a container;
+- a parameter, a property, a class field or a variable annotated `typeof` that const (`box: typeof app`), or `typeof` the scope, also through an import or a namespace (`typeof ns.app`).
+
+The build trusts the annotation. It does not check what the caller passes: a caller can pass another container, and the build then checks the call against the wrong one. The run time still throws for a token the container passed does not have.
+
+```typescript
+import { defineBuilderConfig } from '@djodjonx/neosyringe';
+
+class Repo {}
+export const app = defineBuilderConfig({ injections: [{ token: Repo }] });
+
+// The annotation names the container: the build follows it and trusts it.
+function load(box: typeof app) {
+  return box.resolve(Repo);
+}
+export const run = () => load(app);
+```
 
 Bind a scope to the data of the request, and resolve on the scope:
 

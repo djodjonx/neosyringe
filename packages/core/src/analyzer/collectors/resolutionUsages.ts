@@ -249,6 +249,9 @@ function expressionOfDeclaration(
   checker: ts.TypeChecker,
 ): ts.Expression | undefined {
   if (!declaration) return undefined;
+  // `: typeof X` names the container: the build follows X and trusts the annotation, whatever the initializer is.
+  const annotated = typeQueryTarget(declaration);
+  if (annotated) return annotated;
   if (TSContext.ts.isVariableDeclaration(declaration)) {
     if (!keepsInitializer(declaration, checker)) return undefined;
     return declaration.initializer;
@@ -257,6 +260,25 @@ function expressionOfDeclaration(
     return declaration.expression;
   }
   return undefined;
+}
+
+/**
+ * The name `X` of a `typeof X` annotation on a variable, a parameter, a class property or a property signature. For
+ * `typeof ns.container` it is the last name, which the checker resolves to the exported variable.
+ */
+function typeQueryTarget(declaration: ts.Declaration): ts.Identifier | undefined {
+  if (
+    !TSContext.ts.isVariableDeclaration(declaration)
+    && !TSContext.ts.isParameter(declaration)
+    && !TSContext.ts.isPropertyDeclaration(declaration)
+    && !TSContext.ts.isPropertySignature(declaration)
+  ) {
+    return undefined;
+  }
+  const annotation = declaration.type;
+  if (!annotation || !TSContext.ts.isTypeQueryNode(annotation)) return undefined;
+  const name = annotation.exprName;
+  return TSContext.ts.isQualifiedName(name) ? name.right : name;
 }
 
 /** `const`, or `let` / `var` that is never written after its initializer. */
