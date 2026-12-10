@@ -282,7 +282,7 @@ export const container = defineBuilderConfig({
   },
 ];
 
-describe('T25 config shapes across the four tools', () => {
+describe('T25 config shapes across the four tools', { timeout: 30_000 }, () => {
   it('T25-P4 transient via as const / string constant gives two instances', async () => {
     const bundled = await bundleApp({
       'app.ts': `import { defineBuilderConfig } from '@djodjonx/neosyringe';

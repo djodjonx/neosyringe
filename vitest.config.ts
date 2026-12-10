@@ -11,6 +11,8 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    // A test that stubs an env var gets it undone before the next test, even after a timeout.
+    unstubEnvs: true,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'clover'],

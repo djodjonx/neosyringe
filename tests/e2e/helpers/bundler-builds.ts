@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { vi } from 'vitest';
 
 // Real Vite, webpack and rspack production builds, using the built plugin
 // (packages/unplugin/dist/index.cjs). The factory reads NODE_ENV when it is
@@ -117,11 +118,6 @@ function resolvedAlias(root: string, alias: Record<string, string>): Record<stri
   return resolved;
 }
 
-function restoreEnv(previous: string | undefined): void {
-  if (previous === undefined) Reflect.deleteProperty(process.env, 'NODE_ENV');
-  else process.env.NODE_ENV = previous;
-}
-
 function chunkCode(result: ViteOutput | ViteOutput[]): string {
   const outputs = Array.isArray(result) ? result : [result];
   return outputs
@@ -171,11 +167,10 @@ export async function buildViteAt(input: {
   entry: string;
 }): Promise<ViteAtBuild> {
   if (!existsSync(input.dir)) throw new Error(`buildViteAt: missing ${input.dir}`);
-  const previous = process.env.NODE_ENV;
   const previousCwd = process.cwd();
   const warnings: string[] = [];
   try {
-    process.env.NODE_ENV = 'production';
+    vi.stubEnv('NODE_ENV', 'production');
     process.chdir(input.cwd);
     const vite = pluginRequire('vite') as ViteModule;
     const entry = path.isAbsolute(input.entry) ? input.entry : path.join(input.root, input.entry);
@@ -205,15 +200,14 @@ export async function buildViteAt(input: {
     return { code: chunkCode(result), warnings };
   } finally {
     process.chdir(previousCwd);
-    restoreEnv(previous);
+    vi.unstubAllEnvs();
   }
 }
 
 export async function buildWithVite(files: Record<string, string>, options?: ViteBuildOptions): Promise<BundlerBuild> {
   const dir = writeProject(files, undefined, options?.paths, options?.compilerOptions);
-  const previous = process.env.NODE_ENV;
   try {
-    process.env.NODE_ENV = 'production';
+    vi.stubEnv('NODE_ENV', 'production');
     const plugin = pluginRequire('./dist/index.cjs') as PluginApi;
     const vite = pluginRequire('vite') as ViteModule;
     const project = path.join(dir, 'tsconfig.json');
@@ -236,7 +230,7 @@ export async function buildWithVite(files: Record<string, string>, options?: Vit
     });
     return { code: chunkCode(result) };
   } finally {
-    restoreEnv(previous);
+    vi.unstubAllEnvs();
     rmSync(dir, { recursive: true, force: true });
   }
 }
@@ -244,9 +238,8 @@ export async function buildWithVite(files: Record<string, string>, options?: Vit
 export async function buildWithWebpack(files: Record<string, string>, options?: RepeatedBuild): Promise<BundlerBuild> {
   const dir = writeProject(files, options?.dir);
   const outDir = path.join(dir, 'dist');
-  const previous = process.env.NODE_ENV;
   try {
-    process.env.NODE_ENV = 'production';
+    vi.stubEnv('NODE_ENV', 'production');
     const plugin = pluginRequire('./dist/index.cjs') as PluginApi;
     const webpack = pluginRequire('webpack') as WebpackModule;
     const project = path.join(dir, 'tsconfig.json');
@@ -298,7 +291,7 @@ export async function buildWithWebpack(files: Record<string, string>, options?: 
     });
     return { code: readFileSync(path.join(outDir, 'app.cjs'), 'utf8') };
   } finally {
-    restoreEnv(previous);
+    vi.unstubAllEnvs();
     if (options?.dir === undefined) rmSync(dir, { recursive: true, force: true });
   }
 }
@@ -306,9 +299,8 @@ export async function buildWithWebpack(files: Record<string, string>, options?: 
 export async function buildWithRspack(files: Record<string, string>, options?: RepeatedBuild): Promise<BundlerBuild> {
   const dir = writeProject(files, options?.dir);
   const outDir = path.join(dir, 'dist');
-  const previous = process.env.NODE_ENV;
   try {
-    process.env.NODE_ENV = 'production';
+    vi.stubEnv('NODE_ENV', 'production');
     const plugin = pluginRequire('./dist/index.cjs') as PluginApi;
     const { rspack } = pluginRequire('@rspack/core') as RspackModule;
     const project = path.join(dir, 'tsconfig.json');
@@ -368,7 +360,7 @@ export async function buildWithRspack(files: Record<string, string>, options?: R
     });
     return { code: readFileSync(path.join(outDir, 'rspack.cjs'), 'utf8') };
   } finally {
-    restoreEnv(previous);
+    vi.unstubAllEnvs();
     if (options?.dir === undefined) rmSync(dir, { recursive: true, force: true });
   }
 }

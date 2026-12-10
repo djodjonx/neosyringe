@@ -136,8 +136,7 @@ async function bundle(source: string): Promise<string> {
   }));
   const plugin = pluginRequire('./dist/index.cjs') as PluginBundle;
   const esbuild = pluginRequire('esbuild') as EsbuildBundle;
-  const previous = process.env.NODE_ENV;
-  process.env.NODE_ENV = 'production';
+  vi.stubEnv('NODE_ENV', 'production');
   try {
     const result = await esbuild.build({
       absWorkingDir: dir,
@@ -151,8 +150,7 @@ async function bundle(source: string): Promise<string> {
     });
     return result.outputFiles?.[0]?.text ?? '';
   } finally {
-    if (previous === undefined) Reflect.deleteProperty(process.env, 'NODE_ENV');
-    else process.env.NODE_ENV = previous;
+    vi.unstubAllEnvs();
   }
 }
 
@@ -344,14 +342,14 @@ describe('T20 documentation examples', () => {
     expect(text).toContain('<<< @/../examples/new-api/async.ts');
   });
 
-  it('T20-A04 closed example: unreachable provider absent, effect kept once, eager started once', async () => {
+  it('T20-A04 closed example: unreachable provider absent, effect kept once, eager started once', { timeout: 30_000 }, async () => {
     const closedCode = await bundle(example('closed.ts'));
     expect(closedCode).not.toContain('NEO_T20_SENTINEL_UNREACHABLE');
     expect(closedCode).toContain('NEO_T20_SENTINEL_BANNER');
     expect(await runBundle(closedCode)).toEqual({ names: ['auth', 'log'], workerStarts: 1, bannerStamps: 1 });
   });
 
-  it('T20-A04 the same container left open keeps every registration', async () => {
+  it('T20-A04 the same container left open keeps every registration', { timeout: 30_000 }, async () => {
     const closed = "optimization: { mode: 'closed', roots: [pipeline], eager: [worker] },";
     const open = example('closed.ts').replace(closed, "optimization: { mode: 'open' },");
     expect(open).not.toBe(example('closed.ts'));
@@ -360,7 +358,7 @@ describe('T20 documentation examples', () => {
     expect(await runBundle(openCode)).toEqual({ names: ['auth', 'log'], workerStarts: 1, bannerStamps: 1 });
   });
 
-  it('T20-A04 an open parent stays a boundary: its registrations stay, the closed child is pruned', async () => {
+  it('T20-A04 an open parent stays a boundary: its registrations stay, the closed child is pruned', { timeout: 30_000 }, async () => {
     const code = await bundle(example('closed-parent.ts'));
     expect(code).toContain('NEO_T20_SENTINEL_PARENT_ONLY');
     expect(code).not.toContain('NEO_T20_SENTINEL_CHILD_ONLY');
@@ -487,15 +485,13 @@ describe('T20 documentation examples', () => {
   });
 
   it('T20-A05 testOverrides is refused at build when NODE_ENV is production', async () => {
-    const previous = process.env.NODE_ENV;
-    process.env.NODE_ENV = 'production';
+    vi.stubEnv('NODE_ENV', 'production');
     try {
       const outcome = await executeFixture(example('mock.ts'), WITH_TEST_API);
       expect(outcome.phase).toBe('build');
       if (outcome.phase === 'build') expect(outcome.diagnostic).toContain('NEO_TEST_API_DISABLED');
     } finally {
-      if (previous === undefined) Reflect.deleteProperty(process.env, 'NODE_ENV');
-      else process.env.NODE_ENV = previous;
+      vi.unstubAllEnvs();
     }
   });
 

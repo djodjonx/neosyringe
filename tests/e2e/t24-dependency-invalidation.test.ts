@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildWithRspack, buildWithWebpack, errorText, type RepeatedBuild } from './helpers/bundler-builds';
 import { removeTree } from './helpers/remove-tree';
 
@@ -127,11 +127,6 @@ function rspackCache(dir: string): RepeatedBuild {
   return { dir, cache: { type: 'persistent', storage: { directory: path.join(dir, '.rspack-cache') } } };
 }
 
-function restoreEnv(previous: string | undefined): void {
-  if (previous === undefined) Reflect.deleteProperty(process.env, 'NODE_ENV');
-  else process.env.NODE_ENV = previous;
-}
-
 interface RollupWatcher {
   on: (event: 'event', handler: (event: { code: string; error?: Error }) => void) => void;
   close: () => Promise<void>;
@@ -223,10 +218,9 @@ describe('t24 dependency invalidation', () => {
     place(dir, 'container.ts', CONTAINER);
     place(dir, 'services.ts', SERVICES);
     const project = writeTsconfig(dir, standardTsconfig());
-    const previous = process.env.NODE_ENV;
     let watcher: RollupWatcher | undefined;
     try {
-      process.env.NODE_ENV = 'production';
+      vi.stubEnv('NODE_ENV', 'production');
       const plugin = pluginRequire('./dist/index.cjs') as PluginApi;
       const rollup = pluginRequire('rollup') as { watch: (options: object) => RollupWatcher };
       const output = path.join(dir, 'out.cjs');
@@ -273,7 +267,7 @@ describe('t24 dependency invalidation', () => {
       try {
         await watcher?.close();
       } finally {
-        restoreEnv(previous);
+        vi.unstubAllEnvs();
       }
     }
   }, 60_000);
@@ -284,10 +278,9 @@ describe('t24 dependency invalidation', () => {
     place(dir, 'container.ts', CONTAINER);
     place(dir, 'services.ts', SERVICES);
     const project = writeTsconfig(dir, standardTsconfig());
-    const previous = process.env.NODE_ENV;
     let watching: { close: (callback: () => void) => void } | undefined;
     try {
-      process.env.NODE_ENV = 'production';
+      vi.stubEnv('NODE_ENV', 'production');
       const plugin = pluginRequire('./dist/index.cjs') as PluginApi;
       const webpack = pluginRequire('webpack') as (config: object) => {
         hooks: {
@@ -348,7 +341,7 @@ describe('t24 dependency invalidation', () => {
           await new Promise<void>((resolve) => opened.close(() => resolve()));
         }
       } finally {
-        restoreEnv(previous);
+        vi.unstubAllEnvs();
       }
     }
   }, 60_000);
@@ -389,10 +382,9 @@ describe('t24 dependency invalidation', () => {
     place(dir, 'partial.ts', PARTIAL);
     place(dir, 'mailer.ts', MAILER);
     const project = writeTsconfig(dir, standardTsconfig());
-    const previous = process.env.NODE_ENV;
     let watcher: RollupWatcher | undefined;
     try {
-      process.env.NODE_ENV = 'production';
+      vi.stubEnv('NODE_ENV', 'production');
       const plugin = pluginRequire('./dist/index.cjs') as PluginApi;
       const rollup = pluginRequire('rollup') as { watch: (options: object) => RollupWatcher };
       const output = path.join(dir, 'out.cjs');
@@ -448,7 +440,7 @@ describe('t24 dependency invalidation', () => {
       try {
         await watcher?.close();
       } finally {
-        restoreEnv(previous);
+        vi.unstubAllEnvs();
       }
     }
   }, 60_000);
@@ -489,10 +481,9 @@ describe('t24 dependency invalidation', () => {
       },
       include: ['container.ts'],
     }));
-    const previous = process.env.NODE_ENV;
     let bundle: { watchFiles: string[]; close: () => Promise<void> } | undefined;
     try {
-      process.env.NODE_ENV = 'production';
+      vi.stubEnv('NODE_ENV', 'production');
       const plugin = pluginRequire('./dist/index.cjs') as PluginApi;
       const rollup = pluginRequire('rollup') as {
         rollup: (options: object) => Promise<{ watchFiles: string[]; close: () => Promise<void> }>;
@@ -512,7 +503,7 @@ describe('t24 dependency invalidation', () => {
       try {
         await bundle?.close();
       } finally {
-        restoreEnv(previous);
+        vi.unstubAllEnvs();
       }
     }
   }, 60_000);

@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import ts from 'typescript';
 
 const pluginRequire = createRequire(path.join(process.cwd(), 'packages/unplugin/package.json'));
@@ -115,8 +115,7 @@ async function bundleText(plugin: RollupPlugin, dir: string): Promise<string> {
 describe('G04 use-site bundle', () => {
   it('G04 a 20-use-site build is byte-identical to the bundle of 49017944', async () => {
     const { dir, project } = writeProject();
-    const previous = process.env.NODE_ENV;
-    process.env.NODE_ENV = 'production';
+    vi.stubEnv('NODE_ENV', 'production');
     try {
       const plugin = loaded.neoSyringePlugin.rollup({ project });
       const first = normalize(await bundleText(plugin, dir), dir);
@@ -124,8 +123,7 @@ describe('G04 use-site bundle', () => {
       expect(first).toBe(readFileSync(fixturePath, 'utf8'));
       expect(second).toBe(first);
     } finally {
-      if (previous === undefined) delete process.env.NODE_ENV;
-      else process.env.NODE_ENV = previous;
+      vi.unstubAllEnvs();
     }
   }, 120_000);
 });
