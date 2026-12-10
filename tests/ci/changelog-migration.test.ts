@@ -157,7 +157,8 @@ describe('B10 changelog and migration', () => {
     expect(row).toContain('compatible');
     expect(row).toContain('NEO_UNKNOWN_CONTAINER');
     // The third fix: type the receiver `Container` to keep the warning.
-    expect(row).toMatch(/`Container`/);
+    const doCell = row.split('|')[3] ?? '';
+    expect(doCell).toMatch(/`Container`/);
   });
 
   it('B10 MG-35 breaking changelog entry keeps its facts and drops the no-MG-row sentence', () => {
