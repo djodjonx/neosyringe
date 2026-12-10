@@ -87,8 +87,10 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
       : 'Call resolve on a const assigned from defineBuilderConfig: the build cannot tell which container this receiver is.',
   NEO_MULTI_REQUIRES_RESOLVE_ALL: ({ token }) =>
     `Use resolveAll(${quoted(token, 'the token')}) for a multi token: resolve() answers one object.`,
-  NEO_UNDECLARED_FACTORY_DEP: () =>
-    'Resolve through the factory context and list the token in dependencies: do not call resolve on a captured container.',
+  NEO_UNDECLARED_FACTORY_DEP: ({ token, reason }) =>
+    reason === 'undeclared-token'
+      ? `Add ${token ?? 'the token'} to dependencies, or { all: ${token ?? 'the token'} } for resolveAll.`
+      : 'Resolve through the factory context and list the token in dependencies: do not call resolve on a captured container.',
   NEO_FACTORY_CONTEXT_EXPIRED: () =>
     'Use the factory context only while the factory runs: resolve what you need before it returns.',
   NEO_FACTORY_RETURNED_PROMISE: () =>
