@@ -164,6 +164,24 @@ export const c = defineBuilderConfig({ name: 'T07Expired', injections: [
 ] });
 export function run() { return String(c.resolve(main).n); }`),
   },
+  NEO_FACTORY_RETURNED_PROMISE: {
+    seen: 'run',
+    bad: plugin(`interface C { ping(): string }
+const tok = useInterface<C>();
+const lib: any = { connect: async () => ({ ping: () => 'pong' }) };
+export const c = defineBuilderConfig({ name: 'T07Promise', injections: [{ token: tok, useFactory: true, dependencies: [], provider: () => lib.connect() }] });
+export function run() {
+  try { return c.resolve(tok).ping(); } catch (error) { return (error as Error).message; }
+}`),
+    fixed: plugin(`interface C { ping(): string }
+const tok = useInterface<C>();
+const lib: any = { connect: async () => ({ ping: () => 'pong' }) };
+export const c = defineBuilderConfig({ name: 'T07Promise', injections: [{ token: tok, useFactory: true, dependencies: [], provider: async () => lib.connect() }] });
+export async function run() {
+  await c.initialize();
+  return c.resolve(tok).ping();
+}`),
+  },
   NEO_ASYNC_TRANSIENT: {
     seen: 'build',
     bad: plugin(`interface N { n: number }

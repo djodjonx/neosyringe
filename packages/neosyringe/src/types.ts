@@ -315,7 +315,9 @@ export interface FactoryContext {
 
 /**
  * A factory function that creates an instance.
- * May return the value or a PromiseLike of it. `initialize()` unwraps the promise.
+ * May return the value or a PromiseLike of it. Only a factory the build flags async (an `async` function, or a return type
+ * named `Promise` or `PromiseLike`) is awaited by `initialize()`. A factory the build does not flag async that answers a
+ * native `Promise` throws `NEO_FACTORY_RETURNED_PROMISE`; any other value, a thenable included, is the service as it is.
  */
 export type Factory<T> = (context: FactoryContext) => T | PromiseLike<T>;
 
