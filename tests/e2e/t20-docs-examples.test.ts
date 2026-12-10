@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { executeFixture } from './helpers/execute-fixture';
 import { executeCompatible } from './helpers/t20-compat';
 
@@ -24,6 +24,8 @@ interface BuildOptions {
 
 const WITH_TEST_API: BuildOptions = { validation: 'strict', testOverrides: true };
 const STRICT: BuildOptions = { validation: 'strict' };
+
+const loadTimeNodeEnv = process.env.NODE_ENV;
 
 const scratch: string[] = [];
 
@@ -1109,5 +1111,16 @@ describe('T20 guide claims that round 1 got wrong', () => {
     const row = text.split('\n').find((line) => line.includes('createScope')) ?? '';
     expect(row).not.toContain('Create a new scope');
     expect(row).toContain('keep alive');
+  });
+});
+
+describe('T20-ENV env isolation', () => {
+  it('a test can stub NODE_ENV to production', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(process.env.NODE_ENV).toBe('production');
+  });
+
+  it('the next test sees the NODE_ENV the file loaded with', () => {
+    expect(process.env.NODE_ENV).toBe(loadTimeNodeEnv);
   });
 });
