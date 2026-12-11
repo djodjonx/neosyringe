@@ -89,10 +89,12 @@ describe('tsdown stable', () => {
   it('the candidate changelog names the toTsDiagnostic parameter type', () => {
     const entry = read('docs/release/candidate-changelog.md')
       .split('\n')
-      .find((line) => line.startsWith('- ') && line.includes("`typeof import('typescript')`"));
+      .find((line) => line.startsWith('- ') && line.includes("typeof import('typescript')"));
 
     expect(entry).toBeDefined();
     expect(entry).toContain('`toTsDiagnostic`');
+    // Plain text on purpose: tests/e2e/t20-docs-examples.test.ts counts the changelog lines that hold a backtick then `typeof`.
+    expect(entry).not.toContain('`typeof');
     // Non-breaking: no [MG-nn] id, no migration row.
     expect(entry).not.toContain('**Breaking**');
     expect(entry).not.toMatch(/\[MG-\d+\]/);
