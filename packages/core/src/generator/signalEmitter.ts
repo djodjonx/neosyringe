@@ -6,7 +6,7 @@ import type { ModuleHelpers } from './moduleHelpers';
  * The signal of an initialization and of a factory context (topic 19).
  *
  * The generated file imports nothing from the product and its lib is `es2021`, which has no `AbortSignal` and no
- * `AbortController` (docs/release/compatibility.md, "Floor of the emitted code"). The signal is therefore a structural type
+ * `AbortController` (contributing/release/compatibility.md, "Floor of the emitted code"). The signal is therefore a structural type
  * the output declares for itself, the same shape as `AbortSignalLike` of packages/neosyringe/src/types.ts, so a real
  * `AbortSignal` is assignable to it and the context the output types for a user factory is assignable to the public
  * `FactoryContext`. The controller is read from `globalThis` when it is needed, never when the module loads: a runtime

@@ -82,7 +82,7 @@ describe('reconfiguring text', () => {
     }
   });
 
-  // The qualification ledger names this exact title (docs/release/qualification-ledger.json, topic-09).
+  // The qualification ledger names this exact title (contributing/release/qualification-ledger.json, topic-09).
   // It sweeps the same 12 pairs as the cases above and reuses their loaded sources.
   it('R1 a container without testOverrides does not emit reconfiguring', async () => {
     let checked = 0;

@@ -24,7 +24,7 @@ describe('packaging docs', () => {
     expect(lineWith(release, 'pnpm pack', 'caret'), 'RELEASE.md pack rule').not.toHaveLength(0);
     expect(lineWith(release, 'à la main'), 'RELEASE.md no hand edit').not.toHaveLength(0);
     expect(lineWith(release, '0.x', 'minor'), 'RELEASE.md runtime minor on 0.x').not.toHaveLength(0);
-    const compatibility = read('docs/release/compatibility.md');
+    const compatibility = read('contributing/release/compatibility.md');
     expect(lineWith(compatibility, 'node10', 'typesVersions', 'TypeScript 5.9', 'TypeScript 6', 'TS5107'), 'compatibility.md node10').toHaveLength(1);
     expect(lineWith(compatibility, '@djodjonx/neosyringe-plugin', 'peer', '@djodjonx/neosyringe`'), 'compatibility.md plugin peer').not.toHaveLength(0);
   });

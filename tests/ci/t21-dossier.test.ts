@@ -6,10 +6,10 @@ import { loadPackageVersions } from '../../docs/.vitepress/package-versions.data
 
 // neosyringe: dossier-test
 // T21-A05 and T21-A06: the delivery dossier is checked against the repository.
-// It reads docs/release/qualification.md and the test files it names. No clock, no network.
+// It reads contributing/release/qualification.md and the test files it names. No clock, no network.
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const dossierPath = path.join(root, 'docs/release/qualification.md');
+const dossierPath = path.join(root, 'contributing/release/qualification.md');
 const BASE_CI_RUN = '42218196764';
 const STATUS = /^(local|not executed|remote CI \(run id (\d+)\))$/;
 const REQUIRED_COMMANDS = [
@@ -202,7 +202,7 @@ describe('T21 dossier', () => {
   });
 });
 
-const readinessPath = path.join(root, 'docs/production-readiness.md');
+const readinessPath = path.join(root, 'contributing/release/production-readiness.md');
 const matrixPath = 'packages/core/tests/generator/t00-contract-matrix.test.ts';
 const BASE_SHA = 'ba192b457f0efa13149cc7f64a647c7d9b5c86b3';
 const AXES = {

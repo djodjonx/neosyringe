@@ -1128,21 +1128,21 @@ function proveUnsupportedTypeScript(packed, versionsToProve) {
   }
 }
 
-/** The names of the line `Calls absent by name on <version>: \`a\`, \`b\`` of docs/release/typescript-7.md. */
+/** The names of the line `Calls absent by name on <version>: \`a\`, \`b\`` of contributing/release/typescript-7.md. */
 function recordedAbsentCalls(version) {
-  const report = path.join(root, 'docs/release/typescript-7.md');
+  const report = path.join(root, 'contributing/release/typescript-7.md');
   const line = readFileSync(report, 'utf8').split('\n').find((text) => text.startsWith('Calls absent by name on ')) ?? '';
   const recorded = /^Calls absent by name on (\d+\.\d+\.\d+):/.exec(line)?.[1];
-  if (recorded !== version) fail(`docs/release/typescript-7.md records absent calls on ${String(recorded)}, this run is typescript ${version}`);
+  if (recorded !== version) fail(`contributing/release/typescript-7.md records absent calls on ${String(recorded)}, this run is typescript ${version}`);
   const names = [...line.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
-  if (names.length === 0) fail('docs/release/typescript-7.md has no recorded absent call');
+  if (names.length === 0) fail('contributing/release/typescript-7.md has no recorded absent call');
   return names;
 }
 
 /**
  * #104 A4. Opens a project through `typescript/unstable/sync` of the installed TypeScript 7, gets a source file and its
  * checker, and reads the callee and the constructor parameter of one container with a missing provider and one valid
- * container. Then every call recorded as absent in docs/release/typescript-7.md must still be absent from that package.
+ * container. Then every call recorded as absent in contributing/release/typescript-7.md must still be absent from that package.
  * Returns the proof name checked by proveUnsupportedTypeScript.
  */
 function proveTypeScript7Prototype(dir, version) {
@@ -1226,7 +1226,7 @@ function proveTypeScript7Prototype(dir, version) {
     fail(`prototype on typescript ${version} did not read the containers: ${JSON.stringify(result.files)}`);
   }
   for (const name of result.present) {
-    fail(`recorded absent call ${name} exists on typescript ${version}: update docs/release/typescript-7.md`);
+    fail(`recorded absent call ${name} exists on typescript ${version}: update contributing/release/typescript-7.md`);
   }
   step(`typescript ${version}: prototype read both containers; absent: ${calls.join(', ')}`);
   return `prototype ${version}`;
@@ -1235,7 +1235,7 @@ function proveTypeScript7Prototype(dir, version) {
 /**
  * #134: the documented no-bundler build, `neosyringe-tsc-guard && tsc`, stops on TypeScript 7 with NEO_TYPESCRIPT_UNSUPPORTED.
  * `tsc` 7 is native and loads no transformer, so a bare `tsc` still exits 0 and the program throws at start: that limit is
- * pinned here too, so docs/release/typescript-7.md changes when it does.
+ * pinned here too, so contributing/release/typescript-7.md changes when it does.
  * Returns the proof name checked by proveUnsupportedTypeScript.
  */
 function proveNoBundlerTypeScript7(dir, version) {

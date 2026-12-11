@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest';
  * Topic 16 bench smoke (P21). The bench (tests/bench/override-many-cost.mjs) measures N `override()` calls against one
  * `overrideMany` on a container built by the Analyzer and the Generator of the built packages. This test runs it on 10 services
  * and one mock: it asserts that both strategies are reported and that nothing is said about which one is better (the numbers
- * are those of one machine, read in docs/benchmarks/topic-16-override-many.md). It also asserts that a container whose
+ * are those of one machine, read in contributing/benchmarks/topic-16-override-many.md). It also asserts that a container whose
  * resolved value differs from the one a mock must give is refused before anything is timed.
  */
 

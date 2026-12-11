@@ -6,7 +6,7 @@ import { controllerFunction, signalAliases } from './signalEmitter';
 
 /**
  * Helpers written once in the module of the output and used by every container the module holds (stage G, "Round 4" of
- * docs/benchmarks/stage-f-compile-overhead.md).
+ * contributing/benchmarks/stage-f-compile-overhead.md).
  *
  * Each of them is a stateless factory or class: the controller factory (`__neoController`), the lease, the context class, the
  * policy builder and `formatToken`. A call makes its own listener set, expiry flag, reason or policy table in its own closure, so

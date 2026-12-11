@@ -3,7 +3,7 @@ import { MATRIX, label, member, withRun, type Cell, type Spec } from '../helpers
 import { EMITTERS, loadSource } from '../helpers/t06-run';
 
 /**
- * Stage F, cost of making a closed container (docs/benchmarks/stage-f-compile-overhead.md, "Runtime cost"). A closed
+ * Stage F, cost of making a closed container (contributing/benchmarks/stage-f-compile-overhead.md, "Runtime cost"). A closed
  * container used to build its two sets of exported roots, `_singleRoots` and `_multiRoots`, for every instance it made,
  * although they are the same for every instance of the class. A benchmark that keeps thousands of containers alive then
  * spends its time in the collector, and the cost of a closed `create` or `createScope` moved with each field or set the

@@ -4,11 +4,11 @@ import { fileURLToPath } from 'node:url';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
-// #104: the TypeScript 7 statement. The compatibility page and Getting Started publish it, docs/release/typescript-7.md
+// #104: the TypeScript 7 statement. The compatibility page and Getting Started publish it, contributing/release/typescript-7.md
 // holds the runs behind it. scripts/ci/consumer-dist.mjs checks the same report against a real typescript@7.
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const REPORT = 'docs/release/typescript-7.md';
+const REPORT = 'contributing/release/typescript-7.md';
 const INTEGRATIONS = ['bundler plugin', 'CLI', 'editor plugin', 'no-bundler tsc path'];
 const CAPABILITIES = [
   'Config reading',
@@ -58,7 +58,7 @@ function absentCalls(markdown: string): string[] {
 
 describe('TypeScript 7 statement', () => {
   it('compatibility page names the TypeScript 7 status of the four integrations', () => {
-    const page = read('docs/release/compatibility.md');
+    const page = read('contributing/release/compatibility.md');
     for (const label of INTEGRATIONS) {
       const line = new RegExp(`^- TypeScript 7, ${escape(label)}: (not )?supported, checked on typescript 7\\.\\d+\\.\\d+ on \\d{4}-\\d{2}-\\d{2}`, 'm');
       expect(page, label).toMatch(line);

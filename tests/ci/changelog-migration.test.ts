@@ -58,7 +58,7 @@ function migrationIds(migration: string): string[] {
 
 describe('B10 changelog and migration', () => {
   it('B10 changelog covers stages A-H packages', () => {
-    const changelog = read('docs/release/candidate-changelog.md');
+    const changelog = read('contributing/release/candidate-changelog.md');
     expect(changelog).not.toBe('');
     expect(changelog).not.toMatch(/\bv?\d+\.\d+\.\d+\b/);
     const mentioned = new Set<string>();
@@ -79,7 +79,7 @@ describe('B10 changelog and migration', () => {
   });
 
   it('B10 every breaking MG entry has a migration row and back, MG-01 to MG-39', () => {
-    const changelog = read('docs/release/candidate-changelog.md');
+    const changelog = read('contributing/release/candidate-changelog.md');
     const migration = read('docs/guide/migration.md');
     const entries = breakingIds(changelog);
     const rows = migrationIds(migration);
@@ -91,7 +91,7 @@ describe('B10 changelog and migration', () => {
   });
 
   it('B10 MG-38 is a migration row and a breaking changelog entry', () => {
-    const changelog = read('docs/release/candidate-changelog.md');
+    const changelog = read('contributing/release/candidate-changelog.md');
     const migration = read('docs/guide/migration.md');
     const entry = changelog.split('\n').filter((line) => line.startsWith('- ') && line.includes('**Breaking** [MG-38]'));
     expect(entry).toHaveLength(1);
@@ -104,7 +104,7 @@ describe('B10 changelog and migration', () => {
   });
 
   it('B10 MG-39 is a migration row and a breaking changelog entry', () => {
-    const changelog = read('docs/release/candidate-changelog.md');
+    const changelog = read('contributing/release/candidate-changelog.md');
     const migration = read('docs/guide/migration.md');
     const entry = changelog.split('\n').filter((line) => line.startsWith('- ') && line.includes('**Breaking** [MG-39]'));
     expect(entry).toHaveLength(1);
@@ -119,7 +119,7 @@ describe('B10 changelog and migration', () => {
   });
 
   it('B10 MG-31 is a migration row and a breaking changelog entry', () => {
-    const changelog = read('docs/release/candidate-changelog.md');
+    const changelog = read('contributing/release/candidate-changelog.md');
     const migration = read('docs/guide/migration.md');
     const entry = changelog.split('\n').filter((line) => line.startsWith('- ') && line.includes('**Breaking** [MG-31]'));
     expect(entry).toHaveLength(1);
@@ -132,7 +132,7 @@ describe('B10 changelog and migration', () => {
   });
 
   it('B10 MG-32 is a migration row and a breaking changelog entry', () => {
-    const changelog = read('docs/release/candidate-changelog.md');
+    const changelog = read('contributing/release/candidate-changelog.md');
     const migration = read('docs/guide/migration.md');
     const entry = changelog.split('\n').filter((line) => line.startsWith('- ') && line.includes('**Breaking** [MG-32]'));
     expect(entry).toHaveLength(1);
@@ -145,7 +145,7 @@ describe('B10 changelog and migration', () => {
   });
 
   it('B10 MG-33 is a migration row and a breaking changelog entry', () => {
-    const changelog = read('docs/release/candidate-changelog.md');
+    const changelog = read('contributing/release/candidate-changelog.md');
     const migration = read('docs/guide/migration.md');
     const entry = changelog.split('\n').filter((line) => line.startsWith('- ') && line.includes('**Breaking** [MG-33]'));
     expect(entry).toHaveLength(1);
@@ -158,7 +158,7 @@ describe('B10 changelog and migration', () => {
   });
 
   it('B10 MG-34 is a migration row and a breaking changelog entry', () => {
-    const changelog = read('docs/release/candidate-changelog.md');
+    const changelog = read('contributing/release/candidate-changelog.md');
     const migration = read('docs/guide/migration.md');
     const entry = changelog.split('\n').filter((line) => line.startsWith('- ') && line.includes('**Breaking** [MG-34]'));
     expect(entry).toHaveLength(1);
@@ -190,7 +190,7 @@ describe('B10 changelog and migration', () => {
   });
 
   it('B10 MG-35 breaking changelog entry keeps its facts and drops the no-MG-row sentence', () => {
-    const changelog = read('docs/release/candidate-changelog.md');
+    const changelog = read('contributing/release/candidate-changelog.md');
     const entry = changelog.split('\n').filter((line) => line.startsWith('- ') && line.includes('**Breaking** [MG-35]'));
     expect(entry).toHaveLength(1);
     expect(entry[0]).toContain('NEO_MISSING_PROVIDER');

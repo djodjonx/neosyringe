@@ -11,7 +11,7 @@
 // NEOSYRINGE_BENCH_ROUNDS rounds; in a round every case runs once in a fresh process (NEOSYRINGE_BENCH_SAMPLES samples
 // after 2 warm-up batches), and the order of the cases is rotated every round so a drift of the machine does not belong
 // to one case. The report carries the git SHA and the dirty flag, the load average before and after, and the machine.
-// This is a measure, not a promise: the numbers are those of one machine and one run (docs/benchmarks/topic-20-alias.md).
+// This is a measure, not a promise: the numbers are those of one machine and one run (contributing/benchmarks/topic-20-alias.md).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

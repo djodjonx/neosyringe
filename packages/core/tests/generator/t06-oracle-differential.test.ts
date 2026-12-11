@@ -519,7 +519,7 @@ describe('T06 the generated state machine matches the reference LifecycleControl
 });
 
 describe('T06 the call without a signal during destroy, a difference with the reference machine, written down', () => {
-  // docs/release/qualification.md, topic 19 limits: with no signal from the caller, `destroy()` does not reject the call that
+  // contributing/release/qualification.md, topic 19 limits: with no signal from the caller, `destroy()` does not reject the call that
   // is running. It stops the steps that have not started, waits for the one that runs, closes its late value, and the call
   // resolves (T07-B07, packages/core/tests/generator/t07-initialisation-runtime.test.ts). The reference rejects it with
   // NEO_CONTAINER_DESTROYED. The state, the disposal and the destroy promise are the same.

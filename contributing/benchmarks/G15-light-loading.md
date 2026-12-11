@@ -158,7 +158,7 @@ Each run is a new process. Scenario `first-build`: `await import` of the built p
 
 `tests/ci/g15-first-build.test.ts::G15-M3 the first-build script prints a row per scenario with positive time and RSS` runs it once (`--runs 1`) and asserts only that each scenario has a row with positive times and a positive RSS. It records no number.
 
-The stage J run is in [Stage J](/benchmarks/stage-j-final), file `docs/benchmarks/data/stage-j/final/first-build.out`. Command `node scripts/measure-first-build.mjs --root /Users/jonathan/projects/neo-syringe-worktrees/feat-neosyringe-global --runs 15`. Started `2026-11-30T00:48:54.380Z`, ended `2026-11-30T00:49:08.420Z`. Load before `3.33 3.07 3.41`, after `3.04 3.02 3.39`. `staleDist` is empty. Each figure is the `median` field.
+The stage J run is in [Stage J](./stage-j-final.md), file `contributing/benchmarks/data/stage-j/final/first-build.out`. Command `node scripts/measure-first-build.mjs --root /Users/jonathan/projects/neo-syringe-worktrees/feat-neosyringe-global --runs 15`. Started `2026-11-30T00:48:54.380Z`, ended `2026-11-30T00:49:08.420Z`. Load before `3.33 3.07 3.41`, after `3.04 3.02 3.39`. `staleDist` is empty. Each figure is the `median` field.
 
 | scenario | importMs | firstBuildMs | rssMb | configureMs | firstGetMs | secondGetMs | pageBytes |
 | --- | --- | --- | --- | --- | --- | --- | --- |

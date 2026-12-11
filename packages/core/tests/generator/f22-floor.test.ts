@@ -10,7 +10,7 @@ import {
 
 /**
  * F22, the output of a container built with the observation type-checks where the other outputs do: strict, lib es2021, no
- * dom and no node (docs/release/compatibility.md, "Floor of the emitted code"), and it holds no unsafe type
+ * dom and no node (contributing/release/compatibility.md, "Floor of the emitted code"), and it holds no unsafe type
  * (scripts/ci/lib/no-unsafe-types.mjs). The clock is read from `globalThis`, because `performance` is a global of the dom
  * and node libs and not of es2021. The consumer reads the event and the snapshot with the types the public API declares,
  * so the output types a sink and a snapshot as the package does.

@@ -624,7 +624,7 @@ export const box = defineBuilderConfig({ name: 'Box', injections: [{ token: Late
   }, 120_000);
 
   it('P31 the default threshold is the measured crossover, 128 rows', () => {
-    // Measured by tests/bench/runtime-cost.mjs, `warm-resolve`, shape flat (docs/benchmarks/topic-01-09-14.md): the table is slower than the
+    // Measured by tests/bench/runtime-cost.mjs, `warm-resolve`, shape flat (contributing/benchmarks/topic-01-09-14.md): the table is slower than the
     // linear cases up to 64 rows, level at 128, faster from 256. A table of 128 rows stays linear, 129 rows use the table (P27 pins that boundary).
     expect(DISPATCH_LINEAR_MAX).toBe(128);
   });

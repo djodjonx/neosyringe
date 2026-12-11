@@ -38,7 +38,7 @@ Or, after preparing a local candidate as above:
 node scripts/ci/prepare-performance-baselines.mjs --out /tmp/neosyringe-baselines
 NEOSYRINGE_BASELINES=/tmp/neosyringe-baselines node scripts/ci/qualify.mjs \
   --candidate /tmp/neosyringe-release/candidate/candidate.json \
-  --ledger docs/release/qualification-ledger.json \
+  --ledger contributing/release/qualification-ledger.json \
   --logs /tmp/neosyringe-release/full-qualification --profile full --run --measure
 ```
 

@@ -9,7 +9,7 @@ import {
 } from '../helpers/t23-program';
 
 /**
- * T21 D7, the floor of the emitted code. The program has no disposable lib and the lib is es2021 (docs/release/compatibility.md,
+ * T21 D7, the floor of the emitted code. The program has no disposable lib and the lib is es2021 (contributing/release/compatibility.md,
  * "Floor of the emitted code"): the protocols are read from `Symbol` through an intersection type, never as a property the
  * lib must declare, so the output type-checks there, and at es2020 the only name it lacks is `AggregateError`. The user's
  * source is an input, not a subject.

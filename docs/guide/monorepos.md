@@ -41,7 +41,7 @@ A root that lists its own files and also references gets one warning per plugin 
 NEO_PROJECT_REFERENCES_UNSUPPORTED: tsconfig "references" are not followed by the NeoSyringe plugin; only the root project is analysed. List the files of the referenced projects in the "include" of this tsconfig, or give each project its own plugin with the "project" option.
 ```
 
-Put the container files in the project that the plugin is given with `project`, or give each project its own plugin. `packages/unplugin/tests/t04-references.test.ts::T04-F1 the references warning carries NEO_PROJECT_REFERENCES_UNSUPPORTED once per instance` pins the code and the once. `tests/ci/workspace-consumer.test.ts::a root tsconfig with references yields the references warning once and still analyses the root` runs it on a real workspace. Windows is not qualified: no job of the CI runs on it (`docs/release/compatibility.md`).
+Put the container files in the project that the plugin is given with `project`, or give each project its own plugin. `packages/unplugin/tests/t04-references.test.ts::T04-F1 the references warning carries NEO_PROJECT_REFERENCES_UNSUPPORTED once per instance` pins the code and the once. `tests/ci/workspace-consumer.test.ts::a root tsconfig with references yields the references warning once and still analyses the root` runs it on a real workspace. Windows is not qualified: no job of the CI runs on it (`contributing/release/compatibility.md`).
 
 ## Editors
 

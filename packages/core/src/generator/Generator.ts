@@ -1035,7 +1035,7 @@ function runtimeHelpers(hasAsync: boolean, disposer: boolean, jobs: boolean, sig
  * container, not when the class is defined: a root is an expression of the user's file, and one that is declared further down
  * or comes from an import cycle may not be bound yet) and a container keeps a reference. A container that was made with a root
  * that still read `undefined` does not store them: the next one builds them again. Before, each container built its own two
- * sets, and a closed `create` kept them alive with it (docs/benchmarks/stage-f-compile-overhead.md, "Runtime cost").
+ * sets, and a closed `create` kept them alive with it (contributing/benchmarks/stage-f-compile-overhead.md, "Runtime cost").
  *
  * The sets are shared by every container of the class, so their type is `ReadonlySet`: the generated code only reads them, and
  * a later change that adds or deletes a token fails the strict typecheck of the emitted program.

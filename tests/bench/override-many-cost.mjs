@@ -13,7 +13,7 @@
 // `--suite`: the same two strategies in a real vitest run of NEOSYRINGE_BENCH_SUITE_TESTS (200) generated tests, each
 // installing the mocks, resolving the root and calling `clearOverrides()`; the total of the durations of the tests is
 // reported per strategy. This is a measure, not a promise: the numbers are those of one machine and one run
-// (docs/benchmarks/topic-16-override-many.md). The script prints numbers and the report header, never a verdict.
+// (contributing/benchmarks/topic-16-override-many.md). The script prints numbers and the report header, never a verdict.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

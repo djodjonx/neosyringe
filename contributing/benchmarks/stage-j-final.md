@@ -1,18 +1,18 @@
 # Stage J final campaign
 
-This page records the stage J measures. A number on this page is copied from a file under `docs/benchmarks/data/stage-j/`. A ratio and a noise figure are the cells `scripts/ci/performance-budget.mjs` already printed with three decimal digits (`scripts/ci/performance-budget.mjs:79`). A median copied from a JSON `median` field is printed with `JSON.stringify`, which is the number stored in that field. The budget rule is unchanged: fail when the ratio is above 1.1 and the absolute delta is above the noise, inconclusive when the noise is above one tenth of the baseline median, otherwise pass (`scripts/ci/lib/performance-budget.mjs:20-26`). The noise is twice the sum of the two median absolute deviations. Build at size 1000 and at size 5000 is `exempt`: those sizes keep one group of 7 parent compiles (`scripts/ci/performance-budget.mjs:59-66`, `scripts/ci/lib/performance-budget.mjs:64-66`). The summary line is `verdict pass`, `verdict fail` or `verdict inconclusive`, and the process exits 1 only on fail (`scripts/ci/performance-budget.mjs:87-88`).
+This page records the stage J measures. A number on this page is copied from a file under `contributing/benchmarks/data/stage-j/`. A ratio and a noise figure are the cells `scripts/ci/performance-budget.mjs` already printed with three decimal digits (`scripts/ci/performance-budget.mjs:79`). A median copied from a JSON `median` field is printed with `JSON.stringify`, which is the number stored in that field. The budget rule is unchanged: fail when the ratio is above 1.1 and the absolute delta is above the noise, inconclusive when the noise is above one tenth of the baseline median, otherwise pass (`scripts/ci/lib/performance-budget.mjs:20-26`). The noise is twice the sum of the two median absolute deviations. Build at size 1000 and at size 5000 is `exempt`: those sizes keep one group of 7 parent compiles (`scripts/ci/performance-budget.mjs:59-66`, `scripts/ci/lib/performance-budget.mjs:64-66`). The summary line is `verdict pass`, `verdict fail` or `verdict inconclusive`, and the process exits 1 only on fail (`scripts/ci/performance-budget.mjs:87-88`).
 
 Import time is nanoseconds: the worker stores `(performance.now() - started) * 1e6` (`tests/bench/runtime-worker.mjs:18`). Build time is milliseconds: the parent stores `performance.now() - started` (`tests/bench/runtime-cost.mjs:828-830`).
 
 ## Machine, dates and load
 
-The final campaign log is `docs/benchmarks/data/stage-j/final/log`. It starts at `2026-11-30 01:03:45` with 1-minute load `2.31`, 5-minute `8.70`, 15-minute `10.87`, and it ends at `2026-11-30 02:21:08` with `2.25`, `1.98`, `2.04`. After `cal-cand-s10` the 1-minute load is `31.39`. The log then waits until `2026-11-30 01:10:46`, 1-minute load `3.15`, before `rt-ba192b4-s10`.
+The final campaign log is `contributing/benchmarks/data/stage-j/final/log`. It starts at `2026-11-30 01:03:45` with 1-minute load `2.31`, 5-minute `8.70`, 15-minute `10.87`, and it ends at `2026-11-30 02:21:08` with `2.25`, `1.98`, `2.04`. After `cal-cand-s10` the 1-minute load is `31.39`. The log then waits until `2026-11-30 01:10:46`, 1-minute load `3.15`, before `rt-ba192b4-s10`.
 
-The runtime reports name the machine. From `docs/benchmarks/data/stage-j/final/rt-cand-s10.json`: Node `v22.23.2`, TypeScript `5.9.3`, CPU `Apple M4 Max`, 16 cores, memory `68719476736` bytes, OS `Darwin 27.2.0 darwin`, `dirty` false, `sha` `c6bc9a59e5ff35145badb752271ba5ede4d0ef5f`. `flags` is the string `["--expose-gc"]`. `timerResolutionNs` is 83.00000000005525. That `sha` is `git rev-parse HEAD` of the tree that ran the script (`tests/bench/runtime-cost.mjs:979`). It is the same on the `ba192b4` and `09f992c` reports of this campaign: the file name and the log step name the dist, and the bench loads `Analyzer` and `Generator` from the built core package (`tests/bench/runtime-cost.mjs:24-26`). The shell that pointed each step at a dist is not in this data folder. The log records the step name, the exit and the load. It does not record the argv.
+The runtime reports name the machine. From `contributing/benchmarks/data/stage-j/final/rt-cand-s10.json`: Node `v22.23.2`, TypeScript `5.9.3`, CPU `Apple M4 Max`, 16 cores, memory `68719476736` bytes, OS `Darwin 27.2.0 darwin`, `dirty` false, `sha` `c6bc9a59e5ff35145badb752271ba5ede4d0ef5f`. `flags` is the string `["--expose-gc"]`. `timerResolutionNs` is 83.00000000005525. That `sha` is `git rev-parse HEAD` of the tree that ran the script (`tests/bench/runtime-cost.mjs:979`). It is the same on the `ba192b4` and `09f992c` reports of this campaign: the file name and the log step name the dist, and the bench loads `Analyzer` and `Generator` from the built core package (`tests/bench/runtime-cost.mjs:24-26`). The shell that pointed each step at a dist is not in this data folder. The log records the step name, the exit and the load. It does not record the argv.
 
-`docs/benchmarks/data/stage-j/part1-log.txt` is an earlier start on `2026-11-29 18:34:34`, Node `v22.23.2`, CPU `Apple M4 Max`, head `921eb38`. It is context. It is not the final campaign.
+`contributing/benchmarks/data/stage-j/part1-log.txt` is an earlier start on `2026-11-29 18:34:34`, Node `v22.23.2`, CPU `Apple M4 Max`, head `921eb38`. It is context. It is not the final campaign.
 
-`docs/benchmarks/data/stage-j/s5000/log` is the earlier campaign, `2026-11-29 21:23:10` through `2026-11-30 00:23:14`, on tree `09ae7ae6e8293508a1df5ac3ab23ae811426abcd` (`docs/benchmarks/data/stage-j/s5000/rt-cand-s5000.json`). Its exits for size 10, size 100, the pilot and `compile-1000-da6641b` are that earlier run. The final campaign replaces them. This page uses that log for size 5000 and for the earlier size-1000 budget only.
+`contributing/benchmarks/data/stage-j/s5000/log` is the earlier campaign, `2026-11-29 21:23:10` through `2026-11-30 00:23:14`, on tree `09ae7ae6e8293508a1df5ac3ab23ae811426abcd` (`contributing/benchmarks/data/stage-j/s5000/rt-cand-s5000.json`). Its exits for size 10, size 100, the pilot and `compile-1000-da6641b` are that earlier run. The final campaign replaces them. This page uses that log for size 5000 and for the earlier size-1000 budget only.
 
 ## Commands the reports come from
 
@@ -21,11 +21,11 @@ The runtime reports name the machine. From `docs/benchmarks/data/stage-j/final/r
 - Measure: `node tests/bench/runtime-cost.mjs`. The final size-10 report uses sizes `[10]`, shapes `flat`, `chain`, `diamond`, `multi`, `parent`, profiles `full` and `minimal`, modes `open` and `closed`, 5 processes, 7 samples, `resolveCount` 100000, `resolveBatches` 7, `sampleMinimumNs` 1000000, `caseOrder` `process-outer, reverse-odd`, `buildGroups` `5x7; size>=1000 is 1x7`, `multiResolveCount` `max(256, floor(50000 / size))`.
 - Budget: `node scripts/ci/performance-budget.mjs --baseline <report> --candidate <report>` (`scripts/ci/performance-budget.mjs:7`).
 
-The size-5000 reports use shapes `["flat"]` and sizes `[5000]` (`docs/benchmarks/data/stage-j/s5000/rt-cand-s5000.json`).
+The size-5000 reports use shapes `["flat"]` and sizes `[5000]` (`contributing/benchmarks/data/stage-j/s5000/rt-cand-s5000.json`).
 
 ## Size 10
 
-Against `ba192b4`. File `docs/benchmarks/data/stage-j/final/budget-ba192b4-s10.txt`. 180 data rows: pass 165, fail 0, inconclusive 15, exempt 0. The last line is `verdict inconclusive`. Every fail row and every inconclusive row, cells copied from that file:
+Against `ba192b4`. File `contributing/benchmarks/data/stage-j/final/budget-ba192b4-s10.txt`. 180 data rows: pass 165, fail 0, inconclusive 15, exempt 0. The last line is `verdict inconclusive`. Every fail row and every inconclusive row, cells copied from that file:
 
 | shape | profile | mode | size | metric | baseline | candidate | ratio | noise | verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -45,7 +45,7 @@ Against `ba192b4`. File `docs/benchmarks/data/stage-j/final/budget-ba192b4-s10.t
 | multi | minimal | closed | 10 | warm-resolve | 8.590874999999997 | 7.7996669999999995 | 0.908 | 0.912 | inconclusive |
 | parent | full | closed | 10 | warm-resolve | 36.435829999999996 | 35.227080000000086 | 0.967 | 3.682 | inconclusive |
 
-Against `09f992c`. File `docs/benchmarks/data/stage-j/final/budget-09f992c-s10.txt`. 180 data rows: pass 170, fail 0, inconclusive 10, exempt 0. The last line is `verdict inconclusive`. Every fail row and every inconclusive row, cells copied from that file:
+Against `09f992c`. File `contributing/benchmarks/data/stage-j/final/budget-09f992c-s10.txt`. 180 data rows: pass 170, fail 0, inconclusive 10, exempt 0. The last line is `verdict inconclusive`. Every fail row and every inconclusive row, cells copied from that file:
 
 | shape | profile | mode | size | metric | baseline | candidate | ratio | noise | verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -64,7 +64,7 @@ The log exits are `budget ba192b4-s10 exit 0` and `budget 09f992c-s10 exit 0`. T
 
 ## Size 100
 
-Against `ba192b4`. File `docs/benchmarks/data/stage-j/final/budget-ba192b4-s100.txt`. 180 data rows: pass 175, fail 2, inconclusive 3, exempt 0. The last line is `verdict fail`. Every fail row and every inconclusive row, cells copied from that file:
+Against `ba192b4`. File `contributing/benchmarks/data/stage-j/final/budget-ba192b4-s100.txt`. 180 data rows: pass 175, fail 2, inconclusive 3, exempt 0. The last line is `verdict fail`. Every fail row and every inconclusive row, cells copied from that file:
 
 | shape | profile | mode | size | metric | baseline | candidate | ratio | noise | verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -74,7 +74,7 @@ Against `ba192b4`. File `docs/benchmarks/data/stage-j/final/budget-ba192b4-s100.
 | multi | minimal | open | 100 | cold-resolve | 4693.959000000006 | 4262.2499999999945 | 0.908 | 471.166 | inconclusive |
 | multi | minimal | closed | 100 | cold-resolve | 4338.583 | 5062.2500000000055 | 1.167 | 182.166 | fail |
 
-Against `09f992c`. File `docs/benchmarks/data/stage-j/final/budget-09f992c-s100.txt`. 180 data rows: pass 173, fail 0, inconclusive 7, exempt 0. The last line is `verdict inconclusive`. Every fail row and every inconclusive row, cells copied from that file:
+Against `09f992c`. File `contributing/benchmarks/data/stage-j/final/budget-09f992c-s100.txt`. 180 data rows: pass 173, fail 0, inconclusive 7, exempt 0. The last line is `verdict inconclusive`. Every fail row and every inconclusive row, cells copied from that file:
 
 | shape | profile | mode | size | metric | baseline | candidate | ratio | noise | verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -92,7 +92,7 @@ The log exits are `budget ba192b4-s100 exit 1` and `budget 09f992c-s100 exit 0`.
 
 No `ba192b4` report was kept for size 1000. The comparison is the candidate dist against the `09f992c` dist, both measured on tree `c6bc9a59e5ff35145badb752271ba5ede4d0ef5f`.
 
-Against `09f992c`. File `docs/benchmarks/data/stage-j/final/budget-09f992c-s1000.txt`. 180 data rows: pass 152, fail 7, inconclusive 1, exempt 20. The last line is `verdict fail`. Every fail row and every inconclusive row, cells copied from that file:
+Against `09f992c`. File `contributing/benchmarks/data/stage-j/final/budget-09f992c-s1000.txt`. 180 data rows: pass 152, fail 7, inconclusive 1, exempt 20. The last line is `verdict fail`. Every fail row and every inconclusive row, cells copied from that file:
 
 | shape | profile | mode | size | metric | baseline | candidate | ratio | noise | verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -111,8 +111,8 @@ The same `09f992c` dist, compared in the earlier campaign, does not sit on the s
 
 | campaign | file | baseline | candidate | ratio | noise | verdict |
 | --- | --- | --- | --- | --- | --- | --- |
-| final, tree c6bc9a5 | `docs/benchmarks/data/stage-j/final/budget-09f992c-s1000.txt` | 91.92999999999984 | 102.6966699999997 | 1.117 | 1.704 | fail |
-| earlier, tree 09ae7ae | `docs/benchmarks/data/stage-j/s5000/budget-09f992c-s1000.txt` | 28.454200000004448 | 33.287500000000136 | 1.170 | 0.608 | fail |
+| final, tree c6bc9a5 | `contributing/benchmarks/data/stage-j/final/budget-09f992c-s1000.txt` | 91.92999999999984 | 102.6966699999997 | 1.117 | 1.704 | fail |
+| earlier, tree 09ae7ae | `contributing/benchmarks/data/stage-j/s5000/budget-09f992c-s1000.txt` | 28.454200000004448 | 33.287500000000136 | 1.170 | 0.608 | fail |
 
 The size-1000 `create` metric is bimodal across these two campaigns. Both rows fail. The final fail is not dropped because the earlier baseline was lower.
 
@@ -120,7 +120,7 @@ The size-1000 `create` metric is bimodal across these two campaigns. Both rows f
 
 Candidate tree `09ae7ae6e8293508a1df5ac3ab23ae811426abcd`, dist named by the file, against the `09f992c` dist.
 
- File `docs/benchmarks/data/stage-j/s5000/budget-09f992c-s1000.txt`. 180 data rows: pass 153, fail 2, inconclusive 5, exempt 20. The last line is `verdict fail`. Every fail row and every inconclusive row, cells copied from that file:
+ File `contributing/benchmarks/data/stage-j/s5000/budget-09f992c-s1000.txt`. 180 data rows: pass 153, fail 2, inconclusive 5, exempt 20. The last line is `verdict fail`. Every fail row and every inconclusive row, cells copied from that file:
 
 | shape | profile | mode | size | metric | baseline | candidate | ratio | noise | verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -138,7 +138,7 @@ Flat only. Candidate tree `09ae7ae6e8293508a1df5ac3ab23ae811426abcd` (`dirty` fa
 
 Between `09ae7ae` and `c6bc9a5`, `a4ddb9e` initialises the shared life fields in the container constructor and the shared life class adds no constructor (`packages/core/tests/generator/l4c-create-chain.test.ts:62`, `packages/core/src/generator/LifecycleEmitter.ts:947`). Later commits fix bench scripts. `c6bc9a5` only refreshes the life-class notes. The size-5000 numbers are the `09ae7ae` tree, not a re-run of `c6bc9a5`.
 
- File `docs/benchmarks/data/stage-j/s5000/budget-09f992c-s5000.txt`. 36 data rows: pass 30, fail 0, inconclusive 2, exempt 4. The last line is `verdict inconclusive`. Every fail row and every inconclusive row, cells copied from that file:
+ File `contributing/benchmarks/data/stage-j/s5000/budget-09f992c-s5000.txt`. 36 data rows: pass 30, fail 0, inconclusive 2, exempt 4. The last line is `verdict inconclusive`. Every fail row and every inconclusive row, cells copied from that file:
 
 | shape | profile | mode | size | metric | baseline | candidate | ratio | noise | verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -147,9 +147,9 @@ Between `09ae7ae` and `c6bc9a5`, `a4ddb9e` initialises the shared life fields in
 
 ## S5 decision run, context only
 
-Size 10, minimal profile only, tree `921eb38620ab552f927d02fecfc8167fcdb64420`, `dirty` false (`docs/benchmarks/data/stage-j/s5-decision/rt-s5.json`). The log is `docs/benchmarks/data/stage-j/s5-decision/log`: budget exit 1, done at `21:05:58`. This is the intermediate build. It is not the final size-10 result above, which has no fail against `ba192b4`.
+Size 10, minimal profile only, tree `921eb38620ab552f927d02fecfc8167fcdb64420`, `dirty` false (`contributing/benchmarks/data/stage-j/s5-decision/rt-s5.json`). The log is `contributing/benchmarks/data/stage-j/s5-decision/log`: budget exit 1, done at `21:05:58`. This is the intermediate build. It is not the final size-10 result above, which has no fail against `ba192b4`.
 
- File `docs/benchmarks/data/stage-j/s5-decision/budget.txt`. 90 data rows: pass 76, fail 8, inconclusive 6, exempt 0. The last line is `verdict fail`. Every fail row and every inconclusive row, cells copied from that file:
+ File `contributing/benchmarks/data/stage-j/s5-decision/budget.txt`. 90 data rows: pass 76, fail 8, inconclusive 6, exempt 0. The last line is `verdict fail`. Every fail row and every inconclusive row, cells copied from that file:
 
 | shape | profile | mode | size | metric | baseline | candidate | ratio | noise | verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -170,13 +170,13 @@ Size 10, minimal profile only, tree `921eb38620ab552f927d02fecfc8167fcdb64420`, 
 
 ## Topic 01
 
-Sizes 10, 100 and 1000 ran in the final campaign with the union k (log steps `union-k s10`, `union-k s100`, `union-k s1000`, each exit 0). Size 5000 ran in the earlier campaign, flat only, union k exit 0. No runtime case in `docs/benchmarks/data/stage-j/final/rt-cand-s1000.json` or `docs/benchmarks/data/stage-j/s5000/rt-cand-s5000.json` carries an `error` field: the cases that the budget prints were measured.
+Sizes 10, 100 and 1000 ran in the final campaign with the union k (log steps `union-k s10`, `union-k s100`, `union-k s1000`, each exit 0). Size 5000 ran in the earlier campaign, flat only, union k exit 0. No runtime case in `contributing/benchmarks/data/stage-j/final/rt-cand-s1000.json` or `contributing/benchmarks/data/stage-j/s5000/rt-cand-s5000.json` carries an `error` field: the cases that the budget prints were measured.
 
 Verdicts: size 10 against `ba192b4` has no fail (`verdict inconclusive`). Size 100 against `ba192b4` has two fails (`verdict fail`). Size 1000 against `09f992c` in the final campaign has seven fails, all on the minimal profile (`verdict fail`). Size 5000 against `09f992c` has no fail (`verdict inconclusive`). Build rows at 1000 and 5000 are exempt, as the rule above says. The gzip of optimized-minimal in this campaign is an absolute size, in topic 09. This campaign has no same-run ratio against `ba192b4` for that gzip.
 
 ## Topic 03
 
-`docs/benchmarks/data/stage-j/final/compile-1000.out` is the candidate, sha `c6bc9a59e5ff35145badb752271ba5ede4d0ef5f`, `dirty` false. `docs/benchmarks/data/stage-j/final/compile-1000-da6641b.out` is the base, sha `da6641b01532c90b06a1f2f2aadc80d02157db7c`, `dirty` false. Both headers: Node `v22.23.2`, TypeScript `5.9.3`, `@djodjonx/neosyringe` `0.3.0`, plugin `0.6.1`, core `3.2.0`, Apple M4 Max x16, `ram_bytes` `68719476736`, reps 5, warmup 1, flags `[]`. Shape `linear`, size 1000. The log: `compile-1000 exit 0` in 136 seconds, `compile-1000-da6641b exit 0` in 107 seconds.
+`contributing/benchmarks/data/stage-j/final/compile-1000.out` is the candidate, sha `c6bc9a59e5ff35145badb752271ba5ede4d0ef5f`, `dirty` false. `contributing/benchmarks/data/stage-j/final/compile-1000-da6641b.out` is the base, sha `da6641b01532c90b06a1f2f2aadc80d02157db7c`, `dirty` false. Both headers: Node `v22.23.2`, TypeScript `5.9.3`, `@djodjonx/neosyringe` `0.3.0`, plugin `0.6.1`, core `3.2.0`, Apple M4 Max x16, `ram_bytes` `68719476736`, reps 5, warmup 1, flags `[]`. Shape `linear`, size 1000. The log: `compile-1000 exit 0` in 136 seconds, `compile-1000-da6641b exit 0` in 107 seconds.
 
 The `median` column below is the column the file already prints. Min, max and `samples_json` stay in the two files. This is the whole linear graph of 1000 services. It is not cell C1 measured alone.
 
@@ -186,13 +186,13 @@ The `median` column below is the column the file already prints. Min, max and `s
 
 ## Topic 04
 
-`docs/benchmarks/data/stage-j/final/g04-bigroots.out`, one JSON object:
+`contributing/benchmarks/data/stage-j/final/g04-bigroots.out`, one JSON object:
 
 ```
 {"kind":"bigroots","roots":386,"files":776,"wrongTransforms":0,"firstMs":383,"editsMs":[5.8,6.7,5.5,5.7,9.9],"editMedianMs":5.8}
 ```
 
-`docs/benchmarks/data/stage-j/final/g04-rebuild.out`, one JSON object:
+`contributing/benchmarks/data/stage-j/final/g04-rebuild.out`, one JSON object:
 
 ```
 {"kind":"rebuild","size":100,"wrongTransforms":0,"coldMs":226,"rebuildMedianMs":117,"builds":[{"build":0,"ms":226,"filesParsed":105},{"build":1,"ms":131,"filesParsed":1},{"build":2,"ms":122,"filesParsed":1},{"build":3,"ms":117,"filesParsed":1},{"build":4,"ms":114,"filesParsed":1},{"build":5,"ms":109,"filesParsed":1}]}
@@ -210,7 +210,7 @@ S5 is kept. Init and cancel fields sit on one lazy `_ic` object (`packages/core/
 
 The intermediate S5 build failed the size-10 minimal budget (the context section). The final size-10 budget against `ba192b4` has no fail, so S4 and S5 stay. The two size-100 fails against `ba192b4`, and the size-1000 minimal `create` fails against `09f992c`, stay open. Topic 05 and topic 14 stay pending on that limit.
 
-Factory cost of this candidate, one dist, from `docs/benchmarks/data/stage-j/final/factory-cost.out`. The log step ran 19 seconds. The file has no second dist and no budget verdict. `ns/op` and `bytes/op` are the columns the file prints.
+Factory cost of this candidate, one dist, from `contributing/benchmarks/data/stage-j/final/factory-cost.out`. The log step ran 19 seconds. The file has no second dist and no budget verdict. `ns/op` and `bytes/op` are the columns the file prints.
 
 | kind | lifecycle | profile | deps | k | ns/op | bytes/op | samples | dropped |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -247,7 +247,7 @@ Factory cost of this candidate, one dist, from `docs/benchmarks/data/stage-j/fin
 
 ## Topic 09
 
-`docs/benchmarks/data/stage-j/final/size-json.out`. Node `v22.23.2`. Gzip level 9, Brotli quality 11, input `minified`. Graph: providers 12, multi contributions 3, async singletons 1. `run.equal` is true.
+`contributing/benchmarks/data/stage-j/final/size-json.out`. Node `v22.23.2`. Gzip level 9, Brotli quality 11, input `minified`. Graph: providers 12, multi contributions 3, async singletons 1. `run.equal` is true.
 
 | variant | raw | minified | gzip | brotli |
 | --- | --- | --- | --- | --- |
@@ -308,7 +308,7 @@ A negative residual min is the number the file prints. Reconfiguring text is abs
 
 ## Topic 11
 
-`docs/benchmarks/data/stage-j/final/init-cost.out`. Shape `init`, size 10000, concurrencies [1,4,16], processes 5, samples 7. Node `v22.23.2`, TypeScript `5.9.3`, Apple M4 Max, 16 cores. The log step ran 84 seconds, 1-minute load `2.64` at the start and `2.00` at the end. The figure is the `median` field. The first sample of each process is larger; it is inside `processes` and it is not the median.
+`contributing/benchmarks/data/stage-j/final/init-cost.out`. Shape `init`, size 10000, concurrencies [1,4,16], processes 5, samples 7. Node `v22.23.2`, TypeScript `5.9.3`, Apple M4 Max, 16 cores. The log step ran 84 seconds, 1-minute load `2.64` at the start and `2.00` at the end. The figure is the `median` field. The first sample of each process is larger; it is inside `processes` and it is not the median.
 
 | concurrency | schedule unit | schedule median | heap unit | heap median |
 | --- | --- | --- | --- | --- |
@@ -316,11 +316,11 @@ A negative residual min is the number the file prints. Reconfiguring text is abs
 | 4 | ms | 12.326084000000037 | MB | 2.5851821899414062 |
 | 16 | ms | 11.384832999999844 | MB | 2.5851516723632812 |
 
-The order between independent services of one container is not promised for a concurrency above 1. That sentence is already the contract (`docs/release/qualification.md:291`).
+The order between independent services of one container is not promised for a concurrency above 1. That sentence is already the contract (`contributing/release/qualification.md:291`).
 
 ## Topic 12
 
-`docs/benchmarks/data/stage-j/final/budget-pilot.txt` compares the candidate pilot with the `09f992c` pilot. Columns are variant, io, metric, ratio, noise, verdict. Throughput is the row `throughputInverse`. The log: `pilot-09f992c` and `pilot-cand` each exit 0 in 8 seconds, then `budget pilot exit 0`. The last line is `verdict inconclusive`. An inconclusive verdict is not a pass. The two inconclusive rows are `latencyP99` with no delay, one for `di` and one for `manual`.
+`contributing/benchmarks/data/stage-j/final/budget-pilot.txt` compares the candidate pilot with the `09f992c` pilot. Columns are variant, io, metric, ratio, noise, verdict. Throughput is the row `throughputInverse`. The log: `pilot-09f992c` and `pilot-cand` each exit 0 in 8 seconds, then `budget pilot exit 0`. The last line is `verdict inconclusive`. An inconclusive verdict is not a pass. The two inconclusive rows are `latencyP99` with no delay, one for `di` and one for `manual`.
 
 | variant | io | metric | ratio | noise | verdict |
 | --- | --- | --- | --- | --- | --- |
@@ -349,11 +349,11 @@ The order between independent services of one container is not promised for a co
 | manual | no delay | latencyP99 | 0.997 | 0.134 | inconclusive |
 | manual | no delay | throughputInverse | 0.996 | 0.000 | pass |
 
-Each repeat is one JSON line in `docs/benchmarks/data/stage-j/final/pilot-cand.jsonl` and `docs/benchmarks/data/stage-j/final/pilot-09f992c.jsonl`: 5 repeats, variants `di` and `manual`, io `no delay` and `2ms mock database delay`, `requests` 2000, `concurrency` 16. A line carries `startupMs`, `shutdownMs`, `throughputPerSecond`, `latencyMs` (`p50`, `p95`, `p99`), `cpuUserMs`, `cpuSystemMs`, `heapDeltaBytes` and `allocatedBytesPerRequest`. This page does not average those lines. The stabilised memory curve is not in this folder.
+Each repeat is one JSON line in `contributing/benchmarks/data/stage-j/final/pilot-cand.jsonl` and `contributing/benchmarks/data/stage-j/final/pilot-09f992c.jsonl`: 5 repeats, variants `di` and `manual`, io `no delay` and `2ms mock database delay`, `requests` 2000, `concurrency` 16. A line carries `startupMs`, `shutdownMs`, `throughputPerSecond`, `latencyMs` (`p50`, `p95`, `p99`), `cpuUserMs`, `cpuSystemMs`, `heapDeltaBytes` and `allocatedBytesPerRequest`. This page does not average those lines. The stabilised memory curve is not in this folder.
 
 ## Topic 15
 
-`docs/benchmarks/data/stage-j/final/first-build.out`. Command `node scripts/measure-first-build.mjs --root /Users/jonathan/projects/neo-syringe-worktrees/feat-neosyringe-global --runs 15`. Started `2026-11-30T00:48:54.380Z`, ended `2026-11-30T00:49:08.420Z`. Load before [3.33,3.07,3.41], after [3.04,3.02,3.39]. `staleDist` is []. The log step ran 14 seconds. Each figure is the `median` field of that scenario.
+`contributing/benchmarks/data/stage-j/final/first-build.out`. Command `node scripts/measure-first-build.mjs --root /Users/jonathan/projects/neo-syringe-worktrees/feat-neosyringe-global --runs 15`. Started `2026-11-30T00:48:54.380Z`, ended `2026-11-30T00:49:08.420Z`. Load before [3.33,3.07,3.41], after [3.04,3.02,3.39]. `staleDist` is []. The log step ran 14 seconds. Each figure is the `median` field of that scenario.
 
 | scenario | field | median |
 | --- | --- | --- |
@@ -372,7 +372,7 @@ Each repeat is one JSON line in `docs/benchmarks/data/stage-j/final/pilot-cand.j
 
 ## Topic 16
 
-`docs/benchmarks/data/stage-j/final/override-many.out`. Git `c6bc9a59e5ff35145badb752271ba5ede4d0ef5f`, `dirty=false`. Started `2026-11-30T00:49:13.519Z`, ended `2026-11-30T00:49:17.948Z`. Load before `3.04 3.02 3.39`, after `3.05 3.02 3.38`. The file prints `skipped: 100 mocks on 100 services (50 leaves)`. The log step ran 7 seconds. No budget verdict is printed.
+`contributing/benchmarks/data/stage-j/final/override-many.out`. Git `c6bc9a59e5ff35145badb752271ba5ede4d0ef5f`, `dirty=false`. Started `2026-11-30T00:49:13.519Z`, ended `2026-11-30T00:49:17.948Z`. Load before `3.04 3.02 3.39`, after `3.05 3.02 3.38`. The file prints `skipped: 100 mocks on 100 services (50 leaves)`. The log step ran 7 seconds. No budget verdict is printed.
 
 | services | mocks | strategy | install ms (median) | first resolve ms (median) | install + resolve ms (median) | x sequential | generated bytes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -393,7 +393,7 @@ Each repeat is one JSON line in `docs/benchmarks/data/stage-j/final/pilot-cand.j
 | 5000 | 100 | sequential override() | 0.05 | 2.04 | 2.08 | 1.00 | 3371181 |
 | 5000 | 100 | one overrideMany() | 0.02 | 1.90 | 1.92 | 0.92 | 3371181 |
 
-`docs/benchmarks/data/stage-j/final/override-many-suite.out`. Same sha, `dirty=false`, `tests=200`. Started `2026-11-30T00:49:21.218Z`, ended `2026-11-30T00:49:28.220Z`. Load before `3.05 3.02 3.38`, after `2.81 2.97 3.36`. The same skip line. The log step ran 11 seconds.
+`contributing/benchmarks/data/stage-j/final/override-many-suite.out`. Same sha, `dirty=false`, `tests=200`. Started `2026-11-30T00:49:21.218Z`, ended `2026-11-30T00:49:28.220Z`. Load before `3.05 3.02 3.38`, after `2.81 2.97 3.36`. The same skip line. The log step ran 11 seconds.
 
 | services | mocks | tests | sequential override() total ms | one overrideMany() total ms | x sequential |
 | --- | --- | --- | --- | --- | --- |
@@ -412,7 +412,7 @@ A wrong factory for an interface token is refused on the transformed program: `E
 
 ## Topic 18
 
-`docs/benchmarks/data/stage-j/final/scope-inputs.out`, one JSON array. The log step ran 1 second.
+`contributing/benchmarks/data/stage-j/final/scope-inputs.out`, one JSON array. The log step ran 1 second.
 
 ```
 [{"case":"scope0","ns":432.28124999927786,"bytesPerOp":1383},{"case":"scope1","ns":1014.3125000006137,"bytesPerOp":3393},{"case":"scope5","ns":4497.374999999693,"bytesPerOp":5258},{"case":"scope20","ns":5647.12499999942,"bytesPerOp":13193.875},{"case":"hand","ns":610.68750000004,"bytesPerOp":1489}]
@@ -422,7 +422,7 @@ A wrong factory for an interface token is refused on the transformed program: `E
 
 ## Topic 20
 
-Clean tree. `docs/benchmarks/data/stage-j/final/alias-cost.out`: git `c6bc9a59e5ff35145badb752271ba5ede4d0ef5f`, `dirty=false`, Apple M4 Max x16, Node `v22.23.2`, TypeScript `5.9.3`. Load before `3.68 3.12 3.44`, after `3.09 3.01 3.40`. The log step ran 18 seconds. The medians are the one-decimal cells the script printed.
+Clean tree. `contributing/benchmarks/data/stage-j/final/alias-cost.out`: git `c6bc9a59e5ff35145badb752271ba5ede4d0ef5f`, `dirty=false`, Apple M4 Max x16, Node `v22.23.2`, TypeScript `5.9.3`. Load before `3.68 3.12 3.44`, after `3.09 3.01 3.40`. The log step ran 18 seconds. The medians are the one-decimal cells the script printed.
 
 | config | lifecycle | case | ns per read (median) | min | x target | generated bytes |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -451,7 +451,7 @@ On the full open container, a singleton alias of one link is `1.04` times the ta
 
 ## Topic 22
 
-`docs/benchmarks/data/stage-j/final/observation.json`. Twelve cases, flat, size 10, sha `c6bc9a59e5ff35145badb752271ba5ede4d0ef5f`, `dirty` false, flags `["--expose-gc"]`. `docs/benchmarks/data/stage-j/final/observation.out` prints `cases 12`. The log step ran 166 seconds, 1-minute load `2.00` at the start and `3.57` at the end. Module `raw`, `min` and `gzip` are the integers of `module`. Each time cell is the stored `median`. Units: import `ns`, create `ns`, warm-resolve `ns/op`, cold-resolve `ns`, createScope `ns`, initialize `ns`, destroy `ns`, heapAfterGc `bytes`, build `ms`.
+`contributing/benchmarks/data/stage-j/final/observation.json`. Twelve cases, flat, size 10, sha `c6bc9a59e5ff35145badb752271ba5ede4d0ef5f`, `dirty` false, flags `["--expose-gc"]`. `contributing/benchmarks/data/stage-j/final/observation.out` prints `cases 12`. The log step ran 166 seconds, 1-minute load `2.00` at the start and `3.57` at the end. Module `raw`, `min` and `gzip` are the integers of `module`. Each time cell is the stored `median`. Units: import `ns`, create `ns`, warm-resolve `ns/op`, cold-resolve `ns`, createScope `ns`, initialize `ns`, destroy `ns`, heapAfterGc `bytes`, build `ms`.
 
 | profile | mode | observation | raw | min | gzip | import | create | warm-resolve | cold-resolve | createScope | initialize | destroy | heapAfterGc | build |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -472,9 +472,9 @@ On the full open container, a singleton alias of one link is `1.04` times the ta
 
 ## qualify --run --measure
 
-`node scripts/ci/qualify.mjs --candidate <cand>/candidate.json --ledger docs/release/qualification-ledger.json --logs <logs> --run --measure` ran at source `30faf790b3a27a73aabcfc9218c95f23bc4d5589`. The copied logs are `docs/benchmarks/data/stage-j/qualify/logs/`. `results.json` is in that folder. The candidate manifest is `docs/benchmarks/data/stage-j/qualify/candidate.json`. The verdict text is `docs/benchmarks/data/stage-j/qualify/qualify.out`. File mtimes of the logs run from `2026-11-30 02:45` to `2026-11-30 02:48`.
+`node scripts/ci/qualify.mjs --candidate <cand>/candidate.json --ledger contributing/release/qualification-ledger.json --logs <logs> --run --measure` ran at source `30faf790b3a27a73aabcfc9218c95f23bc4d5589`. The copied logs are `contributing/benchmarks/data/stage-j/qualify/logs/`. `results.json` is in that folder. The candidate manifest is `contributing/benchmarks/data/stage-j/qualify/candidate.json`. The verdict text is `contributing/benchmarks/data/stage-j/qualify/qualify.out`. File mtimes of the logs run from `2026-11-30 02:45` to `2026-11-30 02:48`.
 
-Exit code of each command, from `docs/benchmarks/data/stage-j/qualify/logs/results.json`:
+Exit code of each command, from `contributing/benchmarks/data/stage-j/qualify/logs/results.json`:
 
 | command | exit |
 | --- | --- |
@@ -494,7 +494,7 @@ Exit code of each command, from `docs/benchmarks/data/stage-j/qualify/logs/resul
 
 ### scopes-soak
 
-`docs/benchmarks/data/stage-j/qualify/logs/scopes-soak.log`. The report row has `cycles` 10000, `ownedBuilt` 6250, `ownedDisposed` 6250, `borrowedBuilt` 10000, `borrowedDisposed` 0, `activeScopes` 0, `listeners` 0, `inFlight` 0, `same` true. `baselineHeapBytes` is 37376456. Node `v22.23.2`, `gc` true, `wave` 50.
+`contributing/benchmarks/data/stage-j/qualify/logs/scopes-soak.log`. The report row has `cycles` 10000, `ownedBuilt` 6250, `ownedDisposed` 6250, `borrowedBuilt` 10000, `borrowedDisposed` 0, `activeScopes` 0, `listeners` 0, `inFlight` 0, `same` true. `baselineHeapBytes` is 37376456. Node `v22.23.2`, `gc` true, `wave` 50.
 
 Heap curve, one `kind: memory` line each:
 
@@ -513,7 +513,7 @@ Heap curve, one `kind: memory` line each:
 
 ### watch-soak
 
-`docs/benchmarks/data/stage-j/qualify/logs/watch-soak.log`. The soak row: `edits` 1000, `mismatches` 0, seven kinds. Steps and mismatches:
+`contributing/benchmarks/data/stage-j/qualify/logs/watch-soak.log`. The soak row: `edits` 1000, `mismatches` 0, seven kinds. Steps and mismatches:
 
 | kind | steps | mismatches |
 | --- | --- | --- |
@@ -531,8 +531,8 @@ Close mode, the `kind: close` row. Before: `program` true, `sources` `[true, tru
 
 ### bench-budget
 
-`docs/benchmarks/data/stage-j/qualify/logs/bench-budget.log` exits 1. The last lines are `params mismatch` and `exit 1`. The command is `scripts/ci/lib/qualification.mjs:107-114`. It sets `NEOSYRINGE_BENCH_SIZES=10`, `NEOSYRINGE_BENCH_SHAPES=flat`, `NEOSYRINGE_BENCH_PROFILES=full`, `NEOSYRINGE_BENCH_MODES=open`, and it does not set `NEOSYRINGE_BENCH_K_FROM` (`scripts/ci/lib/qualification.mjs:112-114`). Those lines are the command as it was added. The candidate report therefore has one case. Its `params.shapes` is `["flat"]`, `params.profiles` is `["full"]`, `params.modes` is `["open"]` (`docs/benchmarks/data/stage-j/qualify/logs/runtime-report.json`).
+`contributing/benchmarks/data/stage-j/qualify/logs/bench-budget.log` exits 1. The last lines are `params mismatch` and `exit 1`. The command is `scripts/ci/lib/qualification.mjs:107-114`. It sets `NEOSYRINGE_BENCH_SIZES=10`, `NEOSYRINGE_BENCH_SHAPES=flat`, `NEOSYRINGE_BENCH_PROFILES=full`, `NEOSYRINGE_BENCH_MODES=open`, and it does not set `NEOSYRINGE_BENCH_K_FROM` (`scripts/ci/lib/qualification.mjs:112-114`). Those lines are the command as it was added. The candidate report therefore has one case. Its `params.shapes` is `["flat"]`, `params.profiles` is `["full"]`, `params.modes` is `["open"]` (`contributing/benchmarks/data/stage-j/qualify/logs/runtime-report.json`).
 
-`docs/benchmarks/data/runtime-ba192b4/base-s10-a.json` holds the full size-10 matrix: shapes `flat`, `chain`, `diamond`, `multi`, `parent`, profiles `full` and `minimal`, modes `open` and `closed` (`base-s10-a.json:14-32`), and a `k` map for those other cases. `comparableParams` copies `params`, deletes `k`, and compares the rest (`scripts/ci/lib/performance-budget.mjs:34-38`). The rest differs, so `assertEnvironment` throws `params mismatch` (`scripts/ci/lib/performance-budget.mjs:58`). That check runs before the per-case `k` check. The shared case `flat|full|open|10` also has a different `k` (`initialize` 10000 in `base-s10-a.json:42`, 100000 in `runtime-report.json:36`) because the command does not lock `NEOSYRINGE_BENCH_K_FROM`. The thrown text is the shapes comparison, not `params mismatch: k`.
+`contributing/benchmarks/data/runtime-ba192b4/base-s10-a.json` holds the full size-10 matrix: shapes `flat`, `chain`, `diamond`, `multi`, `parent`, profiles `full` and `minimal`, modes `open` and `closed` (`base-s10-a.json:14-32`), and a `k` map for those other cases. `comparableParams` copies `params`, deletes `k`, and compares the rest (`scripts/ci/lib/performance-budget.mjs:34-38`). The rest differs, so `assertEnvironment` throws `params mismatch` (`scripts/ci/lib/performance-budget.mjs:58`). That check runs before the per-case `k` check. The shared case `flat|full|open|10` also has a different `k` (`initialize` 10000 in `base-s10-a.json:42`, 100000 in `runtime-report.json:36`) because the command does not lock `NEOSYRINGE_BENCH_K_FROM`. The thrown text is the shapes comparison, not `params mismatch: k`.
 
-This is a tooling defect of the command. The same comparison done inside the stage J campaign, the full size-10 matrix against `ba192b4`, has no fail. `docs/benchmarks/data/stage-j/final/budget-ba192b4-s10.txt` ends `verdict inconclusive`. The size-10 section of this page counts fail 0.
+This is a tooling defect of the command. The same comparison done inside the stage J campaign, the full size-10 matrix against `ba192b4`, has no fail. `contributing/benchmarks/data/stage-j/final/budget-ba192b4-s10.txt` ends `verdict inconclusive`. The size-10 section of this page counts fail 0.

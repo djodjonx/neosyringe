@@ -1,6 +1,6 @@
 # IDE Plugin
 
-Get the same analysis as the build in your editor. It runs on each TypeScript program update, and this page promises no latency: the editor plugin has no latency measurement. The nearest one, of the build plugin's incremental session, with its scenario and machine, is in [the incremental session benchmark](../benchmarks/G04-incremental-session.md).
+Get the same analysis as the build in your editor. It runs on each TypeScript program update, and this page promises no latency: the editor plugin has no latency measurement. The nearest one, of the build plugin's incremental session, with its scenario and machine, is in [the incremental session benchmark](https://github.com/djodjonx/neosyringe/blob/main/contributing/benchmarks/G04-incremental-session.md).
 
 ## Overview
 

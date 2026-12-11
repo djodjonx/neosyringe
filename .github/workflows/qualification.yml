@@ -41,7 +41,7 @@ jobs:
         run: >-
           node scripts/ci/qualify.mjs
           --candidate "$RUNNER_TEMP/neosyringe-full/candidate/candidate.json"
-          --ledger docs/release/qualification-ledger.json
+          --ledger contributing/release/qualification-ledger.json
           --logs "$RUNNER_TEMP/neosyringe-full/qualification"
           --profile full --run --measure
 
