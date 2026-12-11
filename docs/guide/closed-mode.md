@@ -3,7 +3,7 @@
 A container is **open** by default. You can opt in to **closed** mode when you want the build to keep only what your public entry points need.
 
 ::: tip Source of the examples
-Every snippet on this page is included from `examples/new-api/`. `tests/e2e/t20-docs-examples.test.ts` bundles those files with the real esbuild plugin and runs them.
+Every snippet on this page is included from `examples/new-api/`.
 :::
 
 ## What each mode keeps
@@ -41,9 +41,9 @@ The five tokens play different parts:
 
 - `resolve(token)` is accepted for simple roots only. `resolveAll(token)` is accepted for `{ all: token }` roots only.
 - A call that the build can see outside the roots fails the build with `NEO_ROOT_NOT_EXPORTED`.
-- A call that the build cannot see (dynamic access, JavaScript) reaches a guard in the generated container. It throws an error whose `code` is `NEO_ROOT_NOT_EXPORTED` (`packages/core/src/generator/Generator.ts:1022-1023`, covered by `packages/core/tests/generator/t17-direct-profiles.test.ts:840`).
+- A call that the build cannot see (dynamic access, JavaScript) reaches a guard in the generated container. It throws an error whose `code` is `NEO_ROOT_NOT_EXPORTED`.
 - A dependency that a root needs stays in the container but is not public. Factories reach it through the `context`, because it is in their `dependencies`.
-- `override()` of a token that is not a root is accepted in a closed container, and so is `override()` of a token that was pruned. The plan for the next major asked for a refusal. Main has no root check on the override path (`packages/core/src/generator/LifecycleEmitter.ts:1218` to `:1220`). `tests/e2e/t20-docs-examples.test.ts` calls both.
+- `override()` of a token that is not a root is accepted in a closed container, and so is `override()` of a token that was pruned. The plan for the next major asked for a refusal. Main has no root check on the override path.
 
 ### Eager services
 
@@ -59,7 +59,7 @@ A root `{ all: token }` keeps every contribution of the token and the dependenci
 
 A `useValue` expression runs where the configuration is evaluated, once. Pruning the provider does not remove that evaluation. In the example, `stamp(...)` runs once (`bannerStamps` is 1), and the same call is not re-run per `resolve()` or per scope. Put a value that must differ per scope in a factory.
 
-The registration is absent from the container, but a module-level effect is kept. Do not rely on a closed container to drop a side effect that lives in the expression or in an imported module. Backing tests: `tests/e2e/t20-docs-examples.test.ts` ("closed example"), `packages/core/tests/generator/t16-closed-runtime.test.ts:625` and `:651`.
+The registration is absent from the container, but a module-level effect is kept. Do not rely on a closed container to drop a side effect that lives in the expression or in an imported module.
 
 ### Parent boundaries
 
@@ -71,9 +71,9 @@ The registration is absent from the container, but a module-level effect is kept
 
 ## What closed mode requires
 
-- `validation: 'strict'`. Closed mode with `validation: 'compatible'` is `NEO_CLOSED_REQUIRES_STRICT` (`packages/core/src/analyzer/parsers/ConfigParser.ts:448`).
+- `validation: 'strict'`. Closed mode with `validation: 'compatible'` is `NEO_CLOSED_REQUIRES_STRICT`.
 - Every factory declares `dependencies`. An opaque factory in a closed container is `NEO_FACTORY_DEPENDENCIES_REQUIRED`.
-- `mode` written as the string literal `'open'` or `'closed'` (`packages/core/src/analyzer/parsers/ConfigParser.ts:86` to `:91`). `mode: 'open'` with `roots` or `eager` is `NEO_CONFIG_UNSUPPORTED` (`packages/core/src/analyzer/parsers/ConfigParser.ts:109` to `:112`).
+- `mode` written as the string literal `'open'` or `'closed'`. `mode: 'open'` with `roots` or `eager` is `NEO_CONFIG_UNSUPPORTED`.
 - Validation still covers the registrations that were pruned: a duplicate, a cycle or a missing provider is reported even if the provider is not kept.
 
 ## See why something was kept
@@ -83,7 +83,7 @@ npx neosyringe-check --explain UserService
 npx neosyringe-check --retention-report retention.json
 ```
 
-Both flags are listed in the usage text at `packages/cli/src/report.ts:35` and `:37`. See the [CLI guide](./cli.md).
+Both flags are listed in the usage text of `neosyringe-check --help`. See the [CLI guide](./cli.md).
 
 ## Measurements
 

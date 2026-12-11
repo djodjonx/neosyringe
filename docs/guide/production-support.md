@@ -11,9 +11,9 @@ Use this table when choosing a layout for a production pilot. The detailed evide
 | Root tsconfig with project references | References are not traversed automatically. A references-only root fails the plugin build and makes `neosyringe-check` exit 1 with `NEO_PROJECT_REFERENCES_UNSUPPORTED`. A root that also lists its own files keeps one warning and is still analysed. |
 | Very large registration list | CI typechecks 10 000 registrations in two shapes: one repeated inline class, and 10 000 distinct classes with constructors on up to three earlier classes, one file each (also on TypeScript 6.0.3 and from the packed archive). Tests: `consumer-types-scale.test.ts::D2 10000 distinct classes from the source have no TS2590 and no TS2589` and `consumer-types-scale.test.ts::D3 10000 distinct classes from the packed archive have no TS2590 and no TS2589`. This is not an HTTP throughput guarantee |
 | Very deep constructor chain | Analysis and runtime have different limits; recursive runtime construction remains subject to engine stack limits |
-| Node versions | The main CI matrix exercises Node 22, 24 and 26; cite the run for the exact release candidate |
-| Windows | The required `windows` CI job runs the build, the unit tests of every package, the end-to-end tests and the installed archives on `windows-latest` with Node 22; cite its run for the exact release candidate |
-| Browsers | No qualification is implied by a Node run; run a browser suite before announcing support |
+| Node versions | The main CI matrix exercises Node 22, 24 and 26; cite the run for the exact release |
+| Windows | The required `windows` CI job runs the build, the unit tests of every package, the end-to-end tests and the installed archives on `windows-latest` with Node 22; cite its run for the exact release |
+| Browsers | A Node run does not imply browser support; run a browser suite before announcing support |
 
 The plugin, CLI and editor share analysis, but their TypeScript hosts can resolve workspace links differently. A successful bundler build alone does not validate the corresponding editor/CLI workspace layout. Exercise the actual development and CI entry points in the pilot.
 

@@ -103,7 +103,7 @@ sequenceDiagram
 
 <<< @/../examples/new-api/mock.ts#containers
 
-What the example proves, by running it (`tests/e2e/t20-docs-examples.test.ts`):
+What the example shows:
 
 - `child.resolve(Service).logger.name()` is `'fake'`. `Service` is registered in the child with `scoped: true`, so it is built there around the child's `FakeLogger`.
 - `parent.resolve(Service).logger.name()` is `'real'`. This `Service` is **parent-owned**: replacing `Logger` in the child does not change it. If the child registered only the mock `Logger` and resolved `Service` through the parent, the test would see the real logger.
@@ -235,7 +235,7 @@ If `UserRepository` must use `MockLogger`, register `UserRepository` in `test` a
 
 ## Error Messages
 
-When you forget `scoped: true`, the build reports `NEO_DUPLICATE_PROVIDER` with this message (`packages/core/src/analyzer/errors/ErrorFormatter.ts:43`):
+When you forget `scoped: true`, the build reports `NEO_DUPLICATE_PROVIDER` with this message:
 
 ```
 Duplicate registration: 'useInterface<ILogger>()' is already registered in parent container 'parent'.

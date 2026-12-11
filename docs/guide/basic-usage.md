@@ -97,7 +97,7 @@ export const container = defineBuilderConfig({
 
 ### Factory Provider
 
-Use factory functions for dynamic instantiation. A factory declares `dependencies`, even when the list is empty. Each block below is a region of `examples/new-api/factories.ts`, typechecked and run by `tests/e2e/t20-docs-examples.test.ts`.
+Use factory functions for dynamic instantiation. A factory declares `dependencies`, even when the list is empty. Each block below is a region of `examples/new-api/factories.ts`.
 
 <<< @/../examples/new-api/factories.ts#arrow
 
@@ -197,8 +197,6 @@ Your IDE will provide full auto-completion for resolved services. No more guessi
 <<< @/../examples/new-api/resolve-many.ts#container
 
 <<< @/../examples/new-api/resolve-many.ts#resolve-many
-
-`tests/e2e/g07-docs-examples.test.ts` compiles this file and runs it with the built plugin in strict mode.
 
 ## Where the build checks `resolve` <Badge type="tip" text="main only" />
 

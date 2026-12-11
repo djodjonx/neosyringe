@@ -17,7 +17,7 @@ class UserService {
 container.resolve(UserService); // ← Resolution happens HERE
 ```
 
-NeoSyringe moves that work to the build. This page makes no claim about how other libraries work. The [alternatives page](./alternatives.md) lists only what their own documentation says, with the access date.
+NeoSyringe moves that work to the build. The [alternatives page](./alternatives.md) lists only what the other libraries' own documentation says, with the access date.
 
 | Concern | What NeoSyringe does |
 |---------|----------------------|
@@ -123,9 +123,9 @@ sequenceDiagram
 
 ## Version markers
 
-<Badge type="tip" text="main only" /> marks a heading, a line or a code block that describes an API on the `main` branch that the published npm versions do not have yet. A page or section without it describes what the published versions do. `tests/ci/docs-version-markers.test.ts` fails when a guide or API page names such an API without the marker.
+<Badge type="tip" text="main only" /> marks a heading, a line or a code block that describes an API on the `main` branch that the published npm versions do not have yet. A page or section without it describes what the published versions do.
 
-The published versions are listed on npm (`npm view @djodjonx/neosyringe versions`). What each version changed is in the `CHANGELOG.md` of its package, for example `packages/neosyringe/CHANGELOG.md`.
+The published versions are listed on npm (`npm view @djodjonx/neosyringe versions`). What each version changed is in the `CHANGELOG.md` of its package.
 
 ## Next Steps
 
