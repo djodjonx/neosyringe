@@ -83,7 +83,7 @@ afterEach(() => {
 
 /** The text without the color codes a bundler prints when the terminal supports them (CI does). */
 function withoutColors(text: string): string {
-  return text.replace(/\u001b\[[0-9;]*m/g, '');
+  return text.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g'), '');
 }
 
 function placeTree(files: Record<string, string>): string {
