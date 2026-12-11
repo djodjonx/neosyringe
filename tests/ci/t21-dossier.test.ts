@@ -137,8 +137,15 @@ describe('T21 dossier', () => {
     expect([...rows.keys()]).toEqual(expected);
   });
 
-  it('T21-A05 versions table equals packages/*/package.json', () => {
-    expect(section(dossier(), 'Versions')).toContain('<PackageVersions />');
+  it('T21-A05 versions section names package-versions.data.ts', () => {
+    const versions = section(dossier(), 'Versions');
+    // The page is read on GitHub, where a Vue component is not rendered: a sentence and a command replace it.
+    expect(dossier()).not.toContain('<script setup>');
+    expect(versions).not.toContain('<PackageVersions />');
+    expect(versions).toContain('docs/.vitepress/package-versions.data.ts');
+    expect(versions).toContain(
+      "node -e \"import('./docs/.vitepress/package-versions.data.ts').then((m) => console.table(m.loadPackageVersions()))\"",
+    );
     const listed = loadPackageVersions().sort((a, b) => a.directory.localeCompare(b.directory));
     const onDisk = readdirSync(path.join(root, 'packages'))
       .filter((name) => existsSync(path.join(root, 'packages', name, 'package.json')))

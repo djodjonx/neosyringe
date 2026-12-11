@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PUBLIC_URLS } from '../../docs/.vitepress/public-urls';
 import { writeRedirectStubs } from '../../docs/.vitepress/redirect-stubs';
+import { REDIRECTS } from '../../docs/.vitepress/redirects';
 import { checkUrls } from '../../scripts/docs/check-urls.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -69,12 +70,171 @@ describe('PUBLIC_URLS', () => {
     expect(new Set(PUBLIC_URLS).size).toBe(51);
   });
 
-  it('PUBLIC_URLS matches the docs sources one to one', () => {
+  it('PUBLIC_URLS equals the 31 docs sources plus the REDIRECTS keys, no key a source', () => {
     const fromSources = docsSources().map((file) => {
       const withoutExtension = file.slice(0, -'.md'.length);
       return withoutExtension === 'index' ? '/' : `/${withoutExtension}`;
     });
-    expect(sorted(PUBLIC_URLS.map((url) => url.split('#')[0]!))).toEqual(sorted(fromSources));
+    expect(fromSources).toHaveLength(31);
+    expect(fromSources.filter((url) => url in REDIRECTS)).toEqual([]);
+    expect(sorted(PUBLIC_URLS.map((url) => url.split('#')[0]!))).toEqual(sorted([...fromSources, ...Object.keys(REDIRECTS)]));
+  });
+});
+
+/** The tracked files under `paths`, from the index of the repository. */
+function tracked(...paths: string[]): string[] {
+  const result = spawnSync('git', ['ls-files', '-z', '--', ...paths], { cwd: repo, encoding: 'utf8' });
+  expect(result.status, result.stderr).toBe(0);
+  return result.stdout.split('\0').filter((file) => file !== '');
+}
+
+const MOVED_PAGES = [
+  ...['candidate-changelog', 'compatibility', 'exact-archives', 'qualification', 'typescript-7'].map((name) => `release/${name}`),
+  ...[
+    'G04-incremental-session',
+    'G15-light-loading',
+    'T18-compilation-cost',
+    'chunk-split-size',
+    'esbuild-watch-files',
+    'runtime-cost',
+    'stage-d-fix',
+    'stage-f-compile-overhead',
+    'stage-h-final',
+    'stage-j-final',
+    'topic-01-09-14',
+    'topic-02-13',
+    'topic-16-override-many',
+    'topic-20-alias',
+  ].map((name) => `benchmarks/${name}`),
+  'production-readiness',
+];
+const GITHUB_COPY = 'https://github.com/djodjonx/neosyringe/blob/main/contributing';
+
+describe('the maintainer pages moved to contributing/', () => {
+  it('no tracked file is left under the old docs paths and contributing holds the 363 moved files', () => {
+    expect(tracked('docs/release', 'docs/benchmarks', 'docs/production-readiness.md', 'docs/public/.!81356!logo.png')).toEqual([]);
+    expect(tracked('contributing')).toHaveLength(363);
+  });
+
+  it('REDIRECTS maps the 20 moved pages to their GitHub copy', () => {
+    expect(MOVED_PAGES).toHaveLength(20);
+    const expected = Object.fromEntries(
+      MOVED_PAGES.map((page) => [`/${page}`, `${GITHUB_COPY}/${page === 'production-readiness' ? 'release/production-readiness' : page}.md`]),
+    );
+    expect(REDIRECTS).toEqual(expected);
+    const files = new Set(tracked('contributing'));
+    for (const target of Object.values(REDIRECTS)) {
+      expect(target.startsWith(`${GITHUB_COPY}/`), target).toBe(true);
+      expect(files.has(`contributing/${target.slice(GITHUB_COPY.length + 1)}`), `${target} is a tracked file`).toBe(true);
+    }
+  });
+
+  it('the stub of /release/qualification canonicals to the GitHub copy', () => {
+    const { dist } = fixture();
+    writeRedirectStubs(dist, REDIRECTS);
+    const file = path.join(dist, 'release/qualification.html');
+    expect(existsSync(file), 'dist/release/qualification.html is written').toBe(true);
+    expect(readFileSync(file, 'utf8')).toContain(`<link rel="canonical" href="${GITHUB_COPY}/release/qualification.md">`);
+  });
+
+  it('docs pages link no moved page', () => {
+    const link = /\]\((?:\.\.\/|\/)(?:release|benchmarks|production-readiness)(?=[/#)]|\.md)/;
+    const offenders: string[] = [];
+    for (const file of docsSources()) {
+      readFileSync(path.join(repo, 'docs', file), 'utf8').split('\n').forEach((line, index) => {
+        if (link.test(line)) offenders.push(`docs/${file}:${index + 1}`);
+      });
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('no reader names a moved docs path', () => {
+    const moved = /docs\/(?:release|benchmarks|production-readiness)/;
+    const readers = tracked('tests', 'scripts', 'packages', '.github', 'README.md', 'RELEASE.md', 'docs/guide', 'docs/api')
+      .filter((file) => file !== 'tests/ci/docs-urls.test.ts')
+      // The moved pages are readers too; their `data/` files are measured evidence and stay as they were.
+      .concat(tracked('contributing').filter((file) => file.endsWith('.md') && !file.startsWith('contributing/benchmarks/data/')));
+    const offenders: string[] = [];
+    for (const file of readers) {
+      let text: string;
+      try {
+        text = readFileSync(path.join(repo, file), 'utf8');
+      } catch {
+        continue;
+      }
+      text.split('\n').forEach((line, index) => {
+        if (moved.test(line)) offenders.push(`${file}:${index + 1}`);
+      });
+    }
+    expect(offenders).toEqual([]);
+    const workflow = readFileSync(path.join(repo, '.github/workflows/qualification.yml'), 'utf8');
+    expect(workflow).toContain('--ledger contributing/release/qualification-ledger.json');
+    expect(readFileSync(path.join(repo, 'scripts/ci/consumer-dist.mjs'), 'utf8')).toContain('contributing/release/typescript-7.md');
+  });
+});
+
+/**
+ * What is wrong with the links of a page of `contributing/`: the page is read on GitHub, so a link is an `https://` URL,
+ * an anchor of the same page, or a relative `.md` path to a tracked file of the same folder. Fences and code spans are skipped.
+ */
+function contributingLinkProblems(file: string, text: string, trackedFiles: ReadonlySet<string>): string[] {
+  const problems: string[] = [];
+  let fence: string | undefined;
+  text.split('\n').forEach((line, index) => {
+    const marker = /^\s*(```+|~~~+)/.exec(line)?.[1];
+    if (marker !== undefined) {
+      if (fence === undefined) fence = marker[0]!;
+      else if (fence === marker[0]) fence = undefined;
+      return;
+    }
+    if (fence !== undefined) return;
+    for (const match of line.replace(/`[^`]*`/g, '').matchAll(/\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
+      const target = match[1]!;
+      const where = `${file}:${index + 1} ${target}`;
+      if (target.startsWith('https://') || target.startsWith('#')) continue;
+      if (target.startsWith('/') || /^[a-z][a-z0-9+.-]*:/i.test(target)) {
+        problems.push(`${where}: not a relative link`);
+        continue;
+      }
+      const relative = target.split(/[#?]/)[0]!;
+      if (!relative.endsWith('.md')) {
+        problems.push(`${where}: not a .md file`);
+        continue;
+      }
+      const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(file), relative));
+      if (!resolved.startsWith('contributing/')) problems.push(`${where}: leaves contributing/`);
+      else if (!trackedFiles.has(resolved)) problems.push(`${where}: no tracked file ${resolved}`);
+    }
+  });
+  return problems;
+}
+
+describe('links of contributing/', () => {
+  it('contributing links stay on GitHub or on tracked files', () => {
+    const files = new Set(['contributing/release/a.md', 'contributing/release/b.md', 'contributing/benchmarks/c.md']);
+    const check = (text: string): string[] => contributingLinkProblems('contributing/release/a.md', text, files);
+    const fence = ['```md', '[x](/x)', '```', '~~~', '[y](nope)', '~~~'].join('\n');
+    for (const good of [
+      '',
+      '[a](https://example.com/x) [b](#anchor) [c](./b.md#top) [d](../benchmarks/c.md)',
+      fence,
+      'a `[x](/x)` code span',
+    ]) {
+      expect(check(good), good).toEqual([]);
+    }
+    expect(check('[x](/x)')).toEqual(['contributing/release/a.md:1 /x: not a relative link']);
+    expect(check('[x](b)')).toEqual(['contributing/release/a.md:1 b: not a .md file']);
+    expect(check('[x](missing.md)')).toEqual(['contributing/release/a.md:1 missing.md: no tracked file contributing/release/missing.md']);
+    expect(check('[x](../../guide/monorepos.md)')).toEqual(['contributing/release/a.md:1 ../../guide/monorepos.md: leaves contributing/']);
+    expect(check('[x](../../../outside.md)')).toEqual(['contributing/release/a.md:1 ../../../outside.md: leaves contributing/']);
+    expect(check('```\n[x](/x)\n```\n[y](/y)')).toEqual(['contributing/release/a.md:4 /y: not a relative link']);
+
+    // The real tree. A missing folder fails here, on the count, not on a read.
+    const pages = tracked('contributing').filter((file) => file.endsWith('.md'));
+    expect(pages.length).toBeGreaterThanOrEqual(20);
+    const all = new Set(tracked('contributing'));
+    const problems = pages.flatMap((file) => contributingLinkProblems(file, readFileSync(path.join(repo, file), 'utf8'), all));
+    expect(problems).toEqual([]);
   });
 });
 
