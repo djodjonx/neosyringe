@@ -11,12 +11,16 @@ import { attemptsFor, forcedInstaller, installWorkspace, type WorkspaceInput } f
 // page itself, written as the config file of a mini-project, and built by the real bundler against the packed archives
 // of the product (the plugin, the runtime, core, ui, cli) installed by the real installer. The bundle is run: it prints
 // the answer of the container. The bundler itself and TypeScript are linked from this repository's node_modules, as the
-// B5 workspace does for TypeScript, so no registry is needed. Vite, Rollup, Webpack and Rspack also need a way to read
-// TypeScript that the page does not show (a loader, or the bundler's own): the driver adds only that, and the snippet is not
-// edited. The esbuild snippet is a whole script (its import, its entry and its output file): the driver adds nothing.
+// B5 workspace does for TypeScript, so no registry is needed. The page shows the TypeScript step of each bundler (Vite reads
+// TypeScript itself; Rollup: rollup-plugin-esbuild; webpack: esbuild-loader; Rspack: builtin:swc-loader), so the driver adds
+// no TypeScript step: it adds only the entry, the output, the externals and the mode. The configuration page and the README
+// show the same snippets, and are built the same way. The esbuild snippet is a whole script (its import, its entry and its
+// output file): the driver adds nothing.
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const guide = path.join(root, 'docs/guide/getting-started.md');
+const configuration = path.join(root, 'docs/api/configuration.md');
+const readme = path.join(root, 'README.md');
 const PUBLIC = ['neosyringe', 'core', 'ui', 'cli', 'unplugin'];
 const TEST_TIMEOUT = 120_000;
 const ANSWER = 'T07-ANSWER hello t07';
@@ -41,6 +45,29 @@ function snippet(label: string): string {
   const found = new RegExp('```\\w+ \\[' + escaped + '\\]\\n([\\s\\S]*?)```').exec(text);
   if (!found || found[1] === undefined) throw new Error(`getting-started.md has no [${label}] snippet`);
   return found[1];
+}
+
+/** The fence that follows `marker` in `file`: the `### Rollup` heading of the configuration page, the `<summary>` of a README block. */
+function fenceAfter(file: string, marker: RegExp): string {
+  const text = readFileSync(file, 'utf8');
+  const at = marker.exec(text);
+  if (!at) throw new Error(`${path.basename(file)} has no ${marker}`);
+  const found = /```\w*\n([\s\S]*?)```/.exec(text.slice(at.index + at[0].length));
+  if (!found || found[1] === undefined) throw new Error(`${path.basename(file)} has no code block after ${marker}`);
+  return found[1];
+}
+
+type Bundler = 'Rollup' | 'Webpack' | 'Rspack';
+
+const PAGES: Record<'guide' | 'configuration' | 'README', (bundler: Bundler) => string> = {
+  guide: (bundler) => snippet(bundler),
+  configuration: (bundler) => fenceAfter(configuration, new RegExp(`^### ${bundler}\\s*$`, 'm')),
+  README: (bundler) => fenceAfter(readme, new RegExp(`<summary><strong>${bundler}</strong>[^\\n]*</summary>`)),
+};
+
+/** The lines of a snippet that are the TypeScript step and the plugin: `plugins:`, the `module.rules` entry and `resolve.extensions`. */
+function stepLines(text: string): string[] {
+  return text.split('\n').map((line) => line.trim()).filter((line) => /^(plugins|rules|resolve):/.test(line) || /^import .* from '(rollup-plugin-esbuild)'/.test(line));
 }
 
 function write(file: string, text: string): void {
@@ -86,6 +113,8 @@ function workspaceInput(): WorkspaceInput {
       rollup: modules('rollup'),
       webpack: modules('webpack'),
       esbuild: modules('esbuild'),
+      'rollup-plugin-esbuild': modules('rollup-plugin-esbuild'),
+      'esbuild-loader': modules('esbuild-loader'),
       '@rspack/core': modules('@rspack/core'),
     },
     workspaces: ['packages/*'],
@@ -113,13 +142,73 @@ function expectContainer(file: string): void {
   expect(text).toContain('NEO_CONTAINER_DESTROYED');
 }
 
+/** A Rollup build of the page's config file: the driver adds the entry, the externals and the output, and no TypeScript step. */
+function buildRollup(name: string, config: string): void {
+  const dir = folder(name, 'module');
+  write(path.join(dir, 'rollup.config.js'), config);
+  write(path.join(dir, 'run.mjs'), `import { rollup } from 'rollup';
+import config from './rollup.config.js';
+const bundle = await rollup({ input: 'src/main.ts', external: [/^@djodjonx\\//], ...config });
+await bundle.write({ file: 'dist/out.js', format: 'es' });
+await bundle.close();
+`);
+  mustRun(process.execPath, ['run.mjs'], dir);
+  expectContainer(path.join(dir, 'dist/out.js'));
+  expect(answerOf(process.execPath, ['dist/out.js'], dir)).toBe(ANSWER);
+}
+
+/** A webpack build of the page's config file: the driver adds the entry, the output, the externals and the mode, and no loader. */
+function buildWebpack(name: string, config: string): void {
+  const dir = folder(name, 'commonjs');
+  write(path.join(dir, 'webpack.config.js'), config);
+  write(path.join(dir, 'run.cjs'), `const path = require('node:path');
+const webpack = require('webpack');
+const config = require('./webpack.config.js');
+webpack({
+  mode: 'production', target: 'node', context: __dirname, entry: './src/main.ts',
+  output: { path: path.join(__dirname, 'dist'), filename: 'out.cjs' },
+  externals: [/^@djodjonx\\//],
+  infrastructureLogging: { level: 'error' },
+  ...config,
+}, (error, stats) => {
+  if (error || stats?.hasErrors()) { console.error(error ?? stats.toString()); process.exit(1); }
+});
+`);
+  mustRun(process.execPath, ['run.cjs'], dir);
+  expectContainer(path.join(dir, 'dist/out.cjs'));
+  expect(answerOf(process.execPath, ['dist/out.cjs'], dir)).toBe(ANSWER);
+}
+
+/** A Rspack build of the page's config file: the driver adds the entry, the output, the externals and the mode, and no loader. */
+function buildRspack(name: string, config: string): void {
+  const dir = folder(name, 'commonjs');
+  write(path.join(dir, 'rspack.config.js'), config);
+  write(path.join(dir, 'run.cjs'), `const path = require('node:path');
+const { rspack } = require('@rspack/core');
+const config = require('./rspack.config.js');
+const compiler = rspack({
+  mode: 'production', target: 'node', context: __dirname, entry: './src/main.ts',
+  output: { path: path.join(__dirname, 'dist'), filename: 'out.cjs' },
+  externals: [/^@djodjonx\\//],
+  infrastructureLogging: { level: 'error' },
+  ...config,
+});
+compiler.run((error, stats) => {
+  compiler.close(() => {
+    if (error || stats?.hasErrors()) { console.error(error ?? stats.toString()); process.exit(1); }
+  });
+});
+`);
+  mustRun(process.execPath, ['run.cjs'], dir);
+  expectContainer(path.join(dir, 'dist/out.cjs'));
+  expect(answerOf(process.execPath, ['dist/out.cjs'], dir)).toBe(ANSWER);
+}
+
 beforeAll(() => {
   ws = realpathSync(mkdtempSync(path.join(tmpdir(), 'neosyringe-t07-install-')));
   mkdirSync(path.join(ws, 'archives'));
   placeArchives(path.join(ws, 'archives'), process.env.NEOSYRINGE_CANDIDATE, root, PUBLIC);
   installWorkspace(workspaceInput(), attemptsFor(forcedInstaller(process.env.NEOSYRINGE_WORKSPACE_INSTALLER)));
-  // TypeScript for the bundlers that have no loader of their own: the same esbuild call for webpack and rspack.
-  write(path.join(ws, 'ts-loader.cjs'), "const { transformSync } = require('esbuild');\nmodule.exports = function (source) { return transformSync(source, { loader: 'ts', format: 'esm', target: 'es2022' }).code; };\n");
 }, 240_000);
 
 afterAll(() => {
@@ -141,70 +230,32 @@ describe('T07 install examples', () => {
     expect(answerOf(process.execPath, ['--input-type=module', '-e', `${prelude} await import(${JSON.stringify(pathToFileURL(bundle).href)});`], dir)).toBe(ANSWER);
   }, TEST_TIMEOUT);
 
-  it('T07-1 the rollup snippet builds a mini-project from the archives and the bundle runs', () => {
-    const dir = folder('rollup', 'module');
-    write(path.join(dir, 'rollup.config.js'), snippet('Rollup'));
-    write(path.join(dir, 'run.mjs'), `import { rollup } from 'rollup';
-import { transform } from 'esbuild';
-import config from './rollup.config.js';
-const strip = { name: 'strip-typescript', transform: async (code, id) => (id.endsWith('.ts') ? { code: (await transform(code, { loader: 'ts', target: 'es2022' })).code, map: null } : null) };
-const bundle = await rollup({ input: 'src/main.ts', external: [/^@djodjonx\\//], ...config, plugins: [...config.plugins, strip] });
-await bundle.write({ file: 'dist/out.js', format: 'es' });
-await bundle.close();
-`);
-    mustRun(process.execPath, ['run.mjs'], dir);
-    expectContainer(path.join(dir, 'dist/out.js'));
-    expect(answerOf(process.execPath, ['dist/out.js'], dir)).toBe(ANSWER);
+  it('T07-1 the rollup snippet builds as the page writes it, with no TypeScript step added, and the bundle runs', () => {
+    buildRollup('rollup', PAGES.guide('Rollup'));
   }, TEST_TIMEOUT);
 
-  it('T07-1 the webpack snippet builds a mini-project from the archives and the bundle runs', () => {
-    const dir = folder('webpack', 'commonjs');
-    write(path.join(dir, 'webpack.config.js'), snippet('Webpack'));
-    write(path.join(dir, 'run.cjs'), `const path = require('node:path');
-const webpack = require('webpack');
-const config = require('./webpack.config.js');
-webpack({
-  mode: 'production', target: 'node', context: __dirname, entry: './src/main.ts',
-  output: { path: path.join(__dirname, 'dist'), filename: 'out.cjs' },
-  resolve: { extensions: ['.ts', '.js'] },
-  module: { rules: [{ test: /\\.ts$/, loader: path.join(__dirname, '../../ts-loader.cjs') }] },
-  externals: [/^@djodjonx\\//],
-  infrastructureLogging: { level: 'error' },
-  ...config,
-}, (error, stats) => {
-  if (error || stats?.hasErrors()) { console.error(error ?? stats.toString()); process.exit(1); }
-});
-`);
-    mustRun(process.execPath, ['run.cjs'], dir);
-    expectContainer(path.join(dir, 'dist/out.cjs'));
-    expect(answerOf(process.execPath, ['dist/out.cjs'], dir)).toBe(ANSWER);
+  it('T07-1 the webpack snippet builds as the page writes it, with no loader added, and the bundle runs', () => {
+    buildWebpack('webpack', PAGES.guide('Webpack'));
   }, TEST_TIMEOUT);
 
-  it('T07-1 the rspack snippet builds a mini-project from the archives and the bundle runs', () => {
-    const dir = folder('rspack', 'commonjs');
-    write(path.join(dir, 'rspack.config.js'), snippet('Rspack'));
-    write(path.join(dir, 'run.cjs'), `const path = require('node:path');
-const { rspack } = require('@rspack/core');
-const config = require('./rspack.config.js');
-const compiler = rspack({
-  mode: 'production', target: 'node', context: __dirname, entry: './src/main.ts',
-  output: { path: path.join(__dirname, 'dist'), filename: 'out.cjs' },
-  resolve: { extensions: ['.ts', '.js'] },
-  module: { rules: [{ test: /\\.ts$/, loader: path.join(__dirname, '../../ts-loader.cjs') }] },
-  externals: [/^@djodjonx\\//],
-  infrastructureLogging: { level: 'error' },
-  ...config,
-});
-compiler.run((error, stats) => {
-  compiler.close(() => {
-    if (error || stats?.hasErrors()) { console.error(error ?? stats.toString()); process.exit(1); }
-  });
-});
-`);
-    mustRun(process.execPath, ['run.cjs'], dir);
-    expectContainer(path.join(dir, 'dist/out.cjs'));
-    expect(answerOf(process.execPath, ['dist/out.cjs'], dir)).toBe(ANSWER);
+  it('T07-1 the rspack snippet builds as the page writes it, with no loader added, and the bundle runs', () => {
+    buildRspack('rspack', PAGES.guide('Rspack'));
   }, TEST_TIMEOUT);
+
+  it('T07-1 the configuration page and the README show the same TypeScript step as the guide, and their snippets build', () => {
+    for (const bundler of ['Rollup', 'Webpack', 'Rspack'] as const) {
+      const expected = stepLines(PAGES.guide(bundler));
+      expect(expected.some((line) => line.startsWith('plugins:')), `${bundler}: the guide shows a plugins line`).toBe(true);
+      for (const page of ['configuration', 'README'] as const) {
+        const text = PAGES[page](bundler);
+        expect(stepLines(text), `${bundler}: ${page} shows the step of the guide`).toEqual(expected);
+        const name = `${bundler.toLowerCase()}-${page.toLowerCase()}`;
+        if (bundler === 'Rollup') buildRollup(name, text);
+        else if (bundler === 'Webpack') buildWebpack(name, text);
+        else buildRspack(name, text);
+      }
+    }
+  }, TEST_TIMEOUT * 6);
 
   it('T07-1 the esbuild snippet runs as the page writes it, with nothing injected, and the bundle runs', () => {
     const dir = folder('esbuild', 'module');
