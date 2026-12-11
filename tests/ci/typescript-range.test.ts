@@ -88,6 +88,14 @@ describe('typescript range claims', () => {
     }
   });
 
+  it('tsc setup page pairing', () => {
+    const file = path.join(root, 'docs/guide/setup/tsc.md');
+    const page = existsSync(file) ? readFileSync(file, 'utf8') : '';
+    expect(page).toContain('pnpm add -D ts-patch@3 @djodjonx/neosyringe-plugin');
+    expect(page).toContain('pnpm add -D ts-patch@4 @djodjonx/neosyringe-plugin');
+    expect(page).toContain('Node 22.15');
+  });
+
   it('the compatibility page lists each version of SUPPORTED_TYPESCRIPT under Tested with jobs distribution and typescript-6', () => {
     const page = read('contributing/release/compatibility.md');
     const start = page.indexOf('## Tested');

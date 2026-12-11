@@ -1,0 +1,476 @@
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { proseLines, proseWords } from '../../scripts/docs/prose-words.mjs';
+import { placeArchives } from './helpers/archives';
+import { attemptsFor, forcedInstaller, installWorkspace, type WorkspaceInput } from './helpers/workspace-install';
+
+// One setup page per toolchain (docs/guide/setup/), each backed by a project of examples/setup/<toolchain>/. The test
+// installs the packed packages and the linked toolchains of this repository into a scratch workspace, copies each
+// example into it, runs `npm run build` then `npm start` as the page writes them, and expects the line of the container.
+// The test adds no file, loader or plugin to an example. It checks the pages (sections, includes, size, links) and that
+// the toolchain versions the build used satisfy the ranges the example declares.
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const SETUP = 'examples/setup';
+const BASE = 'examples/getting-started';
+const EXAMPLES = ['vite', 'rollup', 'rolldown', 'webpack', 'rspack', 'esbuild', 'tsc'] as const;
+const PAGES = ['vite', 'rollup', 'webpack', 'esbuild', 'tsc'] as const;
+const PUBLIC = ['neosyringe', 'core', 'ui', 'cli', 'unplugin'];
+const PACKED = ['@djodjonx/neosyringe', '@djodjonx/neosyringe-core', '@djodjonx/neosyringe-ui', '@djodjonx/neosyringe-cli', '@djodjonx/neosyringe-plugin'];
+const ANSWER = '[LOG] Creating user: John Doe';
+const TOOLCHAINS = ['vite', 'rollup', 'rolldown', 'webpack', '@rspack/core', 'esbuild', 'typescript', 'rollup-plugin-esbuild', 'esbuild-loader', 'ts-patch'];
+const SECTIONS = ['Install', 'Configure', 'Scripts', 'Build and run', 'Common mistakes', 'Next'];
+/** The H2 list of each page: Rolldown follows Build and run on the Rollup page, Rspack on the webpack page. */
+const H2: Record<(typeof PAGES)[number], string[]> = {
+  vite: SECTIONS,
+  rollup: ['Install', 'Configure', 'Scripts', 'Build and run', 'Rolldown', 'Common mistakes', 'Next'],
+  webpack: ['Install', 'Configure', 'Scripts', 'Build and run', 'Rspack', 'Common mistakes', 'Next'],
+  esbuild: SECTIONS,
+  tsc: SECTIONS,
+};
+/** The files of an example that a page includes, by page. */
+const INCLUDED: Record<(typeof PAGES)[number], string[]> = {
+  vite: ['vite/vite.config.ts', 'vite/package.json', 'vite/run.mjs'],
+  rollup: ['rollup/rollup.config.js', 'rollup/package.json', 'rolldown/rolldown.config.js', 'rolldown/package.json'],
+  webpack: ['webpack/webpack.config.js', 'webpack/package.json', 'rspack/rspack.config.js', 'rspack/package.json'],
+  esbuild: ['esbuild/esbuild.config.js', 'esbuild/package.json'],
+  tsc: ['tsc/tsconfig.json', 'tsc/package.json'],
+};
+const MAX_WORDS = 300;
+const FIRST_CODE_LINE = 12;
+const BUILD_TIMEOUT = 120_000;
+
+function read(file: string, base: string = root): string {
+  return readFileSync(path.join(base, file), 'utf8');
+}
+
+/** The file, or '' while it does not exist, so a missing page fails on the assertion about its content. */
+function readOrEmpty(file: string, base: string = root): string {
+  const full = path.join(base, file);
+  return existsSync(full) ? readFileSync(full, 'utf8') : '';
+}
+
+function page(name: string): string {
+  return readOrEmpty(`docs/guide/setup/${name}.md`);
+}
+
+// ---------------------------------------------------------------- the checks, each one a function of text or files
+
+/** The files under `dir`, as `/`-separated paths relative to it. */
+function filesUnder(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  const found: string[] = [];
+  const walk = (current: string): void => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else found.push(path.relative(dir, full).split(path.sep).join('/'));
+    }
+  };
+  walk(dir);
+  return found.sort();
+}
+
+/** Problems of the `src/` of one example against the folder it must copy: same list of files, same bytes. */
+function srcProblems(exampleDir: string, baseDir: string, label: string): string[] {
+  const problems: string[] = [];
+  const expected = filesUnder(baseDir);
+  const actual = filesUnder(path.join(exampleDir, 'src'));
+  for (const file of expected) {
+    if (!actual.includes(file)) problems.push(`${label}: src/${file} is missing, ${BASE}/${file} has no copy`);
+    else if (!readFileSync(path.join(baseDir, file)).equals(readFileSync(path.join(exampleDir, 'src', file)))) {
+      problems.push(`${label}: src/${file} differs from ${BASE}/${file}`);
+    }
+  }
+  for (const file of actual) if (!expected.includes(file)) problems.push(`${label}: src/${file} is not in ${BASE}`);
+  return problems;
+}
+
+type Triple = readonly [number, number, number];
+
+function parseVersion(text: string): Triple | undefined {
+  const found = /^(\d+)\.(\d+)\.(\d+)$/.exec(text);
+  return found === null ? undefined : [Number(found[1]), Number(found[2]), Number(found[3])];
+}
+
+function atLeast(version: Triple, floor: Triple): boolean {
+  for (let at = 0; at < 3; at++) {
+    if ((version[at] ?? 0) !== (floor[at] ?? 0)) return (version[at] ?? 0) > (floor[at] ?? 0);
+  }
+  return true;
+}
+
+/** `x.y.z`, `^x.y.z` or `~x.y.z` only; no semver package. */
+function satisfies(version: string, range: string): boolean | undefined {
+  const found = /^([\^~]?)(\d+\.\d+\.\d+)$/.exec(range);
+  const floor = found === null ? undefined : parseVersion(found[2] ?? '');
+  const actual = parseVersion(version);
+  if (found === null || floor === undefined || actual === undefined) return undefined;
+  const [major, minor] = floor;
+  if (found[1] === '') return actual.join('.') === floor.join('.');
+  if (found[1] === '~') return actual[0] === major && actual[1] === minor && atLeast(actual, floor);
+  if (major > 0) return actual[0] === major && atLeast(actual, floor);
+  if (minor > 0) return actual[0] === 0 && actual[1] === minor && atLeast(actual, floor);
+  return actual.join('.') === floor.join('.');
+}
+
+interface Manifest {
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+}
+
+/**
+ * Problems of one example `package.json`: each dependency is either packed (an archive of the product) or has a version
+ * (`provided`: the toolchains linked or copied for the build), and that version satisfies its range.
+ */
+function rangeProblems(label: string, manifest: Manifest, provided: Readonly<Record<string, string>>, packed: readonly string[]): string[] {
+  const problems: string[] = [];
+  for (const [name, range] of Object.entries({ ...manifest.dependencies, ...manifest.devDependencies })) {
+    if (packed.includes(name)) continue;
+    const version = provided[name];
+    if (version === undefined) {
+      problems.push(`${label}: ${name} is neither linked, copied nor packed`);
+      continue;
+    }
+    const ok = satisfies(version, range);
+    if (ok === undefined) problems.push(`${label}: ${name} range "${range}" is not x.y.z, ^x.y.z or ~x.y.z`);
+    else if (!ok) problems.push(`${label}: ${name} ${version} is outside "${range}"`);
+  }
+  return problems;
+}
+
+/** The text between the H2 `## <name>` and the next H2, '' when the heading is missing. */
+function sectionOf(markdown: string, name: string): string {
+  const lines = markdown.split('\n');
+  const start = lines.findIndex((line) => line === `## ${name}`);
+  if (start === -1) return '';
+  const length = lines.slice(start + 1).findIndex((line) => line.startsWith('## '));
+  return lines.slice(start + 1, length === -1 ? undefined : start + 1 + length).join('\n');
+}
+
+/** The H2 headings of a page, outside code fences. */
+function h2Of(markdown: string): string[] {
+  return proseLines(markdown).filter(({ text }) => text.startsWith('## ')).map(({ text }) => text.slice(3).trim());
+}
+
+/** The targets of the `<<<` lines of a page, with the `{lang}` and `#region` suffixes dropped. */
+function includesOf(markdown: string): string[] {
+  return markdown
+    .split('\n')
+    .filter((line) => line.startsWith('<<<'))
+    .map((line) => (line.slice(3).trim().split(/\s+/)[0] ?? '').replace(/#.*$/, ''));
+}
+
+/** The file an include names, from `docs/`: `@` is the docs folder. */
+function includeFile(target: string, base: string): string {
+  return path.join(base, 'docs', target.replace(/^@\//, ''));
+}
+
+/** Problems of one page on the includes: no inline config, every target exists under `examples/setup/`, the expected files are included. */
+function includeProblems(label: string, markdown: string, base: string, expected: readonly string[]): string[] {
+  const problems: string[] = [];
+  markdown.split('\n').forEach((text, at) => {
+    if (text.startsWith('<<<')) return;
+    if (/neoSyringePlugin\./.test(text) || /@djodjonx\/neosyringe-plugin\/transformer/.test(text)) {
+      problems.push(`${label}:${at + 1} inline config: ${text.trim()}`);
+    }
+  });
+  const targets = includesOf(markdown);
+  for (const target of targets) {
+    const file = includeFile(target, base);
+    if (!existsSync(file)) problems.push(`${label}: include target ${target} does not exist`);
+    else if (!path.relative(path.join(base, SETUP), file).split(path.sep).every((part) => part !== '..')) {
+      problems.push(`${label}: include target ${target} is not under ${SETUP}`);
+    }
+  }
+  for (const file of expected) {
+    if (!targets.some((target) => target.endsWith(`/${SETUP}/${file}`))) problems.push(`${label}: ${file} is not included`);
+  }
+  return problems;
+}
+
+/** The first line (1-based) of a code block: a fence or a `<<<` include. */
+function firstCodeLine(markdown: string): number {
+  const at = markdown.split('\n').findIndex((line) => /^\s*(`{3,}|~{3,})/.test(line) || line.startsWith('<<<'));
+  return at === -1 ? Number.POSITIVE_INFINITY : at + 1;
+}
+
+/** Problems of one page on size: prose words, first code line, Bun or Deno. */
+function sizeProblems(label: string, markdown: string): string[] {
+  const problems: string[] = [];
+  if (markdown === '') return [`${label}: the page does not exist`];
+  const words = proseWords(markdown);
+  if (words > MAX_WORDS) problems.push(`${label}: ${words} prose words, more than ${MAX_WORDS}`);
+  const first = firstCodeLine(markdown);
+  if (first > FIRST_CODE_LINE) problems.push(`${label}: the first code block starts at line ${first}, after line ${FIRST_CODE_LINE}`);
+  const named = /\b(bun|deno)\b/i.exec(markdown);
+  if (named !== null) problems.push(`${label}: names ${named[1]}`);
+  return problems;
+}
+
+// ---------------------------------------------------------------- scratch folders
+
+let scratch: string[] = [];
+
+afterEach(() => {
+  for (const dir of scratch) rmSync(dir, { recursive: true, force: true });
+  scratch = [];
+});
+
+function scratchDir(): string {
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'setup-examples-')));
+  scratch.push(dir);
+  return dir;
+}
+
+function write(file: string, text: string): void {
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, text);
+}
+
+// ---------------------------------------------------------------- the build workspace
+
+let ws = '';
+
+afterAll(() => {
+  if (ws !== '') rmSync(ws, { recursive: true, force: true });
+});
+
+function modules(name: string): string {
+  return realpathSync(path.join(root, 'packages/unplugin/node_modules', name));
+}
+
+function versionOf(directory: string): string {
+  return (JSON.parse(readFileSync(path.join(directory, 'package.json'), 'utf8')) as { version: string }).version;
+}
+
+/** The toolchains linked from this repository, by package name. TypeScript is the repository's own, copied into the tsc project. */
+function linkedToolchains(): Record<string, string> {
+  return {
+    typescript: path.join(root, 'node_modules/typescript'),
+    vite: modules('vite'),
+    rollup: modules('rollup'),
+    rolldown: modules('rolldown'),
+    webpack: modules('webpack'),
+    esbuild: modules('esbuild'),
+    'rollup-plugin-esbuild': modules('rollup-plugin-esbuild'),
+    'esbuild-loader': modules('esbuild-loader'),
+    '@rspack/core': modules('@rspack/core'),
+    'ts-patch': modules('ts-patch'),
+  };
+}
+
+function workspaceInput(dir: string): WorkspaceInput {
+  const prefixes: Record<string, string> = {
+    neosyringe: 'djodjonx-neosyringe-0',
+    core: 'djodjonx-neosyringe-core-',
+    ui: 'djodjonx-neosyringe-ui-',
+    cli: 'djodjonx-neosyringe-cli-',
+    unplugin: 'djodjonx-neosyringe-plugin-',
+  };
+  const files = readdirSync(path.join(dir, 'archives'));
+  const archive = (name: string): string => path.join(dir, 'archives', files.find((file) => file.startsWith(prefixes[name] ?? '\0')) ?? '');
+  return {
+    dir,
+    archives: {
+      '@djodjonx/neosyringe': archive('neosyringe'),
+      '@djodjonx/neosyringe-core': archive('core'),
+      '@djodjonx/neosyringe-ui': archive('ui'),
+      '@djodjonx/neosyringe-cli': archive('cli'),
+      '@djodjonx/neosyringe-plugin': archive('unplugin'),
+    },
+    overridden: ['@djodjonx/neosyringe-core', '@djodjonx/neosyringe-ui'],
+    linked: linkedToolchains(),
+    workspaces: ['packages/*'],
+  };
+}
+
+function installWorkspaceOnce(): void {
+  ws = realpathSync(mkdtempSync(path.join(tmpdir(), 'neosyringe-setup-examples-')));
+  mkdirSync(path.join(ws, 'archives'));
+  placeArchives(path.join(ws, 'archives'), process.env.NEOSYRINGE_CANDIDATE, root, PUBLIC);
+  installWorkspace(workspaceInput(ws), attemptsFor(forcedInstaller(process.env.NEOSYRINGE_WORKSPACE_INSTALLER)));
+}
+
+function run(command: string, args: readonly string[], cwd: string): { stdout: string; stderr: string; status: number | null } {
+  const ran = spawnSync(command, args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, NODE_ENV: 'production' } });
+  return { stdout: ran.stdout, stderr: ran.stderr, status: ran.status };
+}
+
+/** The `.js` files of a folder, recursively, concatenated: the output of a build. */
+function outputOf(dist: string): string {
+  return filesUnder(dist)
+    .filter((file) => file.endsWith('.js'))
+    .map((file) => readFileSync(path.join(dist, file), 'utf8'))
+    .join('\n');
+}
+
+/**
+ * The tsc project holds its own patched copy of the repository's TypeScript: `ts-patch install -s` (the `prepare` script
+ * of the example, which the installs of this test skip with `--ignore-scripts`) runs on the copy, and
+ * `node_modules/.bin/tsc` of the project links to the copy, so `npm run build` runs the patched `tsc`.
+ */
+function patchTypescript(project: string): void {
+  const copy = path.join(project, 'node_modules/typescript');
+  cpSync(linkedToolchains().typescript ?? '', copy, { recursive: true, dereference: true });
+  const patched = run(process.execPath, [path.join(modules('ts-patch'), 'bin/ts-patch.js'), 'install', '-s', '--no-cache', '--dir', copy], project);
+  expect(patched.status, `ts-patch install\n${patched.stdout}\n${patched.stderr}`).toBe(0);
+  mkdirSync(path.join(project, 'node_modules/.bin'), { recursive: true });
+  symlinkSync('../typescript/bin/tsc', path.join(project, 'node_modules/.bin/tsc'));
+  expect(realpathSync(path.join(project, 'node_modules/.bin/tsc'))).toBe(realpathSync(path.join(copy, 'bin/tsc')));
+  const checked = run(process.execPath, [path.join(modules('ts-patch'), 'bin/ts-patch.js'), 'check', '--dir', copy], project);
+  expect(`${checked.stdout}${checked.stderr}`, 'ts-patch check on the copy').toMatch(/patched/i);
+}
+
+/** Versions of the toolchains of the build: the linked ones, and the copy of TypeScript in the project. */
+function providedVersions(): Record<string, string> {
+  const provided: Record<string, string> = {};
+  for (const name of TOOLCHAINS) provided[name] = versionOf(linkedToolchains()[name] ?? '');
+  return provided;
+}
+
+// ---------------------------------------------------------------- tests
+
+describe('setup examples', () => {
+  it('five pages exist, sidebar lists them', () => {
+    for (const name of PAGES) expect(existsSync(path.join(root, `docs/guide/setup/${name}.md`)), `docs/guide/setup/${name}.md`).toBe(true);
+    const config = read('docs/.vitepress/config.ts');
+    const at = config.indexOf("text: 'Set up by toolchain'");
+    expect(at, 'the sidebar has a group "Set up by toolchain"').toBeGreaterThanOrEqual(0);
+    const items = /items:\s*\[([\s\S]*?)\n\s*\]/.exec(config.slice(at))?.[1] ?? '';
+    const links = [...items.matchAll(/link:\s*'([^']+)'/g)].map((match) => match[1]);
+    expect(links).toEqual(PAGES.map((name) => `/guide/setup/${name}`));
+  });
+
+  it('each page holds its H2 list', () => {
+    for (const name of PAGES) {
+      expect(h2Of(page(name)), name).toEqual(H2[name]);
+    }
+    // The helper sees an H2 inside a code fence as code, not as a heading.
+    expect(h2Of('## One\n\n```md\n## Two\n```\n\n## Three\n')).toEqual(['One', 'Three']);
+  });
+
+  it('no inline config', () => {
+    for (const name of PAGES) {
+      expect(includeProblems(`${name}.md`, page(name), root, INCLUDED[name]), name).toEqual([]);
+    }
+    const base = scratchDir();
+    write(path.join(base, SETUP, 'vite/vite.config.ts'), 'export default {};\n');
+    write(path.join(base, 'docs/guide/setup/p.md'), '<<< @/../examples/setup/vite/vite.config.ts\n');
+    expect(includeProblems('p.md', read('docs/guide/setup/p.md', base), base, ['vite/vite.config.ts'])).toEqual([]);
+    expect(includeProblems('p.md', 'plugins: [neoSyringePlugin.vite()]\n', base, [])).toEqual(['p.md:1 inline config: plugins: [neoSyringePlugin.vite()]']);
+    expect(includeProblems('p.md', '{ "transform": "@djodjonx/neosyringe-plugin/transformer" }\n', base, [])).toHaveLength(1);
+    expect(includeProblems('p.md', '<<< @/../examples/setup/vite/missing.ts\n', base, [])).toEqual(['p.md: include target @/../examples/setup/vite/missing.ts does not exist']);
+    expect(includeProblems('p.md', '<<< @/../examples/setup/vite/vite.config.ts\n', base, ['rollup/rollup.config.js'])).toEqual(['p.md: rollup/rollup.config.js is not included']);
+  });
+
+  it('page limits', () => {
+    for (const name of PAGES) expect(sizeProblems(`${name}.md`, page(name)), name).toEqual([]);
+    const words = `# T\n\n${'word '.repeat(MAX_WORDS + 1)}\n\n\`\`\`bash\nx\n\`\`\`\n`;
+    expect(sizeProblems('p.md', words)).toEqual([`p.md: ${MAX_WORDS + 2} prose words, more than ${MAX_WORDS}`]);
+    const late = `# T\n${'\ntext\n'.repeat(FIRST_CODE_LINE)}\n\`\`\`bash\nx\n\`\`\`\n`;
+    expect(sizeProblems('p.md', late)).toHaveLength(1);
+    expect(sizeProblems('p.md', '# T\n\n```bash\nx\n```\n\nRun it with Bun.\n')).toEqual(['p.md: names Bun']);
+    expect(sizeProblems('p.md', '# T\n\n<<< @/../examples/setup/vite/vite.config.ts\n')).toEqual([]);
+  });
+
+  it('each example builds and runs', () => {
+    installWorkspaceOnce();
+    for (const name of EXAMPLES) {
+      const project = path.join(ws, 'projects', name);
+      cpSync(path.join(root, SETUP, name), project, { recursive: true });
+      if (name === 'tsc') patchTypescript(project);
+      const built = run('npm', ['run', 'build'], project);
+      expect(built.status, `${name}: npm run build\n${built.stdout}\n${built.stderr}`).toBe(0);
+      expect(outputOf(path.join(project, 'dist')), `${name}: the generated container is in the output`).toContain('NEO_CONTAINER_DESTROYED');
+      const started = run('npm', ['start'], project);
+      expect(started.status, `${name}: npm start\n${started.stdout}\n${started.stderr}`).toBe(0);
+      expect(started.stdout, `${name}: npm start`).toContain(ANSWER);
+    }
+    // The versions the builds used are inside the ranges the examples declare.
+    const provided = providedVersions();
+    for (const name of EXAMPLES) {
+      const manifest = JSON.parse(read(`${SETUP}/${name}/package.json`)) as Manifest;
+      expect(rangeProblems(name, manifest, provided, PACKED), name).toEqual([]);
+    }
+    // The tsc project built with the patched copy: its `.bin/tsc` is a link to it.
+    expect(lstatSync(path.join(ws, 'projects/tsc/node_modules/.bin/tsc')).isSymbolicLink()).toBe(true);
+  }, 20 * BUILD_TIMEOUT);
+
+  it('src compare failures', () => {
+    for (const name of EXAMPLES) expect(srcProblems(path.join(root, SETUP, name), path.join(root, BASE), name), name).toEqual([]);
+
+    const copy = (): string => {
+      const dir = scratchDir();
+      cpSync(path.join(root, BASE), path.join(dir, 'src'), { recursive: true });
+      return dir;
+    };
+    const base = path.join(root, BASE);
+    const changed = copy();
+    writeFileSync(path.join(changed, 'src/container.ts'), `${read(`${BASE}/container.ts`)}// drift\n`);
+    expect(srcProblems(changed, base, 'x')).toEqual([`x: src/container.ts differs from ${BASE}/container.ts`]);
+
+    const extra = copy();
+    writeFileSync(path.join(extra, 'src/extra.ts'), 'export {};\n');
+    expect(srcProblems(extra, base, 'x')).toEqual([`x: src/extra.ts is not in ${BASE}`]);
+
+    const missing = copy();
+    rmSync(path.join(missing, 'src/services/logger.ts'));
+    expect(srcProblems(missing, base, 'x')).toEqual([`x: src/services/logger.ts is missing, ${BASE}/services/logger.ts has no copy`]);
+  });
+
+  it('range check failures', () => {
+    const provided = { vite: '8.3.6', typescript: '5.9.3', rollup: '4.59.0' };
+    const check = (devDependencies: Record<string, string>): string[] => rangeProblems('x', { devDependencies }, provided, ['@djodjonx/neosyringe-plugin']);
+    expect(check({ vite: '8.3.6', typescript: '^5.9.3', rollup: '~4.59.0', '@djodjonx/neosyringe-plugin': '^0.6.1' })).toEqual([]);
+    expect(check({ vite: '8.3.7' })).toEqual(['x: vite 8.3.6 is outside "8.3.7"']);
+    expect(check({ typescript: '^5.10.0' })).toEqual(['x: typescript 5.9.3 is outside "^5.10.0"']);
+    expect(check({ rollup: '~4.58.0' })).toEqual(['x: rollup 4.59.0 is outside "~4.58.0"']);
+    expect(check({ vite: '>=8.0.0' })).toEqual(['x: vite range ">=8.0.0" is not x.y.z, ^x.y.z or ~x.y.z']);
+    expect(check({ vite: '^8' })).toEqual(['x: vite range "^8" is not x.y.z, ^x.y.z or ~x.y.z']);
+    expect(check({ vite: '8.x' })).toEqual(['x: vite range "8.x" is not x.y.z, ^x.y.z or ~x.y.z']);
+    expect(check({ vite: '*' })).toEqual(['x: vite range "*" is not x.y.z, ^x.y.z or ~x.y.z']);
+    expect(check({ left: '1.0.0' })).toEqual(['x: left is neither linked, copied nor packed']);
+    expect(rangeProblems('x', { dependencies: { left: '1.0.0' } }, provided, [])).toEqual(['x: left is neither linked, copied nor packed']);
+    // A caret on 0.y.z stays inside 0.y.
+    expect(rangeProblems('x', { devDependencies: { a: '^0.6.1' } }, { a: '0.7.0' }, [])).toEqual(['x: a 0.7.0 is outside "^0.6.1"']);
+    // Each real example declares ranges the linked toolchains satisfy.
+    for (const name of EXAMPLES) {
+      expect(existsSync(path.join(root, SETUP, name, 'package.json')), `${name}: package.json exists`).toBe(true);
+      const manifest = JSON.parse(readOrEmpty(`${SETUP}/${name}/package.json`) || '{}') as Manifest;
+      expect(rangeProblems(name, manifest, providedVersions(), PACKED), name).toEqual([]);
+    }
+    // The workspace links the toolchains the contract names.
+    const real = providedVersions();
+    expect(Object.keys(real).sort()).toEqual([...TOOLCHAINS].sort());
+  });
+
+  it('rollup example and page', () => {
+    const manifest = JSON.parse(readOrEmpty(`${SETUP}/rollup/package.json`) || '{}') as Manifest;
+    const names = Object.keys({ ...manifest.dependencies, ...manifest.devDependencies });
+    expect(names).toContain('rollup-plugin-esbuild');
+    expect(names).not.toContain('@rollup/plugin-typescript');
+    const mistakes = sectionOf(page('rollup'), 'Common mistakes');
+    expect(mistakes).toContain('NEO_BUNDLER_UNSUPPORTED');
+    expect(mistakes).toMatch(/\]\(\/api\/errors[#)]/);
+  });
+
+  it('tsc prepare and guard', () => {
+    const manifest = JSON.parse(readOrEmpty(`${SETUP}/tsc/package.json`) || '{}') as { scripts?: Record<string, string> };
+    expect(manifest.scripts?.prepare).toBe('ts-patch install -s');
+    expect(manifest.scripts?.build).toBe('neosyringe-tsc-guard && tsc');
+    expect(includesOf(page('tsc')).some((target) => target.endsWith(`/${SETUP}/tsc/package.json`)), 'the tsc page includes the package.json').toBe(true);
+  });
+
+  it('pages links', () => {
+    for (const name of PAGES) {
+      const text = page(name);
+      expect(text, `${name}: Installation`).toContain('](/guide/getting-started#installation)');
+      expect(text, `${name}: plugin options`).toContain('](/api/configuration#plugin-options)');
+    }
+  });
+});
