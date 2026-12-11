@@ -51,7 +51,7 @@ const NEW_SECTIONS: Record<string, readonly string[]> = {
 };
 
 /** The legend of the Badge: one section of one page reachable from the sidebar. Its Badge shows the marker and names no API. */
-const LEGEND = { file: 'docs/guide/what-is-neo-syringe.md', heading: 'Version markers' } as const;
+const LEGEND = { file: 'docs/guide/production-support.md', heading: 'Version markers' } as const;
 
 const MAIN_ONLY: readonly RegExp[] = [
   /\bresolveMany\b/,

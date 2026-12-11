@@ -23,7 +23,7 @@ yarn add -D @djodjonx/neosyringe-plugin esbuild typescript
 
 :::
 
-Check the requirements on [Installation](/guide/getting-started#installation).
+Check the requirements on [Installation](/guide/installation).
 
 ## Configure
 
@@ -51,5 +51,5 @@ The last command prints `[LOG] Creating user: John Doe`.
 
 ## Next
 
-- [Installation](/guide/getting-started#installation): requirements and the TypeScript range.
+- [Installation](/guide/installation): requirements and the TypeScript range.
 - [Plugin options](/api/configuration#plugin-options): every option of the plugin.

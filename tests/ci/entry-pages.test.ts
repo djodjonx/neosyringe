@@ -66,7 +66,7 @@ describe('entry pages (#180)', () => {
     expect(headings.slice(0, next).map((heading) => /^(\d+)\. /.exec(heading)?.[1])).toEqual(['1', '2', '3']);
 
     const body = beforeNext(page);
-    const fences = [...body.matchAll(/^```(\S*)/gm)].map((match) => match[1] ?? '');
+    const fences = [...body.matchAll(/^```(\S*)\n[\s\S]*?^```$/gm)].map((match) => match[1] ?? '');
     expect(fences.filter((info) => !['bash', 'sh', 'shell', 'console'].includes(info)), 'a fenced block that is not a shell command').toEqual([]);
     const includes = [...body.matchAll(/^<<< (\S+)/gm)].map((match) => match[1] ?? '');
     expect(includes.filter((target) => !target.startsWith('@/../examples/')), 'an include outside examples/').toEqual([]);

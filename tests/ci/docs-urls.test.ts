@@ -109,6 +109,12 @@ const MOVED_PAGES = [
   'production-readiness',
 ];
 const GITHUB_COPY = 'https://github.com/djodjonx/neosyringe/blob/main/contributing';
+/** The three entry pages replaced by Introduction, Quick start and Installation (#180): they redirect to site pages. */
+const ENTRY_REDIRECTS = {
+  '/guide/what-is-neo-syringe': '/guide/',
+  '/guide/why-neo-syringe': '/guide/',
+  '/guide/getting-started': '/guide/quick-start',
+};
 
 describe('the maintainer pages moved to contributing/', () => {
   it('no tracked file is left under the old docs paths and contributing holds the 363 moved files', () => {
@@ -121,9 +127,9 @@ describe('the maintainer pages moved to contributing/', () => {
     const expected = Object.fromEntries(
       MOVED_PAGES.map((page) => [`/${page}`, `${GITHUB_COPY}/${page === 'production-readiness' ? 'release/production-readiness' : page}.md`]),
     );
-    expect(REDIRECTS).toEqual(expected);
+    expect(REDIRECTS).toEqual({ ...expected, ...ENTRY_REDIRECTS });
     const files = new Set(tracked('contributing'));
-    for (const target of Object.values(REDIRECTS)) {
+    for (const target of Object.values(expected)) {
       expect(target.startsWith(`${GITHUB_COPY}/`), target).toBe(true);
       expect(files.has(`contributing/${target.slice(GITHUB_COPY.length + 1)}`), `${target} is a tracked file`).toBe(true);
     }

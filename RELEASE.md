@@ -111,7 +111,7 @@ npm view @djodjonx/neosyringe dist-tags --json
 
 `next` doit être la nouvelle version. `latest` reste la précédente.
 
-Dans un projet vide, installez le staging puis suivez le build de Getting Started (`docs/guide/getting-started.md:24-27`, `docs/guide/getting-started.md:41`) :
+Dans un projet vide, installez le staging puis suivez Installation (`docs/guide/installation.md:7`, `docs/guide/installation.md:43`) et le build de Quick start (`docs/guide/quick-start.md:12-14`) :
 
 ```bash
 npm install @djodjonx/neosyringe@next

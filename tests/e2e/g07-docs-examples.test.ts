@@ -34,10 +34,11 @@ const INCLUDES = [
   ['guide/async-factories.md', 'signal.ts', 'cancel', 'new-api'],
   ['guide/disposable.md', 'disposal.ts', 'container', 'new-api'],
   ['guide/disposable.md', 'disposal.ts', 'destroy', 'new-api'],
-  ['guide/getting-started.md', 'services/logger.ts', 'logger', 'getting-started'],
-  ['guide/getting-started.md', 'services/user.service.ts', 'user-service', 'getting-started'],
-  ['guide/getting-started.md', 'container.ts', 'container', 'getting-started'],
-  ['guide/getting-started.md', 'main.ts', 'main', 'getting-started'],
+  ['guide/index.md', 'container.ts', 'container', 'getting-started'],
+  ['guide/quick-start.md', 'services/logger.ts', 'logger', 'getting-started'],
+  ['guide/quick-start.md', 'services/user.service.ts', 'user-service', 'getting-started'],
+  ['guide/quick-start.md', 'container.ts', 'container', 'getting-started'],
+  ['guide/quick-start.md', 'main.ts', 'main', 'getting-started'],
 ] as const;
 
 const scratch: string[] = [];
@@ -69,6 +70,12 @@ function expectedValues(): Record<string, unknown> {
 
 function fencedBlocks(markdown: string): string[] {
   return [...markdown.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].map((match) => match[1] ?? '');
+}
+
+/** The fenced blocks of a page, then the files its `<<< @/../` lines include: what a reader sees on a setup page. */
+function blocksWithIncludes(markdown: string): string[] {
+  const included = [...markdown.matchAll(/^<<< @\/\.\.\/([^\s#{]+)/gm)].map((match) => readFileSync(path.join(repoRoot, match[1] ?? ''), 'utf8'));
+  return [...fencedBlocks(markdown), ...included];
 }
 
 function markdownFiles(dir: string): string[] {
@@ -258,7 +265,7 @@ describe('G07 immediate corrections', () => {
 
     // No page of the plugin calls a bare `webpack()` or `rspack()`: the package exports neither name.
     const bare: string[] = [];
-    for (const file of ['README.md', 'docs/guide/getting-started.md', 'docs/api/configuration.md', 'packages/neosyringe/USAGE.md']) {
+    for (const file of ['README.md', 'docs/guide/setup/webpack.md', 'docs/api/configuration.md', 'packages/neosyringe/USAGE.md']) {
       for (const block of fencedBlocks(textOf(path.join(repoRoot, file)))) {
         for (const found of block.matchAll(/(?<![.\w])(webpack|rspack)\(/g)) bare.push(`${file}: ${found[0]}`);
       }
@@ -268,12 +275,12 @@ describe('G07 immediate corrections', () => {
 
   it('G07-P13 the webpack snippets call neoSyringePlugin.webpack, which is what the built package exports', () => {
     const plugin: { webpack?: unknown; neoSyringePlugin?: { webpack?: unknown } } = pluginRequire('./dist/index.cjs');
-    const pages = [path.join(repoRoot, 'README.md'), path.join(docsDir, 'guide/getting-started.md')];
+    const pages = [path.join(repoRoot, 'README.md'), path.join(docsDir, 'guide/setup/webpack.md')];
 
     expect(plugin.webpack).toBeUndefined();
     expect(typeof plugin.neoSyringePlugin?.webpack).toBe('function');
     for (const page of pages) {
-      const webpackBlocks = fencedBlocks(textOf(page)).filter((block) => /\.webpack\(/.test(block));
+      const webpackBlocks = blocksWithIncludes(textOf(page)).filter((block) => /\.webpack\(/.test(block));
       expect(webpackBlocks.length, path.relative(repoRoot, page)).toBeGreaterThan(0);
       for (const block of webpackBlocks) {
         expect(block, path.relative(repoRoot, page)).toContain('neoSyringePlugin.webpack(');

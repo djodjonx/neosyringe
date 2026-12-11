@@ -6,6 +6,9 @@
  * Keep this file dependency-free and erasable TypeScript (no enum, no import): plain `node` loads it.
  */
 export const REDIRECTS: Readonly<Record<string, string>> = {
+  '/guide/what-is-neo-syringe': '/guide/',
+  '/guide/why-neo-syringe': '/guide/',
+  '/guide/getting-started': '/guide/quick-start',
   '/release/candidate-changelog': 'https://github.com/djodjonx/neosyringe/blob/main/contributing/release/candidate-changelog.md',
   '/release/compatibility': 'https://github.com/djodjonx/neosyringe/blob/main/contributing/release/compatibility.md',
   '/release/exact-archives': 'https://github.com/djodjonx/neosyringe/blob/main/contributing/release/exact-archives.md',

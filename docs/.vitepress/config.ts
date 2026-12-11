@@ -58,7 +58,7 @@ export default withMermaid(defineConfig({
     logo: '/logo.png',
 
     nav: [
-      { text: 'Guide', link: '/guide/getting-started' },
+      { text: 'Guide', link: '/guide/quick-start' },
       { text: 'API', link: '/api/types' },
       {
         text: 'Examples',
@@ -84,9 +84,9 @@ export default withMermaid(defineConfig({
         {
           text: 'Introduction',
           items: [
-            { text: 'What is NeoSyringe?', link: '/guide/what-is-neo-syringe' },
-            { text: 'Getting Started', link: '/guide/getting-started' },
-            { text: 'Why NeoSyringe?', link: '/guide/why-neo-syringe' },
+            { text: 'Introduction', link: '/guide/' },
+            { text: 'Quick start', link: '/guide/quick-start' },
+            { text: 'Installation', link: '/guide/installation' },
             { text: 'Alternatives', link: '/guide/alternatives' },
           ]
         },

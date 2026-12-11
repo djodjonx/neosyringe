@@ -23,7 +23,7 @@ yarn add -D @djodjonx/neosyringe-plugin rollup rollup-plugin-esbuild esbuild typ
 
 :::
 
-Check the requirements on [Installation](/guide/getting-started#installation).
+Check the requirements on [Installation](/guide/installation).
 
 ## Configure
 
@@ -63,5 +63,5 @@ npm install -D @djodjonx/neosyringe-plugin rolldown typescript
 
 ## Next
 
-- [Installation](/guide/getting-started#installation): requirements and the TypeScript range.
+- [Installation](/guide/installation): requirements and the TypeScript range.
 - [Plugin options](/api/configuration#plugin-options): every option of the plugin.
