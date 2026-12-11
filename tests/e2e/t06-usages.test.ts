@@ -313,6 +313,11 @@ function e2eUse(token: string, exportName: string): string {
   ].join('\n');
 }
 
+/** The text without the color codes a bundler prints when the terminal supports them (CI does). */
+function uncolored(text: string): string {
+  return text.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g'), '');
+}
+
 function placeTree(files: Record<string, string>): string {
   const dir = mkdtempSync(path.join(tmpdir(), 't06-e2e-'));
   const syringe = path.join(E2E_ROOT, 'packages/neosyringe').replace(/\\/g, '/');
@@ -414,8 +419,9 @@ describe('T06 vite build usage errors', () => {
       expect(both).toContain('Build failed with 1 error');
       expect(both).toContain('NEO-SYRINGE: 2 invalid resolve call(s) found!');
       expect(both.split('invalid resolve call(s)').length - 1).toBe(1);
-      expect(both).toMatch(/^use\.ts:4:\d+ error NEO_MISSING_PROVIDER$/m);
-      expect(both).toMatch(/^other\.ts:4:\d+ error NEO_MISSING_PROVIDER$/m);
+      // On Windows the temporary folder may come through its short name, so a folder may precede the file.
+      expect(uncolored(both)).toMatch(/^(?:.*[\\/])?use\.ts:4:\d+ error NEO_MISSING_PROVIDER$/m);
+      expect(uncolored(both)).toMatch(/^(?:.*[\\/])?other\.ts:4:\d+ error NEO_MISSING_PROVIDER$/m);
     } finally {
       rmSync(one, { recursive: true, force: true });
       rmSync(two, { recursive: true, force: true });
@@ -441,12 +447,12 @@ describe('T06 vite build usage errors', () => {
     try {
       const receiver = await viteBuildMessage(unknown, 'use.ts');
       expect(receiver).toContain('NEO-SYRINGE: 1 invalid resolve call(s) found!');
-      expect(receiver).toMatch(/^use\.ts:3:\d+ error NEO_UNKNOWN_CONTAINER$/m);
+      expect(uncolored(receiver)).toMatch(/^(?:.*[\\/])?use\.ts:3:\d+ error NEO_UNKNOWN_CONTAINER$/m);
       expect(receiver).not.toContain('unregistered token');
       const provider = await viteBuildMessage(missing, 'use.ts');
       expect(provider).toContain('NEO-SYRINGE: 1 invalid resolve call(s) found!');
       expect(provider).toContain('NEO_MISSING_PROVIDER');
-      expect(provider).toMatch(/^use\.ts:4:\d+ error NEO_MISSING_PROVIDER$/m);
+      expect(uncolored(provider)).toMatch(/^(?:.*[\\/])?use\.ts:4:\d+ error NEO_MISSING_PROVIDER$/m);
       expect(provider).not.toContain('unregistered token');
     } finally {
       rmSync(unknown, { recursive: true, force: true });

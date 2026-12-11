@@ -78,7 +78,8 @@ const FILES = { 'src/container.ts': CONTAINER, 'src/main.ts': MAIN };
 const trees: string[] = [];
 afterEach(() => {
   vi.unstubAllEnvs();
-  for (const dir of trees.splice(0)) rmSync(dir, { recursive: true, force: true });
+  // Windows keeps a folder busy for a moment after a build: retry.
+  for (const dir of trees.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 /** The text without the color codes a bundler prints when the terminal supports them (CI does). */
@@ -283,7 +284,8 @@ describe('T26 build errors print the block of the CLI', () => {
     const container = path.join(dir, 'src/container.ts');
     const error = await rollupFailure(dir);
     expect(error.id).toBe(container);
-    expect(error.loc).toEqual({ file: container, line: 12, column: 6 });
+    // The program names the file with forward slashes, also on Windows.
+    expect(error.loc).toEqual({ file: container.replace(/\\/g, '/'), line: 12, column: 6 });
     expect(String(error.message)).toContain(BOTH_BLOCKS);
   }, 30_000);
 
