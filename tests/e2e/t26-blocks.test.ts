@@ -78,8 +78,15 @@ const FILES = { 'src/container.ts': CONTAINER, 'src/main.ts': MAIN };
 const trees: string[] = [];
 afterEach(() => {
   vi.unstubAllEnvs();
-  // Windows keeps a folder busy for a moment after a build: retry.
-  for (const dir of trees.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  for (const dir of trees.splice(0)) {
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    } catch (error) {
+      // Windows keeps the folder of a Rollup build busy after the build; the system cleans its temporary folder. Any other failure is real.
+      const code = (error as { code?: string }).code;
+      if (process.platform !== 'win32' || (code !== 'EBUSY' && code !== 'EPERM')) throw error;
+    }
+  }
 });
 
 /** The text without the color codes a bundler prints when the terminal supports them (CI does). */
