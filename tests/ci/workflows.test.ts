@@ -283,6 +283,14 @@ describe('CI workflows', () => {
     expect(consumerAt).toBeGreaterThan(checkAt);
   });
 
+  it('T15 distribution runs attw after the build', () => {
+    const commands = runs(loadJobs('.github/workflows/ci.yml').distribution!);
+    const buildAt = commands.indexOf('pnpm build');
+    const attwAt = commands.indexOf('node scripts/ci/attw.mjs');
+    expect(buildAt).toBeGreaterThanOrEqual(0);
+    expect(attwAt).toBeGreaterThan(buildAt);
+  });
+
   it('T15 distribution runs consumer-dist after check-dist on each TypeScript of the matrix', () => {
     const parsed: unknown = parse(readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8'));
     if (!isRecord(parsed) || !isRecord(parsed.jobs) || !isRecord(parsed.jobs.distribution)) throw new Error('no distribution job');
