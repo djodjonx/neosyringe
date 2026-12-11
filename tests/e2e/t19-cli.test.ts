@@ -130,7 +130,8 @@ describe('T19 CLI end to end', () => {
     expect(JSON.parse(asJson.stdout).fatal).toContain('--explain');
     expect(twoDocuments.status).toBe(2);
     expect(JSON.parse(twoDocuments.stdout).fatal).toContain('--retention-report');
-  });
+    // Five CLI launches in a row: slow on Windows, 3776 ms on main against the 5000 ms default.
+  }, 30_000);
 
   it('T19 --explain exits 0, 1 for an absent token, 1 for an unknown container', () => {
     const found = run(goodDir, ['--explain', 'E2eRepo', '--json']);
