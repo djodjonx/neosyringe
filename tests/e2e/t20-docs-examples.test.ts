@@ -1116,11 +1116,11 @@ describe('T20 guide claims that round 1 got wrong', () => {
     expect(guideText('guide/states-and-ownership.md')).not.toContain('Not checked here');
   });
 
-  it('the alternatives page cites where the undeclared token boundary is reported', () => {
+  it('the alternatives page names NEO_TOKEN_BOUNDARY_UNSUPPORTED for an undeclared token boundary', () => {
     const text = guideText('guide/alternatives.md');
     expect(text).not.toContain('generator/tokensManifest.ts:251');
-    expect(text).toContain('packages/core/src/analyzer/shared/tokensManifest.ts:66');
-    expect(text).toContain('packages/core/src/analyzer/collectors/ConfigCollector.ts:506');
+    expect(text).toContain('an undeclared boundary is reported with `NEO_TOKEN_BOUNDARY_UNSUPPORTED`');
+    expect(text).not.toContain('packages/core/');
   });
 
   it('T20 configuration page refuses a definePartialConfig call inside extends', () => {
