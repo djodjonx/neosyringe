@@ -484,6 +484,15 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
       },
     },
 
+    rolldown: {
+      // Rolldown does not read the `rollup` block. A closed watch build ends the session, as for Rollup.
+      closeWatcher() {
+        clearCollisions();
+        closeSession('free');
+        foldedModules.clear();
+      },
+    },
+
     webpack(compiler) {
       bundlerRoot = compiler.context;
       if (meta.framework !== 'webpack') return;

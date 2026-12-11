@@ -35,6 +35,25 @@ export default {
 
 NeoSyringe reads the TypeScript source. `@rollup/plugin-typescript` compiles files before any plugin sees them and is refused with `NEO_BUNDLER_UNSUPPORTED`. Use `rollup-plugin-esbuild` as above.
 
+### Rolldown
+
+```typescript
+// rolldown.config.ts
+import { defineConfig } from 'rolldown';
+import { neoSyringePlugin } from '@djodjonx/neosyringe-plugin';
+
+export default defineConfig({
+  input: 'src/main.ts',
+  output: {
+    file: 'dist/bundle.js',
+    format: 'esm'
+  },
+  plugins: [neoSyringePlugin.rolldown()]
+});
+```
+
+Rolldown strips the TypeScript itself: no TypeScript plugin is needed.
+
 ### Webpack
 
 ```javascript
@@ -84,11 +103,11 @@ module.exports = {
 
 ### Plugin options <Badge type="tip" text="main only" />
 
-Every entry point (`.vite()`, `.rollup()`, `.webpack()`, `.esbuild()`, `.rspack()`) takes `NeoSyringePluginOptions`:
+Every entry point (`.vite()`, `.rollup()`, `.rolldown()`, `.webpack()`, `.esbuild()`, `.rspack()`) takes `NeoSyringePluginOptions`:
 
 | Option | Default | Effect |
 |--------|---------|--------|
-| `project` | nearest `tsconfig.json` from the bundler root | tsconfig to compile with. A relative path starts at that root (Vite `root`, webpack/Rspack `context`, esbuild `absWorkingDir`; Rollup: the working directory). |
+| `project` | nearest `tsconfig.json` from the bundler root | tsconfig to compile with. A relative path starts at that root (Vite `root`, webpack/Rspack `context`, esbuild `absWorkingDir`; Rollup and Rolldown: the working directory). |
 | `debug` | `false` | Embeds `_graph` data. Forced off when `NODE_ENV=production`. |
 | `devtools` | `false` | Graph page on the Vite dev server only. |
 | `validation` | `'strict'` | **Drives only the usage check at the end of the build.** The analyzer that transforms each file stays strict, so `'compatible'` does not make a factory without `dependencies` legal. See the [migration guide](/guide/migration#validation-compatible-does-not-rescue-it-in-the-plugin). |
