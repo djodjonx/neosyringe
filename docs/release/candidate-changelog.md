@@ -18,7 +18,7 @@ Packages with code changes: `@djodjonx/neosyringe-core`, `@djodjonx/neosyringe-p
 
 Packages with code changes: `@djodjonx/neosyringe-core`, `@djodjonx/neosyringe`.
 
-- **Breaking** [MG-03]: injections are checked with a mapped type, `Constructor<T>` is `new (...args: never[]) => T`, and the `any` defaults of `Token`, `Injection` and `PropertyToken` are now `unknown`. 1000 and 10000 inline registrations compile without TS2589 (`312316c`, `d73bdd4`, `da6641b`).
+- **Breaking** [MG-03]: injections are checked with a mapped type, `Constructor<T>` is `new (...args: never[]) => T`, and the `any` defaults of `Token`, `Injection` and `PropertyToken` are now `unknown`. 1000 and 10000 inline registrations compile without TS2589 (`312316c`, `d73bdd4`, `da6641b`). 1100 to 10000 distinct classes, one file each with constructors on earlier classes, compile without TS2590 or TS2589: the `never` overload of `defineBuilderConfig` now comes last.
 - Cycle search uses an explicit stack and lifecycle ordering a heap, so deep graphs no longer raise `RangeError` (`cbc19d1`, `1afe365`).
 
 ## Stage C: one analysis, typed emitted code, source maps (topics 03, 23)

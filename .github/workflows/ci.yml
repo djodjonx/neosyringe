@@ -145,6 +145,18 @@ jobs:
       - name: Scale consumer types 10000 from the packed archive
         run: node scripts/ci/consumer-types-scale.mjs 10000 --pack
 
+      - name: Scale consumer types 1100 distinct classes
+        run: node scripts/ci/consumer-types-scale.mjs 1100 --distinct
+
+      - name: Scale consumer types 10000 distinct classes
+        run: node scripts/ci/consumer-types-scale.mjs 10000 --distinct
+
+      - name: Scale consumer types 1100 distinct classes from the packed archive
+        run: node scripts/ci/consumer-types-scale.mjs 1100 --distinct --pack
+
+      - name: Scale consumer types 10000 distinct classes from the packed archive
+        run: node scripts/ci/consumer-types-scale.mjs 10000 --distinct --pack
+
   distribution:
     name: Distribution (TypeScript ${{ matrix.typescript }})
     runs-on: ubuntu-latest
@@ -188,6 +200,9 @@ jobs:
 
       - name: Build packages
         run: pnpm build
+
+      - name: Scale consumer types 10000 distinct classes on TypeScript 6.0.3
+        run: test "$(node -p "require('typescript').version")" = 6.0.3 && node scripts/ci/consumer-types-scale.mjs 10000 --distinct
 
       - name: Typecheck
         run: pnpm typecheck

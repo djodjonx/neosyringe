@@ -708,23 +708,24 @@ export function definePartialConfig(config: PartialConfig): PartialConfig {
  * Runtime helper to define the main builder configuration.
  * This function is replaced at compile-time by the generated container.
  *
- * The first overload is a trap (`never`). It never accepts a real argument.
- * A rejected call still types as {@link Container}, so `on` / `override` are
- * not a second diagnostic. The winning overload keeps `_config: C` intersected
- * only with {@link InjectionGuard}. `LiteralProfile<C>` and `LiteralInputs<C>` stay on the constraint:
- * putting that conditional on the parameter drops contextual typing of factory
- * callbacks (`provider: context => ...` would be implicit any).
+ * The generic overload comes first and carries the real check. The `never` overload is last:
+ * it never accepts a real argument, but a rejected call still types as {@link Container}, so
+ * `on` / `override` are not a second diagnostic. Declared first, it made the checker build a
+ * union too large to represent (`TS2590`) from 1100 distinct classes. The winning overload keeps
+ * `_config: C` intersected only with {@link InjectionGuard}. `LiteralProfile<C>` and
+ * `LiteralInputs<C>` stay on the constraint: putting that conditional on the parameter drops
+ * contextual typing of factory callbacks (`provider: context => ...` would be implicit any).
  *
  * @throws {Error} If called at runtime without the build plugin.
  */
-export function defineBuilderConfig(
-  _config: never,
-): Container;
 export function defineBuilderConfig<
   const C extends BuilderConfig & LiteralProfile<C> & LiteralInputs<C>,
 >(
   _config: C & InjectionGuard<C>,
 ): ContainerFor<C>;
+export function defineBuilderConfig(
+  _config: never,
+): Container;
 export function defineBuilderConfig<const C extends BuilderConfig>(
   _config: C,
 ): ContainerFor<C> {
