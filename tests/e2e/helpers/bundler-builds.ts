@@ -365,6 +365,103 @@ export async function buildWithRspack(files: Record<string, string>, options?: R
   }
 }
 
+interface RolldownOutput {
+  output: { type: string; fileName: string; code?: string; map?: { toString: () => string } | null }[];
+}
+
+interface RolldownBundle {
+  generate: (options: object) => Promise<RolldownOutput>;
+  close: () => Promise<void>;
+}
+
+interface RolldownModule {
+  rolldown: (options: object) => Promise<RolldownBundle>;
+  watch: (options: object | object[]) => RolldownWatcher;
+}
+
+export interface RolldownWatcher {
+  on: (name: 'event', handler: (event: { code: string; error?: unknown; result?: { close: () => Promise<void> } }) => void) => void;
+  close: () => Promise<void>;
+}
+
+export interface RolldownBuildOptions {
+  /** Rolldown `resolve.alias`. A relative target is joined to the project root. */
+  alias?: Record<string, string>;
+  /** Extra `compilerOptions.paths`, merged onto the NeoSyringe path. */
+  paths?: Record<string, string[]>;
+  /** Minify the chunk. */
+  minify?: boolean;
+  /** Project-relative entry. Default `app.ts`. */
+  entry?: string;
+  /** Extra `compilerOptions` of the written tsconfig. */
+  compilerOptions?: Record<string, unknown>;
+}
+
+export interface RolldownBuild extends BundlerBuild {
+  /** The source map of the entry chunk. */
+  map: string;
+}
+
+/** The input options of a Rolldown build of `dir`: the entry `app.ts`, the plugin from the sources, no TypeScript plugin. */
+function rolldownInput(dir: string, options?: RolldownBuildOptions): object {
+  return {
+    cwd: dir,
+    input: path.join(dir, options?.entry ?? 'app.ts'),
+    platform: 'node',
+    tsconfig: path.join(dir, 'tsconfig.json'),
+    logLevel: 'silent',
+    ...(options?.alias ? { resolve: { alias: resolvedAlias(dir, options.alias) } } : {}),
+    plugins: [neoSyringePlugin.rolldown({ project: path.join(dir, 'tsconfig.json') })],
+  };
+}
+
+function rolldownOutput(options?: RolldownBuildOptions): object {
+  return { format: 'cjs', sourcemap: true, minify: options?.minify === true };
+}
+
+/** A Rolldown production build of a project. Rolldown strips the TypeScript itself: no TypeScript plugin is added. */
+export async function buildWithRolldown(files: Record<string, string>, options?: RolldownBuildOptions): Promise<RolldownBuild> {
+  const dir = writeProject(files, undefined, options?.paths, options?.compilerOptions);
+  let bundle: RolldownBundle | undefined;
+  try {
+    vi.stubEnv('NODE_ENV', 'production');
+    const { rolldown } = pluginRequire('rolldown') as RolldownModule;
+    bundle = await rolldown(rolldownInput(dir, options));
+    const result = await bundle.generate(rolldownOutput(options));
+    const chunk = result.output.find((item) => item.type === 'chunk');
+    return { code: chunk?.code ?? '', map: chunk?.map?.toString() ?? '' };
+  } finally {
+    await bundle?.close();
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** A Rolldown build that is expected to fail: the text of its error, `''` when it built. */
+export async function rolldownBuildErrors(files: Record<string, string>, options?: RolldownBuildOptions): Promise<string> {
+  try {
+    await buildWithRolldown(files, options);
+    return '';
+  } catch (error) {
+    return errorText(error);
+  }
+}
+
+/** A Rolldown watch build of a project the caller owns (`writeProject` is not shared: the caller writes the files). */
+export function watchWithRolldown(dir: string): RolldownWatcher {
+  const { watch } = pluginRequire('rolldown') as RolldownModule;
+  return watch({
+    ...rolldownInput(dir),
+    output: { dir: path.join(dir, 'dist'), format: 'cjs' },
+    watch: { buildDelay: 300 },
+  });
+}
+
+/** Writes a project the way the builders do (files, tsconfig with the NeoSyringe path) and returns its root. */
+export function rolldownProject(files: Record<string, string>): string {
+  return writeProject(files);
+}
+
 interface BuildStats {
   toString: (options?: object) => string;
 }

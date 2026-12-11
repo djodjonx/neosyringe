@@ -111,6 +111,7 @@ function workspaceInput(): WorkspaceInput {
       typescript: path.join(root, 'node_modules/typescript'),
       vite: modules('vite'),
       rollup: modules('rollup'),
+      rolldown: modules('rolldown'),
       webpack: modules('webpack'),
       esbuild: modules('esbuild'),
       'rollup-plugin-esbuild': modules('rollup-plugin-esbuild'),
@@ -149,6 +150,21 @@ function buildRollup(name: string, config: string): void {
   write(path.join(dir, 'run.mjs'), `import { rollup } from 'rollup';
 import config from './rollup.config.js';
 const bundle = await rollup({ input: 'src/main.ts', external: [/^@djodjonx\\//], ...config });
+await bundle.write({ file: 'dist/out.js', format: 'es' });
+await bundle.close();
+`);
+  mustRun(process.execPath, ['run.mjs'], dir);
+  expectContainer(path.join(dir, 'dist/out.js'));
+  expect(answerOf(process.execPath, ['dist/out.js'], dir)).toBe(ANSWER);
+}
+
+/** A Rolldown build of the page's config file: the driver adds the entry, the externals and the output, and no TypeScript step. */
+function buildRolldown(name: string, config: string): void {
+  const dir = folder(name, 'module');
+  write(path.join(dir, 'rolldown.config.js'), config);
+  write(path.join(dir, 'run.mjs'), `import { rolldown } from 'rolldown';
+import config from './rolldown.config.js';
+const bundle = await rolldown({ ...config, input: 'src/main.ts', external: [/^@djodjonx\\//], logLevel: 'silent' });
 await bundle.write({ file: 'dist/out.js', format: 'es' });
 await bundle.close();
 `);
@@ -241,6 +257,23 @@ describe('T07 install examples', () => {
   it('T07-1 the rspack snippet builds as the page writes it, with no loader added, and the bundle runs', () => {
     buildRspack('rspack', PAGES.guide('Rspack'));
   }, TEST_TIMEOUT);
+
+  it('T07-1 the rolldown snippet builds as the page writes it, with no TypeScript step added, and the bundle runs', () => {
+    buildRolldown('rolldown', snippet('Rolldown'));
+  }, TEST_TIMEOUT);
+
+  it('T07-1 the configuration page Rolldown snippet builds as the page writes it, with no TypeScript step added, and the bundle runs', () => {
+    buildRolldown('rolldown-configuration', fenceAfter(configuration, /^### Rolldown\s*$/m));
+  }, TEST_TIMEOUT);
+
+  it('T07-1 the configuration page lists .rolldown() and the Rolldown root rule', () => {
+    const text = readFileSync(configuration, 'utf8');
+    const entries = /^Every entry point \((.*?)\) takes/m.exec(text)?.[1] ?? '';
+    expect(entries, 'the entry list names .rolldown()').toContain('.rolldown()');
+    const row = text.split('\n').find((line) => line.startsWith('| `project` |')) ?? '';
+    expect(row, 'the project row gives the Rolldown root').toMatch(/Rolldown[^;|]*working directory/);
+    expect(text, 'the Rolldown section carries no Badge').not.toMatch(/^### Rolldown.*Badge/m);
+  });
 
   it('T07-1 the configuration page and the README show the same TypeScript step as the guide, and their snippets build', () => {
     for (const bundler of ['Rollup', 'Webpack', 'Rspack'] as const) {
