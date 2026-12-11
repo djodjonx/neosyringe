@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2022", "DOM"],
+    "outDir": "dist",
+    "strict": true,
+    "skipLibCheck": true,
+    "types": [],
+    "plugins": [
+      { "transform": "@djodjonx/neosyringe-plugin/transformer", "transformProgram": true }
+    ]
+  },
+  "include": ["src"]
+}

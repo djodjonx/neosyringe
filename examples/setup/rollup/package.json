@@ -1,0 +1,19 @@
+{
+  "name": "neosyringe-setup-rollup",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "rollup -c",
+    "start": "node dist/bundle.js"
+  },
+  "dependencies": {
+    "@djodjonx/neosyringe": "^0.3.0"
+  },
+  "devDependencies": {
+    "@djodjonx/neosyringe-plugin": "^0.6.1",
+    "esbuild": "0.27.2",
+    "rollup": "4.59.0",
+    "rollup-plugin-esbuild": "6.2.1",
+    "typescript": "^5.9.3"
+  }
+}

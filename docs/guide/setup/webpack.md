@@ -1,0 +1,73 @@
+# Set up with webpack or Rspack
+
+Add the NeoSyringe plugin to a webpack build, with `esbuild-loader` to read TypeScript.
+
+## Install
+
+::: code-group
+
+```bash [pnpm]
+pnpm add @djodjonx/neosyringe
+pnpm add -D @djodjonx/neosyringe-plugin webpack esbuild-loader esbuild typescript
+```
+
+```bash [npm]
+npm install @djodjonx/neosyringe
+npm install -D @djodjonx/neosyringe-plugin webpack esbuild-loader esbuild typescript
+```
+
+```bash [yarn]
+yarn add @djodjonx/neosyringe
+yarn add -D @djodjonx/neosyringe-plugin webpack esbuild-loader esbuild typescript
+```
+
+:::
+
+Check the requirements on [Installation](/guide/getting-started#installation).
+
+## Configure
+
+<<< @/../examples/setup/webpack/webpack.config.js
+
+`ts-loader` with `transpileOnly: true` also works in place of `esbuild-loader`.
+
+## Scripts
+
+<<< @/../examples/setup/webpack/package.json
+
+`build.js` runs webpack through its Node API, so you need no `webpack-cli`.
+
+<<< @/../examples/setup/webpack/build.js
+
+## Build and run
+
+```bash
+npm run build
+npm start
+```
+
+The last command prints `[LOG] Creating user: John Doe`.
+
+## Rspack
+
+Rspack reads TypeScript with its built-in `builtin:swc-loader`, and `@rspack/core` is the only package to install besides the plugin.
+
+```bash
+npm install -D @djodjonx/neosyringe-plugin @rspack/core typescript
+```
+
+<<< @/../examples/setup/rspack/rspack.config.js
+
+<<< @/../examples/setup/rspack/package.json
+
+<<< @/../examples/setup/rspack/build.js
+
+## Common mistakes
+
+- A build with no TypeScript loader fails: NeoSyringe needs a step that reads TypeScript after it. Keep the loader of `rules`.
+- Both configs are CommonJS files, so `package.json` has no `"type": "module"`.
+
+## Next
+
+- [Installation](/guide/getting-started#installation): requirements and the TypeScript range.
+- [Plugin options](/api/configuration#plugin-options): every option of the plugin.

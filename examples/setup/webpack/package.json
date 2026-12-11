@@ -1,0 +1,19 @@
+{
+  "name": "neosyringe-setup-webpack",
+  "private": true,
+  
+  "scripts": {
+    "build": "node build.js",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@djodjonx/neosyringe": "^0.3.0"
+  },
+  "devDependencies": {
+    "@djodjonx/neosyringe-plugin": "^0.6.1",
+    "esbuild": "0.27.2",
+    "esbuild-loader": "4.3.0",
+    "typescript": "^5.9.3",
+    "webpack": "5.112.2"
+  }
+}

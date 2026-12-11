@@ -1,0 +1,17 @@
+{
+  "name": "neosyringe-setup-rolldown",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "rolldown -c",
+    "start": "node dist/bundle.js"
+  },
+  "dependencies": {
+    "@djodjonx/neosyringe": "^0.3.0"
+  },
+  "devDependencies": {
+    "@djodjonx/neosyringe-plugin": "^0.6.1",
+    "rolldown": "1.5.0",
+    "typescript": "^5.9.3"
+  }
+}
