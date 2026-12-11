@@ -1,7 +1,10 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { writeRedirectStubs } from '../../docs/.vitepress/redirect-stubs';
 import { proseWords } from '../../scripts/docs/prose-words.mjs';
 import { REDIRECTS } from '../../docs/.vitepress/redirects';
 
@@ -134,5 +137,33 @@ describe('entry pages (#180)', () => {
     expect(release).toContain('docs/guide/installation.md');
     expect(release).toContain('docs/guide/quick-start.md');
     expect(release).not.toContain('docs/guide/getting-started.md');
+  });
+
+  it('stub and client redirect to /neosyringe/guide/', () => {
+    const SITE = '/neosyringe/guide/';
+    const dir = mkdtempSync(path.join(tmpdir(), 'entry-pages-stubs-'));
+    try {
+      writeRedirectStubs(dir, REDIRECTS);
+      for (const old of ['what-is-neo-syringe', 'why-neo-syringe']) {
+        const stub = readFileSync(path.join(dir, `guide/${old}.html`), 'utf8');
+        expect(stub, old).toContain(`location.replace(${JSON.stringify(SITE)} + location.hash)`);
+        expect(stub, old).toContain(`<link rel="canonical" href="https://djodjonx.github.io${SITE}">`);
+        expect(stub, old).toContain(`url=https://djodjonx.github.io${SITE}">`);
+      }
+      const quick = readFileSync(path.join(dir, 'guide/getting-started.html'), 'utf8');
+      expect(quick).toContain('location.replace("/neosyringe/guide/quick-start.html" + location.hash)');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+
+    // The click inside the site: `redirectFor` of the theme, read from its source (the theme imports vitepress and css).
+    const source = read('docs/.vitepress/theme/index.ts');
+    const body = /function redirectFor\([\s\S]*?\n}\n/.exec(source)?.[0] ?? '';
+    expect(body, 'redirectFor is in the theme').not.toBe('');
+    const js = ts.transpileModule(body, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+    const redirectFor = new Function('REDIRECTS', `${js}\nreturn redirectFor;`)(REDIRECTS) as (to: string, base: string) => string | undefined;
+    expect(redirectFor('/neosyringe/guide/why-neo-syringe.html', '/neosyringe/')).toBe(SITE);
+    expect(redirectFor('/neosyringe/guide/what-is-neo-syringe', '/neosyringe/')).toBe(SITE);
+    expect(redirectFor('/neosyringe/guide/getting-started.html#x', '/neosyringe/')).toBe('/neosyringe/guide/quick-start.html#x');
   });
 });
