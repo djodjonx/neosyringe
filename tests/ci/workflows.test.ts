@@ -311,7 +311,7 @@ describe('CI workflows', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     const required = jobs.required;
     expect(required?.if).toBe('always()');
-    expect(required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'workflow-lint', 'pr-title', 'windows']);
+    expect(required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'workflow-lint', 'pr-title', 'windows', 'docs']);
     expect(runs(required!)).toContain('node scripts/ci/required-results.mjs');
     expect(runs(jobs['workflow-lint']!)).toContain('go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes=');
     expect(runs(jobs.test!)).toContain('pnpm test:ci');
@@ -547,7 +547,7 @@ describe('CI workflows', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     expect(jobs.windows).toBeDefined();
     expect(jobs.required?.needs).toContain('windows');
-    expect(jobs.required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'workflow-lint', 'pr-title', 'windows']);
+    expect(jobs.required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'workflow-lint', 'pr-title', 'windows', 'docs']);
   });
 
   it('pr-title job is required and runs on push and pull_request', () => {
@@ -571,6 +571,24 @@ describe('CI workflows', () => {
     if (!isRecord(check) || !isRecord(check.env)) throw new Error('pr-title has no title check');
     expect(check.env.PR_BASE).toBe('${{ github.event.pull_request.base.sha }}');
     expect(check.env.PUSH_BEFORE).toBe('${{ github.event.before }}');
+  });
+
+  it('docs job runs pnpm docs:build then check-urls.mjs', () => {
+    const jobs = loadJobs('.github/workflows/ci.yml');
+    const docs = jobs.docs;
+    expect(docs, 'ci.yml has no job docs').toBeDefined();
+    expect(docs?.name).toBe('Docs');
+    expect(Object.keys(jobs).at(-1)).toBe('docs');
+    expect(runs(docs!)).toEqual(['pnpm docs:build', 'node scripts/docs/check-urls.mjs docs/.vitepress/dist']);
+    const setup = docs?.steps.find((step) => step.uses === './.github/actions/setup-node-pnpm');
+    expect(String(setup?.with['node-version'])).toBe('22');
+    expect(docs?.if).toBeUndefined();
+    expect(docs?.continueOnError).toBe(false);
+  });
+
+  it('required.needs ends with docs', () => {
+    const needs = loadJobs('.github/workflows/ci.yml').required?.needs ?? [];
+    expect(needs.at(-1)).toBe('docs');
   });
 
   it('pr-title push step passes --push to the script', () => {
