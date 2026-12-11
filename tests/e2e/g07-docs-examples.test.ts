@@ -71,12 +71,12 @@ function fencedBlocks(markdown: string): string[] {
   return [...markdown.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].map((match) => match[1] ?? '');
 }
 
-function markdownFiles(dir: string, skip: readonly string[] = []): string[] {
+function markdownFiles(dir: string): string[] {
   const found: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === '.vitepress' || entry.name === 'node_modules' || skip.includes(entry.name)) continue;
+    if (entry.name === '.vitepress' || entry.name === 'node_modules') continue;
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) found.push(...markdownFiles(full, skip));
+    if (entry.isDirectory()) found.push(...markdownFiles(full));
     else if (entry.name.endsWith('.md')) found.push(full);
   }
   return found;
@@ -161,7 +161,7 @@ describe('G07 guides', () => {
 
   it('G07-P11 the guides include no region of these examples beyond the rows above', () => {
     const found: string[] = [];
-    for (const file of markdownFiles(docsDir, ['benchmarks'])) {
+    for (const file of markdownFiles(docsDir)) {
       const page = path.relative(docsDir, file).split(path.sep).join('/');
       for (const match of textOf(file).matchAll(/<<< @\/\.\.\/examples\/(new-api\/(?:resolve-many|scope-inputs|alias|signal|disposal|usage-recipes)\.ts|getting-started\/[\w./-]+\.ts)#([\w-]+)/g)) {
         found.push(`${page} ${match[1]}#${match[2]}`);
@@ -186,7 +186,7 @@ describe('G07 guides', () => {
   it('G07-P12 no page promises real-time, instant, blazing, zero-cost or negligible behaviour', () => {
     const files = [
       path.join(repoRoot, 'README.md'),
-      ...markdownFiles(docsDir, ['benchmarks']),
+      ...markdownFiles(docsDir),
       ...readdirSync(path.join(repoRoot, 'packages'), { withFileTypes: true })
         .filter((entry) => entry.isDirectory())
         .map((entry) => path.join(repoRoot, 'packages', entry.name, 'README.md'))
