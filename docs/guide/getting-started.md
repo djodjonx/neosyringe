@@ -79,6 +79,21 @@ export default {
 };
 ```
 
+```typescript [Rolldown]
+// rolldown.config.ts
+import { defineConfig } from 'rolldown';
+import { neoSyringePlugin } from '@djodjonx/neosyringe-plugin';
+
+export default defineConfig({
+  input: 'src/main.ts',
+  output: {
+    file: 'dist/bundle.js',
+    format: 'esm'
+  },
+  plugins: [neoSyringePlugin.rolldown()]
+});
+```
+
 ```javascript [Webpack]
 // webpack.config.js
 const { neoSyringePlugin } = require('@djodjonx/neosyringe-plugin');
