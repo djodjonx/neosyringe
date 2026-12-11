@@ -85,8 +85,11 @@ const OUTSIDE: ReadonlyArray<readonly [Rule, string, string]> = [
 ];
 
 describe('docs style lint', () => {
-  it('the 38 user pages hold no repository path, ticket id, audit word or hedge', () => {
-    expect(userPages(repo)).toHaveLength(38);
+  it('the 33 user pages hold no repository path, ticket id, audit word or hedge', () => {
+    // 33 pages of docs/guide, docs/api and docs/index.md, plus the 5 pages of docs/guide/setup.
+    const pages = userPages(repo);
+    expect(pages.filter((page) => !page.startsWith('docs/guide/setup/'))).toHaveLength(33);
+    expect(pages.filter((page) => page.startsWith('docs/guide/setup/'))).toHaveLength(5);
     const hits = lintRoot(repo);
     const perRule = Object.fromEntries(RULES.map(([rule]) => [rule, hits.filter((hit) => hit.split(' ')[1] === rule).length]));
     expect(perRule).toEqual({ 'repository-path': 0, 'ticket-id': 0, 'audit-word': 0, hedge: 0 });
