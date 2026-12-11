@@ -166,7 +166,7 @@ export class Workspace {
    * `unplugin` gives the adapter no way to read the state of the plugin it builds, and the tests read it.
    */
   esbuild(project: string): { plugin: esbuild.Plugin; hooks: Hooks } {
-    const raw = neoSyringePlugin.raw({ project }, { framework: 'esbuild' });
+    const raw = neoSyringePlugin.raw({ project }, { framework: 'esbuild', versions: {} });
     const hooks = new Hooks(raw);
     const context = { meta: { framework: 'esbuild' }, warn: (): void => undefined };
     this.#plugins.push(raw);

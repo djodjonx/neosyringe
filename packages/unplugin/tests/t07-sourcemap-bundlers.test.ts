@@ -458,7 +458,7 @@ describe('T07 test 4: source maps after minification and in the Vite dev transfo
   it('webpack build without source maps emits the same bundle as the unplugin transform loader', async () => {
     const f = fixture('local');
     // `raw` with the vite framework keeps the transform hook, so unplugin's own loader runs it.
-    const referencePlugin = createUnplugin((options: NeoSyringePluginOptions | undefined) => neoSyringePlugin.raw(options, { framework: 'vite' })).webpack({ project: f.project });
+    const referencePlugin = createUnplugin((options: NeoSyringePluginOptions | undefined) => neoSyringePlugin.raw(options, { framework: 'vite', versions: {} })).webpack({ project: f.project });
     const ours = await webpackMinified(f, { devtool: false, outDir: 'dist-ours' });
     const reference = await webpackMinified(f, { devtool: false, plugins: [referencePlugin], outDir: 'dist-reference' });
     expect(ours.code).toBe(reference.code);

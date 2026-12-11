@@ -176,7 +176,7 @@ Vérifié sur ce dépôt :
 Déclaré seulement, non vérifié sur d'autres versions :
 
 - Le pair `typescript` est `>=5.0.0` (`packages/core/package.json:35`, `packages/unplugin/package.json:40`, `packages/cli/package.json:25`, `packages/lsp/package.json:29`).
-- Chaque paquet publié déclare `engines.node` `>=22` (`packages/cli/package.json:42`). L'extension VS Code déclare `engines.vscode` (`packages/vscode-extension/package.json:11-13`).
+- Chaque paquet publié déclare `engines.node` `>=22`, sauf `@djodjonx/neosyringe-plugin`, qui déclare `>=22.12.0` parce que `unplugin` 3 l'exige (`packages/cli/package.json:42`, `packages/unplugin/package.json:73`). L'extension VS Code déclare `engines.vscode` (`packages/vscode-extension/package.json:11-13`).
 - Cette machine a exécuté le contrôle avec Node v24.7.0. La CI déclare 22, 24 et 26. Node 24 n'est pas une promesse de support.
 
 ### Protocole du manifeste, version 1

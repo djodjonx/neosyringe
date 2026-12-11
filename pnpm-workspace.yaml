@@ -1,12 +1,2 @@
 packages:
   - 'packages/*'
-
-# unplugin's public types import esbuild without declaring that peer. Bind them
-# to each consumer's esbuild instead of whichever version pnpm hoists first.
-packageExtensions:
-  'unplugin@2.3.11':
-    peerDependencies:
-      esbuild: '*'
-    peerDependenciesMeta:
-      esbuild:
-        optional: true

@@ -96,7 +96,8 @@ describe('B10 changelog and migration', () => {
     const entry = changelog.split('\n').filter((line) => line.startsWith('- ') && line.includes('**Breaking** [MG-38]'));
     expect(entry).toHaveLength(1);
     expect(entry[0]).toContain('@djodjonx/neosyringe-plugin');
-    expect(entry[0]).toContain('>=22.12.0');
+    // the changelog names no x.y.z version (see 'B10 changelog covers stages A-H packages')
+    expect(entry[0]).toContain('>=22.12');
     const row = migration.split('\n').filter((line) => line.startsWith('|') && line.includes('(MG-38)'));
     expect(row).toHaveLength(1);
     expect(row[0]).toContain('>=22.12.0');
