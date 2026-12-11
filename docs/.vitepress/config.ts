@@ -1,5 +1,7 @@
 import { defineConfig } from 'vitepress'
 import { withMermaid } from 'vitepress-plugin-mermaid'
+import { REDIRECTS } from './redirects'
+import { SITE_BASE, writeRedirectStubs } from './redirect-stubs'
 
 export default withMermaid(defineConfig({
   title: 'NeoSyringe',
@@ -45,7 +47,12 @@ export default withMermaid(defineConfig({
     ['meta', { property: 'og:image', content: '/logo.png' }],
   ],
 
-  base: '/neosyringe/',
+  base: SITE_BASE,
+
+  // GitHub Pages has no server redirects: each map entry is a static stub page, written once the site is built.
+  buildEnd(site) {
+    writeRedirectStubs(site.outDir, REDIRECTS)
+  },
 
   themeConfig: {
     logo: '/logo.png',

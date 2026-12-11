@@ -263,7 +263,7 @@ jobs:
     name: Required checks
     runs-on: ubuntu-latest
     if: always()
-    needs: [test, security, e2e, consumer-types, distribution, typescript-6, workflow-lint, pr-title, windows]
+    needs: [test, security, e2e, consumer-types, distribution, typescript-6, workflow-lint, pr-title, windows, docs]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -314,3 +314,20 @@ jobs:
           else
             node scripts/ci/pr-title.mjs --push --base "$PUSH_BEFORE" --head "$HEAD_SHA" --title "$(git log -1 --format=%s)"
           fi
+
+  docs:
+    name: Docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: 22
+
+      - name: Build the docs
+        run: pnpm docs:build
+
+      # Plain node: the script loads public-urls.ts and redirects.ts by type stripping, no loader.
+      - name: Check the published URLs
+        run: node scripts/docs/check-urls.mjs docs/.vitepress/dist
