@@ -1212,7 +1212,7 @@ describe('T20-R the receiver section of the resolving guide', () => {
     return [...section.matchAll(new RegExp(`^${EXAMPLES}${folder}([\\w-]+\\.ts)`, 'gm'))].map((match) => match[1] ?? '');
   }
 
-  it('T20-R1 the receiver section: supported forms build and run, unsupported forms fail with NEO_UNKNOWN_CONTAINER', async () => {
+  it('T20-R1 resolving receiver forms build or fail NEO_UNKNOWN_CONTAINER', async () => {
     const section = receiverSection();
     // The working form is the region of the pilot example, built and run by tests/e2e/production-http.test.ts.
     expect(section).toContain(RECEIVER_INCLUDE);
@@ -1243,7 +1243,7 @@ describe('T20-R the receiver section of the resolving guide', () => {
     }
   }, 60_000);
 
-  it('T20-R3 receiver section lists typeof, its block builds and its changelog entry is the MG-35 breaking one', async () => {
+  it('T20-R3 resolving typeof form builds', async () => {
     const section = receiverSection();
     const followed = section.slice(section.indexOf('It follows:'), section.indexOf('Bind a scope'));
     const changelog = readFileSync(path.join(repoRoot, 'contributing/release/candidate-changelog.md'), 'utf8');
