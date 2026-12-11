@@ -180,7 +180,7 @@ Create a token for a primitive constructor parameter.
 
 ### Example
 
-Only `T` needs to be explicit: the class type is inferred from the first argument. This region of `examples/new-api/factories.ts` is typechecked and run by `tests/e2e/t20-docs-examples.test.ts`.
+Only `T` needs to be explicit: the class type is inferred from the first argument. The example is the region of `examples/new-api/factories.ts`.
 
 <<< @/../examples/new-api/factories.ts#imports
 

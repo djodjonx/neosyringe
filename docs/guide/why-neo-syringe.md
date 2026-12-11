@@ -2,7 +2,7 @@
 
 What NeoSyringe does differently, and what it asks of you in return.
 
-For a comparison with other libraries, see [Alternatives](./alternatives.md). That page only states what each project's documentation says, with the date it was read. This page makes no claim about other libraries.
+For a comparison with other libraries, see [Alternatives](./alternatives.md). That page only states what each project's documentation says, with the date it was read.
 
 ## Resolution is decided at build time
 
@@ -66,7 +66,7 @@ Test the service that consumes a dependency, not only the token. `scoped: true` 
 
 <<< @/../examples/new-api/mock.ts#containers
 
-The example is executed by `tests/e2e/t20-docs-examples.test.ts`. The full explanation, with `override` and `clearOverrides`, is in [Scoped Injections](./scoped-injections.md#testing-with-mocks).
+The full explanation, with `override` and `clearOverrides`, is in [Scoped Injections](./scoped-injections.md#testing-with-mocks).
 
 ## Resources have an owner
 

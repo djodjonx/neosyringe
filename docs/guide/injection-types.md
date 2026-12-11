@@ -189,7 +189,7 @@ Use factory functions when you need:
 
 In strict validation every factory declares `dependencies`, even an empty list. Without it the build fails with `NEO_FACTORY_DEPENDENCIES_REQUIRED`. The TypeScript type still lets you omit the field, so the type does not warn you: the build does. See [States, Scopes and Ownership](./states-and-ownership.md#factories).
 
-The factory examples below are regions of `examples/new-api/factories.ts`. `tests/e2e/t20-docs-examples.test.ts` typechecks that file against the built packages and runs it. The interfaces they use (`IConfig`, `ILogger`, ...) are declared at the top of the file.
+The factory examples below are regions of `examples/new-api/factories.ts`. The interfaces they use (`IConfig`, `ILogger`, ...) are declared at the top of the file.
 
 ### Arrow Function
 

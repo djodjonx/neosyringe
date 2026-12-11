@@ -40,22 +40,22 @@ Transient services skip the cache and return a fresh instance on every `resolve(
 
 ## What ends up in your build
 
-The plugin replaces the `defineBuilderConfig(...)` call with a generated container class, in the same file. The size of that class depends on your graph and on the [profile](./profiles.md). This page promises no size. A measured example, with its command, date and feature sets, is in the [profiles guide](./profiles.md#what-the-numbers-say-and-what-they-do-not).
+The plugin replaces the `defineBuilderConfig(...)` call with a generated container class, in the same file. The size of that class depends on your graph and on the [profile](./profiles.md). A measured example, with its command, date and feature sets, is in the [profiles guide](./profiles.md#what-the-numbers-say-and-what-they-do-not).
 
 ## Scope inputs <Badge type="tip" text="main only" />
 
 A container that declares `scopeInputs` gets a few more members in its class. A container without them gets none: its output is the one it always had.
 
-- A plan of the declared inputs, built once when the class is defined (`private static readonly _inputPlan`, `packages/core/src/generator/inputEmitter.ts:62`). It lives in the class, so the output adds no top-level name that could collide with one of yours.
-- A third constructor parameter, the values of the scope. The model is built without it, which is what makes it the unbound model (`packages/core/src/generator/inputEmitter.ts:108` to `:117`).
-- `createScope(options)`: the same state checks as every `createScope`, then the check of the parents, then the plan reads and validates the values, then one `new` that holds them (`packages/core/src/generator/inputEmitter.ts:124` to `:136`).
-- A first line `this._assertBound('resolve()')` (or `resolveAll()`, `resolveMany()`) in each public member, and a rejection in `initialize()`, that refuse the model with `NEO_SCOPE_INPUTS_UNBOUND` (`packages/core/src/generator/inputEmitter.ts:33`).
-- An input has a creator that reads its slot from the values of the scope (`packages/core/src/generator/FactoryEmitter.ts:620`). It is a borrowed singleton with no provider and no disposal slot, so the container never disposes it.
-- A `destroy()` that, once the container is closed, releases the values of the scope and the borrowed marks set for them (`packages/core/src/generator/inputEmitter.ts:145` to `:156`). A destroy refused with `NEO_CONTAINER_BUSY` releases nothing.
+- A plan of the declared inputs, built once when the class is defined (`private static readonly _inputPlan`). It lives in the class, so the output adds no top-level name that could collide with one of yours.
+- A third constructor parameter, the values of the scope. The model is built without it, which is what makes it the unbound model.
+- `createScope(options)`: the same state checks as every `createScope`, then the check of the parents, then the plan reads and validates the values, then one `new` that holds them.
+- A first line `this._assertBound('resolve()')` (or `resolveAll()`, `resolveMany()`) in each public member, and a rejection in `initialize()`, that refuse the model with `NEO_SCOPE_INPUTS_UNBOUND`.
+- An input has a creator that reads its slot from the values of the scope. It is a borrowed singleton with no provider and no disposal slot, so the container never disposes it.
+- A `destroy()` that, once the container is closed, releases the values of the scope and the borrowed marks set for them. A destroy refused with `NEO_CONTAINER_BUSY` releases nothing.
 
 Both emitters write the same members, in the four combinations of profile and mode. On the program the plugin rewrites, the exported container is typed by this class: `createScope` takes `{ values: readonly { token, useValue }[] }` there, with the tokens as string ids, so the types of the values are checked on the source program and not on the rewritten one. See [types](/api/types#containertemplate-and-boundcontainer).
 
-The same holds for `override`, `overrideMany` and `resolveMany` of a full container, with or without `testOverrides`, and for the context a factory receives: on the program the plugin rewrites, the factory is checked against its token for a class, an interface and a property token alike, and `override`, `overrideMany` and `resolveMany` take no bare `string` (`packages/core/src/generator/manyEmitter.ts:110` and `:119`). `resolve` and `resolveAll` of the generated context still take `token: unknown` (`packages/core/src/generator/manyEmitter.ts:183`), and `createScope` still takes string ids. The transformer writes `useInterface<X>()` as `"id" as string & { __brand: 'InterfaceToken'; __type: X }` and `useProperty<T>(C, 'n')` as the same id typed `PropertyToken` with the `__class` of the source type (`unknown` when `C` is defaulted, `InstanceType<C>` otherwise), so the checker reads the interface type and the class (`packages/unplugin/src/useInterfaceTransform.ts:125`). The emitted JavaScript is the same string `"id"`, and the bundler path, which does not type-check the generated text, keeps the plain string.
+The same holds for `override`, `overrideMany` and `resolveMany` of a full container, with or without `testOverrides`, and for the context a factory receives: on the program the plugin rewrites, the factory is checked against its token for a class, an interface and a property token alike, and `override`, `overrideMany` and `resolveMany` take no bare `string`. `resolve` and `resolveAll` of the generated context still take `token: unknown`, and `createScope` still takes string ids. The transformer writes `useInterface<X>()` as `"id" as string & { __brand: 'InterfaceToken'; __type: X }` and `useProperty<T>(C, 'n')` as the same id typed `PropertyToken` with the `__class` of the source type (`unknown` when `C` is defaulted, `InstanceType<C>` otherwise), so the checker reads the interface type and the class. The emitted JavaScript is the same string `"id"`, and the bundler path, which does not type-check the generated text, keeps the plain string.
 
 ## Debugging
 
@@ -115,7 +115,7 @@ await container.clearOverrides(); // back to the real registrations
 - The minimal profile has neither method. See [profiles](./profiles.md).
 
 ::: warning Refused when `NODE_ENV=production`
-A build with `testOverrides: true` and `NODE_ENV=production` fails (`packages/core/src/generator/DebugConfig.ts:35`). The choice is made at build time: the generated code does not read `process`. Do not work around it by unsetting `NODE_ENV`.
+A build with `testOverrides: true` and `NODE_ENV=production` fails. The choice is made at build time: the generated code does not read `process`. Do not work around it by unsetting `NODE_ENV`.
 :::
 
 ### Observing resolutions — `on('resolve', ...)`

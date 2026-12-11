@@ -84,16 +84,16 @@ module.exports = {
 
 ### Plugin options <Badge type="tip" text="main only" />
 
-Every entry point (`.vite()`, `.rollup()`, `.webpack()`, `.esbuild()`, `.rspack()`) takes `NeoSyringePluginOptions` (`packages/unplugin/src/index.ts:30`):
+Every entry point (`.vite()`, `.rollup()`, `.webpack()`, `.esbuild()`, `.rspack()`) takes `NeoSyringePluginOptions`:
 
 | Option | Default | Effect |
 |--------|---------|--------|
-| `project` | nearest `tsconfig.json` from the bundler root | tsconfig to compile with. A relative path starts at that root (Vite `root`, webpack/Rspack `context`, esbuild `absWorkingDir`; Rollup: the working directory) (`packages/unplugin/src/index.ts:44`, `packages/unplugin/src/index.ts:120`). |
+| `project` | nearest `tsconfig.json` from the bundler root | tsconfig to compile with. A relative path starts at that root (Vite `root`, webpack/Rspack `context`, esbuild `absWorkingDir`; Rollup: the working directory). |
 | `debug` | `false` | Embeds `_graph` data. Forced off when `NODE_ENV=production`. |
 | `devtools` | `false` | Graph page on the Vite dev server only. |
-| `validation` | `'strict'` | **Drives only the usage check at the end of the build.** The analyzer that transforms each file stays strict, so `'compatible'` does not make a factory without `dependencies` legal (`packages/unplugin/src/index.ts:50` to `:55`). See the [migration guide](/guide/migration#validation-compatible-does-not-rescue-it-in-the-plugin). |
+| `validation` | `'strict'` | **Drives only the usage check at the end of the build.** The analyzer that transforms each file stays strict, so `'compatible'` does not make a factory without `dependencies` legal. See the [migration guide](/guide/migration#validation-compatible-does-not-rescue-it-in-the-plugin). |
 | `testOverrides` | `false` | Turns on `override()`, `overrideMany()` and `clearOverrides()`. Refused when `NODE_ENV=production`. |
-| `observation` | `false` | Adds `observe()` and `stateSnapshot()` to every container, and events around each construct, initialize step and dispose (`packages/unplugin/src/index.ts:64`). Allowed when `NODE_ENV=production`: it is meant for production. Off, the output is the output of a build without the option. See [Observability](/guide/observability). |
+| `observation` | `false` | Adds `observe()` and `stateSnapshot()` to every container, and events around each construct, initialize step and dispose. Allowed when `NODE_ENV=production`: it is meant for production. Off, the output is the output of a build without the option. See [Observability](/guide/observability). |
 
 ## TypeScript LSP Plugin
 
@@ -160,9 +160,9 @@ Type: `{ profile?: 'full' | 'minimal' }`
 
 ### initialization <Badge type="tip" text="main only" />
 
-Type: `{ concurrency?: number }` (`packages/neosyringe/src/types.ts:350`)
+Type: `{ concurrency?: number }`
 
-How many async singletons `initialize()` builds at once. Default `1`: one after the other, in dependency order. A larger value is a positive integer literal. `0`, a negative number, a fraction, a variable, a string, a spread or computed member and an `initialization` that is not an object literal are `NEO_CONFIG_UNSUPPORTED` at the value (`packages/core/src/analyzer/parsers/ConfigParser.ts:215`). It belongs to the builder: a partial cannot declare it, and `initialize()` takes no option for it. With a value above 1, independent services may start in any order, and two failures at once reject with an `AggregateError`. See [Async Factories](/guide/async-factories#starting-async-services-at-the-same-time).
+How many async singletons `initialize()` builds at once. Default `1`: one after the other, in dependency order. A larger value is a positive integer literal. `0`, a negative number, a fraction, a variable, a string, a spread or computed member and an `initialization` that is not an object literal are `NEO_CONFIG_UNSUPPORTED` at the value. It belongs to the builder: a partial cannot declare it, and `initialize()` takes no option for it. With a value above 1, independent services may start in any order, and two failures at once reject with an `AggregateError`. See [Async Factories](/guide/async-factories#starting-async-services-at-the-same-time).
 
 ```typescript
 export const container = defineBuilderConfig({
@@ -174,7 +174,7 @@ export const container = defineBuilderConfig({
 
 ### scopeInputs <Badge type="tip" text="main only" />
 
-Type: `readonly InputToken[]` (`packages/neosyringe/src/types.ts:664`)
+Type: `readonly InputToken[]`
 
 The values each scope is given by `createScope({ values })`: a literal list of `useInterface<T>()` and `useProperty(...)` tokens. Every input is required and borrowed. The builder then returns a model that creates scopes and is destroyed, and does not resolve. A partial cannot declare it, and a class token is not an input. See [ContainerTemplate and BoundContainer](/api/types#containertemplate-and-boundcontainer) for the types and [states and ownership](/guide/states-and-ownership#scope-inputs) for the lifetime of the values.
 
@@ -380,7 +380,7 @@ interface Injection<T> {
 
 On main the type also has `useExisting?: Token<T>`, `dependencies?: readonly DependencyRef[]` and `ownership?: 'owned' | 'borrowed'` <Badge type="tip" text="main only" />, each described below.
 
-The real type is a union of five disjoint shapes (`packages/neosyringe/src/types.ts:532`).
+The real type is a union of five disjoint shapes.
 
 ### token
 
@@ -454,7 +454,7 @@ const plugins = container.resolveAll(useInterface<IPlugin>());
 
 Type: `true`
 
-Marks the provider as a factory function. The `Injection` type requires it for a factory (`packages/neosyringe/src/types.ts:552`).
+Marks the provider as a factory function. The `Injection` type requires it for a factory.
 
 <<< @/../examples/new-api/factories.ts#arrow
 
@@ -462,7 +462,7 @@ Marks the provider as a factory function. The `Injection` type requires it for a
 
 Type: `readonly DependencyRef[]`. A `DependencyRef` is a token, or `{ all: token }` for `resolveAll`.
 
-Every token the factory resolves. Required by strict validation, even as `[]`: a factory without it fails the build with `NEO_FACTORY_DEPENDENCIES_REQUIRED`. The type marks the field optional (`packages/neosyringe/src/types.ts:553`), so the type does not catch the omission.
+Every token the factory resolves. Required by strict validation, even as `[]`: a factory without it fails the build with `NEO_FACTORY_DEPENDENCIES_REQUIRED`. The type marks the field optional, so the type does not catch the omission.
 
 <<< @/../examples/new-api/factories.ts#all-dependency
 

@@ -1207,16 +1207,11 @@ describe('T20-R the receiver section of the basic usage guide', () => {
     expect(entries[0]).toContain('NEO_MISSING_PROVIDER');
   }, 60_000);
 
-  it('T20-R2 getting-started links to the receiver section and the citations point at classifyReceiver', () => {
+  it('T20-R2 getting-started links to the receiver section and no page cites a line of resolutionUsages.ts', () => {
     expect(guideText('guide/getting-started.md')).toContain('(/guide/basic-usage#where-the-build-checks-resolve)');
 
-    const source = readFileSync(path.join(repoRoot, 'packages/core/src/analyzer/collectors/resolutionUsages.ts'), 'utf8');
-    const line = source.split('\n').findIndex((text) => text.startsWith('function classifyReceiver(')) + 1;
-    expect(line).toBeGreaterThan(0);
     for (const page of ['api/errors.md', 'guide/states-and-ownership.md', 'guide/async-factories.md']) {
-      const cited = [...guideText(page).matchAll(/resolutionUsages\.ts:(\d+)/g)].map((match) => Number(match[1]));
-      expect(cited.length, page).toBeGreaterThan(0);
-      expect(cited, page).toEqual(cited.map(() => line));
+      expect(guideText(page), page).not.toMatch(/resolutionUsages\.ts:\d+/);
     }
   });
 });
