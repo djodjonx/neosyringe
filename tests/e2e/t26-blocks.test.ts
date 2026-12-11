@@ -81,6 +81,11 @@ afterEach(() => {
   for (const dir of trees.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
+/** The text without the color codes a bundler prints when the terminal supports them (CI does). */
+function withoutColors(text: string): string {
+  return text.replace(/\u001b\[[0-9;]*m/g, '');
+}
+
 function placeTree(files: Record<string, string>): string {
   const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 't26-blocks-')));
   trees.push(dir);
@@ -294,7 +299,7 @@ describe('T26 build errors print the block of the CLI', () => {
   it('T26 webpack and rspack both blocks, no stack', async () => {
     for (const kind of ['webpack', 'rspack'] as const) {
       const dir = placeTree({ ...FILES, 'app.ts': "import './src/main';\n" });
-      const raw = (await bundlerStats(kind, dir)).toString({ errors: true });
+      const raw = withoutColors((await bundlerStats(kind, dir)).toString({ errors: true }));
       // Rspack draws a frame (`│`, `╰─▶`, `×`) in front of each line of an error: the blocks are read without it.
       const text = raw.split('\n').map((line) => line.replace(/^[\s│╰─▶×]+/, '')).join('\n');
       const at = text.indexOf('ERROR in ./src/container.ts');
@@ -346,8 +351,9 @@ describe('T26 build errors print the block of the CLI', () => {
       ].join('\n'),
     });
     const error = await viteFailure(dir, 'use.ts');
-    const message = String(error.message);
-    expect(message).toMatch(/^use\.ts:4:\d+ error NEO_MISSING_PROVIDER$/m);
+    const message = withoutColors(String(error.message));
+    // Vite prints the block as it is; on Windows the temporary folder may come through its short name, so a folder may precede `use.ts`.
+    expect(message).toMatch(/^(?:.*[\\/])?use\.ts:4:\d+ error NEO_MISSING_PROVIDER$/m);
     expect(message).toContain("\nFix: Register 'IMissing' in this container, in a parent container (useContainer) or in an extended partial.");
   }, 30_000);
 
