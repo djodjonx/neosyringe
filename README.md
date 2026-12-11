@@ -46,6 +46,8 @@ See [production support boundaries](https://djodjonx.github.io/neosyringe/guide/
 
 ## 📦 Installation
 
+Requires TypeScript `~5.9.3 || ~6.0.3`. TypeScript 7 is not supported yet ([status](https://djodjonx.github.io/neosyringe/release/typescript-7)): on a TypeScript 7 template, run `npm install -D typescript@~6.0.3` first.
+
 ```bash
 # npm
 npm install @djodjonx/neosyringe
