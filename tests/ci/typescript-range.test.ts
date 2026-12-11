@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -20,6 +20,41 @@ function badgeFor(range: string): string {
   const parts = range.split('||').map((part) => part.trim().replace(/^[^\d]*/, '').split('.').slice(0, 2).join('.'));
   return `TypeScript-${parts.join('%20%7C%20')}-blue`;
 }
+
+const INSTALL_COMMAND = /\b(?:npm install|npm i|pnpm add|yarn add|bun add)\b[^\n]*@djodjonx\/neosyringe/;
+const STATUS_PAGE = 'https://djodjonx.github.io/neosyringe/release/typescript-7';
+
+/** The part of `SUPPORTED_TYPESCRIPT` for TypeScript 6 (`~6.0.3`): the TypeScript 6 install is derived from it. */
+function typescriptSixPart(range: string): string {
+  return range.split('||').map((part) => part.trim()).find((part) => /^[^\d]*6\./.test(part)) ?? '';
+}
+
+/**
+ * Problems of one README: between its install heading and its first NeoSyringe install command, the text must hold
+ * the supported range and the TypeScript 6 install. The `typescript@` command is not a NeoSyringe install command.
+ */
+function checkReadmeRange(file: string, text: string, heading: string): string[] {
+  const lines = text.split('\n');
+  const start = lines.findIndex((line) => line.trim() === heading);
+  if (start === -1) return [`${file}: heading "${heading}" is missing`];
+  const after = lines.slice(start + 1);
+  const end = after.findIndex((line) => INSTALL_COMMAND.test(line));
+  if (end === -1) return [`${file}: no NeoSyringe install command after "${heading}"`];
+  const before = after.slice(0, end).join('\n');
+  const problems: string[] = [];
+  if (!before.includes(`\`${SUPPORTED_TYPESCRIPT}\``)) {
+    problems.push(`${file}: the range \`${SUPPORTED_TYPESCRIPT}\` is not between "${heading}" and the first NeoSyringe install command`);
+  }
+  const install = `npm install -D typescript@${typescriptSixPart(SUPPORTED_TYPESCRIPT)}`;
+  if (!before.includes(install)) {
+    problems.push(`${file}: "${install}" is not between "${heading}" and the first NeoSyringe install command`);
+  }
+  return problems;
+}
+
+const NOTICE = (range: string, ts6: string): string =>
+  `Requires TypeScript \`${range}\`. TypeScript 7 is not supported yet ([status](${STATUS_PAGE})): on a TypeScript 7 template, run \`npm install -D typescript@${ts6}\` first.`;
+const INSTALL_BLOCK = '```bash\nnpm install @djodjonx/neosyringe\n```';
 
 describe('typescript range claims', () => {
   it('README badge, Getting Started note, four peer ranges and SUPPORTED_TYPESCRIPT name one range', () => {
@@ -63,5 +98,47 @@ describe('typescript range claims', () => {
     }
     expect(tested).toContain('distribution');
     expect(tested).toContain('typescript-6');
+  });
+
+  for (const [file, heading] of [
+    ['README.md', '## 📦 Installation'],
+    ['packages/unplugin/README.md', '## Installation'],
+  ] as const) {
+    it(`${file} states the TypeScript range and the TypeScript 6 install between its Installation heading and its first NeoSyringe install command`, () => {
+      // The real file: red on the base, which has no TypeScript line before the install command.
+      expect(checkReadmeRange(file, read(file), heading)).toEqual([]);
+
+      // The helper, fed synthetic texts of this file name.
+      const ts6 = typescriptSixPart(SUPPORTED_TYPESCRIPT);
+      const good = `# Title\n\n${heading}\n\n${NOTICE(SUPPORTED_TYPESCRIPT, ts6)}\n\n${INSTALL_BLOCK}\n`;
+      expect(checkReadmeRange(file, good, heading)).toEqual([]);
+
+      const wrongRange = `# Title\n\n${heading}\n\n${NOTICE('~5.9.3 || ~6.0.2', ts6)}\n\n${INSTALL_BLOCK}\n`;
+      const afterInstall = `# Title\n\n${heading}\n\n${INSTALL_BLOCK}\n\n${NOTICE(SUPPORTED_TYPESCRIPT, ts6)}\n`;
+      const beforeHeading = `# Title\n\n${NOTICE(SUPPORTED_TYPESCRIPT, ts6)}\n\n${heading}\n\n${INSTALL_BLOCK}\n`;
+      const noInstall = `# Title\n\n${heading}\n\n${NOTICE(SUPPORTED_TYPESCRIPT, ts6)}\n`;
+      const noHeading = `# Title\n\n${NOTICE(SUPPORTED_TYPESCRIPT, ts6)}\n\n${INSTALL_BLOCK}\n`;
+
+      const cases: [string, string, string][] = [
+        ['wrong range', wrongRange, 'the range'],
+        ['line after the install command', afterInstall, 'the range'],
+        ['line before the heading', beforeHeading, 'the range'],
+        ['no NeoSyringe install command', noInstall, 'no NeoSyringe install command'],
+        ['heading missing', noHeading, 'is missing'],
+      ];
+      for (const [label, text, cause] of cases) {
+        const problems = checkReadmeRange(file, text, heading);
+        expect(problems.length, label).toBeGreaterThan(0);
+        for (const problem of problems) expect(problem, label).toContain(file);
+        expect(problems.join('\n'), label).toContain(cause);
+      }
+    });
+  }
+
+  it('both READMEs link the absolute TypeScript 7 status page, which docs/release/typescript-7.md publishes', () => {
+    expect(existsSync(path.join(root, 'docs/release/typescript-7.md'))).toBe(true);
+    for (const file of ['README.md', 'packages/unplugin/README.md']) {
+      expect(read(file), file).toContain(`](${STATUS_PAGE})`);
+    }
   });
 });
