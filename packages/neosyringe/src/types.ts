@@ -401,17 +401,21 @@ type WithoutInputs<C> =
     : Container;
 
 /**
+ * A rejected call types its builder as `never` (the constraint of the generic overload holds `never` for an
+ * undecidable profile); that case is the full {@link Container}, so `on` / `override` are not a second diagnostic.
  * Minimal profile when `runtime.profile` is the literal `'minimal'`.
  * Anything else, including a missing profile, is the full {@link Container}.
  * A literal, non-empty `scopeInputs` makes it a {@link ContainerTemplate} of that profile instead: the builder
  * is the model of its scopes, not a container that resolves. An empty list is no input.
  */
 export type ContainerFor<C> =
-  C extends { scopeInputs: infer I extends readonly InputToken[] }
-    ? I extends readonly []
-      ? WithoutInputs<C>
-      : ContainerTemplate<I, ProfileOf<C>>
-    : WithoutInputs<C>;
+  [C] extends [never]
+    ? Container
+    : C extends { scopeInputs: infer I extends readonly InputToken[] }
+      ? I extends readonly []
+        ? WithoutInputs<C>
+        : ContainerTemplate<I, ProfileOf<C>>
+      : WithoutInputs<C>;
 
 /**
  * A profile is decidable only as `'full'`, `'minimal'`, or the `undefined`
