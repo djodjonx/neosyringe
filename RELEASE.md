@@ -72,6 +72,18 @@ Ne modifiez jamais les versions à la main dans la pull request de release. rele
 
 Fusionner la pull request de release est une action de mainteneur. Relisez d'abord les versions et les fichiers CHANGELOG.md proposés.
 
+### Peer du plugin sur le runtime
+
+Le plugin déclare le runtime en pair : `peerDependencies` de `packages/unplugin/package.json` porte `@djodjonx/neosyringe` à la valeur `workspace:^`.
+
+`pnpm pack` écrit ce pair comme la plage caret de la version du runtime de la même release : `^0.4.0` si le runtime sort en `0.4.0`. L'archive ne contient jamais `workspace:` (`scripts/ci/lib/tarball-proof.mjs`).
+
+Personne ne modifie cette plage à la main, ni dans la source, ni dans la pull request de release : elle suit la version du runtime sans action.
+
+Sur une version `0.x`, une minor du runtime est une nouvelle ligne de pair : `^0.4.0` n'accepte pas `0.5.0`. Le plugin sort alors dans la même release que le runtime.
+
+Un `npm install` du plugin à côté d'un runtime hors de la plage échoue avec `ERESOLVE` : toute installation du plugin dans `scripts/ci` ou `tests/ci` installe aussi l'archive du runtime du même pack, parce que `^0.4.0` n'est pas sur le registre avant la publication.
+
 ## 4. Ce que déclenche la fusion
 
 La fusion pousse un commit sur `main`. `CI` tourne, puis `Release`. Cette fois release-please crée les tags et les releases GitHub, avec le nom du composant dans le tag (`.github/workflows/release.yml:35`). Sa sortie `releases_created` vaut `true` (`.github/workflows/release.yml:24`) et les jobs suivants tournent.

@@ -421,6 +421,36 @@ try {
   }
   step('tsc ok');
 
+  // `node10` ignores `exports`: the subpaths resolve through `typesVersions`. TypeScript 6 answers TS5107 to `node10`.
+  if (versions.typescript.startsWith('5.9.')) {
+    writeFileSync(path.join(consumerDir, 'tsconfig.node10.json'), `${JSON.stringify({
+      compilerOptions: {
+        target: 'ES2022',
+        module: 'commonjs',
+        moduleResolution: 'node10',
+        strict: true,
+        skipLibCheck: true,
+        noEmit: true,
+        types: [],
+      },
+      files: ['node10.ts'],
+    }, null, 2)}\n`);
+    writeFileSync(path.join(consumerDir, 'node10.ts'), [
+      "import { Analyzer } from '@djodjonx/neosyringe-core/analyzer';",
+      "import { Generator } from '@djodjonx/neosyringe-core/generator';",
+      "import { TSContext } from '@djodjonx/neosyringe-core/context';",
+      "import { serializeGraph } from '@djodjonx/neosyringe-ui/serialize';",
+      "import transformer = require('@djodjonx/neosyringe-plugin/transformer');",
+      'export const surface = [Analyzer, Generator, TSContext, serializeGraph, transformer];',
+      '',
+    ].join('\n'));
+    const node10 = run(tsc, ['--noEmit', '-p', path.join(consumerDir, 'tsconfig.node10.json')], consumerDir);
+    if (node10.status !== 0) fail(`tsc node10 failed\n${node10.output}`);
+    step('tsc node10 ok');
+  } else {
+    step(`tsc node10 not run: TypeScript ${versions.typescript} answers TS5107 to moduleResolution node10`);
+  }
+
   writeFileSync(path.join(consumerDir, 'probe.mjs'), `
 import { createRequire } from 'node:module';
 import { realpathSync } from 'node:fs';
