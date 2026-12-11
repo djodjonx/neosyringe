@@ -50,7 +50,7 @@ It does not measure an application.
 
 The workspace dist was older than the sources of this round, so the script stopped on the workspace (`node scripts/measure-cold-import.mjs` exited 2: `packages/ui/dist/index.mjs` and `packages/unplugin/dist/index.mjs` older than their `src`). Nothing was built in the workspace.
 
-The figures below come from a build of the candidate sources into a scratch folder with the same `tsdown` and the same configs (`tsdown -d <scratch>` in `packages/ui` and in `packages/unplugin --no-dts`), laid out as a checkout (`packages/{ui,unplugin,core}`), then measured with the script and `--root` on that folder. The `core` dist is a copy of the workspace one. Command: `node scripts/measure-cold-import.mjs --root <scratch root> --runs 15 --json`.
+The figures below come from a build of the candidate sources into a scratch folder with `tsdown` 0.20.0-beta.3 (the version pinned then; the repository now pins 0.23.8, see "Re-measured with tsdown 0.23.8" below) and the same configs (`tsdown -d <scratch>` in `packages/ui` and in `packages/unplugin --no-dts`), laid out as a checkout (`packages/{ui,unplugin,core}`), then measured with the script and `--root` on that folder. The `core` dist is a copy of the workspace one. Command: `node scripts/measure-cold-import.mjs --root <scratch root> --runs 15 --json`.
 
 - Node v22.23.2, Darwin 27.2.0, Apple M4 Max x16.
 - `uptime` before: load averages 2.64 3.02 4.38. After: 2.51 2.99 4.36 (the script's own `loadavg` agrees).
@@ -99,17 +99,50 @@ Run by the orchestrator, alone on the machine: `node scripts/measure-cold-import
 
 The import time does not move (within the spread of 15 runs). The renderer is no longer on the cold path. The loaded bytes grow by 24,228: the candidate also carries the incremental session of topic 04 and the actionable diagnostics of topic 07 in the core and plugin files it loads, so this column does not isolate topic 15. `configureServer` with devtools on now awaits the lazy chunk (0.60 ms against 0.17 ms).
 
+### Re-measured with tsdown 0.23.8
+
+The tables above were measured with `tsdown` 0.20.0-beta.3. The repository now pins `tsdown` 0.23.8 in the six packages, so the dist is not the one those figures describe. This section holds the figures of the 0.23.8 build and of the same sources built with 0.20.0-beta.3.
+
+- Head: `tsdown-stable` branch, `pnpm install` then `pnpm build` (tsdown 0.23.8). Base: `d7ac55d`, `pnpm install --frozen-lockfile` then `pnpm build` (tsdown 0.20.0-beta.3), in a second checkout. Same sources, same Node v22.23.2, Darwin 27.2.0, Apple M4 Max x16.
+- Commands, one after the other, base first: `node scripts/measure-cold-import.mjs --root <checkout> --runs 15 --json`, then `node scripts/measure-first-build.mjs --root <checkout> --runs 3 --json`.
+- The machine was not idle. Load averages (1, 5, 15 min) before the base run: 18.78 31.01 32.90. After the head cold-import run: 15.22 29.41 32.27. Read the times as upper bounds with a wide spread, not as a ranking of the two builds.
+
+| What | Base, tsdown 0.20.0-beta.3 | Head, tsdown 0.23.8 |
+| --- | --- | --- |
+| A: import, median / min / p90 (ms) | 168.3 / 165.2 / 172.4 | 172.3 / 164.5 / 174.4 |
+| B: import, median / min / p90 (ms) | 169.8 / 166.9 / 172.7 | 170.9 / 164.1 / 173.0 |
+| B: `configureServer` with devtools on, median (ms) | 0.82 | 0.89 |
+| RSS after import, median (MB), A | 114.2 | 114.9 |
+| Files of `packages/` loaded, count / bytes | 8 / 758,178 | 7 / 752,200 |
+| Loaded files that hold `buildStandaloneHtml` | none | none |
+| first-build: import / first build, median (ms), 3 runs | 168.0 / 206.6 | 165.6 / 208.5 |
+| first-devtools: `configureServer` / first GET, median (ms), 3 runs | 0.83 / 1.09 | 0.83 / 1.10 |
+| first-devtools: page bytes | 597,262 | 597,262 |
+
+| File (raw / gzip 9, bytes) | Base, 0.20.0-beta.3 | Head, 0.23.8 |
+| --- | --- | --- |
+| `packages/ui/dist/index.mjs` | 24,319 / 7,810 | 24,239 / 7,784 |
+| `packages/ui/dist/index.cjs` | 24,568 / 7,859 | 24,561 / 7,877 |
+| `packages/ui/dist/serialize.mjs` | 4,058 / 1,393 | 4,037 / 1,381 |
+| `packages/ui/dist/serialize.cjs` | 4,204 / 1,411 | 4,256 / 1,446 |
+| `packages/unplugin/dist/index.mjs` | 18,624 / 5,883 | 18,764 / 5,941 |
+| `packages/unplugin/dist/index.cjs` | 19,379 / 5,881 | 19,602 / 5,980 |
+| `packages/unplugin/dist/devtools-*.mjs` | 1,679 / 738 | 1,684 / 726 |
+| `packages/unplugin/dist/devtools-*.cjs` | 1,823 / 795 | 1,755 / 745 |
+
+The light entry is 4,037 bytes raw against 24,239 for the root entry on the 0.23.8 build. The loaded file count goes from 8 to 7 because the `TSContext` shared chunk of core is merged into its entry. The `serialize` and `devtools` figures of the earlier rounds above come from older sources and from tsdown 0.20.0-beta.3: they are history, not the current size of the files.
+
 ## Reading
 
 What the candidate numbers show without a base:
 
-- The import loads 8 files and 640,263 bytes, and none of them holds the renderer. The renderer is in `packages/ui/dist/index.mjs` (23,820 raw), which the plugin loads only through the devtools chunk (`packages/unplugin/src/devtools.ts:2`).
+- The import loads 8 files and 640,263 bytes (tsdown 0.20.0-beta.3 round; 7 files and 752,200 bytes on the 0.23.8 build), and none of them holds the renderer. The renderer is in `packages/ui/dist/index.mjs` (23,820 raw in that round, 24,239 on the 0.23.8 build), which the plugin loads only through the devtools chunk (`packages/unplugin/src/devtools.ts:2`).
 - Cold import is about 160 ms on the candidate. The same script ran once on the stale workspace dist, which has no light entry and no devtools chunk. That run only shows that the script works: the build behind it is not tied to a commit, so no figure of it is used here or in the recommendation.
 - The plugin imports `typescript` at its top (`packages/unplugin/src/index.ts:2`). The spread of the 15 candidate runs of A is 156.7 ms (min) to 166.0 ms (p90), which is the noise to compare a base against.
 
 ## Recommendation
 
-Adopted for the structural reason only. The base against candidate table shows no gain in import time (164.0 against 163.0 ms, within the spread) and no gain in loaded bytes on this tree (the column also carries topics 04 and 07). What the change buys is measured and tested: the cold path of the plugin loads no module that holds the HTML renderer (ESM and CJS tests in the Tests table), the light entry is 4,058 bytes raw against 23,820 for the root entry, and the devtools code sits in its own chunk loaded only when devtools are active. Do not claim a time or size gain for applications from this measure.
+Adopted for the structural reason only. The base against candidate table shows no gain in import time (164.0 against 163.0 ms, within the spread) and no gain in loaded bytes on this tree (the column also carries topics 04 and 07). What the change buys is measured and tested: the cold path of the plugin loads no module that holds the HTML renderer (ESM and CJS tests in the Tests table), the light entry is 4,058 bytes raw against 23,820 for the root entry (tsdown 0.20.0-beta.3 round; 4,037 against 24,239 on the 0.23.8 build), and the devtools code sits in its own chunk loaded only when devtools are active. Do not claim a time or size gain for applications from this measure.
 
 Costs of the change: `configureServer` is now asynchronous (Vite awaits it), one more published file group, and a second UI export to keep in step with the root entry.
 
