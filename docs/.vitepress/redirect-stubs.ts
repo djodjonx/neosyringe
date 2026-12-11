@@ -9,12 +9,12 @@ function isExternal(target: string): boolean {
   return target.startsWith('https://')
 }
 
-/** The URL of a site target, with the base and `.html`: `/guide/cli#a` is `/neosyringe/guide/cli.html#a`. */
+/** The URL of a site target, with the base and `.html`: `/guide/cli#a` is `/neosyringe/guide/cli.html#a`. A path that ends with `/` keeps it and takes no `.html`. */
 function sitePathOf(target: string): string {
   const hashAt = target.indexOf('#')
   const pagePath = hashAt === -1 ? target : target.slice(0, hashAt)
   const hash = hashAt === -1 ? '' : target.slice(hashAt)
-  return `${SITE_BASE}${pagePath.slice(1)}${pagePath === '/' ? '' : '.html'}${hash}`
+  return `${SITE_BASE}${pagePath.slice(1)}${pagePath.endsWith('/') ? '' : '.html'}${hash}`
 }
 
 function stubHtml(target: string): string {

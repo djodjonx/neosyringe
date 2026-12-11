@@ -23,7 +23,7 @@ function redirectFor(to: string, base: string): string | undefined {
   const hashAt = target.indexOf('#')
   const page = hashAt === -1 ? target : target.slice(0, hashAt)
   const hash = hashAt === -1 ? url.hash : target.slice(hashAt)
-  return `${base}${page.slice(1)}${page === '/' ? '' : '.html'}${hash}`
+  return `${base}${page.slice(1)}${page.endsWith('/') ? '' : '.html'}${hash}`
 }
 
 export default {
