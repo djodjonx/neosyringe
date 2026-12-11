@@ -1,0 +1,61 @@
+# Registering services
+
+Each entry of `injections` pairs a token with a provider. One section per form.
+
+## Class
+
+Register the class. NeoSyringe fills the constructor from the other registrations.
+
+<<< @/../examples/new-api/class.ts#class
+
+`resolve(UserService)` builds the repository first, then the service. `names()` returns `ana, bob`.
+
+A constructor parameter marked `?`, or typed `T | undefined`, is optional. If nothing registers it, it is `undefined` and the build does not fail. A parameter that is required still fails the build.
+
+<<< @/../examples/new-api/class.ts#optional
+
+Resolving `Greeter` gives a greeter that returns `no telemetry`.
+
+## Interface
+
+An interface has no runtime value, so `useInterface<T>()` makes its token. At build time it becomes a unique id.
+
+<<< @/../examples/new-api/interface.ts#interface
+
+`logger.log('hello')` returns `console: hello`. The id comes from where the interface is declared, so any file that names the same interface gets the same token.
+
+## Explicit provider
+
+Give a class token a different class as its provider.
+
+<<< @/../examples/new-api/explicit-provider.ts#explicit-provider
+
+`resolve(UserService)` returns a `TestUserService`, so `validate()` returns `skipped`. Use it to swap an implementation in a test.
+
+## Value
+
+Register an object you already have. The container uses it as it is.
+
+<<< @/../examples/new-api/value.ts#value
+
+A value is always a singleton. `first` and `second` are the same object, and `first.apiUrl` is `http://localhost`.
+
+<<< @/../examples/new-api/value.ts#resolve
+
+`useValue` takes an interface token or a property token. It does not take a string, a number or a boolean: use a [property token](#property-token). It does not take a class token either. For an instance you built yourself, use a [factory](./factories.md). The [error reference](/api/errors#usevalue-with-a-class-token) shows the message.
+
+## Property token
+
+A property token injects a string, a number or a boolean into a constructor parameter. The class stays free of any container code.
+
+<<< @/../examples/new-api/property-token.ts#property-token
+
+`useProperty(ApiService, 'apiUrl')` belongs to that parameter of that class. `useProperty(OtherService, 'apiUrl')` is another token. A [factory](./factories.md) gives each token its value. The service receives both values.
+
+<<< @/../examples/new-api/property-token.ts#resolve
+
+`line` is `https://api.example.com 5000`.
+
+## Next
+
+Build a service with your own function: [Factories](./factories.md).

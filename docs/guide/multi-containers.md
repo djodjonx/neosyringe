@@ -290,6 +290,52 @@ export const childContainer = defineBuilderConfig({
 });
 ```
 
+## Multi Registration
+
+Register multiple providers for the same token. Resolve them all at once with `resolveAll()`.
+
+```typescript
+import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+
+interface IPlugin {
+  execute(): void;
+}
+
+class AuthPlugin implements IPlugin {
+  execute() { /* check auth */ }
+}
+
+class LogPlugin implements IPlugin {
+  execute() { /* log request */ }
+}
+
+class MetricsPlugin implements IPlugin {
+  execute() { /* record metrics */ }
+}
+
+export const container = defineBuilderConfig({
+  injections: [
+    { token: useInterface<IPlugin>(), provider: AuthPlugin,    multi: true },
+    { token: useInterface<IPlugin>(), provider: LogPlugin,     multi: true },
+    { token: useInterface<IPlugin>(), provider: MetricsPlugin, multi: true },
+  ]
+});
+
+// Resolve all registered providers
+const plugins = container.resolveAll(useInterface<IPlugin>());
+plugins.forEach(p => p.execute());
+```
+
+Use `multi: true` for plugin systems, middleware chains, and event handlers — anywhere you need an open-ended list of contributors for the same interface.
+
+::: tip Order Preserved
+Providers are resolved in registration order.
+:::
+
+::: warning Cannot Mix
+A token registered with `multi: true` cannot also be registered without it (and vice versa). NeoSyringe reports an error at build time.
+:::
+
 ## Best Practices
 
 ### ✅ Do: Always Use the `name` Field
@@ -409,7 +455,7 @@ export const containerB = defineBuilderConfig({ name: 'ContainerB', /* ... */ })
 
 ## See Also
 
-- [Basic Usage](./basic-usage.md) - Container configuration basics
+- [Registering services](./registering.md) - Every injection type
 - [Parent Container](./parent-container.md) - Using `useContainer`
-- [Partials (Modular Configuration)](./basic-usage.md#partials-modular-configuration) - Using `extends` and `definePartialConfig`
+- [Splitting the config](./partials.md) - Using `extends` and `definePartialConfig`
 - [Generated Code](./generated-code.md) - Understanding the output
