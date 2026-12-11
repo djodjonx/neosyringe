@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { build, createServer, type Rollup } from 'vite';
+import { watch as rolldownWatch } from 'rolldown';
 import { neoSyringePlugin } from '../src/index';
 import { liveSession } from '../src/session';
 import { NEO, Workspace, stateOf } from './helpers/session-harness';
@@ -74,5 +75,30 @@ describe('T04 close of a Vite dev server and of a watch build', () => {
       await watcher.close();
     }
     expect(liveSession(stateOf(plugin), 'client')).toBeUndefined();
+  });
+
+  it('T04-C3 a rolldown watch build releases the project session when its watcher closes', async () => {
+    const dir = project('t04-c3-');
+    const plugin = neoSyringePlugin.rolldown({ project: path.join(dir, 'tsconfig.json') });
+    const watcher = rolldownWatch({
+      cwd: dir,
+      input: path.join(dir, 'app.ts'),
+      platform: 'node',
+      logLevel: 'silent',
+      plugins: [plugin],
+      output: { dir: path.join(dir, 'dist'), format: 'esm' },
+    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        watcher.on('event', (event) => {
+          if (event.code === 'END') resolve();
+          if (event.code === 'ERROR') reject(event.error);
+        });
+      });
+      expect(liveSession(stateOf(plugin), undefined)).toBeDefined();
+    } finally {
+      await watcher.close();
+    }
+    expect(liveSession(stateOf(plugin), undefined)).toBeUndefined();
   });
 });
