@@ -100,40 +100,43 @@ describe('typescript range claims', () => {
     expect(tested).toContain('typescript-6');
   });
 
-  for (const [file, heading] of [
-    ['README.md', '## 📦 Installation'],
-    ['packages/unplugin/README.md', '## Installation'],
-  ] as const) {
-    it(`${file} states the TypeScript range and the TypeScript 6 install between its Installation heading and its first NeoSyringe install command`, () => {
-      // The real file: red on the base, which has no TypeScript line before the install command.
-      expect(checkReadmeRange(file, read(file), heading)).toEqual([]);
+  function assertReadmeRange(file: string, heading: string): void {
+    // The real file: red on the base, which has no TypeScript line before the install command.
+    expect(checkReadmeRange(file, read(file), heading)).toEqual([]);
 
-      // The helper, fed synthetic texts of this file name.
-      const ts6 = typescriptSixPart(SUPPORTED_TYPESCRIPT);
-      const good = `# Title\n\n${heading}\n\n${NOTICE(SUPPORTED_TYPESCRIPT, ts6)}\n\n${INSTALL_BLOCK}\n`;
-      expect(checkReadmeRange(file, good, heading)).toEqual([]);
+    // The helper, fed synthetic texts of this file name.
+    const ts6 = typescriptSixPart(SUPPORTED_TYPESCRIPT);
+    const good = `# Title\n\n${heading}\n\n${NOTICE(SUPPORTED_TYPESCRIPT, ts6)}\n\n${INSTALL_BLOCK}\n`;
+    expect(checkReadmeRange(file, good, heading)).toEqual([]);
 
-      const wrongRange = `# Title\n\n${heading}\n\n${NOTICE('~5.9.3 || ~6.0.2', ts6)}\n\n${INSTALL_BLOCK}\n`;
-      const afterInstall = `# Title\n\n${heading}\n\n${INSTALL_BLOCK}\n\n${NOTICE(SUPPORTED_TYPESCRIPT, ts6)}\n`;
-      const beforeHeading = `# Title\n\n${NOTICE(SUPPORTED_TYPESCRIPT, ts6)}\n\n${heading}\n\n${INSTALL_BLOCK}\n`;
-      const noInstall = `# Title\n\n${heading}\n\n${NOTICE(SUPPORTED_TYPESCRIPT, ts6)}\n`;
-      const noHeading = `# Title\n\n${NOTICE(SUPPORTED_TYPESCRIPT, ts6)}\n\n${INSTALL_BLOCK}\n`;
+    const wrongRange = `# Title\n\n${heading}\n\n${NOTICE('~5.9.3 || ~6.0.2', ts6)}\n\n${INSTALL_BLOCK}\n`;
+    const afterInstall = `# Title\n\n${heading}\n\n${INSTALL_BLOCK}\n\n${NOTICE(SUPPORTED_TYPESCRIPT, ts6)}\n`;
+    const beforeHeading = `# Title\n\n${NOTICE(SUPPORTED_TYPESCRIPT, ts6)}\n\n${heading}\n\n${INSTALL_BLOCK}\n`;
+    const noInstall = `# Title\n\n${heading}\n\n${NOTICE(SUPPORTED_TYPESCRIPT, ts6)}\n`;
+    const noHeading = `# Title\n\n${NOTICE(SUPPORTED_TYPESCRIPT, ts6)}\n\n${INSTALL_BLOCK}\n`;
 
-      const cases: [string, string, string][] = [
-        ['wrong range', wrongRange, 'the range'],
-        ['line after the install command', afterInstall, 'the range'],
-        ['line before the heading', beforeHeading, 'the range'],
-        ['no NeoSyringe install command', noInstall, 'no NeoSyringe install command'],
-        ['heading missing', noHeading, 'is missing'],
-      ];
-      for (const [label, text, cause] of cases) {
-        const problems = checkReadmeRange(file, text, heading);
-        expect(problems.length, label).toBeGreaterThan(0);
-        for (const problem of problems) expect(problem, label).toContain(file);
-        expect(problems.join('\n'), label).toContain(cause);
-      }
-    });
+    const cases: [string, string, string][] = [
+      ['wrong range', wrongRange, 'the range'],
+      ['line after the install command', afterInstall, 'the range'],
+      ['line before the heading', beforeHeading, 'the range'],
+      ['no NeoSyringe install command', noInstall, 'no NeoSyringe install command'],
+      ['heading missing', noHeading, 'is missing'],
+    ];
+    for (const [label, text, cause] of cases) {
+      const problems = checkReadmeRange(file, text, heading);
+      expect(problems.length, label).toBeGreaterThan(0);
+      for (const problem of problems) expect(problem, label).toContain(file);
+      expect(problems.join('\n'), label).toContain(cause);
+    }
   }
+
+  it('README.md states the TypeScript range and the TypeScript 6 install between its Installation heading and its first NeoSyringe install command', () => {
+    assertReadmeRange('README.md', '## 📦 Installation');
+  });
+
+  it('packages/unplugin/README.md states the TypeScript range and the TypeScript 6 install between its Installation heading and its first NeoSyringe install command', () => {
+    assertReadmeRange('packages/unplugin/README.md', '## Installation');
+  });
 
   it('both READMEs link the absolute TypeScript 7 status page, which docs/release/typescript-7.md publishes', () => {
     expect(existsSync(path.join(root, 'docs/release/typescript-7.md'))).toBe(true);
