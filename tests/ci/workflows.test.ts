@@ -359,6 +359,22 @@ describe('CI workflows', () => {
     expect(e2eAt).toBeGreaterThan(testAt);
   });
 
+  it('consumer-types and typescript-6 jobs run the distinct scale commands', () => {
+    const jobs = loadJobs('.github/workflows/ci.yml');
+    const consumer = runs(jobs['consumer-types']!);
+    for (const size of ['1100', '10000']) {
+      expect(consumer, `source ${size}`).toContain(`node scripts/ci/consumer-types-scale.mjs ${size} --distinct`);
+      expect(consumer, `pack ${size}`).toContain(`node scripts/ci/consumer-types-scale.mjs ${size} --distinct --pack`);
+    }
+    const six = runs(jobs['typescript-6']!);
+    const overrideAt = six.findIndex((command) => command.includes('typescript: 6.0.3') && command.includes('pnpm install --no-frozen-lockfile'));
+    const buildAt = six.indexOf('pnpm build');
+    const scaleAt = six.findIndex((command) => command.includes('node scripts/ci/consumer-types-scale.mjs 10000 --distinct'));
+    expect(scaleAt).toBeGreaterThan(buildAt);
+    expect(buildAt).toBeGreaterThan(overrideAt);
+    expect(six[scaleAt]).toContain('6.0.3');
+  });
+
   it('historical migration job is informative and not required', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     const job = jobs['historical-migration'];
