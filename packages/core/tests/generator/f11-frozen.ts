@@ -5,7 +5,7 @@
  * touched. Topic 11 froze the text of cd61e36 here; topic 19 changed `initialize` (not `async`, one options argument, the
  * signal checks between the steps) and this literal moved with it, in the same commit. The sequential order of the
  * steps, which is what a concurrency of 1 promises, is pinned by the effect log of P1, a frozen literal of cd61e36.
- * The perf round of stage F (docs/benchmarks/stage-f-compile-overhead.md, "Runtime cost") moved it once more: without a
+ * The perf round of stage F (contributing/benchmarks/stage-f-compile-overhead.md, "Runtime cost") moved it once more: without a
  * signal `_startInitialize` answers the work itself, and the controller is made by the first read of a signal.
  * S5a folds `_initEarly`, `_initController`, `_initSignal`, `_initCancel` and `_initAborted` onto `_ic`. The slot is
  * created when `initialize` is given a signal, or when a join or a cancel path needs it. `new` does not define it.

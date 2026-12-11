@@ -34,7 +34,7 @@ import { isRecord, listField, parseJson, recordOf, stringField, stringsOf } from
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const qualifyCli = path.join(root, 'scripts/ci/qualify.mjs');
-const ledgerPath = path.join(root, 'docs/release/qualification-ledger.json');
+const ledgerPath = path.join(root, 'contributing/release/qualification-ledger.json');
 const SHA = 'c'.repeat(40);
 const SET = `sha512-${'x'.repeat(8)}`;
 const EXISTING_PROOF = 'tests/ci/evidence.test.ts::evidence rejects a missing topic-23';
@@ -383,7 +383,7 @@ describe('B4 the four extra proofs', () => {
 
 describe('T00 dossier tests are not product proof', () => {
   it('T00-3 a passed row whose proofs are all dossier tests is refused', () => {
-    // t21-dossier.test.ts reads docs/release/qualification.md: it proves the document, not the product.
+    // t21-dossier.test.ts reads contributing/release/qualification.md: it proves the document, not the product.
     const dossierProof = 'tests/ci/t21-dossier.test.ts::T21-A05 every NS row names an existing file::test name';
     const ran = run();
     const only = ledgerOf([], (entry) => (entry.id === 'topic-21' ? { ...entry, proof: [dossierProof] } : entry));

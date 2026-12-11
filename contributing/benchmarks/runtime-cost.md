@@ -100,7 +100,7 @@ Mesure de départ du runtime produit de `ba192b457f0efa13149cc7f64a647c7d9b5c86b
 - Machine : Apple M4 Max, 16 cœurs, 64 Go, Darwin 27.2.0. Node v22.23.2, TypeScript 5.9.3, `--expose-gc`. Résolution d'horloge mesurée : 83 à 125 ns selon la campagne.
 - Paramètres : 5 processus × 7 échantillons par métrique, 1 calibrage de k par cas, échantillon minimal 1 ms, `resolveCount` 100000. Pour `build`, 5 groupes × 7 à 10 et 100, 1 groupe × 7 à partir de 1000 (exemption documentée plus haut).
 - Campagnes lancées une à la fois, dans l'ordre 10, 10 (A/A), 100, 1000, 5000. Charge moyenne au départ de chaque campagne : 3,1 ; 12,2 ; 18,6 ; 4,6 (`campaign.log`). La machine n'était pas isolée : ces chiffres ne sont pas une certification.
-- Rapports bruts : `docs/benchmarks/data/runtime-ba192b4/`. Les chemins temporaires d'une pile d'erreur ont été remplacés par `<tmp>/` dans `base-s1000.json`.
+- Rapports bruts : `contributing/benchmarks/data/runtime-ba192b4/`. Les chemins temporaires d'une pile d'erreur ont été remplacés par `<tmp>/` dans `base-s1000.json`.
 
 ### A/A (même commit, même machine)
 

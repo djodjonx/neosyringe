@@ -3,7 +3,7 @@ import { build, HEAD, type Emitter } from '../helpers/e17-build';
 import { checkStrict, emitCase, formatDiagnostic, unsafeTypesMessage, type EmissionCase } from '../helpers/t23-program';
 
 /**
- * C1 (stage F, compile-time overhead of the disposal slots, docs/benchmarks/stage-f-compile-overhead.md). Each disposal
+ * C1 (stage F, compile-time overhead of the disposal slots, contributing/benchmarks/stage-f-compile-overhead.md). Each disposal
  * slot of `destroy()` used to inline the whole protocol (the borrowed and seen checks, the choice of the disposer, the
  * observed begin and end), so a graph of 100 disposable services wrote that block 100 times. The first shrink moved the
  * whole protocol into one member that every slot called, and that made the `.dispose()` call site megamorphic: `destroy()`

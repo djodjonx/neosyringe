@@ -29,7 +29,7 @@ Format : `type(scope): description`, par exemple `fix(core): ...` ou `feat(cli):
 Une ligne de `docs/guide/migration.md` qui porte un id `(MG-nn)` décrit une rupture (`docs/guide/migration.md:35`).
 
 - Une pull request qui ajoute une ligne `MG-nn` à `docs/guide/migration.md` doit avoir un titre `type(scope)!: ...`. Sans le `!`, le job `pr-title` refuse la pull request.
-- La même pull request ajoute l'entrée `**Breaking** [MG-nn]` de même id dans `docs/release/candidate-changelog.md` (`docs/release/candidate-changelog.md:5`). `tests/ci/changelog-migration.test.ts` vérifie les deux sens.
+- La même pull request ajoute l'entrée `**Breaking** [MG-nn]` de même id dans `contributing/release/candidate-changelog.md` (`contributing/release/candidate-changelog.md:5`). `tests/ci/changelog-migration.test.ts` vérifie les deux sens.
 
 ## 3. La pull request de release
 
@@ -95,7 +95,7 @@ La fusion pousse un commit sur `main`. `CI` tourne, puis `Release`. Cette fois r
 | `update-examples` | après `publish` (`.github/workflows/release.yml:134-135`) | `scripts/update-examples.mjs` recopie les versions de `.release-please-manifest.json` dans les exemples (`scripts/update-examples.mjs:2-4`). Sans changement, le job se termine sans rien faire. Sinon il crée la branche `chore/examples-bump-<run_id>`, y commit `chore(examples): bump @djodjonx package versions` pour `examples/nuxt/package.json` et `examples/nestjs/package.json`, pousse cette branche seule et ouvre une pull request vers `main` (`.github/workflows/release.yml:150-163`). Il ne pousse jamais sur `main`. Le mainteneur relit puis fusionne cette pull request. Le job ne tourne pas sur un lancement manuel : sa condition ne regarde que `releases_created`. |
 | `publish-vscode` | après `verify`, si l'extension a une release (`.github/workflows/release.yml:168-169`) | Build et VSIX de l'extension, envoi du VSIX sur la release GitHub `neosyringe-vscode-v<version>`, publication sur Open VSX, puis sur le VS Code Marketplace uniquement si `VSCE_TOKEN` est défini (`.github/workflows/release.yml:179-219`). Sans ce secret, l'étape Marketplace affiche une notice et se termine : Open VSX est pour l'instant le seul store. L'étape Marketplace a `continue-on-error` : son échec n'annule pas Open VSX (`.github/workflows/release.yml:209`). Il ne tourne pas sur un lancement manuel. |
 
-Les exemples ne sont pas publiés sur npm. Le pack contient les six paquets publics (`docs/release/exact-archives.md:3`).
+Les exemples ne sont pas publiés sur npm. Le pack contient les six paquets publics (`contributing/release/exact-archives.md:3`).
 
 Secrets utilisés : `RELEASE_PLEASE_TOKEN` (`.github/workflows/release.yml:32`, `.github/workflows/release.yml:143`, `.github/workflows/release.yml:152`), `NPM_TOKEN` (`.github/workflows/release.yml:129`), `OVSX_TOKEN` (`.github/workflows/release.yml:202`), `VSCE_TOKEN` (`.github/workflows/release.yml:211`).
 
@@ -142,9 +142,9 @@ Une version déjà sur npm avec la même intégrité est sautée (`scripts/ci/li
 
 ## 5. Archives exactes
 
-Le job `publish` publie les octets que `verify` a qualifiés. Il ne rebuild pas et ne repack pas. Un nouvel essai saute une version déjà sur npm seulement si son intégrité égale celle de l'archive qualifiée. Sinon, tout s'arrête avant la première publication (`docs/release/exact-archives.md:3`).
+Le job `publish` publie les octets que `verify` a qualifiés. Il ne rebuild pas et ne repack pas. Un nouvel essai saute une version déjà sur npm seulement si son intégrité égale celle de l'archive qualifiée. Sinon, tout s'arrête avant la première publication (`contributing/release/exact-archives.md:3`).
 
-Les niveaux de vérification et la préparation d'un candidat en local : [Qualify and publish the same archives](docs/release/exact-archives.md).
+Les niveaux de vérification et la préparation d'un candidat en local : [Qualify and publish the same archives](contributing/release/exact-archives.md).
 
 ## 6. Corriger les notes d'une pull request déjà fusionnée
 

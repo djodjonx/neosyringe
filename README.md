@@ -263,7 +263,7 @@ Add to `package.json` scripts so ts-patch patches TypeScript on install, and so 
 
 ## 🛡️ IDE Support
 
-Get **the same analysis as the build** in your editor. It runs on each TypeScript program update; no latency is promised: the editor plugin has no latency measurement (the nearest one, of the build plugin's incremental session, is in [the benchmarks](docs/benchmarks/G04-incremental-session.md)):
+Get **the same analysis as the build** in your editor. It runs on each TypeScript program update; no latency is promised: the editor plugin has no latency measurement (the nearest one, of the build plugin's incremental session, is in [the benchmarks](contributing/benchmarks/G04-incremental-session.md)):
 
 ```bash
 pnpm add -D @djodjonx/neosyringe-lsp

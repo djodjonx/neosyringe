@@ -81,13 +81,13 @@ describe('tsdown stable', () => {
   });
 
   it('the G15 page names the tsdown version of its figures', () => {
-    const page = read('docs/benchmarks/G15-light-loading.md');
+    const page = read('contributing/benchmarks/G15-light-loading.md');
     expect(page).toContain(`tsdown ${STABLE}`);
     expect(page).not.toContain('with the same `tsdown`');
   });
 
   it('the candidate changelog names the toTsDiagnostic parameter type', () => {
-    const entry = read('docs/release/candidate-changelog.md')
+    const entry = read('contributing/release/candidate-changelog.md')
       .split('\n')
       .find((line) => line.startsWith('- ') && line.includes("typeof import('typescript')"));
 

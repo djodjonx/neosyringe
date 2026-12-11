@@ -59,4 +59,4 @@ The types refuse part of this table, and the build refuses all of it. `Alias<T, 
 
 ## Cost
 
-An alias of a singleton costs about what a read of the target costs at one link, and a little more over a chain of ten. A relay factory written for the same job costs a factory per link when the target is transient. The numbers, the machine and what they do not say are in [the measure of topic 20](../benchmarks/topic-20-alias.md).
+An alias of a singleton costs about what a read of the target costs at one link, and a little more over a chain of ten. A relay factory written for the same job costs a factory per link when the target is transient. The numbers, the machine and what they do not say are in [the measure of topic 20](https://github.com/djodjonx/neosyringe/blob/main/contributing/benchmarks/topic-20-alias.md).

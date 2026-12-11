@@ -1,6 +1,6 @@
 // scripts/ci/lib/qualification.mjs
 // The final qualification of a candidate: the commands that must pass, a log and an exit code for each, and the
-// evidence rows of docs/release/qualification-ledger.json turned into the checks that assertCandidateReady reads.
+// evidence rows of contributing/release/qualification-ledger.json turned into the checks that assertCandidateReady reads.
 // A row is `passed` only when every command it names ran in this run, exited 0, left a log that still hashes to the
 // recorded sha256 and satisfies the rule of its command, every test it cites exists, and at least one of them is not a
 // test of the dossier itself.

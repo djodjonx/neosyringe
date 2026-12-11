@@ -10,7 +10,7 @@ import {
 
 /**
  * F19, the output of a container that takes a signal type-checks where the other outputs do: strict, lib es2021, no dom
- * and no node (docs/release/compatibility.md, "Floor of the emitted code"), and it holds no unsafe type
+ * and no node (contributing/release/compatibility.md, "Floor of the emitted code"), and it holds no unsafe type
  * (scripts/ci/lib/no-unsafe-types.mjs). `AbortSignal` and `AbortController` are not in that lib, so the output declares a
  * structural signal type and reads the controller from `globalThis`. The factories of the sources below read
  * `ctx.signal`, so the type of the context the output gives them is checked too. The user's source is an input, not a

@@ -1,6 +1,6 @@
 # Production support boundaries
 
-Use this table when choosing a layout for a production pilot. The detailed evidence and remedies are in [Monorepos](./monorepos), [Compatibility](../release/compatibility) and [Exact release archives](../release/exact-archives).
+Use this table when choosing a layout for a production pilot. The detailed evidence and remedies are in [Monorepos](./monorepos), [Compatibility](https://github.com/djodjonx/neosyringe/blob/main/contributing/release/compatibility.md) and [Exact release archives](https://github.com/djodjonx/neosyringe/blob/main/contributing/release/exact-archives.md).
 
 | Scenario | Current contract |
 |---|---|

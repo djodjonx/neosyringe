@@ -150,7 +150,7 @@ function leaseHelper(className: string, names: ManyNames): string {
  * the call site hands it from inside the class (`this._neoSignal`, see {@link emitLeaseOpen}), where the private member is
  * reachable, and the lease calls it on the host: the function needs no assertion on the host. The call site writes the member
  * itself, never an arrow function around it: a function made for each call added about 157 ns to the 219 ns of an
- * `initialize()` that makes one factory call (docs/benchmarks/stage-f-compile-overhead.md, "Round 6").
+ * `initialize()` that makes one factory call (contributing/benchmarks/stage-f-compile-overhead.md, "Round 6").
  */
 export function leaseFunction(name: string, contextClass: string, form: LeaseForm, formatToken: string): string {
   return leaseText(

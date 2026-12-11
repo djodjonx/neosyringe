@@ -14,7 +14,7 @@ NeoSyringe is split across three packages — you'll only ever install and impor
 
 ## Installation
 
-TypeScript 7 is not supported (checked on typescript 7.0.2 on 2026-12-03, [report](../release/typescript-7)). If your template installs TypeScript 7, install TypeScript 6 first: `npm install -D typescript@~6.0.3`.
+TypeScript 7 is not supported (checked on typescript 7.0.2 on 2026-12-03, [report](https://github.com/djodjonx/neosyringe/blob/main/contributing/release/typescript-7.md)). If your template installs TypeScript 7, install TypeScript 6 first: `npm install -D typescript@~6.0.3`.
 
 ::: code-group
 
@@ -36,7 +36,7 @@ yarn add -D @djodjonx/neosyringe-plugin
 :::
 
 ::: info Peer Dependencies
-- `typescript` `~5.9.3 || ~6.0.3` — the versions the release is qualified with (`packages/unplugin/package.json:41`, `docs/release/compatibility.md`). Outside it, the build, the ts-patch transformer and `neosyringe-check` stop with `NEO_TYPESCRIPT_UNSUPPORTED` (`packages/unplugin/src/index.ts:205`, `packages/unplugin/src/transformer.ts:62`, `packages/cli/src/index.ts:100`). The editor adds one diagnostic and keeps working (`packages/lsp/src/index.ts:32`). `neosyringe-check doctor` reports a `typescript` error and does not print that code (`packages/cli/src/doctor.ts:205`). A pre-release is a warning: the build warns once and continues (`packages/unplugin/src/index.ts:208`), and `neosyringe-check` prints one warning on stderr and continues (`packages/cli/src/index.ts:110`). <Badge type="tip" text="main only" />
+- `typescript` `~5.9.3 || ~6.0.3` — the versions the release is qualified with (`packages/unplugin/package.json:41`, `contributing/release/compatibility.md`). Outside it, the build, the ts-patch transformer and `neosyringe-check` stop with `NEO_TYPESCRIPT_UNSUPPORTED` (`packages/unplugin/src/index.ts:205`, `packages/unplugin/src/transformer.ts:62`, `packages/cli/src/index.ts:100`). The editor adds one diagnostic and keeps working (`packages/lsp/src/index.ts:32`). `neosyringe-check doctor` reports a `typescript` error and does not print that code (`packages/cli/src/doctor.ts:205`). A pre-release is a warning: the build warns once and continues (`packages/unplugin/src/index.ts:208`), and `neosyringe-check` prints one warning on stderr and continues (`packages/cli/src/index.ts:110`). <Badge type="tip" text="main only" />
 - No other peer to install. `unplugin` is a dependency of the plugin and comes with it (`packages/unplugin/package.json:37`). `ts-patch` is an optional peer, only for the `tsc` route below (`packages/unplugin/package.json:40`, `packages/unplugin/package.json:43-47`).
 :::
 

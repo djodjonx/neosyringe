@@ -9,7 +9,7 @@ import { Hooks, NEO, Workspace, captured } from './helpers/session-harness';
  * pays for in analysis is the containers of the files the transformed file imports. These tests pin that split
  * through the public hooks. They describe the behaviour the code already has, so none of them is red on the
  * unchanged source: no fix is made here (the cost left on a large tsconfig is the creation of the Program, see
- * docs/benchmarks/G04-incremental-session.md).
+ * contributing/benchmarks/G04-incremental-session.md).
  */
 
 const workspace = new Workspace();

@@ -1193,7 +1193,7 @@ describe('T20-R the receiver section of the basic usage guide', () => {
     const section = receiverSection();
     const followed = section.slice(section.indexOf('It follows:'), section.indexOf('Bind a scope'));
     const typed = fencedBlocks(section).filter((block) => block.includes('typeof'));
-    const changelog = readFileSync(path.join(repoRoot, 'docs/release/candidate-changelog.md'), 'utf8');
+    const changelog = readFileSync(path.join(repoRoot, 'contributing/release/candidate-changelog.md'), 'utf8');
     const entries = changelog.split('\n').filter((line) => line.startsWith('- ') && line.includes('`typeof'));
 
     expect(followed).toMatch(/^- [^\n]*`typeof`/m);

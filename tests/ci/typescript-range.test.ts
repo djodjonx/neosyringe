@@ -89,7 +89,7 @@ describe('typescript range claims', () => {
   });
 
   it('the compatibility page lists each version of SUPPORTED_TYPESCRIPT under Tested with jobs distribution and typescript-6', () => {
-    const page = read('docs/release/compatibility.md');
+    const page = read('contributing/release/compatibility.md');
     const start = page.indexOf('## Tested');
     const next = page.indexOf('\n## ', start + 1);
     const tested = page.slice(start, next);
@@ -138,8 +138,8 @@ describe('typescript range claims', () => {
     assertReadmeRange('packages/unplugin/README.md', '## Installation');
   });
 
-  it('both READMEs link the absolute TypeScript 7 status page, which docs/release/typescript-7.md publishes', () => {
-    expect(existsSync(path.join(root, 'docs/release/typescript-7.md'))).toBe(true);
+  it('both READMEs link the absolute TypeScript 7 status page, which contributing/release/typescript-7.md publishes', () => {
+    expect(existsSync(path.join(root, 'contributing/release/typescript-7.md'))).toBe(true);
     for (const file of ['README.md', 'packages/unplugin/README.md']) {
       expect(read(file), file).toContain(`](${STATUS_PAGE})`);
     }

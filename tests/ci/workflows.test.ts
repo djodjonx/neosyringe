@@ -414,7 +414,7 @@ describe('CI workflows', () => {
     if (!isRecord(test) || !isRecord(test.strategy) || !isRecord(test.strategy.matrix)) throw new Error('the test job has no matrix');
     expect(test.strategy.matrix['node-version']).toEqual([22, 24, 26]);
     expect(test.strategy['fail-fast']).toBe(false);
-    // docs/release/compatibility.md cites this line.
+    // contributing/release/compatibility.md cites this line.
     expect(readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8').split('\n')[14]).toBe('        node-version: [22, 24, 26]');
   });
 
@@ -439,8 +439,8 @@ describe('CI workflows', () => {
     const pattern = /20\/22\/24|\[20, 22, 24\]|Node 20(,| et| and) (Node )?22|Node 20 was not run|>=20|node-version: '?20'?/;
     const files = [
       ...readdirSync(path.join(root, 'docs/guide')).filter((name) => name.endsWith('.md') && name !== 'migration.md').map((name) => `docs/guide/${name}`),
-      'docs/release/compatibility.md',
-      'docs/benchmarks/G15-light-loading.md',
+      'contributing/release/compatibility.md',
+      'contributing/benchmarks/G15-light-loading.md',
       'RELEASE.md',
     ];
     const found: string[] = [];
@@ -513,7 +513,7 @@ describe('CI workflows', () => {
 
   it('#107 the compatibility page describes the windows job that ci.yml declares', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
-    const page = readFileSync(path.join(root, 'docs/release/compatibility.md'), 'utf8');
+    const page = readFileSync(path.join(root, 'contributing/release/compatibility.md'), 'utf8');
     const denial = 'No file under `.github/workflows` sets `windows-latest`.';
     const withoutWindows = Object.fromEntries(Object.entries(jobs).filter(([, job]) => job.runsOn !== 'windows-latest'));
 

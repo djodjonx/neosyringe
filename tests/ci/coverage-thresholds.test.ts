@@ -54,7 +54,7 @@ describe('coverage thresholds of the packages', () => {
 
   it('unplugin holds its measured coverage floor and its alias header', () => {
     expect(thresholdsOf('unplugin')).toEqual({ statements: 92, branches: 84, functions: 96, lines: 94 });
-    // docs/benchmarks/G15-light-loading.md cites the alias at line 8 of this file.
+    // contributing/benchmarks/G15-light-loading.md cites the alias at line 8 of this file.
     expect(configText('unplugin').split('\n').slice(0, 13)).toEqual(UNPLUGIN_HEADER);
   });
 

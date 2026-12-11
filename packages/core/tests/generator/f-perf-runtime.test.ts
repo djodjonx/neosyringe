@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MATRIX, label, member, withRun, type Run } from '../helpers/f-build';
 
 /**
- * Stage F, runtime cost of the cancellation signal (docs/benchmarks/stage-f-compile-overhead.md, "Runtime cost"). An
+ * Stage F, runtime cost of the cancellation signal (contributing/benchmarks/stage-f-compile-overhead.md, "Runtime cost"). An
  * `initialize()` that nobody can cancel and no factory observes used to build a native `AbortController`, a promise and
  * two closures. The controller is now made when something reads a signal that can abort: the first `context.signal` read
  * during the initialization. These tests read what a user observes: how many controllers the runtime was asked for, and

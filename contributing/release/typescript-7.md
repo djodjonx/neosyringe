@@ -2,7 +2,7 @@
 
 Examined: typescript 7.0.2 on 2026-12-03.
 
-This page records what NeoSyringe needs from the compiler, what `typescript@7.0.2` offers, and the decision for each integration (issue #104). Runs: Node 24.7.0, npm 11.5.1, ts-patch 4.0.1, archives packed from this repository. The decision is published on the [compatibility page](./compatibility).
+This page records what NeoSyringe needs from the compiler, what `typescript@7.0.2` offers, and the decision for each integration (issue #104). Runs: Node 24.7.0, npm 11.5.1, ts-patch 4.0.1, archives packed from this repository. The decision is published on the [compatibility page](./compatibility.md).
 
 ## Setup
 

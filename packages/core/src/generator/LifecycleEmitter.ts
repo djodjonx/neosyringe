@@ -30,7 +30,7 @@ const MAYBE_DISPOSABLE = '{ dispose?: () => unknown } | null | undefined';
  * then `[Symbol.dispose]`. One method is chosen and it is called once, on the value itself. A value with none gets
  * `undefined`; a protocol that is neither callable nor null is refused with a TypeError, which the disposal collects
  * like any other failure. The symbols are read from `Symbol` when a value is disposed, never when the module loads, and
- * through an intersection type so that the output type-checks without the disposable lib (lib es2021, docs/release/compatibility.md,
+ * through an intersection type so that the output type-checks without the disposable lib (lib es2021, contributing/release/compatibility.md,
  * "Floor of the emitted code"). Nothing is installed on `Symbol`.
  */
 export function disposerMember(access: 'private' | 'protected' = 'private'): string {
@@ -75,7 +75,7 @@ export function needsDisposer(graph: DependencyGraph, hasAsync: boolean): boolea
  * are `await using` resources. A scope and every other internal `new` name the class (`new Class(...)`)
  * and do not call this function. A runtime without the symbol gets no property and nothing stored under the string
  * "undefined" (T21 step 4). The key reads `Symbol` through a cast, so the output type-checks without the disposable
- * lib (es2021, docs/release/compatibility.md, "Floor of the emitted code"); with the lib the class also has the typed
+ * lib (es2021, contributing/release/compatibility.md, "Floor of the emitted code"); with the lib the class also has the typed
  * member of `asyncDisposalTypes`. Nothing is installed on `Symbol`, no `Symbol.for` stands in.
  * The call sits inside the pure `new` (`pureInstalledNew`): its return value is the constructor, so a kept container
  * installs the method, and an unread container drops with the call (T14). A statement after the class would keep it.
@@ -1343,11 +1343,11 @@ function registrationOf(slot: DisposalSlot): string {
 }
 
 /**
- * The shared members of the disposal slots, written once per class (stage F, docs/benchmarks/stage-f-compile-overhead.md).
+ * The shared members of the disposal slots, written once per class (stage F, contributing/benchmarks/stage-f-compile-overhead.md).
  * The protocol used to be inlined at every slot, which made the generated code, and its transpilation, grow with the number
  * of disposable services. A first shrink put all of it in one member that every slot called with five arguments; that
  * made the `.dispose()` call site megamorphic (a hundred classes through one site) and `destroy()` cost 1.75 times what it
- * did (docs/benchmarks/stage-f-compile-overhead.md, "Runtime cost"). The call of the disposer therefore stays at the slot,
+ * did (contributing/benchmarks/stage-f-compile-overhead.md, "Runtime cost"). The call of the disposer therefore stays at the slot,
  * and only what calls no user code is shared:
  * - `_neoTake` reads the instance of a key from the cache; a borrowed one, one already disposed through another key
  *   (`__neoSeen`) or a key that was never built is not the slot's to dispose and answers `__neoSeen` itself, which no
@@ -1419,7 +1419,7 @@ function disposeSlot(slot: DisposalSlot, immediateAwait: boolean, observation: b
 }
 
 /**
- * The failures of a disposal are gathered and thrown as one `AggregateError` (lib es2021, docs/release/compatibility.md,
+ * The failures of a disposal are gathered and thrown as one `AggregateError` (lib es2021, contributing/release/compatibility.md,
  * "Floor of the emitted code"). A graph with no disposal slot has nothing to gather: no collector, no throw, no name
  * the output's lib must provide.
  */

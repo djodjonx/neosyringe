@@ -10,7 +10,7 @@ import {
 
 /**
  * F11, the output of a container with a bounded concurrency type-checks where the other outputs do: strict, lib es2021,
- * no dom and no node (docs/release/compatibility.md, "Floor of the emitted code"), and it holds no unsafe type
+ * no dom and no node (contributing/release/compatibility.md, "Floor of the emitted code"), and it holds no unsafe type
  * (scripts/ci/lib/no-unsafe-types.mjs). The scheduler member is the only new text; it reads `AggregateError`, which the
  * floor has. The user's source is an input, not a subject.
  */

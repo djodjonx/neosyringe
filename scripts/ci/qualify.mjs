@@ -15,7 +15,7 @@
 // `--accept-recorded` says they are recorded evidence: the tool then prints, after QUALIFIED, a RECORDED EVIDENCE line saying
 // it was not a run. A proof `file::title` is checked for existence (a test of that title is in the file), not for having run:
 // the ledger is aligned instead so that each proof file is run by one of its row's commands (proofsNobodyRuns), and the tool
-// never reads a test report. docs/release/compatibility.md states the same.
+// never reads a test report. contributing/release/compatibility.md states the same.
 import { mkdirSync, readFileSync, existsSync, realpathSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';

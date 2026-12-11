@@ -32,7 +32,7 @@
  * - 512 rows: 239.9 -> 208.2, 155.3 -> 128.4, 259.2 -> 204.0, 161.1 -> 125.3 (the table is faster)
  * The table is slower up to 64 rows, level at 128, faster from 256: the threshold is 128, the largest size where the linear
  * cases are not behind. The sizes 16 to 64 ran under a machine load of 7 to 50, the sizes 128 to 512 under 3 to 7.
- * The raw reports are in docs/benchmarks/topic-01-09-14.md.
+ * The raw reports are in contributing/benchmarks/topic-01-09-14.md.
  */
 export const DISPATCH_LINEAR_MAX = 128;
 

@@ -19,7 +19,7 @@ import {
 } from '../helpers/t21-build';
 
 /**
- * The shared disposal member of a generated class (`_neoDisposeSlot`, docs/benchmarks/stage-f-compile-overhead.md) at
+ * The shared disposal member of a generated class (`_neoDisposeSlot`, contributing/benchmarks/stage-f-compile-overhead.md) at
  * runtime, on the paths of it that the stage F change touched: a LATE slot (a slot disposed after an asynchronously
  * disposable consumer, which is awaited at once), a guarded slot whose value has no disposer, and a slot whose instance was
  * never built. Each test runs on both emitters, full and minimal, open and closed, and on a graph with and without an
