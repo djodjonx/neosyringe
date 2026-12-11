@@ -51,19 +51,33 @@ const SHAPES = [
   { name: 'async full observed', source: asyncSource('full'), observation: true },
 ] as const;
 
+const loadedByShape = new Map<string, ReturnType<typeof loadSource>>();
+
+/** One load per distinct source: the 6 shapes share 4 sources. */
+function loadOnce(source: string): ReturnType<typeof loadSource> {
+  let loaded = loadedByShape.get(source);
+  if (!loaded) {
+    loaded = loadSource(source);
+    loadedByShape.set(source, loaded);
+  }
+  return loaded;
+}
+
 describe('reconfiguring text', () => {
-  it('R1 a container without testOverrides does not emit reconfiguring', async () => {
+  describe('R1 a container without testOverrides does not emit reconfiguring', () => {
     for (const emitter of EMITTERS) {
       for (const shape of SHAPES) {
-        const opened = loadSource(shape.source).open('box', {
-          emitter,
-          observation: shape.observation,
+        it(`${emitter} ${shape.name}`, async () => {
+          const opened = loadOnce(shape.source).open('box', {
+            emitter,
+            observation: shape.observation,
+          });
+          try {
+            expect(opened.source, `${emitter} ${shape.name}`).not.toMatch(/reconfiguring/);
+          } finally {
+            await opened.container.destroy();
+          }
         });
-        try {
-          expect(opened.source, `${emitter} ${shape.name}`).not.toMatch(/reconfiguring/);
-        } finally {
-          await opened.container.destroy();
-        }
       }
     }
   });
