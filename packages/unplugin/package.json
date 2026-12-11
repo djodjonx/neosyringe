@@ -34,7 +34,7 @@
     "@djodjonx/neosyringe-core": "workspace:*",
     "@djodjonx/neosyringe-ui": "workspace:*",
     "@jridgewell/trace-mapping": "0.3.31",
-    "unplugin": "^2.0.0"
+    "unplugin": "^3.7.0"
   },
   "peerDependencies": {
     "ts-patch": ">=3.0.0 <5.0.0",
@@ -70,6 +70,6 @@
     "url": "https://github.com/djodjonx/neosyringe/issues"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12.0"
   }
 }
