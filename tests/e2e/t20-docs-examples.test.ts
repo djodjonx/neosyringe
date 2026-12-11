@@ -554,6 +554,22 @@ describe('T20 documentation examples', () => {
     expect(unknown).toEqual([]);
     expect(text).toMatch(/NEO_IMPORT_UNRESOLVED[^\n]*(not emitted|not raised|reserved)/i);
   });
+
+  it('T20 the error reference lists NEO_BUNDLER_UNSUPPORTED and a package emits it', () => {
+    const row = guideText('api/errors.md').split('\n').find((line) => line.startsWith('|') && line.includes('`NEO_BUNDLER_UNSUPPORTED`')) ?? '';
+    expect(row, 'a row of docs/api/errors.md names the code').not.toBe('');
+    expect(row).toContain('@rollup/plugin-typescript');
+    expect(row).toContain('rollup-plugin-esbuild');
+    const emitting: string[] = [];
+    for (const pkg of ['core', 'unplugin', 'cli', 'lsp', 'neosyringe']) {
+      const srcDir = path.join(repoRoot, 'packages', pkg, 'src');
+      if (!existsSync(srcDir)) continue;
+      for (const file of sourceFiles(srcDir)) {
+        if (readFileSync(file, 'utf8').includes('NEO_BUNDLER_UNSUPPORTED')) emitting.push(path.relative(repoRoot, file).replace(/\\/g, '/'));
+      }
+    }
+    expect(emitting).toEqual(['packages/unplugin/src/bundlerSupport.ts']);
+  });
 });
 
 const HEADER = "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';\n";
