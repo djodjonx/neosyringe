@@ -77,7 +77,7 @@ describe('entry pages (#180)', () => {
       expect(includes.some((target) => target.startsWith('@/../examples/getting-started/') && target.endsWith(`#${region}`)), region).toBe(true);
     }
     expect(includes).toContain('@/../examples/setup/vite/vite.config.ts');
-    expect(page).toContain('(/guide/basic-usage#where-the-build-checks-resolve)');
+    expect(page).toContain('(/guide/resolving#where-the-build-checks-resolve)');
   });
 
   it('Installation', () => {
