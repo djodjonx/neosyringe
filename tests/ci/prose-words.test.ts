@@ -46,6 +46,7 @@ describe('prose-words counter', () => {
   it('proseWords counts the fixture pages', () => {
     expect(proseWords(FIVE_WORDS)).toBe(5);
     expect(proseWords(TABLE)).toBe(6);
+    expect(proseWords('|a|b|c|\n|-|-|-|\n|d|e|f|\n')).toBe(6);
     expect(proseWords('')).toBe(0);
     expect(proseWords('~~~\nignored words here\n~~~\nkept\n')).toBe(1);
     expect(proseWords('````md\n```\nignored\n```\n````\ntwo words\n')).toBe(2);
