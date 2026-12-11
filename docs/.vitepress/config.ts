@@ -91,6 +91,16 @@ export default withMermaid(defineConfig({
           ]
         },
         {
+          text: 'Set up by toolchain',
+          items: [
+            { text: 'Vite', link: '/guide/setup/vite' },
+            { text: 'Rollup and Rolldown', link: '/guide/setup/rollup' },
+            { text: 'webpack and Rspack', link: '/guide/setup/webpack' },
+            { text: 'esbuild', link: '/guide/setup/esbuild' },
+            { text: 'TypeScript alone (tsc)', link: '/guide/setup/tsc' },
+          ]
+        },
+        {
           text: 'Core Concepts',
           items: [
             { text: 'Basic Usage', link: '/guide/basic-usage' },

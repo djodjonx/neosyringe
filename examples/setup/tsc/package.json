@@ -1,0 +1,18 @@
+{
+  "name": "neosyringe-setup-tsc",
+  "private": true,
+  
+  "scripts": {
+    "prepare": "ts-patch install -s",
+    "build": "neosyringe-tsc-guard && tsc",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@djodjonx/neosyringe": "^0.3.0"
+  },
+  "devDependencies": {
+    "@djodjonx/neosyringe-plugin": "^0.6.1",
+    "ts-patch": "^3.3.0",
+    "typescript": "^5.9.3"
+  }
+}

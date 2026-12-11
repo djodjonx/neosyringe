@@ -16,10 +16,10 @@ const RULES: ReadonlyArray<readonly [Rule, RegExp]> = [
   ['hedge', /promises? no\b|makes no claim|not stated on the page/gi],
 ];
 
-/** The user pages of a repository root, read from disk: `docs/guide/*.md` and `docs/api/*.md` and `docs/index.md`. `docs/guide/migration.md` is skipped by path. */
+/** The user pages of a repository root, read from disk: `docs/guide/*.md`, `docs/guide/setup/*.md`, `docs/api/*.md` and `docs/index.md`. `docs/guide/migration.md` is skipped by path. */
 function userPages(root: string): string[] {
   const pages: string[] = [];
-  for (const dir of ['guide', 'api']) {
+  for (const dir of ['guide', 'guide/setup', 'api']) {
     let entries: string[] = [];
     try {
       entries = readdirSync(path.join(root, 'docs', dir)).sort();
