@@ -85,4 +85,16 @@ describe('tsdown stable', () => {
     expect(page).toContain(`tsdown ${STABLE}`);
     expect(page).not.toContain('with the same `tsdown`');
   });
+
+  it('the candidate changelog names the toTsDiagnostic parameter type', () => {
+    const entry = read('docs/release/candidate-changelog.md')
+      .split('\n')
+      .find((line) => line.startsWith('- ') && line.includes("`typeof import('typescript')`"));
+
+    expect(entry).toBeDefined();
+    expect(entry).toContain('`toTsDiagnostic`');
+    // Non-breaking: no [MG-nn] id, no migration row.
+    expect(entry).not.toContain('**Breaking**');
+    expect(entry).not.toMatch(/\[MG-\d+\]/);
+  });
 });
