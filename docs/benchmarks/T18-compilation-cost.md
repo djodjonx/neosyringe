@@ -47,7 +47,7 @@ Les tableaux « Taille 10 » à « Taille 5000 », la charge de la machine et la
 - RAM 68719476736 octets (`sysctl -n hw.memsize`)
 - macOS 27.2 (`sw_vers`), Darwin 27.2.0 (`uname -a`)
 - Répétitions : 1 chauffe, puis 5 mesures (`tests/bench/compile-cost.mjs:390-395`). Médiane, min et max des 5.
-- Taille 5000 seulement : une commande par cellule (forme, profil, mode), les deux outils ensemble, sans `NODE_OPTIONS`. Les mesures du tableau « Taille 5000 » ont été prises avec `NODE_OPTIONS=--max-old-space-size=8192`. Deux cellules, `linear full open` et `diamond full closed`, ont été relancées sans cette option le 2026-12-11 avec la commande de la section « Taille 5000 » : elles sortent avec le code 0 (médiane du pic de RSS : `unplugin` 1467203584 octets et 1858043904 octets, `transformer` 3076177920 octets et 3455139840 octets, dans l'ordre des deux cellules). Les six autres cellules n'ont pas été relancées sans l'option.
+- Taille 5000 seulement : `NODE_OPTIONS=--max-old-space-size=8192`, une commande par cellule (forme, profil, mode), les deux outils ensemble. Seules deux cellules, `linear full open` et `diamond full closed`, ont été relancées sans cette option le 2026-12-11 : elles sortent avec le code 0 (médiane du pic de RSS : `unplugin` 1467203584 octets et 1858043904 octets, `transformer` 3076177920 octets et 3455139840 octets, dans l'ordre des deux cellules). Les six autres cellules n'ont pas été relancées sans l'option, donc l'option reste dans la commande.
 
 `NO_COLOR` est ignoré quand `FORCE_COLOR` est posé. Ce message vient de Node. Il n'est pas un échec du banc.
 
@@ -168,10 +168,10 @@ Sortie brute : `t3o-bench-s1000.txt`. Exit 0. 237,65 s.
 
 ## Taille 5000
 
-Huit commandes, une par couple (forme, profil, mode), chacune avec les deux outils : seize cellules, tournées en exit 0. Les quatre commandes `diamond` (huit cellules) ont tourné sous charge ; la colonne `charge` les marque (`haute`), les quatre commandes `linear` sont marquées `≈2` (`load1` entre 2,13 et 2,73 avant le lancement). Le gabarit de chaque commande :
+Huit commandes, une par couple (forme, profil, mode), chacune avec les deux outils : seize cellules, tournées en exit 0 avec `NODE_OPTIONS=--max-old-space-size=8192`. Les quatre commandes `diamond` (huit cellules) ont tourné sous charge ; la colonne `charge` les marque (`haute`), les quatre commandes `linear` sont marquées `≈2` (`load1` entre 2,13 et 2,73 avant le lancement). Le gabarit de chaque commande :
 
 ```sh
-NEOSYRINGE_BENCH_SIZES=5000 NEOSYRINGE_BENCH_REPS=5 NEOSYRINGE_BENCH_SHAPES=<forme> NEOSYRINGE_BENCH_PROFILES=<profil> NEOSYRINGE_BENCH_MODES=<mode> node tests/bench/compile-cost.mjs
+NEOSYRINGE_BENCH_SIZES=5000 NEOSYRINGE_BENCH_REPS=5 NEOSYRINGE_BENCH_SHAPES=<forme> NEOSYRINGE_BENCH_PROFILES=<profil> NEOSYRINGE_BENCH_MODES=<mode> NODE_OPTIONS=--max-old-space-size=8192 node tests/bench/compile-cost.mjs
 ```
 
 Les huit valeurs de `<forme> <profil> <mode>` sont celles des lignes du tableau. Sorties brutes : `t3o-bench-s5000-<forme>-<profil>-<mode>.txt`. Pic de RSS du processus entier (`/usr/bin/time -l`, « maximum resident set size », en octets) : linear full open 5506433024, linear full closed 5500108800, linear minimal open 3867279360, linear minimal closed 4603510784, diamond full open 5427970048, diamond full closed 5577474048, diamond minimal open 4352917504, diamond minimal closed 4870668288. Les cellules `diamond` ont tourné sous charge : voir « Charge de la machine ».
