@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
-// #104: the TypeScript 7 statement. The compatibility page and Getting Started publish it, contributing/release/typescript-7.md
+// #104: the TypeScript 7 statement. The compatibility page and Installation publish it, contributing/release/typescript-7.md
 // holds the runs behind it. scripts/ci/consumer-dist.mjs checks the same report against a real typescript@7.
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -66,7 +66,7 @@ describe('TypeScript 7 statement', () => {
   });
 
   it('Getting Started states the TypeScript requirement before the first install block', () => {
-    const guide = read('docs/guide/getting-started.md');
+    const guide = read('docs/guide/installation.md');
     const requirement = guide.indexOf('TypeScript 7 is not supported');
     const firstInstall = guide.indexOf('```bash');
     expect(requirement).toBeGreaterThanOrEqual(0);
@@ -76,7 +76,9 @@ describe('TypeScript 7 statement', () => {
 
   it('Getting Started and README put neosyringe-tsc-guard before tsc in the ts-patch build script', () => {
     // #134: tsc 7 is native and loads no transformer, so the guard has to run first, in the script the pages document.
-    for (const file of ['docs/guide/getting-started.md', 'README.md']) {
+    // The tsc setup page includes examples/setup/tsc/package.json: that file is the build script the page shows.
+    expect(read('docs/guide/setup/tsc.md')).toContain('<<< @/../examples/setup/tsc/package.json');
+    for (const file of ['examples/setup/tsc/package.json', 'README.md']) {
       expect(read(file), file).toMatch(/"build":\s*"neosyringe-tsc-guard && tsc/);
     }
   });

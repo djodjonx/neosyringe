@@ -469,7 +469,7 @@ describe('setup examples', () => {
   it('pages links', () => {
     for (const name of PAGES) {
       const text = page(name);
-      expect(text, `${name}: Installation`).toContain('](/guide/getting-started#installation)');
+      expect(text, `${name}: Installation`).toContain('](/guide/installation)');
       expect(text, `${name}: plugin options`).toContain('](/api/configuration#plugin-options)');
     }
   });

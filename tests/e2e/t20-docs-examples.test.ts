@@ -303,9 +303,6 @@ describe('T20 documentation examples', () => {
     expect(scoped).toContain('<<< @/../examples/new-api/mock.ts');
     expect(scoped).toContain('parent-owned');
     expect(scoped).not.toContain('// UserService uses mocked dependencies');
-    const why = guideText('guide/why-neo-syringe.md');
-    expect(why).toContain('<<< @/../examples/new-api/mock.ts');
-    expect(why).not.toContain('const userService = testContainer.resolve(UserService);');
   });
 
   it('T20-A03 async example: resolve before initialize fails with NEO_NOT_INITIALIZED, then works', async () => {
@@ -1072,7 +1069,7 @@ describe('T20 guide claims that round 1 got wrong', () => {
   });
 
   it('the missing provider example quotes the message the build prints', () => {
-    const text = guideText('guide/why-neo-syringe.md');
+    const text = guideText('guide/index.md');
     expect(text).toContain("Missing injection: 'ILogger' required by 'UserService' is not registered.");
     expect(text).not.toContain('is required by UserService and is not registered');
   });
@@ -1097,8 +1094,8 @@ describe('T20 guide claims that round 1 got wrong', () => {
       });
     }
     expect(offenders).toEqual([]);
-    const what = guideText('guide/what-is-neo-syringe.md');
-    expect(what).not.toContain('Traditional DI containers (InversifyJS, tsyringe, Awilix)');
+    const introduction = guideText('guide/index.md');
+    expect(introduction).not.toContain('Traditional DI containers (InversifyJS, tsyringe, Awilix)');
     expect(guideText('index.md')).not.toContain('Traditional DI containers like InversifyJS and tsyringe');
   });
 
@@ -1208,7 +1205,7 @@ describe('T20-R the receiver section of the basic usage guide', () => {
   }, 60_000);
 
   it('T20-R2 getting-started links to the receiver section and no page cites a line of resolutionUsages.ts', () => {
-    expect(guideText('guide/getting-started.md')).toContain('(/guide/basic-usage#where-the-build-checks-resolve)');
+    expect(guideText('guide/quick-start.md')).toContain('(/guide/basic-usage#where-the-build-checks-resolve)');
 
     for (const page of ['api/errors.md', 'guide/states-and-ownership.md', 'guide/async-factories.md']) {
       expect(guideText(page), page).not.toMatch(/resolutionUsages\.ts:\d+/);

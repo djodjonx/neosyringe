@@ -7,8 +7,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { placeArchives } from './helpers/archives';
 import { attemptsFor, forcedInstaller, installWorkspace, type WorkspaceInput } from './helpers/workspace-install';
 
-// T07-1 (topic 07): the five bundler snippets and the tsc + ts-patch one of docs/guide/getting-started.md ("Configure Your Build"), read from the
-// page itself, written as the config file of a mini-project, and built by the real bundler against the packed archives
+// T07-1 (topic 07): the five bundler configs and the tsc + ts-patch one of examples/setup/ (the files the setup pages of docs/guide/setup/ include),
+// written as the config file of a mini-project, and built by the real bundler against the packed archives
 // of the product (the plugin, the runtime, core, ui, cli) installed by the real installer. The bundle is run: it prints
 // the answer of the container. The bundler itself and TypeScript are linked from this repository's node_modules, as the
 // B5 workspace does for TypeScript, so no registry is needed. The page shows the TypeScript step of each bundler (Vite reads
@@ -18,7 +18,7 @@ import { attemptsFor, forcedInstaller, installWorkspace, type WorkspaceInput } f
 // output file): the driver adds nothing.
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const guide = path.join(root, 'docs/guide/getting-started.md');
+const setup = path.join(root, 'examples/setup');
 const configuration = path.join(root, 'docs/api/configuration.md');
 const readme = path.join(root, 'README.md');
 const PUBLIC = ['neosyringe', 'core', 'ui', 'cli', 'unplugin'];
@@ -38,13 +38,22 @@ const TSCONFIG = JSON.stringify({
 
 let ws = '';
 
-/** The code block of the `[label]` tab of the "Configure Your Build" code group, as the page writes it. */
+/** The file of examples/setup/ that the setup page of each toolchain includes, by the label of the snippet. */
+const SETUP_FILE: Record<string, string> = {
+  Vite: 'vite/vite.config.ts',
+  Rollup: 'rollup/rollup.config.js',
+  Rolldown: 'rolldown/rolldown.config.js',
+  Webpack: 'webpack/webpack.config.js',
+  Rspack: 'rspack/rspack.config.js',
+  esbuild: 'esbuild/esbuild.config.js',
+  'tsc + ts-patch': 'tsc/tsconfig.json',
+};
+
+/** The config file of one toolchain, as the setup page includes it. */
 function snippet(label: string): string {
-  const text = readFileSync(guide, 'utf8');
-  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const found = new RegExp('```\\w+ \\[' + escaped + '\\]\\n([\\s\\S]*?)```').exec(text);
-  if (!found || found[1] === undefined) throw new Error(`getting-started.md has no [${label}] snippet`);
-  return found[1];
+  const file = SETUP_FILE[label];
+  if (file === undefined) throw new Error(`examples/setup has no [${label}] config`);
+  return readFileSync(path.join(setup, file), 'utf8');
 }
 
 /** The fence that follows `marker` in `file`: the `### Rollup` heading of the configuration page, the `<summary>` of a README block. */
@@ -182,10 +191,10 @@ const webpack = require('webpack');
 const config = require('./webpack.config.js');
 webpack({
   mode: 'production', target: 'node', context: __dirname, entry: './src/main.ts',
-  output: { path: path.join(__dirname, 'dist'), filename: 'out.cjs' },
   externals: [/^@djodjonx\\//],
   infrastructureLogging: { level: 'error' },
   ...config,
+  output: { path: path.join(__dirname, 'dist'), filename: 'out.cjs' },
 }, (error, stats) => {
   if (error || stats?.hasErrors()) { console.error(error ?? stats.toString()); process.exit(1); }
 });
@@ -204,10 +213,10 @@ const { rspack } = require('@rspack/core');
 const config = require('./rspack.config.js');
 const compiler = rspack({
   mode: 'production', target: 'node', context: __dirname, entry: './src/main.ts',
-  output: { path: path.join(__dirname, 'dist'), filename: 'out.cjs' },
   externals: [/^@djodjonx\\//],
   infrastructureLogging: { level: 'error' },
   ...config,
+  output: { path: path.join(__dirname, 'dist'), filename: 'out.cjs' },
 });
 compiler.run((error, stats) => {
   compiler.close(() => {
@@ -304,8 +313,8 @@ describe('T07 install examples', () => {
 
   it('T07-1 L1b-P3 the tsc + ts-patch snippet compiles a mini-project from the archives with a patched copy of TypeScript, and the output runs', () => {
     const dir = folder('tspatch', 'module');
-    // The page's tsconfig, as it writes it (a comment included), is the base of the project's: the driver adds the options the page leaves to the reader.
-    // `src/main.ts` is MAIN: `container.resolve(Greeter)`, the plain call the getting-started page shows.
+    // The example's tsconfig, as it writes it, is the base of the project's: the driver adds the options the page leaves to the reader.
+    // `src/main.ts` is MAIN: `container.resolve(Greeter)`, the plain call the Quick start page shows.
     write(path.join(dir, 'tsconfig.page.json'), snippet('tsc + ts-patch'));
     write(path.join(dir, 'tsconfig.json'), JSON.stringify({
       extends: './tsconfig.page.json',
@@ -314,8 +323,8 @@ describe('T07 install examples', () => {
     }));
     // The page's `prepare` script, `ts-patch install -s`, patches the TypeScript of the project. Here it patches a copy of this repository's TypeScript
     // that sits in the project (`--dir`), so the TypeScript of the repository is never touched. `--no-cache` keeps ts-patch from writing in its own folder.
-    const prepare = /"prepare":\s*"([^"]+)"/.exec(readFileSync(guide, 'utf8'))?.[1];
-    expect(prepare, 'the page names a prepare script').toBe('ts-patch install -s');
+    const prepare = /"prepare":\s*"([^"]+)"/.exec(readFileSync(path.join(setup, 'tsc/package.json'), 'utf8'))?.[1];
+    expect(prepare, 'the example names a prepare script').toBe('ts-patch install -s');
     const typescript = path.join(dir, 'node_modules/typescript');
     cpSync(realpathSync(path.join(root, 'node_modules/typescript')), typescript, { recursive: true, dereference: true });
     const tsPatch = path.join(realpathSync(path.join(root, 'packages/unplugin/node_modules/ts-patch')), 'bin/ts-patch.js');

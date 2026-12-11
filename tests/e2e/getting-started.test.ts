@@ -13,7 +13,9 @@ import { buildViteAt, buildWithVite, errorText, type BundlerBuild } from './help
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const exampleDir = path.join(repoRoot, 'examples/getting-started');
-const guidePath = path.join(repoRoot, 'docs/guide/getting-started.md');
+const guidePath = path.join(repoRoot, 'docs/guide/quick-start.md');
+const installationPath = path.join(repoRoot, 'docs/guide/installation.md');
+const viteConfigPath = path.join(repoRoot, 'examples/setup/vite/vite.config.ts');
 
 // File and region of each Getting Started file, in the order the guide shows them.
 const FILES = [
@@ -121,10 +123,10 @@ function missingTsconfigMessage(): string {
   return match ? `${match[1]}<project root>${match[2]}${match[3]}` : '';
 }
 
-/** The quote of that error in the guide, `<project root>` included. */
+/** The quote of that error on the installation page, `<project root>` included. */
 function guideQuote(): string {
-  const match = /\[NeoSyringe\] Could not find tsconfig\.json in <project root>\.[^`\n]*/.exec(textOf(guidePath));
-  expect(match, 'the guide does not quote the missing tsconfig error').not.toBeNull();
+  const match = /\[NeoSyringe\] Could not find tsconfig\.json in <project root>\.[^`\n]*/.exec(textOf(installationPath));
+  expect(match, 'the installation page does not quote the missing tsconfig error').not.toBeNull();
   return match?.[0] ?? '';
 }
 
@@ -156,6 +158,10 @@ describe('#105 Getting Started on the Vite template flags', () => {
   it('the Getting Started files typecheck under the template flags and build with Vite', async () => {
     const result = typecheck(exampleFiles());
     expect(result.status, result.output).toBe(0);
+
+    // The plugin call of the build is the one of the Vite config that Quick start includes.
+    expect(textOf(guidePath)).toContain('<<< @/../examples/setup/vite/vite.config.ts');
+    expect(textOf(viteConfigPath)).toContain('plugins: [neoSyringePlugin.vite()]');
 
     const { code } = await build();
     expect(code.length).toBeGreaterThan(0);
@@ -227,14 +233,15 @@ describe('#105 Getting Started on the Vite template flags', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('the guide says a tsconfig.json is required before Configure Your Build', () => {
-    const guide = textOf(guidePath);
+  it('the installation page says a tsconfig.json is required before the first toolchain link', () => {
+    const page = textOf(installationPath);
     const quote = missingTsconfigMessage();
-    const at = guide.indexOf(quote);
-    const heading = guide.indexOf('## Configure Your Build');
+    const at = page.indexOf(quote);
+    const link = page.indexOf('](/guide/setup/');
 
-    expect(at, `the guide does not quote: ${quote}`).toBeGreaterThanOrEqual(0);
-    expect(heading).toBeGreaterThan(at);
+    expect(at, `the page does not quote: ${quote}`).toBeGreaterThanOrEqual(0);
+    expect(link, 'the page links no toolchain page').toBeGreaterThanOrEqual(0);
+    expect(link).toBeGreaterThan(at);
   });
 
   it('the old plain import fails with TS1484', () => {

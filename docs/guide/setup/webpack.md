@@ -23,7 +23,7 @@ yarn add -D @djodjonx/neosyringe-plugin webpack esbuild-loader esbuild typescrip
 
 :::
 
-Check the requirements on [Installation](/guide/getting-started#installation).
+Check the requirements on [Installation](/guide/installation).
 
 ## Configure
 
@@ -69,5 +69,5 @@ npm install -D @djodjonx/neosyringe-plugin @rspack/core typescript
 
 ## Next
 
-- [Installation](/guide/getting-started#installation): requirements and the TypeScript range.
+- [Installation](/guide/installation): requirements and the TypeScript range.
 - [Plugin options](/api/configuration#plugin-options): every option of the plugin.

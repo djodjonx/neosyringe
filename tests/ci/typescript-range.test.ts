@@ -68,8 +68,8 @@ describe('typescript range claims', () => {
 
     expect(range).toBe('~5.9.3 || ~6.0.3');
     expect(read('README.md')).toContain(badgeFor(range));
-    expect(read('docs/guide/getting-started.md')).toContain(`typescript\` \`${range}\``);
-    expect(read('docs/guide/getting-started.md')).toContain('NEO_TYPESCRIPT_UNSUPPORTED');
+    expect(read('docs/guide/installation.md')).toContain(`typescript\` \`${range}\``);
+    expect(read('docs/guide/installation.md')).toContain('NEO_TYPESCRIPT_UNSUPPORTED');
     expect(peers).toEqual([range, range, range, range]);
   });
 
@@ -82,7 +82,7 @@ describe('typescript range claims', () => {
   it('the ts-patch peer is >=3.0.0 <5.0.0 and the guide pairs ts-patch@3 with 5.9 and ts-patch@4 with 6', () => {
     const plugin = JSON.parse(read('packages/unplugin/package.json')) as { peerDependencies?: { 'ts-patch'?: string } };
     expect(plugin.peerDependencies?.['ts-patch']).toBe('>=3.0.0 <5.0.0');
-    for (const page of ['README.md', 'docs/guide/getting-started.md']) {
+    for (const page of ['README.md', 'docs/guide/setup/tsc.md']) {
       expect(read(page)).toContain('pnpm add -D ts-patch@3 @djodjonx/neosyringe-plugin');
       expect(read(page)).toContain('pnpm add -D ts-patch@4 @djodjonx/neosyringe-plugin');
     }
