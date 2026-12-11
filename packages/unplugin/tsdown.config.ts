@@ -6,4 +6,6 @@ export default defineConfig({
   clean: true,
   dts: true,
   copy: ['src/bundlerLoader.cjs'],
+  // The CommonJS output is wanted: the `require` exports and the bin stay. engines.node >=22.12.0 makes tsdown recommend ESM.
+  checks: { legacyCjs: false },
 });
