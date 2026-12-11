@@ -82,6 +82,27 @@ describe('reconfiguring text', () => {
     }
   });
 
+  // The qualification ledger names this exact title (docs/release/qualification-ledger.json, topic-09).
+  // It sweeps the same 12 pairs as the cases above and reuses their loaded sources.
+  it('R1 a container without testOverrides does not emit reconfiguring', async () => {
+    let checked = 0;
+    for (const emitter of EMITTERS) {
+      for (const shape of SHAPES) {
+        const opened = loadOnce(shape.source).open('box', {
+          emitter,
+          observation: shape.observation,
+        });
+        try {
+          expect(opened.source, `${emitter} ${shape.name}`).not.toMatch(/reconfiguring/);
+          checked += 1;
+        } finally {
+          await opened.container.destroy();
+        }
+      }
+    }
+    expect(checked).toBe(EMITTERS.length * SHAPES.length);
+  });
+
   it('R2 testOverrides on a full container emits reconfiguring and override swaps the factory', async () => {
     for (const emitter of EMITTERS) {
       const loaded = loadSource(syncSource('full'));
