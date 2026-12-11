@@ -20,6 +20,7 @@ export default defineConfig({
 
 ```typescript
 // rollup.config.js
+import esbuild from 'rollup-plugin-esbuild';
 import { neoSyringePlugin } from '@djodjonx/neosyringe-plugin';
 
 export default {
@@ -28,9 +29,11 @@ export default {
     file: 'dist/bundle.js',
     format: 'esm'
   },
-  plugins: [neoSyringePlugin.rollup()]
+  plugins: [neoSyringePlugin.rollup(), esbuild()]
 };
 ```
+
+NeoSyringe reads the TypeScript source. `@rollup/plugin-typescript` compiles files before any plugin sees them and is refused with `NEO_BUNDLER_UNSUPPORTED`. Use `rollup-plugin-esbuild` as above.
 
 ### Webpack
 
@@ -39,9 +42,15 @@ export default {
 const { neoSyringePlugin } = require('@djodjonx/neosyringe-plugin');
 
 module.exports = {
+  resolve: { extensions: ['.ts', '.js'] },
+  module: {
+    rules: [{ test: /\.ts$/, loader: 'esbuild-loader' }]
+  },
   plugins: [neoSyringePlugin.webpack()]
 };
 ```
+
+`ts-loader` with `transpileOnly: true` works in place of `esbuild-loader`.
 
 ### esbuild
 
@@ -65,6 +74,10 @@ await esbuild.build({
 const { neoSyringePlugin } = require('@djodjonx/neosyringe-plugin');
 
 module.exports = {
+  resolve: { extensions: ['.ts', '.js'] },
+  module: {
+    rules: [{ test: /\.ts$/, loader: 'builtin:swc-loader', options: { jsc: { parser: { syntax: 'typescript' } } } }]
+  },
   plugins: [neoSyringePlugin.rspack()]
 };
 ```
