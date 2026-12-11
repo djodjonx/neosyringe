@@ -134,9 +134,25 @@ interface RollupWatcher {
 
 interface PluginApi {
   neoSyringePlugin: {
+    esbuild: (options: { project: string }) => EsbuildPlugin;
     rollup: (options: { project: string }) => object;
     webpack: (options: { project: string }) => { apply: (compiler: object) => void };
   };
+}
+
+interface EsbuildPlugin {
+  name: string;
+  setup: (build: unknown) => void;
+}
+
+interface EsbuildContext {
+  rebuild: () => Promise<unknown>;
+  watch: () => Promise<void>;
+  dispose: () => Promise<void>;
+}
+
+interface EsbuildApi {
+  context: (options: object) => Promise<EsbuildContext>;
 }
 
 interface EsbuildTransform {
@@ -174,6 +190,94 @@ function place(dir: string, name: string, text: string): void {
   const full = path.join(dir, name);
   mkdirSync(path.dirname(full), { recursive: true });
   writeFileSync(full, text);
+}
+
+const EDGE_MODELS = [
+  'export class Db { q() { return 1; } }',
+  'export class Cache { get() { return 2; } }',
+  '',
+].join('\n');
+
+/** The type the constructor of UserService names, behind a type-only import: no bundle ever contains types.ts. */
+function edgeTypes(target: string): string {
+  return [`import type { Db, Cache } from './models';`, `export type Handle = ${target};`, ''].join('\n');
+}
+
+const EDGE_SERVICES = [
+  "import type { Handle } from './types';",
+  'export class UserService { constructor(private handle: Handle) {} }',
+  '',
+].join('\n');
+
+/** The second parameter names `Extra`, a type-only alias: Db at first, then the class nobody registers. */
+const EDGE_SERVICES_EXTRA = [
+  "import type { Handle, Extra } from './types';",
+  'export class UserService { constructor(private handle: Handle, private extra: Extra) {} }',
+  '',
+].join('\n');
+
+function edgeExtra(target: string): string {
+  return [`import type { Db } from './models';`, `import type { Ghost } from './ghost';`, `export type Handle = Db;`, `export type Extra = ${target};`, ''].join('\n');
+}
+
+const EDGE_CONTAINER = [
+  "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+  "import { Db, Cache } from './models';",
+  "import { UserService } from './services';",
+  "export const container = defineBuilderConfig({ name: 'App', injections: [{ token: Db }, { token: Cache }, { token: UserService }] });",
+  '',
+].join('\n');
+
+function edgeFiles(dir: string): void {
+  place(dir, 'container.ts', EDGE_CONTAINER);
+  place(dir, 'models.ts', EDGE_MODELS);
+  place(dir, 'types.ts', edgeTypes('Db'));
+  place(dir, 'services.ts', EDGE_SERVICES);
+  place(dir, 'ghost.ts', 'export class Ghost {}\n');
+}
+
+/**
+ * A real esbuild context on the built plugin. `latest()` is the bundle text of the last build that ended without errors,
+ * `failure()` the error text of the last build, `ends()` the number of builds that ended.
+ */
+async function openEsbuild(dir: string): Promise<{ context: EsbuildContext; latest: () => string; failure: () => string; ends: () => number }> {
+  const plugin = pluginRequire('./dist/index.cjs') as PluginApi;
+  const esbuild = pluginRequire('esbuild') as EsbuildApi;
+  let latestText = '';
+  let failureText = '';
+  let ended = 0;
+  const context = await esbuild.context({
+    absWorkingDir: dir,
+    entryPoints: [path.join(dir, 'container.ts')],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    logLevel: 'silent',
+    alias: { '@djodjonx/neosyringe': path.join(syringe, 'dist/index.mjs') },
+    plugins: [
+      plugin.neoSyringePlugin.esbuild({ project: path.join(dir, 'tsconfig.json') }),
+      {
+        name: 't24-latest',
+        setup(build: { onEnd: (callback: (result: { errors: { text: string }[]; outputFiles?: { text: string }[] }) => void) => void }) {
+          build.onEnd((result) => {
+            failureText = result.errors.map((error) => error.text).join('\n');
+            if (result.errors.length === 0 && result.outputFiles?.[0]) latestText = result.outputFiles[0].text;
+            ended += 1;
+          });
+        },
+      },
+    ],
+  });
+  return { context, latest: () => latestText, failure: () => failureText, ends: () => ended };
+}
+
+async function until(condition: () => boolean, what: string): Promise<void> {
+  const deadline = Date.now() + 30_000;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error(`timed out: ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 }
 
 function writeTsconfig(dir: string, text: string): string {
@@ -515,5 +619,50 @@ describe('t24 dependency invalidation', () => {
     const first = await buildWithWebpack(files, options);
     const second = await buildWithWebpack(files, options);
     expect(second.code).toBe(first.code);
+  }, 60_000);
+
+  it('t24 esbuild rebuild follows a type-only constructor edit', async () => {
+    const dir = keep();
+    edgeFiles(dir);
+    writeTsconfig(dir, standardTsconfig());
+    const { context, latest, ends } = await openEsbuild(dir);
+    try {
+      await context.rebuild();
+      expect(constructorCall(latest(), 'UserService')).toContain('_get_Db_');
+      // watch() starts with a build of its own: wait for it, so every later build answers an edit
+      await context.watch();
+      await until(() => ends() >= 2, 'the first build of the watch');
+      // the edit, then the revert: the bundle follows each of them
+      place(dir, 'types.ts', edgeTypes('Cache'));
+      await until(() => constructorCall(latest(), 'UserService').includes('_get_Cache_'), 'the bundle takes the edited type');
+      expect(constructorCall(latest(), 'UserService')).not.toContain('_get_Db_');
+      place(dir, 'types.ts', edgeTypes('Db'));
+      await until(() => constructorCall(latest(), 'UserService').includes('_get_Db_'), 'the bundle takes the reverted type');
+      expect(constructorCall(latest(), 'UserService')).not.toContain('_get_Cache_');
+    } finally {
+      await context.dispose();
+    }
+  }, 60_000);
+
+  it('t24 esbuild rebuild refuses an unregistered dependency', async () => {
+    const dir = keep();
+    edgeFiles(dir);
+    place(dir, 'types.ts', edgeExtra('Db'));
+    place(dir, 'services.ts', EDGE_SERVICES_EXTRA);
+    writeTsconfig(dir, standardTsconfig());
+    const { context, failure, ends } = await openEsbuild(dir);
+    try {
+      await context.rebuild();
+      expect(failure()).toBe('');
+      await context.watch();
+      await until(() => ends() >= 2, 'the first build of the watch');
+      // the second parameter now names a class no provider registers; only a type-only file changed
+      place(dir, 'types.ts', edgeExtra('Ghost'));
+      await until(() => failure() !== '', 'the build refuses the unregistered class');
+      expect(failure()).toContain('NEO_MISSING_PROVIDER');
+      expect(failure()).toContain("Missing injection: 'Ghost'");
+    } finally {
+      await context.dispose();
+    }
   }, 60_000);
 });
