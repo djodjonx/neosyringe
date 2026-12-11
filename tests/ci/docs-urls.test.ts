@@ -114,6 +114,8 @@ const ENTRY_REDIRECTS = {
   '/guide/what-is-neo-syringe': '/guide/',
   '/guide/why-neo-syringe': '/guide/',
   '/guide/getting-started': '/guide/quick-start',
+  '/guide/basic-usage': '/guide/registering',
+  '/guide/injection-types': '/guide/registering',
 };
 
 describe('the maintainer pages moved to contributing/', () => {
