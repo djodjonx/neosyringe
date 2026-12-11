@@ -538,6 +538,49 @@ describe('t24 dependency invalidation', () => {
     }
   }, 60_000);
 
+  it('t24 rollup watch rebuild repeats the rewrite until rollup reports it', async () => {
+    const dir = keep();
+    place(dir, 'container.ts', CONTAINER);
+    place(dir, 'services.ts', SERVICES);
+    const project = writeTsconfig(dir, standardTsconfig());
+    let watcher: RollupWatcher | undefined;
+    let probe: ReturnType<typeof watchProbe> | undefined;
+    try {
+      vi.stubEnv('NODE_ENV', 'production');
+      const plugin = pluginRequire('./dist/index.cjs') as PluginApi;
+      const rollup = pluginRequire('rollup') as { watch: (options: object) => RollupWatcher };
+      const output = path.join(dir, 'out.cjs');
+      watcher = rollup.watch({
+        input: path.join(dir, 'container.ts'),
+        output: { file: output, format: 'cjs' },
+        treeshake: false,
+        watch: { clearScreen: false },
+        plugins: [
+          plugin.neoSyringePlugin.rollup({ project }),
+          typescriptPlugin(),
+          changeReporter('services.ts', () => probe?.changed()),
+        ],
+        onwarn() {},
+      });
+      probe = watchProbe(watcher);
+      await probe.ready('first END', ROLLUP_WATCH_DEADLINE_MS);
+      // round 0 changes nothing, as a write lost to the scan would: only a later round can be seen
+      let writes = 0;
+      await probe.rebuilt('second END', ROLLUP_WATCH_DEADLINE_MS, (number) => {
+        writes += 1;
+        if (number > 0) place(dir, 'services.ts', round(SERVICES_DB, number));
+      });
+      expect(writes).toBeGreaterThan(1);
+      expect(constructorCall(readFileSync(output, 'utf8'), 'UserService')).toContain('_get_Db_');
+    } finally {
+      try {
+        await watcher?.close();
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }
+  }, 60_000);
+
   it('t24 rollup watch wait names what it awaited when no rebuild comes', async () => {
     const silent = new EventEmitter();
     const oneEnd = new EventEmitter();
