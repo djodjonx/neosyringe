@@ -302,3 +302,4 @@ Validate on pre-push:
 # .husky/pre-push
 pnpm exec neosyringe-check
 ```
+[x](./no-such-page.md)
