@@ -152,4 +152,12 @@ describe('docs style lint', () => {
       'docs/index.md:1 hedge promises no',
     ]);
   });
+
+  it('lints a setup page', () => {
+    const root = tempRoot({
+      'docs/guide/setup/brand-new.md': 'The candidate build.\n',
+      'docs/guide/setup/clean.md': '# Set up\n\n<<< @/../examples/setup/vite/vite.config.ts\n',
+    });
+    expect(lintRoot(root)).toEqual(['docs/guide/setup/brand-new.md:1 audit-word candidate']);
+  });
 });
