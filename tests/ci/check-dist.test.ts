@@ -209,14 +209,14 @@ describe('published manifest provenance', () => {
       expect(pkg.repository).toEqual({ type: 'git', url: REPOSITORY_URL, directory: `packages/${dir}` });
       expect(pkg.homepage).toBe(HOMEPAGE);
       expect(pkg.bugs.url).toBe(BUGS_URL);
-      expect(pkg.engines.node).toBe('>=22');
+      expect(pkg.engines.node).toBe(dir === 'unplugin' ? '>=22.12.0' : '>=22');
     }
   });
 
-  it('the six published manifests declare engines.node >=22', () => {
+  it('the plugin manifest declares engines.node >=22.12.0 and the five others >=22', () => {
     for (const dir of PUBLISHED) {
       const pkg = JSON.parse(readFileSync(path.join(root, 'packages', dir, 'package.json'), 'utf8')) as { engines: { node: string } };
-      expect(pkg.engines.node, dir).toBe('>=22');
+      expect(pkg.engines.node, dir).toBe(dir === 'unplugin' ? '>=22.12.0' : '>=22');
     }
     const result = run(root);
     expect(result.status, result.stderr).toBe(0);
