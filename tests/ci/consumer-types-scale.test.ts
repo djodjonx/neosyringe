@@ -84,4 +84,45 @@ describe('consumer-types scale', () => {
     expect(output).toContain('from=archive');
     expect(output).toContain('types=extracted/package/dist/index.d.mts');
   }, 180_000);
+
+  it('D1 1000 and 1100 distinct classes have no TS2590', () => {
+    for (const size of ['1000', '1100']) {
+      const run = scale([size, '--distinct']);
+      const output = `${run.stdout ?? ''}\n${run.stderr ?? ''}`;
+      expect(output, size).not.toContain('TS2590');
+      expect(run.status, output).toBe(0);
+      expect(output, size).toContain(`ok size=${size} from=source`);
+    }
+  }, 180_000);
+
+  it('D2 10000 distinct classes from the source have no TS2590 and no TS2589', () => {
+    const run = scale(['10000', '--distinct']);
+    const output = `${run.stdout ?? ''}\n${run.stderr ?? ''}`;
+    expect(output).not.toContain('TS2590');
+    expect(output).not.toContain('TS2589');
+    expect(run.status, output).toBe(0);
+    expect(output).toContain('from=source');
+  }, 300_000);
+
+  it('D3 10000 distinct classes from the packed archive have no TS2590 and no TS2589', () => {
+    const run = scale(['10000', '--distinct', '--pack', packedArchive()]);
+    const output = `${run.stdout ?? ''}\n${run.stderr ?? ''}`;
+    expect(output).not.toContain('TS2590');
+    expect(output).not.toContain('TS2589');
+    expect(run.status, output).toBe(0);
+    expect(output).toContain('from=archive');
+    expect(output).toContain('types=extracted/package/dist/index.d.mts');
+  }, 300_000);
+
+  it('D4 5000 distinct classes with a bad factory at start, middle and end are refused at the bad entry', () => {
+    // The consumer file has 5000 import lines and 3 header lines before its first row.
+    const lines = { start: 5004, middle: 7504, end: 10003 } as const;
+    for (const where of ['start', 'middle', 'end'] as const) {
+      const run = scale(['5000', '--distinct', '--bad', where]);
+      const output = `${run.stdout ?? ''}\n${run.stderr ?? ''}`;
+      expect(output, where).not.toContain('TS2589');
+      expect(run.status, output).toBe(0);
+      expect(output, where).toMatch(new RegExp(`ok bad=${where} line=${lines[where]} code=TS\\d+`));
+    }
+  }, 300_000);
 });

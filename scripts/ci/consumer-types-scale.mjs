@@ -2,7 +2,9 @@
 // scripts/ci/consumer-types-scale.mjs
 // Builds a consumer project outside the repo tsconfig, then typechecks it
 // with scripts/ci/consumer-types.mjs.
-// node scripts/ci/consumer-types-scale.mjs <size> [--bad start|middle|end] [--pack [<tarball|dir>]]
+// node scripts/ci/consumer-types-scale.mjs <size> [--distinct] [--bad start|middle|end] [--pack [<tarball|dir>]]
+// --distinct writes one file per class (S<i>.ts) with its own members and a constructor that takes the classes
+// 7, 14 and 21 places before it, instead of one shape repeated in one file. It also fails on TS2590.
 // --pack alone runs `pnpm pack` on packages/neosyringe, proves the tarball carries the build on disk,
 // extracts it and typechecks the consumer against the extracted package. It does not build.
 import { spawnSync } from 'node:child_process';
@@ -38,6 +40,7 @@ function argument(flag) {
 
 const size = Number(process.argv[2]);
 const bad = argument('--bad');
+const distinct = process.argv.includes('--distinct');
 const packIndex = process.argv.indexOf('--pack');
 const packNext = packIndex < 0 ? undefined : process.argv[packIndex + 1];
 // `--pack` alone asks for a fresh tarball. A value is a tarball or an extracted package folder.
@@ -68,9 +71,18 @@ function resolveEntry() {
 
 const classes = [];
 const rows = [];
+const files = [];
 let badLine = 0;
 for (let index = 0; index < size; index += 1) {
-  classes.push(`class S${index} { value = ${index}; }`);
+  if (!distinct) {
+    classes.push(`class S${index} { value = ${index}; }`);
+    continue;
+  }
+  const needs = [7, 14, 21].map((gap) => index - gap).filter((earlier) => earlier >= 0);
+  const imports = needs.map((earlier) => `import { S${earlier} } from './S${earlier}';\n`).join('');
+  const params = needs.map((earlier) => `readonly d${earlier}: S${earlier}`).join(', ');
+  files.push([`S${index}.ts`, `${imports}export class S${index} {\n  readonly id${index} = ${index};\n  constructor(${params}) {}\n  run${index}(): number { return ${index}; }\n}\n`]);
+  classes.push(`import { S${index} } from './S${index}';`);
 }
 const header = `import { defineBuilderConfig } from '@djodjonx/neosyringe';\n${classes.join('\n')}\nexport const container = defineBuilderConfig({\n  injections: [\n`;
 const headerLines = header.split('\n').length;
@@ -109,6 +121,7 @@ try {
   mkdirSync(consumer, { recursive: true });
   writeFileSync(path.join(consumer, 'tsconfig.json'), tsconfig(entry));
   writeFileSync(path.join(consumer, 'consumer.ts'), source);
+  for (const [name, text] of files) writeFileSync(path.join(consumer, name), text);
   const result = spawnSync(process.execPath, [harness, consumer], {
     cwd: root,
     encoding: 'utf8',
@@ -116,6 +129,8 @@ try {
   });
   const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
   if (output.includes('TS2589')) fail(`TS2589\n${output.split('\n').slice(0, 20).join('\n')}`);
+  // With a bad entry, TS2590 may come next to the TS2769 at the call; without one it is a failure of its own.
+  if (distinct && bad === undefined && output.includes('TS2590')) fail(`TS2590\n${output.split('\n').slice(0, 20).join('\n')}`);
   if (bad === undefined) {
     if (result.status !== 0) fail(output.split('\n').slice(0, 30).join('\n'));
     console.log(`ok size=${size} from=${label} types=${entry.startsWith(dir) ? path.relative(dir, entry) : path.relative(root, entry)}`);
