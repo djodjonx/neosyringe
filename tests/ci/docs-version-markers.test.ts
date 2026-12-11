@@ -42,12 +42,12 @@ const NEW_SECTIONS: Record<string, readonly string[]> = {
     'When initialization fails',
     'Overrides are awaited too',
   ],
-  'docs/guide/basic-usage.md': ['Where the build checks `resolve`'],
   'docs/guide/cli.md': ['`doctor` — check the environment'],
   'docs/guide/disposable.md': ['Standard protocols', '`await using`', 'Migration'],
   'docs/guide/generated-code.md': ['Scope inputs'],
-  'docs/guide/injection-types.md': ['Factory with Dependencies'],
+  'docs/guide/factories.md': ['Factory with Dependencies'],
   'docs/guide/lifecycle.md': ['Cancelling an initialization'],
+  'docs/guide/resolving.md': ['Where the build checks `resolve`'],
 };
 
 /** The legend of the Badge: one section of one page reachable from the sidebar. Its Badge shows the marker and names no API. */
@@ -241,11 +241,11 @@ describe('B10 version markers in the stable docs', () => {
     }
   });
 
-  it('B10 the receiver section of basic-usage is listed and carries the Badge', () => {
+  it('B10 the receiver section of resolving is listed and carries the Badge', () => {
     const title = 'Where the build checks `resolve`';
-    const lines = readFileSync(path.join(root, 'docs/guide/basic-usage.md'), 'utf8').split('\n');
+    const lines = readFileSync(path.join(root, 'docs/guide/resolving.md'), 'utf8').split('\n');
 
-    expect(NEW_SECTIONS['docs/guide/basic-usage.md']).toContain(title);
+    expect(NEW_SECTIONS['docs/guide/resolving.md']).toContain(title);
     expect(lines).toContain(`## ${title} ${BADGE}`);
   });
 

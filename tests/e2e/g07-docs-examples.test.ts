@@ -24,8 +24,8 @@ const EXAMPLES = ['resolve-many', 'scope-inputs', 'alias', 'signal', 'disposal',
 // Page, example file, region the page includes, example folder: every include of the six examples and of the
 // Getting Started files (#105), none left unchecked.
 const INCLUDES = [
-  ['guide/basic-usage.md', 'resolve-many.ts', 'container', 'new-api'],
-  ['guide/basic-usage.md', 'resolve-many.ts', 'resolve-many', 'new-api'],
+  ['guide/resolving.md', 'resolve-many.ts', 'container', 'new-api'],
+  ['guide/resolving.md', 'resolve-many.ts', 'resolve-many', 'new-api'],
   ['guide/states-and-ownership.md', 'scope-inputs.ts', 'container', 'new-api'],
   ['guide/states-and-ownership.md', 'scope-inputs.ts', 'scopes', 'new-api'],
   ['guide/aliases.md', 'alias.ts', 'container', 'new-api'],

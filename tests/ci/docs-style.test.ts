@@ -85,7 +85,8 @@ const OUTSIDE: ReadonlyArray<readonly [Rule, string, string]> = [
 ];
 
 describe('docs style lint', () => {
-  it('the 30 user pages hold no repository path, ticket id, audit word or hedge', () => {
+  it('the 38 user pages hold no repository path, ticket id, audit word or hedge', () => {
+    expect(userPages(repo)).toHaveLength(38);
     const hits = lintRoot(repo);
     const perRule = Object.fromEntries(RULES.map(([rule]) => [rule, hits.filter((hit) => hit.split(' ')[1] === rule).length]));
     expect(perRule).toEqual({ 'repository-path': 0, 'ticket-id': 0, 'audit-word': 0, hedge: 0 });

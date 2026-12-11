@@ -25,6 +25,25 @@ interface BuildOptions {
 const WITH_TEST_API: BuildOptions = { validation: 'strict', testOverrides: true };
 const STRICT: BuildOptions = { validation: 'strict' };
 
+/** The wrong configs the pages show: file of examples/new-api/errors, and the code its strict build fails with. */
+const ERROR_EXAMPLES: Record<string, string> = {
+  'factory-dependencies.ts': 'NEO_FACTORY_DEPENDENCIES_REQUIRED',
+  'receiver-field.ts': 'NEO_UNKNOWN_CONTAINER',
+  'receiver-function.ts': 'NEO_UNKNOWN_CONTAINER',
+  'receiver-parameter.ts': 'NEO_UNKNOWN_CONTAINER',
+  'receiver-property.ts': 'NEO_UNKNOWN_CONTAINER',
+};
+
+/** The examples of the Essentials pages: what `run` returns, and the literals the page holds in code spans. */
+const ESSENTIAL_EXAMPLES = [
+  { file: 'class.ts', page: 'registering', value: 'ana, bob; no telemetry', literals: ['ana, bob', 'no telemetry'] },
+  { file: 'interface.ts', page: 'registering', value: 'console: hello', literals: ['console: hello'] },
+  { file: 'explicit-provider.ts', page: 'registering', value: 'skipped', literals: ['skipped'] },
+  { file: 'value.ts', page: 'registering', value: 'http://localhost', literals: ['http://localhost'] },
+  { file: 'property-token.ts', page: 'registering', value: 'https://api.example.com 5000', literals: ['https://api.example.com 5000'] },
+  { file: 'partials.ts', page: 'partials', value: 'console: order placed; cache hit', literals: ['console: order placed', 'cache hit'] },
+] as const;
+
 const loadTimeNodeEnv = process.env.NODE_ENV;
 
 const scratch: string[] = [];
@@ -36,7 +55,9 @@ function scratchDir(prefix: string): string {
 }
 
 function example(file: string): string {
-  return readFileSync(path.join(examplesDir, file), 'utf8');
+  const full = path.join(examplesDir, file);
+  expect(existsSync(full), `missing examples/new-api/${file}`).toBe(true);
+  return existsSync(full) ? readFileSync(full, 'utf8') : '';
 }
 
 function guideText(relative: string): string {
@@ -196,19 +217,27 @@ describe('T20 documentation examples', () => {
     expect(files).toEqual([
       'alias.ts',
       'async.ts',
+      'class.ts',
       'closed-parent.ts',
       'closed.ts',
       'disposal.ts',
+      'explicit-provider.ts',
       'factories.ts',
+      'interface.ts',
       'migration-after.ts',
       'migration-before.ts',
       'mock.ts',
+      'partials.ts',
       'profiles.ts',
+      'property-token.ts',
+      'receiver-compatible.ts',
+      'receiver-typeof.ts',
       'resolve-many.ts',
       'scope-inputs.ts',
       'scopes.ts',
       'signal.ts',
       'usage-recipes.ts',
+      'value.ts',
     ]);
     const dir = scratchDir('t20-types-');
     writeConsumer(dir, Object.fromEntries(files.map((name) => [name, example(name)])));
@@ -243,10 +272,36 @@ describe('T20 documentation examples', () => {
     });
   });
 
+  it('T20-A06 errors examples fail with their NEO code', async () => {
+    const dir = path.join(examplesDir, 'errors');
+    expect(existsSync(dir), 'missing examples/new-api/errors').toBe(true);
+    const files = existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith('.ts')).sort() : [];
+    expect(files).toEqual(Object.keys(ERROR_EXAMPLES).sort());
+
+    const scratch = scratchDir('t20-errors-');
+    writeConsumer(scratch, Object.fromEntries(files.map((name) => [name, readFileSync(path.join(dir, name), 'utf8')])));
+    const checked = typecheck(scratch);
+    expect(checked.status, checked.output).toBe(0);
+
+    for (const name of files) {
+      const outcome = await executeFixture(readFileSync(path.join(dir, name), 'utf8'), STRICT);
+      expect(outcome, name).toMatchObject({ phase: 'build' });
+      if (outcome.phase === 'build') expect(outcome.diagnostic, name).toContain(ERROR_EXAMPLES[name] ?? '');
+    }
+  }, 60_000);
+
+  it('T20-A07 essentials examples print what the page states', async () => {
+    for (const { file, page, value, literals } of ESSENTIAL_EXAMPLES) {
+      expect(await runExample(file, STRICT), file).toBe(value);
+      const text = guideText(`guide/${page}.md`);
+      expect(text, `${page}.md includes ${file}`).toContain(`<<< @/../examples/new-api/${file}#`);
+      for (const literal of literals) expect(text, `${page}.md states \`${literal}\``).toContain(`\`${literal}\``);
+    }
+  }, 60_000);
+
   it('T20-A01 the pages that show a factory include it from examples/new-api/factories.ts and keep none inline', () => {
     const pages = [
-      'guide/injection-types.md',
-      'guide/basic-usage.md',
+      'guide/factories.md',
       'guide/lifecycle.md',
       'guide/states-and-ownership.md',
       'api/configuration.md',
@@ -1139,18 +1194,22 @@ describe('T20 guide claims that round 1 got wrong', () => {
   });
 });
 
-describe('T20-R the receiver section of the basic usage guide', () => {
+describe('T20-R the receiver section of the resolving guide', () => {
   const RECEIVER_HEADING = '## Where the build checks `resolve` <Badge type="tip" text="main only" />';
   const RECEIVER_INCLUDE = '<<< @/../examples/production-http/src/container.ts#bind';
+  const EXAMPLES = '<<< @/../examples/new-api/';
 
+  /** The receiver section of resolving.md: from its H2 to the end of the page, it is the last H2. */
   function receiverSection(): string {
-    const page = guideText('guide/basic-usage.md');
+    const page = guideText('guide/resolving.md');
     const start = page.indexOf(`${RECEIVER_HEADING}\n`);
     expect(start, 'missing the receiver section').toBeGreaterThanOrEqual(0);
-    expect(page.indexOf('## Resolving Services'), 'the section follows Resolving Services').toBeLessThan(start);
-    const next = page.indexOf('\n## ', start + 1);
-    expect(page.indexOf('## Partials'), 'the section comes before Partials').toBe(next + 1);
-    return page.slice(start, next);
+    expect(page.indexOf('\n## ', start + 1), 'the receiver section is the last H2 of resolving.md').toBe(-1);
+    return page.slice(start);
+  }
+
+  function includedFiles(section: string, folder: string): string[] {
+    return [...section.matchAll(new RegExp(`^${EXAMPLES}${folder}([\\w-]+\\.ts)`, 'gm'))].map((match) => match[1] ?? '');
   }
 
   it('T20-R1 the receiver section: supported forms build and run, unsupported forms fail with NEO_UNKNOWN_CONTAINER', async () => {
@@ -1159,25 +1218,23 @@ describe('T20-R the receiver section of the basic usage guide', () => {
     expect(section).toContain(RECEIVER_INCLUDE);
     expect(readFileSync(path.join(repoRoot, 'examples/production-http/src/container.ts'), 'utf8')).toContain('// #region bind');
 
-    const blocks = fencedBlocks(section);
-    // The `typeof` block is a supported form: T20-R3 builds it.
-    const compatible = blocks.filter((block) => block.includes("validation: 'compatible'"));
-    const unsupported = blocks.filter(
-      (block) => !block.includes("validation: 'compatible'") && !block.includes('typeof'),
-    );
-    expect(unsupported.length).toBeGreaterThanOrEqual(3);
-    expect(compatible).toHaveLength(1);
+    // The unsupported forms are files of examples/new-api/errors, the compatible one a file of examples/new-api.
+    const unsupported = includedFiles(section, 'errors/');
+    const compatible = [...section.matchAll(/^<<< @\/\.\.\/examples\/new-api\/(receiver-compatible\.ts)/gm)].map((match) => match[1] ?? '');
+    expect(unsupported.sort()).toEqual(['receiver-field.ts', 'receiver-function.ts', 'receiver-parameter.ts', 'receiver-property.ts']);
+    expect(compatible).toEqual(['receiver-compatible.ts']);
 
-    for (const block of unsupported) {
-      const outcome = await executeFixture(block, STRICT);
-      expect(outcome, block).toMatchObject({ phase: 'build' });
-      if (outcome.phase === 'build') expect(outcome.diagnostic, block).toContain('NEO_UNKNOWN_CONTAINER');
+    for (const name of unsupported) {
+      const source = readFileSync(path.join(examplesDir, 'errors', name), 'utf8');
+      const outcome = await executeFixture(source, STRICT);
+      expect(outcome, name).toMatchObject({ phase: 'build' });
+      if (outcome.phase === 'build') expect(outcome.diagnostic, name).toContain('NEO_UNKNOWN_CONTAINER');
     }
 
     // The plugin judges the usages: its warning reaches console.warn when the bundler context has no warn.
     const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
-      const warned = await executeFixture(compatible[0] ?? '', { validation: 'compatible' });
+      const warned = await executeFixture(example('receiver-compatible.ts'), { validation: 'compatible' });
       expect(warned, JSON.stringify(warned)).toMatchObject({ phase: 'ok' });
       const unknown = warnings.mock.calls.map((call) => String(call[0])).filter((text) => text.includes('NEO_UNKNOWN_CONTAINER'));
       expect(unknown).toHaveLength(1);
@@ -1189,14 +1246,13 @@ describe('T20-R the receiver section of the basic usage guide', () => {
   it('T20-R3 receiver section lists typeof, its block builds and its changelog entry is the MG-35 breaking one', async () => {
     const section = receiverSection();
     const followed = section.slice(section.indexOf('It follows:'), section.indexOf('Bind a scope'));
-    const typed = fencedBlocks(section).filter((block) => block.includes('typeof'));
     const changelog = readFileSync(path.join(repoRoot, 'contributing/release/candidate-changelog.md'), 'utf8');
     const entries = changelog.split('\n').filter((line) => line.startsWith('- ') && line.includes('`typeof'));
 
     expect(followed).toMatch(/^- [^\n]*`typeof`/m);
     expect(section).toContain('trusts the annotation');
-    expect(typed).toHaveLength(1);
-    const outcome = await executeFixture(typed[0] ?? '', STRICT);
+    expect(section.split('\n').filter((line) => line.startsWith(`${EXAMPLES}receiver-typeof.ts`))).toHaveLength(1);
+    const outcome = await executeFixture(example('receiver-typeof.ts'), STRICT);
     expect(outcome, JSON.stringify(outcome)).toMatchObject({ phase: 'ok' });
     expect((outcome.phase === 'ok' ? (outcome.value as object) : undefined)?.constructor.name).toBe('Repo');
     expect(entries).toHaveLength(1);
@@ -1205,7 +1261,7 @@ describe('T20-R the receiver section of the basic usage guide', () => {
   }, 60_000);
 
   it('T20-R2 getting-started links to the receiver section and no page cites a line of resolutionUsages.ts', () => {
-    expect(guideText('guide/quick-start.md')).toContain('(/guide/basic-usage#where-the-build-checks-resolve)');
+    expect(guideText('guide/quick-start.md')).toContain('(/guide/resolving#where-the-build-checks-resolve)');
 
     for (const page of ['api/errors.md', 'guide/states-and-ownership.md', 'guide/async-factories.md']) {
       expect(guideText(page), page).not.toMatch(/resolutionUsages\.ts:\d+/);
