@@ -105,7 +105,6 @@ const tsconfig = (entry) => `{
     "noEmit": true,
     "skipLibCheck": true,
     "types": [],
-    "baseUrl": ".",
     "paths": {
       "@djodjonx/neosyringe": [${JSON.stringify(entry)}]
     }
