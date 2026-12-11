@@ -66,10 +66,16 @@ export default defineConfig({
 
 ```typescript [Rollup]
 // rollup.config.js
+import esbuild from 'rollup-plugin-esbuild';
 import { neoSyringePlugin } from '@djodjonx/neosyringe-plugin';
 
 export default {
-  plugins: [neoSyringePlugin.rollup()]
+  input: 'src/main.ts',
+  output: {
+    file: 'dist/bundle.js',
+    format: 'esm'
+  },
+  plugins: [neoSyringePlugin.rollup(), esbuild()]
 };
 ```
 
@@ -78,6 +84,10 @@ export default {
 const { neoSyringePlugin } = require('@djodjonx/neosyringe-plugin');
 
 module.exports = {
+  resolve: { extensions: ['.ts', '.js'] },
+  module: {
+    rules: [{ test: /\.ts$/, loader: 'esbuild-loader' }]
+  },
   plugins: [neoSyringePlugin.webpack()]
 };
 ```
@@ -87,6 +97,10 @@ module.exports = {
 const { neoSyringePlugin } = require('@djodjonx/neosyringe-plugin');
 
 module.exports = {
+  resolve: { extensions: ['.ts', '.js'] },
+  module: {
+    rules: [{ test: /\.ts$/, loader: 'builtin:swc-loader', options: { jsc: { parser: { syntax: 'typescript' } } } }]
+  },
   plugins: [neoSyringePlugin.rspack()]
 };
 ```
@@ -118,6 +132,8 @@ await esbuild.build({
 ```
 
 :::
+
+Each bundler needs a step that reads TypeScript, and NeoSyringe runs before it. Vite has one. Rollup uses `rollup-plugin-esbuild` (`npm install -D rollup-plugin-esbuild esbuild`), webpack uses `esbuild-loader` (`npm install -D esbuild-loader`; `ts-loader` with `transpileOnly: true` also works), and Rspack uses its built-in `builtin:swc-loader`. Put `neoSyringePlugin.rollup()` before `esbuild()`. `@rollup/plugin-typescript` compiles files before NeoSyringe can read them: the build stops with `NEO_BUNDLER_UNSUPPORTED`.
 
 ::: details ts-patch setup
 Install ts-patch, add a `prepare` script so it patches TypeScript automatically after `npm/pnpm install`, and put `neosyringe-tsc-guard` before `tsc` in your `build` script. The ts-patch major follows the TypeScript line (`scripts/ci/lib/typescript-pairing.mjs:5-8`): ts-patch 3 with TypeScript 5.9, ts-patch 4 with TypeScript 6. ts-patch 4 refuses TypeScript 5.9 (`scripts/ci/consumer-dist.mjs:1312-1333`), and its own `engines` field asks for Node 22.15 or later.

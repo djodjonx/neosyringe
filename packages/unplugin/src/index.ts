@@ -7,6 +7,7 @@ import { checkTypeScript, SUPPORTED_TYPESCRIPT, unsupportedTypeScriptMessage } f
 import { resolveDebugFlag, resolveTestOverridesFlag } from '@djodjonx/neosyringe-core/generator';
 import { canonicalPath, releaseGraphCache } from './analysisCache';
 import { usageErrorsAtBuildEnd, type BuildEndUsageReport } from './buildEndUsages';
+import { unsupportedRollupPlugin } from './bundlerSupport';
 import { firstLocation, formatBuildErrors, isNeoBuildError, type BuildLocation } from './buildErrors';
 import { callsCanReachNeoSyringe, hasNeoSyringeMarkers, type FilterMemo } from './markerUtils';
 import { restoreBundle, type FoldedModule } from './foldedMap';
@@ -390,7 +391,10 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
       return shouldTransformId(id);
     },
 
-    buildStart() {
+    buildStart(inputOptions?: unknown) {
+      // Rollup hands the input options to the hook: `@rollup/plugin-typescript` would compile the file before this plugin reads it.
+      const unsupportedPlugin = unsupportedRollupPlugin(meta.framework, inputOptions);
+      if (unsupportedPlugin !== undefined) throw new Error(unsupportedPlugin);
       const typescriptSupport = checkTypeScript(ts.version);
       if (typescriptSupport === 'unsupported') {
         throw new Error(unsupportedTypeScriptMessage(ts.version));

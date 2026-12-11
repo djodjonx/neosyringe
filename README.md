@@ -177,10 +177,11 @@ export default defineConfig({
 <summary><strong>Rollup</strong></summary>
 
 ```typescript
+import esbuild from 'rollup-plugin-esbuild';
 import { neoSyringePlugin } from '@djodjonx/neosyringe-plugin';
 
 export default {
-  plugins: [neoSyringePlugin.rollup()]
+  plugins: [neoSyringePlugin.rollup(), esbuild()]
 };
 ```
 </details>
@@ -192,6 +193,10 @@ export default {
 const { neoSyringePlugin } = require('@djodjonx/neosyringe-plugin');
 
 module.exports = {
+  resolve: { extensions: ['.ts', '.js'] },
+  module: {
+    rules: [{ test: /\.ts$/, loader: 'esbuild-loader' }]
+  },
   plugins: [neoSyringePlugin.webpack()]
 };
 ```
@@ -204,6 +209,10 @@ module.exports = {
 const { neoSyringePlugin } = require('@djodjonx/neosyringe-plugin');
 
 module.exports = {
+  resolve: { extensions: ['.ts', '.js'] },
+  module: {
+    rules: [{ test: /\.ts$/, loader: 'builtin:swc-loader', options: { jsc: { parser: { syntax: 'typescript' } } } }]
+  },
   plugins: [neoSyringePlugin.rspack()]
 };
 ```
