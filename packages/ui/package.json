@@ -17,6 +17,11 @@
       "require": { "types": "./dist/serialize.d.cts", "default": "./dist/serialize.cjs" }
     }
   },
+  "typesVersions": {
+    "*": {
+      "serialize": ["./dist/serialize.d.cts"]
+    }
+  },
   "files": [
     "dist"
   ],

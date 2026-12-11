@@ -18,6 +18,13 @@
       "require": { "types": "./dist/TSContext.d.cts", "default": "./dist/TSContext.cjs" }
     }
   },
+  "typesVersions": {
+    "*": {
+      "analyzer": ["./dist/analyzer/index.d.cts"],
+      "generator": ["./dist/generator/index.d.cts"],
+      "context": ["./dist/TSContext.d.cts"]
+    }
+  },
   "files": [
     "dist"
   ],

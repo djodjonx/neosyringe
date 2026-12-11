@@ -493,7 +493,7 @@ describe('CI workflows', () => {
     expect(ci[14]).toContain('node-version:');
     expect(ci[55]).toBe('        run: pnpm audit --prod --audit-level=high --ignore-registry-errors');
     expect(ci[66]).toBe('          node-version: 22');
-    expect(ci[218]).toMatch(/^\s+continue-on-error: true # continue-on-error: /);
+    expect(ci[221]).toMatch(/^\s+continue-on-error: true # continue-on-error: /);
   });
 
   it('windows job runs build, unit and e2e on windows-latest', () => {

@@ -152,6 +152,9 @@ importers:
 
   packages/unplugin:
     dependencies:
+      '@djodjonx/neosyringe':
+        specifier: workspace:^
+        version: link:../neosyringe
       '@djodjonx/neosyringe-core':
         specifier: workspace:*
         version: link:../core

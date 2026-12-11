@@ -177,6 +177,9 @@ jobs:
       - name: Check published entries
         run: node scripts/ci/check-dist.mjs
 
+      - name: Check published types
+        run: node scripts/ci/attw.mjs
+
       - name: Consumer distribution
         run: node scripts/ci/consumer-dist.mjs --typescript ${{ matrix.typescript }}
 
