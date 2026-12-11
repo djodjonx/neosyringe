@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -94,6 +95,60 @@ const CONTAINER_PARTIAL = [
   'export const container = defineBuilderConfig({ name: \'App\', extends: [partial], injections: [] });',
   '',
 ].join('\n');
+
+/**
+ * The deadline of each rollup END wait, in milliseconds. Measured over 40 isolated runs on macOS (the base
+ * waits, before the fix): the first END took 99-895 ms and the rebuild END 134-251 ms. 20_000 is the deadline
+ * of the barrel test below and leaves 22 times the slowest first END for Windows CI. Two waits per test, so
+ * a hung run is named by its own message at 40_000 ms at the latest, inside the 60_000 ms test timeout.
+ */
+const ROLLUP_WATCH_DEADLINE_MS = 20_000;
+
+interface EndSource {
+  on: (event: 'event', handler: (event: { code: string; error?: Error }) => void) => void;
+}
+
+/** Counts the END events of a rollup watcher. */
+function watchProbe(source: EndSource) {
+  let pending = 0;
+  const waiters: Array<(error?: Error) => void> = [];
+  source.on('event', (event) => {
+    if (event.code !== 'END' && event.code !== 'ERROR') return;
+    const error = event.code === 'ERROR' ? event.error ?? new Error('rollup watch error') : undefined;
+    const waiter = waiters.shift();
+    if (waiter) waiter(error);
+    else if (error) pending = -1;
+    else pending += 1;
+  });
+  const next = (): Promise<void> => new Promise((resolve, reject) => {
+    const settle = (error?: Error): void => {
+      if (error) reject(error);
+      else resolve();
+    };
+    if (pending > 0) {
+      pending -= 1;
+      settle();
+      return;
+    }
+    if (pending < 0) {
+      pending = 0;
+      reject(new Error('rollup watch error'));
+      return;
+    }
+    waiters.push(settle);
+  });
+  return {
+    /** The write of a watched file was seen by the watcher of rollup. */
+    changed(): void {},
+    /** The next END. */
+    ready: (_what: string, _deadlineMs: number): Promise<void> => next(),
+    /** Write the file, then the END that follows. */
+    rebuilt: async (_what: string, _deadlineMs: number, write: (round: number) => void): Promise<void> => {
+      write(0);
+      await next();
+    },
+  };
+}
 
 afterEach(async () => {
   for (const dir of dirs.splice(0)) await removeTree(dir);
@@ -375,6 +430,84 @@ describe('t24 dependency invalidation', () => {
       }
     }
   }, 60_000);
+
+  it('t24 rollup watch rebuild survives a write made before the watcher exists', async () => {
+    const dir = keep();
+    place(dir, 'container.ts', CONTAINER);
+    place(dir, 'services.ts', SERVICES);
+    const project = writeTsconfig(dir, standardTsconfig());
+    let watcher: RollupWatcher | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      vi.stubEnv('NODE_ENV', 'production');
+      const plugin = pluginRequire('./dist/index.cjs') as PluginApi;
+      const rollup = pluginRequire('rollup') as { watch: (options: object) => RollupWatcher };
+      const output = path.join(dir, 'out.cjs');
+      // buildEnd runs before rollup adds the file to its watcher: this write cannot be seen by it
+      let written = false;
+      const lateWrite = {
+        name: 't24-late-write',
+        buildEnd() {
+          if (written) return;
+          written = true;
+          place(dir, 'services.ts', SERVICES_DB);
+        },
+      };
+      watcher = rollup.watch({
+        input: path.join(dir, 'container.ts'),
+        output: { file: output, format: 'cjs' },
+        treeshake: false,
+        watch: { clearScreen: false },
+        plugins: [plugin.neoSyringePlugin.rollup({ project }), typescriptPlugin(), lateWrite],
+        onwarn() {},
+      });
+      const probe = watchProbe(watcher);
+      await probe.ready('first END', ROLLUP_WATCH_DEADLINE_MS);
+      // one bounded wait, no rewrite: the write above is the only one
+      const expired = new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`rollup watch: second END did not arrive within ${ROLLUP_WATCH_DEADLINE_MS} ms`)),
+          ROLLUP_WATCH_DEADLINE_MS,
+        );
+      });
+      await Promise.race([probe.ready('second END', ROLLUP_WATCH_DEADLINE_MS), expired]);
+      expect(constructorCall(readFileSync(output, 'utf8'), 'UserService')).toContain('_get_Db_');
+    } finally {
+      clearTimeout(timer);
+      try {
+        await watcher?.close();
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }
+  }, 60_000);
+
+  it('t24 rollup watch wait names what it awaited when no rebuild comes', async () => {
+    const silent = new EventEmitter();
+    const oneEnd = new EventEmitter();
+    vi.useFakeTimers();
+    try {
+      const first = watchProbe(silent).ready('first END', 50).then(() => 'resolved', (error: Error) => error.message);
+      await vi.advanceTimersByTimeAsync(50);
+      const firstOutcome = await Promise.race([first, Promise.resolve('still waiting')]);
+      expect(firstOutcome).toContain('first END');
+      expect(firstOutcome).not.toContain('second END');
+
+      const probe = watchProbe(oneEnd);
+      oneEnd.emit('event', { code: 'START' });
+      oneEnd.emit('event', { code: 'END' });
+      await probe.ready('first END', 50);
+      const second = probe.rebuilt('second END', 50, () => {}).then(() => 'resolved', (error: Error) => error.message);
+      await vi.advanceTimersByTimeAsync(50);
+      const secondOutcome = await Promise.race([second, Promise.resolve('still waiting')]);
+      expect(secondOutcome).toContain('second END');
+      expect(secondOutcome).not.toContain('first END');
+    } finally {
+      vi.useRealTimers();
+      silent.removeAllListeners();
+      oneEnd.removeAllListeners();
+    }
+  });
 
   it('t24 webpack watch rebuild writes the new call', async () => {
     const dir = keep();
