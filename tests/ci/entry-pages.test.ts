@@ -1,0 +1,138 @@
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { proseWords } from '../../scripts/docs/prose-words.mjs';
+import { REDIRECTS } from '../../docs/.vitepress/redirects';
+
+// #180: Introduction (guide/index.md), Quick start and Installation replace what-is, why and getting-started.
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+
+const NEW = ['docs/guide/index.md', 'docs/guide/quick-start.md', 'docs/guide/installation.md'] as const;
+const OLD = ['docs/guide/what-is-neo-syringe.md', 'docs/guide/why-neo-syringe.md', 'docs/guide/getting-started.md'] as const;
+const SETUP = ['vite', 'rollup', 'webpack', 'esbuild', 'tsc'] as const;
+const MAX_WORDS: Record<(typeof NEW)[number], number> = {
+  'docs/guide/index.md': 300,
+  'docs/guide/quick-start.md': 300,
+  'docs/guide/installation.md': 500,
+};
+
+function read(file: string): string {
+  const full = path.join(root, file);
+  return existsSync(full) ? readFileSync(full, 'utf8') : '';
+}
+
+/** The 1-based line of the first line that opens a fence or starts with `<<<`, counted from line 1 with the frontmatter. */
+function firstCodeBlockLine(markdown: string): number {
+  const at = markdown.split('\n').findIndex((text) => /^\s*(`{3,}|~{3,})/.test(text) || text.startsWith('<<<'));
+  return at === -1 ? Number.POSITIVE_INFINITY : at + 1;
+}
+
+/** The text of one page before its `## Next` heading. */
+function beforeNext(markdown: string): string {
+  const at = markdown.search(/^## Next\b/m);
+  return at === -1 ? markdown : markdown.slice(0, at);
+}
+
+describe('entry pages (#180)', () => {
+  it('pages exist, old ones gone', () => {
+    expect(NEW.filter((file) => !existsSync(path.join(root, file)))).toEqual([]);
+    expect(OLD.filter((file) => existsSync(path.join(root, file)))).toEqual([]);
+  });
+
+  it('prose words', () => {
+    for (const file of NEW) {
+      const text = read(file);
+      expect(text, `${file} is missing`).not.toBe('');
+      expect(proseWords(text), file).toBeLessThanOrEqual(MAX_WORDS[file]);
+    }
+  });
+
+  it('first code block', () => {
+    for (const file of ['docs/guide/index.md', 'docs/guide/quick-start.md']) {
+      const text = read(file);
+      expect(text, `${file} is missing`).not.toBe('');
+      expect(firstCodeBlockLine(text), file).toBeLessThanOrEqual(12);
+    }
+  });
+
+  it('Quick start', () => {
+    const page = read('docs/guide/quick-start.md');
+    expect(page, 'quick-start.md is missing').not.toBe('');
+    const headings = [...page.matchAll(/^## (.+)$/gm)].map((match) => match[1] ?? '');
+    const next = headings.indexOf('Next');
+    expect(next, 'no ## Next').toBeGreaterThanOrEqual(0);
+    expect(headings.slice(0, next).map((heading) => /^(\d+)\. /.exec(heading)?.[1])).toEqual(['1', '2', '3']);
+
+    const body = beforeNext(page);
+    const fences = [...body.matchAll(/^```(\S*)/gm)].map((match) => match[1] ?? '');
+    expect(fences.filter((info) => !['bash', 'sh', 'shell', 'console'].includes(info)), 'a fenced block that is not a shell command').toEqual([]);
+    const includes = [...body.matchAll(/^<<< (\S+)/gm)].map((match) => match[1] ?? '');
+    expect(includes.filter((target) => !target.startsWith('@/../examples/')), 'an include outside examples/').toEqual([]);
+    for (const region of ['logger', 'user-service', 'container', 'main']) {
+      expect(includes.some((target) => target.startsWith('@/../examples/getting-started/') && target.endsWith(`#${region}`)), region).toBe(true);
+    }
+    expect(includes).toContain('@/../examples/setup/vite/vite.config.ts');
+    expect(page).toContain('(/guide/basic-usage#where-the-build-checks-resolve)');
+  });
+
+  it('Installation', () => {
+    const page = read('docs/guide/installation.md');
+    expect(page, 'installation.md is missing').not.toBe('');
+    const count = (needle: string): number => page.split(needle).length - 1;
+    expect(count('~5.9.3 || ~6.0.3'), 'TypeScript range').toBe(1);
+    expect(count('TypeScript 7 is not supported'), 'TypeScript 7 instruction').toBe(1);
+    expect(count('[NeoSyringe] Could not find tsconfig.json in <project root>. Pass project to select a tsconfig.'), 'tsconfig message').toBe(1);
+    for (const name of SETUP) expect(count(`](/guide/setup/${name})`), name).toBeGreaterThanOrEqual(1);
+    expect(SETUP.filter((name) => page.includes(`](/guide/setup/${name})`))).toHaveLength(5);
+    expect(page).not.toContain('neoSyringePlugin.');
+  });
+
+  it('redirects, nav, sidebar', () => {
+    expect(REDIRECTS['/guide/what-is-neo-syringe']).toBe('/guide/');
+    expect(REDIRECTS['/guide/why-neo-syringe']).toBe('/guide/');
+    expect(REDIRECTS['/guide/getting-started']).toBe('/guide/quick-start');
+
+    const config = read('docs/.vitepress/config.ts');
+    expect(config).toContain("{ text: 'Guide', link: '/guide/quick-start' }");
+    const start = config.indexOf("text: 'Introduction'");
+    const end = config.indexOf("text: 'Set up by toolchain'");
+    expect(start).toBeGreaterThanOrEqual(0);
+    const links = [...config.slice(start, end).matchAll(/link: '([^']+)'/g)].map((match) => match[1]);
+    expect(links).toEqual(['/guide/', '/guide/quick-start', '/guide/installation', '/guide/alternatives']);
+    for (const old of ['what-is-neo-syringe', 'why-neo-syringe', 'getting-started']) expect(config, old).not.toContain(`/guide/${old}'`);
+  });
+
+  it('legend and badges', () => {
+    const legend = [
+      '## Version markers',
+      '',
+      '<Badge type="tip" text="main only" /> marks a heading, a line or a code block that describes an API on the `main` branch that the published npm versions do not have yet. A page or section without it describes what the published versions do.',
+      '',
+      'The published versions are listed on npm (`npm view @djodjonx/neosyringe versions`). What each version changed is in the `CHANGELOG.md` of its package.',
+    ].join('\n');
+    expect(read('docs/guide/production-support.md')).toContain(`\n${legend}\n`);
+    for (const file of NEW) {
+      const page = read(file);
+      expect(page, `${file} is missing`).not.toBe('');
+      expect(page, file).not.toContain('<Badge');
+      expect(page, file).not.toContain('## Version markers');
+    }
+  });
+
+  it('setup links', () => {
+    for (const name of SETUP) {
+      const page = read(`docs/guide/setup/${name}.md`);
+      expect(page.split('](/guide/installation)').length - 1, name).toBe(2);
+      expect(page, name).not.toContain('/guide/getting-started');
+    }
+  });
+
+  it('RELEASE.md', () => {
+    const release = read('RELEASE.md');
+    expect(release).toContain('docs/guide/installation.md');
+    expect(release).toContain('docs/guide/quick-start.md');
+    expect(release).not.toContain('docs/guide/getting-started.md');
+  });
+});
