@@ -63,7 +63,7 @@ export default withMermaid(defineConfig({
       {
         text: 'Examples',
         items: [
-          { text: 'Basic Usage', link: '/guide/basic-usage' },
+          { text: 'Basic Usage', link: '/guide/registering' },
           { text: 'Parent Container', link: '/guide/parent-container' },
           { text: 'Legacy Migration', link: '/guide/legacy-migration' },
           { text: 'Migrating to Strict Contracts', link: '/guide/migration' },
@@ -101,19 +101,22 @@ export default withMermaid(defineConfig({
           ]
         },
         {
-          text: 'Core Concepts',
+          text: 'Essentials',
           items: [
-            { text: 'Basic Usage', link: '/guide/basic-usage' },
-            { text: 'Injection Types', link: '/guide/injection-types' },
-            { text: 'Aliases (useExisting)', link: '/guide/aliases' },
+            { text: 'Core concepts', link: '/guide/concepts' },
+            { text: 'Registering services', link: '/guide/registering' },
+            { text: 'Factories', link: '/guide/factories' },
+            { text: 'Resolving', link: '/guide/resolving' },
             { text: 'Lifecycle', link: '/guide/lifecycle' },
-            { text: 'Scoped Injections', link: '/guide/scoped-injections' },
-            { text: 'States, Scopes and Ownership', link: '/guide/states-and-ownership' },
+            { text: 'Splitting the config', link: '/guide/partials' },
           ]
         },
         {
           text: 'Advanced',
           items: [
+            { text: 'Aliases (useExisting)', link: '/guide/aliases' },
+            { text: 'Scoped Injections', link: '/guide/scoped-injections' },
+            { text: 'States, Scopes and Ownership', link: '/guide/states-and-ownership' },
             { text: 'Parent Container', link: '/guide/parent-container' },
             { text: 'Multiple Containers', link: '/guide/multi-containers' },
             { text: 'Legacy Migration', link: '/guide/legacy-migration' },

@@ -31,10 +31,10 @@ Put the container in its own file. `ILogger` is an interface, so it is imported 
 
 <<< @/../examples/getting-started/main.ts#main
 
-`resolve` infers its return type from the token. Call it on the const from `defineBuilderConfig` or on its `createScope()` result: [Where the build checks `resolve`](/guide/basic-usage#where-the-build-checks-resolve) lists the receivers the build follows.
+`resolve` infers its return type from the token. Call it on the const from `defineBuilderConfig` or on its `createScope()` result: [Where the build checks `resolve`](/guide/resolving#where-the-build-checks-resolve) lists the receivers the build follows.
 
 ## Next
 
-- [Basic Usage](/guide/basic-usage): every injection type.
+- [Registering services](/guide/registering): every injection type.
 - [Lifecycle](/guide/lifecycle): singleton or transient.
 - [IDE Plugin](/guide/ide-plugin): the build analysis in your editor.

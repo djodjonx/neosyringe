@@ -133,7 +133,7 @@ useValue cannot be used with primitive type 'string'.
 Use useProperty<string>(TargetClass, 'paramName') instead.
 ```
 
-**Fix:** Use [`useProperty`](../guide/injection-types#property-token) for string, number, and boolean values.
+**Fix:** Use [`useProperty`](../guide/registering#property-token) for string, number, and boolean values.
 
 ```typescript
 // ❌
