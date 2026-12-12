@@ -729,8 +729,6 @@
   }
 
   /* The install code group comes from the default theme: its tabs and its copy button are 44px too. */
-  /* `label` stays in the list: tests/ci/home-page.test.ts reads this rule by that selector. No label is left in the markup. */
-  :root .home-install .vp-code-group .tabs label,
   :root .home-install .vp-code-group .tabs [role='tab'] {
     line-height: 44px;
   }
