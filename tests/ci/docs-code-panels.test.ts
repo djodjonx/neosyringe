@@ -1,0 +1,240 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createMarkdownRenderer } from 'vitepress';
+import * as ts from 'typescript';
+import { describe, expect, it } from 'vitest';
+import config from '../../docs/.vitepress/config';
+import { Analyzer } from '../../packages/core/src/analyzer/index';
+import { Generator, GraphValidator } from '../../packages/core/src/generator/index';
+
+// #188 part 4: code blocks wrap under their indent, the How it works page gets a facing panel, each `## NEO_*` entry of the
+// error reference is a card. The markdown is rendered by the real VitePress renderer with the config of the site.
+// The browser side (copy, legend, no sideways scroll) is in tests/docs-visual/code-panels.test.ts.
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+
+function read(rel: string): string {
+  return readFileSync(path.join(root, rel), 'utf8');
+}
+
+async function renderer() {
+  return createMarkdownRenderer(path.join(root, 'docs'), config.markdown, '/neosyringe/');
+}
+
+type Renderer = Awaited<ReturnType<typeof renderer>>;
+
+function render(md: Renderer, source: string, relativePath = 'x.md'): string {
+  return md.render(source, { path: `/${relativePath}`, relativePath, frontmatter: {} } as never);
+}
+
+/** The `<span class="line" ...>` of every line of the first `<code>` of an HTML string. */
+function codeLines(html: string): string[] {
+  const code = /<code>([\s\S]*?)<\/code>/.exec(html)?.[1] ?? '';
+  return code.split('\n');
+}
+
+/** What a reader copies: the tags removed. */
+function plain(line: string): string {
+  return line
+    .replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#x27;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
+/** The line as a reader sees break points: tags removed, each `<wbr>` shown as `|`. */
+function withBreaks(line: string): string {
+  return plain(line.replace(/<wbr>/g, '|'));
+}
+
+/** `calc(N*1ch)` of the padding of a line, or undefined. */
+function paddingCh(line: string): number | undefined {
+  const match = /^<span class="line[^"]*"[^>]*style="[^"]*padding-left:\s*calc\(\s*(\d+)\s*\*\s*1ch\s*\)/.exec(line);
+  return match?.[1] === undefined ? undefined : Number(match[1]);
+}
+
+function textIndent(line: string): string | undefined {
+  return /^<span class="line[^"]*"[^>]*style="[^"]*text-indent:\s*(-?\d+ch)/.exec(line)?.[1];
+}
+
+describe('docs code panels (#188 part 4)', () => {
+  // A1
+  it('a code line wraps under its indent and breaks after dot paren comma outside strings and comments', async () => {
+    const md = await renderer();
+    const ts1 = render(md, ["```ts", "const x = foo.bar(1.5, 'a.b(c,d)') // call(a, b)", '    nested.call(a)', '', 'y ??= z', '```'].join('\n'));
+    const lines = codeLines(ts1);
+    expect(lines).toHaveLength(4);
+
+    // indent 0: calc(2*1ch); indent 4: calc(6*1ch); a blank line has the base padding too
+    expect(paddingCh(lines[0]!), lines[0]).toBe(2);
+    expect(textIndent(lines[0]!), lines[0]).toBe('-2ch');
+    expect(paddingCh(lines[1]!), lines[1]).toBe(6);
+    expect(textIndent(lines[1]!), lines[1]).toBe('-2ch');
+    expect(paddingCh(lines[2]!), lines[2]).toBe(2);
+
+    // break after `.`, `(` and `,`; none inside the number 1.5, the string or the comment
+    expect(withBreaks(lines[0]!)).toBe("const x = foo.|bar(|1.5,| 'a.b(c,d)') // call(a, b)");
+    expect(withBreaks(lines[1]!)).toBe('    nested.|call(|a)');
+    // none in `??=`
+    expect(withBreaks(lines[3]!)).toBe('y ??= z');
+    // the source text is what a copy reads: indent included, no added character
+    expect(lines.map(plain).join('\n')).toBe("const x = foo.bar(1.5, 'a.b(c,d)') // call(a, b)\n    nested.call(a)\n\ny ??= z");
+
+    // the decision comes from the token scopes of each language: shell and yaml `#`, json keys and values, plain text
+    const shell = codeLines(render(md, ['```bash', '# see a.b(c, d)', 'echo "a.b, c" && run.sh --x=1.5', '```'].join('\n')));
+    expect(withBreaks(shell[0]!)).toBe('# see a.b(c, d)');
+    expect(withBreaks(shell[1]!)).not.toMatch(/"[^"]*\|[^"]*"/);
+    const json = codeLines(render(md, ['```json', '{ "a.b": 1.5, "c": ["d.e", 2.5] }', '```'].join('\n')));
+    expect(withBreaks(json[0]!)).toBe('{ "a.b": 1.5,| "c": ["d.e",| 2.5] }');
+    const yaml = codeLines(render(md, ['```yaml', '# a.b(c)', 'key: a.b(c, d)', '```'].join('\n')));
+    expect(withBreaks(yaml[0]!)).toBe('# a.b(c)');
+    expect(withBreaks(yaml[1]!)).toBe('key: a.b(c, d)');
+    const text = codeLines(render(md, ['```text', 'NEO_X: a.b(c, d)', '```'].join('\n')));
+    expect(withBreaks(text[0]!)).toBe('NEO_X: a.b(c, d)');
+    expect(paddingCh(text[0]!), text[0]).toBe(2);
+  });
+
+  // A4
+  it('a block has a header row and a code group has role tablist', async () => {
+    const md = await renderer();
+    // a block shows its file name in the header row, or its language when it has none; the copy button stays the first child
+    const named = render(md, ['```ts [app.ts]', 'a', '```'].join('\n'));
+    expect(named).toMatch(/<div class="language-ts[^"]*"><button title="Copy Code" class="copy"><\/button><span class="lang">app\.ts<\/span><pre /);
+    const plainBlock = render(md, ['```ts', 'a', '```'].join('\n'));
+    expect(plainBlock).toMatch(/<div class="language-ts[^"]*"><button title="Copy Code" class="copy"><\/button><span class="lang">ts<\/span><pre /);
+
+    // a code group: the `.tabs` row is the tablist, each label is a tab, the first is selected
+    const group = render(md, ['::: code-group', '```ts [one]', 'a', '```', '```ts [two]', 'b', '```', '```ts [three]', 'c', '```', ':::'].join('\n'));
+    expect(group).toMatch(/<div class="tabs" role="tablist"/);
+    const labels = [...group.matchAll(/<label [^>]*>/g)].map((match) => match[0]);
+    expect(labels).toHaveLength(3);
+    for (const label of labels) expect(label).toContain('role="tab"');
+    expect(labels[0]).toContain('aria-selected="true"');
+    expect(labels[0]).toContain('tabindex="0"');
+    for (const label of labels.slice(1)) {
+      expect(label).toContain('aria-selected="false"');
+      expect(label).toContain('tabindex="-1"');
+    }
+  });
+
+  // A5
+  it('each build output line is in the generated code and an altered line fails', () => {
+    const page = read('docs/guide/how-it-works.md');
+    const section = page.slice(page.indexOf('## What ends up in your build'), page.indexOf('\n## Scope inputs'));
+    // "Your code" is one include of the container region of the example, "Build output" is one fenced block
+    expect(page.match(/^<<< @\/\.\.\/examples\/new-api\/how-it-works\.ts#container$/gm) ?? []).toHaveLength(1);
+    expect(section).toMatch(/^<<< @\/\.\.\/examples\/new-api\/how-it-works\.ts#container$/m);
+    const output = /<template #output>\s*```[^\n]*\n([\s\S]*?)\n```/.exec(section)?.[1];
+    expect(output, 'the section holds a <template #output> fence').toBeDefined();
+    const excerpt = (output ?? '').split('\n').map((line) => line.trimEnd());
+    const mask = (line: string) => line.replace(/\b(\w+)_[0-9a-f]{8}\b/g, '$1_#');
+
+    // The code Analyzer + Generator write for the example, as the build inlines it (direct symbol names, default emitter).
+    const fileName = path.join(root, 'examples/new-api/how-it-works.ts');
+    const source = read('examples/new-api/how-it-works.ts');
+    const host = ts.createCompilerHost({});
+    const original = host.getSourceFile;
+    host.getSourceFile = (name, languageVersion) => (name === fileName ? ts.createSourceFile(fileName, source, languageVersion) : original(name, languageVersion));
+    const program = ts.createProgram([fileName], {}, host);
+    const graph = new Analyzer(program).extract();
+    new GraphValidator().validate(graph);
+    const generated = new Set(new Generator(graph, true, undefined, false, false).generate().split('\n').map((line) => mask(line.trimEnd())));
+
+    const missing = (lines: string[]) => lines.filter((line) => line.trim() !== '' && !generated.has(mask(line)));
+    expect(excerpt.filter((line) => line.trim() !== '').length).toBeGreaterThan(8);
+    expect(missing(excerpt)).toEqual([]);
+
+    // a line that is not in the generated code is caught
+    const altered = [...excerpt];
+    const at = altered.findIndex((line) => line.includes('new ConsoleLogger()'));
+    expect(at, 'the excerpt shows `new ConsoleLogger()`').toBeGreaterThanOrEqual(0);
+    altered[at] = altered[at]!.replace('new ConsoleLogger()', 'new ConsoleLogger(1)');
+    expect(missing(altered)).toEqual([altered[at]]);
+  });
+
+  // A6
+  it('the section adds at most two sentences', () => {
+    const page = read('docs/guide/how-it-works.md');
+    const start = page.indexOf('## What ends up in your build');
+    const section = page.slice(start, page.indexOf('\n## Scope inputs'));
+    expect(section).toContain('<FacingPanel');
+    // prose only: no fence, no include, no tag, no link target, no code span
+    const prose = section
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/<<<.*$/gm, ' ')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/\]\([^)]*\)/g, ']')
+      .replace(/`[^`]*`/g, ' ')
+      .split('\n')
+      .filter((line) => !line.startsWith('#'))
+      .join(' ');
+    const sentences = (prose.match(/[.!?](?=\s|$)/g) ?? []).length;
+    const BASE_SENTENCES = 1; // docs/guide/how-it-works.md at b335fc5: "The size of the generated class depends on ..."
+    expect(sentences - BASE_SENTENCES).toBeLessThanOrEqual(2);
+  });
+
+  // A7
+  it('each NEO heading gets a card of its kind and a bad heading throws', async () => {
+    const md = await renderer();
+    const source = read('docs/api/errors.md');
+    const list = (title: string) => {
+      const line = source.split('\n').find((text) => text.startsWith(`**${title}:**`)) ?? '';
+      return [...line.matchAll(/`(NEO_[A-Z_]+)`/g)].map((match) => match[1]!);
+    };
+    const build = list('Reported at build time');
+    const run = list('Thrown at run time by the generated container');
+    expect(build).toHaveLength(18);
+    expect(run).toHaveLength(18);
+
+    const html = render(md, source, 'api/errors.md');
+    const cards = [...html.matchAll(/<section class="neo-error"[^>]*>/g)].map((match) => match[0]);
+    expect(cards).toHaveLength(36);
+    for (const code of build) expect(cards.filter((card) => card.includes(`data-code="${code}"`) && card.includes('data-kind="build"')), code).toHaveLength(1);
+    for (const code of run) expect(cards.filter((card) => card.includes(`data-code="${code}"`) && card.includes('data-kind="run"')), code).toHaveLength(1);
+    // the header names the kind, and a Copy link button of the entry sits in it
+    expect(html.match(/<span class="neo-kind">Build time<\/span>/g)).toHaveLength(18);
+    expect(html.match(/<span class="neo-kind">Run time<\/span>/g)).toHaveLength(18);
+    expect(html.match(/<ErrorCopyLink /g)).toHaveLength(36);
+    // a heading that is not a NEO code is no card: `## Rules and errors with no code` follows the last card
+    const lastCardEnd = html.lastIndexOf('</section>');
+    expect(html.indexOf('id="rules-and-errors-with-no-code"')).toBeGreaterThan(lastCardEnd);
+    expect(html.indexOf('id="legacy-numbered-codes"')).toBeGreaterThan(lastCardEnd);
+
+    const lists = (b: string, r: string) => `**Reported at build time:** ${b}\n\n**Thrown at run time by the generated container:** ${r}\n\n`;
+    const ok = render(md, `${lists('[`NEO_A`](#neo-a)', '[`NEO_B`](#neo-b)')}## NEO_A\n\ntext\n\n## NEO_B\n\ntext\n\n## Other\n\ntext\n`);
+    expect(ok.match(/<section class="neo-error"/g)).toHaveLength(2);
+    expect(ok).toMatch(/data-code="NEO_A"[^>]*data-kind="build"|data-kind="build"[^>]*data-code="NEO_A"/);
+    expect(ok).toMatch(/data-code="NEO_B"[^>]*data-kind="run"|data-kind="run"[^>]*data-code="NEO_B"/);
+    // a code in neither list throws, a code in both lists throws
+    expect(() => render(md, `${lists('[`NEO_A`](#neo-a)', '[`NEO_B`](#neo-b)')}## NEO_C\n\ntext\n`)).toThrow(/NEO_C/);
+    expect(() => render(md, `${lists('[`NEO_A`](#neo-a)', '[`NEO_A`](#neo-a)')}## NEO_A\n\ntext\n`)).toThrow(/NEO_A/);
+  });
+
+  // A9
+  it('a card carries its anchor id and errors.md is unchanged', async () => {
+    const source = read('docs/api/errors.md');
+    // sha256 of docs/api/errors.md at b335fc5 (`git show b335fc5:docs/api/errors.md | shasum -a 256`)
+    expect(createHash('sha256').update(source).digest('hex')).toBe('b52f530944e5cfaff4cf61287d71ee6af26fdb2ed7867e37c532f4d2aeefcea2');
+
+    const md = await renderer();
+    const html = render(md, source, 'api/errors.md');
+    // the anchor of each code on the base is the target of its link in the two lists: `#neo-missing-provider`
+    const listLines = source.split('\n').filter((line) => line.startsWith('**Reported at build time:**') || line.startsWith('**Thrown at run time by the generated container:**'));
+    const anchors = listLines.flatMap((line) => [...line.matchAll(/\[`(NEO_[A-Z_]+)`\]\(#([a-z0-9-]+)\)/g)].map((match) => [match[1]!, match[2]!] as const));
+    expect(anchors).toHaveLength(36);
+    const cards = [...html.matchAll(/<section class="neo-error"[^>]*>([\s\S]*?)<\/section>/g)];
+    expect(cards).toHaveLength(36);
+    for (const [code, anchor] of anchors) {
+      expect(anchor, code).toBe(code.toLowerCase().replaceAll('_', '-'));
+      const card = cards.find((entry) => entry[0].includes(`data-code="${code}"`));
+      expect(card, code).toBeDefined();
+      // the id stays on the h2 inside the card (one id per anchor, the outline reads it); the card points at it
+      expect(card![0], code).toContain(`aria-labelledby="${anchor}"`);
+      expect(card![1], code).toMatch(new RegExp(`<h2 id="${anchor}"[^>]*>${code}`));
+    }
+  });
+});
