@@ -65,9 +65,13 @@ function docsSources(): string[] {
 }
 
 describe('PUBLIC_URLS', () => {
-  it('PUBLIC_URLS lists 85 paths', () => {
-    expect(PUBLIC_URLS).toHaveLength(85);
-    expect(new Set(PUBLIC_URLS).size).toBe(85);
+  it('PUBLIC_URLS lists 85 paths and one anchor of the error reference per code', () => {
+    const pages = PUBLIC_URLS.filter((url) => !url.includes('#'));
+    expect(pages).toHaveLength(85);
+    // One `/api/errors#<code>` anchor for each of the 36 codes of the error reference.
+    expect(PUBLIC_URLS.filter((url) => url.startsWith('/api/errors#'))).toHaveLength(36);
+    expect(PUBLIC_URLS).toHaveLength(121);
+    expect(new Set(PUBLIC_URLS).size).toBe(121);
   });
 
   it('/guide/migration redirects to /guide/upgrading', () => {
@@ -83,7 +87,7 @@ describe('PUBLIC_URLS', () => {
     });
     expect(fromSources).toHaveLength(47);
     expect(fromSources.filter((url) => url in REDIRECTS)).toEqual([]);
-    expect(sorted(PUBLIC_URLS.map((url) => url.split('#')[0]!))).toEqual(sorted([...fromSources, ...Object.keys(REDIRECTS)]));
+    expect(sorted([...new Set(PUBLIC_URLS.map((url) => url.split('#')[0]!))])).toEqual(sorted([...fromSources, ...Object.keys(REDIRECTS)]));
   });
 });
 

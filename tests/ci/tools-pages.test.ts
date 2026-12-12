@@ -78,7 +78,7 @@ describe('Tools pages (#184)', () => {
       ['CLI', '/tools/cli'],
       ['Graph viewer', '/tools/graph'],
     ]);
-    expect(group(bar['/api/'], 'API Reference').at(-1)).toEqual(['CLI', '/api/cli']);
+    expect(group(bar['/api/'], 'Reference').at(-1)).toEqual(['Compatibility', '/api/compatibility']);
     // A page under /tools/ shows the same sidebar as a page under /guide/.
     expect(bar['/tools/']).toEqual(bar['/guide/']);
   });

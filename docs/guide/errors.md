@@ -8,7 +8,7 @@ A wrong config fails when you build, not when you run. This one gives a factory 
 
 Every diagnostic has the same three parts:
 
-1. The **code**, such as [`NEO_FACTORY_DEPENDENCIES_REQUIRED`](/api/errors#reported-at-build-time). The code is stable. The wording may change.
+1. The **code**, such as [`NEO_FACTORY_DEPENDENCIES_REQUIRED`](/api/errors#neo-factory-dependencies-required). The code is stable. The wording may change.
 2. The **file and line**, as `file:line:column`.
 3. The **fix**, on the line that starts with `Fix:`.
 
@@ -44,5 +44,5 @@ Fix: Add a dependencies list to the factory: dependencies: [] when it needs noth
 ## Where to go next
 
 - The full list of codes, with their causes: [Error reference](/api/errors).
-- Other frequent codes: [`NEO_MISSING_PROVIDER`](/api/errors#reported-at-build-time) and [`NEO_CYCLE`](/api/errors#reported-at-build-time).
+- Other frequent codes: [`NEO_MISSING_PROVIDER`](/api/errors#neo-missing-provider) and [`NEO_CYCLE`](/api/errors#neo-cycle).
 - The editor plugin and the CLI options: [Editor plugin](/tools/editor) and [CLI](/tools/cli).

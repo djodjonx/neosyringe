@@ -1,71 +1,796 @@
-# Error Reference
+# Error codes
 
 All errors reported by NeoSyringe — in the IDE, the CLI, and at build time.
 
-## Stable codes (`NEO_*`)
-
 The `NEO_*` codes are the machine-readable contract. The message text may change; the code does not. The CLI prints the code in the `code` field of each error with `--json`. The plugin prints each build error as the CLI does: `<file>:<line>:<col> error <CODE>`, the message, the dependency chain and the fix, with the file relative to the bundler root. esbuild reports one error per block, Rollup and Vite point at the first one, webpack and Rspack print the blocks with no stack. An error that carries no code prints its type in place of the code.
 
-Each code below is raised by the packages. The ones marked "run" were run to see them raised.
-
-### Reported at build time <Badge type="tip" text="main only" />
-
-| Code | Raised when | Run |
-|------|-------------|-----|
-| `NEO_CONFIG_UNSUPPORTED` | A configuration shape the build cannot read: a non-literal `runtime.profile`, `useValue` declared `owned`, `mode: 'open'` with `roots`. For `initialization`: a `concurrency` that is not a positive integer literal (`0`, a negative number, `1.5`, a variable, a string), a spread or computed member, an `initialization` that is not an object literal, and a partial that declares `initialization`. For `scopeInputs`: a list that is not a literal array, a spread, an element that is not a `useInterface<T>()` or `useProperty(...)` token (a class token, `{ token, multi: true }`), an alias (`useExisting`) that carries a `provider`, `useFactory`, `useValue`, `lifecycle`, `ownership`, `dependencies` or `multi`, an alias whose token is a property token, and an alias listed in `optimization.eager` (list its target), and a partial that declares `scopeInputs` (not supported in a partial in this version). Each is reported at its own element, or at the list. Also a configuration argument, an `injections` list, an `extends` list, or an element of those lists that is not written inline; a shorthand, a spread assignment, a string key or a computed key inside a registration; and `lifecycle`, `multi`, `scoped` or `useFactory` when the value is not a static literal. The literal is the flow type at the use. A spread, a string key or a computed key of the configuration object is the same code. An `extends` element that is not a partial is too, and so is a `definePartialConfig(...)` call inside `extends`, reported at the call: declare the partial in a const and list that const. A `defineBuilderConfig` call that is neither assigned to a variable nor `export default` is the same code, reported at the call. | yes |
-| `NEO_FACTORY_DEPENDENCIES_REQUIRED` | A factory has no `dependencies` list in strict validation. In `compatible` it is a warning (the factory is opaque). | yes |
-| `NEO_ASYNC_TRANSIENT` | An async factory with `lifecycle: 'transient'`. | yes |
-| `NEO_DISPOSABLE_TRANSIENT_CAPTURED` | A singleton captures a disposable transient, including through a chain of non-disposable transients. A singleton with `scoped: true` is still refused. A transient consumer, including one with `scoped: true`, is not. Strict is an error. `validation: 'compatible'` is a warning only on the core analyzer. The plugin and the CLI stay strict. | yes |
-| `NEO_DUPLICATE_PROVIDER` | A simple token is registered twice, in the same container, a parent or a partial. A scope input listed twice in `scopeInputs` (reported at the second), or a token that `scopeInputs` and a registration of the container or of a folded partial both provide (reported at that registration). | |
-| `NEO_MISSING_PROVIDER` | A dependency is not in the view of the container. The target of an alias is a dependency: an alias of a token nothing provides, or of a private root of a closed parent, is reported at the token of the alias. | |
-| `NEO_CYCLE` | A dependency cycle. Aliases that point at each other, and a service that reads an alias of itself, are cycles: the alias is a registration whose one dependency is its target. | |
-| `NEO_UNKNOWN_CONTAINER` | A `resolve` whose receiver the build cannot attribute. An undecidable receiver, such as `get().createScope()`, stays this error. | yes |
-| `NEO_MULTI_REQUIRES_RESOLVE_ALL` | `resolve` of a `multi` token (build time when visible, run time otherwise). An alias whose target is a `multi` token too, at the token of the alias. | yes |
-| `NEO_ROOT_NOT_EXPORTED` | `resolve` of a token outside the roots of a closed container (build time when visible, run time otherwise). | yes |
-| `NEO_CLOSED_REQUIRES_STRICT` | Closed mode with `validation: 'compatible'`. | yes |
-| `NEO_UNDECLARED_FACTORY_DEP` | At build time, in strict validation: a factory calls `resolve` or `resolveAll` directly on a captured container instead of its context; or a literal `resolve(T)`, `resolveAll(T)` or an element of a literal `resolveMany([...])` made on the parameter of an inline factory names a token its `dependencies` does not allow, reported at the call. `resolveAll(T)` needs `{ all: T }`. Fix: add the token to `dependencies`, or `{ all: T }` for `resolveAll`. The build does not see a helper, a destructured parameter, an alias of the context, a provider that is not written inline, a token it cannot read or a list that is not a literal, and `validation: 'compatible'` does not check: the run time guard below catches those. Its message ends with `: <token>`. | yes |
-| `NEO_TOKEN_UNSUPPORTED`, `NEO_TOKEN_COLLISION`, `NEO_TOKEN_BOUNDARY_UNSUPPORTED` | A token the build cannot identify safely, two descriptors with one key, or an external token not described by the token manifest. The reason follows the code: `manifest-absent`, `schema-version`, `runtime-key`, `token-not-listed`, `contract-version`, `workspace-link` (a producer read through a `workspace:*` link as local source: set `preserveSymlinks` or install it from its archive, [monorepos](/guide/monorepos)), and `package-version` (the same type from two installed versions of one package). `NEO_TOKEN_UNSUPPORTED` and `NEO_TOKEN_COLLISION` on an injection token, and `NEO_TOKEN_UNSUPPORTED` on a required constructor parameter, are reported as diagnostics at the registration. `NEO_TOKEN_COLLISION` on a constructor parameter still stops the whole analysis. | |
-| `NEO_PROJECT_REFERENCES_UNSUPPORTED` | A tsconfig that lists no files and references other projects fails the plugin build. The message names each referenced project and either the `project` option or `None of them lists`. A tsconfig that lists its own files and also references stays a warning, once per plugin instance, and the root is still analysed. The CLI exits 1 on a references-only root and names `-p`. It has no member in `DiagnosticCode` and no fix hint in the CLI report. | |
-| `NEO_TYPESCRIPT_UNSUPPORTED` | The TypeScript that runs the plugin, the ts-patch transformer or `neosyringe-check` is outside `~5.9.3 \|\| ~6.0.3`. Those three stop with this code. The editor adds one diagnostic with this message and keeps working. `neosyringe-check doctor` reports a `typescript` error and does not print this code. The message names the range and the version found. A pre-release is a warning: the build warns once and continues, and `neosyringe-check` prints one warning on stderr and continues. | |
-| `NEO_BUNDLER_UNSUPPORTED` | A Rollup build whose `plugins` hold `@rollup/plugin-typescript`: it compiles TypeScript before NeoSyringe can read it. The build stops in `buildStart`, before any file is read, in either order of the two plugins. It names the fix: replace it with `rollup-plugin-esbuild`, as `plugins: [neoSyringePlugin.rollup(), esbuild()]`. Only Rollup is checked; a plugin named `typescript-paths` is not refused. It has no member in `DiagnosticCode`. | |
-
-### Thrown at run time by the generated container <Badge type="tip" text="main only" />
-
-| Code | Thrown when | Run |
-|------|-------------|-----|
-| `NEO_NOT_INITIALIZED` | `resolve` before `initialize()` finished, and while a cancelled initialization has not ended. | yes |
-| `NEO_INIT_OPTIONS_CONFLICT` | `initialize({ signal })` while an initialization is running with another signal, or with none: only no options or the same signal join it. The call is refused and the running initialization is not touched. The message is `NEO_INIT_OPTIONS_CONFLICT: [<name>] initialize() is running with another signal`. | yes |
-| `NEO_CONTAINER_BUSY` | `resolve`, `initialize`, `destroy`, `createScope`, `override` and `clearOverrides` during a reconfiguration. `override`, `clearOverrides` and `createScope` also while `initialize()` is running or cancelling. `override` and `clearOverrides` also while the container is destroying. `overrideMany` is refused in the same states as `override`. A synchronous graph whose only disposal slots are `dispose()` classes is busy for the same two methods until the promise of `destroy()` settles, then they answer `NEO_CONTAINER_DESTROYED` (before the disposal protocols that window did not exist and the code was `NEO_CONTAINER_DESTROYED`). | yes |
-| `NEO_CONTAINER_FAILED` | `resolve` and `createScope()` after `initialize()` rejected, an `initialize({ signal })` that was aborted included. When a step of `initialize()` failed, the message is `NEO_CONTAINER_FAILED: [<name>] container initialization failed at <registration>`. With no step to name, it stays `NEO_CONTAINER_FAILED: [<name>] container initialization failed`. The error of `resolve` has a `cause`: `signal.reason`, or the factory error that came first. The error of `createScope()` of an async container has none. `override`, `overrideMany` and `clearOverrides` too. | yes |
-| `NEO_FACTORY_RETURNED_PROMISE` | A factory the build does not flag async answered a native `Promise`: `resolve`, `resolveAll` or an eager `initialize()` throws it, after the context of the factory is expired, and nothing is stored. The message names the token. A factory is flagged async when it is an `async` function, or when its return type is named `Promise` or `PromiseLike`; a call that returns `any` is not. Fix: write the provider `async`, or declare its return type `Promise<T>`. Only a `Promise` of the same realm is refused (`instanceof Promise`): a promise of another realm, or a thenable that is not a `Promise`, is a [thenable service](#thenable-services) and is injected as it is. | yes |
-| `NEO_CONTAINER_DESTROYED` | Use of a destroyed container (`resolve`, `initialize`, `createScope`). | yes |
-| `NEO_SCOPE_PARENT_DESTROYED` | A child needs a parent that was destroyed. `createScope({ values })` of a container with `scopeInputs` checks its parents too, before it reads the values; the `createScope()` of a container without inputs does not. | yes |
-| `NEO_SCOPE_INPUT_UNKNOWN` | `createScope({ values })` was given a token the container does not declare in `scopeInputs`. The message names it: `scope input 'X' is not declared`. | |
-| `NEO_SCOPE_INPUT_DUPLICATE` | `createScope({ values })` was given a declared token twice: `scope input 'X' is given twice`. | |
-| `NEO_SCOPE_INPUT_MISSING` | `createScope()` without values, or without one of the declared inputs. The message lists every missing input, in declared order: `scope inputs missing: A, B`. A scope never inherits the values of the scope it comes from, so `scope.createScope()` asks for all of them again. | |
-| `NEO_SCOPE_INPUTS_INVALID` | `createScope(options)` where `options` is not an object, `options.values` is not a list, or an entry is not an object: `createScope() needs { values: [{ token, useValue }] }`. | |
-| `NEO_SCOPE_INPUTS_UNBOUND` | `resolve`, `resolveAll`, `resolveMany` or `initialize` on the model of a container with `scopeInputs`, called from untyped code. The type has none of them. The message names the operation and the inputs: `resolve() needs scope inputs: A, B; call createScope({ values })`. `initialize()` rejects, the others throw. The model stays usable: it still makes scopes and can be destroyed. | |
-
-The five `NEO_SCOPE_INPUT*` codes are raised before any value is stored and before any factory runs: a refused `createScope` builds nothing. The values are checked in this order: the shape of the options, then each entry in list order (unknown, then repeated), then the missing inputs. A token is compared by the id the build gave it, so two interfaces of the same shape are two tokens at run time. The checker cannot tell them apart: see [types](./container.md#containertemplate-and-boundcontainer).
-| `NEO_TEST_API_DISABLED` | `override`, `overrideMany` or `clearOverrides` in a build without `testOverrides: true`. `overrideMany([])` too. | yes |
-| `NEO_OVERRIDE_MULTI_UNSUPPORTED` | `override` of a `multi` token, or a `multi` token in an `overrideMany` batch. | yes |
-| `NEO_OVERRIDE_ALIAS_UNSUPPORTED` | `override` of an alias (`useExisting`), or an alias in an `overrideMany` batch. Nothing is invoked, disposed or changed. The message names the target to override instead: `cannot override an alias: override its target 'X'`, where `X` is the end of the chain. | |
-| `NEO_OVERRIDE_DUPLICATE` | The same token twice in one `overrideMany` batch. Nothing is invoked, disposed or changed. | yes |
-| `NEO_OVERRIDE_INVALID` | An `overrideMany` entry whose factory is not a function. Nothing is invoked, disposed or changed. | yes |
-| `NEO_FACTORY_CONTEXT_EXPIRED` | A factory context used after the factory returned, its `signal` included. | yes |
-| `NEO_UNDECLARED_FACTORY_DEP` | See above. At run time the message is `NEO_UNDECLARED_FACTORY_DEP: factory <label> cannot resolve an undeclared dependency: <token>`, or `cannot resolveAll an undeclared dependency: <token>`. | yes |
-| `NEO_ROOT_NOT_EXPORTED` | See above (guard for dynamic access). | |
-| `NEO_MULTI_REQUIRES_RESOLVE_ALL` | See above (guard). | |
-
-A runtime error is an `Error` with a `code` property and a message that starts with the code.
-
-One failure has no code of its own. When `initialization.concurrency` is above 1 and two or more factories fail during `initialize()`, the promise rejects with an `AggregateError`, message `initialization failed`: `errors` lists the failures in the order they happened and `cause` is the first. A single failure rejects with the factory's own error, as at `concurrency: 1`. The rollback then runs as for a sequential initialization, see [Async Factories](/api/configuration#when-a-concurrent-initialization-fails).
-
-A cancelled initialization has no code of its own either. `initialize({ signal })` rejects with `signal.reason`, the very object that was passed to `abort()`, as soon as the signal aborts, even when the work is still running. The work keeps the first failure it meets: a factory error that is thrown before the next check wins over the abort reason, and a `dispose` that throws during the rollback makes the wrapper described under [Async Factories](/api/container#the-errors). The container is failed with that failure, so the next `initialize()` rejects with it and `resolve()` throws `NEO_CONTAINER_FAILED`. A `signal` option that is not a signal is a type error. Untyped code that passes one (a string, an object without `addEventListener` and `removeEventListener`) gets a rejected `TypeError` and nothing starts. There is no default timeout: a deadline is a signal you build, see [Async Factories](/api/container#a-deadline-is-yours).
-
-Observation adds no code. An event of a failed operation carries `errorCode` only when the error the application threw has a string `code` that matches `NEO_[A-Z0-9_]+`, for example a factory that throws an error with `code: 'NEO_PAYMENT_REFUSED'`; any other error ends the operation with `outcome: 'error'` and no code. The event never carries the message or the stack. See [Observability](/api/types#what-an-event-holds).
+Each code has one entry below: the **Message** (an example of the real text), the **Cause**, the **Fix** and an **Example**. The Fix is the hint the CLI, the plugin and the editor print. A cause that changes the hint has its own Fix line. A runtime error is an `Error` with a `code` property and a message that starts with the code.
 
 NEO_IMPORT_UNRESOLVED is not emitted by any package at this revision. Do not wait for it.
+
+**Reported at build time:** [`NEO_CONFIG_UNSUPPORTED`](#neo-config-unsupported), [`NEO_FACTORY_DEPENDENCIES_REQUIRED`](#neo-factory-dependencies-required), [`NEO_ASYNC_TRANSIENT`](#neo-async-transient), [`NEO_DISPOSABLE_TRANSIENT_CAPTURED`](#neo-disposable-transient-captured), [`NEO_DUPLICATE_PROVIDER`](#neo-duplicate-provider), [`NEO_MISSING_PROVIDER`](#neo-missing-provider), [`NEO_CYCLE`](#neo-cycle), [`NEO_UNKNOWN_CONTAINER`](#neo-unknown-container), [`NEO_MULTI_REQUIRES_RESOLVE_ALL`](#neo-multi-requires-resolve-all), [`NEO_ROOT_NOT_EXPORTED`](#neo-root-not-exported), [`NEO_CLOSED_REQUIRES_STRICT`](#neo-closed-requires-strict), [`NEO_UNDECLARED_FACTORY_DEP`](#neo-undeclared-factory-dep), [`NEO_TOKEN_UNSUPPORTED`](#neo-token-unsupported), [`NEO_TOKEN_COLLISION`](#neo-token-collision), [`NEO_TOKEN_BOUNDARY_UNSUPPORTED`](#neo-token-boundary-unsupported), [`NEO_PROJECT_REFERENCES_UNSUPPORTED`](#neo-project-references-unsupported), [`NEO_TYPESCRIPT_UNSUPPORTED`](#neo-typescript-unsupported), [`NEO_BUNDLER_UNSUPPORTED`](#neo-bundler-unsupported).
+
+**Thrown at run time by the generated container:** [`NEO_NOT_INITIALIZED`](#neo-not-initialized), [`NEO_INIT_OPTIONS_CONFLICT`](#neo-init-options-conflict), [`NEO_CONTAINER_BUSY`](#neo-container-busy), [`NEO_CONTAINER_FAILED`](#neo-container-failed), [`NEO_FACTORY_RETURNED_PROMISE`](#neo-factory-returned-promise), [`NEO_CONTAINER_DESTROYED`](#neo-container-destroyed), [`NEO_SCOPE_PARENT_DESTROYED`](#neo-scope-parent-destroyed), [`NEO_SCOPE_INPUT_UNKNOWN`](#neo-scope-input-unknown), [`NEO_SCOPE_INPUT_DUPLICATE`](#neo-scope-input-duplicate), [`NEO_SCOPE_INPUT_MISSING`](#neo-scope-input-missing), [`NEO_SCOPE_INPUTS_INVALID`](#neo-scope-inputs-invalid), [`NEO_SCOPE_INPUTS_UNBOUND`](#neo-scope-inputs-unbound), [`NEO_TEST_API_DISABLED`](#neo-test-api-disabled), [`NEO_OVERRIDE_MULTI_UNSUPPORTED`](#neo-override-multi-unsupported), [`NEO_OVERRIDE_ALIAS_UNSUPPORTED`](#neo-override-alias-unsupported), [`NEO_OVERRIDE_DUPLICATE`](#neo-override-duplicate), [`NEO_OVERRIDE_INVALID`](#neo-override-invalid), [`NEO_FACTORY_CONTEXT_EXPIRED`](#neo-factory-context-expired).
+
+The [rules and the errors with no code](#rules-and-errors-with-no-code) and the [legacy numbered codes](#legacy-numbered-codes) follow the entries.
+
+## NEO_CONFIG_UNSUPPORTED <Badge type="tip" text="main only" />
+
+**Message**
+
+```text
+NEO_CONFIG_UNSUPPORTED: initialization.concurrency must be a positive integer literal
+```
+
+**Cause**: A configuration shape the build cannot read: a non-literal `runtime.profile`, `useValue` declared `owned`, `mode: 'open'` with `roots`. The build reads only forms it can resolve without running your code. The causes below are the ones with their own Fix.
+
+- `initialization`: a `concurrency` that is not a positive integer literal (`0`, a negative number, `1.5`, a variable, a string), a spread or computed member, an `initialization` that is not an object literal, and a partial that declares `initialization`.
+- `scopeInputs`: a list that is not a literal array, a spread, an element that is not a `useInterface<T>()` or `useProperty(...)` token (a class token, `{ token, multi: true }`), an alias (`useExisting`) that carries a `provider`, `useFactory`, `useValue`, `lifecycle`, `ownership`, `dependencies` or `multi`, an alias whose token is a property token, and an alias listed in `optimization.eager` (list its target), and a partial that declares `scopeInputs` (not supported in a partial in this version). Each is reported at its own element, or at the list.
+- Also a configuration argument, an `injections` list, an `extends` list, or an element of those lists that is not written inline; a shorthand, a spread assignment, a string key or a computed key inside a registration; and `lifecycle`, `multi`, `scoped` or `useFactory` when the value is not a static literal. The literal is the flow type at the use. A spread, a string key or a computed key of the configuration object is the same code.
+- An `extends` element that is not a partial is too, and so is a `definePartialConfig(...)` call inside `extends`, reported at the call: declare the partial in a const and list that const.
+- A `defineBuilderConfig` call that is neither assigned to a variable nor `export default`, reported at the call. The CLI and the editor report it at that call. The build still fails with the same message.
+
+**Fix**: Rewrite this option in the form the message above accepts: the build reads only forms it can resolve without running your code.
+**Fix** (reason `value-owned`): Register a factory with ownership: 'owned' instead of useValue, or remove ownership from the useValue registration.
+**Fix** (reason `open-mode-roots`): Remove roots and eager, or set optimization.mode to 'closed'.
+**Fix** (reason `unsupported-mode`): Set optimization.mode to 'open' or 'closed'.
+**Fix** (reason `eager-alias`): List the target of the alias in eager: an alias builds nothing.
+**Fix** (reason `partial-scope-inputs`): Declare scopeInputs on the builder (defineBuilderConfig): a partial cannot declare it.
+**Fix** (reason `partial-initialization`): Declare initialization on the builder (defineBuilderConfig): a partial cannot declare it.
+**Fix** (reason `container-shape`): Assign the container to a const, then return the const.
+
+**Example**
+
+```ts
+// ❌ Fails the build, the CLI and the editor
+export function buildContainer() {
+  return defineBuilderConfig({ injections: [ /* ... */ ] });
+}
+
+// ✅ Works
+export function buildContainer() {
+  const container = defineBuilderConfig({ injections: [ /* ... */ ] });
+  return container;
+}
+```
+
+## NEO_FACTORY_DEPENDENCIES_REQUIRED
+
+**Message**
+
+```text
+NEO_FACTORY_DEPENDENCIES_REQUIRED: factory 'IConfig' requires a dependencies list.
+```
+
+**Cause**: A factory has no `dependencies` list in strict validation. In `compatible` it is a warning (the factory is opaque).
+
+**Fix**: Add a dependencies list to the factory: dependencies: [] when it needs nothing, else the tokens it reads from its context.
+
+**Example**
+
+<<< @/../examples/new-api/errors/factory-dependencies.ts
+
+```ts
+// ✅ Add the list: [] when the factory needs nothing
+{ token: useInterface<IConfig>(), useFactory: true, dependencies: [], provider: () => ({ apiUrl: 'http://localhost' }) },
+```
+
+## NEO_ASYNC_TRANSIENT
+
+**Message**
+
+```text
+Async factory for 'IDatabase' cannot use lifecycle: 'transient'. Async factories are pre-initialized once in initialize() and must be singletons. Remove lifecycle: 'transient' or make the factory synchronous.
+```
+
+**Cause**: An async factory with `lifecycle: 'transient'`. Async factories are pre-initialized once in `initialize()`, so they are singletons.
+
+**Fix**: Remove lifecycle: 'transient': an async factory is always a singleton.
+
+**Example**
+
+```ts
+// ❌
+{ token: useInterface<IDatabase>(), provider: async () => createPool(), useFactory: true, dependencies: [], lifecycle: 'transient' }
+
+// ✅
+{ token: useInterface<IDatabase>(), provider: async () => createPool(), useFactory: true, dependencies: [] }
+```
+
+## NEO_DISPOSABLE_TRANSIENT_CAPTURED
+
+**Message**
+
+```text
+NEO_DISPOSABLE_TRANSIENT_CAPTURED: container 'App' singleton 'Mailer' captures disposable transient 'Connection'. A transient is owned by the caller and is never closed by the container. Register it as a singleton, or construct it inside the singleton and close it from that service's own dispose.
+```
+
+**Cause**: A singleton captures a disposable transient, including through a chain of non-disposable transients. A singleton with `scoped: true` is still refused. A transient consumer, including one with `scoped: true`, is not. Strict is an error. `validation: 'compatible'` is a warning only on the core analyzer. The plugin and the CLI stay strict.
+
+**Fix**: Do not let a singleton hold a disposable transient: make the dependency a singleton, or make its consumer transient.
+
+**Example**
+
+```ts
+// ❌ The singleton Mailer keeps a Connection nobody closes
+{ token: Connection, lifecycle: 'transient' },
+{ token: Mailer },
+
+// ✅ Make the dependency a singleton: the container closes it
+{ token: Connection },
+{ token: Mailer },
+```
+
+## NEO_DUPLICATE_PROVIDER <Badge type="tip" text="main only" />
+
+**Message**
+
+```text
+Duplicate registration: 'UserService' is already registered.
+Duplicate registration: 'AuthService' is already registered in parent container 'legacy'.
+Duplicate registration: 'LoggerService' is already registered in partial 'sharedPartial'.
+Token 'IPlugin' is registered both with and without 'multi: true'.
+All registrations for a token must consistently use multi: true or not at all.
+```
+
+**Cause**: A simple token is registered twice, in the same container, a parent or a partial. A scope input listed twice in `scopeInputs` (reported at the second), or a token that `scopeInputs` and a registration of the container or of a folded partial both provide (reported at that registration).
+
+- Internal duplicate: remove the duplicate.
+- Duplicate with the parent container: `scoped: true` marks the override as intentional. It fixes no other duplicate.
+- Duplicate with a partial (`extends`): remove the registration from the local container, the extended partial already provides it.
+- Mixed `multi` and non-`multi` for the same token: decide whether the token is multi or single, and apply `multi: true` (or not) consistently to all registrations.
+
+**Fix**: Keep one declaration of 'UserService': remove the duplicate.
+**Fix** (reason `parent-override`): Remove the duplicate registration of 'UserService', or add scoped: true to override the token of the parent.
+
+**Example**
+
+```ts
+// A token already registered in the parent container
+{ token: AuthService, provider: NewAuthService, scoped: true } // ✅ the override is intentional
+```
+
+## NEO_MISSING_PROVIDER
+
+**Message**
+
+```text
+Missing injection: 'IDatabase' required by 'UserService' is not registered.
+NEO_MISSING_PROVIDER: root 'IReport' is not registered.
+```
+
+**Cause**: A dependency is not in the view of the container: not registered in this builder, its parents or its partials. The target of an alias is a dependency: an alias of a token nothing provides, or of a private root of a closed parent, is reported at the token of the alias.
+
+**Fix**: Register 'IDatabase' in this container, in a parent container (useContainer) or in an extended partial.
+
+**Example**
+
+```ts
+export const container = defineBuilderConfig({
+  injections: [
+    { token: useInterface<IDatabase>(), provider: PostgresDatabase }, // ← add this
+    { token: UserService }
+  ]
+});
+```
+
+## NEO_CYCLE
+
+**Message**
+
+```text
+Circular dependency detected: ServiceA -> ServiceB -> ServiceA
+```
+
+**Cause**: A dependency cycle. Aliases that point at each other, and a service that reads an alias of itself, are cycles: the alias is a registration whose one dependency is its target. A cycle is a design issue, there is no run time workaround.
+
+**Fix**: Break the cycle: introduce an intermediate abstraction, or invert one dependency of the chain.
+
+**Example**
+
+```ts
+// ❌ ServiceA needs ServiceB, ServiceB needs ServiceA
+class ServiceA { constructor(private b: ServiceB) {} }
+class ServiceB { constructor(private a: ServiceA) {} }
+
+// ✅ Both read a third service
+class Shared {}
+class ServiceA { constructor(private shared: Shared) {} }
+class ServiceB { constructor(private shared: Shared) {} }
+```
+
+## NEO_UNKNOWN_CONTAINER <Badge type="tip" text="main only" />
+
+**Message**
+
+```text
+NEO_UNKNOWN_CONTAINER: resolve receiver is not a known container
+NEO_UNKNOWN_CONTAINER: resolveMany tokens are not a literal list
+```
+
+**Cause**: A `resolve` whose receiver the build cannot attribute. An undecidable receiver, such as `get().createScope()`, stays this error. `resolveMany` with a list that is not a literal is reported too. `validation: 'compatible'` makes it a warning.
+
+**Fix**: The build cannot tell which container this receiver is. Call resolve on the const from defineBuilderConfig or on its createScope() result, annotate the receiver as typeof that const (for example c: typeof container), or pass the resolved service instead of the container.
+**Fix** (reason `dynamic-list`): Give resolveMany a literal list of tokens, without spread, so the build can read every token.
+
+**Example**
+
+<<< @/../examples/new-api/errors/receiver-parameter.ts
+
+```ts
+// ✅ Annotate the receiver as the container
+export function load(box: typeof app) {
+  return box.resolve(Repo);
+}
+```
+
+## NEO_MULTI_REQUIRES_RESOLVE_ALL
+
+**Message**
+
+```text
+NEO_MULTI_REQUIRES_RESOLVE_ALL: 'Plugin' is multi; use resolveAll
+```
+
+**Cause**: `resolve` of a `multi` token (build time when visible, run time otherwise). An alias whose target is a `multi` token too, at the token of the alias: `NEO_MULTI_REQUIRES_RESOLVE_ALL: alias 'X' targets the multi token 'Y'; an alias answers one object, use resolveAll on the target.`
+
+**Fix**: Use resolveAll('Plugin') for a multi token: resolve() answers one object.
+
+**Example**
+
+```ts
+// ❌
+container.resolve(Plugin);
+
+// ✅
+container.resolveAll(Plugin);
+```
+
+## NEO_ROOT_NOT_EXPORTED
+
+**Message**
+
+```text
+NEO_ROOT_NOT_EXPORTED: 'IPublic' is not an exported root of this closed container.
+NEO_ROOT_NOT_EXPORTED: [<name>] token is not an exported root
+```
+
+**Cause**: `resolve` of a token outside the roots of a closed container (build time when visible, run time otherwise). The run time message is the guard for dynamic access.
+
+**Fix**: Add 'IPublic' to optimization.roots of the closed container, or resolve one of its roots.
+
+**Example**
+
+```ts
+export const container = defineBuilderConfig({
+  optimization: { mode: 'closed', roots: [IPublic] }, // ← add the token to roots
+  injections: [{ token: IPublic, provider: PublicService }],
+});
+```
+
+## NEO_CLOSED_REQUIRES_STRICT
+
+**Message**
+
+```text
+NEO_CLOSED_REQUIRES_STRICT: closed mode requires validation: 'strict'.
+```
+
+**Cause**: Closed mode with `validation: 'compatible'`.
+
+**Fix**: Use validation: 'strict' with a closed container, or set optimization.mode to 'open'.
+
+**Example**
+
+```ts
+// ❌
+defineBuilderConfig({ validation: 'compatible', optimization: { mode: 'closed', roots: [App] }, injections: [] });
+
+// ✅
+defineBuilderConfig({ validation: 'strict', optimization: { mode: 'closed', roots: [App] }, injections: [] });
+```
+
+## NEO_UNDECLARED_FACTORY_DEP <Badge type="tip" text="main only" />
+
+**Message**
+
+```text
+NEO_UNDECLARED_FACTORY_DEP: factory <label> cannot resolve an undeclared dependency: <token>
+```
+
+**Cause**: At build time, in strict validation: a factory calls `resolve` or `resolveAll` directly on a captured container instead of its context (`NEO_UNDECLARED_FACTORY_DEP: factory 'Report' resolves a captured container instead of its context.`); or a literal `resolve(T)`, `resolveAll(T)` or an element of a literal `resolveMany([...])` made on the parameter of an inline factory names a token its `dependencies` does not allow, reported at the call (`factory 'Report' resolves 'Logger', which is not in its dependencies.`). `resolveAll(T)` needs `{ all: T }`. The build does not see a helper, a destructured parameter, an alias of the context, a provider that is not written inline, a token it cannot read or a list that is not a literal, and `validation: 'compatible'` does not check: the run time guard catches those. At run time the message is the one above, or `cannot resolveAll an undeclared dependency: <token>`. Its message ends with `: <token>`.
+
+**Fix**: Resolve through the factory context and list the token in dependencies: do not call resolve on a captured container.
+**Fix** (reason `undeclared-token`): Add the token to dependencies, or { all: the token } for resolveAll.
+
+**Example**
+
+```ts
+// ❌ Logger is not in dependencies
+{ token: Report, useFactory: true, dependencies: [], provider: (ctx) => new Report(ctx.resolve(Logger)) }
+
+// ✅
+{ token: Report, useFactory: true, dependencies: [Logger], provider: (ctx) => new Report(ctx.resolve(Logger)) }
+```
+
+## NEO_TOKEN_UNSUPPORTED
+
+**Message**
+
+```text
+NEO_TOKEN_UNSUPPORTED: <reason>
+```
+
+**Cause**: A token the build cannot identify safely. It is reported as a diagnostic at the registration on an injection token, and on a required constructor parameter. The reason follows the code: `manifest-absent`, `schema-version`, `runtime-key`, `token-not-listed`, `contract-version`, `workspace-link` (a producer read through a `workspace:*` link as local source: set `preserveSymlinks` or install it from its archive, [monorepos](/guide/monorepos)), and `package-version` (the same type from two installed versions of one package).
+
+**Fix**: Use a token the build can identify (an exported class, useInterface\<T>() or useProperty()), and check that its import resolves.
+
+**Example**
+
+```ts
+// ❌ A literal is not a token
+{ token: 'config', provider: Config }
+
+// ✅ An exported class, useInterface<T>() or useProperty()
+{ token: useInterface<IConfig>(), provider: Config }
+```
+
+## NEO_TOKEN_COLLISION
+
+**Message**
+
+```text
+NEO_TOKEN_COLLISION: <descriptor> <> <descriptor>
+```
+
+**Cause**: Two descriptors with one key. It is reported as a diagnostic at the registration on an injection token. `NEO_TOKEN_COLLISION` on a constructor parameter still stops the whole analysis.
+
+**Fix**: Give the two tokens distinct declarations: they have the same identity.
+
+**Example**
+
+```ts
+// ❌ Two token declarations the build cannot tell apart: they have the same identity
+// ✅ Give each token its own declaration
+```
+
+## NEO_TOKEN_BOUNDARY_UNSUPPORTED
+
+**Message**
+
+```text
+NEO_TOKEN_BOUNDARY_UNSUPPORTED: <reason>
+```
+
+**Cause**: An external token not described by the token manifest. The reason follows the code, as for `NEO_TOKEN_UNSUPPORTED`.
+
+**Fix**: Describe the external token in the token manifest of the package that owns it, or register it in this project.
+
+**Example**
+
+```ts
+// ❌ A token of another package the manifest does not list
+{ token: ExternalLogger, provider: ConsoleLogger }
+
+// ✅ Describe it in the token manifest of the package that owns it, or register it in this project
+```
+
+## NEO_PROJECT_REFERENCES_UNSUPPORTED
+
+**Message**
+
+```text
+NEO_PROJECT_REFERENCES_UNSUPPORTED: <tsconfig> lists no files and references <projects>. The plugin analyses one project.
+NEO_PROJECT_REFERENCES_UNSUPPORTED: <tsconfig> includes no file and its "references" are not followed: <projects>. Run neosyringe-check -p <path> for each project, or list their files in "include".
+```
+
+**Cause**: A tsconfig that lists no files and references other projects fails the plugin build. The message names each referenced project and either the `project` option or `None of them lists`. A tsconfig that lists its own files and also references stays a warning, once per plugin instance, and the root is still analysed. The CLI exits 1 on a references-only root and names `-p`. It has no member in `DiagnosticCode` and no fix hint in the CLI report.
+
+**Fix**: Set the `project` option of the plugin to one of the referenced projects, or run `neosyringe-check -p <path>` for each project.
+
+**Example**
+
+```jsonc
+// tsconfig.json: ❌ no files, only references
+{ "files": [], "references": [{ "path": "./app" }] }
+```
+
+Point the plugin at one project with the `project` option, or run `neosyringe-check -p <path>` for each project.
+
+## NEO_TYPESCRIPT_UNSUPPORTED <Badge type="tip" text="main only" />
+
+**Message**
+
+```text
+NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3 || ~6.0.3; found 5.4.5. Install a supported version: npm install -D "typescript@~5.9.3 || ~6.0.3".
+```
+
+**Cause**: The TypeScript that runs the plugin, the ts-patch transformer or `neosyringe-check` is outside `~5.9.3 || ~6.0.3`. Those three stop with this code. The editor adds one diagnostic with this message and keeps working. `neosyringe-check doctor` reports a `typescript` error and does not print this code. The message names the range and the version found. A pre-release is a warning: the build warns once and continues, and `neosyringe-check` prints one warning on stderr and continues. It has no member in `DiagnosticCode` and no fix hint in the CLI report.
+
+**Fix**: Install a TypeScript inside the supported range, as the message says.
+
+**Example**
+
+```sh
+npm install -D "typescript@~5.9.3 || ~6.0.3"
+```
+
+## NEO_BUNDLER_UNSUPPORTED
+
+**Message**
+
+```text
+NEO_BUNDLER_UNSUPPORTED: @rollup/plugin-typescript compiles TypeScript before NeoSyringe can read it. Replace it with rollup-plugin-esbuild: plugins: [neoSyringePlugin.rollup(), esbuild()].
+```
+
+**Cause**: A Rollup build whose `plugins` hold `@rollup/plugin-typescript`: it compiles TypeScript before NeoSyringe can read it. The build stops in `buildStart`, before any file is read, in either order of the two plugins. Only Rollup is checked; a plugin named `typescript-paths` is not refused. It has no member in `DiagnosticCode` and no fix hint in the CLI report.
+
+**Fix**: Replace `@rollup/plugin-typescript` with `rollup-plugin-esbuild`, as `plugins: [neoSyringePlugin.rollup(), esbuild()]`.
+
+**Example**
+
+```ts
+// ❌
+plugins: [typescript(), neoSyringePlugin.rollup()]
+
+// ✅ Replace it with rollup-plugin-esbuild
+plugins: [neoSyringePlugin.rollup(), esbuild()]
+```
+
+## NEO_NOT_INITIALIZED
+
+**Message**
+
+```text
+NEO_NOT_INITIALIZED: [<name>] call await container.initialize() before resolve
+```
+
+**Cause**: `resolve` before `initialize()` finished, and while a cancelled initialization has not ended.
+
+**Fix**: Await `container.initialize()` before the first `resolve`.
+
+**Example**
+
+```ts
+// ❌
+const service = container.resolve(Service);
+
+// ✅
+await container.initialize();
+const service = container.resolve(Service);
+```
+
+## NEO_INIT_OPTIONS_CONFLICT <Badge type="tip" text="main only" />
+
+**Message**
+
+```text
+NEO_INIT_OPTIONS_CONFLICT: [<name>] initialize() is running with another signal
+```
+
+**Cause**: `initialize({ signal })` while an initialization is running with another signal, or with none: only no options or the same signal join it. The call is refused and the running initialization is not touched.
+
+**Fix**: Pass the same signal, or no options, to join the initialization that is running.
+
+**Example**
+
+```ts
+const first = container.initialize({ signal: one.signal });
+await container.initialize({ signal: one.signal }); // ✅ the same signal joins
+await container.initialize({ signal: two.signal }); // ❌ NEO_INIT_OPTIONS_CONFLICT
+```
+
+## NEO_CONTAINER_BUSY <Badge type="tip" text="main only" />
+
+**Message**
+
+```text
+NEO_CONTAINER_BUSY: [<name>] container is transitioning
+```
+
+**Cause**: `resolve`, `initialize`, `destroy`, `createScope`, `override` and `clearOverrides` during a reconfiguration. `override`, `clearOverrides` and `createScope` also while `initialize()` is running or cancelling. `override` and `clearOverrides` also while the container is destroying. `overrideMany` is refused in the same states as `override`. A synchronous graph whose only disposal slots are `dispose()` classes is busy for the same two methods until the promise of `destroy()` settles, then they answer `NEO_CONTAINER_DESTROYED` (before the disposal protocols that window did not exist and the code was `NEO_CONTAINER_DESTROYED`).
+
+**Fix**: Wait for the running `initialize()` or `destroy()` to settle, then call again.
+
+**Example**
+
+```ts
+const ready = container.initialize();
+await container.override(Clock, () => fakeClock); // ❌ NEO_CONTAINER_BUSY while initialize() runs
+await ready;
+await container.override(Clock, () => fakeClock); // ✅
+```
+
+## NEO_CONTAINER_FAILED <Badge type="tip" text="main only" />
+
+**Message**
+
+```text
+NEO_CONTAINER_FAILED: [<name>] container initialization failed at <registration>
+NEO_CONTAINER_FAILED: [<name>] container initialization failed
+```
+
+**Cause**: `resolve` and `createScope()` after `initialize()` rejected, an `initialize({ signal })` that was aborted included. When a step of `initialize()` failed, the message names the registration. With no step to name, it stays `NEO_CONTAINER_FAILED: [<name>] container initialization failed`. The error of `resolve` has a `cause`: `signal.reason`, or the factory error that came first. The error of `createScope()` of an async container has none. `override`, `overrideMany` and `clearOverrides` too.
+
+**Fix**: Read `error.cause` for the first failure, fix it, and build a new container.
+
+**Example**
+
+```ts
+await container.initialize().catch(() => undefined); // a factory threw
+container.resolve(Service); // ❌ NEO_CONTAINER_FAILED, the cause is the factory error
+```
+
+## NEO_FACTORY_RETURNED_PROMISE
+
+**Message**
+
+```text
+NEO_FACTORY_RETURNED_PROMISE: factory <label> returned a promise, but the build does not flag it async: write the provider async or declare its return type Promise<T>
+```
+
+**Cause**: A factory the build does not flag async answered a native `Promise`: `resolve`, `resolveAll` or an eager `initialize()` throws it, after the context of the factory is expired, and nothing is stored. The message names the token. A factory is flagged async when it is an `async` function, or when its return type is named `Promise` or `PromiseLike`; a call that returns `any` is not. Only a `Promise` of the same realm is refused (`instanceof Promise`): a promise of another realm, or a thenable that is not a `Promise`, is a [thenable service](#thenable-services) and is injected as it is. [How the build decides](#how-the-build-decides-a-factory-is-async) is below.
+
+**Fix**: Write the provider async, or declare its return type Promise\<T>: the build awaits only a factory it can see is async.
+
+**Example**
+
+```ts
+// ❌ lib is any: the build does not see a promise
+{ token: IClient, useFactory: true, dependencies: [], provider: () => lib.connect() }
+
+// ✅
+{ token: IClient, useFactory: true, dependencies: [], provider: async () => lib.connect() }
+```
+
+## NEO_CONTAINER_DESTROYED
+
+**Message**
+
+```text
+NEO_CONTAINER_DESTROYED: [<name>] container is destroyed
+```
+
+**Cause**: Use of a destroyed container (`resolve`, `initialize`, `createScope`).
+
+**Fix**: Do not use a container after `destroy()`: build a new one, or keep it alive.
+
+**Example**
+
+```ts
+await container.destroy();
+container.resolve(Service); // ❌ NEO_CONTAINER_DESTROYED
+```
+
+## NEO_SCOPE_PARENT_DESTROYED <Badge type="tip" text="main only" />
+
+**Message**
+
+```text
+NEO_SCOPE_PARENT_DESTROYED: [<name>] parent is destroyed: <parent>
+```
+
+**Cause**: A child needs a parent that was destroyed. `createScope({ values })` of a container with `scopeInputs` checks its parents too, before it reads the values; the `createScope()` of a container without inputs does not.
+
+**Fix**: Destroy the child before its parent, or keep the parent alive while its children are used.
+
+**Example**
+
+```ts
+await parent.destroy();
+child.createScope(); // ❌ NEO_SCOPE_PARENT_DESTROYED
+```
+
+## NEO_SCOPE_INPUT_UNKNOWN <Badge type="tip" text="main only" />
+
+**Message**
+
+```text
+NEO_SCOPE_INPUT_UNKNOWN: [<name>] scope input 'X' is not declared
+```
+
+**Cause**: `createScope({ values })` was given a token the container does not declare in `scopeInputs`. The message names it: `scope input 'X' is not declared`.
+
+**Fix**: Give only tokens listed in `scopeInputs`.
+
+**Example**
+
+```ts
+requests.createScope({ values: [{ token: other, useValue: 1 }] }); // ❌ not in scopeInputs
+```
+
+## NEO_SCOPE_INPUT_DUPLICATE <Badge type="tip" text="main only" />
+
+**Message**
+
+```text
+NEO_SCOPE_INPUT_DUPLICATE: [<name>] scope input 'X' is given twice
+```
+
+**Cause**: `createScope({ values })` was given a declared token twice: `scope input 'X' is given twice`.
+
+**Fix**: Give each declared token once.
+
+**Example**
+
+```ts
+requests.createScope({ values: [{ token: requestToken, useValue: a }, { token: requestToken, useValue: b }] }); // ❌
+```
+
+## NEO_SCOPE_INPUT_MISSING <Badge type="tip" text="main only" />
+
+**Message**
+
+```text
+NEO_SCOPE_INPUT_MISSING: [<name>] scope inputs missing: A, B
+```
+
+**Cause**: `createScope()` without values, or without one of the declared inputs. The message lists every missing input, in declared order: `scope inputs missing: A, B`. A scope never inherits the values of the scope it comes from, so `scope.createScope()` asks for all of them again.
+
+**Fix**: Give every token of `scopeInputs`, in `values`.
+
+**Example**
+
+```ts
+requests.createScope(); // ❌ the inputs are required
+requests.createScope({ values: [{ token: requestToken, useValue: a }, { token: retries, useValue: 3 }] }); // ✅
+```
+
+## NEO_SCOPE_INPUTS_INVALID <Badge type="tip" text="main only" />
+
+**Message**
+
+```text
+NEO_SCOPE_INPUTS_INVALID: [<name>] createScope() needs { values: [{ token, useValue }] }
+```
+
+**Cause**: `createScope(options)` where `options` is not an object, `options.values` is not a list, or an entry is not an object: `createScope() needs { values: [{ token, useValue }] }`.
+
+The five `NEO_SCOPE_INPUT*` codes are raised before any value is stored and before any factory runs: a refused `createScope` builds nothing. The values are checked in this order: the shape of the options, then each entry in list order (unknown, then repeated), then the missing inputs. A token is compared by the id the build gave it, so two interfaces of the same shape are two tokens at run time. The checker cannot tell them apart: see [types](./container.md#containertemplate-and-boundcontainer).
+
+**Fix**: Pass `{ values: [{ token, useValue }] }` to `createScope`.
+
+**Example**
+
+```ts
+requests.createScope([requestToken]); // ❌ options is a list
+requests.createScope({ values: [{ token: requestToken, useValue: a }] }); // ✅
+```
+
+## NEO_SCOPE_INPUTS_UNBOUND <Badge type="tip" text="main only" />
+
+**Message**
+
+```text
+NEO_SCOPE_INPUTS_UNBOUND: [<name>] resolve() needs scope inputs: A, B; call createScope({ values })
+```
+
+**Cause**: `resolve`, `resolveAll`, `resolveMany` or `initialize` on the model of a container with `scopeInputs`, called from untyped code. The type has none of them. The message names the operation and the inputs. `initialize()` rejects, the others throw. The model stays usable: it still makes scopes and can be destroyed.
+
+**Fix**: Create a scope with `createScope({ values })`, and resolve from the scope.
+
+**Example**
+
+```ts
+requests.resolve(Service); // ❌ the model of the scopes does not resolve
+requests.createScope({ values: [/* ... */] }).resolve(Service); // ✅
+```
+
+## NEO_TEST_API_DISABLED <Badge type="tip" text="main only" />
+
+**Message**
+
+```text
+NEO_TEST_API_DISABLED: [<name>] test overrides are disabled
+```
+
+**Cause**: `override`, `overrideMany` or `clearOverrides` in a build without `testOverrides: true`. `overrideMany([])` too. A build that enables `testOverrides` with `NODE_ENV` set to `production` fails with `NEO_TEST_API_DISABLED: testOverrides cannot be enabled when NODE_ENV is production`.
+
+**Fix**: Build with `testOverrides: true`, outside production.
+
+**Example**
+
+```ts
+neoSyringePlugin.vite({ testOverrides: true }) // ✅ in the build of your tests
+```
+
+## NEO_OVERRIDE_MULTI_UNSUPPORTED <Badge type="tip" text="main only" />
+
+**Message**
+
+```text
+NEO_OVERRIDE_MULTI_UNSUPPORTED: [<name>] cannot override a multi token
+```
+
+**Cause**: `override` of a `multi` token, or a `multi` token in an `overrideMany` batch.
+
+**Fix**: Override a token that is not `multi`.
+
+**Example**
+
+```ts
+await container.override(Plugin, () => fake); // ❌ Plugin is multi
+```
+
+## NEO_OVERRIDE_ALIAS_UNSUPPORTED <Badge type="tip" text="main only" />
+
+**Message**
+
+```text
+NEO_OVERRIDE_ALIAS_UNSUPPORTED: [<name>] cannot override an alias: override its target 'X'
+```
+
+**Cause**: `override` of an alias (`useExisting`), or an alias in an `overrideMany` batch. Nothing is invoked, disposed or changed. The message names the target to override instead: `cannot override an alias: override its target 'X'`, where `X` is the end of the chain.
+
+**Fix**: Override the target the message names.
+
+**Example**
+
+```ts
+await container.override(Alias, () => fake); // ❌
+await container.override(Target, () => fake); // ✅ the end of the chain
+```
+
+## NEO_OVERRIDE_DUPLICATE <Badge type="tip" text="main only" />
+
+**Message**
+
+```text
+NEO_OVERRIDE_DUPLICATE: [<name>] duplicate override in batch
+```
+
+**Cause**: The same token twice in one `overrideMany` batch. Nothing is invoked, disposed or changed.
+
+**Fix**: Give each token once in the batch.
+
+**Example**
+
+```ts
+await container.overrideMany([[Clock, () => a], [Clock, () => b]]); // ❌ the same token twice
+```
+
+## NEO_OVERRIDE_INVALID <Badge type="tip" text="main only" />
+
+**Message**
+
+```text
+NEO_OVERRIDE_INVALID: [<name>] override must be a factory
+```
+
+**Cause**: An `overrideMany` entry whose factory is not a function. Nothing is invoked, disposed or changed.
+
+**Fix**: Give a factory function for each entry.
+
+**Example**
+
+```ts
+await container.overrideMany([[Clock, fakeClock]]); // ❌ not a function
+await container.overrideMany([[Clock, () => fakeClock]]); // ✅
+```
+
+## NEO_FACTORY_CONTEXT_EXPIRED
+
+**Message**
+
+```text
+NEO_FACTORY_CONTEXT_EXPIRED: [<name>] context used after the factory returned
+```
+
+**Cause**: A factory context used after the factory returned, its `signal` included.
+
+**Fix**: Use the factory context only while the factory runs: resolve what you need before it returns.
+
+**Example**
+
+```ts
+// ❌ The context is read after the factory returned
+{ token: Report, useFactory: true, dependencies: [Logger], provider: (ctx) => () => ctx.resolve(Logger) }
+
+// ✅ Resolve what you need before it returns
+{ token: Report, useFactory: true, dependencies: [Logger], provider: (ctx) => { const logger = ctx.resolve(Logger); return () => logger; } }
+```
+
+## Rules and errors with no code
 
 ### How the build decides a factory is async
 
@@ -99,54 +824,13 @@ A singleton whose value is `undefined` is now returned on the reference emitter 
 
 A sync factory that calls `initialize()` while the state is `initializing` and that factory is still on the synchronous stack (`this._syncInit > 0`) gets `NEO_CONTAINER_BUSY` instead of joining the in-flight promise, which could deadlock. In every other state the call keeps its own result: `ready` resolves, `failed` rejects with the first failure, and `destroyed` rejects with `NEO_CONTAINER_DESTROYED`. `_syncInit` is a declared field. It is absent until the first sync factory call assigns it. It is raised only around the synchronous factory call, and only when the container has async work. A container with no async factory does not emit the increment or the decrement: its `initialize()` never reads `_syncInit`. A factory that awaits, then calls `initialize()`, is not flagged. A factory resolved after the container is ready, including one resolved from a scope, gets the resolved promise.
 
-## Legacy numbered codes
+### Failures with no code of their own <Badge type="tip" text="main only" />
 
+One failure has no code of its own. When `initialization.concurrency` is above 1 and two or more factories fail during `initialize()`, the promise rejects with an `AggregateError`, message `initialization failed`: `errors` lists the failures in the order they happened and `cause` is the first. A single failure rejects with the factory's own error, as at `concurrency: 1`. The rollback then runs as for a sequential initialization, see [Async Factories](/api/configuration#when-a-concurrent-initialization-fails).
 
-| Code | Type | Where reported |
-|------|------|----------------|
-| 9995 | `missing` | Missing dependency not registered |
-| 9996 | `cycle` | Circular dependency between services |
-| 9997 | `type-mismatch` | Provider incompatible with token type |
-| 9998 | `duplicate` | Token registered more than once |
+A cancelled initialization has no code of its own either. `initialize({ signal })` rejects with `signal.reason`, the very object that was passed to `abort()`, as soon as the signal aborts, even when the work is still running. The work keeps the first failure it meets: a factory error that is thrown before the next check wins over the abort reason, and a `dispose` that throws during the rollback makes the wrapper described under [Async Factories](/api/container#the-errors). The container is failed with that failure, so the next `initialize()` rejects with it and `resolve()` throws `NEO_CONTAINER_FAILED`. A `signal` option that is not a signal is a type error. Untyped code that passes one (a string, an object without `addEventListener` and `removeEventListener`) gets a rejected `TypeError` and nothing starts. There is no default timeout: a deadline is a signal you build, see [Async Factories](/api/container#a-deadline-is-yours).
 
----
-
-## Missing Injection (9995)
-
-A service requires a dependency that is not registered in the container.
-
-```
-Missing injection: 'IDatabase' required by 'UserService' is not registered in this builder nor its parents/extends
-```
-
-**Fix:** Register the missing token in the same container, a parent container, or a partial extended by this container.
-
-```typescript
-export const container = defineBuilderConfig({
-  injections: [
-    { token: useInterface<IDatabase>(), provider: PostgresDatabase }, // ← add this
-    { token: UserService }
-  ]
-});
-```
-
----
-
-## Circular Dependency (9996)
-
-Two or more services depend on each other, forming a cycle.
-
-```
-Circular dependency detected: ServiceA -> ServiceB -> ServiceA
-```
-
-**Fix:** Introduce an intermediate abstraction or restructure the dependency direction. Circular dependencies are always a design issue — there is no runtime workaround.
-
----
-
-## Type Mismatch (9997)
-
-Several situations produce this error:
+Observation adds no code. An event of a failed operation carries `errorCode` only when the error the application threw has a string `code` that matches `NEO_[A-Z0-9_]+`, for example a factory that throws an error with `code: 'NEO_PAYMENT_REFUSED'`; any other error ends the operation with `outcome: 'error'` and no code. The event never carries the message or the stack. See [Observability](/api/types#what-an-event-holds).
 
 ### Provider does not implement the interface
 
@@ -155,8 +839,6 @@ Type mismatch: Provider 'LogService' is not assignable to token type 'IUserRepos
 ```
 
 **Fix:** Use a provider that implements the token's interface.
-
----
 
 ### `useValue` with a primitive type
 
@@ -176,8 +858,6 @@ const apiUrl = useProperty<string>(ApiService, 'apiUrl');
 { token: apiUrl, useFactory: true, dependencies: [], provider: () => 'http://localhost' }
 ```
 
----
-
 ### `useValue` with a class token
 
 ```
@@ -196,100 +876,9 @@ useValue cannot be used with a class token. Use provider: MyClass to register a 
 { token: SomeConcreteClass, provider: () => someInstance, useFactory: true, dependencies: [] }
 ```
 
----
+### Service not found
 
-### Async factory with `lifecycle: 'transient'`
-
-```
-Async factory for 'IDatabase' cannot use lifecycle: 'transient'.
-Async factories are pre-initialized once in initialize() and must be singletons.
-```
-
-**Fix:** Remove `lifecycle: 'transient'` — async factories are always singleton.
-
-```typescript
-// ❌
-{ token: useInterface<IDatabase>(), provider: async () => createPool(), useFactory: true, dependencies: [], lifecycle: 'transient' }
-
-// ✅
-{ token: useInterface<IDatabase>(), provider: async () => createPool(), useFactory: true, dependencies: [] }
-```
-
----
-
-## Duplicate Registration (9998)
-
-A token is registered more than once in the same scope.
-
-### Internal duplicate
-
-```
-Duplicate registration: 'UserService' is already registered.
-```
-
-**Fix:** Remove the duplicate, or use `scoped: true` if you intentionally want to override a parent token.
-
----
-
-### Duplicate with parent container
-
-```
-Duplicate registration: 'AuthService' is already registered in parent container 'legacy'.
-```
-
-**Fix:** Use `scoped: true` to mark the override as intentional.
-
-```typescript
-{ token: AuthService, provider: NewAuthService, scoped: true }
-```
-
----
-
-### Duplicate with partial (extends)
-
-```
-Duplicate registration: 'LoggerService' is already registered in partial 'sharedPartial'.
-```
-
-**Fix:** Remove the registration from the local container — it is already provided by the extended partial.
-
----
-
-### Mixed `multi` and non-`multi` for the same token
-
-```
-Token 'IPlugin' is registered both with and without 'multi: true'.
-All registrations for a token must consistently use multi: true or not at all.
-```
-
-**Fix:** Decide whether the token is multi or single, and apply `multi: true` (or not) consistently to all registrations.
-
----
-
-## Unsupported Container Shape
-
-`NEO_CONFIG_UNSUPPORTED` at a `defineBuilderConfig(...)` call that is neither assigned to a variable nor `export default`. The CLI and the editor report it at that call. The build still fails with the same message.
-
-**Fix:** Assign the container to a const, then return the const.
-
-```typescript
-// ❌ Fails the build, the CLI and the editor
-export function buildContainer() {
-  return defineBuilderConfig({ injections: [ /* ... */ ] });
-}
-
-// ✅ Works
-export function buildContainer() {
-  const container = defineBuilderConfig({ injections: [ /* ... */ ] });
-  return container;
-}
-```
-
----
-
-## Service Not Found (runtime, not a build-time diagnostic)
-
-Unlike every error above, this one is thrown by the **generated container itself**, at `resolve()` time — not by the build plugin.
+Unlike every error above, this one is thrown by the **generated container itself**, at `resolve()` time — not by the build plugin. It has no `NEO_*` code, and it is not a build-time diagnostic.
 
 ```
 NeoServiceNotFoundError: [ContainerName] Service not found or token not registered: <token>
@@ -302,3 +891,12 @@ A function or class used as a token with no name is printed as `(anonymous)`. Th
 **Fix:**
 - Double-check you're resolving from the right container — a token registered in a sibling module's container is not visible unless shared through `useContainer` (see [Composing Containers Across Modules](../guide/parent-container.md)).
 - If this is meant to come from a parent/legacy container, confirm the token was actually registered there — a build-time "Missing injection" error would normally catch this first, but a token resolved manually at runtime (not via a typed constructor parameter) isn't checked at build time.
+
+## Legacy numbered codes
+
+| Code | Type | Entry |
+|------|------|-------|
+| 9995 | `missing` | [`NEO_MISSING_PROVIDER`](#neo-missing-provider) |
+| 9996 | `cycle` | [`NEO_CYCLE`](#neo-cycle) |
+| 9997 | `type-mismatch` | [Provider does not implement the interface](#provider-does-not-implement-the-interface), [`useValue` with a primitive type](#usevalue-with-a-primitive-type), [`useValue` with a class token](#usevalue-with-a-class-token), [`NEO_ASYNC_TRANSIENT`](#neo-async-transient) |
+| 9998 | `duplicate` | [`NEO_DUPLICATE_PROVIDER`](#neo-duplicate-provider) |

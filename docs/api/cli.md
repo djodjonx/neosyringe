@@ -88,7 +88,7 @@ Fix: Register 'ILogger' in the same container as 'UserService', in a parent cont
 
 Each error is one block, with a blank line between blocks:
 
-1. `<file>:<line>:<column> <severity> <code>`: the position of the registration in your source, and the stable `NEO_*` code (the error type when an error has no code yet). See the [Error Reference](/api/errors) for what each code means.
+1. `<file>:<line>:<column> <severity> <code>`: the position of the registration in your source, and the stable `NEO_*` code (the error type when an error has no code yet). See the [Error codes](/api/errors) for what each code means.
 2. The message.
 3. `Dependency chain: A -> B`, when the analyzer recorded one. A missing provider lists the consumer then the missing token. A cycle lists the whole cycle.
 4. `Fix: <hint>`, one targeted fix, when the error has a code.
