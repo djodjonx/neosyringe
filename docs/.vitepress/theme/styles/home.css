@@ -728,6 +728,16 @@
     overflow-wrap: anywhere;
   }
 
+  /* The install code group comes from the default theme: its tabs and its copy button are 44px too. */
+  :root .home-install .vp-code-group .tabs label {
+    line-height: 44px;
+  }
+
+  :root .home-install [class*='language-'] > button.copy {
+    width: 44px;
+    height: 44px;
+  }
+
   /* No code is cut and no block scrolls sideways: the install lines wrap. */
   :root .home-install pre code {
     white-space: pre-wrap;
