@@ -245,7 +245,8 @@ describe('G07 immediate corrections', () => {
     scratch.length = 0;
   });
 
-  it('G07-P13 every plugin require of the webpack setup page yields a plugin object (webpack and rspack)', () => {
+  it('G07-P13 every plugin require of the configuration reference yields a plugin object (webpack and rspack)', () => {
+    // The requires now sit in the config files that the webpack setup page includes (examples/setup/): the title keeps the name of the contract.
     const page = path.join(docsDir, 'guide/setup/webpack.md');
     // The page includes the config files of examples/setup/: they hold the requires.
     const blocks = blocksWithIncludes(textOf(page)).filter((block) => /require\(['"]@djodjonx\/neosyringe-plugin['"]\)/.test(block));
