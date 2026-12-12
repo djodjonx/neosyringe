@@ -43,11 +43,12 @@ const NEW_SECTIONS: Record<string, readonly string[]> = {
     'Overrides are awaited too',
   ],
   'docs/guide/cli.md': ['`doctor` — check the environment'],
-  'docs/guide/disposable.md': ['Standard protocols', '`await using`', 'Migration'],
+  'docs/guide/disposable.md': ['`await using`'],
+  'docs/guide/migration.md': ['Migration'],
   'docs/guide/generated-code.md': ['Scope inputs'],
   'docs/guide/factories.md': ['Factory with Dependencies'],
-  'docs/guide/lifecycle.md': ['Cancelling an initialization'],
   'docs/guide/resolving.md': ['Where the build checks `resolve`'],
+  'docs/guide/states-and-ownership.md': ['Standard protocols'],
 };
 
 /** The legend of the Badge: one section of one page reachable from the sidebar. Its Badge shows the marker and names no API. */

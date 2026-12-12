@@ -33,6 +33,7 @@ const INCLUDES = [
   ['guide/async-factories.md', 'signal.ts', 'container', 'new-api'],
   ['guide/async-factories.md', 'signal.ts', 'cancel', 'new-api'],
   ['guide/disposable.md', 'disposal.ts', 'container', 'new-api'],
+  ['guide/disposable.md', 'disposal.ts', 'using', 'new-api'],
   ['guide/disposable.md', 'disposal.ts', 'destroy', 'new-api'],
   ['guide/index.md', 'container.ts', 'container', 'getting-started'],
   ['guide/quick-start.md', 'services/logger.ts', 'logger', 'getting-started'],
