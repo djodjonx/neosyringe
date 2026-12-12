@@ -1,0 +1,226 @@
+/* Callouts, code, inline code, tables. */
+
+/* Callouts: a full border, a tinted fill, an icon and a title, no side bar. */
+:root .vp-doc .custom-block {
+  margin: 20px 0;
+  padding: 12px 16px;
+  border-radius: 10px;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+:root .vp-doc .custom-block p {
+  margin: 8px 0;
+  line-height: inherit;
+}
+
+:root .vp-doc .custom-block .custom-block-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-weight: 700;
+}
+
+:root .vp-doc .custom-block.tip .custom-block-title::before,
+:root .vp-doc .custom-block.info .custom-block-title::before,
+:root .vp-doc .custom-block.warning .custom-block-title::before,
+:root .vp-doc .custom-block.danger .custom-block-title::before,
+:root .vp-doc .custom-block.caution .custom-block-title::before {
+  content: '';
+  flex: none;
+  width: 18px;
+  height: 18px;
+  background-color: currentColor;
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: contain;
+}
+
+:root .vp-doc .custom-block.tip .custom-block-title::before,
+:root .vp-doc .custom-block.info .custom-block-title::before {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 16v-4M12 8h.01'/%3E%3C/svg%3E");
+}
+
+:root .vp-doc .custom-block.warning .custom-block-title::before,
+:root .vp-doc .custom-block.danger .custom-block-title::before,
+:root .vp-doc .custom-block.caution .custom-block-title::before {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'/%3E%3Cpath d='M12 9v4M12 17h.01'/%3E%3C/svg%3E");
+}
+
+:root .vp-doc .custom-block a,
+:root .vp-doc .custom-block.tip a,
+:root .vp-doc .custom-block.warning a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+:root .vp-doc .custom-block.details {
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  background: var(--bg2);
+  color: var(--ink);
+}
+
+:root .vp-doc .custom-block.details summary {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* A code block inside a callout keeps the dark code surface. */
+:root .vp-doc .custom-block div[class*='language-'] {
+  background-color: var(--surf);
+}
+
+:root .vp-doc .custom-block div[class*='language-'] code {
+  color: var(--code-ink);
+}
+
+/* Inline code. */
+:root .vp-doc :not(pre,
+:root h1,
+:root h2,
+:root h3,
+:root h4,
+:root h5,
+:root h6) > code {
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 0.86em;
+  background-color: var(--icode);
+  color: var(--ink);
+}
+
+:root .vp-doc a > code {
+  color: var(--link);
+}
+
+/* Code blocks and code groups: dark glass in both themes, ligatures off. */
+:root .vp-doc div[class*='language-'],
+:root .vp-block {
+  border: 1px solid var(--cline2);
+  border-radius: 10px;
+  background-color: var(--surf);
+}
+
+:root .vp-doc [class*='language-'] pre,
+:root .vp-doc [class*='language-'] code,
+:root .vp-doc :not(pre) > code,
+:root .vp-code-group .tabs label {
+  font-variant-ligatures: none;
+  font-feature-settings: 'liga' 0, 'calt' 0;
+}
+
+:root .vp-doc [class*='language-'] pre,
+:root .vp-doc [class*='language-'] code {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--code-ink);
+}
+
+:root .vp-doc [class*='language-'] > span.lang {
+  color: var(--code-mut);
+}
+
+:root .vp-code-group .tabs {
+  min-height: 42px;
+  border-radius: 10px 10px 0 0;
+  background-color: var(--surf);
+}
+
+:root .vp-code-group .tabs label {
+  padding: 0 16px;
+  font-family: var(--vp-font-family-base);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 42px;
+  color: var(--code-mut);
+}
+
+:root .vp-code-group input:checked + label,
+:root .vp-code-group .tabs label:hover {
+  color: var(--code-ink);
+}
+
+:root .vp-code-group .tabs label::after {
+  height: 2px;
+}
+
+:root .vp-code-group div[class*='language-'] {
+  border-top: none;
+  border-radius: 0 0 10px 10px;
+}
+
+/* Tables. */
+:root .vp-doc table {
+  font-size: 15px;
+}
+
+:root .vp-doc th {
+  background-color: var(--bg2);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+:root .vp-doc tr {
+  background-color: var(--bg);
+}
+
+:root .vp-doc tr:nth-child(2n) {
+  background-color: var(--bg);
+}
+
+:root .vp-doc th,
+:root .vp-doc td {
+  border: 1px solid var(--line);
+}
+
+/* Under 820px a table whose cells carry a label stacks: one block per row, each cell prints its column header. */
+@media (max-width: 819px) {
+  :root .vp-doc table:has(td[data-l]) {
+    display: block;
+    width: 100%;
+    overflow: visible;
+  }
+
+  :root .vp-doc table:has(td[data-l]) > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  :root .vp-doc table:has(td[data-l]) > tbody,
+:root .vp-doc table:has(td[data-l]) tr {
+    display: block;
+  }
+
+  :root .vp-doc table:has(td[data-l]) tr {
+    margin: 12px 0;
+    padding: 4px 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+
+  :root .vp-doc table:has(td[data-l]) td {
+    display: block;
+    padding: 8px 0;
+    border: none;
+    overflow-wrap: anywhere;
+  }
+
+  :root .vp-doc table:has(td[data-l]) td + td {
+    border-top: 1px solid var(--line);
+  }
+
+  :root .vp-doc table:has(td[data-l]) td[data-l]::before {
+    content: attr(data-l);
+    display: block;
+    margin-bottom: 2px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--mut);
+  }
+}

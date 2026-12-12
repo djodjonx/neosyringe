@@ -1,0 +1,106 @@
+/*
+ * Colour tokens of DESIGN.md (direction A, Luminous). The names and values are the ones of its two tables;
+ * tests/ci/docs-theme.test.ts reads both files and fails on a difference.
+ * Light on :root. Dark on .dark (the VitePress toggle), on :root[data-theme="dark"] and, until the reader picks one, on the
+ * system setting: the media block is guarded by :root:not([data-theme="light"]), and a script of the head sets data-theme.
+ */
+
+:root {
+  --bg: #f3fafb;
+  --bg2: #e7f3f5;
+  --ink: #0a1c24;
+  --mut: #46606a;
+  --line: #c9dfe4;
+  --link: #0f6b73;
+  --focus: #0e7490;
+  --sel: #a5f3fc;
+  --icode: #dcedf1;
+  --acc: #f97316;
+  --on-acc: #1b0c02;
+  --acc-edge: #b13a0a;
+  --acc-ink: #b13a0a;
+  --acc-soft: #fff1e6;
+  --hero-bg: #e3f2f5;
+  --glow: rgba(34,211,238,.34);
+  --trace: #0e7490;
+  --trace-o: .38;
+  --warn-line: #e2c35a;
+  --warn-bg: #fdf7e1;
+  --warn-ink: #6b4a00;
+  --tip-line: #9ed7de;
+  --tip-bg: #e9f7f9;
+  --tip-ink: #0d555d;
+
+  /* Code surface: the same in both themes. */
+  --surf: #0b1a22;
+  --cline2: #1e3a46;
+  --code-ink: #dcecef;
+  --code-mut: #93b3bd;
+  --kw: #67e8f9;
+  --str: #fdba74;
+  --num: #fdba74;
+  --com: #86a2ac;
+  --typ: #99f6e4;
+  --err: #fb7185;
+  --err-ink: #fecdd3;
+  --pin-bg: #fb923c;
+  --pin-ink: #1b0c02;
+  --hl: rgba(103,232,249,.14);
+}
+
+.dark,
+:root[data-theme="dark"] {
+  --bg: #060e13;
+  --bg2: #09161d;
+  --ink: #e2f1f4;
+  --mut: #9ab4bd;
+  --line: #1b343e;
+  --link: #5ee0ee;
+  --focus: #67e8f9;
+  --sel: #155e75;
+  --icode: #10232c;
+  --acc: #f97316;
+  --on-acc: #1b0c02;
+  --acc-edge: #f97316;
+  --acc-ink: #fdba74;
+  --acc-soft: #2a1709;
+  --hero-bg: #060e13;
+  --glow: rgba(34,211,238,.30);
+  --trace: #22d3ee;
+  --trace-o: .30;
+  --warn-line: #5e4d12;
+  --warn-bg: #15120a;
+  --warn-ink: #fde68a;
+  --tip-line: #1e5560;
+  --tip-bg: #0a1d24;
+  --tip-ink: #7ee8f2;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #060e13;
+    --bg2: #09161d;
+    --ink: #e2f1f4;
+    --mut: #9ab4bd;
+    --line: #1b343e;
+    --link: #5ee0ee;
+    --focus: #67e8f9;
+    --sel: #155e75;
+    --icode: #10232c;
+    --acc: #f97316;
+    --on-acc: #1b0c02;
+    --acc-edge: #f97316;
+    --acc-ink: #fdba74;
+    --acc-soft: #2a1709;
+    --hero-bg: #060e13;
+    --glow: rgba(34,211,238,.30);
+    --trace: #22d3ee;
+    --trace-o: .30;
+    --warn-line: #5e4d12;
+    --warn-bg: #15120a;
+    --warn-ink: #fde68a;
+    --tip-line: #1e5560;
+    --tip-bg: #0a1d24;
+    --tip-ink: #7ee8f2;
+  }
+}

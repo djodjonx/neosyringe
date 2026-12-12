@@ -1,0 +1,165 @@
+/*
+ * The DESIGN.md tokens, mapped onto the --vp-* variables of the default theme.
+ * `:root.dark` is there so these win over the dark values the default theme sets on `.dark`.
+ */
+
+:root,
+:root.dark {
+  --vp-font-family-base: 'Figtree', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --vp-font-family-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --font-display: 'Sora', 'Figtree', ui-sans-serif, system-ui, sans-serif;
+
+  --vp-c-bg: var(--bg);
+  --vp-c-bg-alt: var(--bg2);
+  --vp-c-bg-elv: var(--bg);
+  --vp-c-bg-soft: var(--bg2);
+  --vp-c-text-1: var(--ink);
+  --vp-c-text-2: var(--mut);
+  --vp-c-text-3: var(--mut);
+  --vp-c-divider: var(--line);
+  --vp-c-border: var(--line);
+  --vp-c-gutter: var(--line);
+  --vp-c-default-1: var(--mut);
+  --vp-c-default-2: var(--mut);
+  --vp-c-default-3: var(--mut);
+  --vp-c-default-soft: var(--bg2);
+
+  --vp-c-brand-1: var(--link);
+  --vp-c-brand-2: var(--link);
+  --vp-c-brand-3: var(--acc-edge);
+  --vp-c-brand-soft: var(--icode);
+
+  --vp-c-tip-1: var(--tip-ink);
+  --vp-c-tip-2: var(--tip-ink);
+  --vp-c-tip-3: var(--tip-line);
+  --vp-c-tip-soft: var(--tip-bg);
+  --vp-c-warning-1: var(--warn-ink);
+  --vp-c-warning-2: var(--warn-ink);
+  --vp-c-warning-3: var(--warn-line);
+  --vp-c-warning-soft: var(--warn-bg);
+  --vp-c-danger-1: var(--warn-ink);
+  --vp-c-danger-2: var(--warn-ink);
+  --vp-c-danger-3: var(--warn-line);
+  --vp-c-danger-soft: var(--warn-bg);
+
+  /* Buttons: primary is the orange pill, secondary an outline. */
+  --vp-button-brand-bg: var(--acc);
+  --vp-button-brand-border: var(--acc-edge);
+  --vp-button-brand-text: var(--on-acc);
+  --vp-button-brand-hover-bg: var(--acc);
+  --vp-button-brand-hover-border: var(--acc-edge);
+  --vp-button-brand-hover-text: var(--on-acc);
+  --vp-button-brand-active-bg: var(--acc);
+  --vp-button-brand-active-border: var(--acc-edge);
+  --vp-button-brand-active-text: var(--on-acc);
+  --vp-button-alt-bg: transparent;
+  --vp-button-alt-border: var(--line);
+  --vp-button-alt-text: var(--ink);
+  --vp-button-alt-hover-bg: var(--bg2);
+  --vp-button-alt-hover-border: var(--mut);
+  --vp-button-alt-hover-text: var(--ink);
+  --vp-button-alt-active-bg: var(--bg2);
+  --vp-button-alt-active-border: var(--mut);
+  --vp-button-alt-active-text: var(--ink);
+
+  /* Callouts: tip and warning; details is a quiet box. */
+  --vp-custom-block-font-size: 15px;
+  --vp-custom-block-code-font-size: 0.86em;
+  --vp-custom-block-tip-bg: var(--tip-bg);
+  --vp-custom-block-tip-border: var(--tip-line);
+  --vp-custom-block-tip-text: var(--tip-ink);
+  --vp-custom-block-tip-code-bg: transparent;
+  --vp-custom-block-info-bg: var(--tip-bg);
+  --vp-custom-block-info-border: var(--tip-line);
+  --vp-custom-block-info-text: var(--tip-ink);
+  --vp-custom-block-info-code-bg: transparent;
+  --vp-custom-block-note-bg: var(--tip-bg);
+  --vp-custom-block-note-border: var(--tip-line);
+  --vp-custom-block-note-text: var(--tip-ink);
+  --vp-custom-block-note-code-bg: transparent;
+  --vp-custom-block-warning-bg: var(--warn-bg);
+  --vp-custom-block-warning-border: var(--warn-line);
+  --vp-custom-block-warning-text: var(--warn-ink);
+  --vp-custom-block-warning-code-bg: transparent;
+  --vp-custom-block-caution-bg: var(--warn-bg);
+  --vp-custom-block-caution-border: var(--warn-line);
+  --vp-custom-block-caution-text: var(--warn-ink);
+  --vp-custom-block-caution-code-bg: transparent;
+  --vp-custom-block-danger-bg: var(--warn-bg);
+  --vp-custom-block-danger-border: var(--warn-line);
+  --vp-custom-block-danger-text: var(--warn-ink);
+  --vp-custom-block-danger-code-bg: transparent;
+  --vp-custom-block-important-bg: var(--tip-bg);
+  --vp-custom-block-important-border: var(--tip-line);
+  --vp-custom-block-important-text: var(--tip-ink);
+  --vp-custom-block-important-code-bg: transparent;
+  --vp-custom-block-details-bg: var(--bg2);
+  --vp-custom-block-details-border: var(--line);
+  --vp-custom-block-details-text: var(--ink);
+  --vp-custom-block-details-code-bg: var(--icode);
+
+  /* Code: the dark glass surface, in both themes. */
+  --vp-code-font-size: 14px;
+  --vp-code-line-height: 1.7;
+  --vp-code-block-bg: var(--surf);
+  --vp-code-block-color: var(--code-ink);
+  --vp-code-block-divider-color: var(--cline2);
+  --vp-code-line-highlight-color: var(--hl);
+  --vp-code-line-number-color: var(--code-mut);
+  --vp-code-lang-color: var(--code-mut);
+  --vp-code-copy-code-bg: var(--surf);
+  --vp-code-copy-code-border-color: var(--cline2);
+  --vp-code-copy-code-hover-bg: var(--cline2);
+  --vp-code-copy-code-hover-border-color: var(--code-mut);
+  --vp-code-copy-code-active-text: var(--code-ink);
+  --vp-code-tab-bg: var(--surf);
+  --vp-code-tab-divider: var(--cline2);
+  --vp-code-tab-text-color: var(--code-mut);
+  --vp-code-tab-hover-text-color: var(--code-ink);
+  --vp-code-tab-active-text-color: var(--code-ink);
+  --vp-code-tab-active-bar-color: var(--pin-bg);
+  --vp-code-bg: var(--icode);
+  --vp-code-color: var(--ink);
+  --vp-code-link-color: var(--link);
+  --vp-code-link-hover-color: var(--link);
+
+  /* Badge: the pill. */
+  --vp-badge-info-bg: var(--icode);
+  --vp-badge-info-border: var(--line);
+  --vp-badge-info-text: var(--ink);
+  --vp-badge-tip-bg: var(--tip-bg);
+  --vp-badge-tip-border: var(--tip-line);
+  --vp-badge-tip-text: var(--tip-ink);
+  --vp-badge-warning-bg: var(--warn-bg);
+  --vp-badge-warning-border: var(--warn-line);
+  --vp-badge-warning-text: var(--warn-ink);
+  --vp-badge-danger-bg: var(--warn-bg);
+  --vp-badge-danger-border: var(--warn-line);
+  --vp-badge-danger-text: var(--warn-ink);
+
+  /* Chrome. */
+  --vp-nav-height: 62px;
+  --vp-nav-logo-height: 34px;
+  --vp-nav-bg-color: var(--bg);
+  --vp-nav-screen-bg-color: var(--bg);
+  --vp-local-nav-bg-color: var(--bg);
+  --vp-sidebar-bg-color: var(--bg2);
+  --vp-sidebar-width: 260px;
+  --vp-layout-max-width: 1440px;
+  --vp-backdrop-bg-color: rgba(6, 14, 19, 0.6);
+  --vp-input-bg-color: var(--bg);
+  --vp-input-border-color: var(--line);
+
+  /* Local search. */
+  --vp-local-search-bg: var(--bg);
+  --vp-local-search-result-bg: var(--bg);
+  --vp-local-search-result-border: var(--line);
+  --vp-local-search-result-selected-bg: var(--bg2);
+  --vp-local-search-result-selected-border: var(--link);
+  --vp-local-search-highlight-bg: var(--sel);
+  --vp-local-search-highlight-text: var(--ink);
+
+  /* No tinted hero image, no gradient: the home layout is part 3. */
+  --vp-home-hero-image-background-image: none;
+  --vp-home-hero-image-filter: none;
+}
