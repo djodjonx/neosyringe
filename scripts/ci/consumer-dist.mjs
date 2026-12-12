@@ -715,6 +715,7 @@ insideConsumer(require.resolve('@djodjonx/neosyringe-lsp'));
         metafile: true,
         format: 'cjs',
         platform: 'node',
+        target: 'es2022',
         logLevel: 'silent',
         define: { 'process.env.NODE_ENV': JSON.stringify(nodeEnv) },
         plugins: [installedPlugin.esbuild({ project, ...pluginOptions })],
