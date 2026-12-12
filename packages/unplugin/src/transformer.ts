@@ -15,6 +15,24 @@ import { isResolutionUsageError } from './buildEndUsages';
 import { blockingConfigMessage, rewriteEmittedOutput, runCompilationSession, type SessionFileMap, type SessionState } from './session';
 
 /**
+ * Sets `version` on a source file the transformer made, as TypeScript's own incremental host does
+ * (`setGetSourceFileAsHashVersioned`): the hash of the text, from `host.createHash`, else the djb2 hash.
+ * A builder program refuses a source file with no `version`, and keeps a file out of its emit while the version stays.
+ */
+function withVersion(
+  sourceFile: ts.SourceFile,
+  host: Pick<ts.CompilerHost, 'createHash'>,
+  tsInstance: typeof ts,
+): ts.SourceFile {
+  const djb2 = (tsInstance as { generateDjb2Hash?: (data: string) => string }).generateDjb2Hash;
+  const computeHash = host.createHash?.bind(host) ?? djb2;
+  if (computeHash === undefined) throw new Error('[neosyringe-transformer] TypeScript offers no hash for a source file version');
+  // The incremental host sets `version` on the same object; the public typings of SourceFile do not declare it.
+  (sourceFile as ts.SourceFile & { version: string }).version = computeHash(sourceFile.text);
+  return sourceFile;
+}
+
+/**
  * ts-patch–compatible TypeScript **Program** transformer for NeoSyringe.
  *
  * Runs as a Program transformer (transformProgram: true) so that
@@ -54,7 +72,7 @@ function programWithHostTexts(
   host.readFile = (fileName) => texts.get(fileName) ?? readFile(fileName);
   host.getSourceFile = (fileName, languageVersion, onError, shouldCreateNewSourceFile) => {
     const text = texts.get(fileName);
-    if (text !== undefined) return tsInstance.createSourceFile(fileName, text, languageVersion, true);
+    if (text !== undefined) return withVersion(tsInstance.createSourceFile(fileName, text, languageVersion, true), host, tsInstance);
     return readSource(fileName, languageVersion, onError, shouldCreateNewSourceFile);
   };
   return tsInstance.createProgram(program.getRootFileNames(), options, host);
@@ -162,8 +180,8 @@ export default function neoSyringeTransformer(
   }
 
   // Build a custom compiler host that serves transformed source texts.
-  // We wrap the original host (which may be an incremental host with version tracking)
-  // so that source file versions are set correctly for the builder program.
+  // We wrap the original host (which may be an incremental host): the files it does not serve itself keep its versions,
+  // the files we serve carry the version of their transformed text.
   const originalGetSourceFile = host
     ? host.getSourceFile.bind(host)
     : tsInstance.createCompilerHost(compilerOptions).getSourceFile;
@@ -174,18 +192,10 @@ export default function neoSyringeTransformer(
     ...baseHost,
     getSourceFile(fileName, languageVersion, onError, shouldCreateNewSourceFile) {
       if (transformedSources.has(fileName)) {
-        // Create the source file with the transformed text.
-        // The version will be set by the host's wrapped getSourceFile if the base host
-        // uses setGetSourceFileAsHashVersioned (incremental host does this automatically).
-        // We temporarily replace the text to let the host handle version assignment.
+        // The version is the hash of the transformed text: the base host's own wrapper only sets it on the
+        // files it read, and a builder program refuses a source file with none.
         const transformedText = transformedSources.get(fileName)!;
-        const sf = tsInstance.createSourceFile(
-          fileName,
-          transformedText,
-          languageVersion,
-          true,
-        );
-        return sf;
+        return withVersion(tsInstance.createSourceFile(fileName, transformedText, languageVersion, true), baseHost, tsInstance);
       }
       return originalGetSourceFile(fileName, languageVersion, onError, shouldCreateNewSourceFile);
     },
