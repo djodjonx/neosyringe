@@ -155,9 +155,6 @@ export default withMermaid(defineConfig({
   title: 'NeoSyringe',
   description: 'Compile-Time Dependency Injection for TypeScript',
 
-  // A link to a page that moved is served by its redirect stub (docs/index.md still links one, #187).
-  ignoreDeadLinks: [(url: string) => url.replace(/[?#].*$/, '').replace(/\.html$/, '') in REDIRECTS],
-
   mermaid: {
     // No explicit `theme`: the plugin already swaps in mermaid's 'dark'
     // theme when the site is in dark mode, and 'default' otherwise. Both

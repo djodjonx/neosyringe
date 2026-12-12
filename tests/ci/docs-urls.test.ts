@@ -475,7 +475,7 @@ describe('redirect stubs', () => {
   it('moved page with a redirect passes the check', () => {
     const { root, dist } = fixture();
     page(dist, '/guide/cli', ['install']);
-    readme(root, 'README.md', [`[old](${SITE}/guide/old)`, `[new](${SITE}/guide/cli#install)`]);
+    readme(root, 'README.md', [`[new](${SITE}/guide/cli#install)`]);
     const redirects = { '/guide/old': '/guide/cli#install' };
     writeRedirectStubs(dist, redirects);
     expect(existsSync(path.join(dist, 'guide/old.html')), 'the stub is written').toBe(true);

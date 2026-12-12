@@ -8,7 +8,7 @@ CLI validator for NeoSyringe dependency graphs.
 npx neosyringe-check
 ```
 
-See [Documentation](https://djodjonx.github.io/neosyringe/guide/cli).
+See [Documentation](https://djodjonx.github.io/neosyringe/tools/cli).
 
 ## Options
 

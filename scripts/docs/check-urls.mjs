@@ -1,4 +1,4 @@
-// Checks the built docs site: every published URL answers, every README link lands on a page, every redirect is sound.
+// Checks the built docs site: every published URL answers, every README link lands on a page and none on a redirect key, every redirect is sound.
 // Usage: node scripts/docs/check-urls.mjs <dist>   (run from the repository root)
 // Output: one line per problem on stdout, `<kind> <path> [<file:line>]`. Exit 0 none, 1 any, 2 usage.
 // The lists come from `docs/.vitepress/public-urls.ts` and `redirects.ts`, loaded by Node type stripping (Node 22.18+).
@@ -75,7 +75,9 @@ export function checkUrls({ dist, root, publicUrls, redirects }) {
   }
 
   for (const { file, line, sitePath } of readmeLinks(root)) {
-    if (!pageFile(dist, sitePath)) problems.add(`readme-link ${sitePath} ${file}:${line}`)
+    // A key answers with a stub, not with the page: the README must link where the key leads.
+    if (isKey(sitePath)) problems.add(`readme-link-redirect ${sitePath} ${file}:${line}`)
+    else if (!pageFile(dist, sitePath)) problems.add(`readme-link ${sitePath} ${file}:${line}`)
   }
 
   for (const [key, target] of Object.entries(redirects)) {
