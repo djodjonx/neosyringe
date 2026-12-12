@@ -308,6 +308,8 @@ describe('Essentials pages (#181)', () => {
         'docs/guide/testing.md',
         'docs/api/errors.md',
         'docs/api/types.md',
+        'docs/api/functions.md',
+        'docs/api/container.md',
         'docs/api/configuration.md',
       ].map((file) => [file, anchorsOf(file)]),
     );

@@ -1,28 +1,28 @@
 # Functions
 
-API functions exported by NeoSyringe.
+The six functions the package exports. Each entry has a type, details, an example and links.
 
 ## defineBuilderConfig
 
-```typescript
-function defineBuilderConfig(config: BuilderConfig): Container
+**Type**
+
+```ts
+function defineBuilderConfig<const C extends BuilderConfig>(config: C): ContainerFor<C>
 ```
 
-Define a container configuration. At runtime without the build plugin, this throws an error. At build time, it's replaced with the generated container.
+**Details**
 
-### Parameters
+Declares a container. The build plugin replaces the call with the generated container. Without the plugin the call throws at run time.
 
 | Name | Type | Description |
 |------|------|-------------|
-| `config` | `BuilderConfig` | Container configuration |
+| `config` | `BuilderConfig` | The container configuration. See [BuilderConfig](/api/types#builderconfig) |
 
-### Returns
+It returns a `Container` by default, and a `CoreContainer` with `runtime: { profile: 'minimal' }`. See [Container API](/api/container#corecontainer-and-container).
 
-`Container` - The generated container (after build)
+**Example**
 
-### Example
-
-```typescript
+```ts
 import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 
 export const container = defineBuilderConfig({
@@ -34,31 +34,37 @@ export const container = defineBuilderConfig({
 });
 ```
 
----
+**See also**
+
+[Registering services](/guide/registering), [Resolving](/guide/resolving), [BuilderConfig](/api/types#builderconfig).
 
 ## definePartialConfig
 
-```typescript
+**Type**
+
+```ts
 function definePartialConfig(config: PartialConfig): PartialConfig
 ```
 
-Define a reusable partial configuration that can be extended by a `defineBuilderConfig`.
+**Details**
 
-### Parameters
+Declares a reusable part of a configuration. A `defineBuilderConfig` extends it with `extends`.
 
 | Name | Type | Description |
 |------|------|-------------|
 | `config.injections` | `Injection[]` | Services provided by this partial |
 | `config.expects` | `any[]` | Tokens this partial expects from its host container |
 
-### Returns
+Use `expects` when the services of a partial depend on tokens that the host container registers. It is common in feature-first architectures, where a shared kernel registers the cross-cutting services.
 
-`PartialConfig` — The partial configuration
+::: tip
+If the host builder does not provide a token declared in `expects`, the analyzer raises an error pointing to the builder, not the partial.
+:::
 
-### Example — basic partial
+**Example**
 
-```typescript
-import { definePartialConfig, useInterface } from '@djodjonx/neosyringe';
+```ts
+import { defineBuilderConfig, definePartialConfig, useInterface } from '@djodjonx/neosyringe';
 
 export const loggingPartial = definePartialConfig({
   injections: [
@@ -66,119 +72,93 @@ export const loggingPartial = definePartialConfig({
   ]
 });
 
-export const container = defineBuilderConfig({
-  extends: [loggingPartial],
-  injections: [{ token: UserService }]
-});
-```
-
-### Example — partial with `expects` (peer dependencies)
-
-Use `expects` when a partial's services depend on tokens registered in the host container. Common in feature-first / DDD architectures where a shared kernel registers cross-cutting concerns.
-
-```typescript
 // user/config.ts
 export const userPartial = definePartialConfig({
   expects: [
     useInterface<ICacheClient>(),
     useInterface<ITokenService>(),
-    useInterface<IIdGenerator>(),
   ],
   injections: [
     { token: Login },
     { token: Register },
-    { token: GetMe },
   ]
 });
 
 // app/container.ts
 export const appContainer = defineBuilderConfig({
-  useContainer: sharedKernel,      // provides ICacheClient, ITokenService, IIdGenerator
-  extends: [userPartial],
+  useContainer: sharedKernel,      // provides ICacheClient and ITokenService
+  extends: [loggingPartial, userPartial],
 });
 ```
 
-::: tip
-If the host builder does not provide a token declared in `expects`, the analyzer raises an error pointing to the builder — not the partial.
-:::
+**See also**
 
----
+[Splitting the config](/guide/partials), [PartialConfig](/api/types#partialconfig).
 
 ## useInterface
 
-```typescript
+**Type**
+
+```ts
 function useInterface<T>(): InterfaceToken<T>
 ```
 
-Create a token for an interface. At compile time, this generates a unique string ID.
+**Details**
 
-### Type Parameters
+Creates a token for an interface. At compile time the call becomes a unique string id.
 
 | Name | Description |
 |------|-------------|
 | `T` | The interface type |
 
-### Returns
+The id comes from where the type `T` is declared, not from where the call is. Calling `useInterface<ILogger>()` in three files gives the same token in all three.
 
-`InterfaceToken<T>` - A token representing the interface
+**Example**
 
-### Example
-
-```typescript
+```ts
 import { useInterface } from '@djodjonx/neosyringe';
 
 interface ILogger {
   log(msg: string): void;
 }
 
-interface IDatabase {
-  query(sql: string): any[];
-}
-
 // In configuration
-{
-  injections: [
-    { token: useInterface<ILogger>(), provider: ConsoleLogger },
-    { token: useInterface<IDatabase>(), provider: PostgresDatabase }
-  ]
-}
+{ token: useInterface<ILogger>(), provider: ConsoleLogger }
 
 // Resolution
 const logger = container.resolve(useInterface<ILogger>());
 ```
 
----
+**See also**
+
+[Registering services](/guide/registering#interface), [InterfaceToken](/api/types#interfacetoken).
 
 ## useProperty
 
-```typescript
-function useProperty<T, C extends Constructor<any> = Constructor<any>>(
+**Type**
+
+```ts
+function useProperty<T, C extends Constructor<unknown> = Constructor<unknown>>(
   targetClass: C,
   paramName: string
 ): PropertyToken<T, InstanceType<C>>
 ```
 
-Create a token for a primitive constructor parameter.
+**Details**
 
-### Type Parameters
+Creates a token for a primitive constructor parameter.
 
 | Name | Description |
 |------|-------------|
 | `T` | **Required.** The primitive type (`string`, `number`, `boolean`) |
 | `C` | **Inferred** from `targetClass`. Rarely needs to be explicit. |
 
-### Parameters
-
 | Name | Type | Description |
 |------|------|-------------|
 | `targetClass` | `C` | The class that has this parameter |
 | `paramName` | `string` | The parameter name |
 
-### Returns
-
-`PropertyToken<T, InstanceType<C>>` - A token for the primitive
-
-### Example
+**Example**
 
 Only `T` needs to be explicit: the class type is inferred from the first argument. The example is the region of `examples/new-api/factories.ts`.
 
@@ -186,36 +166,34 @@ Only `T` needs to be explicit: the class type is inferred from the first argumen
 
 <<< @/../examples/new-api/factories.ts#properties
 
----
+**See also**
+
+[Registering services](/guide/registering#property-token), [PropertyToken](/api/types#propertytoken).
 
 ## declareContainerTokens
 
-```typescript
-function declareContainerTokens<T>(container: any): any
+**Type**
+
+```ts
+function declareContainerTokens<T extends object>(container: unknown): T
 ```
 
-Declare tokens provided by a legacy container for type-safety and validation.
+**Details**
 
-### Type Parameters
+Declares the tokens that a legacy container provides, so the build can check a dependency on them. It returns the container as it is. `T` is not checked against the run-time value: a wrong claim compiles, and you own it.
 
 | Name | Description |
 |------|-------------|
-| `T` | Object type mapping token names to types |
-
-### Parameters
+| `T` | An object type that maps token names to types |
 
 | Name | Type | Description |
 |------|------|-------------|
-| `container` | `any` | The legacy container instance |
+| `container` | `unknown` | The legacy container instance |
 
-### Returns
+**Example**
 
-The container with declared types
-
-### Example
-
-```typescript
-import { declareContainerTokens } from '@djodjonx/neosyringe';
+```ts
+import { declareContainerTokens, defineBuilderConfig } from '@djodjonx/neosyringe';
 import { container as tsyringeContainer } from 'tsyringe';
 
 // Declare what tsyringe provides
@@ -233,91 +211,35 @@ export const container = defineBuilderConfig({
 });
 ```
 
----
+**See also**
 
-## Container.resolve
+[Migrate from another DI library](/guide/migrate-from-other-di), [BuilderConfig](/api/types#builderconfig).
 
-```typescript
-resolve<T>(token: Token<T>): T
-```
+## observationChannel <Badge type="tip" text="main only" />
 
-Resolve a service from the container. The return type is **automatically inferred** from the token.
+**Type**
 
-### Type Parameters
+```ts
+function observationChannel(channel: ObservationChannel): ObservationSink
 
-| Name | Description |
-|------|-------------|
-| `T` | The service type (inferred automatically) |
-
-### Parameters
-
-| Name | Type | Description |
-|------|------|-------------|
-| `token` | `Token<T>` | Class, interface token, or property token |
-
-### Returns
-
-`T` - The resolved instance with **full type safety**
-
-### Throws
-
-`Error` - If the service is not found
-
-### Type Inference Examples
-
-NeoSyringe provides complete type safety without any type assertions:
-
-```typescript
-// ✅ Class token - Type: UserService
-const userService = container.resolve(UserService);
-userService.createUser('John'); // Full auto-completion
-
-// ✅ Interface token - Type: ILogger
-const logger = container.resolve(useInterface<ILogger>());
-logger.log('Hello'); // Methods of ILogger available
-
-// ✅ Property token - Type: string
-const apiUrl = container.resolve(useProperty<string>(ApiService, 'apiUrl'));
-apiUrl.toUpperCase(); // String methods available
-
-// ✅ Generic classes - Type: Repository<User>
-const userRepo = container.resolve(Repository<User>);
-userRepo.findById(1); // Typed with User
-```
-
-### Advanced Type Safety
-
-```typescript
-// Dependencies are also fully typed
-class UserService {
-  constructor(
-    private logger: ILogger,
-    private repo: UserRepository
-  ) {}
-  
-  async createUser(name: string) {
-    // this.logger is typed as ILogger
-    this.logger.log(`Creating user: ${name}`);
-    // this.repo is typed as UserRepository
-    return this.repo.save({ name });
-  }
+interface ObservationChannel {
+  publish(message: unknown): void;
+  readonly hasSubscribers?: boolean;
 }
-
-const service = container.resolve(UserService);
-// Type: UserService
-// All properties correctly typed!
 ```
 
-::: tip No Type Assertions Needed
-Unlike other DI libraries, you never need `as` or `<Type>` casts:
+**Details**
 
-```typescript
-// ❌ Other libraries
-const service = container.get('UserService') as UserService;
+Returns a sink that forwards each event of a container to `channel`, as it is: the same frozen object, nothing copied or added. While the channel says it has no subscriber (`hasSubscribers` is `false`), the event is skipped. The question is asked again at each event.
 
-// ✅ NeoSyringe
-const service = container.resolve(UserService);
-```
-:::
+A Node `diagnostics_channel` channel fits as it is. So does any object with `publish`. The package imports nothing from Node and has no tracing SDK.
 
+A failure of the channel is not caught here. The container isolates every sink, so it never reaches the service.
 
+**Example**
+
+<<< @/../examples/new-api/observability.ts#trace
+
+**See also**
+
+[Observability](/guide/observability), [Observation events and the state snapshot](/api/types#observation-events-and-the-state-snapshot).

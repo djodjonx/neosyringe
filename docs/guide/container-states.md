@@ -29,7 +29,7 @@ Call `await container.initialize()` once at startup, resolve synchronously after
 
 <<< @/../examples/new-api/signal.ts#cancel
 
-A factory that ignores the signal cannot be interrupted: its value is closed when it returns. The container never picks a timeout: a deadline is a signal you build. [Types](/api/types#cancelling-an-initialization) lists every case.
+A factory that ignores the signal cannot be interrupted: its value is closed when it returns. The container never picks a timeout: a deadline is a signal you build. [Types](/api/container#cancelling-an-initialization) lists every case.
 
 ## When initialization fails <Badge type="tip" text="main only" />
 
@@ -54,7 +54,7 @@ With `initialization: { concurrency: N }`, independent async services start toge
 | Transient instance | The caller | No: the container does not keep it |
 | Mock installed with `override` | The test | No |
 
-Only instances that were built are closed. Destroying a child does not destroy its parent. The rules of disposal are in [Types](/api/types#disposal) and [Configuration](/api/configuration#ownership).
+Only instances that were built are closed. Destroying a child does not destroy its parent. The rules of disposal are in [Types](/api/container#disposal) and [Configuration](/api/configuration#ownership).
 
 ## Async parents
 

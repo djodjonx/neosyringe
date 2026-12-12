@@ -14,7 +14,7 @@ A container has a profile, `full` or `minimal`, and a mode, open or closed. The 
 - Minimal drops the test overrides and the `resolve` event. It keeps resource handling: `initialize`, `destroy` and the isolation of scopes.
 - `override`, `overrideMany` and `on` are **absent from the minimal type**: they do not compile, and at run time they are `undefined`.
 - Pick `full` when you need events or overrides. The overrides work only in a build with `testOverrides: true`: see [Testing](./testing.md).
-- With `scopeInputs`, each scope is a `BoundContainer` of the same profile. See [Types](/api/types#containertemplate-and-boundcontainer).
+- With `scopeInputs`, each scope is a `BoundContainer` of the same profile. See [Types](/api/container#containertemplate-and-boundcontainer).
 - `runtime: { profile: 'minimal' }` must be a literal the build can read. Anything else is `NEO_CONFIG_UNSUPPORTED`.
 - The `observation` option gives both profiles `observe()` and `stateSnapshot()` and nothing more. See [Observability](./observability.md).
 

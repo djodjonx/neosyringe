@@ -51,7 +51,7 @@ The helpers ask a scope for `initialize` and `destroy` only, so they work on the
 
 `shutdown` drains, waits for the background tasks, releases the observation, then destroys the request container and the application container, in that order.
 
-When the client leaves during `initialize`, the signal aborts and `initialize` rejects at once. A factory that ignores the signal keeps running: `destroy()` waits for it and disposes what it built before the scope closes (see [cancelling an initialization](/api/types#cancelling-an-initialization)).
+When the client leaves during `initialize`, the signal aborts and `initialize` rejects at once. A factory that ignores the signal keeps running: `destroy()` waits for it and disposes what it built before the scope closes (see [cancelling an initialization](/api/container#cancelling-an-initialization)).
 
 ## 5. Count the open scopes
 

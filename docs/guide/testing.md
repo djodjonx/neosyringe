@@ -12,7 +12,7 @@ Replace a service with a mock, await the call, then resolve. This needs a build 
 
 The test API belongs to the full profile. A `minimal` container has no `override` and no `on`: see [Profiles](./profiles.md).
 
-An override replaces a singleton. Each override resets all caches of the container, so drop what you resolved before. The mock is borrowed: the container never disposes it. `override` of a `multi` token rejects with `NEO_OVERRIDE_MULTI_UNSUPPORTED`. The details are in [Types](/api/types#the-test-api).
+An override replaces a singleton. Each override resets all caches of the container, so drop what you resolved before. The mock is borrowed: the container never disposes it. `override` of a `multi` token rejects with `NEO_OVERRIDE_MULTI_UNSUPPORTED`. The details are in [Types](/api/container#the-test-api).
 
 ## Several mocks, then a reset <Badge type="tip" text="main only" />
 

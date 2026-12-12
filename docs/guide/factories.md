@@ -10,7 +10,7 @@ The provider returns the value. Use a factory for a configuration read at start-
 
 ### Factory with Dependencies <Badge type="tip" text="main only" />
 
-List the tokens the factory reads in `dependencies`. The provider receives a `FactoryContext`: `resolve`, `resolveAll` and `resolveMany` for those tokens only, and a `signal` that aborts when the initialization is cancelled. See [Async Factories](/api/types#what-a-factory-sees).
+List the tokens the factory reads in `dependencies`. The provider receives a `FactoryContext`: `resolve`, `resolveAll` and `resolveMany` for those tokens only, and a `signal` that aborts when the initialization is cancelled. See [Async Factories](/api/container#what-a-factory-sees).
 
 <<< @/../examples/new-api/factories.ts#with-dependencies
 

@@ -87,6 +87,7 @@ const apiSidebar = [
     items: [
       { text: 'Types', link: '/api/types' },
       { text: 'Functions', link: '/api/functions' },
+      { text: 'Container API', link: '/api/container' },
       { text: 'Configuration', link: '/api/configuration' },
       { text: 'Error Reference', link: '/api/errors' },
       { text: 'CLI', link: '/api/cli' },
