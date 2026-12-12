@@ -3,7 +3,7 @@ import { withMermaid } from 'vitepress-plugin-mermaid'
 import { REDIRECTS } from './redirects'
 import { SITE_BASE, writeRedirectStubs } from './redirect-stubs'
 
-/** The sidebar of the guide pages. The Tools pages (`/tools/`) show the same one. */
+/** The sidebar of the guide pages. The Tools pages (`/tools/`) and the Recipes pages (`/recipes/`) show the same one. */
 const guideSidebar = [
   {
     text: 'Introduction',
@@ -62,10 +62,12 @@ const guideSidebar = [
     ]
   },
   {
-    text: 'Advanced',
+    text: 'Recipes',
     items: [
-      { text: 'Request Scopes in Node HTTP', link: '/guide/production-http' },
-      { text: 'Production Support', link: '/guide/production-support' },
+      { text: 'Node HTTP server', link: '/recipes/node-http' },
+      { text: 'NestJS', link: '/recipes/nestjs' },
+      { text: 'Nuxt', link: '/recipes/nuxt' },
+      { text: 'Going to production', link: '/recipes/production' },
     ]
   },
   {
@@ -174,6 +176,7 @@ export default withMermaid(defineConfig({
     sidebar: {
       '/guide/': guideSidebar,
       '/tools/': guideSidebar,
+      '/recipes/': guideSidebar,
       '/api/': apiSidebar,
     },
 

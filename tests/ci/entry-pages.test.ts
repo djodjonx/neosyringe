@@ -115,7 +115,7 @@ describe('entry pages (#180)', () => {
       '',
       'The published versions are listed on npm (`npm view @djodjonx/neosyringe versions`). What each version changed is in the `CHANGELOG.md` of its package.',
     ].join('\n');
-    expect(read('docs/guide/production-support.md')).toContain(`\n${legend}\n`);
+    expect(read('docs/recipes/production.md')).toContain(`\n${legend}\n`);
     for (const file of NEW) {
       const page = read(file);
       expect(page, `${file} is missing`).not.toBe('');

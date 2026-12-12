@@ -1,4 +1,4 @@
-// Starts the built pilot on PORT (default 3000) and drains it on SIGTERM. Guide: docs/guide/production-http.md.
+// Starts the built pilot on PORT (default 3000) and drains it on SIGTERM. Guide: docs/recipes/node-http.md.
 import { start } from './dist/pilot.mjs';
 
 const pilot = await start({ report: (error) => console.error(error), port: Number(process.env.PORT ?? 3000) });

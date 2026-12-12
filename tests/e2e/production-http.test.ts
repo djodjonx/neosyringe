@@ -935,7 +935,7 @@ describe('T12 production-http: the run commands of the guide', () => {
   });
 
   it('#107 the guide\'s build and serve scripts answer 200 and stop on SIGTERM', async () => {
-    const guide = readFileSync(path.join(repoRoot, 'docs/guide/production-http.md'), 'utf8');
+    const guide = readFileSync(path.join(repoRoot, 'docs/recipes/node-http.md'), 'utf8');
 
     expect(guide).toMatch(/npm install -D [^\n]*esbuild[^\n]*@djodjonx\/neosyringe-plugin/);
     expect(guide).toContain('node build.mjs');

@@ -149,11 +149,11 @@ describe('In depth pages (#182)', () => {
     expect(sidebarItems(config, 'In depth', 'Migrating')).toEqual(ELEVEN.map(({ title, link }) => [title, link]));
     // The group sits between Essentials and Migrating.
     expect(sidebarItems(config, 'Essentials', 'In depth').map(([, link]) => link)).toEqual(NINE.map((name) => `/guide/${name}`));
-    // The eleven pages are in no other group: Advanced and Tools keep the other items.
+    // The eleven pages are in no other group: Recipes and Tools keep the other items.
     const others = [...sidebarItems(config, 'Migrating', 'Tools'), ...sidebarItems(config, 'Tools', 'API Reference')].map(([, link]) => link);
     for (const { link } of ELEVEN) expect(others, link).not.toContain(link);
     for (const gone of ['closed-mode', 'generated-code']) expect(config, gone).not.toContain(`/guide/${gone}'`);
-    expect(others).toEqual(expect.arrayContaining(['/guide/migrate-from-other-di', '/guide/upgrading', '/guide/production-http', '/guide/production-support', '/tools/editor', '/tools/cli', '/tools/graph']));
+    expect(others).toEqual(expect.arrayContaining(['/guide/migrate-from-other-di', '/guide/upgrading', '/recipes/node-http', '/recipes/nestjs', '/recipes/nuxt', '/recipes/production', '/tools/editor', '/tools/cli', '/tools/graph']));
     expect(sidebarItems(config, 'Tools', 'API Reference').map(([, link]) => link)).toEqual(['/tools/editor', '/tools/cli', '/tools/graph']);
     // The nav item keeps its link.
     expect(config).toContain("{ text: 'Parent Container', link: '/guide/parent-container' }");
@@ -169,10 +169,11 @@ describe('In depth pages (#182)', () => {
 
   it('override calls and the mock include live on testing.md only', () => {
     // Upgrading is exempt: it includes the executed before and after files, which call the test API.
-    const files = ['docs/guide', 'docs/tools'].flatMap((dir) =>
+    const files = ['docs/guide', 'docs/tools', 'docs/recipes'].flatMap((dir) =>
       readdirSync(path.join(root, dir)).filter((file) => file.endsWith('.md') && !OVERRIDE_EXEMPT.some((name) => file === `${name}.md`)).map((file) => `${dir}/${file}`));
     expect(files.length, 'the scan reads the guide pages and the Tools pages').toBeGreaterThan(28);
     expect(files.filter((file) => file.startsWith('docs/tools/')), 'the scan reads the Tools pages').toHaveLength(3);
+    expect(files.filter((file) => file.startsWith('docs/recipes/')), 'the scan reads the Recipes pages').toHaveLength(4);
     for (const file of files) {
       const text = read(file);
       const offenders = blocksOf(text).flatMap((block) => block.split('\n').filter((line) => TEST_CALL.test(line)));
@@ -223,8 +224,8 @@ describe('In depth pages (#182)', () => {
     expect(REDIRECTS['/guide/async-factories']).toBe('/guide/container-states');
     expect(REDIRECTS['/guide/closed-mode']).toBe('/guide/profiles');
     expect(REDIRECTS['/guide/generated-code']).toBe('/guide/how-it-works');
-    // The old paths stay public through the redirects, the new ones are sources: 66 + 3 + 2, Upgrading (#183) is one more, Migrate and Comparison (#183) two more, and the Tools pages (#184) four more.
-    expect(PUBLIC_URLS).toHaveLength(78);
+    // The old paths stay public through the redirects, the new ones are sources: 66 + 3 + 2, Upgrading (#183) is one more, Migrate and Comparison (#183) two more, the Tools pages (#184) four more, and the Recipes pages (#184) four more.
+    expect(PUBLIC_URLS).toHaveLength(82);
     for (const url of ['/guide/scopes', '/guide/container-states', '/guide/testing', '/guide/multi', '/guide/how-it-works']) expect(PUBLIC_URLS, url).toContain(url);
     for (const url of ['/guide/scoped-injections', '/guide/states-and-ownership', '/guide/async-factories', '/guide/closed-mode', '/guide/generated-code']) {
       expect(PUBLIC_URLS, url).toContain(url);
@@ -253,7 +254,7 @@ describe('In depth pages (#182)', () => {
           }
         });
     };
-    const docs = [...markdownFiles(path.join(root, 'docs/guide')), ...markdownFiles(path.join(root, 'docs/api')), ...markdownFiles(path.join(root, 'docs/tools')), path.join(root, 'docs/index.md'), ...markdownFiles(path.join(root, 'contributing'))];
+    const docs = [...markdownFiles(path.join(root, 'docs/guide')), ...markdownFiles(path.join(root, 'docs/api')), ...markdownFiles(path.join(root, 'docs/tools')), ...markdownFiles(path.join(root, 'docs/recipes')), path.join(root, 'docs/index.md'), ...markdownFiles(path.join(root, 'contributing'))];
     for (const file of docs) scan(path.relative(root, file), /\]\(([^)]*)\)/g);
     // Everything else that cites a removed page names it by path or URL: any mention counts.
     for (const file of [

@@ -22,6 +22,8 @@ export const REDIRECTS: Readonly<Record<string, string>> = {
   '/guide/cli': '/tools/cli',
   '/guide/ide-plugin': '/tools/editor',
   '/guide/graph-visualization': '/tools/graph',
+  '/guide/production-http': '/recipes/node-http',
+  '/guide/production-support': '/recipes/production',
   '/release/candidate-changelog': 'https://github.com/djodjonx/neosyringe/blob/main/contributing/release/candidate-changelog.md',
   '/release/compatibility': 'https://github.com/djodjonx/neosyringe/blob/main/contributing/release/compatibility.md',
   '/release/exact-archives': 'https://github.com/djodjonx/neosyringe/blob/main/contributing/release/exact-archives.md',

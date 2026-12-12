@@ -181,7 +181,7 @@ export async function start(options: PilotOptions): Promise<Pilot> {
     drain,
     async shutdown(shutdownOptions) {
       const result = await drain(shutdownOptions);
-      // A task that is still running at the deadline is given up on: its scope is left open, as `docs/guide/production-http.md` says.
+      // A task that is still running at the deadline is given up on: its scope is left open, as `docs/recipes/node-http.md` says.
       await settledBefore(background, shutdownOptions.deadline);
       stopObserving();
       await observer?.destroy();

@@ -20,7 +20,9 @@ import type { IRequestContext } from '../shared-kernel/services';
 export function useProducts() {
   // Resolve the ProductService from the DI container (SINGLETON)
   // Same instance used throughout the app
+  // #region resolve
   const productService = appContainer.resolve(ProductService);
+  // #endregion resolve
 
   const products = ref<Product[]>([]);
   const loading = ref(false);
@@ -31,10 +33,12 @@ export function useProducts() {
    * Get a new request context (TRANSIENT - new instance each call)
    * useInterface<IRequestContext>() is transformed at compile-time to its tokenId
    */
+  // #region transient
   function getRequestContext(): IRequestContext {
     // Each call creates a NEW instance because lifecycle: 'transient'
     return appContainer.resolve(useInterface<IRequestContext>());
   }
+  // #endregion transient
 
   async function fetchProducts() {
     const ctx = getRequestContext();

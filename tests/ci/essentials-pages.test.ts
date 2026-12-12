@@ -222,11 +222,11 @@ describe('Essentials pages (#181)', () => {
     const config = read('docs/.vitepress/config.ts');
     // The In depth group follows Essentials (#182).
     expect(sidebarItems(config, 'Essentials', 'In depth')).toEqual(NINE.map(([name, label]) => [label, `/guide/${name}`]));
-    // The migration guides moved to the group Migrating (#183), between In depth and Advanced.
-    expect(sidebarItems(config, 'Migrating', 'Advanced').map(([, link]) => link)).toEqual(['/guide/migrate-from-other-di', '/guide/upgrading']);
-    const advanced = sidebarItems(config, 'Advanced', 'Tools');
-    expect(advanced.map(([, link]) => link)).toEqual(['/guide/production-http', '/guide/production-support']);
-    expect(advanced.map(([, link]) => link)).not.toContain('/guide/disposable');
+    // The migration guides moved to the group Migrating (#183), between In depth and Recipes.
+    expect(sidebarItems(config, 'Migrating', 'Recipes').map(([, link]) => link)).toEqual(['/guide/migrate-from-other-di', '/guide/upgrading']);
+    const recipes = sidebarItems(config, 'Recipes', 'Tools');
+    expect(recipes.map(([, link]) => link)).toEqual(['/recipes/node-http', '/recipes/nestjs', '/recipes/nuxt', '/recipes/production']);
+    expect(recipes.map(([, link]) => link)).not.toContain('/guide/disposable');
     expect(config).not.toContain("text: 'Core Concepts'");
     for (const old of REMOVED) expect(config, old).not.toContain(`/guide/${old}'`);
     expect(config).toContain("{ text: 'Basic Usage', link: '/guide/registering' }");

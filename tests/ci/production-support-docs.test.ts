@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const doc = readFileSync(path.join(root, 'docs/guide/production-support.md'), 'utf8');
+const doc = readFileSync(path.join(root, 'contributing/release/production-support.md'), 'utf8');
 const scaleTests = readFileSync(path.join(root, 'tests/ci/consumer-types-scale.test.ts'), 'utf8');
 
 /** Every backticked `consumer-types-scale.test.ts::<name>` of the guide. */

@@ -131,7 +131,7 @@ describe('Tools pages (#184)', () => {
     expect(doctor).toContain('<Badge type="tip" text="main only" />');
     // The marker test reads the Tools pages and lists the doctor section under its new page.
     const markers = readFileSync(path.join(root, 'tests/ci/docs-version-markers.test.ts'), 'utf8');
-    expect(markers).toContain("const PAGES = ['docs/guide', 'docs/api', 'docs/tools'];");
+    expect(markers).toContain("const PAGES = ['docs/guide', 'docs/api', 'docs/tools', 'docs/recipes'];");
     expect(markers).toContain("'docs/tools/cli.md': ['`doctor` — check the environment'],");
     expect(markers).not.toContain("'docs/guide/cli.md'");
   });
@@ -173,6 +173,10 @@ describe('Tools pages (#184)', () => {
       ['tests/ci/docs-style.test.ts', /'api', 'tools'/],
       ['tests/ci/prose-words.test.ts', /'docs\/tools'/],
       ['tests/e2e/getting-started.test.ts', /docs\/tools/],
+      ['tests/ci/workflows.test.ts', /docs\/tools/],
+      // The Recipes pages (#184 part 3) join the same walkers.
+      ['tests/ci/workflows.test.ts', /docs\/recipes/],
+      ['tests/ci/docs-urls.test.ts', /'docs\/recipes'/],
     ];
     expect(walkers.filter(([file, pattern]) => !pattern.test(readFileSync(path.join(root, file), 'utf8'))).map(([file]) => file)).toEqual([]);
     // The sidebar pin of In depth follows the new links.

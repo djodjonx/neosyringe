@@ -1,4 +1,4 @@
-// Builds the pilot into dist/pilot.mjs with the NeoSyringe esbuild plugin. Guide: docs/guide/production-http.md.
+// Builds the pilot into dist/pilot.mjs with the NeoSyringe esbuild plugin. Guide: docs/recipes/node-http.md.
 import esbuild from 'esbuild';
 import { neoSyringePlugin } from '@djodjonx/neosyringe-plugin';
 

@@ -6,7 +6,7 @@ The build, the CLI and the editor read a token the same way when its producer is
 neosyringe-check --allow-empty --tokens-manifest tokens.json --contract-version 1
 ```
 
-A token producer has no container, so the check exits 1 without `--allow-empty`. For a short table of layouts, see [Production support boundaries](./production-support.md).
+A token producer has no container, so the check exits 1 without `--allow-empty`. For a short table of layouts, see [Going to production](/recipes/production).
 
 ## What a token is in a workspace
 
