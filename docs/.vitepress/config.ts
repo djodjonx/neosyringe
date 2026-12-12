@@ -2,6 +2,20 @@ import { defineConfig } from 'vitepress'
 import { withMermaid } from 'vitepress-plugin-mermaid'
 import { REDIRECTS } from './redirects'
 import { SITE_BASE, writeRedirectStubs } from './redirect-stubs'
+import { tableLabels } from './markdown/table-labels'
+import { codeTheme } from './markdown/code-theme'
+
+/** Sora, Figtree and JetBrains Mono: the three faces of DESIGN.md. */
+const FONTS =
+  'https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap'
+
+/**
+ * Sets `data-theme` on the root element to `dark` or `light`, and keeps it in step with the `.dark` class that the VitePress
+ * toggle sets. The theme CSS has a `prefers-color-scheme: dark` block guarded by `:root:not([data-theme="light"])`: without
+ * this, a reader on a dark system who picks Light would still get the dark tokens.
+ */
+const THEME_SYNC =
+  "(function(){var r=document.documentElement;function s(){r.setAttribute('data-theme',r.classList.contains('dark')?'dark':'light')}s();new MutationObserver(s).observe(r,{attributes:true,attributeFilter:['class']})})()"
 
 /** The sidebar of the guide pages. The Tools, Recipes and Reference pages have a tree of their own. */
 const guideSidebar = [
@@ -155,39 +169,25 @@ export default withMermaid(defineConfig({
   title: 'NeoSyringe',
   description: 'Compile-Time Dependency Injection for TypeScript',
 
-  mermaid: {
-    // No explicit `theme`: the plugin already swaps in mermaid's 'dark'
-    // theme when the site is in dark mode, and 'default' otherwise. Both
-    // ship complete, well-contrasted line/text defaults — `theme: 'base'`
-    // looked broken (invisible signal lines/text) since 'base' derives
-    // those from primaryColor instead of using tested presets.
-    themeVariables: {
-      // Brand teal for the "boxes" (actors, notes, labels) — borrowed from
-      // the site's own theme-color. Left unset: lineColor/signalColor/text
-      // colors, so arrows and prose keep each mermaid theme's own
-      // light/dark contrast instead of a single static color fighting one
-      // of the two page themes.
-      primaryColor: '#0d9488',
-      primaryBorderColor: '#0f766e',
-      primaryTextColor: '#ffffff',
-      actorBkg: '#0d9488',
-      actorBorder: '#0f766e',
-      actorTextColor: '#ffffff',
-      labelBoxBkgColor: '#0d9488',
-      labelBoxBorderColor: '#0f766e',
-      labelTextColor: '#ffffff',
-      // loopTextColor draws directly on the page background (the "[condition]"
-      // text next to an alt/loop block), not on a colored box — it defaults to
-      // actorTextColor (white) if left unset, which is invisible in light mode.
-      loopTextColor: '#6b7280',
-      noteBkgColor: '#99f6e4',
-      noteBorderColor: '#0f766e',
-      noteTextColor: '#134e4a',
+  // The Mermaid colours come from the theme: `components/Mermaid.vue` renders with the light or the dark set of
+  // `theme/mermaid-themes.ts`, so the plugin keeps only its own defaults here.
+  mermaid: {},
+
+  markdown: {
+    theme: codeTheme,
+    // Callout titles in sentence case: "Tip", "Warning" (DESIGN.md, Callouts).
+    container: { tipLabel: 'Tip', warningLabel: 'Warning', dangerLabel: 'Danger', infoLabel: 'Info', detailsLabel: 'Details' },
+    config(md) {
+      md.use(tableLabels)
     },
   },
 
   head: [
     ['link', { rel: 'icon', href: '/logo.png' }],
+    ['script', {}, THEME_SYNC],
+    ['link', { rel: 'preconnect', href: 'https://fonts.googleapis.com' }],
+    ['link', { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' }],
+    ['link', { rel: 'stylesheet', href: FONTS }],
     ['meta', { name: 'theme-color', content: '#0d9488' }],
     ['meta', { property: 'og:type', content: 'website' }],
     ['meta', { property: 'og:title', content: 'NeoSyringe' }],
@@ -203,7 +203,7 @@ export default withMermaid(defineConfig({
   },
 
   themeConfig: {
-    logo: '/logo.png',
+    logo: '/logo-header.webp',
 
     nav,
 

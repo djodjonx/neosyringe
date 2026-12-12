@@ -1,0 +1,14 @@
+/*
+ * Motion: state change only (hover, tab switch, copy confirmation). No entrance animation.
+ * An animation or a @keyframes rule of the theme belongs inside a `prefers-reduced-motion: no-preference` block
+ * (the home pulse of part 3 goes there).
+ */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
