@@ -40,7 +40,7 @@ A build with the `observation` option gives both profiles the same two members, 
 | `testOverrides: true` | They work. |
 | `testOverrides: true` and `NODE_ENV=production` | The build refuses. |
 
-The choice is made at build time. The generated code does not read `process`. See [the mock example](./scoped-injections.md#testing-with-mocks) and [migration](./migration.md).
+The choice is made at build time. The generated code does not read `process`. See [the mock example](./testing.md#a-scoped-mock-through-a-child-container) and [migration](./migration.md).
 
 An override replaces a **singleton**, and it is awaited:
 

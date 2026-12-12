@@ -115,16 +115,21 @@ export default withMermaid(defineConfig({
           ]
         },
         {
+          text: 'In depth',
+          items: [
+            { text: 'Parent containers', link: '/guide/parent-container' },
+            { text: 'Scopes', link: '/guide/scopes' },
+            { text: 'Container lifecycle', link: '/guide/container-states' },
+            { text: 'Testing', link: '/guide/testing' },
+          ]
+        },
+        {
           text: 'Advanced',
           items: [
             { text: 'Aliases (useExisting)', link: '/guide/aliases' },
-            { text: 'Scoped Injections', link: '/guide/scoped-injections' },
-            { text: 'States, Scopes and Ownership', link: '/guide/states-and-ownership' },
-            { text: 'Parent Container', link: '/guide/parent-container' },
             { text: 'Multiple Containers', link: '/guide/multi-containers' },
             { text: 'Legacy Migration', link: '/guide/legacy-migration' },
             { text: 'Migrating to Strict Contracts', link: '/guide/migration' },
-            { text: 'Async factories in depth', link: '/guide/async-factories' },
             { text: 'From Open to Closed', link: '/guide/closed-mode' },
             { text: 'Profiles and Capabilities', link: '/guide/profiles' },
             { text: 'Observability', link: '/guide/observability' },

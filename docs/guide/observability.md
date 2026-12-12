@@ -88,7 +88,7 @@ container.stateSnapshot?.();
 - `state` is the state of the container asked. An async container has its state machine (`created`, `initializing`, `cancelling`, `ready`, `failed`, `destroying`, `destroyed`, and `reconfiguring` in the full profile). A sync container is `ready` from the start, `failed` after a failed override, and `destroying` then `destroyed` once `destroy()` has begun.
 - `constructs`, `initializes` and `disposes` count the operations that ended `ok`.
 - `failures` counts the operations of any phase that ended with an error. An async step that fails counts twice, its construct and its initialize.
-- `cancellations` counts the initializations cancelled with `initialize({ signal })`, counted when the signal aborts (see [Async Factories](/guide/async-factories#cancelling-an-initialization)).
+- `cancellations` counts the initializations cancelled with `initialize({ signal })`, counted when the signal aborts (see [Async Factories](/api/types#cancelling-an-initialization)).
 - `inFlight` counts the operations begun and not ended, per phase. A value that stays above zero is what is stuck.
 - `activeScopes` counts the scopes made by `createScope()` and not destroyed yet: a scope leaves the count when it is marked closed. A scope whose parent was destroyed is still counted until it is destroyed itself.
 

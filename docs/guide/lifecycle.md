@@ -48,5 +48,5 @@ The opposite needs care. A singleton is built once, so a transient it receives i
 ## Going further
 
 - A child container can give a service another lifecycle than its parent: [Scoped lifecycle with parent containers](./parent-container.md#scoped-lifecycle-with-parent-containers).
-- Scopes, and who owns what a scope builds: [States, Scopes and Ownership](./states-and-ownership.md).
+- Scopes, and who owns what a scope builds: [Container lifecycle](./container-states.md) and [Scopes](./scopes.md).
 - Services that start asynchronously: [Async services](./async.md).

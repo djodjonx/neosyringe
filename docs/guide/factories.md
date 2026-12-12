@@ -10,7 +10,7 @@ The provider returns the value. Use a factory for a configuration read at start-
 
 ### Factory with Dependencies <Badge type="tip" text="main only" />
 
-List the tokens the factory reads in `dependencies`. The provider receives a `FactoryContext`: `resolve`, `resolveAll` and `resolveMany` for those tokens only, and a `signal` that aborts when the initialization is cancelled. See [Async Factories](./async-factories.md#what-a-factory-sees).
+List the tokens the factory reads in `dependencies`. The provider receives a `FactoryContext`: `resolve`, `resolveAll` and `resolveMany` for those tokens only, and a `signal` that aborts when the initialization is cancelled. See [Async Factories](/api/types#what-a-factory-sees).
 
 <<< @/../examples/new-api/factories.ts#with-dependencies
 
@@ -38,4 +38,4 @@ The type lets you leave `dependencies` out. The strict build does not: it fails 
 NEO_FACTORY_DEPENDENCIES_REQUIRED: factory 'useInterface<IConfig>()' requires a dependencies list.
 ```
 
-Add `dependencies: []` when the factory needs nothing. [States, Scopes and Ownership](./states-and-ownership.md#factories) says how the build reads the list.
+Add `dependencies: []` when the factory needs nothing. [The API reference](/api/types#what-the-build-checks-in-a-factory) says how the build reads the list.

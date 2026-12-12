@@ -23,9 +23,13 @@ export const container = defineBuilderConfig({
 
 // One scope per unit of work: same recipes, empty caches, no copied instances.
 export async function run() {
-  const first = container.createScope();
+  // #region use
+  const scope = container.createScope();
+  await scope.initialize(); // only needed when the graph has async work
+  const a = scope.resolve(Repo);
+  // #endregion use
+  const first = scope;
   const second = container.createScope();
-  const a = first.resolve(Repo);
   const b = second.resolve(Repo);
   const isolated = a !== b && a.connection !== b.connection;
   const stable = first.resolve(Repo) === a;

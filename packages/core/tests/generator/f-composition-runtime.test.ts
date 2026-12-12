@@ -30,7 +30,7 @@ import { MATRIX, label, member, withRun, type Cell, type Run, type Spec } from '
  * - minimal, for I2: the scenario is about `overrideMany`, which the minimal profile never emits (the reference emitter
  *   passes no `manyNames` for it, packages/core/src/generator/Generator.ts:629; the optimized emitter emits no override
  *   method at all, packages/core/src/generator/DirectEmitter.ts:406). The reference emitter does write `override` and
- *   `clearOverrides` for minimal, which its public type does not expose (docs/guide/states-and-ownership.md:19); no step
+ *   `clearOverrides` for minimal, which its public type does not expose (docs/guide/testing.md, section "Build with `testOverrides: true`"); no step
  *   here calls them on that cell. So I2 runs on the full profile and I1 makes no override call;
  * - closed with an input among the `roots`: `NEO_MISSING_PROVIDER: root 'Req' is not registered.` (an input is bound by
  *   `createScope`, it has no registration), so the closed roots are the services and the alias, never `Req` or `Lim`.
@@ -572,7 +572,7 @@ describe('I2 overrideMany while a destroy is requested, in flight, over, or whil
           await settleAll(run);
           expect(batch.done, 'the batch waits for the disposer of the cached value').toBe(false);
           expect(codeOf(await rejection(call(run.box, 'destroy')))).toBe('NEO_CONTAINER_BUSY');
-          // Reconfiguring (docs/guide/states-and-ownership.md, table "States"): resolution, scope and initialize are all BUSY.
+          // Reconfiguring (docs/guide/container-states.md, table "States"): resolution, scope and initialize are all BUSY.
           expect(resolutionCodes(run, 'A'), 'resolve and resolveMany while the batch is in flight').toEqual(['NEO_CONTAINER_BUSY', 'NEO_CONTAINER_BUSY']);
           expect(codeOf(thrownBy(() => call(run.box, 'createScope'))), 'createScope while the batch is in flight').toBe('NEO_CONTAINER_BUSY');
           expect(codeOf(await rejection(call(run.box, 'initialize'))), 'initialize while the batch is in flight').toBe('NEO_CONTAINER_BUSY');
