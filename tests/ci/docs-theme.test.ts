@@ -400,6 +400,8 @@ describe('docs theme (#188 part 2)', () => {
     ]);
     // A quote in a header does not break the attribute.
     expect(cells(md.render('| say "hi" |\n| --- |\n| 1 |\n'))).toEqual(['<td data-l="say &quot;hi&quot;">']);
+    // An entity and a backslash escape in a header are part of its text: `R&amp;D` is R&D, `\_x` is _x.
+    expect(cells(md.render('| R&amp;D | \\_x |\n| --- | --- |\n| 1 | 2 |\n'))).toEqual(['<td data-l="R&amp;D">', '<td data-l="_x">']);
     // Empty header: no attribute on that column, the others keep theirs.
     expect(cells(md.render('| | Kind |\n| --- | --- |\n| 1 | 2 |\n'))).toEqual(['<td>', '<td data-l="Kind">']);
     // Two tables: the second has its own headers, none leaks from the first, not even into a column the first had.
