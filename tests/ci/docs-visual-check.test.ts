@@ -1,0 +1,70 @@
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+
+interface Step {
+  uses?: string;
+  run?: string;
+  with?: Record<string, unknown>;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function docsSteps(): Step[] {
+  const workflow: unknown = parse(readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8'));
+  if (!isRecord(workflow) || !isRecord(workflow.jobs) || !isRecord(workflow.jobs.docs)) throw new Error('no docs job');
+  const steps = workflow.jobs.docs.steps;
+  if (!Array.isArray(steps)) throw new Error('no steps');
+  return steps.map((step): Step => {
+    const record = isRecord(step) ? step : {};
+    return {
+      uses: typeof record.uses === 'string' ? record.uses : undefined,
+      run: typeof record.run === 'string' ? record.run.trim() : undefined,
+      with: isRecord(record.with) ? record.with : undefined,
+    };
+  });
+}
+
+function scripts(): Record<string, string> {
+  const parsed: unknown = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const found = isRecord(parsed) && isRecord(parsed.scripts) ? parsed.scripts : {};
+  return Object.fromEntries(Object.entries(found).flatMap(([name, value]) => (typeof value === 'string' ? [[name, value]] : [])));
+}
+
+describe('docs visual check wiring', () => {
+  it('the Docs job installs Chromium, runs the fixtures, the check, then uploads the PNGs (A8)', () => {
+    const steps = docsSteps();
+    const at = (match: (step: Step) => boolean): number => steps.findIndex(match);
+    const build = at((step) => step.run === 'pnpm docs:build');
+    const urls = at((step) => step.run === 'node scripts/docs/check-urls.mjs docs/.vitepress/dist');
+    const install = at((step) => (step.run ?? '').startsWith('pnpm exec playwright install') && (step.run ?? '').includes('chromium'));
+    const fixtures = at((step) => step.run === 'pnpm test:docs-visual');
+    const check = at((step) => step.run === 'node scripts/docs/visual-check.mjs docs/.vitepress/dist --report --out docs-visual');
+    const upload = at((step) => step.uses?.startsWith('actions/upload-artifact@') === true);
+    expect(build, 'build').toBeGreaterThanOrEqual(0);
+    expect(urls, 'check-urls').toBeGreaterThan(build);
+    expect(install, 'install Chromium').toBeGreaterThan(urls);
+    expect(fixtures, 'fixtures').toBeGreaterThan(install);
+    expect(check, 'check').toBeGreaterThan(fixtures);
+    expect(upload, 'upload').toBeGreaterThan(check);
+    expect(steps[upload]?.uses).toMatch(/^actions\/upload-artifact@[0-9a-f]{40}$/);
+    expect(steps[upload]?.with?.path).toBe('docs-visual');
+  });
+
+  it('test:docs-visual runs tests/docs-visual and test:ci does not collect it (A9)', () => {
+    const all = scripts();
+    expect(all['test:docs-visual']).toBe('vitest run tests/docs-visual');
+    expect(all['test:ci']).toBe('vitest run tests/ci');
+    const listed = spawnSync('pnpm', ['exec', 'vitest', 'list', '--filesOnly', 'tests/ci'], { cwd: root, encoding: 'utf8' });
+    expect(listed.status, listed.stderr).toBe(0);
+    expect(listed.stdout).toContain('tests/ci/docs-visual-check.test.ts');
+    expect(listed.stdout).not.toContain('tests/docs-visual');
+  }, 60_000);
+});
