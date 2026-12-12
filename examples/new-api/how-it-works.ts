@@ -31,8 +31,10 @@ export const container = defineBuilderConfig({
 });
 // #endregion container
 
+// #region use
 export async function run() {
   const answer = container.resolve(ApiService).call();
   await container.destroy();
   return answer;
 }
+// #endregion use
