@@ -159,9 +159,9 @@ const RECIPES_REDIRECTS = {
 };
 
 describe('the maintainer pages moved to contributing/', () => {
-  it('no tracked file is left under the old docs paths and contributing holds the 365 files', () => {
+  it('no tracked file is left under the old docs paths and contributing holds the 368 files', () => {
     expect(tracked('docs/release', 'docs/benchmarks', 'docs/production-readiness.md', 'docs/public/.!81356!logo.png')).toEqual([]);
-    expect(tracked('contributing')).toHaveLength(365);
+    expect(tracked('contributing')).toHaveLength(368);
   });
 
   it('REDIRECTS maps the 20 moved pages to their GitHub copy', () => {

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -204,7 +205,7 @@ describe('T21 dossier', () => {
 
 const readinessPath = path.join(root, 'contributing/release/production-readiness.md');
 const matrixPath = 'packages/core/tests/generator/t00-contract-matrix.test.ts';
-const BASE_SHA = 'ba192b457f0efa13149cc7f64a647c7d9b5c86b3';
+const BASE_SHA = '8c988f170fa5def25239213529c279a7814bbbee';
 const AXES = {
   profile: ['full', 'minimal'],
   mode: ['open', 'closed'],
@@ -243,6 +244,193 @@ describe('T00 production readiness', () => {
       if (ref !== `${matrixPath}::${title}`) problems.push(`${key}: ${ref}`);
       const named = new RegExp(`\\bit\\(\\s*(['"\`])${escapeRegExp(title)}\\1`);
       if (!named.test(matrix)) problems.push(`${matrixPath}: no test is titled "${title}"`);
+    }
+    expect(problems).toEqual([]);
+  });
+});
+
+const FQ_RUN = '49032332363';
+const FQ_SHORT = '8c988f1';
+const FQ_CI_RUN = '49031338073';
+const FQ_ARTIFACT = `https://github.com/djodjonx/neosyringe/actions/runs/${FQ_RUN}/artifacts/16644246715`;
+const FQ_DIR = 'contributing/benchmarks/data/full-qualification-8c988f1';
+const FQ_JOBS = [
+  'E2E',
+  'Security audit',
+  'Distribution (TypeScript 6.0.3)',
+  'Distribution (TypeScript 5.9.3)',
+  'Test (Node 22)',
+  'Test (Node 24)',
+  'Test (Node 26)',
+  'TypeScript 6 (Node 22)',
+  'Consumer types',
+  'Windows (Node 22)',
+  'Historical migration',
+  'Workflow validation',
+  'PR title',
+  'Framework examples',
+  'Docs',
+  'Required checks',
+];
+const FQ_FILES = {
+  'results.json': { bytes: 7490, sha256: '9192daa4e779ec1703d29e68effc03bd20f26d2aa490214b0caa51d779cef948' },
+  'bench-budget.log': { bytes: 317, sha256: '18de8839b0459c90512f1afb767ba88908bf29db9156586b9edc3abd4ba1ef1e' },
+  'performance/historical-small/budget.log': {
+    bytes: 31618,
+    sha256: 'a44af7574509bbcd4046e959859d8a87a853feedf8ab1162ebcc15d899cf98f1',
+  },
+} as const;
+const FQ_PENDING = [
+  'benchmarks',
+  'e2e',
+  'topic-00',
+  'topic-01',
+  'topic-03',
+  'topic-05',
+  'topic-09',
+  'topic-13',
+  'topic-14',
+  'topic-18',
+  'topic-23',
+  'unit',
+];
+
+type LedgerRow = {
+  id: string;
+  status: string;
+  commands: string[];
+  missing?: string;
+  note: string;
+  ci: { run: string; sha: string; workflow: string; jobs: string[] };
+};
+
+const ledgerFile = path.join(root, 'contributing/release/qualification-ledger.json');
+
+function ledgerRows(): LedgerRow[] {
+  return (JSON.parse(readFileSync(ledgerFile, 'utf8')) as { entries: LedgerRow[] }).entries;
+}
+
+function row(id: string): LedgerRow {
+  const found = ledgerRows().find((entry) => entry.id === id);
+  expect(found, `ledger row ${id}`).toBeDefined();
+  return found as LedgerRow;
+}
+
+describe('FQ full qualification record, run 49032332363', () => {
+  it('FQ1 production-readiness cites the full qualification run, its failure and the artifact', () => {
+    const text = readFileSync(readinessPath, 'utf8');
+    expect(text.split('\n')[2]).toContain('8c988f170fa5def25239213529c279a7814bbbee');
+    expect(text).toContain(FQ_RUN);
+    expect(text).toMatch(/`failure`/);
+    expect(text).toContain(FQ_ARTIFACT);
+    expect(text).toContain('30 days');
+  });
+
+  it('FQ2 every ledger note names run 49032332363 and 8c988f1 and none names 9a83cb1 or 30faf790', () => {
+    const raw = readFileSync(ledgerFile, 'utf8');
+    expect(raw).not.toContain('9a83cb1');
+    expect(raw).not.toContain('30faf790');
+    const bad = ledgerRows().filter((entry) => !entry.note.includes(FQ_RUN) || !entry.note.includes(FQ_SHORT));
+    expect(bad.map((entry) => entry.id)).toEqual([]);
+  });
+
+  it('FQ3 every ledger ci is the CI run 49031338073 of 8c988f1 with jobs of that run', () => {
+    const problems: string[] = [];
+    for (const entry of ledgerRows()) {
+      const { run, sha, workflow, jobs } = entry.ci;
+      if (run !== FQ_CI_RUN) problems.push(`${entry.id}: run ${run}`);
+      if (workflow !== 'CI') problems.push(`${entry.id}: workflow ${workflow}`);
+      if (sha !== BASE_SHA) problems.push(`${entry.id}: sha ${sha}`);
+      if (jobs.length === 0) problems.push(`${entry.id}: no jobs`);
+      for (const job of jobs) if (!FQ_JOBS.includes(job)) problems.push(`${entry.id}: job ${job}`);
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it('FQ4 the statuses, the benchmarks notes and the passed rows match the run', () => {
+    const rows = ledgerRows();
+    expect(rows.filter((entry) => entry.status === 'passed')).toHaveLength(23);
+    expect(
+      rows
+        .filter((entry) => entry.status === 'pending')
+        .map((entry) => entry.id)
+        .sort(),
+    ).toEqual(FQ_PENDING);
+    const wanted = [
+      'bench-budget',
+      'not accepted',
+      '#241 #242 #243',
+      'sizes 1000 and 5000 not measured (#244)',
+      '1.362 to 2.003',
+      '1.721 to 2.092',
+      '1.447 to 1.525',
+      '1.108 to 1.132',
+      '1.109 to 1.111',
+      '1.104',
+    ];
+    for (const id of ['benchmarks', 'topic-05', 'topic-14']) {
+      const { note } = row(id);
+      for (const phrase of wanted) expect(note, `${id} note holds "${phrase}"`).toContain(phrase);
+    }
+    expect(row('benchmarks').missing ?? '').not.toContain('params mismatch');
+    const results = JSON.parse(readFileSync(path.join(root, FQ_DIR, 'results.json'), 'utf8')) as {
+      id: string;
+      exitCode: number;
+    }[];
+    const exits = new Map(results.map((result) => [result.id, result.exitCode]));
+    expect(exits.get('bench-budget')).toBe(1);
+    for (const entry of rows.filter((candidate) => candidate.status === 'passed')) {
+      for (const command of entry.commands) expect(exits.get(command), `${entry.id}: ${command}`).toBe(0);
+    }
+  });
+
+  it('FQ5 unit and e2e notes name the empty proof refused by the full profile and #244', () => {
+    for (const id of ['unit', 'e2e']) {
+      const { note } = row(id);
+      expect(note, id).toContain('the command exited 0');
+      expect(note, id).toContain('the full profile refuses the empty proof');
+      expect(note, id).toContain('empty execution contract');
+      expect(note, id).toContain('#244');
+    }
+  });
+
+  it('FQ6 qualification.md and exact-archives.md state the full qualification decision', () => {
+    const phrases = [
+      FQ_RUN,
+      '#241',
+      '#242',
+      '#243',
+      '#244',
+      'optional evidence',
+      'not a release gate',
+      'no performance, no endurance',
+      'once per minor release',
+      'not accepted',
+      'bench-budget',
+      'empty execution contract: unit',
+    ];
+    const qualification = section(dossier(), `Full qualification run ${FQ_RUN}`);
+    const archives = readFileSync(path.join(root, 'contributing/release/exact-archives.md'), 'utf8');
+    for (const phrase of phrases) {
+      expect(qualification, `qualification.md: ${phrase}`).toContain(phrase);
+      expect(archives, `exact-archives.md: ${phrase}`).toContain(phrase);
+    }
+    expect(archives).not.toContain('Before a major release, a substantial engine change');
+  });
+
+  it('FQ7 the three files of the run are kept byte for byte and cited', () => {
+    const cited = dossier();
+    const problems: string[] = [];
+    for (const [file, expected] of Object.entries(FQ_FILES)) {
+      const target = path.join(root, FQ_DIR, file);
+      if (!existsSync(target)) {
+        problems.push(`${file}: missing`);
+        continue;
+      }
+      const bytes = readFileSync(target);
+      if (bytes.length !== expected.bytes) problems.push(`${file}: ${bytes.length} bytes`);
+      if (createHash('sha256').update(bytes).digest('hex') !== expected.sha256) problems.push(`${file}: sha256`);
+      if (!cited.includes(`${FQ_DIR}/${file}`)) problems.push(`${file}: not cited in qualification.md`);
     }
     expect(problems).toEqual([]);
   });
