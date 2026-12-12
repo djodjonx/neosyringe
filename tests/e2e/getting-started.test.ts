@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildViteAt, buildWithVite, errorText, type BundlerBuild } from './helpers/bundler-builds';
 
 // #105: the Getting Started files compile, build and run under the flags of the Vite TypeScript template, and the
-// first-run blocks of the README, USAGE.md and docs/index.md are these files. Needs a fresh `pnpm build`.
+// first-run blocks of the README and USAGE.md are these files. Needs a fresh `pnpm build`.
 // Nothing here reads a clock.
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -36,7 +36,9 @@ const FLAGS = {
 } as const;
 
 // Pages that cannot include a file: their first-run blocks are pinned to the example files.
-const PINNED_PAGES = ['README.md', 'packages/neosyringe/USAGE.md', 'docs/index.md'] as const;
+// docs/index.md is not one of them since #188 part 3: its home shows container.ts and main.ts only, from
+// docs/.vitepress/theme/home/code.ts, and tests/ci/home-page.test.ts pins those two to the example files.
+const PINNED_PAGES = ['README.md', 'packages/neosyringe/USAGE.md'] as const;
 
 const scratch: string[] = [];
 

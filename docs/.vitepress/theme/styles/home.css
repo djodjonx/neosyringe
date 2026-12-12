@@ -1,0 +1,740 @@
+/*
+ * The home of direction A (DESIGN.md "Home demo", "Header, home and footer", "Motion"): the hero with the logo, its glow and
+ * its traces, the demo (your code beside the editor), the three columns, the Get started band.
+ * Used by components/Home*.vue. The classes start with `home-`; the rules that tune the default theme start with `:root `.
+ * Motion: one moment, the pulse on the traces, inside `prefers-reduced-motion: no-preference`; state change only elsewhere.
+ */
+
+:root {
+  --home-shadow: 0 1px 2px rgba(6, 14, 19, 0.06), 0 10px 28px rgba(6, 14, 19, 0.12);
+}
+
+.dark,
+:root[data-theme='dark'] {
+  --home-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 14px 34px rgba(0, 0, 0, 0.45);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --home-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 14px 34px rgba(0, 0, 0, 0.45);
+  }
+}
+
+/* The default home layout keeps room under the content: the Get started band closes the page. */
+:root .VPContent.is-home .VPHome {
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+
+/* Hero */
+.home-hero {
+  position: relative;
+  overflow: hidden;
+  background: var(--hero-bg);
+}
+
+.home-hero-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  align-items: center;
+  gap: 16px;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 48px 32px;
+}
+
+.home-art {
+  position: relative;
+  aspect-ratio: 7 / 6;
+  max-height: 540px;
+}
+
+.home-glow {
+  position: absolute;
+  inset: 12%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--glow), transparent);
+}
+
+.home-traces {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.home-art img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 78%;
+  height: auto;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.35));
+}
+
+.home-traces path {
+  fill: none;
+  stroke: var(--trace);
+  stroke-width: 1.4;
+  opacity: var(--trace-o);
+}
+
+.home-traces circle {
+  fill: var(--hero-bg);
+  stroke: var(--trace);
+  stroke-width: 1.4;
+  opacity: calc(var(--trace-o) + 0.25);
+}
+
+.home-traces .home-pulse {
+  stroke: #fb923c;
+  stroke-width: 2.2;
+  opacity: 0.9;
+  stroke-dasharray: 16 900;
+  stroke-dashoffset: 916;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-pulse {
+    animation: home-run 4.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  }
+
+  .home-pulse-1 {
+    animation-delay: 1.6s;
+  }
+
+  .home-pulse-2 {
+    animation-delay: 3.1s;
+  }
+
+  @keyframes home-run {
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-traces {
+    display: none;
+  }
+}
+
+.home-txt h1 {
+  max-width: 14ch;
+  margin: 0 0 18px;
+  border: none;
+  font-family: var(--font-display);
+  font-size: clamp(36px, 4.4vw, 60px);
+  font-weight: 700;
+  line-height: 1.06;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.home-lead {
+  max-width: 46ch;
+  margin: 0 0 26px;
+  font-size: 18.5px;
+  line-height: 1.6;
+  color: var(--mut);
+}
+
+.home-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.home-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.home-btn-p {
+  border: 1px solid var(--acc-edge);
+  background: var(--acc);
+  color: var(--on-acc);
+}
+
+.home-btn-p:hover {
+  background: #fb8a3c;
+}
+
+.home-btn-s {
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+
+.home-btn-s:hover {
+  border-color: var(--mut);
+}
+
+.home-inst {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 20px 0 0;
+  font-family: var(--vp-font-family-mono);
+  font-size: 14px;
+  color: var(--mut);
+}
+
+.home-inst code {
+  overflow: hidden;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Copy button: 36px on desktop, 44px on phone. */
+.home-copy {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--code-mut);
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.home-inst .home-copy {
+  color: var(--mut);
+}
+
+.home-copy:hover {
+  border-color: var(--cline2);
+  color: var(--code-ink);
+}
+
+.home-inst .home-copy:hover {
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.home-icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* Sections */
+.home-sec {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 44px 48px 16px;
+}
+
+.home-sec-h {
+  max-width: 30ch;
+  margin: 0 0 8px;
+  padding: 0;
+  border: none;
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.home-sec-p {
+  max-width: 66ch;
+  margin: 0 0 24px;
+  line-height: 1.65;
+  color: var(--mut);
+}
+
+.home-demo {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: start;
+  gap: 20px;
+}
+
+.home-lab {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.home-note {
+  margin: 12px 0 0;
+  font-size: 14.5px;
+  color: var(--mut);
+}
+
+/* Code panes: dark glass in both themes. */
+.home-code,
+.home-editor {
+  margin: 0 0 14px;
+  overflow: hidden;
+  border: 1px solid var(--cline2);
+  border-radius: 10px;
+  background: var(--surf);
+  box-shadow: var(--home-shadow);
+  color: var(--code-ink);
+}
+
+.home-code-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 42px;
+  border-bottom: 1px solid var(--cline2);
+}
+
+.home-fname {
+  padding: 0 14px;
+  font-family: var(--vp-font-family-mono);
+  font-size: 13px;
+  color: var(--code-mut);
+}
+
+.home-code-h .home-copy {
+  margin-right: 3px;
+}
+
+.home-code-b {
+  padding: 10px 14px 12px 0;
+  font-family: var(--vp-font-family-mono);
+  font-size: 13.5px;
+  line-height: 1.75;
+  font-variant-ligatures: none;
+  font-feature-settings: 'liga' 0, 'calt' 0;
+}
+
+.home-line {
+  padding-left: 14px;
+}
+
+.home-line.home-num {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  padding-left: 0;
+}
+
+/* Every line wraps under its own indent: a block with a hanging indent. */
+.home-line > span {
+  display: block;
+  padding-left: calc(var(--home-ind, 0) * 1ch + 2ch);
+  text-indent: -2ch;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+.home-ind-0 {
+  --home-ind: 0;
+}
+
+.home-ind-2 {
+  --home-ind: 2;
+}
+
+.home-ind-4 {
+  --home-ind: 4;
+}
+
+.home-ind-6 {
+  --home-ind: 6;
+}
+
+.home-ind-8 {
+  --home-ind: 8;
+}
+
+.home-line > b {
+  padding-right: 14px;
+  color: #7d9aa4;
+  font-weight: 400;
+  text-align: right;
+  user-select: none;
+}
+
+.home-t-k {
+  color: var(--kw);
+}
+
+.home-t-s {
+  color: var(--str);
+}
+
+.home-t-c {
+  color: var(--com);
+  font-style: italic;
+}
+
+.home-t-t {
+  color: var(--typ);
+}
+
+.home-mk {
+  background: rgba(251, 146, 60, 0.1);
+}
+
+.home-mk > b {
+  color: var(--code-ink);
+  box-shadow: inset -3px 0 0 var(--pin-bg);
+}
+
+/* The editor view */
+.home-ed-tabs {
+  display: flex;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--cline2);
+  background: #08141a;
+}
+
+.home-ed-tabs > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-right: 1px solid var(--cline2);
+  font-family: var(--vp-font-family-mono);
+  font-size: 13px;
+  color: var(--code-mut);
+  white-space: nowrap;
+}
+
+.home-ed-tabs > .home-ed-on {
+  background: var(--surf);
+  box-shadow: inset 0 2px 0 var(--err);
+  color: var(--err-ink);
+}
+
+.home-count {
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: var(--err);
+  color: #2a0710;
+  font-family: var(--vp-font-family-base);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.home-cur {
+  background: rgba(251, 113, 133, 0.07);
+}
+
+.home-cur > b {
+  color: var(--code-ink);
+}
+
+.home-gone > b {
+  box-shadow: inset -3px 0 0 #c2410c;
+}
+
+.home-sq {
+  text-decoration: underline wavy var(--err);
+  text-decoration-skip-ink: none;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+}
+
+.home-peek {
+  margin: 6px 14px 8px 44px;
+  padding: 10px 14px 12px;
+  border: 1px solid #5b2a35;
+  border-radius: 8px;
+  background: #1a0f16;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.home-peek p {
+  margin: 0;
+  color: var(--code-ink);
+  overflow-wrap: anywhere;
+}
+
+.home-peek-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-bottom: 6px;
+  font-family: var(--vp-font-family-base);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--err-ink);
+}
+
+.home-peek-h .home-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--err);
+}
+
+.home-peek-h small {
+  margin-left: auto;
+  font-family: var(--vp-font-family-mono);
+  font-size: 12.5px;
+  color: var(--code-mut);
+}
+
+.home-rel {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #3a2530;
+  color: var(--code-mut);
+}
+
+.home-rel p + p {
+  margin-top: 4px;
+}
+
+.home-rel b {
+  color: var(--code-ink);
+  font-weight: 500;
+}
+
+.home-ed-st {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--cline2);
+  background: #08141a;
+  font-family: var(--vp-font-family-mono);
+  font-size: 12.5px;
+  color: var(--code-mut);
+}
+
+.home-ed-err {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--err-ink);
+}
+
+.home-ed-err .home-icon {
+  width: 15px;
+  height: 15px;
+  color: var(--err);
+}
+
+/* Three columns */
+.home-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 40px 48px 48px;
+}
+
+.home-columns > div {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.home-columns h3 {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.home-columns p {
+  margin: 0 0 10px;
+  font-size: 15.5px;
+  line-height: 1.6;
+  color: var(--mut);
+}
+
+/* Get started band */
+.home-start {
+  border-top: 1px solid var(--line);
+  background: var(--bg2);
+}
+
+.home-start-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 40px;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 48px 48px 56px;
+}
+
+.home-start-in > div,
+.home-demo > div {
+  min-width: 0;
+}
+
+.home-install {
+  margin: 14px 0 18px;
+}
+
+/* The default theme pulls code blocks 24px into the gutter on a narrow screen; the band keeps its own gutter. */
+:root .home-install .vp-code-group,
+:root .home-install .vp-code-group .tabs,
+:root .home-install div[class*='language-'] {
+  margin-right: 0;
+  margin-left: 0;
+}
+
+:root .home-install .vp-code-group {
+  box-shadow: var(--home-shadow);
+}
+
+.home-tools-h {
+  margin: 0 0 12px;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.home-tools {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.home-tools li {
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.home-tools a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 18px;
+  align-items: center;
+  gap: 14px;
+  min-height: 48px;
+  padding: 12px 4px;
+  color: var(--ink);
+  text-decoration: none;
+  transition: background-color 0.15s;
+}
+
+.home-tools a:hover {
+  background: var(--bg);
+}
+
+.home-tools code {
+  background: none;
+  color: var(--mut);
+  font-size: 13px;
+}
+
+.home-tools .home-icon {
+  width: 18px;
+  height: 18px;
+  color: var(--acc-ink);
+}
+
+/* Focus: 2px, offset 2px, on every control of the home. */
+.home-btn:focus-visible,
+.home-copy:focus-visible,
+.home-tools a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Phone: the logo first at 300px at most, the demo and the band stacked, every control 44px. */
+@media (max-width: 819px) {
+  .home-hero-in {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0 16px 28px;
+  }
+
+  .home-art {
+    width: 100%;
+    max-width: 300px;
+    margin: 0 auto;
+  }
+
+  .home-txt h1 {
+    font-size: 34px;
+  }
+
+  .home-btn {
+    min-height: 44px;
+  }
+
+  .home-copy {
+    width: 44px;
+    height: 44px;
+  }
+
+  .home-sec {
+    padding: 36px 16px 8px;
+  }
+
+  .home-sec-h {
+    font-size: 24px;
+  }
+
+  .home-demo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .home-columns {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 32px 16px 40px;
+  }
+
+  .home-start-in {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 40px 16px 48px;
+  }
+
+  .home-tools a {
+    grid-template-columns: minmax(0, 1fr) 18px;
+    gap: 2px 14px;
+    min-height: 48px;
+  }
+
+  .home-tools a .home-icon {
+    grid-row: 1 / 3;
+    grid-column: 2;
+  }
+
+  .home-tools code {
+    grid-column: 1;
+    overflow-wrap: anywhere;
+  }
+
+  /* No code is cut and no block scrolls sideways: the install lines wrap. */
+  :root .home-install pre code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .home-peek {
+    margin-left: 14px;
+  }
+}
