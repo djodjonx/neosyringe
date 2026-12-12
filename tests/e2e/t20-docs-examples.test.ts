@@ -236,7 +236,9 @@ describe('T20 documentation examples', () => {
 
   it('T20-A01 every examples/new-api file typechecks against the built packages', () => {
     const files = readdirSync(examplesDir).filter((name) => name.endsWith('.ts')).sort();
+    // The In depth examples (#182 part 2): alias-override, how-it-works, multi, multi-containers, observability.
     expect(files).toEqual([
+      'alias-override.ts',
       'alias.ts',
       'async.ts',
       'class.ts',
@@ -246,11 +248,15 @@ describe('T20 documentation examples', () => {
       'disposal.ts',
       'explicit-provider.ts',
       'factories.ts',
+      'how-it-works.ts',
       'interface.ts',
       'lifecycle.ts',
       'migration-after.ts',
       'migration-before.ts',
       'mock.ts',
+      'multi-containers.ts',
+      'multi.ts',
+      'observability.ts',
       'parent.ts',
       'partials.ts',
       'profiles.ts',
@@ -282,6 +288,15 @@ describe('T20 documentation examples', () => {
     const missing = included.filter((name) => !existsSync(path.join(examplesDir, name)));
     expect(missing).toEqual([]);
   });
+
+  it('T20-A01 the In depth examples build and return what their page states', async () => {
+    expect(await runExample('multi.ts', STRICT)).toEqual(['auth', 'log', 'metrics']);
+    expect(await runExample('multi-containers.ts', STRICT)).toEqual({ user: 'users', product: 'products', distinctClasses: true });
+    expect(await runExample('how-it-works.ts', STRICT)).toBe('api via console');
+    // A build without the option `observation` has no observe() and no stateSnapshot().
+    expect(await runExample('observability.ts', STRICT)).toEqual({ observe: 'undefined', stateSnapshot: 'undefined' });
+    expect(await runExample('alias-override.ts', WITH_TEST_API)).toEqual({ viaAlias: 'silent', viaTarget: 'silent', refused: 'NEO_OVERRIDE_ALIAS_UNSUPPORTED', restored: 'console' });
+  }, 60_000);
 
   it('T20-A01 factories example: every factory shape the guides show builds and returns its value', async () => {
     const value = await runExample('factories.ts', STRICT);
@@ -456,7 +471,8 @@ describe('T20 documentation examples', () => {
   });
 
   it('T20-A04 the closed-mode guide does not promise to prune an open container', () => {
-    const text = guideText('guide/closed-mode.md');
+    // The closed mode rules are on Profiles and closed mode since #182.
+    const text = guideText('guide/profiles.md');
     expect(text).toContain('An open container keeps every registration');
     expect(text).not.toMatch(/removes? (the )?unused (registrations|providers)/i);
     expect(text).not.toMatch(/automatically (removes|prunes)/i);
@@ -479,7 +495,8 @@ describe('T20 documentation examples', () => {
   });
 
   it('T20-NS015 the profiles guide cites the measurement command, its date and its feature sets', () => {
-    const text = guideText('guide/profiles.md');
+    // The measurements moved from the profiles guide to the benchmark page it links (#182).
+    const text = readFileSync(path.join(repoRoot, 'contributing/benchmarks/chunk-split-size.md'), 'utf8');
     expect(text).toContain('node scripts/measure-t17-size.mjs');
     expect(text).toContain('2026-11-06');
     expect(text).toMatch(/different feature set/i);
@@ -1244,7 +1261,7 @@ describe('T20 guide claims that round 1 got wrong', () => {
   });
 
   it('a closed container is documented as accepting override of a token that is not a root', () => {
-    const text = guideText('guide/closed-mode.md');
+    const text = guideText('guide/profiles.md');
     expect(text).toMatch(/override\(\)[^\n]*not a root[^\n]*accept/i);
     expect(text).toMatch(/unlike the plan|differs from the plan|the plan (for the next major )?asked for a refusal/i);
   });

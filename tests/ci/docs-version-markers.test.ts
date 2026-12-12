@@ -56,7 +56,7 @@ const NEW_SECTIONS: Record<string, readonly string[]> = {
   'docs/guide/cli.md': ['`doctor` — check the environment'],
   'docs/guide/disposable.md': ['`await using`'],
   'docs/guide/migration.md': ['Migration'],
-  'docs/guide/generated-code.md': ['Scope inputs'],
+  'docs/guide/how-it-works.md': ['Scope inputs'],
   'docs/guide/factories.md': ['Factory with Dependencies'],
   'docs/guide/resolving.md': ['Where the build checks `resolve`'],
 };

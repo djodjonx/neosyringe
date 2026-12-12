@@ -65,9 +65,9 @@ function docsSources(): string[] {
 }
 
 describe('PUBLIC_URLS', () => {
-  it('PUBLIC_URLS lists 69 paths', () => {
-    expect(PUBLIC_URLS).toHaveLength(69);
-    expect(new Set(PUBLIC_URLS).size).toBe(69);
+  it('PUBLIC_URLS lists 71 paths', () => {
+    expect(PUBLIC_URLS).toHaveLength(71);
+    expect(new Set(PUBLIC_URLS).size).toBe(71);
   });
 
   it('PUBLIC_URLS equals the 41 docs sources plus the REDIRECTS keys, no key a source', () => {

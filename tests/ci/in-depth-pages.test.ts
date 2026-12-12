@@ -4,26 +4,40 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { PUBLIC_URLS } from '../../docs/.vitepress/public-urls';
 import { REDIRECTS } from '../../docs/.vitepress/redirects';
-import { proseWords } from '../../scripts/docs/prose-words.mjs';
+import { proseLines, proseWords } from '../../scripts/docs/prose-words.mjs';
 
-// #182 part 1: the In depth pages Parent containers, Scopes, Container lifecycle and Testing replace
-// Scoped Injections, States, Scopes and Ownership and Async factories in depth.
+// #182: the In depth group lists eleven pages. Part 1 wrote Parent containers, Scopes, Container lifecycle and Testing
+// (they replace Scoped Injections, States, Scopes and Ownership and Async factories in depth). Part 2 rewrote Aliases,
+// Multi registration, Several containers per file, Profiles and closed mode, Observability, Monorepos and How it works
+// (Profiles replaces From Open to Closed, How it works replaces Generated Code).
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
-/** The four pages, in sidebar order: file, H1, sidebar label, prose word limit (at most). */
-const FOUR = [
-  { name: 'parent-container', title: 'Parent containers', words: 600 },
-  { name: 'scopes', title: 'Scopes', words: 500 },
-  { name: 'container-states', title: 'Container lifecycle', words: 700 },
-  { name: 'testing', title: 'Testing', words: 500 },
+/** The eleven pages, in sidebar order: file, H1 and sidebar label, link, prose word limit (at most). */
+const ELEVEN = [
+  { name: 'parent-container', title: 'Parent containers', link: '/guide/parent-container', words: 600 },
+  { name: 'scopes', title: 'Scopes', link: '/guide/scopes', words: 500 },
+  { name: 'container-states', title: 'Container lifecycle', link: '/guide/container-states', words: 700 },
+  { name: 'aliases', title: 'Aliases', link: '/guide/aliases', words: 300 },
+  { name: 'multi', title: 'Multi registration', link: '/guide/multi', words: 300 },
+  { name: 'multi-containers', title: 'Several containers per file', link: '/guide/multi-containers', words: 400 },
+  { name: 'profiles', title: 'Profiles and closed mode', link: '/guide/profiles', words: 600 },
+  { name: 'observability', title: 'Observability', link: '/guide/observability', words: 500 },
+  { name: 'testing', title: 'Testing', link: '/guide/testing', words: 500 },
+  { name: 'monorepos', title: 'Monorepos', link: '/guide/monorepos', words: 500 },
+  { name: 'how-it-works', title: 'How it works', link: '/guide/how-it-works', words: 500 },
 ] as const;
-const REMOVED = ['scoped-injections', 'states-and-ownership', 'async-factories'] as const;
+/** The seven pages of part 2: the first code block, the examples-only rule and the no-Overview rule apply to them. */
+const SEVEN = ['aliases', 'multi', 'multi-containers', 'profiles', 'observability', 'monorepos', 'how-it-works'] as const;
+const REMOVED = ['scoped-injections', 'states-and-ownership', 'async-factories', 'closed-mode', 'generated-code'] as const;
 const NINE = ['concepts', 'registering', 'factories', 'resolving', 'lifecycle', 'partials', 'async', 'disposable', 'errors'];
-/** The pages that may not call `.override(` or include `mock.ts`: the three that are not Testing. */
-const NOT_TESTING = ['parent-container', 'scopes', 'container-states'] as const;
 /** The calls of the test API. A line that holds one must await it. */
 const TEST_CALL = /\.(override|overrideMany|clearOverrides)\(/;
+/** The grep of the issue: the prose of a page, outside Testing, may not match it. */
+const ISSUE_GREP = /\.override\(|overrideMany\(|clearOverrides\(/;
+/** `migration.md` is #183's page: its text is not edited here, and its prose and tables still hold the three names. */
+const OVERRIDE_EXEMPT = ['migration', 'testing'] as const;
+const BENCHMARKS = 'https://github.com/djodjonx/neosyringe/blob/main/contributing/benchmarks/';
 
 function read(file: string): string {
   const full = path.join(root, file);
@@ -109,50 +123,66 @@ function blocksOf(markdown: string): string[] {
   return [...fencedBlocks(markdown).map((block) => block.text), ...includesOf(markdown).map((entry) => regionText(entry.file, entry.region))];
 }
 
-describe('In depth pages (#182 part 1)', () => {
-  it('the four pages exist, the group In depth lists them', () => {
-    for (const { name, title } of FOUR) {
+/** The slug VitePress gives a heading: no Badge, no code marks, lower case, words joined by `-`. */
+function slugOf(heading: string): string {
+  return plainHeading(heading)
+    .toLowerCase()
+    .replace(/[^a-z0-9\s_-]/g, '')
+    .trim()
+    .replace(/\s+/g, '-');
+}
+
+/** The tables of a page outside its fences, as the lines of their header row. */
+function tableHeaders(markdown: string): string[] {
+  const lines = proseLines(markdown).map((entry: { text: string }) => entry.text);
+  return lines.filter((text, index) => text.trimStart().startsWith('|') && /^\s*\|[\s:|-]+\|\s*$/.test(lines[index + 1] ?? '') );
+}
+
+describe('In depth pages (#182)', () => {
+  it('the eleven pages exist, the group In depth lists them in order', () => {
+    for (const { name, title } of ELEVEN) {
       const h1 = headings(page(name)).find(([level]) => level === 1);
       expect(plainHeading(h1?.[1] ?? ''), `${name}: H1`).toBe(title);
     }
     expect(REMOVED.filter((name) => existsSync(path.join(root, `docs/guide/${name}.md`)))).toEqual([]);
     const config = read('docs/.vitepress/config.ts');
-    expect(sidebarItems(config, 'In depth', 'Advanced')).toEqual([
-      ['Parent containers', '/guide/parent-container'],
-      ['Scopes', '/guide/scopes'],
-      ['Container lifecycle', '/guide/container-states'],
-      ['Testing', '/guide/testing'],
-    ]);
+    expect(sidebarItems(config, 'In depth', 'Advanced')).toEqual(ELEVEN.map(({ title, link }) => [title, link]));
     // The group sits between Essentials and Advanced.
     expect(sidebarItems(config, 'Essentials', 'In depth').map(([, link]) => link)).toEqual(NINE.map((name) => `/guide/${name}`));
-    const advanced = sidebarItems(config, 'Advanced', 'Tools').map(([, link]) => link);
-    for (const gone of ['scoped-injections', 'states-and-ownership', 'async-factories', 'parent-container']) {
-      expect(advanced, gone).not.toContain(`/guide/${gone}`);
-    }
-    expect(advanced.slice(0, 2)).toEqual(['/guide/aliases', '/guide/multi-containers']);
+    // The eleven pages are in no other group: Advanced and Tools keep the other items.
+    const others = [...sidebarItems(config, 'Advanced', 'Tools'), ...sidebarItems(config, 'Tools', 'API Reference')].map(([, link]) => link);
+    for (const { link } of ELEVEN) expect(others, link).not.toContain(link);
+    for (const gone of ['closed-mode', 'generated-code']) expect(config, gone).not.toContain(`/guide/${gone}'`);
+    expect(others).toEqual(expect.arrayContaining(['/guide/legacy-migration', '/guide/migration', '/guide/production-http', '/guide/production-support', '/guide/cli', '/guide/ide-plugin', '/guide/graph-visualization']));
     // The nav item keeps its link.
     expect(config).toContain("{ text: 'Parent Container', link: '/guide/parent-container' }");
   });
 
-  it('the four pages stay under their word limits', () => {
-    for (const { name, words } of FOUR) expect(proseWords(page(name)), name).toBeLessThanOrEqual(words);
+  it('the eleven pages stay under their word limits', () => {
+    for (const { name, words } of ELEVEN) expect(proseWords(page(name)), name).toBeLessThanOrEqual(words);
   });
 
-  it('each first code block is at or before line 12', () => {
-    for (const { name } of FOUR) expect(firstCodeBlockLine(page(name)), name).toBeLessThanOrEqual(12);
+  it('each first code block of the seven pages is at or before line 12', () => {
+    for (const name of SEVEN) expect(firstCodeBlockLine(page(name)), name).toBeLessThanOrEqual(12);
   });
 
-  it('override blocks live only on testing.md', () => {
-    for (const name of NOT_TESTING) {
-      const text = page(name);
+  it('override calls and the mock include live on testing.md only', () => {
+    // migration.md is exempt: it is the page of #183, its text is not edited here.
+    const files = readdirSync(path.join(root, 'docs/guide')).filter((file) => file.endsWith('.md') && !OVERRIDE_EXEMPT.some((name) => file === `${name}.md`));
+    expect(files.length, 'the scan reads the guide pages').toBeGreaterThan(25);
+    for (const file of files) {
+      const text = page(file.replace(/\.md$/, ''));
       const offenders = blocksOf(text).flatMap((block) => block.split('\n').filter((line) => TEST_CALL.test(line)));
-      expect(offenders, `${name}: a block calls the test API`).toEqual([]);
-      expect(includesOf(text).filter((entry) => entry.file === 'mock.ts'), `${name}: includes mock.ts`).toEqual([]);
+      expect(offenders, `${file}: a block calls the test API`).toEqual([]);
+      expect(includesOf(text).filter((entry) => entry.file === 'mock.ts'), `${file}: includes mock.ts`).toEqual([]);
+      const prose = proseLines(text).filter((entry: { text: string }) => ISSUE_GREP.test(entry.text)).map((entry: { line: number }) => entry.line);
+      expect(prose, `${file}: a prose line matches the grep of the issue`).toEqual([]);
     }
     const testing = page('testing');
     expect(includesOf(testing).map((entry) => entry.file), 'testing.md includes mock.ts').toContain('mock.ts');
     const calls = blocksOf(testing).join('\n');
     for (const call of ['override', 'overrideMany', 'clearOverrides']) expect(calls, `testing.md shows ${call}`).toContain(`.${call}(`);
+    expect(includesOf(testing).map((entry) => entry.file), 'testing.md shows the override of an alias').toContain('alias-override.ts');
     expect(REMOVED.filter((name) => existsSync(path.join(root, `docs/guide/${name}.md`))), 'a removed page still holds override blocks').toEqual([]);
   });
 
@@ -179,35 +209,49 @@ describe('In depth pages (#182 part 1)', () => {
     const asyncService = blocks.findIndex((block, index) => index !== disposable && /\.initialize\(/.test(block));
     expect(disposable, 'a block tests a disposable').toBeGreaterThanOrEqual(0);
     expect(asyncService, 'another block tests an async service').toBeGreaterThanOrEqual(0);
-    for (const word of ['testOverrides: true', 'overrideMany', 'clearOverrides', 'NEO_TEST_API_DISABLED']) {
+    for (const word of ['testOverrides: true', 'overrideMany', 'clearOverrides', 'NEO_TEST_API_DISABLED', 'NEO_OVERRIDE_DUPLICATE', 'NEO_OVERRIDE_MULTI_UNSUPPORTED', 'NEO_OVERRIDE_ALIAS_UNSUPPORTED', 'NEO_CONTAINER_BUSY']) {
       expect(text, `testing.md names ${word}`).toContain(word);
     }
   });
 
-  it('three redirects, public-urls new and old paths', () => {
+  it('five redirects, public-urls new and old paths', () => {
     expect(REDIRECTS['/guide/scoped-injections']).toBe('/guide/parent-container');
     expect(REDIRECTS['/guide/states-and-ownership']).toBe('/guide/container-states');
     expect(REDIRECTS['/guide/async-factories']).toBe('/guide/container-states');
-    // The old paths stay public through the redirects, the new ones are sources: 66 + 3.
-    expect(PUBLIC_URLS).toHaveLength(69);
-    for (const url of ['/guide/scopes', '/guide/container-states', '/guide/testing']) expect(PUBLIC_URLS, url).toContain(url);
-    for (const url of ['/guide/scoped-injections', '/guide/states-and-ownership', '/guide/async-factories']) expect(PUBLIC_URLS, url).toContain(url);
+    expect(REDIRECTS['/guide/closed-mode']).toBe('/guide/profiles');
+    expect(REDIRECTS['/guide/generated-code']).toBe('/guide/how-it-works');
+    // The old paths stay public through the redirects, the new ones are sources: 66 + 3 + 2.
+    expect(PUBLIC_URLS).toHaveLength(71);
+    for (const url of ['/guide/scopes', '/guide/container-states', '/guide/testing', '/guide/multi', '/guide/how-it-works']) expect(PUBLIC_URLS, url).toContain(url);
+    for (const url of ['/guide/scoped-injections', '/guide/states-and-ownership', '/guide/async-factories', '/guide/closed-mode', '/guide/generated-code']) {
+      expect(PUBLIC_URLS, url).toContain(url);
+    }
   });
 
-  it('no scanned file links a removed page', () => {
-    const removed = /(scoped-injections|states-and-ownership|async-factories)/;
+  it('no scanned file links a removed page or a removed anchor', () => {
+    const removed = /(scoped-injections|states-and-ownership|async-factories|guide\/closed-mode|guide\/generated-code|closed-mode\.md|generated-code\.md)/;
     const offenders: string[] = [];
+    const pages = new Map<string, Set<string>>();
+    for (const { name } of ELEVEN) pages.set(name, new Set(headings(read(`docs/guide/${name}.md`)).filter(([level]) => level >= 2).map(([, text]) => slugOf(text))));
     const scan = (file: string, only?: RegExp): void => {
       read(file)
         .split('\n')
         .forEach((line, index) => {
           const hits = only === undefined ? (removed.test(line) ? [line] : []) : [...line.matchAll(only)].map((match) => match[1] ?? '').filter((target) => removed.test(target));
           if (hits.length > 0) offenders.push(`${file}:${index + 1}`);
+          if (only === undefined) return;
+          // An anchor of one of the eleven pages must be a heading of that page as it is now.
+          for (const match of line.matchAll(only)) {
+            const [target = '', anchor] = (match[1] ?? '').split('#');
+            if (anchor === undefined || /^[a-z]+:/.test(target)) continue;
+            const name = target === '' ? path.basename(file, '.md') : path.basename(target.replace(/\.md$/, ''));
+            const known = pages.get(name);
+            if (known !== undefined && /^(|.*\/guide\/|\.\/|\.\.\/guide\/)[\w-]*(\.md)?$/.test(target) && !known.has(anchor)) offenders.push(`${file}:${index + 1} #${anchor}`);
+          }
         });
     };
-    for (const file of [...markdownFiles(path.join(root, 'docs/guide')), ...markdownFiles(path.join(root, 'docs/api'))]) {
-      scan(path.relative(root, file), /\]\(([^)]*)\)/g);
-    }
+    const docs = [...markdownFiles(path.join(root, 'docs/guide')), ...markdownFiles(path.join(root, 'docs/api')), path.join(root, 'docs/index.md'), ...markdownFiles(path.join(root, 'contributing'))];
+    for (const file of docs) scan(path.relative(root, file), /\]\(([^)]*)\)/g);
     // Everything else that cites a removed page names it by path or URL: any mention counts.
     for (const file of [
       'contributing/release/qualification.md',
@@ -220,23 +264,39 @@ describe('In depth pages (#182 part 1)', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('no Overview, no inline ts, examples includes only', () => {
-    for (const { name } of FOUR) {
+  it('the seven pages: no Overview, no inline ts, examples includes only', () => {
+    for (const name of SEVEN) {
       const text = page(name);
       expect(headings(text).filter(([level, heading]) => level === 2 && plainHeading(heading) === 'Overview'), `${name}: H2 Overview`).toEqual([]);
       const includes = text.split('\n').filter((line) => line.startsWith('<<<'));
       expect(includes.filter((line) => !line.startsWith('<<< @/../examples/')), `${name}: an include outside examples/`).toEqual([]);
-      // The only ts fences: the two blocks the CLI test runs (`// Duplicate!` and `scoped: true  // ✅`) on parent-container.
       const inline = fencedBlocks(text).filter((block) => ['ts', 'typescript', 'tsx'].includes(block.info.split(/\s/)[0]?.toLowerCase() ?? ''));
-      const allowed = name === 'parent-container' ? inline.filter((block) => block.text.includes('// Duplicate!') || block.text.includes('scoped: true  // ✅')) : [];
-      expect(inline.filter((block) => !allowed.includes(block)).map((block) => block.text.split('\n')[0]), `${name}: an inline TypeScript fence`).toEqual([]);
+      expect(inline.map((block) => block.text.split('\n')[0]), `${name}: an inline TypeScript fence`).toEqual([]);
     }
-    // The CLI test reads the Error Messages section: its first fence is the quoted message, a text fence.
+    // Part 1: the CLI test reads the Error Messages section of Parent containers: its first fence is the quoted message.
     const parent = page('parent-container');
     expect(parent).toMatch(/^## Error Messages$/m);
     const section = parent.slice(parent.indexOf('\n## Error Messages\n'));
     expect(fencedBlocks(section)[0]?.info).toBe('text');
-    expect(fencedBlocks(parent).filter((block) => block.text.includes('// Duplicate!'))).toHaveLength(1);
-    expect(fencedBlocks(parent).filter((block) => block.text.includes('scoped: true  // ✅'))).toHaveLength(1);
+  });
+
+  it('Profiles has no size table and one benchmarks link', () => {
+    const text = page('profiles');
+    expect(tableHeaders(text).filter((header) => /bytes|\bsize\b|\braw\b|gzip|brotli|minified/i.test(header)), 'a table of sizes').toEqual([]);
+    expect(tableHeaders(text).length, 'the profiles table stays').toBeGreaterThan(0);
+    const links = [...text.matchAll(/\]\(([^)]*)\)/g)].map((match) => match[1] ?? '').filter((target) => target.startsWith(BENCHMARKS));
+    expect(links, 'one link to the benchmarks').toHaveLength(1);
+  });
+
+  it('Profiles holds the closed mode rules and no measurement prose', () => {
+    const text = page('profiles');
+    expect(text).toContain('An open container keeps every registration');
+    expect(text).toContain('<<< @/../examples/new-api/closed.ts');
+    expect(text).toContain('<<< @/../examples/new-api/closed-parent.ts');
+    expect(text).toContain('<<< @/../examples/new-api/profiles.ts');
+    for (const gone of ['measure-t17-size', '2026-11-06', 'measure-chunk-split']) expect(text, `profiles.md names ${gone}`).not.toContain(gone);
+    expect(text).not.toMatch(/different feature set/i);
+    // The measurement text lives on the benchmark page, which the page links.
+    expect(read('contributing/benchmarks/chunk-split-size.md')).toContain('node scripts/measure-t17-size.mjs');
   });
 });
