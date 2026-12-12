@@ -181,7 +181,7 @@ Type: `{ profile?: 'full' | 'minimal' }`
 
 Type: `{ concurrency?: number }`
 
-How many async singletons `initialize()` builds at once. Default `1`: one after the other, in dependency order. A larger value is a positive integer literal. `0`, a negative number, a fraction, a variable, a string, a spread or computed member and an `initialization` that is not an object literal are `NEO_CONFIG_UNSUPPORTED` at the value. It belongs to the builder: a partial cannot declare it, and `initialize()` takes no option for it. With a value above 1, independent services may start in any order, and two failures at once reject with an `AggregateError`. See [Async Factories](/guide/async-factories#starting-async-services-at-the-same-time).
+How many async singletons `initialize()` builds at once. Default `1`: one after the other, in dependency order. A larger value is a positive integer literal. `0`, a negative number, a fraction, a variable, a string, a spread or computed member and an `initialization` that is not an object literal are `NEO_CONFIG_UNSUPPORTED` at the value. It belongs to the builder: a partial cannot declare it, and `initialize()` takes no option for it. With a value above 1, independent services may start in any order, and two failures at once reject with an `AggregateError`. See [Async Factories](#starting-async-services-at-the-same-time).
 
 ```typescript
 export const container = defineBuilderConfig({
@@ -191,11 +191,33 @@ export const container = defineBuilderConfig({
 });
 ```
 
+### Starting async services at the same time <Badge type="tip" text="main only" />
+
+`initialize()` builds the async singletons one after the other. `initialization: { concurrency: N }` on the builder lets up to `N` of them run at once. It is opt-in: with `N` above 1, independent services may finish in another order than they were declared.
+
+<<< @/../examples/new-api/concurrency.ts#concurrency
+
+- **A literal of the builder.** `N` is a positive integer literal, read when the plugin builds the container. `0`, a negative number, `1.5`, a variable, a string, a spread member or a computed member is `NEO_CONFIG_UNSUPPORTED`, reported at that value. It is not an argument of `initialize()`, and a partial that declares it is refused. The type is `InitializationOptions`.
+- **The default is 1.** With no option, or `concurrency: 1`, `initialize()` is written exactly as it is with no option, and its steps run in the order they always had. So is a container with fewer than two async steps. `N` is capped to the number of steps.
+- **A step waits for every async step it needs.** There is one step per async singleton and per async `multi` contribution. A step starts when every step it reaches has finished, also when it reaches it through a sync factory or class, a `multi` token it reads with `resolveAll`, or an alias. The `dependencies` of a factory are part of that graph. Steps start in the order a sequential initialization would run them.
+- **An opaque factory waits for every earlier step.** A factory with no `dependencies` list (`validation: 'compatible'`, an opaque factory) declares nothing, so the build cannot tell which steps it resolves. Its step, and the step of a registration that reads one through a sync factory or class, starts only when every step that comes before it in the sequential order has finished. The emitted list names only the nearest earlier step that waits the same way and the steps after it, because that step already waits for every step before it; a container whose factories are all opaque writes one dependency per step. A step that comes after it and does not reach it is not held back. This keeps the order safe but gives up the overlap for that step: list its `dependencies` to get it back. Closed mode refuses an opaque factory.
+- **Parents and eager roots keep their place.** The `useContainer` parents are initialized first, one after the other, then the parents are checked once more. The `eager` roots run after the last step.
+- **A cycle is refused before anything runs.** Steps that wait for each other make `generate()` throw, at build time.
+
+### When a concurrent initialization fails <Badge type="tip" text="main only" />
+
+After the first failure no new step starts. The steps already started are waited for, then the rollback runs as described in [Container lifecycle](/guide/container-states#when-initialization-fails). A step that finishes after the failure is rolled back too: its owned value is disposed once.
+
+- **One failure** rejects with that same error object, as with `N = 1`.
+- **Two or more failures** reject with an `AggregateError`. Its message is `initialization failed`, its `errors` are the failures in the order they happened, and its `cause` is the first one. This is the one difference from `N = 1`, where only the first factory that fails runs. Code that tests `error instanceof` a factory's own error type must look at `error.cause` when it opts in.
+
+A promise that is still pending cannot be cancelled by the container. It waits for the real end of every started factory before it rolls back, so a slow factory delays the rejection. A factory can be asked to stop with a signal: see [Cancelling an initialization](/api/types#cancelling-an-initialization).
+
 ### scopeInputs <Badge type="tip" text="main only" />
 
 Type: `readonly InputToken[]`
 
-The values each scope is given by `createScope({ values })`: a literal list of `useInterface<T>()` and `useProperty(...)` tokens. Every input is required and borrowed. The builder then returns a model that creates scopes and is destroyed, and does not resolve. A partial cannot declare it, and a class token is not an input. See [ContainerTemplate and BoundContainer](/api/types#containertemplate-and-boundcontainer) for the types and [states and ownership](/guide/states-and-ownership#scope-inputs) for the lifetime of the values.
+The values each scope is given by `createScope({ values })`: a literal list of `useInterface<T>()` and `useProperty(...)` tokens. Every input is required and borrowed. The builder then returns a model that creates scopes and is destroyed, and does not resolve. A partial cannot declare it, and a class token is not an input. See [ContainerTemplate and BoundContainer](/api/types#containertemplate-and-boundcontainer) for the types and [states and ownership](/guide/scopes#scope-inputs) for the lifetime of the values.
 
 ### name
 
@@ -491,7 +513,10 @@ The factory receives a `FactoryContext` (`resolve`, `resolveAll`, `resolveMany`,
 
 Type: `'owned' | 'borrowed'`. Factories only; `useValue` accepts `'borrowed'` and cannot be `'owned'` (`NEO_CONFIG_UNSUPPORTED`).
 
-`'borrowed'` means the container never calls `dispose` on the result. See [States, Scopes and Ownership](/guide/states-and-ownership).
+`'borrowed'` means the container never calls `dispose` on the result. [Container lifecycle](/guide/container-states#who-owns-what) has the table of owners.
+The container closes only instances it built. `useValue` cannot be declared `ownership: 'owned'`: the build fails with `NEO_CONFIG_UNSUPPORTED` and says to register a factory instead. The container does not guess the ownership of a resource hidden inside a library: pass it with `useValue` or `ownership: 'borrowed'`.
+
+**Transients.** The container never closes a transient. A strict build refuses a disposable transient captured by a singleton with `NEO_DISPOSABLE_TRANSIENT_CAPTURED`. A singleton marked `scoped: true` is still refused. A transient consumer is not, including one marked `scoped: true`. A transient whose type has no `dispose` call stays allowed. `ownership: 'borrowed'` on a transient does not lift the refusal. The container does not dispose the transient for you: register it as a singleton, or construct it inside the singleton and close it from that service's own `dispose`. `validation: 'compatible'` reports a warning only when you construct the core analyzer yourself. The plugin calls `new Analyzer(program).extractAll()` with no options, and its `validation` option reaches only the usage check. The CLI constructs `new Analyzer(program)` with no options and fails on `extractAllErrors`.
 
 ### lifecycle
 
@@ -519,5 +544,5 @@ If `true`, resolve locally instead of delegating to parent.
 { token: useInterface<ILogger>(), provider: MockLogger, scoped: true }
 ```
 
-See [Scoped Injections](/guide/scoped-injections) for details.
+See [Scoped Injections](/guide/parent-container#override-a-parent-token) for details.
 

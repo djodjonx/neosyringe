@@ -22,11 +22,11 @@ Running the example shows the early error (`NEO_NOT_INITIALIZED`), the value aft
 ## What initialize does
 
 - Every container has `initialize()`. A container with no async work returns at once, so you can call it everywhere without checking.
-- It builds the async singletons in dependency order, and waits for each one before the services that need it. A factory that needs another async service lists it in `dependencies`. One at a time by default: [`initialization.concurrency`](./async-factories.md#starting-async-services-at-the-same-time) lets independent ones start together.
+- It builds the async singletons in dependency order, and waits for each one before the services that need it. A factory that needs another async service lists it in `dependencies`. One at a time by default: [`initialization.concurrency`](/api/configuration#starting-async-services-at-the-same-time) lets independent ones start together.
 - Two `initialize()` calls at the same time share the work. A factory does not run twice.
 - A child of an async parent calls `await child.initialize()` too. It readies the parent as well.
 - In an **open** container, `initialize()` starts every async singleton you registered. In a [closed](./closed-mode.md) container it starts the ones the roots need, and those listed in `eager`.
 
 ## Going further
 
-[Async factories in depth](./async-factories.md) covers how the build decides a factory is async, concurrency, cancellation, failures and overrides. [Cleaning up](./disposable.md) covers what `destroy()` closes.
+[Container lifecycle](./container-states.md) covers cancellation and failures, [Testing](./testing.md) covers overrides, and the [error reference](/api/errors#how-the-build-decides-a-factory-is-async) covers how the build decides a factory is async. [Cleaning up](./disposable.md) covers what `destroy()` closes.

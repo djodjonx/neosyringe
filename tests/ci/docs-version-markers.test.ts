@@ -42,7 +42,7 @@ const NEW_SECTIONS: Record<string, readonly string[]> = {
     'Starting async services at the same time',
     'When a concurrent initialization fails',
   ],
-  'docs/api/errors.md': ['Reported at build time', 'Thrown at run time by the generated container', 'Thenable services', 'Other limits'],
+  'docs/api/errors.md': ['Reported at build time', 'Thrown at run time by the generated container', 'Other limits'],
   'docs/api/types.md': [
     'Alias',
     'Observation events and the state snapshot',

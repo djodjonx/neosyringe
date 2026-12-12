@@ -1,0 +1,45 @@
+# Testing
+
+Replace a service with a mock, await the call, then resolve. This needs a build with `testOverrides: true`.
+
+<<< @/../examples/new-api/testing.ts#smallest
+
+`override` rebuilds the caches of the container, so `Welcome` is built again around the mock. `clearOverrides()` puts the real mailer back.
+
+## Build with `testOverrides: true`
+
+`testOverrides: true` is an option of the build plugin: see [Configuration](/api/configuration#plugin-options). It turns the test API on for a test build. It is off by default, and a production build refuses it.
+
+The test API belongs to the full profile. A `minimal` container has no `override` and no `on`: see [Profiles](./profiles.md).
+
+## Several mocks, then a reset <Badge type="tip" text="main only" />
+
+`overrideMany` installs a batch in one step. The whole batch is checked first, and a refused batch changes nothing. `clearOverrides` removes every mock. Await each call before the next `resolve`.
+
+<<< @/../examples/new-api/testing.ts#reset
+
+## A scoped mock through a child container
+
+`scoped: true` replaces a token for the services this container builds. It does not rewire a service the parent already owns. Test the consumer, not only the token:
+
+<<< @/../examples/new-api/mock.ts#containers
+
+- `child.resolve(Service).logger.name()` is `'fake'`. `Service` is registered in the child with `scoped: true`, so it is built there around the child's `FakeLogger`.
+- `parent.resolve(Service).logger.name()` is `'real'`. This `Service` is parent-owned: replacing `Logger` in the child does not change it. A test that registers only the mock `Logger` and resolves `Service` through the parent sees the real logger.
+- With `await app.override(...)`, the consumer is rebuilt around the mock, and again around the real logger after `await app.clearOverrides()`.
+
+## Test a disposable
+
+`destroy()` is final. Afterwards `resolve()` and `initialize()` throw `NEO_CONTAINER_DESTROYED`, and a second `destroy()` does nothing. Give each test its own scope, destroy the scope, and leave the shared parent open.
+
+<<< @/../examples/new-api/testing.ts#disposable
+
+## Test an async service
+
+A mock for an async token is a synchronous factory, and the container does not close its result. After a reconfiguration of an async container, call `await container.initialize()` again before you resolve.
+
+<<< @/../examples/new-api/testing.ts#async
+
+## When the option is off
+
+Without `testOverrides: true`, every call of the test API rejects with `NEO_TEST_API_DISABLED`. A test that passes in a test build and rejects in a production build is the signal that the option is missing.

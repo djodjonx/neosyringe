@@ -242,6 +242,7 @@ describe('T20 documentation examples', () => {
       'class.ts',
       'closed-parent.ts',
       'closed.ts',
+      'concurrency.ts',
       'disposal.ts',
       'explicit-provider.ts',
       'factories.ts',

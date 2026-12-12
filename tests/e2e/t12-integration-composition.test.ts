@@ -387,7 +387,7 @@ describe('T12-P18 integration-composition on the compiled product', () => {
 });
 
 // A second, full-profile program: two services whose disposer a test holds, and `overrideMany` asked while destroy is
-// requested. Written from docs/guide/states-and-ownership.md: a container that is destroying answers `resolve` as destroyed
+// requested. Written from docs/guide/container-states.md: a container that is destroying answers `resolve` as destroyed
 // and refuses `overrideMany` as busy; a destroyed one refuses it as destroyed; a mock is never installed after a close.
 const OVERRIDE_PROGRAM = `
 import { defineBuilderConfig } from '@djodjonx/neosyringe';

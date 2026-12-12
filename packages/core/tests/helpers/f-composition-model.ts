@@ -17,7 +17,7 @@
 export type Token = 'c' | 'd' | 'twin' | 'A' | 'B' | 'E' | 'Base';
 export type Binding = 'one' | 'two' | 'missing';
 
-/** A public call made on a scope while its initialization is in flight (state Initializing of docs/guide/states-and-ownership.md). */
+/** A public call made on a scope while its initialization is in flight (state Initializing of docs/guide/container-states.md). */
 export type DuringProbe =
   | { readonly kind: 'resolve'; readonly token: Token }
   | { readonly kind: 'resolveMany'; readonly tokens: readonly Token[] }
@@ -219,7 +219,7 @@ export function runCompositionModel(scenario: CompositionScenario): CompositionT
         if (op.during !== undefined && (op.held !== true || scope.initialized)) {
           throw new Error('a probe needs an initialization that is held and not over');
         }
-        // Initializing (docs/guide/states-and-ownership.md, table "States"): `resolve` and `resolveMany` throw
+        // Initializing (docs/guide/container-states.md, table "States"): `resolve` and `resolveMany` throw
         // `NEO_NOT_INITIALIZED`, `createScope` throws `NEO_CONTAINER_BUSY`; nothing is built and nothing is disposed.
         for (const probe of op.during ?? []) {
           const code = probe.kind === 'createScope' ? 'NEO_CONTAINER_BUSY' : 'NEO_NOT_INITIALIZED';

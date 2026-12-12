@@ -37,7 +37,7 @@ Each code below is raised by the packages. The ones marked "run" were run to see
 | `NEO_INIT_OPTIONS_CONFLICT` | `initialize({ signal })` while an initialization is running with another signal, or with none: only no options or the same signal join it. The call is refused and the running initialization is not touched. The message is `NEO_INIT_OPTIONS_CONFLICT: [<name>] initialize() is running with another signal`. | yes |
 | `NEO_CONTAINER_BUSY` | `resolve`, `initialize`, `destroy`, `createScope`, `override` and `clearOverrides` during a reconfiguration. `override`, `clearOverrides` and `createScope` also while `initialize()` is running or cancelling. `override` and `clearOverrides` also while the container is destroying. `overrideMany` is refused in the same states as `override`. A synchronous graph whose only disposal slots are `dispose()` classes is busy for the same two methods until the promise of `destroy()` settles, then they answer `NEO_CONTAINER_DESTROYED` (before the disposal protocols that window did not exist and the code was `NEO_CONTAINER_DESTROYED`). | yes |
 | `NEO_CONTAINER_FAILED` | `resolve` and `createScope()` after `initialize()` rejected, an `initialize({ signal })` that was aborted included. When a step of `initialize()` failed, the message is `NEO_CONTAINER_FAILED: [<name>] container initialization failed at <registration>`. With no step to name, it stays `NEO_CONTAINER_FAILED: [<name>] container initialization failed`. The error of `resolve` has a `cause`: `signal.reason`, or the factory error that came first. The error of `createScope()` of an async container has none. `override`, `overrideMany` and `clearOverrides` too. | yes |
-| `NEO_FACTORY_RETURNED_PROMISE` | A factory the build does not flag async answered a native `Promise`: `resolve`, `resolveAll` or an eager `initialize()` throws it, after the context of the factory is expired, and nothing is stored. The message names the token. A factory is flagged async when it is an `async` function, or when its return type is named `Promise` or `PromiseLike`; a call that returns `any` is not. Fix: write the provider `async`, or declare its return type `Promise<T>`. Only a `Promise` of the same realm is refused (`instanceof Promise`): a promise of another realm, or a thenable that is not a `Promise`, is a [thenable service](../guide/async-factories.md#thenable-services) and is injected as it is. | yes |
+| `NEO_FACTORY_RETURNED_PROMISE` | A factory the build does not flag async answered a native `Promise`: `resolve`, `resolveAll` or an eager `initialize()` throws it, after the context of the factory is expired, and nothing is stored. The message names the token. A factory is flagged async when it is an `async` function, or when its return type is named `Promise` or `PromiseLike`; a call that returns `any` is not. Fix: write the provider `async`, or declare its return type `Promise<T>`. Only a `Promise` of the same realm is refused (`instanceof Promise`): a promise of another realm, or a thenable that is not a `Promise`, is a [thenable service](#thenable-services) and is injected as it is. | yes |
 | `NEO_CONTAINER_DESTROYED` | Use of a destroyed container (`resolve`, `initialize`, `createScope`). | yes |
 | `NEO_SCOPE_PARENT_DESTROYED` | A child needs a parent that was destroyed. `createScope({ values })` of a container with `scopeInputs` checks its parents too, before it reads the values; the `createScope()` of a container without inputs does not. | yes |
 | `NEO_SCOPE_INPUT_UNKNOWN` | `createScope({ values })` was given a token the container does not declare in `scopeInputs`. The message names it: `scope input 'X' is not declared`. | |
@@ -59,13 +59,45 @@ The five `NEO_SCOPE_INPUT*` codes are raised before any value is stored and befo
 
 A runtime error is an `Error` with a `code` property and a message that starts with the code.
 
-One failure has no code of its own. When `initialization.concurrency` is above 1 and two or more factories fail during `initialize()`, the promise rejects with an `AggregateError`, message `initialization failed`: `errors` lists the failures in the order they happened and `cause` is the first. A single failure rejects with the factory's own error, as at `concurrency: 1`. The rollback then runs as for a sequential initialization, see [Async Factories](/guide/async-factories#when-a-concurrent-initialization-fails).
+One failure has no code of its own. When `initialization.concurrency` is above 1 and two or more factories fail during `initialize()`, the promise rejects with an `AggregateError`, message `initialization failed`: `errors` lists the failures in the order they happened and `cause` is the first. A single failure rejects with the factory's own error, as at `concurrency: 1`. The rollback then runs as for a sequential initialization, see [Async Factories](/api/configuration#when-a-concurrent-initialization-fails).
 
-A cancelled initialization has no code of its own either. `initialize({ signal })` rejects with `signal.reason`, the very object that was passed to `abort()`, as soon as the signal aborts, even when the work is still running. The work keeps the first failure it meets: a factory error that is thrown before the next check wins over the abort reason, and a `dispose` that throws during the rollback makes the wrapper described under [Async Factories](/guide/async-factories#the-errors). The container is failed with that failure, so the next `initialize()` rejects with it and `resolve()` throws `NEO_CONTAINER_FAILED`. A `signal` option that is not a signal is a type error. Untyped code that passes one (a string, an object without `addEventListener` and `removeEventListener`) gets a rejected `TypeError` and nothing starts. There is no default timeout: a deadline is a signal you build, see [Async Factories](/guide/async-factories#a-deadline-is-yours).
+A cancelled initialization has no code of its own either. `initialize({ signal })` rejects with `signal.reason`, the very object that was passed to `abort()`, as soon as the signal aborts, even when the work is still running. The work keeps the first failure it meets: a factory error that is thrown before the next check wins over the abort reason, and a `dispose` that throws during the rollback makes the wrapper described under [Async Factories](/api/types#the-errors). The container is failed with that failure, so the next `initialize()` rejects with it and `resolve()` throws `NEO_CONTAINER_FAILED`. A `signal` option that is not a signal is a type error. Untyped code that passes one (a string, an object without `addEventListener` and `removeEventListener`) gets a rejected `TypeError` and nothing starts. There is no default timeout: a deadline is a signal you build, see [Async Factories](/api/types#a-deadline-is-yours).
 
 Observation adds no code. An event of a failed operation carries `errorCode` only when the error the application threw has a string `code` that matches `NEO_[A-Z0-9_]+`, for example a factory that throws an error with `code: 'NEO_PAYMENT_REFUSED'`; any other error ends the operation with `outcome: 'error'` and no code. The event never carries the message or the stack. See [Observability](/guide/observability#what-an-event-holds).
 
 NEO_IMPORT_UNRESOLVED is not emitted by any package at this revision. Do not wait for it.
+
+### How the build decides a factory is async
+
+`initialize()` awaits a factory only when the build flags it async. The build flags a factory when it is an `async` arrow or function expression, or when its return type is named `Promise` or `PromiseLike`. It reads the text and the declared type, not the value the factory returns at run time.
+
+- A factory that is not flagged and answers a native `Promise` throws `NEO_FACTORY_RETURNED_PROMISE` at `resolve()`, or at `initialize()` for an eager singleton. This is the case of a call typed `any`: `() => lib.connect()` with `lib: any` is not flagged. Write it `async () => lib.connect()`.
+- A factory that is not flagged and answers anything else is the service as it is.
+- A factory that is flagged keeps its behaviour: its promise is awaited.
+- The test is `instanceof Promise`. A promise built in another realm, or a `PromiseLike` that is not a `Promise`, is not recognized: it is a thenable service.
+
+### Thenable services
+
+A **thenable service** is a value with a callable `then` that is not a native `Promise`, for example a query builder. NeoSyringe injects it as it is, whether it comes from a class token or from a factory the build does not flag async, and never calls its `then`. `resolve()` returns that exact instance.
+
+A thenable service cannot come from an `async` factory: JavaScript adopts a thenable that an `async` function returns, so the container receives what the thenable settles with. A consumer that `await`s a thenable service gets that settled value too.
+
+### Other limits <Badge type="tip" text="main only" />
+
+- Resolving a `multi` token with `resolve` fails with `NEO_MULTI_REQUIRES_RESOLVE_ALL`, at build time when the call is visible.
+- `override` of a `multi` token rejects with `NEO_OVERRIDE_MULTI_UNSUPPORTED`. So does a `multi` token in an `overrideMany` batch.
+- `on('resolve', listener)` fires on every successful single `resolve`, cache hits included, and returns the function that unsubscribes.
+
+### Limits
+
+- A ring of factory nodes is rejected with `NEO_CYCLE` and no `RangeError`, at depth 100, 500, 1000, 5000 and 50000. The cycle search is iterative in both validators (`GraphValidator` and `CycleValidator`), with an explicit stack of frames, so the depth is not bounded by the call stack.
+- A local transient factory that returns `undefined` is not the same on the two emitters. The reference emitter does not store the result, so `resolve` falls through and throws `NeoServiceNotFoundError` with message `[T06UndefT] Service not found or token not registered: UndefT`. The optimized emitter returns `undefined`. Open point. The corpus does not generate that case, and no test asserts the throw.
+
+### Migration
+
+A singleton whose value is `undefined` is now returned on the reference emitter instead of `NeoServiceNotFoundError`. The same check keeps that local `undefined` from falling through to a parent.
+
+A sync factory that calls `initialize()` while the state is `initializing` and that factory is still on the synchronous stack (`this._syncInit > 0`) gets `NEO_CONTAINER_BUSY` instead of joining the in-flight promise, which could deadlock. In every other state the call keeps its own result: `ready` resolves, `failed` rejects with the first failure, and `destroyed` rejects with `NEO_CONTAINER_DESTROYED`. `_syncInit` is a declared field. It is absent until the first sync factory call assigns it. It is raised only around the synchronous factory call, and only when the container has async work. A container with no async factory does not emit the increment or the decrement: its `initialize()` never reads `_syncInit`. A factory that awaits, then calls `initialize()`, is not flagged. A factory resolved after the container is ready, including one resolved from a scope, gets the resolved promise.
 
 ## Legacy numbered codes
 
