@@ -66,7 +66,7 @@ export default withMermaid(defineConfig({
           { text: 'Basic Usage', link: '/guide/registering' },
           { text: 'Parent Container', link: '/guide/parent-container' },
           { text: 'Legacy Migration', link: '/guide/legacy-migration' },
-          { text: 'Migrating to Strict Contracts', link: '/guide/migration' },
+          { text: 'Upgrading', link: '/guide/upgrading' },
         ]
       },
       {
@@ -134,7 +134,7 @@ export default withMermaid(defineConfig({
           text: 'Advanced',
           items: [
             { text: 'Legacy Migration', link: '/guide/legacy-migration' },
-            { text: 'Migrating to Strict Contracts', link: '/guide/migration' },
+            { text: 'Upgrading', link: '/guide/upgrading' },
             { text: 'Request Scopes in Node HTTP', link: '/guide/production-http' },
             { text: 'Production Support', link: '/guide/production-support' },
           ]

@@ -1,10 +1,8 @@
-# Migrating to the Strict Contracts
+# Breaking changes
 
-How to move a consumer from the previous behaviour to the current one. This page is about NeoSyringe's own changes. To move a tsyringe or InversifyJS app to NeoSyringe, see [Legacy Migration](./legacy-migration.md).
+The table of the breaking changes of the next release, with their ids, the candidate stages that made them, and the output of the historical run. It is a contributor file: the site does not build it. What a user does is on the page [Upgrading NeoSyringe](https://djodjonx.github.io/neosyringe/guide/upgrading). To move a tsyringe or InversifyJS app to NeoSyringe, see [Legacy Migration](https://djodjonx.github.io/neosyringe/guide/legacy-migration).
 
-::: warning Which version?
-These changes are for the next breaking release. The destruction rule and the factory rule are not patch-level changes. No version number is fixed here.
-:::
+Which version? These changes are for the next breaking release. The destruction rule and the factory rule are not patch-level changes. No version number is fixed here.
 
 ## What changed, and what to do
 
@@ -26,21 +24,21 @@ These changes are for the next breaking release. The destruction rule and the fa
 | Historical CLI 0.4.1 has no tokens-manifest flag. Both producers were `@acme/tokens` with entry src/tokens.ts. This run's historical producer key was `User_547bb74f`. It differs from the candidate key | Versioned descriptors. The candidate producer and the candidate consumer both printed `User_4c3940c5` and the consumer returned `{"value":"same","syncInitialize":"function"}` | Rebuild every package that shares tokens together. |
 | A singleton could capture a disposable transient. Not run on the historical archive | A strict build fails with `NEO_DISPOSABLE_TRANSIENT_CAPTURED`. A singleton with `scoped: true` is included. A transient consumer is not | Register that service as a singleton, or construct it inside the singleton and close it from that service's `dispose`. |
 
-The rows about `destroy`, `override`, factories, profiles and `useValue` are exercised by the executed example below and by [states and ownership](./container-states.md). The token-descriptor row was executed by `pnpm migration:historical` (local, exit 0). A candidate consumer of a historical producer that depends on `@djodjonx/neosyringe` and ships no manifest printed `NEO_TOKEN_BOUNDARY_UNSUPPORTED: manifest-absent @acme/tokens User` (`packages/core/src/analyzer/shared/tokensManifest.ts:330-334`). The same run's candidate producer and candidate consumer, with a manifest, shared `User_4c3940c5`. Both producers were `@acme/tokens` with entry src/tokens.ts (`scripts/ci/historical-migration.mjs:842`). `historical key differs from candidate key: yes`. `same key across the rebuild: no`.
+The rows about `destroy`, `override`, factories, profiles and `useValue` are exercised by the executed example below and by [Container lifecycle](https://djodjonx.github.io/neosyringe/guide/container-states). The token-descriptor row was executed by `pnpm migration:historical` (local, exit 0). A candidate consumer of a historical producer that depends on `@djodjonx/neosyringe` and ships no manifest printed `NEO_TOKEN_BOUNDARY_UNSUPPORTED: manifest-absent @acme/tokens User` (`packages/core/src/analyzer/shared/tokensManifest.ts:330-334`). The same run's candidate producer and candidate consumer, with a manifest, shared `User_4c3940c5`. Both producers were `@acme/tokens` with entry src/tokens.ts (`scripts/ci/historical-migration.mjs:842`). `historical key differs from candidate key: yes`. `same key across the rebuild: no`.
 
-A disposable transient captured by a singleton is a breaking change for strict builds (`packages/core/src/analyzer/validators/DisposableTransientCaptureValidator.ts:76`). A singleton with `scoped: true` is included. A transient consumer is not. The remediation is the row above. The plugin has no escape hatch: it builds with `new Analyzer(program).extractAll()` and no options (`packages/unplugin/src/session.ts:947`), and `validation` only reaches the usage check (`packages/unplugin/src/index.ts:50`). The target is the next major (`docs/guide/migration.md:6`), the ADR004 rule. `validation: 'compatible'` warns only if you call the core analyzer yourself (`packages/core/src/analyzer/validators/DisposableTransientCaptureValidator.ts:304`). The CLI stays strict (`packages/cli/src/index.ts:105`).
+A disposable transient captured by a singleton is a breaking change for strict builds (`packages/core/src/analyzer/validators/DisposableTransientCaptureValidator.ts:76`). A singleton with `scoped: true` is included. A transient consumer is not. The remediation is the row above. The plugin has no escape hatch: it builds with `new Analyzer(program).extractAll()` and no options (`packages/unplugin/src/session.ts:947`), and `validation` only reaches the usage check (`packages/unplugin/src/index.ts:50`). The target is the next major (`contributing/release/breaking-changes.md:5`), the ADR004 rule. `validation: 'compatible'` warns only if you call the core analyzer yourself (`packages/core/src/analyzer/validators/DisposableTransientCaptureValidator.ts:304`). The CLI stays strict (`packages/cli/src/index.ts:105`).
 
 ## Changes of the candidate stages
 
-The rows above are the strict contracts of the base of the delivery (`ba192b4`), except four that come from the stages E and F and carry an id: the hand-built objects typed `CoreContainer`, `Container` or `FactoryContext` (MG-06, MG-07 and MG-10) and the copied or listed factory context (MG-11). The rows below are the other changes of the candidate stages A to G that existing code can meet. Each row has an id, `(MG-nn)`, that `contributing/release/candidate-changelog.md` repeats on its breaking entry. A section of the guide marked <Badge type="tip" text="main only" /> describes an API that is on main and not in the npm versions. The row of the disposable transient captured by a singleton keeps no id: it is a strict contract of the base. The symbol-only case of it is MG-09 below.
+The rows above are the strict contracts of the base of the delivery (`ba192b4`), except four that come from the stages E and F and carry an id: the hand-built objects typed `CoreContainer`, `Container` or `FactoryContext` (MG-06, MG-07 and MG-10) and the copied or listed factory context (MG-11). The rows below are the other changes of the candidate stages A to G that existing code can meet. Each row has an id, `(MG-nn)`, that `contributing/release/candidate-changelog.md` repeats on its breaking entry. A section of the guide marked with the badge `main only` describes an API that is on main and not in the npm versions. The row of the disposable transient captured by a singleton keeps no id: it is a strict contract of the base. The symbol-only case of it is MG-09 below.
 
 | Before | Now | What you do |
 |--------|-----|-------------|
 | The CLI text report printed one line for each error, `<file>:<line>:<column>  [<type>]  <message>`. (MG-01) | One block for each error. Its first line is `<file>:<line>:<column> <severity> <code>` and the fix follows `Fix:` (`docs/guide/cli.md`). The JSON report keeps `schemaVersion` 1 and gains `hint`. | A script that read the old line reads the new first line, or reads `--json`. |
 | The `configureServer` hook of the plugin was synchronous. (MG-02) | It is `async` and loads the devtools middleware when devtools are active (`packages/unplugin/src/index.ts:418`). Vite awaits it. | A setup that calls the hook by hand awaits it. Nothing changes for a bundler config. |
 | `Token`, `Injection` and `PropertyToken` defaulted to `any`, and 1000 inline registrations raised TS2589 (`contributing/benchmarks/topic-02-13.md`). (MG-03) | `InjectionsOk` is a mapped type over the tuple indices, `Constructor<T>` is `new (...args: never[]) => T`, and those three default to `unknown`. A widened array that holds a wrongly typed factory fails to compile with TS2769. | Type the array as a tuple, or fix the factory it names. Write the token type where you relied on the `any` default. |
-| A value was disposed through `dispose` only, and an object that had only `[Symbol.dispose]` or `[Symbol.asyncDispose]` was ignored. (MG-04) | The generated code calls `dispose` when it is a function, else `[Symbol.asyncDispose]`, else `[Symbol.dispose]`, and calls one of them. A symbol member that is neither a function, `null` nor `undefined` gives `TypeError: disposal protocol must be callable` ([Standard protocols](/api/types#standard-protocols)). See [Cleaning up](./disposable.md). | Make the symbol member a function, or remove it. A value that had only a symbol method is now disposed. |
-| A synchronous factory could call `initialize()` while its container was initializing and join its own work. (MG-05) | The call gets `NEO_CONTAINER_BUSY`. See [states and ownership](./container-states.md). | Call `initialize()` from the code that owns the container, not from a synchronous factory. |
+| A value was disposed through `dispose` only, and an object that had only `[Symbol.dispose]` or `[Symbol.asyncDispose]` was ignored. (MG-04) | The generated code calls `dispose` when it is a function, else `[Symbol.asyncDispose]`, else `[Symbol.dispose]`, and calls one of them. A symbol member that is neither a function, `null` nor `undefined` gives `TypeError: disposal protocol must be callable` ([Standard protocols](https://djodjonx.github.io/neosyringe/api/types#standard-protocols)). See [Cleaning up](https://djodjonx.github.io/neosyringe/guide/disposable). | Make the symbol member a function, or remove it. A value that had only a symbol method is now disposed. |
+| A synchronous factory could call `initialize()` while its container was initializing and join its own work. (MG-05) | The call gets `NEO_CONTAINER_BUSY`. See [Container lifecycle](https://djodjonx.github.io/neosyringe/guide/container-states). | Call `initialize()` from the code that owns the container, not from a synchronous factory. |
 | A synchronous graph whose disposal slots are `dispose()` classes had a `destroy()` that finished before it returned, and `destroy()` did not wait for a promise that `dispose()` returned. (MG-08) | `destroy()` is `async`. It waits for the promises the disposers return and rejects if one rejects. The container is busy until that promise settles: `override()` and `clearOverrides()` called in that window get `NEO_CONTAINER_BUSY` instead of `NEO_CONTAINER_DESTROYED` (`packages/core/tests/generator/t21-disposal-runtime.test.ts:451`, `T21-W18`). See [Migration](#migration). | `await container.destroy()` before the next call, and expect `NEO_CONTAINER_BUSY` from `override()` and `clearOverrides()` until it settles. |
 | A transient that has only a `[Symbol.dispose]` or `[Symbol.asyncDispose]` method, captured by a singleton, was not seen as disposable. (MG-09) | A strict build refuses it with `NEO_DISPOSABLE_TRANSIENT_CAPTURED`, like a transient with `dispose()` (`packages/core/tests/analyzer/t21-symbol-disposers.test.ts:165`, `T21-P17`). | Register that service as a singleton, or construct it inside the singleton and close it from that service's `dispose`. |
 | On the program the plugin rewrites (ts-patch `tsc`), the `override` and `overrideMany` of a full container took any factory, with or without `testOverrides`: the generated members were typed `unknown`, and only the editor checked the mock. The same program turned an interface or property token into a bare string, so a factory annotated with the public `FactoryContext` and calling `ctx.resolve(useInterface<X>())` failed with TS2345, and `override` and `overrideMany` took any factory for an interface token (`E16-P22`). (MG-12) | The generated members carry the signature of the public contract (`packages/neosyringe/src/types.ts:197`; `packages/core/src/generator/manyEmitter.ts:110` and `:119`), and the transformer writes an interface or property token as `"id" as string & { __brand: ...; __type: X }`. A factory whose return type does not match its token, class or interface, fails to compile (TS2322 on `override`, TS2345 on `overrideMany`; `packages/unplugin/tests/t23-inline-types.test.ts`, `E16-P19`, `E16-P20`, `E16-P22`). The generated `override`, `overrideMany` and `resolveMany`, on the container and on the context of a factory, no longer take a bare `string`: a call that passes a string literal as a token stops compiling there. `resolve` and `resolveAll` of generated factory contexts now require `Token<T>`. The generated container retains a non-generic raw string overload returning `unknown` (or `unknown[]`). An explicit incompatible generic such as `resolve<Date>(Logger)` is rejected after transformation as well as before it. `createScope` still takes the string ids of its inputs on the rewritten program. The emitted JavaScript is the same, and nothing changes at run time: a build without `testOverrides` still rejects with `NEO_TEST_API_DISABLED`. A binding whose type disagrees with the token now fails on `resolve` and `resolveAll` under tsc and ts-patch (TS2322; `packages/unplugin/tests/t23-inline-types.test.ts:735`), as it already did in the editor against the public `Container` type (`packages/neosyringe/src/types.ts:128` and `packages/neosyringe/src/types.ts:134`). A raw string id has an unknown result. | Fix the type of the mock, as the editor already asked. Pass the token (`useInterface<X>()`, a class, `useProperty`), not its string. On `resolve` and `resolveAll`, give the binding the type of the token. |
@@ -82,15 +80,11 @@ Both files below hold the four things the protocol below asks for: one singleton
 
 ### Before
 
-<<< @/../examples/new-api/migration-before.ts#container
-
-<<< @/../examples/new-api/migration-before.ts#run
+The executed file is `examples/new-api/migration-before.ts` (regions `container` and `run`). The page [Upgrading NeoSyringe](https://djodjonx.github.io/neosyringe/guide/upgrading) shows it.
 
 ### After
 
-<<< @/../examples/new-api/migration-after.ts#container
-
-<<< @/../examples/new-api/migration-after.ts#run
+The executed file is `examples/new-api/migration-after.ts` (regions `container` and `run`).
 
 The changes: `dependencies: [Database]` on the factory, and `await` on `override` and `clearOverrides`.
 
@@ -128,9 +122,10 @@ NEO_CONTAINER_BUSY
 2. Install the new version.
 3. Apply the table above: `dependencies`, `await`, `testOverrides`, scopes instead of `destroy()` as a reset.
 4. Build, run the workflows, compare values and resources with step 1.
-5. Only then, and as a separate change, consider [closed mode](./profiles.md#open-and-closed).
+5. Only then, and as a separate change, consider [closed mode](https://djodjonx.github.io/neosyringe/guide/profiles#open-and-closed).
 
-::: warning What `pnpm migration:historical` printed
+### What `pnpm migration:historical` printed
+
 The command is opt-in (`package.json:14`). It installs the historical pins in a temp directory outside the repo and does not publish. One local run on 2026-11-07 exited 0. This page does not cite a CI run of the job.
 
 Each build ran in a child process whose cwd was that project (`scripts/ci/historical-migration.mjs:851`). The block `builds read nothing under the repo` printed `under the repo: 0` for every build. The BEFORE behaviour numbers did not change when that build stopped using the monorepo tsconfig. The historical key did change: an earlier run quoted `User_2579db41`, which followed the temp directory. This run printed `User_547bb74f`.
@@ -165,7 +160,6 @@ plain consumer, no direct read: disposed 0
 AFTER (candidate tarballs) behaviour, with `testOverrides: true`: `mocked` `"report from fake"`, `disposed` 2, `afterDestroy` `NEO_CONTAINER_DESTROYED`, `asyncBeforeInit` `NEO_NOT_INITIALIZED`, `asyncEndpoint` `"/api"`, `asyncClosed` 1, `asyncAfterDestroy` `NEO_CONTAINER_DESTROYED`, `syncInitialize` `"function"`. The other keys stayed equal (`real`, `restored`, `sharedLogger`, `childLine`, `parentClosedAfterChild`, `parentClosedAfterParent`, `overriddenDirect` `"fake"`). The comparison printed `declared` for the eight differences and `equal` for the rest.
 
 The candidate also printed `NEO_FACTORY_DEPENDENCIES_REQUIRED` for the legacy factory under strict validation and under `validation: 'compatible'`, `NEO_DISPOSABLE_TRANSIENT_CAPTURED` for a singleton that captures a disposable transient, and `{"during":"NEO_CONTAINER_BUSY","after":"fake","closed":1,"syncInitialize":"function"}` when `override` was not awaited. Script note, not an observation: the FactoryContext block is the constant string `no code asserted: the guide row does not name one, and this script does not invent one` (`scripts/ci/historical-migration.mjs:666`). Closed mode was not run: `not run here. Closed mode stays on tests/e2e/t20-migration.test.ts` (`tests/e2e/t20-migration.test.ts:106`).
-:::
 
 ## A holder typed `CoreContainer` that receives a template or a scope
 
@@ -185,13 +179,13 @@ A builder with `scopeInputs` returns a `ContainerTemplate`, and its `createScope
 
 Do not combine it with the steps above. Declare the public roots and any service that must start (`eager`), then check the access you allowed and the bundle. `tests/e2e/t20-migration.test.ts` applies `optimization: { mode: 'closed', roots: [Report] }` to the `container` of the "after" file (the other containers stay open) and gets the same values and disposals. It also shows that resolving a non-root token from the same file fails the build with `NEO_ROOT_NOT_EXPORTED`.
 
-A closed container requires `validation: 'strict'`. See [Profiles and closed mode](./profiles.md#open-and-closed).
+A closed container requires `validation: 'strict'`. See [Profiles and closed mode](https://djodjonx.github.io/neosyringe/guide/profiles#open-and-closed).
 
 ## Rolling back
 
 Keep the previous archives and the lockfile. Roll back to a consistent set of packages. Mixing token schemes is not a safe rollback.
 
-## Migration <Badge type="tip" text="main only" />
+## Migration
 
 - **A resource that only has `[Symbol.dispose]` or `[Symbol.asyncDispose]` used to be ignored. It is now closed by `destroy()`**, `override()` and the rollback of a failed `initialize()`. If your code already closed it by hand, it is now closed twice: remove one of the two calls, or make the method idempotent.
 - **A `dispose(): void` that returns a promise is now awaited.** Before, `destroy()` did not wait for it. Now `destroy()` resolves after the promise settles, and rejects if it rejects. A container with a disposal slot has an `async` `destroy()`: the disposers are still called during the call, and the promise it returns settles once the promises they returned have settled, not at once.

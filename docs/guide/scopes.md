@@ -14,7 +14,7 @@
 - A scope of a graph with async factories must be initialized: call `await scope.initialize()` before its first `resolve`, or `resolve` throws `NEO_NOT_INITIALIZED`.
 - There is no request context. A scope per request is something you create and close yourself.
 
-`scope.resolve(Repo)` is checked like a resolve on the container the scope came from. A receiver the build cannot decide, such as `get().createScope()`, stays `NEO_UNKNOWN_CONTAINER`. `validation: 'compatible'` turns only that undecidable case into a warning in the usage check. It does not make legacy factories legal: see the [migration guide](./migration.md).
+`scope.resolve(Repo)` is checked like a resolve on the container the scope came from. A receiver the build cannot decide, such as `get().createScope()`, stays `NEO_UNKNOWN_CONTAINER`. `validation: 'compatible'` turns only that undecidable case into a warning in the usage check. It does not make legacy factories legal: see the [Upgrading guide](./upgrading.md).
 
 ## Scope inputs <Badge type="tip" text="main only" />
 

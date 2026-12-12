@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // scripts/ci/pr-title.mjs
 // The title must be a conventional commit. A new MG-nn id in
-// docs/guide/migration.md also requires a breaking marker in that title.
+// contributing/release/breaking-changes.md also requires a breaking marker in that title.
 // With --push, a breaking marker on any subject of base..head is enough.
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
@@ -32,14 +32,34 @@ function requireRevision(value) {
   }
 }
 
-function migrationIds(sha) {
-  const shown = spawnSync('git', ['show', `${sha}:docs/guide/migration.md`], {
+const TABLE = 'contributing/release/breaking-changes.md';
+
+function fileAt(sha, file) {
+  const shown = spawnSync('git', ['show', `${sha}:${file}`], {
     cwd: process.cwd(),
     encoding: 'utf8',
   });
-  if (shown.status !== 0) return [];
-  const ids = [...shown.stdout.matchAll(/MG-\d+/g)].map((match) => match[0]);
+  return shown.status === 0 ? shown.stdout : null;
+}
+
+function idsOf(text) {
+  const ids = [...text.matchAll(/MG-\d+/g)].map((match) => match[0]);
   return [...new Set(ids)];
+}
+
+// The head must hold the table. The base may hold it at the path it had before the move, or not at all.
+function headIds(sha) {
+  const text = fileAt(sha, TABLE);
+  if (text === null) {
+    console.error(`cannot read ${TABLE} at ${sha}`);
+    process.exit(1);
+  }
+  return idsOf(text);
+}
+
+function baseIds(sha) {
+  const text = fileAt(sha, TABLE) ?? fileAt(sha, 'docs/guide/migration.md');
+  return text === null ? [] : idsOf(text);
 }
 
 function rangeSubjects(from, to) {
@@ -69,11 +89,11 @@ if (!conventional) {
   process.exit(1);
 }
 
-const presentAtBase = new Set(migrationIds(base));
-const added = migrationIds(head).filter((id) => !presentAtBase.has(id));
+const presentAtBase = new Set(baseIds(base));
+const added = headIds(head).filter((id) => !presentAtBase.has(id));
 const breakingTitle = /^[a-z]+(\([^)]+\))?!: /;
 const judged = push ? [title, ...rangeSubjects(base, head)] : [title];
 if (added.length > 0 && !judged.some((subject) => breakingTitle.test(subject))) {
-  console.error(`breaking marker missing: ${added.join(', ')} added to docs/guide/migration.md, the title must use "type(scope)!: ..."`);
+  console.error(`breaking marker missing: ${added.join(', ')} added to ${TABLE}, the title must use "type(scope)!: ..."`);
   process.exit(1);
 }

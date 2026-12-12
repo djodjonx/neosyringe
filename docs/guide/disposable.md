@@ -35,4 +35,4 @@ The container closes the singletons it built. It never closes:
 - A service that comes from a parent container.
 - A mock installed with `override()`.
 
-See [Disposal](/api/types#disposal) for the whole contract, and [Migration](./migration.md#migration) if you upgrade.
+See [Disposal](/api/types#disposal) for the whole contract, and [Upgrading](./upgrading.md) if you upgrade.

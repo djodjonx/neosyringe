@@ -28,21 +28,21 @@ node -e "import('./docs/.vitepress/package-versions.data.ts').then((m) => consol
 - `neosyringe-vscode` is private. It is not an npm package (`packages/vscode-extension/package.json:8`).
 - These are the current versions. The six npm packages have the versions of the tarballs that `pnpm pack` made in the `node scripts/ci/consumer-dist.mjs` run below.
 - The next versions are not decided here. The release-please pull request decides them.
-- The next major is the target. `docs/guide/migration.md:5-6` says the destruction rule and the factory rule are not patch-level changes, and that no number is fixed.
-- Mixing package versions is not supported for tokens: rebuild the packages that share tokens together (`docs/guide/migration.md:22`).
+- The next major is the target. `contributing/release/breaking-changes.md:5` says the destruction rule and the factory rule are not patch-level changes, and that no number is fixed.
+- Mixing package versions is not supported for tokens: rebuild the packages that share tokens together (`contributing/release/breaking-changes.md:24`).
 
 ## Changelog proposal
 
 This is text only. It is not written into any `CHANGELOG.md`. Those files belong to release-please.
 
-The source is `git log bf23efa~21..bf23efa`, the 21 merged commits T00 to T20 (pull requests #31 and #33 to #52). A package is listed when the commit touched its directory (`git diff-tree`). "Breaking" marks a row of the migration table (`docs/guide/migration.md:11-22`).
+The source is `git log bf23efa~21..bf23efa`, the 21 merged commits T00 to T20 (pull requests #31 and #33 to #52). A package is listed when the commit touched its directory (`git diff-tree`). "Breaking" marks a row of the migration table (`contributing/release/breaking-changes.md:9-20`).
 
 ### `@djodjonx/neosyringe-core`
 
 - Breaking. `06cec7a` (T09, #46): resources are owned, disposed and scoped explicitly, with a terminal `destroy` and `createScope` (the words of its subject).
 - Breaking. `4ac260c` (T10, #47): `override` and `clearOverrides` reset the caches of the container and return a promise. `testOverrides` is a build option.
 - Breaking. `3ad0be1` (T05, #39): factory dependencies are validated in the graph. A factory receives a limited context.
-- `2ddfadb` (T17, #49): direct per-registration access and explicit full and minimal profiles. The minimal profile is opt-in (`docs/guide/migration.md:21`).
+- `2ddfadb` (T17, #49): direct per-registration access and explicit full and minimal profiles. The minimal profile is opt-in (`contributing/release/breaking-changes.md:23`).
 - Breaking. `c8be9d5` (T02, #37): token identity is canonical. A collision is an error, not silent.
 - `a324a56` (T15, #45): token manifests are published between packages. The distribution is qualified.
 - `f20cab3` (T16, #48): the closed optimization mode with roots, eager roots and graph pruning.
@@ -96,7 +96,7 @@ The source is `git log bf23efa~21..bf23efa`, the 21 merged commits T00 to T20 (p
 
 ## Migration
 
-The full guide is `docs/guide/migration.md`. The table below only names what breaks.
+The full table is `contributing/release/breaking-changes.md`; what a user does is the page `docs/guide/upgrading.md`. The table below only names what breaks.
 
 | Before | Now | Executed by |
 |--------|-----|-------------|

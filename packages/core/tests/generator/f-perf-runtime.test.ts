@@ -463,7 +463,7 @@ describe('PD one factory context class and one context type per container, whate
   }
 });
 
-describe('PE the signal of a factory context is an accessor of its prototype (documented in docs/api/types.md and docs/guide/migration.md)', () => {
+describe('PE the signal of a factory context is an accessor of its prototype (documented in docs/api/types.md and docs/guide/upgrading.md)', () => {
   for (const cell of MATRIX) {
     it(`PE1 ctx.signal and destructuring read it; a spread copy and Object.keys do not have it, and the own members are the three resolvers and __neoRead (${label(cell)})`, async () => {
       await withRun(cell, [{ name: 'A' }], {}, async (run) => {

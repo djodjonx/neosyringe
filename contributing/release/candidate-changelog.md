@@ -2,7 +2,7 @@
 
 This is the list of changes between the base of the delivery, `ba192b4`, and the candidate, grouped by the stage that made them. It is not a release note: no version number is chosen here and `CHANGELOG.md` files are written by release-please. Each entry names the commits it comes from, read with `git log ba192b4..HEAD`; the last entry names the change that adds this file, whose commit does not exist yet.
 
-An entry marked **Breaking** changes what existing code gets. It carries a `[MG-nn]` id, and the migration guide has a row with the same id: `docs/guide/migration.md`. `tests/ci/changelog-migration.test.ts` checks both directions.
+An entry marked **Breaking** changes what existing code gets. It carries a `[MG-nn]` id, and the table of breaking changes has a row with the same id: `contributing/release/breaking-changes.md`. `tests/ci/changelog-migration.test.ts` checks both directions.
 
 ## Stage A: contract, baseline, lifecycle, identity (topics 00, 05, 06, 10)
 
