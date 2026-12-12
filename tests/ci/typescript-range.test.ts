@@ -22,7 +22,7 @@ function badgeFor(range: string): string {
 }
 
 const INSTALL_COMMAND = /\b(?:npm install|npm i|pnpm add|yarn add|bun add)\b[^\n]*@djodjonx\/neosyringe/;
-const STATUS_PAGE = 'https://djodjonx.github.io/neosyringe/release/typescript-7';
+const STATUS_PAGE = 'https://github.com/djodjonx/neosyringe/blob/main/contributing/release/typescript-7.md';
 
 /** The part of `SUPPORTED_TYPESCRIPT` for TypeScript 6 (`~6.0.3`): the TypeScript 6 install is derived from it. */
 function typescriptSixPart(range: string): string {
@@ -150,7 +150,7 @@ describe('typescript range claims', () => {
     assertReadmeRange('packages/unplugin/README.md', '## Installation');
   });
 
-  it('both READMEs link the absolute TypeScript 7 status page, which contributing/release/typescript-7.md publishes', () => {
+  it('both READMEs link the GitHub copy of the TypeScript 7 status page, not its redirect', () => {
     expect(existsSync(path.join(root, 'contributing/release/typescript-7.md'))).toBe(true);
     for (const file of ['README.md', 'packages/unplugin/README.md']) {
       expect(read(file), file).toContain(`](${STATUS_PAGE})`);
