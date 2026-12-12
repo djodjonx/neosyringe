@@ -35,7 +35,7 @@ sequenceDiagram
     Container-->>Dev: instance
 ```
 
-[How It Works](./generated-code.md) shows what ends up in your build.
+[How it works](./how-it-works.md) shows what ends up in your build.
 
 ## What it asks of you
 

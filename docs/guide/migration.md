@@ -128,7 +128,7 @@ NEO_CONTAINER_BUSY
 2. Install the new version.
 3. Apply the table above: `dependencies`, `await`, `testOverrides`, scopes instead of `destroy()` as a reset.
 4. Build, run the workflows, compare values and resources with step 1.
-5. Only then, and as a separate change, consider [closed mode](./closed-mode.md).
+5. Only then, and as a separate change, consider [closed mode](./profiles.md#open-and-closed).
 
 ::: warning What `pnpm migration:historical` printed
 The command is opt-in (`package.json:14`). It installs the historical pins in a temp directory outside the repo and does not publish. One local run on 2026-11-07 exited 0. This page does not cite a CI run of the job.
@@ -185,7 +185,7 @@ A builder with `scopeInputs` returns a `ContainerTemplate`, and its `createScope
 
 Do not combine it with the steps above. Declare the public roots and any service that must start (`eager`), then check the access you allowed and the bundle. `tests/e2e/t20-migration.test.ts` applies `optimization: { mode: 'closed', roots: [Report] }` to the `container` of the "after" file (the other containers stay open) and gets the same values and disposals. It also shows that resolving a non-root token from the same file fails the build with `NEO_ROOT_NOT_EXPORTED`.
 
-A closed container requires `validation: 'strict'`. See [From Open to Closed](./closed-mode.md).
+A closed container requires `validation: 'strict'`. See [Profiles and closed mode](./profiles.md#open-and-closed).
 
 ## Rolling back
 

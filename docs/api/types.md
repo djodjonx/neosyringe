@@ -157,6 +157,24 @@ type Alias<T extends Token<unknown>, U extends Token<unknown>> = {
 
 The shape of an alias registration, and the check the `injections` list applies to every `useExisting`. The pair is valid when the value of the target is assignable to the value of the token: a class instance, the `T` of `useInterface<T>()`. A subtype is accepted, a wrong type is a type error on the registration, and `Alias<typeof Service, typeof Other>` is `never` when `Other` has not the value of `Service`. The build checks the same relation with the checker, because the structure of two interfaces does not tell them apart at run time.
 
+### What the build refuses in an alias
+
+| Written | Reported |
+|---|---|
+| `provider`, `useFactory`, `useValue`, `lifecycle`, `ownership`, `dependencies` next to `useExisting` | `NEO_CONFIG_UNSUPPORTED`, at the registration |
+| `multi: true` on the alias | `NEO_CONFIG_UNSUPPORTED` |
+| a property token (`useProperty`) as the alias token | `NEO_CONFIG_UNSUPPORTED` |
+| an alias in `optimization.eager` | `NEO_CONFIG_UNSUPPORTED`, at the element |
+| a token or a `useExisting` that names no class or interface token (a literal, for example) | `NEO_CONFIG_UNSUPPORTED`, at the registration |
+| a target that is a `multi` token | `NEO_MULTI_REQUIRES_RESOLVE_ALL`, at the token of the alias |
+| a target no container provides | `NEO_MISSING_PROVIDER`, at the token of the alias |
+| aliases that point at each other, or a service that reads an alias of itself | `NEO_CYCLE` |
+| a token registered twice (alias and registration, or two aliases), or an alias of a scope input | `NEO_DUPLICATE_PROVIDER` |
+| a singleton that reads a disposable transient through an alias | `NEO_DISPOSABLE_TRANSIENT_CAPTURED`, as for a direct read |
+| a target whose value is not the value of the token | a `type-mismatch`, at the registration |
+
+The types refuse part of this table, and the build refuses all of it. `Alias<T, U>` is the shape of the registration, and the guard of `injections` rejects a value type that does not fit, and `provider`, `useFactory`, `useValue`, `lifecycle`, `ownership`, `multi` or `dependencies` next to `useExisting`. The other rows are reported by the build only: a property token as the alias token when its value type fits, an alias in `optimization.eager`, a token that names no token, a target that is a `multi` token, a target no container provides, a cycle, a token registered twice, and a disposable transient captured by a singleton. The `type-mismatch` of the build also stays silent where the checker cannot tell the type of a token, such as an abstract or generic class. The full list of codes is in [errors](../api/errors.md).
+
 ## PartialConfig
 
 ```typescript
@@ -208,7 +226,7 @@ The fields:
 | `scopeInputs` | `readonly InputToken[]` | The values each scope is given: a literal list of `useInterface<T>()` and `useProperty(...)` tokens. The builder then returns a `ContainerTemplate`. See [ContainerTemplate and BoundContainer](#containertemplate-and-boundcontainer) |
 | `extends` | `PartialConfig[]` | Inherit from partials |
 | `useContainer` | `CoreContainer \| Record<string, unknown>` | Parent container |
-| `optimization` | `Optimization` | `{ mode: 'open' }` (default) or `{ mode: 'closed', roots, eager? }`. See [From Open to Closed](/guide/closed-mode) |
+| `optimization` | `Optimization` | `{ mode: 'open' }` (default) or `{ mode: 'closed', roots, eager? }`. See [Profiles and closed mode](/guide/profiles#open-and-closed) |
 | `runtime` | `RuntimeProfile` | `{ profile: 'full' \| 'minimal' }`. See [Profiles](/guide/profiles) |
 
 ## CoreContainer and Container
@@ -262,6 +280,27 @@ type ContainerFor<C> = C extends { runtime: { profile: 'minimal' } } ? CoreConta
 | `observe`, `stateSnapshot` | Both profiles, `observation: true` builds only: `undefined` in any other build, so both are optional on the type. See [Observation events and the state snapshot](#observation-events-and-the-state-snapshot). |
 
 See [Container lifecycle](/guide/container-states), [Scopes](/guide/scopes) and [Profiles](/guide/profiles).
+
+### The test API <Badge type="tip" text="main only" />
+
+`override`, `overrideMany` and `clearOverrides` exist in the type of the full profile, and work only in a build with the plugin option `testOverrides: true`. They return promises: await them. Without the option they reject with `NEO_TEST_API_DISABLED`. A build with `testOverrides: true` and `NODE_ENV=production` fails: the choice is made at build time, and the generated code does not read `process`.
+
+An override replaces a **singleton**. Every override and every `clearOverrides()` resets all caches of that container. Objects you resolved before keep pointing at the old dependencies: drop them. The mock is borrowed and is never disposed by the container. `override` of a `multi` token rejects with `NEO_OVERRIDE_MULTI_UNSUPPORTED`.
+
+`overrideMany([[tokenA, factoryA], [tokenB, factoryB]])` replaces several tokens in one transition. The whole batch is checked first: a token twice (`NEO_OVERRIDE_DUPLICATE`), a factory that is not a function (`NEO_OVERRIDE_INVALID`) or a `multi` token refuses it, and then no factory is invoked, nothing is disposed and nothing changes. A valid batch runs one cleanup pass, so each owned singleton is disposed once, then installs every mock together. An async container needs `initialize()` again, as after `override`. An empty batch is checked against the state of the container and changes nothing. While one transition runs, a second `override`, `overrideMany` or `clearOverrides` rejects with `NEO_CONTAINER_BUSY`, and so do `destroy()` and `resolve()`.
+
+An override targets the target of an alias: `override` of the alias itself is refused with `NEO_OVERRIDE_ALIAS_UNSUPPORTED`, with no change, and the message names the target (`cannot override an alias: override its target 'ConsoleLogger'`). In `overrideMany` the whole batch is refused. The override also reaches an alias whose target is a token the `useContainer` parent provides: the child override of that token is read first, in the reference emitter and in the optimized one, and the parent keeps its own object.
+
+A factory that returns another type than its token is a compile error, with the public `Container` type and with the Program the ts-patch transformer builds. One limit: with `testOverrides` off, the generated member is `overrideMany(_entries: unknown)`, as `override(_token: unknown, _factory)` is. On the transformed Program of such a build, a wrong factory return compiles, and the call still rejects with `NEO_TEST_API_DISABLED` at run time.
+
+### `on('resolve')`
+
+The full profile has `on(event, listener)` for cross-cutting concerns such as logging, tracing or timing a factory, without wrapping each factory by hand. Unlike the test API it needs no build option and is meant for production too. It returns a function that unsubscribes.
+
+- It fires on every successful `resolve()`, whether the instance came from a fresh factory call, a cached singleton, an override, or a `useContainer` parent or legacy container.
+- Several listeners can be registered, each with its own unsubscribe function.
+- A listener that throws is caught and ignored: it never breaks the resolution it observes and never stops the other listeners.
+- `'resolve'` is the only event.
 
 ## InitializeOptions and AbortSignalLike <Badge type="tip" text="main only" />
 
@@ -461,9 +500,76 @@ interface ObservationChannel {
 function observationChannel(channel: ObservationChannel): ObservationSink;
 ```
 
-Every field is a scalar: an event holds no service, token object, error message or stack. What each field means, when events are published and what the counters count are in [Observability](/guide/observability).
+Every field is a scalar: an event holds no service, token object, error message or stack. How to turn it on and subscribe is in [Observability](/guide/observability). The rest of this section says what each field means, when events are published and what the counters count.
 
 `observationChannel` takes anything with `publish(message)`, a Node `diagnostics_channel` channel included. The package imports nothing from Node, so the types need no `@types/node`. A sink that is not a function, a clock that is not a function, a channel with no `publish`, and an event field that does not exist (`event.value`, `event.message`) are compile errors. The minimal profile has `observe` and `stateSnapshot` and still has no `on` and no `override`.
+
+### What an operation is
+
+An operation has a `start` event and an `end` event. There are three phases.
+
+| Phase | The operation | The end comes |
+|-------|---------------|---------------|
+| `construct` | A class provider or a factory builds a value. | When the constructor returns, or when the promise of an async factory settles. |
+| `initialize` | One async step of `initialize()`: the construct of an async singleton and the store of its value. | When that step has settled. |
+| `dispose` | The disposer of one value, from `destroy()`, from an override, or from the rollback of a failed initialization. | When the disposer returns, or when the promise it returns settles. |
+
+Each construct is observed where its creator builds it. A service that is already built is a cache hit: nothing is built, so nothing is published. A `useValue` registration and a scope input are not built by the container and publish nothing. A transient service publishes a pair each time it is resolved. A value that has no disposer is not a disposal.
+
+Each `start` a sink received has exactly one `end`, with `outcome` `ok` or `error`. An operation that began before a sink was subscribed ends without telling that sink, and one that began before the sink left ends without telling it either.
+
+### What an event holds
+
+Only scalars: `containerId`, `scopeId`, `registrationId`, `phase` and `kind`, and on an `end` also `outcome` and `durationMs`, and `errorCode` when the operation failed with a code that looks like `NEO_*`. An event never holds a service, a token object, an error message or a stack. The event is frozen, so a sink cannot change what the next sink receives.
+
+- `registrationId` is the id of the registration in the build artifact: the token id the graph uses, which is the `runtimeKey` of an exported token in the tokens manifest. A contribution to a multi token is `multi:<token id>:<index>`. A table from the build is how you turn an id into a name; the container does not carry names.
+- `containerId` is the opaque id of the container artifact. A scope has the id of its container.
+- `scopeId` is `root` for the container itself and `s1`, `s2`... for its scopes. Do not use it as a metric label: a service that makes a scope per request makes an unbounded number of ids. Keep it for sampled traces and logs.
+- `errorCode` is only a code of the error as the application threw it. A plain `Error` has none, and a `code` such as `ENOENT` or `neo_x` is dropped.
+- `durationMs` is never negative. A clock that throws or answers a value that is not a number when the operation ends does not lose the `end`: it is published without `durationMs`. A clock that fails at the `start` gives that sink no event for the operation, neither a `start` nor an `end`.
+
+### The clock
+
+Durations come from a monotonic clock in milliseconds. Pass your own with `observe(sink, { now })`. By default it is `performance.now`, read only while a sink is subscribed, and `Date.now` where there is no `performance`. With no sink subscribed the container reads no clock at all and builds no event object: the counters below still move, and that is all.
+
+### A sink cannot hurt the service
+
+A sink runs inside the operation it observes, so keep it fast. A sink must not call back into the container: not `resolve`, `initialize`, `destroy` or `observe`. It runs before the value it is told about is cached, so a call from it is not a supported way to read that value. What it throws is ignored. A promise it returns, or a value whose `then` throws, never leaves an unhandled rejection. The result of the operation, and the error it threw, are the ones the application would have seen without the sink.
+
+### The state snapshot
+
+`stateSnapshot()` answers a new object of scalars each time, to find a container that is stuck.
+
+- `state` is the state of the container asked. An async container has its state machine (`created`, `initializing`, `cancelling`, `ready`, `failed`, `destroying`, `destroyed`, and `reconfiguring` in the full profile). A sync container is `ready` from the start, `failed` after a failed override, and `destroying` then `destroyed` once `destroy()` has begun.
+- `constructs`, `initializes` and `disposes` count the operations that ended `ok`.
+- `failures` counts the operations of any phase that ended with an error. An async step that fails counts twice, its construct and its initialize.
+- `cancellations` counts the initializations cancelled with `initialize({ signal })`, counted when the signal aborts (see [Cancelling an initialization](#cancelling-an-initialization)).
+- `inFlight` counts the operations begun and not ended, per phase. A value that stays above zero is what is stuck.
+- `activeScopes` counts the scopes made by `createScope()` and not destroyed yet: a scope leaves the count when it is marked closed. A scope whose parent was destroyed is still counted until it is destroyed itself.
+
+The counters belong to the container and its scopes together. They move whether or not a sink is subscribed, and the snapshot holds no graph and no reference to the application.
+
+### What it does not do
+
+- It sends nothing over a network and subscribes nothing on its own.
+- A container with a `useContainer` parent reports its own operations only. The parent reports through its own `observe()`.
+- The disposals of the rollback of a failed initialization are observed with the id of the registration they close. A disposer that is looked up and refused (`NEO_*` protocol `TypeError`) is part of the failure the disposal reports, not an event of its own.
+- A sync container has no initialization to observe: its first construct is the first `construct` event.
+- The reference emitter writes the full surface for every profile, as it always did; only the optimized emitter, the default, gives the minimal profile its smaller surface.
+
+### Who sees what
+
+Both profiles have the two members. The minimal profile gets these two and nothing else of the full profile: no `on('resolve')`, no `override`. The full profile keeps `on('resolve')` as it was ([Profiles](/guide/profiles)).
+
+A sink subscribed to a container sees the events of the whole tree: the container and every scope made from it. A sink subscribed through a scope sees that tree too: the events of the root and of its sibling scopes, not only its own. Several sinks may be subscribed at once; each reads the clock it was given.
+
+The container or the scope that took a sink lets go of it as soon as its `destroy()` is over, after the dispose events it makes have reached the sink. Unsubscribing lets it go earlier. Destroying a scope releases the sinks taken through that scope only; destroying the root releases the sinks taken through the root only. A sink subscribed after the container or the scope is destroyed is never called, and `observe()` still answers a function to unsubscribe. A value that is not a function is refused with a `TypeError`.
+
+### Size and cost
+
+A build that does not ask for the observation is the build that never heard of it: its text is byte for byte the same. A build that asks for it adds, to each container, one helper class, two public members, a few private ones, and for each creator a wrapper method and the body under a second name. An observed container keeps the creator of every class provider, so a class provider that the accessor of the full open profile would have built in place is built by its creator instead.
+
+The runtime bench measures the three modes. With `NEOSYRINGE_BENCH_OBSERVATION=off,on-no-subscriber,on-subscriber` it adds the observation axis to each case: the module sizes (`module.raw`, `module.min`, `module.gzip`) and every time metric are reported per mode, `on-subscriber` subscribing one sink that does nothing. The run of the twelve flat size-10 cases is in the [final observation benchmark](https://github.com/djodjonx/neosyringe/blob/main/contributing/benchmarks/stage-j-final.md). Flat full open, module raw/min/gzip: off 33211/15368/4208, on with no subscriber 50396/23150/5883, on with one subscriber 50393/23147/5880.
 
 ## ContainerTemplate and BoundContainer <Badge type="tip" text="main only" />
 
@@ -508,6 +614,12 @@ requests.resolve(requestToken); // does not compile: the template has no resolve
 - **Values are borrowed.** `destroy()` of a scope disposes the singletons the scope owns, never a value it was given: an input is a borrowed `value` and has no disposal slot. See [states and ownership](/guide/scopes#scope-inputs).
 - **First construction sees them.** A lazy singleton, an `eager` root of a closed container and an async singleton read the values when they are first built. A closed container does not export an input: `scope.resolve(requestToken)` is `NEO_ROOT_NOT_EXPORTED` there, at build time when the call is visible.
 - **A destroyed scope releases its values.** The map it was built with, and the borrowed mark it set on each value it resolved, so the scope does not keep the objects you gave it alive. A `destroy()` refused with `NEO_CONTAINER_BUSY` (during an `override`) closes nothing and releases nothing: the scope still answers its values. A destroyed container throws `NEO_CONTAINER_DESTROYED`.
+
+### On the program the plugin rewrites
+
+Both emitters write the same members, in the four combinations of profile and mode. On the program the plugin rewrites, the exported container is typed by this class: `createScope` takes `{ values: readonly { token, useValue }[] }` there, with the tokens as string ids, so the types of the values are checked on the source program and not on the rewritten one. See [types](/api/types#containertemplate-and-boundcontainer).
+
+The same holds for `override`, `overrideMany` and `resolveMany` of a full container, with or without `testOverrides`, and for the context a factory receives: on the program the plugin rewrites, the factory is checked against its token for a class, an interface and a property token alike, and `override`, `overrideMany` and `resolveMany` take no bare `string`. `resolve` and `resolveAll` of the generated context still take `token: unknown`, and `createScope` still takes string ids. The transformer writes `useInterface<X>()` as `"id" as string & { __brand: 'InterfaceToken'; __type: X }` and `useProperty<T>(C, 'n')` as the same id typed `PropertyToken` with the `__class` of the source type (`unknown` when `C` is defaulted, `InstanceType<C>` otherwise), so the checker reads the interface type and the class. The emitted JavaScript is the same string `"id"`, and the bundler path, which does not type-check the generated text, keeps the plain string.
 
 ### resolve\<T\>(token: Token\<T\>): T
 

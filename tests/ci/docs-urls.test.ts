@@ -122,6 +122,8 @@ const IN_DEPTH_REDIRECTS = {
   '/guide/scoped-injections': '/guide/parent-container',
   '/guide/states-and-ownership': '/guide/container-states',
   '/guide/async-factories': '/guide/container-states',
+  '/guide/closed-mode': '/guide/profiles',
+  '/guide/generated-code': '/guide/how-it-works',
 };
 
 describe('the maintainer pages moved to contributing/', () => {

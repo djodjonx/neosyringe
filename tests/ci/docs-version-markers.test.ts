@@ -52,6 +52,7 @@ const NEW_SECTIONS: Record<string, readonly string[]> = {
     'Sync containers',
     'Standard protocols',
     'What the build checks in a factory',
+    'The test API',
   ],
   'docs/guide/cli.md': ['`doctor` — check the environment'],
   'docs/guide/disposable.md': ['`await using`'],

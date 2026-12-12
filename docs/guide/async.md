@@ -25,7 +25,7 @@ Running the example shows the early error (`NEO_NOT_INITIALIZED`), the value aft
 - It builds the async singletons in dependency order, and waits for each one before the services that need it. A factory that needs another async service lists it in `dependencies`. One at a time by default: [`initialization.concurrency`](/api/configuration#starting-async-services-at-the-same-time) lets independent ones start together.
 - Two `initialize()` calls at the same time share the work. A factory does not run twice.
 - A child of an async parent calls `await child.initialize()` too. It readies the parent as well.
-- In an **open** container, `initialize()` starts every async singleton you registered. In a [closed](./closed-mode.md) container it starts the ones the roots need, and those listed in `eager`.
+- In an **open** container, `initialize()` starts every async singleton you registered. In a [closed](./profiles.md#open-and-closed) container it starts the ones the roots need, and those listed in `eager`.
 
 ## Going further
 

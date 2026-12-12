@@ -1,0 +1,57 @@
+# How it works
+
+At build time the plugin replaces each `defineBuilderConfig()` call with a generated container class, in the same file. You never write or edit that class.
+
+<<< @/../examples/new-api/how-it-works.ts#container
+
+## Token resolution
+
+| Token type | How it is stored | How it is compared |
+|---|---|---|
+| Interface (`useInterface<T>()`) | String id derived from the type name | `token === "ILogger_abc123"` |
+| Class | Reference to the class constructor | `token === ConsoleLogger` |
+| Property (`useProperty<T>()`) | String id bound to class and parameter name | `token === "PropertyToken:ApiService.apiUrl"` |
+
+`useInterface<T>()` is replaced at compile time because the id must match at the registration and at the resolve.
+
+All services are singletons by default: the container caches each instance the first time it builds it. A transient service skips the cache.
+
+## What ends up in your build
+
+The size of the generated class depends on your graph and on the [profile](./profiles.md).
+
+## Scope inputs <Badge type="tip" text="main only" />
+
+A container that declares `scopeInputs` gets more members in its class. A container without them gets none.
+
+- A plan of the declared inputs, built once with the class.
+- A third constructor parameter for the values of the scope. Without it, the model is the unbound one: its `resolve()` and `initialize()` refuse with `NEO_SCOPE_INPUTS_UNBOUND`.
+- `createScope(options)`, which checks the parents, reads and validates the values, and builds the scope.
+- An input is a borrowed singleton with no provider and no disposal slot: the container never disposes it.
+
+Both emitters write the same members. The types of a rewritten program are in [Types](/api/types#containertemplate-and-boundcontainer).
+
+## Inspect the output
+
+Open the file after your build runs. With Vite, the output lands in `dist/`.
+
+`debug` is a build option, off by default, and forced off in production:
+
+```js
+neoSyringePlugin.vite({ debug: true }) // or .rollup(), .webpack(), .esbuild()
+```
+
+```json
+{ "transform": "@djodjonx/neosyringe-plugin/transformer", "debug": true }
+```
+
+The second entry is the ts-patch transformer in `tsconfig.json`. The choice is made at build time: when it is off, the token data is never written. The editor plugin never generates a container, so `debug` does nothing there. See [IDE plugin](/guide/ide-plugin).
+
+With the option on, the container lists its tokens:
+
+```js
+console.log(container._graph); // ["ILogger_a1b2c3d4", "UserService_e5f6a7b8", ...]
+console.log(container._dependencyGraph); // [{ token: "UserService_e5f6a7b8", dependencies: ["ILogger_a1b2c3d4"] }]
+```
+
+`_graph` is `[]` when the option is off, so reading it never breaks. Error messages name the container and a readable token: `[AppContainer] Service not found or token not registered: UnknownToken`.
