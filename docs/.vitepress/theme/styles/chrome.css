@@ -40,10 +40,111 @@
   color: var(--link);
 }
 
-:root .VPNavBar .VPSwitchAppearance,
 :root .VPNavBar .VPSocialLink {
   width: 40px;
   height: 40px;
+}
+
+/* The theme button: a 40px box, the icon at its centre, a 1px line border, no fill (DESIGN.md "Header"). The default theme draws a
+   40 x 22 switch with a 18px knob that slides; the knob stays, static and bare, and holds the icon. */
+:root:root .VPNavBar .VPSwitchAppearance {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background-color: transparent;
+}
+
+:root:root .VPNavBar .VPSwitchAppearance:hover {
+  border-color: var(--mut);
+}
+
+:root:root .VPNavBar .VPSwitchAppearance .check {
+  position: static;
+  width: 18px;
+  height: 18px;
+  background-color: transparent;
+  box-shadow: none;
+  transform: none;
+}
+
+:root:root .VPNavBar .VPSwitchAppearance .icon {
+  width: 18px;
+  height: 18px;
+  overflow: visible;
+}
+
+:root:root .VPNavBar .VPSwitchAppearance .icon [class^='vpi-'] {
+  top: 0;
+  left: 0;
+  width: 18px;
+  height: 18px;
+  color: var(--ink);
+}
+
+/* The version of the package, mono 13px, after the search and before the theme button. */
+:root .VPNavBar .neo-version {
+  order: 1;
+  margin: 0 12px;
+  font-family: var(--vp-font-family-mono);
+  font-size: 13px;
+  color: var(--mut);
+}
+
+:root .VPNavBar .content-body > .VPNavBarAppearance,
+:root .VPNavBar .content-body > .VPSocialLinks,
+:root .VPNavBar .content-body > .VPNavBarExtra,
+:root .VPNavBar .content-body > .VPNavBarHamburger {
+  order: 2;
+}
+
+@media (max-width: 767px) {
+  :root .VPNavBar .neo-version {
+    display: none;
+  }
+
+  /* The home has no sidebar, so at phone width its nav is a second row of the header, under the 62px of the first. */
+  :root .VPNavBar.home {
+    height: calc(var(--vp-nav-height) + 44px);
+  }
+
+  :root .VPNavBar.home .VPNavBarMenu {
+    position: absolute;
+    top: var(--vp-nav-height);
+    right: 0;
+    left: 0;
+    display: flex;
+    gap: 20px;
+    height: 44px;
+    padding: 0 24px;
+    pointer-events: auto;
+  }
+
+  :root .VPNavBar.home .VPNavBarMenuLink,
+  :root .VPNavBar.home .VPNavBarMenuGroup .button {
+    height: 44px;
+    padding: 0;
+    line-height: 44px;
+  }
+
+  /* Five plain entries fit in 375px with the 20px gaps of the comp: the chevrons of the three menus are left out. */
+  :root .VPNavBar.home .VPNavBarMenuGroup .text-icon {
+    display: none;
+  }
+
+  :root .VPNavBar.home .VPNavBarMenuGroup .menu {
+    right: auto;
+    left: 0;
+  }
+
+  :root .VPNavBar.home .VPNavBarMenuGroup:nth-last-child(-n + 2) .menu {
+    right: 0;
+    left: auto;
+  }
 }
 
 /* Local search button and modal. */
@@ -119,6 +220,13 @@
 }
 
 :root .VPSidebarItem.level-0.is-active > .item .link > .text {
+  color: var(--ink);
+}
+
+/* The default theme colours the current item with `.VPSidebarItem.level-N.is-active > .item .link > .text[data-v-x]`: seven
+   classes. Three `:root` and the five classes of the path make eight, so the colour is `--ink` at every depth. */
+:root:root:root .VPSidebarItem.is-active > .item > .link > .text {
+  font-weight: 600;
   color: var(--ink);
 }
 

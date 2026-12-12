@@ -1,9 +1,10 @@
 /*
  * The DESIGN.md tokens, mapped onto the --vp-* variables of the default theme.
- * `:root.dark` is there so these win over the dark values the default theme sets on `.dark`.
+ * `:root:root` and `:root.dark` have a specificity of two classes: they win over the default theme, which sets its light
+ * values on `:root` and its dark ones on `.dark` and comes after this file in the build. A bare `:root` ties and loses.
  */
 
-:root,
+:root:root,
 :root.dark {
   --vp-font-family-base: 'Figtree', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --vp-font-family-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
