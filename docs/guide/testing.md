@@ -8,7 +8,7 @@ Replace a service with a mock, await the call, then resolve. This needs a build 
 
 ## Build with `testOverrides: true`
 
-`testOverrides: true` is an option of the build plugin: see [Configuration](/api/configuration#plugin-options). It turns the test API on for a test build. It is off by default, and a production build refuses it.
+`testOverrides: true` is an option of the build plugin: see [Plugin options](/api/plugin-options). It turns the test API on for a test build. It is off by default, and a production build refuses it.
 
 The test API belongs to the full profile. A `minimal` container has no `override` and no `on`: see [Profiles](./profiles.md).
 

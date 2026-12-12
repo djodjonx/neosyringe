@@ -7,10 +7,12 @@
 export const PUBLIC_URLS: readonly string[] = [
   '/',
   '/api/cli',
+  '/api/compatibility',
   '/api/configuration',
   '/api/container',
   '/api/errors',
   '/api/functions',
+  '/api/plugin-options',
   '/api/types',
   '/benchmarks/G04-incremental-session',
   '/benchmarks/G15-light-loading',

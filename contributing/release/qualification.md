@@ -338,7 +338,7 @@ In the current tree, `pnpm test` in `packages/core` passed 2030 tests in 138 fil
 
 ## Topic 22: optional production observation
 
-The build option `observation` adds `observe(sink, options?)` and `stateSnapshot()` to every container and events around each construct, initialize step and dispose. It is off by default and allowed in production. The contract is in [Observability](https://djodjonx.github.io/neosyringe/guide/observability); the types are in [Types](https://djodjonx.github.io/neosyringe/api/types#observation-events-and-the-state-snapshot); the option is in [Configuration](https://djodjonx.github.io/neosyringe/api/configuration#plugin-options). The option is read by the plugin (`packages/unplugin/src/index.ts:51`) and by the transformer (`packages/unplugin/src/transformer.ts:69`), and reaches the generator in the one place that builds it (`packages/unplugin/src/session.ts:785`).
+The build option `observation` adds `observe(sink, options?)` and `stateSnapshot()` to every container and events around each construct, initialize step and dispose. It is off by default and allowed in production. The contract is in [Observability](https://djodjonx.github.io/neosyringe/guide/observability); the types are in [Types](https://djodjonx.github.io/neosyringe/api/types#observation-events-and-the-state-snapshot); the option is in [Plugin options](https://djodjonx.github.io/neosyringe/api/plugin-options). The option is read by the plugin (`packages/unplugin/src/index.ts:51`) and by the transformer (`packages/unplugin/src/transformer.ts:69`), and reaches the generator in the one place that builds it (`packages/unplugin/src/session.ts:785`).
 
 | Item | Where | Status |
 |------|-------|--------|

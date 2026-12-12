@@ -64,4 +64,4 @@ npm install -D @djodjonx/neosyringe-plugin rolldown typescript
 ## Next
 
 - [Installation](/guide/installation): requirements and the TypeScript range.
-- [Plugin options](/api/configuration#plugin-options): every option of the plugin.
+- [Plugin options](/api/plugin-options): every option of the plugin.
