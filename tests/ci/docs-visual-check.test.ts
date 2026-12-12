@@ -56,6 +56,9 @@ describe('docs visual check wiring', () => {
     expect(upload, 'upload').toBeGreaterThan(check);
     expect(steps[upload]?.uses).toMatch(/^actions\/upload-artifact@[0-9a-f]{40}$/);
     expect(steps[upload]?.with?.path).toBe('docs-visual');
+    const lines = readFileSync(path.join(root, 'scripts/docs/visual-check.mjs'), 'utf8').split('\n');
+    const header = lines.slice(0, lines.findIndex((line) => !line.startsWith('//'))).join('\n');
+    expect(header, 'the script header').toContain('node scripts/docs/visual-check.mjs docs/.vitepress/dist');
   });
 
   it('test:docs-visual runs tests/docs-visual and test:ci does not collect it (A9)', () => {
