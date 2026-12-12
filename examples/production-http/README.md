@@ -88,7 +88,7 @@ The work must cover everything that reads the scope. A promise that is left runn
 
 ### Resources that arrive late
 
-When the client leaves during `initialize`, the signal aborts and `initialize` rejects at once. A factory that does not honour the signal is still running: `destroy()` waits for it and disposes what it produces **before** the scope close completes (see [cancelling an initialization](../../docs/api/types.md#cancelling-an-initialization)). The pilot has both factories, one that stops on the signal (`hold-honour`) and one that does not (`late-resource`), and the tests check the order: built late, disposed, then the close ends.
+When the client leaves during `initialize`, the signal aborts and `initialize` rejects at once. A factory that does not honour the signal is still running: `destroy()` waits for it and disposes what it produces **before** the scope close completes (see [cancelling an initialization](../../docs/api/container.md#cancelling-an-initialization)). The pilot has both factories, one that stops on the signal (`hold-honour`) and one that does not (`late-resource`), and the tests check the order: built late, disposed, then the close ends.
 
 ### Drain and stop in detail
 
