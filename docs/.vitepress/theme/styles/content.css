@@ -107,7 +107,7 @@
 :root .vp-doc [class*='language-'] pre,
 :root .vp-doc [class*='language-'] code,
 :root .vp-doc :not(pre) > code,
-:root .vp-code-group .tabs label {
+:root .vp-code-group .tabs [role='tab'] {
   font-variant-ligatures: none;
   font-feature-settings: 'liga' 0, 'calt' 0;
 }
@@ -129,22 +129,44 @@
   background-color: var(--surf);
 }
 
-:root .vp-code-group .tabs label {
+:root .vp-code-group .tabs [role='tab'] {
+  position: relative;
+  display: inline-block;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  background: none;
   padding: 0 16px;
   font-family: var(--vp-font-family-base);
   font-size: 13.5px;
   font-weight: 500;
   line-height: 42px;
   color: var(--code-mut);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.25s;
 }
 
-:root .vp-code-group input:checked + label,
-:root .vp-code-group .tabs label:hover {
+:root .vp-code-group input:checked + [role='tab'],
+:root .vp-code-group .tabs [role='tab']:hover {
   color: var(--code-ink);
 }
 
-:root .vp-code-group .tabs label::after {
+:root .vp-code-group .tabs [role='tab']::after {
+  position: absolute;
+  right: 8px;
+  bottom: -1px;
+  left: 8px;
+  z-index: 1;
   height: 2px;
+  border-radius: 2px;
+  content: '';
+  background-color: transparent;
+  transition: background-color 0.25s;
+}
+
+:root .vp-code-group input:checked + [role='tab']::after {
+  background-color: var(--vp-code-tab-active-bar-color);
 }
 
 :root .vp-code-group div[class*='language-'] {

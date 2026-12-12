@@ -108,12 +108,15 @@ async function main(args, cwd) {
             const tab = await context.newPage()
             const response = await tab.goto(`${origin}${SITE_BASE.replace(/\/$/, '')}${page}`, { waitUntil: 'load' })
             if (!response || response.status() !== 200) throw new Error(`${page} answered ${response?.status()}`)
+            // The web fonts decide the line breaks: measure and shoot once they are in.
+            await tab.evaluate(() => document.fonts.ready)
             const scrollWidth = await tab.evaluate(() => document.documentElement.scrollWidth)
             console.log(`measure ${page} ${width} ${mode} ${scrollWidth} ${width}`)
             if (scrollWidth > width) {
               console.log(`overflow ${page} ${width} ${mode} ${scrollWidth}`)
               overflowed = true
             }
+            await tab.evaluate(() => document.fonts.ready)
             await tab.screenshot({ path: path.join(outDir, `${slug(page)}-${width}-${mode}.png`), fullPage: true })
             await tab.close()
           }
