@@ -6,6 +6,7 @@
  */
 export const PUBLIC_URLS: readonly string[] = [
   '/',
+  '/api/cli',
   '/api/configuration',
   '/api/errors',
   '/api/functions',
@@ -79,4 +80,7 @@ export const PUBLIC_URLS: readonly string[] = [
   '/release/exact-archives',
   '/release/qualification',
   '/release/typescript-7',
+  '/tools/cli',
+  '/tools/editor',
+  '/tools/graph',
 ]

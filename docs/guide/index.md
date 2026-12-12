@@ -8,7 +8,7 @@ NeoSyringe is dependency injection for TypeScript, resolved at build time. A plu
 
 - Your classes stay plain: no decorators and no `reflect-metadata`.
 - `useInterface<T>()` gives an interface a token. The build derives its id.
-- A missing provider, a cycle or a duplicate stops the build, and the IDE plugin and the [CLI](./cli.md) report it too.
+- A missing provider, a cycle or a duplicate stops the build, and the IDE plugin and the [CLI](/tools/cli) report it too.
 - `container.resolve(UserService)` returns `UserService`: the type follows the token.
 
 A missing provider is reported like this:

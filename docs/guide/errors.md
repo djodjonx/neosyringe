@@ -45,4 +45,4 @@ Fix: Add a dependencies list to the factory: dependencies: [] when it needs noth
 
 - The full list of codes, with their causes: [Error reference](/api/errors).
 - Other frequent codes: [`NEO_MISSING_PROVIDER`](/api/errors#reported-at-build-time) and [`NEO_CYCLE`](/api/errors#reported-at-build-time).
-- The editor plugin and the CLI options: [IDE plugin](./ide-plugin.md) and [CLI](./cli.md).
+- The editor plugin and the CLI options: [Editor plugin](/tools/editor) and [CLI](/tools/cli).

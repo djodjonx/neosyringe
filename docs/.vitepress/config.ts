@@ -3,6 +3,95 @@ import { withMermaid } from 'vitepress-plugin-mermaid'
 import { REDIRECTS } from './redirects'
 import { SITE_BASE, writeRedirectStubs } from './redirect-stubs'
 
+/** The sidebar of the guide pages. The Tools pages (`/tools/`) show the same one. */
+const guideSidebar = [
+  {
+    text: 'Introduction',
+    items: [
+      { text: 'Introduction', link: '/guide/' },
+      { text: 'Quick start', link: '/guide/quick-start' },
+      { text: 'Installation', link: '/guide/installation' },
+      { text: 'Comparison', link: '/guide/comparison' },
+    ]
+  },
+  {
+    text: 'Set up by toolchain',
+    items: [
+      { text: 'Vite', link: '/guide/setup/vite' },
+      { text: 'Rollup and Rolldown', link: '/guide/setup/rollup' },
+      { text: 'webpack and Rspack', link: '/guide/setup/webpack' },
+      { text: 'esbuild', link: '/guide/setup/esbuild' },
+      { text: 'TypeScript alone (tsc)', link: '/guide/setup/tsc' },
+    ]
+  },
+  {
+    text: 'Essentials',
+    items: [
+      { text: 'Core concepts', link: '/guide/concepts' },
+      { text: 'Registering services', link: '/guide/registering' },
+      { text: 'Factories', link: '/guide/factories' },
+      { text: 'Resolving', link: '/guide/resolving' },
+      { text: 'Lifecycles', link: '/guide/lifecycle' },
+      { text: 'Splitting the config', link: '/guide/partials' },
+      { text: 'Async services', link: '/guide/async' },
+      { text: 'Cleaning up', link: '/guide/disposable' },
+      { text: 'Build-time errors', link: '/guide/errors' },
+    ]
+  },
+  {
+    text: 'In depth',
+    items: [
+      { text: 'Parent containers', link: '/guide/parent-container' },
+      { text: 'Scopes', link: '/guide/scopes' },
+      { text: 'Container lifecycle', link: '/guide/container-states' },
+      { text: 'Aliases', link: '/guide/aliases' },
+      { text: 'Multi registration', link: '/guide/multi' },
+      { text: 'Several containers per file', link: '/guide/multi-containers' },
+      { text: 'Profiles and closed mode', link: '/guide/profiles' },
+      { text: 'Observability', link: '/guide/observability' },
+      { text: 'Testing', link: '/guide/testing' },
+      { text: 'Monorepos', link: '/guide/monorepos' },
+      { text: 'How it works', link: '/guide/how-it-works' },
+    ]
+  },
+  {
+    text: 'Migrating',
+    items: [
+      { text: 'Migrate from another DI library', link: '/guide/migrate-from-other-di' },
+      { text: 'Upgrading', link: '/guide/upgrading' },
+    ]
+  },
+  {
+    text: 'Advanced',
+    items: [
+      { text: 'Request Scopes in Node HTTP', link: '/guide/production-http' },
+      { text: 'Production Support', link: '/guide/production-support' },
+    ]
+  },
+  {
+    text: 'Tools',
+    items: [
+      { text: 'Editor plugin', link: '/tools/editor' },
+      { text: 'CLI', link: '/tools/cli' },
+      { text: 'Graph viewer', link: '/tools/graph' },
+    ]
+  }
+]
+
+/** The sidebar of the API pages. */
+const apiSidebar = [
+  {
+    text: 'API Reference',
+    items: [
+      { text: 'Types', link: '/api/types' },
+      { text: 'Functions', link: '/api/functions' },
+      { text: 'Configuration', link: '/api/configuration' },
+      { text: 'Error Reference', link: '/api/errors' },
+      { text: 'CLI', link: '/api/cli' },
+    ]
+  }
+]
+
 export default withMermaid(defineConfig({
   title: 'NeoSyringe',
   description: 'Compile-Time Dependency Injection for TypeScript',
@@ -83,90 +172,9 @@ export default withMermaid(defineConfig({
     ],
 
     sidebar: {
-      '/guide/': [
-        {
-          text: 'Introduction',
-          items: [
-            { text: 'Introduction', link: '/guide/' },
-            { text: 'Quick start', link: '/guide/quick-start' },
-            { text: 'Installation', link: '/guide/installation' },
-            { text: 'Comparison', link: '/guide/comparison' },
-          ]
-        },
-        {
-          text: 'Set up by toolchain',
-          items: [
-            { text: 'Vite', link: '/guide/setup/vite' },
-            { text: 'Rollup and Rolldown', link: '/guide/setup/rollup' },
-            { text: 'webpack and Rspack', link: '/guide/setup/webpack' },
-            { text: 'esbuild', link: '/guide/setup/esbuild' },
-            { text: 'TypeScript alone (tsc)', link: '/guide/setup/tsc' },
-          ]
-        },
-        {
-          text: 'Essentials',
-          items: [
-            { text: 'Core concepts', link: '/guide/concepts' },
-            { text: 'Registering services', link: '/guide/registering' },
-            { text: 'Factories', link: '/guide/factories' },
-            { text: 'Resolving', link: '/guide/resolving' },
-            { text: 'Lifecycles', link: '/guide/lifecycle' },
-            { text: 'Splitting the config', link: '/guide/partials' },
-            { text: 'Async services', link: '/guide/async' },
-            { text: 'Cleaning up', link: '/guide/disposable' },
-            { text: 'Build-time errors', link: '/guide/errors' },
-          ]
-        },
-        {
-          text: 'In depth',
-          items: [
-            { text: 'Parent containers', link: '/guide/parent-container' },
-            { text: 'Scopes', link: '/guide/scopes' },
-            { text: 'Container lifecycle', link: '/guide/container-states' },
-            { text: 'Aliases', link: '/guide/aliases' },
-            { text: 'Multi registration', link: '/guide/multi' },
-            { text: 'Several containers per file', link: '/guide/multi-containers' },
-            { text: 'Profiles and closed mode', link: '/guide/profiles' },
-            { text: 'Observability', link: '/guide/observability' },
-            { text: 'Testing', link: '/guide/testing' },
-            { text: 'Monorepos', link: '/guide/monorepos' },
-            { text: 'How it works', link: '/guide/how-it-works' },
-          ]
-        },
-        {
-          text: 'Migrating',
-          items: [
-            { text: 'Migrate from another DI library', link: '/guide/migrate-from-other-di' },
-            { text: 'Upgrading', link: '/guide/upgrading' },
-          ]
-        },
-        {
-          text: 'Advanced',
-          items: [
-            { text: 'Request Scopes in Node HTTP', link: '/guide/production-http' },
-            { text: 'Production Support', link: '/guide/production-support' },
-          ]
-        },
-        {
-          text: 'Tools',
-          items: [
-            { text: 'CLI Validator', link: '/guide/cli' },
-            { text: 'IDE Plugin', link: '/guide/ide-plugin' },
-            { text: 'Graph Visualization', link: '/guide/graph-visualization' },
-          ]
-        }
-      ],
-      '/api/': [
-        {
-          text: 'API Reference',
-          items: [
-            { text: 'Types', link: '/api/types' },
-            { text: 'Functions', link: '/api/functions' },
-            { text: 'Configuration', link: '/api/configuration' },
-            { text: 'Error Reference', link: '/api/errors' },
-          ]
-        }
-      ]
+      '/guide/': guideSidebar,
+      '/tools/': guideSidebar,
+      '/api/': apiSidebar,
     },
 
     socialLinks: [
