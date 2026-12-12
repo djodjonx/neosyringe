@@ -24,7 +24,10 @@ const logger = useInterface<Logger>();
 // You write this. The build plugin replaces the call with a generated container class.
 export const container = defineBuilderConfig({
   name: 'AppContainer',
-  injections: [{ token: logger, provider: ConsoleLogger }, { token: ApiService }],
+  injections: [
+    { token: logger, provider: ConsoleLogger },
+    { token: ApiService },
+  ],
 });
 // #endregion container
 

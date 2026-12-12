@@ -1,0 +1,155 @@
+/*
+ * The facing panel of /guide/how-it-works (DESIGN.md "Facing panel"): "Your code" beside "Build output", stacked under 900px.
+ * A pane is a code block of the site whose header row holds the pane label. Pair markers are the discs in the left gutter.
+ */
+:root .vp-doc .facing-panel {
+  margin: 20px 0;
+}
+
+:root .vp-doc .facing-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 899px) {
+  :root .vp-doc .facing-panes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+:root .vp-doc .facing-pane {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--cline2);
+  border-radius: 10px;
+  background-color: var(--surf);
+  overflow: hidden;
+}
+
+:root .vp-doc .facing-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  height: 42px;
+  padding: 0 16px;
+  font-family: var(--vp-font-family-base);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 42px;
+  color: var(--code-mut);
+  pointer-events: none;
+}
+
+:root .vp-doc .facing-label-output {
+  color: var(--typ);
+}
+
+/* The block inside a pane: no border or radius of its own, the label stands where the language was. */
+:root .vp-doc .facing-pane div[class*='language-'] {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+:root .vp-doc .facing-pane div[class*='language-'] > span.lang {
+  display: none;
+}
+
+:root .vp-doc .facing-pane div[class*='language-'] code {
+  padding: 0 16px 0 44px;
+}
+
+/* The lines of a pair. The marker sits in the 36px gutter, on the first line of each pair. */
+:root .vp-doc .facing-pane code .line {
+  position: relative;
+}
+
+:root .vp-doc .facing-pane code .line[data-pair-first]::before {
+  content: attr(data-pair);
+  position: absolute;
+  top: calc(0.85em - 8.5px);
+  left: -34px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background-color: var(--pin-bg);
+  color: var(--pin-ink);
+  font-family: var(--vp-font-family-base);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+  text-indent: 0;
+  white-space: normal;
+}
+
+:root .vp-doc .facing-pane code .line.is-on {
+  background-color: var(--hl);
+  box-shadow: -44px 0 0 0 var(--hl), 16px 0 0 0 var(--hl);
+}
+
+/* The legend: one button per pair. */
+:root .vp-doc .facing-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+:root .vp-doc .facing-legend button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background-color: transparent;
+  color: var(--ink);
+  font-family: var(--vp-font-family-base);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+:root .vp-doc .facing-legend button[aria-pressed='true'] {
+  border-color: var(--acc-edge);
+  background-color: var(--acc-soft);
+}
+
+:root .vp-doc .facing-legend button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+:root .vp-doc .facing-disc {
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background-color: var(--pin-bg);
+  color: var(--pin-ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+}
+
+@media (max-width: 819px) {
+  :root .vp-doc .facing-legend button {
+    min-height: 44px;
+  }
+}
+
+/* The page with a facing panel drops the outline and takes a 960px column, so the panes get room (DESIGN.md "Spacing"). */
+:root .VPDoc:has(.facing-panel) .content-container,
+:root .VPDoc.has-aside:has(.facing-panel) .content-container {
+  max-width: 960px;
+}
+
+:root .VPDoc:has(.facing-panel) .aside {
+  display: none;
+}

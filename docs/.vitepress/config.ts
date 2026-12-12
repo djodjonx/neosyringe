@@ -4,6 +4,9 @@ import { REDIRECTS } from './redirects'
 import { SITE_BASE, writeRedirectStubs } from './redirect-stubs'
 import { tableLabels } from './markdown/table-labels'
 import { codeTheme } from './markdown/code-theme'
+import { codeLines } from './markdown/code-lines'
+import { codeBlocks } from './markdown/code-blocks'
+import { errorCards } from './markdown/error-cards'
 
 /** Sora, Figtree and JetBrains Mono: the three faces of DESIGN.md. */
 const FONTS =
@@ -175,10 +178,13 @@ export default withMermaid(defineConfig({
 
   markdown: {
     theme: codeTheme,
+    codeTransformers: [codeLines],
     // Callout titles in sentence case: "Tip", "Warning" (DESIGN.md, Callouts).
     container: { tipLabel: 'Tip', warningLabel: 'Warning', dangerLabel: 'Danger', infoLabel: 'Info', detailsLabel: 'Details' },
     config(md) {
       md.use(tableLabels)
+      md.use(codeBlocks)
+      md.use(errorCards)
     },
   },
 
