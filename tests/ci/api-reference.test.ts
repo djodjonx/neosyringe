@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import * as ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PUBLIC_URLS } from '../../docs/.vitepress/public-urls';
+import { fixHintOf } from '../../packages/core/src/analyzer/errors/actionableDiagnostic';
+import type { DiagnosticCode, DiagnosticReason } from '../../packages/core/src/analyzer/types';
 import { SUPPORTED_TYPESCRIPT } from '../../packages/core/src/typescriptSupport';
 import { proseWords } from '../../scripts/docs/prose-words.mjs';
 
@@ -12,6 +14,7 @@ import { proseWords } from '../../scripts/docs/prose-words.mjs';
 // `types.md`. Functions and container types follow one template: Type, Details, Example, See also.
 // Part 2 of 3: `configuration.md` is the Container config, `plugin-options.md` has one H2 per option of the plugin,
 // `compatibility.md` holds the supported versions in one table, and the flag tables of `cli.md` have one shape.
+// Part 3 of 3: `errors.md` has one H2 per `NEO_*` code the sources emit, each Fix equals `fixHintOf`, and the sidebar group is `Reference`.
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const ENTRY = 'packages/neosyringe/src/index.ts';
@@ -496,5 +499,245 @@ describe('API reference', () => {
     }
     expect(checked, 'files read').toBeGreaterThan(100);
     expect(offenders).toEqual([]);
+  });
+});
+
+const ERRORS = 'docs/api/errors.md';
+const RESERVED = 'NEO_IMPORT_UNRESOLVED';
+const TYPES_FILE = 'packages/core/src/analyzer/types.ts';
+const LABELS = ['**Message**', '**Cause**', '**Fix**', '**Example**'] as const;
+
+/** The source files under `src` of each package of the repository at `repo`. */
+function sourcesOf(repo: string): string[] {
+  const packages = path.join(repo, 'packages');
+  if (!existsSync(packages)) return [];
+  const walk = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : walk(full);
+      return /\.(?:[cm]?[jt]s|tsx)$/.test(entry.name) ? [full] : [];
+    });
+  return readdirSync(packages).flatMap((name) => (existsSync(path.join(packages, name, 'src')) ? walk(path.join(packages, name, 'src')) : []));
+}
+
+/** The members of a union type `export type <name> = 'a' | 'b';` of `types.ts` in the repository at `repo`. */
+function unionOf(repo: string, name: string): string[] {
+  const file = path.join(repo, TYPES_FILE);
+  if (!existsSync(file)) return [];
+  const body = new RegExp(`export type ${name} =([^;]*);`).exec(readFileSync(file, 'utf8'))?.[1] ?? '';
+  return [...body.matchAll(/'([^']+)'/g)].map((match) => match[1] ?? '');
+}
+
+/**
+ * The `NEO_*` codes the sources of the repository at `repo` emit: a member of `DiagnosticCode`, the first literal of a
+ * `_neoFail(`, `__neoFail(` or `fail(` call, or a literal that starts `NEO_X:`.
+ */
+function emittedCodesOf(repo: string): string[] {
+  const found = new Set(unionOf(repo, 'DiagnosticCode'));
+  for (const file of sourcesOf(repo)) {
+    const text = readFileSync(file, 'utf8');
+    for (const match of text.matchAll(/\b(?:_?_?neoFail|fail)\(\s*['"`](NEO_[A-Z0-9_]+)/g)) found.add(match[1] ?? '');
+    for (const match of text.matchAll(/['"`](NEO_[A-Z0-9_]+):/g)) found.add(match[1] ?? '');
+  }
+  return [...found].sort();
+}
+
+/** The text of the entry of a code: from `## code` to the next H2, outside the fences. */
+function entryOf(markdown: string, code: string): string | undefined {
+  return sections(markdown).find((entry) => entry.title === code)?.body;
+}
+
+/** The H2 of the page that are a `NEO_*` code. */
+function codeTitlesOf(markdown: string): string[] {
+  return sections(markdown).map((entry) => entry.title).filter((title) => /^NEO_[A-Z0-9_]+$/.test(title));
+}
+
+/** One line per emitted code with no H2 or with more than one. */
+function missingEntriesOf(codes: readonly string[], markdown: string): string[] {
+  const titles = codeTitlesOf(markdown);
+  return codes.flatMap((code) => {
+    const count = titles.filter((title) => title === code).length;
+    return count === 1 ? [] : [count === 0 ? `${code}: no H2` : `${code}: ${count} H2`];
+  });
+}
+
+/** One line per H2 `NEO_*` that no source emits, the reserved code excepted. */
+function strayEntriesOf(codes: readonly string[], markdown: string): string[] {
+  return codeTitlesOf(markdown).filter((title) => title !== RESERVED && !codes.includes(title)).map((title) => `${title}: no source emits it`);
+}
+
+/** The Fix lines of an entry, by reason (`''` for no reason). */
+function fixLinesOf(entry: string): Map<string, string> {
+  const found = new Map<string, string>();
+  for (const line of entry.split('\n')) {
+    const match = /^\*\*Fix\*\*(?: \(reason `([a-z-]+)`\))?: (.*)$/.exec(line.trim());
+    if (match) found.set(match[1] ?? '', (match[2] ?? '').trim());
+  }
+  return found;
+}
+
+/** The first quoted token of the Message of an entry: the text between `**Message**` and `**Cause**`. */
+function tokenOf(entry: string): string | undefined {
+  const from = entry.indexOf('**Message**');
+  const to = entry.indexOf('**Cause**');
+  return /'([^']+)'/.exec(from === -1 || to === -1 ? '' : entry.slice(from, to))?.[1];
+}
+
+/**
+ * One line per (code, reason) whose Fix line is missing, or differs from the real `fixHintOf`. A reason needs its own
+ * line only when its hint differs from the hint with no reason. The test passes no chain.
+ */
+function fixProblemsOf(markdown: string): string[] {
+  const codes = unionOf(root, 'DiagnosticCode') as DiagnosticCode[];
+  const reasons = unionOf(root, 'DiagnosticReason') as DiagnosticReason[];
+  const problems: string[] = [];
+  for (const code of codes) {
+    const entry = entryOf(markdown, code);
+    if (entry === undefined) {
+      problems.push(`${code}: no H2`);
+      continue;
+    }
+    const token = tokenOf(entry);
+    const lines = fixLinesOf(entry);
+    const base = fixHintOf({ code, ...(token !== undefined ? { token } : {}) }) ?? '';
+    const wanted = new Map<string, string>([['', base]]);
+    for (const reason of reasons) {
+      const hint = fixHintOf({ code, ...(token !== undefined ? { token } : {}), reason }) ?? '';
+      if (hint !== base) wanted.set(reason, hint);
+    }
+    for (const [reason, hint] of wanted) {
+      const name = reason === '' ? code : `${code} (reason ${reason})`;
+      const written = lines.get(reason);
+      if (written === undefined) problems.push(`${name}: no Fix line`);
+      else if (written !== hint) problems.push(`${name}: the page says "${written}", fixHintOf says "${hint}"`);
+    }
+    for (const reason of lines.keys()) if (!wanted.has(reason)) problems.push(`${code} (reason ${reason}): a Fix line the hint does not need`);
+  }
+  return problems;
+}
+
+/** The link targets of one markdown file that resolve to `/api/errors#...`, as `[target, fragment]`. */
+function errorsLinksOf(file: string, markdown: string): [string, string][] {
+  const found: [string, string][] = [];
+  const inDocs = file.startsWith('docs/') ? `/${path.posix.dirname(file.slice('docs/'.length))}` : undefined;
+  for (const match of markdown.matchAll(/\]\(([^)\s]*?)#([^)\s]+)\)/g)) {
+    const target = (match[1] ?? '').replace('https://djodjonx.github.io/neosyringe', '');
+    const resolved = target === '' ? undefined : target.startsWith('/') ? target : inDocs === undefined ? undefined : path.posix.join(inDocs === '/.' ? '/' : inDocs, target);
+    const own = target === '' && file === ERRORS;
+    if (own || (resolved !== undefined && /^\/api\/errors(?:\.md|\.html)?$/.test(resolved))) found.push([target, match[2] ?? '']);
+  }
+  return found;
+}
+
+function markdownFilesOf(dir: string): string[] {
+  return readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((entry) => {
+    const relative = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) return ['node_modules', 'dist', 'cache', '.vitepress'].includes(entry.name) ? [] : markdownFilesOf(relative);
+    return entry.name.endsWith('.md') ? [relative] : [];
+  });
+}
+
+describe('Error codes (part 3 of 3)', () => {
+  it('each emitted NEO code has one H2 in errors.md', () => {
+    const codes = emittedCodesOf(root);
+    expect(codes.length, 'codes the sources emit').toBeGreaterThan(30);
+    expect(codes).toEqual(expect.arrayContaining(['NEO_CYCLE', 'NEO_BUNDLER_UNSUPPORTED', 'NEO_TYPESCRIPT_UNSUPPORTED', 'NEO_CONTAINER_BUSY', 'NEO_INIT_OPTIONS_CONFLICT']));
+    for (const name of ['NEO_CONTAINER_NAMES', 'NEO_SYRINGE_LSP_VERBOSE', 'NEO_SYRINGE_SPECIFIER', 'NEO_PAYMENT_REFUSED', RESERVED]) expect(codes, name).not.toContain(name);
+    expect(missingEntriesOf(codes, read(ERRORS))).toEqual([]);
+  });
+
+  it('a NEO code without an H2 fails and is named, also a new code thrown in unplugin', () => {
+    const page = read(ERRORS);
+    const without = page.replace(/^## NEO_CYCLE\b.*$/m, '## Cycles');
+    expect(missingEntriesOf(['NEO_CYCLE'], without)).toEqual(['NEO_CYCLE: no H2']);
+    const dir = mkdtempSync(path.join(tmpdir(), 'api-reference-'));
+    scratch.push(dir);
+    cpSync(path.join(root, 'packages/unplugin/src'), path.join(dir, 'packages/unplugin/src'), { recursive: true });
+    writeFileSync(path.join(dir, 'packages/unplugin/src/oneMoreCode.ts'), "export function oneMoreCode(): never {\n  throw new Error('NEO_NEW_CODE: x');\n}\n");
+    const codes = emittedCodesOf(dir);
+    expect(codes).toContain('NEO_NEW_CODE');
+    expect(missingEntriesOf(codes, page)).toEqual(['NEO_NEW_CODE: no H2']);
+  });
+
+  it('an H2 NEO code no source emits fails, the reserved code excepted by name', () => {
+    const codes = emittedCodesOf(root);
+    const page = read(ERRORS);
+    expect(codeTitlesOf(page).length, 'H2 NEO_* of errors.md').toBeGreaterThan(30);
+    expect(strayEntriesOf(codes, page)).toEqual([]);
+    expect(strayEntriesOf(codes, `${page}\n## NEO_PHANTOM_CODE\n\nText.\n`)).toEqual(['NEO_PHANTOM_CODE: no source emits it']);
+    expect(strayEntriesOf(codes, `${page}\n## ${RESERVED}\n\nText.\n`)).toEqual([]);
+  });
+
+  it('each code entry holds Message, Cause, Fix, Example in order', () => {
+    const problems: string[] = [];
+    const titles = codeTitlesOf(read(ERRORS));
+    expect(titles.length, 'code entries').toBeGreaterThan(30);
+    for (const title of titles) {
+      const lines = (entryOf(read(ERRORS), title) ?? '').split('\n').map((line) => line.trim());
+      const at = (label: string): number => lines.findIndex((line) => line === label || line.startsWith(`${label}:`) || line.startsWith(`${label} (`));
+      const last = (label: string): number => lines.findLastIndex((line) => line === label || line.startsWith(`${label}:`) || line.startsWith(`${label} (`));
+      const order = LABELS.map(at);
+      if (title === RESERVED) continue;
+      if (order.some((index) => index === -1) || order.some((index, i) => i > 0 && index < (order[i - 1] ?? 0)) || last('**Fix**') > (order[3] ?? 0)) {
+        problems.push(`${title}: ${LABELS.join(', ')} are not all there in this order`);
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it('each Fix line equals fixHintOf for every code and reason', () => {
+    expect(unionOf(root, 'DiagnosticCode').length, 'DiagnosticCode members').toBeGreaterThanOrEqual(17);
+    expect(unionOf(root, 'DiagnosticReason').length, 'DiagnosticReason members').toBeGreaterThanOrEqual(14);
+    const page = read(ERRORS);
+    expect(fixProblemsOf(page)).toEqual([]);
+    const real = fixHintOf({ code: 'NEO_CYCLE' }) ?? '';
+    expect(page).toContain(`**Fix**: ${real}`);
+    expect(fixProblemsOf(page.replace(real, 'Something else.'))).toEqual([`NEO_CYCLE: the page says "Something else.", fixHintOf says "${real}"`]);
+  });
+
+  it('a code and reason with no Fix line fails and is named', () => {
+    const page = read(ERRORS);
+    const entry = entryOf(page, 'NEO_CONFIG_UNSUPPORTED') ?? '';
+    expect(fixLinesOf(entry).size, 'Fix lines of NEO_CONFIG_UNSUPPORTED').toBeGreaterThanOrEqual(8);
+    const without = page.split('\n').filter((line) => !line.startsWith('**Fix** (reason `value-owned`):')).join('\n');
+    expect(fixProblemsOf(without)).toEqual(['NEO_CONFIG_UNSUPPORTED (reason value-owned): no Fix line']);
+    const bare = page.split('\n').filter((line) => !line.startsWith('**Fix**: Keep one declaration')).join('\n');
+    expect(fixProblemsOf(bare).filter((line) => line.startsWith('NEO_DUPLICATE_PROVIDER'))).toEqual(['NEO_DUPLICATE_PROVIDER: no Fix line']);
+  });
+
+  it('api/errors links resolve to a heading, PUBLIC_URLS holds one per code and loses none', () => {
+    const anchors = anchorsOf(read(ERRORS));
+    const offenders: string[] = [];
+    let checked = 0;
+    for (const file of [...markdownFilesOf('docs'), ...markdownFilesOf('examples'), ...markdownFilesOf('contributing'), 'README.md']) {
+      for (const [target, fragment] of errorsLinksOf(file, read(file))) {
+        checked += 1;
+        if (!anchors.includes(fragment)) offenders.push(`${file} ${target}#${fragment}`);
+      }
+    }
+    expect(checked, 'links with a fragment to errors.md').toBeGreaterThan(5);
+    expect(offenders).toEqual([]);
+    const codes = emittedCodesOf(root);
+    expect(PUBLIC_URLS).toContain('/api/errors');
+    expect(codes.filter((code) => !PUBLIC_URLS.includes(`/api/errors#${slugOf(code)}`)).map((code) => `${code}: no /api/errors#${slugOf(code)}`)).toEqual([]);
+    expect(codes.filter((code) => !anchors.includes(slugOf(code)))).toEqual([]);
+  });
+
+  it('the Reference sidebar lists eight links in order, and the API nav links functions', () => {
+    const config = read('docs/.vitepress/config.ts');
+    const start = config.indexOf('const apiSidebar');
+    const block = config.slice(start, config.indexOf('export default', start));
+    expect(/text: '([^']+)',\s*items/.exec(block)?.[1]).toBe('Reference');
+    expect([...block.matchAll(/\{ text: '([^']+)', link: '([^']+)' \}/g)].map((match) => [match[1], match[2]])).toEqual([
+      ['Functions', '/api/functions'],
+      ['Container API', '/api/container'],
+      ['Types', '/api/types'],
+      ['Container config', '/api/configuration'],
+      ['Plugin options', '/api/plugin-options'],
+      ['CLI', '/api/cli'],
+      ['Error codes', '/api/errors'],
+      ['Compatibility', '/api/compatibility'],
+    ]);
+    expect(/\{ text: 'API', link: '([^']+)' \}/.exec(config)?.[1]).toBe('/api/functions');
   });
 });
