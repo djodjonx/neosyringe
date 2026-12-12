@@ -193,6 +193,7 @@ describe('#105 Getting Started on the Vite template flags', () => {
     const pages = [
       ...markdownFiles(path.join(repoRoot, 'docs/guide')),
       ...markdownFiles(path.join(repoRoot, 'docs/tools')),
+      ...markdownFiles(path.join(repoRoot, 'docs/recipes')),
       path.join(repoRoot, 'README.md'),
       path.join(repoRoot, 'packages/neosyringe/USAGE.md'),
     ];

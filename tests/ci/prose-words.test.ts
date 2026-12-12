@@ -78,12 +78,12 @@ describe('prose-words counter', () => {
     expect(run('--max', '4.5', page).status).toBe(2);
   });
 
-  it('CLI prints 42 file lines', () => {
-    const result = run('docs/guide', 'docs/api', 'docs/tools', 'docs/index.md');
+  it('CLI prints 44 file lines', () => {
+    const result = run('docs/guide', 'docs/api', 'docs/tools', 'docs/recipes', 'docs/index.md');
     expect(result.status).toBe(0);
     const lines = result.stdout.trimEnd().split('\n');
     const files = lines.slice(0, -1).map((line) => line.split('\t'));
-    expect(files).toHaveLength(42);
+    expect(files).toHaveLength(44);
     expect(files.every(([count, file]) => /^\d+$/.test(count!) && file!.endsWith('.md'))).toBe(true);
     const total = lines.at(-1)!.split('\t');
     expect(total[1]).toBe('total');

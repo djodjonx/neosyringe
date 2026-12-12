@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const BADGE = '<Badge type="tip" text="main only" />';
-const PAGES = ['docs/guide', 'docs/api', 'docs/tools'];
+const PAGES = ['docs/guide', 'docs/api', 'docs/tools', 'docs/recipes'];
 /** The upgrading guide is about the change itself: it names every new API next to the old behaviour. */
 const EXEMPT = ['docs/guide/upgrading.md'];
 
@@ -23,12 +23,15 @@ const EXEMPT = ['docs/guide/upgrading.md'];
 const NEW_PAGES = [
   'docs/guide/aliases.md',
   'docs/guide/observability.md',
-  'docs/guide/production-http.md',
   'docs/guide/profiles.md',
   // #182: Scopes, Container lifecycle and Testing took the main-only text of states-and-ownership.md and async-factories.md.
   'docs/guide/scopes.md',
   'docs/guide/container-states.md',
   'docs/guide/testing.md',
+  // #184: the Recipes pages describe what the examples run on main.
+  'docs/recipes/node-http.md',
+  'docs/recipes/nestjs.md',
+  'docs/recipes/nuxt.md',
 ];
 
 /** Headings of pages that exist in the published docs, absent from them under this title, whose section describes only new behaviour. */
@@ -62,7 +65,7 @@ const NEW_SECTIONS: Record<string, readonly string[]> = {
 };
 
 /** The legend of the Badge: one section of one page reachable from the sidebar. Its Badge shows the marker and names no API. */
-const LEGEND = { file: 'docs/guide/production-support.md', heading: 'Version markers' } as const;
+const LEGEND = { file: 'docs/recipes/production.md', heading: 'Version markers' } as const;
 
 const MAIN_ONLY: readonly RegExp[] = [
   /\bresolveMany\b/,
@@ -299,7 +302,7 @@ describe('B10 version markers in the stable docs', () => {
 
     expect(legends).toEqual([LEGEND.file]);
     expect(sidebar).toContain(`link: '/${LEGEND.file.replace(/^docs\//, '').replace(/\.md$/, '')}'`);
-    expect(sidebar).toContain("link: '/guide/production-support'");
+    expect(sidebar).toContain("link: '/recipes/production'");
   });
 
   it('B10 the pages that cite a Badge are inside the docs tree that the site builds', () => {

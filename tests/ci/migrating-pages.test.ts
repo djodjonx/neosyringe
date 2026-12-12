@@ -111,19 +111,19 @@ describe('Migrating pages (#183 part 2)', () => {
 
   it('the Migrating group lists the two pages and Introduction ends with comparison', () => {
     const config = read('docs/.vitepress/config.ts');
-    expect(sidebarItems(config, 'Migrating', 'Advanced')).toEqual([
+    expect(sidebarItems(config, 'Migrating', 'Recipes')).toEqual([
       ['Migrate from another DI library', '/guide/migrate-from-other-di'],
       ['Upgrading', '/guide/upgrading'],
     ]);
-    // Order of the groups: In depth, Migrating, Advanced, Tools.
+    // Order of the groups: In depth, Migrating, Recipes, Tools.
     const at = (group: string): number => config.indexOf(`text: '${group}'`);
     expect(at('In depth')).toBeGreaterThan(0);
     expect(at('Migrating')).toBeGreaterThan(at('In depth'));
-    expect(at('Advanced')).toBeGreaterThan(at('Migrating'));
-    expect(at('Tools')).toBeGreaterThan(at('Advanced'));
+    expect(at('Recipes')).toBeGreaterThan(at('Migrating'));
+    expect(at('Tools')).toBeGreaterThan(at('Recipes'));
     const introduction = sidebarItems(config, 'Introduction', 'Set up by toolchain');
     expect(introduction.at(-1)).toEqual(['Comparison', '/guide/comparison']);
-    expect(sidebarItems(config, 'Advanced', 'Tools').map(([, link]) => link)).toEqual(['/guide/production-http', '/guide/production-support']);
+    expect(sidebarItems(config, 'Recipes', 'Tools').map(([, link]) => link)).toEqual(['/recipes/node-http', '/recipes/nestjs', '/recipes/nuxt', '/recipes/production']);
     // The nav item Examples follows the new URL.
     expect(config).toContain("{ text: 'Migrate from another DI library', link: '/guide/migrate-from-other-di' }");
     expect(config).not.toContain('Legacy Migration');

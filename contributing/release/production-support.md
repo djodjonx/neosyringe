@@ -1,6 +1,8 @@
-# Production support boundaries
+# Production support evidence
 
-Use this table when choosing a layout for a production pilot. The detailed evidence and remedies are in [Monorepos](./monorepos), [Compatibility](https://github.com/djodjonx/neosyringe/blob/main/contributing/release/compatibility.md) and [Exact release archives](https://github.com/djodjonx/neosyringe/blob/main/contributing/release/exact-archives.md).
+The user-facing checklist is the site page `docs/recipes/production.md`. This file keeps the evidence behind each row: the test names, the CI matrix and the jobs to cite for an exact release. The detailed evidence and remedies are in [Monorepos](../../docs/guide/monorepos.md), [Compatibility](./compatibility.md) and [Exact release archives](./exact-archives.md).
+
+`tests/ci/production-support-docs.test.ts` (P1) checks that every test of `consumer-types-scale.test.ts` cited here exists.
 
 | Scenario | Current contract |
 |---|---|
@@ -20,9 +22,3 @@ The plugin, CLI and editor share analysis, but their TypeScript hosts can resolv
 Start a pilot with request-scoped values, concurrent requests, shutdown, failed initialization and cancellation. Check resource ownership and the application's own latency/heap behavior. The library's synthetic graph benchmarks isolate DI costs; application work, I/O and deployment configuration require their own measurements.
 
 An unsupported layout should produce an explicit diagnostic. Do not disable strict validation to make a workspace silently compile with inconsistent token identities.
-
-## Version markers
-
-<Badge type="tip" text="main only" /> marks a heading, a line or a code block that describes an API on the `main` branch that the published npm versions do not have yet. A page or section without it describes what the published versions do.
-
-The published versions are listed on npm (`npm view @djodjonx/neosyringe versions`). What each version changed is in the `CHANGELOG.md` of its package.

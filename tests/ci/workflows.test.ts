@@ -438,7 +438,7 @@ describe('CI workflows', () => {
   it('B9 no current page states a Node 20 CI matrix or floor', () => {
     const pattern = /20\/22\/24|\[20, 22, 24\]|Node 20(,| et| and) (Node )?22|Node 20 was not run|>=20|node-version: '?20'?/;
     const files = [
-      ...readdirSync(path.join(root, 'docs/guide')).filter((name) => name.endsWith('.md')).map((name) => `docs/guide/${name}`),
+      ...['docs/guide', 'docs/tools', 'docs/recipes'].flatMap((dir) => readdirSync(path.join(root, dir)).filter((name) => name.endsWith('.md')).map((name) => `${dir}/${name}`)),
       'contributing/release/compatibility.md',
       'contributing/benchmarks/G15-light-loading.md',
       'RELEASE.md',

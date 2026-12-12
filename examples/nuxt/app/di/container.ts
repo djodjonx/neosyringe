@@ -38,6 +38,7 @@ export const TOKENS = {
  * At build time, NeoSyringe replaces this with generated factory code.
  * The resolve() calls become direct instantiations - zero runtime overhead!
  */
+// #region container
 export const appContainer = defineBuilderConfig({
   name: 'AppContainer',
   injections: [
@@ -78,4 +79,4 @@ export const appContainer = defineBuilderConfig({
     }
   ]
 });
-
+// #endregion container
