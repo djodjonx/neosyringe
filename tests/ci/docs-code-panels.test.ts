@@ -230,29 +230,77 @@ describe('docs code panels (#188 part 4)', () => {
     expect(() => render(md, `${lists('[`NEO_A`](#neo-a)', '[`NEO_A`](#neo-a)')}## NEO_A\n\ntext\n`)).toThrow(/NEO_A/);
   });
 
-  // #188 part 5, A4
+  // #188 part 5, A4; rewritten in part 6 (A6): the Fix lines are the pairs of a definition list, `<p><strong>Fix</strong>: ` is gone
   it('each Fix of an error card starts on its own block', async () => {
     const md = await renderer();
     const source = read('docs/api/errors.md');
     const html = render(md, source, 'api/errors.md');
     const card = (code: string) => new RegExp(`<section class="neo-error" data-code="${code}"[\\s\\S]*?</section>`).exec(html)?.[0] ?? '';
+    const fixes = (text: string) => [...text.matchAll(/<dt>Fix<\/dt>\s*<dd>([\s\S]*?)<\/dd>/g)].map((match) => match[1]!);
 
-    // 8 Fix lines follow one another in the source: each opens a block, a `<p>` or right after a `<br>`
+    // 8 Fix lines follow one another in the source: each is a pair of its own, whose block is a paragraph
     const many = card('NEO_CONFIG_UNSUPPORTED');
-    const fixes = [...many.matchAll(/<strong>Fix<\/strong>/g)];
-    expect(fixes).toHaveLength(8);
-    for (const fix of fixes) expect(many.slice(0, fix.index).replace(/\s+$/, ''), `a Fix in ${many.slice(fix.index, fix.index! + 60)}`).toMatch(/(<p>|<br>)$/);
+    expect(fixes(many)).toHaveLength(8);
+    for (const fix of fixes(many)) expect(fix, fix.slice(0, 60)).toMatch(/^\s*<p>[^<]/);
+    expect(many).not.toContain('<strong>Fix</strong>');
+    expect(many).not.toContain('<br>');
 
-    // an entry with one Fix renders as before: that Fix is in a paragraph of its own
+    // an entry with one Fix has one pair, with no label in the text of its block
     const one = card('NEO_MISSING_PROVIDER');
-    expect(one.match(/<strong>Fix<\/strong>/g)).toHaveLength(1);
-    expect(one).toMatch(/<p><strong>Fix<\/strong>: /);
+    expect(fixes(one)).toHaveLength(1);
+    expect(fixes(one)[0]).toMatch(/^\s*<p>Register /);
 
     // the lines that are no card keep their soft breaks: the section with no code, and the intro line that says "The Fix is"
     const rest = html.slice(html.indexOf('id="rules-and-errors-with-no-code"'));
     expect(rest).toContain('<strong>Fix:</strong>');
     expect(rest).not.toContain('<br>');
     expect(html.slice(0, html.indexOf('<section class="neo-error"'))).not.toContain('<br>');
+  });
+
+  // #188 part 6, A6
+  it('an error card header and body follow the contract', async () => {
+    const md = await renderer();
+    const source = read('docs/api/errors.md');
+    const html = render(md, source, 'api/errors.md');
+    const cards = [...html.matchAll(/<section class="neo-error" data-code="([A-Z_]+)"[^>]*>([\s\S]*?)<\/section>/g)].map((match) => ({ code: match[1]!, html: match[2]! }));
+    expect(cards).toHaveLength(36);
+    // the source of each entry: its heading (a Badge or not) and the number of its Fix lines
+    const entries = source.split(/^## (?=NEO_)/m).slice(1).map((entry) => {
+      const [heading = '', ...rest] = entry.split('\n');
+      const text = rest.join('\n').replace(/```[\s\S]*?```/g, '').split(/^#{1,2} /m)[0]!;
+      return { code: /^NEO_[A-Z0-9_]+/.exec(heading)![0], badge: /<Badge [^>]*text="([^"]*)"/.exec(heading)?.[1], fixes: (text.match(/^\*\*Fix\*\*/gm) ?? []).length };
+    });
+    expect(entries).toHaveLength(36);
+
+    for (const { code, html: card } of cards) {
+      const entry = entries.find((candidate) => candidate.code === code)!;
+      // header: code, kind badge, Since badge (label, value), Copy link, in that order, and no Badge in the h2
+      const head = /<header class="neo-error-head">([\s\S]*?)<\/header>/.exec(card)?.[1] ?? '';
+      const order = [head.indexOf('<h2 '), head.indexOf('<span class="neo-kind">'), head.indexOf('<span class="neo-since">'), head.indexOf('<ErrorCopyLink ')];
+      expect(order.every((at) => at >= 0), `${code}: the header holds h2, kind, Since, Copy link`).toBe(true);
+      expect(order, `${code}: header order`).toEqual([...order].sort((a, b) => a - b));
+      const h2 = /<h2 [\s\S]*?<\/h2>/.exec(head)?.[0] ?? '';
+      expect(h2, `${code}: the h2`).not.toMatch(/Badge|VPBadge/);
+      expect(h2, `${code}: the h2 is the code`).toContain(code);
+      expect(head, `${code}: Since`).toMatch(/<span class="neo-since">\s*<span class="neo-since-label">Since<\/span>\s*<span class="neo-since-value">([^<]*)<\/span>\s*<\/span>/);
+      expect(/class="neo-since-value">([^<]*)</.exec(head)?.[1], `${code}: Since value`).toBe(entry.badge ?? 'main');
+
+      // body: a definition list, Message first, Example last, one Fix pair for each Fix line of the source
+      const body = /<div class="neo-error-body">([\s\S]*)<\/div>\s*$/.exec(card)?.[1] ?? '';
+      expect(body, `${code}: a dl`).toMatch(/^\s*<dl class="neo-fields">[\s\S]*<\/dl>\s*$/);
+      const pairs = [...body.matchAll(/<dt>([^<]*)<\/dt>\s*<dd>([\s\S]*?)<\/dd>/g)].map((match) => ({ term: match[1]!, block: match[2]! }));
+      const terms = pairs.map((pair) => pair.term);
+      expect(terms[0], `${code}: first term`).toBe('Message');
+      expect(terms[1], `${code}: second term`).toBe('Cause');
+      expect(terms.at(-1), `${code}: last term`).toBe('Example');
+      expect(terms.slice(2, -1).every((term) => term === 'Fix'), `${code}: ${terms.join(',')}`).toBe(true);
+      expect(terms.filter((term) => term === 'Fix'), `${code}: one Fix pair per Fix line`).toHaveLength(entry.fixes);
+      expect(body, `${code}: the labels are the dt, not bold text`).not.toMatch(/<strong>(Message|Cause|Fix|Example)<\/strong>/);
+      // the dd of Message and of Example hold the blocks (a fence), the Fix and the Cause hold text
+      expect(pairs[0]!.block, `${code}: Message block`).toMatch(/class="language-/);
+      expect(pairs.at(-1)!.block, `${code}: Example block`).toMatch(/class="language-|<ul|<p/);
+      for (const pair of pairs.filter((candidate) => candidate.term === 'Fix' || candidate.term === 'Cause')) expect(pair.block, `${code}: ${pair.term} has no leading colon`).toMatch(/^\s*<p>(?!:)/);
+    }
   });
 
   // A9
