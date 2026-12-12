@@ -287,8 +287,8 @@ class FileLogger implements ILogger { log(): void {} }
     }
   }, 20_000);
 
-  it('G07-P6 the duplicate message quoted in the scoped injections guide is what the CLI prints', () => {
-    const guide = guideText('scoped-injections.md');
+  it('G07-P6 the duplicate message quoted in the parent containers guide is what the CLI prints', () => {
+    const guide = guideText('parent-container.md');
     const blocks = fenced(guide);
     const problem = blocks.find((block) => block.includes('// Duplicate!')) ?? '';
     const solution = blocks.find((block) => block.includes('scoped: true  // ✅')) ?? '';

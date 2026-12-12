@@ -220,15 +220,10 @@ describe('Essentials pages (#181)', () => {
     expect(NINE.filter(([name]) => !existsSync(path.join(root, `docs/guide/${name}.md`)))).toEqual([]);
     expect(REMOVED.filter((name) => existsSync(path.join(root, `docs/guide/${name}.md`)))).toEqual([]);
     const config = read('docs/.vitepress/config.ts');
-    expect(sidebarItems(config, 'Essentials', 'Advanced')).toEqual(NINE.map(([name, label]) => [label, `/guide/${name}`]));
+    // The In depth group follows Essentials (#182).
+    expect(sidebarItems(config, 'Essentials', 'In depth')).toEqual(NINE.map(([name, label]) => [label, `/guide/${name}`]));
     const advanced = sidebarItems(config, 'Advanced', 'Tools');
-    expect(advanced.slice(0, 4).map(([, link]) => link)).toEqual([
-      '/guide/aliases',
-      '/guide/scoped-injections',
-      '/guide/states-and-ownership',
-      '/guide/parent-container',
-    ]);
-    expect(advanced).toContainEqual(['Async factories in depth', '/guide/async-factories']);
+    expect(advanced.slice(0, 2).map(([, link]) => link)).toEqual(['/guide/aliases', '/guide/multi-containers']);
     expect(advanced.map(([, link]) => link)).not.toContain('/guide/disposable');
     expect(config).not.toContain("text: 'Core Concepts'");
     for (const old of REMOVED) expect(config, old).not.toContain(`/guide/${old}'`);
@@ -254,7 +249,8 @@ describe('Essentials pages (#181)', () => {
     for (const gone of ['Generated Code', 'Scoped Lifecycle with Parent Containers', 'Cancelling an initialization']) {
       expect(lifecycle, `lifecycle.md still has ${gone}`).not.toContain(gone);
     }
-    const scoped = ['scoped-injections', 'parent-container'].flatMap((name) => headings(page(name)).map(([, heading]) => plainHeading(heading)));
+    // #182: the section moved from scoped-injections.md into Parent containers.
+    const scoped = headings(page('parent-container')).map(([, heading]) => plainHeading(heading));
     expect(scoped, 'the scoped lifecycle section has a home').toContain('Scoped Lifecycle with Parent Containers');
   });
 
@@ -268,28 +264,6 @@ describe('Essentials pages (#181)', () => {
     expect(blocks.length, 'a block or region that holds initialize and resolve').toBeGreaterThan(0);
     expect(blocks.filter((block) => block.search(/\.resolve\(/) < block.search(/\.initialize\(/))).toEqual([]);
     expect(text).toContain('NEO_NOT_INITIALIZED');
-  });
-
-  it('async-factories keeps only its edge cases', () => {
-    const text = page('async-factories');
-    expect(/^# (.+)$/m.exec(text)?.[1]?.trim()).toBe('Async factories in depth');
-    const firstLink = /\]\(([^)]*)\)/.exec(text)?.[1];
-    expect(firstLink, 'the first link of the page').toMatch(/^(\.\/async\.md|\/guide\/async)(#.*)?$/);
-    const h2 = headings(text).filter(([level]) => level === 2).map(([, heading]) => plainHeading(heading));
-    expect(h2).not.toContain('The rule');
-    expect(h2).not.toContain('What initialize does');
-    for (const kept of [
-      'How the build decides a factory is async',
-      'Thenable services',
-      'Starting async services at the same time',
-      'Cancelling an initialization',
-      'When initialization fails',
-      'Constraints',
-      'Overrides are awaited too',
-      'Testing',
-    ]) {
-      expect(h2, `async-factories.md keeps ${kept}`).toContain(kept);
-    }
   });
 
   it('Cleaning up has no Migration, includes using', () => {
@@ -320,8 +294,22 @@ describe('Essentials pages (#181)', () => {
 
   it('guide links keep a valid anchor', () => {
     const targets = new Map<string, string[]>(
-      ['docs/guide/lifecycle.md', 'docs/guide/disposable.md', 'docs/guide/async-factories.md', 'docs/guide/async.md', 'docs/guide/errors.md', 'docs/api/errors.md'].map((file) => [file, anchorsOf(file)]),
+      [
+        'docs/guide/lifecycle.md',
+        'docs/guide/disposable.md',
+        'docs/guide/async.md',
+        'docs/guide/errors.md',
+        // #182: the pages that replace async-factories, scoped-injections and states-and-ownership, and the API pages that took their rules.
+        'docs/guide/parent-container.md',
+        'docs/guide/scopes.md',
+        'docs/guide/container-states.md',
+        'docs/guide/testing.md',
+        'docs/api/errors.md',
+        'docs/api/types.md',
+        'docs/api/configuration.md',
+      ].map((file) => [file, anchorsOf(file)]),
     );
+    const perTarget = new Map<string, number>();
     const offenders: string[] = [];
     let checked = 0;
     for (const file of markdownFiles(path.join(root, 'docs'))) {
@@ -339,11 +327,16 @@ describe('Essentials pages (#181)', () => {
             const anchors = targets.get(withExtension);
             if (anchors === undefined || fragment === undefined) continue;
             checked += 1;
+            perTarget.set(withExtension, (perTarget.get(withExtension) ?? 0) + 1);
             if (!anchors.includes(fragment)) offenders.push(`${relative}:${index + 1} ${match[1]}`);
           }
         });
     }
-    expect(checked, 'links with a fragment to the five pages').toBeGreaterThan(5);
+    expect(checked, 'links with a fragment to the pages').toBeGreaterThan(5);
+    // Each In depth page is the target of a repointed link with a fragment, and the fragment exists.
+    for (const file of ['parent-container', 'scopes', 'container-states', 'testing']) {
+      expect(perTarget.get(`docs/guide/${file}.md`) ?? 0, `a link with a fragment to ${file}.md`).toBeGreaterThan(0);
+    }
     expect(offenders).toEqual([]);
     // The text of the old Migration section of disposable.md lives in migration.md, and its link follows.
     const migration = read('docs/guide/migration.md');

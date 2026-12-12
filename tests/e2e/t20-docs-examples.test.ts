@@ -250,6 +250,7 @@ describe('T20 documentation examples', () => {
       'migration-after.ts',
       'migration-before.ts',
       'mock.ts',
+      'parent.ts',
       'partials.ts',
       'profiles.ts',
       'property-token.ts',
@@ -259,6 +260,7 @@ describe('T20 documentation examples', () => {
       'scope-inputs.ts',
       'scopes.ts',
       'signal.ts',
+      'testing.ts',
       'usage-recipes.ts',
       'value.ts',
     ]);
@@ -326,7 +328,7 @@ describe('T20 documentation examples', () => {
     const pages = [
       'guide/factories.md',
       'guide/lifecycle.md',
-      'guide/states-and-ownership.md',
+      // #182: container-states.md (the successor of states-and-ownership.md) includes signal.ts and async.ts, no factory: its row is cut.
       'api/configuration.md',
       'api/functions.md',
       'api/types.md',
@@ -377,10 +379,22 @@ describe('T20 documentation examples', () => {
   });
 
   it('T20-A02 the guides show the consumer assertion, not only resolve(Logger)', () => {
-    const scoped = guideText('guide/scoped-injections.md');
-    expect(scoped).toContain('<<< @/../examples/new-api/mock.ts');
-    expect(scoped).toContain('parent-owned');
-    expect(scoped).not.toContain('// UserService uses mocked dependencies');
+    const testing = guideText('guide/testing.md');
+    expect(testing).toContain('<<< @/../examples/new-api/mock.ts');
+    expect(testing).toContain('parent-owned');
+    expect(testing).not.toContain('// UserService uses mocked dependencies');
+  });
+
+  it('T20-A02 the smallest test the Testing page opens with passes with testOverrides', async () => {
+    const text = guideText('guide/testing.md');
+    expect(text, 'testing.md opens with testing.ts').toMatch(/^<<< @\/\.\.\/examples\/new-api\/testing\.ts#smallest/m);
+    const value = await runExample('testing.ts', WITH_TEST_API);
+    expect(value).toEqual({
+      smallest: 'fake:ana',
+      many: ['a:ana', 'b:ana', 'smtp:ana'],
+      closed: true,
+      service: { real: 'real', fake: 'fake', restored: 'real' },
+    });
   });
 
   it('T20-A03 async example: resolve before initialize fails with NEO_NOT_INITIALIZED, then works', async () => {
@@ -595,6 +609,20 @@ describe('T20 documentation examples', () => {
     expect(withTestApi).toMatchObject({ phase: 'ok', value: { override: 'NEO_OVERRIDE_MULTI_UNSUPPORTED' } });
   });
 
+  it('T20-A05 the example the Testing page includes rejects override without testOverrides', async () => {
+    const text = guideText('guide/testing.md');
+    // Every included file whose code calls `.override(`: built without testOverrides, its run() rejects with the code.
+    const files = [...new Set([...text.matchAll(/^<<< @\/\.\.\/examples\/new-api\/([\w.-]+?)(?:#[\w-]+)?(?:[\s{]|$)/gm)].map((match) => match[1] ?? ''))].filter((file) =>
+      /\.override\(/.test(example(file)),
+    );
+    expect(files, 'the includes of testing.md that call override').toEqual(expect.arrayContaining(['testing.ts', 'mock.ts']));
+    for (const file of files) {
+      const outcome = await executeFixture(example(file), STRICT);
+      expect(outcome, file).toMatchObject({ phase: 'runtime', stage: 'run' });
+      if (outcome.phase === 'runtime') expect(outcome.error, file).toContain('NEO_TEST_API_DISABLED');
+    }
+  });
+
   it('T20-A05 testOverrides is refused at build when NODE_ENV is production', async () => {
     vi.stubEnv('NODE_ENV', 'production');
     try {
@@ -638,8 +666,8 @@ describe('T20 documentation examples', () => {
     if (outcome.phase !== 'ok') return;
     const value = outcome.value as { isolated: boolean };
     expect(value.isolated).toBe(true);
-    const states = guideText('guide/states-and-ownership.md');
-    const asyncGuide = guideText('guide/async-factories.md');
+    const states = guideText('guide/scopes.md');
+    const asyncGuide = guideText('guide/container-states.md');
     expect(states).not.toMatch(/scope\.resolve\(Repo\)` fails the build with `NEO_UNKNOWN_CONTAINER/);
     expect(asyncGuide).not.toMatch(/createScope\(\)` fails the build with `NEO_UNKNOWN_CONTAINER/);
     const errors = guideText('api/errors.md');
@@ -1171,7 +1199,7 @@ describe('T20 failed initialize, busy states, captured containers, closed overri
 
 describe('T20 guide claims that round 1 got wrong', () => {
   it('the failure rules name the rollback, the wrapper, and createScope() on a failed container', () => {
-    for (const page of ['guide/async-factories.md', 'guide/states-and-ownership.md']) {
+    for (const page of ['guide/container-states.md']) {
       const text = guideText(page);
       expect(text, page).toContain('cleanupErrors');
       expect(text, page).toContain('`createScope()` throws `NEO_CONTAINER_FAILED`');
@@ -1189,7 +1217,8 @@ describe('T20 guide claims that round 1 got wrong', () => {
   });
 
   it('the factory rules say a direct resolve on a captured container fails the build, and only indirect access is out of reach', () => {
-    const states = guideText('guide/states-and-ownership.md');
+    // The factory rules moved to the API reference of the Factory type (#182).
+    const states = guideText('api/types.md');
     expect(states).toMatch(/captured container[^\n]*`NEO_UNDECLARED_FACTORY_DEP`|`NEO_UNDECLARED_FACTORY_DEP`[^\n]*captured container/);
     expect(states).toMatch(/helper/);
     expect(states).not.toContain('is outside what the analysis can see');
@@ -1224,7 +1253,7 @@ describe('T20 guide claims that round 1 got wrong', () => {
     const row = errors.split('\n').find((line) => line.includes('`NEO_CONTAINER_BUSY`')) ?? '';
     expect(row).toContain('`resolve`, `initialize`, `destroy`, `createScope`, `override` and `clearOverrides` during a reconfiguration');
     expect(row).toContain('`override`, `clearOverrides` and `createScope` also while `initialize()` is running');
-    expect(guideText('guide/states-and-ownership.md')).not.toContain('Not checked here');
+    expect(guideText('guide/container-states.md')).not.toContain('Not checked here');
   });
 
   it('the alternatives page names NEO_TOKEN_BOUNDARY_UNSUPPORTED for an undeclared token boundary', () => {
@@ -1322,7 +1351,7 @@ describe('T20-R the receiver section of the resolving guide', () => {
   it('T20-R2 getting-started links to the receiver section and no page cites a line of resolutionUsages.ts', () => {
     expect(guideText('guide/quick-start.md')).toContain('(/guide/resolving#where-the-build-checks-resolve)');
 
-    for (const page of ['api/errors.md', 'guide/states-and-ownership.md', 'guide/async-factories.md']) {
+    for (const page of ['api/errors.md', 'guide/container-states.md']) {
       expect(guideText(page), page).not.toMatch(/resolutionUsages\.ts:\d+/);
     }
   });
