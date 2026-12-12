@@ -65,9 +65,9 @@ function docsSources(): string[] {
 }
 
 describe('PUBLIC_URLS', () => {
-  it('PUBLIC_URLS lists 66 paths', () => {
-    expect(PUBLIC_URLS).toHaveLength(66);
-    expect(new Set(PUBLIC_URLS).size).toBe(66);
+  it('PUBLIC_URLS lists 69 paths', () => {
+    expect(PUBLIC_URLS).toHaveLength(69);
+    expect(new Set(PUBLIC_URLS).size).toBe(69);
   });
 
   it('PUBLIC_URLS equals the 41 docs sources plus the REDIRECTS keys, no key a source', () => {
@@ -117,6 +117,12 @@ const ENTRY_REDIRECTS = {
   '/guide/basic-usage': '/guide/registering',
   '/guide/injection-types': '/guide/registering',
 };
+/** The three pages merged into the In depth pages (#182): scoped-injections into Parent containers, the other two into Container lifecycle. */
+const IN_DEPTH_REDIRECTS = {
+  '/guide/scoped-injections': '/guide/parent-container',
+  '/guide/states-and-ownership': '/guide/container-states',
+  '/guide/async-factories': '/guide/container-states',
+};
 
 describe('the maintainer pages moved to contributing/', () => {
   it('no tracked file is left under the old docs paths and contributing holds the 363 moved files', () => {
@@ -129,7 +135,7 @@ describe('the maintainer pages moved to contributing/', () => {
     const expected = Object.fromEntries(
       MOVED_PAGES.map((page) => [`/${page}`, `${GITHUB_COPY}/${page === 'production-readiness' ? 'release/production-readiness' : page}.md`]),
     );
-    expect(REDIRECTS).toEqual({ ...expected, ...ENTRY_REDIRECTS });
+    expect(REDIRECTS).toEqual({ ...expected, ...ENTRY_REDIRECTS, ...IN_DEPTH_REDIRECTS });
     const files = new Set(tracked('contributing'));
     for (const target of Object.values(expected)) {
       expect(target.startsWith(`${GITHUB_COPY}/`), target).toBe(true);

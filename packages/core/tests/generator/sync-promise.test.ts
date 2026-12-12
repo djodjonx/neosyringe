@@ -253,6 +253,8 @@ describe('the docs and the public type', () => {
       expect(text(file), file).not.toContain('`initialize()` unwraps the promise');
       expect(text(file), file).toMatch(/only a factory the build flags async/i);
     }
-    expect(text('docs/guide/async-factories.md')).toMatch(/thenable service/i);
+    // #182: the rule of the thenable service moved from async-factories.md to the error reference, under its own heading.
+    expect(errors).toMatch(/^### Thenable services/m);
+    expect(errors.slice(errors.indexOf('### Thenable services'))).toMatch(/thenable service/i);
   });
 });

@@ -26,12 +26,12 @@ const EXAMPLES = ['resolve-many', 'scope-inputs', 'alias', 'signal', 'disposal',
 const INCLUDES = [
   ['guide/resolving.md', 'resolve-many.ts', 'container', 'new-api'],
   ['guide/resolving.md', 'resolve-many.ts', 'resolve-many', 'new-api'],
-  ['guide/states-and-ownership.md', 'scope-inputs.ts', 'container', 'new-api'],
-  ['guide/states-and-ownership.md', 'scope-inputs.ts', 'scopes', 'new-api'],
+  ['guide/scopes.md', 'scope-inputs.ts', 'container', 'new-api'],
+  ['guide/scopes.md', 'scope-inputs.ts', 'scopes', 'new-api'],
   ['guide/aliases.md', 'alias.ts', 'container', 'new-api'],
   ['guide/aliases.md', 'alias.ts', 'reads', 'new-api'],
-  ['guide/async-factories.md', 'signal.ts', 'container', 'new-api'],
-  ['guide/async-factories.md', 'signal.ts', 'cancel', 'new-api'],
+  ['guide/container-states.md', 'signal.ts', 'container', 'new-api'],
+  ['guide/container-states.md', 'signal.ts', 'cancel', 'new-api'],
   ['guide/disposable.md', 'disposal.ts', 'container', 'new-api'],
   ['guide/disposable.md', 'disposal.ts', 'using', 'new-api'],
   ['guide/disposable.md', 'disposal.ts', 'destroy', 'new-api'],
@@ -181,14 +181,15 @@ describe('G07 guides', () => {
 
   it('G07-P11 the guides state the full / minimal difference and that an async scope must be initialized', () => {
     const profiles = textOf(path.join(docsDir, 'guide/profiles.md'));
-    const states = textOf(path.join(docsDir, 'guide/states-and-ownership.md'));
-    const asyncGuide = textOf(path.join(docsDir, 'guide/async-factories.md'));
+    const scopes = textOf(path.join(docsDir, 'guide/scopes.md'));
+    const lifecycle = textOf(path.join(docsDir, 'guide/container-states.md'));
 
     expect(profiles).toMatch(/\| `minimal` \(opt-in\) \| `CoreContainer` \|/);
     expect(profiles).toMatch(/`override`, `overrideMany` and `on` are \*\*absent from the minimal type\*\*/);
-    expect(states).toMatch(/await scope\.initialize\(\);\s+\/\/ only needed when the graph has async work/);
-    expect(states).toContain('NEO_NOT_INITIALIZED');
-    expect(asyncGuide).toMatch(/needs `await child\.initialize\(\)` too/);
+    // The line is in the included example, which the page shows: read the page with its includes.
+    expect(blocksWithIncludes(scopes).join('\n')).toMatch(/await scope\.initialize\(\);\s+\/\/ only needed when the graph has async work/);
+    expect(scopes).toContain('NEO_NOT_INITIALIZED');
+    expect(lifecycle).toMatch(/needs `await child\.initialize\(\)` too/);
   });
 
   it('G07-P12 no page promises real-time, instant, blazing, zero-cost or negligible behaviour', () => {

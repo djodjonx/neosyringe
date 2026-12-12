@@ -25,22 +25,33 @@ const NEW_PAGES = [
   'docs/guide/observability.md',
   'docs/guide/production-http.md',
   'docs/guide/profiles.md',
-  'docs/guide/states-and-ownership.md',
+  // #182: Scopes, Container lifecycle and Testing took the main-only text of states-and-ownership.md and async-factories.md.
+  'docs/guide/scopes.md',
+  'docs/guide/container-states.md',
+  'docs/guide/testing.md',
 ];
 
 /** Headings of pages that exist in the published docs, absent from them under this title, whose section describes only new behaviour. */
 const NEW_SECTIONS: Record<string, readonly string[]> = {
-  'docs/api/configuration.md': ['Plugin options', 'runtime', 'initialization', 'dependencies'],
-  'docs/api/errors.md': ['Reported at build time', 'Thrown at run time by the generated container'],
-  'docs/api/types.md': ['Alias', 'Observation events and the state snapshot'],
-  'docs/guide/async-factories.md': [
+  // #182: the sections of async-factories.md and states-and-ownership.md that moved to the API pages keep their Badge.
+  'docs/api/configuration.md': [
+    'Plugin options',
+    'runtime',
+    'initialization',
+    'dependencies',
     'Starting async services at the same time',
+    'When a concurrent initialization fails',
+  ],
+  'docs/api/errors.md': ['Reported at build time', 'Thrown at run time by the generated container', 'Thenable services', 'Other limits'],
+  'docs/api/types.md': [
+    'Alias',
+    'Observation events and the state snapshot',
     'Cancelling an initialization',
     'What happens',
     'A deadline is yours',
     'Sync containers',
-    'When initialization fails',
-    'Overrides are awaited too',
+    'Standard protocols',
+    'What the build checks in a factory',
   ],
   'docs/guide/cli.md': ['`doctor` — check the environment'],
   'docs/guide/disposable.md': ['`await using`'],
@@ -48,7 +59,6 @@ const NEW_SECTIONS: Record<string, readonly string[]> = {
   'docs/guide/generated-code.md': ['Scope inputs'],
   'docs/guide/factories.md': ['Factory with Dependencies'],
   'docs/guide/resolving.md': ['Where the build checks `resolve`'],
-  'docs/guide/states-and-ownership.md': ['Standard protocols'],
 };
 
 /** The legend of the Badge: one section of one page reachable from the sidebar. Its Badge shows the marker and names no API. */
