@@ -76,9 +76,11 @@ describe('typescript range claims', () => {
   });
 
   it('the NEO_TYPESCRIPT_UNSUPPORTED row of the error reference names SUPPORTED_TYPESCRIPT', () => {
-    const row = read('docs/api/errors.md').split('\n').find((line) => line.startsWith('| `NEO_TYPESCRIPT_UNSUPPORTED` |')) ?? '';
-    // A pipe inside a table cell is written `\|`, or it splits the cell.
-    expect(row).toContain(`is outside \`${SUPPORTED_TYPESCRIPT.replaceAll('|', '\\|')}\``);
+    const page = read('docs/api/errors.md');
+    const from = page.search(/^## NEO_TYPESCRIPT_UNSUPPORTED\b/m);
+    expect(from, 'an H2 for the code').toBeGreaterThanOrEqual(0);
+    const entry = page.slice(from, page.indexOf('\n## ', from + 1));
+    expect(entry).toContain(`is outside \`${SUPPORTED_TYPESCRIPT}\``);
   });
 
   it('the ts-patch peer is >=3.0.0 <5.0.0 and the guide pairs ts-patch@3 with 5.9 and ts-patch@4 with 6', () => {

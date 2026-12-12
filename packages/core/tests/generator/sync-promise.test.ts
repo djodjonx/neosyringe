@@ -246,8 +246,10 @@ describe('the docs and the public type', () => {
   it('S5 the docs list the code and define a thenable service', () => {
     const text = (file: string): string => readFileSync(path.join(root, file), 'utf8');
     const errors = text('docs/api/errors.md');
-    const from = errors.indexOf('### Thrown at run time by the generated container');
-    const runtime = errors.slice(from, errors.indexOf('\n## ', from));
+    // Part 3 of #185: the error reference has one H2 per code, `## NEO_FACTORY_RETURNED_PROMISE` holds the run time rule.
+    const from = errors.search(new RegExp(`^## ${CODE}\\b`, 'm'));
+    expect(from, `docs/api/errors.md has an H2 for ${CODE}`).toBeGreaterThanOrEqual(0);
+    const runtime = errors.slice(from, errors.indexOf('\n## ', from + 1));
     expect(runtime).toContain(CODE);
     for (const file of ['docs/api/types.md', 'packages/neosyringe/src/types.ts']) {
       expect(text(file), file).not.toContain('`initialize()` unwraps the promise');

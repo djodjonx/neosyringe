@@ -83,16 +83,16 @@ const guideSidebar = [
 /** The sidebar of the API pages. */
 const apiSidebar = [
   {
-    text: 'API Reference',
+    text: 'Reference',
     items: [
-      { text: 'Types', link: '/api/types' },
       { text: 'Functions', link: '/api/functions' },
       { text: 'Container API', link: '/api/container' },
-      { text: 'Configuration', link: '/api/configuration' },
+      { text: 'Types', link: '/api/types' },
+      { text: 'Container config', link: '/api/configuration' },
       { text: 'Plugin options', link: '/api/plugin-options' },
-      { text: 'Error Reference', link: '/api/errors' },
-      { text: 'Compatibility', link: '/api/compatibility' },
       { text: 'CLI', link: '/api/cli' },
+      { text: 'Error codes', link: '/api/errors' },
+      { text: 'Compatibility', link: '/api/compatibility' },
     ]
   }
 ]
@@ -156,7 +156,7 @@ export default withMermaid(defineConfig({
 
     nav: [
       { text: 'Guide', link: '/guide/quick-start' },
-      { text: 'API', link: '/api/types' },
+      { text: 'API', link: '/api/functions' },
       {
         text: 'Examples',
         items: [

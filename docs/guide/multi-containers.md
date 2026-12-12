@@ -30,7 +30,7 @@ Group related containers in one file, such as `di/auth.containers.ts`. Past abou
 
 ## When a call is not read
 
-A call the build cannot transform, such as a bare `return defineBuilderConfig({...})`, is reported with `NEO_CONFIG_UNSUPPORTED`. Assign it to a `const` first. See [Unsupported container shape](/api/errors#unsupported-container-shape).
+A call the build cannot transform, such as a bare `return defineBuilderConfig({...})`, is reported with `NEO_CONFIG_UNSUPPORTED`. Assign it to a `const` first. See [`NEO_CONFIG_UNSUPPORTED`](/api/errors#neo-config-unsupported).
 
 ## See also
 

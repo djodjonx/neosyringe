@@ -483,7 +483,8 @@ describe('API reference', () => {
     expect(at, 'Configuration is in the API sidebar').toBeGreaterThanOrEqual(0);
     expect(items[at + 1]).toEqual(['Plugin options', '/api/plugin-options']);
     const cli = items.findIndex(([, link]) => link === '/api/cli');
-    expect(items[cli - 1]).toEqual(['Compatibility', '/api/compatibility']);
+    expect(items[cli - 1]).toEqual(['Plugin options', '/api/plugin-options']);
+    expect(items.at(-1)).toEqual(['Compatibility', '/api/compatibility']);
     expect(PUBLIC_URLS).toContain('/api/plugin-options');
     expect(PUBLIC_URLS).toContain('/api/compatibility');
   });
@@ -571,7 +572,8 @@ function fixLinesOf(entry: string): Map<string, string> {
   const found = new Map<string, string>();
   for (const line of entry.split('\n')) {
     const match = /^\*\*Fix\*\*(?: \(reason `([a-z-]+)`\))?: (.*)$/.exec(line.trim());
-    if (match) found.set(match[1] ?? '', (match[2] ?? '').trim());
+    // A `<` is escaped as `\<` in the page, or the site reads it as a tag: the text is compared as the reader sees it.
+    if (match) found.set(match[1] ?? '', (match[2] ?? '').trim().replace(/\\</g, '<'));
   }
   return found;
 }

@@ -150,11 +150,11 @@ describe('In depth pages (#182)', () => {
     // The group sits between Essentials and Migrating.
     expect(sidebarItems(config, 'Essentials', 'In depth').map(([, link]) => link)).toEqual(NINE.map((name) => `/guide/${name}`));
     // The eleven pages are in no other group: Recipes and Tools keep the other items.
-    const others = [...sidebarItems(config, 'Migrating', 'Tools'), ...sidebarItems(config, 'Tools', 'API Reference')].map(([, link]) => link);
+    const others = [...sidebarItems(config, 'Migrating', 'Tools'), ...sidebarItems(config, 'Tools', 'Reference')].map(([, link]) => link);
     for (const { link } of ELEVEN) expect(others, link).not.toContain(link);
     for (const gone of ['closed-mode', 'generated-code']) expect(config, gone).not.toContain(`/guide/${gone}'`);
     expect(others).toEqual(expect.arrayContaining(['/guide/migrate-from-other-di', '/guide/upgrading', '/recipes/node-http', '/recipes/nestjs', '/recipes/nuxt', '/recipes/production', '/tools/editor', '/tools/cli', '/tools/graph']));
-    expect(sidebarItems(config, 'Tools', 'API Reference').map(([, link]) => link)).toEqual(['/tools/editor', '/tools/cli', '/tools/graph']);
+    expect(sidebarItems(config, 'Tools', 'Reference').map(([, link]) => link)).toEqual(['/tools/editor', '/tools/cli', '/tools/graph']);
     // The nav item keeps its link.
     expect(config).toContain("{ text: 'Parent Container', link: '/guide/parent-container' }");
   });
@@ -225,7 +225,7 @@ describe('In depth pages (#182)', () => {
     expect(REDIRECTS['/guide/closed-mode']).toBe('/guide/profiles');
     expect(REDIRECTS['/guide/generated-code']).toBe('/guide/how-it-works');
     // The old paths stay public through the redirects, the new ones are sources: 66 + 3 + 2, Upgrading (#183) is one more, Migrate and Comparison (#183) two more, the Tools pages (#184) four more, and the Recipes pages (#184) four more, and the Container API page one more, and the Plugin options and Compatibility pages two more.
-    expect(PUBLIC_URLS).toHaveLength(85);
+    expect(PUBLIC_URLS.filter((url) => !url.includes('#'))).toHaveLength(85);
     for (const url of ['/guide/scopes', '/guide/container-states', '/guide/testing', '/guide/multi', '/guide/how-it-works']) expect(PUBLIC_URLS, url).toContain(url);
     for (const url of ['/guide/scoped-injections', '/guide/states-and-ownership', '/guide/async-factories', '/guide/closed-mode', '/guide/generated-code']) {
       expect(PUBLIC_URLS, url).toContain(url);

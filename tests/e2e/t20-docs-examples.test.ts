@@ -61,6 +61,15 @@ function example(file: string): string {
   return existsSync(full) ? readFileSync(full, 'utf8') : '';
 }
 
+/** The entry of a code in the error reference: from its H2 `## NEO_X` to the next H2. */
+function errorEntry(code: string): string {
+  const text = readFileSync(path.join(docsDir, 'api/errors.md'), 'utf8');
+  const from = text.search(new RegExp(`^## ${code}\\b`, 'm'));
+  const to = text.indexOf('\n## ', from + 1);
+  expect(from, `docs/api/errors.md has no H2 for ${code}`).toBeGreaterThanOrEqual(0);
+  return text.slice(from, to === -1 ? undefined : to);
+}
+
 function guideText(relative: string): string {
   const full = path.join(docsDir, relative);
   expect(existsSync(full), `missing ${path.join('docs', relative)}`).toBe(true);
@@ -689,8 +698,7 @@ describe('T20 documentation examples', () => {
     const asyncGuide = guideText('guide/container-states.md');
     expect(states).not.toMatch(/scope\.resolve\(Repo\)` fails the build with `NEO_UNKNOWN_CONTAINER/);
     expect(asyncGuide).not.toMatch(/createScope\(\)` fails the build with `NEO_UNKNOWN_CONTAINER/);
-    const errors = guideText('api/errors.md');
-    const unknownRow = errors.split('\n').find((line) => line.includes('`NEO_UNKNOWN_CONTAINER`')) ?? '';
+    const unknownRow = errorEntry('NEO_UNKNOWN_CONTAINER');
     expect(unknownRow).toMatch(/undecidable/);
     expect(unknownRow).toContain('get().createScope()');
     expect(states).toContain('<<< @/../examples/new-api/scopes.ts');
@@ -714,8 +722,8 @@ describe('T20 documentation examples', () => {
   });
 
   it('T20 the error reference lists NEO_BUNDLER_UNSUPPORTED and a package emits it', () => {
-    const row = guideText('api/errors.md').split('\n').find((line) => line.startsWith('|') && line.includes('`NEO_BUNDLER_UNSUPPORTED`')) ?? '';
-    expect(row, 'a row of docs/api/errors.md names the code').not.toBe('');
+    const row = errorEntry('NEO_BUNDLER_UNSUPPORTED');
+    expect(row, 'an entry of docs/api/errors.md names the code').not.toBe('');
     expect(row).toContain('@rollup/plugin-typescript');
     expect(row).toContain('rollup-plugin-esbuild');
     const emitting: string[] = [];
@@ -1241,8 +1249,7 @@ describe('T20 guide claims that round 1 got wrong', () => {
     expect(states).toMatch(/captured container[^\n]*`NEO_UNDECLARED_FACTORY_DEP`|`NEO_UNDECLARED_FACTORY_DEP`[^\n]*captured container/);
     expect(states).toMatch(/helper/);
     expect(states).not.toContain('is outside what the analysis can see');
-    const errors = guideText('api/errors.md');
-    expect(errors).toMatch(/NEO_UNDECLARED_FACTORY_DEP[^\n]*captured container/);
+    expect(errorEntry('NEO_UNDECLARED_FACTORY_DEP')).toMatch(/NEO_UNDECLARED_FACTORY_DEP[^\n]*captured container/);
   });
 
   it('no page, except the sourced alternatives page, states how other DI libraries work', () => {
@@ -1268,8 +1275,7 @@ describe('T20 guide claims that round 1 got wrong', () => {
   });
 
   it('the busy row of the error reference and the state table list what the source refuses', () => {
-    const errors = guideText('api/errors.md');
-    const row = errors.split('\n').find((line) => line.includes('`NEO_CONTAINER_BUSY`')) ?? '';
+    const row = errorEntry('NEO_CONTAINER_BUSY');
     expect(row).toContain('`resolve`, `initialize`, `destroy`, `createScope`, `override` and `clearOverrides` during a reconfiguration');
     expect(row).toContain('`override`, `clearOverrides` and `createScope` also while `initialize()` is running');
     expect(guideText('guide/container-states.md')).not.toContain('Not checked here');
@@ -1285,8 +1291,7 @@ describe('T20 guide claims that round 1 got wrong', () => {
   it('T20 configuration page refuses a definePartialConfig call inside extends', () => {
     const page = guideText('api/configuration.md');
     const row = page.split('\n').find((line) => line.startsWith('| `extends` |')) ?? '';
-    const errors = guideText('api/errors.md');
-    const errorRow = errors.split('\n').find((line) => line.includes('`NEO_CONFIG_UNSUPPORTED`')) ?? '';
+    const errorRow = errorEntry('NEO_CONFIG_UNSUPPORTED');
 
     expect(page).not.toContain('is not refused');
     expect(row).toContain('definePartialConfig(...)');

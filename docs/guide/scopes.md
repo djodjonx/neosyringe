@@ -25,7 +25,7 @@ A scope often needs data that belongs to one request, one tenant or one transact
 <<< @/../examples/new-api/scope-inputs.ts#scopes
 
 - **The builder is a model.** It has `createScope` and `destroy` only (`ContainerTemplate`, see [types](/api/container#containertemplate-and-boundcontainer)). Its `resolve` throws `NEO_SCOPE_INPUTS_UNBOUND` when called from untyped code.
-- **Everything is checked first.** Each input is required, once, in any order. An unknown, repeated or missing input, and options of the wrong shape, are refused before any value is stored or any factory runs: see [errors](/api/errors#thrown-at-run-time-by-the-generated-container).
+- **Everything is checked first.** Each input is required, once, in any order. An unknown, repeated or missing input, and options of the wrong shape, are refused before any value is stored or any factory runs: see [errors](/api/errors#neo-scope-inputs-invalid).
 - **A value is present when you give it.** `{ token, useValue: undefined }` is the value `undefined`. An entry you leave out is missing.
 - **Values are borrowed.** `scope.destroy()` disposes the singletons the scope built, never a value you gave, even a disposable one.
 - **Each scope has its own state.** Its values, its singletons and its destruction. Destroying one changes neither the model, nor its parents, nor a sibling.
