@@ -65,17 +65,17 @@ function docsSources(): string[] {
 }
 
 describe('PUBLIC_URLS', () => {
-  it('PUBLIC_URLS lists 64 paths', () => {
-    expect(PUBLIC_URLS).toHaveLength(64);
-    expect(new Set(PUBLIC_URLS).size).toBe(64);
+  it('PUBLIC_URLS lists 66 paths', () => {
+    expect(PUBLIC_URLS).toHaveLength(66);
+    expect(new Set(PUBLIC_URLS).size).toBe(66);
   });
 
-  it('PUBLIC_URLS equals the 39 docs sources plus the REDIRECTS keys, no key a source', () => {
+  it('PUBLIC_URLS equals the 41 docs sources plus the REDIRECTS keys, no key a source', () => {
     const fromSources = docsSources().map((file) => {
       const withoutExtension = file.slice(0, -'.md'.length);
       return withoutExtension === 'index' ? '/' : `/${withoutExtension}`;
     });
-    expect(fromSources).toHaveLength(39);
+    expect(fromSources).toHaveLength(41);
     expect(fromSources.filter((url) => url in REDIRECTS)).toEqual([]);
     expect(sorted(PUBLIC_URLS.map((url) => url.split('#')[0]!))).toEqual(sorted([...fromSources, ...Object.keys(REDIRECTS)]));
   });

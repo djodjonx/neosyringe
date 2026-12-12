@@ -28,6 +28,7 @@
     "factoryObservedAbort": true
   },
   "disposal": {
+    "afterUsing": ["repo", "connection"],
     "afterFirstDestroy": ["repo", "connection"],
     "afterSecondDestroy": ["repo", "connection"]
   },

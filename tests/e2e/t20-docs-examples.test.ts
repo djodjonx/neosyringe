@@ -41,6 +41,7 @@ const ESSENTIAL_EXAMPLES = [
   { file: 'explicit-provider.ts', page: 'registering', value: 'skipped', literals: ['skipped'] },
   { file: 'value.ts', page: 'registering', value: 'http://localhost', literals: ['http://localhost'] },
   { file: 'property-token.ts', page: 'registering', value: 'https://api.example.com 5000', literals: ['https://api.example.com 5000'] },
+  { file: 'lifecycle.ts', page: 'lifecycle', value: 'logger shared: true; context shared: false', literals: ['logger shared: true', 'context shared: false'] },
   { file: 'partials.ts', page: 'partials', value: 'console: order placed; cache hit', literals: ['console: order placed', 'cache hit'] },
 ] as const;
 
@@ -74,6 +75,27 @@ async function runExample(file: string, options: BuildOptions): Promise<unknown>
 
 function fencedBlocks(markdown: string): string[] {
   return [...markdown.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].map((match) => match[1] ?? '');
+}
+
+/** The text a reader sees for every `<<< @/../examples/new-api/<file>[#region]` line of a page. */
+function includedRegions(markdown: string): string[] {
+  return [...markdown.matchAll(/^<<< @\/\.\.\/examples\/new-api\/([\w./-]+?)(?:#([\w-]+))?(?:[\s{]|$)/gm)].map((match) => {
+    const text = example(match[1] ?? '');
+    const region = match[2];
+    if (region === undefined) return text;
+    const lines = text.split('\n');
+    const from = lines.findIndex((line) => line.trim() === `// #region ${region}`);
+    const to = lines.findIndex((line) => line.trim() === `// #endregion ${region}`);
+    expect(from, `${match[1]} has the region ${region}`).toBeGreaterThanOrEqual(0);
+    expect(to, `${match[1]} closes the region ${region}`).toBeGreaterThan(from);
+    return lines.slice(from + 1, to).join('\n');
+  });
+}
+
+/** The CLI text without colour codes and without the folder it ran in. */
+function plainCli(text: string, dir: string): string {
+  // eslint-disable-next-line no-control-regex
+  return text.replace(/\u001b\[[0-9;]*m/g, '').split(dir).join('').replace(/\r/g, '');
 }
 
 function markdownFiles(dir: string): string[] {
@@ -224,6 +246,7 @@ describe('T20 documentation examples', () => {
       'explicit-provider.ts',
       'factories.ts',
       'interface.ts',
+      'lifecycle.ts',
       'migration-after.ts',
       'migration-before.ts',
       'mock.ts',
@@ -385,13 +408,13 @@ describe('T20 documentation examples', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('T20-A03 the async guide initializes before the first resolve of each snippet', () => {
-    const text = guideText('guide/async-factories.md');
-    const blocks = fencedBlocks(text).filter((block) => /\.initialize\(/.test(block) && /\.resolve\(/.test(block));
+  it('T20-A03 the async page initializes before each resolve', () => {
+    const text = guideText('guide/async.md');
+    expect(text).toContain('<<< @/../examples/new-api/async.ts');
+    const blocks = [...fencedBlocks(text), ...includedRegions(text)].filter((block) => /\.initialize\(/.test(block) && /\.resolve\(/.test(block));
     expect(blocks.length).toBeGreaterThan(0);
     const early = blocks.filter((block) => block.search(/\.resolve\(/) < block.search(/\.initialize\(/));
     expect(early).toEqual([]);
-    expect(text).toContain('<<< @/../examples/new-api/async.ts');
   });
 
   it('T20-A04 closed example: unreachable provider absent, effect kept once, eager started once', { timeout: 30_000 }, async () => {
@@ -446,6 +469,42 @@ describe('T20 documentation examples', () => {
     expect(text).toContain('2026-11-06');
     expect(text).toMatch(/different feature set/i);
   });
+
+  it('T20-A05 disposal example closes an await using scope in order', async () => {
+    const value = await runExample('disposal.ts', STRICT);
+    expect(value).toMatchObject({ afterUsing: ['repo', 'connection'] });
+    const page = guideText('guide/disposable.md');
+    expect(page).toContain('<<< @/../examples/new-api/disposal.ts#using');
+    expect(page).toContain('`repo, connection`');
+    expect(includedRegions(page).some((region) => region.includes('await using'))).toBe(true);
+  });
+
+  it('T20-A05 the errors page fences equal the real diagnostic', async () => {
+    const name = 'factory-dependencies.ts';
+    const source = readFileSync(path.join(examplesDir, 'errors', name), 'utf8');
+    const page = guideText('guide/errors.md');
+    expect(page).toContain(`<<< @/../examples/new-api/errors/${name}`);
+    const fences = [...page.matchAll(/^```text[^\n]*\n([\s\S]*?)^```/gm)].map((match) => (match[1] ?? '').trim());
+    expect(fences).toHaveLength(3);
+    const [editor, build, check] = fences;
+
+    // Build: the diagnostic of the strict build. The harness names its virtual file; the page names the example.
+    const outcome = await executeFixture(source, STRICT);
+    expect(outcome).toMatchObject({ phase: 'build' });
+    const diagnostic = outcome.phase === 'build' ? outcome.diagnostic.replace(/^\S+\.ts(?=:\d+:\d+ error )/, name).trim() : '';
+    expect(build).toBe(diagnostic);
+    // Editor: the message only, that is the diagnostic without its first line (file, line, column, code).
+    expect(editor).toBe(diagnostic.split('\n').slice(1).join('\n'));
+
+    // neosyringe-check: `node packages/cli/dist/index.mjs`, no argument, cwd = a scratch folder with the file and its
+    // tsconfig. The error block is on stderr; it starts at the line of the file.
+    const dir = scratchDir('t20-errors-page-');
+    writeConsumer(dir, { [name]: source });
+    const result = spawnSync(process.execPath, [cli], { cwd: dir, encoding: 'utf8' });
+    expect(result.status, result.stderr).toBe(1);
+    const stderr = plainCli(result.stderr, dir);
+    expect(stderr.slice(stderr.indexOf(`${name}:`)).trim()).toBe(check);
+  }, 60_000);
 
   it('T20-A05 build diagnostics carry the announced code', () => {
     const header = [
