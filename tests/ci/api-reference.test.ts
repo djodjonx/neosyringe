@@ -475,6 +475,19 @@ describe('API reference', () => {
     for (const anchor of ['options', 'json-schema', 'neosyringe-check-doctor']) expect(anchors, anchor).toContain(anchor);
   });
 
+  it('the nav and the sidebar consts sit above apiSidebar, which ends the slice before export default', () => {
+    const config = read('docs/.vitepress/config.ts');
+    const start = config.indexOf('const apiSidebar');
+    const block = config.slice(start, config.indexOf('export default', start));
+    // The slice that the pins above read holds apiSidebar and nothing else: no other const, no export.
+    expect(block.match(/^(?:export )?const \w+/gm)).toEqual(['const apiSidebar']);
+    for (const name of ['nav', 'sidebar']) {
+      const at = config.indexOf(`export const ${name} `);
+      expect(at, `export const ${name} is declared`).toBeGreaterThanOrEqual(0);
+      expect(at, `export const ${name} is above apiSidebar`).toBeLessThan(start);
+    }
+  });
+
   it('sidebar order and PUBLIC_URLS hold Plugin options and Compatibility', () => {
     const config = read('docs/.vitepress/config.ts');
     const start = config.indexOf('const apiSidebar');
