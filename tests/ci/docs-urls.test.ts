@@ -403,6 +403,46 @@ describe('checkUrls', () => {
     const without = checkUrls({ dist, root, publicUrls: ['/', '/api', '/guide/'], redirects: {} });
     expect(sorted(without)).toEqual(['missing-page /api', 'readme-link /api README.md:1']);
   });
+
+  it('README link to a redirect key names the key, file and line', () => {
+    const { root, dist } = fixture();
+    page(dist, '/guide/quick-start');
+    const redirects = { '/guide/getting-started': '/guide/quick-start' };
+    writeRedirectStubs(dist, redirects);
+    readme(root, 'README.md', ['# Title', `[Start](${SITE}/guide/getting-started)`]);
+    const problems = checkUrls({ dist, root, publicUrls: ['/guide/quick-start', '/guide/getting-started'], redirects });
+    expect(problems).toEqual(['readme-link-redirect /guide/getting-started README.md:2']);
+  });
+
+  it('package README link to a redirect key names the package file and line', () => {
+    const { root, dist } = fixture();
+    page(dist, '/tools/cli');
+    const redirects = { '/guide/cli': '/tools/cli' };
+    writeRedirectStubs(dist, redirects);
+    readme(root, 'packages/cli/README.md', ['', '', `See [Documentation](${SITE}/guide/cli).`]);
+    const problems = checkUrls({ dist, root, publicUrls: ['/tools/cli', '/guide/cli'], redirects });
+    expect(problems).toEqual(['readme-link-redirect /guide/cli packages/cli/README.md:3']);
+  });
+
+  it('README link to a final page next to a redirect key gives no readme-link-redirect', () => {
+    const { root, dist } = fixture();
+    page(dist, '/guide/quick-start');
+    const redirects = { '/guide/getting-started': '/guide/quick-start' };
+    writeRedirectStubs(dist, redirects);
+    readme(root, 'README.md', [`[old](${SITE}/guide/getting-started)`, `[new](${SITE}/guide/quick-start)`]);
+    const problems = checkUrls({ dist, root, publicUrls: ['/guide/quick-start', '/guide/getting-started'], redirects });
+    // Only the line of the key is named: the line of the final page is clean.
+    expect(problems).toEqual(['readme-link-redirect /guide/getting-started README.md:1']);
+  });
+
+  it('README link to a redirect key with an external target is reported', () => {
+    const { root, dist } = fixture();
+    const redirects = { '/release/typescript-7': 'https://github.com/djodjonx/neosyringe/blob/main/contributing/release/typescript-7.md' };
+    writeRedirectStubs(dist, redirects);
+    readme(root, 'README.md', [`[status](${SITE}/release/typescript-7)`]);
+    const problems = checkUrls({ dist, root, publicUrls: ['/release/typescript-7'], redirects });
+    expect(problems).toEqual(['readme-link-redirect /release/typescript-7 README.md:1']);
+  });
 });
 
 describe('redirect stubs', () => {
@@ -477,6 +517,17 @@ describe('check-urls.mjs as a process', () => {
       expect(usage.stdout).toBe('');
       expect(usage.stderr).toContain('usage: node scripts/docs/check-urls.mjs <dist>');
     }
+  });
+
+  it('check-urls exits 1 on a README link to a redirect key', () => {
+    const { root, dist } = cliRoot();
+    put(path.join(root, 'docs/.vitepress/public-urls.ts'), "export const PUBLIC_URLS: readonly string[] = ['/', '/guide/cli', '/guide/old']\n");
+    put(path.join(root, 'docs/.vitepress/redirects.ts'), "export const REDIRECTS: Readonly<Record<string, string>> = { '/guide/old': '/guide/cli' }\n");
+    writeRedirectStubs(dist, { '/guide/old': '/guide/cli' });
+    readme(root, 'README.md', [`[old](${SITE}/guide/old)`]);
+    const result = run(root, ['docs/.vitepress/dist']);
+    expect(result.stdout.trim().split('\n')).toEqual(['readme-link-redirect /guide/old README.md:1']);
+    expect(result.status).toBe(1);
   });
 });
 
@@ -607,5 +658,73 @@ describe('the nav and the sidebar of the site', () => {
     const source = (link: string): string => `docs${link.endsWith('/') ? `${link}index` : link}.md`;
     expect(internal.filter((link) => !existsSync(path.join(repo, source(link)))).map((link) => `no page ${link}`)).toEqual([]);
     expect(internal.filter((link) => link in REDIRECTS).map((link) => `redirect ${link}`)).toEqual([]);
+  });
+});
+
+describe('READMEs and the site config', () => {
+  /** `README.md`, then `packages/<name>/README.md`. */
+  function readmes(): string[] {
+    const files = ['README.md'];
+    for (const entry of readdirSync(path.join(repo, 'packages')).sort()) {
+      if (existsSync(path.join(repo, 'packages', entry, 'README.md'))) files.push(`packages/${entry}/README.md`);
+    }
+    return files;
+  }
+
+  const SITE_LINK = new RegExp(`${SITE.replaceAll('.', '\\.')}(?![\\w-])(/[^\\s)\\]>"'\`#<]*)?`, 'g');
+
+  it('no README links a key of REDIRECTS', () => {
+    const offenders: string[] = [];
+    for (const file of readmes()) {
+      readFileSync(path.join(repo, file), 'utf8').split('\n').forEach((text, index) => {
+        for (const match of text.matchAll(SITE_LINK)) {
+          const sitePath = (match[1] ?? '/').replace(/[.,;:!?]+$/, '').replace(/\.html$/, '') || '/';
+          if (Object.hasOwn(REDIRECTS, sitePath)) offenders.push(`${file}:${index + 1} ${sitePath}`);
+        }
+      });
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('former README redirect links now link their targets', () => {
+    // [file, line, link text, key it linked on the base].
+    const former: [string, number, string, string][] = [
+      ['README.md', 25, 'Getting Started', '/guide/getting-started'],
+      ['README.md', 26, 'Why NeoSyringe?', '/guide/why-neo-syringe'],
+      ['README.md', 45, 'production support boundaries', '/guide/production-support'],
+      ['README.md', 146, 'Getting Started', '/guide/getting-started'],
+      ['README.md', 147, 'Why NeoSyringe?', '/guide/why-neo-syringe'],
+      ['README.md', 148, 'Injection Types', '/guide/injection-types'],
+      ['README.md', 151, 'Scoped Injections', '/guide/scoped-injections'],
+      ['README.md', 153, 'Legacy Migration', '/guide/legacy-migration'],
+      ['README.md', 154, 'Migrating to Strict Contracts', '/guide/migration'],
+      ['README.md', 155, 'States, Scopes and Ownership', '/guide/states-and-ownership'],
+      ['README.md', 156, 'From Open to Closed', '/guide/closed-mode'],
+      ['README.md', 158, 'Alternatives', '/guide/alternatives'],
+      ['README.md', 159, 'Generated Code', '/guide/generated-code'],
+      ['README.md', 160, 'CLI Validator', '/guide/cli'],
+      ['README.md', 161, 'IDE Plugin', '/guide/ide-plugin'],
+      ['README.md', 222, 'Getting Started guide', '/guide/getting-started'],
+      ['README.md', 289, 'IDE Plugin Guide', '/guide/ide-plugin'],
+      ['README.md', 302, 'CLI Guide', '/guide/cli'],
+      ['packages/cli/README.md', 11, 'Documentation', '/guide/cli'],
+      ['packages/lsp/README.md', 36, 'IDE Plugin Guide', '/guide/ide-plugin'],
+      ['packages/ui/README.md', 10, 'Guide', '/guide/graph-visualization'],
+      ['packages/unplugin/README.md', 13, 'Documentation', '/guide/getting-started'],
+    ];
+    const problems: string[] = [];
+    for (const [file, line, text, key] of former) {
+      const target = REDIRECTS[key] ?? '';
+      expect(target.startsWith('/'), `${key} has an internal target`).toBe(true);
+      const row = readFileSync(path.join(repo, file), 'utf8').split('\n')[line - 1] ?? '';
+      const escaped = `${SITE}${target}`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (!new RegExp(`${escaped}(?=["')>\\s]|$)`).test(row)) problems.push(`${file}:${line} does not link ${target}`);
+      if (!row.includes(text)) problems.push(`${file}:${line} lost the link text "${text}"`);
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it('config.ts keeps no ignoreDeadLinks', () => {
+    expect(readFileSync(path.join(repo, 'docs/.vitepress/config.ts'), 'utf8')).not.toContain('ignoreDeadLinks');
   });
 });
