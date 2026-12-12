@@ -121,6 +121,19 @@ export const nav = [
   }
 ]
 
+/**
+ * One tree per section of the site. Only references. `apiSidebar` stays below, last before `export default` (the API pins
+ * read that slice), so `/api/` is a getter: it reads the const when the tree is used, not when this object is built.
+ */
+export const sidebar = {
+  '/guide/': guideSidebar,
+  '/tools/': toolsSidebar,
+  '/recipes/': recipesSidebar,
+  get '/api/'() {
+    return apiSidebar
+  },
+}
+
 /** The sidebar of the API pages. */
 const apiSidebar = [
   {
@@ -137,14 +150,6 @@ const apiSidebar = [
     ]
   }
 ]
-
-/** One tree per section of the site. Only references: the items live in the consts above. */
-export const sidebar = {
-  '/guide/': guideSidebar,
-  '/tools/': toolsSidebar,
-  '/recipes/': recipesSidebar,
-  '/api/': apiSidebar,
-}
 
 export default withMermaid(defineConfig({
   title: 'NeoSyringe',
