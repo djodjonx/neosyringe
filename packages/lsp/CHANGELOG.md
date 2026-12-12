@@ -1,5 +1,52 @@
 # @djodjonx/neosyringe-lsp
 
+## [0.5.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-lsp-v0.4.6...neosyringe-lsp-v0.5.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* **ci:** drop Node 20, test Node 22, 24 and 26, require node >=22
+* give CommonJS consumers their own declarations under node16 ([#152](https://github.com/djodjonx/neosyringe/issues/152))
+* **core:** report unreadable tokens at their registration and show analysis failures ([#130](https://github.com/djodjonx/neosyringe/issues/130))
+* **unplugin:** report transformer errors as TypeScript diagnostics ([#124](https://github.com/djodjonx/neosyringe/issues/124))
+* **core:** stop every build tool on a TypeScript outside the supported range ([#117](https://github.com/djodjonx/neosyringe/issues/117))
+* **core:** report a container that is not assigned to a variable in the CLI and the editor ([#116](https://github.com/djodjonx/neosyringe/issues/116))
+
+### Features
+
+* **ci:** drop Node 20, test Node 22, 24 and 26, require node &gt;=22 ([5021650](https://github.com/djodjonx/neosyringe/commit/50216503bad398754ef28dd9d6ced1fcbef28e3e))
+* **core:** stable diagnostics, retention report and explain command (T19) ([#50](https://github.com/djodjonx/neosyringe/issues/50)) ([fc0bbb9](https://github.com/djodjonx/neosyringe/commit/fc0bbb9a87bed0ec123aa9630f992a4cc78a49bc))
+* support TypeScript 6 in the plugin, the CLI and the editor ([#133](https://github.com/djodjonx/neosyringe/issues/133)) ([32dd7ce](https://github.com/djodjonx/neosyringe/commit/32dd7ce945a064ca9565eb267a40c6304d697d6a))
+
+
+### Bug Fixes
+
+* **ci:** raise the coverage thresholds of the seven packages to their measured floor ([d7eddf5](https://github.com/djodjonx/neosyringe/commit/d7eddf5d3da7ddcdc88a0058409d150a77da5ea3))
+* **ci:** repair Windows paths, checkout and archive validation ([#63](https://github.com/djodjonx/neosyringe/issues/63)) ([d8dfed3](https://github.com/djodjonx/neosyringe/commit/d8dfed3b98a585999d596aed45e40ef9dd94372d))
+* **core:** canonical token identity without silent collision (T02) ([#37](https://github.com/djodjonx/neosyringe/issues/37)) ([c8be9d5](https://github.com/djodjonx/neosyringe/commit/c8be9d5e65f8fd170ba7bfd65e8aff3b9047913b))
+* **core:** one constructor signature and registration graph for both analysis paths (T04) ([#38](https://github.com/djodjonx/neosyringe/issues/38)) ([a6f51ed](https://github.com/djodjonx/neosyringe/commit/a6f51edc48113263bd10c056008e8b29727834ec))
+* **core:** report a container that is not assigned to a variable in the CLI and the editor ([#116](https://github.com/djodjonx/neosyringe/issues/116)) ([f307c2a](https://github.com/djodjonx/neosyringe/commit/f307c2adcaeeb3f0559eb6a8639a5cbc05d3af66))
+* **core:** report unreadable tokens at their registration and show analysis failures ([#130](https://github.com/djodjonx/neosyringe/issues/130)) ([b0a331a](https://github.com/djodjonx/neosyringe/commit/b0a331acddc3c138155942e5f978ee9fb5e668ea))
+* **core:** stop every build tool on a TypeScript outside the supported range ([#117](https://github.com/djodjonx/neosyringe/issues/117)) ([a06beb6](https://github.com/djodjonx/neosyringe/commit/a06beb6e453052a69dee2e026eff37c2664563bd))
+* **core:** validate factory dependencies in the graph and limit the factory context (T05) ([#39](https://github.com/djodjonx/neosyringe/issues/39)) ([3ad0be1](https://github.com/djodjonx/neosyringe/commit/3ad0be187bb61e5dc6bb7f858f355b4e41b1a105))
+* **core:** validate resolve and resolveAll against the container each call targets (T06) ([#42](https://github.com/djodjonx/neosyringe/issues/42)) ([cfc9347](https://github.com/djodjonx/neosyringe/commit/cfc9347e996cfefba63a874fe9c5c79a27801d83))
+* **docs:** set the cli guide Actions example to Node 22 ([d994c5a](https://github.com/djodjonx/neosyringe/commit/d994c5a3a6a66cdfaec01856fcb192c9a27ee520))
+* give CommonJS consumers their own declarations under node16 ([#152](https://github.com/djodjonx/neosyringe/issues/152)) ([ed04d33](https://github.com/djodjonx/neosyringe/commit/ed04d336e38af2d51198e0a96e2af853ce4b4376))
+* **release:** publish npm packages with a valid provenance statement ([#111](https://github.com/djodjonx/neosyringe/issues/111)) ([3a81fd6](https://github.com/djodjonx/neosyringe/commit/3a81fd6adc4ae874f503340731b43c77009fa55d))
+* **unplugin:** report transformer errors as TypeScript diagnostics ([#124](https://github.com/djodjonx/neosyringe/issues/124)) ([73df310](https://github.com/djodjonx/neosyringe/commit/73df310a113a4cd1d8aff29c5ff015c960f7b4f3))
+
+
+### Performance Improvements
+
+* **lsp:** skip the project analysis for files without container calls ([#149](https://github.com/djodjonx/neosyringe/issues/149)) ([d1be754](https://github.com/djodjonx/neosyringe/commit/d1be7543af2ae2601d82ecd54bbfe43c3190e3cc))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.0.0
+
 ## [0.4.6](https://github.com/djodjonx/neosyringe/compare/neosyringe-lsp-v0.4.5...neosyringe-lsp-v0.4.6) (2026-09-12)
 
 

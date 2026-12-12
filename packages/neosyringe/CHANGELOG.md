@@ -1,5 +1,32 @@
 # @djodjonx/neosyringe
 
+## [0.4.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-v0.3.0...neosyringe-v0.4.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* **generator:** a sync factory that answers a Promise throws NEO_FACTORY_RETURNED_PROMISE, any other value is returned as is (MG-32).
+* **ci:** drop Node 20, test Node 22, 24 and 26, require node >=22
+* give CommonJS consumers their own declarations under node16 ([#152](https://github.com/djodjonx/neosyringe/issues/152))
+
+### Features
+
+* **ci:** drop Node 20, test Node 22, 24 and 26, require node &gt;=22 ([5021650](https://github.com/djodjonx/neosyringe/commit/50216503bad398754ef28dd9d6ced1fcbef28e3e))
+
+
+### Bug Fixes
+
+* **ci:** raise the coverage thresholds of the seven packages to their measured floor ([d7eddf5](https://github.com/djodjonx/neosyringe/commit/d7eddf5d3da7ddcdc88a0058409d150a77da5ea3))
+* **core:** own, dispose and scope resources explicitly with terminal destroy and createScope (T09) ([#46](https://github.com/djodjonx/neosyringe/issues/46)) ([06cec7a](https://github.com/djodjonx/neosyringe/commit/06cec7afa89fd8722ef7e31f469264de52e73af9))
+* **core:** qualify package distribution and publish token manifests between packages (T15) ([#45](https://github.com/djodjonx/neosyringe/issues/45)) ([a324a56](https://github.com/djodjonx/neosyringe/commit/a324a56215277d3a6a2c913f3eb104d11f5d46c9))
+* **docs:** set the cli guide Actions example to Node 22 ([d994c5a](https://github.com/djodjonx/neosyringe/commit/d994c5a3a6a66cdfaec01856fcb192c9a27ee520))
+* **generator:** refuse a promise from a sync factory and keep a thenable service ([dbdcc5a](https://github.com/djodjonx/neosyringe/commit/dbdcc5a4b91a6cd61d4d553d8d74c7ea352cc8fc))
+* give CommonJS consumers their own declarations under node16 ([#152](https://github.com/djodjonx/neosyringe/issues/152)) ([ed04d33](https://github.com/djodjonx/neosyringe/commit/ed04d336e38af2d51198e0a96e2af853ce4b4376))
+* **neosyringe:** align public container types with generated capabilities (T03) ([#34](https://github.com/djodjonx/neosyringe/issues/34)) ([c2bb025](https://github.com/djodjonx/neosyringe/commit/c2bb025261e92d0d93285ce84fe707fae45edc03))
+* **release:** publish npm packages with a valid provenance statement ([#111](https://github.com/djodjonx/neosyringe/issues/111)) ([3a81fd6](https://github.com/djodjonx/neosyringe/commit/3a81fd6adc4ae874f503340731b43c77009fa55d))
+* **types:** a rejected defineBuilderConfig call types as Container, no follow-on TS2339 ([7066851](https://github.com/djodjonx/neosyringe/commit/70668518d596a618733c04ad6e9bd10fb0208f06))
+* **types:** put the never overload of defineBuilderConfig last and check distinct classes in CI ([84090c0](https://github.com/djodjonx/neosyringe/commit/84090c003a05a4040b9ce7e4f6f8e5924cb6497a))
+
 ## [0.3.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-v0.2.2...neosyringe-v0.3.0) (2026-06-15)
 
 
