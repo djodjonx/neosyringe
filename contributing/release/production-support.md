@@ -1,6 +1,6 @@
 # Production support evidence
 
-The user-facing checklist is the site page `docs/recipes/production.md`. This file keeps the evidence behind each row: the test names, the CI matrix and the jobs to cite for an exact release. The detailed evidence and remedies are in [Monorepos](../../docs/guide/monorepos.md), [Compatibility](./compatibility.md) and [Exact release archives](./exact-archives.md).
+The user-facing checklist is the site page `docs/recipes/production.md`. This file keeps the evidence behind each row: the test names, the CI matrix and the jobs to cite for an exact release. The detailed evidence and remedies are in [Monorepos](https://djodjonx.github.io/neosyringe/guide/monorepos), [Compatibility](./compatibility.md) and [Exact release archives](./exact-archives.md).
 
 `tests/ci/production-support-docs.test.ts` (P1) checks that every test of `consumer-types-scale.test.ts` cited here exists.
 
