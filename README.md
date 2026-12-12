@@ -22,8 +22,8 @@
 </p>
 
 <p align="center">
-  <a href="https://djodjonx.github.io/neosyringe/guide/getting-started">Getting Started</a> •
-  <a href="https://djodjonx.github.io/neosyringe/guide/why-neo-syringe">Why NeoSyringe?</a> •
+  <a href="https://djodjonx.github.io/neosyringe/guide/quick-start">Getting Started</a> •
+  <a href="https://djodjonx.github.io/neosyringe/guide/">Why NeoSyringe?</a> •
   <a href="https://djodjonx.github.io/neosyringe/api/types">API Reference</a>
 </p>
 
@@ -42,11 +42,11 @@
 - **Graph Visualization** - Interactive dependency graph via CLI export, Vite devtools, or VSCode extension
 - **ts-patch support** - Works with plain `tsc`, no bundler required
 
-See [production support boundaries](https://djodjonx.github.io/neosyringe/guide/production-support) for workspace layouts and platform qualification.
+See [production support boundaries](https://djodjonx.github.io/neosyringe/recipes/production) for workspace layouts and platform qualification.
 
 ## 📦 Installation
 
-Requires TypeScript `~5.9.3 || ~6.0.3`. TypeScript 7 is not supported yet ([status](https://djodjonx.github.io/neosyringe/release/typescript-7)): on a TypeScript 7 template, run `npm install -D typescript@~6.0.3` first.
+Requires TypeScript `~5.9.3 || ~6.0.3`. TypeScript 7 is not supported yet ([status](https://github.com/djodjonx/neosyringe/blob/main/contributing/release/typescript-7.md)): on a TypeScript 7 template, run `npm install -D typescript@~6.0.3` first.
 
 ```bash
 # npm
@@ -143,22 +143,22 @@ No network access (offline, sandboxed CI, agent environments)? `@djodjonx/neosyr
 
 | Topic | Description |
 |-------|-------------|
-| [Getting Started](https://djodjonx.github.io/neosyringe/guide/getting-started) | Installation and first container |
-| [Why NeoSyringe?](https://djodjonx.github.io/neosyringe/guide/why-neo-syringe) | Comparison with traditional DI |
-| [Injection Types](https://djodjonx.github.io/neosyringe/guide/injection-types) | Classes, interfaces, factories, primitives |
+| [Getting Started](https://djodjonx.github.io/neosyringe/guide/quick-start) | Installation and first container |
+| [Why NeoSyringe?](https://djodjonx.github.io/neosyringe/guide/) | Comparison with traditional DI |
+| [Injection Types](https://djodjonx.github.io/neosyringe/guide/registering) | Classes, interfaces, factories, primitives |
 | [Lifecycle](https://djodjonx.github.io/neosyringe/guide/lifecycle) | Singleton vs transient |
 | [Multiple Containers](https://djodjonx.github.io/neosyringe/guide/multi-containers) | Organize multiple containers per file |
-| [Scoped Injections](https://djodjonx.github.io/neosyringe/guide/scoped-injections) | Override parent container tokens |
+| [Scoped Injections](https://djodjonx.github.io/neosyringe/guide/parent-container) | Override parent container tokens |
 | [Parent Container](https://djodjonx.github.io/neosyringe/guide/parent-container) | SharedKernel architecture |
-| [Legacy Migration](https://djodjonx.github.io/neosyringe/guide/legacy-migration) | Bridge tsyringe, InversifyJS |
-| [Migrating to Strict Contracts](https://djodjonx.github.io/neosyringe/guide/migration) | Before/after for factories, overrides, destroy |
-| [States, Scopes and Ownership](https://djodjonx.github.io/neosyringe/guide/states-and-ownership) | Who closes what, factory limits |
-| [From Open to Closed](https://djodjonx.github.io/neosyringe/guide/closed-mode) | Roots, eager, multi, parent boundaries |
+| [Legacy Migration](https://djodjonx.github.io/neosyringe/guide/migrate-from-other-di) | Bridge tsyringe, InversifyJS |
+| [Migrating to Strict Contracts](https://djodjonx.github.io/neosyringe/guide/upgrading) | Before/after for factories, overrides, destroy |
+| [States, Scopes and Ownership](https://djodjonx.github.io/neosyringe/guide/container-states) | Who closes what, factory limits |
+| [From Open to Closed](https://djodjonx.github.io/neosyringe/guide/profiles) | Roots, eager, multi, parent boundaries |
 | [Profiles and Capabilities](https://djodjonx.github.io/neosyringe/guide/profiles) | Full and minimal, measured sizes |
-| [Alternatives](https://djodjonx.github.io/neosyringe/guide/alternatives) | Documented capabilities, dated and sourced |
-| [Generated Code](https://djodjonx.github.io/neosyringe/guide/generated-code) | What the compiler produces |
-| [CLI Validator](https://djodjonx.github.io/neosyringe/guide/cli) | Validate in CI/CD |
-| [IDE Plugin](https://djodjonx.github.io/neosyringe/guide/ide-plugin) | The same analysis as the build, in your editor |
+| [Alternatives](https://djodjonx.github.io/neosyringe/guide/comparison) | Documented capabilities, dated and sourced |
+| [Generated Code](https://djodjonx.github.io/neosyringe/guide/how-it-works) | What the compiler produces |
+| [CLI Validator](https://djodjonx.github.io/neosyringe/tools/cli) | Validate in CI/CD |
+| [IDE Plugin](https://djodjonx.github.io/neosyringe/tools/editor) | The same analysis as the build, in your editor |
 | [API Reference](https://djodjonx.github.io/neosyringe/api/types) | Types and functions |
 
 ## 🔧 Build Plugin Setup
@@ -219,7 +219,7 @@ module.exports = {
 };
 ```
 
-For NestJS specifically, merge it into the `plugins` array of a custom Rspack config the same way you'd customize Nest's webpack one — see the [Getting Started guide](https://djodjonx.github.io/neosyringe/guide/getting-started) for the full example.
+For NestJS specifically, merge it into the `plugins` array of a custom Rspack config the same way you'd customize Nest's webpack one — see the [Getting Started guide](https://djodjonx.github.io/neosyringe/guide/quick-start) for the full example.
 </details>
 
 <details>
@@ -286,7 +286,7 @@ pnpm add -D @djodjonx/neosyringe-lsp
 - ✅ **Cross-file validation** works correctly with imported services
 - ✅ **Context-aware** validates across parent containers and extends
 
-See [IDE Plugin Guide](https://djodjonx.github.io/neosyringe/guide/ide-plugin) for setup details.
+See [IDE Plugin Guide](https://djodjonx.github.io/neosyringe/tools/editor) for setup details.
 
 ## 🔍 CLI Validator
 
@@ -299,7 +299,7 @@ npx neosyringe-check
 npx neosyringe-check --project tsconfig.build.json
 ```
 
-See [CLI Guide](https://djodjonx.github.io/neosyringe/guide/cli) for all options.
+See [CLI Guide](https://djodjonx.github.io/neosyringe/tools/cli) for all options.
 
 ## 📄 License
 

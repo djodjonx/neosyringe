@@ -33,4 +33,4 @@ Works automatically. Select "Use Workspace Version" for TypeScript.
 
 ## Documentation
 
-See [IDE Plugin Guide](https://djodjonx.github.io/neosyringe/guide/ide-plugin).
+See [IDE Plugin Guide](https://djodjonx.github.io/neosyringe/tools/editor).
