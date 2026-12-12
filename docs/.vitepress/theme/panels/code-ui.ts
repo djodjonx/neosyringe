@@ -4,7 +4,8 @@
  * - Copy: the click handler of VitePress clears the copied state after 2 s. This one replaces it (it runs first, in the
  *   capture phase, and stops the click there): same text as VitePress (the source of the block, a `$ ` prompt removed from a
  *   shell block), same `copied` class on `button.copy`, cleared after 1.6 s.
- * - Tabs: a code group is a tablist, its labels are the tabs. ArrowRight and ArrowLeft move focus and selection to the next
+ * - Tabs: a code group is a tablist, its buttons are the tabs. A click on a tab clicks its radio input (`data-for`), which is
+ *   what VitePress listens to to show the block. ArrowRight and ArrowLeft move focus and selection to the next
  *   or the previous tab (and wrap), Home and End to the first and the last. `aria-selected` and `tabindex` follow the radio
  *   input that VitePress checks.
  */
@@ -64,28 +65,32 @@ function onCopyClick(event: MouseEvent): void {
 export function syncTabs(scope: ParentNode = document): void {
   for (const group of scope.querySelectorAll('.vp-code-group')) {
     const inputs = [...group.querySelectorAll<HTMLInputElement>('.tabs > input')]
-    const labels = [...group.querySelectorAll<HTMLElement>('.tabs > label[role="tab"]')]
-    labels.forEach((label, index) => {
+    const tabs = [...group.querySelectorAll<HTMLElement>('.tabs > [role="tab"]')]
+    tabs.forEach((tab, index) => {
       const selected = inputs[index]?.checked === true
-      label.setAttribute('aria-selected', String(selected))
-      label.tabIndex = selected ? 0 : -1
+      tab.setAttribute('aria-selected', String(selected))
+      tab.tabIndex = selected ? 0 : -1
     })
   }
 }
 
+/** Checks the radio input of a tab: VitePress shows the block of the checked one. */
+function select(tab: HTMLElement): void {
+  document.getElementById(tab.dataset.for ?? '')?.click()
+  syncTabs()
+}
+
 function onTabKey(event: KeyboardEvent): void {
-  const label = (event.target as Element | null)?.closest?.<HTMLElement>('.vp-code-group .tabs > label[role="tab"]')
-  if (!label || event.altKey || event.ctrlKey || event.metaKey) return
-  const labels = [...(label.parentElement?.querySelectorAll<HTMLElement>(':scope > label[role="tab"]') ?? [])]
-  const at = labels.indexOf(label)
-  const last = labels.length - 1
+  const tab = (event.target as Element | null)?.closest?.<HTMLElement>('.vp-code-group .tabs > [role="tab"]')
+  if (!tab || event.altKey || event.ctrlKey || event.metaKey) return
+  const tabs = [...(tab.parentElement?.querySelectorAll<HTMLElement>(':scope > [role="tab"]') ?? [])]
+  const at = tabs.indexOf(tab)
+  const last = tabs.length - 1
   const target = event.key === 'ArrowRight' ? (at === last ? 0 : at + 1) : event.key === 'ArrowLeft' ? (at === 0 ? last : at - 1) : event.key === 'Home' ? 0 : event.key === 'End' ? last : -1
   if (target < 0) return
   event.preventDefault()
-  const next = labels[target]!
-  // The click on the radio input is what VitePress listens to to show the block of the tab.
-  document.getElementById(next.htmlFor)?.click()
-  syncTabs()
+  const next = tabs[target]!
+  select(next)
   next.focus()
 }
 
@@ -94,6 +99,9 @@ export function installCodeUi(): void {
   window.addEventListener('click', onCopyClick, true)
   document.addEventListener('keydown', onTabKey)
   window.addEventListener('click', (event) => {
-    if ((event.target as Element | null)?.closest?.('.vp-code-group .tabs')) setTimeout(() => syncTabs(), 0)
+    const target = event.target as Element | null
+    const tab = target?.closest?.<HTMLElement>('.vp-code-group .tabs > [role="tab"]')
+    if (tab) select(tab)
+    else if (target?.closest?.('.vp-code-group .tabs')) setTimeout(() => syncTabs(), 0)
   })
 }

@@ -19,6 +19,9 @@ function codesOf(inline: Token): string[] {
  * The kind comes from the two lists at the top of the page, `**Reported at build time:**` and `**Thrown at run time by the
  * generated container:**`. A code in neither list, or in both, throws: the build of the site stops.
  *
+ * Inside a card, a `**Fix**` that follows another line of the same paragraph opens its own line: the soft break before it
+ * becomes a `<br>`. A Fix that opens a paragraph, and every line outside a card, render as before.
+ *
  * The text of the page and the `id` of each heading do not change: the card points at its heading with `aria-labelledby`
  * (the heading keeps the only `id`, which the outline and every link to `#neo-...` read).
  */
@@ -57,6 +60,22 @@ export function errorCards(md: MarkdownRenderer): void {
         if (token.type === 'heading_open' && token.level === 0 && (token.tag === 'h1' || token.tag === 'h2')) return i
       }
       return tokens.length
+    })
+
+    // A Fix after a soft break starts on its own line. Read before any insert: the positions are those of the page.
+    heads.forEach(({ open }, k) => {
+      for (let i = open + 3; i < ends[k]!; i++) {
+        const token = tokens[i]!
+        if (token.type !== 'inline') continue
+        const parts = token.children ?? []
+        parts.forEach((part, at) => {
+          if (part.type !== 'softbreak') return
+          // markdown-it leaves an empty text token between the break and the strong
+          let next = at + 1
+          while (parts[next]?.type === 'text' && parts[next]?.content === '') next++
+          if (parts[next]?.type === 'strong_open' && parts[next + 1]?.content === 'Fix') part.type = 'hardbreak'
+        })
+      }
     })
 
     // From the last card to the first, so an insert does not move the positions still to read.

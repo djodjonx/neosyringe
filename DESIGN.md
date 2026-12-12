@@ -83,7 +83,7 @@ Labels in sentence case. No uppercase tracked eyebrows.
 
 - Base step 4px. Common values: 8, 12, 14, 16, 20, 24, 28, 32, 44, 48, 56.
 - Page gutters: 48px desktop content, 32px under 1100px, 16px under 820px.
-- Doc grid: sidebar 260px, column max 720px, outline 200px; the How it works page drops the outline and takes a 960px column so the panes get room; outline hides under 1100px, sidebar becomes a Menu drawer under 820px.
+- Doc grid: sidebar 260px, column max 720px, outline 200px; the How it works page drops the outline and takes a 960px column so the panes get room; outline hides under 1100px, sidebar becomes a Menu drawer under 960px (the breakpoint of VitePress).
 - h2: 44px above, 8px below.
 - Radii: 10px blocks, panes, callouts, cards; 8px small buttons; 4px inline code; 999px pills and primary button.
 - Shadow, code surfaces on the home only: light `0 1px 2px rgba(6,14,19,.06), 0 10px 28px rgba(6,14,19,.12)`; dark `inset 0 1px 0 rgba(255,255,255,.05), 0 14px 34px rgba(0,0,0,.45)`.
@@ -128,7 +128,7 @@ Labels in sentence case. No uppercase tracked eyebrows.
 - `--bg2` fill, right rule. Groups: Guide (Getting started, Essentials, In depth), Set up by toolchain, Migrating, Tools, Recipes, Reference.
 - Group title Sora 600 14px; subgroup Figtree 600 13px `--mut`; items 14px `--mut`.
 - Current page: `--ink`, 600, a 7px dot in `--acc-edge` hung in the left padding.
-- Under 820px: a local bar with Menu and On this page (44px targets, `aria-expanded`); Menu opens the sidebar as a drawer, On this page opens the outline as a dropdown.
+- Under 960px: a local bar with Menu and On this page (44px targets, `aria-expanded`); Menu opens the sidebar as a drawer, On this page opens the outline as a dropdown.
 - No breadcrumb label above the h1: the sidebar dot already says where the reader is.
 
 ## Header, home and footer
@@ -138,6 +138,15 @@ Labels in sentence case. No uppercase tracked eyebrows.
 - Hero: `--hero-bg`, logo at 78% of a 7:6 box with the radial glow and nine traces; text column h1, lead, primary button (orange pill) + secondary (outline pill), install line with copy. Phone: logo first at max 300px, then text.
 - Get started band on `--bg2`: install code group, primary button, toolchain list (rows 48px, name + setup call + chevron).
 - Footer: license and links, one rule above.
+
+## Kept from VitePress
+
+What the theme does not restyle or replace. It stays as the default theme ships it, under the tokens above.
+
+- Sidebar drawer under 960px: the Menu button of the local bar opens it, and the local bar is there under the same width.
+- Default footer: the license message and the copyright line of the config, one rule above.
+- Five nav entries (Guide, Tools, Reference, Recipes, Releases), search, version and theme button in the header.
+- View on GitHub: the action of the home hero, a link to the repository, as the default home layout renders it.
 
 ## Motion
 

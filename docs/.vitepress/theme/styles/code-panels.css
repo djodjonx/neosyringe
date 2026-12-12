@@ -62,11 +62,11 @@
   border-radius: 10px 10px 0 0;
 }
 
-:root .vp-doc .vp-code-group .tabs label {
+:root .vp-doc .vp-code-group .tabs [role='tab'] {
   flex: none;
 }
 
-:root .vp-doc .vp-code-group .tabs label:focus-visible {
+:root .vp-doc .vp-code-group .tabs [role='tab']:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -4px;
 }
