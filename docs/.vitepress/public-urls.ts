@@ -68,6 +68,7 @@ export const PUBLIC_URLS: readonly string[] = [
   '/guide/setup/webpack',
   '/guide/states-and-ownership',
   '/guide/testing',
+  '/guide/upgrading',
   '/guide/what-is-neo-syringe',
   '/guide/why-neo-syringe',
   '/production-readiness',

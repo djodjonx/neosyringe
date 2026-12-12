@@ -16,6 +16,7 @@ export const REDIRECTS: Readonly<Record<string, string>> = {
   '/guide/async-factories': '/guide/container-states',
   '/guide/closed-mode': '/guide/profiles',
   '/guide/generated-code': '/guide/how-it-works',
+  '/guide/migration': '/guide/upgrading',
   '/release/candidate-changelog': 'https://github.com/djodjonx/neosyringe/blob/main/contributing/release/candidate-changelog.md',
   '/release/compatibility': 'https://github.com/djodjonx/neosyringe/blob/main/contributing/release/compatibility.md',
   '/release/exact-archives': 'https://github.com/djodjonx/neosyringe/blob/main/contributing/release/exact-archives.md',

@@ -110,7 +110,7 @@ Every entry point (`.vite()`, `.rollup()`, `.rolldown()`, `.webpack()`, `.esbuil
 | `project` | nearest `tsconfig.json` from the bundler root | tsconfig to compile with. A relative path starts at that root (Vite `root`, webpack/Rspack `context`, esbuild `absWorkingDir`; Rollup and Rolldown: the working directory). |
 | `debug` | `false` | Embeds `_graph` data. Forced off when `NODE_ENV=production`. |
 | `devtools` | `false` | Graph page on the Vite dev server only. |
-| `validation` | `'strict'` | **Drives only the usage check at the end of the build.** The analyzer that transforms each file stays strict, so `'compatible'` does not make a factory without `dependencies` legal. See the [migration guide](/guide/migration#validation-compatible-does-not-rescue-it-in-the-plugin). |
+| `validation` | `'strict'` | **Drives only the usage check at the end of the build.** The analyzer that transforms each file stays strict, so `'compatible'` does not make a factory without `dependencies` legal. See the [Upgrading guide](/guide/upgrading). |
 | `testOverrides` | `false` | Turns on `override()`, `overrideMany()` and `clearOverrides()`. Refused when `NODE_ENV=production`. |
 | `observation` | `false` | Adds `observe()` and `stateSnapshot()` to every container, and events around each construct, initialize step and dispose. Allowed when `NODE_ENV=production`: it is meant for production. Off, the output is the output of a build without the option. See [Observability](/guide/observability). |
 

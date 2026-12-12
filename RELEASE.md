@@ -26,9 +26,9 @@ Format : `type(scope): description`, par exemple `fix(core): ...` ou `feat(cli):
 
 ## 2. Marqueur de rupture
 
-Une ligne de `docs/guide/migration.md` qui porte un id `(MG-nn)` décrit une rupture (`docs/guide/migration.md:35`).
+Une ligne de `contributing/release/breaking-changes.md` qui porte un id `(MG-nn)` décrit une rupture (`contributing/release/breaking-changes.md:33`).
 
-- Une pull request qui ajoute une ligne `MG-nn` à `docs/guide/migration.md` doit avoir un titre `type(scope)!: ...`. Sans le `!`, le job `pr-title` refuse la pull request.
+- Une pull request qui ajoute une ligne `MG-nn` à `contributing/release/breaking-changes.md` doit avoir un titre `type(scope)!: ...`. Sans le `!`, le job `pr-title` refuse la pull request.
 - La même pull request ajoute l'entrée `**Breaking** [MG-nn]` de même id dans `contributing/release/candidate-changelog.md` (`contributing/release/candidate-changelog.md:5`). `tests/ci/changelog-migration.test.ts` vérifie les deux sens.
 
 ## 3. La pull request de release

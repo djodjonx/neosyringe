@@ -27,7 +27,7 @@ A container has a profile, `full` or `minimal`, and a mode, open or closed. The 
 
 An open container keeps every registration. Nothing is removed because no caller resolves it. A registration disappears only when you declare a closed container and name its roots.
 
-Move to the new version first, still open, and check that results are the same. See [Migrating to strict contracts](./migration.md). Only then change `mode`.
+Move to the new version first, still open, and check that results are the same. See [Upgrading](./upgrading.md). Only then change `mode`.
 
 ## A closed container
 
