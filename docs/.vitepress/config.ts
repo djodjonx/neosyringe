@@ -120,22 +120,23 @@ export default withMermaid(defineConfig({
             { text: 'Parent containers', link: '/guide/parent-container' },
             { text: 'Scopes', link: '/guide/scopes' },
             { text: 'Container lifecycle', link: '/guide/container-states' },
+            { text: 'Aliases', link: '/guide/aliases' },
+            { text: 'Multi registration', link: '/guide/multi' },
+            { text: 'Several containers per file', link: '/guide/multi-containers' },
+            { text: 'Profiles and closed mode', link: '/guide/profiles' },
+            { text: 'Observability', link: '/guide/observability' },
             { text: 'Testing', link: '/guide/testing' },
+            { text: 'Monorepos', link: '/guide/monorepos' },
+            { text: 'How it works', link: '/guide/how-it-works' },
           ]
         },
         {
           text: 'Advanced',
           items: [
-            { text: 'Aliases (useExisting)', link: '/guide/aliases' },
-            { text: 'Multiple Containers', link: '/guide/multi-containers' },
             { text: 'Legacy Migration', link: '/guide/legacy-migration' },
             { text: 'Migrating to Strict Contracts', link: '/guide/migration' },
-            { text: 'From Open to Closed', link: '/guide/closed-mode' },
-            { text: 'Profiles and Capabilities', link: '/guide/profiles' },
-            { text: 'Observability', link: '/guide/observability' },
             { text: 'Request Scopes in Node HTTP', link: '/guide/production-http' },
             { text: 'Production Support', link: '/guide/production-support' },
-            { text: 'How It Works', link: '/guide/generated-code' },
           ]
         },
         {
@@ -143,7 +144,6 @@ export default withMermaid(defineConfig({
           items: [
             { text: 'CLI Validator', link: '/guide/cli' },
             { text: 'IDE Plugin', link: '/guide/ide-plugin' },
-            { text: 'Monorepos', link: '/guide/monorepos' },
             { text: 'Graph Visualization', link: '/guide/graph-visualization' },
           ]
         }

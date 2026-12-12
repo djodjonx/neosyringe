@@ -55,7 +55,7 @@ This is the `Options` section that `neosyringe-check --help` prints. Where each 
 
 - `--json`, `--graph`, `--mermaid`: the sections below. `--graph` with no path writes `neosyringe-graph.html`. `--mermaid` cannot be combined with `--json`: exit 2.
 - `--tokens-manifest`, `--contract-version`: [Monorepos](./monorepos.md).
-- `--explain`, `--container`, `--retention-report`: [From Open to Closed](./closed-mode.md#see-why-something-was-kept). `--container` narrows `--explain` to one container.
+- `--explain`, `--container`, `--retention-report`: [Profiles and closed mode](./profiles.md#see-why-something-was-kept). `--container` narrows `--explain` to one container.
 
 ## Output
 

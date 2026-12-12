@@ -7,7 +7,7 @@
 `userModule` and `orderModule` resolve the same logger object: the child asks its parent, and the parent's singleton answers. The parent may live in the same file or in another one. In the same file, give each `defineBuilderConfig` call its own variable.
 
 ::: tip `useContainer` shares instances, `extends` shares recipes
-With `useContainer` the child gets the parent's own singleton. With `extends` (a partial) each container builds its own instances from the same registrations, and nothing is shared at run time. Two modules that must see the same event bus use `useContainer`. Two modules that only want the same boilerplate use `extends`: see [Multiple containers](./multi-containers.md#shared-kernel-pattern).
+With `useContainer` the child gets the parent's own singleton. With `extends` (a partial) each container builds its own instances from the same registrations, and nothing is shared at run time. Two modules that must see the same event bus use `useContainer`. Two modules that only want the same boilerplate use `extends`: see [Multiple containers](./multi-containers.md#when-to-use-several-containers).
 :::
 
 ## Resolution order

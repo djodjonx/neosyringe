@@ -12,9 +12,11 @@ Replace a service with a mock, await the call, then resolve. This needs a build 
 
 The test API belongs to the full profile. A `minimal` container has no `override` and no `on`: see [Profiles](./profiles.md).
 
+An override replaces a singleton. Each override resets all caches of the container, so drop what you resolved before. The mock is borrowed: the container never disposes it. `override` of a `multi` token rejects with `NEO_OVERRIDE_MULTI_UNSUPPORTED`. The details are in [Types](/api/types#the-test-api).
+
 ## Several mocks, then a reset <Badge type="tip" text="main only" />
 
-`overrideMany` installs a batch in one step. The whole batch is checked first, and a refused batch changes nothing. `clearOverrides` removes every mock. Await each call before the next `resolve`.
+`overrideMany` installs a batch in one step. The whole batch is checked first: a token twice is `NEO_OVERRIDE_DUPLICATE`, and a `multi` token or a factory that is not a function refuses it too. A refused batch invokes, disposes and changes nothing. `clearOverrides` removes every mock. Await each call before the next `resolve`: while one runs, another call rejects with `NEO_CONTAINER_BUSY`.
 
 <<< @/../examples/new-api/testing.ts#reset
 
@@ -27,6 +29,12 @@ The test API belongs to the full profile. A `minimal` container has no `override
 - `child.resolve(Service).logger.name()` is `'fake'`. `Service` is registered in the child with `scoped: true`, so it is built there around the child's `FakeLogger`.
 - `parent.resolve(Service).logger.name()` is `'real'`. This `Service` is parent-owned: replacing `Logger` in the child does not change it. A test that registers only the mock `Logger` and resolves `Service` through the parent sees the real logger.
 - With `await app.override(...)`, the consumer is rebuilt around the mock, and again around the real logger after `await app.clearOverrides()`.
+
+## Override an alias <Badge type="tip" text="main only" />
+
+Override the target, not the alias. Every alias of the target sees the mock. Overriding the alias itself rejects with `NEO_OVERRIDE_ALIAS_UNSUPPORTED`, and `overrideMany` refuses the whole batch. See [Aliases](./aliases.md).
+
+<<< @/../examples/new-api/alias-override.ts#alias
 
 ## Test a disposable
 
