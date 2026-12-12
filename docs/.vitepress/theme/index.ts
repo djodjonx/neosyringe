@@ -1,13 +1,15 @@
 /**
- * Customize VitePress theme with NeoSyringe colors
- * Primary: Teal/Cyan (#0d9488)
- * Accent: Orange (#f97316)
+ * The NeoSyringe theme: the default VitePress theme under the tokens of DESIGN.md (direction A, Luminous).
+ * Every `styles/*.css` and every `components/*.vue` is loaded by glob, so a new file needs no edit here.
  */
 import { h } from 'vue'
 import { inBrowser, type Theme } from 'vitepress'
 import DefaultTheme from 'vitepress/theme'
 import { REDIRECTS } from '../redirects'
-import './custom.css'
+import { registerComponents } from './register'
+
+import.meta.glob('./styles/*.css', { eager: true })
+const components = import.meta.glob('./components/*.vue', { eager: true })
 
 /**
  * Where a link to an old URL should land, or undefined when `to` is not a map key.
@@ -31,7 +33,8 @@ export default {
   Layout: () => {
     return h(DefaultTheme.Layout, null, {})
   },
-  enhanceApp({ router, siteData }) {
+  enhanceApp({ app, router, siteData }) {
+    registerComponents(app, components)
     if (!inBrowser) return
     const base = siteData.value.base
     // The stub answers a direct load. This hook answers a click inside the site, which never reloads the page.

@@ -1,0 +1,207 @@
+/* Header, sidebar, outline, previous / next, footer, search, badge, buttons. */
+
+/* Header: 62px, the logo at 34px, the name in Sora. */
+:root .VPNavBar {
+  border-bottom: 1px solid var(--line);
+}
+
+:root .VPNavBar.has-sidebar .content,
+:root .VPNavBar .content {
+  background: var(--bg);
+}
+
+:root .VPNavBar:not(.home.top) .divider-line {
+  background-color: var(--line);
+}
+
+:root .VPNavBarTitle .title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  border-bottom: none;
+}
+
+:root .VPNavBarTitle .logo {
+  height: 34px;
+  width: 34px;
+}
+
+:root .VPNavBarMenuLink,
+:root .VPNavBarMenuGroup .button {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+:root .VPNavBarMenuLink.active,
+:root .VPNavBarMenuLink:hover,
+:root .VPNavBarMenuGroup.active .button,
+:root .VPNavBarMenuGroup:hover .button {
+  color: var(--link);
+}
+
+:root .VPNavBar .VPSwitchAppearance,
+:root .VPNavBar .VPSocialLink {
+  width: 40px;
+  height: 40px;
+}
+
+/* Local search button and modal. */
+:root .DocSearch-Button {
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg2);
+  color: var(--mut);
+}
+
+:root .DocSearch-Button:hover {
+  border-color: var(--mut);
+  background: var(--bg2);
+}
+
+:root .DocSearch-Button .DocSearch-Button-Placeholder {
+  font-size: 14px;
+}
+
+:root .DocSearch-Button .DocSearch-Button-Key {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--mut);
+  font-size: 13px;
+}
+
+:root .VPLocalSearchBox .search-input {
+  font-family: var(--vp-font-family-base);
+}
+
+/* Sidebar: --bg2, a right rule, group titles in Sora, a dot on the current page. */
+:root .VPSidebar {
+  border-right: 1px solid var(--line);
+}
+
+:root .VPSidebarItem.level-0 > .item > .text,
+:root .VPSidebarItem.level-0 > .item > .link > .text {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+:root .VPSidebarItem.level-1 .text,
+:root .VPSidebarItem.level-2 .text {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--mut);
+}
+
+:root .VPSidebarItem .link:hover .text {
+  color: var(--ink);
+}
+
+:root .VPSidebarItem.is-active > .item > .link > .text {
+  position: relative;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+:root .VPSidebarItem.is-active > .item > .link > .text::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -14px;
+  width: 7px;
+  height: 7px;
+  margin-top: -3.5px;
+  border-radius: 50%;
+  background: var(--acc-edge);
+}
+
+:root .VPSidebarItem.level-0.is-active > .item .link > .text {
+  color: var(--ink);
+}
+
+/* Outline. */
+:root .VPDocAsideOutline .outline-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+:root .VPDocAsideOutline .outline-link {
+  font-size: 13px;
+  color: var(--mut);
+}
+
+:root .VPDocAsideOutline .outline-link:hover,
+:root .VPDocAsideOutline .outline-link.active {
+  color: var(--ink);
+}
+
+:root .VPDocAsideOutline .outline-marker {
+  background: var(--link);
+}
+
+:root .VPDocAsideOutline .content {
+  border-left: 1px solid var(--line);
+}
+
+/* Previous / Next. */
+:root .VPDocFooter .pager-link {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  transition: border-color 0.15s;
+}
+
+:root .VPDocFooter .pager-link:hover {
+  border-color: var(--link);
+}
+
+:root .VPDocFooter .pager-link .desc {
+  font-size: 13px;
+  color: var(--mut);
+}
+
+:root .VPDocFooter .pager-link .title {
+  font-size: 15px;
+  color: var(--link);
+}
+
+:root .VPDocFooter .edit-info {
+  font-size: 14px;
+}
+
+/* Footer: license and links, one rule above. */
+:root .VPFooter {
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+:root .VPFooter .message,
+:root .VPFooter .copyright {
+  font-size: 13px;
+  color: var(--mut);
+}
+
+/* Badge: the pill. */
+:root .VPBadge {
+  margin-left: 8px;
+  padding: 2px 10px;
+  border: 1px solid var(--vp-badge-info-border);
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* Buttons: the primary is a pill with an edge. */
+:root .VPButton {
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+:root .VPButton.brand:hover {
+  filter: brightness(1.05);
+}
