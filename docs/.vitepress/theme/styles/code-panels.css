@@ -1,0 +1,143 @@
+/*
+ * Code blocks (DESIGN.md "Code block"): a header row of 42px, lines that wrap under their own indent, no sideways scroll.
+ * `content.css` loads after this file and sets the surface and the font: nothing here repeats it. Selectors start with
+ * `:root .vp-doc` so they win over the VitePress defaults.
+ */
+
+/* The block: the header row is its top 42px, where the language (or the file name) and the copy button sit. */
+:root .vp-doc div[class*='language-'] {
+  margin: 16px 0;
+  padding-top: 42px;
+  overflow: hidden;
+}
+
+:root .vp-doc div[class*='language-']::before {
+  content: '';
+  position: absolute;
+  top: 41px;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background-color: var(--cline2);
+}
+
+:root .vp-doc div[class*='language-'] > span.lang {
+  position: absolute;
+  top: 0;
+  right: 52px;
+  left: 0;
+  z-index: 2;
+  display: block;
+  height: 42px;
+  padding: 0 16px;
+  overflow: hidden;
+  font-family: var(--vp-font-family-mono);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 42px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 1;
+  pointer-events: none;
+}
+
+/* A code group: its tabs are the header row, so the block under them has none. */
+:root .vp-doc .vp-code-group div[class*='language-'] {
+  padding-top: 0;
+  overflow: visible;
+}
+
+:root .vp-doc .vp-code-group div[class*='language-']::before,
+:root .vp-doc .vp-code-group div[class*='language-'] > span.lang {
+  display: none;
+}
+
+:root .vp-doc .vp-code-group {
+  margin: 16px 0;
+}
+
+:root .vp-doc .vp-code-group .tabs {
+  margin: 0;
+  padding: 0 52px 0 12px;
+  border-radius: 10px 10px 0 0;
+}
+
+:root .vp-doc .vp-code-group .tabs label {
+  flex: none;
+}
+
+:root .vp-doc .vp-code-group .tabs label:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -4px;
+}
+
+/* The copy button: always there, 36px, in the header row. It stays a direct child of the block, the row is under it. */
+:root .vp-doc div[class*='language-'] > button.copy {
+  top: 3px;
+  right: 6px;
+  width: 36px;
+  height: 36px;
+  border-color: transparent;
+  border-radius: 8px;
+  background-color: transparent;
+  background-size: 18px;
+  opacity: 1;
+}
+
+/* Over the tabs of a code group: the block starts under the row, the button is 42px up. */
+:root .vp-doc .vp-code-group div[class*='language-'] > button.copy {
+  top: -39px;
+}
+
+:root .vp-doc div[class*='language-'] > button.copy:hover,
+:root .vp-doc div[class*='language-'] > button.copy:focus-visible {
+  border-color: var(--cline2);
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+:root .vp-doc div[class*='language-'] > button.copy:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* The check icon for 1.6 s: the icon only, no "Copied" label. */
+:root .vp-doc div[class*='language-'] > button.copy.copied,
+:root .vp-doc div[class*='language-'] > button.copy:hover.copied {
+  border-color: var(--cline2);
+  border-radius: 8px;
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+:root .vp-doc div[class*='language-'] > button.copy.copied::before,
+:root .vp-doc div[class*='language-'] > button.copy:hover.copied::before {
+  content: none;
+}
+
+/* Every line is a block that wraps under its own indent. The leading spaces stay in the text (a copy reads them) in a zero
+   width span: the padding on the line sets the indent, `text-indent` pulls the first line back 2ch. */
+:root .vp-doc div[class*='language-'] pre {
+  padding: 14px 0;
+  overflow: hidden;
+}
+
+:root .vp-doc div[class*='language-'] code {
+  width: auto;
+  min-width: 0;
+  padding: 0 16px;
+  white-space: normal;
+}
+
+:root .vp-doc div[class*='language-'] code .line {
+  display: block;
+  min-height: calc(var(--vp-code-line-height) * 1em);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+:root .vp-doc div[class*='language-'] code .line .in {
+  display: inline-block;
+  width: 0;
+  overflow: hidden;
+  vertical-align: top;
+  white-space: pre;
+}

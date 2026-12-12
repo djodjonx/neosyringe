@@ -6,6 +6,7 @@ import { h } from 'vue'
 import { inBrowser, type Theme } from 'vitepress'
 import DefaultTheme from 'vitepress/theme'
 import { REDIRECTS } from '../redirects'
+import { installCodeUi, syncTabs } from './panels/code-ui'
 import { registerComponents } from './register'
 
 import.meta.glob('./styles/*.css', { eager: true })
@@ -36,6 +37,8 @@ export default {
   enhanceApp({ app, router, siteData }) {
     registerComponents(app, components)
     if (!inBrowser) return
+    installCodeUi()
+    router.onAfterRouteChanged = () => setTimeout(() => syncTabs(), 0)
     const base = siteData.value.base
     // The stub answers a direct load. This hook answers a click inside the site, which never reloads the page.
     router.onBeforeRouteChange = (to) => {
