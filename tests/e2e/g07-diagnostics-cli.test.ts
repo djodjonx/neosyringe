@@ -124,12 +124,12 @@ describe('G07 actionable diagnostics, CLI text / JSON / LSP', () => {
     expect(result.stderr).toMatch(/^Fix: .*cycle/im);
   });
 
-  it('G07-M6 the fatal JSON the CLI prints, with its keys in that order, is the example of the CLI guide', () => {
+  it('G07-M6 the fatal JSON is the example of the CLI reference', () => {
     const empty = path.join(scratch, 'empty');
     mkdirSync(empty, { recursive: true });
     const run = spawnSync(process.execPath, [cli, '--json'], { cwd: empty, encoding: 'utf8' });
     const printed = JSON.parse(run.stdout) as Record<string, unknown>;
-    const guide = readFileSync(path.join(repoRoot, 'docs/guide/cli.md'), 'utf8');
+    const guide = readFileSync(path.join(repoRoot, 'docs/api/cli.md'), 'utf8');
 
     expect(run.status).toBe(1);
     expect(Object.keys(printed)).toEqual(['schemaVersion', 'ok', 'errorCount', 'errors', 'fatal']);
@@ -235,6 +235,11 @@ class FileLogger implements ILogger { log(): void {} }
     return readFileSync(path.join(repoRoot, 'docs/guide', page), 'utf8');
   }
 
+  /** A page of the site, from its path under `docs/`: `tools/graph.md`, `api/cli.md`. */
+  function docsText(page: string): string {
+    return readFileSync(path.join(repoRoot, 'docs', page), 'utf8');
+  }
+
   function fenced(markdown: string): string[] {
     return [...markdown.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].map((match) => match[1] ?? '');
   }
@@ -270,7 +275,7 @@ class FileLogger implements ILogger { log(): void {} }
     rmSync(guideScratch, { recursive: true, force: true });
   });
 
-  it('G07-P5 the graph page loads the external scripts the guides state', () => {
+  it('G07-P5 the graph page loads the scripts the graph page states', () => {
     const out = path.join(guideScratch, 'graph.html');
     const dir = guideProject('graph', `${GUIDE_PREAMBLE}export const app = defineBuilderConfig({ injections: [{ token: useInterface<ILogger>(), provider: ConsoleLogger }, { token: FileLogger }] });\n`);
     const run = runIn(dir, ['--graph', out]);
@@ -280,11 +285,9 @@ class FileLogger implements ILogger { log(): void {} }
 
     expect([...page.matchAll(/<script\b[^>]*\ssrc=/gi)]).toHaveLength(0);
     expect(page).toMatch(/cytoscape/i);
-    for (const guide of ['graph-visualization.md', 'cli.md']) {
-      const text = guideText(guide);
-      expect(text, guide).toContain('Cytoscape');
-      expect(text, guide).toContain('The page loads no external script.');
-    }
+    const text = docsText('tools/graph.md');
+    expect(text).toContain('Cytoscape');
+    expect(text).toContain('The page loads no external script.');
   }, 20_000);
 
   it('G07-P6 the duplicate message quoted in the parent containers guide is what the CLI prints', () => {
@@ -339,14 +342,18 @@ export const app = defineBuilderConfig({ injections: [{ token: Repo }] });
     }
   }, 20_000);
 
-  it('G07-P7 every flag of --help is in the options list of the CLI guide', () => {
+  it('G07-P7 every flag of --help is in the Options of the CLI reference', () => {
     const help = runIn(guideScratch, ['--help']);
     const options = help.stdout.slice(help.stdout.indexOf('Options:'), help.stdout.indexOf('Commands:'));
     const flags = [...new Set([...options.matchAll(/(?<![\w-])--[a-z][\w-]*/g)].map((match) => match[0]))];
-    const listed = sectionOf(guideText('cli.md'), '### Options');
+    const listed = sectionOf(docsText('api/cli.md'), '## Options');
 
     expect(help.status).toBe(0);
     expect(flags.length).toBeGreaterThanOrEqual(11);
     expect(flags.filter((flag) => !new RegExp(`(?<![\\w-])${flag}(?![\\w-])`).test(listed))).toEqual([]);
+    // One `###` for each group of flags, each with a body.
+    const groups = listed.split(/^### /m).slice(1);
+    expect(groups.length).toBeGreaterThanOrEqual(3);
+    expect(groups.filter((group) => group.split('\n').slice(1).join('').trim() === '')).toEqual([]);
   });
 });

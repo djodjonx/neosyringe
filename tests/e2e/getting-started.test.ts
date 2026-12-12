@@ -192,6 +192,7 @@ describe('#105 Getting Started on the Vite template flags', () => {
   it('no guide page imports an interface or a type alias with a plain named import', () => {
     const pages = [
       ...markdownFiles(path.join(repoRoot, 'docs/guide')),
+      ...markdownFiles(path.join(repoRoot, 'docs/tools')),
       path.join(repoRoot, 'README.md'),
       path.join(repoRoot, 'packages/neosyringe/USAGE.md'),
     ];

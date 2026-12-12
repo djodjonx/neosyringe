@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const BADGE = '<Badge type="tip" text="main only" />';
-const PAGES = ['docs/guide', 'docs/api'];
+const PAGES = ['docs/guide', 'docs/api', 'docs/tools'];
 /** The upgrading guide is about the change itself: it names every new API next to the old behaviour. */
 const EXEMPT = ['docs/guide/upgrading.md'];
 
@@ -54,7 +54,7 @@ const NEW_SECTIONS: Record<string, readonly string[]> = {
     'What the build checks in a factory',
     'The test API',
   ],
-  'docs/guide/cli.md': ['`doctor` — check the environment'],
+  'docs/tools/cli.md': ['`doctor` — check the environment'],
   'docs/guide/disposable.md': ['`await using`'],
   'docs/guide/how-it-works.md': ['Scope inputs'],
   'docs/guide/factories.md': ['Factory with Dependencies'],
@@ -223,8 +223,8 @@ describe('B10 version markers in the stable docs', () => {
       'docs/guide/x.md:4 the line names no main-only API',
     ]);
     expect(unearned('docs/guide/aliases.md', page)).toEqual(['docs/guide/aliases.md:4 the line names no main-only API']);
-    expect(unearned('docs/guide/cli.md', `## \`doctor\` — check the environment ${BADGE}`)).toEqual([]);
-    expect(unearned('docs/guide/cli.md', `## Another heading ${BADGE}`)).toEqual(['docs/guide/cli.md:1 heading "Another heading" names no main-only API']);
+    expect(unearned('docs/tools/cli.md', `## \`doctor\` — check the environment ${BADGE}`)).toEqual([]);
+    expect(unearned('docs/tools/cli.md', `## Another heading ${BADGE}`)).toEqual(['docs/tools/cli.md:1 heading "Another heading" names no main-only API']);
     expect(unearned('docs/guide/x.md', ['```ts', `// ${BADGE}`, '```'].join('\n'))).toEqual([]);
     // The legend section is exempt, and only that section of that page.
     const legend = [`## ${LEGEND.heading}`, `${BADGE} marks a part that is on main only.`, '## Next', `A stable sentence ${BADGE}`].join('\n');

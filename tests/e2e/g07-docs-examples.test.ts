@@ -230,8 +230,8 @@ describe('G07 guides', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('G07-P12 the IDE pages link the measured metrics instead of promising latency', () => {
-    const ide = textOf(path.join(docsDir, 'guide/ide-plugin.md'));
+  it('G07-P12 the editor page links the measured metrics', () => {
+    const ide = textOf(path.join(docsDir, 'tools/editor.md'));
     const index = textOf(path.join(docsDir, 'index.md'));
 
     expect(ide).toContain('benchmarks/G04-incremental-session');
