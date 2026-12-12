@@ -466,11 +466,11 @@ describe('setup examples', () => {
     expect(includesOf(page('tsc')).some((target) => target.endsWith(`/${SETUP}/tsc/package.json`)), 'the tsc page includes the package.json').toBe(true);
   });
 
-  it('pages links', () => {
+  it('pages link the plugin options page', () => {
     for (const name of PAGES) {
       const text = page(name);
       expect(text, `${name}: Installation`).toContain('](/guide/installation)');
-      expect(text, `${name}: plugin options`).toContain('](/api/configuration#plugin-options)');
+      expect(text, `${name}: plugin options`).toContain('](/api/plugin-options)');
     }
   });
 });

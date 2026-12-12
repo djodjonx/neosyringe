@@ -311,6 +311,7 @@ describe('Essentials pages (#181)', () => {
         'docs/api/functions.md',
         'docs/api/container.md',
         'docs/api/configuration.md',
+        'docs/api/plugin-options.md',
       ].map((file) => [file, anchorsOf(file)]),
     );
     const perTarget = new Map<string, number>();

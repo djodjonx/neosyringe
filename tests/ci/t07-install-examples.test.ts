@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -13,13 +13,13 @@ import { attemptsFor, forcedInstaller, installWorkspace, type WorkspaceInput } f
 // the answer of the container. The bundler itself and TypeScript are linked from this repository's node_modules, as the
 // B5 workspace does for TypeScript, so no registry is needed. The page shows the TypeScript step of each bundler (Vite reads
 // TypeScript itself; Rollup: rollup-plugin-esbuild; webpack: esbuild-loader; Rspack: builtin:swc-loader), so the driver adds
-// no TypeScript step: it adds only the entry, the output, the externals and the mode. The configuration page and the README
-// show the same snippets, and are built the same way. The esbuild snippet is a whole script (its import, its entry and its
+// no TypeScript step: it adds only the entry, the output, the externals and the mode. The README shows the same snippets, and is built
+// the same way. The Plugin options page (docs/api/plugin-options.md) holds no bundler block: it is read for its entry list and the Rolldown root rule. The esbuild snippet is a whole script (its import, its entry and its
 // output file): the driver adds nothing.
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const setup = path.join(root, 'examples/setup');
-const configuration = path.join(root, 'docs/api/configuration.md');
+const pluginOptions = path.join(root, 'docs/api/plugin-options.md');
 const readme = path.join(root, 'README.md');
 const PUBLIC = ['neosyringe', 'core', 'ui', 'cli', 'unplugin'];
 const TEST_TIMEOUT = 120_000;
@@ -56,7 +56,7 @@ function snippet(label: string): string {
   return readFileSync(path.join(setup, file), 'utf8');
 }
 
-/** The fence that follows `marker` in `file`: the `### Rollup` heading of the configuration page, the `<summary>` of a README block. */
+/** The fence that follows `marker` in `file`: the `<summary>` of a README block. */
 function fenceAfter(file: string, marker: RegExp): string {
   const text = readFileSync(file, 'utf8');
   const at = marker.exec(text);
@@ -68,9 +68,8 @@ function fenceAfter(file: string, marker: RegExp): string {
 
 type Bundler = 'Rollup' | 'Webpack' | 'Rspack';
 
-const PAGES: Record<'guide' | 'configuration' | 'README', (bundler: Bundler) => string> = {
+const PAGES: Record<'guide' | 'README', (bundler: Bundler) => string> = {
   guide: (bundler) => snippet(bundler),
-  configuration: (bundler) => fenceAfter(configuration, new RegExp(`^### ${bundler}\\s*$`, 'm')),
   README: (bundler) => fenceAfter(readme, new RegExp(`<summary><strong>${bundler}</strong>[^\\n]*</summary>`)),
 };
 
@@ -271,24 +270,19 @@ describe('T07 install examples', () => {
     buildRolldown('rolldown', snippet('Rolldown'));
   }, TEST_TIMEOUT);
 
-  it('T07-1 the configuration page Rolldown snippet builds as the page writes it, with no TypeScript step added, and the bundle runs', () => {
-    buildRolldown('rolldown-configuration', fenceAfter(configuration, /^### Rolldown\s*$/m));
-  }, TEST_TIMEOUT);
-
-  it('T07-1 the configuration page lists .rolldown() and the Rolldown root rule', () => {
-    const text = readFileSync(configuration, 'utf8');
+  it('T07-1 plugin-options.md lists .rolldown() and the Rolldown root rule', () => {
+    const text = existsSync(pluginOptions) ? readFileSync(pluginOptions, 'utf8') : '';
     const entries = /^Every entry point \((.*?)\) takes/m.exec(text)?.[1] ?? '';
     expect(entries, 'the entry list names .rolldown()').toContain('.rolldown()');
-    const row = text.split('\n').find((line) => line.startsWith('| `project` |')) ?? '';
-    expect(row, 'the project row gives the Rolldown root').toMatch(/Rolldown[^;|]*working directory/);
-    expect(text, 'the Rolldown section carries no Badge').not.toMatch(/^### Rolldown.*Badge/m);
+    const project = /^## `?project`?\s*$([\s\S]*?)(?=^## )/m.exec(text)?.[1] ?? '';
+    expect(project, 'the project option gives the Rolldown root').toMatch(/Rolldown[^;|]*working directory/);
   });
 
-  it('T07-1 the configuration page and the README show the same TypeScript step as the guide, and their snippets build', () => {
+  it('T07-1 the README shows the same TypeScript step as the guide, and its snippets build', () => {
     for (const bundler of ['Rollup', 'Webpack', 'Rspack'] as const) {
       const expected = stepLines(PAGES.guide(bundler));
       expect(expected.some((line) => line.startsWith('plugins:')), `${bundler}: the guide shows a plugins line`).toBe(true);
-      for (const page of ['configuration', 'README'] as const) {
+      for (const page of ['README'] as const) {
         const text = PAGES[page](bundler);
         expect(stepLines(text), `${bundler}: ${page} shows the step of the guide`).toEqual(expected);
         const name = `${bundler.toLowerCase()}-${page.toLowerCase()}`;
@@ -297,7 +291,7 @@ describe('T07 install examples', () => {
         else buildRspack(name, text);
       }
     }
-  }, TEST_TIMEOUT * 6);
+  }, TEST_TIMEOUT * 3);
 
   it('T07-1 the esbuild snippet runs as the page writes it, with nothing injected, and the bundle runs', () => {
     const dir = folder('esbuild', 'module');
