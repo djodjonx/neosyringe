@@ -141,8 +141,10 @@ describe('docs style lint', () => {
     expect(lintRoot(tempRoot({ 'docs/guide/a.md': '' }))).toEqual([]);
   });
 
-  it('lints a new page of a temp docs root, Upgrading included, and skips no page by path', () => {
+  // The name is the one the contract maps (A8). Since #183 no page is skipped by path: a leftover `guide/migration.md` is linted like the others.
+  it('lints a new page of a temp docs root and skips guide/migration.md', () => {
     const root = tempRoot({
+      'docs/guide/migration.md': 'T10-W3\n',
       'docs/guide/upgrading.md': 'Stage C of the candidate.\n',
       'docs/guide/brand-new.md': 'T10-W3\n',
       'docs/api/brand-new.md': 'The candidate build.\n',
@@ -151,6 +153,7 @@ describe('docs style lint', () => {
     });
     expect(lintRoot(root)).toEqual([
       'docs/guide/brand-new.md:1 ticket-id T10-W3',
+      'docs/guide/migration.md:1 ticket-id T10-W3',
       'docs/guide/upgrading.md:1 audit-word Stage C',
       'docs/guide/upgrading.md:1 audit-word candidate',
       'docs/api/brand-new.md:1 audit-word candidate',
