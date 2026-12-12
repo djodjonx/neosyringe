@@ -2,11 +2,14 @@ import type { MarkdownRenderer } from 'vitepress'
 
 type Token = ReturnType<MarkdownRenderer['parse']>[number]
 
-/** The text a header cell shows: text and code, no markup, softbreaks as spaces. Links keep their text. */
+/**
+ * The text a header cell shows: text, code, entities and backslash escapes (`text_special`: this rule runs before `text_join`
+ * merges them into text), no markup, softbreaks as spaces. Links keep their text.
+ */
 function headerText(inline: Token | undefined): string {
   const parts = inline?.children ?? []
   return parts
-    .map((part) => (part.type === 'text' || part.type === 'code_inline' ? part.content : part.type === 'softbreak' ? ' ' : ''))
+    .map((part) => (part.type === 'text' || part.type === 'text_special' || part.type === 'code_inline' ? part.content : part.type === 'softbreak' ? ' ' : ''))
     .join('')
     .replace(/\s+/g, ' ')
     .trim()
