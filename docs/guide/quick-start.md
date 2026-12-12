@@ -37,4 +37,4 @@ Put the container in its own file. `ILogger` is an interface, so it is imported 
 
 - [Registering services](/guide/registering): every injection type.
 - [Lifecycle](/guide/lifecycle): singleton or transient.
-- [IDE Plugin](/guide/ide-plugin): the build analysis in your editor.
+- [Editor plugin](/tools/editor): the build analysis in your editor.

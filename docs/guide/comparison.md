@@ -10,7 +10,7 @@ What each project's own documentation says, read on **2026-11-06**. "Not mention
 | Lifetimes | `singleton` (default), `transient` | Transient (default), Singleton, ResolutionScoped, ContainerScoped [1] | `TRANSIENT` (default), `SCOPED`, `SINGLETON` [2] | Not mentioned in the page read [3] |
 | Disposal | `destroy()` closes owned instances with a `dispose` function (see [container lifecycle](./container-states.md)) | `container.dispose()`; async disposal can be awaited [1] | `container.dispose()` and `.disposer()` [2] | Not mentioned in the page read [3] |
 | Async resolution | `resolve()` stays synchronous. Async factories are awaited once in `initialize()` (see [async services](./async.md)) | Not documented in the README read [1] | Not mentioned in the page read [2] | Not mentioned in the page read [3] |
-| Dependency graph checked at build time | Yes: the plugin, the [CLI](./cli.md) and the IDE plugin | Not evaluated | Not evaluated | Not evaluated |
+| Dependency graph checked at build time | Yes: the plugin, the [CLI](/tools/cli) and the IDE plugin | Not evaluated | Not evaluated | Not evaluated |
 
 ## Sources
 

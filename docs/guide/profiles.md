@@ -77,4 +77,4 @@ npx neosyringe-check --explain UserService
 npx neosyringe-check --retention-report retention.json
 ```
 
-Both flags are in the [CLI guide](./cli.md). No size or speed gain is promised: the one measurement is in [the benchmarks](https://github.com/djodjonx/neosyringe/blob/main/contributing/benchmarks/chunk-split-size.md).
+Both flags are in the [CLI reference](/api/cli#options). No size or speed gain is promised: the one measurement is in [the benchmarks](https://github.com/djodjonx/neosyringe/blob/main/contributing/benchmarks/chunk-split-size.md).

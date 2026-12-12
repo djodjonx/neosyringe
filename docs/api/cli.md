@@ -1,40 +1,10 @@
-# CLI Validator
+# CLI reference
 
-Validate your dependency graph in CI/CD pipelines.
+Every flag of `neosyringe-check`, its output, its exit codes and its JSON report. To run it, see [CLI](/tools/cli).
 
-## Installation
+## Options
 
-Install the CLI package:
-
-::: code-group
-
-```bash [pnpm]
-pnpm add -D @djodjonx/neosyringe-cli
-```
-
-```bash [npm]
-npm install -D @djodjonx/neosyringe-cli
-```
-
-```bash [yarn]
-yarn add -D @djodjonx/neosyringe-cli
-```
-
-:::
-
-## Usage
-
-Run in your project root (where `tsconfig.json` is located):
-
-```bash
-npx neosyringe-check
-# or
-pnpm exec neosyringe-check
-```
-
-### Options
-
-```bash
+```text
 neosyringe-check [options]
 
 Options:
@@ -51,17 +21,52 @@ Options:
   --help                        print this text
 ```
 
-This is the `Options` section that `neosyringe-check --help` prints. Where each flag is explained:
+This is the `Options` section that `neosyringe-check --help` prints.
 
-- `--json`, `--graph`, `--mermaid`: the sections below. `--graph` with no path writes `neosyringe-graph.html`. `--mermaid` cannot be combined with `--json`: exit 2.
-- `--tokens-manifest`, `--contract-version`: [Monorepos](./monorepos.md).
-- `--explain`, `--container`, `--retention-report`: [Profiles and closed mode](./profiles.md#see-why-something-was-kept). `--container` narrows `--explain` to one container.
+### Project
+
+| Flag | Meaning |
+|------|---------|
+| `-p, --project <path>` | The tsconfig to analyze. The default is `./tsconfig.json`. |
+| `--allow-empty` | Exit 0 when the project holds no container. A token producer has none. |
+| `--help` | Print the usage text. |
+
+### Reports
+
+| Flag | Meaning |
+|------|---------|
+| `--json` | Print one JSON object on stdout instead of the text report. See [JSON schema](#json-schema). |
+| `--graph [path]` | Write the HTML graph. With no path, the file is `neosyringe-graph.html`. See [Graph viewer](/tools/graph). |
+| `--mermaid` | Print the Mermaid diagram on stdout. Validation still runs. It cannot be combined with `--json`: exit 2. See [Graph viewer](/tools/graph). |
+
+### Token manifest
+
+| Flag | Meaning |
+|------|---------|
+| `--tokens-manifest <path>` | Write the tokens manifest. It needs `--contract-version`. |
+| `--contract-version <version>` | The explicit token contract version. |
+
+Both are explained in [Monorepos](/guide/monorepos).
+
+### Retention
+
+| Flag | Meaning |
+|------|---------|
+| `--explain <token>` | Tell why a token is kept. The token is a simple name or a full token id. It exits 0 when the token is found and 1 when it is absent. It is exclusive: with `--retention-report`, `--graph` or `--mermaid` it is a usage error (exit 2). |
+| `--container <name\|key>` | Narrow `--explain` to one container, by `containerKey` first, then by name. Without a matching container, `--explain` exits 1 and its result carries `containerFound: false`. Without `--explain`, it is a usage error (exit 2). |
+| `--retention-report [path]` | Write the versioned retention report to the path, and still validate. With no path, print only the report on stdout (the banner and the errors go to stderr). It cannot be combined with `--json` or `--mermaid`. The report gives causes and paths only: no size attribution. |
+
+Read the result in [Profiles and closed mode](/guide/profiles#see-why-something-was-kept).
+
+### Usage errors
+
+A flag without its value, an unknown argument, a positional argument and a `--name=value` form are usage errors (exit 2).
 
 ## Output
 
 ### Success
 
-```
+```text
 Analyzing project: /path/to/tsconfig.json
 🔍 Validating all dependency containers...
 ✅ Validation passed! No errors found.
@@ -69,7 +74,7 @@ Analyzing project: /path/to/tsconfig.json
 
 ### Errors found
 
-```
+```text
 Analyzing project: /path/to/tsconfig.json
 🔍 Validating all dependency containers...
 
@@ -89,16 +94,20 @@ Each error is one block, with a blank line between blocks:
 4. `Fix: <hint>`, one targeted fix, when the error has a code.
 
 ::: warning The text format changed
-The text used to be one line per error, `<file>:<line>:<column>  [<type>]  <message>`. A script that read that line must read the new first line (`<file>:<line>:<column> <severity> <code>`), or better, use `--json`. The JSON schema did not change: see below.
+The text used to be one line per error, `<file>:<line>:<column>  [<type>]  <message>`. A script that read that line must read the new first line (`<file>:<line>:<column> <severity> <code>`), or better, use `--json`. The JSON schema did not change: see [JSON schema](#json-schema).
 :::
 
-### `--json` — machine-readable output for CI
+## Exit codes
 
-```bash
-neosyringe-check --json
-```
+| Code | Meaning |
+|------|---------|
+| 0 | Validation passed. For `doctor`: no check is an `error` (`warning` and `unknown` are printed and do not fail) |
+| 1 | Validation failed, or a fatal error before validation: a tsconfig that includes no file (a references-only root names `NEO_PROJECT_REFERENCES_UNSUPPORTED` and `-p`), a listed file that cannot be read, or no container unless `--allow-empty`. For `doctor`: a check is an `error` |
+| 2 | A usage error: an unknown argument, a flag misused, or an argument `doctor` does not take |
 
-Prints a single JSON object to stdout instead of the human-readable format, and suppresses the `Analyzing project...` / `🔍 Validating...` lines:
+## JSON schema
+
+`--json` prints a single JSON object to stdout instead of the human-readable format, and suppresses the `Analyzing project...` / `🔍 Validating...` lines:
 
 ```json
 {
@@ -126,51 +135,7 @@ Prints a single JSON object to stdout instead of the human-readable format, and 
 
 On success: `{"schemaVersion":1,"ok":true,"errorCount":0,"errors":[],"filesAnalyzed":1,"containerCount":1}`. `filesAnalyzed` is the number of root files and `containerCount` the number of containers. Adding them does not change `schemaVersion`. A fatal error before a tsconfig is read (e.g. no `tsconfig.json` found) instead produces `{"schemaVersion":1,"ok":false,"errorCount":0,"errors":[],"fatal":"<message>"}`. A fatal error after the tsconfig is read adds `filesAnalyzed` and, when the container count is known, `containerCount`.
 
-```bash
-neosyringe-check --json > neosyringe-report.json || status=$?
-jq -r '.fatal // empty, .errors[].message' neosyringe-report.json
-exit "${status:-0}"
-```
-
-### `--graph` — export graph as HTML
-
-```bash
-neosyringe-check --graph                    # writes neosyringe-graph.html
-neosyringe-check --graph out/graph.html     # custom output path
-```
-
-Generates a standalone HTML file with an interactive Cytoscape diagram of your dependency graph, laid out with dagre. The library is inlined in the file. The page loads no external script. Open it in any browser — no server required.
-
-Nodes are color-coded by type:
-- 🟢 **Green** — singleton services
-- 🔵 **Blue** — transient services
-- 🟠 **Orange** — factory registrations
-- ⚫ **Grey** — value registrations
-
-Solid arrows = required dependencies, dashed arrows = optional dependencies.
-
-::: tip Combine with validation
-`--graph` runs alongside normal validation. You get both a visual output and the usual error report in one command.
-:::
-
-### `--mermaid` — print raw Mermaid syntax
-
-```bash
-neosyringe-check --mermaid
-```
-
-Prints the Mermaid diagram on stdout and nothing else. Progress lines go to stderr, then the text error report when there are errors. The run exits 1 when the graph has errors, otherwise 0.
-
-`--json` cannot be combined with `--mermaid`: that is a usage error (exit 2), because the diagram and the JSON report would share stdout.
-
-```bash
-# Append to a markdown file. Progress and errors stay on the terminal.
-neosyringe-check --mermaid >> docs/architecture.md
-```
-
-See also: [Graph Visualization](/guide/graph-visualization) for the VSCode extension and Vite devtools.
-
-### `doctor` — check the environment <Badge type="tip" text="main only" />
+## `neosyringe-check doctor` <Badge type="tip" text="main only" />
 
 ```bash
 neosyringe-check doctor [--json] [--probe-build] [-p, --project <path>]
@@ -188,7 +153,7 @@ neosyringe-check doctor [--json] [--probe-build] [-p, --project <path>]
 
 An example (the versions and counts are illustrative):
 
-```
+```text
 NeoSyringe doctor
 ok       typescript: typescript 5.9.3 (node_modules/typescript) satisfies ~5.9.3 || ~6.0.3 by @djodjonx/neosyringe-plugin, ~5.9.3 || ~6.0.3 by @djodjonx/neosyringe-cli.
 ok       neosyringe-packages: @djodjonx/neosyringe@0.3.0, @djodjonx/neosyringe-plugin@0.6.1. Read from the real path of each package: @djodjonx/neosyringe-plugin needs @djodjonx/neosyringe-core 0.6.1, resolved 0.6.1 (node_modules/.pnpm/...).
@@ -206,99 +171,3 @@ Result: 0 error, 0 warning, 1 unknown. Exit code 0. Unknown means doctor could n
 - `--json` prints `{ "schemaVersion": 1, "ok", "exitCode", "checks": [{ "id", "status", "message", "remedy"? }] }`. `ok` is true when no check is an error.
 - `--probe-build` is opt-in and adds a sixth check, `plugin-marker-build`. It resolves `@djodjonx/neosyringe-plugin`, `@djodjonx/neosyringe` and `esbuild` from the working directory, writes a generated marker (one class, one container) to a new directory of the OS temporary folder, builds it with that plugin and that esbuild, and checks that the plugin turned `defineBuilderConfig` into a container. The folder is removed whatever happens. `ok` means the installed plugin transforms with the installed esbuild: it does not prove the wiring of your config file, which stays the `integration` check above, read as text. `error`: the plugin did not transform the marker, or the build failed (the first line of its message is printed). `unknown`: no esbuild, or no plugin or runtime package, is found from the working directory (vite, rollup, webpack and rspack are not probed). The probe runs the code of those two installed packages and nothing of your application or of your config file.
 - A flag other than `--json`, `--probe-build`, `--project` and `--help` is a usage error (exit 2).
-
-## Exit Codes
-
-| Code | Meaning |
-|------|---------|
-| 0 | Validation passed. For `doctor`: no check is an `error` (`warning` and `unknown` are printed and do not fail) |
-| 1 | Validation failed, or a fatal error before validation: a tsconfig that includes no file (a references-only root names `NEO_PROJECT_REFERENCES_UNSUPPORTED` and `-p`), a listed file that cannot be read, or no container unless `--allow-empty`. For `doctor`: a check is an `error` |
-| 2 | A usage error: an unknown argument, a flag misused, or an argument `doctor` does not take |
-
-## CI/CD Integration
-
-### GitHub Actions
-
-```yaml
-# .github/workflows/ci.yml
-name: CI
-
-on: [push, pull_request]
-
-jobs:
-  validate:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      
-      - uses: pnpm/action-setup@v4
-      
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: 'pnpm'
-      
-      - run: pnpm install --frozen-lockfile
-      
-      - name: Validate DI Graph
-        run: pnpm exec neosyringe-check
-```
-
-### GitLab CI
-
-```yaml
-# .gitlab-ci.yml
-validate:
-  stage: test
-  script:
-    - pnpm install
-    - pnpm exec neosyringe-check
-```
-
-### npm scripts
-
-Add to `package.json`:
-
-```json
-{
-  "scripts": {
-    "validate": "neosyringe-check",
-    "prebuild": "neosyringe-check",
-    "ci": "pnpm lint && pnpm validate && pnpm test"
-  }
-}
-```
-
-## Best Practices
-
-### Run Before Build
-
-Validate before building to catch errors early:
-
-```json
-{
-  "scripts": {
-    "prebuild": "neosyringe-check",
-    "build": "vite build"
-  }
-}
-```
-
-### Run in PR Checks
-
-Add validation to your PR workflow:
-
-```yaml
-- name: Validate Dependencies
-  run: pnpm exec neosyringe-check
-  # Fails the PR if validation fails
-```
-
-### Use with Husky
-
-Validate on pre-push:
-
-```bash
-# .husky/pre-push
-pnpm exec neosyringe-check
-```
