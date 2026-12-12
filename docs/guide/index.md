@@ -43,7 +43,7 @@ sequenceDiagram
 - Factories declare their `dependencies`, and `destroy()` is final.
 - No size or speed figure is promised. See [Profiles](./profiles.md) for the one published measurement.
 
-[Alternatives](./alternatives.md) lists what other libraries say about themselves, with the date it was read.
+[Comparison](./comparison.md) lists what other libraries say about themselves, with the date it was read.
 
 ## Next
 

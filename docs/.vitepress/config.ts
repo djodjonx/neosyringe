@@ -7,6 +7,9 @@ export default withMermaid(defineConfig({
   title: 'NeoSyringe',
   description: 'Compile-Time Dependency Injection for TypeScript',
 
+  // A link to a page that moved is served by its redirect stub (docs/index.md still links one, #187).
+  ignoreDeadLinks: [(url: string) => url.replace(/[?#].*$/, '').replace(/\.html$/, '') in REDIRECTS],
+
   mermaid: {
     // No explicit `theme`: the plugin already swaps in mermaid's 'dark'
     // theme when the site is in dark mode, and 'default' otherwise. Both
@@ -65,7 +68,7 @@ export default withMermaid(defineConfig({
         items: [
           { text: 'Basic Usage', link: '/guide/registering' },
           { text: 'Parent Container', link: '/guide/parent-container' },
-          { text: 'Legacy Migration', link: '/guide/legacy-migration' },
+          { text: 'Migrate from another DI library', link: '/guide/migrate-from-other-di' },
           { text: 'Upgrading', link: '/guide/upgrading' },
         ]
       },
@@ -87,7 +90,7 @@ export default withMermaid(defineConfig({
             { text: 'Introduction', link: '/guide/' },
             { text: 'Quick start', link: '/guide/quick-start' },
             { text: 'Installation', link: '/guide/installation' },
-            { text: 'Alternatives', link: '/guide/alternatives' },
+            { text: 'Comparison', link: '/guide/comparison' },
           ]
         },
         {
@@ -131,10 +134,15 @@ export default withMermaid(defineConfig({
           ]
         },
         {
+          text: 'Migrating',
+          items: [
+            { text: 'Migrate from another DI library', link: '/guide/migrate-from-other-di' },
+            { text: 'Upgrading', link: '/guide/upgrading' },
+          ]
+        },
+        {
           text: 'Advanced',
           items: [
-            { text: 'Legacy Migration', link: '/guide/legacy-migration' },
-            { text: 'Upgrading', link: '/guide/upgrading' },
             { text: 'Request Scopes in Node HTTP', link: '/guide/production-http' },
             { text: 'Production Support', link: '/guide/production-support' },
           ]

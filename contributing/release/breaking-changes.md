@@ -1,6 +1,6 @@
 # Breaking changes
 
-The table of the breaking changes of the next release, with their ids, the candidate stages that made them, and the output of the historical run. It is a contributor file: the site does not build it. What a user does is on the page [Upgrading NeoSyringe](https://djodjonx.github.io/neosyringe/guide/upgrading). To move a tsyringe or InversifyJS app to NeoSyringe, see [Legacy Migration](https://djodjonx.github.io/neosyringe/guide/legacy-migration).
+The table of the breaking changes of the next release, with their ids, the candidate stages that made them, and the output of the historical run. It is a contributor file: the site does not build it. What a user does is on the page [Upgrading NeoSyringe](https://djodjonx.github.io/neosyringe/guide/upgrading). To move a tsyringe or InversifyJS app to NeoSyringe, see [Migrate from another DI library](https://djodjonx.github.io/neosyringe/guide/migrate-from-other-di).
 
 Which version? These changes are for the next breaking release. The destruction rule and the factory rule are not patch-level changes. No version number is fixed here.
 
