@@ -1246,7 +1246,7 @@ describe('T20 guide claims that round 1 got wrong', () => {
 
   it('no page, except the sourced alternatives page, states how other DI libraries work', () => {
     const offenders: string[] = [];
-    const files = [path.join(repoRoot, 'README.md'), ...markdownFiles(docsDir)].filter((file) => !file.endsWith('alternatives.md'));
+    const files = [path.join(repoRoot, 'README.md'), ...markdownFiles(docsDir)].filter((file) => !file.endsWith('comparison.md'));
     for (const file of files) {
       readFileSync(file, 'utf8').split('\n').forEach((line, index) => {
         if (/(inversify|tsyringe|awilix|nestjs)/i.test(line) && /(decorator|reflect-metadata|erased|erasure|runtime resolution|work the same|all work)/i.test(line)) {
@@ -1275,7 +1275,7 @@ describe('T20 guide claims that round 1 got wrong', () => {
   });
 
   it('the alternatives page names NEO_TOKEN_BOUNDARY_UNSUPPORTED for an undeclared token boundary', () => {
-    const text = guideText('guide/alternatives.md');
+    const text = guideText('guide/comparison.md');
     expect(text).not.toContain('generator/tokensManifest.ts:251');
     expect(text).toContain('an undeclared boundary is reported with `NEO_TOKEN_BOUNDARY_UNSUPPORTED`');
     expect(text).not.toContain('packages/core/');

@@ -146,14 +146,14 @@ describe('In depth pages (#182)', () => {
     }
     expect(REMOVED.filter((name) => existsSync(path.join(root, `docs/guide/${name}.md`)))).toEqual([]);
     const config = read('docs/.vitepress/config.ts');
-    expect(sidebarItems(config, 'In depth', 'Advanced')).toEqual(ELEVEN.map(({ title, link }) => [title, link]));
-    // The group sits between Essentials and Advanced.
+    expect(sidebarItems(config, 'In depth', 'Migrating')).toEqual(ELEVEN.map(({ title, link }) => [title, link]));
+    // The group sits between Essentials and Migrating.
     expect(sidebarItems(config, 'Essentials', 'In depth').map(([, link]) => link)).toEqual(NINE.map((name) => `/guide/${name}`));
     // The eleven pages are in no other group: Advanced and Tools keep the other items.
-    const others = [...sidebarItems(config, 'Advanced', 'Tools'), ...sidebarItems(config, 'Tools', 'API Reference')].map(([, link]) => link);
+    const others = [...sidebarItems(config, 'Migrating', 'Tools'), ...sidebarItems(config, 'Tools', 'API Reference')].map(([, link]) => link);
     for (const { link } of ELEVEN) expect(others, link).not.toContain(link);
     for (const gone of ['closed-mode', 'generated-code']) expect(config, gone).not.toContain(`/guide/${gone}'`);
-    expect(others).toEqual(expect.arrayContaining(['/guide/legacy-migration', '/guide/upgrading', '/guide/production-http', '/guide/production-support', '/guide/cli', '/guide/ide-plugin', '/guide/graph-visualization']));
+    expect(others).toEqual(expect.arrayContaining(['/guide/migrate-from-other-di', '/guide/upgrading', '/guide/production-http', '/guide/production-support', '/guide/cli', '/guide/ide-plugin', '/guide/graph-visualization']));
     // The nav item keeps its link.
     expect(config).toContain("{ text: 'Parent Container', link: '/guide/parent-container' }");
   });
