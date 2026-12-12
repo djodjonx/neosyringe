@@ -65,9 +65,9 @@ function docsSources(): string[] {
 }
 
 describe('PUBLIC_URLS', () => {
-  it('PUBLIC_URLS lists 82 paths', () => {
-    expect(PUBLIC_URLS).toHaveLength(82);
-    expect(new Set(PUBLIC_URLS).size).toBe(82);
+  it('PUBLIC_URLS lists 83 paths', () => {
+    expect(PUBLIC_URLS).toHaveLength(83);
+    expect(new Set(PUBLIC_URLS).size).toBe(83);
   });
 
   it('/guide/migration redirects to /guide/upgrading', () => {
@@ -76,12 +76,12 @@ describe('PUBLIC_URLS', () => {
     expect(PUBLIC_URLS).toContain('/guide/upgrading');
   });
 
-  it('PUBLIC_URLS equals the 44 docs sources plus the REDIRECTS keys, no key a source', () => {
+  it('PUBLIC_URLS equals the 45 docs sources plus the REDIRECTS keys, no key a source', () => {
     const fromSources = docsSources().map((file) => {
       const withoutExtension = file.slice(0, -'.md'.length);
       return withoutExtension === 'index' ? '/' : `/${withoutExtension}`;
     });
-    expect(fromSources).toHaveLength(44);
+    expect(fromSources).toHaveLength(45);
     expect(fromSources.filter((url) => url in REDIRECTS)).toEqual([]);
     expect(sorted(PUBLIC_URLS.map((url) => url.split('#')[0]!))).toEqual(sorted([...fromSources, ...Object.keys(REDIRECTS)]));
   });
