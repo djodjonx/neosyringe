@@ -1,8 +1,9 @@
 /**
- * The code the home shows: the region bodies of `examples/getting-started/container.ts` and `main.ts`.
+ * The code the home shows: the region body of `examples/getting-started/container.ts`, the code lines of region `main` of `main.ts`.
  * tests/ci/home-page.test.ts compares both with those files, so an edit of the example fails the test until this file follows.
  * `containerCode` has no `// container.ts` line: the file name is the header of the pane, and line 9 is the ILogger registration.
- * The check mark of the `main.ts` comment is written as an escape, so no emoji sits in the source of the home.
+ * `mainCode` is the five code lines of region `main`, in the order of the file: no file name line (the header says it), no comment
+ * line (one of them holds a check mark, and the home shows no emoji), no blank line. The region itself stays as the README pins it.
  */
 
 export const containerCode = [
@@ -24,17 +25,10 @@ export const containerCode = [
 ].join('\n')
 
 export const mainCode = [
-  '// main.ts',
   "import { container } from './container';",
   "import { UserService } from './services/user.service';",
-  '',
-  '// Resolve with full type safety - no type assertions!',
   'const userService = container.resolve(UserService);',
-  '// Type: UserService \u2705 (automatically inferred)',
-  '',
   "const user = userService.createUser('John Doe');",
-  '// Full auto-completion available!',
-  '',
   "console.log(user); // { id: 'xxx-xxx', name: 'John Doe' }",
   '',
 ].join('\n')

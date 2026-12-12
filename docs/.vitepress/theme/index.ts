@@ -8,6 +8,8 @@ import DefaultTheme from 'vitepress/theme'
 import { REDIRECTS } from '../redirects'
 import { installCodeUi, syncTabs } from './panels/code-ui'
 import { registerComponents } from './register'
+import CopySprite from './components/CopySprite.vue'
+import NavVersion from './components/NavVersion.vue'
 
 import.meta.glob('./styles/*.css', { eager: true })
 const components = import.meta.glob('./components/*.vue', { eager: true })
@@ -32,7 +34,10 @@ function redirectFor(to: string, base: string): string | undefined {
 export default {
   extends: DefaultTheme,
   Layout: () => {
-    return h(DefaultTheme.Layout, null, {})
+    return h(DefaultTheme.Layout, null, {
+      'nav-bar-content-before': () => h(NavVersion),
+      'layout-bottom': () => h(CopySprite),
+    })
   },
   enhanceApp({ app, router, siteData }) {
     registerComponents(app, components)

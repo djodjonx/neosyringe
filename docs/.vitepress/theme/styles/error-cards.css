@@ -1,6 +1,7 @@
 /*
  * The error entries of /api/errors (DESIGN.md "Error entry"): a bordered card, its header on the code surface (code, kind,
- * version Badge, Copy link), then the entry. The text of the page and the id of each heading are the VitePress ones.
+ * Since badge, Copy link at the right), then the entry as a definition list. The text of the page and the id of each heading
+ * are the VitePress ones.
  */
 :root .vp-doc .neo-error {
   margin: 28px 0;
@@ -23,7 +24,7 @@
 /* The heading is the code, in mono on the code surface: no rule above it, no extra margin. */
 :root .vp-doc .neo-error-head h2 {
   display: flex;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
@@ -54,7 +55,8 @@
   font-weight: 500;
 }
 
-:root .vp-doc .neo-kind {
+:root .vp-doc .neo-kind,
+:root .vp-doc .neo-since {
   padding: 2px 10px;
   border: 1px solid #2b4a56;
   border-radius: 999px;
@@ -65,6 +67,19 @@
   white-space: nowrap;
 }
 
+:root .vp-doc .neo-since {
+  display: inline-flex;
+  gap: 6px;
+}
+
+:root .vp-doc .neo-since-label {
+  color: var(--code-mut);
+}
+
+:root .vp-doc .neo-since-value {
+  color: var(--code-ink);
+}
+
 :root .vp-doc .neo-error-body {
   padding: 4px 20px 16px;
 }
@@ -73,8 +88,53 @@
   margin-top: 12px;
 }
 
-/* Copy link: 40px, the label hides under 820px and the icon stays. */
+/* The fields: a label column of 100px, the blocks beside it; stacked under 820px. */
+:root .vp-doc .neo-fields {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  margin: 0;
+}
+
+:root .vp-doc .neo-fields dt {
+  grid-column: 1;
+  padding-top: 14px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+:root .vp-doc .neo-fields dd {
+  grid-column: 2;
+  min-width: 0;
+  margin: 0;
+  padding-top: 12px;
+}
+
+:root .vp-doc .neo-fields dd > :first-child {
+  margin-top: 0;
+}
+
+:root .vp-doc .neo-fields dd > :last-child {
+  margin-bottom: 0;
+}
+
+@media (max-width: 819px) {
+  :root .vp-doc .neo-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :root .vp-doc .neo-fields dt,
+  :root .vp-doc .neo-fields dd {
+    grid-column: 1;
+  }
+
+  :root .vp-doc .neo-fields dd {
+    padding-top: 2px;
+  }
+}
+
+/* Copy link: 40px, at the right of the header; the label hides under 820px and the icon stays. */
 :root .vp-doc .neo-copy-link {
+  margin-left: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;

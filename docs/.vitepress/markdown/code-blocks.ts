@@ -1,5 +1,8 @@
 import type { MarkdownRenderer } from 'vitepress'
 
+/** The fence languages that the site has no grammar for, and the language that highlights them. */
+const ALIASES: Record<string, string> = { mts: 'ts', cts: 'ts' }
+
 /**
  * The header row of a code block and the tabs of a code group (DESIGN.md "Code block").
  *
@@ -16,11 +19,24 @@ export function codeBlocks(md: MarkdownRenderer): void {
   if (fence) {
     md.renderer.rules.fence = (...args) => {
       const [tokens, index] = args
+      const token = tokens[index]!
       // VitePress removes the `[title]` from `info` before it renders the block: read it first.
-      const title = /\[(.*)\]/.exec(tokens[index]!.info)?.[1]
-      const html = fence(...args)
-      if (title === undefined || title === '') return html
-      return html.replace(/<span class="lang">[^<]*<\/span>/, () => `<span class="lang">${md.utils.escapeHtml(title)}</span>`)
+      const title = /\[(.*)\]/.exec(token.info)?.[1]
+      // `mts` has no grammar in the site: VitePress falls back to plain text, so the line has no break point and breaks inside a
+      // word. The block is highlighted as `ts`, and its header keeps the name the page gave it.
+      const lang = /^[^\s[{]*/.exec(token.info.trim())?.[0] ?? ''
+      const alias = ALIASES[lang]
+      const info = token.info
+      if (alias !== undefined) token.info = info.replace(lang, alias)
+      let html: string
+      try {
+        html = fence(...args)
+      } finally {
+        token.info = info
+      }
+      if (title !== undefined && title !== '') return html.replace(/<span class="lang">[^<]*<\/span>/, () => `<span class="lang">${md.utils.escapeHtml(title)}</span>`)
+      if (alias !== undefined) return html.replace('<span class="lang">' + alias + '</span>', () => `<span class="lang">${md.utils.escapeHtml(lang)}</span>`)
+      return html
     }
   }
 
