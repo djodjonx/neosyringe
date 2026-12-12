@@ -107,8 +107,11 @@ export default withMermaid(defineConfig({
             { text: 'Registering services', link: '/guide/registering' },
             { text: 'Factories', link: '/guide/factories' },
             { text: 'Resolving', link: '/guide/resolving' },
-            { text: 'Lifecycle', link: '/guide/lifecycle' },
+            { text: 'Lifecycles', link: '/guide/lifecycle' },
             { text: 'Splitting the config', link: '/guide/partials' },
+            { text: 'Async services', link: '/guide/async' },
+            { text: 'Cleaning up', link: '/guide/disposable' },
+            { text: 'Build-time errors', link: '/guide/errors' },
           ]
         },
         {
@@ -121,13 +124,12 @@ export default withMermaid(defineConfig({
             { text: 'Multiple Containers', link: '/guide/multi-containers' },
             { text: 'Legacy Migration', link: '/guide/legacy-migration' },
             { text: 'Migrating to Strict Contracts', link: '/guide/migration' },
-            { text: 'Async Factories', link: '/guide/async-factories' },
+            { text: 'Async factories in depth', link: '/guide/async-factories' },
             { text: 'From Open to Closed', link: '/guide/closed-mode' },
             { text: 'Profiles and Capabilities', link: '/guide/profiles' },
             { text: 'Observability', link: '/guide/observability' },
             { text: 'Request Scopes in Node HTTP', link: '/guide/production-http' },
             { text: 'Production Support', link: '/guide/production-support' },
-            { text: 'Disposable Services', link: '/guide/disposable' },
             { text: 'How It Works', link: '/guide/generated-code' },
           ]
         },

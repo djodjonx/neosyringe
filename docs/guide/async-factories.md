@@ -1,30 +1,6 @@
-# Async Factories
+# Async factories in depth
 
-Start async services (databases, HTTP clients, remote config) once at startup. After that, every `resolve()` stays synchronous.
-
-## The rule
-
-1. Declare the factory. It may be `async` and it declares its `dependencies`.
-2. Call `await container.initialize()` once, before the first `resolve()`.
-3. Resolve synchronously everywhere else.
-4. Call `await container.destroy()` at shutdown.
-
-A `resolve()` before `initialize()` finishes throws `NEO_NOT_INITIALIZED`. `run()` in `examples/new-api/async.ts` makes that call on purpose, inside a `try`, and keeps the error. The container it uses is:
-
-<<< @/../examples/new-api/async.ts#container
-
-```typescript
-// main.ts — the only place with await
-await container.initialize();
-
-// everywhere else — fully synchronous
-const client = container.resolve(clientToken);
-
-// at shutdown
-await container.destroy();
-```
-
-Running `examples/new-api/async.ts` shows the early error (`NEO_NOT_INITIALIZED`), the value after `initialize()`, one `dispose` call at `destroy()`, and `NEO_CONTAINER_DESTROYED` afterwards.
+The rule, `initialize()` once and `resolve()` after it, is on [Async services](./async.md). This page holds the edge cases: how the build flags a factory, thenables, concurrency, cancellation, failures and overrides.
 
 ## How the build decides a factory is async
 
@@ -40,14 +16,6 @@ Running `examples/new-api/async.ts` shows the early error (`NEO_NOT_INITIALIZED`
 A **thenable service** is a value with a callable `then` that is not a native `Promise`, for example a query builder. NeoSyringe injects it as it is, whether it comes from a class token or from a factory the build does not flag async, and never calls its `then`. `resolve()` returns that exact instance.
 
 A thenable service cannot come from an `async` factory: JavaScript adopts a thenable that an `async` function returns, so the container receives what the thenable settles with. A consumer that `await`s a thenable service gets that settled value too.
-
-## What initialize does
-
-- Every container has `initialize(options?: InitializeOptions): Promise<void>`. A container with no async work returns at once. You can call it everywhere without checking.
-- It builds the async singletons, in dependency order, and waits for each one before its consumers run. A factory that needs another async service lists it in `dependencies`. One at a time by default; [`initialization.concurrency`](#starting-async-services-at-the-same-time) lets independent ones start together.
-- Two `initialize()` calls at the same time share the work. A factory does not run twice.
-- A child of an async parent needs `await child.initialize()` too: it readies the parent as well. Without it, the child's `resolve()` throws `NEO_NOT_INITIALIZED`.
-- In an **open** container, `initialize()` starts every async singleton you registered. In a [closed](./closed-mode.md) container it starts the ones the roots need, and those listed in `eager`.
 
 ## Starting async services at the same time <Badge type="tip" text="main only" />
 
@@ -175,7 +143,7 @@ A container with no async work has nothing to cancel while it runs. `initialize(
 
 ## When initialization fails <Badge type="tip" text="main only" />
 
-`initialize()` first rolls back. The owned instances built during the failed attempt are disposed in reverse order of construction, with the same rules as `destroy()`: `dispose()`, else `[Symbol.asyncDispose]()`, else `[Symbol.dispose]()`, and a promise the method returns is awaited (see [Disposable Services](./disposable.md#standard-protocols)). Borrowed instances are left alone. Then it rejects, in one of two ways:
+`initialize()` first rolls back. The owned instances built during the failed attempt are disposed in reverse order of construction, with the same rules as `destroy()`: `dispose()`, else `[Symbol.asyncDispose]()`, else `[Symbol.dispose]()`, and a promise the method returns is awaited (see [Disposable Services](./states-and-ownership.md#standard-protocols)). Borrowed instances are left alone. Then it rejects, in one of two ways:
 
 - With the factory's own error, when every `dispose` succeeded.
 - With a new `Error` when a `dispose` threw. It has the same message, a `cause` (the factory's error) and `cleanupErrors` (the errors thrown by `dispose`). The rollback does not stop at the first failing `dispose`.
@@ -197,6 +165,7 @@ The example covers all of this: the rollback order, the wrapper with `cause` and
 An async factory cannot be `lifecycle: 'transient'`. The build fails with `NEO_ASYNC_TRANSIENT`: a transient is created on each `resolve()`, which would have to be async.
 :::
 
+- A child of an async parent needs `await child.initialize()` too: it readies the parent as well. Without it, the child's `resolve()` throws `NEO_NOT_INITIALIZED`.
 - `AsyncContainer` is a deprecated alias of `CoreContainer` and adds no method. Use `CoreContainer`, or let the type come from `defineBuilderConfig`.
 
 ## Overrides are awaited too <Badge type="tip" text="main only" />

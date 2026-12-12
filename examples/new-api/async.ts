@@ -53,10 +53,12 @@ export async function run() {
   } catch (error) {
     beforeInit = codeOf(error);
   }
+  // #region use
   await container.initialize();
   const ready = container.resolve(client);
   const endpoint = ready.endpoint;
   await container.destroy();
+  // #endregion use
   await container.destroy();
   let afterDestroy = 'no error';
   try {

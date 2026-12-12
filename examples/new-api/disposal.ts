@@ -1,3 +1,4 @@
+/// <reference lib="esnext.disposable" />
 import { defineBuilderConfig } from '@djodjonx/neosyringe';
 
 const closed: string[] = [];
@@ -28,7 +29,18 @@ export const container = defineBuilderConfig({
 });
 // #endregion container
 
+// #region using
+async function handle(): Promise<void> {
+  await using scope = container.createScope();
+  scope.resolve(Repo);
+} // `scope.destroy()` ran here: the repo closed, then the connection
+// #endregion using
+
 export async function run() {
+  await handle();
+  const afterUsing = [...closed];
+  closed.length = 0;
+
   // #region destroy
   const scope = container.createScope();
   scope.resolve(Repo);
@@ -38,5 +50,5 @@ export async function run() {
   // #endregion destroy
 
   await container.destroy();
-  return { afterFirstDestroy, afterSecondDestroy: [...closed] };
+  return { afterUsing, afterFirstDestroy, afterSecondDestroy: [...closed] };
 }

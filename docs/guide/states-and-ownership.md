@@ -118,7 +118,7 @@ A scope of a graph with async factories must be initialized: call `await scope.i
 ## Who owns what <Badge type="tip" text="main only" />
 | Origin | Owner | Closed by `destroy()` |
 |--------|-------|-----------------------|
-| Class singleton built by this container | This container | Yes, if it has a `dispose` function, or a `[Symbol.asyncDispose]` or `[Symbol.dispose]` method ([Disposable Services](./disposable.md#standard-protocols)) |
+| Class singleton built by this container | This container | Yes, if it has a `dispose` function, or a `[Symbol.asyncDispose]` or `[Symbol.dispose]` method ([Standard protocols](#standard-protocols)) |
 | Singleton returned by a factory in this container | This container | Yes, if it has a `dispose` function, or one of the two symbol methods |
 | Factory with `ownership: 'borrowed'` | Whoever created the resource | No |
 | `useValue` | Whoever created the value | No |
@@ -133,6 +133,79 @@ A scope of a graph with async factories must be initialized: call `await scope.i
 - **Transients.** The container never closes a transient. A strict build refuses a disposable transient captured by a singleton with `NEO_DISPOSABLE_TRANSIENT_CAPTURED`. A singleton marked `scoped: true` is still refused. A transient consumer is not, including one marked `scoped: true`. A transient whose type has no `dispose` call stays allowed. `ownership: 'borrowed'` on a transient does not lift the refusal. The container does not dispose the transient for you. Register it as a singleton, or construct it inside the singleton and close it from that service's own `dispose`. `validation: 'compatible'` reports a warning only when you construct the core analyzer yourself. The plugin calls `new Analyzer(program).extractAll()` with no options, and its `validation` option reaches only the usage check. The CLI constructs `new Analyzer(program)` with no options and fails on `extractAllErrors`.
 - Destroying a child does not destroy the parent. After the parent is destroyed, a child that needs it throws `NEO_SCOPE_PARENT_DESTROYED`, even for a service the child had already cached.
 - A parent-owned service keeps the parent's dependencies. Replacing `Logger` in a child does not rewire a `Service` that the parent owns. Register `Service` in the child too. See [scoped injections](./scoped-injections.md).
+
+## Disposal in depth
+
+The rules behind [Cleaning up](./disposable.md): when the build finds a disposer, in which order it calls them, what the container never closes.
+
+### How disposal works
+
+NeoSyringe detects the disposer at compile time by inspecting the class's declared type: a `dispose` method, or a method keyed by `Symbol.dispose` or `Symbol.asyncDispose` <Badge type="tip" text="main only" />. The generated `destroy()` method:
+
+1. Calls the disposer of each cached singleton **in reverse dependency order** (dependents before dependencies)
+2. Checks `instances.has()` first — services never resolved are skipped
+3. Clears the instance cache last
+
+When a container has a disposal slot, `destroy()` calls the disposers in reverse dependency order. A disposer is awaited before the services it depends on when its class declares an asynchronous disposer, or when the value was built by a factory. Every other disposer is called without waiting. The services such a disposer depends on are disposed after the disposers that do not wait, one after the other. `destroy()` resolves when every promise has settled. A rejection is gathered, the dependency is still disposed, and `destroy()` rejects with one `AggregateError`.
+
+### Standard protocols <Badge type="tip" text="main only" />
+
+One method releases one instance, and it is called once, on the instance itself. The order is the one the generated code tries at run time:
+
+| Order | Method | Used when |
+|-------|--------|-----------|
+| 1 | `dispose()` | it is a function, own or inherited |
+| 2 | `[Symbol.asyncDispose]()` | no callable `dispose`, and the method is not `null` or `undefined` |
+| 3 | `[Symbol.dispose]()` | none of the above |
+
+- A class with three methods runs `dispose()` only. If you want the others, call them from `dispose()`.
+- A `dispose` that is not a function gives way to the symbols. A symbol member that is neither a function, `null` nor `undefined` is refused: `destroy()` reports a `TypeError` with the message `disposal protocol must be callable` and still releases the other services.
+- Everything a disposer returns is awaited when it is a promise, whatever its declared type: a `dispose(): void` that returns a pending promise at run time is awaited too. Every failure is collected, the cleanup goes on, and `destroy()` rejects with one `AggregateError` that lists them all.
+- The build finds a symbol-keyed method through the TypeScript checker, by the identity of the symbol, never by the text of a name. A method called `'Symbol.dispose'`, or keyed by another `unique symbol`, is not a disposer. With no disposable lib in the program the symbols do not exist for the checker and the build finds only `dispose()`.
+- A singleton returned by a factory is looked at when it is disposed: a value that is not an object or a function is skipped, and the three methods are tried in the order above. Transients, values, borrowed results, parent services, scope inputs, aliases' targets owned elsewhere and `override()` mocks are never disposed by this container, as before.
+
+The symbols are read from `Symbol` when a value is disposed, never when the module loads, and nothing is installed on `Symbol`. A runtime that has no `Symbol.dispose` simply never finds one.
+
+### `Symbol.asyncDispose` and `await using` <Badge type="tip" text="main only" />
+
+A container and a scope are `await using` resources when the consumer's TypeScript lib declares `Symbol.asyncDispose`: `[Symbol.asyncDispose]()` calls `destroy()`.
+
+```typescript
+// tsconfig: "lib": ["ES2022", "ESNext.Disposable"]
+async function handle(request: Request) {
+  await using scope = container.createScope();
+  return scope.resolve(Handler).run(request);
+} // scope.destroy() ran here; the parent container is open
+```
+
+- The scope is closed when the block ends. The parent stays open. A scope made from a `scopeInputs` template is released the same way, and so is the template itself.
+- The language decides what happens to the errors. When the body throws and the disposal fails too, you get a `SuppressedError`: `error` is the disposal failure (an `AggregateError` from `destroy()`) and `suppressed` is the error of the body.
+- There is no synchronous `using`: the cleanup may be asynchronous, so a container has no `[Symbol.dispose]()` and `using scope = container.createScope()` is a compile error.
+- The type is added only when the lib has the symbol. A consumer without `ESNext.Disposable` sees no new member and no missing global type, and the minimum TypeScript version does not change. `destroy()` ends a container everywhere.
+- Where the runtime has no `Symbol.asyncDispose` the protocol does not exist: the container, the scope and the bound scope get no `[Symbol.asyncDispose]` and no property named `"undefined"` (the base class they extend is empty). `await container.destroy()` works on every runtime. No `Symbol.for` stand-in is installed, and NeoSyringe adds no polyfill.
+
+### Constraints
+
+::: warning Singletons Only
+Only singleton services (the default lifecycle) are disposed. Transient services are not cached, so `destroy()` cannot track them. Manage transient resource cleanup in your own code.
+:::
+
+::: tip Factories, values, mocks, parents
+A singleton factory is disposed when its result has a callable `dispose`. Opt out with `ownership: 'borrowed'` when someone else owns that object. `useValue` is never disposed. An `override()` mock is never disposed. A child never disposes a parent reference.
+:::
+
+### Testing disposal
+
+`destroy()` is terminal. After it, `resolve()` and `initialize()` throw `NEO_CONTAINER_DESTROYED`. A second `destroy()` does nothing.
+
+Use `createScope()` when each test needs its own cache. Destroy the scope. Leave the shared parent open.
+
+```typescript
+const scope = container.createScope();
+await scope.initialize();
+// ...
+await scope.destroy();
+```
 
 ## Factories <Badge type="tip" text="main only" />
 
