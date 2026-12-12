@@ -1,0 +1,83 @@
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { proseWords } from '../../scripts/docs/prose-words.mjs';
+
+// #183 part 1: the page "Upgrading NeoSyringe" holds what a user does. The table of the breaking changes, with its ids, its
+// stages and its historical output, is `contributing/release/breaking-changes.md`, which the site does not build.
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const UPGRADING = 'docs/guide/upgrading.md';
+const OLD_PAGE = 'docs/guide/migration.md';
+const TEXT = new Set(['.md', '.ts', '.mts', '.js', '.mjs', '.json', '.vue', '.css', '.txt', '.log']);
+/** The folders that are not sources: dependencies, and the output and the cache of the site build. */
+const SKIPPED = new Set(['node_modules', 'dist', 'cache']);
+
+function read(file: string): string {
+  const full = path.join(root, file);
+  return existsSync(full) ? readFileSync(full, 'utf8') : '';
+}
+
+/** The text files under `dir` (relative to the repository root), `.vitepress` included, build output and dependencies left out. */
+function textFiles(dir: string): string[] {
+  const found: string[] = [];
+  for (const entry of readdirSync(path.join(root, dir), { withFileTypes: true })) {
+    const relative = path.posix.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (!SKIPPED.has(entry.name)) found.push(...textFiles(relative));
+    } else if (TEXT.has(path.extname(entry.name)) && statSync(path.join(root, relative)).size < 8_000_000) {
+      found.push(relative);
+    }
+  }
+  return found;
+}
+
+describe('the Upgrading page and the breaking changes table', () => {
+  it('no docs page holds an MG id', () => {
+    const files = textFiles('docs');
+    expect(files.length, 'the walk reads the docs tree').toBeGreaterThan(40);
+    const offenders = files.filter((file) => /MG-\d+/.test(read(file)));
+    expect(offenders).toEqual([]);
+  });
+
+  it('upgrading.md shape', () => {
+    const text = read(UPGRADING);
+    expect(text, `missing ${UPGRADING}`).not.toBe('');
+    expect(text).toMatch(/^# Upgrading NeoSyringe$/m);
+    expect(text).toMatch(/^## 0\.3 → next$/m);
+    // One table, with exactly these columns.
+    const lines = text.split('\n');
+    const headers = lines.filter((line, index) => line.startsWith('|') && /^\|[\s|:-]+\|$/.test(lines[index + 1] ?? ''));
+    expect(headers.map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()))).toEqual([['Before', 'After', 'What you do']]);
+    expect(text).not.toMatch(/MG-\d+/);
+    expect(text).not.toMatch(/Badge/);
+    expect(text).not.toMatch(/candidate|stage|qualification/i);
+    const hex = (text.match(/\b[0-9a-f]{7,40}\b/gi) ?? []).filter((token) => /\d/.test(token));
+    expect(hex, 'no commit id').toEqual([]);
+    expect(text).toMatch(/https:\/\/github\.com\/djodjonx\/neosyringe\/blob\/main\/packages\/[a-z-]+\/CHANGELOG\.md/);
+    expect(proseWords(text), 'prose words').toBeLessThanOrEqual(600);
+    expect(text).toContain('<<< @/../examples/new-api/migration-before.ts');
+    expect(text).toContain('<<< @/../examples/new-api/migration-after.ts');
+  });
+
+  it('both sidebars link Upgrading', () => {
+    const config = read('docs/.vitepress/config.ts');
+    const entry = "{ text: 'Upgrading', link: '/guide/upgrading' }";
+    expect(config.split(entry).length - 1, 'the nav and the sidebar').toBe(2);
+    expect(config).not.toContain('/guide/migration');
+    expect(config).not.toContain('Migrating to Strict Contracts');
+  });
+
+  it('nothing names docs/guide/migration.md', () => {
+    expect(existsSync(path.join(root, OLD_PAGE)), `${OLD_PAGE} is gone`).toBe(false);
+    const files = [...textFiles('docs'), ...textFiles('contributing'), 'RELEASE.md'];
+    expect(files.length).toBeGreaterThan(300);
+    expect(files.filter((file) => read(file).includes(OLD_PAGE))).toEqual([]);
+    // The script names the old path once: the fallback of the base. Its header comment names the new file.
+    const script = read('scripts/ci/pr-title.mjs').split('\n');
+    expect(script.filter((line) => line.includes(OLD_PAGE))).toHaveLength(1);
+    expect(script.filter((line) => line.startsWith('//')).join('\n')).toContain('contributing/release/breaking-changes.md');
+    expect(script.filter((line) => line.startsWith('//')).join('\n')).not.toContain(OLD_PAGE);
+  });
+});

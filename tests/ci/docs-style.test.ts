@@ -16,7 +16,7 @@ const RULES: ReadonlyArray<readonly [Rule, RegExp]> = [
   ['hedge', /promises? no\b|makes no claim|not stated on the page/gi],
 ];
 
-/** The user pages of a repository root, read from disk: `docs/guide/*.md`, `docs/guide/setup/*.md`, `docs/api/*.md` and `docs/index.md`. `docs/guide/migration.md` is skipped by path. */
+/** The user pages of a repository root, read from disk: `docs/guide/*.md`, `docs/guide/setup/*.md`, `docs/api/*.md` and `docs/index.md`. No page is skipped by path (#183: Upgrading is linted like the others). */
 function userPages(root: string): string[] {
   const pages: string[] = [];
   for (const dir of ['guide', 'guide/setup', 'api']) {
@@ -31,7 +31,7 @@ function userPages(root: string): string[] {
     }
   }
   pages.push('docs/index.md');
-  return pages.filter((page) => page !== 'docs/guide/migration.md');
+  return pages;
 }
 
 /** One `path:line rule match` per hit. Link targets `](...)` are dropped before the rules. */
@@ -85,10 +85,10 @@ const OUTSIDE: ReadonlyArray<readonly [Rule, string, string]> = [
 ];
 
 describe('docs style lint', () => {
-  it('the 35 user pages hold no repository path, ticket id, audit word or hedge', () => {
-    // 35 pages of docs/guide, docs/api and docs/index.md, plus the 5 pages of docs/guide/setup.
+  it('the 36 user pages hold no repository path, ticket id, audit word or hedge', () => {
+    // 36 pages of docs/guide (Upgrading included), docs/api and docs/index.md, plus the 5 pages of docs/guide/setup.
     const pages = userPages(repo);
-    expect(pages.filter((page) => !page.startsWith('docs/guide/setup/'))).toHaveLength(35);
+    expect(pages.filter((page) => !page.startsWith('docs/guide/setup/'))).toHaveLength(36);
     expect(pages.filter((page) => page.startsWith('docs/guide/setup/'))).toHaveLength(5);
     const hits = lintRoot(repo);
     const perRule = Object.fromEntries(RULES.map(([rule]) => [rule, hits.filter((hit) => hit.split(' ')[1] === rule).length]));
@@ -141,9 +141,9 @@ describe('docs style lint', () => {
     expect(lintRoot(tempRoot({ 'docs/guide/a.md': '' }))).toEqual([]);
   });
 
-  it('lints a new page of a temp docs root and skips guide/migration.md', () => {
+  it('lints a new page of a temp docs root, Upgrading included, and skips no page by path', () => {
     const root = tempRoot({
-      'docs/guide/migration.md': 'T10-W3\n',
+      'docs/guide/upgrading.md': 'Stage C of the candidate.\n',
       'docs/guide/brand-new.md': 'T10-W3\n',
       'docs/api/brand-new.md': 'The candidate build.\n',
       'docs/api/migration.md': 'MG-12\n',
@@ -151,6 +151,8 @@ describe('docs style lint', () => {
     });
     expect(lintRoot(root)).toEqual([
       'docs/guide/brand-new.md:1 ticket-id T10-W3',
+      'docs/guide/upgrading.md:1 audit-word Stage C',
+      'docs/guide/upgrading.md:1 audit-word candidate',
       'docs/api/brand-new.md:1 audit-word candidate',
       'docs/api/migration.md:1 ticket-id MG-12',
       'docs/index.md:1 hedge promises no',
