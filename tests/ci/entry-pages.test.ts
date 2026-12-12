@@ -103,7 +103,7 @@ describe('entry pages (#180)', () => {
     const end = config.indexOf("text: 'Set up by toolchain'");
     expect(start).toBeGreaterThanOrEqual(0);
     const links = [...config.slice(start, end).matchAll(/link: '([^']+)'/g)].map((match) => match[1]);
-    expect(links).toEqual(['/guide/', '/guide/quick-start', '/guide/installation', '/guide/alternatives']);
+    expect(links).toEqual(['/guide/', '/guide/quick-start', '/guide/installation', '/guide/comparison']);
     for (const old of ['what-is-neo-syringe', 'why-neo-syringe', 'getting-started']) expect(config, old).not.toContain(`/guide/${old}'`);
   });
 

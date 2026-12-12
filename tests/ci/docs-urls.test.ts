@@ -66,8 +66,8 @@ function docsSources(): string[] {
 
 describe('PUBLIC_URLS', () => {
   it('PUBLIC_URLS lists 72 paths', () => {
-    expect(PUBLIC_URLS).toHaveLength(72);
-    expect(new Set(PUBLIC_URLS).size).toBe(72);
+    expect(PUBLIC_URLS).toHaveLength(74);
+    expect(new Set(PUBLIC_URLS).size).toBe(74);
   });
 
   it('/guide/migration redirects to /guide/upgrading', () => {
@@ -135,6 +135,12 @@ const IN_DEPTH_REDIRECTS = {
 /** The guide page that became Upgrading (#183): the table of its breaking changes is a contributor file. */
 const UPGRADING_REDIRECTS = { '/guide/migration': '/guide/upgrading' };
 
+/** The two pages replaced by Migrate from another DI library and Comparison (#183). */
+const MIGRATING_REDIRECTS = {
+  '/guide/legacy-migration': '/guide/migrate-from-other-di',
+  '/guide/alternatives': '/guide/comparison',
+};
+
 describe('the maintainer pages moved to contributing/', () => {
   it('no tracked file is left under the old docs paths and contributing holds the 364 files', () => {
     expect(tracked('docs/release', 'docs/benchmarks', 'docs/production-readiness.md', 'docs/public/.!81356!logo.png')).toEqual([]);
@@ -146,7 +152,7 @@ describe('the maintainer pages moved to contributing/', () => {
     const expected = Object.fromEntries(
       MOVED_PAGES.map((page) => [`/${page}`, `${GITHUB_COPY}/${page === 'production-readiness' ? 'release/production-readiness' : page}.md`]),
     );
-    expect(REDIRECTS).toEqual({ ...expected, ...ENTRY_REDIRECTS, ...IN_DEPTH_REDIRECTS, ...UPGRADING_REDIRECTS });
+    expect(REDIRECTS).toEqual({ ...expected, ...ENTRY_REDIRECTS, ...IN_DEPTH_REDIRECTS, ...UPGRADING_REDIRECTS, ...MIGRATING_REDIRECTS });
     const files = new Set(tracked('contributing'));
     for (const target of Object.values(expected)) {
       expect(target.startsWith(`${GITHUB_COPY}/`), target).toBe(true);
