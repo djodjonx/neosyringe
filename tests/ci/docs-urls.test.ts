@@ -65,9 +65,9 @@ function docsSources(): string[] {
 }
 
 describe('PUBLIC_URLS', () => {
-  it('PUBLIC_URLS lists 72 paths', () => {
-    expect(PUBLIC_URLS).toHaveLength(74);
-    expect(new Set(PUBLIC_URLS).size).toBe(74);
+  it('PUBLIC_URLS lists 78 paths', () => {
+    expect(PUBLIC_URLS).toHaveLength(78);
+    expect(new Set(PUBLIC_URLS).size).toBe(78);
   });
 
   it('/guide/migration redirects to /guide/upgrading', () => {
@@ -76,12 +76,12 @@ describe('PUBLIC_URLS', () => {
     expect(PUBLIC_URLS).toContain('/guide/upgrading');
   });
 
-  it('PUBLIC_URLS equals the 41 docs sources plus the REDIRECTS keys, no key a source', () => {
+  it('PUBLIC_URLS equals the 42 docs sources plus the REDIRECTS keys, no key a source', () => {
     const fromSources = docsSources().map((file) => {
       const withoutExtension = file.slice(0, -'.md'.length);
       return withoutExtension === 'index' ? '/' : `/${withoutExtension}`;
     });
-    expect(fromSources).toHaveLength(41);
+    expect(fromSources).toHaveLength(42);
     expect(fromSources.filter((url) => url in REDIRECTS)).toEqual([]);
     expect(sorted(PUBLIC_URLS.map((url) => url.split('#')[0]!))).toEqual(sorted([...fromSources, ...Object.keys(REDIRECTS)]));
   });
@@ -141,6 +141,13 @@ const MIGRATING_REDIRECTS = {
   '/guide/alternatives': '/guide/comparison',
 };
 
+/** The three guides that became the Tools pages (#184). */
+const TOOLS_REDIRECTS = {
+  '/guide/cli': '/tools/cli',
+  '/guide/ide-plugin': '/tools/editor',
+  '/guide/graph-visualization': '/tools/graph',
+};
+
 describe('the maintainer pages moved to contributing/', () => {
   it('no tracked file is left under the old docs paths and contributing holds the 364 files', () => {
     expect(tracked('docs/release', 'docs/benchmarks', 'docs/production-readiness.md', 'docs/public/.!81356!logo.png')).toEqual([]);
@@ -152,7 +159,7 @@ describe('the maintainer pages moved to contributing/', () => {
     const expected = Object.fromEntries(
       MOVED_PAGES.map((page) => [`/${page}`, `${GITHUB_COPY}/${page === 'production-readiness' ? 'release/production-readiness' : page}.md`]),
     );
-    expect(REDIRECTS).toEqual({ ...expected, ...ENTRY_REDIRECTS, ...IN_DEPTH_REDIRECTS, ...UPGRADING_REDIRECTS, ...MIGRATING_REDIRECTS });
+    expect(REDIRECTS).toEqual({ ...expected, ...ENTRY_REDIRECTS, ...IN_DEPTH_REDIRECTS, ...UPGRADING_REDIRECTS, ...MIGRATING_REDIRECTS, ...TOOLS_REDIRECTS });
     const files = new Set(tracked('contributing'));
     for (const target of Object.values(expected)) {
       expect(target.startsWith(`${GITHUB_COPY}/`), target).toBe(true);
@@ -181,7 +188,7 @@ describe('the maintainer pages moved to contributing/', () => {
 
   it('no reader names a moved docs path', () => {
     const moved = /docs\/(?:release|benchmarks|production-readiness)/;
-    const readers = tracked('tests', 'scripts', 'packages', '.github', 'README.md', 'RELEASE.md', 'docs/guide', 'docs/api')
+    const readers = tracked('tests', 'scripts', 'packages', '.github', 'README.md', 'RELEASE.md', 'docs/guide', 'docs/api', 'docs/tools')
       .filter((file) => file !== 'tests/ci/docs-urls.test.ts')
       // The moved pages are readers too; their `data/` files are measured evidence and stay as they were.
       .concat(tracked('contributing').filter((file) => file.endsWith('.md') && !file.startsWith('contributing/benchmarks/data/')));

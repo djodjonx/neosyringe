@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const cli = path.join(repoRoot, 'packages/cli/dist/index.mjs');
 const neosyringeTypes = path.join(repoRoot, 'packages/neosyringe/dist/index.d.mts');
-const guide = path.join(repoRoot, 'docs/guide/cli.md');
+const guide = path.join(repoRoot, 'docs/tools/cli.md');
 const scratch: string[] = [];
 // Each case spawns the built CLI, which loads TypeScript. A6 starts several of
 // those processes in one test and exceeded Vitest's 5 s default under Node 20
@@ -162,7 +162,7 @@ describe('graph exports', { timeout: TEST_TIMEOUT }, () => {
     if (!valid) expect(ran.stderr).toContain('NEO_MISSING_PROVIDER');
   });
 
-  it.skipIf(skipRecipe)('A6 the guide recipe fails on an invalid graph under bash -e (skipped on Windows or without bash and jq)', () => {
+  it.skipIf(skipRecipe)('A6 the tools/cli recipe fails on an invalid graph under bash -e (skipped on Windows or without bash and jq)', () => {
     const text = readFileSync(guide, 'utf8');
     const block = [...text.matchAll(/```bash\n([\s\S]*?)```/g)].map((match) => match[1] ?? '').find((body) => body.includes('neosyringe-check --json >')) ?? '';
     expect(block).toContain('neosyringe-check --json >');

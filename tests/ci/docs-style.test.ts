@@ -16,10 +16,10 @@ const RULES: ReadonlyArray<readonly [Rule, RegExp]> = [
   ['hedge', /promises? no\b|makes no claim|not stated on the page/gi],
 ];
 
-/** The user pages of a repository root, read from disk: `docs/guide/*.md`, `docs/guide/setup/*.md`, `docs/api/*.md` and `docs/index.md`. No page is skipped by path (#183: Upgrading is linted like the others). */
+/** The user pages of a repository root, read from disk: `docs/guide/*.md`, `docs/guide/setup/*.md`, `docs/api/*.md`, `docs/tools/*.md` and `docs/index.md`. No page is skipped by path (#183: Upgrading is linted like the others). */
 function userPages(root: string): string[] {
   const pages: string[] = [];
-  for (const dir of ['guide', 'guide/setup', 'api']) {
+  for (const dir of ['guide', 'guide/setup', 'api', 'tools']) {
     let entries: string[] = [];
     try {
       entries = readdirSync(path.join(root, 'docs', dir)).sort();
@@ -85,10 +85,10 @@ const OUTSIDE: ReadonlyArray<readonly [Rule, string, string]> = [
 ];
 
 describe('docs style lint', () => {
-  it('the 36 user pages hold no repository path, ticket id, audit word or hedge', () => {
-    // 36 pages of docs/guide (Upgrading included), docs/api and docs/index.md, plus the 5 pages of docs/guide/setup.
+  it('the 37 user pages hold no repository path, ticket id, audit word or hedge', () => {
+    // 37 pages of docs/guide (Upgrading included), docs/api, docs/tools and docs/index.md, plus the 5 pages of docs/guide/setup.
     const pages = userPages(repo);
-    expect(pages.filter((page) => !page.startsWith('docs/guide/setup/'))).toHaveLength(36);
+    expect(pages.filter((page) => !page.startsWith('docs/guide/setup/'))).toHaveLength(37);
     expect(pages.filter((page) => page.startsWith('docs/guide/setup/'))).toHaveLength(5);
     const hits = lintRoot(repo);
     const perRule = Object.fromEntries(RULES.map(([rule]) => [rule, hits.filter((hit) => hit.split(' ')[1] === rule).length]));
