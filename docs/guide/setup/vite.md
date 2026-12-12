@@ -56,4 +56,4 @@ The last command prints `[LOG] Creating user: John Doe`.
 ## Next
 
 - [Installation](/guide/installation): requirements and the TypeScript range.
-- [Plugin options](/api/configuration#plugin-options): every option of the plugin.
+- [Plugin options](/api/plugin-options): every option of the plugin.

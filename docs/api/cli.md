@@ -25,36 +25,36 @@ This is the `Options` section that `neosyringe-check --help` prints.
 
 ### Project
 
-| Flag | Meaning |
-|------|---------|
-| `-p, --project <path>` | The tsconfig to analyze. The default is `./tsconfig.json`. |
-| `--allow-empty` | Exit 0 when the project holds no container. A token producer has none. |
-| `--help` | Print the usage text. |
+| Flag | Value | Default | Meaning |
+|------|-------|---------|---------|
+| `-p, --project <path>` | path | `./tsconfig.json` | The tsconfig to analyze. |
+| `--allow-empty` | switch | off | Exit 0 when the project holds no container. A token producer has none. |
+| `--help` | switch | off | Print the usage text. |
 
 ### Reports
 
-| Flag | Meaning |
-|------|---------|
-| `--json` | Print one JSON object on stdout instead of the text report. See [JSON schema](#json-schema). |
-| `--graph [path]` | Write the HTML graph. With no path, the file is `neosyringe-graph.html`. See [Graph viewer](/tools/graph). |
-| `--mermaid` | Print the Mermaid diagram on stdout. Validation still runs. It cannot be combined with `--json`: exit 2. See [Graph viewer](/tools/graph). |
+| Flag | Value | Default | Meaning |
+|------|-------|---------|---------|
+| `--json` | switch | off | Print one JSON object on stdout instead of the text report. See [JSON schema](#json-schema). |
+| `--graph [path]` | path, optional | off | Write the HTML graph. With no path, the file is `neosyringe-graph.html`. See [Graph viewer](/tools/graph). |
+| `--mermaid` | switch | off | Print the Mermaid diagram on stdout. Validation still runs. It cannot be combined with `--json`: exit 2. See [Graph viewer](/tools/graph). |
 
 ### Token manifest
 
-| Flag | Meaning |
-|------|---------|
-| `--tokens-manifest <path>` | Write the tokens manifest. It needs `--contract-version`. |
-| `--contract-version <version>` | The explicit token contract version. |
+| Flag | Value | Default | Meaning |
+|------|-------|---------|---------|
+| `--tokens-manifest <path>` | path | off | Write the tokens manifest. It needs `--contract-version`. |
+| `--contract-version <version>` | string | unset | The explicit token contract version. |
 
 Both are explained in [Monorepos](/guide/monorepos).
 
 ### Retention
 
-| Flag | Meaning |
-|------|---------|
-| `--explain <token>` | Tell why a token is kept. The token is a simple name or a full token id. It exits 0 when the token is found and 1 when it is absent. It is exclusive: with `--retention-report`, `--graph` or `--mermaid` it is a usage error (exit 2). |
-| `--container <name\|key>` | Narrow `--explain` to one container, by `containerKey` first, then by name. Without a matching container, `--explain` exits 1 and its result carries `containerFound: false`. Without `--explain`, it is a usage error (exit 2). |
-| `--retention-report [path]` | Write the versioned retention report to the path, and still validate. With no path, print only the report on stdout (the banner and the errors go to stderr). It cannot be combined with `--json` or `--mermaid`. The report gives causes and paths only: no size attribution. |
+| Flag | Value | Default | Meaning |
+|------|-------|---------|---------|
+| `--explain <token>` | simple name or full token id | unset | Tell why a token is kept. It exits 0 when the token is found and 1 when it is absent. It is exclusive: with `--retention-report`, `--graph` or `--mermaid` it is a usage error (exit 2). |
+| `--container <name\|key>` | `containerKey` or name | unset | Narrow `--explain` to one container, by `containerKey` first, then by name. Without a matching container, `--explain` exits 1 and its result carries `containerFound: false`. Without `--explain`, it is a usage error (exit 2). |
+| `--retention-report [path]` | path, optional | off | Write the versioned retention report to the path, and still validate. With no path, print only the report on stdout (the banner and the errors go to stderr). It cannot be combined with `--json` or `--mermaid`. The report gives causes and paths only: no size attribution. |
 
 Read the result in [Profiles and closed mode](/guide/profiles#see-why-something-was-kept).
 
