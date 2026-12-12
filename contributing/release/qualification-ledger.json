@@ -28,18 +28,19 @@
         "test-ci"
       ],
       "missing": "Dossier-only proofs are refused by `T00-3 a passed row whose proofs are all dossier tests is refused` and `T00-4 a row whose proofs are only files marked as dossier tests is refused, a row with an unmarked product test is not` (tests/ci/qualification.test.ts). Still open: the consumer-types gates of spec 00 (positive, negative, negative-ownership, negative-closed) run only in the CI job \"Consumer types\". They are not a ledger command. The qualification of this candidate itself is produced by qualify --run, and that run is not recorded here.",
-      "note": "Pending at 9a83cb1: closing line 3 is the only open line, the proofs listed exist and are run by the commands of the row. The commands of this row ran green in CI run 46252833589 (527b4ea, tests-only diff to 9a83cb1 except the tests added in that diff).",
+      "note": "Pending at 8c988f1 (full qualification run 49032332363): closing line 3 is the only open line, the proofs listed exist and are run by the commands of the row. `ci` is the CI run 49031338073 (CI, success on 8c988f1). Every command of this row exited 0 in that run (`results.json`).",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
           "Test (Node 24)",
+          "Test (Node 26)",
           "E2E",
           "Consumer types",
-          "Distribution"
+          "Distribution (TypeScript 6.0.3)",
+          "Distribution (TypeScript 5.9.3)"
         ]
       }
     },
@@ -55,15 +56,15 @@
         "unit"
       ],
       "missing": "Sizes 10, 100, 1000 and 5000 are recorded in docs/benchmarks/stage-j-final.md. Size 10 against ba192b4 has no fail (verdict inconclusive, docs/benchmarks/data/stage-j/final/budget-ba192b4-s10.txt). Size 100 against ba192b4 fails two rows (verdict fail): diamond minimal open build ratio 1.159, and multi minimal closed cold-resolve ratio 1.167 (docs/benchmarks/data/stage-j/final/budget-ba192b4-s100.txt). Size 1000 against 09f992c fails seven minimal rows, create and one createScope, ratios 1.106 to 1.365 (verdict fail, docs/benchmarks/data/stage-j/final/budget-09f992c-s1000.txt). Chain minimal open create has baseline 91.92999999999984 there and 28.454200000004448 in docs/benchmarks/data/stage-j/s5000/budget-09f992c-s1000.txt: the metric is bimodal across campaigns, and both rows fail. Size 5000 is flat only, verdict inconclusive, no fail (docs/benchmarks/data/stage-j/s5000/budget-09f992c-s5000.txt). This campaign has no same-run gzip ratio against ba192b4. optimized-minimal gzip is 4836 bytes (docs/benchmarks/data/stage-j/final/size-json.out).",
-      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "note": "Pending at 8c988f1 (full qualification run 49032332363): `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row. Every command of this row exited 0 in that run (`results.json`).",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
-          "Test (Node 24)"
+          "Test (Node 24)",
+          "Test (Node 26)"
         ]
       }
     },
@@ -94,15 +95,15 @@
         "test-ci"
       ],
       "missing": "No acceptance line open. The negative fixture (a bad factory at the start, the middle and the end of the list) runs at 1000 (P3) and at 10000 (P3b), through scripts/ci/consumer-types-scale.mjs `--bad`; the positive fixture runs at 1000 and 10000 from the source (P1, P2) and from the packed archive (W12, W13). The CI steps of job \"Consumer types\" run the scale script without `--bad` (.github/workflows/ci.yml:137-146): the negative fixtures at both sizes are run by test-ci only. Documented boundaries that stay: the TS2769 site of a tuple held in a variable is the call, not the element (pinned by W9, tests/ci/consumer-types-guards.test.ts:350), `declareContainerTokens` keeps its `any` (documented trust boundary, same cause as the open point of no-unsafe-types), an `any` element is accepted as before (W8e). Before/after measures: docs/benchmarks/topic-02-13.md:17-23. TypeScript 5.9.3 only.",
-      "note": "Passed at 9a83cb1 on the strict rule: every closing line maps to a test of `proof` or to a command of this row, no limit in `missing` contradicts one, every proof file is run by a command of the row. The commands of this row ran green in CI run 46252833589 (527b4ea, tests-only diff to 9a83cb1 except the tests added in that diff). P3b was added after 9a83cb1: it ran locally (green, 7 s for its three runs at 10000), no CI run covers it yet.",
+      "note": "Passed at 8c988f1 (full qualification run 49032332363, every command of this row exited 0 in `results.json`) on the strict rule: every closing line maps to a test of `proof` or to a command of this row, no limit in `missing` contradicts one, every proof file is run by a command of the row. `ci` is the CI run 49031338073 (CI, success on 8c988f1). P3b is in the tree of 8c988f1 and runs from test-ci.",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
           "Test (Node 24)",
+          "Test (Node 26)",
           "Consumer types"
         ]
       }
@@ -118,15 +119,15 @@
         "unit"
       ],
       "missing": "The linear graph of 1000 services is recorded for candidate c6bc9a59e5ff35145badb752271ba5ede4d0ef5f and for base da6641b01532c90b06a1f2f2aadc80d02157db7c (docs/benchmarks/stage-j-final.md, docs/benchmarks/data/stage-j/final/compile-1000.out, docs/benchmarks/data/stage-j/final/compile-1000-da6641b.out). Still open: cell C1 was not measured alone. Full diagnostics at each transform, the language-service Analyzer cache, and the anchors of legacy graph.errors are not in this campaign.",
-      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "note": "Pending at 8c988f1 (full qualification run 49032332363): `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row. Every command of this row exited 0 in that run (`results.json`).",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
-          "Test (Node 24)"
+          "Test (Node 24)",
+          "Test (Node 26)"
         ]
       }
     },
@@ -143,15 +144,15 @@
         "test-ci",
         "watch-soak"
       ],
-      "note": "Passed on the qualify --run --measure run at 30faf790b3a27a73aabcfc9218c95f23bc4d5589. The log is docs/benchmarks/data/stage-j/qualify/logs/watch-soak.log: 1000 edits, seven kinds, mismatches 0, and the close row releases the Program, the three SourceFiles and the session. The workspace-consumer proof on this row is the diagnostic of a linked producer. Windows is not qualified (docs/release/compatibility.md:34, docs/release/compatibility.md:38). ci is run 46326670861 sha c6bc9a59e5ff35145badb752271ba5ede4d0ef5f: only docs changed between that sha and 30faf79. The watch-soak command is not in CI.",
+      "note": "Passed at 8c988f1 (full qualification run 49032332363, every command of this row exited 0 in `results.json`). Earlier evidence of stage J, kept as history: The log is docs/benchmarks/data/stage-j/qualify/logs/watch-soak.log: 1000 edits, seven kinds, mismatches 0, and the close row releases the Program, the three SourceFiles and the session. The workspace-consumer proof on this row is the diagnostic of a linked producer. Windows is not qualified (docs/release/compatibility.md:34, docs/release/compatibility.md:38). ci is the CI run 49031338073 on 8c988f1. The watch-soak command is not in CI.",
       "ci": {
-        "run": "46326670861",
-        "sha": "c6bc9a59e5ff35145badb752271ba5ede4d0ef5f",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
-          "Test (Node 24)"
+          "Test (Node 24)",
+          "Test (Node 26)"
         ],
         "notInCi": [
           "watch-soak"
@@ -169,15 +170,15 @@
         "test-ci"
       ],
       "missing": "Stage J is in docs/benchmarks/stage-j-final.md. Size 10 against ba192b4 has no fail. Size 100 against ba192b4 fails two rows (verdict fail): diamond minimal open build ratio 1.159, and multi minimal closed cold-resolve ratio 1.167 (docs/benchmarks/data/stage-j/final/budget-ba192b4-s100.txt). Size 1000 minimal create against 09f992c fails, ratios 1.106 to 1.365 (docs/benchmarks/data/stage-j/final/budget-09f992c-s1000.txt). Chain minimal open create is bimodal across campaigns: baseline 91.92999999999984 and 28.454200000004448, and both rows fail. Size 5000 is flat only and has no fail. This limit stays pending. The campaign is not qualify --run --measure.",
-      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "note": "Pending at 8c988f1 (full qualification run 49032332363): `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row. The residue of this row is a performance fail that the run did not settle. `bench-budget` exited 1 in the full qualification run 49032332363 (main@8c988f1, failure): `performance/historical-small/budget.log`, baseline ba192b4, sizes 10 and 100, --strict, 360 rows, 235 pass, 76 inconclusive, 49 fail, verdict fail. Fails: `destroy` 19 rows at size 10 (ratio 1.362 to 2.003) and 18 rows at size 100 (ratio 1.721 to 2.092), #241; `warm-resolve` full/open size 100, 4 rows (ratio 1.447 to 1.525), #242; `import` size 10, 4 rows (ratio 1.108 to 1.132), `build` 3 rows (ratio 1.109 to 1.111), `heapAfterGc` size 100, 1 row (ratio 1.104), #243. Decision: not accepted, tickets #241 #242 #243. The groups large-1000 and large-5000 stopped at the first failing group: sizes 1000 and 5000 not measured (#244). The logs are kept in contributing/benchmarks/data/full-qualification-8c988f1/.",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
-          "Test (Node 24)"
+          "Test (Node 24)",
+          "Test (Node 26)"
         ]
       }
     },
@@ -195,15 +196,15 @@
         "unit",
         "scopes-soak"
       ],
-      "note": "Passed on the qualify --run --measure run at 30faf790b3a27a73aabcfc9218c95f23bc4d5589. The open point was scopes-soak. The log is docs/benchmarks/data/stage-j/qualify/logs/scopes-soak.log: 10000 cycles, ownedBuilt 6250 and ownedDisposed 6250, borrowedBuilt 10000, activeScopes 0, listeners 0, inFlight 0, same true. The product proof of the scenario cycle stays on the scopes-soak row (tests/e2e/t12-scopes-soak.test.ts). A command does not need a proof of its own: proofsNobodyRuns checks that each proof file is run by a command of the row (scripts/ci/lib/qualification.mjs:144-152). ci is run 46326670861 sha c6bc9a59e5ff35145badb752271ba5ede4d0ef5f: only docs changed between that sha and 30faf79. The scopes-soak command is not in CI.",
+      "note": "Passed at 8c988f1 (full qualification run 49032332363, every command of this row exited 0 in `results.json`). Earlier evidence of stage J, kept as history: The open point was scopes-soak. The log is docs/benchmarks/data/stage-j/qualify/logs/scopes-soak.log: 10000 cycles, ownedBuilt 6250 and ownedDisposed 6250, borrowedBuilt 10000, activeScopes 0, listeners 0, inFlight 0, same true. The product proof of the scenario cycle stays on the scopes-soak row (tests/e2e/t12-scopes-soak.test.ts). A command does not need a proof of its own: proofsNobodyRuns checks that each proof file is run by a command of the row (scripts/ci/lib/qualification.mjs:144-152). ci is the CI run 49031338073 on 8c988f1. The scopes-soak command is not in CI.",
       "ci": {
-        "run": "46326670861",
-        "sha": "c6bc9a59e5ff35145badb752271ba5ede4d0ef5f",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
-          "Test (Node 24)"
+          "Test (Node 24)",
+          "Test (Node 26)"
         ],
         "notInCi": [
           "scopes-soak"
@@ -236,15 +237,15 @@
         "e2e",
         "test-ci"
       ],
-      "note": "Passed on the qualify --run --measure run at 30faf790b3a27a73aabcfc9218c95f23bc4d5589. The log folder is docs/benchmarks/data/stage-j/qualify/logs/. The marker build is the opt-in --probe-build: T07-3 a project with the plugin installed passes the marker build (packages/cli/tests/t07-doctor-probe.test.ts:88). It is off by default: T07-3 without the flag doctor builds nothing and has no marker check (packages/cli/tests/t07-doctor-probe.test.ts:123). Doctor then runs no application code: G07-P8 doctor changes nothing, runs no application code and prints no config value, secret or factory source (tests/e2e/g07-doctor-cli.test.ts:333). ci is run 46326670861 sha c6bc9a59e5ff35145badb752271ba5ede4d0ef5f: only docs changed between that sha and 30faf79.",
+      "note": "Passed at 8c988f1 (full qualification run 49032332363, every command of this row exited 0 in `results.json`). Earlier evidence of stage J, kept as history: The log folder is docs/benchmarks/data/stage-j/qualify/logs/. The marker build is the opt-in --probe-build: T07-3 a project with the plugin installed passes the marker build (packages/cli/tests/t07-doctor-probe.test.ts:88). It is off by default: T07-3 without the flag doctor builds nothing and has no marker check (packages/cli/tests/t07-doctor-probe.test.ts:123). Doctor then runs no application code: G07-P8 doctor changes nothing, runs no application code and prints no config value, secret or factory source (tests/e2e/g07-doctor-cli.test.ts:333). ci is the CI run 49031338073 on 8c988f1.",
       "ci": {
-        "run": "46326670861",
-        "sha": "c6bc9a59e5ff35145badb752271ba5ede4d0ef5f",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
           "Test (Node 24)",
+          "Test (Node 26)",
           "E2E"
         ]
       }
@@ -283,15 +284,15 @@
         "test-ci"
       ],
       "missing": "No line of topics/08.md is open. Platform limits kept on purpose: Windows has no run, E2E runs on Node 22 only (.github/workflows/ci.yml:67-73), TypeScript 5.9.3 only. Closing line 4 (one of the four extra proofs missing blocks the final qualification) is pinned one proof at a time by 12 named tests of tests/ci/qualification.test.ts: for each of integration-composition, scopes-soak, watch-soak and workspace-consumer, `B4 <id> pending in the ledger refuses the final qualification`, `B4 <id> without a passing command run is refused` and `B4 <id> missing from the ledger is refused` (the other three rows stay passed in each test). They were split from three `it.each` with the same assertions. No release is made: no publish, tag, push or version.",
-      "note": "Passed at 9a83cb1 on the strict rule: every closing line maps to a test of `proof` or to a command of this row, no limit in `missing` contradicts one, every proof file is run by a command of the row. The commands of this row ran green in CI run 46252833589 (527b4ea, tests-only diff to 9a83cb1 except the tests added in that diff). The 12 named B4 tests were split after 9a83cb1: they ran locally (green), no CI run covers their titles yet.",
+      "note": "Passed at 8c988f1 (full qualification run 49032332363, every command of this row exited 0 in `results.json`) on the strict rule: every closing line maps to a test of `proof` or to a command of this row, no limit in `missing` contradicts one, every proof file is run by a command of the row. `ci` is the CI run 49031338073 (CI, success on 8c988f1). The 12 named B4 tests are in the tree of 8c988f1 and run from test-ci.",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
-          "Test (Node 24)"
+          "Test (Node 24)",
+          "Test (Node 26)"
         ]
       }
     },
@@ -307,15 +308,15 @@
         "unit"
       ],
       "missing": "Marginal bytes by category, including the residual, are recorded for optimized full and optimized minimal (docs/benchmarks/stage-j-final.md). optimized-minimal gzip is 4836 bytes (docs/benchmarks/data/stage-j/final/size-json.out). Reconfiguring text is absent without test overrides (R1). Still open: this campaign did not record a Rollup chunk split (scripts/measure-chunk-split.mjs:33 is a separate flag) and it has no same-run gzip ratio against ba192b4.",
-      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "note": "Pending at 8c988f1 (full qualification run 49032332363): `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row. Every command of this row exited 0 in that run (`results.json`).",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
-          "Test (Node 24)"
+          "Test (Node 24)",
+          "Test (Node 26)"
         ]
       }
     },
@@ -335,15 +336,15 @@
         "unit",
         "test-ci"
       ],
-      "note": "Passed on the qualify --run --measure run at 30faf790b3a27a73aabcfc9218c95f23bc4d5589. The log folder is docs/benchmarks/data/stage-j/qualify/logs/. Windows is not qualified (docs/release/compatibility.md:34, docs/release/compatibility.md:38). Other TypeScript versions are outside the peer range ~5.9.3 (packages/core/package.json:35, packages/cli/package.json:25, packages/lsp/package.json:29, packages/unplugin/package.json:40, docs/release/compatibility.md:37). That platform limit stays visible. ci is run 46326670861 sha c6bc9a59e5ff35145badb752271ba5ede4d0ef5f: only docs changed between that sha and 30faf79.",
+      "note": "Passed at 8c988f1 (full qualification run 49032332363, every command of this row exited 0 in `results.json`). Earlier evidence of stage J, kept as history: The log folder is docs/benchmarks/data/stage-j/qualify/logs/. Windows is not qualified (docs/release/compatibility.md:34, docs/release/compatibility.md:38). Other TypeScript versions are outside the peer range ~5.9.3 (packages/core/package.json:35, packages/cli/package.json:25, packages/lsp/package.json:29, packages/unplugin/package.json:40, docs/release/compatibility.md:37). That platform limit stays visible. ci is the CI run 49031338073 on 8c988f1.",
       "ci": {
-        "run": "46326670861",
-        "sha": "c6bc9a59e5ff35145badb752271ba5ede4d0ef5f",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
-          "Test (Node 24)"
+          "Test (Node 24)",
+          "Test (Node 26)"
         ]
       }
     },
@@ -357,15 +358,15 @@
       "commands": [
         "unit"
       ],
-      "note": "The 10000-step schedule and heap medians are in docs/benchmarks/stage-j-final.md. The order between independent services is not promised for a concurrency above 1 (docs/release/qualification.md:291).",
+      "note": "Passed at 8c988f1 (full qualification run 49032332363, every command of this row exited 0 in `results.json`). The 10000-step schedule and heap medians are in docs/benchmarks/stage-j-final.md. The order between independent services is not promised for a concurrency above 1 (docs/release/qualification.md:291).",
       "ci": {
-        "run": "46326670861",
-        "sha": "c6bc9a59e5ff35145badb752271ba5ede4d0ef5f",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
-          "Test (Node 24)"
+          "Test (Node 24)",
+          "Test (Node 26)"
         ]
       }
     },
@@ -383,15 +384,15 @@
         "e2e",
         "scopes-soak"
       ],
-      "note": "Passed on the qualify --run --measure run at 30faf790b3a27a73aabcfc9218c95f23bc4d5589. The log folder is docs/benchmarks/data/stage-j/qualify/logs/. Pilot measures are recorded in docs/benchmarks/stage-j-final.md and docs/benchmarks/data/stage-j/final/budget-pilot.txt: no fail. Two p99 rows stay inconclusive: di, no delay, latencyP99, ratio 1.010, noise 0.137; manual, no delay, latencyP99, ratio 0.997, noise 0.134. The stabilised memory curve is the scopes-soak of this run (docs/benchmarks/data/stage-j/qualify/logs/scopes-soak.log). ci is run 46326670861 sha c6bc9a59e5ff35145badb752271ba5ede4d0ef5f: only docs changed between that sha and 30faf79. The scopes-soak command is not in CI.",
+      "note": "Passed at 8c988f1 (full qualification run 49032332363, every command of this row exited 0 in `results.json`). Earlier evidence of stage J, kept as history: The log folder is docs/benchmarks/data/stage-j/qualify/logs/. Pilot measures are recorded in docs/benchmarks/stage-j-final.md and docs/benchmarks/data/stage-j/final/budget-pilot.txt: no fail. Two p99 rows stay inconclusive: di, no delay, latencyP99, ratio 1.010, noise 0.137; manual, no delay, latencyP99, ratio 0.997, noise 0.134. The stabilised memory curve is the scopes-soak of this run (docs/benchmarks/data/stage-j/qualify/logs/scopes-soak.log). ci is the CI run 49031338073 on 8c988f1. The scopes-soak command is not in CI.",
       "ci": {
-        "run": "46326670861",
-        "sha": "c6bc9a59e5ff35145badb752271ba5ede4d0ef5f",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
           "Test (Node 24)",
+          "Test (Node 26)",
           "E2E"
         ],
         "notInCi": [
@@ -421,15 +422,15 @@
         "unit"
       ],
       "missing": "A cycle through a multi token is the same diagnostics for the CLI, the IDE, the build and the transformer (W12, packages/unplugin/tests/t03c1-consumers.test.ts:456). Still open: source maps of those fixtures are not pinned by W12. The resolve-depth limit stays documented (docs/benchmarks/topic-02-13.md:28-35).",
-      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "note": "Pending at 8c988f1 (full qualification run 49032332363): `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row. Every command of this row exited 0 in that run (`results.json`).",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
-          "Test (Node 24)"
+          "Test (Node 24)",
+          "Test (Node 26)"
         ]
       }
     },
@@ -444,15 +445,15 @@
         "unit"
       ],
       "missing": "S4 (a parameterless factory emits no lease, packages/core/src/generator/FactoryEmitter.ts:457-476) and S5 (one shared async life class, packages/core/src/generator/LifecycleEmitter.ts:949) are kept: the final size-10 budget against ba192b4 has no fail (docs/benchmarks/stage-j-final.md). Still open: size 100 against ba192b4 fails two rows, ratios 1.159 and 1.167 (docs/benchmarks/data/stage-j/final/budget-ba192b4-s100.txt), and size 1000 minimal create against 09f992c fails, ratios 1.106 to 1.365 (docs/benchmarks/data/stage-j/final/budget-09f992c-s1000.txt). The size-1000 create baseline is bimodal across campaigns. This limit stays pending. Opaque factories do not take the parameterless path (packages/core/src/generator/FactoryEmitter.ts:478).",
-      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "note": "Pending at 8c988f1 (full qualification run 49032332363): `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row. The residue of this row is a performance fail that the run did not settle. `bench-budget` exited 1 in the full qualification run 49032332363 (main@8c988f1, failure): `performance/historical-small/budget.log`, baseline ba192b4, sizes 10 and 100, --strict, 360 rows, 235 pass, 76 inconclusive, 49 fail, verdict fail. Fails: `destroy` 19 rows at size 10 (ratio 1.362 to 2.003) and 18 rows at size 100 (ratio 1.721 to 2.092), #241; `warm-resolve` full/open size 100, 4 rows (ratio 1.447 to 1.525), #242; `import` size 10, 4 rows (ratio 1.108 to 1.132), `build` 3 rows (ratio 1.109 to 1.111), `heapAfterGc` size 100, 1 row (ratio 1.104), #243. Decision: not accepted, tickets #241 #242 #243. The groups large-1000 and large-5000 stopped at the first failing group: sizes 1000 and 5000 not measured (#244). The logs are kept in contributing/benchmarks/data/full-qualification-8c988f1/.",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
-          "Test (Node 24)"
+          "Test (Node 24)",
+          "Test (Node 26)"
         ]
       }
     },
@@ -479,15 +480,15 @@
         "test-ci",
         "e2e"
       ],
-      "note": "First build, RSS and the first devtools GET are in docs/benchmarks/stage-j-final.md. Kept limit: Node caches an ESM module whose evaluation threw, so the retry does not reload a native ESM import (docs/benchmarks/G15-light-loading.md:12).",
+      "note": "Passed at 8c988f1 (full qualification run 49032332363, every command of this row exited 0 in `results.json`). First build, RSS and the first devtools GET are in docs/benchmarks/stage-j-final.md. Kept limit: Node caches an ESM module whose evaluation threw, so the retry does not reload a native ESM import (docs/benchmarks/G15-light-loading.md:12).",
       "ci": {
-        "run": "46326670861",
-        "sha": "c6bc9a59e5ff35145badb752271ba5ede4d0ef5f",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
           "Test (Node 24)",
+          "Test (Node 26)",
           "E2E"
         ]
       }
@@ -505,15 +506,15 @@
         "unit",
         "test-ci"
       ],
-      "note": "The 1/10/100 mock measure and the 200-test suite are in docs/benchmarks/stage-j-final.md. 100 mocks on 100 services is skipped (50 leaves).",
+      "note": "Passed at 8c988f1 (full qualification run 49032332363, every command of this row exited 0 in `results.json`). The 1/10/100 mock measure and the 200-test suite are in docs/benchmarks/stage-j-final.md. 100 mocks on 100 services is skipped (50 leaves).",
       "ci": {
-        "run": "46326670861",
-        "sha": "c6bc9a59e5ff35145badb752271ba5ede4d0ef5f",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
-          "Test (Node 24)"
+          "Test (Node 24)",
+          "Test (Node 26)"
         ]
       }
     },
@@ -538,15 +539,15 @@
         "unit",
         "test-ci"
       ],
-      "note": "Interface and property tokens type-check on the transformed program. The proofs are the E17 titles of packages/unplugin/tests/t23-inline-types.test.ts.",
+      "note": "Passed at 8c988f1 (full qualification run 49032332363, every command of this row exited 0 in `results.json`). Interface and property tokens type-check on the transformed program. The proofs are the E17 titles of packages/unplugin/tests/t23-inline-types.test.ts.",
       "ci": {
-        "run": "46326670861",
-        "sha": "c6bc9a59e5ff35145badb752271ba5ede4d0ef5f",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
-          "Test (Node 24)"
+          "Test (Node 24)",
+          "Test (Node 26)"
         ]
       }
     },
@@ -562,15 +563,15 @@
         "unit"
       ],
       "missing": "Creation, closing and bytes per operation for 0, 1, 5 and 20 inputs, and for a hand-written class, are in docs/benchmarks/data/stage-j/final/scope-inputs.out (docs/benchmarks/stage-j-final.md). Still open: createScope() is typed as this (packages/neosyringe/src/types.ts:176). Completeness and duplicates of a widened array stay a runtime check.",
-      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "note": "Pending at 8c988f1 (full qualification run 49032332363): `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row. Every command of this row exited 0 in that run (`results.json`).",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
-          "Test (Node 24)"
+          "Test (Node 24)",
+          "Test (Node 26)"
         ]
       }
     },
@@ -587,15 +588,15 @@
         "unit",
         "e2e"
       ],
-      "note": "Kept limits: the fallback controller without AbortController stays, and there is no default timeout.",
+      "note": "Passed at 8c988f1 (full qualification run 49032332363, every command of this row exited 0 in `results.json`). Kept limits: the fallback controller without AbortController stays, and there is no default timeout.",
       "ci": {
-        "run": "46326670861",
-        "sha": "c6bc9a59e5ff35145badb752271ba5ede4d0ef5f",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
           "Test (Node 24)",
+          "Test (Node 26)",
           "E2E"
         ]
       }
@@ -611,15 +612,15 @@
         "test-ci",
         "unit"
       ],
-      "note": "The clean-tree alias measure is in docs/benchmarks/stage-j-final.md (sha c6bc9a59e5ff35145badb752271ba5ede4d0ef5f, dirty false).",
+      "note": "Passed at 8c988f1 (full qualification run 49032332363, every command of this row exited 0 in `results.json`). The clean-tree alias measure is in docs/benchmarks/stage-j-final.md (sha c6bc9a59e5ff35145badb752271ba5ede4d0ef5f, dirty false).",
       "ci": {
-        "run": "46326670861",
-        "sha": "c6bc9a59e5ff35145badb752271ba5ede4d0ef5f",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
-          "Test (Node 24)"
+          "Test (Node 24)",
+          "Test (Node 26)"
         ]
       }
     },
@@ -647,15 +648,15 @@
         "test-ci"
       ],
       "missing": "Closing lines 1-4 map to the tests above. Kept limits, none contradicts a line: `await using` runs through lowered TypeScript (the T21-P12 tests are skipped when Symbol.asyncDispose is missing, describe.skipIf at t21-disposal-runtime.test.ts:692) and has no native-syntax check; one no-lib guard test proves nothing because of skipLibCheck. The old limits \"key undefined without Symbol.asyncDispose\" (fixed, T21-P11) and \"Node 20 and 24 not executed\" (run 46252833589 ran the 240 tests of t21-disposal-runtime on Node 20, 22 and 24) are removed.",
-      "note": "Passed at 9a83cb1 on the strict rule: every closing line maps to a test of `proof` or to a command of this row, no limit in `missing` contradicts one, every proof file is run by a command of the row. The commands of this row ran green in CI run 46252833589 (527b4ea, tests-only diff to 9a83cb1 except the tests added in that diff); `ci` names the run on 9a83cb1.",
+      "note": "Passed at 8c988f1 (full qualification run 49032332363, every command of this row exited 0 in `results.json`) on the strict rule: every closing line maps to a test of `proof` or to a command of this row, no limit in `missing` contradicts one, every proof file is run by a command of the row. `ci` is the CI run 49031338073 (CI, success on 8c988f1).",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
-          "Test (Node 24)"
+          "Test (Node 24)",
+          "Test (Node 26)"
         ]
       }
     },
@@ -677,15 +678,15 @@
         "e2e",
         "unit"
       ],
-      "note": "Off, on with no subscriber, and on with one subscriber are in docs/benchmarks/stage-j-final.md. The memory figure of that report is heapAfterGc. A subscription taken on a scope sees the whole tree, and a sink must not call the container.",
+      "note": "Passed at 8c988f1 (full qualification run 49032332363, every command of this row exited 0 in `results.json`). Off, on with no subscriber, and on with one subscriber are in docs/benchmarks/stage-j-final.md. The memory figure of that report is heapAfterGc. A subscription taken on a scope sees the whole tree, and a sink must not call the container.",
       "ci": {
-        "run": "46326670861",
-        "sha": "c6bc9a59e5ff35145badb752271ba5ede4d0ef5f",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
           "Test (Node 24)",
+          "Test (Node 26)",
           "E2E"
         ]
       }
@@ -702,15 +703,15 @@
         "unit"
       ],
       "missing": "declareContainerTokens is typed unknown (packages/neosyringe/src/types.ts:810-811). The container file does not import itself (T23-G4, packages/unplugin/tests/t23-inline-bindings.test.ts:780). Still open: a minified webpack build drops the transform map (packages/unplugin/tests/t07-sourcemap-bundlers.test.ts:339). A factory whose type has no name is unknown (packages/core/src/generator/FactoryEmitter.ts:380-383).",
-      "note": "Pending at 9a83cb1: `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row.",
+      "note": "Pending at 8c988f1 (full qualification run 49032332363): `missing` is the residue that stays, the proofs listed exist and are run by the commands of the row. Every command of this row exited 0 in that run (`results.json`).",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
-          "Test (Node 24)"
+          "Test (Node 24)",
+          "Test (Node 26)"
         ]
       }
     },
@@ -738,15 +739,15 @@
         "test-ci"
       ],
       "missing": "Consumer type checks run from the source and from the packed archive in the CI job \"Consumer types\" (20 steps, scale 1000 and 10000, `--pack`), run 46252833589. The negative fixtures `negative`, `negative-ownership`, `negative-closed`, `negative-disposable` and `ui-serialize/negative` run only as steps of that CI job (.github/workflows/ci.yml:92-134), not through a command of this row: `qualify --run` does not run them, and the only named tests that touch them are the \"step exists\" tests of tests/ci/workflows.test.ts. The negative scale fixture is the exception: P3 (1000) and P3b (10000) run it from test-ci. TypeScript 5.9.3 only: the lower bound of the peer range and other TypeScript versions are not exercised.",
-      "note": "Passed at 9a83cb1 on the strict rule: every closing line maps to a test of `proof` or to a command of this row, no limit in `missing` contradicts one, every proof file is run by a command of the row. The commands of this row ran green in CI run 46252833589 (527b4ea, tests-only diff to 9a83cb1 except the tests added in that diff). P3b was added after 9a83cb1: it ran locally, no CI run covers it yet.",
+      "note": "Passed at 8c988f1 (full qualification run 49032332363, every command of this row exited 0 in `results.json`) on the strict rule: every closing line maps to a test of `proof` or to a command of this row, no limit in `missing` contradicts one, every proof file is run by a command of the row. `ci` is the CI run 49031338073 (CI, success on 8c988f1). P3b is in the tree of 8c988f1 and runs from test-ci.",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
           "Test (Node 24)",
+          "Test (Node 26)",
           "Consumer types"
         ]
       }
@@ -763,50 +764,50 @@
         "no-unsafe",
         "test-ci"
       ],
-      "note": "The CI lint step runs node scripts/ci/no-unsafe-types.mjs --candidate-sources (.github/workflows/ci.yml:28). The ledger command passes the same flag (scripts/ci/lib/qualification.mjs:105).",
+      "note": "Passed at 8c988f1 (full qualification run 49032332363, every command of this row exited 0 in `results.json`). The CI lint step runs node scripts/ci/no-unsafe-types.mjs --candidate-sources (.github/workflows/ci.yml:28). The ledger command passes the same flag (scripts/ci/lib/qualification.mjs:105).",
       "ci": {
-        "run": "46326670861",
-        "sha": "c6bc9a59e5ff35145badb752271ba5ede4d0ef5f",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
-          "Test (Node 24)"
+          "Test (Node 24)",
+          "Test (Node 26)"
         ]
       }
     },
     {
       "id": "unit",
-      "status": "passed",
+      "status": "pending",
       "proof": [],
       "commands": [
         "unit"
       ],
-      "missing": "None: `pnpm test` is the command itself, the command that `qualify --run` runs (scripts/ci/lib/qualification.mjs:69). CI runs `pnpm test:coverage` (.github/workflows/ci.yml:34), which runs the same suites with coverage: Node 20, 22 and 24 ran it green in run 46252833589. Windows has no run.",
-      "note": "Passed at 9a83cb1 on the strict rule: every closing line maps to a test of `proof` or to a command of this row, no limit in `missing` contradicts one, every proof file is run by a command of the row. CI run 46252833589 (527b4ea) ran `pnpm test:coverage`, not `pnpm test`: same suites, not the same command; `qualify --run` records `pnpm test`.",
+      "missing": "The command is its own evidence, the `proof` is empty and the full profile refuses it (#244): `pnpm test` is the command itself, the command that `qualify --run` runs (scripts/ci/lib/qualification.mjs:69). CI runs `pnpm test:coverage` (.github/workflows/ci.yml:34), which runs the same suites with coverage: Node 20, 22 and 24 ran it green in run 46252833589. Windows has no run.",
+      "note": "Pending at 8c988f1 (full qualification run 49032332363): the command exited 0 (`pnpm test`, `results.json`), but the full profile refuses the empty proof of this row: `REFUSED: MISSING_EVIDENCE: empty execution contract: unit` (scripts/ci/lib/qualification.mjs:417, #244). The `proof` of `unit` and `e2e` is `[]` and no proof is invented here. The run wrote no ledger. CI ran `pnpm test:coverage`, not `pnpm test`: same suites, not the same command; `qualify --run` records `pnpm test`.",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
-          "Test (Node 24)"
+          "Test (Node 24)",
+          "Test (Node 26)"
         ]
       }
     },
     {
       "id": "e2e",
-      "status": "passed",
+      "status": "pending",
       "proof": [],
       "commands": [
         "e2e"
       ],
-      "missing": "None: `pnpm test:e2e` is the command itself, 33 files and 407 tests on Node 22 in run 46252833589 (job \"E2E\"). Node 20 and 24 have no e2e run (ci.yml:67-73).",
-      "note": "Passed at 9a83cb1 on the strict rule: every closing line maps to a test of `proof` or to a command of this row, no limit in `missing` contradicts one, every proof file is run by a command of the row. The commands of this row ran green in CI run 46252833589 (527b4ea, tests-only diff to 9a83cb1 except the tests added in that diff); `ci` names the run on 9a83cb1.",
+      "missing": "The command is its own evidence, the `proof` is empty and the full profile refuses it (#244): `pnpm test:e2e` is the command itself, 33 files and 407 tests on Node 22 in run 46252833589 (job \"E2E\"). Node 20 and 24 have no e2e run (ci.yml:67-73).",
+      "note": "Pending at 8c988f1 (full qualification run 49032332363): the command exited 0 (`pnpm test:e2e`, `results.json`), but the full profile refuses the empty proof of this row: `REFUSED: MISSING_EVIDENCE: empty execution contract: unit` (scripts/ci/lib/qualification.mjs:417, #244). The `proof` of `unit` and `e2e` is `[]` and no proof is invented here. The run wrote no ledger. `ci` names the CI run 49031338073 (job E2E).",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
           "E2E"
@@ -824,16 +825,17 @@
         "test-ci"
       ],
       "missing": "The proof `check-dist.test.ts::passes on the built repo` proves only that the entries declared in each package.json exist on disk (scripts/ci/check-dist.mjs): it neither imports nor requires anything. The import proof is the output of `dist-consumer`, not this test. The CI job \"Distribution\" (Node 22, .github/workflows/ci.yml:156) ran `node scripts/ci/consumer-dist.mjs` without `--candidate` (.github/workflows/ci.yml:165): the script packs each package from the disk build (scripts/ci/consumer-dist.mjs:217-236), installs those archives in a consumer folder outside the repository, then runs probe.mjs, which does `await import(spec)` and `require(spec)` for the ESM import of the named entries of core/analyzer, core/generator, core/context, neosyringe, plugin, ui and ui/serialize (NAMED, scripts/ci/consumer-dist.mjs:51-61, :357-364), the plugin transformer (:366-372) and the lsp (:374-377), and prints \"import and require ok\" (:381). Run 46252833589 (527b4ea), job Distribution: that line is in its log. The same script with `--candidate` (the command `dist-consumer`) does the same on the candidate archives, verified byte for byte, none packed again (:205-217); its log must hold \"import and require ok\" (LOG_RULES, scripts/ci/lib/qualification.mjs:139), which `qualify --run` checks. The CLI package is a bin, not an import. Windows has no run.",
-      "note": "Passed at 9a83cb1 on the strict rule, with this evidence: the ESM import of the packed archives is the line \"import and require ok\" of `consumer-dist` (CI run 46252833589, job Distribution, without `--candidate`; `qualify --run` for the candidate). check-dist proves only that the declared entries exist.",
+      "note": "Passed at 8c988f1 (full qualification run 49032332363, every command of this row exited 0 in `results.json`) on the strict rule, with this evidence: the ESM import of the packed archives is the line \"import and require ok\" of `consumer-dist` (earlier CI run 46252833589, job Distribution, without `--candidate`; `qualify --run` for the candidate). check-dist proves only that the declared entries exist.",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
           "Test (Node 24)",
-          "Distribution"
+          "Test (Node 26)",
+          "Distribution (TypeScript 6.0.3)",
+          "Distribution (TypeScript 5.9.3)"
         ]
       }
     },
@@ -848,16 +850,17 @@
         "test-ci"
       ],
       "missing": "The proof `check-dist.test.ts::passes on the built repo` proves only that the entries declared in each package.json exist on disk (scripts/ci/check-dist.mjs): it neither imports nor requires anything. The require proof is the output of `dist-consumer`, not this test. The CI job \"Distribution\" (Node 22, .github/workflows/ci.yml:156) ran `node scripts/ci/consumer-dist.mjs` without `--candidate` (.github/workflows/ci.yml:165): the script packs each package from the disk build (scripts/ci/consumer-dist.mjs:217-236), installs those archives in a consumer folder outside the repository, then runs probe.mjs, which does `await import(spec)` and `require(spec)` for the CJS require of the named entries of core/analyzer, core/generator, core/context, neosyringe, plugin, ui and ui/serialize (NAMED, scripts/ci/consumer-dist.mjs:51-61, :357-364), the plugin transformer (:366-372) and the lsp (:374-377), and prints \"import and require ok\" (:381). Run 46252833589 (527b4ea), job Distribution: that line is in its log. The same script with `--candidate` (the command `dist-consumer`) does the same on the candidate archives, verified byte for byte, none packed again (:205-217); its log must hold \"import and require ok\" (LOG_RULES, scripts/ci/lib/qualification.mjs:139), which `qualify --run` checks. The CLI package is a bin, not an import. Windows has no run.",
-      "note": "Passed at 9a83cb1 on the strict rule, with this evidence: the CJS require of the packed archives is the line \"import and require ok\" of `consumer-dist` (CI run 46252833589, job Distribution, without `--candidate`; `qualify --run` for the candidate). check-dist proves only that the declared entries exist.",
+      "note": "Passed at 8c988f1 (full qualification run 49032332363, every command of this row exited 0 in `results.json`) on the strict rule, with this evidence: the CJS require of the packed archives is the line \"import and require ok\" of `consumer-dist` (earlier CI run 46252833589, job Distribution, without `--candidate`; `qualify --run` for the candidate). check-dist proves only that the declared entries exist.",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
           "Test (Node 24)",
-          "Distribution"
+          "Test (Node 26)",
+          "Distribution (TypeScript 6.0.3)",
+          "Distribution (TypeScript 5.9.3)"
         ]
       }
     },
@@ -872,16 +875,16 @@
         "bench-budget",
         "test-ci"
       ],
-      "missing": "bench-budget exits 1 with params mismatch (docs/benchmarks/data/stage-j/qualify/logs/bench-budget.log). The command measures only flat/full/open size 10 and does not set NEOSYRINGE_BENCH_K_FROM (scripts/ci/lib/qualification.mjs:112-114). Those lines are the command as added. The baseline docs/benchmarks/data/runtime-ba192b4/base-s10-a.json holds the full size-10 matrix and other k values. comparableParams drops k and throws params mismatch when the rest differs (scripts/ci/lib/performance-budget.mjs:34-38, scripts/ci/lib/performance-budget.mjs:58). The stage J size-10 comparison against ba192b4 has no fail (docs/benchmarks/data/stage-j/final/budget-ba192b4-s10.txt). The measured residuals of topic 05 and topic 14 stay: two size-100 fails against ba192b4 and the size-1000 minimal create fails against 09f992c (docs/benchmarks/stage-j-final.md, Topic 05 and topic 14).",
-      "note": "Pending after the qualify --run --measure run at 30faf790b3a27a73aabcfc9218c95f23bc4d5589. The log is docs/benchmarks/data/stage-j/qualify/logs/bench-budget.log. `missing` is that tooling defect and the residuals of topic 05 and topic 14. The proofs listed exist and are run by test-ci.",
+      "missing": "bench-budget exits 1 with verdict fail in run 49032332363, see `note` for the fail rows, the tickets #241 #242 #243 and the groups not measured (#244): `scripts/ci/qualify-performance.mjs` throws `performance verdict is not pass` at the first group that is not a pass, so large-1000 and large-5000 never ran. The earlier stage J size-10 comparison against ba192b4 has no fail (docs/benchmarks/data/stage-j/final/budget-ba192b4-s10.txt). The measured residuals of topic 05 and topic 14 stay: two size-100 fails against ba192b4 and the size-1000 minimal create fails against 09f992c (docs/benchmarks/stage-j-final.md, Topic 05 and topic 14).",
+      "note": "Pending at 8c988f1 (full qualification run 49032332363): `bench-budget` exited 1 in the full qualification run 49032332363 (main@8c988f1, failure): `performance/historical-small/budget.log`, baseline ba192b4, sizes 10 and 100, --strict, 360 rows, 235 pass, 76 inconclusive, 49 fail, verdict fail. Fails: `destroy` 19 rows at size 10 (ratio 1.362 to 2.003) and 18 rows at size 100 (ratio 1.721 to 2.092), #241; `warm-resolve` full/open size 100, 4 rows (ratio 1.447 to 1.525), #242; `import` size 10, 4 rows (ratio 1.108 to 1.132), `build` 3 rows (ratio 1.109 to 1.111), `heapAfterGc` size 100, 1 row (ratio 1.104), #243. Decision: not accepted, tickets #241 #242 #243. The groups large-1000 and large-5000 stopped at the first failing group: sizes 1000 and 5000 not measured (#244). The logs are kept in contributing/benchmarks/data/full-qualification-8c988f1/. The proofs listed exist and are run by test-ci.",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
-          "Test (Node 24)"
+          "Test (Node 24)",
+          "Test (Node 26)"
         ],
         "notInCi": [
           "bench-budget"
@@ -900,10 +903,10 @@
         "e2e"
       ],
       "missing": "None for this row: scenario of tests/e2e/t12-integration-composition.test.ts, 16 cells at N=1 and N=3. The soak figures and the pilot limits of topic 12 are other rows.",
-      "note": "Passed at 9a83cb1 on the strict rule: every closing line maps to a test of `proof` or to a command of this row, no limit in `missing` contradicts one, every proof file is run by a command of the row. The commands of this row ran green in CI run 46252833589 (527b4ea, tests-only diff to 9a83cb1 except the tests added in that diff); `ci` names the run on 9a83cb1.",
+      "note": "Passed at 8c988f1 (full qualification run 49032332363, every command of this row exited 0 in `results.json`) on the strict rule: every closing line maps to a test of `proof` or to a command of this row, no limit in `missing` contradicts one, every proof file is run by a command of the row. `ci` is the CI run 49031338073 (CI, success on 8c988f1).",
       "ci": {
-        "run": "46258327834",
-        "sha": "9a83cb18873f87c7ed8c5de6153f4e7a7afa8823",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
           "E2E"
@@ -920,10 +923,10 @@
         "scopes-soak",
         "e2e"
       ],
-      "note": "Passed on the qualify --run --measure run at 30faf790b3a27a73aabcfc9218c95f23bc4d5589. The log is docs/benchmarks/data/stage-j/qualify/logs/scopes-soak.log: 10000 cycles, ownedBuilt 6250, ownedDisposed 6250, borrowedBuilt 10000, borrowedDisposed 0, activeScopes 0, listeners 0, inFlight 0, same true, and the memory lines from cycle 1000 to cycle 10000. Proofs are unchanged. ci keeps run 46326670861 sha c6bc9a59e5ff35145badb752271ba5ede4d0ef5f for the e2e proof: only docs changed between that sha and 30faf79. The scopes-soak command is not in CI.",
+      "note": "Passed at 8c988f1 (full qualification run 49032332363, every command of this row exited 0 in `results.json`). Earlier evidence of stage J, kept as history: The log is docs/benchmarks/data/stage-j/qualify/logs/scopes-soak.log: 10000 cycles, ownedBuilt 6250, ownedDisposed 6250, borrowedBuilt 10000, borrowedDisposed 0, activeScopes 0, listeners 0, inFlight 0, same true, and the memory lines from cycle 1000 to cycle 10000. Proofs are unchanged. ci is the CI run 49031338073 on 8c988f1 for the e2e proof. The scopes-soak command is not in CI.",
       "ci": {
-        "run": "46326670861",
-        "sha": "c6bc9a59e5ff35145badb752271ba5ede4d0ef5f",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
           "E2E"
@@ -943,15 +946,15 @@
         "watch-soak",
         "test-ci"
       ],
-      "note": "Passed on the qualify --run --measure run at 30faf790b3a27a73aabcfc9218c95f23bc4d5589. The log is docs/benchmarks/data/stage-j/qualify/logs/watch-soak.log: 1000 edits, seven kinds, mismatches 0, heapMb present, and the close row goes from held to released. Proofs are unchanged. ci keeps run 46326670861 sha c6bc9a59e5ff35145badb752271ba5ede4d0ef5f for the test-ci proof: only docs changed between that sha and 30faf79. The watch-soak command is not in CI.",
+      "note": "Passed at 8c988f1 (full qualification run 49032332363, every command of this row exited 0 in `results.json`). Earlier evidence of stage J, kept as history: The log is docs/benchmarks/data/stage-j/qualify/logs/watch-soak.log: 1000 edits, seven kinds, mismatches 0, heapMb present, and the close row goes from held to released. Proofs are unchanged. ci is the CI run 49031338073 on 8c988f1 for the test-ci proof. The watch-soak command is not in CI.",
       "ci": {
-        "run": "46326670861",
-        "sha": "c6bc9a59e5ff35145badb752271ba5ede4d0ef5f",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
-          "Test (Node 24)"
+          "Test (Node 24)",
+          "Test (Node 26)"
         ],
         "notInCi": [
           "watch-soak"
@@ -970,15 +973,15 @@
       "commands": [
         "test-ci"
       ],
-      "note": "Passed on the qualify --run --measure run at 30faf790b3a27a73aabcfc9218c95f23bc4d5589. The log folder is docs/benchmarks/data/stage-j/qualify/logs/. Windows is not qualified (docs/release/compatibility.md:34, docs/release/compatibility.md:38). Other TypeScript versions are outside the peer range ~5.9.3 (packages/core/package.json:35, packages/cli/package.json:25, packages/lsp/package.json:29, packages/unplugin/package.json:40, docs/release/compatibility.md:37). That platform limit stays visible. ci is run 46326670861 sha c6bc9a59e5ff35145badb752271ba5ede4d0ef5f: only docs changed between that sha and 30faf79.",
+      "note": "Passed at 8c988f1 (full qualification run 49032332363, every command of this row exited 0 in `results.json`). Earlier evidence of stage J, kept as history: The log folder is docs/benchmarks/data/stage-j/qualify/logs/. Windows is not qualified (docs/release/compatibility.md:34, docs/release/compatibility.md:38). Other TypeScript versions are outside the peer range ~5.9.3 (packages/core/package.json:35, packages/cli/package.json:25, packages/lsp/package.json:29, packages/unplugin/package.json:40, docs/release/compatibility.md:37). That platform limit stays visible. ci is the CI run 49031338073 on 8c988f1.",
       "ci": {
-        "run": "46326670861",
-        "sha": "c6bc9a59e5ff35145badb752271ba5ede4d0ef5f",
+        "run": "49031338073",
+        "sha": "8c988f170fa5def25239213529c279a7814bbbee",
         "workflow": "CI",
         "jobs": [
-          "Test (Node 20)",
           "Test (Node 22)",
-          "Test (Node 24)"
+          "Test (Node 24)",
+          "Test (Node 26)"
         ]
       }
     }

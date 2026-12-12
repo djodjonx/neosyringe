@@ -1,0 +1,4 @@
+$ node scripts/ci/qualify-performance.mjs --candidate /home/runner/work/_temp/neosyringe-full/candidate/candidate.json --out /home/runner/work/_temp/neosyringe-full/qualification/performance
+budget.log: exit 1; see /home/runner/work/_temp/neosyringe-full/qualification/performance/historical-small/budget.log
+
+exit 1
