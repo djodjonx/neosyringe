@@ -583,7 +583,7 @@ describe('CI workflows', () => {
       'node scripts/docs/check-urls.mjs docs/.vitepress/dist',
       'pnpm exec playwright install --with-deps chromium',
       'pnpm test:docs-visual',
-      'node scripts/docs/visual-check.mjs docs/.vitepress/dist --report --out docs-visual',
+      'node scripts/docs/visual-check.mjs docs/.vitepress/dist --out docs-visual',
     ]);
     const setup = docs?.steps.find((step) => step.uses === './.github/actions/setup-node-pnpm');
     expect(String(setup?.with['node-version'])).toBe('22');

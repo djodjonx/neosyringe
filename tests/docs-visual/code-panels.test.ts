@@ -198,6 +198,27 @@ describe('docs code panels in the browser (#188 part 4)', () => {
     }
   }, SLOW);
 
+  // #188 part 5, A3: the tab is no longer a label, so a click has to check the matching radio itself
+  it('clicking a code group tab selects it and shows its block', async () => {
+    const ctx = await context(1440);
+    try {
+      const tab = await open(ctx, '/guide/installation');
+      const group = tab.locator('.vp-code-group').first();
+      const tabs = group.locator('[role="tab"]');
+      expect(await tabs.count()).toBeGreaterThan(1);
+      await tabs.nth(1).click();
+      // the sync of aria-selected runs one tick after the click
+      await expect.poll(() => tabs.nth(1).getAttribute('aria-selected')).toBe('true');
+      expect(await tabs.nth(1).getAttribute('tabindex')).toBe('0');
+      expect(await tabs.first().getAttribute('aria-selected')).toBe('false');
+      expect(await tabs.first().getAttribute('tabindex')).toBe('-1');
+      expect(await group.locator('div[class*="language-"]').nth(1).evaluate((el) => el.classList.contains('active'))).toBe(true);
+      expect(await group.locator('div[class*="language-"]').first().evaluate((el) => el.classList.contains('active'))).toBe(false);
+    } finally {
+      await ctx.close();
+    }
+  }, SLOW);
+
   // A6
   it('legend buttons toggle aria-pressed, pairs have markers, panes stack', async () => {
     const ctx = await context(1440);
