@@ -92,18 +92,19 @@ describe('entry pages (#180)', () => {
     expect(page).not.toContain('neoSyringePlugin.');
   });
 
-  it('redirects, nav, sidebar', () => {
+  it('redirects, nav, sidebar', async () => {
     expect(REDIRECTS['/guide/what-is-neo-syringe']).toBe('/guide/');
     expect(REDIRECTS['/guide/why-neo-syringe']).toBe('/guide/');
     expect(REDIRECTS['/guide/getting-started']).toBe('/guide/quick-start');
 
     const config = read('docs/.vitepress/config.ts');
-    expect(config).toContain("{ text: 'Guide', link: '/guide/quick-start' }");
-    const start = config.indexOf("text: 'Introduction'");
-    const end = config.indexOf("text: 'Set up by toolchain'");
-    expect(start).toBeGreaterThanOrEqual(0);
-    const links = [...config.slice(start, end).matchAll(/link: '([^']+)'/g)].map((match) => match[1]);
-    expect(links).toEqual(['/guide/', '/guide/quick-start', '/guide/installation', '/guide/comparison']);
+    const { default: site } = await import('../../docs/.vitepress/config');
+    const theme = (site as unknown as { themeConfig: { nav: { text: string; link?: string }[]; sidebar: Record<string, { text: string; items: { text: string; link: string }[] }[]> } }).themeConfig;
+    // The first nav entry is the Guide, and it opens the Introduction.
+    expect(theme.nav[0]).toEqual({ text: 'Guide', link: '/guide/' });
+    const first = theme.sidebar['/guide/']?.[0];
+    expect(first?.text).toBe('Getting started');
+    expect(first?.items.map((item) => item.link)).toEqual(['/guide/', '/guide/quick-start', '/guide/installation']);
     for (const old of ['what-is-neo-syringe', 'why-neo-syringe', 'getting-started']) expect(config, old).not.toContain(`/guide/${old}'`);
   });
 

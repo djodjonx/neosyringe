@@ -36,13 +36,22 @@ function textFiles(dir: string): string[] {
   return found;
 }
 
-/** The items `{ text, link }` between the group `from` and the group `to` of the sidebar. */
-function sidebarItems(config: string, from: string, to: string): [string, string][] {
-  const start = config.indexOf(`text: '${from}'`);
-  const end = config.indexOf(`text: '${to}'`, start + 1);
-  expect(start, `the sidebar has a group "${from}"`).toBeGreaterThanOrEqual(0);
-  expect(end, `the sidebar has a group "${to}" after "${from}"`).toBeGreaterThan(start);
-  return [...config.slice(start, end).matchAll(/\{ text: '([^']+)', link: '([^']+)' \}/g)].map((match) => [match[1] ?? '', match[2] ?? '']);
+interface SidebarGroup {
+  text: string;
+  items: { text: string; link: string }[];
+}
+
+/** The sidebar of the site by tree (`/guide/`, `/tools/`, `/recipes/`, `/api/`), read from the config that VitePress loads. */
+async function sidebarTrees(): Promise<Record<string, SidebarGroup[]>> {
+  const { default: config } = await import('../../docs/.vitepress/config');
+  return (config as unknown as { themeConfig: { sidebar: Record<string, SidebarGroup[]> } }).themeConfig.sidebar;
+}
+
+/** The `[text, link]` pairs of the group `name` of one tree; a missing group fails the test. */
+function groupItems(tree: SidebarGroup[] | undefined, name: string): [string, string][] {
+  const found = (tree ?? []).find((entry) => entry.text === name);
+  expect(found, `the tree has a group "${name}"`).toBeDefined();
+  return (found?.items ?? []).map((item) => [item.text, item.link]);
 }
 
 describe('Migrating pages (#183 part 2)', () => {
@@ -109,23 +118,21 @@ describe('Migrating pages (#183 part 2)', () => {
     for (const target of ['/guide/migrate-from-other-di', '/guide/comparison']) expect(target in REDIRECTS, target).toBe(false);
   });
 
-  it('the Migrating group lists the two pages and Introduction ends with comparison', () => {
+  it('the Migrating group lists the three pages and Comparison ends Migrating', async () => {
     const config = read('docs/.vitepress/config.ts');
-    expect(sidebarItems(config, 'Migrating', 'Recipes')).toEqual([
+    const bar = await sidebarTrees();
+    const guide = bar['/guide/'];
+    expect(groupItems(guide, 'Migrating')).toEqual([
       ['Migrate from another DI library', '/guide/migrate-from-other-di'],
       ['Upgrading', '/guide/upgrading'],
+      ['Comparison', '/guide/comparison'],
     ]);
-    // Order of the groups: In depth, Migrating, Recipes, Tools.
-    const at = (group: string): number => config.indexOf(`text: '${group}'`);
-    expect(at('In depth')).toBeGreaterThan(0);
-    expect(at('Migrating')).toBeGreaterThan(at('In depth'));
-    expect(at('Recipes')).toBeGreaterThan(at('Migrating'));
-    expect(at('Tools')).toBeGreaterThan(at('Recipes'));
-    const introduction = sidebarItems(config, 'Introduction', 'Set up by toolchain');
-    expect(introduction.at(-1)).toEqual(['Comparison', '/guide/comparison']);
-    expect(sidebarItems(config, 'Recipes', 'Tools').map(([, link]) => link)).toEqual(['/recipes/node-http', '/recipes/nestjs', '/recipes/nuxt', '/recipes/production']);
-    // The nav item Examples follows the new URL.
-    expect(config).toContain("{ text: 'Migrate from another DI library', link: '/guide/migrate-from-other-di' }");
+    // Order of the groups of the guide tree: Recipes and Tools have a tree of their own.
+    expect((guide ?? []).map((entry) => entry.text)).toEqual(['Getting started', 'Set up by toolchain', 'Essentials', 'In depth', 'Migrating']);
+    // Comparison left the first group.
+    expect(groupItems(guide, 'Getting started').map(([, link]) => link)).not.toContain('/guide/comparison');
+    expect(groupItems(bar['/recipes/'], 'Recipes').map(([, link]) => link)).toEqual(['/recipes/node-http', '/recipes/nestjs', '/recipes/nuxt', '/recipes/production']);
+    // The page that the nav item "Migrate from another DI library" linked is a Migrating item.
     expect(config).not.toContain('Legacy Migration');
   });
 

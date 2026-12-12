@@ -83,22 +83,22 @@ function markdownFiles(dir: string): string[] {
   return found;
 }
 
-/** The `link: '...'` values of the sidebar group that starts at `from` and stops at `to` in the VitePress config. */
-function sidebarLinks(config: string, from: string, to: string): string[] {
-  const start = config.indexOf(`text: '${from}'`);
-  const end = config.indexOf(`text: '${to}'`, start + 1);
-  expect(start, `the sidebar has a group "${from}"`).toBeGreaterThanOrEqual(0);
-  expect(end, `the sidebar has a group "${to}" after "${from}"`).toBeGreaterThan(start);
-  return [...config.slice(start, end).matchAll(/link: '([^']+)'/g)].map((match) => match[1] ?? '');
+interface SidebarGroup {
+  text: string;
+  items: { text: string; link: string }[];
 }
 
-/** The `[text, link]` pairs of the sidebar group that starts at `from` and stops at `to`. */
-function sidebarItems(config: string, from: string, to: string): [string, string][] {
-  const start = config.indexOf(`text: '${from}'`);
-  const end = config.indexOf(`text: '${to}'`, start + 1);
-  expect(start, `the sidebar has a group "${from}"`).toBeGreaterThanOrEqual(0);
-  expect(end, `the sidebar has a group "${to}" after "${from}"`).toBeGreaterThan(start);
-  return [...config.slice(start, end).matchAll(/\{ text: '([^']+)', link: '([^']+)' \}/g)].map((match) => [match[1] ?? '', match[2] ?? '']);
+/** The sidebar of the site by tree (`/guide/`, `/tools/`, `/recipes/`, `/api/`), read from the config that VitePress loads. */
+async function sidebarTrees(): Promise<Record<string, SidebarGroup[]>> {
+  const { default: config } = await import('../../docs/.vitepress/config');
+  return (config as unknown as { themeConfig: { sidebar: Record<string, SidebarGroup[]> } }).themeConfig.sidebar;
+}
+
+/** The `[text, link]` pairs of the group `name` of one tree; a missing group fails the test. */
+function groupItems(tree: SidebarGroup[] | undefined, name: string): [string, string][] {
+  const found = (tree ?? []).find((entry) => entry.text === name);
+  expect(found, `the tree has a group "${name}"`).toBeDefined();
+  return (found?.items ?? []).map((item) => [item.text, item.link]);
 }
 
 /** The headings of a page outside its fences, as `[level, text]` with the Badge and the backticks kept. */
@@ -216,20 +216,26 @@ describe('Essentials pages (#181)', () => {
     }
   });
 
-  it('sidebar lists the nine pages in order', () => {
+  it('sidebar lists the nine pages in order', async () => {
     expect(NINE.filter(([name]) => !existsSync(path.join(root, `docs/guide/${name}.md`)))).toEqual([]);
     expect(REMOVED.filter((name) => existsSync(path.join(root, `docs/guide/${name}.md`)))).toEqual([]);
     const config = read('docs/.vitepress/config.ts');
-    // The In depth group follows Essentials (#182).
-    expect(sidebarItems(config, 'Essentials', 'In depth')).toEqual(NINE.map(([name, label]) => [label, `/guide/${name}`]));
-    // The migration guides moved to the group Migrating (#183), between In depth and Recipes.
-    expect(sidebarItems(config, 'Migrating', 'Recipes').map(([, link]) => link)).toEqual(['/guide/migrate-from-other-di', '/guide/upgrading']);
-    const recipes = sidebarItems(config, 'Recipes', 'Tools');
+    const bar = await sidebarTrees();
+    const guide = bar['/guide/'];
+    // The In depth group follows Essentials (#182), Migrating follows In depth (#183).
+    const order = (guide ?? []).map((entry) => entry.text);
+    expect(order.indexOf('Migrating')).toBe(order.indexOf('In depth') + 1);
+    expect(order.indexOf('In depth')).toBe(order.indexOf('Essentials') + 1);
+    expect(groupItems(guide, 'Essentials')).toEqual(NINE.map(([name, label]) => [label, `/guide/${name}`]));
+    expect(groupItems(guide, 'Migrating').map(([, link]) => link)).toEqual(['/guide/migrate-from-other-di', '/guide/upgrading', '/guide/comparison']);
+    // The recipes have a tree of their own (#184), no longer a group of the guide tree.
+    const recipes = groupItems(bar['/recipes/'], 'Recipes');
     expect(recipes.map(([, link]) => link)).toEqual(['/recipes/node-http', '/recipes/nestjs', '/recipes/nuxt', '/recipes/production']);
     expect(recipes.map(([, link]) => link)).not.toContain('/guide/disposable');
     expect(config).not.toContain("text: 'Core Concepts'");
     for (const old of REMOVED) expect(config, old).not.toContain(`/guide/${old}'`);
-    expect(config).toContain("{ text: 'Basic Usage', link: '/guide/registering' }");
+    // The page that the nav item "Basic Usage" linked is an Essentials item.
+    expect(groupItems(guide, 'Essentials')).toContainEqual(['Registering services', '/guide/registering']);
     expect(PUBLIC_URLS).toContain('/guide/async');
     expect(PUBLIC_URLS).toContain('/guide/errors');
   });

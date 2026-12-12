@@ -73,14 +73,15 @@ describe('Tools pages (#184)', () => {
     expect([EDITOR, CLI, GRAPH, REFERENCE].map((file) => h1(read(file)))).toEqual(['Editor plugin', 'CLI', 'Graph viewer', 'CLI reference']);
 
     const bar = await sidebar();
-    expect(group(bar['/guide/'], 'Tools')).toEqual([
+    expect(group(bar['/tools/'], 'Tools')).toEqual([
       ['Editor plugin', '/tools/editor'],
       ['CLI', '/tools/cli'],
       ['Graph viewer', '/tools/graph'],
     ]);
     expect(group(bar['/api/'], 'Reference').at(-1)).toEqual(['Compatibility', '/api/compatibility']);
-    // A page under /tools/ shows the same sidebar as a page under /guide/.
-    expect(bar['/tools/']).toEqual(bar['/guide/']);
+    // A page under /tools/ has a sidebar of its own: the Tools group is not in the guide tree.
+    expect((bar['/guide/'] ?? []).map((entry) => entry.text)).not.toContain('Tools');
+    expect(bar['/tools/']).not.toEqual(bar['/guide/']);
   });
 
   it('Tools pages stay within prose words', () => {

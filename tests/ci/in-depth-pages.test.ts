@@ -67,13 +67,22 @@ function markdownFiles(dir: string): string[] {
   return found;
 }
 
-/** The `[text, link]` pairs of the sidebar group that starts at `from` and stops at `to`. */
-function sidebarItems(config: string, from: string, to: string): [string, string][] {
-  const start = config.indexOf(`text: '${from}'`);
-  const end = config.indexOf(`text: '${to}'`, start + 1);
-  expect(start, `the sidebar has a group "${from}"`).toBeGreaterThanOrEqual(0);
-  expect(end, `the sidebar has a group "${to}" after "${from}"`).toBeGreaterThan(start);
-  return [...config.slice(start, end).matchAll(/\{ text: '([^']+)', link: '([^']+)' \}/g)].map((match) => [match[1] ?? '', match[2] ?? '']);
+interface SidebarGroup {
+  text: string;
+  items: { text: string; link: string }[];
+}
+
+/** The sidebar of the site by tree (`/guide/`, `/tools/`, `/recipes/`, `/api/`), read from the config that VitePress loads. */
+async function sidebarTrees(): Promise<Record<string, SidebarGroup[]>> {
+  const { default: config } = await import('../../docs/.vitepress/config');
+  return (config as unknown as { themeConfig: { sidebar: Record<string, SidebarGroup[]> } }).themeConfig.sidebar;
+}
+
+/** The `[text, link]` pairs of the group `name` of one tree; a missing group fails the test. */
+function groupItems(tree: SidebarGroup[] | undefined, name: string): [string, string][] {
+  const found = (tree ?? []).find((entry) => entry.text === name);
+  expect(found, `the tree has a group "${name}"`).toBeDefined();
+  return (found?.items ?? []).map((item) => [item.text, item.link]);
 }
 
 /** The headings of a page outside its fences, as `[level, text]`. */
@@ -139,24 +148,33 @@ function tableHeaders(markdown: string): string[] {
 }
 
 describe('In depth pages (#182)', () => {
-  it('the eleven pages exist, Tools keeps 3 pages', () => {
+  it('the eleven pages exist, Tools keeps 3 pages', async () => {
     for (const { name, title } of ELEVEN) {
       const h1 = headings(page(name)).find(([level]) => level === 1);
       expect(plainHeading(h1?.[1] ?? ''), `${name}: H1`).toBe(title);
     }
     expect(REMOVED.filter((name) => existsSync(path.join(root, `docs/guide/${name}.md`)))).toEqual([]);
     const config = read('docs/.vitepress/config.ts');
-    expect(sidebarItems(config, 'In depth', 'Migrating')).toEqual(ELEVEN.map(({ title, link }) => [title, link]));
+    const bar = await sidebarTrees();
+    const guide = bar['/guide/'];
+    expect(groupItems(guide, 'In depth')).toEqual(ELEVEN.map(({ title, link }) => [title, link]));
     // The group sits between Essentials and Migrating.
-    expect(sidebarItems(config, 'Essentials', 'In depth').map(([, link]) => link)).toEqual(NINE.map((name) => `/guide/${name}`));
-    // The eleven pages are in no other group: Recipes and Tools keep the other items.
-    const others = [...sidebarItems(config, 'Migrating', 'Tools'), ...sidebarItems(config, 'Tools', 'Reference')].map(([, link]) => link);
+    const order = (guide ?? []).map((entry) => entry.text);
+    expect(order.indexOf('In depth')).toBe(order.indexOf('Essentials') + 1);
+    expect(order.indexOf('Migrating')).toBe(order.indexOf('In depth') + 1);
+    expect(groupItems(guide, 'Essentials').map(([, link]) => link)).toEqual(NINE.map((name) => `/guide/${name}`));
+    // The eleven pages are in no other group: Migrating, Recipes and Tools keep the other items.
+    const others = [
+      ...groupItems(guide, 'Migrating'),
+      ...groupItems(bar['/recipes/'], 'Recipes'),
+      ...groupItems(bar['/tools/'], 'Tools'),
+    ].map(([, link]) => link);
     for (const { link } of ELEVEN) expect(others, link).not.toContain(link);
     for (const gone of ['closed-mode', 'generated-code']) expect(config, gone).not.toContain(`/guide/${gone}'`);
     expect(others).toEqual(expect.arrayContaining(['/guide/migrate-from-other-di', '/guide/upgrading', '/recipes/node-http', '/recipes/nestjs', '/recipes/nuxt', '/recipes/production', '/tools/editor', '/tools/cli', '/tools/graph']));
-    expect(sidebarItems(config, 'Tools', 'Reference').map(([, link]) => link)).toEqual(['/tools/editor', '/tools/cli', '/tools/graph']);
-    // The nav item keeps its link.
-    expect(config).toContain("{ text: 'Parent Container', link: '/guide/parent-container' }");
+    expect(groupItems(bar['/tools/'], 'Tools').map(([, link]) => link)).toEqual(['/tools/editor', '/tools/cli', '/tools/graph']);
+    // The page that the nav item "Parent Container" linked is an In depth item.
+    expect(groupItems(guide, 'In depth')).toContainEqual(['Parent containers', '/guide/parent-container']);
   });
 
   it('the eleven pages stay under their word limits', () => {

@@ -61,10 +61,14 @@ describe('the Upgrading page and the breaking changes table', () => {
     expect(text).toContain('<<< @/../examples/new-api/migration-after.ts');
   });
 
-  it('both sidebars link Upgrading', () => {
+  it('the sidebar links Upgrading', async () => {
     const config = read('docs/.vitepress/config.ts');
-    const entry = "{ text: 'Upgrading', link: '/guide/upgrading' }";
-    expect(config.split(entry).length - 1, 'the nav and the sidebar').toBe(2);
+    const { default: site } = await import('../../docs/.vitepress/config');
+    const theme = (site as unknown as { themeConfig: { nav: unknown; sidebar: unknown } }).themeConfig;
+    const entry = '{"text":"Upgrading","link":"/guide/upgrading"}';
+    // One entry in the sidebar, none in the nav.
+    expect(JSON.stringify(theme.sidebar).split(entry).length - 1, 'the sidebar').toBe(1);
+    expect(JSON.stringify(theme.nav).split(entry).length - 1, 'the nav').toBe(0);
     expect(config).not.toContain('/guide/migration');
     expect(config).not.toContain('Migrating to Strict Contracts');
   });
