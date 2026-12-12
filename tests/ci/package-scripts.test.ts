@@ -27,4 +27,17 @@ describe('package scripts', () => {
     const hits = files.flatMap(quotedScripts);
     expect(hits, hits.join(', ')).toEqual([]);
   });
+
+  it('test:examples exists and test, test:ci, test:e2e do not run it', () => {
+    const parsed: unknown = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+    const scripts = typeof parsed === 'object' && parsed !== null && 'scripts' in parsed && typeof parsed.scripts === 'object' && parsed.scripts !== null ? parsed.scripts : {};
+    const script = (name: string): string => {
+      const value: unknown = Object.entries(scripts).find(([key]) => key === name)?.[1];
+      return typeof value === 'string' ? value : '';
+    };
+    expect(script('test:examples')).toBe('vitest run tests/examples');
+    for (const name of ['test', 'test:ci', 'test:e2e']) {
+      expect(script(name), `${name} must not run the framework examples`).not.toMatch(/tests\/examples|test:examples/);
+    }
+  });
 });

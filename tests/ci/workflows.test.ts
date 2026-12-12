@@ -578,12 +578,32 @@ describe('CI workflows', () => {
     const docs = jobs.docs;
     expect(docs, 'ci.yml has no job docs').toBeDefined();
     expect(docs?.name).toBe('Docs');
-    expect(Object.keys(jobs).at(-1)).toBe('docs');
     expect(runs(docs!)).toEqual(['pnpm docs:build', 'node scripts/docs/check-urls.mjs docs/.vitepress/dist']);
     const setup = docs?.steps.find((step) => step.uses === './.github/actions/setup-node-pnpm');
     expect(String(setup?.with['node-version'])).toBe('22');
     expect(docs?.if).toBeUndefined();
     expect(docs?.continueOnError).toBe(false);
+  });
+
+  it('examples job builds the packages then runs the framework examples, outside required, no continue-on-error', () => {
+    const jobs = loadJobs('.github/workflows/ci.yml');
+    const examples = jobs.examples;
+    expect(examples, 'ci.yml has no job examples').toBeDefined();
+    // The last job: the lines of ci.yml that docs cite (B9) all sit above it.
+    expect(Object.keys(jobs).at(-1)).toBe('examples');
+    expect(examples?.name).toBe('Framework examples');
+    expect(examples?.runsOn).toBe('ubuntu-latest');
+    expect(examples?.timeoutMinutes).toBeGreaterThan(0);
+    expect(examples?.continueOnError).toBe(false);
+    expect(examples?.steps.some((step) => step.continueOnError)).toBe(false);
+    expect(examples?.steps[0]?.uses).toMatch(/^actions\/checkout@[0-9a-f]{40}/);
+    const setup = examples?.steps.find((step) => step.uses === './.github/actions/setup-node-pnpm');
+    expect(String(setup?.with['node-version'])).toBe('22');
+    const commands = runs(examples!);
+    expect(commands).toContain('pnpm test:examples');
+    expect(commands.indexOf('pnpm build')).toBeGreaterThanOrEqual(0);
+    expect(commands.indexOf('pnpm build')).toBeLessThan(commands.indexOf('pnpm test:examples'));
+    expect(jobs.required?.needs).not.toContain('examples');
   });
 
   it('required.needs ends with docs', () => {
