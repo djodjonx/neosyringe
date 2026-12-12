@@ -112,15 +112,37 @@ afterAll(() => {
 });
 
 describe('framework examples on the packed packages of the commit', () => {
-  it('nestjs passes its tests and compiles with the transform on the archives', { timeout: MINUTES }, () => {
+  it('nestjs passes its tests and npm run build (nest build) on the archives', { timeout: MINUTES }, () => {
     const { dir } = installedOk('nestjs');
     const tests = run('npm', ['test'], dir);
     expect(tests.status, `npm test\n${tests.output.slice(-3000)}`).toBe(0);
-    // `nest build` is not used: the transformer hands the Nest CLI source files with no `version` (packages/unplugin/src/transformer.ts).
-    const compiled = run('npx', ['tsc', '-p', 'tsconfig.json'], dir);
-    expect(compiled.status, `tsc -p tsconfig.json\n${compiled.output.slice(-3000)}`).toBe(0);
+    const built = run('npm', ['run', 'build'], dir);
+    expect(built.status, `npm run build\n${built.output.slice(-3000)}`).toBe(0);
     const container = readFileSync(path.join(dir, 'dist/di/container.js'), 'utf8');
     expect(container).toContain(MARKER);
+  });
+
+  it('nestjs build writes the buildinfo outside dist and builds twice', { timeout: MINUTES }, () => {
+    const { dir } = installedOk('nestjs');
+    const options = readJson(path.join(dir, 'tsconfig.json')).compilerOptions;
+    if (typeof options !== 'object' || options === null || Array.isArray(options)) throw new Error('tsconfig.json has no compilerOptions');
+    const declared = Object.fromEntries(Object.entries(options));
+    expect(declared.incremental, 'tsconfig.json must set incremental').toBe(true);
+    expect(typeof declared.tsBuildInfoFile, 'tsconfig.json must set tsBuildInfoFile').toBe('string');
+    const buildinfo = path.resolve(dir, String(declared.tsBuildInfoFile));
+    const dist = path.join(dir, 'dist');
+    // nest-cli.json has deleteOutDir: a buildinfo inside dist is deleted with it, one outside is not.
+    expect(path.relative(dist, buildinfo).startsWith('..'), `${buildinfo} must be outside ${dist}`).toBe(true);
+    rmSync(buildinfo, { force: true });
+    rmSync(dist, { recursive: true, force: true });
+    const first = run('npm', ['run', 'build'], dir);
+    expect(first.status, `npm run build (first)\n${first.output.slice(-3000)}`).toBe(0);
+    expect(existsSync(buildinfo), `${buildinfo} is missing after the first build`).toBe(true);
+    const second = run('npm', ['run', 'build'], dir);
+    expect(second.status, `npm run build (second)\n${second.output.slice(-3000)}`).toBe(0);
+    // A second build that returns 0 with an empty dist is no build: the files `npm start` runs must be there.
+    expect(existsSync(path.join(dist, 'main.js')), 'dist/main.js is missing after the second build').toBe(true);
+    expect(readFileSync(path.join(dist, 'di/container.js'), 'utf8')).toContain(MARKER);
   });
 
   it('nuxt builds and its container chunk holds the generated container', { timeout: MINUTES }, () => {
