@@ -332,6 +332,22 @@ jobs:
       - name: Check the published URLs
         run: node scripts/docs/check-urls.mjs docs/.vitepress/dist
 
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Test the visual check
+        run: pnpm test:docs-visual
+
+      # --report: the PNGs and the overflow lines are for reading, the next theme parts fix what they show.
+      - name: Check the pages at 375 and 1440 px
+        run: node scripts/docs/visual-check.mjs docs/.vitepress/dist --report --out docs-visual
+
+      - name: Upload the page PNGs
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: docs-visual
+          path: docs-visual
+
   # Not in `required.needs`: it needs the registry and takes minutes. A red example shows red, so no continue-on-error.
   examples:
     name: Framework examples

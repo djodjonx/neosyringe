@@ -573,12 +573,18 @@ describe('CI workflows', () => {
     expect(check.env.PUSH_BEFORE).toBe('${{ github.event.before }}');
   });
 
-  it('docs job runs pnpm docs:build then check-urls.mjs', () => {
+  it('docs job runs pnpm docs:build, check-urls.mjs, then the visual check', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     const docs = jobs.docs;
     expect(docs, 'ci.yml has no job docs').toBeDefined();
     expect(docs?.name).toBe('Docs');
-    expect(runs(docs!)).toEqual(['pnpm docs:build', 'node scripts/docs/check-urls.mjs docs/.vitepress/dist']);
+    expect(runs(docs!)).toEqual([
+      'pnpm docs:build',
+      'node scripts/docs/check-urls.mjs docs/.vitepress/dist',
+      'pnpm exec playwright install --with-deps chromium',
+      'pnpm test:docs-visual',
+      'node scripts/docs/visual-check.mjs docs/.vitepress/dist --report --out docs-visual',
+    ]);
     const setup = docs?.steps.find((step) => step.uses === './.github/actions/setup-node-pnpm');
     expect(String(setup?.with['node-version'])).toBe('22');
     expect(docs?.if).toBeUndefined();
