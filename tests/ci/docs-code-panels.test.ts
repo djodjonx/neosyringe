@@ -107,18 +107,30 @@ describe('docs code panels (#188 part 4)', () => {
     const plainBlock = render(md, ['```ts', 'a', '```'].join('\n'));
     expect(plainBlock).toMatch(/<div class="language-ts[^"]*"><button title="Copy Code" class="copy"><\/button><span class="lang">ts<\/span><pre /);
 
-    // a code group: the `.tabs` row is the tablist, each label is a tab, the first is selected
+    // a code group: the `.tabs` row is the tablist
     const group = render(md, ['::: code-group', '```ts [one]', 'a', '```', '```ts [two]', 'b', '```', '```ts [three]', 'c', '```', ':::'].join('\n'));
     expect(group).toMatch(/<div class="tabs" role="tablist"/);
-    const labels = [...group.matchAll(/<label [^>]*>/g)].map((match) => match[0]);
-    expect(labels).toHaveLength(3);
-    for (const label of labels) expect(label).toContain('role="tab"');
-    expect(labels[0]).toContain('aria-selected="true"');
-    expect(labels[0]).toContain('tabindex="0"');
-    for (const label of labels.slice(1)) {
-      expect(label).toContain('aria-selected="false"');
-      expect(label).toContain('tabindex="-1"');
+  });
+
+  // #188 part 5, A3
+  it('a code group has one tab per label, none on a label or an input', async () => {
+    const md = await renderer();
+    const group = render(md, ['::: code-group', '```ts [one]', 'a', '```', '```ts [two]', 'b', '```', '```ts [three]', 'c', '```', ':::'].join('\n'));
+    const tags = [...group.matchAll(/<(\w+)\b[^>]*\brole="tab"[^>]*>/g)].map((match) => ({ name: match[1]!, tag: match[0] }));
+    // one tab per tab label, each a button or a span: a label or an input with a role does not pass the accessibility audit
+    expect(tags).toHaveLength(3);
+    for (const entry of tags) expect(['button', 'span'], entry.tag).toContain(entry.name);
+    expect(group).not.toMatch(/<(label|input)\b[^>]*\brole=/);
+    expect(tags[0]!.tag).toContain('aria-selected="true"');
+    expect(tags[0]!.tag).toContain('tabindex="0"');
+    for (const entry of tags.slice(1)) {
+      expect(entry.tag).toContain('aria-selected="false"');
+      expect(entry.tag).toContain('tabindex="-1"');
     }
+    // the radio inputs stay for the handler of VitePress, hidden from the keyboard and assistive technology
+    const inputs = [...group.matchAll(/<input\b[^>]*>/g)].map((match) => match[0]);
+    expect(inputs).toHaveLength(3);
+    for (const input of inputs) expect(input).toContain('aria-hidden="true"');
   });
 
   // A5
@@ -216,6 +228,31 @@ describe('docs code panels (#188 part 4)', () => {
     // a code in neither list throws, a code in both lists throws
     expect(() => render(md, `${lists('[`NEO_A`](#neo-a)', '[`NEO_B`](#neo-b)')}## NEO_C\n\ntext\n`)).toThrow(/NEO_C/);
     expect(() => render(md, `${lists('[`NEO_A`](#neo-a)', '[`NEO_A`](#neo-a)')}## NEO_A\n\ntext\n`)).toThrow(/NEO_A/);
+  });
+
+  // #188 part 5, A4
+  it('each Fix of an error card starts on its own block', async () => {
+    const md = await renderer();
+    const source = read('docs/api/errors.md');
+    const html = render(md, source, 'api/errors.md');
+    const card = (code: string) => new RegExp(`<section class="neo-error" data-code="${code}"[\\s\\S]*?</section>`).exec(html)?.[0] ?? '';
+
+    // 8 Fix lines follow one another in the source: each opens a block, a `<p>` or right after a `<br>`
+    const many = card('NEO_CONFIG_UNSUPPORTED');
+    const fixes = [...many.matchAll(/<strong>Fix<\/strong>/g)];
+    expect(fixes).toHaveLength(8);
+    for (const fix of fixes) expect(many.slice(0, fix.index).replace(/\s+$/, ''), `a Fix in ${many.slice(fix.index, fix.index! + 60)}`).toMatch(/(<p>|<br>)$/);
+
+    // an entry with one Fix renders as before: that Fix is in a paragraph of its own
+    const one = card('NEO_MISSING_PROVIDER');
+    expect(one.match(/<strong>Fix<\/strong>/g)).toHaveLength(1);
+    expect(one).toMatch(/<p><strong>Fix<\/strong>: /);
+
+    // the lines that are no card keep their soft breaks: the section with no code, and the intro line that says "The Fix is"
+    const rest = html.slice(html.indexOf('id="rules-and-errors-with-no-code"'));
+    expect(rest).toContain('<strong>Fix:</strong>');
+    expect(rest).not.toContain('<br>');
+    expect(html.slice(0, html.indexOf('<section class="neo-error"'))).not.toContain('<br>');
   });
 
   // A9

@@ -152,6 +152,24 @@ describe('docs visual check', () => {
     }, SLOW);
   });
 
+  describe('a font that is late', () => {
+    let result: ReturnType<typeof run>;
+
+    beforeAll(() => {
+      // The script's serve() cannot delay a real font: this stands in for one. `document.fonts.ready` resolves after ~400 ms, and
+      // the page widens to 600 px in a `.then` on that same promise, so it is 600 px wide exactly when `ready` has resolved.
+      const late = `<script>(function(){var ready=new Promise(function(done){setTimeout(done,400)});ready.then(function(){var wide=document.createElement('div');wide.style.cssText='width:600px;height:20px;background:#c00';document.body.appendChild(wide)});Object.defineProperty(document.fonts,'ready',{configurable:true,get:function(){return ready}})})()</script>`;
+      const dist = buildSite({ head: late });
+      result = run([dist, '--report', '--out', path.join(scratch(), 'png')]);
+    }, SLOW);
+
+    it('waits for document.fonts.ready before each shot', () => {
+      const lines = result.stdout.split('\n');
+      expect(lines).toContain('measure / 375 light 600 375');
+      expect(lines).toContain('overflow / 375 light 600');
+    }, SLOW);
+  });
+
   describe('a bad input', () => {
     it('a missing dist dir exits non-zero and names the dir (A4)', () => {
       const result = run(['no-such-dist-dir', '--out', path.join(scratch(), 'png')]);

@@ -601,3 +601,56 @@ function webpSize(buf: Buffer): [number, number] {
   }
   return [0, 0];
 }
+
+describe('docs theme (#188 part 5)', () => {
+  it('the PackageVersions cells carry their header label', () => {
+    const source = read('docs/.vitepress/components/PackageVersions.vue');
+    const template = /<template>([\s\S]*)<\/template>/.exec(source)?.[1] ?? '';
+    const heads = [...(/<thead>([\s\S]*?)<\/thead>/.exec(template)?.[1] ?? '').matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((match) => match[1]!.trim());
+    expect(heads).toEqual(['Package', 'Directory', 'Version']);
+    const row = /<tr v-for[^>]*>([\s\S]*?)<\/tr>/.exec(template)?.[1] ?? '';
+    const cellTags = [...row.matchAll(/<td\b[^>]*>/g)].map((match) => match[0]);
+    expect(cellTags).toHaveLength(heads.length);
+    // the table stacks under 820 px and each cell prints `attr(data-l)`: the label is the text of its column header
+    expect(cellTags.map((tag) => /\bdata-l="([^"]*)"/.exec(tag)?.[1])).toEqual(heads);
+  });
+
+  it('code theme and home token colours are DESIGN.md code surface tokens', async () => {
+    const design = read('DESIGN.md');
+    const section = /^Code surface[^\n]*\n([\s\S]*?)(?=^## )/m.exec(design)?.[1] ?? '';
+    const allowed = new Set([...section.matchAll(/`(#[0-9a-fA-F]{6})`|\|\s*(#[0-9a-fA-F]{6})\s*\||`(#[0-9a-fA-F]{6})`/g)].map((match) => (match[1] ?? match[2] ?? match[3])!.toLowerCase()));
+    expect(allowed.size, 'DESIGN.md code surface values').toBeGreaterThanOrEqual(12);
+
+    const { codeTheme } = (await import(/* @vite-ignore */ pathToFileURL(path.join(root, 'docs/.vitepress/markdown/code-theme.ts')).href)) as {
+      codeTheme: { colors: Record<string, string>; tokenColors: { settings: { foreground?: string } }[] };
+    };
+    const themeColours = [...Object.values(codeTheme.colors), ...codeTheme.tokenColors.map((entry) => entry.settings.foreground ?? '')].filter(Boolean);
+    expect(themeColours.length).toBeGreaterThanOrEqual(8);
+    expect(themeColours.filter((colour) => !allowed.has(colour.toLowerCase()))).toEqual([]);
+
+    // the home tokenizer: each `.home-t-*` class takes its colour from a token (or a hex) of the code surface, and so does the gutter
+    const rules = themeRules();
+    const root$ = declsOf(rules, ':root');
+    const resolve = (value: string): string => {
+      const name = /^var\((--[\w-]+)\)$/.exec(value.trim())?.[1];
+      return (name === undefined ? value : (root$.get(name) ?? value)).trim().toLowerCase();
+    };
+    const home = rules.filter((rule) => rule.selectors.some((selector) => /^\.home-t-[a-z]$/.test(selector) || selector === '.home-line > b'));
+    expect(home.length, 'the tokenizer rules of home.css').toBeGreaterThanOrEqual(5);
+    const used = home.map((rule) => resolve(rule.decls.get('color') ?? ''));
+    expect(used.filter((colour) => !allowed.has(colour))).toEqual([]);
+  });
+
+  it('DESIGN.md keeps a Kept from VitePress section and no 820px drawer', () => {
+    const design = read('DESIGN.md');
+    expect(design).not.toMatch(/drawer under 820\s*px/i);
+    // the drawer opens under 960 px (VPLocalNav and VPSidebar of VitePress), wherever DESIGN.md says where it opens
+    expect(design).not.toMatch(/820\s*px[^\n]*drawer/i);
+    const kept = /^## Kept from VitePress\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(design)?.[1] ?? '';
+    expect(kept, 'a Kept from VitePress section').not.toBe('');
+    expect(kept).toMatch(/drawer under 960\s*px/);
+    expect(kept).toMatch(/default footer/i);
+    expect(kept).toMatch(/five nav entries/i);
+    expect(kept).toContain('View on GitHub');
+  });
+});
