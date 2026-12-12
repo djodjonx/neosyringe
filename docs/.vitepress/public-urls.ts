@@ -8,6 +8,7 @@ export const PUBLIC_URLS: readonly string[] = [
   '/',
   '/api/cli',
   '/api/configuration',
+  '/api/container',
   '/api/errors',
   '/api/functions',
   '/api/types',

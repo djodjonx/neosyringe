@@ -8,7 +8,7 @@ A service that holds a connection, a file handle or a subscription must release 
 
 `dispose()` may be synchronous, or it may return a promise. `await container.destroy()` calls it once on each instance the container built. A service nobody resolved has nothing to close.
 
-A class that has only `[Symbol.dispose]()` or `[Symbol.asyncDispose]()` is closed the same way. <Badge type="tip" text="main only" /> When a class has several of these methods, `dispose()` runs alone. The rules are in [Standard protocols](/api/types#standard-protocols).
+A class that has only `[Symbol.dispose]()` or `[Symbol.asyncDispose]()` is closed the same way. <Badge type="tip" text="main only" /> When a class has several of these methods, `dispose()` runs alone. The rules are in [Standard protocols](/api/container#standard-protocols).
 
 ## `await using` <Badge type="tip" text="main only" />
 
@@ -35,4 +35,4 @@ The container closes the singletons it built. It never closes:
 - A service that comes from a parent container.
 - A mock installed with `override()`.
 
-See [Disposal](/api/types#disposal) for the whole contract, and [Upgrading](./upgrading.md) if you upgrade.
+See [Disposal](/api/container#disposal) for the whole contract, and [Upgrading](./upgrading.md) if you upgrade.

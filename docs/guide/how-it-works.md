@@ -29,7 +29,7 @@ A container that declares `scopeInputs` gets more members in its class. A contai
 - `createScope(options)`, which checks the parents, reads and validates the values, and builds the scope.
 - An input is a borrowed singleton with no provider and no disposal slot: the container never disposes it.
 
-Both emitters write the same members. The types of a rewritten program are in [Types](/api/types#containertemplate-and-boundcontainer).
+Both emitters write the same members. The types of a rewritten program are in [Types](/api/container#containertemplate-and-boundcontainer).
 
 ## Inspect the output
 

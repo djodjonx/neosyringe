@@ -347,6 +347,7 @@ describe('T20 documentation examples', () => {
       // #182: container-states.md (the successor of states-and-ownership.md) includes signal.ts and async.ts, no factory: its row is cut.
       'api/configuration.md',
       'api/functions.md',
+      'api/container.md',
       'api/types.md',
     ];
     const inline: string[] = [];

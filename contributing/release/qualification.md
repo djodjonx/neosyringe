@@ -297,7 +297,7 @@ Three differences with the reference machine, each written down and pinned by it
 
 ## Topic 19: cooperative cancellation
 
-`initialize({ signal })` cancels an initialization. The contract is in [Types](https://djodjonx.github.io/neosyringe/api/types#cancelling-an-initialization); the types are in [Types](https://djodjonx.github.io/neosyringe/api/types#initializeoptions-and-abortsignallike); the codes are in [Errors](https://djodjonx.github.io/neosyringe/api/errors). The default, a call with no options, is unchanged in behavior. Its text changed: `initialize()` is no longer `async`, takes one optional argument and checks the signal between steps (`packages/core/src/generator/LifecycleEmitter.ts:605`), so a join answers the very promise of the first call.
+`initialize({ signal })` cancels an initialization. The contract is in [Types](https://djodjonx.github.io/neosyringe/api/container#cancelling-an-initialization); the types are in [Types](https://djodjonx.github.io/neosyringe/api/container#initializeoptions-and-abortsignallike); the codes are in [Errors](https://djodjonx.github.io/neosyringe/api/errors). The default, a call with no options, is unchanged in behavior. Its text changed: `initialize()` is no longer `async`, takes one optional argument and checks the signal between steps (`packages/core/src/generator/LifecycleEmitter.ts:605`), so a join answers the very promise of the first call.
 
 | Item | Where | Status |
 |------|-------|--------|
