@@ -122,7 +122,7 @@ describe('framework examples on the packed packages of the commit', () => {
     expect(container).toContain(MARKER);
   });
 
-  it('nestjs build writes the buildinfo outside dist and builds twice', { timeout: MINUTES }, () => {
+  it('nestjs build writes the buildinfo inside dist and builds twice', { timeout: MINUTES }, () => {
     const { dir } = installedOk('nestjs');
     const options = readJson(path.join(dir, 'tsconfig.json')).compilerOptions;
     if (typeof options !== 'object' || options === null || Array.isArray(options)) throw new Error('tsconfig.json has no compilerOptions');
@@ -131,9 +131,8 @@ describe('framework examples on the packed packages of the commit', () => {
     expect(typeof declared.tsBuildInfoFile, 'tsconfig.json must set tsBuildInfoFile').toBe('string');
     const buildinfo = path.resolve(dir, String(declared.tsBuildInfoFile));
     const dist = path.join(dir, 'dist');
-    // nest-cli.json has deleteOutDir: a buildinfo inside dist is deleted with it, one outside is not.
-    expect(path.relative(dist, buildinfo).startsWith('..'), `${buildinfo} must be outside ${dist}`).toBe(true);
-    rmSync(buildinfo, { force: true });
+    // nest-cli.json has deleteOutDir: a buildinfo outside dist survives it and a second build then emits nothing into the emptied dist.
+    expect(path.relative(dist, buildinfo).startsWith('..'), `${buildinfo} must be inside ${dist}`).toBe(false);
     rmSync(dist, { recursive: true, force: true });
     const first = run('npm', ['run', 'build'], dir);
     expect(first.status, `npm run build (first)\n${first.output.slice(-3000)}`).toBe(0);
@@ -143,6 +142,7 @@ describe('framework examples on the packed packages of the commit', () => {
     // A second build that returns 0 with an empty dist is no build: the files `npm start` runs must be there.
     expect(existsSync(path.join(dist, 'main.js')), 'dist/main.js is missing after the second build').toBe(true);
     expect(readFileSync(path.join(dist, 'di/container.js'), 'utf8')).toContain(MARKER);
+    expect(existsSync(buildinfo), `${buildinfo} is missing after the second build`).toBe(true);
   });
 
   it('nuxt builds and its container chunk holds the generated container', { timeout: MINUTES }, () => {
