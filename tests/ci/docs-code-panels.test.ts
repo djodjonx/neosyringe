@@ -125,10 +125,13 @@ describe('docs code panels (#188 part 4)', () => {
   it('each build output line is in the generated code and an altered line fails', () => {
     const page = read('docs/guide/how-it-works.md');
     const section = page.slice(page.indexOf('## What ends up in your build'), page.indexOf('\n## Scope inputs'));
-    // "Your code" is one include of the container region of the example, "Build output" is one fenced block
-    expect(page.match(/^<<< @\/\.\.\/examples\/new-api\/how-it-works\.ts#container$/gm) ?? []).toHaveLength(1);
+    // The intro keeps its include of the container region (line 5: the page opens with a code block). "Your code" is a second
+    // include of the same region, "Build output" is one fenced block. The block is `mts`, not `ts`: the page may hold no inline
+    // `ts` fence (tests/ci/in-depth-pages.test.ts), and this one is checked against the real build here.
+    expect(page.match(/^<<< @\/\.\.\/examples\/new-api\/how-it-works\.ts#container$/gm) ?? []).toHaveLength(2);
+    expect(page.split('\n')[4]).toBe('<<< @/../examples/new-api/how-it-works.ts#container');
     expect(section).toMatch(/^<<< @\/\.\.\/examples\/new-api\/how-it-works\.ts#container$/m);
-    const output = /<template #output>\s*```[^\n]*\n([\s\S]*?)\n```/.exec(section)?.[1];
+    const output = /<template #output>\s*```mts\n([\s\S]*?)\n```/.exec(section)?.[1];
     expect(output, 'the section holds a <template #output> fence').toBeDefined();
     const excerpt = (output ?? '').split('\n').map((line) => line.trimEnd());
     const mask = (line: string) => line.replace(/\b(\w+)_[0-9a-f]{8}\b/g, '$1_#');
