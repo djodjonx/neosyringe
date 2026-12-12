@@ -250,15 +250,40 @@ describe('home page (#188 part 3)', () => {
     expect(body).toMatch(/<HomeHero\s*\/>/);
   });
 
+  // #188 part 6, A8: the container pane is the whole region, the main.ts pane its code lines (the comments, the blank lines and the file name stay out)
   it('the demo code equals the example container.ts and main.ts', async () => {
     const code = await load<{ containerCode: string; mainCode: string }>(`${THEME}/home/code.ts`);
     const container = regionBody('container.ts', 'container');
     expect(container[0]).toBe('// container.ts');
     expect(code.containerCode).toBe(container.slice(1).join('\n') + '\n');
-    expect(code.mainCode).toBe(regionBody('main.ts', 'main').join('\n') + '\n');
     // Line 9 of the shown container.ts is the registration of ILogger, the line the demo marks.
     expect(code.containerCode?.split('\n')[8]).toBe('    { token: useInterface<ILogger>(), provider: ConsoleLogger },');
     expect(page().body).toMatch(/<HomeDemo\s*\/>/);
+  });
+
+  // #188 part 6, A8: region main of the example is not changed (README and USAGE pin it); the home shows its five code lines
+  it('the home main.ts pane is code lines of region main without emoji or file name', async () => {
+    const code = await load<{ mainCode: string }>(`${THEME}/home/code.ts`);
+    const region = regionBody('main.ts', 'main');
+    const expected = [
+      "import { container } from './container';",
+      "import { UserService } from './services/user.service';",
+      'const userService = container.resolve(UserService);',
+      "const user = userService.createUser('John Doe');",
+      "console.log(user); // { id: 'xxx-xxx', name: 'John Doe' }",
+    ];
+    expect(code.mainCode).toBe(expected.join('\n') + '\n');
+    // every shown line is a line of region main, in the order of the file
+    let from = 0;
+    for (const line of expected) {
+      const at = region.indexOf(line, from);
+      expect(at, `region main holds: ${line}`).toBeGreaterThanOrEqual(from);
+      from = at + 1;
+    }
+    expect(expected.length).toBeLessThanOrEqual(6);
+    expect(code.mainCode ?? '').not.toContain('// main.ts');
+    expect(code.mainCode ?? '').not.toContain('\u2705');
+    expect(code.mainCode ?? '').not.toMatch(EMOJI);
   });
 
   it('the editor file is container.ts with line 9 removed', async () => {
