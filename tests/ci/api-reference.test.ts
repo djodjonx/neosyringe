@@ -725,7 +725,7 @@ describe('Error codes (part 3 of 3)', () => {
     expect(codes.filter((code) => !anchors.includes(slugOf(code)))).toEqual([]);
   });
 
-  it('the Reference sidebar lists eight links in order, and the API nav links functions', () => {
+  it('the Reference sidebar lists eight links in order, and the Reference nav links functions', () => {
     const config = read('docs/.vitepress/config.ts');
     const start = config.indexOf('const apiSidebar');
     const block = config.slice(start, config.indexOf('export default', start));
@@ -740,6 +740,6 @@ describe('Error codes (part 3 of 3)', () => {
       ['Error codes', '/api/errors'],
       ['Compatibility', '/api/compatibility'],
     ]);
-    expect(/\{ text: 'API', link: '([^']+)' \}/.exec(config)?.[1]).toBe('/api/functions');
+    expect(/\{ text: 'Reference', link: '([^']+)' \}/.exec(config)?.[1]).toBe('/api/functions');
   });
 });

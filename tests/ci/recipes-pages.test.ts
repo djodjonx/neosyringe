@@ -121,20 +121,19 @@ function markdownFiles(dir: string): string[] {
 describe('Recipes pages (#184)', () => {
   it('the four recipes are in the Recipes group', async () => {
     const bar = await sidebar();
-    const groups = bar['/guide/'] ?? [];
-    const names = groups.map((entry) => entry.text);
+    // The guide tree holds the five guide groups: Recipes and Tools have a tree of their own.
+    const names = (bar['/guide/'] ?? []).map((entry) => entry.text);
+    expect(names).toEqual(['Getting started', 'Set up by toolchain', 'Essentials', 'In depth', 'Migrating']);
     expect(names).not.toContain('Advanced');
-    const at = names.indexOf('Recipes');
-    expect(at, 'the sidebar has a group "Recipes"').toBeGreaterThanOrEqual(0);
-    expect(names.indexOf('Migrating')).toBe(at - 1);
-    expect(names.indexOf('Tools')).toBe(at + 1);
-    expect(groups[at]?.items.map((item) => [item.text, item.link])).toEqual([
+    const groups = bar['/recipes/'] ?? [];
+    expect(groups.map((entry) => entry.text)).toEqual(['Recipes']);
+    expect(groups[0]?.items.map((item) => [item.text, item.link])).toEqual([
       ['Node HTTP server', '/recipes/node-http'],
       ['NestJS', '/recipes/nestjs'],
       ['Nuxt', '/recipes/nuxt'],
       ['Going to production', '/recipes/production'],
     ]);
-    expect(bar['/recipes/']).toEqual(bar['/guide/']);
+    expect(bar['/recipes/']).not.toEqual(bar['/guide/']);
   });
 
   it('the recipes stay within their prose words', () => {

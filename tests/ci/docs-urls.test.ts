@@ -479,3 +479,133 @@ describe('check-urls.mjs as a process', () => {
     }
   });
 });
+
+interface NavItem {
+  text: string;
+  link?: string;
+  items?: NavItem[];
+}
+
+interface SidebarGroup {
+  text: string;
+  items: { text: string; link: string }[];
+}
+
+/** The `nav` and `sidebar` exports of the VitePress config; a missing export reads as empty, so the test fails on its assertion. */
+async function siteMenus(): Promise<{ nav: NavItem[]; sidebar: Record<string, SidebarGroup[]> }> {
+  const config = (await import('../../docs/.vitepress/config')) as unknown as { nav?: NavItem[]; sidebar?: Record<string, SidebarGroup[]> };
+  return { nav: config.nav ?? [], sidebar: config.sidebar ?? {} };
+}
+
+const CHANGELOGS = 'https://github.com/djodjonx/neosyringe/blob/main/packages';
+
+function linksOfGroup(tree: SidebarGroup[] | undefined, name: string): string[] {
+  const found = (tree ?? []).find((group) => group.text === name);
+  expect(found, `the tree has a group "${name}"`).toBeDefined();
+  return (found?.items ?? []).map((item) => item.link);
+}
+
+describe('the nav and the sidebar of the site', () => {
+  it('nav has 5 entries Guide, Tools, Reference, Recipes, Releases in order', async () => {
+    const { nav } = await siteMenus();
+    expect(nav.map((entry) => entry.text)).toEqual(['Guide', 'Tools', 'Reference', 'Recipes', 'Releases']);
+    const entry = (text: string): NavItem | undefined => nav.find((item) => item.text === text);
+    expect(entry('Guide')?.link).toBe('/guide/');
+    expect(entry('Tools')?.items?.map((item) => item.link)).toEqual(['/tools/editor', '/tools/cli', '/tools/graph']);
+    expect(entry('Reference')?.link).toBe('/api/functions');
+    expect(entry('Recipes')?.items?.map((item) => item.link)).toEqual(['/recipes/node-http', '/recipes/nestjs', '/recipes/nuxt', '/recipes/production']);
+    expect(entry('Releases')?.items?.length, 'Releases is a menu').toBeGreaterThan(0);
+  });
+
+  it('Releases lists the six package changelogs, GitHub and npm, and the six files exist', async () => {
+    const { nav } = await siteMenus();
+    const links = (nav.find((item) => item.text === 'Releases')?.items ?? []).map((item) => item.link);
+    const packages = ['neosyringe', 'unplugin', 'core', 'cli', 'lsp', 'ui'];
+    expect(links).toEqual([
+      ...packages.map((dir) => `${CHANGELOGS}/${dir}/CHANGELOG.md`),
+      'https://github.com/djodjonx/neosyringe',
+      'https://www.npmjs.com/package/@djodjonx/neosyringe',
+    ]);
+    expect(packages.filter((dir) => !existsSync(path.join(repo, 'packages', dir, 'CHANGELOG.md')))).toEqual([]);
+  });
+
+  it('sidebar has the four trees and the groups of the guide tree', async () => {
+    const { sidebar } = await siteMenus();
+    expect(Object.keys(sidebar).sort()).toEqual(['/api/', '/guide/', '/recipes/', '/tools/']);
+    const guide = sidebar['/guide/'];
+    expect((guide ?? []).map((group) => group.text)).toEqual(['Getting started', 'Set up by toolchain', 'Essentials', 'In depth', 'Migrating']);
+    expect(linksOfGroup(guide, 'Getting started')).toEqual(['/guide/', '/guide/quick-start', '/guide/installation']);
+    expect(linksOfGroup(guide, 'Set up by toolchain')).toEqual(['vite', 'rollup', 'webpack', 'esbuild', 'tsc'].map((name) => `/guide/setup/${name}`));
+    expect(linksOfGroup(guide, 'Essentials')).toEqual(
+      ['concepts', 'registering', 'factories', 'resolving', 'lifecycle', 'partials', 'async', 'disposable', 'errors'].map((name) => `/guide/${name}`),
+    );
+    expect(linksOfGroup(guide, 'In depth')).toEqual(
+      ['parent-container', 'scopes', 'container-states', 'aliases', 'multi', 'multi-containers', 'profiles', 'observability', 'testing', 'monorepos', 'how-it-works'].map(
+        (name) => `/guide/${name}`,
+      ),
+    );
+    expect(linksOfGroup(guide, 'Migrating')).toEqual(['/guide/migrate-from-other-di', '/guide/upgrading', '/guide/comparison']);
+    expect((sidebar['/tools/'] ?? []).map((group) => group.text)).toEqual(['Tools']);
+    expect(linksOfGroup(sidebar['/tools/'], 'Tools')).toEqual(['/tools/editor', '/tools/cli', '/tools/graph']);
+    expect((sidebar['/recipes/'] ?? []).map((group) => group.text)).toEqual(['Recipes']);
+    expect(linksOfGroup(sidebar['/recipes/'], 'Recipes')).toEqual(['/recipes/node-http', '/recipes/nestjs', '/recipes/nuxt', '/recipes/production']);
+    expect((sidebar['/api/'] ?? []).map((group) => group.text)).toEqual(['Reference']);
+    expect(linksOfGroup(sidebar['/api/'], 'Reference')).toHaveLength(8);
+  });
+
+  /** The site path of each page under docs/guide, tools, recipes and api: `guide/index.md` is `/guide/`. */
+  function pagePaths(): string[] {
+    return docsSources()
+      .filter((file) => /^(guide|tools|recipes|api)\//.test(file))
+      .map((file) => {
+        const withoutExtension = file.slice(0, -'.md'.length);
+        return withoutExtension.endsWith('/index') ? `/${withoutExtension.slice(0, -'index'.length)}` : `/${withoutExtension}`;
+      });
+  }
+
+  /** What is wrong with the pages and the sidebar links: a page in no group, a page in two groups. */
+  function groupProblems(pages: readonly string[], sidebar: Record<string, SidebarGroup[]>): string[] {
+    const counts = new Map<string, number>();
+    for (const tree of Object.values(sidebar)) {
+      for (const group of tree) for (const item of group.items) counts.set(item.link, (counts.get(item.link) ?? 0) + 1);
+    }
+    return [
+      ...pages.filter((page) => (counts.get(page) ?? 0) === 0).map((page) => `no group ${page}`),
+      ...pages.filter((page) => (counts.get(page) ?? 0) > 1).map((page) => `two groups ${page}`),
+    ];
+  }
+
+  it('every docs page is in the sidebar exactly once', async () => {
+    const { sidebar } = await siteMenus();
+    const pages = pagePaths();
+    expect(pages, 'the walk reads the 46 pages of the four folders').toHaveLength(46);
+    expect(groupProblems(pages, sidebar)).toEqual([]);
+  });
+
+  it('a page in no group and a page in two groups are named in the failure', async () => {
+    const { sidebar } = await siteMenus();
+    const pages = pagePaths();
+    // The real sidebar, with Scopes taken out of In depth and Concepts added to Migrating.
+    const broken = structuredClone(sidebar);
+    const guide = broken['/guide/'] ?? [];
+    const inDepth = guide.find((group) => group.text === 'In depth');
+    if (inDepth) inDepth.items = inDepth.items.filter((item) => item.link !== '/guide/scopes');
+    guide.find((group) => group.text === 'Migrating')?.items.push({ text: 'Core concepts', link: '/guide/concepts' });
+    expect(groupProblems(pages, broken)).toEqual(['no group /guide/scopes', 'two groups /guide/concepts']);
+    // The untouched sidebar has no problem.
+    expect(groupProblems(pages, sidebar)).toEqual([]);
+  });
+
+  it('every nav and sidebar link is a page on disk and no REDIRECTS key', async () => {
+    const { nav, sidebar } = await siteMenus();
+    const navLinks = (items: readonly NavItem[]): string[] => items.flatMap((item) => [...(item.link === undefined ? [] : [item.link]), ...navLinks(item.items ?? [])]);
+    const links = [...navLinks(nav), ...Object.values(sidebar).flatMap((tree) => tree.flatMap((group) => group.items.map((item) => item.link)))];
+    expect(links.length, 'the nav and the sidebar hold links').toBeGreaterThan(50);
+    const internal = links.filter((link) => link.startsWith('/'));
+    const external = links.filter((link) => !link.startsWith('/'));
+    expect(external.filter((link) => !link.startsWith('https://'))).toEqual([]);
+    const source = (link: string): string => `docs${link.endsWith('/') ? `${link}index` : link}.md`;
+    expect(internal.filter((link) => !existsSync(path.join(repo, source(link)))).map((link) => `no page ${link}`)).toEqual([]);
+    expect(internal.filter((link) => link in REDIRECTS).map((link) => `redirect ${link}`)).toEqual([]);
+  });
+});
