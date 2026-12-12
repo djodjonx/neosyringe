@@ -380,15 +380,22 @@ describe('home page (#188 part 3)', () => {
     expect(pixels(effective('.home-copy').get('width'))).toBeGreaterThanOrEqual(44);
     expect(pixels(effective('.home-copy').get('height'))).toBeGreaterThanOrEqual(44);
     expect(pixels(effective('.home-tools a').get('min-height'))).toBeGreaterThanOrEqual(44);
-    // The install code group comes from the default theme: its tab labels are 42 px and its copy button 40 px until the phone rules.
-    const tabs = declsOf(rules, ':root .home-install .vp-code-group .tabs label', [PHONE]);
-    expect(pixels(tabs.get('line-height')), 'install tab').toBeGreaterThanOrEqual(44);
+    // The install code group comes from the default theme: its copy button is 40 px until the phone rules.
     const copy = declsOf(rules, ":root .home-install [class*='language-'] > button.copy", [PHONE]);
     expect(pixels(copy.get('width')), 'install copy width').toBeGreaterThanOrEqual(44);
     expect(pixels(copy.get('height')), 'install copy height').toBeGreaterThanOrEqual(44);
     const focus = rules.filter((rule) => rule.selectors.some((selector) => selector.includes(':focus-visible')));
     expect(focus.length, ':focus-visible rules').toBeGreaterThan(0);
     expect(focus.some((rule) => /var\(--focus\)/.test(rule.decls.get('outline') ?? '') && rule.decls.get('outline-offset') === '2px')).toBe(true);
+  });
+
+  it('the install tabs are 44 px on phone on the tab role', () => {
+    const rules = homeRules();
+    // A tab is a `[role='tab']` button: the rule that sizes it names the role, and no rule still names a label.
+    const tabs = declsOf(rules, ":root .home-install .vp-code-group .tabs [role='tab']", [PHONE]);
+    expect(pixels(tabs.get('line-height')), 'install tab').toBeGreaterThanOrEqual(44);
+    const labelRules = rules.filter((rule) => rule.selectors.some((selector) => /\.tabs label/.test(selector)));
+    expect(labelRules.map((rule) => rule.selectors.join(','))).toEqual([]);
   });
 
   it('the phone CSS puts the logo first and stacks the demo', () => {
