@@ -30,6 +30,9 @@ export const container = defineBuilderConfig({ name: 'A', injections: [{ token: 
 const NO_CONTAINER = `export const answer: number = 42;
 `;
 
+/** TypeScript hands out file names with `/` on every platform, so every name the test compares or keys on does the same. */
+const slashes = (name: string): string => name.replace(/\\/g, '/');
+
 interface Built {
   failure: string | undefined;
   /** Hash a version must equal: the one of the host, which is the one TypeScript uses. */
@@ -53,10 +56,11 @@ describe('transformed program given to a builder program', () => {
 
   /** A tmp project: outDir and buildinfo inside it, cwd set to it (the transformer reads process.cwd()). */
   function project(files: Record<string, string>): { dir: string; options: ts.CompilerOptions } {
-    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'builder-versions-')));
+    // `native` expands the 8.3 short names of a Windows temp folder (RUNNER~1) into the name TypeScript will see.
+    const dir = slashes(realpathSync.native(mkdtempSync(path.join(tmpdir(), 'builder-versions-'))));
     dirs.push(dir);
-    mkdirSync(path.join(dir, 'info'));
-    for (const [name, text] of Object.entries(files)) writeFileSync(path.join(dir, name), text);
+    mkdirSync(`${dir}/info`);
+    for (const [name, text] of Object.entries(files)) writeFileSync(`${dir}/${name}`, text);
     process.chdir(dir);
     const options: ts.CompilerOptions = {
       target: ts.ScriptTarget.ES2022,
@@ -68,9 +72,9 @@ describe('transformed program given to a builder program', () => {
       skipLibCheck: true,
       baseUrl: dir,
       paths: { '@djodjonx/neosyringe': [syringeTypes] },
-      outDir: path.join(dir, 'out'),
+      outDir: `${dir}/out`,
       incremental: true,
-      tsBuildInfoFile: path.join(dir, 'info', 'tsconfig.tsbuildinfo'),
+      tsBuildInfoFile: `${dir}/info/tsconfig.tsbuildinfo`,
     };
     return { dir, options };
   }
@@ -82,7 +86,7 @@ describe('transformed program given to a builder program', () => {
       if (host.createHash === undefined) throw new Error('the incremental host has no createHash');
       return host.createHash(text);
     };
-    const program = ts.createProgram(names.map((name) => path.join(dir, name)), options, host);
+    const program = ts.createProgram(names.map((name) => `${dir}/${name}`), options, host);
     const result = neoSyringeTransformer(program, host, {}, { ts });
     const written: string[] = [];
     const texts = new Map<string, string>();
@@ -92,11 +96,11 @@ describe('transformed program given to a builder program', () => {
       const builder = ts.createEmitAndSemanticDiagnosticsBuilderProgram(result, host, ts.readBuilderProgram(options, host));
       for (const sourceFile of builder.getSourceFiles()) {
         if (sourceFile.isDeclarationFile) continue;
-        texts.set(sourceFile.fileName, sourceFile.text);
-        versions.set(sourceFile.fileName, (sourceFile as ts.SourceFile & { version?: string }).version);
+        texts.set(slashes(sourceFile.fileName), sourceFile.text);
+        versions.set(slashes(sourceFile.fileName), (sourceFile as ts.SourceFile & { version?: string }).version);
       }
       builder.emit(undefined, (fileName, text, writeByteOrderMark) => {
-        if (fileName !== options.tsBuildInfoFile) written.push(fileName);
+        if (slashes(fileName) !== options.tsBuildInfoFile) written.push(slashes(fileName));
         host.writeFile(fileName, text, writeByteOrderMark);
       });
     } catch (error: unknown) {
@@ -105,7 +109,7 @@ describe('transformed program given to a builder program', () => {
     return { failure, hash, written, texts, versions };
   }
 
-  const at = (dir: string, name: string): string => path.join(dir, name);
+  const at = (dir: string, name: string): string => `${dir}/${name}`;
   const emitted = (dir: string, name: string): string => readFileSync(path.join(dir, 'out', name), 'utf8');
 
   it('builder program emits the generated container with versions of the transformed text', () => {
@@ -142,7 +146,7 @@ describe('transformed program given to a builder program', () => {
     const text = second.texts.get(at(dir, 'container.ts'));
     expect(second.versions.get(at(dir, 'container.ts'))).toBe(second.hash(text ?? ''));
     expect(second.versions.get(at(dir, 'container.ts'))).not.toBe(first.versions.get(at(dir, 'container.ts')));
-    expect(second.written).toContain(path.join(dir, 'out', 'container.js'));
+    expect(second.written).toContain(`${dir}/out/container.js`);
     expect(emitted(dir, 'container.js')).toContain('ExtraToken');
   });
 
@@ -158,7 +162,7 @@ describe('transformed program given to a builder program', () => {
     const text = second.texts.get(at(dir, 'container.ts'));
     expect(second.versions.get(at(dir, 'container.ts'))).toBe(second.hash(text ?? ''));
     expect(second.versions.get(at(dir, 'container.ts'))).not.toBe(first.versions.get(at(dir, 'container.ts')));
-    expect(second.written).toContain(path.join(dir, 'out', 'container.js'));
+    expect(second.written).toContain(`${dir}/out/container.js`);
     expect(emitted(dir, 'container.js')).not.toBe(before);
   });
 
