@@ -1,13 +1,17 @@
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PUBLIC_URLS } from '../../docs/.vitepress/public-urls';
+import { SUPPORTED_TYPESCRIPT } from '../../packages/core/src/typescriptSupport';
+import { proseWords } from '../../scripts/docs/prose-words.mjs';
 
 // Part 1 of 3 of the API reference: every export of the package entry has one entry in `functions.md`, `container.md` or
 // `types.md`. Functions and container types follow one template: Type, Details, Example, See also.
+// Part 2 of 3: `configuration.md` is the Container config, `plugin-options.md` has one H2 per option of the plugin,
+// `compatibility.md` holds the supported versions in one table, and the flag tables of `cli.md` have one shape.
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const ENTRY = 'packages/neosyringe/src/index.ts';
@@ -126,6 +130,104 @@ function problemsOf(names: readonly string[], pages: Readonly<Record<string, str
   });
 }
 
+const PLUGIN_SOURCE = 'packages/unplugin/src/index.ts';
+const PLUGIN_ALLOWED = ['ts-patch transformer', 'TypeScript LSP plugin'];
+const FLAG_HEADER = '| Flag | Value | Default | Meaning |';
+
+/** The names of the fields of `NeoSyringePluginOptions` in the plugin source of the repository at `repo`, read by the TypeScript checker. */
+function pluginOptionsOf(repo: string): string[] {
+  const entry = path.join(repo, PLUGIN_SOURCE);
+  const program = ts.createProgram([entry], {
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    noEmit: true,
+    skipLibCheck: true,
+    types: [],
+  });
+  const checker = program.getTypeChecker();
+  const source = program.getSourceFile(entry);
+  const symbol = source === undefined ? undefined : checker.getSymbolAtLocation(source);
+  expect(symbol, 'the plugin entry is a module').toBeDefined();
+  const options = checker.getExportsOfModule(symbol!).find((one) => one.getName() === 'NeoSyringePluginOptions');
+  expect(options, 'the plugin entry exports NeoSyringePluginOptions').toBeDefined();
+  return checker.getDeclaredTypeOfSymbol(options!).getProperties().map((one) => one.getName()).sort();
+}
+
+/** One line per option with no H2, or with no Type or Default, and per H2 that is neither an option nor an allowed section. */
+function optionProblemsOf(fields: readonly string[], markdown: string): string[] {
+  const found = sections(markdown);
+  const problems: string[] = [];
+  for (const name of fields) {
+    const entries = found.filter((entry) => entry.title === name);
+    if (entries.length === 0) problems.push(`${name}: no entry`);
+    else if (entries.length > 1) problems.push(`${name}: ${entries.length} entries`);
+    else {
+      const lines = (entries[0]?.body ?? '').split('\n').map((line) => line.trim());
+      for (const label of ['**Type**', '**Default**']) if (!lines.includes(label)) problems.push(`${name}: ${label} is missing`);
+    }
+  }
+  for (const { title } of found) {
+    if (!fields.includes(title) && !PLUGIN_ALLOWED.includes(title)) problems.push(`${title}: neither an option nor an allowed section`);
+  }
+  return problems;
+}
+
+/** The cells of a table row: split on a pipe that is not escaped, an escaped pipe turned into a pipe, outer backticks removed. */
+function cellsOf(row: string): string[] {
+  return row.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((cell) => cell.replace(/\\\|/g, '|').trim());
+}
+
+const unquote = (cell: string): string => cell.replace(/^`|`$/g, '');
+
+/** The names of the packages of the repository that declare `engines.node` and are published, with that range. */
+function nodePackages(): { name: string; node: string }[] {
+  return readdirSync(path.join(root, 'packages')).flatMap((directory) => {
+    const file = path.join(root, 'packages', directory, 'package.json');
+    if (!existsSync(file)) return [];
+    const manifest = JSON.parse(readFileSync(file, 'utf8')) as { name?: string; private?: boolean; engines?: { node?: string } };
+    return manifest.name !== undefined && manifest.private !== true && manifest.engines?.node !== undefined ? [{ name: manifest.name, node: manifest.engines.node }] : [];
+  });
+}
+
+/** What `compatibility.md` gets wrong: the table count, the TypeScript cell, the Node rows against the manifests, the setup pages. */
+function compatibilityProblemsOf(markdown: string, packages: readonly { name: string; node: string }[], setupPages: readonly string[]): string[] {
+  const problems: string[] = [];
+  const lines = markdown.split('\n').filter((line) => line.trim().startsWith('|'));
+  const separators = lines.filter((line) => /^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/.test(line.trim()));
+  if (separators.length !== 1) problems.push(`${separators.length} tables, one wanted`);
+  const rows = lines.filter((line) => !separators.includes(line)).map(cellsOf);
+  const typescript = rows.filter(([first]) => first === 'TypeScript');
+  if (typescript.length !== 1) problems.push(`${typescript.length} TypeScript rows, one wanted`);
+  else if (unquote(typescript[0]?.[1] ?? '') !== SUPPORTED_TYPESCRIPT) problems.push(`TypeScript: ${typescript[0]?.[1] ?? ''} is not SUPPORTED_TYPESCRIPT`);
+  const node = rows.filter(([first]) => first === 'Node.js');
+  const named = new Map<string, string[]>();
+  for (const row of node) {
+    // A package is a whole name in backticks: `@djodjonx/neosyringe` is not a part of `@djodjonx/neosyringe-core`.
+    const names = [...(row[2] ?? '').matchAll(/`([^`]+)`/g)].map((match) => match[1] ?? '');
+    if (names.length === 0) problems.push(`Node.js ${row[1] ?? ''}: names no package`);
+    for (const name of names) named.set(name, [...(named.get(name) ?? []), unquote(row[1] ?? '')]);
+  }
+  for (const { name, node: range } of packages) {
+    const ranges = named.get(name) ?? [];
+    if (ranges.length === 0) problems.push(`${name}: no Node.js row`);
+    else if (ranges.length > 1) problems.push(`${name}: ${ranges.length} Node.js rows`);
+    else if (ranges[0] !== range) problems.push(`${name}: the row says ${ranges[0]}, engines.node says ${range}`);
+  }
+  for (const name of named.keys()) if (!packages.some((one) => one.name === name)) problems.push(`${name}: not a package with engines.node`);
+  for (const page of setupPages) if (!markdown.includes(`](/guide/setup/${page})`)) problems.push(`setup page ${page} is not linked`);
+  return problems;
+}
+
+/** The text files under `dir` that can hold a link of the docs, with their path from the root. */
+function linkFiles(dir: string): string[] {
+  return readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((entry) => {
+    const relative = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) return ['node_modules', 'dist', 'cache'].includes(entry.name) ? [] : linkFiles(relative);
+    return /\.(md|ts|vue|json)$/.test(entry.name) ? [relative] : [];
+  });
+}
+
 function pages(): Record<string, string> {
   return Object.fromEntries(PAGES.map((file) => [file, read(file)]));
 }
@@ -235,7 +337,7 @@ describe('API reference', () => {
   });
 
   it('the site URLs of contributing resolve to a heading of the API pages', () => {
-    const anchors = new Map(['functions', 'container', 'types', 'configuration', 'errors'].map((page) => [page, anchorsOf(read(`docs/api/${page}.md`))]));
+    const anchors = new Map(['functions', 'container', 'types', 'configuration', 'plugin-options', 'compatibility', 'errors'].map((page) => [page, anchorsOf(read(`docs/api/${page}.md`))]));
     const offenders: string[] = [];
     const seen: string[] = [];
     const walk = (dir: string): void => {
@@ -244,7 +346,7 @@ describe('API reference', () => {
         if (entry.isDirectory()) walk(full);
         else if (entry.name.endsWith('.md')) {
           const relative = path.relative(root, full).split(path.sep).join('/');
-          for (const match of readFileSync(full, 'utf8').matchAll(/https:\/\/djodjonx\.github\.io\/neosyringe\/api\/([a-z]+)(?:#([\w-]+))?/g)) {
+          for (const match of readFileSync(full, 'utf8').matchAll(/https:\/\/djodjonx\.github\.io\/neosyringe\/api\/([a-z-]+)(?:#([\w-]+))?/g)) {
             seen.push(`${match[1]}`);
             const known = anchors.get(match[1] ?? '');
             if (match[2] !== undefined && !(known ?? []).includes(match[2])) offenders.push(`${relative} ${match[1]}#${match[2]}`);
@@ -281,6 +383,118 @@ describe('API reference', () => {
     };
     walk(path.join(root, 'examples'));
     expect(checked, 'links with a fragment to the API pages in examples').toBeGreaterThan(0);
+    expect(offenders).toEqual([]);
+  });
+  it('each NeoSyringePluginOptions field has an H2 with Type and Default', () => {
+    const fields = pluginOptionsOf(root);
+    expect(fields).toEqual(['debug', 'devtools', 'observation', 'project', 'testOverrides', 'validation']);
+    expect(optionProblemsOf(fields, read('docs/api/plugin-options.md'))).toEqual([]);
+  });
+
+  it('a field without an H2 fails and is named', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'api-reference-'));
+    scratch.push(dir);
+    mkdirSync(path.join(dir, 'packages/unplugin/src'), { recursive: true });
+    const source = read(PLUGIN_SOURCE).replace('export interface NeoSyringePluginOptions {', 'export interface NeoSyringePluginOptions {\n  oneMoreOption?: boolean;');
+    writeFileSync(path.join(dir, PLUGIN_SOURCE), source);
+    const fields = pluginOptionsOf(dir);
+    expect(fields).toContain('oneMoreOption');
+    expect(optionProblemsOf(fields, read('docs/api/plugin-options.md'))).toEqual(['oneMoreOption: no entry']);
+    const page = read('docs/api/plugin-options.md');
+    expect(optionProblemsOf(pluginOptionsOf(root), page.replace('**Default**', '**Defaults**'))).toEqual(expect.arrayContaining([expect.stringMatching(/: \*\*Default\*\* is missing$/)]));
+  });
+
+  it('an H2 that is no field or allowed section fails', () => {
+    const fields = pluginOptionsOf(root);
+    const page = read('docs/api/plugin-options.md');
+    expect(page, 'the page exists').not.toBe('');
+    expect(optionProblemsOf(fields, `${page}\n## Strict mode\n\n**Type**\n\n**Default**\n`)).toEqual(['Strict mode: neither an option nor an allowed section']);
+    const titles = sections(page).map((entry) => entry.title);
+    for (const allowed of PLUGIN_ALLOWED) expect(titles, allowed).toContain(allowed);
+  });
+
+  it('configuration.md is Container config and holds no bundler call', () => {
+    const text = read('docs/api/configuration.md');
+    expect(text.split('\n')[0]).toBe('# Container config');
+    expect(text.match(/neoSyringePlugin\.(vite|rollup|rolldown|webpack|rspack|esbuild)\(/g) ?? []).toEqual([]);
+    expect(text).toContain('](/guide/setup/');
+    expect(text).toContain('](/api/plugin-options');
+    expect(read('docs/api/plugin-options.md').split('\n')[0]).toBe('# Plugin options');
+  });
+
+  it('compatibility.md holds the ranges, the setup pages, 300 prose words', () => {
+    const text = read('docs/api/compatibility.md');
+    expect(text.split('\n')[0]).toBe('# Compatibility');
+    const packages = nodePackages();
+    expect(packages.map((one) => one.name).sort()).toEqual(
+      ['@djodjonx/neosyringe', '@djodjonx/neosyringe-cli', '@djodjonx/neosyringe-core', '@djodjonx/neosyringe-lsp', '@djodjonx/neosyringe-plugin', '@djodjonx/neosyringe-ui'],
+    );
+    const setupPages = readdirSync(path.join(root, 'docs/guide/setup')).filter((name) => name.endsWith('.md')).map((name) => name.slice(0, -'.md'.length));
+    expect(setupPages.length, 'setup pages').toBeGreaterThanOrEqual(5);
+    expect(compatibilityProblemsOf(text, packages, setupPages)).toEqual([]);
+    expect(proseWords(text), 'prose words').toBeLessThanOrEqual(300);
+    // The check reads whole package names: a row that leaves out `@djodjonx/neosyringe` is not saved by `@djodjonx/neosyringe-core`.
+    expect(compatibilityProblemsOf(text.replace('`@djodjonx/neosyringe`, ', ''), packages, setupPages)).toEqual(['@djodjonx/neosyringe: no Node.js row']);
+    expect(compatibilityProblemsOf(text.replace('`>=22.12.0`', '`>=22`'), packages, setupPages)).toEqual(['@djodjonx/neosyringe-plugin: the row says >=22, engines.node says >=22.12.0']);
+    expect(compatibilityProblemsOf(text.replace(SUPPORTED_TYPESCRIPT.replaceAll('|', '\\|'), '~5.9.3'), packages, setupPages)).toEqual(['TypeScript: `~5.9.3` is not SUPPORTED_TYPESCRIPT']);
+    expect(compatibilityProblemsOf(text.replace(`](/guide/setup/${setupPages[0]})`, ']()'), packages, setupPages)).toEqual([`setup page ${setupPages[0]} is not linked`]);
+  });
+
+  it('cli.md flag tables have Flag, Value, Default, Meaning', () => {
+    const text = read('docs/api/cli.md');
+    const options = sections(text).find((entry) => entry.title === 'Options')?.body ?? '';
+    // The tables of the section: runs of lines that start with a pipe.
+    const flagTables: string[][] = [];
+    options.split('\n').forEach((line, index, all) => {
+      if (!line.startsWith('|')) return;
+      if ((all[index - 1] ?? '').startsWith('|')) flagTables.at(-1)?.push(line);
+      else flagTables.push([line]);
+    });
+    expect(flagTables.length, 'flag tables').toBeGreaterThanOrEqual(3);
+    const problems: string[] = [];
+    let flags = 0;
+    for (const table of flagTables) {
+      if (table[0] !== FLAG_HEADER) problems.push(`header is ${table[0] ?? ''}`);
+      for (const row of table.slice(2)) {
+        flags += 1;
+        const [flag = '', value = '', fallback = '', meaning = ''] = cellsOf(row);
+        for (const [label, cell] of [['Value', value], ['Default', fallback]] as const) {
+          if (cell === '' || /^`?none`?$/i.test(cell)) problems.push(`${flag}: ${label} is "${cell}"`);
+        }
+        if (!/^[A-Z].*\.$/.test(meaning)) problems.push(`${flag}: Meaning is not a sentence ending in a dot`);
+      }
+    }
+    expect(flags, 'flag rows').toBeGreaterThanOrEqual(11);
+    expect(problems).toEqual([]);
+    expect(options).toContain('```text\nneosyringe-check [options]');
+    expect(options.split(/^### /m).length - 1, 'groups of flags').toBeGreaterThanOrEqual(3);
+    const anchors = anchorsOf(text);
+    for (const anchor of ['options', 'json-schema', 'neosyringe-check-doctor']) expect(anchors, anchor).toContain(anchor);
+  });
+
+  it('sidebar order and PUBLIC_URLS hold Plugin options and Compatibility', () => {
+    const config = read('docs/.vitepress/config.ts');
+    const start = config.indexOf('const apiSidebar');
+    const items = [...config.slice(start, config.indexOf('export default', start)).matchAll(/\{ text: '([^']+)', link: '([^']+)' \}/g)].map((match) => [match[1], match[2]]);
+    const at = items.findIndex(([, link]) => link === '/api/configuration');
+    expect(at, 'Configuration is in the API sidebar').toBeGreaterThanOrEqual(0);
+    expect(items[at + 1]).toEqual(['Plugin options', '/api/plugin-options']);
+    const cli = items.findIndex(([, link]) => link === '/api/cli');
+    expect(items[cli - 1]).toEqual(['Compatibility', '/api/compatibility']);
+    expect(PUBLIC_URLS).toContain('/api/plugin-options');
+    expect(PUBLIC_URLS).toContain('/api/compatibility');
+  });
+
+  it('no page links /api/configuration#plugin-options', () => {
+    const offenders: string[] = [];
+    let checked = 0;
+    for (const file of ['docs', 'contributing', 'examples'].flatMap(linkFiles)) {
+      checked += 1;
+      readFileSync(path.join(root, file), 'utf8').split('\n').forEach((line, index) => {
+        if (/\/api\/configuration(?:\.html|\.md)?#plugin-options|\]\([^)\s]*configuration(?:\.md)?#plugin-options\)/.test(line)) offenders.push(`${file}:${index + 1}`);
+      });
+    }
+    expect(checked, 'files read').toBeGreaterThan(100);
     expect(offenders).toEqual([]);
   });
 });

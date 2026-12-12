@@ -38,13 +38,14 @@ const NEW_PAGES = [
 const NEW_SECTIONS: Record<string, readonly string[]> = {
   // #182: the sections of async-factories.md and states-and-ownership.md that moved to the API pages keep their Badge.
   'docs/api/configuration.md': [
-    'Plugin options',
     'runtime',
     'initialization',
     'dependencies',
     'Starting async services at the same time',
     'When a concurrent initialization fails',
   ],
+  // Part 2 of the API reference (#185): the `Plugin options` section of configuration.md is the page plugin-options.md; its Badge sits on the one option that is on main only.
+  'docs/api/plugin-options.md': ['`observation`'],
   'docs/api/errors.md': ['Reported at build time', 'Thrown at run time by the generated container', 'Other limits'],
   'docs/api/types.md': ['Alias', 'Observation events and the state snapshot', 'What the build checks in a factory'],
   // The sections of the container types moved from types.md to container.md and keep their Badge.

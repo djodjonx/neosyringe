@@ -70,6 +70,8 @@ describe('typescript range claims', () => {
     expect(read('README.md')).toContain(badgeFor(range));
     expect(read('docs/guide/installation.md')).toContain(`typescript\` \`${range}\``);
     expect(read('docs/guide/installation.md')).toContain('NEO_TYPESCRIPT_UNSUPPORTED');
+    // A pipe inside a table cell is written `\|`, or it splits the cell.
+    expect(existsSync(path.join(root, 'docs/api/compatibility.md')) ? read('docs/api/compatibility.md') : '').toContain(`\`${range.replaceAll('|', '\\|')}\``);
     expect(peers).toEqual([range, range, range, range]);
   });
 

@@ -245,9 +245,10 @@ describe('G07 immediate corrections', () => {
     scratch.length = 0;
   });
 
-  it('G07-P13 every plugin require of the configuration reference yields a plugin object (webpack and rspack)', () => {
-    const page = path.join(docsDir, 'api/configuration.md');
-    const blocks = fencedBlocks(textOf(page)).filter((block) => /require\(['"]@djodjonx\/neosyringe-plugin['"]\)/.test(block));
+  it('G07-P13 every plugin require of the webpack setup page yields a plugin object (webpack and rspack)', () => {
+    const page = path.join(docsDir, 'guide/setup/webpack.md');
+    // The page includes the config files of examples/setup/: they hold the requires.
+    const blocks = blocksWithIncludes(textOf(page)).filter((block) => /require\(['"]@djodjonx\/neosyringe-plugin['"]\)/.test(block));
     const bundlers = blocks.map((block) => /rspack/i.test(block) ? 'rspack' : 'webpack');
 
     expect(bundlers).toContain('webpack');
@@ -267,7 +268,7 @@ describe('G07 immediate corrections', () => {
 
     // No page of the plugin calls a bare `webpack()` or `rspack()`: the package exports neither name.
     const bare: string[] = [];
-    for (const file of ['README.md', 'docs/guide/setup/webpack.md', 'docs/api/configuration.md', 'packages/neosyringe/USAGE.md']) {
+    for (const file of ['README.md', 'docs/guide/setup/webpack.md', 'docs/api/configuration.md', 'docs/api/plugin-options.md', 'packages/neosyringe/USAGE.md']) {
       for (const block of fencedBlocks(textOf(path.join(repoRoot, file)))) {
         for (const found of block.matchAll(/(?<![.\w])(webpack|rspack)\(/g)) bare.push(`${file}: ${found[0]}`);
       }
