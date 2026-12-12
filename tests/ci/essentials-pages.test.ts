@@ -223,7 +223,8 @@ describe('Essentials pages (#181)', () => {
     // The In depth group follows Essentials (#182).
     expect(sidebarItems(config, 'Essentials', 'In depth')).toEqual(NINE.map(([name, label]) => [label, `/guide/${name}`]));
     const advanced = sidebarItems(config, 'Advanced', 'Tools');
-    expect(advanced.slice(0, 2).map(([, link]) => link)).toEqual(['/guide/aliases', '/guide/multi-containers']);
+    // Aliases and Several containers per file moved to In depth (#182): Advanced starts with the migration guides.
+    expect(advanced.slice(0, 2).map(([, link]) => link)).toEqual(['/guide/legacy-migration', '/guide/migration']);
     expect(advanced.map(([, link]) => link)).not.toContain('/guide/disposable');
     expect(config).not.toContain("text: 'Core Concepts'");
     for (const old of REMOVED) expect(config, old).not.toContain(`/guide/${old}'`);

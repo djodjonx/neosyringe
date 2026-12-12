@@ -215,7 +215,7 @@ describe('G07 guides', () => {
   it('G07-P12 a time figure outside the benchmark pages and the profiles guide cites a benchmark page', () => {
     const files = [
       path.join(repoRoot, 'README.md'),
-      ...markdownFiles(path.join(docsDir, 'guide')).filter((file) => !file.endsWith('profiles.md')),
+      ...markdownFiles(path.join(docsDir, 'guide')),
       ...markdownFiles(path.join(docsDir, 'api')),
       path.join(docsDir, 'index.md'),
     ];
