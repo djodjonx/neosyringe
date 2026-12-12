@@ -1,0 +1,128 @@
+[
+  {
+    "id": "lint",
+    "command": "pnpm lint",
+    "exitCode": 0,
+    "log": "lint.log",
+    "logSha256": "292fda09beb661e6fd6b4cad364bedc78ae5da410f519840c53e7fe043a09a1b",
+    "sourceSha": "8c988f170fa5def25239213529c279a7814bbbee",
+    "artifactSet": "sha512-QZFeiAjWCE0qf2HAwGGjs9FlFXqEJUZeMYjSZwsJSmqY3hL7XuDiSNqwrrSR90SAy4KPPX4ChYaxkAMjeIwrBA=="
+  },
+  {
+    "id": "typecheck",
+    "command": "pnpm typecheck",
+    "exitCode": 0,
+    "log": "typecheck.log",
+    "logSha256": "7c0dc2930ea1e79f2c4bff3b019fb35d239263488fbfb0f002f51b585c95090e",
+    "sourceSha": "8c988f170fa5def25239213529c279a7814bbbee",
+    "artifactSet": "sha512-QZFeiAjWCE0qf2HAwGGjs9FlFXqEJUZeMYjSZwsJSmqY3hL7XuDiSNqwrrSR90SAy4KPPX4ChYaxkAMjeIwrBA=="
+  },
+  {
+    "id": "build",
+    "command": "pnpm build",
+    "exitCode": 0,
+    "log": "build.log",
+    "logSha256": "91dcde21dcb90c7eb9650d731c68c7e33d897744bac941c0c1b892a1b460db11",
+    "sourceSha": "8c988f170fa5def25239213529c279a7814bbbee",
+    "artifactSet": "sha512-QZFeiAjWCE0qf2HAwGGjs9FlFXqEJUZeMYjSZwsJSmqY3hL7XuDiSNqwrrSR90SAy4KPPX4ChYaxkAMjeIwrBA=="
+  },
+  {
+    "id": "unit",
+    "command": "pnpm test:coverage",
+    "exitCode": 0,
+    "log": "unit.log",
+    "logSha256": "45d4314b93904633e7887a0ab41233748e20230fd15cccc67f8e21bcb82bed20",
+    "sourceSha": "8c988f170fa5def25239213529c279a7814bbbee",
+    "artifactSet": "sha512-QZFeiAjWCE0qf2HAwGGjs9FlFXqEJUZeMYjSZwsJSmqY3hL7XuDiSNqwrrSR90SAy4KPPX4ChYaxkAMjeIwrBA=="
+  },
+  {
+    "id": "e2e",
+    "command": "pnpm test:e2e",
+    "exitCode": 0,
+    "log": "e2e.log",
+    "logSha256": "a3a57ea43379bf8e038ed44925d29cae6106245e804277f2ec219c559a6ac02f",
+    "sourceSha": "8c988f170fa5def25239213529c279a7814bbbee",
+    "artifactSet": "sha512-QZFeiAjWCE0qf2HAwGGjs9FlFXqEJUZeMYjSZwsJSmqY3hL7XuDiSNqwrrSR90SAy4KPPX4ChYaxkAMjeIwrBA=="
+  },
+  {
+    "id": "test-ci",
+    "command": "pnpm test:ci",
+    "exitCode": 0,
+    "log": "test-ci.log",
+    "logSha256": "45160f4930032d6513b60e4412b7f91aa689e19017027e9c46876db0d4245dad",
+    "sourceSha": "8c988f170fa5def25239213529c279a7814bbbee",
+    "artifactSet": "sha512-QZFeiAjWCE0qf2HAwGGjs9FlFXqEJUZeMYjSZwsJSmqY3hL7XuDiSNqwrrSR90SAy4KPPX4ChYaxkAMjeIwrBA=="
+  },
+  {
+    "id": "docs-examples",
+    "command": "pnpm docs:examples",
+    "exitCode": 0,
+    "log": "docs-examples.log",
+    "logSha256": "12b0deffba571d29f6b3cac7736e621ceca436afb3d0b7f4dcd509a61674f5b8",
+    "sourceSha": "8c988f170fa5def25239213529c279a7814bbbee",
+    "artifactSet": "sha512-QZFeiAjWCE0qf2HAwGGjs9FlFXqEJUZeMYjSZwsJSmqY3hL7XuDiSNqwrrSR90SAy4KPPX4ChYaxkAMjeIwrBA=="
+  },
+  {
+    "id": "dist-consumer",
+    "command": "node scripts/ci/consumer-dist.mjs --candidate /home/runner/work/_temp/neosyringe-full/candidate/candidate.json",
+    "exitCode": 0,
+    "log": "dist-consumer.log",
+    "logSha256": "fe79007f8f1fb1832995d1133fa1dd759e8217fe60f13f40e68b38b934cb44ed",
+    "sourceSha": "8c988f170fa5def25239213529c279a7814bbbee",
+    "artifactSet": "sha512-QZFeiAjWCE0qf2HAwGGjs9FlFXqEJUZeMYjSZwsJSmqY3hL7XuDiSNqwrrSR90SAy4KPPX4ChYaxkAMjeIwrBA=="
+  },
+  {
+    "id": "docs-build",
+    "command": "pnpm docs:build",
+    "exitCode": 0,
+    "log": "docs-build.log",
+    "logSha256": "42391a9f4b152f73d4da19fca93bfd1233911ea067a02f865af4794047afdaa0",
+    "sourceSha": "8c988f170fa5def25239213529c279a7814bbbee",
+    "artifactSet": "sha512-QZFeiAjWCE0qf2HAwGGjs9FlFXqEJUZeMYjSZwsJSmqY3hL7XuDiSNqwrrSR90SAy4KPPX4ChYaxkAMjeIwrBA=="
+  },
+  {
+    "id": "no-unsafe",
+    "command": "node scripts/ci/no-unsafe-types.mjs --candidate-sources scripts/ci/candidate-types.mjs scripts/ci/lib/candidate-types.mjs scripts/ci/lib/performance-plan.mjs scripts/ci/lib/release-bundle.mjs scripts/ci/lib/transformed-consumer-types.mjs scripts/ci/qualify-performance.mjs scripts/ci/prepare-performance-baselines.mjs scripts/ci/publish-candidate.mjs tests/bench/lib/batch-k.mjs tests/bench/lib/provenance.mjs tests/ci/release-closeout.test.mjs packages/unplugin/tests/resolve-generic-safety.test.ts scripts/ci/lib/candidate.mjs scripts/ci/lib/archive-audit.mjs scripts/ci/lib/qualification.mjs scripts/ci/candidate.mjs scripts/ci/qualify.mjs tests/ci/candidate.test.ts tests/ci/archive-audit.test.ts tests/ci/qualification.test.ts tests/ci/workspace-consumer.test.ts tests/ci/watch-soak.test.ts tests/ci/docs-version-markers.test.ts tests/ci/changelog-migration.test.ts packages/unplugin/tests/t07-sourcemap-bundlers.test.ts packages/lsp/tests/t07-multi-project.test.ts tests/ci/t07-install-examples.test.ts tests/ci/g15-first-build.test.ts tests/e2e/t07-fix-snippets.test.ts tests/e2e/t10-two-root-bundle.test.ts packages/cli/tests/t07-doctor-probe.test.ts packages/cli/tests/t10-two-root-declarations.test.ts packages/core/tests/shared/workspaceLink.test.ts packages/core/tests/shared/t10-unrooted-id.test.ts packages/core/tests/shared/t10-symlink-root.test.ts packages/core/tests/generator/t10-line-endings.test.ts packages/unplugin/tests/t10-symlink-root.test.ts packages/unplugin/tests/t04-closure-scope.test.ts packages/unplugin/tests/t04-dev-close.test.ts packages/unplugin/tests/t04-environments.test.ts packages/unplugin/tests/t04-rebuild-store.test.ts packages/unplugin/tests/t04-references.test.ts packages/unplugin/tests/t04-root-order.test.ts",
+    "exitCode": 0,
+    "log": "no-unsafe.log",
+    "logSha256": "cd0e80988fe2c219e383ea6f89df5071d7a3b688b377473af620a85482ee6990",
+    "sourceSha": "8c988f170fa5def25239213529c279a7814bbbee",
+    "artifactSet": "sha512-QZFeiAjWCE0qf2HAwGGjs9FlFXqEJUZeMYjSZwsJSmqY3hL7XuDiSNqwrrSR90SAy4KPPX4ChYaxkAMjeIwrBA=="
+  },
+  {
+    "id": "consumer-types",
+    "command": "node scripts/ci/candidate-types.mjs --candidate /home/runner/work/_temp/neosyringe-full/candidate/candidate.json",
+    "exitCode": 0,
+    "log": "consumer-types.log",
+    "logSha256": "65b719e8962f2c004c73114a9c658336f3380af1c0bc074303a725855934cab2",
+    "sourceSha": "8c988f170fa5def25239213529c279a7814bbbee",
+    "artifactSet": "sha512-QZFeiAjWCE0qf2HAwGGjs9FlFXqEJUZeMYjSZwsJSmqY3hL7XuDiSNqwrrSR90SAy4KPPX4ChYaxkAMjeIwrBA=="
+  },
+  {
+    "id": "bench-budget",
+    "command": "node scripts/ci/qualify-performance.mjs --candidate /home/runner/work/_temp/neosyringe-full/candidate/candidate.json --out /home/runner/work/_temp/neosyringe-full/qualification/performance",
+    "exitCode": 1,
+    "log": "bench-budget.log",
+    "logSha256": "18de8839b0459c90512f1afb767ba88908bf29db9156586b9edc3abd4ba1ef1e",
+    "sourceSha": "8c988f170fa5def25239213529c279a7814bbbee",
+    "artifactSet": "sha512-QZFeiAjWCE0qf2HAwGGjs9FlFXqEJUZeMYjSZwsJSmqY3hL7XuDiSNqwrrSR90SAy4KPPX4ChYaxkAMjeIwrBA=="
+  },
+  {
+    "id": "scopes-soak",
+    "command": "node --expose-gc tests/bench/scopes-soak.mjs",
+    "exitCode": 0,
+    "log": "scopes-soak.log",
+    "logSha256": "98dfe7fed6d63d2968f1b7cad57d9c7d7c56f2c62529b4631b29bf3e087082d8",
+    "sourceSha": "8c988f170fa5def25239213529c279a7814bbbee",
+    "artifactSet": "sha512-QZFeiAjWCE0qf2HAwGGjs9FlFXqEJUZeMYjSZwsJSmqY3hL7XuDiSNqwrrSR90SAy4KPPX4ChYaxkAMjeIwrBA=="
+  },
+  {
+    "id": "watch-soak",
+    "command": "sh -c node --expose-gc tests/bench/g04-soak.mjs && NEOSYRINGE_G04_MODE=close node --expose-gc tests/bench/g04-soak.mjs",
+    "exitCode": 0,
+    "log": "watch-soak.log",
+    "logSha256": "634830f3a0c915f9b5c15f9b809413d4f4f4b17df1397aa76c94ee57dc123d02",
+    "sourceSha": "8c988f170fa5def25239213529c279a7814bbbee",
+    "artifactSet": "sha512-QZFeiAjWCE0qf2HAwGGjs9FlFXqEJUZeMYjSZwsJSmqY3hL7XuDiSNqwrrSR90SAy4KPPX4ChYaxkAMjeIwrBA=="
+  }
+]

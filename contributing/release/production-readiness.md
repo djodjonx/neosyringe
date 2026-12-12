@@ -1,10 +1,12 @@
 # Production readiness
 
-Base SHA: `ba192b457f0efa13149cc7f64a647c7d9b5c86b3`
+Base SHA: `8c988f170fa5def25239213529c279a7814bbbee`
 
 ## Evidence
 
 A proof that is missing, failing, recorded for another SHA, or recorded for another archive blocks qualification. `assertCandidateReady` reports `missing, stale or failing evidence: <id>`.
+
+The last full qualification is run `49032332363` of `Full qualification` on `main@8c988f170fa5def25239213529c279a7814bbbee`. Its conclusion is `failure`: `bench-budget` exited 1, and the full profile then refused the empty `proof` of `unit` and `e2e` (#244). The fails are open in #241, #242 and #243 and are not accepted. The artifact is [https://github.com/djodjonx/neosyringe/actions/runs/49032332363/artifacts/16644246715](https://github.com/djodjonx/neosyringe/actions/runs/49032332363/artifacts/16644246715). GitHub keeps it 30 days. The three files that matter are copied unchanged under `contributing/benchmarks/data/full-qualification-8c988f1/`. The decision and the numbers are in the section "Full qualification run 49032332363" of [qualification.md](./qualification.md).
 
 ## Contract matrix
 

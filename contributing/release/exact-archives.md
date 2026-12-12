@@ -8,7 +8,7 @@ The release pipeline starts after CI succeeds on the same source revision. It bu
 |---|---|
 | Every PR and push to main | Existing CI: lint, unsafe types, typecheck, unit coverage, E2E, consumer types, distribution and workflow validation. |
 | Every release, after successful source CI | `--profile release`: ESM/CJS and bundler consumers, positive/negative consumer types, and the workspace consumer using the exact candidate archives. Archive integrity, package metadata, versions and dependency order are checked before publication. |
-| Before a major release, a substantial engine change or a new performance claim | Explicit `--profile full --run --measure`: all source checks, the 64-case performance plan, 10,000 scope cycles and 1,000 watch edits. |
+| Once per minor release, and before a new performance claim | Explicit `--profile full --run --measure`: all source checks, the 64-case performance plan, 10,000 scope cycles and 1,000 watch edits. |
 
 The release profile does not certify performance or endurance. Its receipt names `profile: "release"`; the full campaign names `profile: "full"`. A release receipt cannot satisfy the full contract. The full campaign is a deliberate engineering check, not an automatic gate on every publication. Historical version 1 receipts still require the complete campaign.
 
@@ -47,6 +47,17 @@ NEOSYRINGE_BASELINES=/tmp/neosyringe-baselines node scripts/ci/qualify.mjs \
 The tracked ledger is a planning document for the full profile. In `--run` mode, that profile derives an executed ledger from this invocation: every mandatory command must pass, every referenced proof must exist and be covered by a command, and every required topic must have evidence. It writes that executed ledger beside the logs without changing the planning document. `--accept-recorded` remains available for inspecting historical evidence, but it cannot produce an executable publication receipt.
 
 Omitting `--profile` keeps the historical `full` behavior. A full run without `--measure` cannot pass: the mandatory performance and soak commands would be missing. The complete campaign may take hours and should run without competing work. Shared CI runners can legitimately give an inconclusive result. Use a controlled runner to investigate such results; do not turn them into successes.
+
+## Full qualification run 49032332363
+
+The full profile is optional evidence. It is not a release gate. The `Release` workflow runs the `release` profile (`.github/workflows/release.yml:71`): no performance, no endurance. The full profile is run once per minor release, and the run is cited in [the dossier](./qualification.md).
+
+Run `49032332363` (`main@8c988f1`) ended in `failure`:
+
+- `bench-budget` exited 1 with 49 failing rows against `ba192b4`. They are not accepted. They are open in #241 (`destroy`), #242 (`warm-resolve`) and #243 (`import`, `build`, `heapAfterGc`). The groups of sizes 1000 and 5000 were not measured.
+- The full profile refused the empty `proof` of `unit` and `e2e`: `REFUSED: MISSING_EVIDENCE: empty execution contract: unit` (#244). No `ledger.json` was written.
+
+The numbers and the three kept files (`contributing/benchmarks/data/full-qualification-8c988f1/results.json`, `contributing/benchmarks/data/full-qualification-8c988f1/bench-budget.log`, `contributing/benchmarks/data/full-qualification-8c988f1/performance/historical-small/budget.log`) are in [the dossier](./qualification.md).
 
 ## Performance contract
 
