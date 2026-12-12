@@ -257,4 +257,30 @@ describe('API reference', () => {
     expect(seen, 'a site URL of the container page in contributing').toContain('container');
     expect(offenders).toEqual([]);
   });
+
+  it('the API links of the examples markdown resolve to a heading', () => {
+    const offenders: string[] = [];
+    let checked = 0;
+    const walk = (dir: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (entry.name === 'node_modules' || entry.name === 'dist') continue;
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (entry.name.endsWith('.md')) {
+          const relative = path.relative(root, full).split(path.sep).join('/');
+          for (const match of readFileSync(full, 'utf8').matchAll(/\]\(([^)\s#]+)#([\w-]+)\)/g)) {
+            const target = match[1] ?? '';
+            const site = /^https:\/\/djodjonx\.github\.io\/neosyringe\/api\/([a-z]+)$/.exec(target);
+            const file = site ? `docs/api/${site[1]}.md` : path.posix.join(path.posix.dirname(relative), target);
+            if (!/^docs\/api\/[a-z]+\.md$/.test(file)) continue;
+            checked += 1;
+            if (!anchorsOf(read(file)).includes(match[2] ?? '')) offenders.push(`${relative} ${target}#${match[2]}`);
+          }
+        }
+      }
+    };
+    walk(path.join(root, 'examples'));
+    expect(checked, 'links with a fragment to the API pages in examples').toBeGreaterThan(0);
+    expect(offenders).toEqual([]);
+  });
 });
