@@ -18,8 +18,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const THEME = 'docs/.vitepress/theme';
 const EMOJI = /\p{Extended_Pictographic}|\p{Emoji_Presentation}/u;
 const SETUP_PAGES = ['/guide/setup/vite', '/guide/setup/rollup', '/guide/setup/webpack', '/guide/setup/esbuild', '/guide/setup/tsc'];
-/** The words of the home outside the code, links and install lines: the `home()` view of comp-a has 232 (tags and JS glue stripped), the built home 219. */
-const HOME_WORD_LIMIT = 240;
+/** The words of the home outside the code, links and install lines: the 150 of the contract (A7), the limit of the page before #188, now counted on the whole home. */
+const HOME_WORD_LIMIT = 150;
 
 function read(rel: string): string {
   const file = path.join(root, rel);
@@ -380,6 +380,12 @@ describe('home page (#188 part 3)', () => {
     expect(pixels(effective('.home-copy').get('width'))).toBeGreaterThanOrEqual(44);
     expect(pixels(effective('.home-copy').get('height'))).toBeGreaterThanOrEqual(44);
     expect(pixels(effective('.home-tools a').get('min-height'))).toBeGreaterThanOrEqual(44);
+    // The install code group comes from the default theme: its tab labels are 42 px and its copy button 40 px until the phone rules.
+    const tabs = declsOf(rules, ':root .home-install .vp-code-group .tabs label', [PHONE]);
+    expect(pixels(tabs.get('line-height')), 'install tab').toBeGreaterThanOrEqual(44);
+    const copy = declsOf(rules, ":root .home-install [class*='language-'] > button.copy", [PHONE]);
+    expect(pixels(copy.get('width')), 'install copy width').toBeGreaterThanOrEqual(44);
+    expect(pixels(copy.get('height')), 'install copy height').toBeGreaterThanOrEqual(44);
     const focus = rules.filter((rule) => rule.selectors.some((selector) => selector.includes(':focus-visible')));
     expect(focus.length, ':focus-visible rules').toBeGreaterThan(0);
     expect(focus.some((rule) => /var\(--focus\)/.test(rule.decls.get('outline') ?? '') && rule.decls.get('outline-offset') === '2px')).toBe(true);
