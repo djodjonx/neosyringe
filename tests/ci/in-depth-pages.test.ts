@@ -218,14 +218,14 @@ describe('In depth pages (#182)', () => {
     }
   });
 
-  it('five redirects, public-urls new and old paths', () => {
+  it('five redirects, 83 paths in public-urls, new and old paths', () => {
     expect(REDIRECTS['/guide/scoped-injections']).toBe('/guide/parent-container');
     expect(REDIRECTS['/guide/states-and-ownership']).toBe('/guide/container-states');
     expect(REDIRECTS['/guide/async-factories']).toBe('/guide/container-states');
     expect(REDIRECTS['/guide/closed-mode']).toBe('/guide/profiles');
     expect(REDIRECTS['/guide/generated-code']).toBe('/guide/how-it-works');
-    // The old paths stay public through the redirects, the new ones are sources: 66 + 3 + 2, Upgrading (#183) is one more, Migrate and Comparison (#183) two more, the Tools pages (#184) four more, and the Recipes pages (#184) four more.
-    expect(PUBLIC_URLS).toHaveLength(82);
+    // The old paths stay public through the redirects, the new ones are sources: 66 + 3 + 2, Upgrading (#183) is one more, Migrate and Comparison (#183) two more, the Tools pages (#184) four more, and the Recipes pages (#184) four more, and the Container API page one more.
+    expect(PUBLIC_URLS).toHaveLength(83);
     for (const url of ['/guide/scopes', '/guide/container-states', '/guide/testing', '/guide/multi', '/guide/how-it-works']) expect(PUBLIC_URLS, url).toContain(url);
     for (const url of ['/guide/scoped-injections', '/guide/states-and-ownership', '/guide/async-factories', '/guide/closed-mode', '/guide/generated-code']) {
       expect(PUBLIC_URLS, url).toContain(url);
