@@ -16,8 +16,8 @@ import { describe, expect, it } from 'vitest';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const BADGE = '<Badge type="tip" text="main only" />';
 const PAGES = ['docs/guide', 'docs/api'];
-/** The migration guide is about the change itself: it names every new API next to the old behaviour. */
-const EXEMPT = ['docs/guide/migration.md'];
+/** The upgrading guide is about the change itself: it names every new API next to the old behaviour. */
+const EXEMPT = ['docs/guide/upgrading.md'];
 
 /** The pages that are not in the published docs (checked with `git cat-file -e 3f56936:<page>`): their headings carry the Badge whatever the title. */
 const NEW_PAGES = [
@@ -56,7 +56,6 @@ const NEW_SECTIONS: Record<string, readonly string[]> = {
   ],
   'docs/guide/cli.md': ['`doctor` — check the environment'],
   'docs/guide/disposable.md': ['`await using`'],
-  'docs/guide/migration.md': ['Migration'],
   'docs/guide/how-it-works.md': ['Scope inputs'],
   'docs/guide/factories.md': ['Factory with Dependencies'],
   'docs/guide/resolving.md': ['Where the build checks `resolve`'],
@@ -306,6 +305,8 @@ describe('B10 version markers in the stable docs', () => {
   it('B10 the pages that cite a Badge are inside the docs tree that the site builds', () => {
     expect(existsSync(path.join(root, 'docs/.vitepress/config.ts'))).toBe(true);
     expect(pageFiles()).toContain('docs/guide/aliases.md');
-    expect(pageFiles()).not.toContain('docs/guide/migration.md');
+    expect(pageFiles()).not.toContain('docs/guide/upgrading.md');
+    expect(existsSync(path.join(root, 'docs/guide/upgrading.md'))).toBe(true);
+    expect(existsSync(path.join(root, 'docs/guide/migration.md'))).toBe(false);
   });
 });

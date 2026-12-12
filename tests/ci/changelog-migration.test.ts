@@ -10,6 +10,8 @@ import { describe, expect, it } from 'vitest';
 // context, the async `destroy()` and the symbol-only capture come from stages E and F and carry one.
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+/** The table of the breaking changes: a contributor file, not a page of the site. */
+const TABLE = 'contributing/release/breaking-changes.md';
 const STAGES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const PACKAGES = [
   '@djodjonx/neosyringe',
@@ -78,9 +80,14 @@ describe('B10 changelog and migration', () => {
     expect(stageText(changelog, 'H')).toContain('node:http');
   });
 
+  it('B10 breaking-changes.md holds MG-01 to MG-39', () => {
+    const ids = [...new Set([...read(TABLE).matchAll(/MG-\d+/g)].map((match) => match[0]))].sort();
+    expect(ids).toEqual(Array.from({ length: 39 }, (_, index) => `MG-${String(index + 1).padStart(2, '0')}`));
+  });
+
   it('B10 every breaking MG entry has a migration row and back, MG-01 to MG-39', () => {
     const changelog = read('contributing/release/candidate-changelog.md');
-    const migration = read('docs/guide/migration.md');
+    const migration = read(TABLE);
     const entries = breakingIds(changelog);
     const rows = migrationIds(migration);
     expect(entries.length).toBeGreaterThanOrEqual(5);
@@ -92,7 +99,7 @@ describe('B10 changelog and migration', () => {
 
   it('B10 MG-38 is a migration row and a breaking changelog entry', () => {
     const changelog = read('contributing/release/candidate-changelog.md');
-    const migration = read('docs/guide/migration.md');
+    const migration = read(TABLE);
     const entry = changelog.split('\n').filter((line) => line.startsWith('- ') && line.includes('**Breaking** [MG-38]'));
     expect(entry).toHaveLength(1);
     expect(entry[0]).toContain('@djodjonx/neosyringe-plugin');
@@ -105,7 +112,7 @@ describe('B10 changelog and migration', () => {
 
   it('B10 MG-39 is a migration row and a breaking changelog entry', () => {
     const changelog = read('contributing/release/candidate-changelog.md');
-    const migration = read('docs/guide/migration.md');
+    const migration = read(TABLE);
     const entry = changelog.split('\n').filter((line) => line.startsWith('- ') && line.includes('**Breaking** [MG-39]'));
     expect(entry).toHaveLength(1);
     expect(entry[0]).toContain('@djodjonx/neosyringe-plugin');
@@ -120,7 +127,7 @@ describe('B10 changelog and migration', () => {
 
   it('B10 MG-31 is a migration row and a breaking changelog entry', () => {
     const changelog = read('contributing/release/candidate-changelog.md');
-    const migration = read('docs/guide/migration.md');
+    const migration = read(TABLE);
     const entry = changelog.split('\n').filter((line) => line.startsWith('- ') && line.includes('**Breaking** [MG-31]'));
     expect(entry).toHaveLength(1);
     expect(entry[0]).toMatch(/Node 20/);
@@ -133,7 +140,7 @@ describe('B10 changelog and migration', () => {
 
   it('B10 MG-32 is a migration row and a breaking changelog entry', () => {
     const changelog = read('contributing/release/candidate-changelog.md');
-    const migration = read('docs/guide/migration.md');
+    const migration = read(TABLE);
     const entry = changelog.split('\n').filter((line) => line.startsWith('- ') && line.includes('**Breaking** [MG-32]'));
     expect(entry).toHaveLength(1);
     expect(entry[0]).toContain('NEO_FACTORY_RETURNED_PROMISE');
@@ -146,7 +153,7 @@ describe('B10 changelog and migration', () => {
 
   it('B10 MG-33 is a migration row and a breaking changelog entry', () => {
     const changelog = read('contributing/release/candidate-changelog.md');
-    const migration = read('docs/guide/migration.md');
+    const migration = read(TABLE);
     const entry = changelog.split('\n').filter((line) => line.startsWith('- ') && line.includes('**Breaking** [MG-33]'));
     expect(entry).toHaveLength(1);
     expect(entry[0]).toContain('NEO_CONFIG_UNSUPPORTED');
@@ -159,7 +166,7 @@ describe('B10 changelog and migration', () => {
 
   it('B10 MG-34 is a migration row and a breaking changelog entry', () => {
     const changelog = read('contributing/release/candidate-changelog.md');
-    const migration = read('docs/guide/migration.md');
+    const migration = read(TABLE);
     const entry = changelog.split('\n').filter((line) => line.startsWith('- ') && line.includes('**Breaking** [MG-34]'));
     expect(entry).toHaveLength(1);
     expect(entry[0]).toContain('NEO_UNDECLARED_FACTORY_DEP');
@@ -173,7 +180,7 @@ describe('B10 changelog and migration', () => {
   });
 
   it('B10 MG-35 migration row follows MG-34 and names the three fixes', () => {
-    const migration = read('docs/guide/migration.md');
+    const migration = read(TABLE);
     const lines = migration.split('\n');
     const rows = lines.filter((line) => line.startsWith('|') && line.includes('(MG-35)'));
     expect(rows).toHaveLength(1);
@@ -209,7 +216,7 @@ describe('B10 changelog and migration', () => {
   });
 
   it('B10 the disposable transient row of the base keeps no id, the rows that stages E and F added to the table carry one', () => {
-    const migration = read('docs/guide/migration.md');
+    const migration = read(TABLE);
     const rows = migration.split('\n').filter((line) => line.startsWith('|'));
     const base = rows.filter((line) => /disposable transient/i.test(line));
     expect(base.length).toBeGreaterThan(0);

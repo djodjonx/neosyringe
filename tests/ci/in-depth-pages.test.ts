@@ -35,8 +35,8 @@ const NINE = ['concepts', 'registering', 'factories', 'resolving', 'lifecycle', 
 const TEST_CALL = /\.(override|overrideMany|clearOverrides)\(/;
 /** The grep of the issue: the prose of a page, outside Testing, may not match it. */
 const ISSUE_GREP = /\.override\(|overrideMany\(|clearOverrides\(/;
-/** `migration.md` is #183's page: its text is not edited here, and its prose and tables still hold the three names. */
-const OVERRIDE_EXEMPT = ['migration', 'testing'] as const;
+/** Upgrading (#183) includes the two executed files `migration-before.ts` and `migration-after.ts`: both call the test API, and the page shows the change itself. */
+const OVERRIDE_EXEMPT = ['upgrading', 'testing'] as const;
 const BENCHMARKS = 'https://github.com/djodjonx/neosyringe/blob/main/contributing/benchmarks/';
 
 function read(file: string): string {
@@ -153,7 +153,7 @@ describe('In depth pages (#182)', () => {
     const others = [...sidebarItems(config, 'Advanced', 'Tools'), ...sidebarItems(config, 'Tools', 'API Reference')].map(([, link]) => link);
     for (const { link } of ELEVEN) expect(others, link).not.toContain(link);
     for (const gone of ['closed-mode', 'generated-code']) expect(config, gone).not.toContain(`/guide/${gone}'`);
-    expect(others).toEqual(expect.arrayContaining(['/guide/legacy-migration', '/guide/migration', '/guide/production-http', '/guide/production-support', '/guide/cli', '/guide/ide-plugin', '/guide/graph-visualization']));
+    expect(others).toEqual(expect.arrayContaining(['/guide/legacy-migration', '/guide/upgrading', '/guide/production-http', '/guide/production-support', '/guide/cli', '/guide/ide-plugin', '/guide/graph-visualization']));
     // The nav item keeps its link.
     expect(config).toContain("{ text: 'Parent Container', link: '/guide/parent-container' }");
   });
@@ -167,7 +167,7 @@ describe('In depth pages (#182)', () => {
   });
 
   it('override calls and the mock include live on testing.md only', () => {
-    // migration.md is exempt: it is the page of #183, its text is not edited here.
+    // Upgrading is exempt: it includes the executed before and after files, which call the test API.
     const files = readdirSync(path.join(root, 'docs/guide')).filter((file) => file.endsWith('.md') && !OVERRIDE_EXEMPT.some((name) => file === `${name}.md`));
     expect(files.length, 'the scan reads the guide pages').toBeGreaterThan(25);
     for (const file of files) {
@@ -220,8 +220,8 @@ describe('In depth pages (#182)', () => {
     expect(REDIRECTS['/guide/async-factories']).toBe('/guide/container-states');
     expect(REDIRECTS['/guide/closed-mode']).toBe('/guide/profiles');
     expect(REDIRECTS['/guide/generated-code']).toBe('/guide/how-it-works');
-    // The old paths stay public through the redirects, the new ones are sources: 66 + 3 + 2.
-    expect(PUBLIC_URLS).toHaveLength(71);
+    // The old paths stay public through the redirects, the new ones are sources: 66 + 3 + 2, and Upgrading (#183) is one more.
+    expect(PUBLIC_URLS).toHaveLength(72);
     for (const url of ['/guide/scopes', '/guide/container-states', '/guide/testing', '/guide/multi', '/guide/how-it-works']) expect(PUBLIC_URLS, url).toContain(url);
     for (const url of ['/guide/scoped-injections', '/guide/states-and-ownership', '/guide/async-factories', '/guide/closed-mode', '/guide/generated-code']) {
       expect(PUBLIC_URLS, url).toContain(url);

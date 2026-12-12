@@ -65,9 +65,15 @@ function docsSources(): string[] {
 }
 
 describe('PUBLIC_URLS', () => {
-  it('PUBLIC_URLS lists 71 paths', () => {
-    expect(PUBLIC_URLS).toHaveLength(71);
-    expect(new Set(PUBLIC_URLS).size).toBe(71);
+  it('PUBLIC_URLS lists 72 paths', () => {
+    expect(PUBLIC_URLS).toHaveLength(72);
+    expect(new Set(PUBLIC_URLS).size).toBe(72);
+  });
+
+  it('/guide/migration redirects to /guide/upgrading', () => {
+    expect(REDIRECTS['/guide/migration']).toBe('/guide/upgrading');
+    expect(PUBLIC_URLS).toContain('/guide/migration');
+    expect(PUBLIC_URLS).toContain('/guide/upgrading');
   });
 
   it('PUBLIC_URLS equals the 41 docs sources plus the REDIRECTS keys, no key a source', () => {
@@ -126,10 +132,13 @@ const IN_DEPTH_REDIRECTS = {
   '/guide/generated-code': '/guide/how-it-works',
 };
 
+/** The guide page that became Upgrading (#183): the table of its breaking changes is a contributor file. */
+const UPGRADING_REDIRECTS = { '/guide/migration': '/guide/upgrading' };
+
 describe('the maintainer pages moved to contributing/', () => {
-  it('no tracked file is left under the old docs paths and contributing holds the 363 moved files', () => {
+  it('no tracked file is left under the old docs paths and contributing holds the 364 files', () => {
     expect(tracked('docs/release', 'docs/benchmarks', 'docs/production-readiness.md', 'docs/public/.!81356!logo.png')).toEqual([]);
-    expect(tracked('contributing')).toHaveLength(363);
+    expect(tracked('contributing')).toHaveLength(364);
   });
 
   it('REDIRECTS maps the 20 moved pages to their GitHub copy', () => {
@@ -137,7 +146,7 @@ describe('the maintainer pages moved to contributing/', () => {
     const expected = Object.fromEntries(
       MOVED_PAGES.map((page) => [`/${page}`, `${GITHUB_COPY}/${page === 'production-readiness' ? 'release/production-readiness' : page}.md`]),
     );
-    expect(REDIRECTS).toEqual({ ...expected, ...ENTRY_REDIRECTS, ...IN_DEPTH_REDIRECTS });
+    expect(REDIRECTS).toEqual({ ...expected, ...ENTRY_REDIRECTS, ...IN_DEPTH_REDIRECTS, ...UPGRADING_REDIRECTS });
     const files = new Set(tracked('contributing'));
     for (const target of Object.values(expected)) {
       expect(target.startsWith(`${GITHUB_COPY}/`), target).toBe(true);

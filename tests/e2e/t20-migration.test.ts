@@ -113,9 +113,9 @@ describe('T20 migration of a legacy consumer', () => {
     if (outcome.phase === 'build') expect(outcome.diagnostic).toContain('NEO_ROOT_NOT_EXPORTED');
   });
 
-  it('T20-A06 the migration guide ships the executed before and after files', () => {
-    const guide = path.join(repoRoot, 'docs/guide/migration.md');
-    expect(existsSync(guide), 'missing docs/guide/migration.md').toBe(true);
+  it('T20-A06 upgrading.md ships the executed files', () => {
+    const guide = path.join(repoRoot, 'docs/guide/upgrading.md');
+    expect(existsSync(guide), 'missing docs/guide/upgrading.md').toBe(true);
     const text = existsSync(guide) ? readFileSync(guide, 'utf8') : '';
     expect(text).toContain('<<< @/../examples/new-api/migration-before.ts');
     expect(text).toContain('<<< @/../examples/new-api/migration-after.ts');

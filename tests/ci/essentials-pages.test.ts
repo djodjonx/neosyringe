@@ -223,8 +223,8 @@ describe('Essentials pages (#181)', () => {
     // The In depth group follows Essentials (#182).
     expect(sidebarItems(config, 'Essentials', 'In depth')).toEqual(NINE.map(([name, label]) => [label, `/guide/${name}`]));
     const advanced = sidebarItems(config, 'Advanced', 'Tools');
-    // Aliases and Several containers per file moved to In depth (#182): Advanced starts with the migration guides.
-    expect(advanced.slice(0, 2).map(([, link]) => link)).toEqual(['/guide/legacy-migration', '/guide/migration']);
+    // Aliases and Several containers per file moved to In depth (#182): Advanced starts with the migration guides (#183: the second is Upgrading).
+    expect(advanced.slice(0, 2).map(([, link]) => link)).toEqual(['/guide/legacy-migration', '/guide/upgrading']);
     expect(advanced.map(([, link]) => link)).not.toContain('/guide/disposable');
     expect(config).not.toContain("text: 'Core Concepts'");
     for (const old of REMOVED) expect(config, old).not.toContain(`/guide/${old}'`);
@@ -339,11 +339,13 @@ describe('Essentials pages (#181)', () => {
       expect(perTarget.get(`docs/guide/${file}.md`) ?? 0, `a link with a fragment to ${file}.md`).toBeGreaterThan(0);
     }
     expect(offenders).toEqual([]);
-    // The text of the old Migration section of disposable.md lives in migration.md, and its link follows.
-    const migration = read('docs/guide/migration.md');
-    expect(anchorsOf('docs/guide/migration.md'), 'migration.md has a Migration heading').toContain('migration');
-    expect(migration).not.toContain('disposable.md#migration');
-    expect(migration).toContain('(#migration)');
+    // The text of the old Migration section of disposable.md lives in upgrading.md (#183), and the link of disposable.md follows it.
+    const upgrading = read('docs/guide/upgrading.md');
+    expect(upgrading).not.toBe('');
+    expect(upgrading).not.toContain('disposable.md#migration');
+    for (const word of ['Symbol.asyncDispose', 'NEO_CONTAINER_BUSY', 'NEO_DISPOSABLE_TRANSIENT_CAPTURED']) expect(upgrading, word).toContain(word);
+    expect(read('docs/guide/disposable.md')).toContain('(./upgrading.md)');
+    expect(read('docs/guide/disposable.md')).not.toContain('./migration.md');
   });
 
   it('the two old pages redirect to registering', () => {

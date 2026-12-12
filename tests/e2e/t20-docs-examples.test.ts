@@ -1293,10 +1293,15 @@ describe('T20 guide claims that round 1 got wrong', () => {
   });
 
   it('the migration table does not tell you to create a scope after destroy', () => {
-    const text = guideText('guide/migration.md');
-    const row = text.split('\n').find((line) => line.includes('createScope')) ?? '';
-    expect(row).not.toContain('Create a new scope');
-    expect(row).toContain('keep alive');
+    // The row is on Upgrading, and on the contributor table that holds the full rows.
+    const table = path.join(repoRoot, 'contributing/release/breaking-changes.md');
+    expect(existsSync(table), 'missing contributing/release/breaking-changes.md').toBe(true);
+    const pages = [guideText('guide/upgrading.md'), existsSync(table) ? readFileSync(table, 'utf8') : ''];
+    for (const text of pages) {
+      const row = text.split('\n').find((line) => line.includes('createScope')) ?? '';
+      expect(row).not.toContain('Create a new scope');
+      expect(row).toContain('keep alive');
+    }
   });
 });
 
