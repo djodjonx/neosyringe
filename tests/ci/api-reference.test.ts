@@ -697,7 +697,7 @@ describe('Error codes (part 3 of 3)', () => {
     expect(fixProblemsOf(page.replace(real, 'Something else.'))).toEqual([`NEO_CYCLE: the page says "Something else.", fixHintOf says "${real}"`]);
   });
 
-  it('a code and reason with no Fix line fails and is named', () => {
+  it('a reason with no Fix line fails and is named, so does a code with none', () => {
     const page = read(ERRORS);
     const entry = entryOf(page, 'NEO_CONFIG_UNSUPPORTED') ?? '';
     expect(fixLinesOf(entry).size, 'Fix lines of NEO_CONFIG_UNSUPPORTED').toBeGreaterThanOrEqual(8);
