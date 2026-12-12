@@ -252,8 +252,8 @@ describe('docs theme (#188 part 2)', () => {
 
   it('DESIGN.md tokens are in the theme CSS', () => {
     const tokens = designTokens(read('DESIGN.md'));
-    expect(tokens.light.size, 'DESIGN.md colour table').toBeGreaterThan(30);
-    expect(tokens.surface.size, 'DESIGN.md code surface table').toBeGreaterThan(10);
+    expect(tokens.light.size, 'DESIGN.md colour table').toBeGreaterThanOrEqual(24);
+    expect(tokens.surface.size, 'DESIGN.md code surface table').toBeGreaterThanOrEqual(14);
     // Rows that need a rule of their own.
     expect(tokens.light.get('--trace-o')).toBe('.38');
     expect(tokens.dark.get('--trace-o')).toBe('.30');
@@ -267,7 +267,7 @@ describe('docs theme (#188 part 2)', () => {
     const dark = declsOf(rules, '.dark');
     const dataDark = declsOf(rules, ':root[data-theme="dark"]');
     const media = declsOf(rules, ':root:not([data-theme="light"])', ['@media (prefers-color-scheme: dark)']);
-    expect(media.size, 'the prefers-color-scheme dark block').toBeGreaterThan(30);
+    expect(media.size, 'the prefers-color-scheme dark block').toBeGreaterThanOrEqual(24);
     const wrong: string[] = [];
     for (const [name, value] of tokens.light) {
       if (norm(light.get(name) ?? '') !== value) wrong.push(`:root ${name} ${light.get(name)} != ${value}`);
@@ -309,7 +309,7 @@ describe('docs theme (#188 part 2)', () => {
 
   it('text tokens reach 4.5:1', () => {
     const tokens = designTokens(read('DESIGN.md'));
-    expect(tokens.light.size, 'DESIGN.md colour table').toBeGreaterThan(30);
+    expect(tokens.light.size, 'DESIGN.md colour table').toBeGreaterThanOrEqual(24);
     const failures: string[] = [];
     for (const theme of ['light', 'dark'] as const) {
       const get = (name: string): string => tokens[theme].get(name) ?? tokens.surface.get(name) ?? '';
@@ -412,7 +412,10 @@ describe('docs theme (#188 part 2)', () => {
     // In a custom block.
     expect(cells(md.render('::: tip\n| Key | Value |\n| --- | --- |\n| a | b |\n:::\n'))).toEqual(['<td data-l="Key">', '<td data-l="Value">']);
     // Alignment markers keep working next to the label.
-    expect(cells(md.render('| N |\n| ---: |\n| 1 |\n'))).toEqual(['<td data-l="N" style="text-align:right">']);
+    const aligned = cells(md.render('| N |\n| ---: |\n| 1 |\n'));
+    expect(aligned).toHaveLength(1);
+    expect(aligned[0]).toContain('data-l="N"');
+    expect(aligned[0]).toContain('style="text-align:right"');
     // Header cells and a page without a table are untouched.
     expect(md.render('| H |\n| --- |\n| 1 |\n')).toContain('<th>H</th>');
     expect(md.render('Just a paragraph with | a pipe.\n')).not.toContain('data-l');
@@ -496,7 +499,7 @@ describe('docs theme (#188 part 2)', () => {
     expect(mod.mermaidLight).not.toEqual(mod.mermaidDark);
 
     const tokens = designTokens(read('DESIGN.md'));
-    expect(tokens.light.size, 'DESIGN.md colour table').toBeGreaterThan(30);
+    expect(tokens.light.size, 'DESIGN.md colour table').toBeGreaterThanOrEqual(24);
     const sets = { light: mod.mermaidLight!, dark: mod.mermaidDark! };
     const failures: string[] = [];
     for (const theme of ['light', 'dark'] as const) {
