@@ -1,229 +1,52 @@
-# Lifecycle
+# Lifecycles
 
-Control how instances are created and managed.
+Every service has a lifecycle. It tells the container when to build an instance and when to reuse one.
 
-## Overview
-
-NeoSyringe supports two lifecycle modes:
+<<< @/../examples/new-api/lifecycle.ts#container
 
 | Lifecycle | Behavior | Default |
 |-----------|----------|---------|
-| `singleton` | One instance per container | ✅ Yes |
-| `transient` | New instance every `resolve()` | No |
+| `singleton` | One instance per container, built on the first `resolve()` | Yes |
+| `transient` | A new instance on every `resolve()` | No |
 
-## Singleton (Default)
+## Singleton
 
-By default, all services are **singletons**. The container creates one instance and reuses it.
+Without a `lifecycle`, a service is a singleton. The container builds it once and hands out the same object every time.
 
-```typescript
-export const container = defineBuilderConfig({
-  injections: [
-    { token: UserService }  // Singleton by default
-  ]
-});
+<<< @/../examples/new-api/lifecycle.ts#resolve
 
-const a = container.resolve(UserService);
-const b = container.resolve(UserService);
+Running this example shows that the singleton is shared (`logger shared: true`) and the transient is not (`context shared: false`).
 
-console.log(a === b); // true - same instance!
-```
+Pick a singleton for a service that holds no state of one request or one user:
 
-### When to Use Singleton
+- Loggers, clients and connections.
+- Configuration objects.
+- Stateless services. This is most of them.
 
-- ✅ Stateless services (most services)
-- ✅ Database connections
-- ✅ Configuration objects
-- ✅ Loggers
-- ✅ HTTP clients
+A singleton is the only lifecycle the container disposes. [Cleaning up](./disposable.md) says how.
 
 ## Transient
 
-Use `lifecycle: 'transient'` for a new instance on every resolution.
-
-```typescript
-export const container = defineBuilderConfig({
-  injections: [
-    { token: RequestContext, lifecycle: 'transient' }
-  ]
-});
-
-const a = container.resolve(RequestContext);
-const b = container.resolve(RequestContext);
-
-console.log(a === b); // false - different instances!
-```
-
-### When to Use Transient
-
-- ✅ Request-scoped objects
-- ✅ Stateful objects that should be isolated
-- ✅ Objects with unique IDs
-- ✅ Builder/Factory patterns
-
-## Examples
-
-### Request Context
-
-```typescript
-class RequestContext {
-  readonly id = crypto.randomUUID();
-  readonly timestamp = new Date();
-}
-
-export const container = defineBuilderConfig({
-  injections: [
-    { token: RequestContext, lifecycle: 'transient' }
-  ]
-});
-
-// Each request gets its own context
-app.use((req, res, next) => {
-  req.context = container.resolve(RequestContext);
-  next();
-});
-```
-
-### Factory with Transient
+Set `lifecycle: 'transient'` for a new instance on every `resolve()`. A transient is never cached.
 
 <<< @/../examples/new-api/factories.ts#transient
 
-### Mixed Lifecycles
+Pick a transient for an object that must not be shared:
 
-```typescript
-class Logger {
-  // Singleton - shared across all services
-}
+- An object that holds the state of one request, such as a request context.
+- An object with its own identity, such as a unique id.
+- A builder that the caller changes.
 
-class UserService {
-  constructor(private logger: Logger) {}
-  // Singleton - one instance
-}
+A transient costs a new object on every `resolve()`. Measure before you use one for something that is resolved in a hot loop.
 
-class RequestHandler {
-  constructor(private userService: UserService) {}
-  // Transient - new instance per request
-}
+## Mixing lifecycles
 
-export const container = defineBuilderConfig({
-  injections: [
-    { token: Logger },                                    // singleton
-    { token: UserService },                               // singleton
-    { token: RequestHandler, lifecycle: 'transient' }     // transient
-  ]
-});
+A transient can depend on singletons. Each new transient receives the same singleton.
 
-// RequestHandler is new each time, but shares the same UserService
-const handler1 = container.resolve(RequestHandler);
-const handler2 = container.resolve(RequestHandler);
+The opposite needs care. A singleton is built once, so a transient it receives is built once too, and stays for the life of the singleton. A strict build refuses a disposable transient captured by a singleton. See [Cleaning up](./disposable.md).
 
-console.log(handler1 === handler2); // false
-console.log(handler1.userService === handler2.userService); // true
-```
+## Going further
 
-## Generated Code
-
-Understanding how lifecycle affects the generated code:
-
-### Singleton
-
-```typescript
-// Generated for singleton
-private resolveLocal(token: any): any {
-  if (token === Import_0.UserService) {
-    if (!this.instances.has(Import_0.UserService)) {
-      const instance = this.create_UserService();
-      this.instances.set(Import_0.UserService, instance);
-      return instance;
-    }
-    return this.instances.get(Import_0.UserService);
-  }
-}
-```
-
-### Transient
-
-```typescript
-// Generated for transient
-private resolveLocal(token: any): any {
-  if (token === Import_0.RequestContext) {
-    return this.create_RequestContext();  // No caching!
-  }
-}
-```
-
-## Scoped Lifecycle with Parent Containers
-
-When using `scoped: true`, you can define a **different lifecycle** than the parent:
-
-```typescript
-// Parent: ILogger is singleton
-const parent = defineBuilderConfig({
-  injections: [
-    { token: useInterface<ILogger>(), provider: ConsoleLogger, lifecycle: 'singleton' }
-  ]
-});
-
-// Child: Override with transient lifecycle
-const child = defineBuilderConfig({
-  useContainer: parent,
-  injections: [
-    { 
-      token: useInterface<ILogger>(), 
-      provider: FileLogger,
-      lifecycle: 'transient',  // Different from parent!
-      scoped: true
-    }
-  ]
-});
-
-// In parent: same logger instance
-const a = parent.resolve(useInterface<ILogger>());
-const b = parent.resolve(useInterface<ILogger>());
-console.log(a === b); // true
-
-// In child: new instance each time
-const c = child.resolve(useInterface<ILogger>());
-const d = child.resolve(useInterface<ILogger>());
-console.log(c === d); // false
-```
-
-## Cancelling an initialization <Badge type="tip" text="main only" />
-
-A container with async factories becomes ready after `await container.initialize()`. That call can be cancelled with a signal:
-
-```typescript
-const controller = new AbortController();
-const ready = container.initialize({ signal: controller.signal });
-controller.abort(new Error('startup cancelled'));
-await ready.catch((reason) => console.log(reason.message)); // startup cancelled
-```
-
-The promise rejects with the reason of the signal at once. The container then finishes what its running factories were doing, disposes the owned values they produce, and ends failed. A factory sees the signal as `ctx.signal`, so it can stop its own work. A deadline is a signal you build, for example with `AbortSignal.timeout(ms)`. The container has no timeout of its own. The whole contract, with the states, the joins and the errors, is in [Async Factories](./async-factories.md#cancelling-an-initialization) and [States, Scopes and Ownership](./states-and-ownership.md#states).
-
-## Best Practices
-
-### 1. Default to Singleton
-
-Most services should be singletons. Only use transient when you have a specific reason.
-
-### 2. Transient for Stateful Objects
-
-If an object holds request-specific state, make it transient:
-
-```typescript
-class ShoppingCart {
-  items: CartItem[] = [];
-  
-  addItem(item: CartItem) {
-    this.items.push(item);
-  }
-}
-
-// Each user gets their own cart
-{ token: ShoppingCart, lifecycle: 'transient' }
-```
-
-### 3. Consider Memory
-
-Transient objects are not cached, which can increase memory churn. Profile your application if you're creating many transient instances.
-
+- A child container can give a service another lifecycle than its parent: [Scoped lifecycle with parent containers](./parent-container.md#scoped-lifecycle-with-parent-containers).
+- Scopes, and who owns what a scope builds: [States, Scopes and Ownership](./states-and-ownership.md).
+- Services that start asynchronously: [Async services](./async.md).

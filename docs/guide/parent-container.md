@@ -319,7 +319,43 @@ Whatever the parent is — a NeoSyringe container from another file, one from th
 
 ## If the Parent Has Async Factories
 
-If `sharedKernel` (or any container in the chain) has async factories, the child needs `await child.initialize()` too — even if the child itself has no async work. Without it, `child.resolve(...)` throws `NEO_NOT_INITIALIZED`. `child.destroy()` never destroys the parent, and a child that needs a destroyed parent throws `NEO_SCOPE_PARENT_DESTROYED`: see [States, Scopes and Ownership](./states-and-ownership.md#who-owns-what). See [Async Parent Containers](./async-factories.md#async-parent-containers-usecontainer) for the full example.
+If `sharedKernel` (or any container in the chain) has async factories, the child needs `await child.initialize()` too — even if the child itself has no async work. Without it, `child.resolve(...)` throws `NEO_NOT_INITIALIZED`. `child.destroy()` never destroys the parent, and a child that needs a destroyed parent throws `NEO_SCOPE_PARENT_DESTROYED`: see [States, Scopes and Ownership](./states-and-ownership.md#who-owns-what). See [Async services](./async.md#what-initialize-does) for what `initialize()` does.
+
+## Scoped Lifecycle with Parent Containers
+
+When using `scoped: true`, you can define a **different lifecycle** than the parent:
+
+```typescript
+// Parent: ILogger is singleton
+const parent = defineBuilderConfig({
+  injections: [
+    { token: useInterface<ILogger>(), provider: ConsoleLogger, lifecycle: 'singleton' }
+  ]
+});
+
+// Child: Override with transient lifecycle
+const child = defineBuilderConfig({
+  useContainer: parent,
+  injections: [
+    { 
+      token: useInterface<ILogger>(), 
+      provider: FileLogger,
+      lifecycle: 'transient',  // Different from parent!
+      scoped: true
+    }
+  ]
+});
+
+// In parent: same logger instance
+const a = parent.resolve(useInterface<ILogger>());
+const b = parent.resolve(useInterface<ILogger>());
+console.log(a === b); // true
+
+// In child: new instance each time
+const c = child.resolve(useInterface<ILogger>());
+const d = child.resolve(useInterface<ILogger>());
+console.log(c === d); // false
+```
 
 ## Best Practices
 
