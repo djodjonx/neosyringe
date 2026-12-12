@@ -3,15 +3,14 @@ import { withMermaid } from 'vitepress-plugin-mermaid'
 import { REDIRECTS } from './redirects'
 import { SITE_BASE, writeRedirectStubs } from './redirect-stubs'
 
-/** The sidebar of the guide pages. The Tools pages (`/tools/`) and the Recipes pages (`/recipes/`) show the same one. */
+/** The sidebar of the guide pages. The Tools, Recipes and Reference pages have a tree of their own. */
 const guideSidebar = [
   {
-    text: 'Introduction',
+    text: 'Getting started',
     items: [
       { text: 'Introduction', link: '/guide/' },
       { text: 'Quick start', link: '/guide/quick-start' },
       { text: 'Installation', link: '/guide/installation' },
-      { text: 'Comparison', link: '/guide/comparison' },
     ]
   },
   {
@@ -59,23 +58,65 @@ const guideSidebar = [
     items: [
       { text: 'Migrate from another DI library', link: '/guide/migrate-from-other-di' },
       { text: 'Upgrading', link: '/guide/upgrading' },
+      { text: 'Comparison', link: '/guide/comparison' },
     ]
-  },
-  {
-    text: 'Recipes',
-    items: [
-      { text: 'Node HTTP server', link: '/recipes/node-http' },
-      { text: 'NestJS', link: '/recipes/nestjs' },
-      { text: 'Nuxt', link: '/recipes/nuxt' },
-      { text: 'Going to production', link: '/recipes/production' },
-    ]
-  },
+  }
+]
+
+/** The Tools pages: the menu of the nav and the group of the sidebar. */
+const toolsItems = [
+  { text: 'Editor plugin', link: '/tools/editor' },
+  { text: 'CLI', link: '/tools/cli' },
+  { text: 'Graph viewer', link: '/tools/graph' },
+]
+
+/** The Recipes pages: the menu of the nav and the group of the sidebar. */
+const recipesItems = [
+  { text: 'Node HTTP server', link: '/recipes/node-http' },
+  { text: 'NestJS', link: '/recipes/nestjs' },
+  { text: 'Nuxt', link: '/recipes/nuxt' },
+  { text: 'Going to production', link: '/recipes/production' },
+]
+
+/** The sidebar of the Tools pages. */
+const toolsSidebar = [
   {
     text: 'Tools',
+    items: toolsItems
+  }
+]
+
+/** The sidebar of the Recipes pages. */
+const recipesSidebar = [
+  {
+    text: 'Recipes',
+    items: recipesItems
+  }
+]
+
+/** The top bar: five entries. A page of a menu is also an item of its own sidebar. */
+export const nav = [
+  { text: 'Guide', link: '/guide/' },
+  {
+    text: 'Tools',
+    items: toolsItems
+  },
+  { text: 'Reference', link: '/api/functions' },
+  {
+    text: 'Recipes',
+    items: recipesItems
+  },
+  {
+    text: 'Releases',
     items: [
-      { text: 'Editor plugin', link: '/tools/editor' },
-      { text: 'CLI', link: '/tools/cli' },
-      { text: 'Graph viewer', link: '/tools/graph' },
+      { text: '@djodjonx/neosyringe', link: 'https://github.com/djodjonx/neosyringe/blob/main/packages/neosyringe/CHANGELOG.md' },
+      { text: '@djodjonx/neosyringe-plugin', link: 'https://github.com/djodjonx/neosyringe/blob/main/packages/unplugin/CHANGELOG.md' },
+      { text: '@djodjonx/neosyringe-core', link: 'https://github.com/djodjonx/neosyringe/blob/main/packages/core/CHANGELOG.md' },
+      { text: '@djodjonx/neosyringe-cli', link: 'https://github.com/djodjonx/neosyringe/blob/main/packages/cli/CHANGELOG.md' },
+      { text: '@djodjonx/neosyringe-lsp', link: 'https://github.com/djodjonx/neosyringe/blob/main/packages/lsp/CHANGELOG.md' },
+      { text: '@djodjonx/neosyringe-ui', link: 'https://github.com/djodjonx/neosyringe/blob/main/packages/ui/CHANGELOG.md' },
+      { text: 'GitHub', link: 'https://github.com/djodjonx/neosyringe' },
+      { text: 'npm', link: 'https://www.npmjs.com/package/@djodjonx/neosyringe' },
     ]
   }
 ]
@@ -96,6 +137,14 @@ const apiSidebar = [
     ]
   }
 ]
+
+/** One tree per section of the site. Only references: the items live in the consts above. */
+export const sidebar = {
+  '/guide/': guideSidebar,
+  '/tools/': toolsSidebar,
+  '/recipes/': recipesSidebar,
+  '/api/': apiSidebar,
+}
 
 export default withMermaid(defineConfig({
   title: 'NeoSyringe',
@@ -154,34 +203,9 @@ export default withMermaid(defineConfig({
   themeConfig: {
     logo: '/logo.png',
 
-    nav: [
-      { text: 'Guide', link: '/guide/quick-start' },
-      { text: 'API', link: '/api/functions' },
-      {
-        text: 'Examples',
-        items: [
-          { text: 'Basic Usage', link: '/guide/registering' },
-          { text: 'Parent Container', link: '/guide/parent-container' },
-          { text: 'Migrate from another DI library', link: '/guide/migrate-from-other-di' },
-          { text: 'Upgrading', link: '/guide/upgrading' },
-        ]
-      },
-      {
-        text: 'Links',
-        items: [
-          { text: 'GitHub', link: 'https://github.com/djodjonx/neosyringe' },
-          { text: 'NPM', link: 'https://www.npmjs.com/package/@djodjonx/neosyringe' },
-          { text: 'Changelog', link: 'https://github.com/djodjonx/neosyringe/blob/main/CHANGELOG.md' },
-        ]
-      }
-    ],
+    nav,
 
-    sidebar: {
-      '/guide/': guideSidebar,
-      '/tools/': guideSidebar,
-      '/recipes/': guideSidebar,
-      '/api/': apiSidebar,
-    },
+    sidebar,
 
     socialLinks: [
       { icon: 'github', link: 'https://github.com/djodjonx/neosyringe' },
