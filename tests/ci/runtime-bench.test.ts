@@ -1028,7 +1028,7 @@ describe('runtime bench', () => {
       '132-135': [/if \(lockCount\)/, /return \{/],
       '143-157': [/fixedCount !== undefined/, /return \{ metric: 'warm-resolve'/],
       '159-175': [/for \(let attempt/, /used = grown/],
-      '180-183': [/function verifyScopeRelease/, /^}/],
+      '180-183': [/function verifyScopeRelease/, /^\s*}/],
       '207-210': [/async function takeBatch/, /const started = now\(\)/],
       '208-216': [/const state = typeof op\.prepare/, /return elapsedNs/],
       '214': [/await op\.check/, /await op\.check/],
