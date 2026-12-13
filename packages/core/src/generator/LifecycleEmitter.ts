@@ -1362,10 +1362,8 @@ function registrationOf(slot: DisposalSlot): string {
  */
 function disposeSlotMembers(slots: DisposalSlot[]): string {
   const members = [
-    `declare private _neoAt: unknown; declare private _neoMissed: unknown[];
-  private _neoMiss(__neoErrors: unknown[], __neoError: unknown, __neoKey: unknown = this._neoAt): void { __neoErrors.push(__neoError); this._neoMissed.push(__neoKey); }
+    `private _neoMiss(__neoErrors: unknown[], __neoLost: unknown[], __neoError: unknown, __neoKey: unknown): void { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
   private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
-    this._neoAt = __neoKey;
     if (!this.instances.has(__neoKey)) return __neoSeen;
     const __neoInst = this.instances.get(__neoKey);
     if (__neoInst != null) {
@@ -1376,19 +1374,18 @@ function disposeSlotMembers(slots: DisposalSlot[]): string {
   }`,
   ];
   if (slots.some((slot) => !slot.late)) {
-    members.push(`private _neoPend(__neoResult: unknown, __neoPending: unknown[]): void {
+    members.push(`private _neoPend(__neoResult: unknown, __neoPending: unknown[], __neoKey: unknown): void {
     if (__neoResult && typeof (__neoResult as { then?: unknown }).then === 'function') {
       const __neoHeld = Promise.resolve(__neoResult);
       void __neoHeld.then(undefined, () => {});
-      __neoPending.push([__neoHeld, this._neoAt]);
+      __neoPending.push([__neoHeld, __neoKey]);
     }
   }`);
   }
   if (slots.some((slot) => slot.late)) {
-    members.push(`private _neoLateEnd(__neoResult: unknown, __neoErrors: unknown[]): Promise<unknown> | undefined {
+    members.push(`private _neoLateEnd(__neoResult: unknown, __neoErrors: unknown[], __neoLost: unknown[], __neoKey: unknown): Promise<unknown> | undefined {
     if (!(__neoResult && typeof (__neoResult as { then?: unknown }).then === 'function')) return undefined;
-    const __neoKey = this._neoAt;
-    return Promise.resolve(__neoResult).then(undefined, (__neoDisposeError: unknown) => { this._neoMiss(__neoErrors, __neoDisposeError, __neoKey); });
+    return Promise.resolve(__neoResult).then(undefined, (__neoDisposeError: unknown) => { this._neoMiss(__neoErrors, __neoLost, __neoDisposeError, __neoKey); });
   }`);
   }
   return members.join('\n\n  ');
@@ -1405,16 +1402,16 @@ function disposeSlotMembers(slots: DisposalSlot[]): string {
  *   slot) or awaited at once (a late slot, through `_neoLateEnd`).
  */
 function disposeSlot(slot: DisposalSlot, immediateAwait: boolean, observation: boolean): string {
-  const tail = (result: string): string => (immediateAwait ? `__neoLate = this._neoLateEnd(${result}, __neoErrors);` : `this._neoPend(${result}, __neoPending);`);
+  const tail = (result: string): string => (immediateAwait ? `__neoLate = this._neoLateEnd(${result}, __neoErrors, __neoLost, __neoK);` : `this._neoPend(${result}, __neoPending, __neoK);`);
   // The plain call of `dispose()` is a statement of its own, so the slot reads as the call it has always been.
   const finish = (call: string, own: boolean): string => {
     if (!observation) return own ? `const __neoResult = ${call}; ${tail('__neoResult')}` : tail(call);
-    return `const __neoOp = this._neoObs().begin('dispose', this._scopeId, ${registrationOf(slot)}); try { ${tail(`this._neoRest(__neoOp, ${call})`)} } catch (__neoThrown) { __neoOp('error', __neoThrown); throw __neoThrown; }`;
+    return `const __neoOp = this._neoObs().begin('dispose', this._scopeId, ${registrationOf(slot)}); try { ${tail(`this._neoRest(__neoOp, ${call})`)} } catch (__neoT) { __neoOp('error', __neoT); throw __neoT; }`;
   };
   const run = slot.guarded
     ? `const __neoRun = this._neoDisposer(__neoGot); if (__neoRun) { ${finish('__neoRun()', false)} }`
     : `const __neoInst = __neoGot as ${DISPOSABLE}; ${finish('__neoInst.dispose()', true)}`;
-  const body = `try { const __neoGot = this._neoTake(${slot.tokenKey}, __neoSeen); if (__neoGot !== __neoSeen) { ${run} } } catch (__neoDisposeError) { this._neoMiss(__neoErrors, __neoDisposeError); }`;
+  const body = `try { const __neoGot = this._neoTake(__neoK = ${slot.tokenKey}, __neoSeen); if (__neoGot !== __neoSeen) { ${run} } } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); }`;
   return immediateAwait ? `{ let __neoLate: Promise<unknown> | undefined; ${body} if (__neoLate) await __neoLate; }` : body;
 }
 
@@ -1424,19 +1421,19 @@ function disposeSlot(slot: DisposalSlot, immediateAwait: boolean, observation: b
  * the output's lib must provide.
  */
 function disposalFailure(formatToken: string): string {
-  return `new AggregateError(__neoErrors, '[' + this.name + '] disposal failed: ' + this._neoMissed.map(${formatToken}).join(', '))`;
+  return `new AggregateError(__neoErrors, '[' + this.name + '] disposal failed: ' + __neoLost.map(${formatToken}).join(', '))`;
 }
 
 function sharedDisposalLines(slots: DisposalSlot[], awaitClose: boolean, observation = false): string[] {
   if (slots.length === 0) return ['this.instances.clear();'];
-  const lines = ['const __neoSeen = new Set();', 'const __neoErrors: unknown[] = [];', 'this._neoMissed = [];'];
+  const lines = ['const __neoSeen = new Set();', 'const __neoErrors: unknown[] = [];', 'const __neoLost: unknown[] = [];', 'let __neoK: unknown;'];
   const early = slots.filter((slot) => !slot.late);
   const late = slots.filter((slot) => slot.late);
   const defer = awaitClose && early.length > 0;
   if (defer) lines.push('const __neoPending: unknown[] = [];');
   for (const slot of early) lines.push(disposeSlot(slot, false, observation));
   if (defer) {
-    lines.push('for (const __neoPendingItem of __neoPending) { const [__neoHeld, __neoKey] = __neoPendingItem as [unknown, unknown]; try { await __neoHeld; } catch (__neoDisposeError) { this._neoMiss(__neoErrors, __neoDisposeError, __neoKey); } }');
+    lines.push('for (const __neoPendingItem of __neoPending) { const [__neoHeld, __neoKey] = __neoPendingItem as [unknown, unknown]; try { await __neoHeld; } catch (__neoDisposeError) { this._neoMiss(__neoErrors, __neoLost, __neoDisposeError, __neoKey); } }');
   }
   for (const slot of late) lines.push(disposeSlot(slot, true, observation));
   lines.push('this.instances.clear();');
