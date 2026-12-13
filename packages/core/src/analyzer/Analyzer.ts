@@ -1,6 +1,7 @@
 import type * as ts from 'typescript';
 import type { DependencyGraph, AnalysisResult, AnalysisError, ValidationMode } from './types';
 import { snapshotFor, type ProjectSnapshot } from './snapshot';
+import { withOriginMemo } from './shared/projectRelative';
 
 export {
   DuplicateRegistrationError,
@@ -63,7 +64,7 @@ export class Analyzer {
    * @see {@link extractAllErrors} for batch error extraction
    */
   public extract(): DependencyGraph {
-    return this.snapshot().merged();
+    return withOriginMemo(() => this.snapshot().merged());
   }
 
   /**
@@ -85,7 +86,7 @@ export class Analyzer {
    * @returns One DependencyGraph per defineBuilderConfig in the program.
    */
   public extractAll(): DependencyGraph[] {
-    return [...this.snapshot().graphs()];
+    return withOriginMemo(() => [...this.snapshot().graphs()]);
   }
 
   /**
@@ -99,7 +100,7 @@ export class Analyzer {
    * @see {@link extractForFile} for single-file analysis
    */
   public extractAllErrors(): AnalysisError[] {
-    return [...this.snapshot().diagnostics()];
+    return withOriginMemo(() => [...this.snapshot().diagnostics()]);
   }
 
   /**
@@ -113,9 +114,11 @@ export class Analyzer {
    * @see {@link extractAllErrors} for batch analysis
    */
   public extractForFile(fileName: string): AnalysisResult {
-    const snapshot = this.snapshot();
-    // TypeScript stores forward slashes, including on Windows.
-    const normalized = fileName.replace(/\\/g, '/');
-    return { configs: snapshot.configs(), errors: [...snapshot.diagnosticsOfFile(normalized)] };
+    return withOriginMemo(() => {
+      const snapshot = this.snapshot();
+      // TypeScript stores forward slashes, including on Windows.
+      const normalized = fileName.replace(/\\/g, '/');
+      return { configs: snapshot.configs(), errors: [...snapshot.diagnosticsOfFile(normalized)] };
+    });
   }
 }
