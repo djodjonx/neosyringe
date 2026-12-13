@@ -42,11 +42,19 @@ function config(count: number): string {
   `;
 }
 
+/** Default-lib and package files, parsed once for the whole file: only the config text changes between programs. */
+const shared = new Map<string, ts.SourceFile | undefined>();
+
+/** TypeScript keeps root file names with forward slashes, whatever the host spelled. */
 function programOf(file: string, code: string): ts.Program {
   const host = ts.createCompilerHost({});
   const original = host.getSourceFile;
-  host.getSourceFile = (name, version) => (name === file ? ts.createSourceFile(file, code, version) : original(name, version));
-  return ts.createProgram([file], {}, host);
+  host.getSourceFile = (name, version) => {
+    if (name === file) return ts.createSourceFile(file, code, version);
+    if (!shared.has(name)) shared.set(name, original(name, version));
+    return shared.get(name);
+  };
+  return ts.createProgram([file], { types: [] }, host);
 }
 
 /** True when `target` is the file, the root, or a parent of either. */
@@ -57,7 +65,8 @@ function counted(target: string, root: string, file: string): boolean {
 }
 
 /** One `extractAll` under `root`: what it answers, and the number of counted node:fs lookups. */
-function run(root: string, file: string, count: number) {
+function run(root: string, spelled: string, count: number) {
+  const file = spelled.replace(/\\/g, '/');
   const program = programOf(file, config(count));
   lookups.length = 0;
   const graphs = TSContext.runWithProjectRoot(root, () => new Analyzer(program).extractAll());
