@@ -241,6 +241,8 @@ Decisions, one per failing command:
 | `bench-budget` | `scripts/ci/qualify-performance.mjs` stops at the first group that is not a pass. The groups of sizes 1000 and 5000 were not measured. | Not measured, never read as passed. Tooling defect #244. |
 | `qualify` (full profile) | `REFUSED: MISSING_EVIDENCE: empty execution contract: unit` (`scripts/ci/lib/qualification.mjs:417`). The rows `unit` and `e2e` of the ledger have `"proof": []`. No `ledger.json` was written. The commands `unit` and `e2e` themselves exited 0. | Both rows go back to `pending`. No proof is invented. Tooling defect #244. |
 
+Since the fix of #244, `scripts/ci/qualify-performance.mjs` measures every group of the plan, whatever the group before gave. Each group gets one verdict, printed as `performance group <id>: <verdict>`, with a reason after a second colon when there is one: `pass`, `fail`, `inconclusive` or `error`. The same lines are written to `performance-groups.txt` in `--out`. A measure that exits non-zero but wrote its report is still compared, `budget.log` is written, and the group is not `pass`. A step with no usable report makes the group `error` with the step and the reason, and the next group runs. The output holds one line `verdict pass` when every group passes, else one line `verdict fail`, and `qualification.json` exists only for a pass. A candidate, tarball or baseline revision that does not match, or a build that changed during a group, still refuses the whole run with no group line. The row above is the record of run `49032332363` and stays as written.
+
 The ledger (`qualification-ledger.json`) records this run: 23 rows `passed`, 12 `pending`. A row is `passed` only when every command exited 0 in this run.
 
 The decision on the full profile:
