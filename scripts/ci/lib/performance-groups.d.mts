@@ -1,0 +1,74 @@
+export interface BuildIdentity {
+  readonly sourceSha: string;
+  readonly dirty: boolean;
+  readonly lockfileSha256: string;
+  readonly coreDistSha256: string;
+}
+
+export interface PerformanceGroup {
+  readonly id: string;
+  readonly baselineSha: string;
+  readonly sizes: readonly number[];
+  readonly shapes: readonly string[];
+  readonly profiles: readonly string[];
+  readonly modes: readonly string[];
+}
+
+export interface PerformancePlan {
+  readonly schemaVersion: 1;
+  readonly processes: number;
+  readonly samples: number;
+  readonly groups: readonly PerformanceGroup[];
+}
+
+/** One long measure step. `report` and `log` are the files of the step. */
+export interface MeasureStep {
+  readonly group: PerformanceGroup;
+  readonly name: string;
+  readonly root: string;
+  readonly extra: Readonly<Record<string, string>>;
+  readonly report: string;
+  readonly log: string;
+}
+
+/** `status` is the exit code, null when the process did not exit. `error` is a spawn error, a timeout or a signal. */
+export interface MeasureDone {
+  readonly status: number | null;
+  readonly error?: string;
+}
+
+export type GroupVerdict = 'pass' | 'fail' | 'inconclusive' | 'error';
+
+export interface GroupRecord {
+  readonly id: string;
+  readonly verdict: GroupVerdict;
+  readonly reason?: string;
+  readonly baseline: BuildIdentity;
+  readonly candidate: BuildIdentity;
+  readonly baselineReportSha256?: string;
+  readonly candidateReportSha256?: string;
+}
+
+export interface GroupsResult {
+  readonly lines: readonly string[];
+  readonly groups: readonly GroupRecord[];
+  readonly verdict: 'pass' | 'fail';
+  readonly exitCode: 0 | 1;
+}
+
+export interface GroupsOptions {
+  readonly plan: PerformancePlan;
+  readonly candidateRoot: string;
+  readonly baselinesDir: string;
+  readonly outDir: string;
+  readonly measure: (step: MeasureStep) => MeasureDone;
+}
+
+export interface ReceiptInput {
+  readonly sourceSha: string;
+  readonly artifactSet: string;
+  readonly planSha256: string;
+}
+
+export function runGroups(options: GroupsOptions): GroupsResult;
+export function receiptOf(result: GroupsResult, input: ReceiptInput): Record<string, unknown> | null;
