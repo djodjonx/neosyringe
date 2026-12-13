@@ -30,6 +30,23 @@ export function canonicalPath(file: string): string {
   return real;
 }
 
+/** The answers of one analysis call, keyed by root and file. Undefined outside a call: nothing outlives it. */
+let memo: Map<string, string> | undefined;
+
+/**
+ * Runs `read` with `relativeToRoot` answering each `(root, file)` once. The memo is released when the outermost call
+ * returns, so a link that moves between two analyses is read again by the next one. A nested call shares the memo.
+ */
+export function withOriginMemo<T>(read: () => T): T {
+  const outermost = memo === undefined;
+  if (outermost) memo = new Map();
+  try {
+    return read();
+  } finally {
+    if (outermost) memo = undefined;
+  }
+}
+
 /**
  * `path.relative(root, file)`, with the links of both paths resolved when the plain spelling leaves the root. A project
  * root reached through a symlink (the temporary folder of macOS, a linked checkout) and a file a bundler spells by its
@@ -39,6 +56,11 @@ export function canonicalPath(file: string): string {
 export function relativeToRoot(root: string, file: string): string {
   const plain = path.relative(root, file);
   if (!leaves(plain)) return plain;
+  const key = `${root}\0${file}`;
+  const known = memo?.get(key);
+  if (known !== undefined) return known;
   const real = path.relative(canonicalPath(root), canonicalPath(file));
-  return leaves(real) ? plain : real;
+  const answer = leaves(real) ? plain : real;
+  memo?.set(key, answer);
+  return answer;
 }
