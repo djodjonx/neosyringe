@@ -40,7 +40,7 @@ describe('A1 an early slot calls _neoPend only for a truthy result', () => {
         // Own slot, guarded factory slot, and in an async graph the guarded slot of the async factory.
         expect(lines.length, 'one slot per service').toBe(timing === 'async' ? 3 : 2);
         for (const line of lines) {
-          expect(line, 'the disposer is still called at the slot').toMatch(/\.dispose\(\)|__neoRun\(\)/);
+          expect(line, 'the disposer is still called at the slot').toMatch(/\.dispose\(\)|this\._neoDisposer\(/);
           const calls = line.match(/this\._neoPend\(/g)?.length ?? 0;
           expect(calls, `the slot reaches _neoPend once: ${line.trim()}`).toBe(1);
           // `if (<local>) this._neoPend(<local>, ...)`: the same local is tested and handed over.
