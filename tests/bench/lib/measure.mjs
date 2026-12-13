@@ -5,7 +5,9 @@
 // Calibration (calibrateCase) picks k until one probe lasts twice the minimum.
 // Its samples are not kept. A prescribed k is checked like a kept sample:
 // one probe under the minimum is an error, a probe at or above it keeps k.
-// Measurement at a fixed k never grows it. Two warmup batches are discarded.
+// Measurement at a fixed k never grows it. Warmup batches are discarded until at least two
+// are gone and their summed time() duration reaches WARMUP_FACTOR x the minimum, or
+// WARMUP_CAP batches are gone. The search paths keep a flat two-batch warmup.
 // A kept sample under the minimum is counted in shortSamples.
 import { performance } from 'node:perf_hooks';
 
@@ -13,6 +15,15 @@ export const SAMPLE_MINIMUM_TICKS = 1000;
 export const SAMPLE_MINIMUM_FLOOR_NS = 1_000_000;
 const BATCH_CAP = 10_000_000;
 const WARMUP_BATCHES = 2;
+const WARMUP_FACTOR = 100;
+const WARMUP_CAP = 2 * WARMUP_FACTOR;
+
+// Shared by warm-resolve at a fixed count and the batch metrics at a fixed k.
+// discarded batches so far and their summed time() duration in ns.
+function warmupSettled(discarded, summedNs, minimumNs) {
+  if (discarded >= WARMUP_CAP) return true;
+  return discarded >= WARMUP_BATCHES && summedNs >= WARMUP_FACTOR * minimumNs;
+}
 
 export function makeOrder(size, count, seed = 0x12345678) {
   if (!Number.isInteger(size) || size < 1 || !Number.isInteger(count) || count < 1) {
@@ -132,9 +143,14 @@ export function benchmarkResolve({
   if (fixedCount !== undefined) {
     const samples = [];
     let shortSamples = 0;
-    for (let batch = -WARMUP_BATCHES; batch < batches; batch += 1) {
+    let discarded = 0;
+    let summedNs = 0;
+    while (!warmupSettled(discarded, summedNs, minimumNs)) {
+      summedNs += run(used);
+      discarded += 1;
+    }
+    for (let batch = 0; batch < batches; batch += 1) {
       const elapsed = run(used);
-      if (batch < 0) continue;
       if (!fits(elapsed, minimumNs, false)) shortSamples += 1;
       samples.push(perOpNs(elapsed, used, perCall));
     }
@@ -203,9 +219,14 @@ async function takeBatch(op, k, now, gc) {
 async function measureFixed(op, sampleCount, now, minimumNs, k, gc) {
   const samples = [];
   let shortSamples = 0;
-  for (let batch = -WARMUP_BATCHES; batch < sampleCount; batch += 1) {
+  let discarded = 0;
+  let summedNs = 0;
+  while (!warmupSettled(discarded, summedNs, minimumNs)) {
+    summedNs += await takeBatch(op, k, now, gc);
+    discarded += 1;
+  }
+  for (let batch = 0; batch < sampleCount; batch += 1) {
     const elapsed = await takeBatch(op, k, now, gc);
-    if (batch < 0) continue;
     if (!fits(elapsed, minimumNs, false)) shortSamples += 1;
     samples.push(elapsed / k);
   }
