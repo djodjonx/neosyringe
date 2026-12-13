@@ -21,7 +21,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { artifactSetOf, QualificationRefused, readCandidate, sourceShaOf, verifyCandidate } from './lib/candidate.mjs';
-import { assertQualified, assertReleaseQualified, COMMANDS, executedLedger, gapsOf, RELEASE_COMMANDS, runCommands } from './lib/qualification.mjs';
+import { assertQualified, assertReleaseQualified, COMMANDS, executedGaps, gapsOf, RELEASE_COMMANDS, runCommands } from './lib/qualification.mjs';
 
 function option(name) {
   const at = process.argv.indexOf(name);
@@ -82,8 +82,9 @@ try {
     assertReleaseQualified(input);
   } else {
     ledger = JSON.parse(readFileSync(path.resolve(ledgerPath), 'utf8'));
-    if (run) ledger = executedLedger({ ...input, ledger });
-    const gaps = gapsOf({ ...input, ledger });
+    let gaps;
+    if (run) ({ ledger, gaps } = executedGaps({ ...input, ledger }));
+    else gaps = gapsOf({ ...input, ledger });
     for (const gap of gaps) console.log(`REFUSED: ${gap.id}: ${gap.code}: ${gap.message}`);
     if (gaps.length > 0) process.exit(1);
     assertQualified({ ...input, ledger });
