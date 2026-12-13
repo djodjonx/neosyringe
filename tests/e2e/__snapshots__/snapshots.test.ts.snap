@@ -3425,7 +3425,7 @@ class NeoContainer {
     const __neoLost: unknown[] = [];
     let __neoK: unknown;
     const __neoPending: unknown[] = [];
-    try { const __neoGot = this._neoTake(__neoK = "PropertyToken:ApiService.apiUrl_8db03951", __neoSeen); if (__neoGot !== __neoSeen) { const __neoRun = this._neoDisposer(__neoGot); if (__neoRun) { this._neoPend(__neoRun(), __neoPending, __neoK); } } } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); }
+    try { const __neoG = this._neoTake(__neoK = "PropertyToken:ApiService.apiUrl_8db03951", __neoSeen); if (__neoG !== __neoSeen) { const __neoD = this._neoDisposer(__neoG); if (__neoD) { const __neoR = __neoD(); if (__neoR) this._neoPend(__neoR, __neoPending, __neoK); } } } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); }
     for (const __neoPendingItem of __neoPending) { const [__neoHeld, __neoKey] = __neoPendingItem as [unknown, unknown]; try { await __neoHeld; } catch (__neoDisposeError) { this._neoMiss(__neoErrors, __neoLost, __neoDisposeError, __neoKey); } }
     this.instances.clear();
     this.overrides.clear();

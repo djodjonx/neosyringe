@@ -1353,7 +1353,8 @@ function registrationOf(slot: DisposalSlot): string {
  *   (`__neoSeen`) or a key that was never built is not the slot's to dispose and answers `__neoSeen` itself, which no
  *   cache holds; a live one is marked seen before its disposer runs. Whatever else it answers, `null` included, is called
  *   at the slot, so a missing method throws the same TypeError as before;
- * - `_neoPend` wraps the promise a disposer returned with `Promise.resolve`, attaches a rejection handler when it
+ * - `_neoPend` is called by an early slot only for a truthy result (a falsy one is never a thenable, and a call per slot is
+ *   what V8 stops inlining, #241); it wraps the promise a disposer returned with `Promise.resolve`, attaches a rejection handler when it
  *   collects it so a rejection is never unhandled, and stores the wrapped promise on `__neoPending`; the await loop
  *   of `sharedDisposalLines` then reads each outcome in slot order;
  * - `_neoLateEnd` answers a promise the disposer returned, with its rejection gathered, for the caller to await at once
@@ -1405,13 +1406,16 @@ function disposeSlot(slot: DisposalSlot, immediateAwait: boolean, observation: b
   const tail = (result: string): string => (immediateAwait ? `__neoLate = this._neoLateEnd(${result}, __neoErrors, __neoLost, __neoK);` : `this._neoPend(${result}, __neoPending, __neoK);`);
   // The plain call of `dispose()` is a statement of its own, so the slot reads as the call it has always been.
   const finish = (call: string, own: boolean): string => {
+    // An early slot reads the result into a local and hands it to `_neoPend` only when it is truthy: a falsy value is
+    // never a thenable, and the member call per slot is what V8 no longer inlines into `_close` (#241).
+    if (!observation && !immediateAwait) return `const __neoR = ${call}; if (__neoR) ${tail('__neoR')}`;
     if (!observation) return own ? `const __neoResult = ${call}; ${tail('__neoResult')}` : tail(call);
     return `const __neoOp = this._neoObs().begin('dispose', this._scopeId, ${registrationOf(slot)}); try { ${tail(`this._neoRest(__neoOp, ${call})`)} } catch (__neoT) { __neoOp('error', __neoT); throw __neoT; }`;
   };
   const run = slot.guarded
-    ? `const __neoRun = this._neoDisposer(__neoGot); if (__neoRun) { ${finish('__neoRun()', false)} }`
-    : `const __neoInst = __neoGot as ${DISPOSABLE}; ${finish('__neoInst.dispose()', true)}`;
-  const body = `try { const __neoGot = this._neoTake(__neoK = ${slot.tokenKey}, __neoSeen); if (__neoGot !== __neoSeen) { ${run} } } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); }`;
+    ? `const __neoD = this._neoDisposer(__neoG); if (__neoD) { ${finish('__neoD()', false)} }`
+    : `const __neoInst = __neoG as ${DISPOSABLE}; ${finish('__neoInst.dispose()', true)}`;
+  const body = `try { const __neoG = this._neoTake(__neoK = ${slot.tokenKey}, __neoSeen); if (__neoG !== __neoSeen) { ${run} } } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); }`;
   return immediateAwait ? `{ let __neoLate: Promise<unknown> | undefined; ${body} if (__neoLate) await __neoLate; }` : body;
 }
 
