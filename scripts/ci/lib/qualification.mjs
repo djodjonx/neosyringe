@@ -409,20 +409,35 @@ export function assertQualified({ ledger, results, logsDir, root, sourceSha, art
   );
 }
 
-/** Derives the execution status from this run, without editing the planning ledger in the checkout. */
-export function executedLedger(input) {
+/**
+ * Derives the execution status from this run, without editing the planning ledger in the checkout, and lists every gap
+ * of the run: `{ ledger, gaps }`, each gap `{ id, code, message }`. In order: the rows with an empty execution contract
+ * (no command, or no proof and no command of its own id: a row is its own proof when its id is one of its commands),
+ * the proofs no command of their row runs (one per ref, id of the row), the commands of COMMANDS that failed or left no
+ * log (id of the command; all of them stay mandatory even if no row names one), then every gap of `gapsOf`.
+ */
+export function executedGaps(input) {
   const entries = input.ledger.entries.map(entry => ({ ...entry, status: 'passed' }));
   const ledger = { entries };
+  const gaps = [];
   for (const entry of entries) {
-    if (!entry.commands.length || !entry.proof.length) throw new QualificationRefused('MISSING_EVIDENCE', `empty execution contract: ${entry.id}`);
+    if (!entry.commands.length || (!entry.proof.length && !entry.commands.includes(entry.id))) {
+      gaps.push({ id: entry.id, code: 'MISSING_EVIDENCE', message: `empty execution contract: ${entry.id}` });
+    }
   }
-  const uncovered = proofsNobodyRuns(ledger);
-  if (uncovered.length) throw new QualificationRefused('MISSING_EVIDENCE', `unexecuted proof: ${uncovered[0].ref}`);
-  // All commands remain mandatory for the full qualification, even if a ledger row omitted one.
+  for (const { id, ref } of proofsNobodyRuns(ledger)) gaps.push({ id, code: 'MISSING_EVIDENCE', message: `unexecuted proof: ${ref}` });
   for (const command of COMMANDS) {
     const problem = commandProblem(command.id, input.results, input.logsDir, input);
-    if (problem) throw new QualificationRefused(problem.code, problem.message);
+    if (problem) gaps.push({ id: command.id, ...problem });
   }
+  gaps.push(...gapsOf({ ...input, ledger }));
+  return { ledger, gaps };
+}
+
+/** Derives the execution status from this run; throws a QualificationRefused for the first gap of `executedGaps`. */
+export function executedLedger(input) {
+  const { ledger, gaps: [gap] } = executedGaps(input);
+  if (gap) throw new QualificationRefused(gap.code, gap.message);
   assertQualified({ ...input, ledger });
   return ledger;
 }
