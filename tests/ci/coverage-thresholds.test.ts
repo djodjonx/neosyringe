@@ -7,6 +7,14 @@ import { describe, expect, it } from 'vitest';
 // rows). A threshold in a `packages/<pkg>/vitest.config.ts` may go up, never down: raise it there, this file needs no
 // edit. A lower value, a missing metric or a missing `thresholds` block fails the package.
 
+// Acceptance line -> test (`describe::test`):
+// A1 coverage thresholds of the packages::every package holds its coverage floor
+// A2 coverage thresholds of the packages::a raised threshold passes
+// A3 coverage thresholds of the packages::a lowered threshold fails and names the package and the metric
+// A4 coverage thresholds of the packages::a missing metric or a missing thresholds block fails
+// A5 coverage thresholds of the packages::unplugin config holds the serialize alias on line 8
+// A6 coverage thresholds of the packages::a reworded cli comment still passes
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 type Metric = 'statements' | 'branches' | 'functions' | 'lines';
