@@ -62,6 +62,7 @@ function run(root: string, file: string, count: number) {
   lookups.length = 0;
   const graphs = TSContext.runWithProjectRoot(root, () => new Analyzer(program).extractAll());
   const calls = lookups.filter((target) => counted(target, root, file)).length;
+  expect(graphs).toHaveLength(1);
   const graph = graphs[0]!;
   return {
     calls,
@@ -142,6 +143,13 @@ describe('origin path memo', () => {
     expect(first.tokens).toEqual(['S0_7ea1aac7', 'S1_77cc5359']);
     expect(answer(again)).toEqual(answer(first));
     expect(run(ROOT_B, FILE, 8).calls).toBe(second.calls);
+  });
+
+  it('a config file spelled with backslashes is found in the program and answers like its slash spelling', () => {
+    // TypeScript keeps the root file name with forward slashes, whatever the host spelled: Windows paths from path.join.
+    const spelled = run(ROOT, FILE.replace(/\//g, '\\'), 2);
+    expect(answer(spelled)).toEqual(answer(run(ROOT, FILE, 2)));
+    expect(spelled.tokens).toEqual(['S0_7ea1aac7', 'S1_77cc5359']);
   });
 
   it('a new program after the link target changed sees the new origin', () => {
