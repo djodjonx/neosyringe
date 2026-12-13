@@ -1007,4 +1007,50 @@ describe('runtime bench', () => {
     expect(a.state.calls).toBe(4 + 7);
     expect(b.state.calls).toBe(4 + 7);
   });
+
+  it('every measure.mjs line cited in runtime-cost.md points at the code it names', () => {
+    const doc = readFileSync(path.join(root, 'contributing/benchmarks/runtime-cost.md'), 'utf8');
+    const lines = readFileSync(path.join(root, 'tests/bench/lib/measure.mjs'), 'utf8').split('\n');
+    // cited range -> what its first and last line must hold
+    const named: Record<string, [RegExp, RegExp]> = {
+      '5-7': [/Calibration \(calibrateCase\)/, /one probe under the minimum/],
+      '14-15': [/SAMPLE_MINIMUM_TICKS/, /SAMPLE_MINIMUM_FLOOR_NS/],
+      '17-26': [/WARMUP_BATCHES = 2/, /^}/],
+      '23-26': [/function warmupSettled/, /^}/],
+      '55-71': [/function timerResolutionNs/, /return best \* 1e6/],
+      '74-78': [/function sampleMinimumNs/, /Math\.max\(SAMPLE_MINIMUM_FLOOR_NS/],
+      '81-90': [/function nextK/, /return Math\.min\(snapped, BATCH_CAP\)/],
+      '93-96': [/function fits/, /^}/],
+      '95': [/slack \? minimumNs \* 2 : minimumNs/, /slack \? minimumNs \* 2 : minimumNs/],
+      '98-100': [/function assertCovers/, /^}/],
+      '102-104': [/function perOpNs/, /^}/],
+      '129': [/incorrect resolution/, /incorrect resolution/],
+      '132-135': [/if \(lockCount\)/, /return \{/],
+      '143-157': [/fixedCount !== undefined/, /return \{ metric: 'warm-resolve'/],
+      '159-175': [/for \(let attempt/, /used = grown/],
+      '180-183': [/function verifyScopeRelease/, /^}/],
+      '207-210': [/async function takeBatch/, /const started = now\(\)/],
+      '208-216': [/const state = typeof op\.prepare/, /return elapsedNs/],
+      '214': [/await op\.check/, /await op\.check/],
+      '219-234': [/async function measureFixed/, /^}/],
+      '230-231': [/shortSamples \+= 1/, /samples\.push\(elapsed \/ k\)/],
+      '236-241': [/async function searchK/, /^\s*}/],
+      '236-246': [/async function searchK/, /nextK\(k, elapsed/],
+    };
+    const cited = [...new Set([...doc.matchAll(/measure\.mjs:(\d+(?:-\d+)?)/g)].map((match) => match[1] ?? ''))];
+    expect(cited.length).toBeGreaterThan(0);
+    const wrong: string[] = [];
+    for (const ref of cited) {
+      const patterns = named[ref];
+      const [from, to = from] = ref.split('-').map(Number);
+      if (!patterns || from === undefined) {
+        wrong.push(`${ref}: not a known citation`);
+        continue;
+      }
+      if (!patterns[0].test(lines[from - 1] ?? '') || !patterns[1].test(lines[(to ?? from) - 1] ?? '')) {
+        wrong.push(`${ref}: ${lines[from - 1]?.trim()} ... ${lines[(to ?? from) - 1]?.trim()}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
 });
