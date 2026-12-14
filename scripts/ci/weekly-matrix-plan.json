@@ -40,13 +40,40 @@
       "modes": ["open", "closed"]
     },
     {
-      "id": "large-5000",
+      "id": "large-5000-full-open",
       "group": "large-5000",
       "baselineSha": "09f992cf4a9bcf38c04ce1e015f75ac31f988fd8",
       "sizes": [5000],
       "shapes": ["flat"],
-      "profiles": ["full", "minimal"],
-      "modes": ["open", "closed"]
+      "profiles": ["full"],
+      "modes": ["open"]
+    },
+    {
+      "id": "large-5000-full-closed",
+      "group": "large-5000",
+      "baselineSha": "09f992cf4a9bcf38c04ce1e015f75ac31f988fd8",
+      "sizes": [5000],
+      "shapes": ["flat"],
+      "profiles": ["full"],
+      "modes": ["closed"]
+    },
+    {
+      "id": "large-5000-minimal-open",
+      "group": "large-5000",
+      "baselineSha": "09f992cf4a9bcf38c04ce1e015f75ac31f988fd8",
+      "sizes": [5000],
+      "shapes": ["flat"],
+      "profiles": ["minimal"],
+      "modes": ["open"]
+    },
+    {
+      "id": "large-5000-minimal-closed",
+      "group": "large-5000",
+      "baselineSha": "09f992cf4a9bcf38c04ce1e015f75ac31f988fd8",
+      "sizes": [5000],
+      "shapes": ["flat"],
+      "profiles": ["minimal"],
+      "modes": ["closed"]
     }
   ]
 }

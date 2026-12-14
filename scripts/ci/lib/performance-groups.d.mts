@@ -68,6 +68,10 @@ export interface GroupsOptions {
   readonly baselinesDir: string;
   readonly outDir: string;
   readonly measure: (step: MeasureStep) => MeasureDone;
+  /** Milliseconds. Called once before and once after each step. Default: `performance.now`. */
+  readonly clock?: () => number;
+  /** Receives each `performance step <group> <step>: <s> s` line as the step ends. Default: `console.log`. */
+  readonly onLine?: (line: string) => void;
 }
 
 export interface ReceiptInput {

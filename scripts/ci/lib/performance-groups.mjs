@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertMeasuredGroup } from './performance-plan.mjs';
@@ -9,6 +9,7 @@ import { buildIdentity, sha256 } from '../../../tests/bench/lib/provenance.mjs';
 
 const budgetScript = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../performance-budget.mjs');
 const SUMMARY = 'performance-groups.txt';
+const STEPS = 'performance-steps.txt';
 const json = file => JSON.parse(readFileSync(file, 'utf8'));
 const oneLine = text => String(text).replace(/\s+/g, ' ').trim();
 
@@ -21,11 +22,16 @@ class Unusable extends Error {}
  * `status` is the exit code, `error` a spawn error, a timeout or a signal. It writes `report`.
  * Returns the group lines (none starts with `verdict `), the group records, the run verdict and the exit code.
  * A baseline at the wrong revision and a build that changed during a group throw out of the run: no line, no summary.
+ * Each step that ends prints `performance step <group> <step>: <s> s` through `onLine` (default `console.log`) and appends
+ * it to `performance-steps.txt`, truncated when the run starts. `clock()` gives milliseconds (default `performance.now`);
+ * it is called once before and once after each step, never elsewhere. Those lines are not in `lines`.
  */
-export function runGroups({ plan, candidateRoot, baselinesDir, outDir, measure }) {
+export function runGroups({ plan, candidateRoot, baselinesDir, outDir, measure, clock = () => performance.now(), onLine = line => console.log(line) }) {
   const current = buildIdentity(candidateRoot);
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('NEOSYRINGE_BENCH_')));
   mkdirSync(outDir, { recursive: true });
+  const stepsFile = path.join(outDir, STEPS);
+  writeFileSync(stepsFile, '');
   const groups = [];
   const lines = [];
   for (const group of plan.groups) {
@@ -36,10 +42,21 @@ export function runGroups({ plan, candidateRoot, baselinesDir, outDir, measure }
     mkdirSync(groupDir, { recursive: true });
     // A non-zero exit is kept as a note when the step left a report: the group can still be compared, never `pass`.
     const notes = [];
+    // The duration line comes out when the step ends, also when it ends in an error: the step ran.
+    const timed = (name, run) => {
+      const start = clock();
+      try {
+        return run();
+      } finally {
+        const line = `performance step ${group.id} ${name}: ${((clock() - start) / 1000).toFixed(1)} s`;
+        appendFileSync(stepsFile, `${line}\n`);
+        onLine(line);
+      }
+    };
     const step = (name, root, extra = {}) => {
       const report = path.join(groupDir, `${name}.json`);
       rmSync(report, { force: true });
-      const done = measure({ group, name, root, extra, report, log: path.join(groupDir, `${name}.log`) });
+      const done = timed(name, () => measure({ group, name, root, extra, report, log: path.join(groupDir, `${name}.log`) }));
       if (done.error) throw new Unusable(`${name}: ${done.error}`);
       if (!existsSync(report)) throw new Unusable(`${name}: no report`);
       let parsed;
@@ -72,8 +89,8 @@ export function runGroups({ plan, candidateRoot, baselinesDir, outDir, measure }
         throw new Error('build changed during performance qualification');
       }
       const budgetLog = path.join(groupDir, 'budget.log');
-      const ran = spawnSync(process.execPath, [budgetScript, '--baseline', left.report, '--candidate', right.report, '--strict', ...(plan.gating ? ['--gate', plan.gating.join(',')] : [])],
-        { env, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+      const ran = timed('budget', () => spawnSync(process.execPath, [budgetScript, '--baseline', left.report, '--candidate', right.report, '--strict', ...(plan.gating ? ['--gate', plan.gating.join(',')] : [])],
+        { env, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }));
       writeFileSync(budgetLog, `${ran.stdout ?? ''}\n${ran.stderr ?? ''}`);
       if (ran.error) throw new Unusable(`budget: ${ran.error.message}`);
       const budget = (ran.stdout ?? '').split(/\r?\n/).map(line => /^verdict (pass|fail|inconclusive)$/.exec(line)?.[1]).filter(Boolean).at(-1);
