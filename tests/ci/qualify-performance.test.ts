@@ -176,6 +176,8 @@ interface Behaviour {
   readonly error?: string;
   readonly medians?: Readonly<Record<string, readonly number[]>>;
   readonly caseError?: string;
+  /** Written as the report instead of a measured one. */
+  readonly raw?: unknown;
   /** Runs after the report is written. */
   readonly after?: () => void;
 }
@@ -185,7 +187,8 @@ function measureDouble(fx: Fixture, script: Script): (step: MeasureStep) => Meas
   return (step) => {
     const behaviour = script(step.group.id, step.name);
     if (behaviour.error) return { status: null, error: behaviour.error };
-    if (behaviour.write !== false) {
+    if (behaviour.raw !== undefined) writeFileSync(step.report, JSON.stringify(behaviour.raw));
+    else if (behaviour.write !== false) {
       const calibration = step.name.endsWith('calibration');
       const kFile = step.extra['NEOSYRINGE_BENCH_K_FROM'];
       const k = kFile ? (JSON.parse(readFileSync(kFile, 'utf8')) as { params: { k: unknown } }).params.k : kTable(step.group);
@@ -199,9 +202,15 @@ function measureDouble(fx: Fixture, script: Script): (step: MeasureStep) => Meas
   };
 }
 
-function run(fx: Fixture, script: Script = () => ({})): GroupsResult {
+interface Hooks {
+  readonly clock?: () => number;
+  readonly onLine?: (line: string) => void;
+}
+
+function run(fx: Fixture, script: Script = () => ({}), hooks: Hooks = {}, plan: PerformancePlan = fx.plan): GroupsResult {
   return runGroups({
-    plan: fx.plan,
+    ...hooks,
+    plan,
     candidateRoot: fx.candidateRoot,
     baselinesDir: fx.baselinesDir,
     outDir: fx.outDir,
@@ -338,5 +347,157 @@ describe('qualify-performance runs every group', () => {
     expect(guide).toContain('`scripts/ci/qualify-performance.mjs` measures every group of the plan');
     expect(guide).toContain('`pass`, `fail`, `inconclusive` or `error`');
     expect(guide).toContain(`\`${SUMMARY}\``);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The duration of every step, printed when the step ends and kept in a file.
+// ---------------------------------------------------------------------------------------------------------------
+
+const STEPS = 'performance-steps.txt';
+const stepsOf = (fx: Fixture): string => (existsSync(path.join(fx.outDir, STEPS)) ? readFileSync(path.join(fx.outDir, STEPS), 'utf8') : '(no steps file)');
+const STEP_NAMES = ['baseline-calibration', 'candidate-calibration', 'baseline', 'candidate', 'budget'];
+const stepLines = (group: string, seconds: readonly string[]): string[] =>
+  STEP_NAMES.map((name, at) => `performance step ${group} ${name}: ${seconds[at]} s`);
+
+/** A clock that answers the given instants in order and counts its calls; one call too many fails the run. */
+function scripted(values: readonly number[]): { clock: () => number; calls: () => number } {
+  let calls = 0;
+  return {
+    clock: () => {
+      const value = values[calls];
+      calls += 1;
+      if (value === undefined) throw new Error(`the clock was called ${calls} times, ${values.length} were scripted`);
+      return value;
+    },
+    calls: () => calls,
+  };
+}
+
+/** A clock that moves one second at every call: each step lasts 1.0 s. */
+function ticking(): { clock: () => number; calls: () => number } {
+  let calls = 0;
+  return { clock: () => { calls += 1; return calls * 1000; }, calls: () => calls };
+}
+
+function collect(): { lines: string[]; onLine: (line: string) => void } {
+  const lines: string[] = [];
+  return { lines, onLine: line => { lines.push(line); } };
+}
+
+describe('qualify-performance prints the duration of every step', () => {
+  it('each step ends with one duration line, in order, also in the file', () => {
+    const fx = fixture(['only']);
+    const time = scripted([0, 1500, 2000, 4500, 5000, 65_000, 70_000, 73_456, 80_000, 80_049]);
+    const printed = collect();
+    const result = run(fx, () => ({}), { clock: time.clock, onLine: printed.onLine });
+    const expected = stepLines('only', ['1.5', '2.5', '60.0', '3.5', '0.0']);
+    expect(printed.lines).toEqual(expected);
+    expect(stepsOf(fx)).toBe(`${expected.join('\n')}\n`);
+    expect(time.calls()).toBe(10);
+    expect(result.lines).toEqual(['performance group only: pass']);
+  });
+
+  it('two groups give one file with both groups, in order, and no clock call between groups', () => {
+    const fx = fixture(['one', 'two']);
+    const time = ticking();
+    const printed = collect();
+    run(fx, () => ({}), { clock: time.clock, onLine: printed.onLine });
+    const expected = [...stepLines('one', Array(5).fill('1.0')), ...stepLines('two', Array(5).fill('1.0'))];
+    expect(printed.lines).toEqual(expected);
+    expect(stepsOf(fx)).toBe(`${expected.join('\n')}\n`);
+    expect(time.calls()).toBe(20);
+  });
+
+  it('a step without report still gets its duration line', () => {
+    const fx = fixture(['broken']);
+    const time = ticking();
+    const printed = collect();
+    const result = run(fx, (_group, name) => (name === 'candidate' ? { status: 1, write: false } : {}), { clock: time.clock, onLine: printed.onLine });
+    expect(printed.lines).toEqual(stepLines('broken', Array(4).fill('1.0')).slice(0, 4));
+    expect(printed.lines.some(line => line.endsWith('budget: 1.0 s'))).toBe(false);
+    expect(printed.lines.filter(line => line.startsWith('verdict '))).toEqual([]);
+    expect(time.calls()).toBe(8);
+    expect(result.lines).toEqual(['performance group broken: error: candidate: no report']);
+  });
+
+  it('a step that fails first leaves one line and no clock call for the steps skipped', () => {
+    const fx = fixture(['early']);
+    const time = ticking();
+    const printed = collect();
+    const result = run(fx, (_group, name) => (name === 'baseline-calibration' ? { error: 'not measured here' } : {}), { clock: time.clock, onLine: printed.onLine });
+    expect(printed.lines).toEqual(['performance step early baseline-calibration: 1.0 s']);
+    expect(time.calls()).toBe(2);
+    expect(result.lines).toEqual(['performance group early: error: baseline-calibration: not measured here']);
+  });
+
+  it('a budget without verdict still gets its budget line', () => {
+    const fx = fixture(['mute']);
+    const time = ticking();
+    const printed = collect();
+    const result = run(fx, (_group, name) => (name === 'baseline' ? { raw: {} } : {}), { clock: time.clock, onLine: printed.onLine });
+    expect(printed.lines).toEqual(stepLines('mute', Array(5).fill('1.0')));
+    expect(time.calls()).toBe(10);
+    expect(result.lines[0]).toContain('performance group mute: error: budget: no verdict');
+  });
+
+  it('the gate plan prints the same step lines', () => {
+    const fx = fixture(['only']);
+    const gate: PerformancePlan = { ...fx.plan, gating: ['create'] };
+    const time = ticking();
+    const printed = collect();
+    const result = run(fx, () => ({}), { clock: time.clock, onLine: printed.onLine }, gate);
+    expect(printed.lines).toEqual(stepLines('only', Array(5).fill('1.0')));
+    expect(printed.lines.filter(line => line.startsWith('verdict '))).toEqual([]);
+    expect(result.lines).toEqual(['performance group only: pass']);
+    expect(result.exitCode).toBe(0);
+  });
+
+  it('without onLine the step lines go to stdout before the group lines', () => {
+    const fx = fixture(['only']);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      const result = runGroups({ plan: fx.plan, candidateRoot: fx.candidateRoot, baselinesDir: fx.baselinesDir, outDir: fx.outDir, measure: measureDouble(fx, () => ({})) });
+      // When runGroups returns, the runner has not printed any group line yet: the step lines are already out.
+      const printed = log.mock.calls.map(call => String(call[0]));
+      expect(printed).toHaveLength(5);
+      printed.forEach((line, at) => expect(line).toMatch(new RegExp(`^performance step only ${STEP_NAMES[at]}: \\d+\\.\\d s$`)));
+      expect(result.lines).toEqual(['performance group only: pass']);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it('the steps file keeps the finished steps when the run throws', () => {
+    const fx = fixture(['one']);
+    const change = (): void => writeFileSync(path.join(fx.candidateRoot, 'packages/core/dist/index.js'), 'export const marker = "changed";\n');
+    const time = ticking();
+    const printed = collect();
+    expect(() => run(fx, (_group, name) => (name === 'candidate' ? { after: change } : {}), { clock: time.clock, onLine: printed.onLine }))
+      .toThrow('build changed during performance qualification');
+    const expected = stepLines('one', Array(4).fill('1.0')).slice(0, 4);
+    expect(stepsOf(fx)).toBe(`${expected.join('\n')}\n`);
+    expect(printed.lines).toEqual(expected);
+    expect(existsSync(path.join(fx.outDir, SUMMARY))).toBe(false);
+  });
+
+  it('a second run in the same out directory leaves only its own lines', () => {
+    const fx = fixture(['first']);
+    run(fx, () => ({}), { clock: ticking().clock, onLine: () => undefined });
+    expect(stepsOf(fx).trimEnd().split('\n')).toHaveLength(5);
+    const second: PerformancePlan = { ...fx.plan, groups: [{ ...(fx.plan.groups[0] as PerformanceGroup), id: 'second' }] };
+    run(fx, (_group, name) => (name === 'baseline-calibration' ? { error: 'stop' } : {}), { clock: ticking().clock, onLine: () => undefined }, second);
+    expect(stepsOf(fx)).toBe('performance step second baseline-calibration: 1.0 s\n');
+  });
+
+  it('the steps file is truncated before the first baseline check', () => {
+    const fx = fixture(['one']);
+    mkdirSync(fx.outDir, { recursive: true });
+    writeFileSync(path.join(fx.outDir, STEPS), 'performance step stale baseline: 9.9 s\n');
+    const wrong = 'b'.repeat(40);
+    makeRepo(path.join(fx.baselinesDir, wrong), 'elsewhere');
+    const bad: PerformancePlan = { ...fx.plan, groups: [{ ...(fx.plan.groups[0] as PerformanceGroup), baselineSha: wrong }] };
+    expect(() => run(fx, () => ({}), { clock: ticking().clock, onLine: () => undefined }, bad)).toThrow('baseline revision mismatch');
+    expect(stepsOf(fx)).toBe('');
   });
 });
