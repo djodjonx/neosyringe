@@ -170,6 +170,8 @@ describe('L4 _borrowed is created on the first borrow', () => {
         await ready(variant, child);
         const first = scopeOf(child);
         const second = scopeOf(child);
+        await ready(variant, first);
+        await ready(variant, second);
         expect(Reflect.get(first, '_borrowed'), `${tag(variant)} first before`).toBeUndefined();
         expect(Reflect.get(second, '_borrowed'), `${tag(variant)} second before`).toBeUndefined();
         const taken: unknown = use(first, 'resolve', built.id('Tick'));
