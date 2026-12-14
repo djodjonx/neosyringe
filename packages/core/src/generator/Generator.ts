@@ -972,13 +972,16 @@ function containerState(
   hoistLife = false,
 ): { stateFields: string; eagerField: string } {
   const seeds = borrowedSeeds(graph);
-  const seedArg = seeds.length === 0
-    ? ''
-    : `((__neoSeeds: readonly unknown[]) => __neoSeeds.filter((__neoHeld): __neoHeld is object => ${BORROWED_HELD}))([${seeds.join(', ')}])`;
-  const borrowed = `private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } = new WeakSet<object>(${seedArg});
+  // No seed: the key exists and holds `undefined`, the set is created by the first `_neoBorrow`. A seed creates it here.
+  const initial = seeds.length === 0
+    ? 'undefined'
+    : `new WeakSet<object>(((__neoSeeds: readonly unknown[]) => __neoSeeds.filter((__neoHeld): __neoHeld is object => ${BORROWED_HELD}))([${seeds.join(', ')}]))`;
+  const borrowed = `private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } | undefined = ${initial};
   private _neoBorrow(__neoHeld: unknown): void {
-    if (typeof __neoHeld === 'function') this._borrowed.add(__neoHeld);
-    else if (${BORROWED_OBJECT}) this._borrowed.add(__neoHeld);
+    if (typeof __neoHeld === 'function' || (${BORROWED_OBJECT})) {
+      if (this._borrowed === undefined) this._borrowed = new WeakSet<object>();
+      this._borrowed.add(__neoHeld as object);
+    }
   }`;
   const scopeFields = `private _closed = false;
   ${borrowed}

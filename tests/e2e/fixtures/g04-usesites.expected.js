@@ -31,12 +31,13 @@ class NeoContainer_ca67a3a56f201b242129f496 {
     resolveListeners = NeoContainer_ca67a3a56f201b242129f496.__neoNoListeners;
     _failure;
     _closed = false;
-    _borrowed = new WeakSet();
+    _borrowed = undefined;
     _neoBorrow(__neoHeld) {
-        if (typeof __neoHeld === 'function')
+        if (typeof __neoHeld === 'function' || (typeof __neoHeld === 'object' && __neoHeld !== null)) {
+            if (this._borrowed === undefined)
+                this._borrowed = new WeakSet();
             this._borrowed.add(__neoHeld);
-        else if (typeof __neoHeld === 'object' && __neoHeld !== null)
-            this._borrowed.add(__neoHeld);
+        }
     }
     _destroyWork;
     // -- Factories --

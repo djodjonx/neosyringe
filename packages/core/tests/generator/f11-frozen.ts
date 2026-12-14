@@ -129,7 +129,7 @@ export const FROZEN_INITIALIZE_FULL = `public initialize(options?: { readonly si
       for (const __neoKey of [...this._initJournal].reverse()) {
         const __neoInst = this.instances.get(__neoKey) as { dispose?: () => unknown } | null | undefined;
         this.instances.delete(__neoKey);
-        if (__neoInst == null || this._borrowed.has(__neoInst) || __neoSeen.has(__neoInst)) continue;
+        if (__neoInst == null || this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) continue;
         __neoSeen.add(__neoInst);
         try {
           const __neoRun = this._neoDisposer(__neoInst);
@@ -278,7 +278,7 @@ export const FROZEN_INITIALIZE_MINIMAL = `public initialize(options?: { readonly
       for (const __neoKey of [...this._initJournal].reverse()) {
         const __neoInst = this.instances.get(__neoKey) as { dispose?: () => unknown } | null | undefined;
         this.instances.delete(__neoKey);
-        if (__neoInst == null || this._borrowed.has(__neoInst) || __neoSeen.has(__neoInst)) continue;
+        if (__neoInst == null || this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) continue;
         __neoSeen.add(__neoInst);
         try {
           const __neoRun = this._neoDisposer(__neoInst);
