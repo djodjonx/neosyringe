@@ -220,6 +220,76 @@ describe('CI workflows', () => {
     expect(checkout?.with.ref).toBe('${{ github.sha }}');
   });
 
+  it('full qualification runs weekly, matrix', () => {
+    const file = '.github/workflows/qualification.yml';
+    const parsed: unknown = parse(readFileSync(path.join(root, file), 'utf8'));
+    if (!isRecord(parsed) || !isRecord(parsed.on)) throw new Error('missing workflow triggers');
+    // One weekly cron (a day of the week, any day of the month) and the manual run.
+    expect(Object.keys(parsed.on).sort()).toEqual(['schedule', 'workflow_dispatch']);
+    const schedule = parsed.on.schedule;
+    expect(Array.isArray(schedule) && schedule.length === 1).toBe(true);
+    const cron = Array.isArray(schedule) && isRecord(schedule[0]) ? schedule[0].cron : undefined;
+    expect(cron).toBe('0 3 * * 0');
+    const fields = typeof cron === 'string' ? cron.split(' ') : [];
+    expect(fields[2]).toBe('*');
+    expect(fields[4]).not.toBe('*');
+    expect(parsed.permissions).toEqual({ contents: 'read' });
+    const jobs = loadJobs(file);
+    expect(Object.keys(jobs)).toEqual(['slice', 'campaign', 'report']);
+    const slicesPath = path.join(root, 'scripts/ci/weekly-matrix-plan.json');
+    expect(existsSync(slicesPath), 'scripts/ci/weekly-matrix-plan.json exists').toBe(true);
+    const ids = (JSON.parse(readFileSync(slicesPath, 'utf8')) as { slices: { id: string }[] }).slices.map(slice => slice.id);
+    const rawJobs = isRecord(parsed.jobs) ? parsed.jobs : {};
+    const strategy = isRecord(rawJobs.slice) && isRecord(rawJobs.slice.strategy) ? rawJobs.slice.strategy : {};
+    expect(strategy['fail-fast']).toBe(false);
+    expect(isRecord(strategy.matrix) ? strategy.matrix.slice : undefined).toEqual(ids);
+    for (const [name, job] of Object.entries(jobs)) {
+      expect(job.continueOnError, `${name} continue-on-error`).toBe(false);
+      expect(job.steps.every(step => !step.continueOnError), `${name} steps continue-on-error`).toBe(true);
+      expect(runs(job).some(command => command.includes('--publish') || command.includes('npm publish') || command.includes('pnpm publish')), `${name} publishes`).toBe(false);
+    }
+    const slice = jobs.slice!;
+    const campaign = jobs.campaign!;
+    const report = jobs.report!;
+    expect(slice.timeoutMinutes).toBeLessThanOrEqual(240);
+    expect(campaign.timeoutMinutes).toBeLessThanOrEqual(240);
+    expect(report.timeoutMinutes).toBeLessThanOrEqual(15);
+    for (const job of [slice, campaign]) {
+      const checkout = job.steps.find(step => step.uses === 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262');
+      expect(checkout?.with.ref).toBe('${{ github.sha }}');
+    }
+    const sliceRuns = runs(slice);
+    expect(sliceRuns.some(command => /prepare-performance-baselines\.mjs\s+--slice \$\{\{ matrix\.slice \}\}/.test(command))).toBe(true);
+    expect(sliceRuns.some(command => /qualify-performance\.mjs[^\n]*--slice \$\{\{ matrix\.slice \}\}/.test(command.replace(/\\?\n/g, ' ')))).toBe(true);
+    const sliceUpload = slice.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
+    expect(sliceUpload?.if).toBe('always()');
+    expect(sliceUpload?.with.name).toBe('weekly-slice-${{ matrix.slice }}');
+    expect(runs(campaign).some(command => command.includes('qualify.mjs') && command.includes('--profile full --run --measure --skip bench-budget'))).toBe(true);
+    const campaignUpload = campaign.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
+    expect(campaignUpload?.if).toBe('always()');
+    expect(campaignUpload?.with.name).toBe('weekly-campaign');
+    // The report is its own job: it runs whatever the others gave, reads their artifacts and their results.
+    expect(report.if).toBe('always()');
+    expect(report.needs).toEqual(['slice', 'campaign']);
+    const download = report.steps.find(step => step.uses?.startsWith('actions/download-artifact@'));
+    expect(download?.uses).toBe('actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093');
+    expect(download?.with.pattern).toBe('weekly-slice-*');
+    const reportStep = report.steps.find(step => step.run?.includes('scripts/ci/weekly-report.mjs'));
+    expect(reportStep?.run).toContain('$GITHUB_STEP_SUMMARY');
+    expect(JSON.stringify(reportStep)).toContain('toJSON(needs)');
+  });
+
+  it('release workflows ignore the weekly run', () => {
+    for (const file of ['.github/workflows/release.yml', '.github/workflows/release-gate.yml']) {
+      const text = readFileSync(path.join(root, file), 'utf8');
+      for (const name of ['qualification.yml', 'Full qualification', 'weekly-slice-', 'weekly-campaign']) {
+        expect(text.includes(name), `${file} names ${name}`).toBe(false);
+      }
+    }
+    // The weekly run does upload what the release workflows must not read.
+    expect(readFileSync(path.join(root, '.github/workflows/qualification.yml'), 'utf8')).toContain('weekly-slice-');
+  });
+
   it('release gate is manual, read-only, bounded, no publishing', () => {
     const file = '.github/workflows/release-gate.yml';
     expect(existsSync(path.join(root, file)), `${file} exists`).toBe(true);

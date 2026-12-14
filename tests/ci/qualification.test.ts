@@ -3,8 +3,8 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { artifactSetOf, QualificationRefused, readCandidate } from '../../scripts/ci/lib/candidate.mjs';
 import type { CandidatePackage } from '../../scripts/ci/lib/candidate.mjs';
 import { assertCandidateReady } from '../../scripts/ci/lib/evidence.mjs';
@@ -573,5 +573,65 @@ describe('B4 qualify.mjs', () => {
     const ran = qualify(['--candidate', candidate.manifest, '--ledger', ledgerFile, '--logs', temp('neosyringe-qualify-logs-'), '--accept-recorded']);
     expect(ran.status).toBe(1);
     expect(ran.stdout).toBe('REFUSED: ARCHIVE_CHANGED: archive changed: @acme/one\n');
+  });
+});
+
+// A weekly campaign measures the performance in slices of its own, so it runs the full profile without `bench-budget`.
+// `qualify --run` itself never starts from a test: the gaps of a run with `--skip` and the outcome the CLI prints are
+// the functions it calls, and the refusals are read from the CLI, which stops before it runs anything.
+describe('B4 qualify.mjs --skip', () => {
+  interface SkipModule {
+    executedGaps?(args: ReturnType<typeof input> & { skip?: readonly string[]; commands?: readonly QualificationCommand[] }): { gaps: { id: string; code: string; message: string }[] };
+    partialOutcome?(args: { gaps: readonly { id: string; code: string; message: string }[]; sourceSha: string; skip: readonly string[] }): { exitCode: number; lines: string[] };
+  }
+  let lib: SkipModule;
+  beforeAll(async () => {
+    lib = (await import(/* @vite-ignore */ pathToFileURL(path.join(root, 'scripts/ci/lib/qualification.mjs')).href)) as SkipModule;
+  });
+
+  /** Every row runs `test-ci`, which runs the proof file; `topic-05` also cites `bench-budget`. */
+  const cited = (entry: LedgerEntry): LedgerEntry => ({ ...entry, commands: entry.id === 'topic-05' ? ['test-ci', 'bench-budget'] : ['test-ci'] });
+
+  function outcome(table: QualificationCommand[], skip: string[]) {
+    expect(typeof lib.executedGaps, 'executedGaps is exported').toBe('function');
+    expect(typeof lib.partialOutcome, 'partialOutcome is exported').toBe('function');
+    const ran = run(table);
+    const { gaps } = lib.executedGaps!({ ...input(ledgerOf([], cited), ran), skip, commands: table });
+    return { gaps, ...lib.partialOutcome!({ gaps, sourceSha: SHA, skip }) };
+  }
+
+  const green = node('test-ci', 'console.log("test-ci ok")');
+
+  it('B4 --skip exit codes', () => {
+    // bench-budget is skipped, so it did not run: neither its own gap nor the row that cites it counts.
+    const partial = outcome([green], ['bench-budget']);
+    expect(partial.gaps).toEqual([]);
+    expect(partial.exitCode).toBe(0);
+    expect(partial.lines).toEqual([`PARTIAL ${SHA}: skipped bench-budget`]);
+    // Without --skip, a bench-budget that ran and failed is a gap of its own and of the row that cites it.
+    const whole = outcome([green, node('bench-budget', 'process.exit(1)')], []);
+    expect(whole.exitCode).toBe(1);
+    expect(whole.gaps.map(gap => gap.id)).toEqual(['bench-budget', 'topic-05']);
+    // A command that ran and failed still fails the run, skip or not.
+    const failed = outcome([node('test-ci', 'process.exit(1)')], ['bench-budget']);
+    expect(failed.exitCode).toBe(1);
+    expect(failed.gaps.map(gap => gap.id)).toContain('test-ci');
+    expect(failed.lines.every(line => line.startsWith('REFUSED: '))).toBe(true);
+  });
+
+  it('B4 --skip refused', () => {
+    const base = ['--candidate', 'candidate.json', '--ledger', 'ledger.json', '--logs', 'logs'];
+    const refused = (...args: string[]) => {
+      const ran = qualify([...base, ...args]);
+      return { status: ran.status, stdout: ran.stdout };
+    };
+    expect(refused('--profile', 'full', '--run', '--measure', '--skip', 'no-such-command'))
+      .toEqual({ status: 1, stdout: 'REFUSED: skip: unknown command no-such-command\n' });
+    expect(refused('--profile', 'release', '--run', '--measure', '--skip', 'bench-budget'))
+      .toEqual({ status: 1, stdout: 'REFUSED: skip: --skip needs --profile full\n' });
+    expect(refused('--profile', 'full', '--run', '--skip', 'bench-budget'))
+      .toEqual({ status: 1, stdout: 'REFUSED: skip: --skip needs --measure\n' });
+    expect(refused('--profile', 'full', '--accept-recorded', '--measure', '--skip', 'bench-budget'))
+      .toEqual({ status: 1, stdout: 'REFUSED: skip: --skip needs --run\n' });
   });
 });
