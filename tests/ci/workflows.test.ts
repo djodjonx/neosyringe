@@ -220,6 +220,54 @@ describe('CI workflows', () => {
     expect(checkout?.with.ref).toBe('${{ github.sha }}');
   });
 
+  it('release gate is manual, read-only, bounded, no publishing', () => {
+    const file = '.github/workflows/release-gate.yml';
+    expect(existsSync(path.join(root, file)), `${file} exists`).toBe(true);
+    const parsed: unknown = parse(readFileSync(path.join(root, file), 'utf8'));
+    if (!isRecord(parsed) || !isRecord(parsed.on)) throw new Error('missing workflow triggers');
+    expect(parsed.name).toBe('Release gate');
+    expect(Object.keys(parsed.on)).toEqual(['workflow_dispatch']);
+    expect(parsed.permissions).toEqual({ contents: 'read' });
+    const jobs = loadJobs(file);
+    expect(Object.keys(jobs)).toHaveLength(1);
+    const job = Object.values(jobs)[0]!;
+    expect(job.timeoutMinutes).toBe(90);
+    expect(job.continueOnError).toBe(false);
+    expect(job.steps.every(step => !step.continueOnError)).toBe(true);
+    const commands = runs(job);
+    expect(commands.some(command => command.includes('--publish') || command.includes('npm publish') || command.includes('pnpm publish'))).toBe(false);
+    const checkoutAt = job.steps.findIndex(step => step.uses === 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262');
+    expect(checkoutAt).toBe(0);
+    expect(job.steps[checkoutAt]?.with.ref).toBe('${{ github.sha }}');
+    // The preparation of qualification.yml, in its order, then the gate itself.
+    const at = (match: (step: Step) => boolean): number => job.steps.findIndex(match);
+    const setup = at(step => step.uses === './.github/actions/setup-node-pnpm');
+    const build = at(step => step.run === 'pnpm build');
+    const readme = at(step => step.run === 'pnpm sync-readme');
+    const pack = at(step => step.run?.includes('node scripts/ci/candidate.mjs --out') === true);
+    const prepare = at(step => step.run?.includes('node scripts/ci/prepare-performance-baselines.mjs') === true);
+    const gate = at(step => /node scripts\/ci\/qualify-performance\.mjs\s+--gate\b/.test(step.run ?? ''));
+    const order = [checkoutAt, setup, build, readme, pack, prepare, gate];
+    expect(order.every(index => index >= 0), JSON.stringify(order)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    // The gate command: `--gate`, the candidate the pack step wrote, an out directory, the baselines in the env.
+    const packOut = /--out "([^"]+)"/.exec(job.steps[pack]?.run ?? '')?.[1];
+    const gateStep = job.steps[gate]!;
+    const gateRun = gateStep.run ?? '';
+    const gateOut = /--out "([^"]+)"/.exec(gateRun)?.[1];
+    expect(packOut).toBeDefined();
+    expect(gateOut).toBeDefined();
+    expect(gateRun).toContain(`--candidate "${packOut}/candidate.json"`);
+    expect(gateRun).not.toContain('qualify.mjs');
+    expect(gateStep.env['NEOSYRINGE_BASELINES']).toBeDefined();
+    expect(job.steps[prepare]?.env['NEOSYRINGE_BASELINES']).toBe(gateStep.env['NEOSYRINGE_BASELINES']);
+    // The evidence is uploaded even when the gate is red; budget.log sits at <out>/<group>/budget.log.
+    const upload = job.steps.findIndex(step => step.uses?.startsWith('actions/upload-artifact@') === true);
+    expect(upload).toBeGreaterThan(gate);
+    expect(job.steps[upload]?.if).toBe('always()');
+    expect(job.steps[upload]?.with.path).toBe(gateOut?.replace('$RUNNER_TEMP', '${{ runner.temp }}'));
+  });
+
   it('consumer-types job runs negative-ownership after negative', () => {
     const commands = runs(loadJobs('.github/workflows/ci.yml')['consumer-types']!);
     const negativeAt = commands.indexOf(
