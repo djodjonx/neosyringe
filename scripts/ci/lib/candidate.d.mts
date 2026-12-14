@@ -11,6 +11,7 @@ export type RefusalCode =
   | 'PENDING_EVIDENCE'
   | 'MISSING_EVIDENCE'
   | 'DOSSIER_ONLY_PROOF'
+  | 'skip'
   | 'DIRTY_TREE'
   | 'UNDECLARED_IMPORT'
   | 'LOCAL_PATH'

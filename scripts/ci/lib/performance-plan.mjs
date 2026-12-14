@@ -40,6 +40,71 @@ export function readPerformancePlan(file) {
   return plan;
 }
 
+const keysOf = item => item.shapes.flatMap(shape => item.profiles.flatMap(profile => item.modes.flatMap(mode => item.sizes.map(size => `${shape}|${profile}|${mode}|${size}`))));
+
+/**
+ * The slices of the weekly matrix: `file` cuts the groups of `plan` into jobs. The slices must repeat the schema, the
+ * processes and the samples of the plan, name a group of it with its baseline, and hold every case of the plan once,
+ * none of another group. A `gating` list is refused: a slice measures every metric. Returns the `slices`.
+ */
+export function readSlicePlan(file, plan) {
+  const refuse = message => { throw new Error(`slices: ${message}`); };
+  const content = JSON.parse(readFileSync(file, 'utf8'));
+  if (content.schemaVersion !== plan.schemaVersion || content.processes !== plan.processes || content.samples !== plan.samples) refuse('schema differs from the plan');
+  if ('gating' in content) refuse('gating is not allowed');
+  if (!Array.isArray(content.slices) || !content.slices.length) refuse('no slice');
+  const seen = new Set();
+  for (const slice of content.slices) {
+    const group = plan.groups.find(item => item.id === slice.group);
+    if (!group) refuse(`unknown group ${slice.group}`);
+    if (slice.baselineSha !== group.baselineSha) refuse(`baseline differs from group ${group.id}: ${slice.id}`);
+    uniqueList(slice.sizes, size => Number.isInteger(size) && size > 0, 'sizes');
+    uniqueList(slice.shapes, shape => ['flat', 'chain', 'diamond', 'multi', 'parent'].includes(shape), 'shapes');
+    uniqueList(slice.profiles, profile => ['full', 'minimal'].includes(profile), 'profiles');
+    uniqueList(slice.modes, mode => ['open', 'closed'].includes(mode), 'modes');
+    const own = new Set(keysOf(group));
+    for (const key of keysOf(slice)) {
+      if (!own.has(key)) refuse(`case outside group ${group.id}: ${key}`);
+      if (seen.has(key)) refuse(`case twice: ${key}`);
+      seen.add(key);
+    }
+  }
+  for (const group of plan.groups) for (const key of keysOf(group)) if (!seen.has(key)) refuse(`case missing: ${key}`);
+  return content.slices;
+}
+
+/** The slices file of a run: `--slices <file>`, else the weekly matrix next to the plans. */
+export function slicesFileOf(argv, root) {
+  const at = argv.indexOf('--slices');
+  if (at < 0) return path.join(root, 'scripts/ci/weekly-matrix-plan.json');
+  if (!argv[at + 1]) throw new Error('missing --slices');
+  return path.resolve(argv[at + 1]);
+}
+
+/** The plan of one slice: one group named by the slice, `partial` so that no receipt certifies the candidate from it. */
+export function slicePlanOf(plan, slices, id) {
+  const slice = slices.find(item => item.id === id);
+  if (!slice) throw new Error(`unknown slice: ${id}`);
+  return { ...plan, partial: true, groups: [{ id: slice.id, baselineSha: slice.baselineSha, sizes: slice.sizes, shapes: slice.shapes, profiles: slice.profiles, modes: slice.modes }] };
+}
+
+/**
+ * The plan a `--slice <id>` option names, validated against the full plan, or `plan` itself without it.
+ * `--slice` with `--gate` is refused: the release gate has no slices.
+ */
+export function planOfArgv(argv, plan, root) {
+  const at = argv.indexOf('--slice');
+  if (at < 0) return plan;
+  if (argv.includes('--gate')) throw new Error('--slice cannot be used with --gate');
+  if (!argv[at + 1]) throw new Error('missing --slice');
+  return slicePlanOf(plan, readSlicePlan(slicesFileOf(argv, root), plan), argv[at + 1]);
+}
+
+/** The baseline revisions a plan measures against, once each. */
+export function baselinesOf(plan) {
+  return [...new Set(plan.groups.map(group => group.baselineSha))];
+}
+
 export function groupEnvironment(plan, group) {
   return {
     NEOSYRINGE_BENCH_SIZES: group.sizes.join(','),

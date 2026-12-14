@@ -73,6 +73,12 @@ export function dossierOnlyProofs(ledger: Ledger, root: string): { id: string; r
 export function gapsOf(input: QualificationInput): Gap[];
 export function evidenceFrom(input: QualificationInput & { sourceSha: string; artifactSet: string }): CheckEvidence[];
 export function assertQualified(input: QualificationInput & { sourceSha: string; artifactSet: string }): void;
+/** `skip`: ids of commands that did not run, counted neither as a gap nor in the rows that cite them. `commands`: the table that ran (default COMMANDS). */
+export function executedGaps(
+  input: QualificationInput & { sourceSha: string; artifactSet: string; skip?: readonly string[]; commands?: readonly QualificationCommand[] },
+): { ledger: Ledger; gaps: Gap[] };
+export function assertSkip(skip: readonly string[], options: { profile: string; run: boolean; measure: boolean }): void;
+export function partialOutcome(input: { gaps: readonly Gap[]; sourceSha: string; skip: readonly string[] }): { exitCode: 0 | 1; lines: string[] };
 export function executedLedger(input: QualificationInput & { sourceSha: string; artifactSet: string }): Ledger;
 export function assertReleaseQualified(input: {
   readonly results: readonly CommandResult[];

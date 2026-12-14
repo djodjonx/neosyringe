@@ -481,3 +481,17 @@ The paths of the slot and of its shared members (`_neoTake`, `_neoPend`, `_neoLa
 ## Runtime cost of a closed container (size 10)
 
 A closed container no longer builds its two sets of exported roots for every instance: the class builds them once, on the first container, and a container keeps a reference (`packages/core/src/generator/Generator.ts:982-1027`). The tests are `RC1` (two containers hold the same sets, which list the exported tokens), `RC2` (a closed container constructs at most two `Set`) and `RC3` (a single root, then a multi root read by `resolveAll`, that was not bound when the first container was made is answered by the next one) and `RC4` (the shared sets are typed `ReadonlySet`) of `packages/core/tests/generator/f-perf2-runtime.test.ts`, on both emitters, full and minimal; `RC1`, `RC2` and `RC4` were run red on the unchanged source, `RC3` is a guard of the lazy build (green before; its mutations `W1` and `W3` prove it). Measured on this machine (the author of the round, not the orchestrator), a closed `create` at size 10 went from 393.7 to 187.1 ns and at size 100 from 1935.7 to 202.2 ns, `k` locked at 100000 on both sides. The standard run, with `k` taken from the base, cannot measure it: a batch shorter than 1 ms ends the case with `batch k exceeded`. The import of the `parent` shape at size 10 stays 1.13 to 1.16 of the base: it follows the bytes of the module (about 5 us per KB), and this round removed none of the text of the cancellation. The numbers, the measurements that isolated both causes and what would reduce the import are in [Stage F: compile-time overhead of the disposal slots](../benchmarks/stage-f-compile-overhead.md), "Round 3".
+
+## Weekly full matrix
+
+The full qualification (`.github/workflows/qualification.yml`, `Full qualification`) runs every Sunday at 03:00 UTC (`0 3 * * 0`) and on demand. It no longer runs as one job: the bench is cut into the slices of `scripts/ci/weekly-matrix-plan.json`, one job each, and the rest of the full profile runs in the job `campaign` with `--skip bench-budget`. The slices hold the 64 cases of `scripts/ci/performance-plan.json` once each, with the same processes, samples, baselines, budgets and thresholds. The slices are:
+
+- `historical-small-full`
+- `historical-small-minimal`
+- `large-1000-full`
+- `large-1000-minimal`
+- `large-5000`
+
+Each slice uploads `weekly-slice-<id>`, the campaign `weekly-campaign`. The job `report` runs last, even when a job failed. It reads the verdict of each slice in `performance-groups.txt` and the result of each job, and appends the lines to the summary of the run. It is red when a slice is not `pass`, an artifact is missing, or a job is not `success` (`failure`, `cancelled` and `skipped` too).
+
+A red run alerts and blocks no release: `release.yml` and `release-gate.yml` do not read it, and the `Release gate` stays the only performance evidence a release requires. A run with `--skip bench-budget` prints `PARTIAL <sha>: skipped bench-budget`, never `QUALIFIED`, and writes no `qualification.json` and no `ledger.json`. Who reads it: GitHub emails the user who last changed the cron line when a scheduled run fails, and the summary of the run lists each slice and job.

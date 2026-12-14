@@ -19,6 +19,8 @@ export interface PerformancePlan {
   readonly processes: number;
   readonly samples: number;
   readonly groups: readonly PerformanceGroup[];
+  /** A slice of the weekly matrix: the plan is one group of the full plan, and no receipt comes from it. */
+  readonly partial?: boolean;
   /** The metrics that move the verdict of the budget. Absent: every metric does. */
   readonly gating?: readonly string[];
 }
@@ -56,6 +58,8 @@ export interface GroupsResult {
   readonly groups: readonly GroupRecord[];
   readonly verdict: 'pass' | 'fail';
   readonly exitCode: 0 | 1;
+  /** True when the plan was one slice: such a run gives no receipt. */
+  readonly partial?: boolean;
 }
 
 export interface GroupsOptions {

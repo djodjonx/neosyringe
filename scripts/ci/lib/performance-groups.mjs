@@ -101,11 +101,11 @@ export function runGroups({ plan, candidateRoot, baselinesDir, outDir, measure }
   }
   writeFileSync(path.join(outDir, SUMMARY), lines.map(line => `${line}\n`).join(''));
   const passed = groups.every(group => group.verdict === 'pass');
-  return { lines, groups, verdict: passed ? 'pass' : 'fail', exitCode: passed ? 0 : 1 };
+  return { lines, groups, verdict: passed ? 'pass' : 'fail', exitCode: passed ? 0 : 1, ...(plan.partial ? { partial: true } : {}) };
 }
 
 /** The receipt of a run, or null unless every group passed. */
 export function receiptOf(result, { sourceSha, artifactSet, planSha256 }) {
-  if (result.verdict !== 'pass') return null;
+  if (result.verdict !== 'pass' || result.partial) return null;
   return { schemaVersion: 1, sourceSha, artifactSet, planSha256, groups: result.groups, verdict: 'pass' };
 }

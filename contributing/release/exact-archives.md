@@ -30,7 +30,7 @@ Locally, confirm that the candidate revision passed CI before using the release 
 
 ## Run the full campaign explicitly
 
-Use **Actions → Full qualification → Run workflow**, selecting the intended branch or tag. This workflow checks out that exact revision, runs the full campaign and uploads the candidate and diagnostics. It has read-only repository permissions and no publication step. It is available after the workflow file reaches the default branch.
+**Actions → Full qualification** runs every Sunday on the default branch, and on demand with **Run workflow** on the intended branch or tag. It checks out that exact revision and cuts the campaign: one job per slice of `scripts/ci/weekly-matrix-plan.json` for the performance bench, one job `campaign` for the rest of the full profile (`--skip bench-budget`), and a `report` job that reads both. Each job uploads its diagnostics (`weekly-slice-<id>`, `weekly-campaign`). It has read-only repository permissions and no publication step, and a red run blocks no release. See "Weekly full matrix" in [the dossier](./qualification.md).
 
 Or, after preparing a local candidate as above:
 

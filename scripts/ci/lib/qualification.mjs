@@ -420,7 +420,8 @@ export function assertQualified({ ledger, results, logsDir, root, sourceSha, art
  * log (id of the command; all of them stay mandatory even if no row names one), then every gap of `gapsOf`.
  */
 export function executedGaps(input) {
-  const entries = input.ledger.entries.map(entry => ({ ...entry, status: 'passed' }));
+  const { skip = [], commands = COMMANDS, ...rest } = input;
+  const entries = rest.ledger.entries.map(entry => ({ ...entry, status: 'passed' }));
   const ledger = { entries };
   const gaps = [];
   for (const entry of entries) {
@@ -429,12 +430,34 @@ export function executedGaps(input) {
     }
   }
   for (const { id, ref } of proofsNobodyRuns(ledger)) gaps.push({ id, code: 'MISSING_EVIDENCE', message: `unexecuted proof: ${ref}` });
-  for (const command of COMMANDS) {
-    const problem = commandProblem(command.id, input.results, input.logsDir, input);
+  for (const command of commands) {
+    if (skip.includes(command.id)) continue;
+    const problem = commandProblem(command.id, rest.results, rest.logsDir, rest);
     if (problem) gaps.push({ id: command.id, ...problem });
   }
-  gaps.push(...gapsOf({ ...input, ledger }));
+  // A skipped command did not run: the rows that cite it are judged on the commands they cite that did run.
+  const kept = { entries: entries.map(entry => ({ ...entry, commands: entry.commands.filter(id => !skip.includes(id)) })) };
+  gaps.push(...gapsOf({ ...rest, ledger: kept }));
   return { ledger, gaps };
+}
+
+/** What `qualify.mjs --skip` may skip, and under which options; throws a QualificationRefused `skip` otherwise. */
+export function assertSkip(skip, { profile, run, measure }) {
+  const refuse = message => { throw new QualificationRefused('skip', message); };
+  if (!skip.length) refuse('--skip needs a command id');
+  for (const id of skip) if (!COMMANDS.some(command => command.id === id)) refuse(`unknown command ${id}`);
+  if (profile !== 'full') refuse('--skip needs --profile full');
+  if (!measure) refuse('--skip needs --measure');
+  if (!run) refuse('--skip needs --run');
+}
+
+/**
+ * The exit code and the lines of a run with `--skip`: a `REFUSED` line per gap and 1, or `PARTIAL <sha>: skipped <ids>`
+ * and 0. Never `QUALIFIED`: the skipped commands were not measured here.
+ */
+export function partialOutcome({ gaps, sourceSha, skip }) {
+  if (gaps.length) return { exitCode: 1, lines: gaps.map(gap => `REFUSED: ${gap.id}: ${gap.code}: ${gap.message}`) };
+  return { exitCode: 0, lines: [`PARTIAL ${sourceSha}: skipped ${skip.join(', ')}`] };
 }
 
 /** Derives the execution status from this run; throws a QualificationRefused for the first gap of `executedGaps`. */
