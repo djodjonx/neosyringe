@@ -577,8 +577,9 @@ describe('B4 qualify.mjs', () => {
 });
 
 // A weekly campaign measures the performance in slices of its own, so it runs the full profile without `bench-budget`.
-// `qualify --run` itself never starts from a test: the gaps of a run with `--skip` and the outcome the CLI prints are
-// the functions it calls, and the refusals are read from the CLI, which stops before it runs anything.
+// The functions that `qualify.mjs --skip` calls (the gaps of a run without a command, the outcome it prints) and the
+// refusals, read from the CLI, are tested here. The process itself, `--run --measure --skip bench-budget` on a fixture
+// repository, is in qualification-gaps.test.ts.
 describe('B4 qualify.mjs --skip', () => {
   interface SkipModule {
     executedGaps?(args: ReturnType<typeof input> & { skip?: readonly string[]; commands?: readonly QualificationCommand[] }): { gaps: { id: string; code: string; message: string }[] };

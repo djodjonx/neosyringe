@@ -284,4 +284,45 @@ describe('qualify.mjs --profile full --run', () => {
     const receipt: { profile?: string; mode?: string; sourceSha?: string; artifactSet?: string } = JSON.parse(readFileSync(ran.receipt, 'utf8'));
     expect(receipt).toMatchObject({ profile: 'full', mode: 'executed', sourceSha: ran.sha, artifactSet: ran.artifactSet });
   }, 120_000);
+
+  // The weekly campaign: the full profile without `bench-budget`, which its own slices measure. The process runs for real.
+  describe('--skip bench-budget', () => {
+    /** `topic-05` cites `bench-budget`, as the committed ledger's `benchmarks` row does: a skipped command must not fail the row. */
+    const citing = () => ledgerOf((entry) => (entry.id === 'topic-05' ? { ...entry, commands: ['test-ci', 'bench-budget'] } : entry));
+    const skipped = ['--measure', '--skip', 'bench-budget'];
+
+    it('qualify --run --measure --skip bench-budget prints PARTIAL, exits 0, runs no bench and writes no receipt', () => {
+      const ran = qualifyRun(citing(), [], skipped);
+      expect(ran.stdout).toBe(`PARTIAL ${ran.sha}: skipped bench-budget\n`);
+      expect(ran.stderr).toBe('');
+      expect(ran.status).toBe(0);
+      expect(ran.stdout).not.toContain('QUALIFIED');
+      // No receipt and no executed ledger: a partial run certifies nothing.
+      expect(existsSync(ran.receipt)).toBe(false);
+      expect(existsSync(path.join(ran.logsDir, 'ledger.json'))).toBe(false);
+      // The other long measures ran; bench-budget did not.
+      expect(existsSync(path.join(ran.logsDir, 'scopes-soak.log'))).toBe(true);
+      expect(existsSync(path.join(ran.logsDir, 'watch-soak.log'))).toBe(true);
+      expect(existsSync(path.join(ran.logsDir, 'bench-budget.log'))).toBe(false);
+      expect(existsSync(path.join(ran.logsDir, 'performance'))).toBe(false);
+      const results: { id: string }[] = JSON.parse(readFileSync(path.join(ran.logsDir, 'results.json'), 'utf8'));
+      expect(results.map((result) => result.id)).not.toContain('bench-budget');
+    }, 120_000);
+
+    it('qualify --run --measure --skip bench-budget exits 1 when another command failed, and prints no PARTIAL', () => {
+      const ran = qualifyRun(ledgerOf(), ['lint'], skipped);
+      expect(ran.stdout).toBe('REFUSED: lint: COMMAND_FAILED: command failed: lint (exit 1)\n');
+      expect(ran.status).toBe(1);
+      expect(existsSync(ran.receipt)).toBe(false);
+      expect(existsSync(path.join(ran.logsDir, 'ledger.json'))).toBe(false);
+      expect(existsSync(path.join(ran.logsDir, 'bench-budget.log'))).toBe(false);
+    }, 120_000);
+
+    it('qualify --run --measure without --skip still runs bench-budget and qualifies', () => {
+      const ran = qualifyRun(citing(), [], ['--measure']);
+      expect(ran.stdout).toBe(`QUALIFIED ${ran.sha} ${ran.artifactSet}\nPROFILE full\n`);
+      expect(ran.status).toBe(0);
+      expect(existsSync(path.join(ran.logsDir, 'bench-budget.log'))).toBe(true);
+    }, 120_000);
+  });
 });
