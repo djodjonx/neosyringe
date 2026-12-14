@@ -17,11 +17,11 @@ export function distribution(samples) {
   };
 }
 
-export function compareBudget(baseline, candidate) {
+export function compareBudget(baseline, candidate, row) {
   const ratio = candidate.median / baseline.median;
   const noise = 2 * (baseline.mad + candidate.mad);
   const delta = candidate.median - baseline.median;
-  if (ratio > 1.1 && delta > noise) return { verdict: 'fail', ratio, noise };
+  if (ratio > 1.1 && delta > noise) return { verdict: ratio > limitOf(row) ? 'fail' : 'residual', ratio, noise };
   if (noise > baseline.median * 0.1) return { verdict: 'inconclusive', ratio, noise };
   return { verdict: 'pass', ratio, noise };
 }
@@ -89,4 +89,12 @@ export function assertReport(baseline, candidate) {
     }
   }
   return names;
+}
+
+// Residual limit, user decision of 2026-12-14: this row may reach the cap. It is printed residual, never pass.
+export const RESIDUAL = Object.freeze({ metric: 'import', profile: 'minimal', size: 10, cap: 1.2 });
+
+function limitOf(row) {
+  const hit = row?.metric === RESIDUAL.metric && row.profile === RESIDUAL.profile && Number(row.size) === RESIDUAL.size;
+  return hit ? RESIDUAL.cap : 1.1;
 }

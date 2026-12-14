@@ -5,9 +5,15 @@ export interface Distribution {
 }
 
 export interface BudgetVerdict {
-  readonly verdict: 'pass' | 'fail' | 'inconclusive';
+  readonly verdict: 'pass' | 'fail' | 'inconclusive' | 'residual';
   readonly ratio: number;
   readonly noise: number;
+}
+
+export interface BudgetRow {
+  readonly metric: string;
+  readonly profile: string;
+  readonly size: number;
 }
 
 export interface BenchEnvironment {
@@ -57,6 +63,7 @@ export interface BenchReport {
 }
 
 export function distribution(samples: readonly number[]): Distribution;
-export function compareBudget(baseline: Distribution, candidate: Distribution): BudgetVerdict;
+export const RESIDUAL: Readonly<{ metric: string; profile: string; size: number; cap: number }>;
+export function compareBudget(baseline: Distribution, candidate: Distribution, row?: BudgetRow): BudgetVerdict;
 export function caseKey(item: BenchCase): string;
 export function assertReport(baseline: BenchReport, candidate: BenchReport): readonly string[];

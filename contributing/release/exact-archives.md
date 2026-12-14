@@ -54,7 +54,7 @@ The full profile is optional evidence. It is not a release gate. The `Release` w
 
 Run `49032332363` (`main@8c988f1`) ended in `failure`:
 
-- `bench-budget` exited 1 with 49 failing rows against `ba192b4`. They are not accepted. They are open in #241 (`destroy`), #242 (`warm-resolve`) and #243 (`import`, `build`, `heapAfterGc`). The groups of sizes 1000 and 5000 were not measured.
+- `bench-budget` exited 1 with 49 failing rows against `ba192b4`. They are not accepted. They are open in #241 (`destroy`), #242 (`warm-resolve`) and #243 (`import`, `build`, `heapAfterGc`). The groups of sizes 1000 and 5000 were not measured. Since 2026-12-14 the `import` fails of profile `minimal` at size 10 are a residual limit capped at 1.20, and no other fail is accepted ([the dossier](./qualification.md)).
 - The full profile refused the empty `proof` of `unit` and `e2e`: `REFUSED: MISSING_EVIDENCE: empty execution contract: unit` (#244). No `ledger.json` was written.
 
 The numbers and the three kept files (`contributing/benchmarks/data/full-qualification-8c988f1/results.json`, `contributing/benchmarks/data/full-qualification-8c988f1/bench-budget.log`, `contributing/benchmarks/data/full-qualification-8c988f1/performance/historical-small/budget.log`) are in [the dossier](./qualification.md).
