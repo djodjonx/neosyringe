@@ -13,7 +13,16 @@ import { receiptOf, runGroups } from '../../scripts/ci/lib/performance-groups.mj
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const slicesFile = path.join(root, 'scripts/ci/weekly-matrix-plan.json');
 const planFile = path.join(root, 'scripts/ci/performance-plan.json');
-const IDS = ['historical-small-full', 'historical-small-minimal', 'large-1000-full', 'large-1000-minimal', 'large-5000'];
+const IDS = [
+  'historical-small-full',
+  'historical-small-minimal',
+  'large-1000-full',
+  'large-1000-minimal',
+  'large-5000-full-open',
+  'large-5000-full-closed',
+  'large-5000-minimal-open',
+  'large-5000-minimal-closed',
+];
 
 interface Group {
   id: string;
@@ -93,6 +102,23 @@ const keysOf = (item: Pick<Group, 'shapes' | 'profiles' | 'modes' | 'sizes'>): s
   item.shapes.flatMap(shape => item.profiles.flatMap(profile => item.modes.flatMap(mode => item.sizes.map(size => `${shape}|${profile}|${mode}|${size}`))));
 
 describe('the slices file', () => {
+  it('large-5000 is cut into one slice per case', () => {
+    const plan = planModule.readPerformancePlan(planFile);
+    const group = plan.groups.find(candidate => candidate.id === 'large-5000');
+    expect(group, 'performance-plan.json holds the group large-5000').toBeDefined();
+    const all = validSlices().slices;
+    const slices = all.filter(slice => slice.group === 'large-5000');
+    expect(slices.map(slice => slice.id)).toEqual([
+      'large-5000-full-open',
+      'large-5000-full-closed',
+      'large-5000-minimal-open',
+      'large-5000-minimal-closed',
+    ]);
+    expect(slices.map(keysOf)).toEqual([['flat|full|open|5000'], ['flat|full|closed|5000'], ['flat|minimal|open|5000'], ['flat|minimal|closed|5000']]);
+    expect(slices.map(slice => slice.baselineSha)).toEqual(slices.map(() => group?.baselineSha));
+    expect(all.map(slice => slice.id)).not.toContain('large-5000');
+  });
+
   it('bad slices file refused', () => {
     expect(typeof planModule.readSlicePlan, 'readSlicePlan is exported').toBe('function');
     const read = planModule.readSlicePlan!;
@@ -116,7 +142,7 @@ describe('the slices file', () => {
     expect(refusal(copy => { first(copy).group = 'no-such-group'; })).toBe('slices: unknown group no-such-group');
     expect(refusal(copy => { first(copy).baselineSha = 'f'.repeat(40); })).toBe('slices: baseline differs from group historical-small: historical-small-full');
     expect(refusal(copy => { first(copy).sizes.push(5000); })).toBe('slices: case outside group historical-small: flat|full|open|5000');
-    expect(refusal(copy => { copy.slices.pop(); })).toBe('slices: case missing: flat|full|open|5000');
+    expect(refusal(copy => { copy.slices.pop(); })).toBe('slices: case missing: flat|minimal|closed|5000');
     expect(refusal(copy => { copy.slices.push({ ...structuredClone(first(copy)), id: 'again' }); })).toBe('slices: case twice: flat|full|open|10');
     expect(refusal(copy => { copy.gating = ['build']; })).toBe('slices: gating is not allowed');
     expect(refusal(copy => { copy.slices = []; })).toBe('slices: no slice');
@@ -187,11 +213,11 @@ describe('one slice of the plan', () => {
     const unknown = run('--slice', 'nope');
     expect(unknown.status).toBe(1);
     expect(unknown.stderr.trim()).toBe('unknown slice: nope');
-    const gate = run('--slice', 'large-5000', '--gate');
+    const gate = run('--slice', 'large-5000-full-open', '--gate');
     expect(gate.status).toBe(1);
     expect(gate.stderr.trim()).toBe('--slice cannot be used with --gate');
     const empty = fileOf({ ...validSlices(), slices: [] });
-    const bad = run('--slice', 'large-5000', '--slices', empty);
+    const bad = run('--slice', 'large-5000-full-open', '--slices', empty);
     expect(bad.status).toBe(1);
     expect(bad.stderr.trim()).toBe('slices: no slice');
     // Nothing was measured, nothing was created.
@@ -204,7 +230,7 @@ describe('one slice of the plan', () => {
     expect(unknown.status).toBe(1);
     expect(unknown.stderr).toContain('unknown slice: nope');
     const empty = fileOf({ ...validSlices(), slices: [] });
-    const bad = script('prepare-performance-baselines.mjs', ['--slice', 'large-5000', '--slices', empty, '--out', root]);
+    const bad = script('prepare-performance-baselines.mjs', ['--slice', 'large-5000-full-open', '--slices', empty, '--out', root]);
     expect(bad.status).toBe(1);
     expect(bad.stderr).toContain('slices: no slice');
     // The baselines of a slice are the one revision of its group, not the two of the plan.
@@ -212,7 +238,7 @@ describe('one slice of the plan', () => {
     const plan = planModule.readPerformancePlan(planFile);
     const slices = planModule.readSlicePlan!(slicesFile, plan);
     expect(planModule.baselinesOf!(plan)).toHaveLength(2);
-    expect(planModule.baselinesOf!(planModule.slicePlanOf!(plan, slices, 'large-5000'))).toEqual(['09f992cf4a9bcf38c04ce1e015f75ac31f988fd8']);
+    expect(planModule.baselinesOf!(planModule.slicePlanOf!(plan, slices, 'large-5000-full-open'))).toEqual(['09f992cf4a9bcf38c04ce1e015f75ac31f988fd8']);
     expect(planModule.baselinesOf!(planModule.slicePlanOf!(plan, slices, 'historical-small-minimal'))).toEqual(['ba192b457f0efa13149cc7f64a647c7d9b5c86b3']);
   });
 });
@@ -249,9 +275,9 @@ describe('the weekly report', () => {
       'job slice: success',
       'job campaign: success',
     ]);
-    const failed = report({ ...allPass, 'large-5000': 'fail' }, good);
+    const failed = report({ ...allPass, 'large-5000-full-open': 'fail' }, good);
     expect(failed.status).toBe(1);
-    expect(failed.stdout).toContain('slice large-5000: fail\n');
+    expect(failed.stdout).toContain('slice large-5000-full-open: fail\n');
     const missing = report({ ...allPass, 'large-1000-full': undefined }, good);
     expect(missing.status).toBe(1);
     expect(missing.stdout).toContain('slice large-1000-full: missing\n');
