@@ -1,16 +1,76 @@
 name: Full qualification
 
+# Weekly, and on demand. The performance bench is cut into the slices of scripts/ci/weekly-matrix-plan.json, one job each;
+# the campaign job runs the rest of the full profile (--skip bench-budget); the report job reads both. A red run alerts
+# and blocks no release: no workflow of the release reads this one.
 on:
+  schedule:
+    - cron: '0 3 * * 0'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  qualify:
-    name: Performance and endurance qualification
+  slice:
+    name: Performance slice ${{ matrix.slice }}
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        slice:
+          - historical-small-full
+          - historical-small-minimal
+          - large-1000-full
+          - large-1000-minimal
+          - large-5000
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: 22
+
+      - name: Build
+        run: pnpm build
+
+      - name: Prepare package README from this revision
+        run: pnpm sync-readme
+
+      - name: Pack candidate once
+        run: node scripts/ci/candidate.mjs --out "$RUNNER_TEMP/neosyringe-slice/candidate"
+
+      - name: Prepare the pinned performance baseline of the slice
+        env:
+          NEOSYRINGE_BASELINES: ${{ runner.temp }}/neosyringe-baselines
+        run: node scripts/ci/prepare-performance-baselines.mjs --slice ${{ matrix.slice }} --out "$NEOSYRINGE_BASELINES"
+
+      - name: Measure the slice
+        env:
+          NEOSYRINGE_BASELINES: ${{ runner.temp }}/neosyringe-baselines
+        run: >-
+          node scripts/ci/qualify-performance.mjs
+          --slice ${{ matrix.slice }}
+          --candidate "$RUNNER_TEMP/neosyringe-slice/candidate/candidate.json"
+          --out "$RUNNER_TEMP/neosyringe-slice/performance"
+
+      - name: Upload the slice evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: weekly-slice-${{ matrix.slice }}
+          path: ${{ runner.temp }}/neosyringe-slice/performance
+          if-no-files-found: warn
+          retention-days: 30
+
+  campaign:
+    name: Full profile without the bench
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -30,26 +90,44 @@ jobs:
       - name: Pack candidate once
         run: node scripts/ci/candidate.mjs --out "$RUNNER_TEMP/neosyringe-full/candidate"
 
-      - name: Prepare pinned performance baselines
-        env:
-          NEOSYRINGE_BASELINES: ${{ runner.temp }}/neosyringe-baselines
-        run: node scripts/ci/prepare-performance-baselines.mjs --out "$NEOSYRINGE_BASELINES"
-
-      - name: Run full qualification
-        env:
-          NEOSYRINGE_BASELINES: ${{ runner.temp }}/neosyringe-baselines
+      - name: Run the full profile without bench-budget
         run: >-
           node scripts/ci/qualify.mjs
           --candidate "$RUNNER_TEMP/neosyringe-full/candidate/candidate.json"
           --ledger contributing/release/qualification-ledger.json
           --logs "$RUNNER_TEMP/neosyringe-full/qualification"
-          --profile full --run --measure
+          --profile full --run --measure --skip bench-budget
 
-      - name: Upload qualification evidence
+      - name: Upload the campaign evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: full-qualification-${{ github.sha }}
+          name: weekly-campaign
           path: ${{ runner.temp }}/neosyringe-full
           if-no-files-found: warn
           retention-days: 30
+
+  report:
+    name: Weekly report
+    needs: [slice, campaign]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Download the slice evidence
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: weekly-slice-*
+          path: ${{ runner.temp }}/weekly-slices
+
+      - name: Report
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -o pipefail
+          printf '%s' "$NEEDS" > "$RUNNER_TEMP/needs.json"
+          node scripts/ci/weekly-report.mjs --slices-dir "$RUNNER_TEMP/weekly-slices" --needs "$RUNNER_TEMP/needs.json" | tee -a "$GITHUB_STEP_SUMMARY"

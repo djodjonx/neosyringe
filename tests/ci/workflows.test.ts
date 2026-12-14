@@ -203,23 +203,6 @@ describe('CI workflows', () => {
     expect(verifyCommands).toContain('node scripts/ci/check-dist.mjs');
   });
 
-  it('full qualification is manual, preserves strict measurements and has no publishing step', () => {
-    const file = '.github/workflows/qualification.yml';
-    const parsed: unknown = parse(readFileSync(path.join(root, file), 'utf8'));
-    if (!isRecord(parsed) || !isRecord(parsed.on)) throw new Error('missing workflow triggers');
-    expect(Object.keys(parsed.on)).toEqual(['workflow_dispatch']);
-    expect(parsed.permissions).toEqual({ contents: 'read' });
-    const jobs = loadJobs(file);
-    expect(Object.keys(jobs)).toEqual(['qualify']);
-    const commands = runs(jobs.qualify!);
-    expect(commands.some(command => command.includes('prepare-performance-baselines.mjs'))).toBe(true);
-    expect(commands.some(command => command.includes('qualify.mjs') && command.includes('--profile full --run --measure'))).toBe(true);
-    expect(commands.some(command => command.includes('--publish') || command.includes('npm publish'))).toBe(false);
-    expect(jobs.qualify!.steps.every(step => !step.continueOnError)).toBe(true);
-    const checkout = jobs.qualify!.steps.find(step => step.uses === 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262');
-    expect(checkout?.with.ref).toBe('${{ github.sha }}');
-  });
-
   it('full qualification runs weekly, matrix', () => {
     const file = '.github/workflows/qualification.yml';
     const parsed: unknown = parse(readFileSync(path.join(root, file), 'utf8'));

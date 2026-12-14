@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "processes": 5,
+  "samples": 7,
+  "slices": [
+    {
+      "id": "historical-small-full",
+      "group": "historical-small",
+      "baselineSha": "ba192b457f0efa13149cc7f64a647c7d9b5c86b3",
+      "sizes": [10, 100],
+      "shapes": ["flat", "chain", "diamond", "multi", "parent"],
+      "profiles": ["full"],
+      "modes": ["open", "closed"]
+    },
+    {
+      "id": "historical-small-minimal",
+      "group": "historical-small",
+      "baselineSha": "ba192b457f0efa13149cc7f64a647c7d9b5c86b3",
+      "sizes": [10, 100],
+      "shapes": ["flat", "chain", "diamond", "multi", "parent"],
+      "profiles": ["minimal"],
+      "modes": ["open", "closed"]
+    },
+    {
+      "id": "large-1000-full",
+      "group": "large-1000",
+      "baselineSha": "09f992cf4a9bcf38c04ce1e015f75ac31f988fd8",
+      "sizes": [1000],
+      "shapes": ["flat", "chain", "diamond", "multi", "parent"],
+      "profiles": ["full"],
+      "modes": ["open", "closed"]
+    },
+    {
+      "id": "large-1000-minimal",
+      "group": "large-1000",
+      "baselineSha": "09f992cf4a9bcf38c04ce1e015f75ac31f988fd8",
+      "sizes": [1000],
+      "shapes": ["flat", "chain", "diamond", "multi", "parent"],
+      "profiles": ["minimal"],
+      "modes": ["open", "closed"]
+    },
+    {
+      "id": "large-5000",
+      "group": "large-5000",
+      "baselineSha": "09f992cf4a9bcf38c04ce1e015f75ac31f988fd8",
+      "sizes": [5000],
+      "shapes": ["flat"],
+      "profiles": ["full", "minimal"],
+      "modes": ["open", "closed"]
+    }
+  ]
+}

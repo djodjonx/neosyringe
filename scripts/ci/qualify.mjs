@@ -21,7 +21,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { artifactSetOf, QualificationRefused, readCandidate, sourceShaOf, verifyCandidate } from './lib/candidate.mjs';
-import { assertQualified, assertReleaseQualified, COMMANDS, executedGaps, gapsOf, RELEASE_COMMANDS, runCommands } from './lib/qualification.mjs';
+import { assertQualified, assertReleaseQualified, assertSkip, COMMANDS, executedGaps, gapsOf, partialOutcome, RELEASE_COMMANDS, runCommands } from './lib/qualification.mjs';
 
 function option(name) {
   const at = process.argv.indexOf(name);
@@ -36,6 +36,15 @@ function refuse(id, message) {
   process.exit(1);
 }
 
+// `--skip <id>[,<id>]` (full profile, --run --measure only): the weekly campaign runs without the commands that its slices measure.
+const skip = (option('--skip') ?? '').split(',').filter(Boolean);
+if (process.argv.includes('--skip')) {
+  try {
+    assertSkip(skip, { profile: process.argv.includes('--profile') ? option('--profile') : 'full', run: process.argv.includes('--run'), measure: process.argv.includes('--measure') });
+  } catch (error) {
+    refuse(error instanceof QualificationRefused ? error.code : 'skip', error instanceof Error ? error.message : String(error));
+  }
+}
 const candidatePath = option('--candidate');
 const ledgerPath = option('--ledger');
 const logsArg = option('--logs');
@@ -67,7 +76,7 @@ try {
   if (run) {
     mkdirSync(logsDir, { recursive: true });
     const groups = process.argv.includes('--measure') ? ['default', 'measure'] : ['default'];
-    results = runCommands(profile === 'release' ? RELEASE_COMMANDS : COMMANDS.filter((entry) => groups.includes(entry.group)), {
+    results = runCommands(profile === 'release' ? RELEASE_COMMANDS : COMMANDS.filter((entry) => groups.includes(entry.group) && !skip.includes(entry.id)), {
       cwd: root,
       logsDir,
       context: { candidate: path.resolve(candidatePath), logsDir, sourceSha, artifactSet },
@@ -83,11 +92,11 @@ try {
   } else {
     ledger = JSON.parse(readFileSync(path.resolve(ledgerPath), 'utf8'));
     let gaps;
-    if (run) ({ ledger, gaps } = executedGaps({ ...input, ledger }));
+    if (run) ({ ledger, gaps } = executedGaps({ ...input, ledger, skip }));
     else gaps = gapsOf({ ...input, ledger });
     for (const gap of gaps) console.log(`REFUSED: ${gap.id}: ${gap.code}: ${gap.message}`);
     if (gaps.length > 0) process.exit(1);
-    assertQualified({ ...input, ledger });
+    if (!skip.length) assertQualified({ ...input, ledger });
   }
   if (run) {
     // Recheck the source and the bytes after all commands. A check cannot replace the candidate it certifies.
@@ -95,6 +104,11 @@ try {
     verifyCandidate(finalCandidate);
     if (sourceShaOf(root) !== sourceSha || artifactSetOf(finalCandidate) !== artifactSet) throw new Error('candidate changed during qualification');
     const hash = file => createHash('sha256').update(readFileSync(file)).digest('hex');
+    if (skip.length) {
+      // A run without some commands is no qualification: no ledger, no receipt, and a line that says so.
+      for (const line of partialOutcome({ gaps: [], sourceSha, skip }).lines) console.log(line);
+      process.exit(0);
+    }
     if (profile === 'full') writeFileSync(path.join(logsDir, 'ledger.json'), `${JSON.stringify(ledger, null, 2)}\n`);
     writeFileSync(path.join(logsDir, 'qualification.json'), `${JSON.stringify({
       schemaVersion: 2, profile, mode: 'executed', sourceSha, artifactSet,

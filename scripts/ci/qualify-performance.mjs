@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readPerformancePlan, groupEnvironment, planFileOf } from './lib/performance-plan.mjs';
+import { readPerformancePlan, groupEnvironment, planFileOf, planOfArgv } from './lib/performance-plan.mjs';
 import { receiptOf, runGroups } from './lib/performance-groups.mjs';
 import { artifactSetOf, readCandidate, sourceShaOf, verifyCandidate } from './lib/candidate.mjs';
 import { assertTarballFromBuild } from './lib/tarball-proof.mjs';
@@ -18,13 +18,14 @@ function option(name) {
 function json(file) { return JSON.parse(readFileSync(file, 'utf8')); }
 
 try {
+  const planFile = planFileOf(process.argv, root);
+  // A slice of the weekly matrix is resolved before anything else: an unknown slice or a bad slices file measures nothing.
+  const plan = planOfArgv(process.argv, readPerformancePlan(planFile), root);
   const manifestPath = option('--candidate');
   const out = option('--out');
   const baselines = process.env.NEOSYRINGE_BASELINES;
   if (!baselines) throw new Error('set NEOSYRINGE_BASELINES to the prepared baseline worktrees directory');
   mkdirSync(out, { recursive: true });
-  const planFile = planFileOf(process.argv, root);
-  const plan = readPerformancePlan(planFile);
   const candidate = readCandidate(manifestPath);
   verifyCandidate(candidate);
   if (sourceShaOf(root) !== candidate.sourceSha) throw new Error('candidate source mismatch');
