@@ -69,7 +69,8 @@ describe('chain minimal create', () => {
         expect(life, mode).not.toContain('constructor(');
         expect(life, mode).not.toMatch(/^\s*protected _state\b[^=]*=/m);
         expect(life, mode).not.toMatch(/^\s*protected _initRunning\b[^=]*=/m);
-        expect(container, mode).toContain("constructor(name: string = 'NeoContainer') { super(); this.name = name; this._state = 'created'; this._initWork = undefined; this._failure = undefined; this._initRunning = false; this._closed = false; this._destroyWork = undefined; }");
+        expect(container, mode).toContain("constructor(name: string = 'NeoContainer') { super(); this.name = name; }");
+        expect(container, mode).not.toMatch(/this\._(state|initWork|failure|initRunning|closed|destroyWork) =/);
         expect(constructorText(classText(small.code, 'class NeoContainer')), mode).toBe(constructorText(container));
         const smallKeys = Object.keys(small.box()).sort();
         const largeKeys = Object.keys(large.box()).sort();
