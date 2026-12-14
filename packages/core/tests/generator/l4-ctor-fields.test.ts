@@ -138,7 +138,7 @@ describe('life-hoisted minimal container constructor', () => {
             expect(own(instance, '_destroyWork')).toBeUndefined();
             expect(own(instance, '_initJournal')).toEqual([]);
           }
-          expect(own(box, 'name')).toBe('NeoContainer');
+          expect(own(box, 'name')).toBe(name === 'childBox' ? 'child' : 'parent');
         }
       }
     } finally {
