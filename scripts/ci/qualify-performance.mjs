@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readPerformancePlan, groupEnvironment } from './lib/performance-plan.mjs';
+import { readPerformancePlan, groupEnvironment, planFileOf } from './lib/performance-plan.mjs';
 import { receiptOf, runGroups } from './lib/performance-groups.mjs';
 import { artifactSetOf, readCandidate, sourceShaOf, verifyCandidate } from './lib/candidate.mjs';
 import { assertTarballFromBuild } from './lib/tarball-proof.mjs';
@@ -23,7 +23,7 @@ try {
   const baselines = process.env.NEOSYRINGE_BASELINES;
   if (!baselines) throw new Error('set NEOSYRINGE_BASELINES to the prepared baseline worktrees directory');
   mkdirSync(out, { recursive: true });
-  const planFile = path.join(root, 'scripts/ci/performance-plan.json');
+  const planFile = planFileOf(process.argv, root);
   const plan = readPerformancePlan(planFile);
   const candidate = readCandidate(manifestPath);
   verifyCandidate(candidate);

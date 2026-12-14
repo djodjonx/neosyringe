@@ -98,3 +98,26 @@ function limitOf(row) {
   const hit = row?.metric === RESIDUAL.metric && row.profile === RESIDUAL.profile && Number(row.size) === RESIDUAL.size;
   return hit ? RESIDUAL.cap : 1.1;
 }
+
+// The gate list. This module is cited by line in contributing/benchmarks/runtime-cost.md: new code goes below.
+import { assertGating } from './performance-plan.mjs';
+
+/**
+ * Splits `--gate <a,b>` off the arguments of the budget CLI. It must come last, after the four required
+ * arguments and `--strict`. Without it every metric gates. A row of a metric outside the list is marked
+ * `(not gating)` and never moves the summary. Case rows (metric `-`) always gate.
+ */
+export function parseGate(argv) {
+  const at = argv.indexOf('--gate');
+  const all = { error: undefined, gates: () => true, label: (verdict) => verdict };
+  if (at < 4 || at + 2 !== argv.length) return { args: argv, gating: all };
+  let names;
+  try {
+    names = argv[at + 1].split(',');
+    assertGating(names);
+  } catch (error) {
+    return { args: argv.slice(0, at), gating: { ...all, error: error instanceof Error ? error.message : String(error) } };
+  }
+  const gates = (metric) => metric === '-' || names.includes(metric);
+  return { args: argv.slice(0, at), gating: { error: undefined, gates, label: (verdict, metric) => (gates(metric) ? verdict : `${verdict} (not gating)`) } };
+}

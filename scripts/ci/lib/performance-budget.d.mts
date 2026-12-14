@@ -67,3 +67,11 @@ export const RESIDUAL: Readonly<{ metric: string; profile: string; size: number;
 export function compareBudget(baseline: Distribution, candidate: Distribution, row?: BudgetRow): BudgetVerdict;
 export function caseKey(item: BenchCase): string;
 export function assertReport(baseline: BenchReport, candidate: BenchReport): readonly string[];
+
+export interface Gating {
+  /** The message of an invalid `--gate` list. */
+  readonly error: string | undefined;
+  readonly gates: (metric: string) => boolean;
+  readonly label: (verdict: string, metric: string) => string;
+}
+export function parseGate(argv: readonly string[]): { readonly args: readonly string[]; readonly gating: Gating };

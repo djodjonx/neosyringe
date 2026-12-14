@@ -254,6 +254,46 @@ The decision on the full profile:
 
 Residual limit, decided by the user on 2026-12-14. `import` of profile `minimal` at size 10 reads 1.108 to 1.198 against `ba192b4` over runs `49032332363`, `49118076170` and `49140463765`. The cause is about 5.4 KB more fixed code per `minimal` module (`flat minimal open 10`: 27 670 to 33 053 bytes): `initialize` with `options.signal`, the disposal protocols and `resolveMany`, all listed in `minimal` by `docs/guide/profiles.md`. `scripts/ci/lib/performance-budget.mjs` accepts this row up to a cap of 1.20 and prints it `residual`, never `pass`. The cap covers this row only: `import` of `minimal` at size 10, any shape, open or closed. No other fail of these runs is accepted: every other row keeps the limit of 1.10.
 
+## Release gate
+
+The full qualification no longer fits in one GitHub job: run `49193072789` (`main@f988af2`) was cancelled at 360 minutes. Decision of the user, 2026-12-14: a short bench, the release gate, decides a release. It is `scripts/ci/release-gate-plan.json`, read by `scripts/ci/qualify-performance.mjs --gate` and run by the `Release gate` workflow (`.github/workflows/release-gate.yml`, manual, 90 minutes). Without `--gate` the runner reads `scripts/ci/performance-plan.json` and behaves as before.
+
+Reference: `ba192b4` (`ba192b457f0efa13149cc7f64a647c7d9b5c86b3`). One group, 12 cases, 5 processes, 7 samples, the same method, the same `k`, the same warmup and the same limit of 1.10 as the full plan.
+
+| shape | profile | mode | size |
+|---|---|---|---|
+| flat | full | open | 10 |
+| flat | full | open | 100 |
+| flat | minimal | open | 10 |
+| flat | minimal | open | 100 |
+| chain | full | open | 10 |
+| chain | full | open | 100 |
+| chain | minimal | open | 10 |
+| chain | minimal | open | 100 |
+| parent | full | open | 10 |
+| parent | full | open | 100 |
+| parent | minimal | open | 10 |
+| parent | minimal | open | 100 |
+
+Gating metrics: `build`, `cold-resolve`, `warm-resolve`, `destroy`.
+
+The budget reads the plan-level list through `--gate`. Only a gating row moves the verdict. The other metrics of the same cases are printed with the mark `(not gating)` after their verdict (`fail`, `inconclusive`, `residual`, `exempt`) and never change the summary line or the exit code. A missing or errored case, and a missing gating metric, stay `fail`. The threshold, the noise rule, `RESIDUAL` and `--strict` do not change.
+
+Why these rows:
+
+- `destroy` (#241, and the defect of #247): the metric that failed most rows in run `49032332363`.
+- `warm-resolve` (#242) and `cold-resolve`: the resolve path of a running container, warm and cold.
+- `build` (#243): the compile cost of a module.
+- Sizes 10 and 100: the sizes of the group `historical-small`, the group the reference `ba192b4` covers. Sizes 1000 and 5000 took 111 minutes for 20 cases on the runner (run `49289099976`) and are left to the full matrix.
+- Profiles `full` and `minimal`: both are shipped profiles, and the residual limit of `import` concerns `minimal`.
+- Shapes `flat`, `chain` and `parent`: the three shapes the user chose to start from. `diamond` and `multi` are left to the full matrix.
+- Mode `open`: the mode the user chose to start from. `closed` is left to the full matrix.
+- `import`, `create`, `createScope`, `initialize` and `heapAfterGc` are printed, not gating.
+
+What is left to the full matrix (`.github/workflows/qualification.yml`): the sizes 1000 and 5000, the shapes `diamond` and `multi`, the mode `closed`, the non-gating metrics as a verdict, the soaks and the other source checks. The full matrix alerts and does not block a release.
+
+`scripts/ci/prepare-performance-baselines.mjs` is unchanged: it reads `scripts/ci/performance-plan.json`, so the gate workflow also builds the baseline `09f992cf` that the gate does not use.
+
 ## Dossier tests
 
 A dossier test is a test file that only reads documents of the repository (this page, the changelog, the guides) and runs no product code. It carries the line `// neosyringe: dossier-test` on a line of its own, in its first 30 lines (`scripts/ci/lib/qualification.mjs:160-168`). A ledger row of the qualification whose every proof sits in such a file is refused with `DOSSIER_ONLY_PROOF`: the document is proved, not the product (`scripts/ci/lib/qualification.mjs:171-177`, `:343`). One proof of another test beside them is enough. This is the reading of the closing line of topic 00, "no product row becomes verified on the dossier tests alone": the rule follows the mark, not a fixed list of files, so a new document-only test is caught once it carries the line. The three files marked today are `tests/ci/t21-dossier.test.ts`, `tests/ci/docs-version-markers.test.ts` and `tests/ci/changelog-migration.test.ts`. Tests: `tests/ci/qualification.test.ts::T00-4 a row whose proofs are only files marked as dossier tests is refused, a row with an unmarked product test is not`, `::T00-4 the dossier tests of the repository carry the marker`, `::T00-3 no committed row rests on dossier tests alone`.

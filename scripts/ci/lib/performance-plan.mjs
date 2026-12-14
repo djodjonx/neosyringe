@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 
 const SHA = /^[a-f0-9]{40}$/;
 const HEX = /^[a-f0-9]{64}$/;
@@ -10,11 +11,22 @@ function uniqueList(value, accepts, label) {
   }
 }
 
+/** The plan file of a run: the release gate plan with `--gate`, else the full plan. */
+export function planFileOf(argv, root) {
+  return path.join(root, 'scripts/ci', argv.includes('--gate') ? 'release-gate-plan.json' : 'performance-plan.json');
+}
+
+/** A gating list is non-empty, free of duplicates and names only known metrics. */
+export function assertGating(list) {
+  uniqueList(list, name => metrics.includes(name), 'gating');
+}
+
 export function readPerformancePlan(file) {
   const plan = JSON.parse(readFileSync(file, 'utf8'));
   if (plan.schemaVersion !== 1 || !Number.isInteger(plan.processes) || plan.processes < 5 || !Number.isInteger(plan.samples) || plan.samples < 7) {
     throw new Error('performance plan requires schema 1, at least 5 processes and 7 samples');
   }
+  if ('gating' in plan) assertGating(plan.gating);
   if (!Array.isArray(plan.groups) || !plan.groups.length) throw new Error('performance plan has no groups');
   const ids = new Set();
   for (const group of plan.groups) {

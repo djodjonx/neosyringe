@@ -1,0 +1,53 @@
+name: Release gate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: Release gate bench
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: 22
+
+      - name: Build
+        run: pnpm build
+
+      - name: Prepare package README from this revision
+        run: pnpm sync-readme
+
+      - name: Pack candidate once
+        run: node scripts/ci/candidate.mjs --out "$RUNNER_TEMP/neosyringe-gate/candidate"
+
+      - name: Prepare pinned performance baselines
+        env:
+          NEOSYRINGE_BASELINES: ${{ runner.temp }}/neosyringe-baselines
+        run: node scripts/ci/prepare-performance-baselines.mjs --out "$NEOSYRINGE_BASELINES"
+
+      - name: Run the release gate
+        env:
+          NEOSYRINGE_BASELINES: ${{ runner.temp }}/neosyringe-baselines
+        run: >-
+          node scripts/ci/qualify-performance.mjs --gate
+          --candidate "$RUNNER_TEMP/neosyringe-gate/candidate/candidate.json"
+          --out "$RUNNER_TEMP/neosyringe-gate/out"
+
+      - name: Upload gate evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-gate-${{ github.sha }}
+          path: ${{ runner.temp }}/neosyringe-gate/out
+          if-no-files-found: warn
+          retention-days: 30

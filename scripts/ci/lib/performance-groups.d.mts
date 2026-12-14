@@ -19,6 +19,8 @@ export interface PerformancePlan {
   readonly processes: number;
   readonly samples: number;
   readonly groups: readonly PerformanceGroup[];
+  /** The metrics that move the verdict of the budget. Absent: every metric does. */
+  readonly gating?: readonly string[];
 }
 
 /** One long measure step. `report` and `log` are the files of the step. */

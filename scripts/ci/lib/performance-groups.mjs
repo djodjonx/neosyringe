@@ -72,7 +72,7 @@ export function runGroups({ plan, candidateRoot, baselinesDir, outDir, measure }
         throw new Error('build changed during performance qualification');
       }
       const budgetLog = path.join(groupDir, 'budget.log');
-      const ran = spawnSync(process.execPath, [budgetScript, '--baseline', left.report, '--candidate', right.report, '--strict'],
+      const ran = spawnSync(process.execPath, [budgetScript, '--baseline', left.report, '--candidate', right.report, '--strict', ...(plan.gating ? ['--gate', plan.gating.join(',')] : [])],
         { env, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
       writeFileSync(budgetLog, `${ran.stdout ?? ''}\n${ran.stderr ?? ''}`);
       if (ran.error) throw new Unusable(`budget: ${ran.error.message}`);
