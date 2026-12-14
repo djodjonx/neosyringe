@@ -68,7 +68,7 @@ for (const item of candidate.cases ?? []) {
     }
     const leftDist = distribution(mediansFromProcesses(left));
     const rightDist = distribution(mediansFromProcesses(right));
-    const verdict = compareBudget(leftDist, rightDist);
+    const verdict = compareBudget(leftDist, rightDist, { metric: name, profile: item.profile, size: item.size });
     if (verdict.verdict === 'fail') summary = 'fail';
     else if (verdict.verdict === 'inconclusive' && summary !== 'fail') summary = 'inconclusive';
     rows.push([

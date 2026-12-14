@@ -50,7 +50,7 @@ Un contrôle qui échoue empêche de garder la durée. Chaque objet du lot est c
 - `destroy` : `k` conteneurs sont créés hors du chronomètre. Le lot chronomètre leur `destroy`, puis chaque instance résolue doit avoir `disposed === 1`, sinon `destroy did not dispose instance` (`tests/bench/runtime-cost.mjs:108-111`). Pour `parent`, la métrique est seulement `child.destroy()` (`tests/bench/runtime-cost.mjs:518-520`). Les instances du parent restent à 0 (`tests/bench/runtime-cost.mjs:522-524`).
 - `import` : pas de contrôle de valeur. Un échantillon par processus, à cause du cache de modules (`tests/bench/runtime-worker.mjs:16-18`). Cinq processus sont exigés. Sept échantillons ne le sont pas (`scripts/ci/lib/performance-budget.mjs:70-71`). Ce n'est pas un lot.
 - `heapAfterGc` : pas de contrôle de valeur. Ce n'est pas un lot.
-- `build` : sept compilations par groupe, dans le processus parent, hors des workers (`tests/bench/runtime-cost.mjs:797-803`). Sous la taille 1000, cinq groupes. À 1000 et 5000, un seul groupe : la règle des cinq médianes ne s'applique pas (`scripts/ci/lib/performance-budget.mjs:65-67`, `scripts/ci/performance-budget.mjs:60-65`). Une compilation qui échoue remplit `error`. Elle ne produit pas d'échantillon.
+- `build` : sept compilations par groupe, dans le processus parent, hors des workers (`tests/bench/runtime-cost.mjs:797-803`). Sous la taille 1000, cinq groupes. À 1000 et 5000, un seul groupe : la règle des cinq médianes ne s'applique pas (`scripts/ci/lib/performance-budget.mjs:65-67`, `scripts/ci/performance-budget.mjs:60-68`). Une compilation qui échoue remplit `error`. Elle ne produit pas d'échantillon.
 
 ## Rapport
 
@@ -60,25 +60,27 @@ Unités : `warm-resolve` en ns/op. Pour `multi`, c'est une contribution de `reso
 
 ## Budget
 
-Un écart est un échec seulement si la médiane régresse de plus de 10 % et si le delta dépasse `2 × (MAD de base + MAD candidate)`. Si le bruit dépasse 10 % de la médiane de base, le verdict est `inconclusive`. Sinon `pass` (`scripts/ci/lib/performance-budget.mjs:24-26`). Les médianes viennent des échantillons de `processes`, pas du champ `processMedians` (`scripts/ci/performance-budget.mjs:30-32` et `scripts/ci/performance-budget.mjs:67-68`).
+Un écart est un échec seulement si la médiane régresse de plus de 10 % et si le delta dépasse `2 × (MAD de base + MAD candidate)`. Si le bruit dépasse 10 % de la médiane de base, le verdict est `inconclusive`. Sinon `pass` (`scripts/ci/lib/performance-budget.mjs:24-26`). Les médianes viennent des échantillons de `processes`, pas du champ `processMedians` (`scripts/ci/performance-budget.mjs:31-33` et `scripts/ci/performance-budget.mjs:69-70`).
+
+Une seule ligne a une limite résiduelle, décision de l'utilisateur du 2026-12-14 : `import`, profil `minimal`, taille 10, quelle que soit la forme, ouvert ou fermé. Pour elle, la limite relative passe de 1,10 à 1,20 (`scripts/ci/lib/performance-budget.mjs:95`, appliquée par `scripts/ci/lib/performance-budget.mjs:97-100` et `scripts/ci/lib/performance-budget.mjs:20-27`). Entre 1,10 et 1,20, avec un delta au-dessus du bruit, le verdict est `residual`, jamais `pass` ; il passe devant `inconclusive`. Au-dessus de 1,20 il reste `fail`. Un `residual` ne change ni le verdict résumé ni le code de sortie, mais `budget.log` le montre à chaque usage. Le seuil de 1,10, le facteur de bruit et la règle `inconclusive` ne bougent pas, et aucune autre ligne n'a de plafond (`scripts/ci/performance-budget.mjs:71`). Le dossier est [qualification.md](../release/qualification.md).
 
 Moins de 5 médianes de processus, ou une médiane nulle ou négative, est refusé (`scripts/ci/lib/performance-budget.mjs:8`). Moins de 5 processus, ou moins de 7 échantillons hors `import` et hors l'exemption `build` des tailles 1000 et 5000, est refusé avec le message `at least 7 samples per process and 5 processes required` (`scripts/ci/lib/performance-budget.mjs:65-72`).
 
-`node`, `typescript`, `cpu` et `flags` doivent être identiques. `params` aussi, hors `k` (`scripts/ci/lib/performance-budget.mjs:33-38`). Les messages sont `environment mismatch: node`, `environment mismatch: typescript`, `environment mismatch: cpu`, `environment mismatch: flags` et `params mismatch` (`scripts/ci/lib/performance-budget.mjs:51-58`). `k` est comparé cas par cas, seulement quand le cas a mesuré des deux côtés. Un `k` différent donne `params mismatch: k <shape|profile|mode|size>` (`scripts/ci/lib/performance-budget.mjs:40-49`). Un cas en erreur n'a pas de `k` dans le rapport (`tests/bench/runtime-cost.mjs:973-977`). Il ne bloque donc pas la comparaison des autres cas : il sort en `fail` (`scripts/ci/performance-budget.mjs:45-49`). Un rapport dont la base et le candidat n'ont aucun cas est refusé avec `report has no case` (`scripts/ci/lib/performance-budget.mjs:75-77`).
+`node`, `typescript`, `cpu` et `flags` doivent être identiques. `params` aussi, hors `k` (`scripts/ci/lib/performance-budget.mjs:33-38`). Les messages sont `environment mismatch: node`, `environment mismatch: typescript`, `environment mismatch: cpu`, `environment mismatch: flags` et `params mismatch` (`scripts/ci/lib/performance-budget.mjs:51-58`). `k` est comparé cas par cas, seulement quand le cas a mesuré des deux côtés. Un `k` différent donne `params mismatch: k <shape|profile|mode|size>` (`scripts/ci/lib/performance-budget.mjs:40-49`). Un cas en erreur n'a pas de `k` dans le rapport (`tests/bench/runtime-cost.mjs:973-977`). Il ne bloque donc pas la comparaison des autres cas : il sort en `fail` (`scripts/ci/performance-budget.mjs:48-51`). Un rapport dont la base et le candidat n'ont aucun cas est refusé avec `report has no case` (`scripts/ci/lib/performance-budget.mjs:75-77`).
 
-Un cas présent dans la base et absent du candidat est un échec. Un cas en erreur, ou une métrique absente d'un côté, est un échec (`scripts/ci/performance-budget.mjs:42-57`).
+Un cas présent dans la base et absent du candidat est un échec. Un cas en erreur, ou une métrique absente d'un côté, est un échec (`scripts/ci/performance-budget.mjs:43-59`).
 
 ```bash
 node scripts/ci/performance-budget.mjs --baseline <fichier> --candidate <fichier>
 ```
 
-La commande lit les deux fichiers et n'en écrit aucun (`scripts/ci/performance-budget.mjs:1` et `:13-15`). La table sort sur stdout.
+La commande lit les deux fichiers et n'en écrit aucun (`scripts/ci/performance-budget.mjs:1` et `scripts/ci/performance-budget.mjs:14-16`). La table sort sur stdout.
 
 Codes de sortie du budget :
 
-- `2` — arguments invalides (`scripts/ci/performance-budget.mjs:6-8`)
-- `1` — rapport refusé, ou verdict résumé `fail` (`scripts/ci/performance-budget.mjs:21` et `scripts/ci/performance-budget.mjs:88`)
-- `0` — verdict résumé `pass` ou `inconclusive` (`scripts/ci/performance-budget.mjs:88`)
+- `2` — arguments invalides (`scripts/ci/performance-budget.mjs:7-10`)
+- `1` — rapport refusé, ou verdict résumé `fail` (`scripts/ci/performance-budget.mjs:21-22` et `scripts/ci/performance-budget.mjs:90`)
+- `0` — verdict résumé `pass` ou `inconclusive` (`scripts/ci/performance-budget.mjs:90`)
 
 Codes de sortie du banc :
 

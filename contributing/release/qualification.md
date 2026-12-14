@@ -250,7 +250,9 @@ The decision on the full profile:
 - The full profile is optional evidence. It is not a release gate.
 - The `Release` workflow runs the `release` profile (`.github/workflows/release.yml:71`): no performance, no endurance.
 - The full profile is run once per minor release, and its run is cited in this dossier.
-- The fails of run `49032332363` are not accepted. They are not residual limits.
+- The fails of run `49032332363` are not accepted, except the `import` fails of profile `minimal` at size 10: they are the residual limit of 2026-12-14 below.
+
+Residual limit, decided by the user on 2026-12-14. `import` of profile `minimal` at size 10 reads 1.108 to 1.198 against `ba192b4` over runs `49032332363`, `49118076170` and `49140463765`. The cause is about 5.4 KB more fixed code per `minimal` module (`flat minimal open 10`: 27 670 to 33 053 bytes): `initialize` with `options.signal`, the disposal protocols and `resolveMany`, all listed in `minimal` by `docs/guide/profiles.md`. `scripts/ci/lib/performance-budget.mjs` accepts this row up to a cap of 1.20 and prints it `residual`, never `pass`. The cap covers this row only: `import` of `minimal` at size 10, any shape, open or closed. No other fail of these runs is accepted: every other row keeps the limit of 1.10.
 
 ## Dossier tests
 
