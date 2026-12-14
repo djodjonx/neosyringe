@@ -147,7 +147,7 @@ export function inputDestroyMethod(): string {
     const __neoWork = this._destroyScope();
     const __neoRelease = (): void => {
       if (!this._touchClosed(false)) return;
-      for (const __neoValue of this._inputs?.values() ?? []) this._borrowed.delete(__neoValue);
+      for (const __neoValue of this._inputs?.values() ?? []) this._borrowed?.delete(__neoValue);
       this._inputs = undefined;
     };
     void __neoWork.then(__neoRelease, __neoRelease);

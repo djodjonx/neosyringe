@@ -740,7 +740,7 @@ ${reconfigurable ? "    if (this._state === 'reconfiguring') return Promise.reje
       for (const __neoKey of [...this._initJournal].reverse()) {
         const __neoInst = this.instances.get(__neoKey) as ${MAYBE_DISPOSABLE};
         this.instances.delete(__neoKey);
-        if (__neoInst == null || this._borrowed.has(__neoInst) || __neoSeen.has(__neoInst)) continue;
+        if (__neoInst == null || this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) continue;
         __neoSeen.add(__neoInst);
         try {
           const __neoRun = this._neoDisposer(__neoInst);
@@ -812,7 +812,7 @@ function runInitialize(lines: readonly string[], observation: boolean): string {
       for (const __neoKey of [...this._initJournal].reverse()) {
         const __neoInst = this.instances.get(__neoKey) as ${MAYBE_DISPOSABLE};
         this.instances.delete(__neoKey);
-        if (__neoInst == null || this._borrowed.has(__neoInst) || __neoSeen.has(__neoInst)) continue;
+        if (__neoInst == null || this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) continue;
         __neoSeen.add(__neoInst);
         try {
           const __neoRun = this._neoDisposer(__neoInst);
@@ -1368,7 +1368,7 @@ function disposeSlotMembers(slots: DisposalSlot[]): string {
     if (!this.instances.has(__neoKey)) return __neoSeen;
     const __neoInst = this.instances.get(__neoKey);
     if (__neoInst != null) {
-      if (this._borrowed.has(__neoInst) || __neoSeen.has(__neoInst)) return __neoSeen;
+      if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) return __neoSeen;
       __neoSeen.add(__neoInst);
     }
     return __neoInst;
@@ -1590,7 +1590,7 @@ export function generateOverrideMethods(
     }
     try {
       ${disposalBody}
-      for (const __neoMock of __neoMocks) this._borrowed.delete(__neoMock);
+      for (const __neoMock of __neoMocks) this._borrowed?.delete(__neoMock);
       ${failureBlock}
       apply();
       ${onSuccess}
