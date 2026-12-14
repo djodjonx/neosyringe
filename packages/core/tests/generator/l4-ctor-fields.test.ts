@@ -1,3 +1,4 @@
+import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { build, type Built } from '../helpers/e17-build';
 import { checkStrict, formatDiagnostic } from '../helpers/t23-program';
@@ -87,6 +88,64 @@ function own(box: object, key: string): unknown {
   return Reflect.get(box, key);
 }
 
+interface Shape {
+  keys: string[];
+  values: Record<string, unknown>;
+}
+
+const VALUE_KEYS = ['name', '_state', '_initRunning', '_closed', '_initWork', '_failure', '_destroyWork', '_initJournal'] as const;
+
+/** Own keys, sorted, and the initial values of a container. */
+function shapeOf(instance: object): Shape {
+  const values: Record<string, unknown> = {};
+  for (const key of VALUE_KEYS) values[key] = own(instance, key);
+  return { keys: Object.keys(instance).sort(), values };
+}
+
+/** Parent, child and the scope of each, keyed `<export>` and `<export>.scope`. */
+function shapesOf(boxes: Readonly<Record<string, object>>): Record<string, Shape> {
+  const found: Record<string, Shape> = {};
+  for (const [name, box] of Object.entries(boxes)) {
+    found[name] = shapeOf(box);
+    found[`${name}.scope`] = shapeOf(Reflect.apply(Reflect.get(box, 'createScope'), box, []) as object);
+  }
+  return found;
+}
+
+/**
+ * Runs the whole module transpiled at ES2021 with `useDefineForClassFields: false` (what a consumer's tsconfig may say),
+ * where a class field is an assignment after `super()` and not a define. `build()` only transpiles at ES2022.
+ */
+async function shapesAtEs2021(code: string, names: readonly string[]): Promise<Record<string, Shape>> {
+  const js = ts.transpileModule(code.replace(/import\s*\{[^}]*\}\s*from\s*'@djodjonx\/neosyringe';\s*/g, ''), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2021, useDefineForClassFields: false },
+  }).outputText;
+  const record: { exports: Record<string, unknown> } = { exports: {} };
+  const run = new Function('module', 'exports', 'require', 'useInterface', 'useProperty', 'probe', 'Symbol', js) as (
+    module: typeof record,
+    exports: typeof record.exports,
+    require: (id: string) => unknown,
+    useInterface: () => null,
+    useProperty: () => null,
+    probe: object,
+    symbol: object,
+  ) => void;
+  run(record, record.exports, (id) => {
+    throw new Error(`unexpected import ${id}`);
+  }, () => null, () => null, {}, Symbol);
+  const boxes: Record<string, object> = {};
+  for (const name of names) {
+    const box = record.exports[name];
+    if (typeof box !== 'object' || box === null) throw new Error(`export ${name} is not a container`);
+    boxes[name] = box;
+  }
+  try {
+    return shapesOf(boxes);
+  } finally {
+    for (const box of Object.values(boxes).reverse()) await Reflect.apply(Reflect.get(box, 'destroy'), box, []);
+  }
+}
+
 function checkModule(code: string): string[] {
   const module = code.replace(/import\s*\{[^}]*\}\s*from\s*'@djodjonx\/neosyringe';\s*/g, '');
   return checkStrict({
@@ -141,6 +200,14 @@ describe('life-hoisted minimal container constructor', () => {
           expect(own(box, 'name')).toBe(name === 'childBox' ? 'child' : 'parent');
         }
       }
+      // A2: the same own keys and initial values when the module is transpiled at ES2021 with useDefineForClassFields false.
+      const names = ['parentBox', 'childBox'];
+      const modern = shapesOf({ parentBox: optimized.box('parentBox'), childBox: optimized.box('childBox') });
+      const legacy = await shapesAtEs2021(optimized.code, names);
+      expect(Object.keys(legacy).sort()).toEqual(['childBox', 'childBox.scope', 'parentBox', 'parentBox.scope']);
+      expect(legacy).toEqual(modern);
+      expect(legacy['parentBox']?.keys).toEqual([...OPTIMIZED_KEYS].sort());
+      expect(legacy['childBox.scope']?.keys).toEqual([...OPTIMIZED_KEYS, 'legacy'].sort());
     } finally {
       await release(optimized, reference);
     }
