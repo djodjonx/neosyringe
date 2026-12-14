@@ -984,7 +984,14 @@ function containerState(
   ${borrowed}
   private _destroyWork?: Promise<void> | undefined;`;
   const eagerField = !hasAsync && eagerLines.length > 0 ? '\n  private _eagerOnce = false;' : '';
-  if (hoistLife) return { stateFields: `private _initJournal: unknown[] = [];\n  ${borrowed}`, eagerField: '' };
+  // The life base declares these six and has no constructor: the container initialises them as class fields, so its constructor assigns only `name`.
+  const lifeFields = `protected _state: 'created' | 'initializing' | 'cancelling' | 'ready' | 'failed' | 'destroying' | 'destroyed' = 'created';
+  protected _initWork: Promise<void> | undefined = undefined;
+  protected _failure: unknown = undefined;
+  protected _initRunning = false;
+  protected _closed = false;
+  protected _destroyWork: Promise<void> | undefined = undefined;`;
+  if (hoistLife) return { stateFields: `${lifeFields}\n  private _initJournal: unknown[] = [];\n  ${borrowed}`, eagerField: '' };
   const stateFields = hasAsync
     ? `private _state: 'created' | 'initializing' | 'cancelling' ${reconfigurable ? "| 'reconfiguring' " : ''}| 'ready' | 'failed' | 'destroying' | 'destroyed' = 'created';
   private _initWork?: Promise<void> | undefined;

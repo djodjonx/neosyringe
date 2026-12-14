@@ -961,7 +961,7 @@ function initializeHead(signal: string, lifeFormat: string): string {
 /**
  * One async life for every minimal container of a module: `initialize`, the signal methods and the disposer.
  * A container keeps its own `_runInitialize` and its own idle signal. The class is not hoisted: write it before the containers.
- * Fields are declared here and initialised in the container constructor, so `create` does not run a second constructor.
+ * Fields are declared here and initialised as class fields of the container, so `create` runs no second constructor and no per-field assignment.
  */
 export function asyncLifeClass(className: string, signal: string, controller: string, make: string, formatToken: string): string {
   return `abstract class ${className} {

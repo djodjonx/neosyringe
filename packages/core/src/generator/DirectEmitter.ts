@@ -338,9 +338,9 @@ function listMembers(
  * Minimal profile: CoreContainer only. No on/override/clearOverrides, no overrides map,
  * no listeners, no notify branch. Destroy, initialize and createScope are unchanged.
  */
-/** Body of the one constructor a container that extends the shared life class runs. The base declares the fields and has no constructor. */
+/** Body of the one constructor a container that extends the shared life class runs. The base declares the fields and has no constructor; the container holds their initializers as class fields. */
 function lifeConstructorBody(): string {
-  return "super(); this.name = name; this._state = 'created'; this._initWork = undefined; this._failure = undefined; this._initRunning = false; this._closed = false; this._destroyWork = undefined;";
+  return 'super(); this.name = name;';
 }
 
 export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment {
