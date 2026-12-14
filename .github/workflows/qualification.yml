@@ -24,7 +24,10 @@ jobs:
           - historical-small-minimal
           - large-1000-full
           - large-1000-minimal
-          - large-5000
+          - large-5000-full-open
+          - large-5000-full-closed
+          - large-5000-minimal-open
+          - large-5000-minimal-closed
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

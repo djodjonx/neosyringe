@@ -490,7 +490,10 @@ The full qualification (`.github/workflows/qualification.yml`, `Full qualificati
 - `historical-small-minimal`
 - `large-1000-full`
 - `large-1000-minimal`
-- `large-5000`
+- `large-5000-full-open`
+- `large-5000-full-closed`
+- `large-5000-minimal-open`
+- `large-5000-minimal-closed`
 
 Each slice uploads `weekly-slice-<id>`, the campaign `weekly-campaign`. The job `report` runs last, even when a job failed. It reads the verdict of each slice in `performance-groups.txt` and the result of each job, and appends the lines to the summary of the run. It is red when a slice is not `pass`, an artifact is missing, or a job is not `success` (`failure`, `cancelled` and `skipped` too).
 
