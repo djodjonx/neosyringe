@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "processes": 5,
+  "samples": 7,
+  "gating": ["build", "cold-resolve", "warm-resolve", "destroy"],
+  "groups": [
+    {
+      "id": "release-gate",
+      "baselineSha": "ba192b457f0efa13149cc7f64a647c7d9b5c86b3",
+      "sizes": [10, 100],
+      "shapes": ["flat", "chain", "parent"],
+      "profiles": ["full", "minimal"],
+      "modes": ["open"]
+    }
+  ]
+}

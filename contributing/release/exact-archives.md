@@ -50,7 +50,7 @@ Omitting `--profile` keeps the historical `full` behavior. A full run without `-
 
 ## Full qualification run 49032332363
 
-The full profile is optional evidence. It is not a release gate. The `Release` workflow runs the `release` profile (`.github/workflows/release.yml:71`): no performance, no endurance. The full profile is run once per minor release, and the run is cited in [the dossier](./qualification.md).
+The full profile is optional evidence. It is not a release gate. The `Release gate` run is the gate: see the release checklist below. The `Release` workflow runs the `release` profile (`.github/workflows/release.yml:71`): no performance, no endurance. The full profile is run once per minor release, and the run is cited in [the dossier](./qualification.md).
 
 Run `49032332363` (`main@8c988f1`) ended in `failure`:
 
@@ -89,3 +89,12 @@ node scripts/ci/publish-candidate.mjs \
 This command only verifies the local bundle and prints its profile and publication order. The release workflow adds the explicit publication and provenance flags when it is authorized to publish. The verifier checks the source, complete package set, archive bytes, metadata, dependencies and all required command logs. Full receipts additionally require the executed ledger and performance reports. It snapshots the verified archive bytes before passing their paths to npm with lifecycle scripts disabled.
 
 The evidence format is an integrity contract inside the trusted workflow, not a cryptographic attestation of an arbitrary third-party run. A person who controls all files can forge a bundle. The CI upload/download boundary and the trusted job producing the bundle remain part of the trust model. npm provenance is additional evidence, not a substitute for verifying the bundle.
+
+## Release checklist
+
+A release needs, on the released commit:
+
+1. A `Release gate` workflow run (`.github/workflows/release-gate.yml`, started by hand) with the conclusion `success`, on the commit that is released. A run on another commit does not count. A `failure` or `cancelled` run blocks the release.
+2. The `Release` workflow, as above.
+
+The `Release gate` run is the only performance evidence a release requires. Its rows are listed in [the dossier](./qualification.md). The full qualification alerts and does not block a release.

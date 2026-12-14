@@ -1,11 +1,11 @@
 // Compares two runtime reports. Reads both files and writes nothing.
 import { readFileSync } from 'node:fs';
-import { assertReport, caseKey, compareBudget, distribution } from './lib/performance-budget.mjs';
+import { assertReport, caseKey, compareBudget, distribution, parseGate } from './lib/performance-budget.mjs';
 
-const args = process.argv.slice(2);
+const { args, gating } = parseGate(process.argv.slice(2));
 const strict = args[4] === '--strict';
-if ((args.length !== 4 && !(args.length === 5 && strict)) || args[0] !== '--baseline' || args[2] !== '--candidate') {
-  console.error('usage: node scripts/ci/performance-budget.mjs --baseline <file> --candidate <file>');
+if ((args.length !== 4 && !(args.length === 5 && strict)) || args[0] !== '--baseline' || args[2] !== '--candidate' || gating.error) {
+  console.error(gating.error ?? 'usage: node scripts/ci/performance-budget.mjs --baseline <file> --candidate <file> [--strict] [--gate <metric,...>]');
   process.exit(2);
 }
 
@@ -37,8 +37,8 @@ const candidateCases = new Map((candidate.cases ?? []).map((item) => [caseKey(it
 let summary = 'pass';
 const rows = [['shape', 'profile', 'mode', 'size', 'metric', 'baseline', 'candidate', 'ratio', 'noise', 'verdict']];
 const note = (item, metric) => {
-  rows.push([item.shape, item.profile, item.mode, String(item.size), metric, '-', '-', '-', '-', 'fail']);
-  summary = 'fail';
+  rows.push([item.shape, item.profile, item.mode, String(item.size), metric, '-', '-', '-', '-', gating.label('fail', metric)]);
+  if (gating.gates(metric)) summary = 'fail';
 };
 for (const item of baseline.cases ?? []) {
   if (!candidateCases.has(caseKey(item))) note(item, '-');
@@ -62,15 +62,15 @@ for (const item of candidate.cases ?? []) {
       if (strict) { note(item, name); continue; }
       rows.push([
         item.shape, item.profile, item.mode, String(item.size), name,
-        '-', '-', '-', '-', 'exempt',
+        '-', '-', '-', '-', gating.label('exempt', name),
       ]);
       continue;
     }
     const leftDist = distribution(mediansFromProcesses(left));
     const rightDist = distribution(mediansFromProcesses(right));
     const verdict = compareBudget(leftDist, rightDist, { metric: name, profile: item.profile, size: item.size });
-    if (verdict.verdict === 'fail') summary = 'fail';
-    else if (verdict.verdict === 'inconclusive' && summary !== 'fail') summary = 'inconclusive';
+    if (gating.gates(name) && verdict.verdict === 'fail') summary = 'fail';
+    else if (gating.gates(name) && verdict.verdict === 'inconclusive' && summary !== 'fail') summary = 'inconclusive';
     rows.push([
       item.shape,
       item.profile,
@@ -81,7 +81,7 @@ for (const item of candidate.cases ?? []) {
       String(rightDist.median),
       verdict.ratio.toFixed(3),
       verdict.noise.toFixed(3),
-      verdict.verdict,
+      gating.label(verdict.verdict, name),
     ]);
   }
 }
