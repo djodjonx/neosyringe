@@ -278,7 +278,7 @@ describe('CI workflows', () => {
     expect(existsSync(path.join(root, file)), `${file} exists`).toBe(true);
     const parsed: unknown = parse(readFileSync(path.join(root, file), 'utf8'));
     if (!isRecord(parsed) || !isRecord(parsed.on)) throw new Error('missing workflow triggers');
-    expect(parsed.name).toBe('Release gate');
+    expect(parsed.name).toBe('Release gate (informative, does not decide a release)');
     expect(Object.keys(parsed.on)).toEqual(['workflow_dispatch']);
     expect(parsed.permissions).toEqual({ contents: 'read' });
     const jobs = loadJobs(file);
@@ -319,6 +319,25 @@ describe('CI workflows', () => {
     expect(upload).toBeGreaterThan(gate);
     expect(job.steps[upload]?.if).toBe('always()');
     expect(job.steps[upload]?.with.path).toBe(gateOut?.replace('$RUNNER_TEMP', '${{ runner.temp }}'));
+  });
+
+  it('release gate workflow is informative, with a summary step', () => {
+    const file = '.github/workflows/release-gate.yml';
+    const parsed: unknown = parse(readFileSync(path.join(root, file), 'utf8'));
+    if (!isRecord(parsed)) throw new Error('missing workflow');
+    expect(parsed.name).toBe('Release gate (informative, does not decide a release)');
+    const job = Object.values(loadJobs(file))[0]!;
+    const last = job.steps.at(-1)!;
+    expect(last.if).toBe('always()');
+    expect(last.run).toContain('$GITHUB_STEP_SUMMARY');
+    expect(last.run).toContain('does not decide a release');
+    expect(last.run).toContain('pnpm release:gate');
+    // The summary comes after the gate and the upload of its evidence.
+    const gate = job.steps.findIndex(step => /qualify-performance\.mjs\s+--gate\b/.test(step.run ?? ''));
+    const upload = job.steps.findIndex(step => step.uses?.startsWith('actions/upload-artifact@') === true);
+    expect(gate).toBeGreaterThanOrEqual(0);
+    expect(upload).toBeGreaterThan(gate);
+    expect(job.steps.length - 1).toBeGreaterThan(upload);
   });
 
   it('consumer-types job runs negative-ownership after negative', () => {
