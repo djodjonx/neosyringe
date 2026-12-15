@@ -1372,4 +1372,26 @@ if (process.argv[1]?.endsWith('runtime-worker.mjs')) {
     expect(doc).toContain('cold-resolve, create, createScope, initialize, destroy');
     expect(doc).toContain('en dernier, dans son propre processus');
   }, 240_000);
+
+  it('a heap worker that reports another k than the timed worker fails the case with heap pass k mismatch', () => {
+    const dir = tempDir();
+    // The real heap worker runs, then its report is rewritten on the way out: create is one more than the timed k.
+    const preload = path.join(dir, 'tamper.mjs');
+    writeFileSync(preload, `
+if (process.argv[1]?.endsWith('runtime-worker.mjs') && process.env.NEOSYRINGE_BENCH_PASS === 'heap') {
+  const write = process.stdout.write.bind(process.stdout);
+  process.stdout.write = (chunk, ...rest) => {
+    const text = String(chunk);
+    if (!text.startsWith('{')) return write(chunk, ...rest);
+    const line = JSON.parse(text);
+    line.k.create += 1;
+    return write(\`\${JSON.stringify(line)}\\n\`, ...rest);
+  };
+}
+`);
+    const reportPath = path.join(dir, 'runtime-report.json');
+    const run = runBench(reportPath, { ...tinyBench, NODE_OPTIONS: `--import ${pathToFileURL(preload).href}` });
+    expect(run.status).toBe(1);
+    expect(caseField(readJson(reportPath), 'error')).toBe('heap pass k mismatch');
+  }, 180_000);
 });
