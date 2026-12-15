@@ -1,12 +1,13 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { runGroups } from '../../scripts/ci/lib/performance-groups.mjs';
+import { receiptOf, runGroups } from '../../scripts/ci/lib/performance-groups.mjs';
 import type {
   BuildIdentity,
+  GroupRecord,
   GroupsResult,
   MeasureDone,
   MeasureStep,
@@ -29,11 +30,12 @@ const FLAT = [100, 100, 100, 100, 100];
 const NOISY = [80, 90, 100, 110, 120];
 
 /** The plan as the runner reads it: `gating` is the plan-level list of the metrics that move the verdict. */
-type GatePlan = PerformancePlan & { readonly gating?: readonly string[] };
+type GatePlan = PerformancePlan & { readonly gating?: readonly string[]; readonly remeasure?: number };
 
 // No declaration file for these modules: they are loaded by a computed specifier and typed here.
 interface Provenance {
   buildIdentity(directory: string): BuildIdentity;
+  sha256(data: Buffer | string): string;
 }
 interface PlanModule {
   readPerformancePlan(file: string): GatePlan;
@@ -448,5 +450,305 @@ describe('release gate', () => {
     expect(line).toContain('not a release gate');
     expect(line).toContain('`Release gate`');
     expect(readFileSync(path.join(root, '.github/workflows/release.yml'), 'utf8')).not.toContain('Release gate');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Re-measure of an inconclusive gating row (plan field `remeasure`, 1 to 3).
+// ---------------------------------------------------------------------------------------------------------------
+
+const GROUP = 'release-gate';
+const CELL = 'flat|full|open|10';
+const CELL2 = 'chain|minimal|open|100';
+const SLOW = [125, 125, 125, 125, 125];
+const FIRST_FIVE = ['baseline-calibration', 'candidate-calibration', 'baseline', 'candidate', 'budget'];
+
+type Medians = { readonly [metric: string]: readonly number[] | undefined };
+/** The candidate medians of a case at an attempt: 0 is the first measure, n the re-measure n. */
+type Candidate = (cell: string, attempt: number) => Medians;
+type Fault = 'exit' | 'no-report' | 'error' | 'dirty' | 'touch';
+
+interface Call {
+  readonly name: string;
+  readonly cases: readonly string[];
+  readonly groupId: string;
+  readonly baselineSha: string;
+  readonly root: string;
+  readonly kFrom: string | undefined;
+}
+
+interface Recorded {
+  readonly result: GroupsResult;
+  readonly printed: readonly string[];
+  readonly calls: readonly Call[];
+}
+
+type Remeasured = GroupRecord & {
+  readonly remeasures?: ReadonlyArray<{ case: string; attempt: number; baselineReportSha256: string; candidateReportSha256: string }>;
+};
+
+const cellKey = (cell: { shape: string; profile: string; mode: string; size: number }): string => `${cell.shape}|${cell.profile}|${cell.mode}|${cell.size}`;
+const named = (cell: string): string => cell.replaceAll('|', '-');
+const nameOf = (attempt: number, cell: string, step: 'baseline' | 'candidate' | 'budget'): string => `remeasure-${attempt}-${named(cell)}-${step}`;
+const durationLine = (name: string): string => `performance step ${GROUP} ${name}: 0.5 s`;
+const rowLine = (cell: string, metric: string, attempt: number, ratio: string, verdict: string): string => `performance row ${GROUP} ${cell} ${metric} attempt ${attempt}: ${ratio} ${verdict}`;
+const attemptOf = (name: string): number => Number(/^remeasure-(\d+)-/.exec(name)?.[1] ?? 0);
+
+/** A report for the cases of `group`, each case with the medians `mediansOf` gives it. */
+function reportBy(fx: Fixture, group: PerformanceGroup, identity: BuildIdentity, k: unknown, mediansOf: (cell: string) => Medians): { environment: Record<string, unknown>; [key: string]: unknown } {
+  const { plan } = fx;
+  return {
+    environment: {
+      node: 'v22.0.0', typescript: '5.9.3', sha: identity.sourceSha, dirty: false, cpu: 'test-cpu', cores: 4,
+      memory: 1000, os: 'test', flags: '["--expose-gc"]', timerResolutionNs: 50_000,
+    },
+    provenance: { compiler: identity, harnessSha256: 'c'.repeat(64) },
+    params: {
+      sizes: group.sizes, shapes: group.shapes, profiles: group.profiles, modes: group.modes,
+      processes: plan.processes, samples: plan.samples, buildGroups: `${plan.processes}x${plan.samples}; all sizes`, k,
+    },
+    cases: casesOf(group).map(cell => ({
+      ...cell,
+      checksum: 1,
+      module: { raw: 1, min: 1, gzip: 1, sha256: 'd'.repeat(64) },
+      metrics: Object.fromEntries(METRICS.map(name => [name, metricOf(mediansOf(cellKey(cell))[name] ?? FLAT)])),
+    })),
+  };
+}
+
+/** Runs the gate plan with `remeasure`; the candidate medians come from `candidate`, a `fault` breaks one step. */
+function runRemeasure(fx: Fixture, remeasure: number | undefined, candidate: Candidate, fault?: (step: MeasureStep) => Fault | undefined): Recorded {
+  const plan: GatePlan = remeasure === undefined ? fx.plan : { ...fx.plan, remeasure };
+  const kTable = Object.fromEntries(casesOf(fx.group).map(cell => [cellKey(cell), Object.fromEntries(METRICS.map(name => [name, 3]))]));
+  const calls: Call[] = [];
+  const printed: string[] = [];
+  let now = 0;
+  const measure = (step: MeasureStep): MeasureDone => {
+    calls.push({
+      name: step.name, cases: casesOf(step.group).map(cellKey), groupId: step.group.id, baselineSha: step.group.baselineSha,
+      root: step.root, kFrom: step.extra['NEOSYRINGE_BENCH_K_FROM'],
+    });
+    const kFile = step.extra['NEOSYRINGE_BENCH_K_FROM'];
+    const k = kFile ? (JSON.parse(readFileSync(kFile, 'utf8')) as { params: { k: unknown } }).params.k : kTable;
+    const kind = fault?.(step);
+    if (kind === 'error') return { status: null, error: 'boom' };
+    if (kind === 'no-report') return { status: 0 };
+    const side = step.name === 'candidate' || step.name.endsWith('-candidate');
+    let report: object = step.name.endsWith('calibration')
+      ? { params: { processes: plan.processes, samples: plan.samples, k } }
+      : reportBy(fx, step.group, provenance.buildIdentity(step.root), k, cell => (side ? candidate(cell, attemptOf(step.name)) : {}));
+    if (kind === 'dirty') {
+      const full = report as { environment: Record<string, unknown> };
+      report = { ...full, environment: { ...full.environment, dirty: true } };
+    }
+    writeFileSync(step.report, JSON.stringify(report));
+    writeFileSync(step.log, `log ${step.name}\n`);
+    if (kind === 'touch') appendFileSync(path.join(fx.candidateRoot, 'packages/core/dist/index.js'), '// changed\n');
+    return { status: kind === 'exit' ? 1 : 0 };
+  };
+  const result = runGroups({
+    plan, candidateRoot: fx.candidateRoot, baselinesDir: fx.baselinesDir, outDir: fx.outDir, measure,
+    clock: () => (now += 500), onLine: line => { printed.push(line); },
+  });
+  return { result, printed, calls };
+}
+
+const namesOf = (run: Recorded): string[] => run.calls.map(call => call.name);
+const stepsFileOf = (fx: Fixture): string => readFileSync(path.join(fx.outDir, 'performance-steps.txt'), 'utf8');
+
+describe('release gate re-measure', () => {
+  it('the gate plan asks for 3 re-measures and no other plan does', () => {
+    expect(readGatePlan().remeasure).toBe(3);
+    expect(planModule.readPerformancePlan(path.join(root, 'scripts/ci/performance-plan.json')).remeasure).toBeUndefined();
+    const slices = JSON.parse(readFileSync(path.join(root, 'scripts/ci/weekly-matrix-plan.json'), 'utf8')) as Record<string, unknown>;
+    expect('remeasure' in slices).toBe(false);
+  });
+
+  it('a bad remeasure is refused', () => {
+    const dir = tempDir('release-gate-remeasure-plan-');
+    const plan = (remeasure: unknown): string => {
+      const file = path.join(dir, `plan-${Math.random().toString(36).slice(2)}.json`);
+      writeFileSync(file, JSON.stringify({
+        schemaVersion: 1, processes: 5, samples: 7, ...(remeasure === undefined ? {} : { remeasure }),
+        groups: [{ id: 'g', baselineSha: BASELINE_SHA, sizes: [10], shapes: ['flat'], profiles: ['full'], modes: ['open'] }],
+      }));
+      return file;
+    };
+    expect(planModule.readPerformancePlan(plan(undefined)).remeasure).toBeUndefined();
+    for (const good of [1, 2, 3]) expect(planModule.readPerformancePlan(plan(good)).remeasure).toBe(good);
+    for (const bad of [0, 4, 1.5, '3', null, -1]) {
+      expect(() => planModule.readPerformancePlan(plan(bad)), JSON.stringify(bad)).toThrow('invalid performance remeasure');
+    }
+  });
+
+  it('inconclusive then pass, its case alone', () => {
+    const fx = gateFixture();
+    const run = runRemeasure(fx, 3, (cell, attempt) => (cell === CELL && attempt === 0 ? { destroy: NOISY } : {}));
+    expect(run.result.lines).toEqual([`performance group ${GROUP}: pass`]);
+    expect(run.result.verdict).toBe('pass');
+    expect(namesOf(run)).toEqual([...FIRST_FIVE.slice(0, 4), nameOf(1, CELL, 'baseline'), nameOf(1, CELL, 'candidate')]);
+    const [baseline, candidate] = [run.calls[4], run.calls[5]];
+    for (const call of [baseline, candidate]) {
+      expect(call?.cases).toEqual([CELL]);
+      expect(call?.groupId).toBe(GROUP);
+      expect(call?.baselineSha).toBe(fx.group.baselineSha);
+      expect(path.basename(call?.kFrom ?? '')).toBe('batch-k.json');
+      expect(call?.kFrom).toBe(run.calls[3]?.kFrom);
+    }
+    expect(baseline?.root).toBe(run.calls[2]?.root);
+    expect(candidate?.root).toBe(run.calls[3]?.root);
+    expect(run.printed).toEqual([
+      ...FIRST_FIVE.map(durationLine),
+      durationLine(nameOf(1, CELL, 'baseline')), durationLine(nameOf(1, CELL, 'candidate')), durationLine(nameOf(1, CELL, 'budget')),
+      rowLine(CELL, 'destroy', 1, '1.000', 'pass'),
+    ]);
+    // Two inconclusive rows of one case: one measure per attempt, the rows settle on their own.
+    const twin = gateFixture();
+    const both = runRemeasure(twin, 3, (cell, attempt) => (cell === CELL && attempt === 0 ? { destroy: NOISY, 'warm-resolve': NOISY } : cell === CELL && attempt === 1 ? { 'warm-resolve': NOISY } : {}));
+    expect(namesOf(both).slice(4)).toEqual([
+      nameOf(1, CELL, 'baseline'), nameOf(1, CELL, 'candidate'), nameOf(2, CELL, 'baseline'), nameOf(2, CELL, 'candidate'),
+    ]);
+    expect(both.printed.filter(line => line.startsWith('performance row '))).toEqual([
+      rowLine(CELL, 'destroy', 1, '1.000', 'pass'), rowLine(CELL, 'warm-resolve', 1, '1.000', 'inconclusive'),
+      rowLine(CELL, 'warm-resolve', 2, '1.000', 'pass'),
+    ]);
+    expect(both.result.lines).toEqual([`performance group ${GROUP}: pass`]);
+  });
+
+  it('a fourth re-measure never runs', () => {
+    // The measure and the re-measures 1 and 2 are inconclusive, the re-measure 3 passes.
+    const late = runRemeasure(gateFixture(), 3, (cell, attempt) => (cell === CELL && attempt < 3 ? { destroy: NOISY } : {}));
+    expect(late.result.lines).toEqual([`performance group ${GROUP}: pass`]);
+    expect(namesOf(late).filter(name => name.startsWith('remeasure-')).length).toBe(6);
+    // The measure and the re-measures 1, 2 and 3 are inconclusive: the gate fails, never a 4th.
+    const fx = gateFixture();
+    const never = runRemeasure(fx, 3, (cell) => (cell === CELL ? { destroy: NOISY } : {}));
+    expect(never.result.lines).toEqual([`performance group ${GROUP}: fail: ${CELL} destroy: inconclusive after 3 re-measures`]);
+    expect(never.result.verdict).toBe('fail');
+    expect(never.result.exitCode).toBe(1);
+    expect(namesOf(never).filter(name => name.startsWith('remeasure-4-'))).toEqual([]);
+    expect(namesOf(never).filter(name => name.startsWith('remeasure-'))).toHaveLength(6);
+    // Two rows: the reasons are joined with `; `.
+    const two = runRemeasure(gateFixture(), 2, (cell) => (cell === CELL ? { destroy: NOISY, build: NOISY } : {}));
+    expect(two.result.lines).toEqual([`performance group ${GROUP}: fail: ${CELL} destroy: inconclusive after 2 re-measures; ${CELL} build: inconclusive after 2 re-measures`]);
+  });
+
+  it('inconclusive then fail fails the gate', () => {
+    const fx = gateFixture();
+    const run = runRemeasure(fx, 3, (cell, attempt) => (cell === CELL ? { destroy: attempt === 0 ? NOISY : SLOW } : {}));
+    expect(run.result.lines).toEqual([`performance group ${GROUP}: fail: ${CELL} destroy: fail at re-measure 1`]);
+    expect(run.result.verdict).toBe('fail');
+    expect(run.printed).toContain(rowLine(CELL, 'destroy', 1, '1.250', 'fail'));
+    expect(namesOf(run).filter(name => name.startsWith('remeasure-'))).toEqual([nameOf(1, CELL, 'baseline'), nameOf(1, CELL, 'candidate')]);
+  });
+
+  it('a failed row is never re-measured', () => {
+    // CELL fails in the first measure, CELL2 is inconclusive: only CELL2 is measured again, the gate still fails.
+    const run = runRemeasure(gateFixture(), 3, (cell, attempt) => (cell === CELL ? { destroy: SLOW } : cell === CELL2 && attempt === 0 ? { destroy: NOISY } : {}));
+    expect(namesOf(run).filter(name => name.startsWith('remeasure-'))).toEqual([nameOf(1, CELL2, 'baseline'), nameOf(1, CELL2, 'candidate')]);
+    expect(run.result.lines).toEqual([`performance group ${GROUP}: fail`]);
+    expect(run.result.exitCode).toBe(1);
+    // A case with a failed row and an inconclusive row is measured again for the inconclusive row only:
+    // its `pass` on the failed row never settles it.
+    const mixed = runRemeasure(gateFixture(), 3, (cell, attempt) => (cell === CELL && attempt === 0 ? { destroy: SLOW, 'warm-resolve': NOISY } : {}));
+    expect(namesOf(mixed).filter(name => name.startsWith('remeasure-'))).toEqual([nameOf(1, CELL, 'baseline'), nameOf(1, CELL, 'candidate')]);
+    expect(mixed.printed.filter(line => line.startsWith('performance row '))).toEqual([rowLine(CELL, 'warm-resolve', 1, '1.000', 'pass')]);
+    expect(mixed.result.lines).toEqual([`performance group ${GROUP}: fail`]);
+  });
+
+  it('a re-measure reads only the asked rows, non-gating ones none', () => {
+    // A row that passed the first measure keeps it: a regression of it at the re-measure is not read.
+    const kept = runRemeasure(gateFixture(), 3, (cell, attempt) => (cell === CELL ? (attempt === 0 ? { destroy: NOISY } : { 'warm-resolve': SLOW }) : {}));
+    expect(kept.result.lines).toEqual([`performance group ${GROUP}: pass`]);
+    expect(kept.printed.filter(line => line.startsWith('performance row '))).toEqual([rowLine(CELL, 'destroy', 1, '1.000', 'pass')]);
+    // A noisy metric that does not gate triggers no re-measure: with every gating row `pass`, five steps and no more.
+    const quiet = runRemeasure(gateFixture(), 3, () => ({ create: NOISY }));
+    expect(quiet.result.lines).toEqual([`performance group ${GROUP}: pass`]);
+    expect(quiet.printed).toEqual(FIRST_FIVE.map(durationLine));
+    expect(namesOf(quiet)).toEqual(FIRST_FIVE.slice(0, 4));
+  });
+
+  it('two inconclusive cases, each alone', () => {
+    const fx = gateFixture();
+    const run = runRemeasure(fx, 3, (cell, attempt) => (cell === CELL && attempt === 0 ? { destroy: NOISY } : cell === CELL2 && attempt < 2 ? { destroy: NOISY } : {}));
+    expect(run.calls.slice(4).map(call => [call.name, call.cases])).toEqual([
+      [nameOf(1, CELL, 'baseline'), [CELL]], [nameOf(1, CELL, 'candidate'), [CELL]],
+      [nameOf(1, CELL2, 'baseline'), [CELL2]], [nameOf(1, CELL2, 'candidate'), [CELL2]],
+      [nameOf(2, CELL2, 'baseline'), [CELL2]], [nameOf(2, CELL2, 'candidate'), [CELL2]],
+    ]);
+    expect(run.result.lines).toEqual([`performance group ${GROUP}: pass`]);
+  });
+
+  it('a bad re-measure gives group error', () => {
+    const noisy: Candidate = (cell, attempt) => (cell === CELL && attempt === 0 ? { destroy: NOISY } : {});
+    const stepOf = (side: 'baseline' | 'candidate', kind: Fault) => (step: MeasureStep): Fault | undefined => (step.name === nameOf(1, CELL, side) ? kind : undefined);
+    const reasonOf = (run: Recorded): string => run.result.lines[0] ?? '';
+    const exit = runRemeasure(gateFixture(), 3, noisy, stepOf('candidate', 'exit'));
+    expect(exit.result.lines).toEqual([`performance group ${GROUP}: error: ${nameOf(1, CELL, 'candidate')}: exit 1`]);
+    const none = runRemeasure(gateFixture(), 3, noisy, stepOf('baseline', 'no-report'));
+    expect(none.result.lines).toEqual([`performance group ${GROUP}: error: ${nameOf(1, CELL, 'baseline')}: no report`]);
+    const broken = runRemeasure(gateFixture(), 3, noisy, stepOf('baseline', 'error'));
+    expect(broken.result.lines).toEqual([`performance group ${GROUP}: error: ${nameOf(1, CELL, 'baseline')}: boom`]);
+    const dirty = runRemeasure(gateFixture(), 3, noisy, stepOf('candidate', 'dirty'));
+    expect(reasonOf(dirty)).toBe(`performance group ${GROUP}: error: performance provenance mismatch`);
+    for (const run of [exit, none, broken, dirty]) {
+      expect(run.result.verdict).toBe('fail');
+      expect(run.result.groups[0]?.verdict).toBe('error');
+      expect(run.result.groups[0]).not.toHaveProperty('remeasures');
+    }
+    // A build that changed while the re-measure ran refuses the whole run.
+    expect(() => runRemeasure(gateFixture(), 3, noisy, stepOf('candidate', 'touch'))).toThrow('build changed during performance qualification');
+  });
+
+  it('evidence per attempt, named in the receipt', () => {
+    const fx = gateFixture();
+    const run = runRemeasure(fx, 3, (cell, attempt) => (cell === CELL && attempt === 0 ? { destroy: NOISY } : cell === CELL2 && attempt < 2 ? { destroy: NOISY } : {}));
+    const groupDir = path.join(fx.outDir, GROUP);
+    const attempts: Array<[number, string]> = [[1, CELL], [1, CELL2], [2, CELL2]];
+    for (const [attempt, cell] of attempts) {
+      for (const side of ['baseline', 'candidate'] as const) {
+        expect(existsSync(path.join(groupDir, `${nameOf(attempt, cell, side)}.json`)), nameOf(attempt, cell, side)).toBe(true);
+        expect(existsSync(path.join(groupDir, `${nameOf(attempt, cell, side)}.log`)), nameOf(attempt, cell, side)).toBe(true);
+      }
+      const table = readFileSync(path.join(groupDir, `${nameOf(attempt, cell, 'budget')}.log`), 'utf8');
+      expect(table, nameOf(attempt, cell, 'budget')).toContain(`${cell.replaceAll('|', '\t')}\tdestroy\t`);
+      expect(table, nameOf(attempt, cell, 'budget')).toContain(attempt === 1 && cell === CELL2 ? 'verdict inconclusive' : 'verdict pass');
+    }
+    // The row lines go through onLine and into the steps file, never into the group lines.
+    expect(run.printed).toContain(rowLine(CELL2, 'destroy', 1, '1.000', 'inconclusive'));
+    expect(run.printed).toContain(rowLine(CELL2, 'destroy', 2, '1.000', 'pass'));
+    expect(stepsFileOf(fx)).toBe(`${run.printed.join('\n')}\n`);
+    expect(run.result.lines).toEqual([`performance group ${GROUP}: pass`]);
+    const sha = (name: string): string => provenance.sha256(readFileSync(path.join(groupDir, `${name}.json`)));
+    const record = run.result.groups[0] as Remeasured;
+    expect(record.remeasures).toEqual(attempts.map(([attempt, cell]) => ({
+      case: cell, attempt,
+      baselineReportSha256: sha(nameOf(attempt, cell, 'baseline')), candidateReportSha256: sha(nameOf(attempt, cell, 'candidate')),
+    })));
+    const receipt = receiptOf(run.result, { sourceSha: 'a'.repeat(40), artifactSet: 'set', planSha256: 'b'.repeat(64) }) as { groups: Remeasured[] } | null;
+    expect(receipt?.groups[0]?.remeasures).toEqual(record.remeasures);
+    // No re-measure ran: no `remeasures` field. A group that fails gives no receipt.
+    const plain = runRemeasure(gateFixture(), 3, () => ({}));
+    expect(plain.result.groups[0]).not.toHaveProperty('remeasures');
+    const failed = runRemeasure(gateFixture(), 3, (cell) => (cell === CELL ? { destroy: NOISY } : {}));
+    expect(receiptOf(failed.result, { sourceSha: 'a'.repeat(40), artifactSet: 'set', planSha256: 'b'.repeat(64) })).toBeNull();
+  });
+
+  it('the docs state the re-measure rule', () => {
+    const sectionOf = (file: string, title: string): string => {
+      const text = readFileSync(path.join(root, file), 'utf8');
+      const start = text.indexOf(`\n## ${title}\n`);
+      expect(start, `${file} has a "${title}" section`).toBeGreaterThanOrEqual(0);
+      const body = text.slice(start + 1);
+      return body.slice(0, body.indexOf('\n## ', 4) < 0 ? undefined : body.indexOf('\n## ', 4));
+    };
+    const gate = sectionOf('contributing/release/qualification.md', 'Release gate');
+    for (const phrase of ['`remeasure`', 'up to 3 re-measures', '`inconclusive`', 'fails the gate', 'never re-measured', 'no budget is lowered', 'performance row']) {
+      expect(gate, phrase).toContain(phrase);
+    }
+    const checklist = sectionOf('contributing/release/exact-archives.md', 'Release checklist');
+    for (const phrase of ['up to 3 re-measures', '`inconclusive`', 'fails the gate']) {
+      expect(checklist, phrase).toContain(phrase);
+    }
   });
 });
