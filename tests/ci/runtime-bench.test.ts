@@ -226,10 +226,14 @@ function warmupOp(clock: WarmupClock, cost: (call: number) => number, hooks: Par
   return { op, state };
 }
 
+// A k where the calls minimum of the warmup (20000) is already met by two batches.
+const WARM_K = 20_000;
+
+// Only the create metric runs at k; the other metrics keep k = 1.
 async function measureCreate(
   clock: WarmupClock,
   op: BatchOp,
-  options: { minimumNs?: number; gc?: () => void } = {},
+  options: { minimumNs?: number; gc?: () => void; k?: number } = {},
 ) {
   const result = await measureCase({
     now: clock.now,
@@ -238,7 +242,7 @@ async function measureCreate(
     samples: 7,
     batches: 7,
     count: 1,
-    fixedK: fixedBatchK(1),
+    fixedK: { ...fixedBatchK(1), create: options.k ?? 1 },
     createHarness: () => ({
       shape: 'flat',
       size: 1,
@@ -258,13 +262,19 @@ async function measureCreate(
   return result;
 }
 
-// A warm-resolve whose single resolve per batch lasts cost(call) ms on a virtual clock.
-function warmResolve(clock: WarmupClock, cost: (call: number) => number, wrongCall?: number) {
-  const state = { calls: 0 };
+// A warm-resolve whose batch of perBatch resolves lasts cost(batch) ms on a virtual clock:
+// the clock moves once per batch, on its first resolve. state.calls counts batches.
+// The first resolve of batch wrongBatch returns a wrong instance. perBatch 1 is one resolve per batch.
+function warmResolve(clock: WarmupClock, cost: (batch: number) => number, wrongBatch?: number, perBatch = 1) {
+  const state = { calls: 0, resolves: 0 };
   const resolve = (index: number) => {
-    state.calls += 1;
-    clock.advance(cost(state.calls));
-    return { value: state.calls === wrongCall ? 99 : index };
+    const first = state.resolves % perBatch === 0;
+    state.resolves += 1;
+    if (first) {
+      state.calls += 1;
+      clock.advance(cost(state.calls));
+    }
+    return { value: first && state.calls === wrongBatch ? 99 : index };
   };
   return { resolve, state };
 }
@@ -878,22 +888,25 @@ describe('runtime bench', () => {
     expect(String(caseField(readJson(reportPath), 'error'))).toContain('missing batch k');
   }, 180_000);
 
-  // Warmup target: 100 x SAMPLE_MINIMUM_FLOOR_NS = 100 ms of summed time() duration, at least 2 batches.
+  // Warmup rule: at least 2 batches, a summed time() duration of 100 x SAMPLE_MINIMUM_FLOOR_NS (100 ms),
+  // and 20000 calls (discarded x k; discarded x count for warm-resolve), within a bound of 200 batches.
+  // The tests below that carry no calls minimum of their own run at WARM_K, where two batches meet it.
   it('a batch metric discards slow warmup batches until the target and keeps 7', async () => {
     const clock = warmupClock();
     const { op, state } = warmupOp(clock, (call) => (call <= 5 ? 20 : call));
-    const result = await measureCreate(clock, op);
+    const result = await measureCreate(clock, op, { k: WARM_K });
     expect(state.calls).toBe(12);
-    expect(result.metrics.create.samples).toEqual([6, 7, 8, 9, 10, 11, 12].map((ms) => ms * 1e6));
+    expect(result.metrics.create.samples).toEqual([6, 7, 8, 9, 10, 11, 12].map((ms) => (ms * 1e6) / WARM_K));
   });
 
   it('warm-resolve at a fixed count discards by time and calibration keeps two batches', () => {
+    // One batch is WARM_K resolves: the clock moves once per batch and state.calls counts batches.
     const fixedClock = warmupClock();
-    const fixed = warmResolve(fixedClock, (call) => (call <= 5 ? 20 : call));
-    const measured = runWarmResolve(fixedClock, fixed.resolve, 1);
+    const fixed = warmResolve(fixedClock, (call) => (call <= 5 ? 20 : call), undefined, WARM_K);
+    const measured = runWarmResolve(fixedClock, fixed.resolve, WARM_K);
     expect(fixed.state.calls).toBe(12);
-    expect(measured.samples).toEqual([6, 7, 8, 9, 10, 11, 12].map((ms) => ms * 1e6));
-    expect(measured.count).toBe(1);
+    expect(measured.samples).toEqual([6, 7, 8, 9, 10, 11, 12].map((ms) => (ms * 1e6) / WARM_K));
+    expect(measured.count).toBe(WARM_K);
     // Without a fixed count the search path keeps its two warmup batches.
     const searchClock = warmupClock();
     const searched = warmResolve(searchClock, () => 20);
@@ -909,46 +922,47 @@ describe('runtime bench', () => {
   it('warmup discards two batches when the target is met in one or minimumNs is 0, more otherwise', async () => {
     const metTarget = warmupClock();
     const one = warmupOp(metTarget, () => 100);
-    await measureCreate(metTarget, one.op);
+    await measureCreate(metTarget, one.op, { k: WARM_K });
     expect(one.state.calls).toBe(2 + 7);
+    // minimumNs 0 at a small k: the calls minimum is not applied either.
     const noMinimum = warmupClock();
     const zero = warmupOp(noMinimum, () => 1);
     await measureCreate(noMinimum, zero.op, { minimumNs: 0 });
     expect(zero.state.calls).toBe(2 + 7);
     const slow = warmupClock();
     const more = warmupOp(slow, () => 30);
-    await measureCreate(slow, more.op);
+    await measureCreate(slow, more.op, { k: WARM_K });
     expect(more.state.calls).toBe(4 + 7);
   });
 
   it('a target reached exactly at a batch end stops warmup there', async () => {
     const exact = warmupClock();
     const atEnd = warmupOp(exact, () => 25);
-    await measureCreate(exact, atEnd.op);
+    await measureCreate(exact, atEnd.op, { k: WARM_K });
     expect(atEnd.state.calls).toBe(4 + 7);
     const under = warmupClock();
     const justUnder = warmupOp(under, (call) => (call === 1 ? 24 : 25));
-    await measureCreate(under, justUnder.op);
+    await measureCreate(under, justUnder.op, { k: WARM_K });
     expect(justUnder.state.calls).toBe(5 + 7);
     const exactWarm = warmupClock();
-    const warm = warmResolve(exactWarm, () => 25);
-    runWarmResolve(exactWarm, warm.resolve, 1);
+    const warm = warmResolve(exactWarm, () => 25, undefined, WARM_K);
+    runWarmResolve(exactWarm, warm.resolve, WARM_K);
     expect(warm.state.calls).toBe(4 + 7);
   });
 
   it('warmup stops at 200 batches and keeps the samples', async () => {
     const idle = warmupClock();
     const never = warmupOp(idle, () => 0);
-    const result = await measureCreate(idle, never.op);
+    const result = await measureCreate(idle, never.op, { k: WARM_K });
     expect(never.state.calls).toBe(200 + 7);
     expect(result.metrics.create.samples).toHaveLength(7);
     const atMinimum = warmupClock();
     const each = warmupOp(atMinimum, () => 1);
-    await measureCreate(atMinimum, each.op);
+    await measureCreate(atMinimum, each.op, { k: WARM_K });
     expect(each.state.calls).toBe(100 + 7);
     const warmClock = warmupClock();
-    const warm = warmResolve(warmClock, () => 0);
-    const measured = runWarmResolve(warmClock, warm.resolve, 1);
+    const warm = warmResolve(warmClock, () => 0, undefined, WARM_K);
+    const measured = runWarmResolve(warmClock, warm.resolve, WARM_K);
     expect(warm.state.calls).toBe(200 + 7);
     expect(measured.samples).toHaveLength(7);
   });
@@ -960,7 +974,7 @@ describe('runtime bench', () => {
       check() { clock.advance(500); },
       release() { clock.advance(500); },
     });
-    await measureCreate(clock, op, { gc: () => clock.advance(500) });
+    await measureCreate(clock, op, { gc: () => clock.advance(500), k: WARM_K });
     expect(state.calls).toBe(100 + 7);
   });
 
@@ -989,24 +1003,153 @@ describe('runtime bench', () => {
     expect(warm.state.calls).toBe(3);
   });
 
+  // The k=1 original of the test below, moved to WARM_K. The new one sits beside it, at a k under the minimum.
   it('two cases measured in a row do not share warmup state', async () => {
     const run = async (cost: (call: number) => number) => {
       const clock = warmupClock();
       const { op, state } = warmupOp(clock, cost);
-      await measureCreate(clock, op);
+      await measureCreate(clock, op, { k: WARM_K });
       return state.calls;
     };
     expect(await run(() => 100)).toBe(2 + 7);
     expect(await run(() => 30)).toBe(4 + 7);
     expect(await run(() => 100)).toBe(2 + 7);
     const first = warmupClock();
-    const a = warmResolve(first, () => 30);
-    runWarmResolve(first, a.resolve, 1);
+    const a = warmResolve(first, () => 30, undefined, WARM_K);
+    runWarmResolve(first, a.resolve, WARM_K);
     const second = warmupClock();
-    const b = warmResolve(second, () => 30);
-    runWarmResolve(second, b.resolve, 1);
+    const b = warmResolve(second, () => 30, undefined, WARM_K);
+    runWarmResolve(second, b.resolve, WARM_K);
     expect(a.state.calls).toBe(4 + 7);
     expect(b.state.calls).toBe(4 + 7);
+  });
+
+  // A1: 20 batches of 1000 are 20000 calls, whatever the time rule says.
+  it('warmup discards until 20000 calls are done at k=1000', async () => {
+    const clock = warmupClock();
+    const { op, state } = warmupOp(clock, () => 100);
+    const result = await measureCreate(clock, op, { k: 1000 });
+    expect(state.calls).toBe(20 + 7);
+    expect(result.metrics.create.samples).toHaveLength(7);
+  });
+
+  // A2: the minimum is reached at discarded x k >= 20000.
+  it('warmup calls minimum is met at k=10000 and not at k=9999', async () => {
+    const calls = async (k: number) => {
+      const clock = warmupClock();
+      const { op, state } = warmupOp(clock, () => 100);
+      await measureCreate(clock, op, { k });
+      return state.calls;
+    };
+    expect(await calls(10_000)).toBe(2 + 7);
+    expect(await calls(9999)).toBe(3 + 7);
+    expect(await calls(20_000)).toBe(2 + 7);
+  });
+
+  // A3: the time target is met at batch 34. The batches 40 to 199 are slow (tier-up), later ones are not.
+  it('a slow batch metric keeps no sample before the calls minimum or the bound', async () => {
+    const cost = (call: number) => (call < 40 ? 3 : call < 200 ? 9 : 3);
+    const run = async (k: number) => {
+      const clock = warmupClock();
+      const { op, state } = warmupOp(clock, cost);
+      const result = await measureCreate(clock, op, { k });
+      return { calls: state.calls, samples: result.metrics.create.samples };
+    };
+    const at100 = await run(100);
+    expect(at100.calls).toBe(200 + 7);
+    expect(at100.samples).toEqual(Array.from({ length: 7 }, () => 3e6 / 100));
+    // k=101: 199 x 101 = 20099 calls, 198 x 101 = 19998 are not enough.
+    const at101 = await run(101);
+    expect(at101.calls).toBe(199 + 7);
+    expect(at101.samples).toEqual(Array.from({ length: 7 }, () => 3e6 / 101));
+    // k=99 cannot reach 20000 calls in 200 batches: the bound stops it, without an error.
+    const at99 = await run(99);
+    expect(at99.calls).toBe(200 + 7);
+    expect(at99.samples).toEqual(Array.from({ length: 7 }, () => 3e6 / 99));
+  });
+
+  // A5: red on the base only for the first assertion: at 1 ms per batch the base stops at 100 batches.
+  it('warmup at k=1 stops at the bound and minimumNs 0 keeps two batches at any k', async () => {
+    const clock = warmupClock();
+    const { op, state } = warmupOp(clock, () => 1);
+    const result = await measureCreate(clock, op, { k: 1 });
+    expect(state.calls).toBe(200 + 7);
+    expect(result.metrics.create.samples).toHaveLength(7);
+    for (const k of [1, 100, WARM_K]) {
+      const noMinimum = warmupClock();
+      const zero = warmupOp(noMinimum, () => 1);
+      await measureCreate(noMinimum, zero.op, { minimumNs: 0, k });
+      expect(zero.state.calls).toBe(2 + 7);
+    }
+  });
+
+  // A6: the same rule with count, one clock move per batch of count resolves.
+  it('warm-resolve at a fixed count discards by calls and the search path keeps two batches', () => {
+    const batches = (count: number, cost: (batch: number) => number) => {
+      const clock = warmupClock();
+      const warm = warmResolve(clock, cost, undefined, count);
+      const measured = runWarmResolve(clock, warm.resolve, count);
+      return { calls: warm.state.calls, measured };
+    };
+    expect(batches(1000, () => 100).calls).toBe(20 + 7);
+    expect(batches(WARM_K, () => 100).calls).toBe(2 + 7);
+    expect(batches(101, () => 3).calls).toBe(199 + 7);
+    const at99 = batches(99, () => 3);
+    expect(at99.calls).toBe(200 + 7);
+    expect(at99.measured.samples).toHaveLength(7);
+    // The search path keeps two warmup batches whatever the count.
+    const searchClock = warmupClock();
+    const searched = warmResolve(searchClock, () => 100);
+    runWarmResolve(searchClock, searched.resolve);
+    expect(searched.state.calls).toBe(2 + 7);
+  });
+
+  // A7: 1 ms per batch. The base stops after 107 batches, the wrong batch 150 is past it.
+  it('a wrong instance after the old warmup and samples is refused', async () => {
+    const clock = warmupClock();
+    const bad = warmupOp(clock, () => 1, {
+      check(item) {
+        if (typeof item !== 'object' || item === null || !('ok' in item) || item.ok !== true) {
+          throw new Error('bad batch object');
+        }
+      },
+    });
+    const flawed: BatchOp = {
+      ...bad.op,
+      time(state, k) {
+        const items = bad.op.time(state, k);
+        if (bad.state.calls !== 150) return items;
+        return Array.from({ length: k }, () => ({ ok: false }));
+      },
+    };
+    await expect(measureCreate(clock, flawed, { k: 100 })).rejects.toThrow('bad batch object');
+    expect(bad.state.calls).toBe(150);
+    const warmClock = warmupClock();
+    const warm = warmResolve(warmClock, () => 1, 150, 100);
+    expect(() => runWarmResolve(warmClock, warm.resolve, 100)).toThrow('incorrect resolution');
+    expect(warm.state.calls).toBe(150);
+  });
+
+  // A8: back to back cases at k=1000 each follow their own time and calls, in either order.
+  it('two cases in a row do not share warmup state', async () => {
+    const run = async (cost: (call: number) => number) => {
+      const clock = warmupClock();
+      const { op, state } = warmupOp(clock, cost);
+      await measureCreate(clock, op, { k: 1000 });
+      return state.calls;
+    };
+    expect(await run(() => 100)).toBe(20 + 7);
+    expect(await run(() => 1)).toBe(100 + 7);
+    expect(await run(() => 100)).toBe(20 + 7);
+    const batches = (cost: (batch: number) => number) => {
+      const clock = warmupClock();
+      const warm = warmResolve(clock, cost, undefined, 1000);
+      runWarmResolve(clock, warm.resolve, 1000);
+      return warm.state.calls;
+    };
+    expect(batches(() => 100)).toBe(20 + 7);
+    expect(batches(() => 1)).toBe(100 + 7);
+    expect(batches(() => 100)).toBe(20 + 7);
   });
 
   it('every measure.mjs line cited in runtime-cost.md points at the code it names', () => {
