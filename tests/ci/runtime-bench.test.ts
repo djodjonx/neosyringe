@@ -1421,7 +1421,7 @@ if (process.argv[1]?.endsWith('runtime-worker.mjs')) {
     ]);
   }, 180_000);
 
-  it('environment.heapFlags is the flags the heap worker printed and environment.flags stays the timed worker\'s', () => {
+  it("environment.heapFlags is the flags the heap worker printed and environment.flags stays the timed worker's", () => {
     const dir = tempDir();
     // The real heap worker runs, then the flags of its report are rewritten on the way out.
     const preload = path.join(dir, 'flags.mjs');
