@@ -97,4 +97,4 @@ A release needs, on the released commit:
 1. A `Release gate` workflow run (`.github/workflows/release-gate.yml`, started by hand) with the conclusion `success`, on the commit that is released. A run on another commit does not count. A `failure` or `cancelled` run blocks the release.
 2. The `Release` workflow, as above.
 
-The `Release gate` run is the only performance evidence a release requires. Its rows are listed in [the dossier](./qualification.md). The full qualification alerts and does not block a release.
+The gate measures a case again, up to 3 re-measures, when one of its gating rows is `inconclusive`. A row still `inconclusive` after the 3rd re-measure fails the gate, a `fail` row is never re-measured, and no budget is lowered ([the rule](./qualification.md)). The `Release gate` run is the only performance evidence a release requires. Its rows are listed in [the dossier](./qualification.md). The full qualification alerts and does not block a release.

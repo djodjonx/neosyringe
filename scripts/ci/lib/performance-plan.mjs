@@ -27,6 +27,8 @@ export function readPerformancePlan(file) {
     throw new Error('performance plan requires schema 1, at least 5 processes and 7 samples');
   }
   if ('gating' in plan) assertGating(plan.gating);
+  // `remeasure`: how many times a case with an inconclusive gating row is measured again. Absent: never.
+  if ('remeasure' in plan && !(Number.isInteger(plan.remeasure) && plan.remeasure >= 1 && plan.remeasure <= 3)) throw new Error('invalid performance remeasure');
   if (!Array.isArray(plan.groups) || !plan.groups.length) throw new Error('performance plan has no groups');
   const ids = new Set();
   for (const group of plan.groups) {
