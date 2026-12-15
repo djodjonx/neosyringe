@@ -1152,7 +1152,7 @@ interface WorkerLine {
   metrics?: Record<string, { unit: string; samples: number[] }>;
 }
 
-function runPass(file: string, pass: string | undefined, k: Record<string, number>): WorkerLine {
+function runPass(file: string, pass: string | undefined, k: Record<string, number>, flags: string[] = ['--expose-gc']): WorkerLine {
   const env: Record<string, string | undefined> = {
     ...process.env,
     NEOSYRINGE_BENCH_BATCH_K: JSON.stringify(k),
@@ -1163,7 +1163,7 @@ function runPass(file: string, pass: string | undefined, k: Record<string, numbe
   };
   if (pass === undefined) delete env.NEOSYRINGE_BENCH_PASS;
   delete env.NEOSYRINGE_BENCH_CALIBRATE;
-  const run = spawnSync(process.execPath, ['--expose-gc', worker, file], { encoding: 'utf8', cwd: root, env });
+  const run = spawnSync(process.execPath, [...flags, worker, file], { encoding: 'utf8', cwd: root, env });
   expect(run.stderr).toBe('');
   expect(run.status).toBe(0);
   const line = run.stdout.trim().split('\n').findLast((item) => item.startsWith('{'));
@@ -1207,10 +1207,10 @@ export function createHarness() {
   return file;
 }
 
-function heapMedians(file: string, k: Record<string, number>): number[] {
+function heapMedians(file: string, k: Record<string, number>, flags?: string[]): number[] {
   const medians: number[] = [];
   for (let index = 0; index < 5; index += 1) {
-    const out = runPass(file, 'heap', k);
+    const out = runPass(file, 'heap', k, flags);
     expect(Object.keys(out.metrics ?? {})).toEqual(['heapAfterGc']);
     const samples = out.metrics?.heapAfterGc?.samples ?? [];
     expect(samples).toHaveLength(7);
@@ -1394,4 +1394,132 @@ if (process.argv[1]?.endsWith('runtime-worker.mjs') && process.env.NEOSYRINGE_BE
     expect(run.status).toBe(1);
     expect(caseField(readJson(reportPath), 'error')).toBe('heap pass k mismatch');
   }, 180_000);
+
+  it('the heap worker starts with --expose-gc and --no-flush-bytecode, the timed and calibration workers with --expose-gc only', () => {
+    const dir = tempDir();
+    const preload = path.join(dir, 'argv.mjs');
+    const log = path.join(dir, 'argv.log');
+    writeFileSync(preload, `
+import { appendFileSync } from 'node:fs';
+if (process.argv[1]?.endsWith('runtime-worker.mjs')) {
+  const calibrate = process.env.NEOSYRINGE_BENCH_CALIBRATE === '1';
+  const pass = calibrate ? 'calibrate' : (process.env.NEOSYRINGE_BENCH_PASS ?? 'time');
+  appendFileSync(process.env.WORKER_LOG, \`\${JSON.stringify({ pass, execArgv: process.execArgv })}\\n\`);
+}
+`);
+    const run = runBench(path.join(dir, 'runtime-report.json'), {
+      ...tinyBench,
+      NODE_OPTIONS: `--import ${pathToFileURL(preload).href}`,
+      WORKER_LOG: log,
+    });
+    expect(run.status).toBe(0);
+    const rows = readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as unknown);
+    expect(rows).toEqual([
+      { pass: 'calibrate', execArgv: ['--expose-gc'] },
+      { pass: 'time', execArgv: ['--expose-gc'] },
+      { pass: 'heap', execArgv: ['--expose-gc', '--no-flush-bytecode'] },
+    ]);
+  }, 180_000);
+
+  it('environment.heapFlags is the flags the heap worker printed and environment.flags stays the timed worker\'s', () => {
+    const dir = tempDir();
+    // The real heap worker runs, then the flags of its report are rewritten on the way out.
+    const preload = path.join(dir, 'flags.mjs');
+    writeFileSync(preload, `
+if (process.argv[1]?.endsWith('runtime-worker.mjs') && process.env.NEOSYRINGE_BENCH_PASS === 'heap') {
+  const write = process.stdout.write.bind(process.stdout);
+  process.stdout.write = (chunk, ...rest) => {
+    const text = String(chunk);
+    if (!text.startsWith('{')) return write(chunk, ...rest);
+    const line = JSON.parse(text);
+    line.flags = ['--expose-gc', '--rewritten-by-the-test'];
+    return write(\`\${JSON.stringify(line)}\\n\`, ...rest);
+  };
+}
+`);
+    const reportPath = path.join(dir, 'runtime-report.json');
+    const run = runBench(reportPath, { ...tinyBench, NODE_OPTIONS: `--import ${pathToFileURL(preload).href}` });
+    expect(run.status).toBe(0);
+    const report = readJson(reportPath);
+    if (!isRecord(report) || !isRecord(report.environment)) throw new Error('invalid runtime report');
+    expect(report.environment.heapFlags).toBe('["--expose-gc","--rewritten-by-the-test"]');
+    expect(report.environment.flags).toBe('["--expose-gc"]');
+    // No heap worker ran: no heapFlags.
+    const calibrated = path.join(dir, 'calibrate-report.json');
+    const only = runBench(calibrated, { ...tinyBench, NEOSYRINGE_BENCH_CALIBRATE_ONLY: '1' });
+    expect(only.status).toBe(0);
+    const calibrateReport = readJson(calibrated);
+    if (!isRecord(calibrateReport) || !isRecord(calibrateReport.environment)) throw new Error('invalid runtime report');
+    expect(calibrateReport.environment.flags).toBe('["--expose-gc"]');
+    expect('heapFlags' in calibrateReport.environment).toBe(false);
+  }, 180_000);
+
+  it('a leaking operation still fails the heap budget with the heap flags of the report', () => {
+    const dir = tempDir();
+    const reportPath = path.join(dir, 'runtime-report.json');
+    const run = runBench(reportPath, tinyBench);
+    expect(run.status).toBe(0);
+    const report = readJson(reportPath);
+    if (!isRecord(report) || !isRecord(report.environment) || typeof report.environment.heapFlags !== 'string') {
+      throw new Error('missing environment.heapFlags');
+    }
+    const flags: unknown = JSON.parse(report.environment.heapFlags);
+    if (!isStringArray(flags)) throw new Error('invalid environment.heapFlags');
+    const k = { create: 10, createScope: 10, initialize: 10, destroy: 10, 'cold-resolve': 10, 'warm-resolve': 200 };
+    const leak = benchModule(dir, 'leak', 'leak');
+    const clean = benchModule(dir, 'clean', 'clean');
+    const row = { metric: 'heapAfterGc', profile: 'full', size: 4 };
+    const base = distribution(heapMedians(clean, k, flags));
+    const verdict = compareBudget(base, distribution(heapMedians(leak, k, flags)), row);
+    expect(verdict.verdict).toBe('fail');
+    expect(verdict.ratio).toBeGreaterThan(1.1);
+    expect(compareBudget(base, distribution(heapMedians(clean, k, flags)), row).verdict).toBe('pass');
+  }, 240_000);
+
+  it('a Node that refuses the heap flag fails the case with its exit code and message', () => {
+    const dir = tempDir();
+    // Active only for the heap pass whose execArgv holds the flag: the message and the exit code of a Node that refuses it.
+    const refuse = path.join(dir, 'refuse.mjs');
+    writeFileSync(refuse, `
+import { writeSync } from 'node:fs';
+if (
+  process.argv[1]?.endsWith('runtime-worker.mjs')
+  && process.env.NEOSYRINGE_BENCH_PASS === 'heap'
+  && process.execArgv.includes('--no-flush-bytecode')
+) {
+  writeSync(2, 'node: bad option: --no-flush-bytecode\\n');
+  process.exit(9);
+}
+`);
+    const reportPath = path.join(dir, 'runtime-report.json');
+    const run = runBench(reportPath, { ...tinyBench, NODE_OPTIONS: `--import ${pathToFileURL(refuse).href}` });
+    expect(run.status).toBe(1);
+    const report = readJson(reportPath);
+    expect(caseField(report, 'error')).toBe('heap worker exited 9: node: bad option: --no-flush-bytecode');
+    expect(caseField(report, 'metrics')).toBeUndefined();
+    // The same message names the other passes.
+    for (const name of ['time', 'calibration']) {
+      const preload = path.join(dir, `exit-${name}.mjs`);
+      writeFileSync(preload, `
+import { writeSync } from 'node:fs';
+const calibrate = process.env.NEOSYRINGE_BENCH_CALIBRATE === '1';
+const pass = calibrate ? 'calibration' : (process.env.NEOSYRINGE_BENCH_PASS ?? 'time');
+if (process.argv[1]?.endsWith('runtime-worker.mjs') && pass === ${JSON.stringify(name)}) {
+  writeSync(2, 'refused\\n');
+  process.exit(7);
+}
+`);
+      const failed = path.join(dir, `${name}.json`);
+      const other = runBench(failed, { ...tinyBench, NODE_OPTIONS: `--import ${pathToFileURL(preload).href}` });
+      expect(other.status).toBe(1);
+      expect(caseField(readJson(failed), 'error')).toBe(`${name} worker exited 7: refused`);
+    }
+  }, 240_000);
+
+  it('the doc says the heap is read with bytecode flushing off and why', () => {
+    const doc = readFileSync(path.join(root, 'contributing/benchmarks/runtime-cost.md'), 'utf8');
+    expect(doc).toContain('--expose-gc --no-flush-bytecode');
+    expect(doc).toContain('un seul côté');
+    expect(doc).toContain('environment.heapFlags');
+  });
 });
