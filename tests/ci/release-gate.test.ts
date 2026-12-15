@@ -443,7 +443,8 @@ describe('release gate', () => {
     const body = text.slice(start + 1);
     const section = body.slice(0, body.indexOf('\n## ', 4) < 0 ? undefined : body.indexOf('\n## ', 4));
     expect(section).toContain('`Release gate`');
-    expect(section).toContain('`success`');
+    // The local report decides, not a workflow conclusion.
+    expect(section).not.toContain('`success`');
     expect(section).toContain('released commit');
     const line = text.split('\n').find(item => item.startsWith('The full profile is optional evidence.'));
     expect(line).toContain('optional evidence');
