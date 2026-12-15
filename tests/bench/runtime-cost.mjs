@@ -761,6 +761,10 @@ function messageOf(error) {
   return String(error);
 }
 
+// The heap worker reads the heap with bytecode flushing off: V8 flushes bytecode on one side only.
+const HEAP_FLAGS = ['--expose-gc', '--no-flush-bytecode'];
+const TIMED_FLAGS = ['--expose-gc'];
+
 function runWorker(file, batchK, minimumNs, calibrate, pass) {
   const env = { ...process.env };
   if (pass) env.NEOSYRINGE_BENCH_PASS = pass;
@@ -771,13 +775,14 @@ function runWorker(file, batchK, minimumNs, calibrate, pass) {
   else delete env.NEOSYRINGE_BENCH_MINIMUM_NS;
   if (calibrate) env.NEOSYRINGE_BENCH_CALIBRATE = '1';
   else delete env.NEOSYRINGE_BENCH_CALIBRATE;
-  const run = spawnSync(process.execPath, ['--expose-gc', worker, file], {
+  const run = spawnSync(process.execPath, [...(pass === 'heap' ? HEAP_FLAGS : TIMED_FLAGS), worker, file], {
     encoding: 'utf8',
     cwd: root,
     env,
   });
   if (run.status !== 0) {
-    throw new Error((run.stderr || run.stdout || 'worker failed').trim());
+    const name = pass === 'heap' ? 'heap' : calibrate ? 'calibration' : 'time';
+    throw new Error(`${name} worker exited ${run.status}: ${(run.stderr || run.stdout || 'worker failed').trim()}`);
   }
   const line = run.stdout.trim().split('\n').findLast((item) => item.startsWith('{'));
   if (!line) throw new Error('worker returned no report');
@@ -812,6 +817,7 @@ function recordRun(item, processIndex, state, keepSchedule) {
   if (JSON.stringify(heap.k) !== JSON.stringify(run.k)) throw new Error('heap pass k mismatch');
   if (!heap.metrics?.heapAfterGc) throw new Error('missing metric heapAfterGc');
   run.metrics = { ...run.metrics, heapAfterGc: heap.metrics.heapAfterGc };
+  run.heapFlags = heap.flags;
   item.runs.push(run);
   if (!keepSchedule) return;
   state.schedule.push({
@@ -904,6 +910,7 @@ function assemble(spec, buildRows, source, runs) {
     },
     metrics,
     flags: JSON.stringify(runs[0].flags),
+    heapFlags: JSON.stringify(runs[0].heapFlags),
     k: runs[0].k,
   };
 }
@@ -1067,6 +1074,8 @@ const cases = built.map((item) => {
 });
 
 const flags = cases.find((item) => item.flags)?.flags ?? JSON.stringify(['--expose-gc']);
+// The flags the heap worker printed. Absent when no heap worker ran.
+const heapFlags = cases.find((item) => item.heapFlags)?.heapFlags;
 const cpu = os.cpus()[0]?.model ?? 'unknown';
 const resolutionNs = clock.resolutionNs ?? timerResolutionNs();
 const minimumNs = clock.minimumNs ?? sampleMinimumNs(resolutionNs);
@@ -1086,6 +1095,7 @@ const report = {
     memory: os.totalmem(),
     os: `${os.type()} ${os.release()} ${os.platform()}`,
     flags,
+    ...(heapFlags === undefined ? {} : { heapFlags }),
     timerResolutionNs: resolutionNs,
   },
   params: {
