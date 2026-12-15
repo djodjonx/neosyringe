@@ -23,6 +23,8 @@ export interface PerformancePlan {
   readonly partial?: boolean;
   /** The metrics that move the verdict of the budget. Absent: every metric does. */
   readonly gating?: readonly string[];
+  /** 1 to 3: a case with an `inconclusive` gating row is measured again that many times at most. Absent: never. */
+  readonly remeasure?: number;
 }
 
 /** One long measure step. `report` and `log` are the files of the step. */
@@ -51,6 +53,13 @@ export interface GroupRecord {
   readonly candidate: BuildIdentity;
   readonly baselineReportSha256?: string;
   readonly candidateReportSha256?: string;
+  /** One entry per case measured again, in order. Absent when none ran. */
+  readonly remeasures?: readonly {
+    readonly case: string;
+    readonly attempt: number;
+    readonly baselineReportSha256: string;
+    readonly candidateReportSha256: string;
+  }[];
 }
 
 export interface GroupsResult {

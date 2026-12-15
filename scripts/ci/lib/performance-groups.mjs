@@ -11,6 +11,9 @@ const budgetScript = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const SUMMARY = 'performance-groups.txt';
 const STEPS = 'performance-steps.txt';
 const json = file => JSON.parse(readFileSync(file, 'utf8'));
+// The rows of a budget table: shape, profile, mode, size, metric, baseline, candidate, ratio, noise, verdict.
+const rowsOf = stdout => String(stdout ?? '').split(/\r?\n/).map(line => line.split('\t')).filter(cells => cells.length === 10 && cells[0] !== 'shape');
+const caseOf = cells => cells.slice(0, 4).join('|');
 const oneLine = text => String(text).replace(/\s+/g, ' ').trim();
 
 /** A group step that left nothing to compare. It ends the group as `error`, never the run. */
@@ -25,6 +28,13 @@ class Unusable extends Error {}
  * Each step that ends prints `performance step <group> <step>: <s> s` through `onLine` (default `console.log`) and appends
  * it to `performance-steps.txt`, truncated when the run starts. `clock()` gives milliseconds (default `performance.now`);
  * it is called once before and once after each step, never elsewhere. Those lines are not in `lines`.
+ *
+ * A plan with `remeasure` (1 to 3) measures again each case that holds a gating row read `inconclusive`: that case alone, baseline
+ * first, same batch `k`, then the budget with `--strict` (steps `remeasure-<n>-<case>-baseline|candidate|budget`, `<case>` as
+ * `shape-profile-mode-size`). Only the asked rows of that budget are read, each by the exact verdict `pass`, `fail` or `inconclusive`:
+ * `pass` settles the row, `fail` fails the group, `inconclusive` asks the next attempt. A row still `inconclusive` after
+ * `remeasure` attempts fails the group. A row `fail` in the first measure is never re-measured and never turned into `pass`.
+ * Each read row prints `performance row <group> <case> <metric> attempt <n>: <ratio> <verdict>` (not in `lines`).
  */
 export function runGroups({ plan, candidateRoot, baselinesDir, outDir, measure, clock = () => performance.now(), onLine = line => console.log(line) }) {
   const current = buildIdentity(candidateRoot);
@@ -43,20 +53,23 @@ export function runGroups({ plan, candidateRoot, baselinesDir, outDir, measure, 
     // A non-zero exit is kept as a note when the step left a report: the group can still be compared, never `pass`.
     const notes = [];
     // The duration line comes out when the step ends, also when it ends in an error: the step ran.
+    const emit = line => {
+      appendFileSync(stepsFile, `${line}\n`);
+      onLine(line);
+    };
     const timed = (name, run) => {
       const start = clock();
       try {
         return run();
       } finally {
-        const line = `performance step ${group.id} ${name}: ${((clock() - start) / 1000).toFixed(1)} s`;
-        appendFileSync(stepsFile, `${line}\n`);
-        onLine(line);
+        emit(`performance step ${group.id} ${name}: ${((clock() - start) / 1000).toFixed(1)} s`);
       }
     };
-    const step = (name, root, extra = {}) => {
+    // `asked` is the group the step measures. A re-measure step that exits non-zero ends the group as `error`, never a note.
+    const step = (name, root, extra = {}, asked = group, strictExit = false) => {
       const report = path.join(groupDir, `${name}.json`);
       rmSync(report, { force: true });
-      const done = timed(name, () => measure({ group, name, root, extra, report, log: path.join(groupDir, `${name}.log`) }));
+      const done = timed(name, () => measure({ group: asked, name, root, extra, report, log: path.join(groupDir, `${name}.log`) }));
       if (done.error) throw new Unusable(`${name}: ${done.error}`);
       if (!existsSync(report)) throw new Unusable(`${name}: no report`);
       let parsed;
@@ -65,8 +78,62 @@ export function runGroups({ plan, candidateRoot, baselinesDir, outDir, measure, 
       } catch (error) {
         throw new Unusable(`${name}: bad report: ${error instanceof Error ? error.message : String(error)}`);
       }
+      if (done.status !== 0 && strictExit) throw new Unusable(`${name}: exit ${done.status}`);
       if (done.status !== 0) notes.push(`${name}: exit ${done.status}`);
       return { report, parsed };
+    };
+    // The budget step: its log is `<name>.log`. The summary is the last `verdict` line of its table.
+    const budgetOf = (name, left, right) => {
+      const log = path.join(groupDir, `${name}.log`);
+      const ran = timed(name, () => spawnSync(process.execPath, [budgetScript, '--baseline', left, '--candidate', right, '--strict', ...(plan.gating ? ['--gate', plan.gating.join(',')] : [])],
+        { env, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }));
+      writeFileSync(log, `${ran.stdout ?? ''}\n${ran.stderr ?? ''}`);
+      if (ran.error) throw new Unusable(`${name}: ${ran.error.message}`);
+      const summary = (ran.stdout ?? '').split(/\r?\n/).map(line => /^verdict (pass|fail|inconclusive)$/.exec(line)?.[1]).filter(Boolean).at(-1);
+      if (!summary) throw new Unusable(`${name}: no verdict${ran.stderr?.trim() ? `: ${ran.stderr.trim()}` : ''}`);
+      return { summary, rows: rowsOf(ran.stdout) };
+    };
+    const assertUnchanged = () => {
+      if (JSON.stringify(buildIdentity(baseRoot)) !== JSON.stringify(baseline) || JSON.stringify(buildIdentity(candidateRoot)) !== JSON.stringify(current)) {
+        throw new Error('build changed during performance qualification');
+      }
+    };
+    // Measures again each case of `pending` (case -> its metrics read `inconclusive`), alone, up to `plan.remeasure` times.
+    const again = (pending, kFile) => {
+      const records = [];
+      const failed = [];
+      for (let attempt = 1; attempt <= plan.remeasure && pending.size; attempt += 1) {
+        for (const [cell, metrics] of pending) {
+          const [shape, profile, mode, size] = cell.split('|');
+          const one = { ...group, shapes: [shape], profiles: [profile], modes: [mode], sizes: [Number(size)] };
+          const name = `remeasure-${attempt}-${cell.replaceAll('|', '-')}`;
+          const extra = { NEOSYRINGE_BENCH_K_FROM: kFile };
+          const left = step(`${name}-baseline`, baseRoot, extra, one, true);
+          const right = step(`${name}-candidate`, candidateRoot, extra, one, true);
+          records.push({ case: cell, attempt, baselineReportSha256: sha256(readFileSync(left.report)), candidateReportSha256: sha256(readFileSync(right.report)) });
+          assertUnchanged();
+          try {
+            assertMeasuredGroup(left.parsed, plan, one, baseline);
+            assertMeasuredGroup(right.parsed, plan, one, current);
+          } catch (error) {
+            throw new Unusable(error instanceof Error ? error.message : String(error));
+          }
+          const { rows } = budgetOf(`${name}-budget`, left.report, right.report);
+          const open = [];
+          for (const metric of metrics) {
+            const row = rows.find(cells => caseOf(cells) === cell && cells[4] === metric);
+            const read = row?.[9];
+            if (read !== 'pass' && read !== 'fail' && read !== 'inconclusive') throw new Unusable(`${name}-budget: ${read ? `row ${cell} ${metric}: ${read}` : `no row ${cell} ${metric}`}`);
+            emit(`performance row ${group.id} ${cell} ${metric} attempt ${attempt}: ${row[7]} ${read}`);
+            if (read === 'inconclusive') open.push(metric);
+            else if (read === 'fail') failed.push(`${cell} ${metric}: fail at re-measure ${attempt}`);
+          }
+          if (open.length) pending.set(cell, open);
+          else pending.delete(cell);
+        }
+      }
+      for (const [cell, metrics] of pending) for (const metric of metrics) failed.push(`${cell} ${metric}: inconclusive after ${plan.remeasure} re-measures`);
+      return { records, failed };
     };
     let verdict;
     let reasons = notes;
@@ -85,17 +152,9 @@ export function runGroups({ plan, candidateRoot, baselinesDir, outDir, measure, 
       const left = step('baseline', baseRoot, { NEOSYRINGE_BENCH_K_FROM: kFile });
       const right = step('candidate', candidateRoot, { NEOSYRINGE_BENCH_K_FROM: kFile });
       reports = { baselineReportSha256: sha256(readFileSync(left.report)), candidateReportSha256: sha256(readFileSync(right.report)) };
-      if (JSON.stringify(buildIdentity(baseRoot)) !== JSON.stringify(baseline) || JSON.stringify(buildIdentity(candidateRoot)) !== JSON.stringify(current)) {
-        throw new Error('build changed during performance qualification');
-      }
-      const budgetLog = path.join(groupDir, 'budget.log');
-      const ran = timed('budget', () => spawnSync(process.execPath, [budgetScript, '--baseline', left.report, '--candidate', right.report, '--strict', ...(plan.gating ? ['--gate', plan.gating.join(',')] : [])],
-        { env, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }));
-      writeFileSync(budgetLog, `${ran.stdout ?? ''}\n${ran.stderr ?? ''}`);
-      if (ran.error) throw new Unusable(`budget: ${ran.error.message}`);
-      const budget = (ran.stdout ?? '').split(/\r?\n/).map(line => /^verdict (pass|fail|inconclusive)$/.exec(line)?.[1]).filter(Boolean).at(-1);
-      if (!budget) throw new Unusable(`budget: no verdict${ran.stderr?.trim() ? `: ${ran.stderr.trim()}` : ''}`);
-      verdict = budget;
+      assertUnchanged();
+      const first = budgetOf('budget', left.report, right.report);
+      verdict = first.summary;
       if (verdict === 'pass' && notes.length) verdict = 'error';
       else if (verdict !== 'fail') {
         try {
@@ -104,6 +163,19 @@ export function runGroups({ plan, candidateRoot, baselinesDir, outDir, measure, 
         } catch (error) {
           verdict = 'error';
           reasons = [error instanceof Error ? error.message : String(error), ...notes];
+        }
+      }
+      // Each case with a gating row read `inconclusive` is measured again, also when another row failed.
+      const pending = new Map();
+      for (const cells of first.rows) if (cells[9] === 'inconclusive') pending.set(caseOf(cells), [...(pending.get(caseOf(cells)) ?? []), cells[4]]);
+      if (plan.remeasure && (verdict === 'inconclusive' || verdict === 'fail') && pending.size) {
+        const { records, failed } = again(pending, kFile);
+        reports = { ...reports, remeasures: records };
+        if (failed.length) {
+          verdict = 'fail';
+          reasons = [...failed, ...notes];
+        } else if (verdict === 'inconclusive') {
+          verdict = notes.length ? 'error' : 'pass';
         }
       }
     } catch (error) {

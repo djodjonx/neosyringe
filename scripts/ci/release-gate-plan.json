@@ -3,6 +3,7 @@
   "processes": 5,
   "samples": 7,
   "gating": ["build", "cold-resolve", "warm-resolve", "destroy"],
+  "remeasure": 3,
   "groups": [
     {
       "id": "release-gate",
