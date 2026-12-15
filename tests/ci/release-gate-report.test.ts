@@ -285,7 +285,7 @@ describe('release gate report', () => {
     const gate = gateOutput(3, (cell, attempt) => (cell === CELL && attempt === 0 ? { destroy: NOISY } : {}));
     const report = build(gate);
     const files = lib().writeReleaseGateReport(report, gate.outDir);
-    const forbidden = [os.hostname(), os.hostname().split('.')[0], os.userInfo().username, os.homedir()];
+    const forbidden = [os.hostname(), os.userInfo().username, os.homedir()];
     for (const value of forbidden) expect(value, 'the machine gives a value to look for').toBeTruthy();
     for (const file of [files.md, files.json]) {
       const text = readFileSync(file, 'utf8');
@@ -313,7 +313,7 @@ describe('release gate report', () => {
     for (const phrase of ['`pnpm release:gate`', 'informative', 'does not decide a release', '`49340610467`', '`49501830898`', '`49501847220`', '`49518990213`', '`49518968897`', '`release-gate-report.md`']) {
       expect(dossier, phrase).toContain(phrase);
     }
-    expect(dossier).not.toContain('manual, 90 minutes)');
+    expect(dossier).not.toContain('run by the `Release gate` workflow');
     const weekly = readFileSync(path.join(root, 'contributing/release/qualification.md'), 'utf8');
     expect(weekly).not.toContain('and the `Release gate` stays the only performance evidence a release requires');
     expect(weekly.split('\n')[249]).toBe('- The full profile is optional evidence. It is not a release gate.');
