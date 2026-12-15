@@ -761,8 +761,10 @@ function messageOf(error) {
   return String(error);
 }
 
-function runWorker(file, batchK, minimumNs, calibrate) {
+function runWorker(file, batchK, minimumNs, calibrate, pass) {
   const env = { ...process.env };
+  if (pass) env.NEOSYRINGE_BENCH_PASS = pass;
+  else delete env.NEOSYRINGE_BENCH_PASS;
   if (batchK) env.NEOSYRINGE_BENCH_BATCH_K = JSON.stringify(batchK);
   else delete env.NEOSYRINGE_BENCH_BATCH_K;
   if (minimumNs) env.NEOSYRINGE_BENCH_MINIMUM_NS = String(minimumNs);
@@ -805,6 +807,11 @@ function recordRun(item, processIndex, state, keepSchedule) {
     state.minimumNs = run.sampleMinimumNs;
   }
   if (!item.batchK) item.batchK = run.k;
+  // The heap is read by a worker of its own, after the timed one, at the same k.
+  const heap = runWorker(item.file, item.batchK, state.minimumNs, false, 'heap');
+  if (JSON.stringify(heap.k) !== JSON.stringify(run.k)) throw new Error('heap pass k mismatch');
+  if (!heap.metrics?.heapAfterGc) throw new Error('missing metric heapAfterGc');
+  run.metrics = { ...run.metrics, heapAfterGc: heap.metrics.heapAfterGc };
   item.runs.push(run);
   if (!keepSchedule) return;
   state.schedule.push({

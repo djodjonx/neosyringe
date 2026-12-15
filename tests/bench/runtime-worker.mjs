@@ -10,6 +10,10 @@ const samples = Number(process.env.NEOSYRINGE_BENCH_SAMPLES || 7);
 const batches = Number(process.env.NEOSYRINGE_BENCH_RESOLVE_BATCHES || 7);
 const preset = process.env.NEOSYRINGE_BENCH_BATCH_K || '';
 const calibrate = process.env.NEOSYRINGE_BENCH_CALIBRATE === '1';
+// `heap` runs the fixed heap pass and reads only heapAfterGc. Anything else is the timed pass.
+const pass = process.env.NEOSYRINGE_BENCH_PASS || 'time';
+if (pass !== 'time' && pass !== 'heap') throw new Error('unknown pass');
+if (calibrate && pass === 'heap') throw new Error('the heap pass does not calibrate');
 const minimumText = process.env.NEOSYRINGE_BENCH_MINIMUM_NS || '';
 if (!calibrate && !preset) throw new Error('missing batch k');
 
@@ -39,6 +43,25 @@ if (calibrate) {
     timerResolutionNs: resolutionNs,
     sampleMinimumNs: minimumNs,
     k: found.k,
+  })}\n`);
+} else if (pass === 'heap') {
+  const measured = await measureCase({
+    createHarness: loaded.createHarness,
+    samples,
+    batches,
+    count,
+    minimumNs,
+    fixedK,
+    pass,
+  });
+  if (!measured.metrics || !measured.k) throw new Error('missing metrics');
+  process.stdout.write(`${JSON.stringify({
+    flags: process.execArgv,
+    count: measured.k['warm-resolve'],
+    timerResolutionNs: resolutionNs,
+    sampleMinimumNs: minimumNs,
+    k: measured.k,
+    metrics: measured.metrics,
   })}\n`);
 } else {
   const measured = await measureCase({
