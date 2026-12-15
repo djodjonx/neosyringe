@@ -50,7 +50,7 @@ Omitting `--profile` keeps the historical `full` behavior. A full run without `-
 
 ## Full qualification run 49032332363
 
-The full profile is optional evidence. It is not a release gate. The `Release gate` run is the gate: see the release checklist below. The `Release` workflow runs the `release` profile (`.github/workflows/release.yml:71`): no performance, no endurance. The full profile is run once per minor release, and the run is cited in [the dossier](./qualification.md).
+The full profile is optional evidence. It is not a release gate. The `Release gate` is the gate: the maintainer runs `pnpm release:gate` by hand and its report decides (see the release checklist below). The `Release` workflow runs the `release` profile (`.github/workflows/release.yml:71`): no performance, no endurance. The full profile is run once per minor release, and the run is cited in [the dossier](./qualification.md).
 
 Run `49032332363` (`main@8c988f1`) ended in `failure`:
 
@@ -94,7 +94,7 @@ The evidence format is an integrity contract inside the trusted workflow, not a 
 
 A release needs, on the released commit:
 
-1. A `Release gate` workflow run (`.github/workflows/release-gate.yml`, started by hand) with the conclusion `success`, on the commit that is released. A run on another commit does not count. A `failure` or `cancelled` run blocks the release.
+1. The report of a local `Release gate` run. The maintainer runs `pnpm release:gate` on the head commit of the release pull request, before merging it, on a machine with nothing else running. The report `release-gate-report.md` says `verdict pass`. Its body is posted as a comment on the release pull request (`gh pr comment <n> --body-file <report>`). The released commit has the same tree as the report: `git rev-parse <released sha>^{tree}` equals its `Tree` line. A report with another tree, or another verdict, blocks the release. The `Release gate` workflow (`.github/workflows/release-gate.yml`) is informative: a run of it does not decide a release.
 2. The `Release` workflow, as above.
 
-The gate measures a case again, up to 3 re-measures, when one of its gating rows is `inconclusive`. A row still `inconclusive` after the 3rd re-measure fails the gate, a `fail` row is never re-measured, and no budget is lowered ([the rule](./qualification.md)). The `Release gate` run is the only performance evidence a release requires. Its rows are listed in [the dossier](./qualification.md). The full qualification alerts and does not block a release.
+The gate measures a case again, up to 3 re-measures, when one of its gating rows is `inconclusive`. A row still `inconclusive` after the 3rd re-measure fails the gate, a `fail` row is never re-measured, and no budget is lowered ([the rule](./qualification.md)). The report of `pnpm release:gate` is the only performance evidence a release requires. Its rows are listed in [the dossier](./qualification.md). The full qualification alerts and does not block a release.
