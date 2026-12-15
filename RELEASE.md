@@ -70,6 +70,8 @@ Pourquoi : aucun commit fusionné depuis la dernière release ne porte de `!`. S
 
 Ne modifiez jamais les versions à la main dans la pull request de release. release-please réécrit sa branche à chaque push sur `main` et efface la modification. Corrigez la source : le titre du commit (section 6) ou la configuration.
 
+Avant de fusionner, le mainteneur lance la barrière de performance à la main, sur la dernière révision de la pull request de release et sur une machine sans autre charge : `pnpm release:gate`. La commande refuse un arbre modifié, puis écrit `release-gate-report.md` et `release-gate-report.json` dans le dossier de `--out`. Le dernier mot qu'elle affiche est le chemin du rapport. Le rapport doit dire `verdict pass`. Postez son contenu en commentaire de la pull request de release : `gh pr comment <n> --body-file <rapport>`. L'arbre du rapport doit être celui de la révision publiée (`git rev-parse <sha publié>^{tree}`). Un autre arbre, ou un autre verdict, bloque la release. Le workflow `Release gate` reste, à titre d'information : il ne décide rien.
+
 Fusionner la pull request de release est une action de mainteneur. Relisez d'abord les versions et les fichiers CHANGELOG.md proposés.
 
 ### Peer du plugin sur le runtime
