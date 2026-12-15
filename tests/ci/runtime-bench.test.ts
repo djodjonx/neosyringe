@@ -1444,7 +1444,7 @@ if (process.argv[1]?.endsWith('runtime-worker.mjs') && process.env.NEOSYRINGE_BE
     if (!isRecord(report) || !isRecord(report.environment)) throw new Error('invalid runtime report');
     expect(report.environment.heapFlags).toBe('["--expose-gc","--rewritten-by-the-test"]');
     expect(report.environment.flags).toBe('["--expose-gc"]');
-    // No heap worker ran: no heapFlags.
+    // The calibrate-only report is its own literal: it never had heapFlags. The "every case failed" side is asserted in the refuses-the-heap-flag test.
     const calibrated = path.join(dir, 'calibrate-report.json');
     const only = runBench(calibrated, { ...tinyBench, NEOSYRINGE_BENCH_CALIBRATE_ONLY: '1' });
     expect(only.status).toBe(0);
@@ -1497,6 +1497,8 @@ if (
     const report = readJson(reportPath);
     expect(caseField(report, 'error')).toBe('heap worker exited 9: node: bad option: --no-flush-bytecode');
     expect(caseField(report, 'metrics')).toBeUndefined();
+    // No heap worker succeeded: the report has no heapFlags, not a constant.
+    expect(isRecord(report) && isRecord(report.environment) && 'heapFlags' in report.environment).toBe(false);
     // The same message names the other passes.
     for (const name of ['time', 'calibration']) {
       const preload = path.join(dir, `exit-${name}.mjs`);
@@ -1513,6 +1515,8 @@ if (process.argv[1]?.endsWith('runtime-worker.mjs') && pass === ${JSON.stringify
       const other = runBench(failed, { ...tinyBench, NODE_OPTIONS: `--import ${pathToFileURL(preload).href}` });
       expect(other.status).toBe(1);
       expect(caseField(readJson(failed), 'error')).toBe(`${name} worker exited 7: refused`);
+      const failedReport = readJson(failed);
+      expect(isRecord(failedReport) && isRecord(failedReport.environment) && 'heapFlags' in failedReport.environment).toBe(false);
     }
   }, 240_000);
 
