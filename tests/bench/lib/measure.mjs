@@ -6,8 +6,10 @@
 // Its samples are not kept. A prescribed k is checked like a kept sample:
 // one probe under the minimum is an error, a probe at or above it keeps k.
 // Measurement at a fixed k never grows it. Warmup batches are discarded until at least two
-// are gone and their summed time() duration reaches WARMUP_FACTOR x the minimum, or
-// WARMUP_CAP batches are gone. The search paths keep a flat two-batch warmup.
+// are gone, their summed time() duration reaches WARMUP_FACTOR x the minimum and they did
+// WARMUP_MIN_CALLS calls (discarded x k), or WARMUP_CAP batches are gone. A k under
+// WARMUP_MIN_CALLS / WARMUP_CAP is clipped by the cap. A minimum of 0 keeps two batches.
+// The search paths keep a flat two-batch warmup.
 // A kept sample under the minimum is counted in shortSamples.
 import { performance } from 'node:perf_hooks';
 
@@ -17,12 +19,14 @@ const BATCH_CAP = 10_000_000;
 const WARMUP_BATCHES = 2;
 const WARMUP_FACTOR = 100;
 const WARMUP_CAP = 2 * WARMUP_FACTOR;
+const WARMUP_MIN_CALLS = 20_000;
 
 // Shared by warm-resolve at a fixed count and the batch metrics at a fixed k.
-// discarded batches so far and their summed time() duration in ns.
-function warmupSettled(discarded, summedNs, minimumNs) {
+// discarded batches so far, their summed time() duration in ns and the calls of one batch.
+function warmupSettled(discarded, summedNs, minimumNs, calls) {
   if (discarded >= WARMUP_CAP) return true;
-  return discarded >= WARMUP_BATCHES && summedNs >= WARMUP_FACTOR * minimumNs;
+  if (discarded < WARMUP_BATCHES || summedNs < WARMUP_FACTOR * minimumNs) return false;
+  return minimumNs === 0 || discarded * calls >= WARMUP_MIN_CALLS;
 }
 
 export function makeOrder(size, count, seed = 0x12345678) {
@@ -145,7 +149,7 @@ export function benchmarkResolve({
     let shortSamples = 0;
     let discarded = 0;
     let summedNs = 0;
-    while (!warmupSettled(discarded, summedNs, minimumNs)) {
+    while (!warmupSettled(discarded, summedNs, minimumNs, used)) {
       summedNs += run(used);
       discarded += 1;
     }
@@ -221,7 +225,7 @@ async function measureFixed(op, sampleCount, now, minimumNs, k, gc) {
   let shortSamples = 0;
   let discarded = 0;
   let summedNs = 0;
-  while (!warmupSettled(discarded, summedNs, minimumNs)) {
+  while (!warmupSettled(discarded, summedNs, minimumNs, k)) {
     summedNs += await takeBatch(op, k, now, gc);
     discarded += 1;
   }
