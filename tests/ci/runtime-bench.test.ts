@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
 import {
@@ -16,6 +16,7 @@ import {
 } from '../bench/lib/measure.mjs';
 import type { BatchOp, BenchHarness, CheckResult, TimedResult } from '../bench/lib/measure.mjs';
 import { readBatchK } from '../bench/lib/batch-k.mjs';
+import { compareBudget, distribution } from '../../scripts/ci/lib/performance-budget.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const bench = path.join(root, 'tests/bench/runtime-cost.mjs');
@@ -1053,4 +1054,322 @@ describe('runtime bench', () => {
     }
     expect(wrong).toEqual([]);
   });
+});
+
+// The heap pass: its own worker per case, a fixed number of operations that no clock drives, then the heap reads.
+const HEAP_ORDER = ['cold-resolve', 'create', 'createScope', 'initialize', 'destroy'] as const;
+const heapK = { create: 2, createScope: 3, initialize: 4, destroy: 5, 'cold-resolve': 6, 'warm-resolve': 7 };
+
+// The shape of a heap pass result, spelled here so the file typechecks on the base too.
+interface HeapResult {
+  scopeCounts: number[];
+  parentCounts: number[];
+  k: Record<string, number>;
+  metrics: { heapAfterGc: { unit: string; samples: number[] } };
+}
+
+// The pass option goes through a variable: the base type of MeasureInput does not name it.
+const heapPass = { pass: 'heap' };
+
+interface Tally {
+  resolves: number;
+  timeCalls: { name: string; k: number }[];
+  heapReads: number;
+  first?: { resolves: number; timeCalls: { name: string; k: number }[] };
+}
+
+interface CountingOptions {
+  readonly advance?: (ms: number) => void;
+  readonly resolveMs?: number;
+  readonly createMs?: number;
+  readonly withHeap?: boolean;
+}
+
+function countingHarness(tally: Tally, options: CountingOptions = {}): BenchHarness {
+  const op = (name: string, ms: number): BatchOp => ({
+    time(_state, k) {
+      tally.timeCalls.push({ name, k });
+      options.advance?.(ms);
+      return Array.from({ length: k }, () => ({ ok: true }));
+    },
+    check() {},
+  });
+  const harness: BenchHarness = {
+    shape: 'flat',
+    size: 4,
+    scopeDisposeCounts: () => [1],
+    resolve(index) {
+      tally.resolves += 1;
+      options.advance?.(options.resolveMs ?? 0);
+      return { value: index };
+    },
+    batches: {
+      create: op('create', options.createMs ?? 0),
+      createScope: op('createScope', 0),
+      initialize: op('initialize', 0),
+      destroy: op('destroy', 0),
+      'cold-resolve': op('cold-resolve', 0),
+    },
+  };
+  if (options.withHeap === false) return harness;
+  return {
+    ...harness,
+    heapAfterGc() {
+      tally.heapReads += 1;
+      tally.first ??= { resolves: tally.resolves, timeCalls: [...tally.timeCalls] };
+      return tally.heapReads;
+    },
+  };
+}
+
+function newTally(): Tally {
+  return { resolves: 0, timeCalls: [], heapReads: 0 };
+}
+
+function expectedHeapCalls() {
+  return HEAP_ORDER.flatMap((name) => Array.from({ length: 30 }, () => ({ name, k: heapK[name] })));
+}
+
+async function heapRun(tally: Tally, input: { samples?: number; count?: number; now?: () => number; options?: CountingOptions; fixedK?: Record<string, number> }) {
+  const result = await measureCase({
+    ...heapPass,
+    now: input.now,
+    gc: () => {},
+    minimumNs: SAMPLE_MINIMUM_FLOOR_NS,
+    samples: input.samples ?? 2,
+    batches: 7,
+    count: input.count ?? 3,
+    fixedK: input.fixedK ?? heapK,
+    createHarness: () => countingHarness(tally, input.options),
+  });
+  return result as HeapResult;
+}
+
+interface WorkerLine {
+  flags?: unknown;
+  count?: number;
+  k?: Record<string, number>;
+  metrics?: Record<string, { unit: string; samples: number[] }>;
+}
+
+function runPass(file: string, pass: string | undefined, k: Record<string, number>): WorkerLine {
+  const env: Record<string, string | undefined> = {
+    ...process.env,
+    NEOSYRINGE_BENCH_BATCH_K: JSON.stringify(k),
+    NEOSYRINGE_BENCH_SAMPLES: '7',
+    NEOSYRINGE_BENCH_RESOLVE_BATCHES: '1',
+    NEOSYRINGE_BENCH_MINIMUM_NS: '1',
+    NEOSYRINGE_BENCH_PASS: pass,
+  };
+  if (pass === undefined) delete env.NEOSYRINGE_BENCH_PASS;
+  delete env.NEOSYRINGE_BENCH_CALIBRATE;
+  const run = spawnSync(process.execPath, ['--expose-gc', worker, file], { encoding: 'utf8', cwd: root, env });
+  expect(run.stderr).toBe('');
+  expect(run.status).toBe(0);
+  const line = run.stdout.trim().split('\n').findLast((item) => item.startsWith('{'));
+  if (!line) throw new Error('worker returned no report');
+  return JSON.parse(line) as WorkerLine;
+}
+
+// A module the real worker loads. The counter module reports how many operations ran before the read.
+function benchModule(dir: string, name: string, kind: 'leak' | 'clean' | 'counter'): string {
+  const file = path.join(dir, `${name}.mjs`);
+  const op = (extra: string) => `{ time(_s, k) { ${extra} return Array.from({ length: k }, () => ({ ok: true })); }, check() {} }`;
+  writeFileSync(file, `
+const kind = ${JSON.stringify(kind)};
+const kept = [];
+let ops = 0;
+export function createHarness() {
+  return {
+    shape: 'flat',
+    size: 4,
+    scopeDisposeCounts: () => [1],
+    resolve(index) {
+      ops += 1;
+      if (kind === 'leak') kept.push(Array.from({ length: 128 }, () => index));
+      return { value: index };
+    },
+    batches: {
+      create: ${op('ops += k;')},
+      createScope: ${op('ops += k;')},
+      initialize: ${op('ops += k;')},
+      destroy: ${op('ops += k;')},
+      'cold-resolve': ${op('ops += k;')},
+    },
+    heapAfterGc() {
+      if (kind === 'counter') return ops;
+      globalThis.gc();
+      return process.memoryUsage().heapUsed;
+    },
+  };
+}
+`);
+  return file;
+}
+
+function heapMedians(file: string, k: Record<string, number>): number[] {
+  const medians: number[] = [];
+  for (let index = 0; index < 5; index += 1) {
+    const out = runPass(file, 'heap', k);
+    expect(Object.keys(out.metrics ?? {})).toEqual(['heapAfterGc']);
+    const samples = out.metrics?.heapAfterGc?.samples ?? [];
+    expect(samples).toHaveLength(7);
+    medians.push(summarize(samples).median);
+  }
+  return medians;
+}
+
+describe('runtime bench heap pass', () => {
+  it('the heap pass runs 30 warm-resolve rounds then 30 batches per op before the first sample', async () => {
+    const tally = newTally();
+    // count 3 is not the shared k of warm-resolve (7): the rounds follow k.
+    const result = await heapRun(tally, { samples: 2, count: 3 });
+    expect(tally.first?.resolves).toBe(30 * heapK['warm-resolve']);
+    expect(tally.first?.timeCalls).toEqual(expectedHeapCalls());
+    expect(tally.resolves).toBe(30 * heapK['warm-resolve']);
+    expect(tally.timeCalls).toHaveLength(150);
+    expect(tally.heapReads).toBe(2);
+    expect(result.k).toEqual(heapK);
+  });
+
+  it('the heap pass runs the same operations under two clocks and never calls now', async () => {
+    const counts: { resolves: number | undefined; calls: unknown; now: number }[] = [];
+    // One clock lets the time warmup stop after 2 batches, the other after 200.
+    for (const createMs of [500, 0.01]) {
+      const tally = newTally();
+      let nowCalls = 0;
+      let ms = 0;
+      await heapRun(tally, {
+        now: () => { nowCalls += 1; return ms; },
+        options: { advance: (delta) => { ms += delta; }, resolveMs: 0.5, createMs },
+      });
+      counts.push({ resolves: tally.first?.resolves, calls: tally.first?.timeCalls, now: nowCalls });
+    }
+    expect(counts[0]?.now).toBe(0);
+    expect(counts[1]?.now).toBe(0);
+    expect(counts[0]?.resolves).toBe(30 * heapK['warm-resolve']);
+    expect(counts[0]).toEqual(counts[1]);
+    expect(counts[0]?.calls).toEqual(expectedHeapCalls());
+  });
+
+  it('the heap pass returns the heap result shape with 1 and 7 samples', async () => {
+    for (const samples of [1, 7]) {
+      const tally = newTally();
+      const result = await heapRun(tally, { samples });
+      expect(result).toEqual({
+        scopeCounts: [1],
+        parentCounts: [],
+        k: heapK,
+        metrics: { heapAfterGc: { unit: 'bytes', samples: Array.from({ length: samples }, (_, index) => index + 1) } },
+      });
+    }
+  });
+
+  it('the heap pass refuses a harness without heapAfterGc', async () => {
+    const tally = newTally();
+    await expect(heapRun(tally, { options: { withHeap: false } })).rejects.toThrow('missing heapAfterGc');
+    expect(tally.resolves).toBe(0);
+    expect(tally.timeCalls).toEqual([]);
+  });
+
+  it('the heap pass refuses a missing fixedK', async () => {
+    const missing = newTally();
+    await expect(measureCase({
+      ...heapPass,
+      gc: () => {},
+      samples: 2,
+      count: 3,
+      createHarness: () => countingHarness(missing),
+    })).rejects.toThrow('positive sizes required');
+    expect(missing.resolves).toBe(0);
+    expect(missing.timeCalls).toEqual([]);
+    const partial = newTally();
+    const { destroy: _destroy, ...withoutDestroy } = heapK;
+    await expect(heapRun(partial, { fixedK: withoutDestroy })).rejects.toThrow('positive sizes required');
+    expect(partial.resolves).toBe(0);
+    expect(partial.timeCalls).toEqual([]);
+  });
+
+  it('the timed pass has no heapAfterGc', async () => {
+    for (const pass of [undefined, 'time'] as const) {
+      const tally = newTally();
+      const result = await measureCase({
+        ...(pass === undefined ? {} : { pass } as Record<string, unknown>),
+        gc: () => {},
+        minimumNs: 0,
+        samples: 7,
+        batches: 7,
+        count: 3,
+        fixedK: heapK,
+        createHarness: () => countingHarness(tally),
+      });
+      if (!isTimed(result)) throw new Error('missing metrics');
+      expect(Object.keys(result.metrics).sort()).toEqual(['cold-resolve', 'create', 'createScope', 'destroy', 'initialize', 'warm-resolve']);
+      expect(result.k).toEqual(heapK);
+      expect(result.metrics.create.samples).toHaveLength(7);
+      expect(tally.heapReads).toBe(0);
+    }
+  });
+
+  it('a leaking operation fails the heap budget and the same module without it passes', () => {
+    const dir = tempDir();
+    // 30 * 200 resolve() calls keep 6000 arrays of about 1 KB each: about 6 MB over a heap near 5 MB.
+    const k = { create: 10, createScope: 10, initialize: 10, destroy: 10, 'cold-resolve': 10, 'warm-resolve': 200 };
+    const leak = benchModule(dir, 'leak', 'leak');
+    const clean = benchModule(dir, 'clean', 'clean');
+    const row = { metric: 'heapAfterGc', profile: 'full', size: 4 };
+    const base = distribution(heapMedians(clean, k));
+    const leaking = distribution(heapMedians(leak, k));
+    const verdict = compareBudget(base, leaking, row);
+    expect(verdict.verdict).toBe('fail');
+    expect(verdict.ratio).toBeGreaterThan(1.1);
+    const same = compareBudget(base, distribution(heapMedians(clean, k)), row);
+    expect(same.verdict).toBe('pass');
+  }, 120_000);
+
+  it('the report holds heapAfterGc from a heap worker and the doc states the count', () => {
+    const dir = tempDir();
+    // The counter module returns how many operations ran before the read.
+    const counter = benchModule(dir, 'counter', 'counter');
+    const heap = runPass(counter, 'heap', heapK);
+    const perOp = Object.values({ ...heapK, 'warm-resolve': 0 }).reduce((sum, value) => sum + 30 * value, 0);
+    const expected = 30 * heapK['warm-resolve'] + perOp;
+    expect(heap.metrics?.heapAfterGc).toEqual({ unit: 'bytes', samples: Array.from({ length: 7 }, () => expected) });
+    expect(Object.keys(heap.metrics ?? {})).toEqual(['heapAfterGc']);
+    expect(heap.k).toEqual(heapK);
+    const timed = runPass(counter, undefined, heapK);
+    expect(Object.keys(timed.metrics ?? {})).toContain('import');
+    expect(Object.keys(timed.metrics ?? {})).not.toContain('heapAfterGc');
+    expect(timed.k).toEqual(heapK);
+    // The real bench: one timed worker then one heap worker per process, and the report merges the heap metric.
+    const preload = path.join(dir, 'preload.mjs');
+    const log = path.join(dir, 'workers.log');
+    writeFileSync(preload, `
+import { appendFileSync } from 'node:fs';
+if (process.argv[1]?.endsWith('runtime-worker.mjs')) {
+  const calibrate = process.env.NEOSYRINGE_BENCH_CALIBRATE === '1';
+  appendFileSync(process.env.WORKER_LOG, \`\${calibrate ? 'calibrate' : (process.env.NEOSYRINGE_BENCH_PASS ?? 'time')}\\n\`);
+}
+`);
+    const reportPath = path.join(dir, 'runtime-report.json');
+    const run = runBench(reportPath, {
+      NODE_OPTIONS: `--import ${pathToFileURL(preload).href}`,
+      WORKER_LOG: log,
+    });
+    expect(run.status).toBe(0);
+    expect(readFileSync(log, 'utf8').trim().split('\n')).toEqual([
+      'calibrate',
+      ...Array.from({ length: 5 }, () => ['time', 'heap']).flat(),
+    ]);
+    const report = readJson(reportPath);
+    expect(metricField(report, 'heapAfterGc', 'unit')).toBe('bytes');
+    const rows = metricRows(report, 'heapAfterGc');
+    expect(rows).toHaveLength(5);
+    for (const row of rows ?? []) expect(row).toHaveLength(7);
+    expect(metricField(report, 'heapAfterGc', 'shortSamples')).toBeUndefined();
+    const doc = readFileSync(path.join(root, 'contributing/benchmarks/runtime-cost.md'), 'utf8');
+    expect(doc).toContain('HEAP_BATCHES = 30');
+    expect(doc).toContain('cold-resolve, create, createScope, initialize, destroy');
+    expect(doc).toContain('en dernier, dans son propre processus');
+  }, 240_000);
 });
