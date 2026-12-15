@@ -1069,7 +1069,7 @@ interface HeapResult {
 }
 
 // The pass option goes through a variable: the base type of MeasureInput does not name it.
-const heapPass = { pass: 'heap' };
+const heapPass = { pass: 'heap' } as const;
 
 interface Tally {
   resolves: number;

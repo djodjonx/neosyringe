@@ -282,6 +282,46 @@ function timedMetric(unit, row) {
   return { unit, samples: row.samples, shortSamples: row.shortSamples ?? 0 };
 }
 
+// The heap pass. A fresh worker runs it after the timed worker of the same case, at the same k.
+// What it runs before the first read comes from HEAP_BATCHES and the shared k only: no clock drives it.
+// It never calls `now`. The V8 code space then holds the same JIT code on both sides of a comparison.
+export const HEAP_BATCHES = 30;
+const HEAP_BATCH_OPS = ['cold-resolve', 'create', 'createScope', 'initialize', 'destroy'];
+const HEAP_K_NAMES = ['create', 'createScope', 'initialize', 'destroy', 'cold-resolve', 'warm-resolve'];
+
+function heapKOf(fixedK) {
+  const k = {};
+  for (const name of HEAP_K_NAMES) {
+    const value = fixedK?.[name];
+    if (!Number.isInteger(value) || value < 1) throw new Error('positive sizes required');
+    k[name] = value;
+  }
+  return k;
+}
+
+function warmRound(harness, order, expected) {
+  let checksum = 0;
+  for (const index of order) checksum += harness.resolve(index).value;
+  if (checksum !== expected) throw new Error('incorrect resolution');
+}
+
+async function heapCase(harness, input, scopeCounts, parentCounts) {
+  if (typeof harness.heapAfterGc !== 'function') throw new Error('missing heapAfterGc');
+  const k = heapKOf(input.fixedK);
+  const ops = HEAP_BATCH_OPS.map((name) => opOf(harness.batches, name));
+  const gc = gcOf(input.gc);
+  const order = makeOrder(harness.size, k['warm-resolve']);
+  let expected = 0;
+  for (const index of order) expected += index;
+  for (let round = 0; round < HEAP_BATCHES; round += 1) warmRound(harness, order, expected);
+  const noClock = () => 0;
+  for (let at = 0; at < ops.length; at += 1) {
+    for (let batch = 0; batch < HEAP_BATCHES; batch += 1) await takeBatch(ops[at], k[HEAP_BATCH_OPS[at]], noClock, gc);
+  }
+  const heap = await repeat(input.samples ?? 7, () => harness.heapAfterGc());
+  return { scopeCounts, parentCounts, k, metrics: { heapAfterGc: { unit: 'bytes', samples: heap } } };
+}
+
 async function timeCase(harness, input, scopeCounts, parentCounts) {
   const sampleCount = input.samples ?? 7;
   const batches = input.batches ?? 7;
@@ -306,7 +346,6 @@ async function timeCase(harness, input, scopeCounts, parentCounts) {
   const createdScope = await collectSamples(opOf(ops, 'createScope'), sampleCount, now, minimumNs, fixedOf(input.fixedK, 'createScope'), gc);
   const initialized = await collectSamples(opOf(ops, 'initialize'), sampleCount, now, minimumNs, fixedOf(input.fixedK, 'initialize'), gc);
   const destroyed = await collectSamples(opOf(ops, 'destroy'), sampleCount, now, minimumNs, fixedOf(input.fixedK, 'destroy'), gc);
-  const heap = await repeat(sampleCount, () => harness.heapAfterGc());
   return {
     scopeCounts,
     parentCounts,
@@ -325,7 +364,6 @@ async function timeCase(harness, input, scopeCounts, parentCounts) {
       createScope: timedMetric('ns', createdScope),
       initialize: timedMetric('ns', initialized),
       destroy: timedMetric('ns', destroyed),
-      heapAfterGc: { unit: 'bytes', samples: heap },
     },
   };
 }
@@ -377,6 +415,7 @@ function parentCountsOf(counts) {
 
 function afterParent(harness, input, scopeCounts, parentCounts, calibrate) {
   if (typeof harness.resolve !== 'function') return { scopeCounts, parentCounts };
+  if (!calibrate && input.pass === 'heap') return heapCase(harness, input, scopeCounts, parentCounts);
   if (calibrate) return calibrateTimed(harness, input, scopeCounts, parentCounts);
   return timeCase(harness, input, scopeCounts, parentCounts);
 }
@@ -401,6 +440,7 @@ function begin(harness, input, calibrate) {
 }
 
 export function measureCase(input) {
+  if (input.pass !== undefined && input.pass !== 'time' && input.pass !== 'heap') throw new Error('unknown pass');
   const created = input.createHarness();
   if (isPromise(created)) return created.then((harness) => begin(harness, input, false));
   return begin(created, input, false);

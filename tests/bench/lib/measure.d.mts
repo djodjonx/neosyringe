@@ -45,6 +45,8 @@ export interface MeasureInput {
   readonly gc?: () => void;
   readonly minimumNs?: number;
   readonly fixedK?: Readonly<Record<string, number>>;
+  /** `time` (default) runs the timed metrics. `heap` runs the fixed heap pass and reads only heapAfterGc. */
+  readonly pass?: 'time' | 'heap';
 }
 
 export interface CheckResult {
@@ -80,12 +82,19 @@ export interface TimedResult extends CheckResult {
     readonly createScope: MetricSamples;
     readonly initialize: MetricSamples;
     readonly destroy: MetricSamples;
+  };
+}
+
+export interface HeapResult extends CheckResult {
+  readonly k: BatchK;
+  readonly metrics: {
     readonly heapAfterGc: MetricSamples;
   };
 }
 
 export const SAMPLE_MINIMUM_TICKS: number;
 export const SAMPLE_MINIMUM_FLOOR_NS: number;
+export const HEAP_BATCHES: number;
 
 export function makeOrder(size: number, count: number, seed?: number): Uint32Array;
 export function summarize(samples: readonly number[]): Summary;
@@ -108,5 +117,6 @@ export function benchmarkResolve(input: {
   readonly shortSamples: number;
 };
 export function verifyScopeRelease(counts: readonly number[]): void;
+export function measureCase(input: MeasureInput & { readonly pass: 'heap' }): CheckResult | Promise<HeapResult>;
 export function measureCase(input: MeasureInput): CheckResult | Promise<TimedResult>;
 export function calibrateCase(input: MeasureInput): CalibratedResult | Promise<CalibratedResult>;
