@@ -243,6 +243,7 @@ A registration, a list, or an `extends` element outside the rows below fails at 
 | `lifecycle` | A static `'singleton'` or `'transient'`: a literal, a template literal, `as const`, a const binding, a const annotated `Lifecycle`, or a string enum member | A value TypeScript only knows as `string` (`declare const life: string`) |
 | `multi`, `scoped`, `useFactory` | A static `true` or `false`, including a const binding | A value TypeScript only knows as `boolean` (`declare const flag: boolean`) |
 | Class token | An identifier, or a member of a namespace import (`import * as t`, then `t.Db`) | |
+| `provider` | A class name (`Impl`), a member of a namespace import (`t.Impl`), or a function literal (`() => new Impl()`, `function () { ... }`) | Anything that is not a name: a conditional (`prod ? A : B`), a parenthesised name (`(A)`), an `as` cast (`A as any`), a non-null assertion (`A!`), a call (`pick()`), or a function literal in parentheses without `useFactory: true` |
 
 ## PartialConfig Options
 
@@ -313,6 +314,8 @@ What provides the instance. Can be:
 - Factory function: `(context) => new Service()` with `useFactory: true` and a `dependencies` list. `context` has `resolve`, `resolveAll` and `resolveMany` for the declared tokens only. <Badge type="tip" text="main only" />
 
 If omitted, the token itself is used (autowiring).
+
+The build reads a class name or a member of a namespace import, nothing else. Any other expression (a conditional, a parenthesised name, an `as` cast, a non-null assertion, a call) fails at the provider with `NEO_CONFIG_UNSUPPORTED`, because the build cannot tell which class it names. To choose a class from a flag, register a factory: `{ token, useFactory: true, dependencies: [], provider: () => (prod ? new A() : new B()) }`.
 
 ### useValue
 
