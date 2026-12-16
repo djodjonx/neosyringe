@@ -173,6 +173,7 @@ function createSnapshot(program: ts.Program, validation: ValidationMode): Projec
           try {
             context.inheritedTokens = tokenResolver.resolveInheritedTokens(config, allConfigs);
             context.inheritedMultiTokens = tokenResolver.resolveInheritedMultiTokens(config, allConfigs);
+            context.parentMultiTokens = tokenResolver.resolveParentMultiTokens(config, allConfigs);
           } catch (e) {
             if (e instanceof CycleError) {
               errors.push({

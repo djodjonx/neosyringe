@@ -19,6 +19,15 @@ export interface ITokenResolver {
     config: ConfigGraph,
     allConfigs: Map<string, ConfigGraph>
   ): Set<TokenId>;
+
+  /**
+   * The multi tokens the parent container (`useContainer`) provides: its own, its partials' and its parents', a closed
+   * parent giving only the multi roots it exports. Empty without a parent.
+   */
+  resolveParentMultiTokens(
+    config: ConfigGraph,
+    allConfigs: Map<string, ConfigGraph>
+  ): Set<TokenId>;
 }
 
 /**
@@ -50,6 +59,18 @@ export class TokenResolver implements ITokenResolver {
   ): Set<TokenId> {
     const found = new Set<TokenId>();
     this.collectMulti(config, allConfigs, this.buildNameIndex(allConfigs), found, new Set(), false);
+    return found;
+  }
+
+  resolveParentMultiTokens(
+    config: ConfigGraph,
+    allConfigs: Map<string, ConfigGraph>
+  ): Set<TokenId> {
+    const found = new Set<TokenId>();
+    if (!config.useContainerRef) return found;
+    const nameIndex = this.buildNameIndex(allConfigs);
+    const parent = this.parentOf(config, allConfigs, nameIndex);
+    if (parent) this.collectMulti(parent, allConfigs, nameIndex, found, new Set([config.containerKey ?? config.name]), true);
     return found;
   }
 
