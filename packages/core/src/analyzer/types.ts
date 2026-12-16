@@ -266,6 +266,8 @@ export type ValidationMode = 'strict' | 'compatible';
 export interface DependencyEdge {
   tokenId: TokenId;
   paramIndex: number;
+  /** The constructor parameter name, for a message that names it. Absent on an edge that is not a source parameter. */
+  paramName?: string;
   optional: boolean;
   multi: boolean;
   origin: 'declared' | 'inherited';
@@ -680,6 +682,8 @@ export interface ErrorContext {
  * - `NEO_UNKNOWN_CONTAINER`: `unknown-receiver`, `dynamic-list` (a `resolveMany` list that is not a literal).
  * - `NEO_UNDECLARED_FACTORY_DEP`: `undeclared-token` (a literal call on the factory context for a token outside
  *   `dependencies`), `captured-container` (a call on another container the factory captured).
+ * - `NEO_MULTI_REQUIRES_RESOLVE_ALL`: `multi-only-parameter` (a required constructor parameter of a token that only has
+ *   `multi: true` registrations). A cause without a reason is an alias of a multi token or a `resolve()` of one.
  */
 export type DiagnosticReason =
   | 'value-owned'
@@ -695,7 +699,8 @@ export type DiagnosticReason =
   | 'static-option'
   | 'container-shape'
   | 'undeclared-token'
-  | 'captured-container';
+  | 'captured-container'
+  | 'multi-only-parameter';
 
 /** Machine-readable diagnostic codes this analyzer emits. */
 export type DiagnosticCode =

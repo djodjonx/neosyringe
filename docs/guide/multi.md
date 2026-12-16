@@ -12,6 +12,7 @@ Use it for plugins, middleware chains and event handlers: any open-ended list of
 
 - `resolveAll` answers the contributions in registration order.
 - `resolve(token)` on a multi token is `NEO_MULTI_REQUIRES_RESOLVE_ALL`, at build time when the build can see the call.
+- A required constructor parameter of a multi token is `NEO_MULTI_REQUIRES_RESOLVE_ALL` too, at the `token` property of the class that takes it: the class would receive `undefined`. Register the token once without `multi: true`, or read the contributions with `resolveAll`. An optional parameter (`p?: T`) is not refused and stays `undefined`. A factory lists a multi token in `dependencies` as `{ all: token }`.
 - A token registered with `multi: true` cannot also be registered without it. The build reports the mix, and the fix is to use `multi: true` on every registration of the token.
 - A factory reads a multi token with `{ all: token }` in its `dependencies`. See [Factories](./factories.md).
 - A closed container publishes a multi token as a root with `{ all: token }`. See [Profiles and closed mode](./profiles.md#roots).

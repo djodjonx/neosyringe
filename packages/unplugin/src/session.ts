@@ -870,7 +870,15 @@ function analysisErrorsOfValidation(errors: readonly GraphValidationError[]): An
     message: error.message,
     node: error.node,
     sourceFile: error.sourceFile,
-    ...(error.dependencyId !== undefined ? { context: { tokenText: error.dependencyId } } : {}),
+    ...(error.dependencyId !== undefined
+      ? {
+          context: {
+            tokenText: error.dependencyId,
+            ...(error.chain !== undefined ? { chain: error.chain } : {}),
+            ...(error.reason !== undefined ? { reason: error.reason } : {}),
+          },
+        }
+      : {}),
   }));
 }
 

@@ -69,7 +69,8 @@ describe('T03 C1 the new exports do something observable', () => {
       'partial:part',
       'builder:app',
     ]);
-    expect(snapshot.diagnostics().map((error) => error.code)).toEqual(['NEO_MISSING_PROVIDER']);
+    // Service takes the multi-only token Plugin: refused beside the missing provider of NeedsMissing.
+    expect(snapshot.diagnostics().map((error) => error.code)).toEqual(['NEO_MULTI_REQUIRES_RESOLVE_ALL', 'NEO_MISSING_PROVIDER']);
     expect(snapshot.diagnosticsOfFile(FILE)).toEqual(snapshot.diagnostics());
     expect(snapshot.graphs()).toHaveLength(1);
   });
@@ -166,7 +167,7 @@ describe('T03 C1 the new exports do something observable', () => {
   });
 
   it('P8 diagnosticIROf carries code, severity, origin and chain', () => {
-    const error = withRoot(() => new Analyzer(program()).extractAllErrors()[0]);
+    const error = withRoot(() => new Analyzer(program()).extractAllErrors().find((item) => item.code === 'NEO_MISSING_PROVIDER'));
     if (!error) throw new Error('missing error');
     const diagnostic = withRoot(() => diagnosticIROf(error, DUMP_ROOT));
     expect(diagnostic.code).toBe('NEO_MISSING_PROVIDER');
@@ -188,7 +189,7 @@ describe('T03 C1 the new exports do something observable', () => {
   });
 
   it('P8 normalizeDiagnostic keeps code (or type), severity, file and start', () => {
-    const [error] = withRoot(() => new Analyzer(program()).extractAllErrors());
+    const error = withRoot(() => new Analyzer(program()).extractAllErrors().find((item) => item.code === 'NEO_MISSING_PROVIDER'));
     if (!error) throw new Error('missing error');
     expect(normalizeDiagnostic(error)).toEqual({
       code: 'NEO_MISSING_PROVIDER',

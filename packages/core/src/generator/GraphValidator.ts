@@ -1,6 +1,14 @@
-import type { Node, SourceFile } from 'typescript';
-import { DependencyGraph, DependencyNode, TokenId } from '../analyzer/types';
+import type { Node, ObjectLiteralExpression, SourceFile } from 'typescript';
+import { DependencyGraph, DependencyNode, DiagnosticReason, TokenId } from '../analyzer/types';
 import { getSimpleName } from '../analyzer/utils/TokenUtils';
+import {
+  MULTI_ONLY_CODE,
+  MULTI_ONLY_REASON,
+  consumerNameOf,
+  multiOnlyParameterMessage,
+  requiredClassEdges,
+} from '../analyzer/shared/multiOnlyParameter';
+import { TSContext } from '../TSContext';
 import { cycleEdges, cycleGroups, type CycleMember } from './cycleSearch';
 
 /**
@@ -8,9 +16,13 @@ import { cycleEdges, cycleGroups, type CycleMember } from './cycleSearch';
  */
 export interface GraphValidationError {
   /** Type of validation error */
-  type: 'missing' | 'duplicate' | 'cycle';
-  /** Stable code for missing providers and cycles. */
-  code?: 'NEO_MISSING_PROVIDER' | 'NEO_CYCLE';
+  type: 'missing' | 'duplicate' | 'cycle' | 'unsupported';
+  /** Stable code for missing providers, cycles and a multi-only constructor parameter. */
+  code?: 'NEO_MISSING_PROVIDER' | 'NEO_CYCLE' | 'NEO_MULTI_REQUIRES_RESOLVE_ALL';
+  /** Which cause of the code this is, for the fix hint. */
+  reason?: DiagnosticReason;
+  /** The tokens from the consumer to the cause (`NEO_MULTI_REQUIRES_RESOLVE_ALL`). */
+  chain?: string[];
   /** Human-readable error message */
   message: string;
   /** The AST node where the error occurred (for positioning in IDE) */
@@ -114,12 +126,47 @@ export class GraphValidator {
       }
     }
 
+    this.collectMultiOnlyParameters(graph, errors);
     this.collectCycles(graph, errors);
 
     return {
       valid: errors.length === 0,
       errors,
     };
+  }
+
+  /**
+   * A required constructor parameter of a token that only has `multi` registrations here would be written `undefined`.
+   * The error sits on the `token` property of the consumer, else on its registration. A token the parent also provides
+   * and a token with a single registration are not multi-only.
+   */
+  private collectMultiOnlyParameters(graph: DependencyGraph, errors: GraphValidationError[]): void {
+    const multiNodes = graph.multiNodes;
+    if (!multiNodes || multiNodes.size === 0) return;
+    const parentTokens = graph.parentProvidedTokens ?? new Set<TokenId>();
+    const consumers: Array<[TokenId, DependencyNode]> = [...this.registrationNodes(graph)];
+    for (const [tokenId, nodes] of multiNodes) {
+      for (const node of nodes) consumers.push([tokenId, node]);
+    }
+    for (const [nodeId, node] of consumers) {
+      for (const edge of requiredClassEdges(node.service)) {
+        const multiOnly = multiNodes.has(edge.tokenId) && !graph.nodes.has(edge.tokenId) && !parentTokens.has(edge.tokenId);
+        if (!multiOnly) continue;
+        const consumer = consumerNameOf(node.service);
+        const registration = node.service.registrationNode;
+        errors.push({
+          type: 'unsupported',
+          code: MULTI_ONLY_CODE,
+          reason: MULTI_ONLY_REASON,
+          message: multiOnlyParameterMessage(consumer, edge.paramName, edge.tokenId),
+          node: tokenPropertyOf(registration) ?? registration,
+          sourceFile: registration.getSourceFile(),
+          tokenId: nodeId,
+          dependencyId: edge.tokenId,
+          chain: [consumer, getSimpleName(edge.tokenId)],
+        });
+      }
+    }
   }
 
   /** Every registration. Pruning must not hide a cycle or a missing provider. ADR006 line 21. */
@@ -182,4 +229,15 @@ export class GraphValidator {
     }
   }
 
+}
+
+/** The `token` property of a registration written as an object literal. */
+function tokenPropertyOf(registration: Node): Node | undefined {
+  const ts = TSContext.ts;
+  if (!ts.isObjectLiteralExpression(registration)) return undefined;
+  let found: Node | undefined;
+  for (const property of (registration as ObjectLiteralExpression).properties) {
+    if (ts.isPropertyAssignment(property) && ts.isIdentifier(property.name) && property.name.text === 'token') found = property;
+  }
+  return found;
 }

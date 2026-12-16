@@ -896,4 +896,109 @@ export const DIVERGENCES: readonly Divergence[] = [
     "reason": "a rejected builder is a diagnostic of the shared snapshot: validateFile reports one NEO_CONFIG_UNSUPPORTED for the bare return (packages/core/src/analyzer/snapshot.ts:185)",
     "spec": "GitHub issue #92, Technical spec, Solution step 1 (a rejected builder is a diagnostic of the shared snapshot)"
   },
+  {
+    "id": "MG-40-multi-only-param#multi-order#0",
+    "fixture": "multi-order",
+    "path": [
+      "extractAllErrors"
+    ],
+    "old": [
+      {
+        "type": "duplicate",
+        "code": null,
+        "severity": null,
+        "message": "Token 'One' is registered both with and without 'multi: true'. All registrations for a token must consistently use multi: true or not at all.",
+        "file": "/virtual/t09-capture/multi-order/multi.ts",
+        "start": 782,
+        "end": 809,
+        "tokenText": null,
+        "chain": null,
+        "containerId": null
+      }
+    ],
+    "next": [
+      {
+        "type": "unsupported",
+        "code": "NEO_MULTI_REQUIRES_RESOLVE_ALL",
+        "severity": null,
+        "message": "Constructor parameter 'plugins' of 'Host' takes 'Plugin', which only has multi: true registrations, so it would receive undefined. Register 'Plugin' once without multi: true (a single provider), or read every contribution with resolveAll('Plugin').",
+        "file": "/virtual/t09-capture/multi-order/multi.ts",
+        "start": 671,
+        "end": 682,
+        "tokenText": "Plugin_e9e65db6",
+        "chain": [
+          "Host",
+          "Plugin"
+        ],
+        "containerId": null
+      },
+      {
+        "type": "duplicate",
+        "code": null,
+        "severity": null,
+        "message": "Token 'One' is registered both with and without 'multi: true'. All registrations for a token must consistently use multi: true or not at all.",
+        "file": "/virtual/t09-capture/multi-order/multi.ts",
+        "start": 782,
+        "end": 809,
+        "tokenText": null,
+        "chain": null,
+        "containerId": null
+      }
+    ],
+    "reason": "Host takes the token Plugin, which only has multi registrations: it is refused with NEO_MULTI_REQUIRES_RESOLVE_ALL (MG-40) instead of building with undefined",
+    "spec": "GitHub issue #273, Technical spec, Contract"
+  },
+  {
+    "id": "MG-40-multi-only-param#multi-order#1",
+    "fixture": "multi-order",
+    "path": [
+      "extractForFile",
+      "/virtual/t09-capture/multi-order/multi.ts"
+    ],
+    "old": [
+      {
+        "type": "duplicate",
+        "code": null,
+        "severity": null,
+        "message": "Token 'One' is registered both with and without 'multi: true'. All registrations for a token must consistently use multi: true or not at all.",
+        "file": "/virtual/t09-capture/multi-order/multi.ts",
+        "start": 782,
+        "end": 809,
+        "tokenText": null,
+        "chain": null,
+        "containerId": null
+      }
+    ],
+    "next": [
+      {
+        "type": "unsupported",
+        "code": "NEO_MULTI_REQUIRES_RESOLVE_ALL",
+        "severity": null,
+        "message": "Constructor parameter 'plugins' of 'Host' takes 'Plugin', which only has multi: true registrations, so it would receive undefined. Register 'Plugin' once without multi: true (a single provider), or read every contribution with resolveAll('Plugin').",
+        "file": "/virtual/t09-capture/multi-order/multi.ts",
+        "start": 671,
+        "end": 682,
+        "tokenText": "Plugin_e9e65db6",
+        "chain": [
+          "Host",
+          "Plugin"
+        ],
+        "containerId": null
+      },
+      {
+        "type": "duplicate",
+        "code": null,
+        "severity": null,
+        "message": "Token 'One' is registered both with and without 'multi: true'. All registrations for a token must consistently use multi: true or not at all.",
+        "file": "/virtual/t09-capture/multi-order/multi.ts",
+        "start": 782,
+        "end": 809,
+        "tokenText": null,
+        "chain": null,
+        "containerId": null
+      }
+    ],
+    "reason": "Host takes the token Plugin, which only has multi registrations: it is refused with NEO_MULTI_REQUIRES_RESOLVE_ALL (MG-40) instead of building with undefined",
+    "spec": "GitHub issue #273, Technical spec, Contract"
+  },
 ];
