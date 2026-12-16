@@ -118,6 +118,34 @@ const SHAPES: Shape[] = [
     repo: '(TOKENS as any).Repo',
     verdict: 'refused',
   },
+  {
+    // The spread comes after the member: at run time TOKENS.Logger holds the IRepo token, so no id can be promised.
+    name: 'member overwritten by a later spread',
+    files: {
+      'main.ts': `${HEAD}\nconst BASE = { Logger: useInterface<IRepo>(), Repo: useInterface<ILogger>() } as const;\nconst TOKENS = { Logger: useInterface<ILogger>(), Repo: useInterface<IRepo>(), ...BASE } as const;\n${container('TOKENS.Logger', 'TOKENS.Repo')}`,
+    },
+    logger: 'TOKENS.Logger',
+    repo: 'TOKENS.Repo',
+    verdict: 'refused',
+  },
+  {
+    // A spread before the member changes nothing: the member written after it wins, as it does at run time.
+    name: 'member written after a spread',
+    files: {
+      'main.ts': `${HEAD}\nconst BASE = { Logger: useInterface<IRepo>(), Repo: useInterface<ILogger>() } as const;\nconst TOKENS = { ...BASE, Logger: useInterface<ILogger>(), Repo: useInterface<IRepo>() } as const;\n${container('TOKENS.Logger', 'TOKENS.Repo')}`,
+    },
+    logger: 'TOKENS.Logger',
+    repo: 'TOKENS.Repo',
+    verdict: 'own',
+  },
+  {
+    // A cast over a real token object is followed: the cast changes the type, not the value.
+    name: 'cast over a token object',
+    files: { 'main.ts': `${HEAD}${TOKENS_AS_CONST}\n${container('(TOKENS as any).Logger', '(TOKENS as any).Repo')}` },
+    logger: '(TOKENS as any).Logger',
+    repo: '(TOKENS as any).Repo',
+    verdict: 'own',
+  },
 ];
 
 interface Read {
