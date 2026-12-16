@@ -140,6 +140,27 @@ const MULTI_CYCLE_CONTAINER = `
 
 const MULTI_CYCLE_CALLER = 'export const untouched = 1;\n';
 
+// A class takes a token that only has multi contributions: it would receive `undefined`.
+const MULTI_ONLY_CONTAINER = `
+  import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+
+  export interface IPlugin { name: string }
+  export class P1 implements IPlugin { name = 'p1'; }
+  export class P2 implements IPlugin { name = 'p2'; }
+  export class One { constructor(public p: IPlugin) {} }
+
+  export const container = defineBuilderConfig({
+    name: 'MultiOnly',
+    injections: [
+      { token: useInterface<IPlugin>(), provider: P1, multi: true },
+      { token: useInterface<IPlugin>(), provider: P2, multi: true },
+      { token: One },
+    ],
+  });
+`;
+
+const MULTI_ONLY_CALLER = 'export const untouched = 1;\n';
+
 let dir = '';
 let previousCwd = '';
 let containerText = CONTAINER;
@@ -507,6 +528,36 @@ describe('T03 C1 every consumer reports the same normalized diagnostics', () => 
       'Circular dependency detected: CycleA -> CycleM -> CycleA',
     ];
     expect(new Analyzer(programOf()).extractAllErrors().map((error) => error.message)).toEqual(core);
+    expect(messagesViaCli(programOf()), 'CLI report').toEqual(core);
+    expect(messagesViaLsp(programOf()), 'LSP diagnostic').toEqual(core);
+    expect(messagesViaPlugin(), 'plugin error').toEqual(core);
+    expect(messagesViaTransformer(programOf()), 'transformer error').toEqual(core);
+  });
+
+  it('P7 a multi-only constructor token has one code and position on four surfaces and stops the transform', () => {
+    useFixture(MULTI_ONLY_CONTAINER, MULTI_ONLY_CALLER);
+    const expected = [{
+      code: 'NEO_MULTI_REQUIRES_RESOLVE_ALL',
+      severity: 'error',
+      file: path.join(dir, 'container.ts').replace(/\\/g, '/'),
+      start: MULTI_ONLY_CONTAINER.indexOf('token: One'),
+    }];
+    expect(viaCli(programOf())).toEqual(expected);
+    expect(viaLsp(programOf())).toEqual(expected);
+    expect(viaPlugin()).toEqual(expected);
+    expect(viaTransformer(programOf())).toEqual(expected);
+
+    // The transform of the container file throws with the code: it is not left to buildEnd.
+    const plugin = neoSyringePlugin.vite({ project: 'tsconfig.json' });
+    if (Array.isArray(plugin) || typeof plugin.transform !== 'function') throw new Error('hook transform attendu');
+    const transform = plugin.transform as (code: string, id: string) => unknown;
+    const failure = thrown(() => transform(MULTI_ONLY_CONTAINER, path.join(dir, 'container.ts')));
+    expect(analysisErrorsOf(failure).map((error) => error.code)).toEqual(['NEO_MULTI_REQUIRES_RESOLVE_ALL']);
+
+    // One message on the four surfaces: the core's, naming the class, the parameter and the token.
+    const core = new Analyzer(programOf()).extractAllErrors().map((error) => error.message);
+    expect(core).toHaveLength(1);
+    for (const text of ["'One'", "'p'", "'IPlugin'", 'resolveAll']) expect(core[0]).toContain(text);
     expect(messagesViaCli(programOf()), 'CLI report').toEqual(core);
     expect(messagesViaLsp(programOf()), 'LSP diagnostic').toEqual(core);
     expect(messagesViaPlugin(), 'plugin error').toEqual(core);
