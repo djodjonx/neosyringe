@@ -9,6 +9,7 @@ import { getSimpleName } from '../utils/TokenUtils';
 import {
   MULTI_ONLY_CODE,
   MULTI_ONLY_REASON,
+  consumerNameOf,
   multiOnlyParameterMessage,
   requiredClassEdges,
 } from '../shared/multiOnlyParameter';
@@ -205,22 +206,7 @@ export class MissingDependencyValidator implements IValidator {
           });
         }
       }
-      for (const edge of requiredClassEdges(info.definition)) {
-        if (!multiOnly.has(edge.tokenId)) continue;
-        const consumer = info.tokenText;
-        errors.push({
-          type: 'unsupported',
-          code: MULTI_ONLY_CODE,
-          message: multiOnlyParameterMessage(consumer, edge.paramName, edge.tokenId),
-          node: findTokenAssignment(info.node) ?? info.node,
-          sourceFile: config.sourceFile,
-          context: {
-            tokenText: edge.tokenId,
-            chain: [consumer, getSimpleName(edge.tokenId)],
-            reason: MULTI_ONLY_REASON,
-          },
-        });
-      }
+      errors.push(...this.multiOnlyErrors(info, multiOnly, config.sourceFile));
     };
 
     for (const [_tokenId, info] of config.localInjections) {
@@ -235,11 +221,50 @@ export class MissingDependencyValidator implements IValidator {
       }
     }
 
+    // A consumer in an extended partial is built with the registrations of this builder: a token the builder only gives
+    // as multi leaves it `undefined`, which the partial alone cannot see. The partial reports its own multi tokens.
+    if (config.type === 'builder') {
+      for (const { partial } of this.extendedPartials(config, context.allConfigs)) {
+        const ownMultiOnly = this.multiOnlyTokens(partial, { allConfigs: context.allConfigs });
+        const fromBuilder = new Set([...multiOnly].filter((tokenId) => !ownMultiOnly.has(tokenId)));
+        if (fromBuilder.size === 0) continue;
+        for (const info of [...partial.localInjections.values(), ...[...(partial.multiInjections?.values() ?? [])].flat()]) {
+          errors.push(...this.multiOnlyErrors(info, fromBuilder, partial.sourceFile));
+        }
+      }
+    }
+
     // Phase 2: verify builder satisfies all partial expects
     if (config.type === 'builder') {
       errors.push(...this.checkPartialExpectsSatisfied(config, context, availableTokens));
     }
 
+    return errors;
+  }
+
+  /** One error per required parameter of the registration whose token is multi-only. At the `token` property. */
+  private multiOnlyErrors(
+    info: import('../types').InjectionInfo,
+    multiOnly: Set<TokenId>,
+    sourceFile: ts.SourceFile,
+  ): AnalysisError[] {
+    const errors: AnalysisError[] = [];
+    for (const edge of requiredClassEdges(info.definition)) {
+      if (!multiOnly.has(edge.tokenId)) continue;
+      const consumer = consumerNameOf(info.definition);
+      errors.push({
+        type: 'unsupported',
+        code: MULTI_ONLY_CODE,
+        message: multiOnlyParameterMessage(consumer, edge.paramName, edge.tokenId),
+        node: findTokenAssignment(info.node) ?? info.node,
+        sourceFile,
+        context: {
+          tokenText: edge.tokenId,
+          chain: [consumer, getSimpleName(edge.tokenId)],
+          reason: MULTI_ONLY_REASON,
+        },
+      });
+    }
     return errors;
   }
 
@@ -260,6 +285,8 @@ export class MissingDependencyValidator implements IValidator {
     for (const input of config.scopeInputs ?? []) single.add(input.tokenId);
     for (const tokenId of context.inheritedTokens?.keys() ?? []) single.add(tokenId);
     for (const tokenId of config.legacyParentTokens ?? []) single.add(tokenId);
+    // A token the parent container provides too is read from the parent: the build does not refuse it.
+    for (const tokenId of context.parentMultiTokens ?? []) single.add(tokenId);
     return new Set([...multi].filter((tokenId) => !single.has(tokenId)));
   }
 

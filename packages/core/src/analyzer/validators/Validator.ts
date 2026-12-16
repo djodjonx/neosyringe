@@ -13,6 +13,9 @@ export interface ValidationContext {
   /** Multi tokens a builder reaches through `{ all }` from its parents and partials (TokenResolver) */
   inheritedMultiTokens?: Set<TokenId>;
 
+  /** The multi tokens the parent container provides (TokenResolver): not the ones of this builder or its partials */
+  parentMultiTokens?: Set<TokenId>;
+
   /** Already visited configs (for cycle detection) */
   visited?: Set<string>;
 }
