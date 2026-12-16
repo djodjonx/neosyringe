@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
+import { GraphValidator } from '../../src/generator/GraphValidator';
 
 /**
  * Tests for missing dependency validation.
@@ -679,6 +680,75 @@ describe('MissingDependencyValidator', () => {
       const only = multiErrors(`${HEAD}
         export const c = defineBuilderConfig({ injections: [ ${multi} { token: One } ] });`);
       expect(only).toHaveLength(1);
+    });
+
+    /** The build path on the same source: `Analyzer.extract()` then `GraphValidator`. */
+    const graphErrors = (source: string) =>
+      new GraphValidator().validateAll(new Analyzer(createProgram('test.ts', source)).extract()).errors
+        .filter((error) => (error.code as string | undefined) === 'NEO_MULTI_REQUIRES_RESOLVE_ALL');
+    const shown = (errors: ReadonlyArray<{ message: string; node: ts.Node }>) =>
+      errors.map((error) => `${error.node.getStart()} ${error.message}`).sort();
+
+    it('names the class of a consumer registered under an interface token, on both paths', () => {
+      const source = `${HEAD}
+        interface IOne { p: IPlugin }
+        interface IHook { fire(): void; }
+        class H implements IHook { constructor(public p: IPlugin) {} fire() {} }
+        class OneImpl implements IOne { constructor(public p: IPlugin) {} }
+        export const c = defineBuilderConfig({ injections: [
+          { token: useInterface<IPlugin>(), provider: P1, multi: true },
+          { token: useInterface<IOne>(), provider: OneImpl },
+          { token: useInterface<IHook>(), provider: H, multi: true },
+        ] });`;
+      const analyzer = multiErrors(source);
+      expect(analyzer).toHaveLength(2);
+      const messages = analyzer.map((error) => error.message).join('\n');
+      expect(messages).toContain("of 'OneImpl'");
+      expect(messages).toContain("of 'H'");
+      expect(messages).not.toContain('useInterface');
+      expect(analyzer.map((error) => error.context?.chain?.[0]).sort()).toEqual(['H', 'OneImpl']);
+      expect(shown(graphErrors(source))).toEqual(shown(analyzer));
+    });
+
+    it('a consumer in a partial whose expects the builder gives as a multi token is refused on both paths', () => {
+      const source = `${HEAD}
+        const partial = definePartialConfig({
+          expects: [useInterface<IPlugin>()],
+          injections: [ { token: One } ],
+        });
+        export const c = defineBuilderConfig({ extends: [partial], injections: [
+          { token: useInterface<IPlugin>(), provider: P1, multi: true },
+        ] });`;
+      const analyzer = multiErrors(source);
+      expect(analyzer).toHaveLength(1);
+      expect(analyzer[0].node.getText()).toBe('token: One');
+      expect(shown(graphErrors(source))).toEqual(shown(analyzer));
+    });
+
+    it('a multi token the parent container provides too is not refused, on both paths', () => {
+      const source = `${HEAD}
+        export const parent = defineBuilderConfig({ name: 'Parent', injections: [
+          { token: useInterface<IPlugin>(), provider: P1, multi: true },
+        ] });
+        export const child = defineBuilderConfig({ name: 'Child', useContainer: parent, injections: [
+          { token: useInterface<IPlugin>(), provider: P2, multi: true },
+          { token: One },
+        ] });`;
+      expect(multiErrors(source)).toEqual([]);
+      expect(graphErrors(source)).toEqual([]);
+    });
+
+    it('a factory that lists the multi token, with { all } or without, and a partial expects are not refused, on both paths', () => {
+      const source = `${HEAD}
+        class Report {}
+        const partial = definePartialConfig({ expects: [useInterface<IPlugin>()], injections: [] });
+        export const c = defineBuilderConfig({ extends: [partial], injections: [
+          { token: useInterface<IPlugin>(), provider: P1, multi: true },
+          { token: Report, useFactory: true, dependencies: [useInterface<IPlugin>()], provider: () => new Report() },
+          { token: useInterface<{ all: number }>(), useFactory: true, dependencies: [{ all: useInterface<IPlugin>() }], provider: () => ({ all: 1 }) },
+        ] });`;
+      expect(multiErrors(source)).toEqual([]);
+      expect(graphErrors(source)).toEqual([]);
     });
   });
 });
