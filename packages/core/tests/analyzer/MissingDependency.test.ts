@@ -595,4 +595,90 @@ describe('MissingDependencyValidator', () => {
       expect(missingErrors[0].message).toContain('ITokenService');
     });
   });
+  describe('a required constructor parameter of a multi-only token', () => {
+    const HEAD = `
+      import { defineBuilderConfig, definePartialConfig, useInterface } from '@djodjonx/neosyringe';
+      interface IPlugin { run(): void; }
+      class P1 implements IPlugin { run() {} }
+      class P2 implements IPlugin { run() {} }
+      class One { constructor(public p: IPlugin) {} }
+    `;
+    const multiErrors = (source: string) =>
+      new Analyzer(createProgram('test.ts', source)).extractForFile('test.ts').errors
+        .filter((error) => error.code === 'NEO_MULTI_REQUIRES_RESOLVE_ALL');
+
+    it('a required param of a multi-only token is one NEO_MULTI_REQUIRES_RESOLVE_ALL at the token property, local and inherited', () => {
+      // One and two contributions: the same single error, on the `token` property of the consumer.
+      for (const contributions of [
+        `{ token: useInterface<IPlugin>(), provider: P1, multi: true },`,
+        `{ token: useInterface<IPlugin>(), provider: P1, multi: true },
+         { token: useInterface<IPlugin>(), provider: P2, multi: true },`,
+      ]) {
+        const errors = multiErrors(`${HEAD}
+          export const c = defineBuilderConfig({ injections: [ ${contributions} { token: One } ] });`);
+        expect(errors).toHaveLength(1);
+        const [error] = errors;
+        expect(error.type).toBe('unsupported');
+        expect(error.containerId).toBeUndefined();
+        expect(error.node.getText()).toBe('token: One');
+        expect(error.context?.reason).toBe('multi-only-parameter');
+        expect(error.context?.tokenText).toContain('IPlugin');
+        expect(error.context?.chain).toEqual(['One', 'IPlugin']);
+        for (const text of ["'One'", "'p'", "'IPlugin'", 'resolveAll', 'single provider']) {
+          expect(error.message).toContain(text);
+        }
+      }
+
+      // Zero contribution is the plain missing provider (control): no multi error.
+      const zero = new Analyzer(createProgram('test.ts', `${HEAD}
+        export const c = defineBuilderConfig({ injections: [ { token: One } ] });`)).extractForFile('test.ts').errors;
+      expect(zero.filter((error) => error.code === 'NEO_MULTI_REQUIRES_RESOLVE_ALL')).toHaveLength(0);
+      expect(zero.filter((error) => error.code === 'NEO_MISSING_PROVIDER')).toHaveLength(1);
+
+      // Two required parameters of the token: two errors, same position.
+      const twoParams = multiErrors(`${HEAD}
+        class Two { constructor(public a: IPlugin, public b: IPlugin) {} }
+        export const c = defineBuilderConfig({ injections: [
+          { token: useInterface<IPlugin>(), provider: P1, multi: true },
+          { token: Two },
+        ] });`);
+      expect(twoParams).toHaveLength(2);
+      expect(twoParams[0].message).toContain("'a'");
+      expect(twoParams[1].message).toContain("'b'");
+      expect(twoParams[1].node).toBe(twoParams[0].node);
+
+      // Inherited through `extends`: two containers on one partial, one error each.
+      const inherited = multiErrors(`${HEAD}
+        const partial = definePartialConfig({ injections: [
+          { token: useInterface<IPlugin>(), provider: P1, multi: true },
+        ] });
+        export const a = defineBuilderConfig({ extends: [partial], injections: [ { token: One } ] });
+        export const b = defineBuilderConfig({ extends: [partial], injections: [ { token: One } ] });`);
+      expect(inherited).toHaveLength(2);
+      expect(inherited.map((error) => error.node.getText())).toEqual(['token: One', 'token: One']);
+      expect(inherited[0].node).not.toBe(inherited[1].node);
+    });
+
+    it('a mixed token keeps its one mixed error in both orders, beside a multi-only consumer that gets the new code', () => {
+      const mixedText = "registered both with and without 'multi: true'";
+      const single = `{ token: useInterface<IPlugin>(), provider: P2 },`;
+      const multi = `{ token: useInterface<IPlugin>(), provider: P1, multi: true },`;
+      // `One` takes IPlugin, the mixed token: the mixed error stays alone, and no multi error is added on `One`.
+      // The mixed error sits on the second registration of the token, whatever the order.
+      for (const [order, second] of [[`${single} ${multi}`, multi], [`${multi} ${single}`, single]] as const) {
+        const errors = new Analyzer(createProgram('test.ts', `${HEAD}
+          export const c = defineBuilderConfig({ injections: [ ${order} { token: One } ] });`))
+          .extractForFile('test.ts').errors;
+        expect(errors.map((error) => error.message).filter((message) => message.includes(mixedText))).toHaveLength(1);
+        expect(errors).toHaveLength(1);
+        expect(errors[0].type).toBe('duplicate');
+        expect(errors[0].code).toBeUndefined();
+        expect(errors[0].node.getText()).toBe(second.replace(/,$/, ''));
+      }
+      // Control: the same consumer on a multi-only token (no single registration) gets the new code.
+      const only = multiErrors(`${HEAD}
+        export const c = defineBuilderConfig({ injections: [ ${multi} { token: One } ] });`);
+      expect(only).toHaveLength(1);
+    });
+  });
 });

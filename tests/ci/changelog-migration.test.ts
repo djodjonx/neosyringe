@@ -80,12 +80,12 @@ describe('B10 changelog and migration', () => {
     expect(stageText(changelog, 'H')).toContain('node:http');
   });
 
-  it('B10 breaking-changes.md holds MG-01 to MG-39', () => {
+  it('B10 breaking-changes.md holds MG-01 to MG-40', () => {
     const ids = [...new Set([...read(TABLE).matchAll(/MG-\d+/g)].map((match) => match[0]))].sort();
-    expect(ids).toEqual(Array.from({ length: 39 }, (_, index) => `MG-${String(index + 1).padStart(2, '0')}`));
+    expect(ids).toEqual(Array.from({ length: 40 }, (_, index) => `MG-${String(index + 1).padStart(2, '0')}`));
   });
 
-  it('B10 every breaking MG entry has a migration row and back, MG-01 to MG-39', () => {
+  it('B10 every breaking MG entry has a migration row and back, MG-01 to MG-40', () => {
     const changelog = read('contributing/release/candidate-changelog.md');
     const migration = read(TABLE);
     const entries = breakingIds(changelog);
@@ -94,7 +94,7 @@ describe('B10 changelog and migration', () => {
     expect(new Set(entries).size).toBe(entries.length);
     expect(new Set(rows).size).toBe(rows.length);
     expect([...entries].sort()).toEqual([...rows].sort());
-    expect(entries.sort()).toEqual(['MG-01', 'MG-02', 'MG-03', 'MG-04', 'MG-05', 'MG-06', 'MG-07', 'MG-08', 'MG-09', 'MG-10', 'MG-11', 'MG-12', 'MG-13', 'MG-14', 'MG-15', 'MG-16', 'MG-17', 'MG-18', 'MG-19', 'MG-20', 'MG-21', 'MG-22', 'MG-23', 'MG-24', 'MG-25', 'MG-26', 'MG-27', 'MG-28', 'MG-29', 'MG-30', 'MG-31', 'MG-32', 'MG-33', 'MG-34', 'MG-35', 'MG-36', 'MG-37', 'MG-38', 'MG-39']);
+    expect(entries.sort()).toEqual(['MG-01', 'MG-02', 'MG-03', 'MG-04', 'MG-05', 'MG-06', 'MG-07', 'MG-08', 'MG-09', 'MG-10', 'MG-11', 'MG-12', 'MG-13', 'MG-14', 'MG-15', 'MG-16', 'MG-17', 'MG-18', 'MG-19', 'MG-20', 'MG-21', 'MG-22', 'MG-23', 'MG-24', 'MG-25', 'MG-26', 'MG-27', 'MG-28', 'MG-29', 'MG-30', 'MG-31', 'MG-32', 'MG-33', 'MG-34', 'MG-35', 'MG-36', 'MG-37', 'MG-38', 'MG-39', 'MG-40']);
   });
 
   it('B10 MG-38 is a migration row and a breaking changelog entry', () => {
@@ -123,6 +123,21 @@ describe('B10 changelog and migration', () => {
     expect(row[0]).toContain('ERESOLVE');
     expect(row[0]).toContain('--legacy-peer-deps');
     expect(row[0]).toContain('@djodjonx/neosyringe');
+  });
+
+  it('B10 MG-40 is a migration row and a breaking changelog entry', () => {
+    const changelog = read('contributing/release/candidate-changelog.md');
+    const migration = read(TABLE);
+    const entry = changelog.split('\n').filter((line) => line.startsWith('- ') && line.includes('**Breaking** [MG-40]'));
+    expect(entry).toHaveLength(1);
+    expect(entry[0]).toContain('NEO_MULTI_REQUIRES_RESOLVE_ALL');
+    expect(entry[0]).toContain('multi: true');
+    expect(entry[0]).toContain('resolveAll');
+    const row = migration.split('\n').filter((line) => line.startsWith('|') && line.includes('(MG-40)'));
+    expect(row).toHaveLength(1);
+    expect(row[0]).toContain('NEO_MULTI_REQUIRES_RESOLVE_ALL');
+    expect(row[0]).toContain('undefined');
+    expect(row[0]).toContain('resolveAll');
   });
 
   it('B10 MG-31 is a migration row and a breaking changelog entry', () => {

@@ -179,6 +179,40 @@ describe('T22 rspack real bundler', () => {
   });
 });
 
+const MULTI_ONLY_PARAMETER = `
+import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+
+interface IPlugin { name: string }
+class P1 implements IPlugin { name = 'p1'; }
+class One { constructor(public p: IPlugin) {} }
+
+export const c = defineBuilderConfig({
+  injections: [
+    { token: useInterface<IPlugin>(), provider: P1, multi: true },
+    { token: One },
+  ],
+});
+
+export const run = () => String(c.resolve(One).p);
+`;
+
+describe('T22 multi-only constructor parameter', () => {
+  it('T22 vite build rejects NEO_MULTI_REQUIRES_RESOLVE_ALL for a multi-only constructor parameter', async () => {
+    let caught: unknown;
+    try {
+      await buildWithVite({ 'app.ts': MULTI_ONLY_PARAMETER });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(Error);
+    const text = errorText(caught);
+    expect(text).toContain('NEO_MULTI_REQUIRES_RESOLVE_ALL');
+    expect(text).toContain("'One'");
+    expect(text).toContain("'p'");
+    expect(text).toContain("'IPlugin'");
+  }, 60_000);
+});
+
 describe('T22 bundler alias', () => {
   it('fails a Vite build whose marker import only a bundler alias resolves', async () => {
     let caught: unknown;

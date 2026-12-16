@@ -112,4 +112,56 @@ describe('Optional dependencies (build path — Analyzer.extract()/GraphValidato
     const code = new Generator(graph, true, undefined, true, false, 'reference').generate();
     expect(code).toMatch(/new UserService\(this\.resolve\("ITelemetry_[a-f0-9]+"\) as ConstructorParameters<typeof UserService>\[0\]\)/);
   });
+
+  it('an optional param of a multi-only token has no error beside a required one that has one, and resolves to undefined', async () => {
+    const classes = `
+      interface IPlugin { name: string }
+      class P1 implements IPlugin { name = 'p1'; }
+      class One { constructor(public p?: IPlugin) {} }
+      class Two { constructor(public p: IPlugin) {} }
+    `;
+    const source = `
+      import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+      function defineBuilderConfig(config: any) { return config; }
+      function useInterface<T>(): any { return null; }
+      ${classes}
+      export const container = defineBuilderConfig({
+        injections: [
+          { token: useInterface<IPlugin>(), provider: P1, multi: true },
+          { token: One },
+          { token: Two },
+        ]
+      });
+    `;
+    // Both consumers on one container: only the required one is refused.
+    const refused = new GraphValidator().validateAll(new Analyzer(createProgram('multi-optional.ts', source)).extract());
+    const multi = refused.errors.filter((error) => (error.code as string | undefined) === 'NEO_MULTI_REQUIRES_RESOLVE_ALL');
+    expect(multi).toHaveLength(1);
+    expect(multi[0].message).toContain("'Two'");
+    expect(multi[0].message).toContain("'p'");
+
+    // The optional one alone builds, and both emitters hand `undefined`, the same instance twice.
+    const alone = source.replace(/ *\{ token: Two \},\n/, '');
+    const graph = new Analyzer(createProgram('multi-optional-only.ts', alone)).extract();
+    expect(new GraphValidator().validateAll(graph).errors).toEqual([]);
+    for (const emitter of ['reference', 'optimized'] as const) {
+      const generator = new Generator(graph, true, undefined, true, false, emitter);
+      const source = `${classes}\n${generator.generate()}\nexport const container = ${generator.generateInstantiation()};\nexport { One };`;
+      const js = ts.transpileModule(source, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+      }).outputText;
+      const moduleRecord: { exports: Record<string, any> } = { exports: {} };
+      new Function('module', 'exports', 'require', js)(moduleRecord, moduleRecord.exports, () => ({}));
+      const live = moduleRecord.exports.container as { resolve: (token: unknown) => { p: unknown }; destroy: () => Promise<void> } | undefined;
+      const oneToken: unknown = moduleRecord.exports.One;
+      expect(live, `${emitter} exports the container`).toBeDefined();
+      try {
+        const first = live!.resolve(oneToken);
+        expect(first.p, `${emitter} hands undefined`).toBeUndefined();
+        expect(live!.resolve(oneToken), `${emitter} second resolve`).toBe(first);
+      } finally {
+        await live?.destroy();
+      }
+    }
+  });
 });
