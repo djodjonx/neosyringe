@@ -278,6 +278,8 @@ export interface ConstructorDiagnostic {
   code: 'NEO_CONFIG_UNSUPPORTED' | 'NEO_TOKEN_BOUNDARY_UNSUPPORTED' | 'NEO_TOKEN_UNSUPPORTED';
   message: string;
   paramName?: string;
+  /** Where the error sits when it is not the registration (the `provider` expression). */
+  node?: Node;
 }
 
 /** Effective construct signature shared by the legacy and modular paths. */
