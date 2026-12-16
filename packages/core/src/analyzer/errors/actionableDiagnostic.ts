@@ -85,8 +85,10 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
     reason === 'dynamic-list'
       ? 'Give resolveMany a literal list of tokens, without spread, so the build can read every token.'
       : 'The build cannot tell which container this receiver is. Call resolve on the const from defineBuilderConfig or on its createScope() result, annotate the receiver as typeof that const (for example c: typeof container), or pass the resolved service instead of the container.',
-  NEO_MULTI_REQUIRES_RESOLVE_ALL: ({ token }) =>
-    `Use resolveAll(${quoted(token, 'the token')}) for a multi token: resolve() answers one object.`,
+  NEO_MULTI_REQUIRES_RESOLVE_ALL: ({ token, reason }) =>
+    reason === 'multi-only-parameter'
+      ? `Register ${quoted(token, 'the token')} once without multi: true (a single provider), or read every contribution with resolveAll(${quoted(token, 'the token')}).`
+      : `Use resolveAll(${quoted(token, 'the token')}) for a multi token: resolve() answers one object.`,
   NEO_UNDECLARED_FACTORY_DEP: ({ token, reason }) =>
     reason === 'undeclared-token'
       ? `Add ${token ?? 'the token'} to dependencies, or { all: ${token ?? 'the token'} } for resolveAll.`

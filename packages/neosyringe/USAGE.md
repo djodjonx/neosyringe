@@ -149,6 +149,7 @@ await container.destroy();
 | `Async factory for 'X' cannot use lifecycle: 'transient'` | An async factory was registered with `lifecycle: 'transient'` | Remove `lifecycle: 'transient'` — async factories are always singleton |
 | `Duplicate registration: 'X' is already registered...` | The same token is registered twice (locally, or already provided by a parent/partial) | Remove the duplicate, or add `scoped: true` for an intentional override |
 | `Token 'X' is registered both with and without 'multi: true'` | Mixed `multi`/non-`multi` registrations for the same token | Make every registration for that token consistently use `multi: true` or not |
+| `NEO_MULTI_REQUIRES_RESOLVE_ALL: Constructor parameter 'p' of 'C' takes 'X', which only has multi: true registrations...` | A required constructor parameter is typed with a token that only has `multi: true` registrations: it would receive `undefined` | Register `X` once without `multi: true`, or read every contribution with `resolveAll(X)`. An optional parameter (`p?: X`) is not refused |
 | `defineBuilderConfig() must be assigned to a variable...` | A bare `return defineBuilderConfig({...})` with no intermediate variable | `const container = defineBuilderConfig({...}); return container;` |
 | `NeoServiceNotFoundError: [Name] Service not found or token not registered: X` (at **runtime**, not build time) | You resolved a token that isn't registered in that specific container (or its parent/legacy chain) | Check you're resolving from the right container; confirm the token is actually registered there |
 

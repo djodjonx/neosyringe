@@ -269,7 +269,7 @@ function pushSlot(
   }
   try {
     const tokenId = tokens.getTypeId(tokenType);
-    edges.push({ tokenId, paramIndex: index, optional, multi: false, origin });
+    edges.push({ tokenId, paramIndex: index, paramName: name, optional, multi: false, origin });
   } catch (error) {
     if (error instanceof NeoTokenError && error.code === 'NEO_TOKEN_BOUNDARY_UNSUPPORTED') {
       diagnostics.push({
@@ -305,7 +305,7 @@ function takePropertyToken(
   if (!knownTokenIds || !instanceType) return false;
   const propertyTokenId = tokens.getPropertyTokenId(instanceType, name);
   if (!knownTokenIds.has(propertyTokenId)) return false;
-  edges.push({ tokenId: propertyTokenId, paramIndex: index, optional, multi: false, origin });
+  edges.push({ tokenId: propertyTokenId, paramIndex: index, paramName: name, optional, multi: false, origin });
   return true;
 }
 

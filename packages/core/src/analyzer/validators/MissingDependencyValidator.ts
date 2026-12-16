@@ -6,6 +6,12 @@ import { buildContainerTokenView, collectResolutionUsages, type ContainerTokenVi
 import { DependencyAnalyzer } from './DependencyAnalyzer';
 import { findTokenAssignment } from '../utils/PropertyFinder';
 import { getSimpleName } from '../utils/TokenUtils';
+import {
+  MULTI_ONLY_CODE,
+  MULTI_ONLY_REASON,
+  multiOnlyParameterMessage,
+  requiredClassEdges,
+} from '../shared/multiOnlyParameter';
 
 /**
  * Validates that all required dependencies are available in the container.
@@ -148,6 +154,7 @@ export class MissingDependencyValidator implements IValidator {
     const errors: AnalysisError[] = [];
 
     const availableTokens = this.collectAvailableTokens(config, context);
+    const multiOnly = this.multiOnlyTokens(config, context);
 
     const checkInfo = (info: import('../types').InjectionInfo) => {
       for (const diagnostic of this.dependencyAnalyzer.constructorDiagnostics(info.definition, availableTokens)) {
@@ -198,6 +205,22 @@ export class MissingDependencyValidator implements IValidator {
           });
         }
       }
+      for (const edge of requiredClassEdges(info.definition)) {
+        if (!multiOnly.has(edge.tokenId)) continue;
+        const consumer = info.tokenText;
+        errors.push({
+          type: 'unsupported',
+          code: MULTI_ONLY_CODE,
+          message: multiOnlyParameterMessage(consumer, edge.paramName, edge.tokenId),
+          node: findTokenAssignment(info.node) ?? info.node,
+          sourceFile: config.sourceFile,
+          context: {
+            tokenText: edge.tokenId,
+            chain: [consumer, getSimpleName(edge.tokenId)],
+            reason: MULTI_ONLY_REASON,
+          },
+        });
+      }
     };
 
     for (const [_tokenId, info] of config.localInjections) {
@@ -218,6 +241,26 @@ export class MissingDependencyValidator implements IValidator {
     }
 
     return errors;
+  }
+
+  /**
+   * The tokens a required constructor parameter would leave `undefined`: multi registrations of this container or of a
+   * partial it extends, and no single provider anywhere in its reach. A token in a rejected mixed registration is not
+   * multi-only: the mixed error stays alone. A multi token of a parent container is not listed here.
+   */
+  private multiOnlyTokens(config: ConfigGraph, context: ValidationContext): Set<TokenId> {
+    const sources = [config, ...this.extendedPartials(config, context.allConfigs).map(({ partial }) => partial)];
+    const multi = new Set<TokenId>();
+    const single = new Set<TokenId>();
+    for (const source of sources) {
+      for (const tokenId of source.multiInjections?.keys() ?? []) multi.add(tokenId);
+      for (const tokenId of source.localInjections.keys()) single.add(tokenId);
+      for (const info of source.conflicts ?? []) single.add(info.definition.tokenId);
+    }
+    for (const input of config.scopeInputs ?? []) single.add(input.tokenId);
+    for (const tokenId of context.inheritedTokens?.keys() ?? []) single.add(tokenId);
+    for (const tokenId of config.legacyParentTokens ?? []) single.add(tokenId);
+    return new Set([...multi].filter((tokenId) => !single.has(tokenId)));
   }
 
   /**
