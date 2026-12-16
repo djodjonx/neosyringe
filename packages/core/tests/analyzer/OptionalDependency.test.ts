@@ -13,12 +13,18 @@ import { Generator } from '../../src/generator/Generator';
  * annotation.
  */
 describe('Optional dependencies (build path — Analyzer.extract()/GraphValidator)', () => {
+  // The lib files are parsed once for the whole file: a program per test would parse them again each time.
+  const libFiles = new Map<string, ts.SourceFile>();
   const createProgram = (fileName: string, fileContent: string) => {
     const compilerHost = ts.createCompilerHost({});
     const originalGetSourceFile = compilerHost.getSourceFile;
     compilerHost.getSourceFile = (name, languageVersion) => {
       if (name === fileName) return ts.createSourceFile(fileName, fileContent, languageVersion);
-      return originalGetSourceFile(name, languageVersion);
+      const known = libFiles.get(name);
+      if (known) return known;
+      const parsed = originalGetSourceFile(name, languageVersion);
+      if (parsed) libFiles.set(name, parsed);
+      return parsed;
     };
     return ts.createProgram([fileName], {}, compilerHost);
   };

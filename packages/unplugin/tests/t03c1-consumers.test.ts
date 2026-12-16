@@ -254,8 +254,22 @@ afterAll(() => {
 function programOf(): ts.Program {
   const config = ts.readConfigFile(path.join(dir, 'tsconfig.json'), ts.sys.readFile);
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, dir, undefined, path.join(dir, 'tsconfig.json'));
-  return ts.createProgram([path.join(dir, 'container.ts'), path.join(dir, 'caller.ts')], parsed.options);
+  // The files outside the fixture directory (lib, the runtime package) never change: parse them once, not per program.
+  const host = ts.createCompilerHost(parsed.options);
+  const parse = host.getSourceFile;
+  host.getSourceFile = (name, languageVersion, ...rest) => {
+    if (name.startsWith(dir)) return parse.call(host, name, languageVersion, ...rest);
+    const key = `${name}|${String(languageVersion)}`;
+    const known = sharedFiles.get(key);
+    if (known) return known;
+    const parsedFile = parse.call(host, name, languageVersion, ...rest);
+    if (parsedFile) sharedFiles.set(key, parsedFile);
+    return parsedFile;
+  };
+  return ts.createProgram([path.join(dir, 'container.ts'), path.join(dir, 'caller.ts')], parsed.options, host);
 }
+
+const sharedFiles = new Map<string, ts.SourceFile>();
 
 function sorted(items: readonly NormalizedDiagnostic[]): NormalizedDiagnostic[] {
   return [...items].sort((left, right) =>
