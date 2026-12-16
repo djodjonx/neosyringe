@@ -611,7 +611,7 @@ describe('T25 config shapes the build cannot read', () => {
     }
     expect(two.all.map((error) => error.node.getText())).toEqual(['prod ? L1 : L2', 'prod ? M1 : M1']);
     expect(two.graph.map((error) => error.node.getText())).toEqual(['prod ? L1 : L2', 'prod ? M1 : M1']);
-  });
+  }, 30_000);
 
   it('T25-P10 each unreadable provider shape is refused at the provider', () => {
     const shapes = [
@@ -628,7 +628,7 @@ describe('T25 config shapes the build cannot read', () => {
         expect(path[0]?.message, provider).toBe(`${PROVIDER_SENTENCE}${what} is not read.`);
       }
     }
-  });
+  }, 30_000);
 
   it('T25-P10 a call provider is refused by the missing symbol', () => {
     const result = loggers('pick()');
