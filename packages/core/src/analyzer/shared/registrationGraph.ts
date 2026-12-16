@@ -96,6 +96,102 @@ export function declaredFactoryEdges(definition: ServiceDefinition): TokenId[] {
   return ids;
 }
 
+/** A class the build can read: a declaration, or a class expression held by a const. */
+export type ClassLike = ts.ClassDeclaration | ts.ClassExpression;
+
+/** The const a class expression is the initializer of, or `undefined` for any other position. */
+function holdingConst(expression: ts.ClassExpression): ts.VariableDeclaration | undefined {
+  const holder = expression.parent;
+  if (!TSContext.ts.isVariableDeclaration(holder) || holder.initializer !== expression) return undefined;
+  if (!TSContext.ts.isIdentifier(holder.name)) return undefined;
+  const list = holder.parent;
+  if (!TSContext.ts.isVariableDeclarationList(list)) return undefined;
+  return (list.flags & TSContext.ts.NodeFlags.Const) !== 0 ? holder : undefined;
+}
+
+/** The name the class answers to: its own, or the const that holds it. */
+export function classNameOf(classDecl: ClassLike): string {
+  if (classDecl.name) return classDecl.name.text;
+  if (TSContext.ts.isClassExpression(classDecl)) {
+    const holder = holdingConst(classDecl);
+    if (holder && TSContext.ts.isIdentifier(holder.name)) return holder.name.text;
+  }
+  return 'Anonymous';
+}
+
+/** The name node whose symbol is the class value: the class name, or the name of the const that holds it. */
+function classNameNode(classDecl: ClassLike): ts.Identifier | undefined {
+  if (classDecl.name) return classDecl.name;
+  if (!TSContext.ts.isClassExpression(classDecl)) return undefined;
+  const holder = holdingConst(classDecl);
+  return holder && TSContext.ts.isIdentifier(holder.name) ? holder.name : undefined;
+}
+
+/**
+ * The instance type a property token is keyed on. A class expression has none: a property token names a class
+ * declaration, so no `useProperty` reaches a parameter of a class expression.
+ */
+function instanceTypeOf(checker: ts.TypeChecker, classDecl: ClassLike): ts.Type | undefined {
+  return classDecl.name ? checker.getTypeAtLocation(classDecl.name) : undefined;
+}
+
+/** What the build can read of a provider symbol: a class, nothing to read, or a value whose constructor it cannot read. */
+export type ProviderClass =
+  | { kind: 'class'; node: ClassLike }
+  | { kind: 'unreadable' }
+  | { kind: 'none' };
+
+/**
+ * A class declaration, or a class expression that is the initializer of a const, is read like a class.
+ * Any other value (a mixin call, an alias of a class, a declared constructor type) is unreadable, unless its type
+ * is a constructor with no parameter: nothing to inject, so nothing to read. A symbol with no value has no constructor.
+ */
+export function providerClassOf(checker: ts.TypeChecker, symbol: ts.Symbol): ProviderClass {
+  const declarations = symbol.getDeclarations() ?? [];
+  const declaration = declarations.find((candidate) => TSContext.ts.isClassDeclaration(candidate));
+  if (declaration) return { kind: 'class', node: declaration as ts.ClassDeclaration };
+  for (const candidate of declarations) {
+    if (
+      TSContext.ts.isVariableDeclaration(candidate)
+      && candidate.initializer
+      && TSContext.ts.isClassExpression(candidate.initializer)
+      && holdingConst(candidate.initializer) === candidate
+    ) {
+      return { kind: 'class', node: candidate.initializer };
+    }
+  }
+  if ((symbol.flags & TSContext.ts.SymbolFlags.Value) === 0 || declarations.length === 0) return { kind: 'none' };
+  const at = symbol.valueDeclaration ?? declarations[0];
+  if (!at) return { kind: 'none' };
+  const signatures = checker.getTypeOfSymbolAtLocation(symbol, at).getConstructSignatures();
+  const parameterless = signatures.length > 0 && signatures.every((signature) => signature.getParameters().length === 0);
+  return parameterless ? { kind: 'none' } : { kind: 'unreadable' };
+}
+
+/** The `provider` expression of a registration object literal. */
+export function providerExpressionOf(registration: ts.Node): ts.Expression | undefined {
+  if (!TSContext.ts.isObjectLiteralExpression(registration)) return undefined;
+  for (const property of registration.properties) {
+    if (
+      TSContext.ts.isPropertyAssignment(property)
+      && TSContext.ts.isIdentifier(property.name)
+      && property.name.text === 'provider'
+    ) {
+      return property.initializer;
+    }
+  }
+  return undefined;
+}
+
+/** The refusal of a provider whose constructor the build cannot read. The node is the `provider` expression. */
+export function unreadableProviderDiagnostic(provider: ts.Node): ConstructorDiagnostic {
+  return {
+    code: 'NEO_CONFIG_UNSUPPORTED',
+    message: `NEO_CONFIG_UNSUPPORTED: provider '${provider.getText()}' is not a class declaration or a const class expression, so its constructor cannot be read. Use a class declaration, or register it with useFactory: true.`,
+    node: provider,
+  };
+}
+
 /**
  * Effective construct signature for `classDecl`.
  * A class with no constructor of its own inherits the base signature, with
@@ -105,11 +201,11 @@ export function declaredFactoryEdges(definition: ServiceDefinition): TokenId[] {
 export function resolveConstructorSignature(
   checker: ts.TypeChecker,
   tokens: TokenResolverService,
-  classDecl: ts.ClassDeclaration,
+  classDecl: ClassLike,
   knownTokenIds?: Set<TokenId>,
 ): ConstructorSignature {
-  const className = classDecl.name?.text ?? 'Anonymous';
-  const instanceType = classDecl.name ? checker.getTypeAtLocation(classDecl.name) : undefined;
+  const className = classNameOf(classDecl);
+  const instanceType = instanceTypeOf(checker, classDecl);
   const ownCtor = implementationConstructor(classDecl);
   if (!ownCtor) {
     return inheritedConstructorSignature(checker, tokens, classDecl, knownTokenIds, className, instanceType);
@@ -125,7 +221,7 @@ export function resolveConstructorSignature(
   );
 }
 
-function implementationConstructor(classDecl: ts.ClassDeclaration): ts.ConstructorDeclaration | undefined {
+function implementationConstructor(classDecl: ClassLike): ts.ConstructorDeclaration | undefined {
   const constructors = classDecl.members.filter((member) =>
     TSContext.ts.isConstructorDeclaration(member),
   ) as ts.ConstructorDeclaration[];
@@ -136,12 +232,13 @@ function implementationConstructor(classDecl: ts.ClassDeclaration): ts.Construct
 function inheritedConstructorSignature(
   checker: ts.TypeChecker,
   tokens: TokenResolverService,
-  classDecl: ts.ClassDeclaration,
+  classDecl: ClassLike,
   knownTokenIds: Set<TokenId> | undefined,
   className: string,
   instanceType: ts.Type | undefined,
 ): ConstructorSignature {
-  const classSymbol = classDecl.name ? checker.getSymbolAtLocation(classDecl.name) : undefined;
+  const nameNode = classNameNode(classDecl);
+  const classSymbol = nameNode ? checker.getSymbolAtLocation(nameNode) : undefined;
   const staticType = classSymbol ? checker.getTypeOfSymbolAtLocation(classSymbol, classDecl) : undefined;
   const signature = widestSignature(staticType?.getConstructSignatures() ?? []);
   const declaration = signature?.getDeclaration();
@@ -175,7 +272,7 @@ function widestSignature(signatures: readonly ts.Signature[]): ts.Signature | un
   }, undefined);
 }
 
-function isUnresolvedMixin(checker: ts.TypeChecker, classDecl: ts.ClassDeclaration): boolean {
+function isUnresolvedMixin(checker: ts.TypeChecker, classDecl: ClassLike): boolean {
   const heritage = classDecl.heritageClauses?.find(
     (clause) => clause.token === TSContext.ts.SyntaxKind.ExtendsKeyword,
   )?.types[0];

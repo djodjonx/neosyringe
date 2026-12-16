@@ -36,8 +36,11 @@ type GetImport = (symbol: ts.Symbol) => string;
  * parameter typed `Box<string>` refuses. Its getters answer `unknown` and the constructor argument is narrowed.
  */
 function isGenericClass(symbol: ts.Symbol): boolean {
-  return (symbol.declarations ?? []).some((declaration) =>
-    TSContext.ts.isClassDeclaration(declaration) && (declaration.typeParameters?.length ?? 0) > 0);
+  return (symbol.declarations ?? []).some((declaration) => {
+    const held = TSContext.ts.isVariableDeclaration(declaration) ? declaration.initializer : undefined;
+    const written = TSContext.ts.isClassDeclaration(declaration) ? declaration : held && TSContext.ts.isClassExpression(held) ? held : undefined;
+    return (written?.typeParameters?.length ?? 0) > 0;
+  });
 }
 
 /** A provider is built with `new`, so its constructor is public: `InstanceType` accepts it. */

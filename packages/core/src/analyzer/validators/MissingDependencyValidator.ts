@@ -163,7 +163,7 @@ export class MissingDependencyValidator implements IValidator {
           type: 'unsupported',
           code: diagnostic.code,
           message: diagnostic.message,
-          node: info.node,
+          node: diagnostic.node ?? info.node,
           sourceFile: config.sourceFile,
         });
       }

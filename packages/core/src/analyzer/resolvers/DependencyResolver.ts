@@ -1,7 +1,12 @@
 import type * as ts from 'typescript';
-import { TSContext } from '../../TSContext';
 import type { DependencyEdge, DependencyGraph, DependencyNode } from '../types';
-import { declaredFactoryEdges, resolveConstructorSignature } from '../shared/registrationGraph';
+import {
+  declaredFactoryEdges,
+  providerClassOf,
+  providerExpressionOf,
+  resolveConstructorSignature,
+  unreadableProviderDiagnostic,
+} from '../shared/registrationGraph';
 import { TokenResolverService } from '../shared/TokenResolverService';
 
 /**
@@ -119,13 +124,13 @@ export class DependencyResolver {
     const symbol = node.service.implementationSymbol;
     if (!symbol) return;
 
-    const declarations = symbol.getDeclarations();
-    if (!declarations || declarations.length === 0) return;
-
-    const classDecl = declarations.find((d) => TSContext.ts.isClassDeclaration(d)) as
-      | ts.ClassDeclaration
-      | undefined;
-    if (!classDecl) return;
+    const reading = providerClassOf(this.checker, symbol);
+    if (reading.kind === 'unreadable') {
+      this.refuseUnreadable(node, graph);
+      return;
+    }
+    if (reading.kind === 'none') return;
+    const classDecl = reading.node;
 
     const knownTokenIds = new Set(graph.nodes.keys());
     if (graph.parentProvidedTokens) {
@@ -161,6 +166,22 @@ export class DependencyResolver {
         sourceFile,
       });
     }
+  }
+
+  /** A provider whose constructor cannot be read is refused at the `provider`, never built blind. */
+  private refuseUnreadable(node: DependencyNode, graph: DependencyGraph): void {
+    if (node.service.type !== 'explicit') return;
+    const provider = providerExpressionOf(node.service.registrationNode);
+    if (!provider) return;
+    const diagnostic = unreadableProviderDiagnostic(provider);
+    if (!graph.errors) graph.errors = [];
+    graph.errors.push({
+      type: 'unsupported',
+      code: diagnostic.code,
+      message: diagnostic.message,
+      node: provider,
+      sourceFile: provider.getSourceFile(),
+    });
   }
 
   private applyFactoryEdges(node: DependencyNode): void {

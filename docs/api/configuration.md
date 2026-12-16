@@ -310,7 +310,7 @@ Type: `Provider<T>`
 
 What provides the instance. Can be:
 
-- Class constructor: `ConsoleLogger`
+- Class constructor: `ConsoleLogger`, a class declaration or a class held by a const (`const FooImpl = class { constructor(bar: Bar) {} }`). Its constructor parameters are read like a declaration's. Any other value whose constructor the build cannot read (`const Mixed = WithLog(Base)`, `const Alias = FooDecl`, a declared constructor type with parameters) is refused with `NEO_CONFIG_UNSUPPORTED` at the provider.
 - Factory function: `(context) => new Service()` with `useFactory: true` and a `dependencies` list. `context` has `resolve`, `resolveAll` and `resolveMany` for the declared tokens only. <Badge type="tip" text="main only" />
 
 If omitted, the token itself is used (autowiring).
