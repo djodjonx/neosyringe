@@ -24,6 +24,15 @@ An interface has no runtime value, so `useInterface<T>()` makes its token. At bu
 
 `logger.log('hello')` returns `console: hello`. The id comes from where the interface is declared, so any file that names the same interface gets the same token.
 
+## Token object
+
+Tokens can live in one object. Write it `as const` (or `satisfies`) so each member keeps its own `useInterface<T>()` call.
+
+Write `export const TOKENS = { Logger: useInterface<ILogger>(), Repo: useInterface<IRepo>() } as const;` once, and read `TOKENS.Logger` or `TOKENS.Repo` where a token is wanted.
+`TOKENS.Logger` and `TOKENS.Repo` are two tokens with two ids. The build follows the object from another file, a namespace import (`T.Logger`), a default import, a nested object (`TOKENS.a.Logger`), `TOKENS['Logger']` and a const that copies a member.
+
+The build refuses a read it cannot follow to its `useInterface<T>()` call: a destructured member (`const { Logger } = TOKENS`), a static class member, or a member read through a cast. It fails with [`NEO_TOKEN_UNSUPPORTED`](/api/errors#neo-token-unsupported) and the reason `interface-token-unfollowed`, at the token. Read the member from the object (`TOKENS.Logger`) instead.
+
 ## Explicit provider
 
 Give a class token a different class as its provider.

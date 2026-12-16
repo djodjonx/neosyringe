@@ -316,7 +316,7 @@ NEO_UNDECLARED_FACTORY_DEP: factory <label> cannot resolve an undeclared depende
 { token: Report, useFactory: true, dependencies: [Logger], provider: (ctx) => new Report(ctx.resolve(Logger)) }
 ```
 
-## NEO_TOKEN_UNSUPPORTED
+## NEO_TOKEN_UNSUPPORTED <Badge type="tip" text="main only" />
 
 **Message**
 
@@ -324,7 +324,7 @@ NEO_UNDECLARED_FACTORY_DEP: factory <label> cannot resolve an undeclared depende
 NEO_TOKEN_UNSUPPORTED: <reason>
 ```
 
-**Cause**: A token the build cannot identify safely. It is reported as a diagnostic at the registration on an injection token, and on a required constructor parameter. The reason follows the code: `manifest-absent`, `schema-version`, `runtime-key`, `token-not-listed`, `contract-version`, `workspace-link` (a producer read through a `workspace:*` link as local source: set `preserveSymlinks` or install it from its archive, [monorepos](/guide/monorepos)), and `package-version` (the same type from two installed versions of one package).
+**Cause**: A token the build cannot identify safely. It is reported as a diagnostic at the registration on an injection token, and on a required constructor parameter. The reason follows the code: `manifest-absent`, `schema-version`, `runtime-key`, `token-not-listed`, `contract-version`, `workspace-link` (a producer read through a `workspace:*` link as local source: set `preserveSymlinks` or install it from its archive, [monorepos](/guide/monorepos)), and `package-version` (the same type from two installed versions of one package). The reason `interface-token-unfollowed` is reported at the token, on a registration, `dependencies`, `{ all }`, `expects`, `useExisting`, `optimization.roots` and on a `resolve`, `resolveAll` or `resolveMany` call: an interface token the build cannot follow to its `useInterface<T>()` call, such as a destructured member of a token object, a static class member, or a member read through a cast ([token objects](/guide/registering#token-object)).
 
 **Fix**: Use a token the build can identify (an exported class, useInterface\<T>() or useProperty()), and check that its import resolves.
 

@@ -1,7 +1,7 @@
 import type * as ts from 'typescript';
 import { basename } from 'node:path';
 import { TSContext } from '../../TSContext';
-import type { ConfigCollection, ConfigGraph, ExtendsLink, RejectedBuilder, ServiceDefinition, InjectionInfo, ConfigType, TokenId, AnalysisError, ValidationMode } from '../types';
+import type { ConfigCollection, ConfigGraph, ExtendsLink, RejectedBuilder, ServiceDefinition, InjectionInfo, ConfigType, TokenId, AnalysisError, ValidationMode, DiagnosticReason } from '../types';
 import { HashUtils, TokenResolverService, DEFAULT_EXPORT_CONTAINER_NAME } from '../shared';
 import { containerKeyFor, partialInjectionsSpreadError, stampRegistration, valueCaptureFor } from '../shared/registrationGraph';
 import { buildContainerTokenView } from './resolutionUsages';
@@ -575,6 +575,8 @@ export class ConfigCollector implements IConfigCollector {
       result = this.injectionParser.parse(obj, sourceFile, isPartial ? 'definePartialConfig' : 'defineBuilderConfig');
     } catch (error) {
       if (error instanceof NeoTokenError) {
+        // The refusal of an unfollowable interface token sits at the token. Every other reason sits at the registration.
+        if (error.reason !== undefined) return unfollowedTokenError(error, obj, sourceFile);
         return { type: 'unsupported', code: error.code, message: error.message, node: obj, sourceFile };
       }
       throw error;
@@ -995,6 +997,10 @@ export class ConfigCollector implements IConfigCollector {
         const tokenId = this.resolveExpectedTokenId(element);
         if (tokenId) tokenIds.add(tokenId);
       } catch (err) {
+        if (err instanceof NeoTokenError && err.reason !== undefined) {
+          errors.push(unfollowedTokenError(err, element, sourceFile));
+          continue;
+        }
         errors.push({
           type: 'type-mismatch',
           message: `Invalid token in expects: ${err instanceof Error ? err.message : String(err)}`,
@@ -1090,6 +1096,18 @@ export class ConfigCollector implements IConfigCollector {
 
     // Class token — the constructor type itself is the token
     const type = this.checker.getTypeAtLocation(element);
-    return this.tokenResolverService.getTypeIdFromConstructor(type);
+    return this.tokenResolverService.getTypeIdFromConstructor(type, element);
   }
+}
+
+/** The refusal of an interface token the build cannot follow: at the token expression, `fallback` when it has none. */
+function unfollowedTokenError(error: NeoTokenError, fallback: ts.Node, sourceFile: ts.SourceFile): AnalysisError {
+  return {
+    type: 'unsupported',
+    code: error.code,
+    message: error.message,
+    node: error.node ?? fallback,
+    sourceFile,
+    context: { reason: error.reason as DiagnosticReason },
+  };
 }

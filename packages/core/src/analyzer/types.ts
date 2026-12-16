@@ -682,6 +682,8 @@ export interface ErrorContext {
  *   `partial-scope-inputs`, `partial-initialization`, `inline-shape`, `static-option`, `container-shape`.
  * - `NEO_DUPLICATE_PROVIDER`: `parent-override` (a token the parent container already registers).
  * - `NEO_UNKNOWN_CONTAINER`: `unknown-receiver`, `dynamic-list` (a `resolveMany` list that is not a literal).
+ * - `NEO_TOKEN_UNSUPPORTED`: `interface-token-unfollowed` (an interface token the build cannot follow to its
+ *   `useInterface<T>()` call, at the token expression). The other reasons are in the message.
  * - `NEO_UNDECLARED_FACTORY_DEP`: `undeclared-token` (a literal call on the factory context for a token outside
  *   `dependencies`), `captured-container` (a call on another container the factory captured).
  * - `NEO_MULTI_REQUIRES_RESOLVE_ALL`: `multi-only-parameter` (a required constructor parameter of a token that only has
@@ -702,7 +704,8 @@ export type DiagnosticReason =
   | 'container-shape'
   | 'undeclared-token'
   | 'captured-container'
-  | 'multi-only-parameter';
+  | 'multi-only-parameter'
+  | 'interface-token-unfollowed';
 
 /** Machine-readable diagnostic codes this analyzer emits. */
 export type DiagnosticCode =

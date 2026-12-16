@@ -4,6 +4,7 @@ import type { IValidator, ValidationContext } from './Validator';
 import type { IErrorFormatter } from '../errors/ErrorFormatter';
 import { buildContainerTokenView, collectResolutionUsages, type ContainerTokenView } from '../collectors/resolutionUsages';
 import { DependencyAnalyzer } from './DependencyAnalyzer';
+import { INTERFACE_TOKEN_UNFOLLOWED } from '../errors/NeoTokenError';
 import { findTokenAssignment } from '../utils/PropertyFinder';
 import { getSimpleName } from '../utils/TokenUtils';
 import {
@@ -46,6 +47,19 @@ export class MissingDependencyValidator implements IValidator {
       const view = this.viewFor(allConfigs, usage.containerKey, views);
       if (!view) {
         errors.push(this.unknownContainer(usage.at, sourceFile));
+        continue;
+      }
+      if (usage.refused) {
+        errors.push({
+          type: 'unsupported',
+          code: 'NEO_TOKEN_UNSUPPORTED',
+          severity: 'error',
+          message: usage.refused.message,
+          node: usage.refused.node ?? usage.at,
+          sourceFile,
+          containerId: usage.containerKey,
+          context: { reason: INTERFACE_TOKEN_UNFOLLOWED },
+        });
         continue;
       }
       if (!usage.tokenId) continue;
