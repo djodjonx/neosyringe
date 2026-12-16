@@ -7,6 +7,9 @@ import { GraphValidator } from '../../src/generator/GraphValidator';
  * Tests for missing dependency validation.
  */
 describe('MissingDependencyValidator', () => {
+  // The lib files are parsed once for the whole file: a program per test would parse them again each time.
+  const libFiles = new Map<string, ts.SourceFile>();
+
   function createProgram(fileName: string, source: string): ts.Program {
     const compilerHost = ts.createCompilerHost({});
     const originalGetSourceFile = compilerHost.getSourceFile;
@@ -15,7 +18,11 @@ describe('MissingDependencyValidator', () => {
       if (name === fileName) {
         return ts.createSourceFile(name, source, languageVersion, true);
       }
-      return originalGetSourceFile.call(compilerHost, name, languageVersion);
+      const known = libFiles.get(name);
+      if (known) return known;
+      const parsed = originalGetSourceFile.call(compilerHost, name, languageVersion);
+      if (parsed) libFiles.set(name, parsed);
+      return parsed;
     };
 
     return ts.createProgram([fileName], {}, compilerHost);
