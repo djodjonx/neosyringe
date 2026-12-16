@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { Analyzer } from '../../src/analyzer';
 import type { AnalysisError } from '../../src/analyzer/types';
 import { createVirtualProgram } from '../helpers/createVirtualProgram';
+import { captureRoot, memoryProgram } from '../helpers/memoryModules';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 
@@ -20,6 +21,38 @@ function analyze(source: string): { errors: AnalysisError[]; configs: ReturnType
 
 function unsupported(source: string): AnalysisError[] {
   return analyze(source).errors.filter((error) => error.code === 'NEO_CONFIG_UNSUPPORTED');
+}
+
+/** The two paths of the analyzer: `extractAllErrors()` and the errors of the graphs the build reads. */
+function bothPaths(program: ts.Program): { all: AnalysisError[]; graph: AnalysisError[] } {
+  const analyzer = new Analyzer(program);
+  const onlyUnsupported = (errors: readonly AnalysisError[]): AnalysisError[] =>
+    errors.filter((error) => error.code === 'NEO_CONFIG_UNSUPPORTED');
+  return {
+    all: onlyUnsupported(analyzer.extractAllErrors()),
+    graph: onlyUnsupported(analyzer.extractAll().flatMap((graph) => graph.errors ?? [])),
+  };
+}
+
+const PROVIDER_SENTENCE = 'NEO_CONFIG_UNSUPPORTED: provider must be a class name or a namespace member; ';
+
+const LOGGERS = `
+import { defineBuilderConfig, definePartialConfig, useInterface } from '@djodjonx/neosyringe';
+interface ILogger { log(): string }
+interface IMailer { send(): string }
+class L1 implements ILogger { log(): string { return 'one'; } }
+class L2 implements ILogger { log(): string { return 'two'; } }
+class M1 implements IMailer { send(): string { return 'mail'; } }
+declare const prod: boolean;
+function pick(): typeof L1 { return L1; }
+`;
+
+function loggers(...providers: string[]): ReturnType<typeof bothPaths> {
+  const tokens = ['ILogger', 'IMailer'];
+  const injections = providers.map((provider, index) => `{ token: useInterface<${tokens[index]}>(), provider: ${provider} }`);
+  return bothPaths(createVirtualProgram(FILE, `${LOGGERS}
+    export const container = defineBuilderConfig({ name: 'A', injections: [${injections.join(', ')}] });
+  `));
 }
 
 const CLASS = `
@@ -560,5 +593,102 @@ describe('T25 config shapes the build cannot read', () => {
     `);
 
     expect(errors).toHaveLength(0);
+  });
+
+  it('T25-P10 a conditional provider is refused at the provider on both paths', () => {
+    const none = loggers('L1');
+    const one = loggers('prod ? L1 : L2');
+    const two = loggers('prod ? L1 : L2', 'prod ? M1 : M1');
+
+    expect(none.all).toHaveLength(0);
+    expect(none.graph).toHaveLength(0);
+    for (const path of [one.all, one.graph]) {
+      expect(path).toHaveLength(1);
+      expect(path[0]?.type).toBe('unsupported');
+      expect(path[0]?.node.getText()).toBe('prod ? L1 : L2');
+      expect(path[0]?.context).toEqual({ reason: 'static-option' });
+      expect(path[0]?.message).toBe(`${PROVIDER_SENTENCE}a conditional expression is not read.`);
+    }
+    expect(two.all.map((error) => error.node.getText())).toEqual(['prod ? L1 : L2', 'prod ? M1 : M1']);
+    expect(two.graph.map((error) => error.node.getText())).toEqual(['prod ? L1 : L2', 'prod ? M1 : M1']);
+  });
+
+  it('T25-P10 each unreadable provider shape is refused at the provider', () => {
+    const shapes = [
+      { provider: '(L1)', what: 'a parenthesised expression' },
+      { provider: 'L2 as any', what: 'an as cast' },
+      { provider: 'L1!', what: 'a non-null assertion' },
+    ];
+
+    for (const { provider, what } of shapes) {
+      const result = loggers(provider);
+      for (const path of [result.all, result.graph]) {
+        expect(path, provider).toHaveLength(1);
+        expect(path[0]?.node.getText(), provider).toBe(provider);
+        expect(path[0]?.message, provider).toBe(`${PROVIDER_SENTENCE}${what} is not read.`);
+      }
+    }
+  });
+
+  it('T25-P10 a call provider is refused by the missing symbol', () => {
+    const result = loggers('pick()');
+
+    for (const path of [result.all, result.graph]) {
+      expect(path).toHaveLength(1);
+      expect(path[0]?.node.getText()).toBe('pick()');
+      expect(path[0]?.message).toBe(`${PROVIDER_SENTENCE}this expression is not read.`);
+    }
+  });
+
+  it('T25-P10 a parenthesised arrow without useFactory is refused', () => {
+    const result = loggers('(() => new L1())');
+
+    for (const path of [result.all, result.graph]) {
+      expect(path).toHaveLength(1);
+      expect(path[0]?.node.getText()).toBe('(() => new L1())');
+      expect(path[0]?.message).toBe(`${PROVIDER_SENTENCE}a parenthesised expression is not read.`);
+    }
+  });
+
+  it('T25-P10 an arrow factory, a function-expression factory and an identifier factory with useFactory stay accepted', () => {
+    const result = bothPaths(createVirtualProgram(FILE, `${LOGGERS}
+      interface IClock { now(): number }
+      const ready = (): IClock => ({ now: () => 1 });
+      export const container = defineBuilderConfig({
+        name: 'A',
+        injections: [
+          { token: useInterface<ILogger>(), provider: () => new L1() },
+          { token: useInterface<IMailer>(), provider: function () { return new M1(); } },
+          { token: useInterface<IClock>(), useFactory: true, provider: ready },
+        ],
+      });
+    `));
+
+    expect(result.all.map((error) => error.message)).toEqual([]);
+    expect(result.graph.map((error) => error.message)).toEqual([]);
+  });
+
+  it('T25-P10 a conditional provider in a partial is refused in the partial file', () => {
+    const partFile = captureRoot('part.ts');
+    const appFile = captureRoot('app.ts');
+    const files = new Map([
+      [partFile, `import { definePartialConfig, useInterface } from '@djodjonx/neosyringe';
+export interface ILogger { log(): string }
+export class L1 implements ILogger { log(): string { return 'one'; } }
+export class L2 implements ILogger { log(): string { return 'two'; } }
+declare const prod: boolean;
+export const shared = definePartialConfig({ injections: [{ token: useInterface<ILogger>(), provider: prod ? L1 : L2 }] });
+`],
+      [appFile, `import { defineBuilderConfig } from '@djodjonx/neosyringe';
+import { shared } from './part';
+export const first = defineBuilderConfig({ name: 'First', extends: [shared], injections: [] });
+export const second = defineBuilderConfig({ name: 'Second', extends: [shared], injections: [] });
+`],
+    ]);
+    const result = bothPaths(memoryProgram(files));
+
+    expect(result.all.map((error) => error.node.getText())).toEqual(['prod ? L1 : L2']);
+    expect(result.graph.map((error) => error.node.getText())).toEqual(['prod ? L1 : L2', 'prod ? L1 : L2']);
+    for (const error of [...result.all, ...result.graph]) expect(error.sourceFile.fileName).toBe(partFile);
   });
 });

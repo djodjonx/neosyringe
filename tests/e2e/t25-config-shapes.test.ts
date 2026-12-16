@@ -60,7 +60,7 @@ function programOf(dir: string, app: string): ts.Program {
   return ts.createProgram({ rootNames: [app], options: parsed.options });
 }
 
-function transformerOf(program: ts.Program): string {
+function transformerDiagnostics(program: ts.Program): readonly ts.Diagnostic[] {
   const loaded = pluginRequire('./dist/transformer.cjs') as { default?: unknown };
   const fn = typeof loaded.default === 'function' ? loaded.default : loaded;
   if (typeof fn !== 'function') throw new Error('transformer default export missing');
@@ -70,29 +70,49 @@ function transformerOf(program: ts.Program): string {
     {},
     { ts },
   );
-  return returned.getGlobalDiagnostics()
+  return returned.getGlobalDiagnostics();
+}
+
+function transformerOf(program: ts.Program): string {
+  return transformerDiagnostics(program)
     .map((item) => (typeof item.messageText === 'string' ? item.messageText : messageOf(item)))
     .join('\n');
 }
 
-function editorTexts(program: ts.Program, app: string): string[] {
+function editorDiagnostics(program: ts.Program, app: string): ts.Diagnostic[] {
   const init: (modules: { typescript: typeof ts }) => { create: (info: never) => ts.LanguageService } = lspRequire('./dist/index.cjs');
   const plugin = init({ typescript: ts });
   const service = plugin.create({
     languageService: { getSemanticDiagnostics: () => [], getProgram: () => program },
     project: { projectService: { logger: { info: () => {}, loggingEnabled: () => false, startGroup: () => {}, endGroup: () => {} } } },
   } as never);
-  const read = () => service.getSemanticDiagnostics(app).map(messageOf);
+  const read = () => service.getSemanticDiagnostics(app);
   const first = read();
   const second = read();
-  expect(second).toEqual(first);
+  expect(second.map(messageOf)).toEqual(first.map(messageOf));
   return first;
 }
 
-function cliCodes(dir: string): { status: number | null; codes: string[] } {
+function editorTexts(program: ts.Program, app: string): string[] {
+  return editorDiagnostics(program, app).map(messageOf);
+}
+
+/** 1-based line and column of a diagnostic of a TypeScript program (the transformer and the editor). */
+function whereOfDiagnostic(diagnostic: ts.Diagnostic): { line: number; column: number } | undefined {
+  if (diagnostic.file === undefined || diagnostic.start === undefined) return undefined;
+  const { line, character } = diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start);
+  return { line: line + 1, column: character + 1 };
+}
+
+function cliReport(dir: string): { status: number | null; errors: { code?: string; line?: number; column?: number }[] } {
   const result = spawnSync(process.execPath, [cli, '--json'], { cwd: dir, encoding: 'utf8' });
-  const report = JSON.parse(result.stdout || '{}') as { errors?: { code?: string }[] };
-  return { status: result.status, codes: (report.errors ?? []).map((error) => error.code ?? '') };
+  const report = JSON.parse(result.stdout || '{}') as { errors?: { code?: string; line?: number; column?: number }[] };
+  return { status: result.status, errors: report.errors ?? [] };
+}
+
+function cliCodes(dir: string): { status: number | null; codes: string[] } {
+  const report = cliReport(dir);
+  return { status: report.status, codes: report.errors.map((error) => error.code ?? '') };
 }
 
 const REFUSED: { label: string; files: Record<string, string> }[] = [
@@ -492,6 +512,119 @@ export async function run() {
     expect(cli.codes).toContain('NEO_CONFIG_UNSUPPORTED');
     expect(editor.some((text) => text.includes('NEO_CONFIG_UNSUPPORTED'))).toBe(true);
   }
+
+  /** A container with one registration whose `provider` is `provider`, and the 1-based position of that expression. */
+  function providerProject(provider: string): { files: Record<string, string>; line: number; column: number } {
+    const lines = [
+      "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';",
+      'export interface ILogger { log(): string }',
+      "class L1 implements ILogger { log(): string { return 'one'; } }",
+      "class L2 implements ILogger { log(): string { return 'two'; } }",
+      'declare const prod: boolean;',
+      'export const container = defineBuilderConfig({',
+      `  injections: [{ token: useInterface<ILogger>(), provider: ${provider} }],`,
+      '});',
+      '',
+    ];
+    const index = lines.findIndex((line) => line.includes('provider: '));
+    const text = lines[index] ?? '';
+    return { files: { 'app.ts': lines.join('\n') }, line: index + 1, column: text.indexOf(provider, text.indexOf('provider: ')) + 1 };
+  }
+
+  it.each([
+    { label: 'a conditional', provider: 'prod ? L1 : L2' },
+    { label: 'a parenthesised name', provider: '(L1)' },
+    { label: 'an as cast', provider: 'L2 as any' },
+    { label: 'a non-null assertion', provider: 'L1!' },
+  ])('T25-P11 plugin, transformer, CLI and editor agree on the provider line and column of $label', async ({ provider }) => {
+    const { files, line, column } = providerProject(provider);
+    const at = { line, column };
+    let plugin = '';
+    try {
+      await bundleApp(files);
+      plugin = 'build succeeded';
+    } catch (error) {
+      plugin = String(error);
+    }
+    const { dir, app } = project(files);
+    const program = programOf(dir, app);
+    const transformer = transformerDiagnostics(program)
+      .filter((item) => messageOf(item).includes('NEO_CONFIG_UNSUPPORTED'));
+    const editor = editorDiagnostics(program, app).filter((item) => messageOf(item).includes('NEO_CONFIG_UNSUPPORTED'));
+    const report = cliReport(dir);
+    const cliErrors = report.errors.filter((error) => error.code === 'NEO_CONFIG_UNSUPPORTED');
+
+    expect(plugin).toContain(`app.ts:${line}:${column} error NEO_CONFIG_UNSUPPORTED`);
+    expect(transformer.map(whereOfDiagnostic)).toEqual([at]);
+    expect(report.status).toBe(1);
+    expect(cliErrors.map((error) => ({ line: error.line, column: error.column }))).toEqual([at]);
+    expect(editor.map(whereOfDiagnostic)).toEqual([at]);
+  });
+
+  const LOGGER_CLASSES = `export interface ILogger { log(): string }
+class L1 implements ILogger { log(): string { return 'one'; } }
+class L2 implements ILogger { log(): string { return 'two'; } }
+`;
+
+  it('T25-P12 provider L1 resolves the same L1 twice, its conditional form is refused', async () => {
+    const source = (provider: string) => `import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+${LOGGER_CLASSES}declare const prod: boolean;
+const token = useInterface<ILogger>();
+export const container = defineBuilderConfig({ name: 'P12', injections: [{ token: token, provider: ${provider} }] });
+export async function run() {
+  try {
+    const first = container.resolve(token);
+    return { log: first.log(), same: first === container.resolve(token), isL1: first instanceof L1 };
+  } finally {
+    await container.destroy();
+  }
+}
+`;
+    const bundled = await bundleApp({ 'app.ts': source('L1') });
+    const value = await runBundle(bundled.code) as { log: string; same: boolean; isL1: boolean };
+    let refused = '';
+    try {
+      await bundleApp({ 'app.ts': source('prod ? L1 : L2') });
+      refused = 'build succeeded';
+    } catch (error) {
+      refused = String(error);
+    }
+
+    expect(value).toEqual({ log: 'one', same: true, isL1: true });
+    expect(refused).toContain('NEO_CONFIG_UNSUPPORTED');
+    expect(refused).toContain('a conditional expression is not read');
+  });
+
+  it('T25-P13 a factory returns the chosen class for both flags, as a provider it is refused', async () => {
+    const source = (prod: boolean, provider: string) => `import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+${LOGGER_CLASSES}const prod: boolean = ${String(prod)};
+const token = useInterface<ILogger>();
+export const container = defineBuilderConfig({ name: 'P13', injections: [{ token: token, ${provider} }] });
+export async function run() {
+  try {
+    return container.resolve(token).log();
+  } finally {
+    await container.destroy();
+  }
+}
+`;
+    const factory = 'dependencies: [], provider: () => (prod ? new L1() : new L2())';
+    const chosen: string[] = [];
+    for (const prod of [true, false]) {
+      const bundled = await bundleApp({ 'app.ts': source(prod, factory) });
+      chosen.push(await runBundle(bundled.code) as string);
+    }
+    let refused = '';
+    try {
+      await bundleApp({ 'app.ts': source(true, 'provider: prod ? L1 : L2') });
+      refused = 'build succeeded';
+    } catch (error) {
+      refused = String(error);
+    }
+
+    expect(chosen).toEqual(['one', 'two']);
+    expect(refused).toContain('NEO_CONFIG_UNSUPPORTED');
+  });
 
   it.each(REFUSED)('T25-P7 plugin, transformer, CLI and editor agree on $label', async ({ files }) => {
     await expectAgreement(files);
