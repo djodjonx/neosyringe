@@ -668,7 +668,7 @@ describe('T25 config shapes the build cannot read', () => {
     expect(result.graph.map((error) => error.message)).toEqual([]);
   });
 
-  it('T25-P10 a conditional provider in a partial is refused in the partial file', () => {
+  it('T25-P10 a conditional provider in a partial is refused in its file', () => {
     const partFile = captureRoot('part.ts');
     const appFile = captureRoot('app.ts');
     const files = new Map([
