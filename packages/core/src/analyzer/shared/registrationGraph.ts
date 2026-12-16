@@ -109,14 +109,13 @@ function holdingConst(expression: ts.ClassExpression): ts.VariableDeclaration | 
   return (list.flags & TSContext.ts.NodeFlags.Const) !== 0 ? holder : undefined;
 }
 
-/** The name the class answers to: its own, or the const that holds it. */
+/** The name the class answers to: a class expression answers to the const that holds it, a declaration to its own. */
 export function classNameOf(classDecl: ClassLike): string {
-  if (classDecl.name) return classDecl.name.text;
   if (TSContext.ts.isClassExpression(classDecl)) {
     const holder = holdingConst(classDecl);
     if (holder && TSContext.ts.isIdentifier(holder.name)) return holder.name.text;
   }
-  return 'Anonymous';
+  return classDecl.name?.text ?? 'Anonymous';
 }
 
 /** The name node whose symbol is the class value: the class name, or the name of the const that holds it. */
@@ -132,6 +131,7 @@ function classNameNode(classDecl: ClassLike): ts.Identifier | undefined {
  * declaration, so no `useProperty` reaches a parameter of a class expression.
  */
 function instanceTypeOf(checker: ts.TypeChecker, classDecl: ClassLike): ts.Type | undefined {
+  if (TSContext.ts.isClassExpression(classDecl)) return undefined;
   return classDecl.name ? checker.getTypeAtLocation(classDecl.name) : undefined;
 }
 
