@@ -254,11 +254,12 @@ afterAll(() => {
 function programOf(): ts.Program {
   const config = ts.readConfigFile(path.join(dir, 'tsconfig.json'), ts.sys.readFile);
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, dir, undefined, path.join(dir, 'tsconfig.json'));
-  // The files outside the fixture directory (lib, the runtime package) never change: parse them once, not per program.
+  // Only the files that never change are parsed once: the TypeScript lib and the runtime package. A fixture file is
+  // rewritten by `useFixture` and never cached, whatever the spelling of its path (Windows: backslashes, 8.3 names).
   const host = ts.createCompilerHost(parsed.options);
   const parse = host.getSourceFile;
   host.getSourceFile = (name, languageVersion, ...rest) => {
-    if (name.startsWith(dir)) return parse.call(host, name, languageVersion, ...rest);
+    if (!isShared(name)) return parse.call(host, name, languageVersion, ...rest);
     const key = `${name}|${String(languageVersion)}`;
     const known = sharedFiles.get(key);
     if (known) return known;
@@ -267,6 +268,17 @@ function programOf(): ts.Program {
     return parsedFile;
   };
   return ts.createProgram([path.join(dir, 'container.ts'), path.join(dir, 'caller.ts')], parsed.options, host);
+}
+
+function normalizedPath(file: string): string {
+  return path.resolve(file).replace(/\\/g, '/').toLowerCase();
+}
+
+/** A file of the TypeScript lib or of the runtime package source: the only files `programOf` reuses between programs. */
+function isShared(file: string): boolean {
+  const name = normalizedPath(file);
+  const roots = [path.dirname(ts.getDefaultLibFilePath({})), path.join(REPO, 'packages/neosyringe')].map(normalizedPath);
+  return roots.some((root) => name.startsWith(`${root}/`));
 }
 
 const sharedFiles = new Map<string, ts.SourceFile>();
