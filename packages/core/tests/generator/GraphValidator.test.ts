@@ -251,7 +251,14 @@ describe('GraphValidator, a required parameter of a multi-only token', () => {
   it('a factory that lists the multi token, or reads it with { all }, is not refused (kept out)', () => {
     const { node } = registration();
     const factoryOne: DependencyNode = {
-      service: { tokenId: 'One_abc123', registrationNode: node, type: 'factory', lifecycle: 'singleton' } as unknown as ServiceDefinition,
+      service: {
+        tokenId: 'One_abc123',
+        registrationNode: node,
+        type: 'factory',
+        lifecycle: 'singleton',
+        // A required edge on the multi token: only the type of the registration keeps a factory out.
+        dependencyEdges: [{ tokenId: 'IPlugin_abc123', paramIndex: 0, paramName: 'plugin', optional: false, multi: true, origin: 'declared' }],
+      } as unknown as ServiceDefinition,
       dependencies: ['IPlugin_abc123'],
     };
     const result = validator.validateAll({

@@ -140,8 +140,16 @@ describe('Optional dependencies (build path — Analyzer.extract()/GraphValidato
     expect(multi[0].message).toContain("'Two'");
     expect(multi[0].message).toContain("'p'");
 
+    // The CLI and editor path says the same: one error, on the required consumer only.
+    const viaFile = new Analyzer(createProgram('multi-optional.ts', source)).extractForFile('multi-optional.ts').errors
+      .filter((error) => error.code === 'NEO_MULTI_REQUIRES_RESOLVE_ALL');
+    expect(viaFile).toHaveLength(1);
+    expect(viaFile[0].message).toContain("'Two'");
+    expect(viaFile[0].message).toBe(multi[0].message);
+
     // The optional one alone builds, and both emitters hand `undefined`, the same instance twice.
     const alone = source.replace(/ *\{ token: Two \},\n/, '');
+    expect(new Analyzer(createProgram('multi-optional-only.ts', alone)).extractForFile('multi-optional-only.ts').errors).toEqual([]);
     const graph = new Analyzer(createProgram('multi-optional-only.ts', alone)).extract();
     expect(new GraphValidator().validateAll(graph).errors).toEqual([]);
     for (const emitter of ['reference', 'optimized'] as const) {

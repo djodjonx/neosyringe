@@ -161,6 +161,50 @@ const MULTI_ONLY_CONTAINER = `
 
 const MULTI_ONLY_CALLER = 'export const untouched = 1;\n';
 
+// The consumer lives in a partial that expects the token; the builder gives it as a multi token only.
+const MULTI_PARTIAL_CONTAINER = `
+  import { defineBuilderConfig, definePartialConfig, useInterface } from '@djodjonx/neosyringe';
+
+  export interface IPlugin { name: string }
+  export class P1 implements IPlugin { name = 'p1'; }
+  export class One { constructor(public p: IPlugin) {} }
+
+  const partial = definePartialConfig({
+    expects: [useInterface<IPlugin>()],
+    injections: [{ token: One }],
+  });
+
+  export const container = defineBuilderConfig({
+    name: 'MultiPartial',
+    extends: [partial],
+    injections: [{ token: useInterface<IPlugin>(), provider: P1, multi: true }],
+  });
+`;
+
+// The parent and the child both register the token with multi: true: the parent provides it too.
+const MULTI_PARENT_CONTAINER = `
+  import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+
+  export interface IPlugin { name: string }
+  export class P1 implements IPlugin { name = 'p1'; }
+  export class P2 implements IPlugin { name = 'p2'; }
+  export class One { constructor(public p: IPlugin) {} }
+
+  export const parent = defineBuilderConfig({
+    name: 'MultiParent',
+    injections: [{ token: useInterface<IPlugin>(), provider: P1, multi: true }],
+  });
+
+  export const child = defineBuilderConfig({
+    name: 'MultiChild',
+    useContainer: parent,
+    injections: [
+      { token: useInterface<IPlugin>(), provider: P2, multi: true },
+      { token: One },
+    ],
+  });
+`;
+
 let dir = '';
 let previousCwd = '';
 let containerText = CONTAINER;
@@ -562,6 +606,33 @@ describe('T03 C1 every consumer reports the same normalized diagnostics', () => 
     expect(messagesViaLsp(programOf()), 'LSP diagnostic').toEqual(core);
     expect(messagesViaPlugin(), 'plugin error').toEqual(core);
     expect(messagesViaTransformer(programOf()), 'transformer error').toEqual(core);
+  });
+
+  it('P9 a consumer in a partial of a token the builder gives as multi only has one code and position on four surfaces', () => {
+    useFixture(MULTI_PARTIAL_CONTAINER, MULTI_ONLY_CALLER);
+    const expected = [{
+      code: 'NEO_MULTI_REQUIRES_RESOLVE_ALL',
+      severity: 'error',
+      file: path.join(dir, 'container.ts').replace(/\\/g, '/'),
+      start: MULTI_PARTIAL_CONTAINER.indexOf('token: One'),
+    }];
+    expect(viaCli(programOf())).toEqual(expected);
+    expect(viaLsp(programOf())).toEqual(expected);
+    expect(viaPlugin()).toEqual(expected);
+    expect(viaTransformer(programOf())).toEqual(expected);
+    const core = new Analyzer(programOf()).extractAllErrors().map((error) => error.message);
+    expect(messagesViaCli(programOf()), 'CLI report').toEqual(core);
+    expect(messagesViaLsp(programOf()), 'LSP diagnostic').toEqual(core);
+    expect(messagesViaPlugin(), 'plugin error').toEqual(core);
+    expect(messagesViaTransformer(programOf()), 'transformer error').toEqual(core);
+  });
+
+  it('P10 a multi token the parent provides too is accepted by the four surfaces', () => {
+    useFixture(MULTI_PARENT_CONTAINER, MULTI_ONLY_CALLER);
+    expect(viaCli(programOf())).toEqual([]);
+    expect(viaLsp(programOf())).toEqual([]);
+    expect(viaPlugin()).toEqual([]);
+    expect(viaTransformer(programOf())).toEqual([]);
   });
 
   it('W11 the build names every blocking snapshot error, also the one the graph does not report', () => {
