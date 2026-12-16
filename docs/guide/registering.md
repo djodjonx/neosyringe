@@ -31,7 +31,7 @@ Tokens can live in one object. Write it `as const` (or `satisfies`) so each memb
 Write `export const TOKENS = { Logger: useInterface<ILogger>(), Repo: useInterface<IRepo>() } as const;` once, and read `TOKENS.Logger` or `TOKENS.Repo` where a token is wanted.
 `TOKENS.Logger` and `TOKENS.Repo` are two tokens with two ids. The build follows the object from another file, a namespace import (`T.Logger`), a default import, a nested object (`TOKENS.a.Logger`), `TOKENS['Logger']` and a const that copies a member.
 
-The build refuses a read it cannot follow to its `useInterface<T>()` call: a destructured member (`const { Logger } = TOKENS`), a static class member, or a member read through a cast. It fails with [`NEO_TOKEN_UNSUPPORTED`](/api/errors#neo-token-unsupported) and the reason `interface-token-unfollowed`, at the token. Read the member from the object (`TOKENS.Logger`) instead.
+The build refuses a read it cannot follow to its `useInterface<T>()` call: a destructured member (`const { Logger } = TOKENS`), a static class member, or a member a later spread (`...OTHER`) may overwrite. A cast over a token object (`(TOKENS as any).Logger`) is followed: the cast changes the type, not the value. It fails with [`NEO_TOKEN_UNSUPPORTED`](/api/errors#neo-token-unsupported) and the reason `interface-token-unfollowed`, at the token. Read the member from the object (`TOKENS.Logger`) instead.
 
 ## Explicit provider
 
