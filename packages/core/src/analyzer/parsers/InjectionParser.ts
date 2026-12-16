@@ -355,6 +355,14 @@ export class InjectionParser {
     if (registrationType !== 'factory') {
       if (providerNode) {
         implementationSymbol = this.checker.getSymbolAtLocation(providerNode) ?? undefined;
+        // A provider that names no symbol is not read: dropping it would leave the token unregistered.
+        if (!implementationSymbol) {
+          return this.scalarError(
+            providerNode,
+            sourceFile,
+            `provider must be a class name or a namespace member; ${this.unreadableProviderShape(providerNode)} is not read.`,
+          );
+        }
       } else if (isNamedToken(tokenNode)) {
         implementationSymbol = this.checker.getSymbolAtLocation(tokenNode) ?? undefined;
       }
@@ -537,6 +545,16 @@ export class InjectionParser {
       sourceFile,
       context: { reason: 'inline-shape' },
     };
+  }
+
+  /** What the provider is, for the sentence of the error: the shapes people write, else `this expression`. */
+  private unreadableProviderShape(node: ts.Expression): string {
+    const ts = TSContext.ts;
+    if (ts.isConditionalExpression(node)) return 'a conditional expression';
+    if (ts.isParenthesizedExpression(node)) return 'a parenthesised expression';
+    if (ts.isAsExpression(node)) return 'an as cast';
+    if (ts.isNonNullExpression(node)) return 'a non-null assertion';
+    return 'this expression';
   }
 
   private scalarError(node: ts.Node, sourceFile: ts.SourceFile, sentence: string): AnalysisError {
