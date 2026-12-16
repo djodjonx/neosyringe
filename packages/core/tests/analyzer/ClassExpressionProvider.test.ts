@@ -61,6 +61,19 @@ describe('Class expression provider', () => {
     expect(missing(two.all).map((error) => error.context?.chain?.[1])).toEqual(['Bar', 'Baz']);
     expect(two.graph.map((error) => error.message.match(/'(Bar|Baz)'/)?.[1])).toEqual(['Bar', 'Baz']);
 
+    for (const inner of ['FooImpl', 'Inner']) {
+      const text = `const FooImpl = class ${inner} implements IFoo { constructor(public bar: Bar) {} };`;
+      const unregistered = paths(`${text}\n${container('FooImpl')}`);
+      expect(missing(unregistered.all), `class ${inner}: editor path`).toHaveLength(1);
+      expect(missing(unregistered.all)[0]?.context?.chain?.[1], `class ${inner}: editor path`).toBe('Bar');
+      expect(unregistered.graph, `class ${inner}: build path`).toHaveLength(1);
+      expect(unregistered.graph[0]?.message, `class ${inner}: build path`).toContain("'Bar'");
+      const registered = paths(`${text}\n${container('FooImpl', '{ token: Bar }, ')}`);
+      expect(registered.all, `class ${inner}, Bar registered: editor path`).toEqual([]);
+      expect(registered.graph, `class ${inner}, Bar registered: build path`).toEqual([]);
+      expect(registered.read, `class ${inner}, Bar registered: read`).toEqual([]);
+    }
+
     const none = paths(`const FooImpl = class implements IFoo { bar = 1; };\n${container('FooImpl')}`);
     expect(none.all, 'zero parameters, editor path').toEqual([]);
     expect(none.graph, 'zero parameters, build path').toEqual([]);
@@ -90,6 +103,21 @@ describe('Class expression provider', () => {
       expect(read.all.map((error) => error.message), `${origin}: editor path`).toEqual(declared.all.map((error) => error.message));
       expect(read.graph.map((error) => error.message), `${origin}: build path verdict`).toEqual(declared.graph.map((error) => error.message));
       expect(missing(read.all), `${origin}: Bar is missing`).toHaveLength(1);
+    }
+
+    for (const inner of ['FooImpl', 'Inner']) {
+      const declared = paths(`class FooImpl implements IFoo { constructor(public bar: Bar) {} }\n${container('FooImpl')}`);
+      const read = paths(`const FooImpl = class ${inner} implements IFoo { constructor(public bar: Bar) {} };\n${container('FooImpl')}`);
+      expect(edgesOf(read.graphs), `class ${inner}: build path edges`).toEqual(edgesOf(declared.graphs));
+      expect(edgesOf(read.graphs), `class ${inner}`).toHaveLength(1);
+      expect(read.all.map((error) => error.message), `class ${inner}: editor path`).toEqual(declared.all.map((error) => error.message));
+      expect(read.graph.map((error) => error.message), `class ${inner}: build path verdict`).toEqual(declared.graph.map((error) => error.message));
+
+      const rest = paths(`const FooImpl = class ${inner} implements IFoo { constructor(...bars: Bar[]) {} };\n${container('FooImpl')}`);
+      for (const errors of [rest.all, rest.read]) {
+        expect(unsupported(errors), `class ${inner}: rest`).toHaveLength(1);
+        expect(unsupported(errors)[0]?.message, `class ${inner}: rest`).toBe("Constructor 'FooImpl' parameter 'bars' is a rest parameter");
+      }
     }
 
     const optional = paths(`const FooImpl = class implements IFoo { constructor(public bar?: Bar) {} };\n${container('FooImpl')}`);
