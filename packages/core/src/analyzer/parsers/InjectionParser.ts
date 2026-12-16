@@ -111,7 +111,8 @@ function namedToken(resolve: () => TokenId | null): TokenId | null {
   try {
     return resolve();
   } catch (error) {
-    if (error instanceof NeoTokenError && error.code === 'NEO_TOKEN_UNSUPPORTED') return null;
+    // An interface token the build cannot follow is refused where it is read, not folded into this alias message.
+    if (error instanceof NeoTokenError && error.code === 'NEO_TOKEN_UNSUPPORTED' && error.reason === undefined) return null;
     throw error;
   }
 }
@@ -254,7 +255,7 @@ export class InjectionParser {
       if (propertyTypeError) return propertyTypeError;
     } else {
       const tokenType = this.checker.getTypeAtLocation(tokenNode);
-      tokenId = this.tokenResolverService.getTypeIdFromConstructor(tokenType);
+      tokenId = this.tokenResolverService.getTypeIdFromConstructor(tokenType, tokenNode);
       if (isNamedToken(tokenNode)) {
         tokenSymbol = this.checker.getSymbolAtLocation(tokenNode) ?? undefined;
       }
@@ -473,7 +474,7 @@ export class InjectionParser {
       tokenId = this.tokenResolverService.extractInterfaceTokenId(resolvedTokenNode);
       isInterfaceToken = true;
     } else {
-      tokenId = namedToken(() => this.tokenResolverService.getTypeIdFromConstructor(this.checker.getTypeAtLocation(tokenNode)));
+      tokenId = namedToken(() => this.tokenResolverService.getTypeIdFromConstructor(this.checker.getTypeAtLocation(tokenNode), tokenNode));
       if (isNamedToken(tokenNode)) tokenSymbol = this.checker.getSymbolAtLocation(tokenNode) ?? undefined;
     }
     const targetId = namedToken(() => this.tokenResolverService.resolveTokenId(aliasNode));

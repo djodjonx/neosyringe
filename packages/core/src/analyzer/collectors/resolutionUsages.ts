@@ -23,6 +23,8 @@ export interface ResolutionUsage {
   kind: 'resolve' | 'resolveAll';
   containerKey?: string;
   tokenId?: string;
+  /** The token is an interface token the build cannot follow to its `useInterface<T>()` call: refused, at the token. */
+  refused?: NeoTokenError;
   /** A `resolveMany` list the analyzer cannot read: no token is known, and `at` is the part that is not literal. */
   dynamicList?: true;
 }
@@ -98,13 +100,16 @@ export function buildContainerTokenView(
   return { single, multi, closedPrivate };
 }
 
-/** The token an expression names, or `undefined` when it names none the analyzer knows. */
-function tokenIdOf(expression: ts.Expression, tokens: TokenResolverService): string | undefined {
+/**
+ * The token an expression names, or `undefined` when it names none the analyzer knows. An interface token the build
+ * cannot follow is not "none": it comes back as `refused`, and the usage reports it.
+ */
+function readToken(expression: ts.Expression, tokens: TokenResolverService): Pick<ResolutionUsage, 'tokenId' | 'refused'> {
   try {
-    return tokens.resolveTokenId(expression) ?? undefined;
+    return { tokenId: tokens.resolveTokenId(expression) ?? undefined };
   } catch (error) {
     if (!(error instanceof NeoTokenError)) throw error;
-    return undefined;
+    return error.reason !== undefined ? { refused: error } : {};
   }
 }
 
@@ -115,13 +120,13 @@ function toUsage(
   tokens: TokenResolverService,
 ): ResolutionUsage {
   const arg = node.arguments[0];
-  const tokenId = arg && target.kind === 'container' ? tokenIdOf(arg, tokens) : undefined;
+  const read = arg && target.kind === 'container' ? readToken(arg, tokens) : {};
   return {
     node,
     at: node,
     kind,
     containerKey: target.kind === 'container' ? target.containerKey : undefined,
-    tokenId,
+    ...read,
   };
 }
 
@@ -142,7 +147,7 @@ function manyUsages(node: ts.CallExpression, target: ReceiverTarget, tokens: Tok
     at: element,
     kind: 'resolve',
     containerKey: target.containerKey,
-    tokenId: tokenIdOf(element, tokens),
+    ...readToken(element, tokens),
   }));
 }
 

@@ -1,6 +1,6 @@
 export { ErrorFormatter, type IErrorFormatter } from './ErrorFormatter';
 export { CycleError } from './CycleError';
-export { NeoTokenError, type NeoTokenErrorCode } from './NeoTokenError';
+export { NeoTokenError, INTERFACE_TOKEN_UNFOLLOWED, type NeoTokenErrorCode } from './NeoTokenError';
 export {
   toStableDiagnostic,
   normalizeDiagnostic,

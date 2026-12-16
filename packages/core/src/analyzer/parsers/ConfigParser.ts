@@ -1,6 +1,7 @@
 import type * as ts from 'typescript';
 import { TSContext } from '../../TSContext';
-import type { AnalysisError, DependencyGraph, DependencyNode, RetentionReason, ScopeInput, TokenId, ValidationMode } from '../types';
+import { NeoTokenError } from '../errors/NeoTokenError';
+import type { AnalysisError, DependencyGraph, DependencyNode, DiagnosticReason, RetentionReason, ScopeInput, TokenId, ValidationMode } from '../types';
 import { getSimpleName } from '../utils/TokenUtils';
 
 /*
@@ -370,7 +371,22 @@ function readRootList(
       });
       return undefined;
     }
-    const ref = readOneRoot(element, resolve);
+    let ref: ReturnType<typeof readOneRoot>;
+    try {
+      ref = readOneRoot(element, resolve);
+    } catch (error) {
+      // An interface token the build cannot follow is refused at the token, like every other read site.
+      if (!(error instanceof NeoTokenError) || error.reason === undefined) throw error;
+      pushConfigError(target, {
+        type: 'unsupported',
+        code: error.code,
+        message: error.message,
+        node: error.node ?? element,
+        sourceFile,
+        context: { reason: error.reason as DiagnosticReason },
+      });
+      return undefined;
+    }
     if (!ref) {
       pushConfigError(target, {
         type: 'unsupported',

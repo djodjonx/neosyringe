@@ -105,10 +105,12 @@ function pluginFailure(dir: string, file: string, source: string): PluginFailure
         run();
         return undefined;
       } catch (error) {
-        const carried = error as { analysisErrors?: Array<Parameters<typeof isResolutionUsageError>[0]>; loc?: { line: number; column: number } };
+        // The error of the transform and the error of the end of the build both carry the analysis errors, nodes included.
+        const carried = error as { analysisErrors?: Array<Parameters<typeof isResolutionUsageError>[0]> };
         const first = carried.analysisErrors?.[0];
-        if (!first || !carried.loc) throw error;
-        return { code: first.code, line: carried.loc.line, column: carried.loc.column + 1, usage: isResolutionUsageError(first) };
+        if (!first) throw error;
+        const at = first.sourceFile.getLineAndCharacterOfPosition(first.node.getStart(first.sourceFile));
+        return { code: first.code, line: at.line + 1, column: at.character + 1, usage: isResolutionUsageError(first) };
       }
     };
     const transform = plugin.transform as (code: string, id: string) => unknown;

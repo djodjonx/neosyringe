@@ -1,6 +1,6 @@
 import type * as ts from 'typescript';
 import { TSContext } from '../../TSContext';
-import { NeoTokenError } from '../errors/NeoTokenError';
+import { INTERFACE_TOKEN_UNFOLLOWED, NeoTokenError } from '../errors/NeoTokenError';
 import type { TokenId } from '../types';
 import { HashUtils } from './HashUtils';
 import { type ILogger, consoleLogger } from './Logger';
@@ -122,52 +122,65 @@ export class TokenResolverService {
    * ```
    */
   resolveToInitializer(node: ts.Expression): ts.Expression | undefined {
-    let expr = node;
+    return this.follow(node, 0);
+  }
 
-    // Unwrap type assertions, parentheses, and satisfies expressions
+  /** Parentheses, `as`, `<T>x`, `satisfies` and `x!` hold the same value as what they wrap. */
+  private unwrap(node: ts.Expression): ts.Expression {
+    let expr = node;
     while (
       TSContext.ts.isParenthesizedExpression(expr) ||
       TSContext.ts.isAsExpression(expr) ||
       TSContext.ts.isTypeAssertionExpression(expr) ||
+      TSContext.ts.isNonNullExpression(expr) ||
       (TSContext.ts.isSatisfiesExpression && TSContext.ts.isSatisfiesExpression(expr))
     ) {
       expr = expr.expression;
     }
-
-    // If already a call expression, return it
-    if (TSContext.ts.isCallExpression(expr)) {
-      return expr;
-    }
-
-    // Resolve simple identifiers
-    if (TSContext.ts.isIdentifier(expr)) {
-      return this.resolveIdentifierToInitializer(expr);
-    }
-
-    // Resolve property access (e.g., TOKENS.ILogger)
-    if (TSContext.ts.isPropertyAccessExpression(expr)) {
-      return this.resolvePropertyAccessToInitializer(expr);
-    }
-
-    return undefined;
+    return expr;
   }
 
   /**
-   * Returns the initializer of a VariableDeclaration, or undefined if the
-   * declaration is not a variable or has no initializer.
+   * One step per link, to the call the value comes from: a const that copies another, a member of an object literal
+   * (`TOKENS.Logger`, `TOKENS['Logger']`, `TOKENS.a.Logger`), a member of a module (`T.Logger`), an import, a default
+   * import. A link the build cannot read ends the chain on the last expression it reached.
    */
+  private follow(node: ts.Expression, depth: number): ts.Expression | undefined {
+    if (depth > TokenResolverService.MAX_ALIAS_CHAIN_DEPTH) return undefined;
+    const expr = this.unwrap(node);
+    if (TSContext.ts.isCallExpression(expr)) return expr;
+
+    let next: ts.Expression | undefined;
+    if (TSContext.ts.isIdentifier(expr)) {
+      next = this.resolveIdentifierToInitializer(expr);
+    } else if (TSContext.ts.isPropertyAccessExpression(expr) || TSContext.ts.isElementAccessExpression(expr)) {
+      next = this.resolveMemberToInitializer(expr, depth);
+    }
+    if (!next) return undefined;
+    return this.follow(next, depth + 1) ?? next;
+  }
+
+  /** The expression a declaration holds: a variable initializer or the value of `export default`. */
   private getVariableInitializer(decl: ts.Declaration): ts.Expression | undefined {
     if (TSContext.ts.isVariableDeclaration(decl) && decl.initializer) {
       return decl.initializer;
     }
+    if (TSContext.ts.isExportAssignment(decl) && !decl.isExportEquals) {
+      return decl.expression;
+    }
     return undefined;
+  }
+
+  /** The symbol an alias (an import, a re-export) stands for. Any other symbol is returned as it is. */
+  private unalias(symbol: ts.Symbol): ts.Symbol {
+    return symbol.flags & TSContext.ts.SymbolFlags.Alias ? this.checker.getAliasedSymbol(symbol) : symbol;
   }
 
   /**
    * Resolves an identifier to its variable initializer.
    *
    * Follows the symbol to its declaration and returns the initializer expression.
-   * Handles both local variables and imported symbols.
+   * Handles local variables and every import form: named, default, re-exported.
    *
    * @param identifier - Identifier node to resolve
    * @returns Initializer expression or undefined
@@ -186,81 +199,100 @@ export class TokenResolverService {
   private resolveIdentifierToInitializer(identifier: ts.Identifier): ts.Expression | undefined {
     const symbol = this.checker.getSymbolAtLocation(identifier);
     if (!symbol) return undefined;
+    return this.initializerOfSymbol(this.unalias(symbol));
+  }
 
+  private initializerOfSymbol(symbol: ts.Symbol): ts.Expression | undefined {
     const declarations = symbol.getDeclarations();
     if (!declarations || declarations.length === 0) return undefined;
+    return this.getVariableInitializer(declarations[0]);
+  }
 
-    const decl = declarations[0];
-
-    // Variable declaration: const x = ...
-    const directInit = this.getVariableInitializer(decl);
-    if (directInit) return directInit;
-
-    // Import specifier: import { x } from '...'
-    if (TSContext.ts.isImportSpecifier(decl)) {
-      const importSymbol = this.checker.getSymbolAtLocation(decl.name);
-      if (importSymbol) {
-        const aliasedSymbol = this.checker.getAliasedSymbol(importSymbol);
-        const aliasedDeclarations = aliasedSymbol.getDeclarations();
-        if (aliasedDeclarations && aliasedDeclarations.length > 0) {
-          return this.getVariableInitializer(aliasedDeclarations[0]);
-        }
-      }
-    }
-
+  /** The name a member read spells out: `.Logger`, `['Logger']`. A computed name is not one. */
+  private memberName(access: ts.PropertyAccessExpression | ts.ElementAccessExpression): string | undefined {
+    if (TSContext.ts.isPropertyAccessExpression(access)) return access.name.text;
+    const argument = this.unwrap(access.argumentExpression);
+    if (TSContext.ts.isStringLiteral(argument) || TSContext.ts.isNoSubstitutionTemplateLiteral(argument)) return argument.text;
     return undefined;
   }
 
   /**
-   * Resolves a property access expression to its initializer.
+   * Resolves a member read to the initializer of that member.
    *
-   * Handles cases like `TOKENS.ILogger` where TOKENS is an object literal
-   * containing token definitions.
-   *
-   * @param propertyAccess - Property access expression to resolve
-   * @returns Initializer expression or undefined
+   * Handles `TOKENS.ILogger` where TOKENS is an object literal (also written `as const`, `satisfies`, nested, imported,
+   * or copied by a const), and `T.ILogger` where T is a module namespace.
    *
    * @example
    * ```typescript
    * const TOKENS = {
    *   Logger: useInterface<ILogger>(),
    *   Database: useInterface<IDatabase>()
-   * };
+   * } as const;
    *
    * token: TOKENS.Logger
    * // Resolves to: useInterface<ILogger>()
    * ```
    */
-  private resolvePropertyAccessToInitializer(
-    propertyAccess: ts.PropertyAccessExpression
+  private resolveMemberToInitializer(
+    access: ts.PropertyAccessExpression | ts.ElementAccessExpression,
+    depth: number,
   ): ts.Expression | undefined {
-    const objectSymbol = this.checker.getSymbolAtLocation(propertyAccess.expression);
-    if (!objectSymbol) return undefined;
+    const name = this.memberName(access);
+    if (name === undefined) return undefined;
 
-    // Follow aliases (imports)
-    const resolvedSymbol = objectSymbol.flags & TSContext.ts.SymbolFlags.Alias
-      ? this.checker.getAliasedSymbol(objectSymbol)
-      : objectSymbol;
+    const moduleMember = this.moduleMemberInitializer(access.expression, name);
+    if (moduleMember) return moduleMember;
 
-    const declarations = resolvedSymbol.getDeclarations();
-    if (!declarations || declarations.length === 0) return undefined;
+    const object = this.objectLiteralOf(access.expression, depth);
+    if (!object) return undefined;
 
-    const init = this.getVariableInitializer(declarations[0]);
-    if (!init || !TSContext.ts.isObjectLiteralExpression(init)) return undefined;
-
-    // Find the property in the object literal
-    const propName = propertyAccess.name.text;
-    for (const prop of init.properties) {
-      if (
-        TSContext.ts.isPropertyAssignment(prop) &&
-        TSContext.ts.isIdentifier(prop.name) &&
-        prop.name.text === propName
-      ) {
-        return prop.initializer;
-      }
+    // The last write wins, like the object does.
+    let found: ts.ObjectLiteralElementLike | undefined;
+    for (const prop of object.properties) {
+      if (prop.name && this.propertyNameText(prop.name) === name) found = prop;
     }
-
+    if (!found) return undefined;
+    if (TSContext.ts.isPropertyAssignment(found)) return found.initializer;
+    if (TSContext.ts.isShorthandPropertyAssignment(found)) {
+      const symbol = this.checker.getShorthandAssignmentValueSymbol(found);
+      return symbol ? this.initializerOfSymbol(this.unalias(symbol)) : undefined;
+    }
     return undefined;
+  }
+
+  private propertyNameText(name: ts.PropertyName): string | undefined {
+    if (
+      TSContext.ts.isIdentifier(name) ||
+      TSContext.ts.isStringLiteral(name) ||
+      TSContext.ts.isNoSubstitutionTemplateLiteral(name) ||
+      TSContext.ts.isNumericLiteral(name)
+    ) {
+      return name.text;
+    }
+    return undefined;
+  }
+
+  /** The initializer of `name` exported by the module `expression` names (`import * as T`), or `undefined`. */
+  private moduleMemberInitializer(expression: ts.Expression, name: string): ts.Expression | undefined {
+    const object = this.unwrap(expression);
+    if (!TSContext.ts.isIdentifier(object)) return undefined;
+    const symbol = this.checker.getSymbolAtLocation(object);
+    if (!symbol) return undefined;
+    const target = this.unalias(symbol);
+    const moduleFlags = TSContext.ts.SymbolFlags.ValueModule | TSContext.ts.SymbolFlags.NamespaceModule;
+    if (!(target.flags & moduleFlags)) return undefined;
+    const exported = this.checker.getExportsOfModule(target).find((member) => member.getName() === name);
+    return exported ? this.initializerOfSymbol(this.unalias(exported)) : undefined;
+  }
+
+  /** The object literal an expression holds, through consts, imports, members and the wrappers around the literal. */
+  private objectLiteralOf(expression: ts.Expression, depth: number): ts.ObjectLiteralExpression | undefined {
+    const expr = this.unwrap(expression);
+    if (TSContext.ts.isObjectLiteralExpression(expr)) return expr;
+    const followed = this.follow(expr, depth + 1);
+    if (!followed) return undefined;
+    const held = this.unwrap(followed);
+    return TSContext.ts.isObjectLiteralExpression(held) ? held : undefined;
   }
 
   /**
@@ -434,9 +466,29 @@ export class TokenResolverService {
    * // Returns: "MyClass_a1b2c3d4"
    * ```
    */
-  getTypeIdFromConstructor(type: ts.Type): TokenId {
+  getTypeIdFromConstructor(type: ts.Type, at?: ts.Node): TokenId {
+    this.refuseInterfaceToken(type, at);
     const parts = canonicalParts(this.checker, type, { valueClass: true, manifestCache: this.manifestCache, packageCopies: this.packageCopies });
     return this.emit(parts.name, parts.descriptor, parts.published);
+  }
+
+  /**
+   * The class-value fallback reads a class. An interface token has no class: its type is the same for every interface,
+   * so the fallback would give every one of them one id. A value of that type that no `useInterface<T>()` call was
+   * followed from is refused, at the token expression `at`.
+   */
+  private refuseInterfaceToken(type: ts.Type, at?: ts.Node): void {
+    const brand = type.getProperty('__brand');
+    const site = brand?.valueDeclaration ?? at;
+    if (!brand || !site) return;
+    const brandType = this.checker.getTypeOfSymbolAtLocation(brand, site);
+    if (!brandType.isStringLiteral() || brandType.value !== 'InterfaceToken') return;
+    const text = at?.getText();
+    throw new NeoTokenError(
+      'NEO_TOKEN_UNSUPPORTED',
+      `NEO_TOKEN_UNSUPPORTED: ${INTERFACE_TOKEN_UNFOLLOWED}${text === undefined ? '' : ` '${text}'`}: the build cannot follow it to its useInterface<T>() call`,
+      { reason: INTERFACE_TOKEN_UNFOLLOWED, node: at },
+    );
   }
 
   private emit(name: string, descriptor: string, published?: PublishedTokenRef): TokenId {
@@ -507,7 +559,7 @@ export class TokenResolverService {
 
     // Case: Class (direct reference)
     const type = this.checker.getTypeAtLocation(tokenNode);
-    return this.getTypeIdFromConstructor(type);
+    return this.getTypeIdFromConstructor(type, tokenNode);
   }
 
   /**
