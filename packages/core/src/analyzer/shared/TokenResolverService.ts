@@ -246,10 +246,12 @@ export class TokenResolverService {
     const object = this.objectLiteralOf(access.expression, depth);
     if (!object) return undefined;
 
-    // The last write wins, like the object does.
+    // The last write wins, like the object does. A spread after the member may overwrite it with a value this read
+    // cannot see: no id is promised, and the read ends in the refusal of an unfollowed interface token.
     let found: ts.ObjectLiteralElementLike | undefined;
     for (const prop of object.properties) {
-      if (prop.name && this.propertyNameText(prop.name) === name) found = prop;
+      if (TSContext.ts.isSpreadAssignment(prop)) found = undefined;
+      else if (prop.name && this.propertyNameText(prop.name) === name) found = prop;
     }
     if (!found) return undefined;
     if (TSContext.ts.isPropertyAssignment(found)) return found.initializer;

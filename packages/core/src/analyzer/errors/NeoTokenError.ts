@@ -11,7 +11,7 @@ export type NeoTokenErrorCode =
 
 /**
  * The reason of an interface token the build cannot follow to its `useInterface<T>()` call: read by destructuring,
- * from a static class member, or through a cast. The class-value fallback would give it the id of the token type, one
+ * from a static class member, or a member a later spread may overwrite. The class-value fallback would give it the id of the token type, one
  * id for every interface, so it is refused. The one reason that carries the token expression it was read from.
  */
 export const INTERFACE_TOKEN_UNFOLLOWED = 'interface-token-unfollowed';
