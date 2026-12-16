@@ -186,6 +186,10 @@ describe('B10 changelog and migration', () => {
     // The new reason is listed with the others, and the registering guide says how a token object may be written.
     expect(read('docs/api/errors.md')).toContain('`interface-token-unfollowed`');
     expect(read('docs/guide/registering.md')).toContain('as const');
+    // A cast over a real token object is followed, so no text lists "a member read through a cast" as refused.
+    for (const text of [read('docs/guide/registering.md'), read('docs/api/errors.md'), entry[0] ?? '', row[0] ?? '']) {
+      expect(text).not.toContain('read through a cast');
+    }
   });
 
   it('B10 MG-31 is a migration row and a breaking changelog entry', () => {
