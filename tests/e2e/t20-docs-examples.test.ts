@@ -1298,6 +1298,19 @@ describe('T20 guide claims that round 1 got wrong', () => {
     expect(errorRow).toContain('a `definePartialConfig(...)` call inside `extends`');
   });
 
+  it('T20 configuration page lists the provider shapes', () => {
+    const page = guideText('api/configuration.md');
+    const row = page.split('\n').find((line) => line.startsWith('| `provider` |')) ?? '';
+    const errorRow = errorEntry('NEO_CONFIG_UNSUPPORTED');
+
+    expect(row).toContain('A class name');
+    expect(row).toContain('a conditional');
+    expect(row).toContain('a parenthesised name');
+    expect(row).toContain('an `as` cast');
+    expect(row).toContain('a non-null assertion');
+    expect(errorRow).toContain('a `provider` that is not a class name or a namespace member');
+  });
+
   it('the migration table does not tell you to create a scope after destroy', () => {
     // The row is on Upgrading, and on the contributor table that holds the full rows.
     const table = path.join(repoRoot, 'contributing/release/breaking-changes.md');

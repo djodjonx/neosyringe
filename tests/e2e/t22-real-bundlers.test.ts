@@ -213,6 +213,38 @@ describe('T22 multi-only constructor parameter', () => {
   }, 60_000);
 });
 
+const CONDITIONAL_PROVIDER = `
+import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+
+interface ILogger { log(): string }
+class L1 implements ILogger { log(): string { return 'one'; } }
+class L2 implements ILogger { log(): string { return 'two'; } }
+declare const prod: boolean;
+const token = useInterface<ILogger>();
+
+export const c = defineBuilderConfig({
+  name: 'Conditional',
+  injections: [{ token: token, provider: prod ? L1 : L2 }],
+});
+
+export const run = () => c.resolve(token).log();
+`;
+
+describe('T22 unreadable provider', () => {
+  it('T22 vite build rejects NEO_CONFIG_UNSUPPORTED for a conditional provider', async () => {
+    let caught: unknown;
+    try {
+      await buildWithVite({ 'app.ts': CONDITIONAL_PROVIDER });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(Error);
+    const text = errorText(caught);
+    expect(text).toContain('NEO_CONFIG_UNSUPPORTED');
+    expect(text).toContain('provider must be a class name or a namespace member; a conditional expression is not read.');
+  }, 60_000);
+});
+
 describe('T22 bundler alias', () => {
   it('fails a Vite build whose marker import only a bundler alias resolves', async () => {
     let caught: unknown;

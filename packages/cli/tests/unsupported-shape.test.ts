@@ -52,6 +52,21 @@ const OTHER = [
   '',
 ].join('\n');
 
+const PROVIDER = [
+  "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';",
+  'interface ILogger { log(): string }',
+  "class L1 implements ILogger { log(): string { return 'one'; } }",
+  "class L2 implements ILogger { log(): string { return 'two'; } }",
+  'declare const prod: boolean;',
+  'export const container = defineBuilderConfig({',
+  '  injections: [{ token: useInterface<ILogger>(), provider: prod ? L1 : L2 }],',
+  '});',
+  '',
+].join('\n');
+
+const PROVIDER_LINE = PROVIDER.split('\n').findIndex((line) => line.includes('provider: prod')) + 1;
+const PROVIDER_COLUMN = PROVIDER.split('\n')[PROVIDER_LINE - 1]!.indexOf('prod ? L1 : L2') + 1;
+
 afterEach(() => {
   for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
@@ -157,5 +172,25 @@ describe('unsupported container shape', { timeout: TEST_TIMEOUT }, () => {
     expect(ran.out).toContain('NEO_CONFIG_UNSUPPORTED');
     expect(ran.out).toContain('NEO_MISSING_PROVIDER');
     expect(ran.out).toContain('src/other.ts');
+  });
+
+  it('an unreadable provider exits 1 with its line and column', () => {
+    const root = project({ 'src/container.ts': PROVIDER });
+    const ran = check(root, ['--json']);
+    expect(ran.status).toBe(1);
+    const report = JSON.parse(ran.stdout) as {
+      errors: Array<{ code?: string; file: string; line: number; column: number; type: string; message: string }>;
+    };
+    expect(report.errors).toHaveLength(1);
+    const error = report.errors[0];
+    if (error === undefined) throw new Error('entry missing');
+    expect(error.code).toBe('NEO_CONFIG_UNSUPPORTED');
+    expect(error.type).toBe('unsupported');
+    expect(error.message).toContain('provider must be a class name or a namespace member; a conditional expression is not read.');
+    expect(error.file).toBe('src/container.ts');
+    expect(error.line).toBe(PROVIDER_LINE);
+    expect(error.column).toBe(PROVIDER_COLUMN);
+    const text = check(root, []).out;
+    expect(text).toContain(`src/container.ts:${PROVIDER_LINE}:${PROVIDER_COLUMN} error NEO_CONFIG_UNSUPPORTED`);
   });
 });
