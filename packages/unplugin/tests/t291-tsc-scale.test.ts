@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
 /**
@@ -33,8 +33,8 @@ function project(files: Record<string, string>): string {
   writeFileSync(path.join(dir, 'tsconfig.json'), JSON.stringify({
     compilerOptions: {
       target: 'ES2022',
-      module: 'CommonJS',
-      moduleResolution: 'node10',
+      module: 'ESNext',
+      moduleResolution: 'bundler',
       strict: true,
       outDir: 'out',
       paths: { '@djodjonx/neosyringe': [syringeTypes] },
@@ -101,11 +101,13 @@ describe('t291 tspc at 3000 registrations', () => {
     expect(ran.status).toBe(0);
   }, 300_000);
 
-  it('t291 the built JavaScript resolves index 0, 1500 and 2999', () => {
+  it('t291 the built JavaScript resolves index 0, 1500 and 2999', async () => {
     const dir = project({ 'container.ts': classesSource() });
     const ran = runTspc(dir);
     expect(ran.status, `${ran.stdout}${ran.stderr}`).toBe(0);
-    const built: Record<string, unknown> = require(path.join(dir, 'out/container.js'));
+    // The output is an ES module: its folder says so, and the module is loaded as `tspc` wrote it.
+    writeFileSync(path.join(dir, 'out/package.json'), JSON.stringify({ type: 'module' }));
+    const built: Record<string, unknown> = await import(pathToFileURL(path.join(dir, 'out/container.js')).href);
     const box = built['box'] as { resolve(token: unknown): unknown; destroy(): Promise<void> };
     try {
       for (const index of [0, 1500, 2999]) {
