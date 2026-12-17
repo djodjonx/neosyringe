@@ -107,8 +107,8 @@ describe('the Since lines of the docs', () => {
   });
 });
 
-describe('RELEASE.md', () => {
-  it('states the Since policy and no longer names the main only badges', () => {
+describe('the Since policy', () => {
+  it('RELEASE.md states the Since policy and no longer names the main only badges', () => {
     const release = readFileSync(path.join(root, 'RELEASE.md'), 'utf8');
     const start = release.indexOf('## 3. ');
     const section = release.slice(start, release.indexOf('\n## 4. ', start));
