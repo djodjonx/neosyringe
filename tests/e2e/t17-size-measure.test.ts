@@ -206,6 +206,22 @@ describe('T17 size measure script', () => {
       expect(bytes(medium, id), id).toBeLessThan(bytes(large, id));
     }
   });
+
+  it('T17-SIZE-P7 short members sort as creators and accessors', () => {
+    // With debug off the members of a service have short names: the script must still sort them as creators, accessors and
+    // factory policy (not as `other-members`, not as state), and they take fewer bytes than the readable names of debug on.
+    for (const graph of breakdown.graphs) {
+      for (const mode of ['open', 'closed'] as const) {
+        const off = graph.configs[`${mode}-debug-off`];
+        const on = graph.configs[`${mode}-debug-on`];
+        for (const id of ['creators', 'accessors', 'factory-policy']) {
+          expect(off.categories[id] ?? 0, `${graph.label} ${mode} ${id} sorted`).toBeGreaterThan(0);
+          expect(off.categories[id] ?? 0, `${graph.label} ${mode} ${id} shorter than the readable names`).toBeLessThan(on.categories[id] ?? 0);
+        }
+        expect(off.categories['other-members'] ?? 0, `${graph.label} ${mode} other-members`).toBe(0);
+      }
+    }
+  });
 });
 
 function isRecord(value: unknown): value is Record<string, unknown> {
