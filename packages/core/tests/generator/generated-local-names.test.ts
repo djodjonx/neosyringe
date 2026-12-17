@@ -185,8 +185,8 @@ ${container(cell, 'neighbour', '{ token: Plain, useFactory: true, dependencies: 
         // The neighbour never reads `userFactory` or `token`: its generated text keeps the names it has always had.
         const neighbour = built.generated.filter((text) => text.includes('new Plain()'));
         expect(neighbour, `${label(cell)} one text for the neighbour`).toHaveLength(1);
-        expect(neighbour[0], `${label(cell)} const userFactory`).toContain('const userFactory');
-        expect(neighbour[0], `${label(cell)} token head`).toContain('(token: unknown)');
+        expect(neighbour[0], `${label(cell)} const userFactory`).toMatch(/const userFactory: /);
+        expect(neighbour[0], `${label(cell)} token head`).toMatch(/\(token: unknown\)/);
       });
     }
   });
