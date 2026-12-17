@@ -241,7 +241,7 @@ export const box = defineBuilderConfig({ name: 'Box', injections: [${injections}
  * The members that fill a table or a root set, and those that dispose: one statement per registration lives here, in the blocks of the
  * member (a fill sits inside the `if` of its method). The guards of a multi token in `_resolveInternal` are linear cases, not these.
  */
-const FILL_MEMBER = /^(__neo\w+Table|__neo\w+Fill\d+|__neoReadRootSets|__neoFillRoot\w+|_neoDispose(Early|Late)\d+|_runDestroy|_close|destroy|_reconfigure)$/;
+const FILL_MEMBER = /^(__neo\w+Table|__neo\w+Fill\d+|__neoReadRootSets|__neoRootSetsFill\w+|_neoDispose(Early|Late)\d+|_runDestroy|_close|destroy|_reconfigure)$/;
 
 /** The block of a fill or disposal member with the most statements that are not declarations: the per-registration lines of a generated body. */
 function largestFillBlock(code: string): { name: string; count: number } {

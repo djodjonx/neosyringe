@@ -566,7 +566,7 @@ const outcome = (run: () => unknown): string => {
       expect(readKey(node?.service, 'type'), 'K0 is an alias').toBe('alias');
       const text = containerText(env.built);
       expect(text, 'above the linear threshold the container has a shared dispatch table').toContain('__neoDispatch');
-      expect(text.match(/private static __neoDispatch:[\s\S]*?return __neoTable;/)?.[0] ?? '', 'with a row for an alias').toMatch(/_get_K0/);
+      expect((text.match(/private static __neoDispatch(?:Table|Fill\d+)\([^)]*\)[^{]*\{[\s\S]*?\n  \}/g) ?? []).join('\n'), 'with a row for an alias').toMatch(/_get_K0/);
       expect(env.read(first), 'and the alias answers').toBe(env.read(env.engine));
     });
   }, 240_000);

@@ -10,7 +10,7 @@ import { emitManyAliases, emitOverrideAliases, emitResolveMany, type ManyNames }
 import { hasAsyncFactories, generateInitializeMethod, initSchedulerMember, initializationJobs, generateSyncInitializeMethod, generateEagerSyncInitialize, generateDestroyMethod, generateScopeMethod, generateOverrideMethods, touchClosedMethod, assertParentsMethod, syncNeoFailMethod, disposerMember, needsDisposer, asyncDisposalTypes, asyncDisposalBase, pureInstalledNew, installedCacheField } from './LifecycleEmitter';
 import { exportedRootIds } from '../analyzer/parsers/ConfigParser';
 import { emitOptimizedContainer } from './DirectEmitter';
-import { DISPATCH_LINEAR_MAX } from './dispatchEmitter';
+import { DISPATCH_LINEAR_MAX, FILL_CHUNK_MAX } from './dispatchEmitter';
 import { boundGuard, boundInitializeGuard, hasScopeInputs, inputConstructor, inputMembers } from './inputEmitter';
 import { linkedFactoryLeaseHelpers } from './factoryLeaseEmitter';
 import { formatTokenText, inlineRefs, isFactoryHelper, type HelperRefs, type ModuleHelpers } from './moduleHelpers';
@@ -1099,6 +1099,7 @@ function rootMembers(
   const rootFields = exported
     ? `\n  private readonly _singleRoots: ReadonlySet<unknown> = ${className}.__neoReadRootSets()[0];\n  private readonly _multiRoots: ReadonlySet<unknown> = ${className}.__neoReadRootSets()[1];`
     : '';
+  const fill = exported ? rootSetFill(className, exported, graph, getImport) : { calls: '', members: '' };
   const assertRootMethod = exported ? `
 
   private static __neoRootSets?: readonly [ReadonlySet<unknown>, ReadonlySet<unknown>];
@@ -1108,14 +1109,13 @@ function rootMembers(
     if (__neoSets === undefined) {
       const __neoSingle = new ${realm('Set')}<unknown>();
       const __neoMulti = new ${realm('Set')}<unknown>();
-      ${rootKeyAdds('__neoSingle', exported.single, graph, getImport)}
-      ${rootKeyAdds('__neoMulti', exported.multi, graph, getImport)}
+      ${fill.calls}
       __neoSets = [__neoSingle, __neoMulti];
       if (!__neoSingle.has(undefined) && !__neoMulti.has(undefined)) ${className}.__neoRootSets = __neoSets;
     }
     return __neoSets;
   }
-
+${fill.members}
   private _assertRoot(token: unknown, all: boolean): void {
     if ((all ? this._multiRoots : this._singleRoots).has(token)) return;
     const error = new ${realm('Error')}('NEO_ROOT_NOT_EXPORTED: [' + this.name + '] token is not an exported root') as Error & { code: string };
@@ -1294,12 +1294,42 @@ function eagerSyncLines(graph: DependencyGraph, getImport: GetImport, hasAsync: 
   return lines;
 }
 
+/**
+ * The statements that fill the two root sets. Up to `FILL_CHUNK_MAX` roots in all they are written in `__neoReadRootSets`; more
+ * roots are added by private static members `__neoRootSetsFillSingle<n>` / `__neoRootSetsFillMulti<n>` of at most that many `add`
+ * each, called in root order, so no body holds one statement per root.
+ */
+function rootSetFill(
+  className: string,
+  exported: { single: readonly TokenId[]; multi: readonly TokenId[] },
+  graph: DependencyGraph,
+  getImport: GetImport,
+): { calls: string; members: string } {
+  const adds = (set: string, ids: readonly TokenId[]): string[] => rootKeyAdds(set, ids, graph, getImport);
+  if (exported.single.length + exported.multi.length <= FILL_CHUNK_MAX) {
+    return { calls: [...adds('__neoSingle', exported.single), ...adds('__neoMulti', exported.multi)].join('\n      '), members: '' };
+  }
+  const calls: string[] = [];
+  const members: string[] = [];
+  for (const [kind, set, ids] of [['Single', '__neoSingle', exported.single], ['Multi', '__neoMulti', exported.multi]] as const) {
+    const lines = adds(set, ids);
+    for (let from = 0, index = 0; from < lines.length; from += FILL_CHUNK_MAX, index += 1) {
+      const name = `__neoRootSetsFill${kind}${index}`;
+      calls.push(`${className}.${name}(${set});`);
+      members.push(`  private static ${name}(${set}: Set<unknown>): void {
+    ${lines.slice(from, from + FILL_CHUNK_MAX).join('\n    ')}
+  }`);
+    }
+  }
+  return { calls: calls.join('\n      '), members: members.length === 0 ? '' : `\n${members.join('\n\n')}\n` };
+}
+
 /** One `set.add(key);` statement per root: a literal with one element per root stops `tspc` with TS2590 at about 3000 roots. */
-function rootKeyAdds(set: string, ids: readonly TokenId[], graph: DependencyGraph, getImport: GetImport): string {
+function rootKeyAdds(set: string, ids: readonly TokenId[], graph: DependencyGraph, getImport: GetImport): string[] {
   return ids.map((id) => {
     const node = graph.nodes.get(id) ?? graph.multiNodes?.get(id)?.[0];
     return `${set}.add(${node ? resolveTokenKey(node.service, getImport) : JSON.stringify(id)});`;
-  }).join('\n      ');
+  });
 }
 
 function loadEffectFiles(graph: DependencyGraph): string[] {

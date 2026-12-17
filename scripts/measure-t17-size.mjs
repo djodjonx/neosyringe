@@ -79,13 +79,13 @@ function compress(text) {
  * `providers` is the length of the chain, `option` a line of the container's config (`''` is open mode), `containers`
  * the number of containers of the file (each with its own names, see tagOf).
  */
-function fixtureSource(providers = PROVIDERS, option = '', containers = 1) {
+function fixtureSource(providers = PROVIDERS, option = '', containers = 1, disposable = false) {
   const lines = [
     "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';",
     'function defineBuilderConfig(config: any) { return config; }',
     'function useInterface<T>(): any { return null; }',
   ];
-  for (let container = 0; container < containers; container += 1) lines.push(...containerSource(providers, option, tagOf(container, containers)));
+  for (let container = 0; container < containers; container += 1) lines.push(...containerSource(providers, option, tagOf(container, containers), disposable));
   return lines.join('\n');
 }
 
@@ -97,18 +97,19 @@ function tagOf(container, containers) {
   return containers === 1 ? '' : `C${container}${'x'.repeat(container)}`;
 }
 
-function containerSource(providers, option, tag) {
+function containerSource(providers, option, tag, disposable = false) {
   const optionLine = typeof option === 'function' ? option(tag) : option;
   const lines = [];
   for (let index = 0; index < providers; index += 1) {
-    lines.push(`interface Port${index}${tag} { n: number }`, `const port${index}${tag} = useInterface<Port${index}${tag}>();`);
+    lines.push(`interface Port${index}${tag} { n: number${disposable ? '; dispose(): void' : ''} }`, `const port${index}${tag} = useInterface<Port${index}${tag}>();`);
   }
   lines.push(`interface Plugin${tag} { n: number }`, `const plugin${tag} = useInterface<Plugin${tag}>();`);
   lines.push(`interface Boot${tag} { ready: boolean }`, `const boot${tag} = useInterface<Boot${tag}>();`);
   lines.push(`export const sizeFixture${tag} = defineBuilderConfig({`, `  name: 'SizeFixture${tag}',`, ...(optionLine === '' ? [] : [`  ${optionLine}`]), '  injections: [');
   for (let index = 0; index < providers; index += 1) {
     const dependency = index === 0 ? '[]' : `[port${index - 1}${tag}]`;
-    const body = index === 0 ? `{ n: ${index} }` : `{ n: ctx.resolve(port${index - 1}${tag}).n + 1 }`;
+    const value = index === 0 ? `${index}` : `ctx.resolve(port${index - 1}${tag}).n + 1`;
+    const body = disposable ? `{ n: ${value}, dispose() {} }` : `{ n: ${value} }`;
     lines.push(`    { token: port${index}${tag}, useFactory: true, dependencies: ${dependency}, provider: (ctx) => (${body}) },`);
   }
   for (let index = 0; index < 3; index += 1) {
@@ -120,12 +121,12 @@ function containerSource(providers, option, tag) {
 }
 
 /** Every container of the fixture file, in source order. `option` is a line, or a function of the container's tag. */
-function analyzeAll(providers = PROVIDERS, option = '', containers = 1) {
+function analyzeAll(providers = PROVIDERS, option = '', containers = 1, disposable = false) {
   const options = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, strict: true, noImplicitAny: false };
   const host = ts.createCompilerHost(options);
   const read = host.getSourceFile.bind(host);
   const exists = host.fileExists.bind(host);
-  const text = fixtureSource(providers, option, containers);
+  const text = fixtureSource(providers, option, containers, disposable);
   host.getSourceFile = (fileName, languageVersion, onError, shouldCreate) => (
     fileName === FIXTURE ? ts.createSourceFile(fileName, text, languageVersion, true) : read(fileName, languageVersion, onError, shouldCreate)
   );
@@ -246,7 +247,7 @@ const MEMBER_CATEGORIES = [
   ['resolve', /^(resolve|resolveAll|resolveMany|_resolveInternal|_resolveAllInternal)$/],
   ['lifecycle', /^(initialize|_startInitialize|_neoEarlyJoin|_runInitialize|createScope|destroy|_runDestroy|_close|override|overrideMany|clearOverrides|_reconfigure)$/],
   ['events', /^(on|notifyResolve)$/],
-  ['runtime-helpers', /^(_touchClosed|_assertParents|_neoFail|_assertRoot|_guardPublic|formatToken|_mock|_neoDisposer|_neoMiss|_neoTake|_neoBorrow|_neoPend|_neoLateEnd|_neoRefuse|__neoController|__neoIdle|__neoIdleSignal|_neoSignal|_neoAbort|_neoCheck|__neoRootSets|__neoReadRootSets)$/],
+  ['runtime-helpers', /^(_touchClosed|_assertParents|_neoFail|_assertRoot|_guardPublic|formatToken|_mock|_neoDisposer|_neoDispose(Early|Late)\d+|_neoMiss|_neoTake|_neoBorrow|_neoPend|_neoLateEnd|_neoRefuse|__neoController|__neoIdle|__neoIdleSignal|_neoSignal|_neoAbort|_neoCheck|__neoRootSets|__neoReadRootSets|__neoRootSetsFill(Single|Multi)\d+)$/],
   ['observation', /^(observe|stateSnapshot|_neoObs|_neoAdopt|_neoSettle|_neoRest|_neoRegistration|_obs|_scopeId|_scoped)$/],
   ['debug-metadata', /^(_graph|_dependencyGraph)$/],
 ];
@@ -258,6 +259,8 @@ const BREAKDOWN_GRAPHS = [
   { label: 'many-small', providers: 3, containers: 6 },
   // More rows than DISPATCH_LINEAR_MAX (packages/core/src/generator/dispatchEmitter.ts): the open output has its shared table here.
   { label: 'above-threshold', providers: 200, containers: 1 },
+  // More disposal slots than 128: `destroy` is split into `_neoDisposeEarly<n>` / `_neoDisposeLate<n>`, which must be counted as runtime helpers.
+  { label: 'disposable', providers: 200, containers: 1, disposable: true },
 ];
 const BREAKDOWN_CONFIGS = [
   { key: 'open-debug-off', closed: false, debug: false },
@@ -567,15 +570,15 @@ function measureContainer(graph, debug) {
 
 function breakdownReport() {
   const analyses = new Map();
-  const graphsOf = (providers, closed, containers) => {
-    const key = `${providers}:${closed}:${containers}`;
-    if (!analyses.has(key)) analyses.set(key, analyzeAll(providers, closed ? closedOption(providers) : '', containers));
+  const graphsOf = (providers, closed, containers, disposable) => {
+    const key = `${providers}:${closed}:${containers}:${disposable}`;
+    if (!analyses.has(key)) analyses.set(key, analyzeAll(providers, closed ? closedOption(providers) : '', containers, disposable));
     return analyses.get(key);
   };
-  const graphs = BREAKDOWN_GRAPHS.map(({ label, providers, containers }) => {
+  const graphs = BREAKDOWN_GRAPHS.map(({ label, providers, containers, disposable = false }) => {
     const configs = {};
     for (const { key, closed, debug } of BREAKDOWN_CONFIGS) {
-      const row = graphsOf(providers, closed, containers);
+      const row = graphsOf(providers, closed, containers, disposable);
       const parts = row.map((graph) => measureContainer(graph, debug));
       configs[key] = {
         total: parts.reduce((sum, part) => sum + part.total, 0),
