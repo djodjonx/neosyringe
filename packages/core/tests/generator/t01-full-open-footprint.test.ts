@@ -10,8 +10,9 @@ import { membersOf, perServiceMembers, type MemberKind } from '../helpers/short-
 /**
  * T01 footprint of the full profile in open mode. One class provider is one `_get_` accessor: it reads, builds
  * and fires the resolve event, with no `create_` and no `_direct_` beside it. A box that has no listener and no
- * test overrides holds no table of its own for them. The same registrations in closed mode and in the minimal
- * profile keep their creators and their `_direct_` accessors.
+ * test overrides holds no table of its own for them. The same registrations in closed mode keep their creators and
+ * their `_direct_` accessors; the minimal profile has no `create_` either: its `_direct_` builds the class in place
+ * (three `_direct_`, no `_get_`).
  */
 
 type Profile = 'full' | 'minimal';
@@ -333,10 +334,10 @@ describe('t01 both sides of the condition that inlines a creator', () => {
     expect(box.resolve(modules.T01Top)).toBe(top);
   });
 
-  it('P2 minimal open keeps create_ and _direct_, and has no _get_', () => {
+  it('P2 minimal open has no create_ and three _direct_, and has no _get_', () => {
     const options: Options = { profile: 'minimal', mode: 'open', testOverrides: false };
     const emitted = emit(configSource(options, CHAIN_CLASSES, CHAIN_INJECTIONS), options);
-    expect(methods(emitted.code, 'create_').length).toBe(3);
+    expect(methods(emitted.code, 'create_')).toEqual([]);
     expect(methods(emitted.code, '_direct_').length).toBe(3);
     expect(methods(emitted.code, '_get_')).toEqual([]);
     const modules = chainModules();
@@ -346,11 +347,11 @@ describe('t01 both sides of the condition that inlines a creator', () => {
     expect(box.resolve(modules.T01Top)).toBe(top);
   });
 
-  it('P2 minimal closed keeps create_ and _direct_, and has no _get_', () => {
+  it('P2 minimal closed has no create_ and three _direct_, and has no _get_', () => {
     const options: Options = { profile: 'minimal', mode: 'closed', testOverrides: false };
     const source = configSource(options, CHAIN_CLASSES, CHAIN_INJECTIONS, "optimization: { mode: 'closed', roots: [T01Top] },");
     const emitted = emit(source, options);
-    expect(methods(emitted.code, 'create_').length).toBe(3);
+    expect(methods(emitted.code, 'create_')).toEqual([]);
     expect(methods(emitted.code, '_direct_').length).toBe(3);
     expect(methods(emitted.code, '_get_')).toEqual([]);
   });

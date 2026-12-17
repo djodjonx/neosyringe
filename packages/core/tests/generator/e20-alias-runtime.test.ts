@@ -89,12 +89,14 @@ describe('E20 useExisting runtime', () => {
         if (cell.emitter === 'reference') {
           expect(containerText(env.built), `${name}: an alias has no creator`).not.toMatch(/create_(Logger|Audit|Sink)_/);
         } else {
-          // A short name holds no token. The optimized emitter writes a creator for each registration that is no alias (a class provider of the
-          // full open profile has none, its accessor builds it): the minimal profile keeps them all, so an alias creator would add to the count.
-          const registered = [...graphOf(env.built).nodes.values()].filter((node) => node.service.type !== 'alias' && node.service.type !== 'parent').length;
+          // A short name holds no token. The optimized emitter writes a creator for each registration that is no alias (a sync class provider of the
+          // full open profile has none, its accessor builds it). The minimal profile writes none for a sync class either, its `_direct_` builds it:
+          // the creators left are the registrations that are neither an alias, a parent, nor a sync class that is not multi.
+          const kept = [...graphOf(env.built).nodes.values()].filter((node) => node.service.type !== 'alias' && node.service.type !== 'parent'
+            && !(cell.profile === 'minimal' && node.service.implementationSymbol !== undefined && node.service.isAsync !== true)).length;
           const creators = membersOf(containerText(env.built), 'factory').length;
-          if (cell.profile === 'minimal') expect(creators, `${name}: one creator for each registration that is no alias`).toBe(registered);
-          else expect(creators, `${name}: no creator for an alias`).toBeLessThanOrEqual(registered);
+          if (cell.profile === 'minimal') expect(creators, `${name}: a creator for each registration that is no alias, parent or sync class`).toBe(kept);
+          else expect(creators, `${name}: no creator for an alias`).toBeLessThanOrEqual(kept);
         }
         if (cell.emitter === 'optimized' && cell.profile === 'minimal') {
           expect(containerText(env.built), `${name}: a minimal container has no resolve event, aliases included`).not.toContain('notifyResolve');
