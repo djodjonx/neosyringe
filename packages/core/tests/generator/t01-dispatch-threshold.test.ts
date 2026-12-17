@@ -237,6 +237,31 @@ export const box = defineBuilderConfig({ name: 'Box', injections: [${injections}
 `;
 }
 
+/**
+ * The members that fill a table or a root set, and those that dispose: one statement per registration lives here, in the blocks of the
+ * member (a fill sits inside the `if` of its method). The guards of a multi token in `_resolveInternal` are linear cases, not these.
+ */
+const FILL_MEMBER = /^(__neo\w+Table|__neo\w+Fill\d+|__neoReadRootSets|__neoFillRoot\w+|_neoDispose(Early|Late)\d+|_runDestroy|_close|destroy|_reconfigure)$/;
+
+/** The block of a fill or disposal member with the most statements that are not declarations: the per-registration lines of a generated body. */
+function largestFillBlock(code: string): { name: string; count: number } {
+  const file = ts.createSourceFile('generated.ts', code, ts.ScriptTarget.ES2022, true);
+  let largest = { name: '', count: 0 };
+  const visitBlocks = (owner: string, node: ts.Node): void => {
+    if (ts.isBlock(node)) {
+      const count = node.statements.filter((statement) => !ts.isVariableStatement(statement)).length;
+      if (count > largest.count) largest = { name: owner, count };
+    }
+    ts.forEachChild(node, (child) => visitBlocks(owner, child));
+  };
+  const visit = (node: ts.Node): void => {
+    if (ts.isMethodDeclaration(node) && ts.isIdentifier(node.name) && FILL_MEMBER.test(node.name.text)) visitBlocks(node.name.text, node);
+    else ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return largest;
+}
+
 interface Box {
   resolve(token: unknown): unknown;
   resolveAll(token: unknown): unknown[];
@@ -816,6 +841,22 @@ export const box = defineBuilderConfig({ name: 'Box', optimization: { mode: 'clo
       expect((failure as Error).message).toContain('disposal failed');
     });
   }, 120_000);
+
+  it('P34 no generated body holds more than 128 per-registration statements', () => {
+    const cases: Array<{ label: string; source: string; members: RegExp[] }> = [
+      { label: '3000 services', source: openSource(3000), members: [/private static __neoDispatch\b/] },
+      { label: '3000 closed roots', source: closedRootsSource(3000), members: [/private static __neoRoots\b/, /private static __neoRootSets\b/] },
+      { label: '200 multi tokens', source: openMultiSource(200), members: [/private static __neoLists\b/] },
+      { label: '200 multi roots', source: closedListsSource(200, 1), members: [/private static __neoRootLists\b/] },
+      { label: '600 disposal slots', source: disposalSource(300, 140, []), members: [/_neoDisposeEarly\d+\(/, /_neoDisposeLate\d+\(/] },
+    ];
+    for (const { label, source, members } of cases) {
+      const code = renderDefault(source);
+      for (const member of members) expect(code, `${label}: reaches ${member}`).toMatch(member);
+      const largest = largestFillBlock(code);
+      expect(largest.count, `${label}: the largest block is in \`${largest.name}\``).toBeLessThanOrEqual(DISPATCH_LINEAR_MAX);
+    }
+  }, 180_000);
 
   it('W1 emitLinearRead refuses an invalid accessor', () => {
     expect(() => emitLinearRead([{ keyExpression: 'Token', accessor: 'x(); evil()' }], 'single'))
