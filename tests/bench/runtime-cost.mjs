@@ -8,6 +8,8 @@
 // NEOSYRINGE_BENCH_OBSERVATION adds the observation axis (topic 22): a list of `off` (the build option is absent),
 // `on-no-subscriber` (the option is on, nobody listens) and `on-subscriber` (one sink that does nothing is subscribed to
 // the containers). Unset: no axis, the case keys and the report are what they always were.
+// NEOSYRINGE_BENCH_SIZE_ONLY=1 builds each case once and reports its module sizes, with no worker and no timing. The cases carry
+// no `metrics` and no `buildMs`. The report `params` keep their keys. It is the input of scripts/ci/size-budget.mjs.
 // NEOSYRINGE_BENCH_CALIBRATE_ONLY=1 calibrates every case, writes params.k and calibrateOnly, omits cases, and skips the process loop.
 // The module sizes of each case
 // (`module.raw`, `module.min`, `module.gzip`) are the size per mode; the build metric is the cost of the build option.
@@ -55,6 +57,7 @@ const knownModes = new Set(['open', 'closed']);
 const knownObservations = new Set(['off', 'on-no-subscriber', 'on-subscriber']);
 const observations = process.env.NEOSYRINGE_BENCH_OBSERVATION ? listEnv('NEOSYRINGE_BENCH_OBSERVATION', '') : [undefined];
 const calibrateOnly = process.env.NEOSYRINGE_BENCH_CALIBRATE_ONLY === '1';
+const sizeOnly = process.env.NEOSYRINGE_BENCH_SIZE_ONLY === '1';
 const provenance = {
   schemaVersion: 1,
   compiler: buildIdentity(coreRoot),
@@ -858,6 +861,29 @@ function buildRepeated(spec) {
   return { source, rows };
 }
 
+function moduleSizes(source) {
+  const min = esbuild.transformSync(source, { minify: true, format: 'esm', target: 'es2022' }).code;
+  return {
+    raw: Buffer.byteLength(source),
+    min: Buffer.byteLength(min),
+    gzip: gzipSync(Buffer.from(min)).length,
+    sha256: sha256(source),
+  };
+}
+
+function assembleSizeOnly(item) {
+  return {
+    shape: item.spec.shape,
+    profile: item.spec.profile,
+    mode: item.spec.mode,
+    size: item.spec.size,
+    ...(item.spec.observation === undefined ? {} : { observation: item.spec.observation }),
+    checksum: item.checksum,
+    resolveCount: item.caseCount,
+    module: moduleSizes(item.source),
+  };
+}
+
 function assemble(spec, buildRows, source, runs) {
   if (runs.length !== processes) throw new Error('missing process sample');
   const resolveCountUsed = runs[0].count;
@@ -867,7 +893,6 @@ function assemble(spec, buildRows, source, runs) {
   }
   if (!runs[0].k || runs.some((run) => JSON.stringify(run.k) !== kText)) throw new Error('batch k mismatch');
   const checksum = checksumOf(spec.size, resolveCountUsed);
-  const min = esbuild.transformSync(source, { minify: true, format: 'esm', target: 'es2022' }).code;
   const metrics = {};
   const names = Object.keys(runs[0].metrics);
   for (const name of names) {
@@ -902,12 +927,7 @@ function assemble(spec, buildRows, source, runs) {
     checksum,
     resolveCount: resolveCountUsed,
     buildMs,
-    module: {
-      raw: Buffer.byteLength(source),
-      min: Buffer.byteLength(min),
-      gzip: gzipSync(Buffer.from(min)).length,
-      sha256: sha256(source),
-    },
+    module: moduleSizes(source),
     metrics,
     flags: JSON.stringify(runs[0].flags),
     heapFlags: JSON.stringify(runs[0].heapFlags),
@@ -936,6 +956,10 @@ try {
             const caseCount = resolveCountFor(shape, size);
             const checksum = checksumOf(size, caseCount);
             try {
+              if (sizeOnly) {
+                built.push({ spec, checksum, caseCount, source: buildModule(spec), buildRows: [], runs: [] });
+                continue;
+              }
               const compiled = buildRepeated(spec);
               const file = path.join(work, `case-${shape}-${profile}-${mode}-${size}${observation === undefined ? '' : `-${observation}`}.mjs`);
               writeFileSync(file, compiled.source);
@@ -955,7 +979,7 @@ try {
   // NEOSYRINGE_BENCH_K_FROM locks that k. A lock whose probe misses the minimum is a case error.
   const prescribed = prescribedTable();
   for (const item of built) {
-    if (item.error) continue;
+    if (item.error || sizeOnly) continue;
     try {
       const locked = lockedK(prescribed, item.spec);
       const run = runWorker(item.file, locked, clock.minimumNs, true);
@@ -971,7 +995,7 @@ try {
       console.error(`${item.spec.shape} ${item.spec.profile} ${item.spec.mode} ${item.spec.size}: ${item.error}`);
     }
   }
-  if (!calibrateOnly) for (let processIndex = 0; processIndex < processes; processIndex += 1) {
+  if (!calibrateOnly && !sizeOnly) for (let processIndex = 0; processIndex < processes; processIndex += 1) {
     const order = built.map((_, index) => index);
     if (processIndex % 2 === 1) order.reverse();
     for (const index of order) {
@@ -1057,7 +1081,7 @@ const cases = built.map((item) => {
     };
   }
   try {
-    return assemble(item.spec, item.buildRows, item.source, item.runs);
+    return sizeOnly ? assembleSizeOnly(item) : assemble(item.spec, item.buildRows, item.source, item.runs);
   } catch (error) {
     console.error(`${item.spec.shape} ${item.spec.profile} ${item.spec.mode} ${item.spec.size}: ${messageOf(error)}`);
     return {
