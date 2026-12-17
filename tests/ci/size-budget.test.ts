@@ -110,16 +110,18 @@ describe('size budget', () => {
     }
   }, REAL_TIMEOUT);
 
-  it('minimal budget equals the record, full stays 385.15', async () => {
+  it('both budgets equal the new record, below the base budgets', async () => {
     const surface = (await import(pathToFileURL(lib).href)) as LibSurface;
-    // The base budget of minimal was 390.15, with one creator and one accessor for each class service.
-    expect(surface.SIZE_BUDGET.minimal).toBeLessThan(390.15);
-    expect(surface.SIZE_BUDGET.full).toBe(385.15);
-    // Measured on this checkout: the minimal row is on its budget (no `record=` is left to record), the full row is unchanged.
+    // The base budgets were full 385.15 and minimal 366.15: a budget only goes down.
+    expect(surface.SIZE_BUDGET.full).toBeLessThan(385.15);
+    expect(surface.SIZE_BUDGET.minimal).toBeLessThan(366.15);
+    // Measured on this checkout: both rows are on their budget (no `record=` is left to record).
     const run = cleanCheck();
     expect(run.status, run.stderr).toBe(0);
-    expect(lineOf(run.stdout, 'minimal'), run.stdout).toMatch(/^minimal measured=\d+\.\d{2} budget=\d+\.\d{2} diff=0\.00$/);
-    expect(lineOf(run.stdout, 'full'), run.stdout).toMatch(/^full measured=385\.15 budget=385\.15 diff=0\.00$/);
+    for (const profile of ['full', 'minimal'] as const) {
+      expect(lineOf(run.stdout, profile), run.stdout).toMatch(/^(full|minimal) measured=\d+\.\d{2} budget=\d+\.\d{2} diff=0\.00$/);
+      expect(measuredOf(run, profile), run.stdout).toBe(surface.SIZE_BUDGET[profile].toFixed(2));
+    }
   }, REAL_TIMEOUT);
 
   it('budget equal passes, one step above exits 1', () => {

@@ -413,3 +413,136 @@ describe('t01 both sides of the condition that inlines a creator', () => {
     expect(box.resolve(token)).toEqual({ n: 7 });
   });
 });
+
+const open_ = open;
+
+/** How many times `text` holds `needle`. */
+function countOf(text: string, needle: string): number {
+  return text.split(needle).length - 1;
+}
+
+/** The text of the one member of `kind` that names `fragment`. */
+function memberText(code: string, kind: MemberKind, fragment: string): string {
+  const found = membersOf(code, kind).filter((member) => member.text.includes(fragment));
+  if (found.length !== 1) throw new Error(`expected one ${kind} member naming ${fragment}, found ${found.length}`);
+  return found[0]!.text;
+}
+
+const MADE_CLASSES = `
+  export class T01Leaf { n = 1; }
+  export class T01Port { id = 'port'; }
+  interface T01Made { n: number }
+  const made = useInterface<T01Made>();
+`;
+const MADE_INJECTIONS = `
+  { token: T01Leaf },
+  { token: made, useFactory: true, dependencies: [], provider: () => ({ n: 2 }) },
+`;
+
+describe('t01 a cache read is one read where the class is built in place', () => {
+  it('P1d a class singleton _get_ reads the cache once, other kinds keep the presence test', () => {
+    const open: Options = { profile: 'full', mode: 'open', testOverrides: false };
+    const opened = emit(configSource(open, MADE_CLASSES, MADE_INJECTIONS), open);
+    const classGet = memberText(opened.code, 'read', 'T01Leaf');
+    expect(countOf(classGet, 'instances.has(')).toBe(0);
+    expect(countOf(classGet, 'instances.get(')).toBe(1);
+    const factoryGet = memberText(opened.code, 'read', 'T01Made');
+    expect(countOf(factoryGet, 'instances.has(')).toBeGreaterThan(0);
+
+    // An alias target is not built in place: its `_direct_` keeps the presence test.
+    const aliased = emit(configSource(open, MADE_CLASSES, `${MADE_INJECTIONS} { token: T01Port, useExisting: T01Leaf },`), open);
+    expect(countOf(memberText(aliased.code, 'direct', 'T01Leaf'), 'instances.has(')).toBeGreaterThan(0);
+
+    // Full closed keeps its creator and its `_direct_`, which keeps the presence test.
+    const closed: Options = { profile: 'full', mode: 'closed', testOverrides: false };
+    const closedSource = configSource(closed, MADE_CLASSES, MADE_INJECTIONS, "optimization: { mode: 'closed', roots: [T01Leaf] },");
+    const closedEmitted = emit(closedSource, closed);
+    expect(countOf(memberText(closedEmitted.code, 'direct', 'T01Leaf'), 'instances.has(')).toBeGreaterThan(0);
+
+    // Reads keep their meaning: one build, the same instance on a warm read.
+    const modules = { ...chainModules(), T01Port: class T01Port {} };
+    const box = open_(load(opened, modules));
+    expect(box.resolve(modules.T01Leaf)).toBe(box.resolve(modules.T01Leaf));
+  });
+
+  it('P1d the minimal _direct_ of a class singleton reads the cache once, open and closed', () => {
+    for (const mode of ['open', 'closed'] as const) {
+      const options: Options = { profile: 'minimal', mode, testOverrides: false };
+      const optimization = mode === 'closed' ? "optimization: { mode: 'closed', roots: [T01Leaf] }," : '';
+      const emitted = emit(configSource(options, MADE_CLASSES, MADE_INJECTIONS, optimization), options);
+      const direct = memberText(emitted.code, 'direct', 'T01Leaf');
+      expect(countOf(direct, 'instances.has('), `${mode}: ${direct}`).toBe(0);
+      expect(countOf(direct, 'instances.get('), `${mode}: ${direct}`).toBe(1);
+      const modules = chainModules();
+      const box = open_(load(emitted, { ...modules, T01Port: class T01Port {} }));
+      expect(box.resolve(modules.T01Leaf)).toBe(box.resolve(modules.T01Leaf));
+    }
+  });
+});
+
+interface Listened {
+  resolveListeners: Set<ResolveListener>;
+}
+
+/** Counts the iterations of the listener set a box holds now: `for...of` asks the set for its iterator. */
+function countIterations(box: Box): { count: () => number; reset: () => void } {
+  const set = (box as unknown as Listened).resolveListeners;
+  const original = set[Symbol.iterator].bind(set);
+  let iterations = 0;
+  Object.defineProperty(set, Symbol.iterator, {
+    configurable: true,
+    value: () => {
+      iterations += 1;
+      return original();
+    },
+  });
+  return { count: () => iterations, reset: () => { iterations = 0; } };
+}
+
+describe('t01 an empty listener set is not iterated, a late listener still hears the resolve', () => {
+  const variants: ReadonlyArray<readonly [Mode, string]> = [
+    ['open', ''],
+    ['closed', "optimization: { mode: 'closed', roots: [T01Top] },"],
+  ];
+
+  it('P1e no listener, no iteration; a late listener gets [token, instance]', () => {
+    for (const [mode, optimization] of variants) {
+      const options: Options = { profile: 'full', mode, testOverrides: false };
+      const emitted = emit(configSource(options, CHAIN_CLASSES, CHAIN_INJECTIONS, optimization), options);
+      const modules = chainModules();
+      const make = load(emitted, modules);
+      const first = open_(make);
+      const second = open_(make);
+
+      // A warm resolve, no listener: the set is not iterated.
+      const warm = first.resolve(modules.T01Top);
+      const none = countIterations(first);
+      expect(first.resolve(modules.T01Top), mode).toBe(warm);
+      expect(none.count(), `${mode} no listener`).toBe(0);
+
+      // After on() then unsubscribe the set is empty again, and still not iterated.
+      const stop = first.on('resolve', () => undefined);
+      const emptied = countIterations(first);
+      stop();
+      expect(first.resolve(modules.T01Top)).toBe(warm);
+      expect(emptied.count(), `${mode} after unsubscribe`).toBe(0);
+
+      // A listener added after a warm resolve gets the token and the very object resolve returned, on two containers.
+      const heard: Array<[unknown, unknown]> = [];
+      first.on('resolve', (token, instance) => heard.push([token, instance]));
+      expect(first.resolve(modules.T01Top)).toBe(warm);
+      expect(heard.at(-1), mode).toEqual([modules.T01Top, warm]);
+      expect(heard.at(-1)?.[1], mode).toBe(warm);
+
+      const otherWarm = second.resolve(modules.T01Top);
+      const otherHeard: Array<[unknown, unknown]> = [];
+      second.on('resolve', (token, instance) => otherHeard.push([token, instance]));
+      const heardBefore = heard.length;
+      expect(second.resolve(modules.T01Top)).toBe(otherWarm);
+      expect(otherWarm).not.toBe(warm);
+      expect(otherHeard.at(-1)?.[0], mode).toBe(modules.T01Top);
+      expect(otherHeard.at(-1)?.[1], mode).toBe(otherWarm);
+      expect(heard.length, mode).toBe(heardBefore);
+    }
+  });
+});
