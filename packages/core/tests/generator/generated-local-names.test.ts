@@ -192,7 +192,7 @@ ${container(cell, 'neighbour', '{ token: Plain, useFactory: true, dependencies: 
   });
 
   it('classes named instance and result resolve to their own instance', async () => {
-    // `instance` (optimized, minimal) and `result` (reference, a transient factory that answers undefined) are the shapes that
+    // `instance` (optimized, minimal) and `result` (reference, read as `{ all: result }` by a factory, below) are the shapes that
     // fail on the base; every other name of the loop is a guard: the generated local of that name never meets the class.
     const GUARDS = ['instance', 'result', 'key', 'host', 'all', 'target', 'options', 'apply', 'factory', 'entries'];
     for (const name of GUARDS) {
@@ -212,13 +212,19 @@ ${container(cell, 'box', `{ token: ${name} }, { token: Other }`)}
         });
       }
     }
+    // `result` read as `{ all: result }` by a factory: the generated local `result` of the reference emitter met the class.
     for (const cell of CELLS.filter((candidate) => candidate.emitter === 'reference')) {
       const source = `${HEAD}
 export class result { readonly own = 'result'; }
-${container(cell, 'box', "{ token: result, lifecycle: 'transient', useFactory: true, dependencies: [], provider: () => undefined }")}
+export class Host { constructor(readonly items: readonly result[]) {} }
+${container(cell, 'box', '{ token: result, provider: result, multi: true }, { token: Host, useFactory: true, dependencies: [{ all: result }], provider: (ctx) => new Host(ctx.resolveAll(result)) }')}
 `;
       await withBuilt(source, { emitter: cell.emitter, shared: true }, (built) => {
-        expect(attempt(() => one(built.box(), built.exports.result)), `result transient ${label(cell)}`).toEqual({ value: undefined });
+        const outcome = attempt(() => {
+          const items = read(one(built.box(), built.exports.Host), 'items');
+          return Array.isArray(items) ? items.map((item) => read(item, 'own')) : items;
+        });
+        expect(outcome, `result all ${label(cell)}`).toEqual({ value: ['result'] });
       });
     }
   });
