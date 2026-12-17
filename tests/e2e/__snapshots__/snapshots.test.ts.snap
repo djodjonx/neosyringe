@@ -190,6 +190,7 @@ class NeoContainer {
   }
 
   private notifyResolve(token: unknown, instance: unknown): void {
+    if (this.resolveListeners.size === 0) return;
     for (const listener of this.resolveListeners) {
       try {
         listener(token, instance);
@@ -354,9 +355,8 @@ class NeoContainer {
   }
   
   private _get_Reader_f4a196a6(): InstanceType<typeof Import_0.Reader> {
-    let __neoValue: InstanceType<typeof Import_0.Reader>;
-    if (this.instances.has(Import_0.Reader)) __neoValue = this.instances.get(Import_0.Reader) as InstanceType<typeof Import_0.Reader>;
-    else {
+    let __neoValue: InstanceType<typeof Import_0.Reader> = this.instances.get(Import_0.Reader) as InstanceType<typeof Import_0.Reader>;
+    if (__neoValue === undefined) {
       __neoValue = new Import_0.Reader(this._get_ILogger_40a89407() as ConstructorParameters<typeof Import_0.Reader>[0]);
       this.instances.set(Import_0.Reader, __neoValue);
     }
@@ -425,6 +425,7 @@ class NeoContainer {
   }
 
   private notifyResolve(token: unknown, instance: unknown): void {
+    if (this.resolveListeners.size === 0) return;
     for (const listener of this.resolveListeners) {
       try {
         listener(token, instance);
@@ -563,7 +564,8 @@ class NeoContainer {
   // -- Accessors --
   
   private _direct_ConsoleLogger_0ae00c12(): InstanceType<typeof Import_0.ConsoleLogger> {
-    if (this.instances.has(Import_0.ConsoleLogger)) return this.instances.get(Import_0.ConsoleLogger) as InstanceType<typeof Import_0.ConsoleLogger>;
+    const cached = this.instances.get(Import_0.ConsoleLogger) as InstanceType<typeof Import_0.ConsoleLogger>;
+    if (cached !== undefined) return cached;
     const instance = new Import_0.ConsoleLogger();
     this.instances.set(Import_0.ConsoleLogger, instance);
     return instance;
@@ -578,7 +580,8 @@ class NeoContainer {
   }
   
   private _direct_Reader_f4a196a6(): InstanceType<typeof Import_0.Reader> {
-    if (this.instances.has(Import_0.Reader)) return this.instances.get(Import_0.Reader) as InstanceType<typeof Import_0.Reader>;
+    const cached = this.instances.get(Import_0.Reader) as InstanceType<typeof Import_0.Reader>;
+    if (cached !== undefined) return cached;
     const instance = new Import_0.Reader(this._direct_ILogger_40a89407() as ConstructorParameters<typeof Import_0.Reader>[0]);
     this.instances.set(Import_0.Reader, instance);
     return instance;
@@ -753,7 +756,8 @@ class NeoContainer {
   // -- Accessors --
   
   private _direct_ConsoleLogger_0ae00c12(): InstanceType<typeof Import_0.ConsoleLogger> {
-    if (this.instances.has(Import_0.ConsoleLogger)) return this.instances.get(Import_0.ConsoleLogger) as InstanceType<typeof Import_0.ConsoleLogger>;
+    const cached = this.instances.get(Import_0.ConsoleLogger) as InstanceType<typeof Import_0.ConsoleLogger>;
+    if (cached !== undefined) return cached;
     const instance = new Import_0.ConsoleLogger();
     this.instances.set(Import_0.ConsoleLogger, instance);
     return instance;
@@ -768,7 +772,8 @@ class NeoContainer {
   }
   
   private _direct_Reader_f4a196a6(): InstanceType<typeof Import_0.Reader> {
-    if (this.instances.has(Import_0.Reader)) return this.instances.get(Import_0.Reader) as InstanceType<typeof Import_0.Reader>;
+    const cached = this.instances.get(Import_0.Reader) as InstanceType<typeof Import_0.Reader>;
+    if (cached !== undefined) return cached;
     const instance = new Import_0.Reader(this._direct_ILogger_40a89407() as ConstructorParameters<typeof Import_0.Reader>[0]);
     this.instances.set(Import_0.Reader, instance);
     return instance;
@@ -2043,9 +2048,8 @@ class NeoContainer {
   // -- Accessors --
   
   private _get_ILogger_40a89407(): InstanceType<typeof Import_0.ConsoleLogger> {
-    let __neoValue: InstanceType<typeof Import_0.ConsoleLogger>;
-    if (this.instances.has("ILogger_40a89407")) __neoValue = this.instances.get("ILogger_40a89407") as InstanceType<typeof Import_0.ConsoleLogger>;
-    else {
+    let __neoValue: InstanceType<typeof Import_0.ConsoleLogger> = this.instances.get("ILogger_40a89407") as InstanceType<typeof Import_0.ConsoleLogger>;
+    if (__neoValue === undefined) {
       __neoValue = new Import_0.ConsoleLogger();
       this.instances.set("ILogger_40a89407", __neoValue);
     }
@@ -2054,9 +2058,8 @@ class NeoContainer {
   }
   
   private _get_IDatabase_5d4f4cb7(): InstanceType<typeof Import_0.PostgresDB> {
-    let __neoValue: InstanceType<typeof Import_0.PostgresDB>;
-    if (this.instances.has("IDatabase_5d4f4cb7")) __neoValue = this.instances.get("IDatabase_5d4f4cb7") as InstanceType<typeof Import_0.PostgresDB>;
-    else {
+    let __neoValue: InstanceType<typeof Import_0.PostgresDB> = this.instances.get("IDatabase_5d4f4cb7") as InstanceType<typeof Import_0.PostgresDB>;
+    if (__neoValue === undefined) {
       __neoValue = new Import_0.PostgresDB(this._get_ILogger_40a89407());
       this.instances.set("IDatabase_5d4f4cb7", __neoValue);
     }
@@ -2065,9 +2068,8 @@ class NeoContainer {
   }
   
   private _get_ICache_d95eb76f(): InstanceType<typeof Import_0.RedisCache> {
-    let __neoValue: InstanceType<typeof Import_0.RedisCache>;
-    if (this.instances.has("ICache_d95eb76f")) __neoValue = this.instances.get("ICache_d95eb76f") as InstanceType<typeof Import_0.RedisCache>;
-    else {
+    let __neoValue: InstanceType<typeof Import_0.RedisCache> = this.instances.get("ICache_d95eb76f") as InstanceType<typeof Import_0.RedisCache>;
+    if (__neoValue === undefined) {
       __neoValue = new Import_0.RedisCache(this._get_ILogger_40a89407());
       this.instances.set("ICache_d95eb76f", __neoValue);
     }
@@ -2076,9 +2078,8 @@ class NeoContainer {
   }
   
   private _get_UserRepository_ccb9cdae(): InstanceType<typeof Import_0.UserRepository> {
-    let __neoValue: InstanceType<typeof Import_0.UserRepository>;
-    if (this.instances.has(Import_0.UserRepository)) __neoValue = this.instances.get(Import_0.UserRepository) as InstanceType<typeof Import_0.UserRepository>;
-    else {
+    let __neoValue: InstanceType<typeof Import_0.UserRepository> = this.instances.get(Import_0.UserRepository) as InstanceType<typeof Import_0.UserRepository>;
+    if (__neoValue === undefined) {
       __neoValue = new Import_0.UserRepository(this._get_IDatabase_5d4f4cb7(), this._get_ICache_d95eb76f());
       this.instances.set(Import_0.UserRepository, __neoValue);
     }
@@ -2087,9 +2088,8 @@ class NeoContainer {
   }
   
   private _get_UserService_883381ff(): InstanceType<typeof Import_0.UserService> {
-    let __neoValue: InstanceType<typeof Import_0.UserService>;
-    if (this.instances.has(Import_0.UserService)) __neoValue = this.instances.get(Import_0.UserService) as InstanceType<typeof Import_0.UserService>;
-    else {
+    let __neoValue: InstanceType<typeof Import_0.UserService> = this.instances.get(Import_0.UserService) as InstanceType<typeof Import_0.UserService>;
+    if (__neoValue === undefined) {
       __neoValue = new Import_0.UserService(this._get_UserRepository_ccb9cdae(), this._get_ILogger_40a89407());
       this.instances.set(Import_0.UserService, __neoValue);
     }
@@ -2098,9 +2098,8 @@ class NeoContainer {
   }
   
   private _get_AuthService_2d28d7a2(): InstanceType<typeof Import_0.AuthService> {
-    let __neoValue: InstanceType<typeof Import_0.AuthService>;
-    if (this.instances.has(Import_0.AuthService)) __neoValue = this.instances.get(Import_0.AuthService) as InstanceType<typeof Import_0.AuthService>;
-    else {
+    let __neoValue: InstanceType<typeof Import_0.AuthService> = this.instances.get(Import_0.AuthService) as InstanceType<typeof Import_0.AuthService>;
+    if (__neoValue === undefined) {
       __neoValue = new Import_0.AuthService(this._get_UserService_883381ff(), this._get_ILogger_40a89407());
       this.instances.set(Import_0.AuthService, __neoValue);
     }
@@ -2169,6 +2168,7 @@ class NeoContainer {
   }
 
   private notifyResolve(token: unknown, instance: unknown): void {
+    if (this.resolveListeners.size === 0) return;
     for (const listener of this.resolveListeners) {
       try {
         listener(token, instance);
@@ -2317,9 +2317,8 @@ class NeoContainer {
   // -- Accessors --
   
   private _get_ILogger_40a89407(): InstanceType<typeof Import_0.ConsoleLogger> {
-    let __neoValue: InstanceType<typeof Import_0.ConsoleLogger>;
-    if (this.instances.has("ILogger_40a89407")) __neoValue = this.instances.get("ILogger_40a89407") as InstanceType<typeof Import_0.ConsoleLogger>;
-    else {
+    let __neoValue: InstanceType<typeof Import_0.ConsoleLogger> = this.instances.get("ILogger_40a89407") as InstanceType<typeof Import_0.ConsoleLogger>;
+    if (__neoValue === undefined) {
       __neoValue = new Import_0.ConsoleLogger();
       this.instances.set("ILogger_40a89407", __neoValue);
     }
@@ -2388,6 +2387,7 @@ class NeoContainer {
   }
 
   private notifyResolve(token: unknown, instance: unknown): void {
+    if (this.resolveListeners.size === 0) return;
     for (const listener of this.resolveListeners) {
       try {
         listener(token, instance);
@@ -2537,9 +2537,8 @@ class NeoContainer {
   // -- Accessors --
   
   private _get_NewService_4f96ffdd(): InstanceType<typeof Import_0.NewService> {
-    let __neoValue: InstanceType<typeof Import_0.NewService>;
-    if (this.instances.has(Import_0.NewService)) __neoValue = this.instances.get(Import_0.NewService) as InstanceType<typeof Import_0.NewService>;
-    else {
+    let __neoValue: InstanceType<typeof Import_0.NewService> = this.instances.get(Import_0.NewService) as InstanceType<typeof Import_0.NewService>;
+    if (__neoValue === undefined) {
       __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof Import_0.NewService>[0]>("LegacyService_46f42bdb"); const __neoBuilt = new Import_0.NewService(__neoArg0); if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
       this.instances.set(Import_0.NewService, __neoValue);
     }
@@ -2618,6 +2617,7 @@ class NeoContainer {
   }
 
   private notifyResolve(token: unknown, instance: unknown): void {
+    if (this.resolveListeners.size === 0) return;
     for (const listener of this.resolveListeners) {
       try {
         listener(token, instance);
@@ -2811,9 +2811,8 @@ class NeoContainer {
   // -- Accessors --
   
   private _get_SingletonService_ef57b246(): InstanceType<typeof Import_0.SingletonService> {
-    let __neoValue: InstanceType<typeof Import_0.SingletonService>;
-    if (this.instances.has(Import_0.SingletonService)) __neoValue = this.instances.get(Import_0.SingletonService) as InstanceType<typeof Import_0.SingletonService>;
-    else {
+    let __neoValue: InstanceType<typeof Import_0.SingletonService> = this.instances.get(Import_0.SingletonService) as InstanceType<typeof Import_0.SingletonService>;
+    if (__neoValue === undefined) {
       __neoValue = new Import_0.SingletonService();
       this.instances.set(Import_0.SingletonService, __neoValue);
     }
@@ -2888,6 +2887,7 @@ class NeoContainer {
   }
 
   private notifyResolve(token: unknown, instance: unknown): void {
+    if (this.resolveListeners.size === 0) return;
     for (const listener of this.resolveListeners) {
       try {
         listener(token, instance);
@@ -3038,9 +3038,8 @@ class NeoContainer {
   // -- Accessors --
   
   private _get_AppService_f5397b19(): InstanceType<typeof Import_0.AppService> {
-    let __neoValue: InstanceType<typeof Import_0.AppService>;
-    if (this.instances.has(Import_0.AppService)) __neoValue = this.instances.get(Import_0.AppService) as InstanceType<typeof Import_0.AppService>;
-    else {
+    let __neoValue: InstanceType<typeof Import_0.AppService> = this.instances.get(Import_0.AppService) as InstanceType<typeof Import_0.AppService>;
+    if (__neoValue === undefined) {
       __neoValue = new Import_0.AppService();
       this.instances.set(Import_0.AppService, __neoValue);
     }
@@ -3119,6 +3118,7 @@ class NeoContainer {
   }
 
   private notifyResolve(token: unknown, instance: unknown): void {
+    if (this.resolveListeners.size === 0) return;
     for (const listener of this.resolveListeners) {
       try {
         listener(token, instance);
@@ -3310,9 +3310,8 @@ class NeoContainer {
   }
   
   private _get_ApiService_75972c9e(): InstanceType<typeof Import_0.ApiService> {
-    let __neoValue: InstanceType<typeof Import_0.ApiService>;
-    if (this.instances.has(Import_0.ApiService)) __neoValue = this.instances.get(Import_0.ApiService) as InstanceType<typeof Import_0.ApiService>;
-    else {
+    let __neoValue: InstanceType<typeof Import_0.ApiService> = this.instances.get(Import_0.ApiService) as InstanceType<typeof Import_0.ApiService>;
+    if (__neoValue === undefined) {
       __neoValue = new Import_0.ApiService(this._get_PropertyToken_ApiService_apiUrl_8db03951() as ConstructorParameters<typeof Import_0.ApiService>[0]);
       this.instances.set(Import_0.ApiService, __neoValue);
     }
@@ -3404,6 +3403,7 @@ class NeoContainer {
   }
 
   private notifyResolve(token: unknown, instance: unknown): void {
+    if (this.resolveListeners.size === 0) return;
     for (const listener of this.resolveListeners) {
       try {
         listener(token, instance);
@@ -3615,9 +3615,8 @@ class NeoContainer {
   }
   
   private _get_Handler_b7a17611(): InstanceType<typeof Import_0.Handler> {
-    let __neoValue: InstanceType<typeof Import_0.Handler>;
-    if (this.instances.has(Import_0.Handler)) __neoValue = this.instances.get(Import_0.Handler) as InstanceType<typeof Import_0.Handler>;
-    else {
+    let __neoValue: InstanceType<typeof Import_0.Handler> = this.instances.get(Import_0.Handler) as InstanceType<typeof Import_0.Handler>;
+    if (__neoValue === undefined) {
       __neoValue = new Import_0.Handler(this._get_IRequest_14ace9a4() as ConstructorParameters<typeof Import_0.Handler>[0], this._get_PropertyToken_Handler_retries_69193ec7() as ConstructorParameters<typeof Import_0.Handler>[1]);
       this.instances.set(Import_0.Handler, __neoValue);
     }
@@ -3737,6 +3736,7 @@ class NeoContainer {
   }
 
   private notifyResolve(token: unknown, instance: unknown): void {
+    if (this.resolveListeners.size === 0) return;
     for (const listener of this.resolveListeners) {
       try {
         listener(token, instance);
@@ -4211,9 +4211,8 @@ class NeoContainer {
   // -- Accessors --
   
   private _get_Logger_8b5cbb1b(): InstanceType<typeof Import_0.Logger> {
-    let __neoValue: InstanceType<typeof Import_0.Logger>;
-    if (this.instances.has(Import_0.Logger)) __neoValue = this.instances.get(Import_0.Logger) as InstanceType<typeof Import_0.Logger>;
-    else {
+    let __neoValue: InstanceType<typeof Import_0.Logger> = this.instances.get(Import_0.Logger) as InstanceType<typeof Import_0.Logger>;
+    if (__neoValue === undefined) {
       __neoValue = new Import_0.Logger();
       this.instances.set(Import_0.Logger, __neoValue);
     }
@@ -4222,9 +4221,8 @@ class NeoContainer {
   }
   
   private _get_UserService_883381ff(): InstanceType<typeof Import_0.UserService> {
-    let __neoValue: InstanceType<typeof Import_0.UserService>;
-    if (this.instances.has(Import_0.UserService)) __neoValue = this.instances.get(Import_0.UserService) as InstanceType<typeof Import_0.UserService>;
-    else {
+    let __neoValue: InstanceType<typeof Import_0.UserService> = this.instances.get(Import_0.UserService) as InstanceType<typeof Import_0.UserService>;
+    if (__neoValue === undefined) {
       __neoValue = new Import_0.UserService(this._get_Logger_8b5cbb1b());
       this.instances.set(Import_0.UserService, __neoValue);
     }
@@ -4293,6 +4291,7 @@ class NeoContainer {
   }
 
   private notifyResolve(token: unknown, instance: unknown): void {
+    if (this.resolveListeners.size === 0) return;
     for (const listener of this.resolveListeners) {
       try {
         listener(token, instance);
@@ -4437,9 +4436,8 @@ class NeoContainer {
   // -- Accessors --
   
   private _get_SimpleService_0c8fd872(): InstanceType<typeof Import_0.SimpleService> {
-    let __neoValue: InstanceType<typeof Import_0.SimpleService>;
-    if (this.instances.has(Import_0.SimpleService)) __neoValue = this.instances.get(Import_0.SimpleService) as InstanceType<typeof Import_0.SimpleService>;
-    else {
+    let __neoValue: InstanceType<typeof Import_0.SimpleService> = this.instances.get(Import_0.SimpleService) as InstanceType<typeof Import_0.SimpleService>;
+    if (__neoValue === undefined) {
       __neoValue = new Import_0.SimpleService();
       this.instances.set(Import_0.SimpleService, __neoValue);
     }
@@ -4508,6 +4506,7 @@ class NeoContainer {
   }
 
   private notifyResolve(token: unknown, instance: unknown): void {
+    if (this.resolveListeners.size === 0) return;
     for (const listener of this.resolveListeners) {
       try {
         listener(token, instance);

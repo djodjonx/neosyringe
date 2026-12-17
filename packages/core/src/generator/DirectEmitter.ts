@@ -154,6 +154,7 @@ function eventMembers(className: string, sharedListeners: boolean): string {
   }
 
   private notifyResolve(token: unknown, instance: unknown): void {
+    if (this.resolveListeners.size === 0) return;
     for (const listener of this.resolveListeners) {
       try {
         listener(token, instance);

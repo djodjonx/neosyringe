@@ -40,10 +40,8 @@ class NeoContainer_9e11d69d3a3b9035656f9448 {
     // -- Factories --
     // -- Accessors --
     $a() {
-        let __neoValue;
-        if (this.instances.has("ILogger_2b702d81"))
-            __neoValue = this.instances.get("ILogger_2b702d81");
-        else {
+        let __neoValue = this.instances.get("ILogger_2b702d81");
+        if (__neoValue === undefined) {
             __neoValue = new ConsoleLogger();
             this.instances.set("ILogger_2b702d81", __neoValue);
         }
@@ -51,10 +49,8 @@ class NeoContainer_9e11d69d3a3b9035656f9448 {
         return __neoValue;
     }
     $b() {
-        let __neoValue;
-        if (this.instances.has(Db))
-            __neoValue = this.instances.get(Db);
-        else {
+        let __neoValue = this.instances.get(Db);
+        if (__neoValue === undefined) {
             __neoValue = new Db();
             this.instances.set(Db, __neoValue);
         }
@@ -62,10 +58,8 @@ class NeoContainer_9e11d69d3a3b9035656f9448 {
         return __neoValue;
     }
     $c() {
-        let __neoValue;
-        if (this.instances.has(UserService))
-            __neoValue = this.instances.get(UserService);
-        else {
+        let __neoValue = this.instances.get(UserService);
+        if (__neoValue === undefined) {
             __neoValue = new UserService(this.$a(), this.$b());
             this.instances.set(UserService, __neoValue);
         }
@@ -121,6 +115,8 @@ class NeoContainer_9e11d69d3a3b9035656f9448 {
         return () => { this.resolveListeners.delete(listener); };
     }
     notifyResolve(token, instance) {
+        if (this.resolveListeners.size === 0)
+            return;
         for (const listener of this.resolveListeners) {
             try {
                 listener(token, instance);

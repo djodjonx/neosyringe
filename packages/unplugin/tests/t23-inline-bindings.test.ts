@@ -216,7 +216,7 @@ describe('T23-G2 a renamed import keeps its local binding', () => {
     expect(row, 'the row of the local binding').toBeDefined();
     expect(memberKindOf(row ?? ''), 'calls the reader of the registration').toBe('read');
     expect(memberBuilding(code, 'Renamed'), 'the reader that builds the class under its local binding').toBe(row);
-    expect(code).toContain('this.instances.has(Renamed)');
+    expect(code).toContain('this.instances.get(Renamed)');
     expect(code).not.toMatch(/new Logger\(/);
     expect(code).not.toContain('__neo_Import_');
   });

@@ -25,14 +25,14 @@ It is a property of the generator as it ships, not a noise.
 The budget is the constant `SIZE_BUDGET` in `scripts/ci/lib/size-budget.mjs`. It equals the measure below.
 Do not raise it. A change that lowers the measure records the lower number in both places.
 
-Measured on the one-member minimal change (base `f6886be`), 2026-12-17, esbuild 0.27.2, Node 22. The bench builds with `debug` off,
-so its members have short names. The minimal profile writes a sync class service as one member (`_direct_` builds the class,
-there is no `create_`), as the full open profile does (before: full 385.15, minimal 390.15 on `f6886be`):
+Measured on the one-cache-read change (base `b08caa2`), 2026-12-17, esbuild 0.27.2, Node 22. The bench builds with `debug` off,
+so its members have short names. A class built in place reads the instance cache once (`get`, no `has`), and an empty
+listener set is not iterated (before: full 385.15, minimal 366.15 on `b08caa2`):
 
 | Profile | module.min at 100 | module.min at 1000 | bytes per service |
 |---|---|---|---|
-| full | 50972 | 397607 | 385.15 |
-| minimal | 48316 | 377854 | 366.15 |
+| full | 49750 | 384683 | 372.15 |
+| minimal | 48159 | 375896 | 364.15 |
 
 A test refuses a budget above the measure of this table (`budgetProblems`).
 
