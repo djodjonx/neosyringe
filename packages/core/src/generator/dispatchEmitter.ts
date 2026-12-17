@@ -99,8 +99,10 @@ export function emitDispatchField(
   assertIdentifier(field);
   const rows = entries.map((entry) => {
     if (!IDENTIFIER.test(entry.accessor)) throw new Error('invalid generated accessor');
-    return `__neoTable.set(${entry.keyExpression}, ${className}.prototype.${entry.accessor});`;
+    return `__neoTable.set(${entry.keyExpression}, __neoP.${entry.accessor});`;
   });
+  // A body that holds rows reads the prototype once; a body with no rows declares no `__neoP` (`noUnusedLocals`).
+  const prototypeRead = `const __neoP = ${className}.prototype;`;
   const member = memberType(className, kind);
   const table = `Map<unknown, ${member}>`;
   // One body holds at most `FILL_CHUNK_MAX` rows: a longer table is filled by members, called in row order (see FILL_CHUNK_MAX).
@@ -109,11 +111,11 @@ export function emitDispatchField(
     for (let from = 0; from < rows.length; from += FILL_CHUNK_MAX) chunks.push(rows.slice(from, from + FILL_CHUNK_MAX));
   }
   const fill = chunks.length === 0
-    ? rows.join('\n      ')
+    ? (rows.length === 0 ? '' : [prototypeRead, ...rows].join('\n      '))
     : chunks.map((_, index) => `${className}.${field}Fill${index}(__neoTable);`).join('\n      ');
   const fillMembers = chunks.map((chunk, index) => `
   private static ${field}Fill${index}(__neoTable: ${table}): void {
-    ${chunk.join('\n    ')}
+    ${[prototypeRead, ...chunk].join('\n    ')}
   }`).join('');
   return `private static ${field}: ${table} | undefined;
   private static ${field}Table(): ${table} {

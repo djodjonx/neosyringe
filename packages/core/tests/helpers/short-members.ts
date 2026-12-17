@@ -62,12 +62,12 @@ function escaped(text: string): string {
 
 /**
  * The member the dispatch row of a token calls, whatever the name: the linear `if (token === key) return this.X();` or the
- * shared table `.set(key, Class.prototype.X)`. `key` is the key expression as the output writes it.
+ * shared table `.set(key, __neoP.X)`. `key` is the key expression as the output writes it.
  */
 export function rowAccessor(code: string, key: string): string | undefined {
   const linear = new RegExp(`token === ${escaped(key)}\\) return this\\.([\\w$]+)\\(\\)`).exec(code);
   if (linear?.[1] !== undefined) return linear[1];
-  return new RegExp(`\\.set\\(${escaped(key)}, [\\w$.]+\\.prototype\\.([\\w$]+)\\)`).exec(code)?.[1];
+  return new RegExp(`\\.set\\(${escaped(key)}, __neoP\\.([\\w$]+)\\)`).exec(code)?.[1];
 }
 
 /** The per-service member called `name`, with its text. */

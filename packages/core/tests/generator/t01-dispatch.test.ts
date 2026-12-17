@@ -710,7 +710,7 @@ export const box = defineBuilderConfig({
 
   it('P15 emitDispatchField refuses an invalid identifier', () => {
     const entries = [{ keyExpression: 'Token', accessor: '_get_Token' }];
-    expect(emitDispatchField('Container', '__neoDispatch', entries)).toContain('Container.prototype._get_Token');
+    expect(emitDispatchField('Container', '__neoDispatch', entries)).toContain('__neoTable.set(Token, __neoP._get_Token);');
     expect(() => emitDispatchField('Bad Name', '__neoDispatch', entries)).toThrow('invalid generated identifier');
     expect(() => emitDispatchField('Container', 'bad field', entries)).toThrow('invalid generated identifier');
     expect(() => emitDispatchField('Container', '__neoDispatch', [{ keyExpression: 'Token', accessor: 'x(); evil()' }]))
@@ -789,7 +789,7 @@ export const box = defineBuilderConfig({
       expect(readers).toHaveLength(1);
       const reader = readers[0]?.name ?? '';
       for (const field of ['__neoRootLists', '__neoLists']) {
-        expect(memberText(built.code, `private static ${field}Table(`), `${field} has the row`).toContain(`.prototype.${reader}`);
+        expect(memberText(built.code, `private static ${field}Table(`), `${field} has the row`).toContain(`__neoP.${reader}`);
       }
     });
   });
