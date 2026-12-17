@@ -749,10 +749,10 @@ export function constructionExpression(
   closed: boolean,
   direct: DirectReads | undefined,
   providerTypes: GetProviderTypes,
-): string {
+): { expression: string; needs: HelperId[] } {
   const className = getImport(symbol);
   const args = constructorArguments(node.dependencies, graph, getImport, getForeignImport, hasAsync, closed, direct, className, providerTypes);
-  return builtClass(className, args.args, args.parentIndexes).expression;
+  return { expression: builtClass(className, args.args, args.parentIndexes).expression, needs: args.needs };
 }
 
 /** `return new Class(args);`, with the need of the generic resolver its arguments call. */
