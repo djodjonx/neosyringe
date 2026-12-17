@@ -588,7 +588,7 @@ const outcome = (run: () => unknown): string => {
       const text = containerText(env.built);
       expect(text, 'above the linear threshold the container has a shared dispatch table').toContain('__neoDispatch');
       const table = (text.match(/private static __neoDispatch(?:Table|Fill\d+)\([^)]*\)[^{]*\{[\s\S]*?\n  \}/g) ?? []).join('\n');
-      const row = /\.set\(([\w$.]*K0), [\w$.]+\.prototype\.([\w$]+)\)/.exec(table);
+      const row = /\.set\(([\w$.]*K0), __neoP\.([\w$]+)\)/.exec(table);
       expect(row, 'the table has a row for the alias K0').not.toBeNull();
       expect(kindOfMember(row?.[2] ?? ''), 'whose accessor is the reader of the token').toBe('read');
       expect(env.read(first), 'and the alias answers').toBe(env.read(env.engine));
