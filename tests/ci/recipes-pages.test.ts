@@ -9,7 +9,6 @@ import { proseLines, proseWords } from '../../scripts/docs/prose-words.mjs';
 // #184 part 3: the Recipes pages replace the production guides.
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const BADGE = '<Badge type="tip" text="main only" />';
 
 const NODE_HTTP = 'docs/recipes/node-http.md';
 const NESTJS = 'docs/recipes/nestjs.md';
@@ -25,28 +24,20 @@ const EXAMPLE_RECIPES = [
   { file: NUXT, title: 'Use NeoSyringe in a Nuxt app', example: 'nuxt' },
 ] as const;
 
-const LEGEND = [
-  '## Version markers',
-  '',
-  '<Badge type="tip" text="main only" /> marks a heading, a line or a code block that describes an API on the `main` branch that the published npm versions do not have yet. A page or section without it describes what the published versions do.',
-  '',
-  'The published versions are listed on npm (`npm view @djodjonx/neosyringe versions`). What each version changed is in the `CHANGELOG.md` of its package.',
-].join('\n');
-
 /** The text of a file of the repository. A missing file fails the test that reads it. */
 function read(file: string): string {
   expect(existsSync(path.join(root, file)), `${file} is missing`).toBe(true);
   return readFileSync(path.join(root, file), 'utf8');
 }
 
-/** The headings of a page outside fenced code blocks: level, text without the Badge, line (1-based). */
+/** The headings of a page outside fenced code blocks: level, text, line (1-based). */
 function headings(markdown: string): { level: number; text: string; line: number }[] {
   const found: { level: number; text: string; line: number }[] = [];
   let fenced = false;
   markdown.split('\n').forEach((line, index) => {
     if (line.startsWith('```')) fenced = !fenced;
     const heading = fenced ? null : /^(#{1,6}) (.*)$/.exec(line);
-    if (heading) found.push({ level: (heading[1] ?? '').length, text: (heading[2] ?? '').replace(BADGE, '').trim(), line: index + 1 });
+    if (heading) found.push({ level: (heading[1] ?? '').length, text: (heading[2] ?? '').trim(), line: index + 1 });
   });
   return found;
 }
@@ -245,26 +236,15 @@ describe('Recipes pages (#184)', () => {
     for (const url of ['/guide/production-http', '/guide/production-support', ...NEW_URLS]) expect(PUBLIC_URLS, url).toContain(url);
   });
 
-  it('the legend and the Badge pins hold on the recipes', () => {
-    // The legend sits on the production page, text unchanged, and on no other page of the site.
-    expect(read(PRODUCTION)).toContain(`\n${LEGEND}\n`);
-    const holders = markdownFiles('docs').filter((file) => readFileSync(path.join(root, file), 'utf8').includes('\n## Version markers\n'));
-    expect(holders).toEqual([PRODUCTION]);
+  it('the recipes carry no legend and no Badge, and the sidebar lists the production page', () => {
+    // No page of the site holds the legend of the old Badge, and no recipe holds a Badge.
+    expect(markdownFiles('docs').filter((file) => /^#{1,6}[ \t]+Version markers\b/m.test(readFileSync(path.join(root, file), 'utf8')))).toEqual([]);
+    for (const file of [NODE_HTTP, NESTJS, NUXT, PRODUCTION]) expect(read(file), file).not.toContain('<Badge');
+    expect(read(NODE_HTTP).split('\n')[(headings(read(NODE_HTTP)).find((entry) => entry.level === 1)?.line ?? 1) - 1]).toBe('# Node HTTP server');
 
-    // The Badge pins name the new pages.
-    const markers = read('tests/ci/docs-version-markers.test.ts');
-    expect(markers).toContain("'docs/recipes'");
-    expect(markers).toContain("'docs/recipes/node-http.md'");
-    expect(markers).toContain("'docs/recipes/nestjs.md'");
-    expect(markers).toContain("'docs/recipes/nuxt.md'");
-    expect(markers).toContain("file: 'docs/recipes/production.md', heading: 'Version markers'");
-    expect(markers).toContain("link: '/recipes/production'");
-    expect(markers).not.toContain('docs/guide/production-');
+    // The sidebar keeps the production page (the pin of the deleted marker test).
+    expect(read('docs/.vitepress/config.ts')).toContain("link: '/recipes/production'");
     expect(read('tests/ci/entry-pages.test.ts')).toContain("read('docs/recipes/production.md')");
-
-    // The pilot recipe keeps the Badge on its title; the legend is the only section that explains it.
-    const title = headings(read(NODE_HTTP)).find((entry) => entry.level === 1);
-    expect(read(NODE_HTTP).split('\n')[(title?.line ?? 1) - 1]).toContain(BADGE);
   });
 
   it('the walkers read docs/recipes', () => {
@@ -273,7 +253,6 @@ describe('Recipes pages (#184)', () => {
       ['tests/ci/docs-urls.test.ts', /'docs\/recipes'/],
       ['tests/ci/docs-style.test.ts', /'tools', 'recipes'/],
       ['tests/ci/prose-words.test.ts', /'docs\/recipes'/],
-      ['tests/ci/tools-pages.test.ts', /docs\/recipes/],
       ['tests/ci/workflows.test.ts', /docs\/recipes/],
       ['tests/e2e/getting-started.test.ts', /docs\/recipes/],
     ];

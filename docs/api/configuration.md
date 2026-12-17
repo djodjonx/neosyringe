@@ -27,7 +27,7 @@ defineBuilderConfig({
 });
 ```
 
-A `scopeInputs: [requestToken]` entry gives each scope its values <Badge type="tip" text="main only" />. See [scopeInputs](#scopeinputs).
+A `scopeInputs: [requestToken]` entry gives each scope its values. See [scopeInputs](#scopeinputs).
 
 ### optimization
 
@@ -41,13 +41,13 @@ Moving an existing container from open to closed is an application choice. Name 
 
 A closed container requires `validation: 'strict'`.
 
-### runtime <Badge type="tip" text="main only" />
+### runtime
 
 Type: `{ profile?: 'full' | 'minimal' }`
 
 `'full'` (default) gives a `Container`. `'minimal'` gives a `CoreContainer` without `override`, `overrideMany`, `clearOverrides` and `on`. The profile must be a literal the build can read; anything else is `NEO_CONFIG_UNSUPPORTED`. See [Profiles](/guide/profiles).
 
-### initialization <Badge type="tip" text="main only" />
+### initialization
 
 Type: `{ concurrency?: number }`
 
@@ -61,7 +61,7 @@ export const container = defineBuilderConfig({
 });
 ```
 
-### Starting async services at the same time <Badge type="tip" text="main only" />
+### Starting async services at the same time
 
 `initialize()` builds the async singletons one after the other. `initialization: { concurrency: N }` on the builder lets up to `N` of them run at once. It is opt-in: with `N` above 1, independent services may finish in another order than they were declared.
 
@@ -74,7 +74,7 @@ export const container = defineBuilderConfig({
 - **Parents and eager roots keep their place.** The `useContainer` parents are initialized first, one after the other, then the parents are checked once more. The `eager` roots run after the last step.
 - **A cycle is refused before anything runs.** Steps that wait for each other make `generate()` throw, at build time.
 
-### When a concurrent initialization fails <Badge type="tip" text="main only" />
+### When a concurrent initialization fails
 
 After the first failure no new step starts. The steps already started are waited for, then the rollback runs as described in [Container lifecycle](/guide/container-states#when-initialization-fails). A step that finishes after the failure is rolled back too: its owned value is disposed once.
 
@@ -83,7 +83,7 @@ After the first failure no new step starts. The steps already started are waited
 
 A promise that is still pending cannot be cancelled by the container. It waits for the real end of every started factory before it rolls back, so a slow factory delays the rejection. A factory can be asked to stop with a signal: see [Cancelling an initialization](/api/container#cancelling-an-initialization).
 
-### scopeInputs <Badge type="tip" text="main only" />
+### scopeInputs
 
 Type: `readonly InputToken[]`
 
@@ -181,7 +181,7 @@ defineBuilderConfig({
 });
 ```
 
-A row such as `{ token: useInterface<IAuditLogger>(), useExisting: ConsoleLogger }` is a second token for a registered service <Badge type="tip" text="main only" />. See [useExisting](#useexisting).
+A row such as `{ token: useInterface<IAuditLogger>(), useExisting: ConsoleLogger }` is a second token for a registered service. See [useExisting](#useexisting).
 
 ### extends
 
@@ -290,7 +290,7 @@ interface Injection<T> {
 }
 ```
 
-On main the type also has `useExisting?: Token<T>`, `dependencies?: readonly DependencyRef[]` and `ownership?: 'owned' | 'borrowed'` <Badge type="tip" text="main only" />, each described below.
+On main the type also has `useExisting?: Token<T>`, `dependencies?: readonly DependencyRef[]` and `ownership?: 'owned' | 'borrowed'`, each described below.
 
 The real type is a union of five disjoint shapes.
 
@@ -311,7 +311,7 @@ Type: `Provider<T>`
 What provides the instance. Can be:
 
 - Class constructor: `ConsoleLogger`, a class declaration or a class held by a const (`const FooImpl = class { constructor(bar: Bar) {} }`). Its constructor parameters are read like a declaration's. Any other value whose constructor the build cannot read (`const Mixed = WithLog(Base)`, `const Alias = FooDecl`, a declared constructor type with parameters) is refused with `NEO_CONFIG_UNSUPPORTED` at the provider.
-- Factory function: `(context) => new Service()` with `useFactory: true` and a `dependencies` list. `context` has `resolve`, `resolveAll` and `resolveMany` for the declared tokens only. <Badge type="tip" text="main only" />
+- Factory function: `(context) => new Service()` with `useFactory: true` and a `dependencies` list. `context` has `resolve`, `resolveAll` and `resolveMany` for the declared tokens only.
 
 If omitted, the token itself is used (autowiring).
 
@@ -331,7 +331,7 @@ Register a pre-built value directly. The value is embedded in the generated cont
 - Always singleton — `resolve()` always returns the same object
 - Cannot be used with primitive types (string, number, boolean) — use `useProperty` instead
 
-### useExisting <Badge type="tip" text="main only" />
+### useExisting
 
 Type: `Token<T>`
 
@@ -372,7 +372,7 @@ Marks the provider as a factory function. The `Injection` type requires it for a
 
 <<< @/../examples/new-api/factories.ts#arrow
 
-### dependencies <Badge type="tip" text="main only" />
+### dependencies
 
 Type: `readonly DependencyRef[]`. A `DependencyRef` is a token, or `{ all: token }` for `resolveAll`.
 

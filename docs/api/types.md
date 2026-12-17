@@ -78,7 +78,7 @@ What creates instances:
 
 A function that receives a limited context and returns an instance, or a promise of it. Only a factory the build flags async is awaited by `initialize()`: an `async` function, or a function whose return type is named `Promise` or `PromiseLike`. A factory the build does not flag async that answers a native `Promise` throws `NEO_FACTORY_RETURNED_PROMISE`; any other value, a thenable included, is the service as it is.
 
-### The context: `resolveMany` and `signal` <Badge type="tip" text="main only" />
+### The context: `resolveMany` and `signal`
 
 ```typescript
 type Factory<T> = (context: FactoryContext) => T | PromiseLike<T>;
@@ -97,7 +97,7 @@ The context has `resolve`, `resolveAll`, `resolveMany` and `signal` only. It is 
 
 The registration lists the token the factory resolves in `dependencies`.
 
-### What the build checks in a factory <Badge type="tip" text="main only" />
+### What the build checks in a factory
 
 - **`dependencies` is required** in strict validation, even as `[]`. A factory without it fails the build with `NEO_FACTORY_DEPENDENCIES_REQUIRED`. The TypeScript type of an injection still lets you omit it: the type does not warn you, the build does.
 - An entry is a token, or `{ all: token }` for `resolveAll`.
@@ -112,7 +112,7 @@ The registration lists the token the factory resolves in `dependencies`.
 
 A single injection definition: what to register and how it is built.
 
-### The fields on main, with `useExisting` <Badge type="tip" text="main only" />
+### The fields on main, with `useExisting`
 
 ```typescript
 // Simplified. The real type is a union of five disjoint shapes:
@@ -144,7 +144,7 @@ The fields:
 | `ownership` | `'owned' \| 'borrowed'` | Who closes the result. `useValue` is borrowed |
 | `useExisting` | `Token<T>` | Makes the registration an alias of another token. Carries no `provider`, `useFactory`, `useValue`, `lifecycle`, `ownership`, `dependencies` or `multi`; `scoped` is allowed. See [aliases](../guide/aliases.md) |
 
-## Alias <Badge type="tip" text="main only" />
+## Alias
 
 ```typescript
 type Alias<T extends Token<unknown>, U extends Token<unknown>> = {
@@ -201,7 +201,7 @@ See [definePartialConfig](/api/functions#definepartialconfig) for usage.
 
 The main configuration of a container.
 
-### The fields on main, with `scopeInputs` <Badge type="tip" text="main only" />
+### The fields on main, with `scopeInputs`
 
 ```typescript
 interface BuilderConfig extends PartialConfig, BuilderCapabilities {
@@ -229,7 +229,7 @@ The fields:
 | `optimization` | `Optimization` | `{ mode: 'open' }` (default) or `{ mode: 'closed', roots, eager? }`. See [Profiles and closed mode](/guide/profiles#open-and-closed) |
 | `runtime` | `RuntimeProfile` | `{ profile: 'full' \| 'minimal' }`. See [Profiles](/guide/profiles) |
 
-## Observation events and the state snapshot <Badge type="tip" text="main only" />
+## Observation events and the state snapshot
 
 ```typescript
 interface ObservationEvent {
@@ -345,7 +345,7 @@ The other exported types. Most are the pieces the types above are built from.
 
 | Name | Meaning |
 |------|---------|
-| `AsyncDisposalMembers` | The `[Symbol.asyncDispose]` member of a container and a scope, typed only when the lib of the consumer declares it. <Badge type="tip" text="main only" /> |
+| `AsyncDisposalMembers` | The `[Symbol.asyncDispose]` member of a container and a scope, typed only when the lib of the consumer declares it. |
 | `ValueOf` | The value type a token carries. `never` when the type is not a token. |
 | `ValuesOf` | The tuple of the values of a tuple of tokens, in the same positions. |
 | `InputToken` | A token a scope may receive as a value: an interface token or a property token. A class is not one. |
@@ -369,4 +369,4 @@ The other exported types. Most are the pieces the types above are built from.
 | `ObservationSink` | A function that receives each event. |
 | `ObserveOptions` | The options of a subscription to the events. |
 | `ObservationSnapshot` | The state and the counters of a container, as scalars. |
-| `ObservationChannel` | What `observationChannel` needs of a channel: `publish` and `hasSubscribers`. <Badge type="tip" text="main only" /> |
+| `ObservationChannel` | What `observationChannel` needs of a channel: `publish` and `hasSubscribers`. |

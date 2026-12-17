@@ -12,7 +12,7 @@ A class token gives the class. An interface token gives the interface.
 
 A property token gives its primitive type. A token registered with `multi: true` is read with `resolveAll`, which returns every registration. Your editor lists the methods of the service, so you do not guess them.
 
-### Several tokens at once: `resolveMany` <Badge type="tip" text="main only" />
+### Several tokens at once: `resolveMany`
 
 `resolveMany([a, b, c])` resolves several tokens in one call and returns a tuple typed position by position. The list must be a literal: the build reads it. A scope has the same method.
 
@@ -20,7 +20,7 @@ A property token gives its primitive type. A token registered with `multi: true`
 
 <<< @/../examples/new-api/resolve-many.ts#resolve-many
 
-## Where the build checks `resolve` <Badge type="tip" text="main only" />
+## Where the build checks `resolve`
 
 The build checks every `resolve`, `resolveAll` and `resolveMany` call against the container it is called on. It must know which container that is without running your code.
 

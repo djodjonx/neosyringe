@@ -8,9 +8,9 @@ A service that holds a connection, a file handle or a subscription must release 
 
 `dispose()` may be synchronous, or it may return a promise. `await container.destroy()` calls it once on each instance the container built. A service nobody resolved has nothing to close.
 
-A class that has only `[Symbol.dispose]()` or `[Symbol.asyncDispose]()` is closed the same way. <Badge type="tip" text="main only" /> When a class has several of these methods, `dispose()` runs alone. The rules are in [Standard protocols](/api/container#standard-protocols).
+A class that has only `[Symbol.dispose]()` or `[Symbol.asyncDispose]()` is closed the same way. When a class has several of these methods, `dispose()` runs alone. The rules are in [Standard protocols](/api/container#standard-protocols).
 
-## `await using` <Badge type="tip" text="main only" />
+## `await using`
 
 A scope is an `await using` resource. When the block ends, the scope is destroyed and the services it built are closed. The parent container stays open.
 

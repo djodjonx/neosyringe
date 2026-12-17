@@ -307,14 +307,15 @@ describe('docs code panels in the browser (#188 part 4)', () => {
   }, SLOW);
 
   // A8
-  it('Copy link copies the URL and anchor, is 40 px, shows Copied 1.6 s, Badge kept', async () => {
+  it('Copy link copies the URL and anchor, is 40 px, shows Copied 1.6 s, no Since slot', async () => {
     const ctx = await context(1440);
     try {
       const tab = await withClock(ctx, '/api/errors');
       const card = tab.locator('section.neo-error[data-code="NEO_CONFIG_UNSUPPORTED"]');
-      // the version Badge text moved out of the h2 into the Since value of the card header (#188 part 6, A6)
+      // no entry of the page has a Since line (#186 part 1): no Badge in the h2, no Since slot in the header, no "main" anywhere
       expect(await card.locator('h2 .VPBadge').count()).toBe(0);
-      expect(await card.locator('.neo-since-value').innerText()).toBe('main only');
+      expect(await card.locator('.neo-since').count()).toBe(0);
+      expect(await tab.locator('section.neo-error .neo-since').count()).toBe(0);
       const button = card.locator('button.neo-copy-link');
       expect((await button.boundingBox())!.height).toBe(40);
       expect(await button.innerText()).toBe('Copy link');
@@ -341,7 +342,7 @@ describe('docs code panels in the browser (#188 part 4)', () => {
   // #188 part 6, A1: the page, sidebar, dividers, tab underline, badge, outline marker and header read the tokens of DESIGN.md.
   // Per surface: the page and the header on the four pages; the sidebar, its divider, the outline and the header rule on the
   // pages that have them (not the home: it has no sidebar); the tab underline on the home, which holds the code group; the
-  // badge on how-it-works and api/errors (the `main only` badge of an `h3`). Each element is asserted present before it is read.
+  // badge on how-it-works and api/errors (a `VPBadge.tip` that the probe adds to the page: no page holds one since #186). Each element is asserted present before it is read.
   it('computed colours match the DESIGN.md tokens in light and dark', async () => {
     for (const mode of ['light', 'dark'] as const) {
       const ctx = await schemeContext(1440, mode);
@@ -366,6 +367,10 @@ describe('docs code panels in the browser (#188 part 4)', () => {
             return null;
           };
           const selected = document.querySelector('.vp-code-group .tabs [role="tab"][aria-selected="true"]');
+          const added = document.createElement('span');
+          added.className = 'VPBadge tip';
+          added.textContent = 'probe';
+          document.querySelector('.vp-doc')?.append(added);
           const badge = [...document.querySelectorAll('.vp-doc .VPBadge.tip')].find((el) => !el.closest('.neo-error'));
           return {
             body: style('body', ['background-color']),
@@ -405,7 +410,7 @@ describe('docs code panels in the browser (#188 part 4)', () => {
             expect(found.outlineMarker?.['background-color'], `${at} outline marker`).toBe(t('link'));
           }
           if (route === '/api/errors' || route === '/guide/how-it-works') {
-            expect(found.badge, `${at} has a main only badge`).not.toBeNull();
+            expect(found.badge, `${at} has a tip badge`).not.toBeNull();
             expect(found.badge?.['background-color'], `${at} badge`).toBe(t('tip-bg'));
             expect(found.badge?.color, `${at} badge text`).toBe(t('tip-ink'));
           }
@@ -543,23 +548,28 @@ describe('docs code panels in the browser (#188 part 4)', () => {
     }
   }, SLOW);
 
-  // #188 part 6, A6: the header reads code, kind, Since, Copy link; the body is a definition list with a 100 px label column
+  // #188 part 6, A6: the header reads code, kind, Copy link (and Since, only with a Since line: #186 part 1); the body is a definition list with a 100 px label column
   it('error card fields have a 100 px label column and stack', async () => {
     const ctx = await context(1440);
     try {
       const tab = await open(ctx, '/api/errors');
       const card = tab.locator('section.neo-error[data-code="NEO_CONFIG_UNSUPPORTED"]');
-      for (const part of ['.neo-error-head h2', '.neo-kind', '.neo-since', '.neo-since-label', '.neo-since-value', 'button.neo-copy-link', 'dl.neo-fields']) {
+      for (const part of ['.neo-error-head h2', '.neo-kind', 'button.neo-copy-link', 'dl.neo-fields']) {
         expect(await card.locator(part).count(), `the card has ${part}`).toBe(1);
       }
+      expect(await card.locator('.neo-since').count(), 'the real page has no Since line, so no Since slot').toBe(0);
       const x = async (selector: string) => (await card.locator(selector).first().boundingBox())!.x;
       const head = (await card.locator('.neo-error-head').boundingBox())!;
-      // left to right: the code, the kind, the Since badge, Copy link at the right of the header
-      const order = [await x('.neo-error-head h2'), await x('.neo-kind'), await x('.neo-since'), await x('button.neo-copy-link')];
+      // left to right: the code, the kind, Copy link at the right of the header
+      const order = [await x('.neo-error-head h2'), await x('.neo-kind'), await x('button.neo-copy-link')];
       expect(order).toEqual([...order].sort((a, b) => a - b));
       const copy = (await card.locator('button.neo-copy-link').boundingBox())!;
       expect(head.x + head.width - (copy.x + copy.width), 'Copy link is at the right of the header').toBeLessThanOrEqual(24);
-      // Since: the label in --code-mut, the value in --code-ink
+      // Since: the slot that a Since line renders (the markup of the renderer, put before Copy link), the label in --code-mut, the value in --code-ink
+      await card.locator('button.neo-copy-link').evaluate((button) => {
+        button.insertAdjacentHTML('beforebegin', '<span class="neo-since"><span class="neo-since-label">Since</span><span class="neo-since-value">0.4.0</span></span>');
+      });
+      expect(await card.locator('.neo-since').count()).toBe(1);
       expect(await card.locator('.neo-since-label').evaluate((el) => [el.textContent, getComputedStyle(el).color])).toEqual(['Since', token('code-mut', 'light')]);
       expect(await card.locator('.neo-since-value').evaluate((el) => getComputedStyle(el).color)).toBe(token('code-ink', 'light'));
 

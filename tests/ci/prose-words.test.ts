@@ -50,7 +50,7 @@ describe('prose-words counter', () => {
     expect(proseWords('')).toBe(0);
     expect(proseWords('~~~\nignored words here\n~~~\nkept\n')).toBe(1);
     expect(proseWords('````md\n```\nignored\n```\n````\ntwo words\n')).toBe(2);
-    expect(proseWords('Text <Badge type="tip" text="main only" /> more\n')).toBe(2);
+    expect(proseWords('Text <Badge type="tip" text="new" /> more\n')).toBe(2);
     expect(proseWords('::: tip Read this first\nBody text.\n:::\n')).toBe(5);
   });
 

@@ -8,7 +8,7 @@ A factory builds a service with your own function. Set `useFactory: true` and li
 
 The provider returns the value. Use a factory for a configuration read at start-up, a resource you open, or an instance you built yourself.
 
-### Factory with Dependencies <Badge type="tip" text="main only" />
+### Factory with Dependencies
 
 List the tokens the factory reads in `dependencies`. The provider receives a `FactoryContext`: `resolve`, `resolveAll` and `resolveMany` for those tokens only, and a `signal` that aborts when the initialization is cancelled. See [Async Factories](/api/container#what-a-factory-sees).
 

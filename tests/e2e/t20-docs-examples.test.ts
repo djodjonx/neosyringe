@@ -1325,7 +1325,7 @@ describe('T20 guide claims that round 1 got wrong', () => {
 });
 
 describe('T20-R the receiver section of the resolving guide', () => {
-  const RECEIVER_HEADING = '## Where the build checks `resolve` <Badge type="tip" text="main only" />';
+  const RECEIVER_HEADING = '## Where the build checks `resolve`';
   const RECEIVER_INCLUDE = '<<< @/../examples/production-http/src/container.ts#bind';
   const EXAMPLES = '<<< @/../examples/new-api/';
 

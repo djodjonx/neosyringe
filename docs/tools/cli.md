@@ -51,7 +51,7 @@ exit "${status:-0}"
 
 Read `code`, `chain` and `hint` as fields: the [JSON schema](/api/cli#json-schema) lists them.
 
-## `doctor` — check the environment <Badge type="tip" text="main only" />
+## `doctor` — check the environment
 
 ```bash
 neosyringe-check doctor

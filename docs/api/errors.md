@@ -14,7 +14,7 @@ NEO_IMPORT_UNRESOLVED is not emitted by any package at this revision. Do not wai
 
 The [rules and the errors with no code](#rules-and-errors-with-no-code) and the [legacy numbered codes](#legacy-numbered-codes) follow the entries.
 
-## NEO_CONFIG_UNSUPPORTED <Badge type="tip" text="main only" />
+## NEO_CONFIG_UNSUPPORTED
 
 **Message**
 
@@ -124,7 +124,7 @@ NEO_DISPOSABLE_TRANSIENT_CAPTURED: container 'App' singleton 'Mailer' captures d
 { token: Mailer },
 ```
 
-## NEO_DUPLICATE_PROVIDER <Badge type="tip" text="main only" />
+## NEO_DUPLICATE_PROVIDER
 
 **Message**
 
@@ -202,7 +202,7 @@ class ServiceA { constructor(private shared: Shared) {} }
 class ServiceB { constructor(private shared: Shared) {} }
 ```
 
-## NEO_UNKNOWN_CONTAINER <Badge type="tip" text="main only" />
+## NEO_UNKNOWN_CONTAINER
 
 **Message**
 
@@ -294,7 +294,7 @@ defineBuilderConfig({ validation: 'compatible', optimization: { mode: 'closed', 
 defineBuilderConfig({ validation: 'strict', optimization: { mode: 'closed', roots: [App] }, injections: [] });
 ```
 
-## NEO_UNDECLARED_FACTORY_DEP <Badge type="tip" text="main only" />
+## NEO_UNDECLARED_FACTORY_DEP
 
 **Message**
 
@@ -317,7 +317,7 @@ NEO_UNDECLARED_FACTORY_DEP: factory <label> cannot resolve an undeclared depende
 { token: Report, useFactory: true, dependencies: [Logger], provider: (ctx) => new Report(ctx.resolve(Logger)) }
 ```
 
-## NEO_TOKEN_UNSUPPORTED <Badge type="tip" text="main only" />
+## NEO_TOKEN_UNSUPPORTED
 
 **Message**
 
@@ -401,7 +401,7 @@ NEO_PROJECT_REFERENCES_UNSUPPORTED: <tsconfig> includes no file and its "referen
 
 Point the plugin at one project with the `project` option, or run `neosyringe-check -p <path>` for each project.
 
-## NEO_TYPESCRIPT_UNSUPPORTED <Badge type="tip" text="main only" />
+## NEO_TYPESCRIPT_UNSUPPORTED
 
 **Message**
 
@@ -464,7 +464,7 @@ await container.initialize();
 const service = container.resolve(Service);
 ```
 
-## NEO_INIT_OPTIONS_CONFLICT <Badge type="tip" text="main only" />
+## NEO_INIT_OPTIONS_CONFLICT
 
 **Message**
 
@@ -484,7 +484,7 @@ await container.initialize({ signal: one.signal }); // ✅ the same signal joins
 await container.initialize({ signal: two.signal }); // ❌ NEO_INIT_OPTIONS_CONFLICT
 ```
 
-## NEO_CONTAINER_BUSY <Badge type="tip" text="main only" />
+## NEO_CONTAINER_BUSY
 
 **Message**
 
@@ -505,7 +505,7 @@ await ready;
 await container.override(Clock, () => fakeClock); // ✅
 ```
 
-## NEO_CONTAINER_FAILED <Badge type="tip" text="main only" />
+## NEO_CONTAINER_FAILED
 
 **Message**
 
@@ -566,7 +566,7 @@ await container.destroy();
 container.resolve(Service); // ❌ NEO_CONTAINER_DESTROYED
 ```
 
-## NEO_SCOPE_PARENT_DESTROYED <Badge type="tip" text="main only" />
+## NEO_SCOPE_PARENT_DESTROYED
 
 **Message**
 
@@ -585,7 +585,7 @@ await parent.destroy();
 child.createScope(); // ❌ NEO_SCOPE_PARENT_DESTROYED
 ```
 
-## NEO_SCOPE_INPUT_UNKNOWN <Badge type="tip" text="main only" />
+## NEO_SCOPE_INPUT_UNKNOWN
 
 **Message**
 
@@ -603,7 +603,7 @@ NEO_SCOPE_INPUT_UNKNOWN: [<name>] scope input 'X' is not declared
 requests.createScope({ values: [{ token: other, useValue: 1 }] }); // ❌ not in scopeInputs
 ```
 
-## NEO_SCOPE_INPUT_DUPLICATE <Badge type="tip" text="main only" />
+## NEO_SCOPE_INPUT_DUPLICATE
 
 **Message**
 
@@ -621,7 +621,7 @@ NEO_SCOPE_INPUT_DUPLICATE: [<name>] scope input 'X' is given twice
 requests.createScope({ values: [{ token: requestToken, useValue: a }, { token: requestToken, useValue: b }] }); // ❌
 ```
 
-## NEO_SCOPE_INPUT_MISSING <Badge type="tip" text="main only" />
+## NEO_SCOPE_INPUT_MISSING
 
 **Message**
 
@@ -640,7 +640,7 @@ requests.createScope(); // ❌ the inputs are required
 requests.createScope({ values: [{ token: requestToken, useValue: a }, { token: retries, useValue: 3 }] }); // ✅
 ```
 
-## NEO_SCOPE_INPUTS_INVALID <Badge type="tip" text="main only" />
+## NEO_SCOPE_INPUTS_INVALID
 
 **Message**
 
@@ -661,7 +661,7 @@ requests.createScope([requestToken]); // ❌ options is a list
 requests.createScope({ values: [{ token: requestToken, useValue: a }] }); // ✅
 ```
 
-## NEO_SCOPE_INPUTS_UNBOUND <Badge type="tip" text="main only" />
+## NEO_SCOPE_INPUTS_UNBOUND
 
 **Message**
 
@@ -680,7 +680,7 @@ requests.resolve(Service); // ❌ the model of the scopes does not resolve
 requests.createScope({ values: [/* ... */] }).resolve(Service); // ✅
 ```
 
-## NEO_TEST_API_DISABLED <Badge type="tip" text="main only" />
+## NEO_TEST_API_DISABLED
 
 **Message**
 
@@ -698,7 +698,7 @@ NEO_TEST_API_DISABLED: [<name>] test overrides are disabled
 neoSyringePlugin.vite({ testOverrides: true }) // ✅ in the build of your tests
 ```
 
-## NEO_OVERRIDE_MULTI_UNSUPPORTED <Badge type="tip" text="main only" />
+## NEO_OVERRIDE_MULTI_UNSUPPORTED
 
 **Message**
 
@@ -716,7 +716,7 @@ NEO_OVERRIDE_MULTI_UNSUPPORTED: [<name>] cannot override a multi token
 await container.override(Plugin, () => fake); // ❌ Plugin is multi
 ```
 
-## NEO_OVERRIDE_ALIAS_UNSUPPORTED <Badge type="tip" text="main only" />
+## NEO_OVERRIDE_ALIAS_UNSUPPORTED
 
 **Message**
 
@@ -735,7 +735,7 @@ await container.override(Alias, () => fake); // ❌
 await container.override(Target, () => fake); // ✅ the end of the chain
 ```
 
-## NEO_OVERRIDE_DUPLICATE <Badge type="tip" text="main only" />
+## NEO_OVERRIDE_DUPLICATE
 
 **Message**
 
@@ -753,7 +753,7 @@ NEO_OVERRIDE_DUPLICATE: [<name>] duplicate override in batch
 await container.overrideMany([[Clock, () => a], [Clock, () => b]]); // ❌ the same token twice
 ```
 
-## NEO_OVERRIDE_INVALID <Badge type="tip" text="main only" />
+## NEO_OVERRIDE_INVALID
 
 **Message**
 
@@ -811,7 +811,7 @@ A **thenable service** is a value with a callable `then` that is not a native `P
 
 A thenable service cannot come from an `async` factory: JavaScript adopts a thenable that an `async` function returns, so the container receives what the thenable settles with. A consumer that `await`s a thenable service gets that settled value too.
 
-### Other limits <Badge type="tip" text="main only" />
+### Other limits
 
 - Resolving a `multi` token with `resolve` fails with `NEO_MULTI_REQUIRES_RESOLVE_ALL`, at build time when the call is visible.
 - `override` of a `multi` token rejects with `NEO_OVERRIDE_MULTI_UNSUPPORTED`. So does a `multi` token in an `overrideMany` batch.
@@ -828,7 +828,7 @@ A singleton whose value is `undefined` is now returned on the reference emitter 
 
 A sync factory that calls `initialize()` while the state is `initializing` and that factory is still on the synchronous stack (`this._syncInit > 0`) gets `NEO_CONTAINER_BUSY` instead of joining the in-flight promise, which could deadlock. In every other state the call keeps its own result: `ready` resolves, `failed` rejects with the first failure, and `destroyed` rejects with `NEO_CONTAINER_DESTROYED`. `_syncInit` is a declared field. It is absent until the first sync factory call assigns it. It is raised only around the synchronous factory call, and only when the container has async work. A container with no async factory does not emit the increment or the decrement: its `initialize()` never reads `_syncInit`. A factory that awaits, then calls `initialize()`, is not flagged. A factory resolved after the container is ready, including one resolved from a scope, gets the resolved promise.
 
-### Failures with no code of their own <Badge type="tip" text="main only" />
+### Failures with no code of their own
 
 One failure has no code of its own. When `initialization.concurrency` is above 1 and two or more factories fail during `initialize()`, the promise rejects with an `AggregateError`, message `initialization failed`: `errors` lists the failures in the order they happened and `cause` is the first. A single failure rejects with the factory's own error, as at `concurrency: 1`. The rollback then runs as for a sequential initialization, see [Async Factories](/api/configuration#when-a-concurrent-initialization-fails).
 

@@ -13,7 +13,7 @@ interface CoreContainer {
   initialize(options?: InitializeOptions): Promise<void>;
   destroy(): Promise<void>;
   createScope(): this;
-  // The members that exist on main only are listed under "The methods on main".
+  // The members that exist only on main are listed under "The methods on main".
 }
 
 interface Container extends CoreContainer {
@@ -41,7 +41,7 @@ await container.destroy();
 
 [Container lifecycle](/guide/container-states), [Scopes](/guide/scopes), [Profiles](/guide/profiles), [defineBuilderConfig](/api/functions#definebuilderconfig).
 
-### The methods on main, with `resolveMany` and `initialize({ signal })` <Badge type="tip" text="main only" />
+### The methods on main, with `resolveMany` and `initialize({ signal })`
 
 Two profiles, two types:
 
@@ -89,7 +89,7 @@ type ContainerFor<C> = C extends { runtime: { profile: 'minimal' } } ? CoreConta
 
 See [Container lifecycle](/guide/container-states), [Scopes](/guide/scopes) and [Profiles](/guide/profiles).
 
-### The test API <Badge type="tip" text="main only" />
+### The test API
 
 `override`, `overrideMany` and `clearOverrides` exist in the type of the full profile, and work only in a build with the plugin option `testOverrides: true`. They return promises: await them. Without the option they reject with `NEO_TEST_API_DISABLED`. A build with `testOverrides: true` and `NODE_ENV=production` fails: the choice is made at build time, and the generated code does not read `process`.
 
@@ -145,7 +145,7 @@ const db = container.resolve(Database);
 
 [CoreContainer and Container](#corecontainer-and-container), [Async services](/guide/async).
 
-## ContainerTemplate and BoundContainer <Badge type="tip" text="main only" />
+## ContainerTemplate and BoundContainer
 
 **Type**
 
@@ -207,7 +207,7 @@ Both emitters write the same members, in the four combinations of profile and mo
 
 The same holds for `override`, `overrideMany` and `resolveMany` of a full container, with or without `testOverrides`, and for the context a factory receives: on the program the plugin rewrites, the factory is checked against its token for a class, an interface and a property token alike, and `override`, `overrideMany` and `resolveMany` take no bare `string`. `resolve` and `resolveAll` of the generated context still take `token: unknown`, and `createScope` still takes string ids. The transformer writes `useInterface<X>()` as `"id" as string & { __brand: 'InterfaceToken'; __type: X }` and `useProperty<T>(C, 'n')` as the same id typed `PropertyToken` with the `__class` of the source type (`unknown` when `C` is defaulted, `InstanceType<C>` otherwise), so the checker reads the interface type and the class. The emitted JavaScript is the same string `"id"`, and the bundler path, which does not type-check the generated text, keeps the plain string.
 
-## InitializeOptions and AbortSignalLike <Badge type="tip" text="main only" />
+## InitializeOptions and AbortSignalLike
 
 **Type**
 
@@ -244,7 +244,7 @@ controller.abort(new Error('startup cancelled'));
 
 [Cancelling an initialization](#cancelling-an-initialization), [Container lifecycle](/guide/container-states), [Async services](/guide/async).
 
-### Cancelling an initialization <Badge type="tip" text="main only" />
+### Cancelling an initialization
 
 `initialize({ signal })` takes the signal of an `AbortController`. It is opt-in: a call with no options behaves as it always did.
 
@@ -261,7 +261,7 @@ await ready.catch((error) => {
 
 The option is `InitializeOptions`, one optional member `signal`. Its type is `AbortSignalLike`, the members of an `AbortSignal` that the container reads, written out so the types need neither the DOM lib nor `@types/node`. A real `AbortSignal`, an `AbortSignal.timeout(ms)` and a hand-made object with the same members are all accepted (also with `lib: ["ES2021"]`, without the DOM lib). The generated file declares the same shape for itself and reads `AbortController` from `globalThis` when it is needed; a runtime without that global gets a stand-in with the same members. A listener of that stand-in that throws does not stop the others: the error is reported to the host as an unhandled rejection, and the abort goes on.
 
-### What happens <Badge type="tip" text="main only" />
+### What happens
 
 - **Aborted before the start.** No factory runs, and a `useContainer` parent is not asked to initialize. The promise rejects with `signal.reason` and the container ends failed with that reason as its failure: the next `initialize()` rejects with it, `resolve()` throws `NEO_CONTAINER_FAILED` with it as `cause`.
 - **Aborted while it runs.** Two promises are kept. The one you wait on rejects at once with `signal.reason`, the same object. The other is the real work. It ends when the factories that were running have returned and the rollback has run. No new step starts after the abort. `ready` is never published.
@@ -308,7 +308,7 @@ A factory reads the other services it needs from the same context:
 
 The work keeps the first failure it meets: a factory error that is thrown before the next check wins over the abort reason, and the abort reason is what the check throws when nothing failed first. Cleanup errors keep the wrapper described under [When initialization fails](/guide/container-states#when-initialization-fails). No rejection is left unobserved: the work promise is always read, also after the caller stopped waiting.
 
-### A deadline is yours <Badge type="tip" text="main only" />
+### A deadline is yours
 
 The container has no timeout and never will pick one. A deadline is a signal you build: `AbortSignal.timeout(ms)` where your runtime has it, or an `AbortController` with a timer that you clear in `finally`:
 
@@ -324,7 +324,7 @@ try {
 
 A deadline does not interrupt JavaScript. After it, the promise you waited on is rejected, but a factory that ignores the signal is still running, and its value is still closed when it returns. The container is never reported destroyed, and a dependency a running factory uses is never closed, because of a timeout. Forcing the process to stop is a decision of the process or the server; the container never calls `process.exit`.
 
-### Sync containers <Badge type="tip" text="main only" />
+### Sync containers
 
 A container with no async work has nothing to cancel while it runs. `initialize({ signal })` with a signal that is already aborted rejects with `signal.reason` before the eager roots run, and leaves the container as it was. A signal that is not aborted changes nothing, and its factories get a signal that never aborts.
 
@@ -335,7 +335,7 @@ The rules behind [Cleaning up](/guide/disposable): when the build finds a dispos
 
 ### How disposal works
 
-NeoSyringe detects the disposer at compile time by inspecting the class's declared type: a `dispose` method, or a method keyed by `Symbol.dispose` or `Symbol.asyncDispose` <Badge type="tip" text="main only" />. The generated `destroy()` method:
+NeoSyringe detects the disposer at compile time by inspecting the class's declared type: a `dispose` method, or a method keyed by `Symbol.dispose` or `Symbol.asyncDispose`. The generated `destroy()` method:
 
 1. Calls the disposer of each cached singleton **in reverse dependency order** (dependents before dependencies)
 2. Checks `instances.has()` first — services never resolved are skipped
@@ -343,7 +343,7 @@ NeoSyringe detects the disposer at compile time by inspecting the class's declar
 
 When a container has a disposal slot, `destroy()` calls the disposers in reverse dependency order. A disposer is awaited before the services it depends on when its class declares an asynchronous disposer, or when the value was built by a factory. Every other disposer is called without waiting. The services such a disposer depends on are disposed after the disposers that do not wait, one after the other. `destroy()` resolves when every promise has settled. A rejection is gathered, the dependency is still disposed, and `destroy()` rejects with one `AggregateError`.
 
-### Standard protocols <Badge type="tip" text="main only" />
+### Standard protocols
 
 One method releases one instance, and it is called once, on the instance itself. The order is the one the generated code tries at run time:
 
@@ -361,7 +361,7 @@ One method releases one instance, and it is called once, on the instance itself.
 
 The symbols are read from `Symbol` when a value is disposed, never when the module loads, and nothing is installed on `Symbol`. A runtime that has no `Symbol.dispose` simply never finds one.
 
-### `Symbol.asyncDispose` and `await using` <Badge type="tip" text="main only" />
+### `Symbol.asyncDispose` and `await using`
 
 A container and a scope are `await using` resources when the consumer's TypeScript lib declares `Symbol.asyncDispose`: `[Symbol.asyncDispose]()` calls `destroy()`.
 

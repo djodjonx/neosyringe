@@ -422,9 +422,9 @@ describe('T00 dossier tests are not product proof', () => {
   });
 
   it('T00-4 the dossier tests of the repository carry the marker', () => {
-    const marked = ['tests/ci/t21-dossier.test.ts', 'tests/ci/docs-version-markers.test.ts', 'tests/ci/changelog-migration.test.ts'];
+    const marked = ['tests/ci/t21-dossier.test.ts', 'tests/ci/changelog-migration.test.ts'];
     const ledger: Ledger = { entries: marked.map((file, index) => ({ id: `row-${index}`, status: 'passed', proof: [`${file}::x`], commands: [], note: '' })) };
-    expect(dossierOnlyProofs(ledger, root).map((found) => found.id)).toEqual(['row-0', 'row-1', 'row-2']);
+    expect(dossierOnlyProofs(ledger, root).map((found) => found.id)).toEqual(['row-0', 'row-1']);
   });
 });
 

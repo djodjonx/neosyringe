@@ -30,9 +30,3 @@ Follow this checklist before you ship. The recipes show each step in code: [Node
 | Browsers | A Node run does not imply browser support: run a browser suite first |
 
 The plugin, the CLI and the editor share the analysis, but their TypeScript hosts can resolve workspace links differently. A bundler build alone does not validate the CLI and the editor: run the real entry points of your project.
-
-## Version markers
-
-<Badge type="tip" text="main only" /> marks a heading, a line or a code block that describes an API on the `main` branch that the published npm versions do not have yet. A page or section without it describes what the published versions do.
-
-The published versions are listed on npm (`npm view @djodjonx/neosyringe versions`). What each version changed is in the `CHANGELOG.md` of its package.

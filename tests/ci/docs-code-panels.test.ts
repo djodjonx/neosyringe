@@ -264,26 +264,25 @@ describe('docs code panels (#188 part 4)', () => {
     const html = render(md, source, 'api/errors.md');
     const cards = [...html.matchAll(/<section class="neo-error" data-code="([A-Z_]+)"[^>]*>([\s\S]*?)<\/section>/g)].map((match) => ({ code: match[1]!, html: match[2]! }));
     expect(cards).toHaveLength(36);
-    // the source of each entry: its heading (a Badge or not) and the number of its Fix lines
+    // the source of each entry: its code and the number of its Fix lines
     const entries = source.split(/^## (?=NEO_)/m).slice(1).map((entry) => {
       const [heading = '', ...rest] = entry.split('\n');
       const text = rest.join('\n').replace(/```[\s\S]*?```/g, '').split(/^#{1,2} /m)[0]!;
-      return { code: /^NEO_[A-Z0-9_]+/.exec(heading)![0], badge: /<Badge [^>]*text="([^"]*)"/.exec(heading)?.[1], fixes: (text.match(/^\*\*Fix\*\*/gm) ?? []).length };
+      return { code: /^NEO_[A-Z0-9_]+/.exec(heading)![0], fixes: (text.match(/^\*\*Fix\*\*/gm) ?? []).length };
     });
     expect(entries).toHaveLength(36);
 
     for (const { code, html: card } of cards) {
       const entry = entries.find((candidate) => candidate.code === code)!;
-      // header: code, kind badge, Since badge (label, value), Copy link, in that order, and no Badge in the h2
+      // header: code, kind badge, Copy link, in that order, no Since slot (no entry has a Since line), and no Badge in the h2
       const head = /<header class="neo-error-head">([\s\S]*?)<\/header>/.exec(card)?.[1] ?? '';
-      const order = [head.indexOf('<h2 '), head.indexOf('<span class="neo-kind">'), head.indexOf('<span class="neo-since">'), head.indexOf('<ErrorCopyLink ')];
-      expect(order.every((at) => at >= 0), `${code}: the header holds h2, kind, Since, Copy link`).toBe(true);
+      const order = [head.indexOf('<h2 '), head.indexOf('<span class="neo-kind">'), head.indexOf('<ErrorCopyLink ')];
+      expect(order.every((at) => at >= 0), `${code}: the header holds h2, kind, Copy link`).toBe(true);
       expect(order, `${code}: header order`).toEqual([...order].sort((a, b) => a - b));
       const h2 = /<h2 [\s\S]*?<\/h2>/.exec(head)?.[0] ?? '';
       expect(h2, `${code}: the h2`).not.toMatch(/Badge|VPBadge/);
       expect(h2, `${code}: the h2 is the code`).toContain(code);
-      expect(head, `${code}: Since`).toMatch(/<span class="neo-since">\s*<span class="neo-since-label">Since<\/span>\s*<span class="neo-since-value">([^<]*)<\/span>\s*<\/span>/);
-      expect(/class="neo-since-value">([^<]*)</.exec(head)?.[1], `${code}: Since value`).toBe(entry.badge ?? 'main');
+      expect(head, `${code}: no Since slot`).not.toContain('neo-since');
 
       // body: a definition list, Message first, Example last, one Fix pair for each Fix line of the source
       const body = /<div class="neo-error-body">([\s\S]*)<\/div>\s*$/.exec(card)?.[1] ?? '';
@@ -373,7 +372,7 @@ describe('docs code panels (#188 part 4)', () => {
   it('a card carries its anchor id and errors.md is unchanged', async () => {
     const source = read('docs/api/errors.md');
     // sha256 of docs/api/errors.md, taken again when the page changed (`shasum -a 256 docs/api/errors.md`)
-    expect(createHash('sha256').update(source).digest('hex')).toBe('d53484a2b240b26a25ad02a4e597bcdb269209fa28921f26389da12ca9e371b2');
+    expect(createHash('sha256').update(source).digest('hex')).toBe('247bcb1dda578ee789e766442ba7d7561b02ce49f9e1cbbb0a19d0f6c425d427');
 
     const md = await renderer();
     const html = render(md, source, 'api/errors.md');

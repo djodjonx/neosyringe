@@ -117,9 +117,9 @@ Labels in sentence case. No uppercase tracked eyebrows.
 
 ## Error entry (Reference > Errors)
 
-- Bordered card, 10px radius. Header on the code surface: code as h2 in JetBrains Mono 600 18px `--kw`, a "Build time" or "Run time" badge (pill, `#2b4a56` border, `#c3dbe1` text), a "Since" badge (pill like the kind badge, label `--code-mut`, value `--code-ink`), Copy link button at the right (40px, icon only under 820px, "Copied" for 1.6s).
+- Bordered card, 10px radius. Header on the code surface: code as h2 in JetBrains Mono 600 18px `--kw`, a "Build time" or "Run time" badge (pill, `#2b4a56` border, `#c3dbe1` text), a "Since" badge, only with a Since line (pill like the kind badge, label `--code-mut`, value `--code-ink`), Copy link button at the right (40px, icon only under 820px, "Copied" for 1.6s).
 - The anchor id is the code in lower case (`#neo-missing-provider`).
-- Since: the `NEO_*` codes are on main only today, so the badge reads "main" until a release ships them. Do not invent a version.
+- Since: the badge shows only when the entry carries a line `- **Since:** <value>` directly under its heading; it shows the value as text. With no such line the header has no Since badge. Do not invent a version.
 - Body: title in Sora 600 17px, then a definition list (Reported, Cause, Message, Fix); 100px label column, stacked under 820px.
 - Message shows the real CLI output. The Fix example fixes the error in the Message (same token).
 

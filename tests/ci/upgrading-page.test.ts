@@ -45,7 +45,7 @@ describe('the Upgrading page and the breaking changes table', () => {
     const text = read(UPGRADING);
     expect(text, `missing ${UPGRADING}`).not.toBe('');
     expect(text).toMatch(/^# Upgrading NeoSyringe$/m);
-    expect(text).toMatch(/^## 0\.3 → next$/m);
+    expect(text).toMatch(/^## 0\.3 → 0\.4$/m);
     // One table, with exactly these columns.
     const lines = text.split('\n');
     const headers = lines.filter((line, index) => line.startsWith('|') && /^\|[\s|:-]+\|$/.test(lines[index + 1] ?? ''));

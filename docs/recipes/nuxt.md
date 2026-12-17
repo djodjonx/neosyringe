@@ -1,4 +1,4 @@
-# Use NeoSyringe in a Nuxt app <Badge type="tip" text="main only" />
+# Use NeoSyringe in a Nuxt app
 
 Wire the services of a Nuxt app with NeoSyringe and use them in a composable.
 

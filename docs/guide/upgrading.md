@@ -4,7 +4,7 @@ What changes in your code in the next release, and what you do. Coming from tsyr
 
 This release is breaking. No version number is fixed yet. Changelogs: [neosyringe](https://github.com/djodjonx/neosyringe/blob/main/packages/neosyringe/CHANGELOG.md), [core](https://github.com/djodjonx/neosyringe/blob/main/packages/core/CHANGELOG.md), [plugin](https://github.com/djodjonx/neosyringe/blob/main/packages/unplugin/CHANGELOG.md), [cli](https://github.com/djodjonx/neosyringe/blob/main/packages/cli/CHANGELOG.md), [lsp](https://github.com/djodjonx/neosyringe/blob/main/packages/lsp/CHANGELOG.md).
 
-## 0.3 → next
+## 0.3 → 0.4
 
 | Before | After | What you do |
 |--------|-------|-------------|

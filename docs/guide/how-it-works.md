@@ -57,7 +57,7 @@ Press a number to see the two sides of a pair.
 </template>
 </FacingPanel>
 
-## Scope inputs <Badge type="tip" text="main only" />
+## Scope inputs
 
 A container that declares `scopeInputs` gets more members in its class. A container without them gets none.
 

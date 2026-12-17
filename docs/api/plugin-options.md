@@ -54,7 +54,7 @@ Serves a graph page at `/__neosyringe/` on the Vite dev server only. It has no e
 
 - [Graph viewer](/tools/graph)
 
-## `observation` <Badge type="tip" text="main only" />
+## `observation`
 
 **Type**
 
@@ -108,7 +108,7 @@ testOverrides?: boolean
 
 **Details**
 
-Turns on `override()` and `clearOverrides()` in the generated container, and `overrideMany()` <Badge type="tip" text="main only" />. A build with `NODE_ENV=production` refuses it. The flag is fixed at build time: the generated code does not read `process`.
+Turns on `override()` and `clearOverrides()` in the generated container, and `overrideMany()`. A build with `NODE_ENV=production` refuses it. The flag is fixed at build time: the generated code does not read `process`.
 
 **See also**
 
