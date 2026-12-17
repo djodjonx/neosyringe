@@ -559,19 +559,12 @@ class NeoContainer {
 
   // -- Factories --
   
-  private create_ConsoleLogger_0ae00c12(): InstanceType<typeof Import_0.ConsoleLogger> {
-    return new Import_0.ConsoleLogger();
-  }
-  
-  private create_Reader_f4a196a6(): InstanceType<typeof Import_0.Reader> {
-    return new Import_0.Reader(this._direct_ILogger_40a89407() as ConstructorParameters<typeof Import_0.Reader>[0]);
-  }
 
   // -- Accessors --
   
   private _direct_ConsoleLogger_0ae00c12(): InstanceType<typeof Import_0.ConsoleLogger> {
     if (this.instances.has(Import_0.ConsoleLogger)) return this.instances.get(Import_0.ConsoleLogger) as InstanceType<typeof Import_0.ConsoleLogger>;
-    const instance = this.create_ConsoleLogger_0ae00c12();
+    const instance = new Import_0.ConsoleLogger();
     this.instances.set(Import_0.ConsoleLogger, instance);
     return instance;
   }
@@ -586,7 +579,7 @@ class NeoContainer {
   
   private _direct_Reader_f4a196a6(): InstanceType<typeof Import_0.Reader> {
     if (this.instances.has(Import_0.Reader)) return this.instances.get(Import_0.Reader) as InstanceType<typeof Import_0.Reader>;
-    const instance = this.create_Reader_f4a196a6();
+    const instance = new Import_0.Reader(this._direct_ILogger_40a89407() as ConstructorParameters<typeof Import_0.Reader>[0]);
     this.instances.set(Import_0.Reader, instance);
     return instance;
   }
@@ -756,19 +749,12 @@ class NeoContainer {
 
   // -- Factories --
   
-  private create_ConsoleLogger_0ae00c12(): InstanceType<typeof Import_0.ConsoleLogger> {
-    return new Import_0.ConsoleLogger();
-  }
-  
-  private create_Reader_f4a196a6(): InstanceType<typeof Import_0.Reader> {
-    return new Import_0.Reader(this._direct_ILogger_40a89407() as ConstructorParameters<typeof Import_0.Reader>[0]);
-  }
 
   // -- Accessors --
   
   private _direct_ConsoleLogger_0ae00c12(): InstanceType<typeof Import_0.ConsoleLogger> {
     if (this.instances.has(Import_0.ConsoleLogger)) return this.instances.get(Import_0.ConsoleLogger) as InstanceType<typeof Import_0.ConsoleLogger>;
-    const instance = this.create_ConsoleLogger_0ae00c12();
+    const instance = new Import_0.ConsoleLogger();
     this.instances.set(Import_0.ConsoleLogger, instance);
     return instance;
   }
@@ -783,7 +769,7 @@ class NeoContainer {
   
   private _direct_Reader_f4a196a6(): InstanceType<typeof Import_0.Reader> {
     if (this.instances.has(Import_0.Reader)) return this.instances.get(Import_0.Reader) as InstanceType<typeof Import_0.Reader>;
-    const instance = this.create_Reader_f4a196a6();
+    const instance = new Import_0.Reader(this._direct_ILogger_40a89407() as ConstructorParameters<typeof Import_0.Reader>[0]);
     this.instances.set(Import_0.Reader, instance);
     return instance;
   }

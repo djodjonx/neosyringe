@@ -8,6 +8,7 @@ import {
   withNeeds,
   type Fragment,
   type Helper,
+  type HelperId,
   type NamePool,
   type Piece,
   type UserCopy,
@@ -370,6 +371,7 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   const observation = input.observation === true;
   const refs = refsOf(input);
   const inlined = new Map<TokenId, string>();
+  const inlinedNeeds: HelperId[] = [];
   // The target of an alias is read by `_direct_`, which the unified form does not have: it keeps its creator and its two accessors.
   // An observed build keeps every creator: the construct is observed where it is built, and an inlined one has no method.
   const aliases = aliasPlanOf(graph);
@@ -380,7 +382,22 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
       const symbol = node?.service.implementationSymbol;
       if (!node || !symbol) continue;
       if (aliases?.localTargets.has(tokenId)) continue;
-      inlined.set(tokenId, constructionExpression(node, symbol, graph, getImport, getForeignImport, hasAsync, closed, direct, providerTypes));
+      inlined.set(tokenId, constructionExpression(node, symbol, graph, getImport, getForeignImport, hasAsync, closed, direct, providerTypes).expression);
+    }
+  }
+  // Minimal profile: the `_direct_` accessor is the one reader of a sync class creator, so it builds the class in place
+  // (and an alias target needs no exception: its `_direct_` stays). An async provider is built by the initialize step, an
+  // eager root by the eager line of initialize, a scope input has no class: each keeps its creator. The helpers the
+  // arguments call (a parent read, a generic resolver of closed mode) are asked for here, as the creator asked for them.
+  if (minimal && !observation) {
+    const eager = new Set<TokenId>(graph.eagerRoots ?? []);
+    for (const tokenId of sorted) {
+      const node = graph.nodes.get(tokenId);
+      const symbol = node?.service.implementationSymbol;
+      if (!node || !symbol || node.service.isAsync || node.service.inputSlot !== undefined || eager.has(tokenId)) continue;
+      const built = constructionExpression(node, symbol, graph, getImport, getForeignImport, hasAsync, closed, direct, providerTypes);
+      inlined.set(tokenId, built.expression);
+      inlinedNeeds.push(...built.needs);
     }
   }
   const creators = [
@@ -422,7 +439,7 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   // after `resolveAll`) and not put before every root, because moving them would change the
   // emitted class. `selectHelpers` is the first half of `linkHelpers`: same catalog, same needs.
   const linked = new Map(
-    selectHelpers([...creators, resolve.publicMethod, resolveAllPublic], catalog).map((helper) => [helper.id, helper]),
+    selectHelpers([...creators, withNeeds(fragment``, inlinedNeeds), resolve.publicMethod, resolveAllPublic], catalog).map((helper) => [helper.id, helper]),
   );
 
   const initialize = hasAsync

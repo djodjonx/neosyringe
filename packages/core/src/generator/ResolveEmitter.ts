@@ -515,13 +515,15 @@ export function generateDirectAccessors(
       continue;
     }
     const mock = profile.honourOverrides ? `if (this.overrides.has(${tokenKey})) return this._mock${mockType}(${tokenKey});\n    ` : '';
+    // The minimal profile builds a sync class in place: its creator has no other caller (DirectEmitter, `inlined`).
+    const created = `${inlined.get(tokenId) ?? `this.${factoryId}()`}${asCreated}`;
     const body = transient
-      ? `return this.${factoryId}()${asCreated};`
+      ? `return ${created};`
       : asyncSingleton
         ? `if (!this.instances.has(${tokenKey})) throw new ${realm('Error')}('async singleton is not prepared: ' + ${formatToken}(${tokenKey}));
     return this.instances.get(${tokenKey})${asType};`
         : `if (this.instances.has(${tokenKey})) return this.instances.get(${tokenKey})${asType};
-    const instance = this.${factoryId}()${asCreated};
+    const instance = ${created};
     ${stored}
     return instance;`;
     accessors.push(`
