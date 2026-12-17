@@ -1106,8 +1106,12 @@ function rootMembers(
   private static __neoReadRootSets(): readonly [ReadonlySet<unknown>, ReadonlySet<unknown>] {
     let __neoSets = ${className}.__neoRootSets;
     if (__neoSets === undefined) {
-      __neoSets = [new ${realm('Set')}<unknown>([${rootKeyExprs(exported.single, graph, getImport)}]), new ${realm('Set')}<unknown>([${rootKeyExprs(exported.multi, graph, getImport)}])];
-      if (!__neoSets[0].has(undefined) && !__neoSets[1].has(undefined)) ${className}.__neoRootSets = __neoSets;
+      const __neoSingle = new ${realm('Set')}<unknown>();
+      const __neoMulti = new ${realm('Set')}<unknown>();
+      ${rootKeyAdds('__neoSingle', exported.single, graph, getImport)}
+      ${rootKeyAdds('__neoMulti', exported.multi, graph, getImport)}
+      __neoSets = [__neoSingle, __neoMulti];
+      if (!__neoSingle.has(undefined) && !__neoMulti.has(undefined)) ${className}.__neoRootSets = __neoSets;
     }
     return __neoSets;
   }
@@ -1290,11 +1294,12 @@ function eagerSyncLines(graph: DependencyGraph, getImport: GetImport, hasAsync: 
   return lines;
 }
 
-function rootKeyExprs(ids: readonly TokenId[], graph: DependencyGraph, getImport: GetImport): string {
+/** One `set.add(key);` statement per root: a literal with one element per root stops `tspc` with TS2590 at about 3000 roots. */
+function rootKeyAdds(set: string, ids: readonly TokenId[], graph: DependencyGraph, getImport: GetImport): string {
   return ids.map((id) => {
     const node = graph.nodes.get(id) ?? graph.multiNodes?.get(id)?.[0];
-    return node ? resolveTokenKey(node.service, getImport) : JSON.stringify(id);
-  }).join(', ');
+    return `${set}.add(${node ? resolveTokenKey(node.service, getImport) : JSON.stringify(id)});`;
+  }).join('\n      ');
 }
 
 function loadEffectFiles(graph: DependencyGraph): string[] {

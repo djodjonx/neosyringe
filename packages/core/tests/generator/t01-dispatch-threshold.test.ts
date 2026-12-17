@@ -219,6 +219,24 @@ export const box = defineBuilderConfig({ name: 'Box', optimization: { mode: 'clo
 `;
 }
 
+/**
+ * `pairs` bases with one dependent class each: the disposal has `2 * pairs` slots. The dependents of the first `latePairs` pairs are built
+ * by a factory that reads their base, so the slots of the pair are late (the base waits for the dependent's disposal); the others are early.
+ * `User<i>` is disposed before `Base<i>`; each `Base<i>` of `failing` throws.
+ */
+function disposalSource(pairs: number, latePairs: number, failing: readonly number[]): string {
+  const declarations = Array.from({ length: pairs }, (_, index) => `
+export class Base${index} { dispose() { log.push('Base${index}'); ${failing.includes(index) ? "throw new Error('Base" + index + " failed');" : ''} } }
+export class User${index} { constructor(readonly base: Base${index}) {} dispose() { log.push('User${index}'); } }`).join('');
+  const injections = Array.from({ length: pairs }, (_, index) => index < latePairs
+    ? `{ token: Base${index} }, { token: User${index}, useFactory: true, dependencies: [Base${index}], provider: (base: Base${index}) => new User${index}(base) }`
+    : `{ token: Base${index} }, { token: User${index} }`).join(', ');
+  return `${HEAD}
+export const log: string[] = [];${declarations}
+export const box = defineBuilderConfig({ name: 'Box', injections: [${injections}] });
+`;
+}
+
 interface Box {
   resolve(token: unknown): unknown;
   resolveAll(token: unknown): unknown[];
@@ -764,6 +782,38 @@ export const box = defineBuilderConfig({ name: 'Box', optimization: { mode: 'clo
       } finally {
         await second.destroy();
       }
+    });
+  }, 120_000);
+
+  it('P33 a destroy of more than 128 slots disposes in the old order and gathers a failure', async () => {
+    const pairs = 300;
+    const slots = 2 * pairs;
+    expect(slots).toBeGreaterThan(DISPATCH_LINEAR_MAX);
+    const source = disposalSource(pairs, 140, [77, 250]);
+    const code = build(source, { label: 'default' }).code;
+    expect(code, 'the early slots are in members').toContain('this._neoDisposeEarly1(');
+    expect(code, 'the late slots are in members').toContain('await this._neoDisposeLate1(');
+    const bodies = code.split('\n').filter((line) => line.includes('this._neoTake(')).length;
+    expect(bodies, 'one `_neoTake` per slot, in members of at most 128 slots').toBe(slots);
+    await withBuilt(source, { label: 'default' }, {}, async (built) => {
+      const box = built.box();
+      for (let index = 0; index < pairs; index += 1) box.resolve(built.exports[`User${index}`]);
+      let failure: unknown;
+      try {
+        await box.destroy();
+      } catch (error) {
+        failure = error;
+      }
+      const log = built.exports.log as string[];
+      expect(log, 'every slot is disposed once, the failing one too').toHaveLength(slots);
+      expect(new Set(log).size).toBe(slots);
+      for (let index = 0; index < pairs; index += 1) {
+        expect(log.indexOf(`User${index}`), `User${index} before Base${index}`).toBeLessThan(log.indexOf(`Base${index}`));
+      }
+      expect(failure, 'the failure is gathered, not lost').toBeInstanceOf(AggregateError);
+      const gathered = (failure as AggregateError).errors;
+      expect(gathered.map((error: unknown) => (error as Error).message)).toEqual(['Base250 failed', 'Base77 failed']);
+      expect((failure as Error).message).toContain('disposal failed');
     });
   }, 120_000);
 
