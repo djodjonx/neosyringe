@@ -303,6 +303,72 @@ describe('docs code panels (#188 part 4)', () => {
     }
   });
 
+  // #186 part 1: the Since slot of a card shows only when its entry carries a Since line.
+  const sinceLists = (build: string, run: string) => `**Reported at build time:** ${build}\n\n**Thrown at run time by the generated container:** ${run}\n\n`;
+  const cardOf = (html: string, code: string) => new RegExp(`<section class="neo-error" data-code="${code}"[\\s\\S]*?</section>`).exec(html)?.[0] ?? '';
+  const SLOT = /<span class="neo-since">\s*<span class="neo-since-label">Since<\/span>\s*<span class="neo-since-value">([^<]*)<\/span>\s*<\/span>/;
+
+  it('the real errors page gives 36 cards and no Since slot', async () => {
+    const md = await renderer();
+    const html = render(md, read('docs/api/errors.md'), 'api/errors.md');
+    expect(html.match(/<section class="neo-error"/g)).toHaveLength(36);
+    expect(html.match(/neo-since/g) ?? []).toHaveLength(0);
+    expect(html).not.toContain('>Since<');
+    expect(html).not.toMatch(/>main(?: only)?</);
+  });
+
+  it('an entry with a Since line gives its card the Since slot and the value', async () => {
+    const md = await renderer();
+    const html = render(md, `${sinceLists('[`NEO_A`](#neo-a)', '[`NEO_B`](#neo-b)')}## NEO_A\n\n- **Since:** unreleased\n\n**Message**: boom\n\n## NEO_B\n\n- **Since:** 0.4.0\n\n**Message**: bang\n`);
+    expect(html.match(/<section class="neo-error"/g)).toHaveLength(2);
+    const head = (code: string) => /<header class="neo-error-head">([\s\S]*?)<\/header>/.exec(cardOf(html, code))?.[1] ?? '';
+    expect(SLOT.exec(head('NEO_A'))?.[1]).toBe('unreleased');
+    expect(SLOT.exec(head('NEO_B'))?.[1]).toBe('0.4.0');
+    // the slot sits between the kind and the Copy link
+    const a = head('NEO_A');
+    expect([a.indexOf('<h2 '), a.indexOf('<span class="neo-kind">'), a.indexOf('<span class="neo-since">'), a.indexOf('<ErrorCopyLink ')]).toEqual(
+      [a.indexOf('<h2 '), a.indexOf('<span class="neo-kind">'), a.indexOf('<span class="neo-since">'), a.indexOf('<ErrorCopyLink ')].sort((x, y) => x - y),
+    );
+    expect(a.indexOf('<span class="neo-since">')).toBeGreaterThan(a.indexOf('<span class="neo-kind">'));
+  });
+
+  it('the Since line leaves the body and its value is escaped text', async () => {
+    const md = await renderer();
+    const html = render(md, `${sinceLists('[`NEO_A`](#neo-a)', '[`NEO_B`](#neo-b)')}## NEO_A\n\n- **Since:** <b>x</b> & "y"\n\n**Message**: boom\n\n**Cause**: because\n\n## NEO_B\n\ntext\n`);
+    const card = cardOf(html, 'NEO_A');
+    const head = /<header class="neo-error-head">([\s\S]*?)<\/header>/.exec(card)?.[1] ?? '';
+    expect(SLOT.exec(head)?.[1]).toBe('&lt;b&gt;x&lt;/b&gt; &amp; &quot;y&quot;');
+    expect(card).not.toContain('<b>');
+    const body = /<div class="neo-error-body">([\s\S]*)<\/div>/.exec(card)?.[1] ?? '';
+    expect(body).not.toMatch(/Since|<ul|<li/);
+    const terms = [...body.matchAll(/<dt>([^<]*)<\/dt>/g)].map((match) => match[1]);
+    expect(terms).toEqual(['Message', 'Cause']);
+  });
+
+  it('a Since line after Message gives no slot, and a card without the line beside one with it gets none', async () => {
+    const md = await renderer();
+    const html = render(
+      md,
+      `${sinceLists('[`NEO_A`](#neo-a), [`NEO_C`](#neo-c)', '[`NEO_B`](#neo-b)')}## NEO_A\n\n- **Since:** unreleased\n\n**Message**: boom\n\n## NEO_B\n\n**Message**: bang\n\n## NEO_C\n\n**Message**: crash\n\n- **Since:** later\n`,
+    );
+    expect(html.match(/<section class="neo-error"/g)).toHaveLength(3);
+    expect(cardOf(html, 'NEO_A')).toMatch(SLOT);
+    expect(cardOf(html, 'NEO_B')).not.toContain('neo-since');
+    expect(cardOf(html, 'NEO_C')).not.toContain('neo-since');
+    // the later line is not a Since line: it stays where it was written, in the body
+    expect(cardOf(html, 'NEO_C')).toContain('Since:');
+  });
+
+  it('DESIGN.md shows the Since slot only with a Since line', () => {
+    const design = read('DESIGN.md');
+    const section = /^## Error entry[^\n]*\n([\s\S]*?)(?=^## )/m.exec(design)?.[1] ?? '';
+    expect(section, 'the Error entry section').not.toBe('');
+    const since = section.split('\n').find((line) => line.startsWith('- Since:')) ?? '';
+    expect(since).toContain('`- **Since:** <value>`');
+    expect(since).toMatch(/only/);
+    expect(since).not.toMatch(/"main"|main only|on main/);
+  });
+
   // A9
   it('a card carries its anchor id and errors.md is unchanged', async () => {
     const source = read('docs/api/errors.md');

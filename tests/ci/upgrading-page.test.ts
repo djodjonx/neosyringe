@@ -61,6 +61,11 @@ describe('the Upgrading page and the breaking changes table', () => {
     expect(text).toContain('<<< @/../examples/new-api/migration-after.ts');
   });
 
+  it('the upgrading heading is 0.3 to 0.4', () => {
+    const headings = read(UPGRADING).split('\n').filter((line) => line.startsWith('## '));
+    expect(headings).toEqual(['## 0.3 → 0.4', '## Before and after', '## Steps']);
+  });
+
   it('the sidebar links Upgrading', async () => {
     const config = read('docs/.vitepress/config.ts');
     const { default: site } = await import('../../docs/.vitepress/config');
