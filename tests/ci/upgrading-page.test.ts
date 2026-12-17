@@ -61,6 +61,20 @@ describe('the Upgrading page and the breaking changes table', () => {
     expect(text).toContain('<<< @/../examples/new-api/migration-after.ts');
   });
 
+  it('upgrading.md names the five name-version pairs and fixes no version later', () => {
+    const text = read(UPGRADING);
+    expect(text).not.toMatch(/No version number is fixed yet/);
+    const pairs: ReadonlyArray<readonly [string, string]> = [
+      ['neosyringe', '0.4.0'],
+      ['core', '4.0.0'],
+      ['plugin', '0.7.0'],
+      ['CLI', '0.5.0'],
+      ['LSP', '0.5.0'],
+    ];
+    const missing = pairs.filter(([name, version]) => !new RegExp(`\\b${name}\\W+${version.replaceAll('.', '\\.')}\\b`).test(text));
+    expect(missing).toEqual([]);
+  });
+
   it('the upgrading heading is 0.3 to 0.4', () => {
     const headings = read(UPGRADING).split('\n').filter((line) => line.startsWith('## '));
     expect(headings).toEqual(['## 0.3 → 0.4', '## Before and after', '## Steps']);
