@@ -160,6 +160,32 @@ export class NamePool {
     this.assigned.set(semanticKey, name);
     return name;
   }
+
+  /** True when `name` is taken: the file declares it, or a binding of this pool carries it. */
+  reserves(name: string): boolean {
+    return this.used.has(name);
+  }
+
+  /**
+   * The name of a local the generator declares in a body that also reads `texts` (user text copied into it).
+   * `preferred` stays while no text reads it, or while the pool does not hold it (nothing of the file can be captured).
+   * Otherwise the first `<preferred>_<n>` that neither the pool holds nor a text reads. The pool does not change: a
+   * second call answers the same name, and a container that reads none of the names keeps the name it has always had.
+   */
+  local(preferred: string, texts: readonly string[]): string {
+    if (!this.used.has(preferred) || !readsName(texts, preferred)) return preferred;
+    for (let suffix = 1; ; suffix++) {
+      const candidate = `${preferred}_${suffix}`;
+      if (!this.used.has(candidate) && !readsName(texts, candidate)) return candidate;
+    }
+  }
+}
+
+/** True when one of `texts` holds `name` as an identifier (an over-approximation: a property name or a word of a string counts). */
+function readsName(texts: readonly string[], name: string): boolean {
+  const escaped = name.replace(/[$]/g, '\\$&');
+  const pattern = new RegExp(`(?<![\\w$])${escaped}(?![\\w$])`);
+  return texts.some((text) => pattern.test(text));
 }
 
 /** The files a render may copy from, all read at one moment. */

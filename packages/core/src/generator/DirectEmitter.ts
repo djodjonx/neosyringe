@@ -8,6 +8,7 @@ import {
   withNeeds,
   type Fragment,
   type Helper,
+  type NamePool,
   type Piece,
   type UserCopy,
 } from './fragments';
@@ -89,6 +90,8 @@ export interface OptimizedContainerInput {
   legacyParentName?: string;
   /** Names of the type aliases `resolveMany` and the factory contexts are written with. Absent: the plain names. */
   manyNames?: ManyNames;
+  /** The pool of the file: a local of a creator takes another name when the user's factory text reads it and the file declares it. Absent: the literal names. */
+  names?: NamePool;
   /** The type of each getter, from the provider. Absent: every getter answers `unknown`. */
   providerTypes?: GetProviderTypes;
   /** Rows up to which a dispatch table is the linear cases and not the shared table. Each table is counted on its own rows. */
@@ -373,8 +376,8 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
     }
   }
   const creators = [
-    ...generateFactories(graph, sorted, getImport, getForeignImport, hasAsync, closed, direct, copy, providerTypes, input.className, new Set(inlined.keys()), manyNames, observation, refs),
-    ...generateMultiFactories(graph, getImport, getForeignImport, hasAsync, closed, direct, copy, providerTypes, input.className, manyNames, observation, refs),
+    ...generateFactories(graph, sorted, getImport, getForeignImport, hasAsync, closed, direct, copy, providerTypes, input.className, new Set(inlined.keys()), manyNames, observation, refs, input.names),
+    ...generateMultiFactories(graph, getImport, getForeignImport, hasAsync, closed, direct, copy, providerTypes, input.className, manyNames, observation, refs, input.names),
   ];
   const accessors = [
     ...generateDirectAccessors(graph, sorted, getImport, hasAsync, { minimal, honourOverrides, single: unified }, refs.formatToken, providerTypes, inlined, aliasReadExpressions(graph, getImport, getForeignImport, providerTypes, honourOverrides)),

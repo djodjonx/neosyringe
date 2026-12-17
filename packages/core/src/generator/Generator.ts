@@ -17,6 +17,7 @@ import { formatTokenText, inlineRefs, isFactoryHelper, type HelperRefs, type Mod
 import { controllerTypeName, hasFactory, idleSignalMember, needsSignal, signalMembers, signalTypeName, signalTypes } from './signalEmitter';
 import { observationMembers, observationTypes, type ObservationInput } from './observationEmitter';
 import { providerTypesOf, type GetProviderTypes } from './providerTypes';
+import { isGeneratedLocal } from './generatedLocals';
 import {
   NamePool,
   concat,
@@ -127,6 +128,8 @@ export class Generator {
   private readonly helperRefs: HelperRefs;
   /** Set by generate() from the graph that was emitted, so the `new` arguments match that constructor. */
   private emittedParents?: boolean;
+  /** The names of the file that a generated local would capture, read through a holder instead (issue #277). */
+  private readonly keyRefs = new Set<string>();
 
   /**
    * Creates a new Generator.
@@ -378,6 +381,34 @@ export class Generator {
   }
 
   private build(copy: UserCopy): Fragment {
+    this.keyRefs.clear();
+    const body = this.buildBody(copy);
+    if (this.keyRefs.size === 0) return body;
+    return fragment`${this.keyRefsDeclaration()}\n${body}`;
+  }
+
+  /**
+   * A name the file declares and a generated body also declares as a local (`token`, `instance`, `result`...) cannot be
+   * written bare where the body reads it as a token key or a class: the local would be read instead. The body reads it
+   * from a holder declared in front of the class, whose getters run in the scope of the file. A name that no local shares,
+   * and a pool that does not hold the name, keep the bare name, so nothing changes where nothing collides.
+   */
+  private referTo(binding: string): string {
+    if (!isGeneratedLocal(binding) || !this.names.reserves(binding)) return binding;
+    this.keyRefs.add(binding);
+    return `${this.keyRefsName()}.${binding}`;
+  }
+
+  private keyRefsName(): string {
+    return this.names.forKey(`key-refs:${this.artifactKey}`, `__NeoRefs${this.useDirectSymbolNames ? `_${this.artifactKey}` : ''}`);
+  }
+
+  private keyRefsDeclaration(): string {
+    const getters = [...this.keyRefs].map((name) => `get ${name}() { return ${name}; }`).join(', ');
+    return `const ${this.keyRefsName()} = { ${getters} };`;
+  }
+
+  private buildBody(copy: UserCopy): Fragment {
     const sourceGraph = this.withPooledCaptures(this.graph);
     const retained = dropUnreachable(sourceGraph);
     const sorted = topologicalSort(retained.nodes);
@@ -453,7 +484,8 @@ export class Generator {
       for (const nodes of retained.multiNodes.values()) nodes.forEach(indexBindings);
     }
 
-    const getImport: GetImport = (symbol: ts.Symbol): string => {
+    const getImport: GetImport = (symbol: ts.Symbol): string => this.referTo(importOf(symbol));
+    const importOf = (symbol: ts.Symbol): string => {
       if (this.useDirectSymbolNames) {
         // Default exports: use Import_N.default (explicit namespace import, bundler-safe).
         if (localNameBySymbol.has(symbol)) {
@@ -505,7 +537,8 @@ export class Generator {
     // class living in a useContainer parent's file is not guaranteed to be in
     // scope here at all — so the bare-identifier shortcut getImport takes for
     // same-file/named exports in inline mode is not safe to reuse for this case.
-    const getForeignImport: GetImport = (symbol: ts.Symbol): string => {
+    const getForeignImport: GetImport = (symbol: ts.Symbol): string => this.referTo(foreignImportOf(symbol));
+    const foreignImportOf = (symbol: ts.Symbol): string => {
       const decl = symbol.declarations?.[0];
       if (!decl) {
         throw new Error(
@@ -606,6 +639,7 @@ export class Generator {
         notFoundErrorClassName: this.notFoundErrorClassName,
         legacyParentName: this.legacyParentName,
         manyNames: this.manyNames,
+        names: this.names,
         eagerLines,
         providerTypes,
         dispatchLinearMax: this.dispatch?.linearMax ?? DISPATCH_LINEAR_MAX,
@@ -632,7 +666,7 @@ ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
     // The reference emitter writes the real override() for every profile when test overrides are on.
     reconfigurable = this.testOverrides;
 
-    const factories = generateFactories(emitted, sorted, getImport, getForeignImport, hasAsync, closed, undefined, copy, providerTypes, this.containerClassName, undefined, this.manyNames, observation, this.helperRefs);
+    const factories = generateFactories(emitted, sorted, getImport, getForeignImport, hasAsync, closed, undefined, copy, providerTypes, this.containerClassName, undefined, this.manyNames, observation, this.helperRefs, this.names);
     const resolveCases = generateResolveCases(
       emitted,
       sorted,
@@ -640,7 +674,7 @@ ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
       hasAsync,
       this.helperRefs.formatToken,
     );
-    const multiFactories = generateMultiFactories(emitted, getImport, getForeignImport, hasAsync, closed, undefined, copy, providerTypes, this.containerClassName, this.manyNames, observation, this.helperRefs);
+    const multiFactories = generateMultiFactories(emitted, getImport, getForeignImport, hasAsync, closed, undefined, copy, providerTypes, this.containerClassName, this.manyNames, observation, this.helperRefs, this.names);
     // The policy and the lease of the declared factories: only the helpers a creator asks for.
     const linkedHelpers = linkedFactoryLeaseHelpers(this.containerClassName, [...factories, ...multiFactories], this.manyNames);
     // Shared, the module holds them: the class only calls them.
