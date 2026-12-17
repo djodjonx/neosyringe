@@ -23,6 +23,7 @@ Variables, avec leur défaut (`tests/bench/runtime-cost.mjs:26-33`) :
 - `NEOSYRINGE_BENCH_REPORT` — fichier JSON. Sans elle, le rapport va dans le répertoire temporaire.
 - `NEOSYRINGE_BENCH_K_FROM` — chemin d'un rapport déjà écrit. Son `params.k` fixe le `k` de chaque cas (`tests/bench/runtime-cost.mjs:746-760`). Sans elle, un worker de calibration choisit `k`.
 - `NEOSYRINGE_BENCH_BROKEN` — `1` ajoute une seconde inscription du service async. Le cas échoue à la compilation (`tests/bench/runtime-cost.mjs:124`).
+- `NEOSYRINGE_BENCH_SIZE_ONLY` — `1` construit chaque cas une fois et rapporte `module.raw`, `module.min` et `module.gzip`, sans worker ni mesure : pas de `metrics`, pas de `buildMs`, et aucune clé de plus dans `params`. C'est l'entrée de `scripts/ci/size-budget.mjs` (voir `size-budget.md`).
 
 ```bash
 node tests/bench/runtime-cost.mjs
