@@ -18,6 +18,12 @@ const OPTIONS: ts.CompilerOptions = {
 
 const ROOT = path.resolve(__dirname, '../..');
 
+/**
+ * The files that are not fixtures (the TypeScript lib, the marker types) are parsed once for the whole test file: a
+ * program per shape would parse them again each time, and the shape tables below build dozens of programs.
+ */
+const parsed = new Map<string, ts.SourceFile>();
+
 /** The files of a fixture, by name (`main.ts`, `tokens.ts`). They all sit next to each other under the package root. */
 export type Files = Readonly<Record<string, string>>;
 
@@ -46,7 +52,12 @@ export function tokenObjectProgram(files: Files): ts.Program {
   host.getSourceFile = (fileName, languageVersion, onError, shouldCreateNewSourceFile) => {
     const text = textAt(texts, fileName);
     if (text !== undefined) return ts.createSourceFile(fileName, text, languageVersion, true);
-    return readSource(fileName, languageVersion, onError, shouldCreateNewSourceFile);
+    const key = `${languageVersion}:${fileName}`;
+    const cached = parsed.get(key);
+    if (cached) return cached;
+    const source = readSource(fileName, languageVersion, onError, shouldCreateNewSourceFile);
+    if (source) parsed.set(key, source);
+    return source;
   };
   const resolve = (moduleName: string, containingFile: string): ts.ResolvedModuleFull | undefined => {
     const candidate = virtualResolved(texts, containingFile, moduleName);
