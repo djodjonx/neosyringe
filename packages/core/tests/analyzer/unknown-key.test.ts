@@ -74,25 +74,22 @@ describe('unknown registration key', () => {
     expect(all[0]?.message).toContain("Did you mean 'token'?");
   });
 
-  it('U4 typo in a shared partial is reported at its key, once per host on the graph path', () => {
-    const { all, graph } = bothPaths(`
+  it('U4 typo in a shared partial and in useExisting', () => {
+    const shared = bothPaths(`
       export const shared = definePartialConfig({ injections: [{ token: Db, lifecyle: 'transient' }] });
       export const first = defineBuilderConfig({ name: 'First', extends: [shared], injections: [] });
       export const second = defineBuilderConfig({ name: 'Second', extends: [shared], injections: [] });
     `);
-
-    expect(texts(all)).toEqual(['lifecyle']);
-    expect(texts(graph)).toEqual(['lifecyle', 'lifecyle']);
-  });
-
-  it('U4 typo in a useExisting registration is reported once on each path', () => {
-    const { all, graph } = bothPaths(builder(`
+    const alias = bothPaths(builder(`
       { token: Impl },
       { token: useInterface<IThing>(), useExisting: Impl, lifecyle: 'transient' }
     `));
 
-    expect(texts(all)).toEqual(['lifecyle']);
-    expect(texts(graph)).toEqual(['lifecyle']);
+    // A partial is read once by extractAllErrors() and once per host on the graph path.
+    expect(texts(shared.all)).toEqual(['lifecyle']);
+    expect(texts(shared.graph)).toEqual(['lifecyle', 'lifecyle']);
+    expect(texts(alias.all)).toEqual(['lifecyle']);
+    expect(texts(alias.graph)).toEqual(['lifecyle']);
   });
 
   const VALID: Array<{ key: string; registration: string }> = [
@@ -112,21 +109,19 @@ describe('unknown registration key', () => {
     expect(VALID.map((entry) => entry.key).sort()).toEqual([...KNOWN_KEYS].sort());
   });
 
-  it.each(VALID)('U5 ten keys accepted: $key is not an unknown key', ({ registration }) => {
-    const { all, graph } = bothPaths(builder(registration), isUnknownKey);
+  it('U5 ten keys accepted, each typo refused', () => {
+    for (const { key, registration } of VALID) {
+      const accepted = bothPaths(builder(registration), isUnknownKey);
+      expect(accepted.all, `${key} accepted on extractAllErrors()`).toEqual([]);
+      expect(accepted.graph, `${key} accepted on the graph path`).toEqual([]);
 
-    expect(all).toEqual([]);
-    expect(graph).toEqual([]);
-  });
-
-  it.each(VALID)('U5 each typo refused: $key + x suggests $key', ({ key, registration }) => {
-    const typo = `${key}x`;
-    const withTypo = registration.replace(/\s*}$/, `, ${typo}: 1 }`);
-    const { all, graph } = bothPaths(builder(withTypo), isUnknownKey);
-
-    expect(texts(all)).toEqual([typo]);
-    expect(texts(graph)).toEqual([typo]);
-    expect(all[0]?.message).toContain(`unknown registration key '${typo}'. Did you mean '${key}'?`);
+      const typo = `${key}x`;
+      const withTypo = registration.replace(/\s*}$/, `, ${typo}: 1 }`);
+      const refused = bothPaths(builder(withTypo), isUnknownKey);
+      expect(texts(refused.all), `${typo} on extractAllErrors()`).toEqual([typo]);
+      expect(texts(refused.graph), `${typo} on the graph path`).toEqual([typo]);
+      expect(refused.all[0]?.message).toContain(`unknown registration key '${typo}'. Did you mean '${key}'?`);
+    }
   });
 
   const REFUSAL = 'NEO_CONFIG_UNSUPPORTED: a registration property must be written inline in defineBuilderConfig. Write it as `key: value` with an identifier key.';
