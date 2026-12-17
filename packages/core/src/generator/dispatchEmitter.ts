@@ -93,7 +93,7 @@ export function emitDispatchField(
   assertIdentifier(field);
   const rows = entries.map((entry) => {
     if (!IDENTIFIER.test(entry.accessor)) throw new Error('invalid generated accessor');
-    return `[${entry.keyExpression}, ${className}.prototype.${entry.accessor}]`;
+    return `__neoTable.set(${entry.keyExpression}, ${className}.prototype.${entry.accessor});`;
   });
   const member = memberType(className, kind);
   const table = `Map<unknown, ${member}>`;
@@ -101,9 +101,9 @@ export function emitDispatchField(
   private static ${field}Table(): ${table} {
     let __neoTable = ${className}.${field};
     if (__neoTable === undefined) {
-      const __neoRows: Array<readonly [unknown, ${member}]> = [${rows.join(', ')}];
-      __neoTable = new ${realm('Map')}<unknown, ${member}>(__neoRows);
-      if (__neoRows.every((__neoRow) => __neoRow[0] !== undefined)) ${className}.${field} = __neoTable;
+      __neoTable = new ${realm('Map')}<unknown, ${member}>();
+      ${rows.join('\n      ')}
+      if (!__neoTable.has(undefined)) ${className}.${field} = __neoTable;
     }
     return __neoTable;
   }`;

@@ -128,8 +128,13 @@ class NeoContainer {
   private static __neoReadRootSets(): readonly [ReadonlySet<unknown>, ReadonlySet<unknown>] {
     let __neoSets = NeoContainer.__neoRootSets;
     if (__neoSets === undefined) {
-      __neoSets = [new Set<unknown>([Import_0.Reader, "IAudit_dc30f515"]), new Set<unknown>([])];
-      if (!__neoSets[0].has(undefined) && !__neoSets[1].has(undefined)) NeoContainer.__neoRootSets = __neoSets;
+      const __neoSingle = new Set<unknown>();
+      const __neoMulti = new Set<unknown>();
+      __neoSingle.add(Import_0.Reader);
+      __neoSingle.add("IAudit_dc30f515");
+      
+      __neoSets = [__neoSingle, __neoMulti];
+      if (!__neoSingle.has(undefined) && !__neoMulti.has(undefined)) NeoContainer.__neoRootSets = __neoSets;
     }
     return __neoSets;
   }
@@ -607,8 +612,13 @@ class NeoContainer {
   private static __neoReadRootSets(): readonly [ReadonlySet<unknown>, ReadonlySet<unknown>] {
     let __neoSets = NeoContainer.__neoRootSets;
     if (__neoSets === undefined) {
-      __neoSets = [new Set<unknown>([Import_0.Reader, "IAudit_dc30f515"]), new Set<unknown>([])];
-      if (!__neoSets[0].has(undefined) && !__neoSets[1].has(undefined)) NeoContainer.__neoRootSets = __neoSets;
+      const __neoSingle = new Set<unknown>();
+      const __neoMulti = new Set<unknown>();
+      __neoSingle.add(Import_0.Reader);
+      __neoSingle.add("IAudit_dc30f515");
+      
+      __neoSets = [__neoSingle, __neoMulti];
+      if (!__neoSingle.has(undefined) && !__neoMulti.has(undefined)) NeoContainer.__neoRootSets = __neoSets;
     }
     return __neoSets;
   }
@@ -971,8 +981,13 @@ class NeoContainer {
   private static __neoReadRootSets(): readonly [ReadonlySet<unknown>, ReadonlySet<unknown>] {
     let __neoSets = NeoContainer.__neoRootSets;
     if (__neoSets === undefined) {
-      __neoSets = [new Set<unknown>([Import_0.Reader, "IAudit_dc30f515"]), new Set<unknown>([])];
-      if (!__neoSets[0].has(undefined) && !__neoSets[1].has(undefined)) NeoContainer.__neoRootSets = __neoSets;
+      const __neoSingle = new Set<unknown>();
+      const __neoMulti = new Set<unknown>();
+      __neoSingle.add(Import_0.Reader);
+      __neoSingle.add("IAudit_dc30f515");
+      
+      __neoSets = [__neoSingle, __neoMulti];
+      if (!__neoSingle.has(undefined) && !__neoMulti.has(undefined)) NeoContainer.__neoRootSets = __neoSets;
     }
     return __neoSets;
   }
@@ -1524,8 +1539,13 @@ class NeoContainer {
   private static __neoReadRootSets(): readonly [ReadonlySet<unknown>, ReadonlySet<unknown>] {
     let __neoSets = NeoContainer.__neoRootSets;
     if (__neoSets === undefined) {
-      __neoSets = [new Set<unknown>([Import_0.Reader, "IAudit_dc30f515"]), new Set<unknown>([])];
-      if (!__neoSets[0].has(undefined) && !__neoSets[1].has(undefined)) NeoContainer.__neoRootSets = __neoSets;
+      const __neoSingle = new Set<unknown>();
+      const __neoMulti = new Set<unknown>();
+      __neoSingle.add(Import_0.Reader);
+      __neoSingle.add("IAudit_dc30f515");
+      
+      __neoSets = [__neoSingle, __neoMulti];
+      if (!__neoSingle.has(undefined) && !__neoMulti.has(undefined)) NeoContainer.__neoRootSets = __neoSets;
     }
     return __neoSets;
   }

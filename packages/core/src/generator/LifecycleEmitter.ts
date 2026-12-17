@@ -1362,7 +1362,7 @@ function registrationOf(slot: DisposalSlot): string {
  *   (a late slot, whose dependents must wait). It exists only when the graph has a late slot.
  * A member exists only when a slot of the graph reads it.
  */
-function disposeSlotMembers(slots: DisposalSlot[]): string {
+function disposeSlotMembers(slots: DisposalSlot[], awaitClose: boolean, observation: boolean): string {
   const members = [
     `private _neoMiss(__neoErrors: unknown[], __neoLost: unknown[], __neoError: unknown, __neoKey: unknown): void { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
   private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
@@ -1390,7 +1390,58 @@ function disposeSlotMembers(slots: DisposalSlot[]): string {
     return ${realm('Promise')}.resolve(__neoResult).then(undefined, (__neoDisposeError: unknown) => { this._neoMiss(__neoErrors, __neoLost, __neoDisposeError, __neoKey); });
   }`);
   }
+  members.push(...disposeChunkMembers(slots, awaitClose, observation));
   return members.join('\n\n  ');
+}
+
+/**
+ * Slots up to which the disposal is one body. A container of more slots splits the slot lines into private members of at most
+ * `DISPOSAL_CHUNK_MAX` slots, called in the old order: one `try` per slot in one body stops `tspc` with TS2563 ("too large for
+ * control flow analysis") at about 3000 slots. The collectors (`__neoSeen`, `__neoErrors`, `__neoLost`, `__neoPending`) belong to
+ * the caller and are passed in; a failure is still gathered, and the caller throws the one `AggregateError`.
+ */
+const DISPOSAL_CHUNK_MAX = 128;
+
+function chunked<T>(items: readonly T[]): T[][] {
+  const chunks: T[][] = [];
+  for (let from = 0; from < items.length; from += DISPOSAL_CHUNK_MAX) chunks.push(items.slice(from, from + DISPOSAL_CHUNK_MAX));
+  return chunks;
+}
+
+/** The slots of the early and of the late run, in the order `sharedDisposalLines` runs them. */
+function splitSlots(slots: DisposalSlot[]): { early: DisposalSlot[]; late: DisposalSlot[]; chunks: boolean } {
+  return { early: slots.filter((slot) => !slot.late), late: slots.filter((slot) => slot.late), chunks: slots.length > DISPOSAL_CHUNK_MAX };
+}
+
+function earlyChunkName(index: number): string {
+  return `_neoDisposeEarly${index}`;
+}
+
+function lateChunkName(index: number): string {
+  return `_neoDisposeLate${index}`;
+}
+
+/** The members that hold the slot lines of a container of more than `DISPOSAL_CHUNK_MAX` slots. None for a smaller one. */
+function disposeChunkMembers(slots: DisposalSlot[], awaitClose: boolean, observation: boolean): string[] {
+  const { early, late, chunks } = splitSlots(slots);
+  if (!chunks) return [];
+  const defer = awaitClose && early.length > 0;
+  const collectors = `__neoSeen: Set<unknown>, __neoErrors: unknown[], __neoLost: unknown[]`;
+  const members: string[] = [];
+  chunked(early).forEach((chunk, index) => {
+    const pending = defer ? ', __neoPending: unknown[]' : '';
+    members.push(`private ${earlyChunkName(index)}(${collectors}${pending}): void {
+    let __neoK: unknown;
+    ${chunk.map((slot) => disposeSlot(slot, false, observation)).join('\n    ')}
+  }`);
+  });
+  chunked(late).forEach((chunk, index) => {
+    members.push(`private async ${lateChunkName(index)}(${collectors}): Promise<void> {
+    let __neoK: unknown;
+    ${chunk.map((slot) => disposeSlot(slot, true, observation)).join('\n    ')}
+  }`);
+  });
+  return members;
 }
 
 /**
@@ -1432,15 +1483,22 @@ function disposalFailure(formatToken: string): string {
 function sharedDisposalLines(slots: DisposalSlot[], awaitClose: boolean, observation = false): string[] {
   if (slots.length === 0) return ['this.instances.clear();'];
   const lines = [`const __neoSeen = new ${realm('Set')}();`, 'const __neoErrors: unknown[] = [];', 'const __neoLost: unknown[] = [];', 'let __neoK: unknown;'];
-  const early = slots.filter((slot) => !slot.late);
-  const late = slots.filter((slot) => slot.late);
+  const { early, late, chunks } = splitSlots(slots);
   const defer = awaitClose && early.length > 0;
   if (defer) lines.push('const __neoPending: unknown[] = [];');
-  for (const slot of early) lines.push(disposeSlot(slot, false, observation));
+  if (chunks) {
+    chunked(early).forEach((_, index) => lines.push(`this.${earlyChunkName(index)}(__neoSeen, __neoErrors, __neoLost${defer ? ', __neoPending' : ''});`));
+  } else {
+    for (const slot of early) lines.push(disposeSlot(slot, false, observation));
+  }
   if (defer) {
     lines.push('for (const __neoPendingItem of __neoPending) { const [__neoHeld, __neoKey] = __neoPendingItem as [unknown, unknown]; try { await __neoHeld; } catch (__neoDisposeError) { this._neoMiss(__neoErrors, __neoLost, __neoDisposeError, __neoKey); } }');
   }
-  for (const slot of late) lines.push(disposeSlot(slot, true, observation));
+  if (chunks) {
+    chunked(late).forEach((_, index) => lines.push(`await this.${lateChunkName(index)}(__neoSeen, __neoErrors, __neoLost);`));
+  } else {
+    for (const slot of late) lines.push(disposeSlot(slot, true, observation));
+  }
   lines.push('this.instances.clear();');
   return lines;
 }
@@ -1622,7 +1680,7 @@ export function generateDestroyMethod(
 ): string {
   const collected = combinedDisposals(graph, sorted, getImport);
   // The disposal of one slot is written once, and only for a graph that has a slot (`_reconfigure` calls it too).
-  const slotMember = collected.slots.length === 0 ? '' : `\n\n  ${disposeSlotMembers(collected.slots)}`;
+  const slotMember = collected.slots.length === 0 ? '' : `\n\n  ${disposeSlotMembers(collected.slots, collected.awaitClose, observation)}`;
   const members = `${destroyMembers(graph, collected, formatToken, hasAsync, minimal, observation, reconfigurable)}${slotMember}`;
   return hasScopeInputs(graph) ? `${inputDestroyMethod()}\n\n  ${members}` : members;
 }
