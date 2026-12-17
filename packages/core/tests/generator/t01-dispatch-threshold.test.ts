@@ -1,11 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { dirname } from 'node:path';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import type { DependencyGraph } from '../../src/analyzer/types';
 import { Generator } from '../../src/generator/Generator';
 import { DISPATCH_LINEAR_MAX, emitLinearRead } from '../../src/generator/dispatchEmitter';
 import { createFastProgram, warmLibCache } from '../fastProgram';
-import { named } from '../helpers/t00-contract';
+import { named, programOf } from '../helpers/t00-contract';
+import { checkStrict, formatDiagnostic } from '../helpers/t23-program';
 
 /**
  * T01 threshold. A table of at most `linearMax` rows is the linear `if (token === key)` cases of the container
@@ -189,6 +191,31 @@ export const box = defineBuilderConfig({
     { token: Report, useFactory: true, dependencies: [${reads.join(', ')}], provider: () => new Report(2) },
   ],
 });
+`;
+}
+
+/** The strict diagnostics of the default output of `source`, written to a file of its own: a real strict Program, as a consumer compiles it. */
+function strictDiagnostics(source: string, label: string): string[] {
+  const dir = '/virtual/t01-threshold';
+  const userFile = `${label}.ts`;
+  const userPath = `${dir}/${userFile}`;
+  const graphs = new Analyzer(programOf(userPath, source)).extractAll();
+  const code = new Generator(named(graphs, 'box'), false, dirname(userPath), true, false).generate();
+  return checkStrict({
+    dir,
+    userSource: { file: userFile, text: source },
+    outputs: [{ file: 'box.out.ts', code }],
+    consumer: { file: 'consumer.ts', code: 'export {};\n' },
+  }).map(formatDiagnostic);
+}
+
+/** A closed container whose roots are `count` classes. */
+function closedRootsSource(count: number): string {
+  const roots = Array.from({ length: count }, (_, index) => `K${index}`).join(', ');
+  const injections = Array.from({ length: count }, (_, index) => `{ token: K${index} }`).join(', ');
+  return `${HEAD}
+${classes(count)}
+export const box = defineBuilderConfig({ name: 'Box', optimization: { mode: 'closed', roots: [${roots}] }, injections: [${injections}] });
 `;
 }
 
@@ -612,7 +639,7 @@ export const box = defineBuilderConfig({ name: 'Box', injections: [{ token: Late
     });
   });
 
-  it('P27 the default is DISPATCH_LINEAR_MAX rows', () => {
+  it('P27 the default is DISPATCH_LINEAR_MAX rows', async () => {
     expect(Number.isInteger(DISPATCH_LINEAR_MAX)).toBe(true);
     expect(DISPATCH_LINEAR_MAX).toBeGreaterThanOrEqual(1);
     const atMax = renderDefault(openSource(DISPATCH_LINEAR_MAX));
@@ -621,6 +648,19 @@ export const box = defineBuilderConfig({ name: 'Box', injections: [{ token: Late
     const over = renderDefault(openSource(DISPATCH_LINEAR_MAX + 1));
     expect(hasTable(over, '__neoDispatch')).toBe(true);
     expect(rowCases(memberText(over, RESOLVE_INTERNAL))).toEqual([]);
+    // Both sides of the threshold typecheck strict, and every token answers its own instance.
+    for (const count of [DISPATCH_LINEAR_MAX, DISPATCH_LINEAR_MAX + 1]) {
+      expect(strictDiagnostics(openSource(count), `p27-${count}`), `${count} services typecheck strict`).toEqual([]);
+      await withBuilt(openSource(count), { label: 'default' }, {}, (built) => {
+        const box = built.box();
+        for (let index = 0; index < count; index += 1) {
+          const token = built.exports[`K${index}`] as new () => { slot: number };
+          const value = box.resolve(token);
+          expect(value, `${count} services: K${index}`).toBeInstanceOf(token);
+          expect((value as { slot: number }).slot).toBe(index);
+        }
+      });
+    }
   }, 120_000);
 
   it('P31 the default threshold is the measured crossover, 128 rows', () => {
@@ -685,6 +725,47 @@ export const box = defineBuilderConfig({ name: 'Box', injections: [{ token: Late
       expect(table instanceof Map && table.has(undefined)).toBe(false);
     });
   });
+
+  it('P32 closed root sets hold no undefined key and stay strict at 3000 roots', async () => {
+    // 3000 roots: the sets are filled by statements, no literal grows with the roots, and the strict Program has no diagnostic.
+    expect(strictDiagnostics(closedRootsSource(3000), 'p32-3000'), '3000 roots typecheck strict').toEqual([]);
+
+    // A root reads `undefined` when the first container is made (import cycle of CommonJS output): the pair is not kept.
+    // The next container builds it again, and the pair it keeps has no `undefined` key.
+    class LateClass { readonly n = 9; }
+    const namespace: { Late: unknown } = { Late: undefined };
+    const source = `${HEAD}
+import { Late } from './late';
+export const box = defineBuilderConfig({ name: 'Box', optimization: { mode: 'closed', roots: [Late] }, injections: [{ token: Late }] });
+`;
+    const modules = new Map([['late.ts', 'export class Late { n = 9; }\n']]);
+    const require = (id: string): unknown => {
+      if (id === './late') return namespace;
+      throw new Error(`unexpected import ${id}`);
+    };
+    await withBuilt(source, { label: 'default' }, { modules, require }, async (built) => {
+      const first = built.box();
+      const ctor = classOf(first);
+      expect(Reflect.get(ctor, '__neoRootSets')).toBeUndefined();
+      namespace.Late = LateClass;
+      const second: unknown = Reflect.construct(ctor as new (name: string) => object, ['second']);
+      if (!isBox(second)) throw new Error('the second container is not a container');
+      try {
+        expect(second.resolve(LateClass)).toBeInstanceOf(LateClass);
+        const sets: unknown = Reflect.get(ctor, '__neoRootSets');
+        if (!Array.isArray(sets) || sets.length !== 2) throw new Error('the second container stored no pair of sets');
+        const [single, multi] = sets;
+        expect(single).toBeInstanceOf(Set);
+        expect(multi).toBeInstanceOf(Set);
+        expect(single.has(undefined)).toBe(false);
+        expect(single.has(LateClass)).toBe(true);
+        expect(multi.has(undefined)).toBe(false);
+        expect(multi.size).toBe(0);
+      } finally {
+        await second.destroy();
+      }
+    });
+  }, 120_000);
 
   it('W1 emitLinearRead refuses an invalid accessor', () => {
     expect(() => emitLinearRead([{ keyExpression: 'Token', accessor: 'x(); evil()' }], 'single'))
