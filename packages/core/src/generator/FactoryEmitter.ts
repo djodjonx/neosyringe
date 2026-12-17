@@ -8,6 +8,7 @@ import {
   generatedCopy,
   generatedText,
   withNeeds,
+  type NamePool,
   type Fragment,
   type HelperId,
   type Piece,
@@ -429,8 +430,8 @@ export function factoryContextNeeds(graph: DependencyGraph): { opaque: boolean; 
  * built in place (a sync container has no `_neoFail` member) and names the token. `instanceof Promise` sees a promise of
  * this realm only: a promise from another realm, or a PromiseLike that is not a `Promise`, is a thenable service.
  */
-function refusePromise(label: string): string {
-  return `if (__neoResult instanceof Promise) {
+function refusePromise(label: string, result = '__neoResult'): string {
+  return `if (${result} instanceof Promise) {
         const __neoRefused = new Error('NEO_FACTORY_RETURNED_PROMISE: factory ' + ${label} + ' returned a promise, but the build does not flag it async: write the provider async or declare its return type Promise<T>') as Error & { code: string };
         __neoRefused.code = 'NEO_FACTORY_RETURNED_PROMISE';
         throw __neoRefused;
@@ -438,29 +439,61 @@ function refusePromise(label: string): string {
 }
 
 /**
+ * The locals a creator declares in the block where the user's factory text is read. The text can name any of them
+ * (`provider: userFactory`, `provider: () => userFactory()`, a const `__neoLease`): the local of that name would be read in
+ * its place, or before it is initialized. A local keeps the name it has always had unless the text reads that name and the
+ * file declares it (issue #277).
+ */
+interface FactoryLocals {
+  factory: string;
+  lease: string;
+  context: string;
+  expire: string;
+  result: string;
+  expired: string;
+  fail: string;
+  resolveMany: string;
+}
+
+function factoryLocals(pool: NamePool | undefined, texts: readonly string[]): FactoryLocals {
+  const local = (name: string): string => (pool === undefined ? name : pool.local(name, texts));
+  return {
+    factory: local('userFactory'),
+    lease: local('__neoLease'),
+    context: local('__neoContext'),
+    expire: local('__neoExpire'),
+    result: local('__neoResult'),
+    expired: local('__neoExpired'),
+    fail: local('__neoFail'),
+    resolveMany: local('__neoResolveMany'),
+  };
+}
+
+/**
  * A sync throw from warmup or from the factory must expire the context before it escapes. Only a factory the build
  * flags async (`isAsync`) is awaited. Any other answer is the service as it is, a thenable included, and a native
  * promise is refused with NEO_FACTORY_RETURNED_PROMISE after the context is expired (the catch below).
  */
-function emitInvocation(warmup: string, release: string, hasAsync: boolean, isAsync: boolean, label: string): string {
+function emitInvocation(warmup: string, release: string, hasAsync: boolean, isAsync: boolean, label: string, local: FactoryLocals): string {
+  const { factory, context, expire, result } = local;
   // The flag covers the synchronous factory call only, not an await continuation.
   // Sync containers never read it: their initialize() does not branch on _syncInit.
   const call = isAsync
-    ? `const __neoResult = userFactory(__neoContext);
-      if (__neoResult && typeof (__neoResult as { then?: unknown }).then === 'function') {
-        return Promise.resolve(__neoResult).then(
-          (value) => { __neoExpire(); ${release} return value; },
-          (err) => { __neoExpire(); ${release} throw err; },
+    ? `const ${result} = ${factory}(${context});
+      if (${result} && typeof (${result} as { then?: unknown }).then === 'function') {
+        return Promise.resolve(${result}).then(
+          (value) => { ${expire}(); ${release} return value; },
+          (err) => { ${expire}(); ${release} throw err; },
         );
       }
-      __neoExpire();
+      ${expire}();
       ${release}
-      return __neoResult;`
-    : `const __neoResult = userFactory(__neoContext);
-      __neoExpire();
+      return ${result};`
+    : `const ${result} = ${factory}(${context});
+      ${expire}();
       ${release}
-      ${refusePromise(label)}
-      return __neoResult;`;
+      ${refusePromise(label, result)}
+      return ${result};`;
   const resultBlock = hasAsync
     ? `this._syncInit = (this._syncInit ?? 0) + 1;
     try {
@@ -472,7 +505,7 @@ function emitInvocation(warmup: string, release: string, hasAsync: boolean, isAs
   return `try {
     ${warmup}
     ${resultBlock}
-  } catch (__neoThrown) { __neoExpire(); ${release} throw __neoThrown; }`;
+  } catch (__neoThrown) { ${expire}(); ${release} throw __neoThrown; }`;
 }
 
 /** What a factory emits: the body of its creator, and the static members that belong to its declaration. */
@@ -525,7 +558,9 @@ function emitFactoryBody(
   declared: string | undefined,
   names: ManyNames = DEFAULT_MANY_NAMES,
   refs: HelperRefs = inlineRefs(className),
+  pool?: NamePool,
 ): FactoryBody {
+  const local = factoryLocals(pool, service.factorySource === undefined ? [] : [service.factorySource]);
   const userFactory = concat(
     service.factorySource === undefined
       ? [generatedText('undefined')]
@@ -565,19 +600,19 @@ function emitFactoryBody(
   const warmup = warmupLines.join('\n    ');
   const holdStart = '';
   const release = '';
-  const typedFactory = `const userFactory: ${factoryType(declared, names, className)} =`;
+  const typedFactory = `const ${local.factory}: ${factoryType(declared, names, className)} =`;
   // No parameter and no `arguments`: call the function as written. No lease, no policy, no context.
   if (service.factoryParameterless === true && !opaqueFactory && !rewriteTouchesParameterList(service)) {
     const answer = declared === undefined ? 'unknown' : `${declared} | PromiseLike<${declared}>`;
     const call = service.isAsync === true
-      ? `const __neoResult = userFactory();
-      if (__neoResult && typeof (__neoResult as { then?: unknown }).then === 'function') {
-        return Promise.resolve(__neoResult);
+      ? `const ${local.result} = ${local.factory}();
+      if (${local.result} && typeof (${local.result} as { then?: unknown }).then === 'function') {
+        return Promise.resolve(${local.result});
       }
-      return __neoResult;`
-      : `const __neoResult = userFactory();
-      ${refusePromise(label)}
-      return __neoResult;`;
+      return ${local.result};`
+      : `const ${local.result} = ${local.factory}();
+      ${refusePromise(label, local.result)}
+      return ${local.result};`;
     const resultBlock = hasAsync
       ? `this._syncInit = (this._syncInit ?? 0) + 1;
     try {
@@ -586,47 +621,43 @@ function emitFactoryBody(
       this._syncInit = (this._syncInit ?? 0) - 1;
     }`
       : call;
-    const bare = fragment`const userFactory: () => ${answer} = ${userFactory};
+    const bare = fragment`const ${local.factory}: () => ${answer} = ${userFactory};
     ${warmup}
     ${resultBlock}`;
     return { body: withNeeds(bare, [...needs]), members: '' };
   }
   if (opaqueFactory) {
-    const expireStmt = 'const __neoExpire = () => { __neoExpired = true; };';
-    const failStmt = `const __neoFail = (code: string, detail: string): never => {
+    const expireStmt = `const ${local.expire} = () => { ${local.expired} = true; };`;
+    const failStmt = `const ${local.fail} = (code: string, detail: string): never => {
       const error = new Error(code + ': factory ' + ${label} + ' ' + detail) as Error & { code: string };
       error.code = code;
       throw error;
     };`;
     // The batch reads through the context's own `resolve`, after its expiry check: it never reaches the container behind it.
-    const manyFunction = manyContextFunction(
-      names,
-      '__neoResolveMany',
-      '__neoContext.resolve',
-      "if (__neoExpired) __neoFail('NEO_FACTORY_CONTEXT_EXPIRED', 'context used after the factory returned');",
-    );
+    const expiredGuard = `if (${local.expired}) ${local.fail}('NEO_FACTORY_CONTEXT_EXPIRED', 'context used after the factory returned');`;
+    const manyFunction = manyContextFunction(names, local.resolveMany, `${local.context}.resolve`, expiredGuard);
     const opaqueBody = fragment`${typedFactory} ${userFactory};
-    let __neoExpired = false;
+    let ${local.expired} = false;
     ${expireStmt}
     ${failStmt}
     ${manyFunction}
-    const __neoContext = new ${refs.contextClass}(
+    const ${local.context} = new ${refs.contextClass}(
       (): ${signalTypeName(className)} => {
-        if (__neoExpired) __neoFail('NEO_FACTORY_CONTEXT_EXPIRED', 'context used after the factory returned');
+        ${expiredGuard}
         return this._neoSignal();
       },
       <T,>(token: ${names.token}<T>): T => {
-        if (__neoExpired) __neoFail('NEO_FACTORY_CONTEXT_EXPIRED', 'context used after the factory returned');
+        ${expiredGuard}
         return ${one()}<T>(token);
       },
       <T,>(token: ${names.token}<T>): T[] => {
-        if (__neoExpired) __neoFail('NEO_FACTORY_CONTEXT_EXPIRED', 'context used after the factory returned');
+        ${expiredGuard}
         return ${all()}<T>(token);
       },
-      __neoResolveMany,
+      ${local.resolveMany},
     );
     ${holdStart}
-    ${emitInvocation('', release, hasAsync, service.isAsync === true, label)}`;
+    ${emitInvocation('', release, hasAsync, service.isAsync === true, label, local)}`;
     return { body: withNeeds(opaqueBody, [...needs, 'factoryContext']), members: '' };
   }
   // The read member answers `unknown` for the token of the call, from the `host` it is given.
@@ -638,9 +669,9 @@ function emitFactoryBody(
   const entries: PolicyEntry[] = allowed.map(([key, isAll]) => ({ keyExpression: key, mode: isAll ? 'all' : 'simple' }));
   const members = `\n  ${emitFactoryPolicy(className, factoryId, entries, refs)}\n  ${emitFactoryRead(className, factoryId, `if (all) ${resolveAllTail}\n    ${resolveTail}`)}`;
   const declaredBody = fragment`${typedFactory} ${userFactory};
-    ${emitLeaseOpen(className, factoryId, label, refs)}
+    ${emitLeaseOpen(className, factoryId, label, refs, local)}
     ${holdStart}
-    ${emitInvocation(warmup, release, hasAsync, service.isAsync === true, label)}`;
+    ${emitInvocation(warmup, release, hasAsync, service.isAsync === true, label, local)}`;
   return { body: withNeeds(declaredBody, [...needs, 'factoryPolicy', 'factoryLease']), members };
 }
 
@@ -758,6 +789,7 @@ export function generateFactories(
   names: ManyNames = DEFAULT_MANY_NAMES,
   observation = false,
   refs: HelperRefs = inlineRefs(className),
+  pool?: NamePool,
 ): Fragment[] {
   const factories: Fragment[] = [];
 
@@ -784,7 +816,7 @@ export function generateFactories(
     }
 
     if (node.service.type === 'factory' && node.service.factorySource) {
-      const emitted = emitFactoryBody(node.service, graph, getImport, getForeignImport, hasAsync, closed, direct, copy, className, factoryId, providerTypes(node).accessor, names, refs);
+      const emitted = emitFactoryBody(node.service, graph, getImport, getForeignImport, hasAsync, closed, direct, copy, className, factoryId, providerTypes(node).accessor, names, refs, pool);
       factories.push(creator(factoryId, emitted.body, emitted.body.needs, 'unknown', emitted.members, observation ? { id: tokenId, settles: node.service.isAsync === true } : undefined));
     } else {
       if (!node.service.implementationSymbol) {
@@ -816,6 +848,7 @@ export function generateMultiFactories(
   names: ManyNames = DEFAULT_MANY_NAMES,
   observation = false,
   refs: HelperRefs = inlineRefs(className),
+  pool?: NamePool,
 ): Fragment[] {
   const factories: Fragment[] = [];
   if (!graph.multiNodes) return factories;
@@ -825,7 +858,7 @@ export function generateMultiFactories(
       const factoryId = `${getFactoryName(tokenId)}_${index}`;
 
       if (node.service.type === 'factory' && node.service.factorySource) {
-        const emitted = emitFactoryBody(node.service, graph, getImport, getForeignImport, hasAsync, closed, direct, copy, className, factoryId, providerTypes(node).accessor, names, refs);
+        const emitted = emitFactoryBody(node.service, graph, getImport, getForeignImport, hasAsync, closed, direct, copy, className, factoryId, providerTypes(node).accessor, names, refs, pool);
         factories.push(creator(factoryId, emitted.body, emitted.body.needs, 'unknown', emitted.members, observation ? { id: `multi:${tokenId}:${index}`, settles: node.service.isAsync === true } : undefined));
       } else if (node.service.type === 'value' && node.service.valueSource !== undefined) {
         factories.push(creator(factoryId, fragment`return ${capturedValue(node, copy)};`, [], providerTypes(node).creator));

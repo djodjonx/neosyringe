@@ -260,10 +260,19 @@ export function emitFactoryRead(className: string, factoryId: string, body: stri
 }
 
 /** The statements of the creator that open the lease of one call. */
-export function emitLeaseOpen(className: string, factoryId: string, label: string, refs: HelperRefs = inlineRefs(className)): string {
+export function emitLeaseOpen(
+  className: string,
+  factoryId: string,
+  label: string,
+  refs: HelperRefs = inlineRefs(className),
+  locals: { readonly lease: string; readonly context: string; readonly expire: string } = { lease: '__neoLease', context: '__neoContext', expire: '__neoExpire' },
+): string {
   assertIdentifier(className);
+  assertIdentifier(locals.lease);
+  assertIdentifier(locals.context);
+  assertIdentifier(locals.expire);
   const { get, read } = names(factoryId);
-  return `const __neoLease = ${refs.lease}(${className}.${get}(), ${label}, this, ${className}.${read}${refs.leaseSignal});
-    const __neoContext = __neoLease.context;
-    const __neoExpire = __neoLease.expire;`;
+  return `const ${locals.lease} = ${refs.lease}(${className}.${get}(), ${label}, this, ${className}.${read}${refs.leaseSignal});
+    const ${locals.context} = ${locals.lease}.context;
+    const ${locals.expire} = ${locals.lease}.expire;`;
 }
