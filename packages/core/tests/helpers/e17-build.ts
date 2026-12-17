@@ -3,7 +3,7 @@ import { expect } from 'vitest';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import type { DependencyGraph } from '../../src/analyzer/types';
 import { Generator } from '../../src/generator/Generator';
-import { ModuleHelpers, NamePool } from '../../src/generator/index';
+import { ModuleHelpers, NamePool, reservedNamesOf } from '../../src/generator/index';
 import { cacheLibHost, createFastProgram, warmLibCache } from '../fastProgram';
 import { named } from './t00-contract';
 
@@ -144,7 +144,12 @@ export function build(source: string, options: BuildOptions = {}): Built {
   const ordered = [...graphs].sort((left, right) => (right.variableStatementStart ?? 0) - (left.variableStatementStart ?? 0));
   let code = source;
   const generated: string[] = [];
-  const names = options.shared === true ? new NamePool([]) : undefined;
+  // The pool is seeded the way the plugin session seeds it (packages/unplugin/src/session.ts): the names the file declares,
+  // and the names of the scopes around each container.
+  const sourceFile = program.getSourceFile(fileName);
+  const names = options.shared === true
+    ? new NamePool(sourceFile === undefined ? [] : reservedNamesOf(sourceFile, program.getTypeChecker(), graphs.map((graph) => graph.variableStatementStart ?? 0)))
+    : undefined;
   const shared = names === undefined ? undefined : new ModuleHelpers(names);
   for (const graph of ordered) {
     const name = graph.exportedVariableName;
