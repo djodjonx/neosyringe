@@ -1,4 +1,4 @@
-import type { HelperId, NamePool } from './fragments';
+import { realm, withRealm, type HelperId, type NamePool } from './fragments';
 import { emitFactoryContextAlias, leaseFunction, contextClassDeclaration, policyFunction, policyAlias, type LeaseForm } from './factoryLeaseEmitter';
 import { asyncDisposalBase, asyncLifeClass } from './LifecycleEmitter';
 import { emitManyAliases, type ManyNames } from './manyEmitter';
@@ -79,7 +79,7 @@ const PREFERRED: Readonly<Record<SharedHelperId | 'signal' | 'controllerType' | 
 export function formatTokenText(head: string): string {
   return `${head}(token: unknown): string {
     if (typeof token === 'function') return token.name || '(anonymous)';
-    if (typeof token !== 'string') return String(token);
+    if (typeof token !== 'string') return ${realm('String')}(token);
     return token.replace(/_[a-f0-9]{6,12}$/i, '');
   }`;
 }
@@ -156,6 +156,10 @@ export class ModuleHelpers {
    * The type aliases are written only for what a claimed helper reads, so no alias is left unused.
    */
   render(): string {
+    return withRealm(this.names, () => this.renderBlock());
+  }
+
+  private renderBlock(): string {
     const has = (id: SharedHelperId): boolean => this.claimed.has(id);
     const controller = has('controller');
     const lease = has('factoryLease');

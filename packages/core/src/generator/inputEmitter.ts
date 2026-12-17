@@ -1,4 +1,5 @@
 import type { DependencyGraph, ScopeInput } from '../analyzer/types';
+import { realm } from './fragments';
 
 /**
  * Scope inputs of a generated container (topic 18).
@@ -39,7 +40,7 @@ export function boundGuard(graph: DependencyGraph, operation: string): string {
  * Empty when the container has no input.
  */
 export function boundInitializeGuard(graph: DependencyGraph): string {
-  return hasScopeInputs(graph) ? `if (!this._scope) return Promise.reject(this._unbound('initialize()'));\n    ` : '';
+  return hasScopeInputs(graph) ? `if (!this._scope) return ${realm('Promise')}.reject(this._unbound('initialize()'));\n    ` : '';
 }
 
 function schemaOf(inputs: readonly ScopeInput[]): string {
@@ -62,22 +63,22 @@ export function inputMembers(graph: DependencyGraph, className: string, formatTo
   private static readonly _inputPlan = ${className}._createInputPlan(${schemaOf(inputs)});
 
   private static _createInputPlan(schema: readonly { readonly token: string; readonly slot: number }[]) {
-    const slots = new Map<string, number>(schema.map((rule) => [rule.token, rule.slot]));
+    const slots = new ${realm('Map')}<string, number>(schema.map((rule) => [rule.token, rule.slot]));
     return {
       names: schema.map((rule) => ${formatToken}(rule.token)).join(', '),
       bind(options: unknown, fail: (code: string, detail: string) => Error): ReadonlyMap<number, unknown> {
         let list: unknown = [];
         if (options !== undefined) {
           if (typeof options !== 'object' || options === null) throw ${invalid};
-          list = Reflect.get(options, 'values') ?? [];
+          list = ${realm('Reflect')}.get(options, 'values') ?? [];
         }
-        if (!Array.isArray(list)) throw ${invalid};
+        if (!${realm('Array')}.isArray(list)) throw ${invalid};
         const entries: (readonly [unknown, unknown])[] = [];
         for (const entry of [...list]) {
           if (typeof entry !== 'object' || entry === null) throw ${invalid};
-          entries.push([Reflect.get(entry, 'token'), Reflect.get(entry, 'useValue')]);
+          entries.push([${realm('Reflect')}.get(entry, 'token'), ${realm('Reflect')}.get(entry, 'useValue')]);
         }
-        const values = new Map<number, unknown>();
+        const values = new ${realm('Map')}<number, unknown>();
         for (const [token, value] of entries) {
           const slot = typeof token === 'string' ? slots.get(token) : undefined;
           if (slot === undefined) throw fail('NEO_SCOPE_INPUT_UNKNOWN', "scope input '" + ${formatToken}(token) + "' is not declared");

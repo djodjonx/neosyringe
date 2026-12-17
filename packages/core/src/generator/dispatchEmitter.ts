@@ -17,6 +17,8 @@
  * it is the shared table above. The two read the same way: the guards before, the fallbacks after.
  */
 
+import { realm } from './fragments';
+
 /**
  * Rows up to which a table is the linear cases: a table of at most `DISPATCH_LINEAR_MAX` rows is linear, one of more
  * rows is the shared table. The Generator can force it (`dispatch.linearMax`), `0` for the table always and
@@ -100,7 +102,7 @@ export function emitDispatchField(
     let __neoTable = ${className}.${field};
     if (__neoTable === undefined) {
       const __neoRows: Array<readonly [unknown, ${member}]> = [${rows.join(', ')}];
-      __neoTable = new ${table}(__neoRows);
+      __neoTable = new ${realm('Map')}<unknown, ${member}>(__neoRows);
       if (__neoRows.every((__neoRow) => __neoRow[0] !== undefined)) ${className}.${field} = __neoTable;
     }
     return __neoTable;

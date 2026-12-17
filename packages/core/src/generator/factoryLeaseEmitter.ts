@@ -1,4 +1,4 @@
-import { generatedText, selectHelpers, type Fragment, type Helper } from './fragments';
+import { generatedText, realm, selectHelpers, type Fragment, type Helper } from './fragments';
 import { DEFAULT_MANY_NAMES, factoryContextType, manyContextFunction, type ManyNames } from './manyEmitter';
 import { contextTypeName, signalTypeName } from './signalEmitter';
 import { inlineRefs, type HelperRefs } from './moduleHelpers';
@@ -51,16 +51,17 @@ export interface LeaseForm {
   readonly names: ManyNames;
 }
 
-const POLICY_BODY = `const allowed = new Map<unknown, ${MODES}>();
+/** The body of the policy builder; a function, as the name it reads depends on the file it is written into. */
+const policyBody = (): string => `const allowed = new ${realm('Map')}<unknown, ${MODES}>();
     for (const [token, mode] of entries) allowed.set(token, allowed.get(token) === 'all' ? 'all' : mode);
-    return Object.freeze({ mode: (token: unknown) => allowed.get(token) });`;
+    return ${realm('Object')}.freeze({ mode: (token: unknown) => allowed.get(token) });`;
 
 const POLICY_SHAPE = `{ readonly mode: (token: unknown) => ${MODES} | undefined }`;
 
 /** `__neoPolicyOf`: the entries of one declaration become a frozen policy. The Map stays private in the closure. */
 function policyHelper(): string {
   return `private static __neoPolicyOf(entries: ReadonlyArray<readonly [unknown, ${MODES}]>): ${POLICY_SHAPE} {
-    ${POLICY_BODY}
+    ${policyBody()}
   }`;
 }
 
@@ -72,7 +73,7 @@ export function policyAlias(form: LeaseForm): string {
 /** The policy builder as a function of the module (shared form): the same body, no `this`, no class. */
 export function policyFunction(name: string, form: LeaseForm): string {
   return `function ${name}(entries: ReadonlyArray<readonly [unknown, ${MODES}]>): ${form.policy} {
-    ${POLICY_BODY}
+    ${policyBody()}
   }`;
 }
 
@@ -174,7 +175,7 @@ function leaseText(head: string, form: LeaseForm, signalRead: string, contextCla
   return `${head}: { readonly context: ${form.context}; readonly expire: () => void } {
     let expired = false;
     const fail = (code: string, detail: string): never => {
-      const error = new Error(code + ': factory ' + label + ' ' + detail) as Error & { code: string };
+      const error = new ${realm('Error')}(code + ': factory ' + label + ' ' + detail) as Error & { code: string };
       error.code = code;
       throw error;
     };

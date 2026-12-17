@@ -21,6 +21,8 @@
  * read from `globalThis` when a sink subscribes (`performance` is a global of the dom and node libs, not of es2021).
  */
 
+import { realm } from './fragments';
+
 /** The name of the observation class (and the prefix of its types) written next to the class `className`. */
 export function observationName(className: string): string {
   return `${className}Obs`;
@@ -80,18 +82,18 @@ class ${name} {
     for (const sub of subs) {
       const start = ${name}._read(sub.now);
       starts.push(start);
-      if (sub.sink !== undefined && Number.isFinite(start)) ${name}._publish(sub.sink, { ...meta, kind: 'start' });
+      if (sub.sink !== undefined && ${realm('Number')}.isFinite(start)) ${name}._publish(sub.sink, { ...meta, kind: 'start' });
     }
     // Every call site ends an operation once, and this function cannot throw: a sink that was told a start is told one end.
     return (outcome, error) => {
       this._settle(phase, outcome);
       const errorCode = outcome === 'error' ? ${name}._codeOf(error) : undefined;
       subs.forEach((sub, index) => {
-        const start = starts[index] ?? Number.NaN;
-        if (sub.sink === undefined || !Number.isFinite(start)) return;
+        const start = starts[index] ?? ${realm('Number')}.NaN;
+        if (sub.sink === undefined || !${realm('Number')}.isFinite(start)) return;
         const end = ${name}._read(sub.now);
         // A clock that fails at the end still lets the sink have its end, without a duration.
-        const timing = Number.isFinite(end) ? { durationMs: Math.max(0, end - start) } : {};
+        const timing = ${realm('Number')}.isFinite(end) ? { durationMs: ${realm('Math')}.max(0, end - start) } : {};
         ${name}._publish(sub.sink, { ...meta, kind: 'end', outcome, ...timing, ...(errorCode === undefined ? {} : { errorCode }) });
       });
     };
@@ -105,7 +107,7 @@ class ${name} {
 
   subscribe(sink: ${name}Sink, options: { readonly now?: () => number } | undefined): () => void {
     const given = options?.now;
-    if (given !== undefined && typeof given !== 'function') throw new TypeError('observe() needs options.now to be a function');
+    if (given !== undefined && typeof given !== 'function') throw new ${realm('TypeError')}('observe() needs options.now to be a function');
     const sub: { sink: ${name}Sink | undefined; readonly now: () => number } = { sink, now: given ?? ${name}._clock() };
     this._subs.push(sub);
     return () => {
@@ -144,22 +146,22 @@ class ${name} {
 
   private static _clock(): () => number {
     const host = (globalThis as { performance?: { now(): number } }).performance;
-    return host !== undefined && typeof host.now === 'function' ? () => host.now() : () => Date.now();
+    return host !== undefined && typeof host.now === 'function' ? () => host.now() : () => ${realm('Date')}.now();
   }
 
   private static _read(now: () => number): number {
     try {
       return now();
     } catch {
-      return Number.NaN;
+      return ${realm('Number')}.NaN;
     }
   }
 
   private static _publish(sink: ${name}Sink, event: ${name}Event): void {
     try {
-      const result: unknown = sink(Object.freeze(event));
+      const result: unknown = sink(${realm('Object')}.freeze(event));
       // An async sink must not leave an unhandled rejection behind.
-      if (result !== null && (typeof result === 'object' || typeof result === 'function')) void Promise.resolve(result).catch(() => {});
+      if (result !== null && (typeof result === 'object' || typeof result === 'function')) void ${realm('Promise')}.resolve(result).catch(() => {});
     } catch {
       // A defective sink never replaces the result of the operation it observes.
     }
@@ -168,7 +170,7 @@ class ${name} {
   private static _codeOf(error: unknown): string | undefined {
     if (error === null || (typeof error !== 'object' && typeof error !== 'function')) return undefined;
     try {
-      const code: unknown = Reflect.get(error, 'code');
+      const code: unknown = ${realm('Reflect')}.get(error, 'code');
       return typeof code === 'string' && /^NEO_[A-Z0-9_]+$/.test(code) ? code : undefined;
     } catch {
       return undefined;
@@ -209,7 +211,7 @@ export function observationMembers(input: ObservationInput): string {
    * over, as it does at unsubscribe; a sink taken after that is never called. A sink must not call back into the container.
    */
   public observe(sink: ${name}Sink, options?: { readonly now?: () => number }): () => void {
-    if (typeof sink !== 'function') throw new TypeError('observe() needs a function');
+    if (typeof sink !== 'function') throw new ${realm('TypeError')}('observe() needs a function');
     if (this._neoDone) return () => undefined;
     const off = this._neoObs().subscribe(sink, options);
     const owned = this._neoOwned;
@@ -245,11 +247,11 @@ export function observationMembers(input: ObservationInput): string {
 
   private _neoSettle<T>(end: ${name}End, result: T): T;
   private _neoSettle(end: ${name}End, result: unknown): unknown {
-    if (result === null || (typeof result !== 'object' && typeof result !== 'function') || typeof Reflect.get(result, 'then') !== 'function') {
+    if (result === null || (typeof result !== 'object' && typeof result !== 'function') || typeof ${realm('Reflect')}.get(result, 'then') !== 'function') {
       end('ok');
       return result;
     }
-    return Promise.resolve(result).then(
+    return ${realm('Promise')}.resolve(result).then(
       (value: unknown) => { end('ok'); return value; },
       (error: unknown) => { end('error', error); throw error; },
     );

@@ -20,6 +20,8 @@ import { providerTypesOf, type GetProviderTypes } from './providerTypes';
 import { isGeneratedLocal } from './generatedLocals';
 import {
   NamePool,
+  realm,
+  withRealm,
   concat,
   copyFromSnapshot,
   fragment,
@@ -382,7 +384,7 @@ export class Generator {
 
   private build(copy: UserCopy): Fragment {
     this.keyRefs.clear();
-    const body = this.buildBody(copy);
+    const body = withRealm(this.names, () => this.buildBody(copy));
     if (this.keyRefs.size === 0) return body;
     return fragment`${this.keyRefsDeclaration()}\n${body}`;
   }
@@ -719,7 +721,7 @@ ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
                     return legacyResult;
                 }
             } catch (e) {
-                if (!(e instanceof Error && e.name === 'NeoServiceNotFoundError')) throw e;
+                if (!(e instanceof ${realm('Error')} && e.name === 'NeoServiceNotFoundError')) throw e;
             }
         }
     }
@@ -792,16 +794,16 @@ ${concat(captureLines, '\n')}
 
 ${emitManyAliases(this.manyNames)}
 ${emitted.runtimeProfile !== 'minimal' ? `${emitOverrideAliases(this.manyNames)}\n` : ''}
-${parents ? `${legacyParentInterface(this.legacyParentName)}\n\n` : ''}class ${this.notFoundErrorClassName} extends Error {
+${parents ? `${legacyParentInterface(this.legacyParentName)}\n\n` : ''}class ${this.notFoundErrorClassName} extends ${realm('Error')} {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 
 ${this.shared === undefined ? `${asyncDisposalBase(this.asyncDisposalBaseName())}\n\n` : ''}// -- Container --
 class ${this.containerClassName} {
   ${installedCacheField(this.containerClassName)}
-  private instances = new Map<unknown, unknown>();
-  private overrides = new Map<unknown, () => unknown>();
-  private resolveListeners = new Set<(token: unknown, instance: unknown) => void>();
+  private instances = new ${realm('Map')}<unknown, unknown>();
+  private overrides = new ${realm('Map')}<unknown, () => unknown>();
+  private resolveListeners = new ${realm('Set')}<(token: unknown, instance: unknown) => void>();
   ${stateFields}${eagerField}${rootFields}
 
   // -- Factories --
@@ -1009,11 +1011,11 @@ function containerState(
   // No seed: the key exists and holds `undefined`, the set is created by the first `_neoBorrow`. A seed creates it here.
   const initial = seeds.length === 0
     ? 'undefined'
-    : `new WeakSet<object>(((__neoSeeds: readonly unknown[]) => __neoSeeds.filter((__neoHeld): __neoHeld is object => ${BORROWED_HELD}))([${seeds.join(', ')}]))`;
+    : `new ${realm('WeakSet')}<object>(((__neoSeeds: readonly unknown[]) => __neoSeeds.filter((__neoHeld): __neoHeld is object => ${BORROWED_HELD}))([${seeds.join(', ')}]))`;
   const borrowed = `private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } | undefined = ${initial};
   private _neoBorrow(__neoHeld: unknown): void {
     if (typeof __neoHeld === 'function' || (${BORROWED_OBJECT})) {
-      if (this._borrowed === undefined) this._borrowed = new WeakSet<object>();
+      if (this._borrowed === undefined) this._borrowed = new ${realm('WeakSet')}<object>();
       this._borrowed.add(__neoHeld as object);
     }
   }`;
@@ -1104,7 +1106,7 @@ function rootMembers(
   private static __neoReadRootSets(): readonly [ReadonlySet<unknown>, ReadonlySet<unknown>] {
     let __neoSets = ${className}.__neoRootSets;
     if (__neoSets === undefined) {
-      __neoSets = [new Set<unknown>([${rootKeyExprs(exported.single, graph, getImport)}]), new Set<unknown>([${rootKeyExprs(exported.multi, graph, getImport)}])];
+      __neoSets = [new ${realm('Set')}<unknown>([${rootKeyExprs(exported.single, graph, getImport)}]), new ${realm('Set')}<unknown>([${rootKeyExprs(exported.multi, graph, getImport)}])];
       if (!__neoSets[0].has(undefined) && !__neoSets[1].has(undefined)) ${className}.__neoRootSets = __neoSets;
     }
     return __neoSets;
@@ -1112,7 +1114,7 @@ function rootMembers(
 
   private _assertRoot(token: unknown, all: boolean): void {
     if ((all ? this._multiRoots : this._singleRoots).has(token)) return;
-    const error = new Error('NEO_ROOT_NOT_EXPORTED: [' + this.name + '] token is not an exported root') as Error & { code: string };
+    const error = new ${realm('Error')}('NEO_ROOT_NOT_EXPORTED: [' + this.name + '] token is not an exported root') as Error & { code: string };
     error.code = 'NEO_ROOT_NOT_EXPORTED';
     throw error;
   }` : '';

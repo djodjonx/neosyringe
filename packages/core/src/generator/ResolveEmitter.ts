@@ -5,6 +5,7 @@ import { boundGuard } from './inputEmitter';
 import { noProviderTypes, type GetProviderTypes } from './providerTypes';
 import { aliasPlanOf } from '../analyzer/shared/aliasLinks';
 import { getSimpleName } from '../analyzer/utils/TokenUtils';
+import { realm } from './fragments';
 
 /**
  * Public resolution relates the result to the token type. The compatibility overload and
@@ -127,7 +128,7 @@ export function manyEntryGuard(hasAsync: boolean, minimal: boolean, reconfigurab
  * the batch loop throws (`throw`): its try block turns a throw into the rejection, so no `return` leaves the loop.
  */
 export function overrideTokenChecks(graph: DependencyGraph, getImport: GetImport, form: 'reject' | 'throw'): string {
-  const refuse = (failure: string): string => (form === 'reject' ? `return Promise.reject(${failure})` : `throw ${failure}`);
+  const refuse = (failure: string): string => (form === 'reject' ? `return ${realm('Promise')}.reject(${failure})` : `throw ${failure}`);
   const checks: string[] = [];
   for (const nodes of graph.multiNodes?.values() ?? []) {
     const tokenKey = resolveTokenKey(nodes[0].service, getImport);
@@ -169,7 +170,7 @@ export function generateMultiResolveGuard(
     if (hasAsync) {
       checks.push(`if (token === ${tokenKey}) { throw this._neoFail('NEO_MULTI_REQUIRES_RESOLVE_ALL', 'use resolveAll'); }`);
     } else {
-      checks.push(`if (token === ${tokenKey}) { const __neoMulti = new Error('NEO_MULTI_REQUIRES_RESOLVE_ALL: [' + this.name + '] use resolveAll') as Error & { code: string }; __neoMulti.code = 'NEO_MULTI_REQUIRES_RESOLVE_ALL'; throw __neoMulti; }`);
+      checks.push(`if (token === ${tokenKey}) { const __neoMulti = new ${realm('Error')}('NEO_MULTI_REQUIRES_RESOLVE_ALL: [' + this.name + '] use resolveAll') as Error & { code: string }; __neoMulti.code = 'NEO_MULTI_REQUIRES_RESOLVE_ALL'; throw __neoMulti; }`);
     }
   }
   return checks.join('\n    ');
@@ -219,7 +220,7 @@ export function generateResolveCases(
       : asyncSingleton
         ? `
             if (!this.instances.has(${tokenKey})) {
-                throw new Error('async singleton is not prepared: ' + ${formatToken}(token));
+                throw new ${realm('Error')}('async singleton is not prepared: ' + ${formatToken}(token));
             }
             return this.instances.get(${tokenKey});
           `
@@ -272,7 +273,7 @@ function legacyResolveAll(notify = true, parents = true): string {
       for (const __neoLegacy of this.legacy) {
         if (typeof __neoLegacy?.resolveAll === 'function') {
           const __neoListed = __neoLegacy.resolveAll(token);
-          if (Array.isArray(__neoListed)) { for (const __neoItem of __neoListed) this._neoBorrow(__neoItem);${noted} return __neoListed.slice(); }
+          if (${realm('Array')}.isArray(__neoListed)) { for (const __neoItem of __neoListed) this._neoBorrow(__neoItem);${noted} return __neoListed.slice(); }
         }
       }
     }
@@ -414,7 +415,7 @@ function singleAccessor(a: SingleAccessor): string {
   const read = a.transient
     ? `const __neoValue: ${a.returns} = ${a.created};`
     : a.asyncSingleton
-      ? `if (!this.instances.has(${a.tokenKey})) throw new Error('async singleton is not prepared: ' + ${a.formatToken}(${a.tokenKey}));
+      ? `if (!this.instances.has(${a.tokenKey})) throw new ${realm('Error')}('async singleton is not prepared: ' + ${a.formatToken}(${a.tokenKey}));
     const __neoValue: ${a.returns} = this.instances.get(${a.tokenKey})${a.asType};`
       : `let __neoValue: ${a.returns};
     if (this.instances.has(${a.tokenKey})) __neoValue = this.instances.get(${a.tokenKey})${a.asType};
@@ -515,7 +516,7 @@ export function generateDirectAccessors(
     const body = transient
       ? `return this.${factoryId}()${asCreated};`
       : asyncSingleton
-        ? `if (!this.instances.has(${tokenKey})) throw new Error('async singleton is not prepared: ' + ${formatToken}(${tokenKey}));
+        ? `if (!this.instances.has(${tokenKey})) throw new ${realm('Error')}('async singleton is not prepared: ' + ${formatToken}(${tokenKey}));
     return this.instances.get(${tokenKey})${asType};`
         : `if (this.instances.has(${tokenKey})) return this.instances.get(${tokenKey})${asType};
     const instance = this.${factoryId}()${asCreated};
@@ -716,7 +717,7 @@ export function parentReadMethod(notFoundErrorClassName: string, className: stri
                     return legacyResult;
                 }
             } catch (e) {
-                if (!(e instanceof Error && e.name === 'NeoServiceNotFoundError')) throw e;
+                if (!(e instanceof ${realm('Error')} && e.name === 'NeoServiceNotFoundError')) throw e;
             }
         }
     }
@@ -773,7 +774,7 @@ export function ctorArgReadMethod(
                     return legacyResult;
                 }
             } catch (e) {
-                if (!(e instanceof Error && e.name === 'NeoServiceNotFoundError')) throw e;
+                if (!(e instanceof ${realm('Error')} && e.name === 'NeoServiceNotFoundError')) throw e;
             }
         }
     }
@@ -830,7 +831,7 @@ export function generateAliasMembers(
     reads.push(`if (target === ${targetKey}) return this.resolveLocal(${targetKey});`);
   }
   const parent = readsParentForAlias(graph);
-  const members = `private static readonly __neoAliases = new Map<unknown, unknown>([
+  const members = `private static readonly __neoAliases = new ${realm('Map')}<unknown, unknown>([
     ${rows.join(',\n    ')}
   ]);
 

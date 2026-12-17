@@ -11,6 +11,7 @@ import {
   type NamePool,
   type Piece,
   type UserCopy,
+  realm,
 } from './fragments';
 import { dispatchIsLinear, emitDispatchField, emitDispatchRead, emitLinearRead, type DispatchEntry } from './dispatchEmitter';
 import { factoryLeaseHelpers } from './factoryLeaseEmitter';
@@ -136,7 +137,7 @@ function mockMethod(): string {
  */
 function eventMembers(className: string, sharedListeners: boolean): string {
   const own = sharedListeners
-    ? `if (this.resolveListeners === ${className}.__neoNoListeners) this.resolveListeners = new Set();\n    `
+    ? `if (this.resolveListeners === ${className}.__neoNoListeners) this.resolveListeners = new ${realm('Set')}();\n    `
     : '';
   return `/**
    * Subscribes to container events — currently only 'resolve', fired with the
@@ -167,12 +168,16 @@ function eventMembers(className: string, sharedListeners: boolean): string {
  * `on()` replaces the listener set before it adds, and `override()` is refused when test overrides are off.
  */
 function tableFieldsOf(className: string, single: boolean, testOverrides: boolean): string {
-  const listeners = 'Set<(token: unknown, instance: unknown) => void>';
-  const overrides = 'Map<unknown, () => unknown>';
-  if (!single) return `\n  private overrides = new ${overrides}();\n  private resolveListeners = new ${listeners}();`;
-  const sharedOverrides = testOverrides ? '' : `\n  private static readonly __neoNoOverrides = new ${overrides}();`;
-  const own = testOverrides ? `new ${overrides}()` : `${className}.__neoNoOverrides`;
-  return `\n  private static readonly __neoNoListeners = new ${listeners}();${sharedOverrides}
+  const listenersArgs = '<(token: unknown, instance: unknown) => void>';
+  const overridesArgs = '<unknown, () => unknown>';
+  const listeners = `Set${listenersArgs}`;
+  const overrides = `Map${overridesArgs}`;
+  const newListeners = `new ${realm('Set')}${listenersArgs}()`;
+  const newOverrides = `new ${realm('Map')}${overridesArgs}()`;
+  if (!single) return `\n  private overrides = ${newOverrides};\n  private resolveListeners = ${newListeners};`;
+  const sharedOverrides = testOverrides ? '' : `\n  private static readonly __neoNoOverrides = ${newOverrides};`;
+  const own = testOverrides ? newOverrides : `${className}.__neoNoOverrides`;
+  return `\n  private static readonly __neoNoListeners = ${newListeners};${sharedOverrides}
   private overrides: ${overrides} = ${own};
   private resolveListeners: ${listeners} = ${className}.__neoNoListeners;`;
 }
@@ -195,7 +200,7 @@ function legacyAndNotFound(input: OptimizedContainerInput, parents: boolean): st
                     return legacyResult;
                 }
             } catch (e) {
-                if (!(e instanceof Error && e.name === 'NeoServiceNotFoundError')) throw e;
+                if (!(e instanceof ${realm('Error')} && e.name === 'NeoServiceNotFoundError')) throw e;
             }
         }
     }
@@ -475,14 +480,14 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   const overrideAliases = !minimal ? `\n${emitOverrideAliases(manyNames)}` : '';
   const container = fragment`${emitManyAliases(manyNames)}${overrideAliases}
 
-${parents ? `${legacyParentInterface(parentName)}\n\n` : ''}class ${input.notFoundErrorClassName} extends Error {
+${parents ? `${legacyParentInterface(parentName)}\n\n` : ''}class ${input.notFoundErrorClassName} extends ${realm('Error')} {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 
 ${input.shared === undefined ? `${asyncDisposalBase(input.asyncDisposalBaseName)}\n\n` : ''}// -- Container --
 class ${input.className}${input.lifeBase === undefined ? '' : ` extends ${input.lifeBase}`} {
   ${installedCacheField(input.className)}
-  private instances = new Map<unknown, unknown>();${tableFields}
+  private instances = new ${realm('Map')}<unknown, unknown>();${tableFields}
   ${input.stateFields}${input.rootFields}
 
   // -- Factories --
