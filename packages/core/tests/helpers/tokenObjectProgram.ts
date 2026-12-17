@@ -1,6 +1,6 @@
 import path from 'node:path';
 import * as ts from 'typescript';
-import { hasText, textAt, virtualResolved } from './tsPath';
+import { hasText, textAt, tsPath, virtualResolved } from './tsPath';
 
 /** The real marker types: `useInterface<T>()` is an `InterfaceToken<T>`, so an unfollowed read has a type to refuse. */
 const NEO_SOURCE = path.resolve(__dirname, '../../../neosyringe/src/index.ts');
@@ -72,9 +72,9 @@ export function tokenObjectProgram(files: Files): ts.Program {
   return ts.createProgram(entries, OPTIONS, host);
 }
 
-/** The path of a fixture file, as the program names it. */
+/** The path of a fixture file, as the program names it: TypeScript names every file with forward slashes, also on Windows. */
 export function fixturePath(name: string): string {
-  return path.join(ROOT, 'tests/.token-object', name);
+  return tsPath(path.join(ROOT, 'tests/.token-object', name));
 }
 
 /**
