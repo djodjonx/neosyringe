@@ -50,6 +50,12 @@ export interface DispatchEntry {
   readonly inline?: string;
 }
 
+/**
+ * Rows of one fill body. A table of more rows is filled by private static members `<field>Fill<n>` of at most this many rows each:
+ * one statement per row in one body stops `tspc` with TS2563 ("too large for control flow analysis") at about 3000 rows.
+ */
+export const FILL_CHUNK_MAX = 128;
+
 const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
 function assertIdentifier(name: string): void {
@@ -97,16 +103,28 @@ export function emitDispatchField(
   });
   const member = memberType(className, kind);
   const table = `Map<unknown, ${member}>`;
+  // One body holds at most `FILL_CHUNK_MAX` rows: a longer table is filled by members, called in row order (see FILL_CHUNK_MAX).
+  const chunks: string[][] = [];
+  if (rows.length > FILL_CHUNK_MAX) {
+    for (let from = 0; from < rows.length; from += FILL_CHUNK_MAX) chunks.push(rows.slice(from, from + FILL_CHUNK_MAX));
+  }
+  const fill = chunks.length === 0
+    ? rows.join('\n      ')
+    : chunks.map((_, index) => `${className}.${field}Fill${index}(__neoTable);`).join('\n      ');
+  const fillMembers = chunks.map((chunk, index) => `
+  private static ${field}Fill${index}(__neoTable: ${table}): void {
+    ${chunk.join('\n    ')}
+  }`).join('');
   return `private static ${field}: ${table} | undefined;
   private static ${field}Table(): ${table} {
     let __neoTable = ${className}.${field};
     if (__neoTable === undefined) {
       __neoTable = new ${realm('Map')}<unknown, ${member}>();
-      ${rows.join('\n      ')}
+      ${fill}
       if (!__neoTable.has(undefined)) ${className}.${field} = __neoTable;
     }
     return __neoTable;
-  }`;
+  }${fillMembers}`;
 }
 
 /**
