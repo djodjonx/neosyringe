@@ -121,9 +121,9 @@ describe('T17 size measure script', () => {
   it('T17-SIZE-P5 --breakdown lists categories whose bytes sum to the class size, for four graph sizes and several small containers', () => {
     expect(breakdown.categories).toEqual(expect.arrayContaining(['creators', 'user-code']));
     const graphs = breakdown.graphs;
-    expect(graphs.map((graph) => graph.label)).toEqual(['small', 'medium', 'large', 'many-small', 'above-threshold']);
-    expect(graphs.map((graph) => graph.providers)).toEqual([3, 12, 48, 3, 200]);
-    expect(graphs.map((graph) => graph.containers)).toEqual([1, 1, 1, 6, 1]);
+    expect(graphs.map((graph) => graph.label)).toEqual(['small', 'medium', 'large', 'many-small', 'above-threshold', 'disposable']);
+    expect(graphs.map((graph) => graph.providers)).toEqual([3, 12, 48, 3, 200, 200]);
+    expect(graphs.map((graph) => graph.containers)).toEqual([1, 1, 1, 6, 1, 1]);
     for (const graph of graphs) {
       for (const config of CONFIGS) {
         const row = graph.configs[config];
