@@ -2,7 +2,7 @@
 
 What changes in your code in this release, and what you do. Coming from tsyringe or InversifyJS? See [Migrate from another DI library](./migrate-from-other-di.md).
 
-This release is breaking. No version number is fixed yet. Changelogs: [neosyringe](https://github.com/djodjonx/neosyringe/blob/main/packages/neosyringe/CHANGELOG.md), [core](https://github.com/djodjonx/neosyringe/blob/main/packages/core/CHANGELOG.md), [plugin](https://github.com/djodjonx/neosyringe/blob/main/packages/unplugin/CHANGELOG.md), [cli](https://github.com/djodjonx/neosyringe/blob/main/packages/cli/CHANGELOG.md), [lsp](https://github.com/djodjonx/neosyringe/blob/main/packages/lsp/CHANGELOG.md).
+This release is breaking. It ships as neosyringe 0.4.0, core 4.0.0, plugin 0.7.0, CLI 0.5.0 and LSP 0.5.0. Changelogs: [neosyringe](https://github.com/djodjonx/neosyringe/blob/main/packages/neosyringe/CHANGELOG.md), [core](https://github.com/djodjonx/neosyringe/blob/main/packages/core/CHANGELOG.md), [plugin](https://github.com/djodjonx/neosyringe/blob/main/packages/unplugin/CHANGELOG.md), [cli](https://github.com/djodjonx/neosyringe/blob/main/packages/cli/CHANGELOG.md), [lsp](https://github.com/djodjonx/neosyringe/blob/main/packages/lsp/CHANGELOG.md).
 
 ## 0.3 → 0.4
 

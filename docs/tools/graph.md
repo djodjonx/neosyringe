@@ -46,10 +46,16 @@ Open `http://localhost:5173/__neosyringe/` while the dev server runs. `/__neosyr
 
 ## VS Code extension
 
-The extension shows a panel with your graph and refreshes it on every save. Install the `.vsix` from the repository:
+The extension shows a panel with your graph and refreshes it on every save. Install it from Open VSX:
 
 ```bash
-code --install-extension packages/vscode-extension/neosyringe-vscode-0.1.0.vsix
+code --install-extension djodjonx.neosyringe-vscode
+```
+
+Or install the `.vsix` of the GitHub Release you want. Replace `<file>` with its name:
+
+```bash
+code --install-extension <file>.vsix
 ```
 
 Or build it from source:
@@ -57,8 +63,8 @@ Or build it from source:
 ```bash
 cd packages/vscode-extension
 node esbuild.mjs
-npx @vscode/vsce package --no-dependencies
-code --install-extension neosyringe-vscode-0.1.0.vsix
+npx @vscode/vsce package --no-dependencies --out neosyringe-vscode.vsix
+code --install-extension neosyringe-vscode.vsix
 ```
 
 Open the panel from the Command Palette (`Cmd+Shift+P` or `Ctrl+Shift+P`) with **NeoSyringe: Show Dependency Graph**, or click the lens above a `defineBuilderConfig` call.

@@ -74,15 +74,16 @@ const CITATION = /node_modules\/(@djodjonx\/[a-z0-9-]+)\/([^\s"'`)\]>,;]+)/g;
  * whose file the archive of that package does not hold. `shipped` maps a package name to the files of its archive.
  */
 export function citationMisses(root: string, shipped: ReadonlyMap<string, ReadonlySet<string>>): string[] {
-  void shipped;
   const misses: string[] = [];
   for (const page of userPages(root)) {
     const lines = readFileSync(path.join(root, page), 'utf8').split('\n');
     for (const [index, text] of lines.entries()) {
       for (const match of text.matchAll(CITATION)) {
         const name = match[1] ?? '';
+        const files = shipped.get(name);
+        if (files === undefined) continue;
         const file = (match[2] ?? '').replace(/[.:]+$/, '').replace(/\/+$/, '');
-        if (file === '') continue;
+        if (file === '' || files.has(file)) continue;
         misses.push(`${page}:${index + 1} ${name} ${file}`);
       }
     }
