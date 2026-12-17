@@ -395,6 +395,8 @@ interface SingleAccessor {
   mockType: string;
   transient: boolean;
   asyncSingleton: boolean;
+  /** A sync class built in place (`inlined`): the value is an object, so one cache read tells a hit from a miss. */
+  builtInPlace: boolean;
   honourOverrides: boolean;
   stored: string;
   formatToken: string;
@@ -418,7 +420,13 @@ function singleAccessor(a: SingleAccessor): string {
     : a.asyncSingleton
       ? `if (!this.instances.has(${a.tokenKey})) throw new ${realm('Error')}('async singleton is not prepared: ' + ${a.formatToken}(${a.tokenKey}));
     const __neoValue: ${a.returns} = this.instances.get(${a.tokenKey})${a.asType};`
-      : `let __neoValue: ${a.returns};
+      : a.builtInPlace
+        ? `let __neoValue: ${a.returns} = this.instances.get(${a.tokenKey})${a.asType};
+    if (__neoValue === undefined) {
+      __neoValue = ${a.created};
+      ${a.stored}
+    }`
+        : `let __neoValue: ${a.returns};
     if (this.instances.has(${a.tokenKey})) __neoValue = this.instances.get(${a.tokenKey})${a.asType};
     else {
       __neoValue = ${a.created};
@@ -476,7 +484,7 @@ export function generateDirectAccessors(
       if (profile.single) {
         accessors.push(singleAccessor({
           name: members.read(tokenId), returns, tokenKey, created: aliased, asType: '', mockType: '',
-          transient: true, asyncSingleton: false, honourOverrides: false, stored: '', formatToken,
+          transient: true, asyncSingleton: false, builtInPlace: false, honourOverrides: false, stored: '', formatToken,
         }));
         continue;
       }
@@ -505,11 +513,13 @@ export function generateDirectAccessors(
     const asType = types.accessor === undefined ? '' : ` as ${types.accessor}`;
     const asCreated = types.creator === types.accessor ? '' : asType;
     const mockType = types.accessor === undefined ? '' : `<${types.accessor}>`;
+    // A class built in place is an object, never `undefined`: one read of the cache tells a hit from a miss.
+    const builtInPlace = inlined.has(tokenId) && !transient && !asyncSingleton;
     if (single) {
       const created = inlined.get(tokenId) ?? `this.${factoryId}()`;
       accessors.push(singleAccessor({
         name: members.read(tokenId), returns, tokenKey, created: `${created}${asCreated}`, asType, mockType,
-        transient, asyncSingleton, honourOverrides: profile.honourOverrides,
+        transient, asyncSingleton, builtInPlace, honourOverrides: profile.honourOverrides,
         stored: afterStore('__neoValue', tokenKey, hasAsync, isBorrowedInstance(node.service)), formatToken,
       }));
       continue;
@@ -522,7 +532,13 @@ export function generateDirectAccessors(
       : asyncSingleton
         ? `if (!this.instances.has(${tokenKey})) throw new ${realm('Error')}('async singleton is not prepared: ' + ${formatToken}(${tokenKey}));
     return this.instances.get(${tokenKey})${asType};`
-        : `if (this.instances.has(${tokenKey})) return this.instances.get(${tokenKey})${asType};
+        : builtInPlace
+          ? `const cached = this.instances.get(${tokenKey})${asType};
+    if (cached !== undefined) return cached;
+    const instance = ${created};
+    ${stored}
+    return instance;`
+          : `if (this.instances.has(${tokenKey})) return this.instances.get(${tokenKey})${asType};
     const instance = ${created};
     ${stored}
     return instance;`;

@@ -43,10 +43,8 @@ class NeoContainer_ca67a3a56f201b242129f496 {
     // -- Factories --
     // -- Accessors --
     $a() {
-        let __neoValue;
-        if (this.instances.has("IBox_236d062a"))
-            __neoValue = this.instances.get("IBox_236d062a");
-        else {
+        let __neoValue = this.instances.get("IBox_236d062a");
+        if (__neoValue === undefined) {
             __neoValue = new Box();
             this.instances.set("IBox_236d062a", __neoValue);
         }
@@ -102,6 +100,8 @@ class NeoContainer_ca67a3a56f201b242129f496 {
         return () => { this.resolveListeners.delete(listener); };
     }
     notifyResolve(token, instance) {
+        if (this.resolveListeners.size === 0)
+            return;
         for (const listener of this.resolveListeners) {
             try {
                 listener(token, instance);

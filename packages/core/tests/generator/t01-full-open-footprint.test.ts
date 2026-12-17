@@ -430,7 +430,7 @@ function memberText(code: string, kind: MemberKind, fragment: string): string {
 
 const MADE_CLASSES = `
   export class T01Leaf { n = 1; }
-  export class T01Port { id = 'port'; }
+  export class T01Port { n = 0; }
   interface T01Made { n: number }
   const made = useInterface<T01Made>();
 `;

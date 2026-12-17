@@ -22,7 +22,7 @@ The size of the generated class depends on your graph and on the [profile](./pro
 On the left is the call you write, on the right the class the build writes for it with `debug` off, the default and the only choice in production, where each member of a service has a short name (`debug: true` keeps the token name, as in `_get_Logger_2403694d`).
 Press a number to see the two sides of a pair.
 
-<FacingPanel :pairs="[{ label: 'ConsoleLogger', code: [5, 5], output: [1, 10] }, { label: 'ApiService', code: [6, 6], output: [12, 21] }]">
+<FacingPanel :pairs="[{ label: 'ConsoleLogger', code: [5, 5], output: [1, 9] }, { label: 'ApiService', code: [6, 6], output: [11, 19] }]">
 <template #code>
 
 <<< @/../examples/new-api/how-it-works.ts#container
@@ -32,9 +32,8 @@ Press a number to see the two sides of a pair.
 
 ```mts
   private $a(): InstanceType<typeof ConsoleLogger> {
-    let __neoValue: InstanceType<typeof ConsoleLogger>;
-    if (this.instances.has("Logger_2403694d")) __neoValue = this.instances.get("Logger_2403694d") as InstanceType<typeof ConsoleLogger>;
-    else {
+    let __neoValue: InstanceType<typeof ConsoleLogger> = this.instances.get("Logger_2403694d") as InstanceType<typeof ConsoleLogger>;
+    if (__neoValue === undefined) {
       __neoValue = new ConsoleLogger();
       this.instances.set("Logger_2403694d", __neoValue);
     }
@@ -43,9 +42,8 @@ Press a number to see the two sides of a pair.
   }
 
   private $b(): InstanceType<typeof ApiService> {
-    let __neoValue: InstanceType<typeof ApiService>;
-    if (this.instances.has(ApiService)) __neoValue = this.instances.get(ApiService) as InstanceType<typeof ApiService>;
-    else {
+    let __neoValue: InstanceType<typeof ApiService> = this.instances.get(ApiService) as InstanceType<typeof ApiService>;
+    if (__neoValue === undefined) {
       __neoValue = new ApiService(this.$a());
       this.instances.set(ApiService, __neoValue);
     }
