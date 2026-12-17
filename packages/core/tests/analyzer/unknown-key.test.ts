@@ -118,19 +118,18 @@ describe('unknown registration key', () => {
     expect(VALID.map((entry) => entry.key).sort()).toEqual([...KNOWN_KEYS].sort());
   });
 
-  it('U5 ten keys accepted, each typo refused', () => {
-    for (const { key, registration } of VALID) {
-      const accepted = bothPaths(builder(registration), isUnknownKey);
-      expect(accepted.all, `${key} accepted on extractAllErrors()`).toEqual([]);
-      expect(accepted.graph, `${key} accepted on the graph path`).toEqual([]);
+  it.each(VALID)('U5 ten keys accepted, each typo refused: $key', ({ key, registration }) => {
+    const accepted = bothPaths(builder(registration), isUnknownKey);
+    expect(accepted.all, `${key} accepted on extractAllErrors()`).toEqual([]);
+    expect(accepted.graph, `${key} accepted on the graph path`).toEqual([]);
 
-      const typo = `${key}x`;
-      const withTypo = registration.replace(/\s*}$/, `, ${typo}: 1 }`);
-      const refused = bothPaths(builder(withTypo), isUnknownKey);
-      expect(texts(refused.all), `${typo} on extractAllErrors()`).toEqual([typo]);
-      expect(texts(refused.graph), `${typo} on the graph path`).toEqual([typo]);
-      expect(refused.all[0]?.message).toContain(`unknown registration key '${typo}'. Did you mean '${key}'?`);
-    }
+    const typo = `${key}x`;
+    const withTypo = registration.replace(/\s*}$/, `, ${typo}: 1 }`);
+    const refused = bothPaths(builder(withTypo), isUnknownKey);
+    expect(texts(refused.all), `${typo} on extractAllErrors()`).toEqual([typo]);
+    expect(texts(refused.graph), `${typo} on the graph path`).toEqual([typo]);
+    expect(refused.all[0]?.message).toContain(`unknown registration key '${typo}'. Did you mean '${key}'?`);
+    expect(refused.graph[0]?.message).toContain(`unknown registration key '${typo}'. Did you mean '${key}'?`);
   });
 
   const REFUSAL = 'NEO_CONFIG_UNSUPPORTED: a registration property must be written inline in defineBuilderConfig. Write it as `key: value` with an identifier key.';
