@@ -2,7 +2,7 @@
 
 A container has a profile, `full` or `minimal`, and a mode, open or closed. The profile says which methods exist. The mode says what the build keeps.
 
-## The two profiles <Badge type="tip" text="main only" />
+## The two profiles
 
 <<< @/../examples/new-api/profiles.ts#profiles
 

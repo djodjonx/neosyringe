@@ -215,7 +215,7 @@ export const container = defineBuilderConfig({
 
 [Migrate from another DI library](/guide/migrate-from-other-di), [BuilderConfig](/api/types#builderconfig).
 
-## observationChannel <Badge type="tip" text="main only" />
+## observationChannel
 
 **Type**
 

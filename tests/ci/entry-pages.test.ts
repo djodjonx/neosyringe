@@ -108,15 +108,9 @@ describe('entry pages (#180)', () => {
     for (const old of ['what-is-neo-syringe', 'why-neo-syringe', 'getting-started']) expect(config, old).not.toContain(`/guide/${old}'`);
   });
 
-  it('legend and badges', () => {
-    const legend = [
-      '## Version markers',
-      '',
-      '<Badge type="tip" text="main only" /> marks a heading, a line or a code block that describes an API on the `main` branch that the published npm versions do not have yet. A page or section without it describes what the published versions do.',
-      '',
-      'The published versions are listed on npm (`npm view @djodjonx/neosyringe versions`). What each version changed is in the `CHANGELOG.md` of its package.',
-    ].join('\n');
-    expect(read('docs/recipes/production.md')).toContain(`\n${legend}\n`);
+  it('no legend and no badges', () => {
+    expect(read('docs/recipes/production.md')).not.toMatch(/^#{1,6}[ \t]+Version markers\b/m);
+    expect(read('docs/recipes/production.md')).not.toContain('<Badge');
     for (const file of NEW) {
       const page = read(file);
       expect(page, `${file} is missing`).not.toBe('');

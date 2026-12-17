@@ -135,7 +135,7 @@ The text used to be one line per error, `<file>:<line>:<column>  [<type>]  <mess
 
 On success: `{"schemaVersion":1,"ok":true,"errorCount":0,"errors":[],"filesAnalyzed":1,"containerCount":1}`. `filesAnalyzed` is the number of root files and `containerCount` the number of containers. Adding them does not change `schemaVersion`. A fatal error before a tsconfig is read (e.g. no `tsconfig.json` found) instead produces `{"schemaVersion":1,"ok":false,"errorCount":0,"errors":[],"fatal":"<message>"}`. A fatal error after the tsconfig is read adds `filesAnalyzed` and, when the container count is known, `containerCount`.
 
-## `neosyringe-check doctor` <Badge type="tip" text="main only" />
+## `neosyringe-check doctor`
 
 ```bash
 neosyringe-check doctor [--json] [--probe-build] [-p, --project <path>]

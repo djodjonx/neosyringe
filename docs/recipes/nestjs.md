@@ -1,4 +1,4 @@
-# Use NeoSyringe in a NestJS app <Badge type="tip" text="main only" />
+# Use NeoSyringe in a NestJS app
 
 Build a NestJS API whose services are wired by NeoSyringe, and compile it with `nest build`.
 

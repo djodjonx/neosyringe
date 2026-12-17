@@ -277,8 +277,7 @@
         "tests/ci/candidate.test.ts::B2 consumer-dist installs the archives of a candidate without packing again and audits each installed package",
         "tests/ci/workspace-consumer.test.ts::same token identity through the archive install, the declaration path, the producer source and the re-export",
         "tests/ci/archive-audit.test.ts::B2 an undeclared runtime import is refused",
-        "tests/ci/changelog-migration.test.ts::B10 changelog covers stages A-H packages",
-        "tests/ci/docs-version-markers.test.ts::B10 every section naming a main-only API carries a Badge"
+        "tests/ci/changelog-migration.test.ts::B10 changelog covers stages A-H packages"
       ],
       "commands": [
         "test-ci"

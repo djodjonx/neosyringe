@@ -68,7 +68,6 @@ const UNSAFE_CHECKED = [
   'tests/ci/qualification.test.ts',
   'tests/ci/workspace-consumer.test.ts',
   'tests/ci/watch-soak.test.ts',
-  'tests/ci/docs-version-markers.test.ts',
   'tests/ci/changelog-migration.test.ts',
   'packages/unplugin/tests/t07-sourcemap-bundlers.test.ts',
   'packages/lsp/tests/t07-multi-project.test.ts',

@@ -1,4 +1,4 @@
-# Node HTTP server <Badge type="tip" text="main only" />
+# Node HTTP server
 
 Open one scope per request on a plain `node:http` server, then drain it and stop it cleanly.
 

@@ -6,7 +6,7 @@ A container is created, initialized, used, then destroyed. It can also be cancel
 
 Call `await container.initialize()` once at startup, resolve synchronously after it, and call `await container.destroy()` at shutdown. See [Async services](./async.md).
 
-## States <Badge type="tip" text="main only" />
+## States
 
 | State | `resolve` | `initialize` | `destroy` |
 |-------|-----------|--------------|-----------|
@@ -21,7 +21,7 @@ Call `await container.initialize()` once at startup, resolve synchronously after
 - `override`, `overrideMany`, `clearOverrides` and `createScope()` throw `NEO_CONTAINER_BUSY` while the container initializes, cancels, reconfigures or destroys. Await each call.
 - While `destroy()` waits for a slow disposer, `resolve` and `createScope()` already answer as destroyed.
 
-## Cancelling an initialization <Badge type="tip" text="main only" />
+## Cancelling an initialization
 
 `initialize({ signal })` takes the signal of an `AbortController`. A factory reads `context.signal` and stops when it aborts. The promise you wait on rejects at once with `signal.reason`, the same object, never a copy. The work behind it ends when the running factories have returned and the rollback has run.
 
@@ -31,7 +31,7 @@ Call `await container.initialize()` once at startup, resolve synchronously after
 
 A factory that ignores the signal cannot be interrupted: its value is closed when it returns. The container never picks a timeout: a deadline is a signal you build. [Types](/api/container#cancelling-an-initialization) lists every case.
 
-## When initialization fails <Badge type="tip" text="main only" />
+## When initialization fails
 
 `initialize()` first rolls back: the owned instances built during the attempt are disposed in reverse order. It then rejects in one of two ways:
 
@@ -44,7 +44,7 @@ A failed container cannot be repaired. Build a new one, or take scopes from a ro
 
 With `initialization: { concurrency: N }`, independent async services start together, and two failures reject with an `AggregateError`. See [Configuration](/api/configuration#starting-async-services-at-the-same-time).
 
-## Who owns what <Badge type="tip" text="main only" />
+## Who owns what
 
 | Origin | Owner | Closed by `destroy()` |
 |--------|-------|-----------------------|

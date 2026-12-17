@@ -16,7 +16,7 @@
 
 `scope.resolve(Repo)` is checked like a resolve on the container the scope came from. A receiver the build cannot decide, such as `get().createScope()`, stays `NEO_UNKNOWN_CONTAINER`. `validation: 'compatible'` turns only that undecidable case into a warning in the usage check. It does not make legacy factories legal: see the [Upgrading guide](./upgrading.md).
 
-## Scope inputs <Badge type="tip" text="main only" />
+## Scope inputs
 
 A scope often needs data that belongs to one request, one tenant or one transaction. A builder that declares `scopeInputs` receives it in `createScope({ values })`, and the services of that scope read it like any other dependency. A scope never copies the values of the scope it comes from.
 

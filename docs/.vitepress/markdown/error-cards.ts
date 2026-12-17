@@ -5,6 +5,8 @@ type Token = ReturnType<MarkdownRenderer['parse']>[number]
 const BUILD = '**Reported at build time:**'
 const RUN = '**Thrown at run time by the generated container:**'
 const CODE = /^NEO_[A-Z0-9_]+/
+/** The text of a Since line, `**Since:** <value>`, on one line: the value is what follows the label. */
+const SINCE = /^\*\*Since:\*\*[ \t]+([^\n]*\S)[ \t]*$/
 
 /** The `NEO_*` codes written as code spans in a paragraph. */
 function codesOf(inline: Token): string[] {
@@ -52,8 +54,9 @@ function lines(children: Token[]): Token[][] {
  * next heading of level 1 or 2, is wrapped in a `<section class="neo-error">`. The header holds, in this order, the heading (the
  * code), the kind ("Build time" or "Run time"), the Since badge and a Copy link button. The body is a definition list.
  *
- * - Since: the label `Since` and a value. The value is the text of the `<Badge>` that the heading carries (`main only`), which
- *   leaves the heading, else `main`.
+ * - Since: the label `Since` and a value, only when the entry has a line `- **Since:** <value>` directly after its heading (a
+ *   list of that one item). The line leaves the body and the value is shown as escaped text. An entry with no such line has no
+ *   Since slot.
  * - The list has one pair for each field: `dt` is the label of a paragraph that opens with `**Message**`, `**Cause**`, `**Fix**`
  *   or `**Example**`, `dd` is the paragraph without its label, then every block up to the next label (fences, lists). A paragraph
  *   that holds several Fix lines gives one pair for each line.
@@ -135,23 +138,16 @@ export function errorCards(md: MarkdownRenderer): void {
       }
       const id = tokens[open]!.attrGet('id') ?? code.toLowerCase().replaceAll('_', '-')
 
-      // The Badge of the heading is the Since value: it leaves the heading.
-      const heading = tokens[open + 1]!
-      const parts = heading.children ?? []
-      const badgeAt = parts.findIndex((part) => part.type === 'html_inline' && /^<Badge\b/.test(part.content))
-      let since = 'main'
-      if (badgeAt >= 0) {
-        since = /\btext="([^"]*)"/.exec(parts[badgeAt]!.content)?.[1] ?? since
-        parts.splice(badgeAt, 1)
-        const before = parts[badgeAt - 1]
-        if (before?.type === 'text') before.content = before.content.trimEnd()
-      }
-      // The permalink of the heading names it by its source text: the Badge is not part of the name.
-      const unbadged = (text: string) => text.replace(/\s*<Badge\b[^>]*\/>/, '')
-      heading.content = unbadged(heading.content)
-      for (const part of parts) {
-        const label = part.type === 'link_open' ? part.attrGet('aria-label') : null
-        if (label !== null) part.attrSet('aria-label', unbadged(label))
+      // The Since line: the first block after the heading is a list of one item that reads `**Since:** <value>`. It leaves the
+      // body. A line anywhere else, or a list with other items, is no Since line and stays where it was written.
+      let from = open + 3
+      let since: string | undefined
+      if (tokens[from]?.type === 'bullet_list_open' && tokens[from + 6]?.type === 'bullet_list_close' && tokens[from + 3]?.type === 'inline') {
+        const value = SINCE.exec(tokens[from + 3]!.content)?.[1]
+        if (value !== undefined) {
+          since = value
+          from += 7
+        }
       }
 
       // The body: the blocks of the card, grouped by field.
@@ -159,7 +155,7 @@ export function errorCards(md: MarkdownRenderer): void {
       const loose: Token[] = []
       let field = false
       const end = ends[k]!
-      for (let i = open + 3; i < end; ) {
+      for (let i = from; i < end; ) {
         const first = tokens[i]!
         let last = i
         if (first.nesting === 1) while (!(tokens[last]!.nesting === -1 && tokens[last]!.level === first.level)) last++
@@ -185,7 +181,7 @@ export function errorCards(md: MarkdownRenderer): void {
         open + 3,
         end - (open + 3),
         html(
-          `<span class="neo-kind">${inBuild ? 'Build time' : 'Run time'}</span>\n<span class="neo-since">\n<span class="neo-since-label">Since</span>\n<span class="neo-since-value">${md.utils.escapeHtml(since)}</span>\n</span>\n<ErrorCopyLink anchor="${id}" />\n</header>\n<div class="neo-error-body">\n`,
+          `<span class="neo-kind">${inBuild ? 'Build time' : 'Run time'}</span>\n${since === undefined ? '' : `<span class="neo-since">\n<span class="neo-since-label">Since</span>\n<span class="neo-since-value">${md.utils.escapeHtml(since)}</span>\n</span>\n`}<ErrorCopyLink anchor="${id}" />\n</header>\n<div class="neo-error-body">\n`,
         ),
         ...loose,
         html('<dl class="neo-fields">\n'),

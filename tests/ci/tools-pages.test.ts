@@ -124,17 +124,11 @@ describe('Tools pages (#184)', () => {
     for (const target of ['/tools/editor', '/tools/cli', '/tools/graph']) expect(target in REDIRECTS, target).toBe(false);
   });
 
-  it('doctor keeps the Badge, markers cover docs/tools', () => {
+  it('the doctor heading of tools/cli carries no Badge', () => {
     const doctor = read(CLI)
       .split('\n')
       .find((line) => /^#{1,6} .*doctor/.test(line));
-    expect(doctor, 'tools/cli has a doctor heading').toBeDefined();
-    expect(doctor).toContain('<Badge type="tip" text="main only" />');
-    // The marker test reads the Tools pages and lists the doctor section under its new page.
-    const markers = readFileSync(path.join(root, 'tests/ci/docs-version-markers.test.ts'), 'utf8');
-    expect(markers).toContain("const PAGES = ['docs/guide', 'docs/api', 'docs/tools', 'docs/recipes'];");
-    expect(markers).toContain("'docs/tools/cli.md': ['`doctor` — check the environment'],");
-    expect(markers).not.toContain("'docs/guide/cli.md'");
+    expect(doctor, 'tools/cli has a doctor heading').toBe('## `doctor` — check the environment');
   });
 
   it('api/cli holds the output, exit codes and JSON schema', () => {
