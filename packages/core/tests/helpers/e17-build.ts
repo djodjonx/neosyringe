@@ -57,8 +57,9 @@ export interface BuildOptions {
    */
   lib?: readonly string[];
   /**
-   * What the module reads as `Symbol`: the module runs as the body of a function whose parameter `Symbol` is this
-   * object, so a test hides the well-known symbols without touching the realm (they are not configurable on the global).
+   * What the realm answers to `Symbol` while the module loads: `globalThis.Symbol` is this object around `run()` only and
+   * is put back in a `finally`, so a test hides the well-known symbols. The module declares no `Symbol` of its own, a
+   * file that does would collide with a parameter of the function it runs in.
    */
   runtimeSymbol?: object;
 }
@@ -147,10 +148,9 @@ export function build(source: string, options: BuildOptions = {}): Built {
   // The pool is seeded the way the plugin session seeds it (packages/unplugin/src/session.ts): the names the file declares,
   // and the names of the scopes around each container.
   const sourceFile = program.getSourceFile(fileName);
-  const names = options.shared === true
-    ? new NamePool(sourceFile === undefined ? [] : reservedNamesOf(sourceFile, program.getTypeChecker(), graphs.map((graph) => graph.variableStatementStart ?? 0)))
-    : undefined;
-  const shared = names === undefined ? undefined : new ModuleHelpers(names);
+  // `shared` only decides whether the helpers are written once for the module: the pool is the same either way.
+  const names = new NamePool(sourceFile === undefined ? [] : reservedNamesOf(sourceFile, program.getTypeChecker(), graphs.map((graph) => graph.variableStatementStart ?? 0)));
+  const shared = options.shared === true ? new ModuleHelpers(names) : undefined;
   for (const graph of ordered) {
     const name = graph.exportedVariableName;
     const start = graph.variableStatementStart;
@@ -165,7 +165,7 @@ export function build(source: string, options: BuildOptions = {}): Built {
       options.testOverrides === true,
       options.emitter,
       undefined,
-      names === undefined ? undefined : { names, shared },
+      { names, shared },
       undefined,
       options.observation === true ? { observation: true } : undefined,
     );
@@ -174,23 +174,30 @@ export function build(source: string, options: BuildOptions = {}): Built {
     code = `${code.slice(0, start)}${text}\nexport const ${name} = ${generator.generateInstantiation()};${code.slice(end)}`;
   }
   if (shared !== undefined) code = `${shared.render()}\n${code}`;
+  // The CommonJS prologue reads the global `Object` before the first statement: a module that declares a class named
+  // `Object` would fail there, in the harness, before any generated text runs. The record needs no `__esModule` marker.
   const js = ts.transpileModule(code.replace(IMPORT_FROM_NEOSYRINGE, ''), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
+  }).outputText.replace('Object.defineProperty(exports, "__esModule", { value: true });', '');
   const record: { exports: Record<string, unknown> } = { exports: {} };
   const probe: Probe = { log: [], saved: [], counts: {} };
-  const run = new Function('module', 'exports', 'require', 'useInterface', 'useProperty', 'probe', 'Symbol', js) as (
+  const run = new Function('module', 'exports', 'require', 'useInterface', 'useProperty', 'probe', js) as (
     module: typeof record,
     exports: typeof record.exports,
     require: (id: string) => unknown,
     useInterface: () => null,
     useProperty: () => null,
     probe: Probe,
-    symbol: object,
   ) => void;
-  run(record, record.exports, options.require ?? ((id) => {
-    throw new Error(`unexpected import ${id}`);
-  }), () => null, () => null, probe, options.runtimeSymbol ?? Symbol);
+  const realSymbol = globalThis.Symbol;
+  if (options.runtimeSymbol !== undefined) Object.defineProperty(globalThis, 'Symbol', { value: options.runtimeSymbol, configurable: true, writable: true });
+  try {
+    run(record, record.exports, options.require ?? ((id) => {
+      throw new Error(`unexpected import ${id}`);
+    }), () => null, () => null, probe);
+  } finally {
+    if (options.runtimeSymbol !== undefined) Object.defineProperty(globalThis, 'Symbol', { value: realSymbol, configurable: true, writable: true });
+  }
   const exports = record.exports;
   return {
     code,
