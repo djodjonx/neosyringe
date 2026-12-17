@@ -31,8 +31,7 @@ require('lspconfig').tsserver.setup {
   init_options = {
     plugins = {
       {
-        name = "@djodjonx/neosyringe-lsp",
-        location = "./node_modules/@djodjonx/neosyringe/dist/lsp"
+        name = "@djodjonx/neosyringe-lsp"
       }
     }
   }
