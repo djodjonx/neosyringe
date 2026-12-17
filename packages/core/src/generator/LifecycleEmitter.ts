@@ -1,5 +1,6 @@
 import type { DependencyGraph, DependencyNode, ServiceDefinition, TokenId } from '../analyzer/types';
-import { getFactoryName, multiRegistrationKey, resolveTokenKey, type GetImport } from './FactoryEmitter';
+import { multiRegistrationKey, resolveTokenKey, type GetImport } from './FactoryEmitter';
+import { READABLE_NAMES, type MemberNames } from './memberNames';
 import { emitOverrideMany, overrideManySignatures, overrideSignatures, type ManyNames } from './manyEmitter';
 import { boundInitializeGuard, hasScopeInputs, inputCreateScopeMethod, inputDestroyMethod } from './inputEmitter';
 import { MinIndexQueue } from './minHeap';
@@ -222,6 +223,7 @@ function collectMultiAsyncLines(
   add: (id: string, line: string) => void,
   multiIds: Map<string, string[]>,
   observation = false,
+  members: MemberNames = READABLE_NAMES,
 ): void {
   if (!graph.multiNodes) return;
   for (const [tokenId, nodes] of graph.multiNodes) {
@@ -230,7 +232,7 @@ function collectMultiAsyncLines(
       if (!node.service.isAsync || node.service.lifecycle !== 'singleton') return;
       const id = `multi:${tokenId}:${index}`;
       const key = multiRegistrationKey(node, tokenId, index);
-      const factoryId = `${getFactoryName(tokenId)}_${index}`;
+      const factoryId = members.factory(tokenId, index);
       add(id, `{ ${observedStep(observation, id, `const __neoValue = await this.${factoryId}(); ${afterStore('__neoValue', key, true, isBorrowedInstance(node.service))}`, key)} }`);
       ids.push(id);
     });
@@ -275,6 +277,7 @@ function asyncSteps(
   getImport: GetImport,
   minimal: boolean,
   observation = false,
+  members: MemberNames = READABLE_NAMES,
 ): OrderedStep[] {
   const steps: OrderedStep[] = [];
   const ids = new Set<string>();
@@ -288,14 +291,14 @@ function asyncSteps(
   for (const tokenId of sorted) {
     const node = graph.nodes.get(tokenId);
     if (!node?.service.isAsync || node.service.lifecycle !== 'singleton') continue;
-    const factoryId = getFactoryName(tokenId);
+    const factoryId = members.factory(tokenId);
     const tokenKey = resolveTokenKey(node.service, getImport);
     const create = observedStep(observation, tokenId, `const __neoValue = await this.${factoryId}(); ${afterStore('__neoValue', tokenKey, true, isBorrowedInstance(node.service))}`, tokenKey);
     // The minimal profile has no override table to consult.
     add(`node:${tokenId}`, minimal ? `{ ${create} }` : `if (!this.overrides.has(${tokenKey})) { ${create} }`);
   }
 
-  collectMultiAsyncLines(graph, getImport, add, multiIds, observation);
+  collectMultiAsyncLines(graph, getImport, add, multiIds, observation, members);
 
   const before = new Map<string, Set<string>>();
   const needs = (id: string, pred: string) => {
@@ -321,8 +324,8 @@ function asyncSteps(
   return stableOrder(steps, before);
 }
 
-function orderedAsyncLines(graph: DependencyGraph, sorted: TokenId[], getImport: GetImport, minimal = false, observation = false): string[] {
-  return asyncSteps(graph, sorted, getImport, minimal, observation).map((step) => step.line);
+function orderedAsyncLines(graph: DependencyGraph, sorted: TokenId[], getImport: GetImport, minimal = false, observation = false, members: MemberNames = READABLE_NAMES): string[] {
+  return asyncSteps(graph, sorted, getImport, minimal, observation, members).map((step) => step.line);
 }
 
 /**
@@ -379,10 +382,11 @@ export function initializationJobs(
   getImport: GetImport,
   minimal = false,
   observation = false,
+  members: MemberNames = READABLE_NAMES,
 ): { limit: number; jobs: InitJob[] } | undefined {
   const requested = graph.initializationConcurrency ?? 1;
   if (requested <= 1) return undefined;
-  const steps = asyncSteps(graph, sorted, getImport, minimal, observation);
+  const steps = asyncSteps(graph, sorted, getImport, minimal, observation, members);
   if (steps.length < 2) return undefined;
   const ranks = new Map(steps.map((step, index) => [step.id, index]));
   const plan = aliasPlanOf(graph);
@@ -599,6 +603,7 @@ export function generateInitializeMethod(
   reconfigurable = !minimal,
   parents = true,
   placement: 'inline' | 'run' = 'inline',
+  members: MemberNames = READABLE_NAMES,
 ): string {
   if (!hasAsync) return generateSyncInitializeMethod(minimal, boundInitializeGuard(graph), reconfigurable);
 
@@ -623,11 +628,11 @@ export function generateInitializeMethod(
   // it starts and after the join. A destroy that has begun makes a sequential step return instead of start (the call
   // resolves, the state stays `destroying`), as the scheduler starts no queued job. The same `return` closes both
   // paths, after the last step and after the join, so the eager lines that follow start nothing once a destroy has begun.
-  const plan = initializationJobs(graph, sorted, getImport, minimal, observation);
+  const plan = initializationJobs(graph, sorted, getImport, minimal, observation, members);
   if (plan) {
     lines.push('this._neoCheck();', ...runJobsLines(plan, parents), 'if (this._neoCheck()) return;');
   } else {
-    for (const line of orderedAsyncLines(graph, sorted, getImport, minimal, observation)) lines.push('if (this._neoCheck()) return;', line);
+    for (const line of orderedAsyncLines(graph, sorted, getImport, minimal, observation, members)) lines.push('if (this._neoCheck()) return;', line);
     lines.push('if (this._neoCheck()) return;');
   }
   lines.push(...eagerLines);

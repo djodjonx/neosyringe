@@ -6,6 +6,7 @@ import { Generator } from '../../src/generator/Generator';
 import { emitDispatchField, emitDispatchRead } from '../../src/generator/dispatchEmitter';
 import { createFastProgram, warmLibCache } from '../fastProgram';
 import { named } from '../helpers/t00-contract';
+import { membersOf } from '../helpers/short-members';
 
 /**
  * T01 shared dispatch. The generated container reads one private static table per class to find the
@@ -783,9 +784,10 @@ export const box = defineBuilderConfig({
     expect(seen.reference).toEqual(expected);
 
     await withBuilt(source, undefined, {}, (built) => {
-      const reader = `_list_${built.id('Item').replace(/[^A-Za-z0-9_$]/g, '_')}`;
-      // One reader serves both tables: a second `_list_` member would be dead code.
-      expect(built.code.match(/private _list_\w+\(/g)).toEqual([`private ${reader}(`]);
+      // One reader serves both tables: a second list member would be dead code.
+      const readers = membersOf(built.code, 'list').filter((member) => member.text.startsWith('private '));
+      expect(readers).toHaveLength(1);
+      const reader = readers[0]?.name ?? '';
       for (const field of ['__neoRootLists', '__neoLists']) {
         expect(memberText(built.code, `private static ${field}Table(`), `${field} has the row`).toContain(`.prototype.${reader}`);
       }

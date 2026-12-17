@@ -5,6 +5,7 @@ import type { DependencyGraph } from '../../src/analyzer/types';
 import { Generator } from '../../src/generator/Generator';
 import { named, programOf } from '../helpers/t00-contract';
 import { warmLibCache } from '../fastProgram';
+import { membersOf, perServiceMembers, type MemberKind } from '../helpers/short-members';
 
 /**
  * T01 footprint of the full profile in open mode. One class provider is one `_get_` accessor: it reads, builds
@@ -121,8 +122,13 @@ function load(emitted: Emitted, modules: object): () => Box {
   return make;
 }
 
+/** The per-service methods of a kind, by the readable prefix of the flag-on build or the kind of a short name. */
+const KIND_OF_PREFIX: Readonly<Record<string, MemberKind>> = { create_: 'factory', _direct_: 'direct', _get_: 'read' };
+
 function methods(code: string, prefix: string): string[] {
-  return [...code.matchAll(new RegExp(`private ${prefix}\\w*\\(`, 'g'))].map((match) => match[0]);
+  const kind = KIND_OF_PREFIX[prefix];
+  if (kind === undefined) throw new Error(`unknown kind ${prefix}`);
+  return membersOf(code, kind).filter((member) => member.text.startsWith('private ')).map((member) => member.name);
 }
 
 function tokenOf(graph: DependencyGraph, name: string): string {
@@ -203,9 +209,9 @@ describe('t01 full profile, open mode: one accessor per class provider', () => {
     const emitted = emit(configSource({ profile: 'full', mode: 'open', testOverrides: false }, classes, injections), {
       profile: 'full', mode: 'open', testOverrides: false,
     });
-    const perService = emitted.code.match(/private (?:create_|_direct_|_get_)\w*\(/g) ?? [];
+    const perService = perServiceMembers(emitted.code).filter((member) => member.kind === 'factory' || member.kind === 'direct' || member.kind === 'read');
     expect(perService.length).toBe(count);
-    expect(perService.every((name) => name.startsWith('private _get_'))).toBe(true);
+    expect(perService.every((member) => member.kind === 'read')).toBe(true);
   });
 
   it('P1b without test overrides a box holds no table of its own for overrides and listeners', () => {
@@ -367,11 +373,13 @@ describe('t01 both sides of the condition that inlines a creator', () => {
       { token: stamp, useValue: { n: 3 } },
     `;
     const emitted = emit(configSource(options, classes, injections), options);
-    expect(methods(emitted.code, 'create_').length).toBe(3);
-    expect(methods(emitted.code, 'create_').some((name) => name.includes('T01Made'))).toBe(true);
-    expect(methods(emitted.code, 'create_').some((name) => name.includes('T01Stamp'))).toBe(true);
-    expect(methods(emitted.code, 'create_').some((name) => name.includes('T01Late'))).toBe(true);
-    expect(methods(emitted.code, 'create_').some((name) => name.includes('T01Leaf'))).toBe(false);
+    // A short name holds no token: each creator is told by what it builds. The class provider has none.
+    const creators = membersOf(emitted.code, 'factory');
+    expect(creators.length).toBe(3);
+    expect(creators.some((creator) => creator.text.includes('() => ({ n: 2 })'))).toBe(true);
+    expect(creators.some((creator) => creator.text.includes('async () => ({ n: 7 })'))).toBe(true);
+    expect(creators.some((creator) => /return __neoCapture_\w+;/.test(creator.text))).toBe(true);
+    expect(creators.some((creator) => creator.text.includes('T01Leaf'))).toBe(false);
     expect(methods(emitted.code, '_get_').length).toBe(4);
     const modules = chainModules();
     const box = open(load(emitted, modules));

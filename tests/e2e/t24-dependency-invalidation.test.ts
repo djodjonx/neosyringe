@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildWithRspack, buildWithWebpack, errorText, type RepeatedBuild } from './helpers/bundler-builds';
 import { removeTree } from './helpers/remove-tree';
+import { memberBuilding, wiresTo } from './helpers/short-members';
 
 // A container computed from another file. The second build reuses the cache directory.
 // The built plugin is packages/unplugin/dist (tests/e2e/helpers/bundler-builds.ts).
@@ -16,22 +17,6 @@ const pluginRequire = createRequire(path.join(repoRoot, 'packages/unplugin/packa
 const loaderPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'helpers/esbuild-ts-loader.cjs');
 const syringe = path.join(repoRoot, 'packages/neosyringe').replace(/\\/g, '/');
 
-/** The text of `new Name(...)`, parentheses balanced, so a later `_get_Db_` in the file does not count. */
-function constructorCall(code: string, name: string): string {
-  const marker = `new ${name}(`;
-  const start = code.indexOf(marker);
-  if (start < 0) return '';
-  let depth = 0;
-  for (let index = start + marker.length - 1; index < code.length; index += 1) {
-    const char = code[index];
-    if (char === '(') depth += 1;
-    else if (char === ')') {
-      depth -= 1;
-      if (depth === 0) return code.slice(start, index + 1);
-    }
-  }
-  return '';
-}
 const dirs: string[] = [];
 
 const SERVICES = [
@@ -437,7 +422,7 @@ describe('t24 dependency invalidation', () => {
     const options = webpackCache(dir);
     await buildWithWebpack(filesOf(SERVICES), options);
     const second = await buildWithWebpack(filesOf(SERVICES_DB), options);
-    expect(constructorCall(second.code, 'UserService')).toContain('_get_Db_');
+    expect(wiresTo(second.code, 'UserService', 'Db'), 'UserService is wired to the Db').toBe(true);
   }, 60_000);
 
   it('t24 rspack persistent cache picks up a constructor change', async () => {
@@ -445,7 +430,7 @@ describe('t24 dependency invalidation', () => {
     const options = rspackCache(dir);
     await buildWithRspack(filesOf(SERVICES), options);
     const second = await buildWithRspack(filesOf(SERVICES_DB), options);
-    expect(constructorCall(second.code, 'UserService')).toContain('_get_Db_');
+    expect(wiresTo(second.code, 'UserService', 'Db'), 'UserService is wired to the Db').toBe(true);
   }, 60_000);
 
   it('t24 rollup watch rebuild writes the new call', async () => {
@@ -477,7 +462,7 @@ describe('t24 dependency invalidation', () => {
       await probe.rebuilt('second END', ROLLUP_WATCH_DEADLINE_MS, (number) => {
         place(dir, 'services.ts', round(SERVICES_DB, number));
       });
-      expect(constructorCall(readFileSync(output, 'utf8'), 'UserService')).toContain('_get_Db_');
+      expect(wiresTo(readFileSync(output, 'utf8'), 'UserService', 'Db'), 'UserService is wired to the Db').toBe(true);
     } finally {
       try {
         await watcher?.close();
@@ -528,7 +513,7 @@ describe('t24 dependency invalidation', () => {
       await probe.rebuilt('second END', ROLLUP_WATCH_DEADLINE_MS, (number) => {
         place(dir, 'services.ts', round(SERVICES_DB, number));
       });
-      expect(constructorCall(readFileSync(output, 'utf8'), 'UserService')).toContain('_get_Db_');
+      expect(wiresTo(readFileSync(output, 'utf8'), 'UserService', 'Db'), 'UserService is wired to the Db').toBe(true);
     } finally {
       try {
         await watcher?.close();
@@ -571,7 +556,7 @@ describe('t24 dependency invalidation', () => {
         if (number > 0) place(dir, 'services.ts', round(SERVICES_DB, number));
       });
       expect(writes).toBeGreaterThan(1);
-      expect(constructorCall(readFileSync(output, 'utf8'), 'UserService')).toContain('_get_Db_');
+      expect(wiresTo(readFileSync(output, 'utf8'), 'UserService', 'Db'), 'UserService is wired to the Db').toBe(true);
     } finally {
       try {
         await watcher?.close();
@@ -669,7 +654,7 @@ describe('t24 dependency invalidation', () => {
       await nextDone();
       place(dir, 'services.ts', SERVICES_DB);
       await nextDone();
-      expect(constructorCall(readFileSync(path.join(dir, 'dist', 'app.cjs'), 'utf8'), 'UserService')).toContain('_get_Db_');
+      expect(wiresTo(readFileSync(path.join(dir, 'dist', 'app.cjs'), 'utf8'), 'UserService', 'Db'), 'UserService is wired to the Db').toBe(true);
     } finally {
       try {
         if (watching) {
@@ -700,7 +685,7 @@ describe('t24 dependency invalidation', () => {
     const options = webpackCache(dir);
     await buildWithWebpack(partialFiles(PARTIAL), options);
     const second = await buildWithWebpack(partialFiles(PARTIAL_MAIL), options);
-    expect(second.code).toContain('_get_Mailer_');
+    expect(memberBuilding(second.code, 'Mailer'), 'an accessor builds the Mailer of the partial').toBeDefined();
   }, 60_000);
 
   it('t24 partial behind a barrel rspack', async () => {
@@ -708,7 +693,7 @@ describe('t24 dependency invalidation', () => {
     const options = rspackCache(dir);
     await buildWithRspack(partialFiles(PARTIAL), options);
     const second = await buildWithRspack(partialFiles(PARTIAL_MAIL), options);
-    expect(second.code).toContain('_get_Mailer_');
+    expect(memberBuilding(second.code, 'Mailer'), 'an accessor builds the Mailer of the partial').toBeDefined();
   }, 60_000);
 
   it('t24 partial behind a barrel rollup', async () => {
@@ -742,7 +727,7 @@ describe('t24 dependency invalidation', () => {
       await probe.rebuilt('second END', ROLLUP_WATCH_DEADLINE_MS, (number) => {
         place(dir, 'partial.ts', round(PARTIAL_MAIL, number));
       });
-      expect(readFileSync(output, 'utf8')).toContain('_get_Mailer_');
+      expect(memberBuilding(readFileSync(output, 'utf8'), 'Mailer'), 'an accessor builds the Mailer of the partial').toBeDefined();
     } finally {
       try {
         await watcher?.close();
@@ -831,17 +816,17 @@ describe('t24 dependency invalidation', () => {
     const { context, latest, ends } = await openEsbuild(dir);
     try {
       await context.rebuild();
-      expect(constructorCall(latest(), 'UserService')).toContain('_get_Db_');
+      expect(wiresTo(latest(), 'UserService', 'Db'), 'UserService is wired to the Db').toBe(true);
       // watch() starts with a build of its own: wait for it, so every later build answers an edit
       await context.watch();
       await until(() => ends() >= 2, 'the first build of the watch');
       // the edit, then the revert: the bundle follows each of them
       place(dir, 'types.ts', edgeTypes('Cache'));
-      await until(() => constructorCall(latest(), 'UserService').includes('_get_Cache_'), 'the bundle takes the edited type');
-      expect(constructorCall(latest(), 'UserService')).not.toContain('_get_Db_');
+      await until(() => wiresTo(latest(), 'UserService', 'Cache'), 'the bundle takes the edited type');
+      expect(wiresTo(latest(), 'UserService', 'Db'), 'no longer wired to the Db').toBe(false);
       place(dir, 'types.ts', edgeTypes('Db'));
-      await until(() => constructorCall(latest(), 'UserService').includes('_get_Db_'), 'the bundle takes the reverted type');
-      expect(constructorCall(latest(), 'UserService')).not.toContain('_get_Cache_');
+      await until(() => wiresTo(latest(), 'UserService', 'Db'), 'the bundle takes the reverted type');
+      expect(wiresTo(latest(), 'UserService', 'Cache'), 'no longer wired to the Cache').toBe(false);
     } finally {
       await context.dispose();
     }

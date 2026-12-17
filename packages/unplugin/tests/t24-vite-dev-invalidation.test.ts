@@ -5,13 +5,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createServer, type Plugin, type ViteDevServer } from 'vite';
+import { memberBuilding } from './helpers/short-members';
 
 // Vite dev server, built plugin (packages/unplugin/dist). A real watcher: watch:null skips the transform cache.
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const pluginRequire = createRequire(path.join(repoRoot, 'packages/unplugin/package.json'));
 const syringe = path.join(repoRoot, 'packages/neosyringe').replace(/\\/g, '/');
-/** The text of `new Name(...)`, parentheses balanced, so a later `_get_Db_` in the file does not count. */
+/** The text of `new Name(...)`, parentheses balanced, so a later read of the same accessor in the file does not count. */
 function constructorCall(code: string, name: string): string {
   const marker = `new ${name}(`;
   const start = code.indexOf(marker);
@@ -26,6 +27,12 @@ function constructorCall(code: string, name: string): string {
     }
   }
   return '';
+}
+/** `UserService` is wired to the `Db`: its constructor call reads the accessor that builds `new Db()` (a short name holds no token). */
+function expectWiresDb(code: string): void {
+  const db = memberBuilding(code, 'Db');
+  expect(db, 'an accessor builds the Db').toBeDefined();
+  expect(constructorCall(code, 'UserService')).toContain(`this.${db ?? ''}(`);
 }
 const dirs: string[] = [];
 const servers: ViteDevServer[] = [];
@@ -217,7 +224,7 @@ describe('t24 vite dev invalidation', () => {
       arm();
       place(dir, 'services.ts', SERVICES_DB);
       await untilHook(done, 'services.ts', 'watchChange');
-      expect(constructorCall(code(), 'UserService')).toContain('_get_Db_');
+      expectWiresDb(code());
     } finally {
       process.chdir(originalCwd);
     }
@@ -234,7 +241,7 @@ describe('t24 vite dev invalidation', () => {
       arm();
       place(dir, 'services.ts', SERVICES_DB);
       await untilHook(done, 'services.ts', 'hotUpdate');
-      expect(constructorCall(code(), 'UserService')).toContain('_get_Db_');
+      expectWiresDb(code());
     } finally {
       process.chdir(originalCwd);
     }
@@ -261,7 +268,7 @@ describe('t24 vite dev invalidation', () => {
       arm();
       place(dir, 'partial.ts', PARTIAL_MAIL);
       await untilHook(done, 'partial.ts', 'watchChange');
-      expect(code()).toContain('_get_Mailer_');
+      expect(memberBuilding(code(), 'Mailer'), 'an accessor builds the Mailer of the partial').toBeDefined();
     } finally {
       process.chdir(originalCwd);
     }

@@ -143,10 +143,10 @@ function answerOf(command: string, args: readonly string[], cwd: string): string
   return mustRun(command, args, cwd).split('\n').find((line) => line.startsWith('T07-ANSWER')) ?? '';
 }
 
-/** The generated container is in the bundle (a minifier keeps method names and strings): the plugin ran. */
+/** The generated container is in the bundle (a minifier keeps strings; a member of a service has a short name, no token): the plugin ran. */
 function expectContainer(file: string): void {
   const text = readFileSync(file, 'utf8');
-  expect(text).toContain('_get_Greeter_');
+  expect(text).toContain('Service not found or token not registered');
   // Sync initialize emits NEO_CONTAINER_BUSY only when reconfigurable (LifecycleEmitter.ts:796).
   expect(text).toContain('NEO_CONTAINER_DESTROYED');
 }

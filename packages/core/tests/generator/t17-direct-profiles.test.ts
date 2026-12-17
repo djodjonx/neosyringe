@@ -6,6 +6,7 @@ import { Analyzer } from '../../src/analyzer/Analyzer';
 import { Generator } from '../../src/generator/Generator';
 import type { DependencyGraph, DependencyNode, FactoryDependency } from '../../src/analyzer/types';
 import { createFastProgram, warmLibCache } from '../fastProgram';
+import { kindOfMember, membersOf, perServiceMembers } from '../helpers/short-members';
 
 /**
  * T17 differential tests. Each scenario runs the generated code of the reference
@@ -965,8 +966,10 @@ describe('T17 direct accessors and runtime profiles', () => {
     expect(optimized.trace).toEqual(['parent from-parent local local items n1,n2']);
 
     const internal = methodText(optimized.source, 'private _resolveInternal(token: unknown): unknown {');
-    expect(internal).not.toContain('_get_');
-    expect(internal).not.toContain('_direct_');
+    // A short name holds no token: the member names no accessor of any kind (the kind is in the name).
+    const calledAccessors = [...internal.matchAll(/this\.([\w$]+)\(/g)].map((match) => kindOfMember(match[1] ?? '')).filter((kind) => kind !== undefined);
+    expect(calledAccessors).toEqual([]);
+    expect(perServiceMembers(optimized.source).length, 'the class has per-service members: the check is not vacuous').toBeGreaterThan(0);
     // No local provider has a row in a closed container that no factory reads freely: the class has no dispatch table.
     expect(internal).not.toContain('__neoDispatch');
     expect(optimized.source).not.toMatch(/__neoDispatch\b/);
@@ -1061,8 +1064,11 @@ describe('T17 direct accessors and runtime profiles', () => {
     const reference = open(graph, 'reference', { testOverrides: true });
     expect(byDefault.source).toBe(optimized.source);
     expect(byDefault.source).not.toBe(reference.source);
-    expect(byDefault.source).toContain('private _get_Local');
-    expect(byDefault.source).not.toContain('_direct_Local');
+    // The optimized emission writes the reader of the registration and no `_direct_` twin; the reference writes no short member.
+    expect(membersOf(byDefault.source, 'read')).toHaveLength(1);
+    expect(membersOf(byDefault.source, 'direct')).toEqual([]);
+    expect(perServiceMembers(reference.source).filter((member) => member.name.startsWith('$')), 'the reference writes no short member').toEqual([]);
+    expect(perServiceMembers(reference.source).length, 'and its members are the readable ones').toBeGreaterThan(0);
     expect(byDefault.source).not.toContain('resolveLocal');
     const { container } = byDefault;
     assertFull(container);

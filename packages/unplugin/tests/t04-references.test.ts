@@ -6,6 +6,7 @@ import { rspack } from '@rspack/core';
 import webpack from 'webpack';
 import { neoSyringePlugin } from '../src/index';
 import { callHook, compilerOptions, NEO, repoRoot, Workspace, outcome } from './helpers/session-harness';
+import { memberBuilding, memberKindOf } from './helpers/short-members';
 
 /**
  * Topic 04: a tsconfig with `references` is not followed. A root that also lists its own files warns once.
@@ -53,7 +54,11 @@ describe('T04 tsconfig references', () => {
     workspace.chdir(loose);
     const fromLoose = hooks.transform(container);
     expect(fromStrict).toContain('new Maybe(undefined)');
-    expect(fromLoose).toContain('new Maybe(this._get_ILogger_');
+    // The loose project wires the logger: `Maybe` reads the reader of the registration that builds `ConsoleLogger` (a short name holds no token).
+    const wired = /new Maybe\(this\.([\w$]+)\(\)/.exec(String(fromLoose))?.[1];
+    expect(wired, 'Maybe is built from an accessor').toBeDefined();
+    expect(memberKindOf(wired ?? ''), 'the reader of the registration').toBe('read');
+    expect(memberBuilding(String(fromLoose), 'ConsoleLogger')).toBe(wired);
     expect(fromStrict).not.toBe(fromLoose);
   });
 

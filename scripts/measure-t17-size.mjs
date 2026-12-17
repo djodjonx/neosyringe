@@ -40,7 +40,7 @@ const esbuild = unpluginRequire('esbuild');
 const plugin = unpluginRequire('./dist/index.cjs');
 
 const { Analyzer } = await import(pathToFileURL(resolve(root, 'packages/core/dist/analyzer/index.mjs')).href);
-const { Generator } = await import(pathToFileURL(resolve(root, 'packages/core/dist/generator/index.mjs')).href);
+const { Generator, memberKindOf } = await import(pathToFileURL(resolve(root, 'packages/core/dist/generator/index.mjs')).href);
 
 const FIXTURE = resolve(root, 'virtual-t17-size/fixture.ts').replace(/\\/g, '/');
 const PROVIDERS = 12;
@@ -273,9 +273,14 @@ function isAsyncDisposeInstaller(name) {
   return typeof name === 'string' && (name.endsWith('AsyncDisposalBase') || name.endsWith('InstallAsyncDispose'));
 }
 
+/** The category of a short member name (debug off): its kind is in the name (`memberKindOf`, packages/core/src/generator/memberNames.ts). */
+const SHORT_KIND_CATEGORIES = { factory: 'creators', raw: 'creators', policy: 'factory-policy', direct: 'accessors', read: 'accessors', list: 'accessors' };
+
 function memberCategory(member) {
   if (ts.isConstructorDeclaration(member)) return 'state';
   const name = member.name !== undefined && (ts.isIdentifier(member.name) || ts.isStringLiteral(member.name)) ? member.name.text : '';
+  const shortKind = memberKindOf(name);
+  if (shortKind !== undefined) return SHORT_KIND_CATEGORIES[shortKind];
   for (const [id, pattern] of MEMBER_CATEGORIES) {
     if (pattern.test(name)) return id;
   }

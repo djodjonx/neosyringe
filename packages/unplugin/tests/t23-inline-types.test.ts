@@ -13,6 +13,7 @@ import * as ts from 'typescript';
 import type { ProgramTransformerExtras } from 'ts-patch';
 import { TSContext } from '@djodjonx/neosyringe-core/context';
 import neoSyringeTransformer from '../src/transformer';
+import { memberKindOf } from './helpers/short-members';
 
 /**
  * T23 B5, inline layout. The ts-patch transformer builds a new Program from the transformed text
@@ -829,7 +830,12 @@ describe('T23 B5 the transformed program type-checks with the consumer options (
   it('E20-P23 an alias token is read and listed beside its target with no cast, open and closed, full and minimal', () => {
     for (const name of ['alias-open.ts', 'alias-closed.ts', 'alias-minimal-open.ts', 'alias-minimal-closed.ts']) {
       expect(diagnosticsOrThrown([name]), name).toEqual([]);
-      expect(transformedText(name), `${name}: the container has an accessor of the alias`).toMatch(/private _(?:direct|get)_Logger_\w+\(\)/);
+      // A short name holds no token: the row of the alias token names its accessor, and the class declares that member.
+      const text = transformedText(name);
+      const accessor = /token === "Logger_[0-9a-f]+"\) return this\.([\w$]+)\(\)/.exec(text)?.[1];
+      expect(accessor, `${name}: the row of the alias token`).toBeDefined();
+      expect(memberKindOf(accessor ?? ''), `${name}: an accessor of the alias`).toMatch(/^(?:direct|read)$/);
+      expect(text, `${name}: the container has an accessor of the alias`).toContain(`private ${accessor ?? ''}(`);
     }
   }, TEST_TIMEOUT);
 

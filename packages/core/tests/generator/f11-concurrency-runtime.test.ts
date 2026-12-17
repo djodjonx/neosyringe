@@ -47,10 +47,25 @@ const MIXED_LOG_AT_CD61E36: readonly string[] = [
 
 const SIX = names(6, 'S');
 
-/** The quoted token keys and the hash in the name of a creator depend on the virtual file; nothing else is changed. */
-const normalise = (text: string): string => text
-  .replace(/"[^"\n]*"/g, '"K"')
-  .replace(/(I[A-Za-z0-9]*)_[0-9a-f]{8}/g, '$1_H');
+/**
+ * The quoted token keys depend on the virtual file, and a creator is called by its name: the readable name holds a hash of the file, a
+ * short name is set by the order of emission. A creator is told by the order it first appears in the text, `create_0`, `create_1`, ...
+ * Two calls of one creator stay one name, two creators stay two: nothing else is changed.
+ */
+const normalise = (text: string): string => {
+  const seen = new Map<string, string>();
+  const ordinal = (name: string): string => {
+    const known = seen.get(name);
+    if (known !== undefined) return known;
+    const next = `create_${seen.size}`;
+    seen.set(name, next);
+    return next;
+  };
+  return text
+    .replace(/"[^"\n]*"/g, '"K"')
+    .replace(/(I[A-Za-z0-9]*)_[0-9a-f]{8}/g, '$1_H')
+    .replace(/\bthis\.(create_\w+|\$[\w$]+)\(/g, (_, name: string) => `this.${ordinal(name)}(`);
+};
 
 function frozenFor(cell: Cell): string {
   return cell.emitter === 'optimized' && cell.profile === 'minimal' ? FROZEN_INITIALIZE_MINIMAL : FROZEN_INITIALIZE_FULL;

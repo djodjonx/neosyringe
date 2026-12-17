@@ -19,7 +19,7 @@ All services are singletons by default: the container caches each instance the f
 ## What ends up in your build
 
 The size of the generated class depends on your graph and on the [profile](./profiles.md).
-On the left is the call you write, on the right the class the build writes for it.
+On the left is the call you write, on the right the class the build writes for it with `debug` off, the default and the only choice in production, where each member of a service has a short name (`debug: true` keeps the token name, as in `_get_Logger_2403694d`).
 Press a number to see the two sides of a pair.
 
 <FacingPanel :pairs="[{ label: 'ConsoleLogger', code: [5, 5], output: [1, 10] }, { label: 'ApiService', code: [6, 6], output: [12, 21] }]">
@@ -31,7 +31,7 @@ Press a number to see the two sides of a pair.
 <template #output>
 
 ```mts
-  private _get_Logger_2403694d(): InstanceType<typeof ConsoleLogger> {
+  private $a(): InstanceType<typeof ConsoleLogger> {
     let __neoValue: InstanceType<typeof ConsoleLogger>;
     if (this.instances.has("Logger_2403694d")) __neoValue = this.instances.get("Logger_2403694d") as InstanceType<typeof ConsoleLogger>;
     else {
@@ -42,11 +42,11 @@ Press a number to see the two sides of a pair.
     return __neoValue;
   }
 
-  private _get_ApiService_0bf2fbee(): InstanceType<typeof ApiService> {
+  private $b(): InstanceType<typeof ApiService> {
     let __neoValue: InstanceType<typeof ApiService>;
     if (this.instances.has(ApiService)) __neoValue = this.instances.get(ApiService) as InstanceType<typeof ApiService>;
     else {
-      __neoValue = new ApiService(this._get_Logger_2403694d());
+      __neoValue = new ApiService(this.$a());
       this.instances.set(ApiService, __neoValue);
     }
     this.notifyResolve(ApiService, __neoValue);

@@ -15,6 +15,7 @@ import {
 } from './fragments';
 import { dispatchIsLinear, emitDispatchField, emitDispatchRead, emitLinearRead, type DispatchEntry } from './dispatchEmitter';
 import { factoryLeaseHelpers } from './factoryLeaseEmitter';
+import { READABLE_NAMES, type MemberNames } from './memberNames';
 import { formatTokenText, inlineRefs, type HelperRefs, type ModuleHelpers } from './moduleHelpers';
 import { boundGuard, boundInitializeGuard, hasScopeInputs, inputConstructor, inputMembers } from './inputEmitter';
 import { DEFAULT_MANY_NAMES, emitManyAliases, emitOverrideAliases, emitResolveMany, type ManyNames } from './manyEmitter';
@@ -26,8 +27,6 @@ import {
   generateFactories,
   readsParentConstructorArg,
   generateMultiFactories,
-  getReadName,
-  getDirectName,
   factoryContextNeeds,
   resolveTokenKey,
   type DirectReads,
@@ -91,6 +90,8 @@ export interface OptimizedContainerInput {
   legacyParentName?: string;
   /** Names of the type aliases `resolveMany` and the factory contexts are written with. Absent: the plain names. */
   manyNames?: ManyNames;
+  /** The names of the per-service members. Absent: the readable names. */
+  members?: MemberNames;
   /** The pool of the file: a local of a creator takes another name when the user's factory text reads it and the file declares it. Absent: the literal names. */
   names?: NamePool;
   /** The type of each getter, from the provider. Absent: every getter answers `unknown`. */
@@ -214,12 +215,13 @@ function legacyAndNotFound(input: OptimizedContainerInput, parents: boolean): st
  */
 function dispatchEntries(input: OptimizedContainerInput, ids: Iterable<TokenId>): DispatchEntry[] {
   const entries: DispatchEntry[] = [];
+  const members = input.members ?? READABLE_NAMES;
   for (const tokenId of ids) {
     const node = input.graph.nodes.get(tokenId);
     if (!node || node.service.type === 'parent') continue;
     entries.push({
       keyExpression: resolveTokenKey(node.service, input.getImport),
-      accessor: input.minimal ? getDirectName(tokenId) : getReadName(tokenId),
+      accessor: input.minimal ? members.direct(tokenId) : members.read(tokenId),
     });
   }
   return entries;
@@ -358,7 +360,8 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   const parents = containerHasParent(graph);
   const manyNames = input.manyNames ?? DEFAULT_MANY_NAMES;
   const providerTypes = input.providerTypes ?? noProviderTypes;
-  const direct: DirectReads = { notify: !minimal };
+  const memberNames = input.members ?? READABLE_NAMES;
+  const direct: DirectReads = { notify: !minimal, members: memberNames };
   const honourOverrides = !minimal && input.testOverrides;
   // Full profile, open mode: one `_get_` accessor per registration. A sync class provider has no other reader, so its
   // accessor builds it in place and its creator is not emitted. Closed mode keeps its creators (an eager root calls
@@ -385,8 +388,8 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
     ...generateMultiFactories(graph, getImport, getForeignImport, hasAsync, closed, direct, copy, providerTypes, input.className, manyNames, observation, refs, input.names),
   ];
   const accessors = [
-    ...generateDirectAccessors(graph, sorted, getImport, hasAsync, { minimal, honourOverrides, single: unified }, refs.formatToken, providerTypes, inlined, aliasReadExpressions(graph, getImport, getForeignImport, providerTypes, honourOverrides)),
-    ...generateDirectContributions(graph, hasAsync, providerTypes),
+    ...generateDirectAccessors(graph, sorted, getImport, hasAsync, { minimal, honourOverrides, single: unified }, refs.formatToken, providerTypes, inlined, aliasReadExpressions(graph, getImport, getForeignImport, providerTypes, honourOverrides, memberNames), memberNames),
+    ...generateDirectContributions(graph, hasAsync, providerTypes, memberNames),
   ];
   const needs = factoryContextNeeds(graph);
   const listLocals = !closed || needs.opaque;
@@ -403,6 +406,7 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
     manyNames.token,
     input.reconfigurable,
     parents,
+    memberNames,
   );
   const resolveAllPublic = withNeeds(fragment`${resolveAll.publicMethod}`, closed ? [] : ['resolveAll']);
 
@@ -422,7 +426,7 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   );
 
   const initialize = hasAsync
-    ? generateInitializeMethod(graph, sorted, getImport, hasAsync, refs.formatToken, input.eagerLines, minimal, input.className, observation, input.reconfigurable, parents, input.lifeBase === undefined ? 'inline' : 'run')
+    ? generateInitializeMethod(graph, sorted, getImport, hasAsync, refs.formatToken, input.eagerLines, minimal, input.className, observation, input.reconfigurable, parents, input.lifeBase === undefined ? 'inline' : 'run', memberNames)
     : input.eagerLines.length > 0
       ? generateEagerSyncInitialize(input.eagerLines, minimal, boundInitializeGuard(graph), input.reconfigurable)
       : generateSyncInitializeMethod(minimal, boundInitializeGuard(graph), input.reconfigurable);
