@@ -630,6 +630,21 @@ export async function run() {
     await expectAgreement(files);
   });
 
+  it('T25-P7 plugin, transformer, CLI and editor agree on unknown registration key', async () => {
+    const files = {
+      'app.ts': `import { defineBuilderConfig } from '@djodjonx/neosyringe';
+class Db {}
+export const container = defineBuilderConfig({ name: 'A', injections: [{ token: Db, lifecyle: 'transient' }] });
+`,
+    };
+    await expectAgreement(files);
+    const { dir } = project(files);
+    const report = cliReport(dir);
+    const at = { line: 3, column: files['app.ts'].split('\n')[2]!.indexOf('lifecyle') + 1 };
+
+    expect(report.errors.map((error) => ({ line: error.line, column: error.column }))).toEqual([at]);
+  });
+
   it('T25-P7 plugin, transformer, CLI and editor agree on extends inline partial', async () => {
     await expectAgreement(EXTENDS_INLINE_PARTIAL);
   });

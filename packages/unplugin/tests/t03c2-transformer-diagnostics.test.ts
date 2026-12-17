@@ -79,6 +79,14 @@ export class Db {}
 export const container = defineBuilderConfig({ name: 'B', injections: [{ token: Db }] });
 `;
 
+const UNKNOWN_KEY = `import { defineBuilderConfig } from '@djodjonx/neosyringe';
+export class Db {}
+export const container = defineBuilderConfig({
+  name: 'A',
+  injections: [{ token: Db, lifecyle: 'transient' }],
+});
+`;
+
 function callSite(text: string, needle: string): { line: number; column: number } {
   const at = text.indexOf(needle);
   const lineBreak = text.lastIndexOf('\n', at);
@@ -167,6 +175,16 @@ describe('t03c2 transformer diagnostics', () => {
     // The second run still prints the line. tsc reports status 2 because the tsbuildinfo is an output; no .js is written.
     expect(second.status).toBe(2);
     expect(existsSync(path.join(dir, 'out/container.js'))).toBe(false);
+  }, 60_000);
+
+  it('unknown key prints the line and column of the key', () => {
+    const at = callSite(UNKNOWN_KEY, 'lifecyle');
+    expect(at).toEqual({ line: 5, column: 29 });
+    const dir = project({ 'unknown.ts': UNKNOWN_KEY });
+    const ran = runTspc(dir);
+    expect(ran.stdout).toMatch(/^unknown\.ts\(5,29\): error TS\d+: \[NeoSyringe\] NEO_CONFIG_UNSUPPORTED: unknown registration key 'lifecyle'/m);
+    expect(ran.status).toBe(1);
+    expect(existsSync(path.join(dir, 'out/unknown.js'))).toBe(false);
   }, 60_000);
 
   it('useInterface<any>() is reported at the call', () => {

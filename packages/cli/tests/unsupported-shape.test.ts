@@ -67,6 +67,18 @@ const PROVIDER = [
 const PROVIDER_LINE = PROVIDER.split('\n').findIndex((line) => line.includes('provider: prod')) + 1;
 const PROVIDER_COLUMN = PROVIDER.split('\n')[PROVIDER_LINE - 1]!.indexOf('prod ? L1 : L2') + 1;
 
+const UNKNOWN = [
+  "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+  'export class Db {}',
+  'export const container = defineBuilderConfig({',
+  "  injections: [{ token: Db, lifecyle: 'transient' }],",
+  '});',
+  '',
+].join('\n');
+
+const UNKNOWN_LINE = UNKNOWN.split('\n').findIndex((line) => line.includes('lifecyle')) + 1;
+const UNKNOWN_COLUMN = UNKNOWN.split('\n')[UNKNOWN_LINE - 1]!.indexOf('lifecyle') + 1;
+
 afterEach(() => {
   for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
@@ -192,5 +204,26 @@ describe('unsupported container shape', { timeout: TEST_TIMEOUT }, () => {
     expect(error.column).toBe(PROVIDER_COLUMN);
     const text = check(root, []).out;
     expect(text).toContain(`src/container.ts:${PROVIDER_LINE}:${PROVIDER_COLUMN} error NEO_CONFIG_UNSUPPORTED`);
+  });
+
+  it('unknown key exits 1 at the key in text and JSON', () => {
+    const root = project({ 'src/container.ts': UNKNOWN });
+    const ran = check(root, ['--json']);
+    expect(ran.status).toBe(1);
+    const report = JSON.parse(ran.stdout) as {
+      errors: Array<{ code?: string; file: string; line: number; column: number; type: string; message: string }>;
+    };
+    expect(report.errors).toHaveLength(1);
+    const error = report.errors[0];
+    if (error === undefined) throw new Error('entry missing');
+    expect(error.code).toBe('NEO_CONFIG_UNSUPPORTED');
+    expect(error.type).toBe('unsupported');
+    expect(error.message).toContain("unknown registration key 'lifecyle'. Did you mean 'lifecycle'?");
+    expect(error.file).toBe('src/container.ts');
+    expect(error.line).toBe(UNKNOWN_LINE);
+    expect(error.column).toBe(UNKNOWN_COLUMN);
+    const text = check(root, []);
+    expect(text.status).toBe(1);
+    expect(text.out).toContain(`src/container.ts:${UNKNOWN_LINE}:${UNKNOWN_COLUMN} error NEO_CONFIG_UNSUPPORTED`);
   });
 });

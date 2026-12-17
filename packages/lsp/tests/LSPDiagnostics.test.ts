@@ -420,6 +420,13 @@ export class Needs { constructor(public dep: Missing) {} }
 export const container = defineBuilderConfig({ injections: [{ token: Needs }] });
 `;
 
+const UNKNOWN = `import { defineBuilderConfig } from '@djodjonx/neosyringe';
+export class Db {}
+export const container = defineBuilderConfig({
+  injections: [{ token: Db, lifecyle: 'transient' }],
+});
+`;
+
 afterEach(() => {
   for (const service of services.splice(0)) service.dispose();
   TSContext.reset();
@@ -667,3 +674,22 @@ export const other = defineBuilderConfig({ injections: [{ token: Repo }, { token
   });
 });
 
+describe('an unknown registration key in the editor', () => {
+  it('unknown key is reported at the key, start and length', () => {
+    const opened = project('unknown', { 'src/container.ts': UNKNOWN });
+    const file = opened.files['src/container.ts'];
+    if (file === undefined) throw new Error('file missing');
+    const plugin = init({ typescript: ts }).create({
+      languageService: opened.service,
+      project: { getCurrentDirectory: () => opened.root },
+    });
+    const found = neo(plugin.getSemanticDiagnostics(file));
+    expect(found).toHaveLength(1);
+    const diagnostic = found[0];
+    if (diagnostic === undefined) throw new Error('diagnostic missing');
+    expect(diagnostic.category).toBe(ts.DiagnosticCategory.Error);
+    expect(textOf(diagnostic)).toContain("NEO_CONFIG_UNSUPPORTED: unknown registration key 'lifecyle'. Did you mean 'lifecycle'?");
+    expect(diagnostic.start).toBe(UNKNOWN.indexOf('lifecyle'));
+    expect(diagnostic.length).toBe('lifecyle'.length);
+  });
+});
