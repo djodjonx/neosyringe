@@ -5,14 +5,9 @@ import { NeoTokenError } from '../errors/NeoTokenError';
 import { TokenResolverService } from '../shared/TokenResolverService';
 import { containerKeyFor } from '../shared/registrationGraph';
 import { resolveNeoMarker } from '../shared/markerProvenance';
+import { ALIAS_FORBIDDEN } from '../shared/registrationKeys';
 
 export type ParsedRegistrationType = 'explicit' | 'autowire' | 'factory' | 'value' | 'alias';
-
-/**
- * The properties an alias cannot carry, in the order the message lists them. An alias owns nothing: the target keeps
- * its provider, its lifecycle, its owner and its dependencies.
- */
-const ALIAS_FORBIDDEN = ['provider', 'useFactory', 'useValue', 'lifecycle', 'ownership', 'multi', 'dependencies'] as const;
 
 /** File, start and length of the exact text `node.getText(sourceFile)` returns. */
 function originOf(node: ts.Node, sourceFile: ts.SourceFile): SourceOrigin {

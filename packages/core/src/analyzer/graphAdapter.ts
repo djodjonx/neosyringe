@@ -27,6 +27,7 @@ import { getSimpleName } from './utils/TokenUtils';
 import type { TokenResolverService } from './shared/TokenResolverService';
 import { declaredFactoryEdges, stampRegistration, valueCaptureFor } from './shared/registrationGraph';
 import { aliasMismatchMessage, aliasTypeMismatch } from './shared/aliasLinks';
+import { isRegistrationKeyNode } from './shared/registrationKeys';
 import { SHARED_STATEMENT_MESSAGE, UNSUPPORTED_SHAPE_MESSAGE, UnsupportedContainerShapeError } from './errors/registrationErrors';
 
 /** What the adapter needs from the analyzer: the checker, the shared token service and the validation mode. */
@@ -369,13 +370,15 @@ export class GraphAdapter {
     const byNode = infosByNode(config);
     const rejected = config.rejectedInjections ?? [];
     elements.forEach((element, index) => {
-      const error = rejected.find((candidate) => candidate.node.pos >= element.pos && candidate.node.pos < element.end);
-      if (error) {
+      const inside = rejected.filter((candidate) => candidate.node.pos >= element.pos && candidate.node.pos < element.end);
+      const first = inside[0];
+      if (first) {
         // A spread in a partial is only an error once the partial is folded into a host.
-        if (TSContext.ts.isSpreadElement(error.node) && binding === undefined) return;
+        if (TSContext.ts.isSpreadElement(first.node) && binding === undefined) return;
         if (!graph.errors) graph.errors = [];
-        graph.errors.push(error);
-        return;
+        graph.errors.push(...inside);
+        // An unknown key refuses the build but not the registration: it is replayed, so its dependents are not reported missing.
+        if (inside.some((candidate) => !isRegistrationKeyNode(candidate.node, element))) return;
       }
       if (!TSContext.ts.isObjectLiteralExpression(element)) return;
       const info = byNode.get(element);
