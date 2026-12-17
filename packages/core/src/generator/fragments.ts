@@ -139,11 +139,19 @@ export function linkHelpers(roots: readonly Fragment[], catalog: readonly Helper
  */
 export class NamePool {
   private readonly used: Set<string>;
+  /** The names the file declares, as the pool was seeded: `used` also holds the names the generator takes. */
+  private readonly declared: ReadonlySet<string>;
   private readonly assigned = new Map<string, string>();
   private next = 0;
 
   constructor(reserved: Iterable<string>) {
-    this.used = new Set(reserved);
+    this.declared = new Set(reserved);
+    this.used = new Set(this.declared);
+  }
+
+  /** True when the file declares `name` (or the scopes around a container do): a bare `name` in generated text would read that binding. */
+  shadows(name: string): boolean {
+    return this.declared.has(name);
   }
 
   forKey(semanticKey: string, preferred?: string): string {
@@ -179,6 +187,33 @@ export class NamePool {
       if (!this.used.has(candidate) && !readsName(texts, candidate)) return candidate;
     }
   }
+}
+
+/** The pool whose file the text being generated is written into. Absent: nothing of a file is known, names stay bare. */
+let realmPool: NamePool | undefined;
+
+/**
+ * Runs `generate` for text that lands in the file of `names`: inside it, {@link realm} answers for that file. Generation is
+ * synchronous, so the pool of the outer call is back as soon as `generate` returns or throws.
+ */
+export function withRealm<T>(names: NamePool | undefined, generate: () => T): T {
+  const outer = realmPool;
+  realmPool = names;
+  try {
+    return generate();
+  } finally {
+    realmPool = outer;
+  }
+}
+
+/**
+ * How generated text names a global of the realm (`Map`, `Promise`, `Error`...) in value position: the bare name, or
+ * `globalThis.<name>` when the file declares or imports a binding of that name, which the bare name would read instead.
+ * A file that shadows nothing gets the bare name, so its output is the output it has always had. Type positions are not
+ * concerned: a type is erased and reads no binding at run time.
+ */
+export function realm(name: string): string {
+  return realmPool?.shadows(name) === true ? `globalThis.${name}` : name;
 }
 
 /** True when one of `texts` holds `name` as an identifier (an over-approximation: a property name or a word of a string counts). */

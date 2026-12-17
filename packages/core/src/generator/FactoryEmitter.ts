@@ -13,6 +13,7 @@ import {
   type HelperId,
   type Piece,
   type UserCopy,
+  realm,
 } from './fragments';
 import { noProviderTypes, type GetProviderTypes } from './providerTypes';
 import {
@@ -431,8 +432,8 @@ export function factoryContextNeeds(graph: DependencyGraph): { opaque: boolean; 
  * this realm only: a promise from another realm, or a PromiseLike that is not a `Promise`, is a thenable service.
  */
 function refusePromise(label: string, result = '__neoResult'): string {
-  return `if (${result} instanceof Promise) {
-        const __neoRefused = new Error('NEO_FACTORY_RETURNED_PROMISE: factory ' + ${label} + ' returned a promise, but the build does not flag it async: write the provider async or declare its return type Promise<T>') as Error & { code: string };
+  return `if (${result} instanceof ${realm('Promise')}) {
+        const __neoRefused = new ${realm('Error')}('NEO_FACTORY_RETURNED_PROMISE: factory ' + ${label} + ' returned a promise, but the build does not flag it async: write the provider async or declare its return type Promise<T>') as Error & { code: string };
         __neoRefused.code = 'NEO_FACTORY_RETURNED_PROMISE';
         throw __neoRefused;
       }`;
@@ -481,7 +482,7 @@ function emitInvocation(warmup: string, release: string, hasAsync: boolean, isAs
   const call = isAsync
     ? `const ${result} = ${factory}(${context});
       if (${result} && typeof (${result} as { then?: unknown }).then === 'function') {
-        return Promise.resolve(${result}).then(
+        return ${realm('Promise')}.resolve(${result}).then(
           (value) => { ${expire}(); ${release} return value; },
           (err) => { ${expire}(); ${release} throw err; },
         );
@@ -607,7 +608,7 @@ function emitFactoryBody(
     const call = service.isAsync === true
       ? `const ${local.result} = ${local.factory}();
       if (${local.result} && typeof (${local.result} as { then?: unknown }).then === 'function') {
-        return Promise.resolve(${local.result});
+        return ${realm('Promise')}.resolve(${local.result});
       }
       return ${local.result};`
       : `const ${local.result} = ${local.factory}();
@@ -629,7 +630,7 @@ function emitFactoryBody(
   if (opaqueFactory) {
     const expireStmt = `const ${local.expire} = () => { ${local.expired} = true; };`;
     const failStmt = `const ${local.fail} = (code: string, detail: string): never => {
-      const error = new Error(code + ': factory ' + ${label} + ' ' + detail) as Error & { code: string };
+      const error = new ${realm('Error')}(code + ': factory ' + ${label} + ' ' + detail) as Error & { code: string };
       error.code = code;
       throw error;
     };`;

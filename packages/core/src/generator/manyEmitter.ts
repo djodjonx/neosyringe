@@ -15,6 +15,8 @@
  * below states it, and the function is only assigned to it.
  */
 
+import { realm } from './fragments';
+
 /** The names of the aliases a generated class and its factory contexts write. */
 export interface ManyNames {
   /** `Token<T>`: a class constructor, an interface token or a property token. */
@@ -136,8 +138,8 @@ export function emitOverrideMany(input: OverrideManyInput, names: ManyNames): st
     try {
       ${input.gates}
       const __neoEntries: readonly (readonly [unknown, () => unknown])[] = entries.map(([token, factory]) => [token, factory] as const);
-      const __neoNext = new Map(this.overrides);
-      const __neoSeen = new Set<unknown>();
+      const __neoNext = new ${realm('Map')}(this.overrides);
+      const __neoSeen = new ${realm('Set')}<unknown>();
       for (const [token, factory] of __neoEntries) {
         if (__neoSeen.has(token)) throw this._neoFail('NEO_OVERRIDE_DUPLICATE', 'duplicate override in batch');
         if (typeof factory !== 'function') throw this._neoFail('NEO_OVERRIDE_INVALID', 'override must be a factory');${checks}
@@ -145,11 +147,11 @@ export function emitOverrideMany(input: OverrideManyInput, names: ManyNames): st
         __neoNext.set(token, factory);
       }
       ${input.gates}
-      if (__neoEntries.length === 0) return Promise.resolve();
+      if (__neoEntries.length === 0) return ${realm('Promise')}.resolve();
       ${input.arm}
       return this._reconfigure(() => { this.overrides = __neoNext; });
     } catch (__neoError) {
-      return Promise.reject(__neoError);
+      return ${realm('Promise')}.reject(__neoError);
     }
   }`;
 }

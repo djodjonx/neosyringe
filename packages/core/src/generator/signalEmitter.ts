@@ -1,6 +1,7 @@
 import type { DependencyGraph } from '../analyzer/types';
 import { factoryContextType, type ManyNames } from './manyEmitter';
 import type { ModuleHelpers } from './moduleHelpers';
+import { realm } from './fragments';
 
 /**
  * The signal of an initialization and of a factory context (topic 19).
@@ -77,7 +78,7 @@ export function signalAliases(signal: string, controller?: string): string {
 function controllerBody(controller: string): string {
   return `const n = (globalThis as { AbortController?: new () => ${controller} }).AbortController;
     if (n !== undefined) return new n();
-    const l = new Set<() => void>();
+    const l = new ${realm('Set')}<() => void>();
     let a = false;
     let r: unknown;
     return {
@@ -94,7 +95,7 @@ function controllerBody(controller: string): string {
         const c = [...l];
         l.clear();
         for (const f of c) {
-          try { f(); } catch (e) { void Promise.reject(e); }
+          try { f(); } catch (e) { void ${realm('Promise')}.reject(e); }
         }
       },
     };`;
