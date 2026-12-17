@@ -110,6 +110,18 @@ describe('size budget', () => {
     }
   }, REAL_TIMEOUT);
 
+  it('minimal budget equals the record, full stays 385.15', async () => {
+    const surface = (await import(pathToFileURL(lib).href)) as LibSurface;
+    // The base budget of minimal was 390.15, with one creator and one accessor for each class service.
+    expect(surface.SIZE_BUDGET.minimal).toBeLessThan(390.15);
+    expect(surface.SIZE_BUDGET.full).toBe(385.15);
+    // Measured on this checkout: the minimal row is on its budget (no `record=` is left to record), the full row is unchanged.
+    const run = cleanCheck();
+    expect(run.status, run.stderr).toBe(0);
+    expect(lineOf(run.stdout, 'minimal'), run.stdout).toMatch(/^minimal measured=\d+\.\d{2} budget=\d+\.\d{2} diff=0\.00$/);
+    expect(lineOf(run.stdout, 'full'), run.stdout).toMatch(/^full measured=385\.15 budget=385\.15 diff=0\.00$/);
+  }, REAL_TIMEOUT);
+
   it('budget equal passes, one step above exits 1', () => {
     const report = fixture(SEVEN);
     const equal = runCli(['--report', report, '--budget', '{"full":7,"minimal":3.5}']);
