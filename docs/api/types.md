@@ -112,7 +112,7 @@ The registration lists the token the factory resolves in `dependencies`.
 
 A single injection definition: what to register and how it is built.
 
-### The fields on main, with `useExisting`
+### More fields, with `useExisting`
 
 ```typescript
 // Simplified. The real type is a union of five disjoint shapes:
@@ -201,7 +201,7 @@ See [definePartialConfig](/api/functions#definepartialconfig) for usage.
 
 The main configuration of a container.
 
-### The fields on main, with `scopeInputs`
+### More fields, with `scopeInputs`
 
 ```typescript
 interface BuilderConfig extends PartialConfig, BuilderCapabilities {

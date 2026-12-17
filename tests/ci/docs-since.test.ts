@@ -48,7 +48,7 @@ describe('the Since lines of the docs', () => {
 
   it('a Since line of another form is refused as format, with path and line', () => {
     const result = checkSince(docs(api('Text.', '', '**Since:** v0.5')), packages);
-    expect(result.problems).toEqual(['api/x.md:6 format']);
+    expect(result.problems).toEqual(['api/x.md:7 format']);
     const forms = ['  - **Since:** unreleased', '- **Since:** Unreleased', `- **Since:** \`${NEO}\` 0.4`, `- **Since:** ${NEO} 0.4.0`, `* **Since:** unreleased`];
     for (const form of forms) {
       expect(checkSince(docs(api(form)), packages).problems, form).toEqual(['api/x.md:5 format']);

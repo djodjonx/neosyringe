@@ -13,7 +13,7 @@ interface CoreContainer {
   initialize(options?: InitializeOptions): Promise<void>;
   destroy(): Promise<void>;
   createScope(): this;
-  // The members that exist only on main are listed under "The methods on main".
+  // More members are listed under "The complete types, with `resolveMany` and `initialize({ signal })`".
 }
 
 interface Container extends CoreContainer {
@@ -41,7 +41,7 @@ await container.destroy();
 
 [Container lifecycle](/guide/container-states), [Scopes](/guide/scopes), [Profiles](/guide/profiles), [defineBuilderConfig](/api/functions#definebuilderconfig).
 
-### The methods on main, with `resolveMany` and `initialize({ signal })`
+### The complete types, with `resolveMany` and `initialize({ signal })`
 
 Two profiles, two types:
 
