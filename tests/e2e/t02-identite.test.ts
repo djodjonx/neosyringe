@@ -38,7 +38,7 @@ export function run() {
 
 interface PluginModule {
   neoSyringePlugin: {
-    vite: (options?: { project?: string }) => { transform: (code: string, id: string) => unknown; buildEnd: () => void };
+    vite: (options?: { project?: string; debug?: boolean }) => { transform: (code: string, id: string) => unknown; buildEnd: () => void };
   };
 }
 
@@ -69,6 +69,8 @@ function propertyIds(source: string, className: string, param: string): string[]
 describe('T02 e2e identité', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 't02-identite-'));
   const transformed = new Map<string, string>();
+  /** The same files with `debug: true`: the readable member names hold the identity of a class token, which a short name does not. */
+  const readable = new Map<string, string>();
 
   beforeAll(async () => {
     const layout: Record<string, string> = {
@@ -193,6 +195,11 @@ describe('T02 e2e identité', () => {
       transformed.set(name, outputText(plugin.transform(source, id), source));
     }
     plugin.buildEnd();
+    const readablePlugin = pluginModule.neoSyringePlugin.vite({ project: HARNESS_PROJECT, debug: true });
+    for (const name of ['service-left.ts', 'service-right.ts']) {
+      readable.set(name, outputText(readablePlugin.transform(layout[name], path.join(dir, name)), layout[name]));
+    }
+    readablePlugin.buildEnd();
   });
 
   afterAll(async () => {
@@ -280,8 +287,8 @@ describe('T02 e2e identité', () => {
   });
 
   it('T02 classes Service homonymes restent deux instances', () => {
-    const left = [...new Set(tokenIds(transformed.get('service-left.ts') ?? '', 'Service'))];
-    const right = [...new Set(tokenIds(transformed.get('service-right.ts') ?? '', 'Service'))];
+    const left = [...new Set(tokenIds(readable.get('service-left.ts') ?? '', 'Service'))];
+    const right = [...new Set(tokenIds(readable.get('service-right.ts') ?? '', 'Service'))];
     expect(left).toHaveLength(1);
     expect(right).toHaveLength(1);
     expect(left[0]).not.toBe(right[0]);

@@ -1,6 +1,5 @@
 import type * as ts from 'typescript';
 import type { DependencyGraph, DependencyNode, FactoryDependency, TokenId } from '../analyzer/types';
-import { FACTORY_NAME_SANITIZER } from '../analyzer/shared/constants';
 import { getSimpleName } from '../analyzer/utils/TokenUtils';
 import {
   concat,
@@ -28,6 +27,7 @@ import { aliasPlanOf } from '../analyzer/shared/aliasLinks';
 import { DEFAULT_MANY_NAMES, manyContextFunction, type ManyNames } from './manyEmitter';
 import { contextTypeName, signalTypeName } from './signalEmitter';
 import { observeBegin } from './observationEmitter';
+import { READABLE_NAMES, rawName, type MemberNames } from './memberNames';
 
 /**
  * Resolves a TypeScript symbol to a string reference usable in generated code.
@@ -43,7 +43,7 @@ export type GetImport = (symbol: ts.Symbol) => string;
  * @returns A sanitized factory function name.
  */
 export function getFactoryName(tokenId: TokenId): string {
-  return `create_${tokenId.replace(FACTORY_NAME_SANITIZER, '_')}`;
+  return READABLE_NAMES.factory(tokenId);
 }
 
 /**
@@ -59,13 +59,12 @@ export function multiRegistrationKey(node: DependencyNode, tokenId: TokenId, ind
 
 /** Accessor names of the optimized emitter. `base` is a sanitized token id, plus `_<index>` for a contribution. */
 export function getDirectName(tokenId: TokenId, index?: number): string {
-  const base = tokenId.replace(FACTORY_NAME_SANITIZER, '_');
-  return index === undefined ? `_direct_${base}` : `_direct_${base}_${index}`;
+  return READABLE_NAMES.direct(tokenId, index);
 }
 
 /** Same as {@link getDirectName}, plus the resolve notification of the full profile. */
 export function getReadName(tokenId: TokenId): string {
-  return `_get_${tokenId.replace(FACTORY_NAME_SANITIZER, '_')}`;
+  return READABLE_NAMES.read(tokenId);
 }
 
 /**
@@ -75,10 +74,13 @@ export function getReadName(tokenId: TokenId): string {
  */
 export interface DirectReads {
   notify: boolean;
+  /** The names of the members this class reads and declares. Absent: the readable names. */
+  members?: MemberNames;
 }
 
 function directRead(tokenId: TokenId, direct: DirectReads, receiver = 'this'): string {
-  return direct.notify ? `${receiver}.${getReadName(tokenId)}()` : `${receiver}.${getDirectName(tokenId)}()`;
+  const members = direct.members ?? READABLE_NAMES;
+  return direct.notify ? `${receiver}.${members.read(tokenId)}()` : `${receiver}.${members.direct(tokenId)}()`;
 }
 
 function isLocalRegistration(graph: DependencyGraph, tokenId: TokenId): boolean {
@@ -296,6 +298,7 @@ export function aliasReadExpressions(
   getForeignImport: GetImport,
   providerTypes: GetProviderTypes,
   honourOverrides: boolean,
+  members: MemberNames = READABLE_NAMES,
 ): Map<TokenId, string> {
   const reads = new Map<TokenId, string>();
   const plan = aliasPlanOf(graph);
@@ -307,7 +310,7 @@ export function aliasReadExpressions(
     if (plan.isLocal(tokenId)) {
       const targetNode = graph.nodes.get(target);
       const known = targetNode !== undefined && providerTypes(targetNode).accessor !== undefined;
-      reads.set(tokenId, `this.${getDirectName(target)}()${declared !== undefined && !known ? ` as ${declared}` : ''}`);
+      reads.set(tokenId, `this.${members.direct(target)}()${declared !== undefined && !known ? ` as ${declared}` : ''}`);
       continue;
     }
     const key = parentTokenKey(graph, target, getForeignImport);
@@ -707,7 +710,7 @@ function creator(factoryId: string, body: Piece, needs: readonly HelperId[] = []
     ${body}
   }${members}`, needs);
   }
-  const raw = `_neoRaw_${factoryId}`;
+  const raw = rawName(factoryId);
   const run = observed.settles
     ? `return this._neoSettle(__neoEnd, this.${raw}());`
     : `const __neoBuilt = this.${raw}();
@@ -793,6 +796,7 @@ export function generateFactories(
   pool?: NamePool,
 ): Fragment[] {
   const factories: Fragment[] = [];
+  const members = direct?.members ?? READABLE_NAMES;
 
   for (const tokenId of sorted) {
     const node = graph.nodes.get(tokenId);
@@ -803,7 +807,7 @@ export function generateFactories(
     // A creator the accessor writes in its own body has no method of its own.
     if (inlined.has(tokenId)) continue;
 
-    const factoryId = getFactoryName(tokenId);
+    const factoryId = members.factory(tokenId);
 
     // A scope input has no provider: its creator reads the value the scope was given.
     if (node.service.inputSlot !== undefined) {
@@ -853,10 +857,11 @@ export function generateMultiFactories(
 ): Fragment[] {
   const factories: Fragment[] = [];
   if (!graph.multiNodes) return factories;
+  const members = direct?.members ?? READABLE_NAMES;
 
   for (const [tokenId, nodes] of graph.multiNodes) {
     nodes.forEach((node, index) => {
-      const factoryId = `${getFactoryName(tokenId)}_${index}`;
+      const factoryId = members.factory(tokenId, index);
 
       if (node.service.type === 'factory' && node.service.factorySource) {
         const emitted = emitFactoryBody(node.service, graph, getImport, getForeignImport, hasAsync, closed, direct, copy, className, factoryId, providerTypes(node).accessor, names, refs, pool);

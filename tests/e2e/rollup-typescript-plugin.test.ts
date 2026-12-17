@@ -107,7 +107,7 @@ describe('rollup with @rollup/plugin-typescript', () => {
   it('typescript-paths plugin is not refused and the bundle prints the answer', async () => {
     const { input, tsconfig } = project();
     const code = await build([loaded.neoSyringePlugin.rollup({ project: tsconfig }), esbuild(), { name: 'typescript-paths' }], input);
-    expect(code).toContain('_get_Greeter_');
+    expect(code, 'the generated container is in the bundle').toContain('Service not found or token not registered');
     expect(code).toContain('ANSWER');
   }, TEST_TIMEOUT);
 });

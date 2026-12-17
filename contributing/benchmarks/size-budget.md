@@ -25,12 +25,13 @@ It is a property of the generator as it ships, not a noise.
 The budget is the constant `SIZE_BUDGET` in `scripts/ci/lib/size-budget.mjs`. It equals the measure below.
 Do not raise it. A change that lowers the measure records the lower number in both places.
 
-Measured on `45ac910`, 2026-12-17, esbuild 0.27.2, Node 22:
+Measured on the short member names change (base `043366e`), 2026-12-17, esbuild 0.27.2, Node 22. The bench builds with `debug` off,
+so its members have short names (before: full 419.50, minimal 464.51 on `45ac910`):
 
 | Profile | module.min at 100 | module.min at 1000 | bytes per service |
 |---|---|---|---|
-| full | 53882 | 431436 | 419.50 |
-| minimal | 57412 | 475469 | 464.51 |
+| full | 50972 | 407457 | 396.09 |
+| minimal | 50678 | 411666 | 401.10 |
 
 A test refuses a budget above the measure of this table (`budgetProblems`).
 

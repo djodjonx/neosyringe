@@ -179,8 +179,14 @@ describe('T17 size measure script', () => {
         const on = graph.configs[`${mode}-debug-on`];
         expect(on.total, `${graph.label} ${mode}`).toBeGreaterThan(off.total);
         expect(on.categories['debug-metadata'], `${graph.label} ${mode}`).toBeGreaterThan(off.categories['debug-metadata'] ?? 0);
-        // Debug adds the metadata and nothing else.
-        expect(on.total - off.total, `${graph.label} ${mode}`).toBe((on.categories['debug-metadata'] ?? 0) - (off.categories['debug-metadata'] ?? 0));
+        // Debug adds the metadata and the readable member names, nothing else: a name is written in the members, the rows of the tables and
+        // the calls of the other members, so those categories only grow; the categories that hold no per-service name do not move.
+        for (const id of Object.keys(on.categories)) {
+          expect(on.categories[id] ?? 0, `${graph.label} ${mode} ${id} only grows with debug`).toBeGreaterThanOrEqual(off.categories[id] ?? 0);
+        }
+        for (const id of ['class-shell', 'user-code', 'imports', 'events', 'state']) {
+          expect(on.categories[id] ?? 0, `${graph.label} ${mode} ${id} holds no member name`).toBe(off.categories[id] ?? 0);
+        }
       }
     }
     // The graphs small, medium and large hold 3, 12 and 48 providers (scripts/measure-t17-size.mjs:240-242), at most DISPATCH_LINEAR_MAX

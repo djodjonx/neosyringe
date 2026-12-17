@@ -16,6 +16,7 @@ import type { ProgramTransformerExtras } from 'ts-patch';
 import { TSContext } from '@djodjonx/neosyringe-core/context';
 import { neoSyringePlugin } from '../src/index';
 import neoSyringeTransformer from '../src/transformer';
+import { memberBuilding, memberKindOf } from './helpers/short-members';
 
 /**
  * T23 B5 step 6, inline layout. The generated code is written into the user's file, so every identifier
@@ -211,7 +212,10 @@ describe('T23-G2 a renamed import keeps its local binding', () => {
     expect(code).toContain('__neoValue = new Renamed();');
     // One registration is the linear case of the dispatcher (packages/core/src/generator/dispatchEmitter.ts:37, DISPATCH_LINEAR_MAX).
     // It keys the class by the local binding, `Renamed`, not by the exported name `Logger`.
-    expect(code).toMatch(/if \(token === Renamed\) return this\._get_Logger_[a-f0-9]+\(\);/);
+    const row = /if \(token === Renamed\) return this\.([\w$]+)\(\);/.exec(code)?.[1];
+    expect(row, 'the row of the local binding').toBeDefined();
+    expect(memberKindOf(row ?? ''), 'calls the reader of the registration').toBe('read');
+    expect(memberBuilding(code, 'Renamed'), 'the reader that builds the class under its local binding').toBe(row);
     expect(code).toContain('this.instances.has(Renamed)');
     expect(code).not.toMatch(/new Logger\(/);
     expect(code).not.toContain('__neo_Import_');
@@ -434,8 +438,9 @@ describe('T23-P8 typed getters in the inline layout', () => {
   it('T23-P8 a type of another file is named through `import type`, a type of the file by its own name', () => {
     const code = transformedApp(TYPED_INLINE);
     expect(code).toContain("import type { IShape as __neo_Type_IShape } from './shapes';");
-    expect(code).toMatch(/private _direct_IShape_\w+\(\): __neo_Type_IShape \{/);
-    expect(code).toMatch(/private _direct_IHidden_\w+\(\): IHidden \{/);
+    const direct = (type: string): string | undefined => new RegExp(`private ([\\w$]+)\\(\\): ${type} \\{`).exec(code)?.[1];
+    expect(memberKindOf(direct('__neo_Type_IShape') ?? ''), 'the accessor typed with the imported type').toBe('direct');
+    expect(memberKindOf(direct('IHidden') ?? ''), 'the accessor typed with the type of the file').toBe('direct');
   });
 
   it('T23-P8 the transformed program has no diagnostic and the bundle runs', async () => {

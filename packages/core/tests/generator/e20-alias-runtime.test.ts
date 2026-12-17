@@ -27,6 +27,7 @@ import {
   type Emitter,
 } from '../helpers/e20-build';
 import { warmLibCache } from '../fastProgram';
+import { kindOfMember, membersOf, memberNamed, perServiceMembers, rowAccessor } from '../helpers/short-members';
 
 /**
  * E20 `useExisting` at runtime, on the two emitters, open and closed, sync and async, full and minimal. Every test
@@ -85,7 +86,16 @@ describe('E20 useExisting runtime', () => {
         expect(env.read(env.sink), `${name}: three links`).toBe(direct);
         expect(readKey(env.read(env.reader), 'logger'), `${name}: a consumer of the alias token`).toBe(direct);
         expect(env.count('buildEngine'), `${name}: the target is built once`).toBe(1);
-        expect(containerText(env.built), `${name}: an alias has no creator`).not.toMatch(/create_(Logger|Audit|Sink)_/);
+        if (cell.emitter === 'reference') {
+          expect(containerText(env.built), `${name}: an alias has no creator`).not.toMatch(/create_(Logger|Audit|Sink)_/);
+        } else {
+          // A short name holds no token. The optimized emitter writes a creator for each registration that is no alias (a class provider of the
+          // full open profile has none, its accessor builds it): the minimal profile keeps them all, so an alias creator would add to the count.
+          const registered = [...graphOf(env.built).nodes.values()].filter((node) => node.service.type !== 'alias' && node.service.type !== 'parent').length;
+          const creators = membersOf(containerText(env.built), 'factory').length;
+          if (cell.profile === 'minimal') expect(creators, `${name}: one creator for each registration that is no alias`).toBe(registered);
+          else expect(creators, `${name}: no creator for an alias`).toBeLessThanOrEqual(registered);
+        }
         if (cell.emitter === 'optimized' && cell.profile === 'minimal') {
           expect(containerText(env.built), `${name}: a minimal container has no resolve event, aliases included`).not.toContain('notifyResolve');
         }
@@ -134,9 +144,20 @@ describe('E20 useExisting runtime', () => {
       expect(last, `${emitter} ${profile}: the last alias is the target`).toBe(read('T'));
       expect(read('A_0'), `${emitter} ${profile}: the first alias is the target`).toBe(read('T'));
       if (emitter === 'optimized') {
-        const accessor = slice(generated.text, minimal ? 'private _direct_A_49999(' : 'private _get_A_49999(', ['private _']);
-        expect(accessor, 'the last alias reads the canonical target').toContain('this._direct_T()');
-        expect(accessor, 'and no link of the chain').not.toContain('A_49998');
+        // The members of an alias are told by the row of its token, a short name holds no token.
+        const last = rowAccessor(generated.text, '"A_49999"');
+        const previous = rowAccessor(generated.text, '"A_49998"');
+        const first = rowAccessor(generated.text, '"A_0"');
+        expect(last, `${emitter} ${profile}: the row of the last alias`).toBeDefined();
+        expect(previous, `${emitter} ${profile}: the row of the link before it`).toBeDefined();
+        const accessor = memberNamed(generated.text, last ?? '')?.text ?? '';
+        const reads = [...accessor.matchAll(/this\.([\w$]+)\(/g)].map((match) => match[1] ?? '').filter((name) => kindOfMember(name) === 'direct');
+        expect(reads, 'the last alias reads one accessor of the canonical target, without the event').toHaveLength(1);
+        expect(accessor, 'and no link of the chain').not.toContain(`this.${previous ?? ''}(`);
+        // The target is the same accessor for the first alias: the chain is flattened, every alias reads the end of it.
+        const firstAccessor = memberNamed(generated.text, first ?? '')?.text ?? '';
+        expect(firstAccessor, 'the first alias reads the same target accessor').toContain(`this.${reads[0] ?? ''}(`);
+        expect(perServiceMembers(generated.text).filter((member) => member.name === reads[0] && member.kind === 'direct'), 'which is declared once').toHaveLength(1);
       }
     }
   }, 600_000);
@@ -566,7 +587,10 @@ const outcome = (run: () => unknown): string => {
       expect(readKey(node?.service, 'type'), 'K0 is an alias').toBe('alias');
       const text = containerText(env.built);
       expect(text, 'above the linear threshold the container has a shared dispatch table').toContain('__neoDispatch');
-      expect((text.match(/private static __neoDispatch(?:Table|Fill\d+)\([^)]*\)[^{]*\{[\s\S]*?\n  \}/g) ?? []).join('\n'), 'with a row for an alias').toMatch(/_get_K0/);
+      const table = (text.match(/private static __neoDispatch(?:Table|Fill\d+)\([^)]*\)[^{]*\{[\s\S]*?\n  \}/g) ?? []).join('\n');
+      const row = /\.set\(([\w$.]*K0), [\w$.]+\.prototype\.([\w$]+)\)/.exec(table);
+      expect(row, 'the table has a row for the alias K0').not.toBeNull();
+      expect(kindOfMember(row?.[2] ?? ''), 'whose accessor is the reader of the token').toBe('read');
       expect(env.read(first), 'and the alias answers').toBe(env.read(env.engine));
     });
   }, 240_000);

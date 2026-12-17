@@ -8,6 +8,7 @@ import { DISPATCH_LINEAR_MAX, emitLinearRead } from '../../src/generator/dispatc
 import { createFastProgram, warmLibCache } from '../fastProgram';
 import { named, programOf } from '../helpers/t00-contract';
 import { checkStrict, formatDiagnostic } from '../helpers/t23-program';
+import { kindOfMember, membersOf } from '../helpers/short-members';
 
 /**
  * T01 threshold. A table of at most `linearMax` rows is the linear `if (token === key)` cases of the container
@@ -135,7 +136,12 @@ function hasTable(code: string, field: string): boolean {
 }
 
 function listMethods(code: string): string[] {
-  return code.match(/private _list_\w+\(/g) ?? [];
+  return membersOf(code, 'list').filter((member) => member.text.startsWith('private ')).map((member) => member.name);
+}
+
+/** The members a line calls on `this`, by kind: a short name holds no token, its kind says what it reads. */
+function calledKinds(line: string): Array<ReturnType<typeof kindOfMember>> {
+  return [...line.matchAll(/this\.([\w$]+)\(/g)].map((match) => kindOfMember(match[1] ?? '')).filter((kind) => kind !== undefined);
 }
 
 function classes(count: number): string {
@@ -405,7 +411,10 @@ describe('T01 dispatch threshold', () => {
     const linear = render(openSource(3), { label: 'T=3', linearMax: 3 });
     const linearCases = rowCases(memberText(linear, RESOLVE_INTERNAL));
     expect(linearCases).toHaveLength(3);
-    for (const line of linearCases) expect(line).toMatch(/^\s*if \(token === [^\n]+\) return this\._get_\w+\(\);$/);
+    for (const line of linearCases) {
+      expect(line).toMatch(/^\s*if \(token === [^\n]+\) return this\.[\w$]+\(\);$/);
+      expect(calledKinds(line), line).toEqual(['read']);
+    }
     expect(hasTable(linear, '__neoDispatch')).toBe(false);
     expect(linear).not.toContain('__neoDispatchTable');
 
@@ -471,7 +480,11 @@ export const box = defineBuilderConfig({
     const three = render(openMultiSource(3), { label: 'T=3', linearMax: 3 });
     const inline = rowCases(memberText(three, RESOLVE_ALL_INTERNAL));
     expect(inline).toHaveLength(3);
-    for (const line of inline) expect(line).toContain('this._direct_');
+    for (const line of inline) {
+      const kinds = calledKinds(line);
+      expect(kinds.length, line).toBeGreaterThan(0);
+      expect(kinds.every((kind) => kind === 'direct'), line).toBe(true);
+    }
     expect(listMethods(three)).toEqual([]);
     expect(hasTable(three, '__neoLists')).toBe(false);
 
@@ -601,7 +614,7 @@ export const box = defineBuilderConfig({
         expect(found, `${variant.label}: ${String(needle)}`).toBeGreaterThanOrEqual(0);
         return found;
       };
-      const readAt = variant.linearMax === 0 ? /\.get\(token\)/ : /if \(token === [^\n]*\) return this\._get_\w+\(\);/;
+      const readAt = variant.linearMax === 0 ? /\.get\(token\)/ : /if \(token === [^\n]*\) return this\.[\w$]+\(\);/;
       const order = [
         at('_touchClosed(false)'),
         at('this._assertParents()'),

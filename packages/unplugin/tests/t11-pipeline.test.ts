@@ -101,7 +101,7 @@ type PluginHook = {
   buildEnd: () => void;
 };
 
-function hooks(options?: { project?: string }): PluginHook {
+function hooks(options?: { project?: string; debug?: boolean }): PluginHook {
   return neoSyringePlugin.vite(options) as unknown as PluginHook;
 }
 
@@ -1106,7 +1106,8 @@ export const container = defineBuilderConfig({ injections: [] });
     };
     writeConfig('one.ts');
     const source = readFileSync(path.join(dir, 'app.ts'), 'utf8');
-    const plugin = hooks({ project });
+    // `debug` keeps the readable member names: the name of a member holds the identity of the `Widget` it serves, which is what tells the two files apart.
+    const plugin = hooks({ project, debug: true });
     const first = codeOf(plugin.transform(source, path.join(dir, 'app.ts')));
     writeConfig('second-widget.ts');
     const second = codeOf(plugin.transform(source, path.join(dir, 'app.ts')));

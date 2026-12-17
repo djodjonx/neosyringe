@@ -4,7 +4,7 @@ import { moduleSpecifier } from './moduleSpecifier';
 import { DependencyGraph, DependencyNode, SourceRewrite, TokenId, TypeReference } from '../analyzer/types';
 import { DuplicateRegistrationError, TypeMismatchError } from '../analyzer/Analyzer';
 import { topologicalSort } from './TopologicalSorter';
-import { generateFactories, generateMultiFactories, getFactoryName, readsParentConstructorArg, resolveTokenKey, type GetImport } from './FactoryEmitter';
+import { generateFactories, generateMultiFactories, readsParentConstructorArg, resolveTokenKey, type GetImport } from './FactoryEmitter';
 import { generateAliasMembers, generateResolveCases, transientTokenTest, generateResolveAllMethod, generateMultiResolveGuard, buildAsyncResolveGuard, containerHasParent, ctorArgReadMethod, legacyParentInterface, manyEntryGuard, parentOpenCheck, resolveListenerOverload, singleOverload, isBorrowedInstance, afterStore } from './ResolveEmitter';
 import { emitManyAliases, emitOverrideAliases, emitResolveMany, type ManyNames } from './manyEmitter';
 import { hasAsyncFactories, generateInitializeMethod, initSchedulerMember, initializationJobs, generateSyncInitializeMethod, generateEagerSyncInitialize, generateDestroyMethod, generateScopeMethod, generateOverrideMethods, touchClosedMethod, assertParentsMethod, syncNeoFailMethod, disposerMember, needsDisposer, asyncDisposalTypes, asyncDisposalBase, pureInstalledNew, installedCacheField } from './LifecycleEmitter';
@@ -18,6 +18,7 @@ import { controllerTypeName, hasFactory, idleSignalMember, needsSignal, signalMe
 import { observationMembers, observationTypes, type ObservationInput } from './observationEmitter';
 import { providerTypesOf, type GetProviderTypes } from './providerTypes';
 import { isGeneratedLocal } from './generatedLocals';
+import { READABLE_NAMES, shortNames, type MemberNames } from './memberNames';
 import {
   NamePool,
   realm,
@@ -612,7 +613,9 @@ export class Generator {
     const hasAsync = hasAsyncFactories(emitted) || !!emitted.parentHasAsyncInitialize;
     const closed = emitted.optimizationMode === 'closed';
     const resolveGuard = buildAsyncResolveGuard(hasAsync);
-    const eagerLines = eagerSyncLines(emitted, getImport, hasAsync);
+    // Flag off: the optimized emitter writes short names for its per-service members. Flag on, and the reference emitter: today's names.
+    const members: MemberNames = this.useOptimizedEmitter() && !this.emitDebugHelpers ? shortNames() : READABLE_NAMES;
+    const eagerLines = eagerSyncLines(emitted, getImport, hasAsync, members);
     const observation = this.options?.observation === true;
     // Optimized: the reconfiguration state is a test-override feature of the full profile. A full container
     // built without testOverrides, and every minimal container, writes none of that text.
@@ -642,6 +645,7 @@ export class Generator {
         legacyParentName: this.legacyParentName,
         manyNames: this.manyNames,
         names: this.names,
+        members,
         eagerLines,
         providerTypes,
         dispatchLinearMax: this.dispatch?.linearMax ?? DISPATCH_LINEAR_MAX,
@@ -1270,7 +1274,7 @@ function isUnreachable(graph: DependencyGraph, node: DependencyNode): boolean {
   return graph.retention?.get(id)?.kind === 'unreachable';
 }
 
-function eagerSyncLines(graph: DependencyGraph, getImport: GetImport, hasAsync: boolean): string[] {
+function eagerSyncLines(graph: DependencyGraph, getImport: GetImport, hasAsync: boolean, members: MemberNames = READABLE_NAMES): string[] {
   if (graph.optimizationMode !== 'closed') return [];
   const lines: string[] = [];
   const pushNode = (node: DependencyNode, factoryId: string) => {
@@ -1286,9 +1290,9 @@ function eagerSyncLines(graph: DependencyGraph, getImport: GetImport, hasAsync: 
   };
   for (const id of graph.eagerRoots ?? []) {
     const node = graph.nodes.get(id);
-    if (node) pushNode(node, getFactoryName(id));
+    if (node) pushNode(node, members.factory(id));
     graph.multiNodes?.get(id)?.forEach((item, index) => {
-      pushNode(item, `${getFactoryName(id)}_${index}`);
+      pushNode(item, members.factory(id, index));
     });
   }
   return lines;

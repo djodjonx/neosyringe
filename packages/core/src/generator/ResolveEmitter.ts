@@ -1,11 +1,12 @@
 import type { DependencyGraph, DependencyNode, ServiceDefinition, TokenId } from '../analyzer/types';
-import { getDirectName, getFactoryName, getReadName, multiRegistrationKey, parentTokenKey, resolveTokenKey, type GetImport } from './FactoryEmitter';
+import { getFactoryName, multiRegistrationKey, parentTokenKey, resolveTokenKey, type GetImport } from './FactoryEmitter';
 import { dispatchIsLinear, emitDispatchRead, emitLinearRead, type DispatchEntry } from './dispatchEmitter';
 import { boundGuard } from './inputEmitter';
 import { noProviderTypes, type GetProviderTypes } from './providerTypes';
 import { aliasPlanOf } from '../analyzer/shared/aliasLinks';
 import { getSimpleName } from '../analyzer/utils/TokenUtils';
 import { realm } from './fragments';
+import { READABLE_NAMES, type MemberNames } from './memberNames';
 
 /**
  * Public resolution relates the result to the token type. The compatibility overload and
@@ -458,13 +459,14 @@ export function generateDirectAccessors(
   providerTypes: GetProviderTypes = noProviderTypes,
   inlined: ReadonlyMap<TokenId, string> = new Map(),
   aliasReads: ReadonlyMap<TokenId, string> = new Map(),
+  members: MemberNames = READABLE_NAMES,
 ): string[] {
   const accessors: string[] = [];
   const plan = aliasPlanOf(graph);
   for (const tokenId of sorted) {
     const node = graph.nodes.get(tokenId);
     if (!node || node.service.type === 'parent') continue;
-    const factoryId = getFactoryName(tokenId);
+    const factoryId = members.factory(tokenId);
     const tokenKey = resolveTokenKey(node.service, getImport);
     // An alias has no state, no creator and no disposal: its accessor reads the target and, in the full profile, fires
     // the event of the alias token. The target is read through its `_direct_` accessor, which fires none.
@@ -473,19 +475,19 @@ export function generateDirectAccessors(
       const returns = providerTypes(node).accessor ?? 'unknown';
       if (profile.single) {
         accessors.push(singleAccessor({
-          name: getReadName(tokenId), returns, tokenKey, created: aliased, asType: '', mockType: '',
+          name: members.read(tokenId), returns, tokenKey, created: aliased, asType: '', mockType: '',
           transient: true, asyncSingleton: false, honourOverrides: false, stored: '', formatToken,
         }));
         continue;
       }
       accessors.push(`
-  private ${getDirectName(tokenId)}(): ${returns} {
+  private ${members.direct(tokenId)}(): ${returns} {
     return ${aliased};
   }`);
       if (!profile.minimal) {
         accessors.push(`
-  private ${getReadName(tokenId)}(): ${returns} {
-    const __neoValue = this.${getDirectName(tokenId)}();
+  private ${members.read(tokenId)}(): ${returns} {
+    const __neoValue = this.${members.direct(tokenId)}();
     this.notifyResolve(${tokenKey}, __neoValue);
     return __neoValue;
   }`);
@@ -506,7 +508,7 @@ export function generateDirectAccessors(
     if (single) {
       const created = inlined.get(tokenId) ?? `this.${factoryId}()`;
       accessors.push(singleAccessor({
-        name: getReadName(tokenId), returns, tokenKey, created: `${created}${asCreated}`, asType, mockType,
+        name: members.read(tokenId), returns, tokenKey, created: `${created}${asCreated}`, asType, mockType,
         transient, asyncSingleton, honourOverrides: profile.honourOverrides,
         stored: afterStore('__neoValue', tokenKey, hasAsync, isBorrowedInstance(node.service)), formatToken,
       }));
@@ -523,13 +525,13 @@ export function generateDirectAccessors(
     ${stored}
     return instance;`;
     accessors.push(`
-  private ${getDirectName(tokenId)}(): ${returns} {
+  private ${members.direct(tokenId)}(): ${returns} {
     ${mock}${body}
   }`);
     if (profile.minimal) continue;
     accessors.push(`
-  private ${getReadName(tokenId)}(): ${returns} {
-    const __neoValue = this.${getDirectName(tokenId)}();
+  private ${members.read(tokenId)}(): ${returns} {
+    const __neoValue = this.${members.direct(tokenId)}();
     this.notifyResolve(${tokenKey}, __neoValue);
     return __neoValue;
   }`);
@@ -547,12 +549,13 @@ export function generateDirectContributions(
   graph: DependencyGraph,
   hasAsync: boolean,
   providerTypes: GetProviderTypes = noProviderTypes,
+  members: MemberNames = READABLE_NAMES,
 ): string[] {
   const accessors: string[] = [];
   if (!graph.multiNodes) return accessors;
   for (const [tokenId, nodes] of graph.multiNodes) {
     nodes.forEach((node, index) => {
-      const factoryId = `${getFactoryName(tokenId)}_${index}`;
+      const factoryId = members.factory(tokenId, index);
       const key = multiRegistrationKey(node, tokenId, index);
       const types = providerTypes(node);
       const returns = types.accessor ?? 'unknown';
@@ -560,21 +563,21 @@ export function generateDirectContributions(
       const asCreated = types.creator === types.accessor ? '' : asType;
       if (node.service.lifecycle === 'transient') {
         accessors.push(`
-  private ${getDirectName(tokenId, index)}(): ${returns} {
+  private ${members.direct(tokenId, index)}(): ${returns} {
     return this.${factoryId}()${asCreated};
   }`);
         return;
       }
       if (hasAsync && node.service.isAsync) {
         accessors.push(`
-  private ${getDirectName(tokenId, index)}(): ${returns} {
+  private ${members.direct(tokenId, index)}(): ${returns} {
     return this.instances.get(${key})${asType};
   }`);
         return;
       }
       const stored = afterStore('inst', 'k', hasAsync, isBorrowedInstance(node.service));
       accessors.push(`
-  private ${getDirectName(tokenId, index)}(): ${returns} {
+  private ${members.direct(tokenId, index)}(): ${returns} {
     const k = ${key};
     if (this.instances.has(k)) return this.instances.get(k)${asType};
     const inst = this.${factoryId}()${asCreated};
@@ -586,16 +589,11 @@ export function generateDirectContributions(
   return accessors;
 }
 
-function directList(graph: DependencyGraph, tokenId: TokenId, minimal: boolean): string {
+function directList(graph: DependencyGraph, tokenId: TokenId, minimal: boolean, members: MemberNames): string {
   const nodes = graph.multiNodes?.get(tokenId) ?? [];
-  const calls = nodes.map((_, index) => `this.${getDirectName(tokenId, index)}()`).join(', ');
+  const calls = nodes.map((_, index) => `this.${members.direct(tokenId, index)}()`).join(', ');
   if (minimal) return `return [${calls}];`;
   return `{ const __neoAll = [${calls}]; for (const __neoNoted of __neoAll) this.notifyResolve(token, __neoNoted); return __neoAll.slice(); }`;
-}
-
-/** `_list_<id>`: the reader of one multi token, named like {@link getDirectName} and {@link getReadName}. */
-function getListName(tokenId: TokenId): string {
-  return getDirectName(tokenId).replace(/^_direct_/, '_list_');
 }
 
 /** One multi token as the shared `__neoLists` table serves it: its key, and the member that answers its contributions. */
@@ -613,12 +611,13 @@ function listReader(
   getImport: GetImport,
   tokenId: TokenId,
   minimal: boolean,
+  members: MemberNames,
 ): ListReader | undefined {
   const nodes = graph.multiNodes?.get(tokenId);
   if (!nodes || nodes.length === 0) return undefined;
-  const name = getListName(tokenId);
+  const name = members.list(tokenId);
   const param = minimal ? '' : 'token: unknown';
-  const inline = directList(graph, tokenId, minimal);
+  const inline = directList(graph, tokenId, minimal, members);
   return {
     tokenId,
     entry: { keyExpression: resolveTokenKey(nodes[0].service, getImport), accessor: name },
@@ -653,6 +652,7 @@ export function generateDirectResolveAll(
   tokenType?: string,
   reconfigurable = !minimal,
   parents = true,
+  members: MemberNames = READABLE_NAMES,
 ): { publicMethod: string; internalMethod: string; publicLists: ListReader[]; internalLists: ListReader[] } {
   const tail = legacyResolveAll(!minimal, parents);
   const open = parentOpenCheck(hasAsync, minimal, reconfigurable, parents);
@@ -660,7 +660,7 @@ export function generateDirectResolveAll(
   const readersFor = (ids: Iterable<TokenId>): ListReader[] => {
     const readers: ListReader[] = [];
     for (const tokenId of ids) {
-      const reader = listReader(graph, getImport, tokenId, minimal);
+      const reader = listReader(graph, getImport, tokenId, minimal, members);
       if (reader) readers.push(reader);
     }
     return readers;

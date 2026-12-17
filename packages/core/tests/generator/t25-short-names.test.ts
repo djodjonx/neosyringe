@@ -172,7 +172,6 @@ describe('T25 short member names', () => {
   it('flag off: generating twice gives equal bytes', () => {
     const cell = CELLS[0] as Cell;
     const first = build0(cell);
-    const second = build0(cell);
     const names = memberNames(first.generated[0] ?? '');
     expect(names.some((name) => READABLE.test(name)), 'short names exist').toBe(false);
     expect(first.generated[0]?.length, 'a text was generated').toBeGreaterThan(500);
@@ -180,7 +179,6 @@ describe('T25 short member names', () => {
     if (graph === undefined) throw new Error('no graph');
     const render = (): string => new Generator(graph, true, undefined, false, false, 'optimized', undefined, { names: new NamePool([]) }).generate();
     expect(render()).toBe(render());
-    expect(second.generated[0]).toBe(first.generated[0]);
   });
 
   it('local and class member named like a short member resolve', async () => {

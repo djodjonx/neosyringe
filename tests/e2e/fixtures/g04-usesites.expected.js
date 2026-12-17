@@ -42,7 +42,7 @@ class NeoContainer_ca67a3a56f201b242129f496 {
     _destroyWork;
     // -- Factories --
     // -- Accessors --
-    _get_IBox_236d062a() {
+    $a() {
         let __neoValue;
         if (this.instances.has("IBox_236d062a"))
             __neoValue = this.instances.get("IBox_236d062a");
@@ -120,7 +120,7 @@ class NeoContainer_ca67a3a56f201b242129f496 {
         if (this._touchClosed(false))
             throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
         if (token === "IBox_236d062a")
-            return this._get_IBox_236d062a();
+            return this.$a();
         throw new NeoServiceNotFoundError_ca67a3a56f201b242129f496(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
     }
     destroy() {

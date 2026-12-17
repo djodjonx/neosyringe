@@ -39,7 +39,7 @@ class NeoContainer_9e11d69d3a3b9035656f9448 {
     _destroyWork;
     // -- Factories --
     // -- Accessors --
-    _get_ILogger_2b702d81() {
+    $a() {
         let __neoValue;
         if (this.instances.has("ILogger_2b702d81"))
             __neoValue = this.instances.get("ILogger_2b702d81");
@@ -50,7 +50,7 @@ class NeoContainer_9e11d69d3a3b9035656f9448 {
         this.notifyResolve("ILogger_2b702d81", __neoValue);
         return __neoValue;
     }
-    _get_Db_2b833ea5() {
+    $b() {
         let __neoValue;
         if (this.instances.has(Db))
             __neoValue = this.instances.get(Db);
@@ -61,12 +61,12 @@ class NeoContainer_9e11d69d3a3b9035656f9448 {
         this.notifyResolve(Db, __neoValue);
         return __neoValue;
     }
-    _get_UserService_cafd93e2() {
+    $c() {
         let __neoValue;
         if (this.instances.has(UserService))
             __neoValue = this.instances.get(UserService);
         else {
-            __neoValue = new UserService(this._get_ILogger_2b702d81(), this._get_Db_2b833ea5());
+            __neoValue = new UserService(this.$a(), this.$b());
             this.instances.set(UserService, __neoValue);
         }
         this.notifyResolve(UserService, __neoValue);
@@ -139,11 +139,11 @@ class NeoContainer_9e11d69d3a3b9035656f9448 {
         if (this._touchClosed(false))
             throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
         if (token === "ILogger_2b702d81")
-            return this._get_ILogger_2b702d81();
+            return this.$a();
         if (token === Db)
-            return this._get_Db_2b833ea5();
+            return this.$b();
         if (token === UserService)
-            return this._get_UserService_cafd93e2();
+            return this.$c();
         throw new NeoServiceNotFoundError_9e11d69d3a3b9035656f9448(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
     }
     destroy() {

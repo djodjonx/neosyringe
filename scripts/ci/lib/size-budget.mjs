@@ -9,9 +9,9 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
 // Bytes per service of the minified module, shape flat, mode open, sizes 100 and 1000.
-// Measured on 45ac910 (2026-12-17), esbuild 0.27.2: full 419.50, minimal 464.51. Do not raise it.
+// Measured on the short member names change (base 043366e, 2026-12-17), esbuild 0.27.2: full 396.09, minimal 401.10. Do not raise it.
 // An esbuild bump records new numbers, here and in the document.
-export const SIZE_BUDGET = Object.freeze({ full: 419.5, minimal: 464.51 });
+export const SIZE_BUDGET = Object.freeze({ full: 396.09, minimal: 401.1 });
 
 export const SIZE_PROFILES = Object.freeze(['full', 'minimal']);
 export const SIZE_POINTS = Object.freeze([100, 1000]);

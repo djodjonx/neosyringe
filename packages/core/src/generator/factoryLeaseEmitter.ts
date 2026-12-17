@@ -2,6 +2,7 @@ import { generatedText, realm, selectHelpers, type Fragment, type Helper } from 
 import { DEFAULT_MANY_NAMES, factoryContextType, manyContextFunction, type ManyNames } from './manyEmitter';
 import { contextTypeName, signalTypeName } from './signalEmitter';
 import { inlineRefs, type HelperRefs } from './moduleHelpers';
+import { staticNames } from './memberNames';
 
 /**
  * Permission policy and lease of a declared factory (topic 14).
@@ -226,7 +227,7 @@ export function linkedFactoryLeaseHelpers(className: string, roots: readonly Fra
 /** The member and field names of one declaration, so the call site and the declaration cannot drift apart. */
 function names(factoryId: string): { field: string; get: string; read: string } {
   assertIdentifier(factoryId);
-  return { field: `__neoPolicy_${factoryId}`, get: `__neoPolicy_${factoryId}Get`, read: `__neoRead_${factoryId}` };
+  return staticNames(factoryId);
 }
 
 /**
