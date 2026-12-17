@@ -290,7 +290,7 @@ interface Injection<T> {
 }
 ```
 
-On main the type also has `useExisting?: Token<T>`, `dependencies?: readonly DependencyRef[]` and `ownership?: 'owned' | 'borrowed'`, each described below.
+The type also has `useExisting?: Token<T>`, `dependencies?: readonly DependencyRef[]` and `ownership?: 'owned' | 'borrowed'`, each described below.
 
 The real type is a union of five disjoint shapes.
 

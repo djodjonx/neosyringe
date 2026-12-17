@@ -66,7 +66,9 @@ Aujourd'hui `packages/core` est en `3.2.0` et les six autres paquets sont en `0.
 
 Pourquoi : aucun commit fusionné depuis la dernière release ne porte de `!`. Sans ces versions, release-please proposerait `0.3.1`, `0.6.2` et `3.3.0`. Ces versions sont dans la plage `^` des versions publiées : un consommateur recevrait la rupture sans la demander.
 
-À faire : dans la première pull request après la publication, le mainteneur retire tous les `release-as`. La documentation de release-please le dit : « once the release PR is merged you should either remove this or update it to a higher version ». La même pull request traite les badges « main only » (étape 9 de l'issue #69).
+À faire : dans la première pull request après la publication, le mainteneur retire tous les `release-as`. La documentation de release-please le dit : « once the release PR is merged you should either remove this or update it to a higher version ».
+
+Les pages de référence de `docs/api/` datent leurs API avec une ligne `**Since:**`. Une entrée de référence qui décrit une API ajoutée après une release porte la ligne `- **Since:** unreleased`. Les pages de guide ne portent aucun marqueur de version. Dans la pull request de release, le mainteneur remplace chaque `unreleased` par ``- **Since:** `@djodjonx/<paquet>` X.Y.Z``, à la main, comme une étape de la liste de contrôle. Le paquet est celui qui publie l'API, et `X.Y.Z` est la version de cette release. `tests/ci/docs-since.test.ts` refuse toute autre forme, un paquet inconnu, une version au-dessus de celle du paquet et une ligne hors de `docs/api/`.
 
 Ne modifiez jamais les versions à la main dans la pull request de release. release-please réécrit sa branche à chaque push sur `main` et efface la modification. Corrigez la source : le titre du commit (section 6) ou la configuration.
 
