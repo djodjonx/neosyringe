@@ -45,4 +45,11 @@ describe('the docs name no branch', () => {
     expect(all.length, 'the walk reads the pages').toBeGreaterThan(30);
     expect(all.filter((file) => /^#{1,6}[ \t]+Version markers\b/m.test(text(file)))).toEqual([]);
   });
+
+  it('no docs page says on main or next release', () => {
+    const all = pages();
+    expect(all.length, 'the walk reads the pages').toBeGreaterThan(30);
+    const found = all.flatMap((file) => text(file).split('\n').flatMap((line, index) => (/\bon main\b|\bnext release\b/i.test(line) ? [`${file}:${index + 1}`] : [])));
+    expect(found).toEqual([]);
+  });
 });
