@@ -7,6 +7,7 @@ import { containerKeyFor, partialInjectionsSpreadError, stampRegistration, value
 import { buildContainerTokenView } from './resolutionUsages';
 import { extendsCaptureText, extendsReferenceName } from '../shared/extendsReference';
 import { resolveNeoMarker } from '../shared/markerProvenance';
+import { unknownKeyErrors } from '../shared/registrationKeys';
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { PARTIAL_INITIALIZATION_MESSAGE, PARTIAL_SCOPE_INPUTS_MESSAGE, closedModeDiagnostics, readInitialization, readOptimization, readRuntimeProfile, readScopeInputs, type OptimizationTarget } from '../parsers/ConfigParser';
 import { InjectionParser } from '../parsers/InjectionParser';
@@ -454,13 +455,19 @@ export class ConfigCollector implements IConfigCollector {
       }
 
       const info = this.parseInjection(element, sourceFile, containerKey, index, isPartial);
+      // An unknown key is reported at the key, after the refusal of the registration if it has one, whatever the registration reads.
+      const keyErrors = unknownKeyErrors(element, sourceFile);
+      if (info && !('__kind' in info)) {
+        // An AnalysisError (InjectionInfo has __kind: 'info')
+        valueErrors.push(info);
+        rejected.push(info);
+      }
+      for (const error of keyErrors) {
+        valueErrors.push(error);
+        rejected.push(error);
+      }
       if (info) {
-        // Check if it's an AnalysisError (InjectionInfo has __kind: 'info')
-        if (!('__kind' in info)) {
-          valueErrors.push(info);
-          rejected.push(info);
-          continue;
-        }
+        if (!('__kind' in info)) continue;
         if (info.warnings) valueErrors.push(...info.warnings);
         if (info.contextErrors) valueErrors.push(...info.contextErrors);
 
