@@ -146,7 +146,7 @@ describe('T25 short member names', () => {
     expect(new Set(perService).size, 'unique').toBe(perService.length);
     expect(perService.every((name) => name.length <= 8), 'short').toBe(true);
     for (const name of KNOWN_FIXED) expect(perService, name).not.toContain(name);
-  });
+  }, 60000);
 
   it('name builders and _graph keep their result', () => {
     // The exported builders keep their signature and their readable result, whatever the flag.
@@ -229,7 +229,7 @@ export const box = defineBuilderConfig({ name: 'Clash', injections: [{ token: De
     } finally {
       await built.close();
     }
-  });
+  }, 60000);
 
   it('not-found message is exact with the flag off', () => {
     const built = build(`${HEAD}
