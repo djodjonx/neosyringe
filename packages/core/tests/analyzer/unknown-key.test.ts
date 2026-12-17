@@ -43,11 +43,20 @@ const texts = (errors: readonly AnalysisError[]): string[] => errors.map((error)
 
 describe('unknown registration key', () => {
   it.each([
-    { keys: 0, registration: '{ token: Db }', nodes: [] as string[] },
-    { keys: 1, registration: "{ token: Db, lifecyle: 'transient' }", nodes: ['lifecyle'] },
-    { keys: 2, registration: "{ token: Db, lifecyle: 'transient', foo: 1 }", nodes: ['lifecyle', 'foo'] },
-  ])('U1 one error per unknown key on both paths: $keys key(s)', ({ registration, nodes }) => {
-    const { all, graph } = bothPaths(builder(registration));
+    { label: '0 key', registration: '{ token: Db }', nodes: [] as string[] },
+    { label: '1 key', registration: "{ token: Db, lifecyle: 'transient' }", nodes: ['lifecyle'] },
+    { label: '2 keys', registration: "{ token: Db, lifecyle: 'transient', foo: 1 }", nodes: ['lifecyle', 'foo'] },
+    // A9: the four forms keep their one refusal, then each unknown key adds its own error.
+    { label: 'quoted key and 1 key', registration: "{ 'token': Db, lifecyle: 'x' }", nodes: ["'token': Db", 'lifecyle'] },
+    { label: 'computed key and 1 key', registration: "{ ['token']: Db, lifecyle: 'x' }", nodes: ["['token']: Db", 'lifecyle'] },
+    { label: 'shorthand and 1 key', registration: "{ token, lifecyle: 'x' }", nodes: ['token', 'lifecyle'] },
+    { label: 'spread and 2 keys', registration: "{ ...base, lifecyle: 'x', foo: 1 }", nodes: ['...base', 'lifecyle', 'foo'] },
+  ])('U1 one error per unknown key on both paths: $label', ({ registration, nodes }) => {
+    const { all, graph } = bothPaths(`
+      const token = Db;
+      const base = { token: Db };
+      ${builder(registration)}
+    `);
 
     expect(texts(all)).toEqual(nodes);
     expect(texts(graph)).toEqual(nodes);
