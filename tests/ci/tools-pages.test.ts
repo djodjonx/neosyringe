@@ -92,6 +92,16 @@ describe('Tools pages (#184)', () => {
     for (const file of [EDITOR, CLI, GRAPH]) expect(proseWords(read(file)), file).toBeGreaterThan(100);
   });
 
+  it('graph.md names no versioned vsix file and lists Open VSX first', () => {
+    const graph = read(GRAPH);
+    expect(graph.match(/[\w./-]*\d+\.\d+\.\d+[\w.-]*\.vsix/g) ?? []).toEqual([]);
+    const openVsx = graph.indexOf('djodjonx.neosyringe-vscode');
+    const release = graph.indexOf('.vsix');
+    expect(openVsx, 'the page names the Open VSX extension').toBeGreaterThanOrEqual(0);
+    expect(release, 'the page names the .vsix of the release').toBeGreaterThanOrEqual(0);
+    expect(openVsx, 'Open VSX comes before the .vsix').toBeLessThan(release);
+  });
+
   it('tools/cli lists no flag in a table', () => {
     const rows = proseLines(read(CLI)).filter((entry: { text: string }) => entry.text.trimStart().startsWith('|'));
     expect(rows.filter((entry: { text: string }) => /(?<![\w-])--[a-z]/.test(entry.text))).toEqual([]);
