@@ -661,6 +661,34 @@ describe('runtime bench', () => {
     }
   }, 180_000);
 
+  it('size-only reports module.min without timing and keeps params', () => {
+    const dir = tempDir();
+    const sizeOnlyPath = path.join(dir, 'size-only.json');
+    const sizeOnly = runBench(sizeOnlyPath, { ...tinyBench, NEOSYRINGE_BENCH_SIZE_ONLY: '1' });
+    expect(sizeOnly.status, sizeOnly.stderr).toBe(0);
+    const report = readJson(sizeOnlyPath);
+    if (!isRecord(report) || !Array.isArray(report.cases) || !isRecord(report.cases[0])) throw new Error('missing case');
+    const first = report.cases[0];
+    const sizeOnlyModule = isRecord(first.module) ? first.module : undefined;
+    expect(typeof sizeOnlyModule?.min).toBe('number');
+    expect(sizeOnlyModule?.min).toBeGreaterThan(0);
+    expect(first.error).toBeUndefined();
+    // No timing: no metric, no build time.
+    expect(first.metrics).toBeUndefined();
+    expect(first.buildMs).toBeUndefined();
+    expect(isRecord(report.params) ? Object.keys(report.params).sort() : undefined).toEqual([
+      'buildGroups', 'caseOrder', 'k', 'modes', 'multiResolveCount', 'processes', 'profiles', 'resolveBatches',
+      'resolveCount', 'sampleMinimumNs', 'samples', 'shapes', 'sizes',
+    ]);
+    // The same bytes as the timed run.
+    const fullPath = path.join(dir, 'full.json');
+    const full = runBench(fullPath, tinyBench);
+    expect(full.status, full.stderr).toBe(0);
+    const timed = readJson(fullPath);
+    const timedModule = isRecord(timed) && Array.isArray(timed.cases) && isRecord(timed.cases[0]) ? timed.cases[0].module : undefined;
+    expect(isRecord(timedModule) ? timedModule.min : undefined).toBe(sizeOnlyModule?.min);
+  }, 180_000);
+
   it('compile failure is reported', () => {
     const dir = tempDir();
     const reportPath = path.join(dir, 'runtime-report.json');
