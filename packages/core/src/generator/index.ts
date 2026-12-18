@@ -1,26 +1,9 @@
-export * from './Generator';
-export * from './fragments';
-export { ModuleHelpers, type HelperRefs, type SharedHelperId } from './moduleHelpers';
+// The public surface of `@djodjonx/neosyringe-core/generator`: one name per line of scripts/ci/lib/core-exports.json.
+// Add a name here and to that file together; tests/ci/core-exports.test.ts compares the two.
+export { Generator } from './Generator';
+export { NamePool, snapshotOfFiles, type CopyMapping, type Snapshot } from './fragments';
+export { GraphValidator, type GraphValidationError } from './GraphValidator';
+export { ModuleHelpers } from './moduleHelpers';
 export { reservedNamesOf } from './reservedNames';
-export { memberKindOf } from './memberNames';
-export { emitOptimizedContainer, type OptimizedContainerInput } from './DirectEmitter';
-export { writeTokensManifest, declarationEmitPath } from './tokensManifest';
-export type { WriteTokensManifestInput } from './tokensManifest';
-export * from './GraphValidator';
 export { resolveDebugFlag, resolveTestOverridesFlag } from './DebugConfig';
-export { topologicalSort } from './TopologicalSorter';
-export {
-  getFactoryName,
-  resolveTokenKey,
-  resolveConstructorArgs,
-  generateFactories,
-  generateMultiFactories,
-  type GetImport,
-} from './FactoryEmitter';
-export { generateResolveCases, generateResolveAllMethod, buildAsyncResolveGuard } from './ResolveEmitter';
-export {
-  hasAsyncFactories,
-  hasAsyncDisposables,
-  generateInitializeMethod,
-  generateDestroyMethod,
-} from './LifecycleEmitter';
+export { writeTokensManifest } from './tokensManifest';

@@ -2,7 +2,15 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type * as ts from 'typescript';
 import * as defaultTs from 'typescript';
 
-export * from './typescriptSupport';
+// The public surface of `@djodjonx/neosyringe-core/context`: one name per line of scripts/ci/lib/core-exports.json.
+export {
+  SUPPORTED_TYPESCRIPT,
+  checkTypeScript,
+  isPrerelease,
+  parseVersion,
+  satisfies,
+  unsupportedTypeScriptMessage,
+} from './typescriptSupport';
 
 const projectRootStore = new AsyncLocalStorage<string>();
 

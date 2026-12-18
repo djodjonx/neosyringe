@@ -7,10 +7,11 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 vi.mock('@djodjonx/neosyringe-core/generator', () => import('../../core/src/generator/index'));
 vi.mock('@djodjonx/neosyringe-core/analyzer', () => import('../../core/src/analyzer/index'));
 vi.mock('@djodjonx/neosyringe-core/context', () => import('../../core/src/TSContext'));
+vi.mock('@djodjonx/neosyringe-core/testing', () => import('../../core/src/app/testing'));
 
 import * as ts from 'typescript';
 import type { ProgramTransformerExtras } from 'ts-patch';
-import { ConfigCollector } from '@djodjonx/neosyringe-core/analyzer';
+import { ConfigCollector } from '@djodjonx/neosyringe-core/testing';
 import { TSContext } from '@djodjonx/neosyringe-core/context';
 import neoSyringeTransformer from '../src/transformer';
 

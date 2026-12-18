@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import ts from 'typescript';
-import { Analyzer, normalizeDiagnostic, snapshotFor, type AnalysisError } from '../../../packages/core/src/analyzer/index';
+import { Analyzer, snapshotFor, type AnalysisError } from '../../../packages/core/src/analyzer/index';
+import { normalizeDiagnostic } from '../../../packages/core/src/analyzer/errors/stableDiagnostic';
 import { GraphValidator, Generator } from '../../../packages/core/src/generator/index';
 import { TSContext } from '../../../packages/core/src/TSContext';
 import { buildJsonReport } from '../../../packages/cli/src/report';

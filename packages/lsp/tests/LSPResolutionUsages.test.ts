@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { analysisCounters } from '@djodjonx/neosyringe-core/analyzer';
+import { analysisCounters } from '@djodjonx/neosyringe-core/testing';
 import init from '../src/index';
 import * as ts from 'typescript';
 

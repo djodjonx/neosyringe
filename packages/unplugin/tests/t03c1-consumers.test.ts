@@ -10,12 +10,8 @@ vi.mock('@djodjonx/neosyringe-core/context', () => import('../../core/src/TSCont
 
 import * as ts from 'typescript';
 import type { ProgramTransformerExtras } from 'ts-patch';
-import {
-  Analyzer,
-  normalizeDiagnostic,
-  type AnalysisError,
-  type NormalizedDiagnostic,
-} from '@djodjonx/neosyringe-core/analyzer';
+import { Analyzer, type AnalysisError } from '@djodjonx/neosyringe-core/analyzer';
+import { normalizeDiagnostic, type NormalizedDiagnostic } from '@djodjonx/neosyringe-core/testing';
 import { TSContext } from '@djodjonx/neosyringe-core/context';
 import init from '../../lsp/src/index';
 import { buildJsonReport } from '../../cli/src/report';
