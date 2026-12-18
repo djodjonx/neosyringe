@@ -24,6 +24,9 @@ jobs:
       - name: Build packages
         run: pnpm build
 
+      - name: Compiler contract
+        run: pnpm --filter @djodjonx/neosyringe-core exec vitest run tests/compiler
+
       - name: Lint and unsafe types
         run: pnpm lint && node scripts/ci/no-unsafe-types.mjs --candidate-sources
 
@@ -174,6 +177,9 @@ jobs:
       - name: Build packages
         run: pnpm build
 
+      - name: Compiler contract
+        run: pnpm --filter @djodjonx/neosyringe-core exec vitest run tests/compiler
+
       - name: Check published entries
         run: node scripts/ci/check-dist.mjs
 
@@ -203,6 +209,9 @@ jobs:
 
       - name: Build packages
         run: pnpm build
+
+      - name: Compiler contract
+        run: pnpm --filter @djodjonx/neosyringe-core exec vitest run tests/compiler
 
       - name: Scale consumer types 10000 distinct classes on TypeScript 6.0.3
         run: test "$(node -p "require('typescript').version")" = 6.0.3 && node scripts/ci/consumer-types-scale.mjs 10000 --distinct

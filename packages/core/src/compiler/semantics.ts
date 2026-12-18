@@ -1,0 +1,54 @@
+import type { Declaration, NodeRef, SignatureRef, SymbolRef, TypeRef } from './handles';
+import type { SignatureKindName, SymbolFact, TupleElementName, TypeFact } from './names';
+
+/** A literal type value. A big integer is its decimal text and its sign. */
+export type LiteralValue = string | number | { readonly base10Value: string; readonly negative: boolean };
+
+/** The reads on symbols and types. Asking twice for the same symbol or type gives `===` handles. */
+export interface Semantics {
+  symbolAt(node: NodeRef): SymbolRef | undefined;
+  /** The symbol an alias stands for; the symbol itself when it is not an alias. */
+  aliasedSymbol(symbol: SymbolRef): SymbolRef;
+  /** One step of an alias chain, or `undefined` when the symbol is not an alias. */
+  immediateAliasOf(symbol: SymbolRef): SymbolRef | undefined;
+  shorthandValueSymbol(node: NodeRef): SymbolRef | undefined;
+  exportsOf(moduleSymbol: SymbolRef): readonly SymbolRef[];
+  /**
+   * The names in scope at a node that have a declaration outside the default library.
+   * The default-library names are left out on purpose: the two compilers ship different library files.
+   */
+  namesInScope(at: NodeRef): ReadonlySet<string>;
+  /** True when every declaration of the symbol sits in a default library file (the global `Symbol`, `Promise`, ...). */
+  isDefaultLibSymbol(symbol: SymbolRef): boolean;
+  nameOf(symbol: SymbolRef): string;
+  symbolIs(symbol: SymbolRef, fact: SymbolFact): boolean;
+  declarationsOf(symbol: SymbolRef): readonly Declaration[];
+  valueDeclarationOf(symbol: SymbolRef): Declaration | undefined;
+  declarationOfSignature(signature: SignatureRef): Declaration | undefined;
+
+  typeAt(node: NodeRef): TypeRef;
+  typeFromTypeNode(node: NodeRef): TypeRef;
+  typeOfSymbol(symbol: SymbolRef, at?: NodeRef): TypeRef;
+  declaredTypeOf(symbol: SymbolRef): TypeRef;
+  /** The text `typeToString` prints with no node and no flag. */
+  typeText(type: TypeRef): string;
+  isAssignable(source: TypeRef, target: TypeRef): boolean;
+  nonNullable(type: TypeRef): TypeRef;
+  typeIs(type: TypeRef, fact: TypeFact): boolean;
+  /** The members of a union or an intersection; `[]` for any other type. */
+  partsOf(type: TypeRef): readonly TypeRef[];
+  /** The type arguments of a type reference; `[]` for any other type, a union included. */
+  typeArgumentsOf(type: TypeRef): readonly TypeRef[];
+  targetOf(type: TypeRef): TypeRef | undefined;
+  aliasOf(type: TypeRef): { readonly symbol: SymbolRef; readonly typeArguments: readonly TypeRef[] } | undefined;
+  symbolOfType(type: TypeRef): SymbolRef | undefined;
+  propertiesOf(type: TypeRef): readonly SymbolRef[];
+  propertyOf(type: TypeRef, name: string): SymbolRef | undefined;
+  baseTypesOf(type: TypeRef): readonly TypeRef[];
+  signaturesOf(type: TypeRef, kind: SignatureKindName): readonly SignatureRef[];
+  returnTypeOf(signature: SignatureRef): TypeRef;
+  parametersOf(signature: SignatureRef): readonly SymbolRef[];
+  literalValueOf(type: TypeRef): LiteralValue | undefined;
+  substitutionBaseOf(type: TypeRef): TypeRef | undefined;
+  tupleOf(type: TypeRef): { readonly elements: readonly TupleElementName[]; readonly readonly: boolean } | undefined;
+}

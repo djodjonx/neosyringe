@@ -1,0 +1,50 @@
+// Closed string unions: the only way a port operation names a kind, a flag or a fact. No raw number crosses the port.
+
+/** The syntax kinds the analyzer tests today, spelled as the classic `ts.SyntaxKind` names them. */
+export type SyntaxKindName =
+  | 'ArrayLiteralExpression' | 'ArrowFunction' | 'AsExpression' | 'AsyncKeyword' | 'BinaryExpression' | 'BindingElement'
+  | 'Block' | 'BreakStatement' | 'CallExpression' | 'ClassDeclaration' | 'ClassExpression' | 'ComputedPropertyName'
+  | 'ConditionalExpression' | 'Constructor' | 'ContinueStatement' | 'DefaultKeyword' | 'ElementAccessExpression'
+  | 'EndOfFileToken' | 'EnumDeclaration' | 'EnumMember' | 'ExportAssignment' | 'ExportDeclaration' | 'ExportKeyword'
+  | 'ExportSpecifier' | 'ExpressionWithTypeArguments' | 'ExtendsKeyword' | 'FalseKeyword' | 'FunctionDeclaration'
+  | 'FunctionExpression' | 'GetAccessor' | 'HeritageClause' | 'Identifier' | 'ImplementsKeyword' | 'ImportClause'
+  | 'ImportDeclaration' | 'ImportEqualsDeclaration' | 'ImportSpecifier' | 'InterfaceDeclaration' | 'JsxAttribute'
+  | 'LabeledStatement' | 'MethodDeclaration' | 'MethodSignature' | 'MinusMinusToken' | 'ModuleBlock' | 'ModuleDeclaration'
+  | 'NamedImports' | 'NamedTupleMember' | 'NamespaceExport' | 'NamespaceImport' | 'NoSubstitutionTemplateLiteral'
+  | 'NonNullExpression' | 'NumericLiteral' | 'ObjectLiteralExpression' | 'OmittedExpression' | 'Parameter'
+  | 'ParenthesizedExpression' | 'PlusPlusToken' | 'PostfixUnaryExpression' | 'PrefixUnaryExpression'
+  | 'PropertyAccessExpression' | 'PropertyAssignment' | 'PropertyDeclaration' | 'PropertySignature' | 'QualifiedName'
+  | 'SatisfiesExpression' | 'SetAccessor' | 'ShorthandPropertyAssignment' | 'SourceFile' | 'SpreadAssignment'
+  | 'SpreadElement' | 'StringLiteral' | 'TrueKeyword' | 'TypeAliasDeclaration' | 'TypeAssertionExpression'
+  | 'TypeLiteral' | 'TypeQuery' | 'TypeReference' | 'VariableDeclaration' | 'VariableDeclarationList' | 'VariableStatement';
+
+/** A set of kinds that is not one kind. */
+export type NodeGroupName = 'BreakOrContinueStatement' | 'Expression' | 'StringLiteralLike';
+
+export type ModifierName = 'abstract' | 'async' | 'default' | 'export';
+
+/** A child that is one node. The name is the property the classic API reads. */
+export type NodeRole =
+  | 'argumentExpression' | 'body' | 'dotDotDotToken' | 'exportClause' | 'exprName' | 'expression' | 'importClause'
+  | 'initializer' | 'left' | 'moduleSpecifier' | 'name' | 'namedBindings' | 'operand' | 'operatorToken' | 'propertyName'
+  | 'questionToken' | 'right' | 'type' | 'typeName' | 'whenFalse' | 'whenTrue';
+
+/** A child that is a list of nodes. Absent gives an empty list. */
+export type NodeListRole =
+  | 'arguments' | 'elements' | 'heritageClauses' | 'members' | 'modifiers' | 'parameters' | 'properties' | 'statements'
+  | 'typeArguments' | 'typeParameters' | 'types';
+
+export type NodeFact =
+  | 'isAssignmentOperator' | 'isConst' | 'isDeclarationFile' | 'isExportEquals' | 'isExternalModule' | 'isTypeOnly';
+
+export type SymbolFact = 'alias' | 'class' | 'enum' | 'enumMember' | 'namespaceModule' | 'value' | 'valueModule';
+
+export type TypeFact =
+  | 'any' | 'array' | 'bigint' | 'bigintLiteral' | 'boolean' | 'booleanLiteral' | 'conditional' | 'esSymbol' | 'index'
+  | 'indexedAccess' | 'intersection' | 'never' | 'nonPrimitive' | 'null' | 'number' | 'numberLiteral' | 'string'
+  | 'stringLiteral' | 'stringMapping' | 'substitution' | 'templateLiteral' | 'tuple' | 'typeParameter' | 'undefined'
+  | 'union' | 'unknown' | 'void';
+
+export type TupleElementName = 'optional' | 'required' | 'rest' | 'variadic';
+
+export type SignatureKindName = 'call' | 'construct';

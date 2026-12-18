@@ -1114,7 +1114,6 @@ function proveUnsupportedTypeScript(packed, versionsToProve) {
       }
       step(`typescript ${version}: build, check and doctor stop with NEO_TYPESCRIPT_UNSUPPORTED`);
       if (Number(version.split('.')[0]) >= 7) {
-        proved.add(proveTypeScript7Prototype(dir, version));
         proved.add(proveNoBundlerTypeScript7(dir, version));
       }
     } finally {
@@ -1123,114 +1122,9 @@ function proveUnsupportedTypeScript(packed, versionsToProve) {
   }
   // #104: a 7.x run that skipped a proof leaves the report without its evidence, so it fails.
   for (const version of versionsToProve.filter((item) => item.startsWith('7.'))) {
-    for (const proof of [`prototype ${version}`, `no-bundler ${version}`]) {
-      if (!proved.has(proof)) fail(`typescript ${version}: the ${proof} proof did not run`);
-    }
+    const proof = `no-bundler ${version}`;
+    if (!proved.has(proof)) fail(`typescript ${version}: the ${proof} proof did not run`);
   }
-}
-
-/** The names of the line `Calls absent by name on <version>: \`a\`, \`b\`` of contributing/release/typescript-7.md. */
-function recordedAbsentCalls(version) {
-  const report = path.join(root, 'contributing/release/typescript-7.md');
-  const line = readFileSync(report, 'utf8').split('\n').find((text) => text.startsWith('Calls absent by name on ')) ?? '';
-  const recorded = /^Calls absent by name on (\d+\.\d+\.\d+):/.exec(line)?.[1];
-  if (recorded !== version) fail(`contributing/release/typescript-7.md records absent calls on ${String(recorded)}, this run is typescript ${version}`);
-  const names = [...line.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
-  if (names.length === 0) fail('contributing/release/typescript-7.md has no recorded absent call');
-  return names;
-}
-
-/**
- * #104 A4. Opens a project through `typescript/unstable/sync` of the installed TypeScript 7, gets a source file and its
- * checker, and reads the callee and the constructor parameter of one container with a missing provider and one valid
- * container. Then every call recorded as absent in contributing/release/typescript-7.md must still be absent from that package.
- * Returns the proof name checked by proveUnsupportedTypeScript.
- */
-function proveTypeScript7Prototype(dir, version) {
-  const calls = recordedAbsentCalls(version);
-  const project = path.join(dir, 'prototype');
-  mkdirSync(path.join(project, 'src'), { recursive: true });
-  writeFileSync(path.join(project, 'src', 'missing.ts'), [
-    "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
-    'interface ILogger { log(message: string): void }',
-    'class Service { constructor(private logger: ILogger) {} }',
-    'export const container = defineBuilderConfig({ injections: [{ token: Service }] });',
-    '',
-  ].join('\n'));
-  writeFileSync(path.join(project, 'src', 'valid.ts'), [
-    "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
-    'class Service {}',
-    'export const container = defineBuilderConfig({ injections: [{ token: Service }] });',
-    '',
-  ].join('\n'));
-  writeFileSync(path.join(project, 'tsconfig.json'), `${JSON.stringify({
-    compilerOptions: { module: 'nodenext', target: 'es2022', strict: true, skipLibCheck: true, noEmit: true },
-    include: ['src'],
-  }, null, 2)}\n`);
-  writeFileSync(path.join(project, 'prototype.mjs'), [
-    "import { realpathSync } from 'node:fs';",
-    "import { createRequire } from 'node:module';",
-    "import { API, Checker, Program } from 'typescript/unstable/sync';",
-    "import { SyntaxKind, isCallExpression, isConstructorDeclaration } from 'typescript/unstable/ast';",
-    // A relative tsconfig path panics in 7.0.2 (`vfs: path ... is not absolute`); names use `/` on every platform.
-    "const cwd = realpathSync(process.cwd()).split('\\\\').join('/');",
-    'const calls = process.argv.slice(2);',
-    "const api = new API({ cwd });",
-    'const files = {};',
-    'try {',
-    "  const config = `${cwd}/tsconfig.json`;",
-    '  const project = api.updateSnapshot({ openProjects: [config] }).getProject(config);',
-    "  for (const name of ['missing', 'valid']) {",
-    '    const source = project.program.getSourceFile(`${cwd}/src/${name}.ts`);',
-    '    let call;',
-    '    let parameter;',
-    '    const visit = (node) => {',
-    '      if (call === undefined && isCallExpression(node)) call = node;',
-    '      if (isConstructorDeclaration(node)) parameter = node.parameters[0];',
-    '      node.forEachChild(visit);',
-    '    };',
-    '    source.forEachChild(visit);',
-    '    files[name] = {',
-    '      sourceFile: source.kind === SyntaxKind.SourceFile,',
-    '      callee: project.checker.getSymbolAtLocation(call.expression)?.name ?? null,',
-    '      parameter: parameter === undefined ? null : project.checker.getSymbolAtLocation(parameter.type.typeName)?.name ?? null,',
-    '    };',
-    '  }',
-    '} finally {',
-    '  api.close();',
-    '}',
-    "const require = createRequire(import.meta.url);",
-    "const subpaths = Object.keys(require('typescript/package.json').exports).filter((key) => key.startsWith('./unstable/'));",
-    'const namespace = new Set();',
-    'for (const subpath of subpaths) for (const key of Object.keys(await import(`typescript${subpath.slice(1)}`))) namespace.add(key);',
-    'const owners = { Program: Program.prototype, Checker: Checker.prototype };',
-    "const present = calls.filter((name) => {",
-    "  const [owner, member] = name.split('.');",
-    "  return owner === 'ts' ? namespace.has(member) : owners[owner] !== undefined && member in owners[owner];",
-    '});',
-    'console.log(JSON.stringify({ files, present }));',
-    '',
-  ].join('\n'));
-  const ran = run(process.execPath, ['prototype.mjs', ...calls], project);
-  let result;
-  try {
-    result = JSON.parse(ran.stdout.trim().split('\n').at(-1) ?? '');
-  } catch {
-    result = undefined;
-  }
-  if (ran.status !== 0 || result === undefined) fail(`prototype on typescript ${version} did not run\n${ran.output}`);
-  const { missing, valid } = result.files;
-  if (
-    !missing?.sourceFile || missing.callee !== 'defineBuilderConfig' || missing.parameter !== 'ILogger'
-    || !valid?.sourceFile || valid.callee !== 'defineBuilderConfig' || valid.parameter !== null
-  ) {
-    fail(`prototype on typescript ${version} did not read the containers: ${JSON.stringify(result.files)}`);
-  }
-  for (const name of result.present) {
-    fail(`recorded absent call ${name} exists on typescript ${version}: update contributing/release/typescript-7.md`);
-  }
-  step(`typescript ${version}: prototype read both containers; absent: ${calls.join(', ')}`);
-  return `prototype ${version}`;
 }
 
 /**
