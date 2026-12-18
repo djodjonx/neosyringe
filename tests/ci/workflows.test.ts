@@ -35,6 +35,33 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** Parse `X.Y.Z` as three numbers, or null when the string has any other shape. */
+function parseVersion(value: string): [number, number, number] | null {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(value);
+  return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
+}
+
+/**
+ * The release-please rule: every `release-as` of `config.packages` is absent, or strictly above the
+ * version of the same key in `manifest` (major, minor, patch compared as numbers). Throws otherwise.
+ */
+function assertReleaseAsAboveManifest(config: unknown, manifest: unknown): void {
+  if (!isRecord(config) || !isRecord(config.packages)) throw new Error('release-please config has no packages');
+  if (!isRecord(manifest)) throw new Error('release-please manifest is not an object');
+  for (const [name, entry] of Object.entries(config.packages)) {
+    if (!isRecord(entry) || !('release-as' in entry)) continue;
+    const pin = entry['release-as'];
+    const pinned = typeof pin === 'string' ? parseVersion(pin) : null;
+    if (pinned === null) throw new Error(`${name}: release-as ${JSON.stringify(pin)} is not X.Y.Z`);
+    const published = manifest[name];
+    const current = typeof published === 'string' ? parseVersion(published) : null;
+    if (current === null) throw new Error(`${name}: manifest version ${JSON.stringify(published)} is not X.Y.Z`);
+    const above =
+      pinned[0] !== current[0] ? pinned[0] > current[0] : pinned[1] !== current[1] ? pinned[1] > current[1] : pinned[2] > current[2];
+    if (!above) throw new Error(`${name}: release-as ${pin} is not above the manifest version ${published}`);
+  }
+}
+
 function stringList(value: unknown): string[] {
   if (typeof value === 'string') return [value];
   if (!Array.isArray(value)) return [];
@@ -760,22 +787,53 @@ describe('CI workflows', () => {
     expect(config['bump-minor-pre-major']).toBe(true);
   });
 
-  it('release-please pins the six breaking package versions', () => {
+  it('release-please config keeps no release-as at or below the manifest', () => {
     const config: unknown = JSON.parse(readFileSync(path.join(root, 'release-please-config.json'), 'utf8'));
-    if (!isRecord(config) || !isRecord(config.packages)) throw new Error('release-please-config.json has no packages');
-    const packages = config.packages;
-    const releaseAs = (name: string): unknown => {
-      const entry = packages[name];
-      if (!isRecord(entry)) throw new Error(`${name} is not an object`);
-      return entry['release-as'];
-    };
-    expect(releaseAs('packages/neosyringe')).toBe('0.4.0');
-    expect(releaseAs('packages/unplugin')).toBe('0.7.0');
-    expect(releaseAs('packages/cli')).toBe('0.5.0');
-    expect(releaseAs('packages/lsp')).toBe('0.5.0');
-    expect(releaseAs('packages/ui')).toBe('0.3.0');
-    expect(releaseAs('packages/core')).toBe('4.0.0');
-    expect(releaseAs('packages/vscode-extension')).toBeUndefined();
+    const manifest: unknown = JSON.parse(readFileSync(path.join(root, '.release-please-manifest.json'), 'utf8'));
+    expect(() => assertReleaseAsAboveManifest(config, manifest)).not.toThrow();
+  });
+
+  it('a release-as equal to the manifest version throws with the package and both versions', () => {
+    const manifest = { 'packages/core': '4.0.0' };
+    const config = { packages: { 'packages/core': { 'release-as': '4.0.0' } } };
+    expect(() => assertReleaseAsAboveManifest(config, manifest)).toThrow(/packages\/core.*4\.0\.0.*4\.0\.0/);
+    const other = { packages: { 'packages/cli': { 'release-as': '0.5.0' } } };
+    expect(() => assertReleaseAsAboveManifest(other, { 'packages/cli': '0.5.0' })).toThrow(/packages\/cli/);
+  });
+
+  it('a release-as compares major, minor and patch as numbers', () => {
+    const pin = (version: string, manifestVersion: string): void =>
+      assertReleaseAsAboveManifest({ packages: { p: { 'release-as': version } } }, { p: manifestVersion });
+    expect(() => pin('0.5.0', '0.4.6')).not.toThrow();
+    expect(() => pin('0.10.0', '0.9.0')).not.toThrow();
+    expect(() => pin('1.0.0', '0.9.9')).not.toThrow();
+    expect(() => pin('1.2.4', '1.2.3')).not.toThrow();
+    expect(() => pin('1.3.3', '1.2.3')).not.toThrow();
+    expect(() => pin('2.2.3', '1.2.3')).not.toThrow();
+    expect(() => pin('0.4.9', '0.5.0')).toThrow(/p.*0\.4\.9.*0\.5\.0/);
+    expect(() => pin('0.2.3', '1.2.3')).toThrow(/1\.2\.3/);
+    expect(() => pin('1.1.3', '1.2.3')).toThrow(/1\.1\.3/);
+    expect(() => pin('1.2.2', '1.2.3')).toThrow(/1\.2\.2/);
+  });
+
+  it('no pin and an empty packages pass, a malformed release-as throws', () => {
+    expect(() => assertReleaseAsAboveManifest({ packages: {} }, {})).not.toThrow();
+    expect(() =>
+      assertReleaseAsAboveManifest({ packages: { p: { 'package-name': 'p' }, q: {} } }, { p: '1.0.0', q: '2.0.0' }),
+    ).not.toThrow();
+    for (const bad of ['4.0', '4.0.0.1', 'v4.0.0', '4.0.x', '', '4.0.0-rc.1']) {
+      expect(() => assertReleaseAsAboveManifest({ packages: { p: { 'release-as': bad } } }, { p: '1.0.0' }), bad).toThrow(/p/);
+    }
+    expect(() => assertReleaseAsAboveManifest({ packages: { p: { 'release-as': 4 } } }, { p: '1.0.0' })).toThrow(/p/);
+  });
+
+  it('RELEASE.md no longer lists the six release-as pins and states the rule', () => {
+    const text = readFileSync(path.join(root, 'RELEASE.md'), 'utf8');
+    expect(text).not.toContain('Versions fixées pour la ligne B');
+    const rows = text.split('\n').filter((line) => line.startsWith('| `packages/'));
+    expect(rows).toEqual([]);
+    expect(text).toContain('2026-12-17');
+    expect(text).toContain('strictement supérieur');
   });
 
   it('windows job fails visibly: no continue-on-error', () => {
