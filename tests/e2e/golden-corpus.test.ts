@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import ts from 'typescript';
@@ -24,6 +24,7 @@ import {
   copiesOf,
   diagnosticsOf,
   generatedCode,
+  isInside,
   pluginOutputOf,
   tokensManifestOf,
   transformerOutputOf,
@@ -229,6 +230,39 @@ describe('golden corpus', () => {
         rmSync(copy, { recursive: true, force: true });
       }
     }
+  }, SLOW);
+
+  it('declarations are written below the scratch dir only, on every platform', () => {
+    // On Windows the temp dir and the checkout may sit on two drives: path.relative then gives an absolute path, with no `..`.
+    expect(isInside('C:\\Temp\\scratch', 'C:/Temp/scratch/dist/kit.d.ts', path.win32)).toBe(true);
+    expect(isInside('C:\\Temp\\scratch', 'D:/a/repo/packages/neosyringe/src/index.d.ts', path.win32), 'another drive').toBe(false);
+    expect(isInside('C:\\Temp\\scratch', 'C:/Users/packages/neosyringe/src/index.d.ts', path.win32), 'same drive, above').toBe(false);
+    expect(isInside('/tmp/scratch', '/tmp/scratch/dist/kit.d.ts', path.posix)).toBe(true);
+    expect(isInside('/tmp/scratch', '/repo/packages/neosyringe/src/index.d.ts', path.posix)).toBe(false);
+  });
+
+  it('a run of the corpus writes nothing under packages/*/src', () => {
+    // `pnpm build` is older than a rewritten source: scripts/ci/consumer-dist.mjs then refuses the build output.
+    const snapshot = (): string[] => {
+      const lines: string[] = [];
+      const walk = (dir: string): void => {
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) walk(full);
+          else lines.push(`${path.relative(REPO_ROOT, full)} ${String(statSync(full).mtimeMs)}`);
+        }
+      };
+      for (const pkg of readdirSync(path.join(REPO_ROOT, 'packages'))) {
+        const src = path.join(REPO_ROOT, 'packages', pkg, 'src');
+        if (existsSync(src)) walk(src);
+      }
+      return lines.sort();
+    };
+    const before = snapshot();
+    for (const golden of goldenCases().filter((item) => ['production-http-src-container', 'diag-NEO_CYCLE'].includes(item.name))) {
+      tokensManifestOf(golden);
+    }
+    expect(snapshot(), 'a file under packages/*/src was written or added').toEqual(before);
   }, SLOW);
 
   it('golden:update script and workflows', () => {
