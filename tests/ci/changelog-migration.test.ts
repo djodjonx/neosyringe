@@ -194,6 +194,7 @@ describe('B10 changelog and migration', () => {
     expect(entry[0]).toContain('AnalysisContext');
     expect(entry[0]).toContain('TSContext.projectRoot');
     expect(entry[0]).toContain('runWithProjectRoot');
+    expect(entry[0]).toContain('new TokenResolverService(checker, root');
     const row = migration.split('\n').filter((line) => line.startsWith('|') && line.includes('(MG-45)'));
     expect(row).toHaveLength(1);
     expect(row[0]).toContain('AnalysisContext');
@@ -201,6 +202,7 @@ describe('B10 changelog and migration', () => {
     expect(row[0]).toContain('runWithProjectRoot');
     expect(row[0]).toContain('new Analyzer');
     expect(row[0]).toContain('TypeError');
+    expect(row[0]).toContain('new TokenResolverService(checker, root');
   });
 
   it('B10 MG-43 is a migration row and a breaking changelog entry', () => {
