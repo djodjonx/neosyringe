@@ -893,12 +893,7 @@ function analysisErrorsOfValidation(errors: readonly GraphValidationError[]): An
  * `identity.root` is the root the artifact key sees. A host program has none: the directory it was created in is not a
  * project root, so the key stays the unrooted one.
  */
-function compileWith(
-  input: SessionInput,
-  resolved: ResolvedSessionConfig | undefined,
-  context: AnalysisContext,
-  identity: { root: string | undefined } = { root: context.root },
-): SessionOutput {
+function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | undefined, context: AnalysisContext, identity: { root: string | undefined } = { root: context.root }): SessionOutput {
   const key = programFileName(input.id);
   if (!input.hostProgram && !callsCanReachNeoSyringe(input.filterSource ?? input.code, key, resolved?.options ?? {}, input.state.filterMemo)) {
     return { code: input.code, map: null };
