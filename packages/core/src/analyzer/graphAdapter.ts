@@ -27,6 +27,7 @@ import { getSimpleName } from './utils/TokenUtils';
 import type { TokenResolverService } from './shared/TokenResolverService';
 import { declaredFactoryEdges, stampRegistration, valueCaptureFor } from './shared/registrationGraph';
 import { aliasMismatchMessage, aliasTypeMismatch } from './shared/aliasLinks';
+import { createClassReferences, originOf, type ClassReferences } from './shared/plainFacts';
 import { isRegistrationKeyNode } from './shared/registrationKeys';
 import { SHARED_STATEMENT_MESSAGE, UNSUPPORTED_SHAPE_MESSAGE, UnsupportedContainerShapeError } from './errors/registrationErrors';
 
@@ -60,27 +61,28 @@ function shapeError(
  * Returns false if the positions could not be determined.
  */
 export function positionsOfCall(node: ts.CallExpression, graph: DependencyGraph): boolean {
+  const api = TSContext.ts;
   const parent = node.parent;
 
   // Case 1: const varName = defineBuilderConfig(...)
-  if (TSContext.ts.isVariableDeclaration(parent) && TSContext.ts.isIdentifier(parent.name)) {
+  if (api.isVariableDeclaration(parent) && api.isIdentifier(parent.name)) {
     graph.exportedVariableName = parent.name.text;
 
     let current: ts.Node = parent;
-    while (current && !TSContext.ts.isVariableStatement(current)) {
+    while (current && !api.isVariableStatement(current)) {
       current = current.parent;
     }
-    if (!current || !TSContext.ts.isVariableStatement(current)) return false;
+    if (!current || !api.isVariableStatement(current)) return false;
 
     graph.variableStatementStart = current.getStart();
 
-    const modifiers = TSContext.ts.canHaveModifiers(current)
-      ? TSContext.ts.getModifiers(current)
+    const modifiers = api.canHaveModifiers(current)
+      ? api.getModifiers(current)
       : undefined;
 
     if (modifiers) {
-      const hasExport = modifiers.some(m => m.kind === TSContext.ts.SyntaxKind.ExportKeyword);
-      const hasDefault = modifiers.some(m => m.kind === TSContext.ts.SyntaxKind.DefaultKeyword);
+      const hasExport = modifiers.some(m => m.kind === api.SyntaxKind.ExportKeyword);
+      const hasDefault = modifiers.some(m => m.kind === api.SyntaxKind.DefaultKeyword);
       graph.variableExportModifier = hasExport && hasDefault ? 'export default' : hasExport ? 'export' : 'none';
     } else {
       graph.variableExportModifier = 'none';
@@ -92,7 +94,7 @@ export function positionsOfCall(node: ts.CallExpression, graph: DependencyGraph)
   // NOTE: for `export default expr`, TypeScript's `isExportEquals` is `undefined`,
   // not `false` — only `export = expr` (CommonJS-style) sets it to `true`. A strict
   // `=== false` check here silently never matches real `export default` syntax.
-  if (TSContext.ts.isExportAssignment(parent) && parent.isExportEquals !== true) {
+  if (api.isExportAssignment(parent) && parent.isExportEquals !== true) {
     graph.variableExportModifier = 'export default';
     graph.variableStatementStart = parent.getStart();
     return true;
@@ -155,11 +157,15 @@ export class GraphAdapter {
   private readonly dependencyResolver: DependencyResolver;
   private readonly parentResolver: ParentContainerResolver;
   private readonly parentGraphs = new Map<string, DependencyGraph>();
+  private readonly api: typeof ts;
+  private readonly classes: ClassReferences;
 
   constructor(
     private readonly env: AdapterEnv,
     private readonly collection: ConfigCollection,
   ) {
+    this.api = TSContext.ts;
+    this.classes = createClassReferences(this.api, env.root);
     this.dependencyResolver = new DependencyResolver(env.checker, env.tokens);
     this.parentResolver = new ParentContainerResolver(
       (parent) => this.parentGraphOf(parent),
@@ -573,7 +579,18 @@ export class GraphAdapter {
     return true;
   }
 
+  /** The plain facts beside the compiler objects of a registration (#315). Nothing reads them yet. */
+  private stampPlainFacts(service: ServiceDefinition): void {
+    const { implementationSymbol, tokenSymbol, registrationNode } = service;
+    if (implementationSymbol) service.implementationClass = this.classes.of(implementationSymbol);
+    if (tokenSymbol) service.tokenClass = this.classes.of(tokenSymbol);
+    service.registrationOrigin = originOf(registrationNode);
+    const property = this.api.isObjectLiteralExpression(registrationNode) ? propertyAssignment(registrationNode, 'token') : undefined;
+    if (property) service.tokenPropertyOrigin = originOf(property);
+  }
+
   private addToGraph(isMulti: boolean, tokenId: TokenId, node: DependencyNode, graph: DependencyGraph): void {
+    this.stampPlainFacts(node.service);
     stampRegistration(node.service, node.service.registrationNode, graph.containerKey, this.env.root);
     if (isMulti) {
       if (!graph.multiNodes) graph.multiNodes = new Map();

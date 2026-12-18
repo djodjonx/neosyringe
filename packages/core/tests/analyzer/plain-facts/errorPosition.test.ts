@@ -8,9 +8,18 @@ const DUPLICATE = `${HEAD}interface IA {}\nclass Impl {}\nexport const c = defin
 
 const LAST = `${HEAD}\nexport const list = [defineBuilderConfig({ name: "C", injections: [] })];`;
 
-/** One source per error type. `start` is the offset of the text the error points at, when the test knows it. */
-const SOURCES: { label: string; type: PlainError['type']; text: string; start?: number; end?: number }[] = [
-  { label: 'duplicate', type: 'duplicate', text: DUPLICATE, start: DUPLICATE.lastIndexOf('{ token'), end: DUPLICATE.lastIndexOf(' },') + 2 },
+/** One source per error type. `spans` are the texts the errors point at (start, end), when the test knows them. */
+const SOURCES: { label: string; type: PlainError['type']; text: string; spans?: [number, number][] }[] = [
+  {
+    label: 'duplicate',
+    type: 'duplicate',
+    text: DUPLICATE,
+    // The diagnostics point at the `token` property, the graph at the whole registration.
+    spans: [
+      [DUPLICATE.lastIndexOf('token: useInterface<IA>()'), DUPLICATE.lastIndexOf('token: useInterface<IA>()') + 'token: useInterface<IA>()'.length],
+      [DUPLICATE.lastIndexOf('{ token'), DUPLICATE.lastIndexOf('{ token') + '{ token: useInterface<IA>(), provider: Impl }'.length],
+    ],
+  },
   {
     label: 'type-mismatch',
     type: 'type-mismatch',
@@ -37,16 +46,14 @@ const SOURCES: { label: string; type: PlainError['type']; text: string; start?: 
     label: 'first line',
     type: 'unsupported',
     text: `defineBuilderConfig({ name: "X", injections: [] });\nimport { defineBuilderConfig } from '@djodjonx/neosyringe';\n`,
-    start: 0,
-    end: 'defineBuilderConfig({ name: "X", injections: [] })'.length,
+    spans: [[0, 'defineBuilderConfig({ name: "X", injections: [] })'.length]],
   },
   {
     // The error is on the last line, and the file has no line break after it.
     label: 'last line',
     type: 'unsupported',
     text: LAST,
-    start: LAST.lastIndexOf('defineBuilderConfig('),
-    end: LAST.lastIndexOf(')]') + 1,
+    spans: [[LAST.lastIndexOf('defineBuilderConfig('), LAST.lastIndexOf(')]') + 1]],
   },
 ];
 
@@ -76,10 +83,12 @@ describe('error position', () => {
         const build = new DuplicateRegistrationError(error.message, error.node, error.sourceFile);
         expect(error.origin, source.label).toEqual({ file: error.sourceFile.fileName, start, length: build.endOffset - start });
         expect({ line: error.line, character: error.character }, source.label).toEqual({ line: build.line, character: build.character });
-        if (source.start === undefined) continue;
+        if (source.spans === undefined) continue;
         // The position of a text the test wrote itself, not read from the node.
-        const before = source.text.slice(0, source.start).split('\n');
-        expect(error.origin, source.label).toMatchObject({ start: source.start, length: (source.end ?? source.start) - source.start });
+        const span = source.spans.find(([from]) => from === start);
+        expect(span, `${source.label}: the error starts at a text the test knows`).toBeDefined();
+        expect(error.origin?.length, source.label).toBe((span?.[1] ?? 0) - start);
+        const before = source.text.slice(0, start).split('\n');
         expect({ line: error.line, character: error.character }, source.label).toEqual({
           line: before.length - 1,
           character: before[before.length - 1].length,
