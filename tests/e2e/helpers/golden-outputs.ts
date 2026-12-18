@@ -219,8 +219,10 @@ export function cliReportOf(): string {
 }
 
 /** True when `file` is `dir` or below it. `pathModule` is a parameter so a test can speak for Windows. */
-export function isInside(dir: string, file: string, pathModule: Pick<typeof path, 'relative'> = path): boolean {
-  return !pathModule.relative(dir, file).startsWith('..');
+export function isInside(dir: string, file: string, pathModule: Pick<typeof path, 'relative' | 'isAbsolute'> = path): boolean {
+  const relative = pathModule.relative(dir, file);
+  // Another drive gives an absolute path (Windows), the parent gives `..`.
+  return !relative.startsWith('..') && !pathModule.isAbsolute(relative);
 }
 
 /**
