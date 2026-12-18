@@ -1,0 +1,22 @@
+{
+  "analyzer": [
+    "AnalysisError", "Analyzer", "CollisionRegistry", "ContainerLookup", "DependencyGraph", "DependencyNode",
+    "DiagnosticCode", "ExplainResult", "NeoTokenError", "SourceOrigin", "SourceRewrite", "TokenResolverService",
+    "UnsupportedContainerShapeError", "ValidationMode", "attributeErrors", "buildRetentionReport",
+    "collectResolutionUsages", "containerLookupFor", "containerLookupOf", "explainRetention", "fixHintOfError",
+    "formatDiagnostic", "formatUnsupportedMarker", "projectReferencesMessage", "referenceListing",
+    "resolveNeoMarker", "resolveProjectConfig", "retentionEntries", "snapshotFor", "stableSeverityOf",
+    "textCallsResolve", "toActionableDiagnostic", "toStableDiagnostic", "toTsDiagnostic", "unresolvedMarkerCall"
+  ],
+  "generator": [
+    "CopyMapping", "Generator", "GraphValidationError", "GraphValidator", "ModuleHelpers", "NamePool", "Snapshot",
+    "reservedNamesOf", "resolveDebugFlag", "resolveTestOverridesFlag", "snapshotOfFiles", "writeTokensManifest"
+  ],
+  "context": [
+    "SUPPORTED_TYPESCRIPT", "TSContext", "checkTypeScript", "isPrerelease", "parseVersion", "satisfies",
+    "unsupportedTypeScriptMessage"
+  ],
+  "testing": [
+    "ConfigCollector", "HashUtils", "NormalizedDiagnostic", "analysisCounters", "memberKindOf", "normalizeDiagnostic"
+  ]
+}

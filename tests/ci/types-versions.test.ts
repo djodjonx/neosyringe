@@ -11,7 +11,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
 /** folder of packages/ -> the subpaths of `exports` that need a `typesVersions` key (the root `.` is not one). */
 const SUBPATHS: Readonly<Record<string, readonly string[]>> = {
-  core: ['analyzer', 'generator', 'context'],
+  core: ['analyzer', 'generator', 'context', 'testing'],
   ui: ['serialize'],
   unplugin: ['transformer'],
 };
@@ -29,7 +29,7 @@ function requireTypes(pkg: Record<string, unknown>, subpath: string): string | u
 }
 
 describe('typesVersions', () => {
-  it('typesVersions maps the five subpaths to the require types', () => {
+  it('typesVersions maps the six subpaths to the require types', () => {
     const found: Record<string, unknown> = {};
     for (const [folder, subpaths] of Object.entries(SUBPATHS)) {
       const pkg = manifest(folder);
@@ -51,5 +51,25 @@ describe('typesVersions', () => {
       if ('*' in star) expect(star['*'], `${folder} catch-all`).toEqual([rootTypes]);
     }
     expect(Object.keys(found).sort()).toEqual(['core', 'ui', 'unplugin']);
+  });
+
+  it('typesVersions maps testing to the require types of the testing entry', () => {
+    const pkg = manifest('core');
+    const star = isRecord(pkg.typesVersions) ? pkg.typesVersions['*'] : undefined;
+    const require = requireTypes(pkg, './testing');
+    expect(require, 'exports["./testing"].require.types').toBe('./dist/app/testing.d.cts');
+    expect(isRecord(star) ? star.testing : undefined, 'typesVersions["*"].testing').toEqual([require]);
+    const exported = isRecord(pkg.exports) ? pkg.exports['./testing'] : undefined;
+    const imported = isRecord(exported) && isRecord(exported.import) ? exported.import : undefined;
+    expect(imported?.types, 'exports["./testing"].import.types').toBe('./dist/app/testing.d.mts');
+    expect(imported?.default, 'exports["./testing"].import.default').toBe('./dist/app/testing.mjs');
+    // the build emits the entry, and the source maps resolve it for the type checker
+    expect(readFileSync(path.join(root, 'packages/core/tsdown.config.ts'), 'utf8')).toContain("'src/app/testing.ts'");
+    for (const file of ['tsconfig.json', 'tests/e2e/fixtures/tsconfig.harness.json']) {
+      const paths = recordOf(readFileSync(path.join(root, file), 'utf8'), file);
+      const compiler = isRecord(paths.compilerOptions) ? paths.compilerOptions : {};
+      const map = isRecord(compiler.paths) ? compiler.paths : {};
+      expect(JSON.stringify(map['@djodjonx/neosyringe-core/testing']), `${file} maps the testing entry`).toMatch(/packages\/core\/src\/app\/testing\.ts/);
+    }
   });
 });
