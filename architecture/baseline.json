@@ -1,0 +1,11 @@
+{
+  "layerViolations": [],
+  "typescriptImports": [],
+  "unlayeredFiles": [],
+  "globalCompilerReads": 0,
+  "ambientRootReads": 0,
+  "longFunctions": [],
+  "wideFunctions": [],
+  "importCycles": [],
+  "compilerSurface": {}
+}
