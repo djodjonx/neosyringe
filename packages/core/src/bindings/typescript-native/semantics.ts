@@ -101,9 +101,7 @@ function typeReads(
     },
     substitutionBaseOf: (type) => {
       const target = asType(type);
-      if ((target.flags & flags('Substitution')) === 0) return undefined;
-      const base: unknown = Reflect.get(target, 'baseType');
-      return base === undefined ? undefined : (base as NativeType);
+      return (target.flags & flags('Substitution')) === 0 ? undefined : target.getBaseType();
     },
   };
 }

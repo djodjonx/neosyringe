@@ -39,7 +39,7 @@ export function createSyntax(compiler: NativeCompiler): Syntax {
       const token: unknown = Reflect.get(node, 'operator') ?? Reflect.get(node, 'token');
       return typeof token === 'number' ? kindName(token) : undefined;
     },
-    nameOfDeclaration: (node) => childOf(node, 'name'),
+    nameOfDeclaration: (node) => nameOfDeclaration(compiler, kindOf, asNode(node)),
     childOf: (node, role) => childOf(node, isHeritageType(asNode(node)) && role === 'expression' ? 'typeName' : role),
     childrenOf,
   };
@@ -77,4 +77,20 @@ function hasFact(compiler: NativeCompiler, node: NativeNode, fact: NodeFact): bo
   const flag = NODE_FACT_FLAGS[fact];
   if (flag !== undefined) return (node.flags & enumMember('typescript/ast NodeFlags', compiler.ast.NodeFlags, flag)) !== 0;
   return flagProperty(node, fact);
+}
+
+/** The classic `ts.getNameOfDeclaration`: the native one lacks the name of a static element access, `table['key'] = 1`. */
+function nameOfDeclaration(
+  compiler: NativeCompiler,
+  kindOf: (node: NativeNode) => SyntaxKindName | 'Other',
+  node: NativeNode,
+): NodeRef | undefined {
+  const name: unknown = (compiler.ast.getNameOfDeclaration as (node: NativeNode) => unknown)(node);
+  if (typeof name === 'object' && name !== null && typeof Reflect.get(name, 'pos') === 'number') return name as NodeRef;
+  if (kindOf(node) !== 'ElementAccessExpression') return undefined;
+  const argument = childOf(node, 'argumentExpression');
+  const target = childOf(node, 'expression');
+  const literal = argument === undefined ? 'Other' : kindOf(argument as NativeNode);
+  const bindable = target !== undefined && ['Identifier', 'PropertyAccessExpression'].includes(kindOf(target as NativeNode));
+  return bindable && (literal === 'StringLiteral' || literal === 'NoSubstitutionTemplateLiteral' || literal === 'NumericLiteral') ? argument : undefined;
 }
