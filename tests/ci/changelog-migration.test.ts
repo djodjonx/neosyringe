@@ -82,7 +82,7 @@ describe('B10 changelog and migration', () => {
 
   it('B10 breaking-changes.md holds MG-01 to MG-44', () => {
     const ids = [...new Set([...read(TABLE).matchAll(/MG-\d+/g)].map((match) => match[0]))].sort();
-    expect(ids).toEqual(Array.from({ length: 44 }, (_, index) => `MG-${String(index + 1).padStart(2, '0')}`));
+    expect(ids).toEqual(Array.from({ length: 45 }, (_, index) => `MG-${String(index + 1).padStart(2, '0')}`));
   });
 
   it('B10 every breaking MG entry has a migration row and back, MG-01 to MG-44', () => {
@@ -94,7 +94,7 @@ describe('B10 changelog and migration', () => {
     expect(new Set(entries).size).toBe(entries.length);
     expect(new Set(rows).size).toBe(rows.length);
     expect([...entries].sort()).toEqual([...rows].sort());
-    expect(entries.sort()).toEqual(['MG-01', 'MG-02', 'MG-03', 'MG-04', 'MG-05', 'MG-06', 'MG-07', 'MG-08', 'MG-09', 'MG-10', 'MG-11', 'MG-12', 'MG-13', 'MG-14', 'MG-15', 'MG-16', 'MG-17', 'MG-18', 'MG-19', 'MG-20', 'MG-21', 'MG-22', 'MG-23', 'MG-24', 'MG-25', 'MG-26', 'MG-27', 'MG-28', 'MG-29', 'MG-30', 'MG-31', 'MG-32', 'MG-33', 'MG-34', 'MG-35', 'MG-36', 'MG-37', 'MG-38', 'MG-39', 'MG-40', 'MG-41', 'MG-42', 'MG-43', 'MG-44']);
+    expect(entries.sort()).toEqual(['MG-01', 'MG-02', 'MG-03', 'MG-04', 'MG-05', 'MG-06', 'MG-07', 'MG-08', 'MG-09', 'MG-10', 'MG-11', 'MG-12', 'MG-13', 'MG-14', 'MG-15', 'MG-16', 'MG-17', 'MG-18', 'MG-19', 'MG-20', 'MG-21', 'MG-22', 'MG-23', 'MG-24', 'MG-25', 'MG-26', 'MG-27', 'MG-28', 'MG-29', 'MG-30', 'MG-31', 'MG-32', 'MG-33', 'MG-34', 'MG-35', 'MG-36', 'MG-37', 'MG-38', 'MG-39', 'MG-40', 'MG-41', 'MG-42', 'MG-43', 'MG-44', 'MG-45']);
   });
 
   it('B10 MG-38 is a migration row and a breaking changelog entry', () => {
@@ -183,6 +183,24 @@ describe('B10 changelog and migration', () => {
     expect(row[0]).toContain('NEO_CONFIG_UNSUPPORTED');
     expect(row[0]).toContain('unknown');
     expect(row[0]).toContain('lifecyle');
+  });
+
+  it('B10 MG-45 is a migration row and a breaking changelog entry', () => {
+    const changelog = read('contributing/release/candidate-changelog.md');
+    const migration = read(TABLE);
+    const entry = changelog.split('\n').filter((line) => line.startsWith('- ') && line.includes('**Breaking** [MG-45]'));
+    expect(entry).toHaveLength(1);
+    expect(entry[0]).toContain('@djodjonx/neosyringe-core');
+    expect(entry[0]).toContain('AnalysisContext');
+    expect(entry[0]).toContain('TSContext.projectRoot');
+    expect(entry[0]).toContain('runWithProjectRoot');
+    const row = migration.split('\n').filter((line) => line.startsWith('|') && line.includes('(MG-45)'));
+    expect(row).toHaveLength(1);
+    expect(row[0]).toContain('AnalysisContext');
+    expect(row[0]).toContain('TSContext.projectRoot');
+    expect(row[0]).toContain('runWithProjectRoot');
+    expect(row[0]).toContain('new Analyzer');
+    expect(row[0]).toContain('TypeError');
   });
 
   it('B10 MG-43 is a migration row and a breaking changelog entry', () => {
