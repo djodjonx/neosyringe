@@ -1,4 +1,4 @@
-import type { DependencyGraph, TokenId } from '../analyzer/types';
+import type { DependencyGraph, TokenId } from '../model/graph';
 import {
   concat,
   fragment,
@@ -21,7 +21,7 @@ import { formatTokenText, inlineRefs, type HelperRefs, type ModuleHelpers } from
 import { boundGuard, boundInitializeGuard, hasScopeInputs, inputConstructor, inputMembers } from './inputEmitter';
 import { DEFAULT_MANY_NAMES, emitManyAliases, emitOverrideAliases, emitResolveMany, type ManyNames } from './manyEmitter';
 import { noProviderTypes, type GetProviderTypes } from './providerTypes';
-import { aliasPlanOf } from '../analyzer/shared/aliasLinks';
+import { aliasPlanOf } from '../model/aliasPlan';
 import {
   aliasReadExpressions,
   constructionExpression,

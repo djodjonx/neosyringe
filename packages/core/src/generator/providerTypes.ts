@@ -1,6 +1,6 @@
 import type * as ts from 'typescript';
 import { TSContext } from '../TSContext';
-import type { DependencyNode, ServiceDefinition, TypeReference } from '../analyzer/types';
+import type { DependencyNode, ServiceDefinition, TypeReference } from '../model/graph';
 
 /**
  * What a generated getter answers for one registration, as type text the generated file can write.

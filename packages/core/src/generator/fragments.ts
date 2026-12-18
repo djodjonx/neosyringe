@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { SourceOrigin, SourceRewrite } from '../analyzer/types';
+import type { SourceOrigin, SourceRewrite } from '../model/graph';
 
 /**
  * Helpers an emitter can ask for by id. Only the two generic resolvers are named here:

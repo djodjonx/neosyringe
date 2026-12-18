@@ -1,4 +1,4 @@
-import type { DependencyNode, TokenId } from '../analyzer/types';
+import type { DependencyNode, TokenId } from '../model/graph';
 
 /**
  * Sorts service tokens in dependency order (dependencies before dependents).

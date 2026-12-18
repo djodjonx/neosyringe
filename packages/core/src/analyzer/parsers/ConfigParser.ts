@@ -624,9 +624,5 @@ export function sealOpenParent(graph: DependencyGraph): void {
   if (graph.optimizationMode === 'closed' || graph.optimizationMode === 'open') return;
 }
 
-/** Tokens a closed container exports. Eager ids are not included. ADR006 lines 29-31. */
-export function exportedRootIds(graph: DependencyGraph): { single: TokenId[]; multi: TokenId[] } {
-  const single = graph.publicRoots ?? [];
-  const multi = graph.publicMultiRoots ?? [];
-  return { single: [...single], multi: [...multi] };
-}
+// `exportedRootIds` lives in `model/exportedRoots.ts`. This path keeps its name.
+export { exportedRootIds } from '../../model/exportedRoots';

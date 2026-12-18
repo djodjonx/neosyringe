@@ -1,13 +1,13 @@
 import type { Node, ObjectLiteralExpression, SourceFile } from 'typescript';
-import { DependencyGraph, DependencyNode, DiagnosticReason, TokenId } from '../analyzer/types';
-import { getSimpleName } from '../analyzer/utils/TokenUtils';
+import { DependencyGraph, DependencyNode, DiagnosticReason, TokenId } from '../model/graph';
+import { getSimpleName } from '../model/tokenName';
 import {
   MULTI_ONLY_CODE,
   MULTI_ONLY_REASON,
   consumerNameOf,
   multiOnlyParameterMessage,
   requiredClassEdges,
-} from '../analyzer/shared/multiOnlyParameter';
+} from '../model/multiOnlyParameter';
 import { TSContext } from '../TSContext';
 import { cycleEdges, cycleGroups, type CycleMember } from './cycleSearch';
 

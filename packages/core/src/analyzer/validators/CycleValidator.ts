@@ -2,8 +2,8 @@ import type { AnalysisError, ConfigGraph, InjectionInfo, ServiceDefinition, Toke
 import type { IValidator, ValidationContext } from './Validator';
 import type { DependencyAnalyzer } from './DependencyAnalyzer';
 import { getSimpleName } from '../utils/TokenUtils';
-import { cycleEdges, cycleGroups } from '../../generator/cycleSearch';
-import type { CycleMember } from '../../generator/cycleSearch';
+import { cycleEdges, cycleGroups } from '../../model/cycleSearch';
+import type { CycleMember } from '../../model/cycleSearch';
 
 /**
  * Validates a ConfigGraph for circular dependencies using DFS.

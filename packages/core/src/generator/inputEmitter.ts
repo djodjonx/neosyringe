@@ -1,4 +1,4 @@
-import type { DependencyGraph, ScopeInput } from '../analyzer/types';
+import type { DependencyGraph, ScopeInput } from '../model/graph';
 import { realm } from './fragments';
 
 /**
