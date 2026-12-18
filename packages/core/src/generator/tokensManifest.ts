@@ -4,8 +4,8 @@ import * as ts from 'typescript';
 import { TSContext } from '../TSContext';
 import { resolveNeoMarker } from '../analyzer/shared/markerProvenance';
 import { TokenResolverService } from '../analyzer/shared/TokenResolverService';
-import type { TokenManifestEntry, TokenManifestTypeExport, TokensManifest } from '../analyzer/shared/tokensManifest';
-import { TOKENS_MANIFEST_SCHEMA_VERSION } from '../analyzer/shared/tokensManifest';
+import type { TokenManifestEntry, TokenManifestTypeExport, TokensManifest } from '../model/tokensManifest';
+import { TOKENS_MANIFEST_SCHEMA_VERSION } from '../model/tokensManifest';
 import { canonicalParts } from '../analyzer/shared/tokenDescriptor';
 
 export interface WriteTokensManifestInput {

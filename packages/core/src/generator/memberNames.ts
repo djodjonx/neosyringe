@@ -1,5 +1,5 @@
-import type { TokenId } from '../analyzer/types';
-import { FACTORY_NAME_SANITIZER } from '../analyzer/shared/constants';
+import type { TokenId } from '../model/graph';
+import { FACTORY_NAME_SANITIZER } from '../model/tokenName';
 
 /**
  * The names of the per-service members of a generated class: the creator, the two accessors, the reader of a multi token. A

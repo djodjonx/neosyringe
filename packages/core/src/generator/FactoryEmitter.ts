@@ -1,6 +1,6 @@
 import type * as ts from 'typescript';
-import type { DependencyGraph, DependencyNode, FactoryDependency, TokenId } from '../analyzer/types';
-import { getSimpleName } from '../analyzer/utils/TokenUtils';
+import type { DependencyGraph, DependencyNode, FactoryDependency, TokenId } from '../model/graph';
+import { getSimpleName } from '../model/tokenName';
 import {
   concat,
   fragment,
@@ -23,7 +23,7 @@ import {
 } from './factoryLeaseEmitter';
 import { inlineRefs, type HelperRefs } from './moduleHelpers';
 import { inputRead } from './inputEmitter';
-import { aliasPlanOf } from '../analyzer/shared/aliasLinks';
+import { aliasPlanOf } from '../model/aliasPlan';
 import { DEFAULT_MANY_NAMES, manyContextFunction, type ManyNames } from './manyEmitter';
 import { contextTypeName, signalTypeName } from './signalEmitter';
 import { observeBegin } from './observationEmitter';

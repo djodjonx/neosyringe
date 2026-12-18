@@ -1,4 +1,4 @@
-import type { DependencyGraph } from '../analyzer/types';
+import type { DependencyGraph } from '../model/graph';
 import { factoryContextType, type ManyNames } from './manyEmitter';
 import type { ModuleHelpers } from './moduleHelpers';
 import { realm } from './fragments';

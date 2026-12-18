@@ -4,29 +4,15 @@ import type * as ts from 'typescript';
 import { TSContext } from '../../TSContext';
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { canonicalPath } from './projectRelative';
+import { TOKENS_MANIFEST_SCHEMA_VERSION } from '../../model/tokensManifest';
+import type { TokenManifestEntry, TokenManifestTypeExport, TokensManifest } from '../../model/tokensManifest';
 
-/** Protocol v1. A manifest is generated, never hand-edited. */
-export const TOKENS_MANIFEST_SCHEMA_VERSION = 1;
-
-export interface TokenManifestTypeExport {
-  exportPath: string;
-  exportName: string;
-}
-
-export interface TokenManifestEntry {
-  exportPath: string;
-  exportName: string;
-  runtimeKey: string;
-  descriptor: string;
-  typeExport?: TokenManifestTypeExport;
-}
-
-export interface TokensManifest {
-  schemaVersion: number;
-  packageName: string;
-  contractVersion: string;
-  tokens: TokenManifestEntry[];
-}
+export {
+  TOKENS_MANIFEST_SCHEMA_VERSION,
+  type TokenManifestEntry,
+  type TokenManifestTypeExport,
+  type TokensManifest,
+} from '../../model/tokensManifest';
 
 export interface PublishedTokenRef {
   packageName: string;

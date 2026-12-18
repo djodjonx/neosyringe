@@ -205,9 +205,9 @@ describe('architecture ratchet', () => {
       'packages/core/src/typescriptSupport.ts',
     ]);
     expect(baseline.layerViolations).toContainEqual({
-      from: 'packages/core/src/analyzer/validators/CycleValidator.ts',
-      to: 'packages/core/src/generator/cycleSearch.ts',
-      rule: 'analyzer -> generator',
+      from: 'packages/core/src/generator/Generator.ts',
+      to: 'packages/core/src/analyzer/Analyzer.ts',
+      rule: 'generator -> analyzer',
     });
     expect(baseline.globalCompilerReads).toBeGreaterThan(0);
     expect(baseline.ambientRootReads).toBeGreaterThan(0);

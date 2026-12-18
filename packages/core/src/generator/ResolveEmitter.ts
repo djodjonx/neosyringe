@@ -1,10 +1,10 @@
-import type { DependencyGraph, DependencyNode, ServiceDefinition, TokenId } from '../analyzer/types';
+import type { DependencyGraph, DependencyNode, ServiceDefinition, TokenId } from '../model/graph';
 import { getFactoryName, multiRegistrationKey, parentTokenKey, resolveTokenKey, type GetImport } from './FactoryEmitter';
 import { dispatchIsLinear, emitDispatchRead, emitLinearRead, type DispatchEntry } from './dispatchEmitter';
 import { boundGuard } from './inputEmitter';
 import { noProviderTypes, type GetProviderTypes } from './providerTypes';
-import { aliasPlanOf } from '../analyzer/shared/aliasLinks';
-import { getSimpleName } from '../analyzer/utils/TokenUtils';
+import { aliasPlanOf } from '../model/aliasPlan';
+import { getSimpleName } from '../model/tokenName';
 import { realm } from './fragments';
 import { READABLE_NAMES, type MemberNames } from './memberNames';
 

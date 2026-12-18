@@ -1,11 +1,11 @@
-import type { DependencyGraph, DependencyNode, ServiceDefinition, TokenId } from '../analyzer/types';
+import type { DependencyGraph, DependencyNode, ServiceDefinition, TokenId } from '../model/graph';
 import { multiRegistrationKey, resolveTokenKey, type GetImport } from './FactoryEmitter';
 import { READABLE_NAMES, type MemberNames } from './memberNames';
 import { emitOverrideMany, overrideManySignatures, overrideSignatures, type ManyNames } from './manyEmitter';
 import { boundInitializeGuard, hasScopeInputs, inputCreateScopeMethod, inputDestroyMethod } from './inputEmitter';
 import { MinIndexQueue } from './minHeap';
 import { afterStore, isBorrowedInstance, overrideTokenChecks } from './ResolveEmitter';
-import { aliasPlanOf, orderingDependencies } from '../analyzer/shared/aliasLinks';
+import { aliasPlanOf, orderingDependencies } from '../model/aliasPlan';
 import { lifeSignalMembers, signalTypeName } from './signalEmitter';
 import { observeBegin } from './observationEmitter';
 import { realm } from './fragments';

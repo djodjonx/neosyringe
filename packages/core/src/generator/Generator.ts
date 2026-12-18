@@ -1,14 +1,14 @@
 import type * as ts from 'typescript';
 import { dirname } from 'node:path';
 import { moduleSpecifier } from './moduleSpecifier';
-import { DependencyGraph, DependencyNode, SourceRewrite, TokenId, TypeReference } from '../analyzer/types';
+import { DependencyGraph, DependencyNode, SourceRewrite, TokenId, TypeReference } from '../model/graph';
 import { DuplicateRegistrationError, TypeMismatchError } from '../analyzer/Analyzer';
 import { topologicalSort } from './TopologicalSorter';
 import { generateFactories, generateMultiFactories, readsParentConstructorArg, resolveTokenKey, type GetImport } from './FactoryEmitter';
 import { generateAliasMembers, generateResolveCases, transientTokenTest, generateResolveAllMethod, generateMultiResolveGuard, buildAsyncResolveGuard, containerHasParent, ctorArgReadMethod, legacyParentInterface, manyEntryGuard, parentOpenCheck, resolveListenerOverload, singleOverload, isBorrowedInstance, afterStore } from './ResolveEmitter';
 import { emitManyAliases, emitOverrideAliases, emitResolveMany, type ManyNames } from './manyEmitter';
 import { hasAsyncFactories, generateInitializeMethod, initSchedulerMember, initializationJobs, generateSyncInitializeMethod, generateEagerSyncInitialize, generateDestroyMethod, generateScopeMethod, generateOverrideMethods, touchClosedMethod, assertParentsMethod, syncNeoFailMethod, disposerMember, needsDisposer, asyncDisposalTypes, asyncDisposalBase, pureInstalledNew, installedCacheField } from './LifecycleEmitter';
-import { exportedRootIds } from '../analyzer/parsers/ConfigParser';
+import { exportedRootIds } from '../model/exportedRoots';
 import { emitOptimizedContainer } from './DirectEmitter';
 import { DISPATCH_LINEAR_MAX, FILL_CHUNK_MAX } from './dispatchEmitter';
 import { boundGuard, boundInitializeGuard, hasScopeInputs, inputConstructor, inputMembers } from './inputEmitter';
@@ -40,7 +40,7 @@ import {
   hashArtifactDescriptor,
   resolveArtifactIdentity,
   type CollisionRegistry,
-} from '../analyzer/shared/artifactIdentity';
+} from '../model/artifactIdentity';
 
 /**
  * Returns a usable identifier name for a symbol in the context of direct symbol names
@@ -261,7 +261,7 @@ export class Generator {
       defineBuilderConfigStart: this.graph.defineBuilderConfigStart,
       defineBuilderConfigIdentityOffset: this.graph.defineBuilderConfigIdentityOffset,
       containerId: this.graph.containerId,
-    });
+    }, TSContext.knownProjectRoot);
     const descriptor = artifactDescriptor(identity);
     const key = hashArtifactDescriptor(descriptor, this.identityOptions?.hash);
     this.identityOptions?.collisions?.register(key, descriptor);
