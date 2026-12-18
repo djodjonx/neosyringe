@@ -14,7 +14,7 @@ import {
   type UserCopy,
   realm,
 } from './fragments';
-import { dispatchIsLinear, emitDispatchField, emitDispatchRead, emitLinearRead, type DispatchEntry } from './dispatchEmitter';
+import { dispatchIsLinear, emitDispatchField, emitDispatchRead, emitLinearRead, emitSlotAccessors, type DispatchEntry } from './dispatchEmitter';
 import { factoryLeaseHelpers } from './factoryLeaseEmitter';
 import { READABLE_NAMES, type MemberNames } from './memberNames';
 import { formatTokenText, inlineRefs, type HelperRefs, type ModuleHelpers } from './moduleHelpers';
@@ -48,6 +48,7 @@ import {
   readsParentForAlias,
   resolveListenerOverload,
   singleOverload,
+  slotNumbers,
 } from './ResolveEmitter';
 import {
   asyncDisposalBase,
@@ -185,6 +186,29 @@ function tableFieldsOf(className: string, single: boolean, testOverrides: boolea
   private resolveListeners: ${listeners} = ${className}.__neoNoListeners;`;
 }
 
+/** The slots of a container or scope: one cell per sync class singleton, empty until it is built. */
+function slotField(slots: ReadonlyMap<TokenId, number>): string {
+  return slots.size === 0 ? '' : '\n  private _s: unknown[] = [];';
+}
+
+/**
+ * Takes the instance of a journal key out of its cache: the slot of a slotted token, the `instances` entry of any other. The slot of a
+ * token is the number its row of the table answers.
+ */
+function undoMethod(className: string): string {
+  return `private _neoUndo(__neoKey: unknown): unknown {
+    const __neoSlot = (${className}.__neoDispatch ?? ${className}.__neoDispatchTable()).get(__neoKey);
+    if (typeof __neoSlot === 'number') {
+      const __neoHeld = this._s[__neoSlot];
+      this._s[__neoSlot] = undefined;
+      return __neoHeld;
+    }
+    const __neoInst = this.instances.get(__neoKey);
+    this.instances.delete(__neoKey);
+    return __neoInst;
+  }`;
+}
+
 function formatTokenMember(): string {
   return formatTokenText('private static formatToken');
 }
@@ -215,18 +239,34 @@ function legacyAndNotFound(input: OptimizedContainerInput, parents: boolean): st
  * One row per retained provider: its token, and the accessor that answers it. A pruned provider has no row, no
  * accessor, no key. Two providers never share a token: the analyzer refuses a duplicate registration.
  */
-function dispatchEntries(input: OptimizedContainerInput, ids: Iterable<TokenId>): DispatchEntry[] {
+function dispatchEntries(input: OptimizedContainerInput, ids: Iterable<TokenId>, slots: ReadonlyMap<TokenId, number> = new Map()): DispatchEntry[] {
   const entries: DispatchEntry[] = [];
   const members = input.members ?? READABLE_NAMES;
   for (const tokenId of ids) {
     const node = input.graph.nodes.get(tokenId);
     if (!node || node.service.type === 'parent') continue;
+    const slot = slots.get(tokenId);
     entries.push({
       keyExpression: resolveTokenKey(node.service, input.getImport),
       accessor: input.minimal ? members.direct(tokenId) : members.read(tokenId),
+      ...(slot === undefined ? {} : { slot }),
     });
   }
   return entries;
+}
+
+/**
+ * The sync class singletons that own a slot. Only the open dispatch table has them, and only above `dispatchLinearMax` rows (a linear table
+ * has no row to answer a number, and nothing moves up to the threshold). An observed build keeps the read of every hit, so it has none.
+ */
+function slotsOf(input: OptimizedContainerInput): ReadonlyMap<TokenId, number> {
+  if (input.closed || input.observation === true) return new Map();
+  const rows = input.sorted.filter((tokenId) => {
+    const node = input.graph.nodes.get(tokenId);
+    return node !== undefined && node.service.type !== 'parent';
+  }).length;
+  if (rows === 0 || rows <= input.dispatchLinearMax) return new Map();
+  return slotNumbers(input.graph, input.sorted);
 }
 
 function overrideBlock(input: OptimizedContainerInput): string {
@@ -257,12 +297,17 @@ function resolveInterior(input: OptimizedContainerInput, read: string, multiGuar
  */
 function tableRead(input: OptimizedContainerInput, field: string, entries: readonly DispatchEntry[]): string {
   if (entries.length === 0) return '';
-  return dispatchIsLinear(entries, input.dispatchLinearMax) ? emitLinearRead(entries, 'single') : emitDispatchRead(input.className, field);
+  if (dispatchIsLinear(entries, input.dispatchLinearMax)) return emitLinearRead(entries, 'single');
+  return emitDispatchRead(input.className, field, 'single', entries.some((entry) => entry.slot !== undefined) ? { listeners: !input.minimal } : undefined);
 }
 
+/** The table, and for a table with slots the static array of the accessors that serve them. */
 function tableField(input: OptimizedContainerInput, field: string, entries: readonly DispatchEntry[]): string {
   if (entries.length === 0 || dispatchIsLinear(entries, input.dispatchLinearMax)) return '';
-  return emitDispatchField(input.className, field, entries);
+  const table = emitDispatchField(input.className, field, entries);
+  const slotted = entries.filter((entry) => entry.slot !== undefined).sort((left, right) => (left.slot ?? 0) - (right.slot ?? 0));
+  if (slotted.length === 0) return table;
+  return `${table}\n\n  ${emitSlotAccessors(input.className, field, slotted.map((entry) => entry.accessor))}`;
 }
 
 /**
@@ -278,10 +323,11 @@ function resolveMethods(
   listLocals: boolean,
   tokenType: string,
   parents: boolean,
+  slots: ReadonlyMap<TokenId, number>,
 ): { publicMethod: Fragment; internalMethod: string; internalTable: string; rootsTable: string } {
   const guard = `${boundGuard(input.graph, 'resolve()')}${input.hasAsync ? 'this._guardPublic();\n    ' : ''}`;
   const multiGuard = generateMultiResolveGuard(input.graph, input.getImport, input.hasAsync);
-  const local = dispatchEntries(input, listLocals ? input.sorted : []);
+  const local = dispatchEntries(input, listLocals ? input.sorted : [], slots);
   const internalMethod = `${singleOverload('private', '_resolveInternal')}
     ${resolveInterior(input, tableRead(input, '__neoDispatch', local), multiGuard, parents)}
   }`;
@@ -370,6 +416,8 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   // one) and its `_direct_` accessors; the minimal profile has no `_get_`.
   const unified = !minimal && !closed;
   const observation = input.observation === true;
+  // Above the table threshold, a sync class singleton of an open container has a numbered slot (`_s`) and not an `instances` entry.
+  const slots = slotsOf(input);
   const refs = refsOf(input);
   const inlined = new Map<TokenId, string>();
   const inlinedNeeds: HelperId[] = [];
@@ -406,12 +454,12 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
     ...generateMultiFactories(graph, getImport, getForeignImport, hasAsync, closed, direct, copy, providerTypes, input.className, manyNames, observation, refs, input.names),
   ];
   const accessors = [
-    ...generateDirectAccessors(graph, sorted, getImport, hasAsync, { minimal, honourOverrides, single: unified }, refs.formatToken, providerTypes, inlined, aliasReadExpressions(graph, getImport, getForeignImport, providerTypes, honourOverrides, memberNames), memberNames),
+    ...generateDirectAccessors(graph, sorted, getImport, hasAsync, { minimal, honourOverrides, single: unified }, refs.formatToken, providerTypes, inlined, aliasReadExpressions(graph, getImport, getForeignImport, providerTypes, honourOverrides, memberNames), memberNames, slots),
     ...generateDirectContributions(graph, hasAsync, providerTypes, memberNames),
   ];
   const needs = factoryContextNeeds(graph);
   const listLocals = !closed || needs.opaque;
-  const resolve = resolveMethods(input, listLocals, manyNames.token, parents);
+  const resolve = resolveMethods(input, listLocals, manyNames.token, parents, slots);
   const resolveAll = generateDirectResolveAll(
     graph,
     getImport,
@@ -444,11 +492,11 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   );
 
   const initialize = hasAsync
-    ? generateInitializeMethod(graph, sorted, getImport, hasAsync, refs.formatToken, input.eagerLines, minimal, input.className, observation, input.reconfigurable, parents, input.lifeBase === undefined ? 'inline' : 'run', memberNames)
+    ? generateInitializeMethod(graph, sorted, getImport, hasAsync, refs.formatToken, input.eagerLines, minimal, input.className, observation, input.reconfigurable, parents, input.lifeBase === undefined ? 'inline' : 'run', memberNames, slots.size > 0)
     : input.eagerLines.length > 0
       ? generateEagerSyncInitialize(input.eagerLines, minimal, boundInitializeGuard(graph), input.reconfigurable)
       : generateSyncInitializeMethod(minimal, boundInitializeGuard(graph), input.reconfigurable);
-  const destroy = generateDestroyMethod(graph, sorted, getImport, refs.formatToken, hasAsync, minimal, observation, input.reconfigurable);
+  const destroy = generateDestroyMethod(graph, sorted, getImport, refs.formatToken, hasAsync, minimal, observation, input.reconfigurable, slots);
   const tableFields = minimal ? '' : tableFieldsOf(input.className, unified, input.testOverrides);
   const lifeHead = input.runtimeHelpers + input.assertRootMethod;
   const members: Piece[] = [
@@ -465,7 +513,7 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
     else input.shared.claim(id);
   }
   if (!minimal) {
-    members.push(generateOverrideMethods(graph, sorted, getImport, hasAsync, input.testOverrides, manyNames, refs.formatToken, observation));
+    members.push(generateOverrideMethods(graph, sorted, getImport, hasAsync, input.testOverrides, manyNames, refs.formatToken, observation, slots));
     members.push(eventMembers(input.className, unified));
   }
   if (honourOverrides) members.push(mockMethod());
@@ -475,7 +523,10 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   if (single) members.push(single);
   if (input.shared === undefined) members.push(formatTokenMember());
   else input.shared.claim('formatToken');
-  members.push(destroy, resolveAllPublic);
+  members.push(destroy);
+  // The rollback of a failed `initialize` reads a journal of token keys: it needs the slot of a key.
+  if (hasAsync && slots.size > 0) members.push(undoMethod(input.className));
+  members.push(resolveAllPublic);
   if (readsParentForAlias(graph)) members.push(parentReadMethod(input.notFoundErrorClassName, input.className, refs.formatToken));
   if (readsParentConstructorArg(graph, sorted)) {
     members.push(ctorArgReadMethod(
@@ -509,7 +560,7 @@ ${parents ? `${legacyParentInterface(parentName)}\n\n` : ''}class ${input.notFou
 ${input.shared === undefined ? `${asyncDisposalBase(input.asyncDisposalBaseName)}\n\n` : ''}// -- Container --
 class ${input.className}${input.lifeBase === undefined ? '' : ` extends ${input.lifeBase}`} {
   ${installedCacheField(input.className)}
-  private instances = new ${realm('Map')}<unknown, unknown>();${tableFields}
+  private instances = new ${realm('Map')}<unknown, unknown>();${slotField(slots)}${tableFields}
   ${input.stateFields}${input.rootFields}
 
   // -- Factories --

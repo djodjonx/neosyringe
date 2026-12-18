@@ -332,9 +332,10 @@ describe('L8 a chain of 5000 classes with no disposer between two disposable one
         `L8 the dependent slot is written before the dependency (${shape.title}, ${label(cell)})`,
         () => {
           const text = emittedDestroy(cell, shape);
-          // A slot reads its instance through `_neoTake(<key>, ...)`, the key possibly stored in a local first.
-          const dependent = text.search(/_neoTake\((?:__neoK = )?Dependent/);
-          const leaf = text.search(/_neoTake\((?:__neoK = )?Leaf/);
+          // A slot reads its instance through `_neoTake(<key>, ...)` or, for a sync class singleton, `_neoTakeSlot(<n>, ...)`: the key is
+          // stored in `__neoK` first in both, and a failed disposal reports it.
+          const dependent = text.search(/__neoK = Dependent|_neoTake\(Dependent/);
+          const leaf = text.search(/__neoK = Leaf|_neoTake\(Leaf/);
           expect(dependent, 'the dependent slot is in the destroy text').toBeGreaterThanOrEqual(0);
           expect(leaf, 'the dependency slot is in the destroy text').toBeGreaterThanOrEqual(0);
           expect(dependent, 'Dependent is written before Leaf').toBeLessThan(leaf);

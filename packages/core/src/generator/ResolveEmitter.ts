@@ -72,10 +72,30 @@ export function isBorrowedInstance(service: ServiceDefinition): boolean {
 }
 
 /** Cache a singleton. The journal keeps the token key, not the instance (T07-B07). */
-export function afterStore(valueExpr: string, tokenKey: string, hasAsync: boolean, borrowed: boolean): string {
+export function afterStore(valueExpr: string, tokenKey: string, hasAsync: boolean, borrowed: boolean, slot?: number): string {
   const mark = borrowed ? ` this._neoBorrow(${valueExpr});` : '';
   const journal = hasAsync ? ` if (this._initRunning) this._initJournal.push(${tokenKey});` : '';
-  return `this.instances.set(${tokenKey}, ${valueExpr});${mark}${journal}`;
+  // A slotted token is stored in the slot of its container, not in `instances`; the journal still holds its token key.
+  const store = slot === undefined ? `this.instances.set(${tokenKey}, ${valueExpr});` : `this._s[${slot}] = ${valueExpr};`;
+  return `${store}${mark}${journal}`;
+}
+
+/**
+ * The sync class singletons that own a numbered slot (`_s`): a registration that is a class (it has an implementation
+ * symbol), a singleton, built by the container itself (not async, not borrowed, not a scope input). An alias, a factory, a value,
+ * a transient and a parent token keep their row and their cache. `sorted` order gives the numbers, from 0, with no gap.
+ */
+export function slotNumbers(graph: DependencyGraph, sorted: readonly TokenId[]): Map<TokenId, number> {
+  const slots = new Map<TokenId, number>();
+  for (const tokenId of sorted) {
+    const service = graph.nodes.get(tokenId)?.service;
+    if (service === undefined) continue;
+    if (service.type !== 'explicit' && service.type !== 'autowire') continue;
+    if (service.implementationSymbol === undefined || service.lifecycle !== 'singleton') continue;
+    if (service.isAsync || service.inputSlot !== undefined || isBorrowedInstance(service)) continue;
+    slots.set(tokenId, slots.size);
+  }
+  return slots;
 }
 
 /**
@@ -397,6 +417,8 @@ interface SingleAccessor {
   asyncSingleton: boolean;
   /** A sync class built in place (`inlined`): the value is an object, so one cache read tells a hit from a miss. */
   builtInPlace: boolean;
+  /** The expression that reads the cache: `this.instances.get(key)` or the slot of the token. */
+  cacheRead: string;
   honourOverrides: boolean;
   stored: string;
   formatToken: string;
@@ -419,15 +441,15 @@ function singleAccessor(a: SingleAccessor): string {
     ? `const __neoValue: ${a.returns} = ${a.created};`
     : a.asyncSingleton
       ? `if (!this.instances.has(${a.tokenKey})) throw new ${realm('Error')}('async singleton is not prepared: ' + ${a.formatToken}(${a.tokenKey}));
-    const __neoValue: ${a.returns} = this.instances.get(${a.tokenKey})${a.asType};`
+    const __neoValue: ${a.returns} = ${a.cacheRead}${a.asType};`
       : a.builtInPlace
-        ? `let __neoValue: ${a.returns} = this.instances.get(${a.tokenKey})${a.asType};
+        ? `let __neoValue: ${a.returns} = ${a.cacheRead}${a.asType};
     if (__neoValue === undefined) {
       __neoValue = ${a.created};
       ${a.stored}
     }`
         : `let __neoValue: ${a.returns};
-    if (this.instances.has(${a.tokenKey})) __neoValue = this.instances.get(${a.tokenKey})${a.asType};
+    if (this.instances.has(${a.tokenKey})) __neoValue = ${a.cacheRead}${a.asType};
     else {
       __neoValue = ${a.created};
       ${a.stored}
@@ -468,6 +490,7 @@ export function generateDirectAccessors(
   inlined: ReadonlyMap<TokenId, string> = new Map(),
   aliasReads: ReadonlyMap<TokenId, string> = new Map(),
   members: MemberNames = READABLE_NAMES,
+  slots: ReadonlyMap<TokenId, number> = new Map(),
 ): string[] {
   const accessors: string[] = [];
   const plan = aliasPlanOf(graph);
@@ -484,7 +507,7 @@ export function generateDirectAccessors(
       if (profile.single) {
         accessors.push(singleAccessor({
           name: members.read(tokenId), returns, tokenKey, created: aliased, asType: '', mockType: '',
-          transient: true, asyncSingleton: false, builtInPlace: false, honourOverrides: false, stored: '', formatToken,
+          transient: true, asyncSingleton: false, builtInPlace: false, cacheRead: '', honourOverrides: false, stored: '', formatToken,
         }));
         continue;
       }
@@ -506,7 +529,9 @@ export function generateDirectAccessors(
     const single = profile.single && !(plan?.localTargets.has(tokenId) ?? false);
     const transient = node.service.lifecycle === 'transient';
     const asyncSingleton = hasAsync && !!node.service.isAsync && !transient;
-    const stored = afterStore('instance', tokenKey, hasAsync, isBorrowedInstance(node.service));
+    const slot = slots.get(tokenId);
+    const stored = afterStore('instance', tokenKey, hasAsync, isBorrowedInstance(node.service), slot);
+    const cacheRead = slot === undefined ? `this.instances.get(${tokenKey})` : `this._s[${slot}]`;
     const types = providerTypes(node);
     const returns = types.accessor ?? 'unknown';
     // `unknown` needs no assertion. A typed accessor asserts a cache read, and a creator that answers another type.
@@ -514,13 +539,14 @@ export function generateDirectAccessors(
     const asCreated = types.creator === types.accessor ? '' : asType;
     const mockType = types.accessor === undefined ? '' : `<${types.accessor}>`;
     // A class built in place is an object, never `undefined`: one read of the cache tells a hit from a miss.
-    const builtInPlace = inlined.has(tokenId) && !transient && !asyncSingleton;
+    // A slotted class is an object too, and its slot is empty until it is built: one read tells a hit from a miss.
+    const builtInPlace = (inlined.has(tokenId) || slot !== undefined) && !transient && !asyncSingleton;
     if (single) {
       const created = inlined.get(tokenId) ?? `this.${factoryId}()`;
       accessors.push(singleAccessor({
         name: members.read(tokenId), returns, tokenKey, created: `${created}${asCreated}`, asType, mockType,
-        transient, asyncSingleton, builtInPlace, honourOverrides: profile.honourOverrides,
-        stored: afterStore('__neoValue', tokenKey, hasAsync, isBorrowedInstance(node.service)), formatToken,
+        transient, asyncSingleton, builtInPlace, cacheRead, honourOverrides: profile.honourOverrides,
+        stored: afterStore('__neoValue', tokenKey, hasAsync, isBorrowedInstance(node.service), slot), formatToken,
       }));
       continue;
     }
@@ -533,7 +559,7 @@ export function generateDirectAccessors(
         ? `if (!this.instances.has(${tokenKey})) throw new ${realm('Error')}('async singleton is not prepared: ' + ${formatToken}(${tokenKey}));
     return this.instances.get(${tokenKey})${asType};`
         : builtInPlace
-          ? `const cached = this.instances.get(${tokenKey})${asType};
+          ? `const cached = ${cacheRead}${asType};
     if (cached !== undefined) return cached;
     const instance = ${created};
     ${stored}
