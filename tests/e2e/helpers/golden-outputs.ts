@@ -218,6 +218,11 @@ export function cliReportOf(): string {
   });
 }
 
+/** True when `file` is `dir` or below it. `pathModule` is a parameter so a test can speak for Windows. */
+export function isInside(dir: string, file: string, pathModule: Pick<typeof path, 'relative'> = path): boolean {
+  return !pathModule.relative(dir, file).startsWith('..');
+}
+
 /**
  * The manifest `writeTokensManifest` builds for one case, read as a package of its own, over the declarations tsc emits
  * for it. A case the manifest refuses (a token held in an exported object, a default export) stores the refusal.
@@ -229,7 +234,7 @@ export function tokensManifestOf(golden: GoldenCase): string {
     const program = ts.createProgram(sourceFilesOf(golden), options, sharedHost(options));
     program.emit(undefined, (fileName, text) => {
       // The packages the case imports through `paths` are outside rootDir: their declarations are not the case's.
-      if (path.relative(scratch, fileName).startsWith('..')) return;
+      if (!isInside(scratch, fileName)) return;
       mkdirSync(path.dirname(fileName), { recursive: true });
       writeFileSync(fileName, text);
     }, undefined, true);
