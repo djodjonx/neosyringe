@@ -1,0 +1,10 @@
+// A port file that must be rejected: three operations take or return a raw number as a kind or a flag.
+export interface Syntax {
+  kindOf(node: NodeRef): number;
+  is(node: NodeRef, kind: number): boolean;
+}
+
+export interface Semantics {
+  typeIs(type: TypeRef, flags: number): boolean;
+  symbolFlags(symbol: SymbolRef): number;
+}

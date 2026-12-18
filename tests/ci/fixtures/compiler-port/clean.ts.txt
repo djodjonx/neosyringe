@@ -1,0 +1,5 @@
+// A port file that is fine: a kind is a string, a position is a number.
+export interface Syntax {
+  kindOf(node: NodeRef): 'Identifier' | 'Other';
+  spanOf(node: NodeRef): { start: number; end: number };
+}

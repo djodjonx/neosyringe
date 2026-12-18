@@ -454,6 +454,28 @@ describe('CI workflows', () => {
     expect(commands).toContain('node scripts/ci/consumer-dist.mjs --typescript 7.0.2');
   });
 
+  it('contract suite in three jobs', () => {
+    const jobs = loadJobs('.github/workflows/ci.yml');
+    const command = 'pnpm --filter @djodjonx/neosyringe-core exec vitest run tests/compiler';
+    // `test` (Node 22, 24, 26), `typescript-6` (the workspace TypeScript is 6.0.3) and `distribution` (both legs of the matrix).
+    for (const name of ['test', 'typescript-6', 'distribution']) {
+      const job = jobs[name]!;
+      const steps = job.steps.filter((step) => step.name === 'Compiler contract');
+      expect(steps.map((step) => step.run), `${name}: one step named Compiler contract`).toEqual([command]);
+      const buildAt = job.steps.findIndex((step) => step.run === 'pnpm build');
+      expect(job.steps.findIndex((step) => step.name === 'Compiler contract'), `${name}: after the build`).toBeGreaterThan(buildAt);
+      expect(steps[0]?.if, `${name}: no condition`).toBeUndefined();
+      expect(steps[0]?.continueOnError, `${name}: no continue-on-error`).toBe(false);
+    }
+    // The classic run of a distribution leg is on the workspace TypeScript: the matrix only feeds consumer-dist.mjs.
+    expect(runs(jobs.distribution!).filter((run) => run === command)).toHaveLength(1);
+    // The native run needs the 7.1.2 alias of core, which every job installs with the workspace.
+    const manifest = JSON.parse(readFileSync(path.join(root, 'packages/core/package.json'), 'utf8')) as { devDependencies: Record<string, string> };
+    expect(manifest.devDependencies['typescript-native']).toBe('npm:typescript@7.1.2');
+    // Windows runs the unit tests of every package, tests/compiler included, so the native binary is installed there too.
+    expect(runs(jobs.windows!)).toContain('pnpm -r --workspace-concurrency=1 --no-bail run test');
+  });
+
   it('T13-A06 required aggregator', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     const required = jobs.required;

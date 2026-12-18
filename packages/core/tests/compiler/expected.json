@@ -1,0 +1,847 @@
+{
+  "syntax": {
+    "kindSequence": [
+      "SourceFile",
+      "ImportDeclaration",
+      "ImportClause",
+      "NamedImports",
+      "ImportSpecifier",
+      "Identifier",
+      "Identifier",
+      "ImportSpecifier",
+      "Identifier",
+      "StringLiteral",
+      "ImportDeclaration",
+      "ImportClause",
+      "Identifier",
+      "NamedImports",
+      "ImportSpecifier",
+      "Identifier",
+      "StringLiteral",
+      "ImportDeclaration",
+      "ImportClause",
+      "NamespaceImport",
+      "Identifier",
+      "StringLiteral",
+      "ClassDeclaration",
+      "ExportKeyword",
+      "Other",
+      "Identifier",
+      "MethodDeclaration",
+      "Other",
+      "Identifier",
+      "Other",
+      "ClassDeclaration",
+      "ExportKeyword",
+      "Identifier",
+      "HeritageClause",
+      "ExpressionWithTypeArguments",
+      "Identifier",
+      "HeritageClause",
+      "ExpressionWithTypeArguments",
+      "Identifier",
+      "MethodDeclaration",
+      "Identifier",
+      "Other",
+      "Block",
+      "MethodDeclaration",
+      "Identifier",
+      "Parameter",
+      "Identifier",
+      "Other",
+      "Other",
+      "Block",
+      "Other",
+      "Other",
+      "Identifier",
+      "VariableStatement",
+      "VariableDeclarationList",
+      "VariableDeclaration",
+      "Identifier",
+      "ObjectLiteralExpression",
+      "PropertyAssignment",
+      "Identifier",
+      "TrueKeyword",
+      "FunctionDeclaration",
+      "ExportKeyword",
+      "DefaultKeyword",
+      "AsyncKeyword",
+      "Identifier",
+      "Parameter",
+      "Identifier",
+      "Other",
+      "Parameter",
+      "Other",
+      "Identifier",
+      "Other",
+      "Other",
+      "TypeReference",
+      "Identifier",
+      "Other",
+      "Block",
+      "VariableStatement",
+      "VariableDeclarationList",
+      "VariableDeclaration",
+      "Identifier",
+      "ObjectLiteralExpression",
+      "PropertyAssignment",
+      "Identifier",
+      "StringLiteral",
+      "PropertyAssignment",
+      "Identifier",
+      "NumericLiteral",
+      "ShorthandPropertyAssignment",
+      "Identifier",
+      "SpreadAssignment",
+      "Identifier",
+      "VariableStatement",
+      "VariableDeclarationList",
+      "VariableDeclaration",
+      "Other",
+      "BindingElement",
+      "Identifier",
+      "Identifier",
+      "VariableStatement",
+      "VariableDeclarationList",
+      "VariableDeclaration",
+      "Identifier",
+      "TypeReference",
+      "Identifier",
+      "ObjectLiteralExpression",
+      "PropertyAssignment",
+      "Identifier",
+      "ArrowFunction",
+      "Parameter",
+      "Identifier",
+      "Other",
+      "Other",
+      "Identifier",
+      "Other",
+      "CallExpression",
+      "PropertyAccessExpression",
+      "Identifier",
+      "Identifier",
+      "Other",
+      "Other",
+      "Other",
+      "Identifier",
+      "Other",
+      "Other",
+      "PropertyAccessExpression",
+      "Identifier",
+      "Identifier",
+      "Other",
+      "VariableStatement",
+      "VariableDeclarationList",
+      "VariableDeclaration",
+      "Identifier",
+      "Other",
+      "Identifier",
+      "Other",
+      "StringLiteral",
+      "Identifier",
+      "Other",
+      "BinaryExpression",
+      "PropertyAccessExpression",
+      "Identifier",
+      "Identifier",
+      "Other",
+      "ConditionalExpression",
+      "BinaryExpression",
+      "PropertyAccessExpression",
+      "Identifier",
+      "Identifier",
+      "Other",
+      "NumericLiteral",
+      "Other",
+      "StringLiteral",
+      "Other",
+      "StringLiteral",
+      "Other",
+      "Other",
+      "ArrayLiteralExpression",
+      "Identifier",
+      "Identifier",
+      "PrefixUnaryExpression",
+      "NumericLiteral",
+      "PrefixUnaryExpression",
+      "Identifier",
+      "ExportDeclaration",
+      "Other",
+      "ExportSpecifier",
+      "Identifier",
+      "VariableStatement",
+      "VariableDeclarationList",
+      "VariableDeclaration",
+      "Identifier",
+      "ArrowFunction",
+      "Parameter",
+      "Identifier",
+      "Other",
+      "Other",
+      "ParenthesizedExpression",
+      "ObjectLiteralExpression",
+      "ShorthandPropertyAssignment",
+      "Identifier",
+      "EndOfFileToken"
+    ],
+    "kindCounts": {
+      "ArrayLiteralExpression": 1,
+      "ArrowFunction": 2,
+      "AsyncKeyword": 1,
+      "BinaryExpression": 2,
+      "BindingElement": 1,
+      "Block": 3,
+      "CallExpression": 1,
+      "ClassDeclaration": 2,
+      "ConditionalExpression": 1,
+      "DefaultKeyword": 1,
+      "EndOfFileToken": 1,
+      "ExportDeclaration": 1,
+      "ExportKeyword": 3,
+      "ExportSpecifier": 1,
+      "ExpressionWithTypeArguments": 2,
+      "FunctionDeclaration": 1,
+      "HeritageClause": 2,
+      "Identifier": 52,
+      "ImportClause": 3,
+      "ImportDeclaration": 3,
+      "ImportSpecifier": 3,
+      "MethodDeclaration": 3,
+      "NamedImports": 2,
+      "NamespaceImport": 1,
+      "NumericLiteral": 3,
+      "ObjectLiteralExpression": 4,
+      "Other": 35,
+      "Parameter": 5,
+      "ParenthesizedExpression": 1,
+      "PrefixUnaryExpression": 2,
+      "PropertyAccessExpression": 4,
+      "PropertyAssignment": 4,
+      "ShorthandPropertyAssignment": 2,
+      "SourceFile": 1,
+      "SpreadAssignment": 1,
+      "StringLiteral": 7,
+      "TrueKeyword": 1,
+      "TypeReference": 2,
+      "VariableDeclaration": 6,
+      "VariableDeclarationList": 6,
+      "VariableStatement": 6
+    },
+    "endOfFile": "EndOfFileToken",
+    "sourceFile": {
+      "isExternalModule": true,
+      "isDeclarationFile": false,
+      "fileName": "src/syntax.ts",
+      "statements": 9,
+      "position": {
+        "line": 1,
+        "character": 34
+      }
+    },
+    "classes": [
+      {
+        "name": "Base",
+        "abstract": true,
+        "export": true,
+        "heritage": [],
+        "members": 1,
+        "span": {
+          "file": "src/syntax.ts",
+          "start": 151,
+          "end": 205
+        }
+      },
+      {
+        "name": "Derived",
+        "abstract": false,
+        "export": true,
+        "heritage": [
+          "ExtendsKeyword",
+          "ImplementsKeyword"
+        ],
+        "members": 2,
+        "span": {
+          "file": "src/syntax.ts",
+          "start": 207,
+          "end": 334
+        }
+      }
+    ],
+    "mainFunction": [
+      {
+        "name": "main",
+        "modifiers": [
+          "async",
+          "default",
+          "export"
+        ],
+        "parameters": [
+          {
+            "name": "flag",
+            "rest": false
+          },
+          {
+            "name": "rest",
+            "rest": true
+          }
+        ],
+        "text": "export default async function main(flag:"
+      }
+    ],
+    "imports": [
+      {
+        "name": "AliasedRepo",
+        "typeOnly": false
+      },
+      {
+        "name": "Service",
+        "typeOnly": false
+      },
+      {
+        "name": "ILogger",
+        "typeOnly": true
+      }
+    ],
+    "call": {
+      "callee": "PropertyAccessExpression",
+      "arguments": [
+        "Other"
+      ],
+      "text": "logger.log(`${name} ${rest.length}`)"
+    },
+    "construction": [
+      "string"
+    ],
+    "assignment": "made.item = lib.answer > 1 ? 'a' : 'b'",
+    "constLists": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "literals": [
+      "./reexport",
+      "./lib",
+      "./lib",
+      "syntax",
+      "x",
+      "a",
+      "b"
+    ],
+    "stringLike": 7,
+    "expressions": 88,
+    "parentOfFile": true,
+    "parents": true
+  },
+  "symbols": {
+    "service": {
+      "name": "Service",
+      "facts": [
+        "alias"
+      ]
+    },
+    "serviceAliased": {
+      "name": "default",
+      "facts": [
+        "class",
+        "value"
+      ]
+    },
+    "serviceImmediate": {
+      "name": "Service",
+      "facts": [
+        "alias"
+      ]
+    },
+    "renamed": {
+      "name": "RenamedRepo",
+      "facts": [
+        "alias"
+      ]
+    },
+    "renamedAliased": {
+      "name": "Repo",
+      "facts": [
+        "class",
+        "value"
+      ]
+    },
+    "repo": {
+      "name": "Repo",
+      "facts": [
+        "alias"
+      ]
+    },
+    "repoNotAnAlias": true,
+    "sameClassThroughTwoPaths": true,
+    "reexportExports": [
+      "ILogger",
+      "RenamedRepo",
+      "Service"
+    ],
+    "shorthand": {
+      "name": "flag",
+      "facts": [
+        "value"
+      ]
+    },
+    "typeOfRepoSymbol": "typeof Repo",
+    "typeOfRepoAtMain": "typeof Repo"
+  },
+  "types": {
+    "tInterface": {
+      "text": "ILogger",
+      "facts": [],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": "ILogger",
+      "properties": [
+        "log"
+      ],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tGeneric": {
+      "text": "Repo<string>",
+      "facts": [],
+      "parts": [],
+      "typeArguments": [
+        "string"
+      ],
+      "target": "Repo<T>",
+      "alias": null,
+      "tuple": null,
+      "symbol": "Repo",
+      "properties": [
+        "get",
+        "item",
+        "logger"
+      ],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tNested": {
+      "text": "Repo<Repo<string>>",
+      "facts": [],
+      "parts": [],
+      "typeArguments": [
+        "Repo<string>"
+      ],
+      "target": "Repo<T>",
+      "alias": null,
+      "tuple": null,
+      "symbol": "Repo",
+      "properties": [
+        "get",
+        "item",
+        "logger"
+      ],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tUnion": {
+      "text": "Id",
+      "facts": [
+        "union"
+      ],
+      "parts": [
+        "string",
+        "number"
+      ],
+      "typeArguments": [],
+      "target": null,
+      "alias": {
+        "symbol": "Id",
+        "typeArguments": []
+      },
+      "tuple": null,
+      "symbol": null,
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tInlineUnion": {
+      "text": "string | undefined",
+      "facts": [
+        "union"
+      ],
+      "parts": [
+        "undefined",
+        "string"
+      ],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": null,
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tIntersection": {
+      "text": "ILogger & { extra: number; }",
+      "facts": [
+        "intersection"
+      ],
+      "parts": [
+        "ILogger",
+        "{ extra: number; }"
+      ],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": null,
+      "properties": [
+        "extra",
+        "log"
+      ],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tTuple": {
+      "text": "[string, (number | undefined)?]",
+      "facts": [
+        "tuple"
+      ],
+      "parts": [],
+      "typeArguments": [
+        "string",
+        "number | undefined"
+      ],
+      "target": "[?, ??]",
+      "alias": null,
+      "tuple": {
+        "elements": [
+          "required",
+          "optional"
+        ],
+        "readonly": false
+      },
+      "symbol": null,
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tReadonlyArray": {
+      "text": "readonly string[]",
+      "facts": [
+        "array"
+      ],
+      "parts": [],
+      "typeArguments": [
+        "string"
+      ],
+      "target": "readonly T[]",
+      "alias": null,
+      "tuple": null,
+      "symbol": "ReadonlyArray",
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tArrayGeneric": {
+      "text": "string[]",
+      "facts": [
+        "array"
+      ],
+      "parts": [],
+      "typeArguments": [
+        "string"
+      ],
+      "target": "T[]",
+      "alias": null,
+      "tuple": null,
+      "symbol": "Array",
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tImportType": {
+      "text": "ILogger",
+      "facts": [],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": "ILogger",
+      "properties": [
+        "log"
+      ],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tQualified": {
+      "text": "ILogger",
+      "facts": [],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": "ILogger",
+      "properties": [
+        "log"
+      ],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tFunction": {
+      "text": "(value: string, count?: number | undefined) => boolean",
+      "facts": [],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": "__type",
+      "properties": [],
+      "calls": [
+        {
+          "returns": "boolean",
+          "parameters": [
+            "value",
+            "count"
+          ]
+        }
+      ],
+      "constructs": [],
+      "literal": null
+    },
+    "tLiteral": {
+      "text": "\"literal\"",
+      "facts": [
+        "stringLiteral"
+      ],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": null,
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": "literal"
+    },
+    "tNumberLiteral": {
+      "text": "7",
+      "facts": [
+        "numberLiteral"
+      ],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": null,
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": 7
+    },
+    "tAnonymous": {
+      "text": "{ a: string; b: number; }",
+      "facts": [],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": "__type",
+      "properties": [
+        "a",
+        "b"
+      ],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tAlias": {
+      "text": "Pair<string, number>",
+      "facts": [
+        "tuple"
+      ],
+      "parts": [],
+      "typeArguments": [
+        "string",
+        "number"
+      ],
+      "target": "readonly [?, ?]",
+      "alias": {
+        "symbol": "Pair",
+        "typeArguments": [
+          "string",
+          "number"
+        ]
+      },
+      "tuple": {
+        "elements": [
+          "required",
+          "required"
+        ],
+        "readonly": true
+      },
+      "symbol": null,
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tInstance": {
+      "text": "Repo<number>",
+      "facts": [],
+      "parts": [],
+      "typeArguments": [
+        "number"
+      ],
+      "target": "Repo<T>",
+      "alias": null,
+      "tuple": null,
+      "symbol": "Repo",
+      "properties": [
+        "get",
+        "item",
+        "logger"
+      ],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tNotImported": {
+      "text": "Repo<string>",
+      "facts": [],
+      "parts": [],
+      "typeArguments": [
+        "string"
+      ],
+      "target": "Repo<T>",
+      "alias": null,
+      "tuple": null,
+      "symbol": "Repo",
+      "properties": [
+        "get",
+        "item",
+        "logger"
+      ],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tClass": {
+      "text": "typeof Repo",
+      "facts": [],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": "Repo",
+      "properties": [],
+      "calls": [],
+      "constructs": [
+        {
+          "returns": "Repo<T>",
+          "parameters": [
+            "item",
+            "logger"
+          ]
+        }
+      ],
+      "literal": null
+    },
+    "tNull": {
+      "text": "null",
+      "facts": [
+        "null"
+      ],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": null,
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tBoolean": {
+      "text": "boolean",
+      "facts": [
+        "boolean",
+        "union"
+      ],
+      "parts": [
+        "false",
+        "true"
+      ],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": null,
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "extra": {
+      "nonNullableOfInlineUnion": "string",
+      "literalAssignableToString": true,
+      "stringAssignableToLiteral": false,
+      "typeFromTypeNode": "Repo<string>"
+    }
+  },
+  "declarations": {
+    "repo": [
+      {
+        "file": "src/lib.ts",
+        "start": 60,
+        "end": 195,
+        "kind": "ClassDeclaration",
+        "isWalkedNode": true
+      }
+    ],
+    "valueDeclaration": true,
+    "constructorDeclaration": "Constructor",
+    "declaredTypeOfRepo": "Repo<T>",
+    "baseTypesOfDerived": [
+      "Base"
+    ]
+  },
+  "scope": {
+    "names": [
+      "ILogger",
+      "RenamedRepo",
+      "Repo",
+      "Service",
+      "Used",
+      "answer",
+      "first",
+      "local",
+      "registry"
+    ],
+    "hidesDefaultLib": true,
+    "libSymbol": true,
+    "localSymbol": false
+  }
+}
