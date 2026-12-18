@@ -1,0 +1,276 @@
+import { execFileSync } from 'node:child_process';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it } from 'vitest';
+import { type ArchitectureReport, check, checkRecord, measure } from '../../scripts/ci/lib/architecture.mjs';
+
+// Acceptance line -> test (`describe::test`):
+// A1 architecture ratchet::check names both files of an added generator import, none when zero added
+// A2 architecture ratchet::lists a file that imports typescript, type-only and value
+// A3 architecture ratchet::reports 101 lines and 6 parameters, not 100 and 5, with names
+// A4 architecture ratchet::check prints each stale stored entry, one and all
+// A5 architecture ratchet::check fails on a counter at measured plus one and minus one
+// A6 architecture ratchet::the command output equals the stored baseline byte for byte
+// A6 architecture ratchet::an unchanged tree has no message
+// A7 architecture ratchet::names a core file that is in no layer
+// A8 architecture ratchet::the decision record exists and names every layer of the map
+// A9 architecture ratchet::--surface prints a known compiler member row
+//
+// A temp root holds `architecture/map.json` (a copy of the real one) and the sources a test writes. `measure(root)`
+// reads `<root>/architecture/map.json` and scans `<root>/packages/*/src/**/*.ts`.
+
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const command = path.join(repo, 'scripts/ci/architecture.mjs');
+const fixtures = path.join(repo, 'tests/ci/fixtures/architecture');
+const SLOW = 180_000;
+
+const temporaryRoots: string[] = [];
+
+afterEach(() => {
+  for (const root of temporaryRoots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+/** A temp root holding the real map and `files` (repo-relative posix path -> source). Removed after the test. */
+function makeRoot(files: Record<string, string>): string {
+  const root = mkdtempSync(path.join(tmpdir(), 'architecture-'));
+  temporaryRoots.push(root);
+  mkdirSync(path.join(root, 'architecture'), { recursive: true });
+  cpSync(path.join(repo, 'architecture/map.json'), path.join(root, 'architecture/map.json'));
+  for (const [file, source] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    writeFileSync(path.join(root, file), source);
+  }
+  return root;
+}
+
+function readBaseline(): ArchitectureReport {
+  return JSON.parse(readFileSync(path.join(repo, 'architecture/baseline.json'), 'utf8')) as ArchitectureReport;
+}
+
+const CORE = 'packages/core/src';
+const GENERATOR = `${CORE}/generator/g.ts`;
+const PARSER = `${CORE}/analyzer/parsers/p.ts`;
+
+/** A function of exactly `lines` lines. */
+function functionOf(name: string, lines: number): string {
+  return [`export function ${name}() {`, ...Array.from({ length: lines - 2 }, () => '  void 0;'), '}'].join('\n');
+}
+
+describe('architecture ratchet', () => {
+  it('check names both files of an added generator import, none when zero added', () => {
+    const base = { [PARSER]: 'export const p = 1;\n', [GENERATOR]: 'export const g = 1;\n' };
+    const baseReport = measure(makeRoot(base));
+    expect(check(measure(makeRoot(base)), baseReport)).toEqual([]);
+
+    const added = measure(
+      makeRoot({ ...base, [GENERATOR]: "import { p } from '../analyzer/parsers/p';\nexport const g = p;\n" }),
+    );
+    expect(added.layerViolations).toEqual([{ from: GENERATOR, to: PARSER, rule: 'generator -> analyzer' }]);
+    const messages = check(added, baseReport);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain(GENERATOR);
+    expect(messages[0]).toContain(PARSER);
+  });
+
+  it('lists a file that imports typescript, type-only and value', () => {
+    const base = {
+      [`${CORE}/generator/clean.ts`]: 'export const clean = 1;\n',
+      'packages/unplugin/src/transformer.ts': "import * as ts from 'typescript';\nexport const t = ts.version;\n",
+    };
+    const baseReport = measure(makeRoot(base));
+    expect(baseReport.typescriptImports).toEqual([]);
+
+    const typeOnly = `${CORE}/generator/type-only.ts`;
+    const value = `${CORE}/generator/value.ts`;
+    const reExport = `${CORE}/generator/re-export.ts`;
+    const added = measure(
+      makeRoot({
+        ...base,
+        [typeOnly]: "import type * as ts from 'typescript';\nexport type N = ts.Node;\n",
+        [value]: "import * as ts from 'typescript';\nexport const k = ts.SyntaxKind;\n",
+        [reExport]: "export type { Node } from 'typescript';\n",
+      }),
+    );
+    expect(added.typescriptImports).toEqual([reExport, typeOnly, value]);
+    const messages = check(added, baseReport);
+    expect(messages).toHaveLength(3);
+    for (const file of [typeOnly, value, reExport]) {
+      expect(messages.filter((message) => message.includes(file))).toHaveLength(1);
+    }
+  });
+
+  it('reports 101 lines and 6 parameters, not 100 and 5, with names', () => {
+    const file = `${CORE}/generator/sizes.ts`;
+    const six = 'a: number, b: number, c: number, d: number, e: number, f: number';
+    const source = [
+      functionOf('exactly100', 100),
+      functionOf('over101', 101),
+      'export function exactlyFive(a: number, b: number, c: number, d: number, e: number) { return a; }',
+      `export function overSix(${six}) { return a; }`,
+      `export const arrowSix = (${six}) => a;`,
+      `export const anonymous = [(${six}) => a];`,
+      `export class K { constructor(private readonly a: number, private b: number, c: number, d: number, e: number, f: number) {} }`,
+      'export function withThis(this: void, a: number, b: number, c: number, d: number, e: number) { return a; }',
+      'export function withRest(a: number, b: number, c: number, d: number, ...rest: number[]) { return a; }',
+      'export function withPattern({ a }: { a: number }, [b]: number[], c: number, d: number, e: number) { return a; }',
+      `declare function declaredSix(${six}): void;`,
+      `export interface Shape { method(${six}): void }`,
+    ].join('\n');
+    const anonymousLine = source.split('\n').findIndex((line) => line.startsWith('export const anonymous')) + 1;
+    const report = measure(makeRoot({ [file]: source }));
+
+    expect(report.longFunctions).toEqual([{ file, name: 'over101', lines: 101 }]);
+    expect(
+      report.wideFunctions.map((entry) => `${entry.name}:${entry.parameters}`).sort(),
+    ).toEqual(['arrowSix:6', 'constructor:6', 'overSix:6', `<anonymous>:${anonymousLine}:6`].sort());
+    expect(report.wideFunctions.every((entry) => entry.file === file)).toBe(true);
+  });
+
+  it('check prints each stale stored entry, one and all', () => {
+    const file = `${CORE}/generator/g.ts`;
+    const orphan = `${CORE}/orphan.ts`;
+    const withBoth = measure(
+      makeRoot({
+        [PARSER]: 'export const p = 1;\n',
+        [file]: "import { p } from '../analyzer/parsers/p';\nexport const g = p;\n",
+        [orphan]: 'export const o = 1;\n',
+      }),
+    );
+    expect(withBoth.layerViolations).toHaveLength(1);
+    expect(withBoth.unlayeredFiles).toEqual([orphan]);
+
+    const fixedViolation = { ...withBoth, layerViolations: [] };
+    const one = check(fixedViolation, withBoth);
+    expect(one).toHaveLength(1);
+    expect(one[0]).toContain(file);
+    expect(one[0]).toContain(PARSER);
+
+    const fixedOrphan = { ...withBoth, unlayeredFiles: [] };
+    const other = check(fixedOrphan, withBoth);
+    expect(other).toHaveLength(1);
+    expect(other[0]).toContain(orphan);
+
+    const all = check({ ...withBoth, layerViolations: [], unlayeredFiles: [] }, withBoth);
+    expect(all).toHaveLength(2);
+    expect(all.filter((message) => message.includes(file))).toHaveLength(1);
+    expect(all.filter((message) => message.includes(orphan))).toHaveLength(1);
+  });
+
+  it('check fails on a counter at measured plus one and minus one', () => {
+    const root = makeRoot({
+      [`${CORE}/TSContext.ts`]:
+        'export class TSContext { static ts = 1; static projectRoot = ""; static knownProjectRoot = ""; '
+        + 'static runWithProjectRoot(root: string, fn: () => void) { fn(); } }\n',
+      [`${CORE}/analyzer/a.ts`]:
+        "import { TSContext } from '../TSContext';\nexport const x = [TSContext.ts, TSContext.ts, TSContext.projectRoot];\n",
+      [`${CORE}/analyzer/b.ts`]:
+        "import { TSContext as C } from '../TSContext';\nexport const y = C.ts;\nC.runWithProjectRoot('r', () => 1);\n",
+      'packages/lsp/src/h.ts':
+        "import { TSContext } from '@djodjonx/neosyringe-core/context';\nexport const z = TSContext.knownProjectRoot;\n",
+      [`${CORE}/generator/c1.ts`]: "import { two } from './c2';\nexport const one = two;\n",
+      [`${CORE}/generator/c2.ts`]: "import { one } from './c1';\nexport const two = one;\n",
+    });
+    const measured = measure(root);
+    expect(measured.globalCompilerReads).toBe(3);
+    expect(measured.ambientRootReads).toBe(3);
+    expect(measured.importCycles).toEqual([[`${CORE}/generator/c1.ts`, `${CORE}/generator/c2.ts`]]);
+
+    expect(check(measured, measured)).toEqual([]);
+    for (const counter of ['globalCompilerReads', 'ambientRootReads'] as const) {
+      for (const delta of [1, -1]) {
+        const messages = check(measured, { ...measured, [counter]: measured[counter] + delta });
+        expect(messages).toHaveLength(1);
+        expect(messages[0]).toContain(counter);
+      }
+    }
+  });
+
+  it('the command output equals the stored baseline byte for byte', { timeout: SLOW }, () => {
+    const stored = readFileSync(path.join(repo, 'architecture/baseline.json'), 'utf8');
+    const baseline = JSON.parse(stored) as ArchitectureReport;
+    expect(baseline.unlayeredFiles).toEqual([
+      'packages/core/src/TSContext.ts',
+      'packages/core/src/resolveProjectConfig.ts',
+      'packages/core/src/typescriptSupport.ts',
+    ]);
+    expect(baseline.layerViolations).toContainEqual({
+      from: 'packages/core/src/analyzer/validators/CycleValidator.ts',
+      to: 'packages/core/src/generator/cycleSearch.ts',
+      rule: 'analyzer -> generator',
+    });
+    expect(baseline.globalCompilerReads).toBeGreaterThan(0);
+    expect(baseline.ambientRootReads).toBeGreaterThan(0);
+
+    const printed = execFileSync('node', [command, '--json'], { cwd: repo, encoding: 'utf8', maxBuffer: 1 << 26 });
+    expect(printed).toBe(stored);
+    expect(printed).toBe(`${JSON.stringify(JSON.parse(printed), null, 2)}\n`);
+  });
+
+  it('an unchanged tree has no message', { timeout: SLOW }, () => {
+    const measured = measure(repo);
+    // A measure that finds nothing would equal an empty baseline: the tree has known entries.
+    expect(measured.layerViolations.length).toBeGreaterThan(0);
+    expect(measured.unlayeredFiles).toHaveLength(3);
+    expect(check(measured, readBaseline())).toEqual([]);
+  });
+
+  it('names a core file that is in no layer', () => {
+    const base = { [GENERATOR]: 'export const g = 1;\n', [PARSER]: 'export const p = 1;\n' };
+    const baseReport = measure(makeRoot(base));
+    expect(baseReport.unlayeredFiles).toEqual([]);
+
+    const orphan = `${CORE}/orphan.ts`;
+    const added = measure(
+      makeRoot({
+        ...base,
+        [orphan]: "import { g } from './generator/g';\nexport const o = g;\n",
+        [PARSER]: "import { o } from '../../orphan';\nexport const p = o;\n",
+        [`${CORE}/orphan.test.ts`]: 'export const ignored = 1;\n',
+      }),
+    );
+    expect(added.unlayeredFiles).toEqual([orphan]);
+    expect(added.layerViolations).toEqual([]);
+    const messages = check(added, baseReport);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain(orphan);
+  });
+
+  it('the decision record exists and names every layer of the map', () => {
+    const map = JSON.parse(readFileSync(path.join(repo, 'architecture/map.json'), 'utf8')) as {
+      record: string;
+      layers: { name: string }[];
+    };
+    expect(map.record).toBe('contributing/adr/0001-core-layers.md');
+    expect(existsSync(path.join(repo, map.record))).toBe(true);
+    const record = readFileSync(path.join(repo, map.record), 'utf8');
+    for (const layer of map.layers) expect(record).toContain(`\`${layer.name}\``);
+    expect(checkRecord(repo)).toEqual([]);
+
+    const names = map.layers.map((layer) => layer.name).filter((name) => name !== 'bindings');
+    const missing = makeRoot({ [map.record]: names.map((name) => `The \`${name}\` layer.`).join('\n') });
+    const messages = checkRecord(missing);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain('bindings');
+
+    expect(checkRecord(makeRoot({}))[0]).toContain(map.record);
+  });
+
+  it('--surface prints a known compiler member row', { timeout: SLOW }, () => {
+    const root = makeRoot({});
+    cpSync(path.join(fixtures, 'surface/packages'), path.join(root, 'packages'), { recursive: true });
+    symlinkSync(path.join(repo, 'node_modules'), path.join(root, 'node_modules'), 'dir');
+    const printed = execFileSync('node', [command, '--surface', root], { encoding: 'utf8' });
+    expect(printed.split('\n')).toContain('analyzer Program getTypeChecker 1');
+  });
+});
