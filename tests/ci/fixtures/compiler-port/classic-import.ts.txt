@@ -1,0 +1,4 @@
+// A port file that must be rejected: the compiler folder imports typescript.
+import type * as ts from 'typescript';
+
+export type Opened = ts.Program;

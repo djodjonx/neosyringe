@@ -1,0 +1,4 @@
+// A port file that must be rejected: the compiler folder imports the native compiler under its alias.
+import type { API } from 'typescript-native/sync';
+
+export type Opened = API;

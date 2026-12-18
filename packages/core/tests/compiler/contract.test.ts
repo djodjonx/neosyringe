@@ -1,0 +1,186 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { NodeRef, ProgramView } from '../../src/compiler';
+import { FIXTURE_ROOT, loadClosedError, openClassic, openNative, type OpenView } from './open';
+import { assertEveryOperation, fileNamed, identifiersNamed, observe, walk } from './observe';
+
+interface Expected {
+  readonly types: Record<string, { readonly text: string; readonly typeArguments: readonly string[] }>;
+  readonly syntax: { readonly endOfFile: string };
+  readonly symbols: Record<string, unknown>;
+  readonly declarations: Record<string, unknown>;
+  readonly scope: { readonly names: readonly string[] };
+}
+
+// One expected-answers file for every binding. It was written from the classic binding, read by hand, and the native binding
+// has to give the same answers on every line.
+const expected: Expected = JSON.parse(readFileSync(path.join(import.meta.dirname, 'expected.json'), 'utf8'));
+
+type Binding = 'classic' | 'native';
+const BINDINGS: readonly Binding[] = ['classic', 'native'];
+
+/** Opens the fixture project with each binding, runs `body`, and releases every view, snapshot and process, even on a failure. */
+async function withViews(body: (views: Record<Binding, OpenView>) => void | Promise<void>): Promise<void> {
+  const classic = await openClassic();
+  try {
+    const native = await openNative();
+    try {
+      await body({ classic, native });
+    } finally {
+      native.close();
+    }
+  } finally {
+    classic.close();
+  }
+}
+
+const SHAPES = [
+  'tInterface', 'tGeneric', 'tNested', 'tUnion', 'tInlineUnion', 'tIntersection', 'tTuple', 'tReadonlyArray', 'tArrayGeneric',
+  'tImportType', 'tQualified', 'tFunction', 'tLiteral', 'tAnonymous', 'tNotImported', 'tAlias', 'tClass',
+] as const;
+
+describe('compiler contract', () => {
+  it('classic answers', async () => {
+    const classic = await openClassic();
+    try {
+      assertEveryOperation(classic.view, 'classic');
+      const answers = observe(classic.view, FIXTURE_ROOT);
+      expect(answers).toEqual(expected);
+      // alias, re-export, default export: the alias is a symbol of its own, and the class is reached through it.
+      expect(answers.symbols['serviceAliased']).toEqual({ name: 'default', facts: ['class', 'value'] });
+      expect(answers.syntax['endOfFile']).toBe('EndOfFileToken');
+    } finally {
+      classic.close();
+    }
+  });
+
+  it('native answers', async () => {
+    const native = await openNative();
+    try {
+      assertEveryOperation(native.view, 'native');
+      const answers = observe(native.view, FIXTURE_ROOT);
+      expect(answers).toEqual(expected);
+      expect(answers.symbols['serviceAliased']).toEqual({ name: 'default', facts: ['class', 'value'] });
+      expect(answers.syntax['endOfFile']).toBe('EndOfFileToken');
+    } finally {
+      native.close();
+    }
+  });
+
+  it('type text equal', async () => {
+    await withViews((views) => {
+      const texts = (binding: Binding): Record<string, string> => {
+        const types = observe(views[binding].view, FIXTURE_ROOT).types;
+        return Object.fromEntries(SHAPES.map((shape) => [shape, String(Reflect.get(Reflect.get(types, shape) as object, 'text'))]));
+      };
+      const classic = texts('classic');
+      expect(texts('native')).toEqual(classic);
+      expect(classic).toEqual(Object.fromEntries(SHAPES.map((shape) => [shape, expected.types[shape]?.text])));
+      expect(classic['tNested']).toBe('Repo<Repo<string>>');
+      expect(classic['tInlineUnion']).toBe('string | undefined');
+      expect(classic['tNotImported']).toBe('Repo<string>');
+      // `typeArgumentsOf` a union is empty on both, and does not reach the native panic.
+      for (const binding of BINDINGS) {
+        const { semantics } = views[binding].view;
+        const union = identifiersNamed(views[binding].view, fileNamed(views[binding].view, FIXTURE_ROOT, 'types'), 'tUnion')[0];
+        expect(union).toBeDefined();
+        expect(semantics.typeArgumentsOf(semantics.typeAt(union as NodeRef))).toEqual([]);
+      }
+    });
+  });
+
+  it('handles are equal', async () => {
+    await withViews((views) => {
+      for (const binding of BINDINGS) {
+        const { view } = views[binding];
+        const { semantics } = view;
+        const types = fileNamed(view, FIXTURE_ROOT, 'types');
+        const main = fileNamed(view, FIXTURE_ROOT, 'main');
+        const repoType = identifiersNamed(view, types, 'tGeneric')[0] as NodeRef;
+        expect(semantics.typeAt(repoType)).toBe(semantics.typeAt(repoType));
+        const named = identifiersNamed(view, main, 'Repo')[0] as NodeRef;
+        expect(semantics.symbolAt(named)).toBe(semantics.symbolAt(named));
+        // The same class through two import paths gives one symbol once the alias is followed.
+        const renamed = semantics.symbolAt(identifiersNamed(view, main, 'RenamedRepo')[0] as NodeRef);
+        const direct = semantics.symbolAt(named);
+        expect(renamed).toBeDefined();
+        expect(renamed).not.toBe(direct);
+        expect(semantics.aliasedSymbol(renamed as NonNullable<typeof renamed>)).toBe(semantics.aliasedSymbol(direct as NonNullable<typeof direct>));
+        expect(view.sourceFile(`${FIXTURE_ROOT}/src/main.ts`)).toBe(view.sourceFile(`${FIXTURE_ROOT}/src/main.ts`));
+      }
+    });
+  });
+
+  it('a closed view throws', async () => {
+    const CompilerViewClosedError = await loadClosedError();
+    await withViews((views) => {
+      for (const binding of BINDINGS) {
+        const { view } = views[binding];
+        const node = identifiersNamed(view, fileNamed(view, FIXTURE_ROOT, 'main'), 'Repo')[0] as NodeRef;
+        expect(view.semantics.symbolAt(node)).toBeDefined();
+        view.close();
+        for (const call of [() => view.semantics.symbolAt(node), () => view.syntax.kindOf(node), () => view.sourceFiles(), () => view.revision]) {
+          expect(call).toThrow(CompilerViewClosedError);
+          expect(call).toThrow(/closed/);
+        }
+        expect(() => view.close()).not.toThrow();
+      }
+    });
+    // The opener disposes the snapshot behind the view: the native message `snapshot N not found` becomes the same error.
+    const native = await openNative();
+    try {
+      const node = identifiersNamed(native.view, fileNamed(native.view, FIXTURE_ROOT, 'main'), 'Repo')[0] as NodeRef;
+      native.disposeSnapshot();
+      expect(() => native.view.semantics.symbolAt(node)).toThrow(CompilerViewClosedError);
+      expect(() => native.view.semantics.symbolAt(node)).toThrow(/snapshot \d+ not found/);
+    } finally {
+      native.close();
+    }
+  });
+
+  it('declarations carry nodes', async () => {
+    await withViews((views) => {
+      for (const binding of BINDINGS) {
+        const { view } = views[binding];
+        const { semantics, syntax } = view;
+        const types = fileNamed(view, FIXTURE_ROOT, 'types');
+        const repo = semantics.aliasedSymbol(semantics.symbolAt(identifiersNamed(view, types, 'Repo')[0] as NodeRef) as NonNullable<ReturnType<typeof semantics.symbolAt>>);
+        const declarations = semantics.declarationsOf(repo);
+        expect(declarations).toHaveLength(1);
+        const [declaration] = declarations;
+        // The node is the node of the file walk, not a copy: `===` holds, and the span is the span of that node.
+        const walked = walk(view, fileNamed(view, FIXTURE_ROOT, 'lib'));
+        expect(walked.filter((node) => node === declaration?.node)).toHaveLength(1);
+        expect(declaration?.span).toEqual(syntax.spanOf(declaration?.node as NodeRef));
+        expect(syntax.kindOf(declaration?.node as NodeRef)).toBe('ClassDeclaration');
+        // `namesInScope` leaves out the default library; `isDefaultLibSymbol` is how the lib `Symbol` is found.
+        const main = fileNamed(view, FIXTURE_ROOT, 'main');
+        const names = semantics.namesInScope(identifiersNamed(view, main, 'registry')[0] as NodeRef);
+        expect([...names].sort()).toEqual(expected.scope.names);
+        expect([...names].filter((name) => ['Symbol', 'Array', 'Promise', 'Map'].includes(name))).toEqual([]);
+        const lib = semantics.symbolAt(identifiersNamed(view, main, 'Symbol')[0] as NodeRef);
+        expect(lib).toBeDefined();
+        expect(semantics.isDefaultLibSymbol(lib as NonNullable<typeof lib>)).toBe(true);
+        expect(semantics.isDefaultLibSymbol(repo)).toBe(false);
+        // A declaration in the default library is a node too, and its span names a library file.
+        const libDeclarations = semantics.declarationsOf(lib as NonNullable<typeof lib>);
+        expect(libDeclarations.length).toBeGreaterThan(0);
+        for (const item of libDeclarations) expect(syntax.spanOf(item.node)).toEqual(item.span);
+      }
+    });
+  });
+
+  it('a missing operation is named', async () => {
+    const native = await openNative();
+    try {
+      expect(() => assertEveryOperation(native.view, 'native')).not.toThrow();
+      const { typeText: _removed, ...semantics } = native.view.semantics;
+      const without: ProgramView = { ...native.view, semantics: semantics as ProgramView['semantics'] };
+      expect(() => assertEveryOperation(without, 'native')).toThrow('semantics.typeText');
+      expect(() => assertEveryOperation(without, 'native')).toThrow(/native binding has no operation/);
+    } finally {
+      native.close();
+    }
+  });
+});
