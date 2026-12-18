@@ -889,7 +889,16 @@ function analysisErrorsOfValidation(errors: readonly GraphValidationError[]): An
   }));
 }
 
-function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | undefined, context: AnalysisContext): SessionOutput {
+/**
+ * `identity.root` is the root the artifact key sees. A host program has none: the directory it was created in is not a
+ * project root, so the key stays the unrooted one.
+ */
+function compileWith(
+  input: SessionInput,
+  resolved: ResolvedSessionConfig | undefined,
+  context: AnalysisContext,
+  identity: { root: string | undefined } = { root: context.root },
+): SessionOutput {
   const key = programFileName(input.id);
   if (!input.hostProgram && !callsCanReachNeoSyringe(input.filterSource ?? input.code, key, resolved?.options ?? {}, input.state.filterMemo)) {
     return { code: input.code, map: null };
@@ -1024,7 +1033,7 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
       input.emitDebugHelpers,
       input.testOverrides,
       undefined,
-      { collisions: input.state.collisions, hash: input.state.artifactHash, root: context.root },
+      { collisions: input.state.collisions, hash: input.state.artifactHash, root: identity.root },
       { names, snapshot, shared },
       undefined,
       input.observation === true ? { observation: true } : undefined,
@@ -1144,7 +1153,8 @@ export function runCompilationSession(input: SessionInput): SessionOutput {
   if (input.hostProgram && !input.project) {
     const configFilePath = input.hostProgram.getCompilerOptions().configFilePath;
     const root = typeof configFilePath === 'string' ? path.dirname(configFilePath) : input.hostProgram.getCurrentDirectory();
-    return compileWith(input, undefined, { root, validation: 'strict' });
+    // The analysis reads `root`; the artifact key does not: the directory of a host program is no project root.
+    return compileWith(input, undefined, { root, validation: 'strict' }, { root: undefined });
   }
   const resolved = resolveCached(input);
   const references = resolved.references;
