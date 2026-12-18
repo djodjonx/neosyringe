@@ -1,8 +1,8 @@
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { Generator } from '../../src/generator/Generator';
-import { NamePool, getFactoryName } from '../../src/generator/index';
-import { getDirectName, getReadName } from '../../src/generator/FactoryEmitter';
+import { NamePool } from '../../src/generator/index';
+import { getDirectName, getFactoryName, getReadName } from '../../src/generator/FactoryEmitter';
 import { HEAD, build, method, one, withBuilt, type Built } from '../helpers/e17-build';
 
 /**

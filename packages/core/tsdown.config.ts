@@ -4,7 +4,8 @@ export default defineConfig({
   entry: [
     'src/analyzer/index.ts',
     'src/generator/index.ts',
-    'src/TSContext.ts'
+    'src/TSContext.ts',
+    'src/app/testing.ts'
   ],
   format: ['esm', 'cjs'],
   clean: true,

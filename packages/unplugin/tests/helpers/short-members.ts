@@ -1,4 +1,4 @@
-import { memberKindOf } from '@djodjonx/neosyringe-core/generator';
+import { memberKindOf } from '@djodjonx/neosyringe-core/testing';
 
 export { memberKindOf };
 

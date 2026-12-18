@@ -40,7 +40,8 @@ const esbuild = unpluginRequire('esbuild');
 const plugin = unpluginRequire('./dist/index.cjs');
 
 const { Analyzer } = await import(pathToFileURL(resolve(root, 'packages/core/dist/analyzer/index.mjs')).href);
-const { Generator, memberKindOf } = await import(pathToFileURL(resolve(root, 'packages/core/dist/generator/index.mjs')).href);
+const { Generator } = await import(pathToFileURL(resolve(root, 'packages/core/dist/generator/index.mjs')).href);
+const { memberKindOf } = await import(pathToFileURL(resolve(root, 'packages/core/dist/app/testing.mjs')).href);
 
 const FIXTURE = resolve(root, 'virtual-t17-size/fixture.ts').replace(/\\/g, '/');
 const PROVIDERS = 12;

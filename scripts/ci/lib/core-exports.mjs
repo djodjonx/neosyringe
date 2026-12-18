@@ -27,9 +27,17 @@ export function exportsOf(entryFile) {
     .sort();
 }
 
-/** Stub of the red commit: the real comparison comes with the fix. */
+/**
+ * One message per difference, on one side only: a name the entry exports and the list lacks, then a name the list holds
+ * and the entry no longer exports. Each message holds the entry and the name.
+ */
 export function compareExports(entry, actual, stored) {
-  void actual;
-  void stored;
-  return [`${entry}: compareExports is not written`];
+  const listed = new Set(stored);
+  const exported = new Set(actual);
+  const added = [...exported].filter((name) => !listed.has(name)).sort();
+  const gone = [...listed].filter((name) => !exported.has(name)).sort();
+  return [
+    ...added.map((name) => `${entry}: "${name}" is exported but not in core-exports.json`),
+    ...gone.map((name) => `${entry}: "${name}" is in core-exports.json but not exported`),
+  ];
 }

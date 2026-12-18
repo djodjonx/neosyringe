@@ -81,7 +81,7 @@ const RUNTIME_BUNDLE_MAX_BYTES = 3072;
 
 const NAMED = [
   ['@djodjonx/neosyringe-core/analyzer', 'Analyzer'],
-  ['@djodjonx/neosyringe-core/analyzer', 'readTokensManifest'],
+  ['@djodjonx/neosyringe-core/analyzer', 'TokenResolverService'],
   ['@djodjonx/neosyringe-core/generator', 'Generator'],
   ['@djodjonx/neosyringe-core/generator', 'writeTokensManifest'],
   ['@djodjonx/neosyringe-core/context', 'TSContext'],

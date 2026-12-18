@@ -24,6 +24,9 @@
       "@djodjonx/neosyringe-core/generator": [
         "../../../packages/core/src/generator/index.ts"
       ],
+      "@djodjonx/neosyringe-core/testing": [
+        "../../../packages/core/src/app/testing.ts"
+      ],
       "@djodjonx/neosyringe-plugin": [
         "../../../packages/unplugin/src"
       ],

@@ -34,6 +34,16 @@
         "types": "./dist/TSContext.d.cts",
         "default": "./dist/TSContext.cjs"
       }
+    },
+    "./testing": {
+      "import": {
+        "types": "./dist/app/testing.d.mts",
+        "default": "./dist/app/testing.mjs"
+      },
+      "require": {
+        "types": "./dist/app/testing.d.cts",
+        "default": "./dist/app/testing.cjs"
+      }
     }
   },
   "typesVersions": {
@@ -46,6 +56,9 @@
       ],
       "context": [
         "./dist/TSContext.d.cts"
+      ],
+      "testing": [
+        "./dist/app/testing.d.cts"
       ]
     }
   },
