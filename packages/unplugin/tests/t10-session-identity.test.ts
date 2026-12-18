@@ -366,7 +366,8 @@ describe('T10 session identity', () => {
     const withProject = compile(web, project, blankState(), file, code);
     const parsed = ts.getParsedCommandLineOfConfigFile(project, undefined, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => undefined });
     const host = ts.createProgram({ rootNames: [file], options: parsed!.options });
-    expect(host.getCompilerOptions().configFilePath).toBe(project);
+    // TypeScript spells the config path with `/` on every platform.
+    expect(host.getCompilerOptions().configFilePath).toBe(project.replace(/\\/g, '/'));
     const hostCode = runCompilationSession({
       code,
       id: file,

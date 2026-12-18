@@ -159,7 +159,8 @@ describe('AnalysisContext, issue #319', () => {
   });
 
   it('calls without a context do not compile', () => {
-    const virtual = path.join(here, 'analysisContextCalls.ts');
+    // TypeScript names every file with `/`: the virtual file is named the same way, so the host and the program agree on it.
+    const virtual = path.join(here, 'analysisContextCalls.ts').replace(/\\/g, '/');
     const source = [
       "import type * as ts from 'typescript';",
       "import { Analyzer } from '../../src/analyzer/Analyzer';",
