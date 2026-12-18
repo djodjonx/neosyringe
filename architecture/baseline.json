@@ -1,11 +1,1581 @@
 {
-  "layerViolations": [],
-  "typescriptImports": [],
-  "unlayeredFiles": [],
-  "globalCompilerReads": 0,
-  "ambientRootReads": 0,
-  "longFunctions": [],
-  "wideFunctions": [],
-  "importCycles": [],
-  "compilerSurface": {}
+  "layerViolations": [
+    {
+      "from": "packages/core/src/analyzer/validators/CycleValidator.ts",
+      "to": "packages/core/src/generator/cycleSearch.ts",
+      "rule": "analyzer -> generator"
+    },
+    {
+      "from": "packages/core/src/generator/DirectEmitter.ts",
+      "to": "packages/core/src/analyzer/shared/aliasLinks.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/DirectEmitter.ts",
+      "to": "packages/core/src/analyzer/types.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/FactoryEmitter.ts",
+      "to": "packages/core/src/analyzer/shared/aliasLinks.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/FactoryEmitter.ts",
+      "to": "packages/core/src/analyzer/types.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/FactoryEmitter.ts",
+      "to": "packages/core/src/analyzer/utils/TokenUtils.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/Generator.ts",
+      "to": "packages/core/src/analyzer/Analyzer.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/Generator.ts",
+      "to": "packages/core/src/analyzer/parsers/ConfigParser.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/Generator.ts",
+      "to": "packages/core/src/analyzer/shared/artifactIdentity.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/Generator.ts",
+      "to": "packages/core/src/analyzer/types.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/GraphValidator.ts",
+      "to": "packages/core/src/analyzer/shared/multiOnlyParameter.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/GraphValidator.ts",
+      "to": "packages/core/src/analyzer/types.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/GraphValidator.ts",
+      "to": "packages/core/src/analyzer/utils/TokenUtils.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/LifecycleEmitter.ts",
+      "to": "packages/core/src/analyzer/shared/aliasLinks.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/LifecycleEmitter.ts",
+      "to": "packages/core/src/analyzer/types.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/ResolveEmitter.ts",
+      "to": "packages/core/src/analyzer/shared/aliasLinks.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/ResolveEmitter.ts",
+      "to": "packages/core/src/analyzer/types.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/ResolveEmitter.ts",
+      "to": "packages/core/src/analyzer/utils/TokenUtils.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/TopologicalSorter.ts",
+      "to": "packages/core/src/analyzer/types.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/fragments.ts",
+      "to": "packages/core/src/analyzer/types.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/inputEmitter.ts",
+      "to": "packages/core/src/analyzer/types.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/memberNames.ts",
+      "to": "packages/core/src/analyzer/shared/constants.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/memberNames.ts",
+      "to": "packages/core/src/analyzer/types.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/providerTypes.ts",
+      "to": "packages/core/src/analyzer/types.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/signalEmitter.ts",
+      "to": "packages/core/src/analyzer/types.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/tokensManifest.ts",
+      "to": "packages/core/src/analyzer/shared/TokenResolverService.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/tokensManifest.ts",
+      "to": "packages/core/src/analyzer/shared/markerProvenance.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/tokensManifest.ts",
+      "to": "packages/core/src/analyzer/shared/tokenDescriptor.ts",
+      "rule": "generator -> analyzer"
+    },
+    {
+      "from": "packages/core/src/generator/tokensManifest.ts",
+      "to": "packages/core/src/analyzer/shared/tokensManifest.ts",
+      "rule": "generator -> analyzer"
+    }
+  ],
+  "typescriptImports": [
+    "packages/cli/src/index.ts",
+    "packages/cli/src/tokensManifest.ts",
+    "packages/core/src/TSContext.ts",
+    "packages/core/src/analyzer/Analyzer.ts",
+    "packages/core/src/analyzer/collectors/ConfigCollector.ts",
+    "packages/core/src/analyzer/collectors/resolutionUsages.ts",
+    "packages/core/src/analyzer/errors/ErrorFormatter.ts",
+    "packages/core/src/analyzer/errors/NeoTokenError.ts",
+    "packages/core/src/analyzer/errors/registrationErrors.ts",
+    "packages/core/src/analyzer/graphAdapter.ts",
+    "packages/core/src/analyzer/ir.ts",
+    "packages/core/src/analyzer/parsers/ConfigParser.ts",
+    "packages/core/src/analyzer/parsers/InjectionParser.ts",
+    "packages/core/src/analyzer/resolvers/DependencyResolver.ts",
+    "packages/core/src/analyzer/shared/HashUtils.ts",
+    "packages/core/src/analyzer/shared/TokenResolverService.ts",
+    "packages/core/src/analyzer/shared/aliasLinks.ts",
+    "packages/core/src/analyzer/shared/extendsReference.ts",
+    "packages/core/src/analyzer/shared/literalTokenList.ts",
+    "packages/core/src/analyzer/shared/markerProvenance.ts",
+    "packages/core/src/analyzer/shared/registrationGraph.ts",
+    "packages/core/src/analyzer/shared/registrationKeys.ts",
+    "packages/core/src/analyzer/shared/tokenDescriptor.ts",
+    "packages/core/src/analyzer/shared/tokensManifest.ts",
+    "packages/core/src/analyzer/snapshot.ts",
+    "packages/core/src/analyzer/tsDiagnostic.ts",
+    "packages/core/src/analyzer/types.ts",
+    "packages/core/src/analyzer/utils/CallExpressionUtils.ts",
+    "packages/core/src/analyzer/utils/PropertyFinder.ts",
+    "packages/core/src/analyzer/validators/DependencyAnalyzer.ts",
+    "packages/core/src/analyzer/validators/DisposableTransientCaptureValidator.ts",
+    "packages/core/src/analyzer/validators/MissingDependencyValidator.ts",
+    "packages/core/src/analyzer/validators/TypeValidator.ts",
+    "packages/core/src/generator/FactoryEmitter.ts",
+    "packages/core/src/generator/Generator.ts",
+    "packages/core/src/generator/GraphValidator.ts",
+    "packages/core/src/generator/providerTypes.ts",
+    "packages/core/src/generator/reservedNames.ts",
+    "packages/core/src/generator/tokensManifest.ts",
+    "packages/core/src/resolveProjectConfig.ts",
+    "packages/unplugin/src/analysisCache.ts",
+    "packages/unplugin/src/buildEndUsages.ts",
+    "packages/unplugin/src/index.ts",
+    "packages/unplugin/src/markerUtils.ts",
+    "packages/unplugin/src/projectSession.ts",
+    "packages/unplugin/src/session.ts",
+    "packages/unplugin/src/useInterfaceTransform.ts",
+    "packages/vscode-extension/src/analysis.ts"
+  ],
+  "unlayeredFiles": [
+    "packages/core/src/TSContext.ts",
+    "packages/core/src/resolveProjectConfig.ts",
+    "packages/core/src/typescriptSupport.ts"
+  ],
+  "globalCompilerReads": 422,
+  "ambientRootReads": 12,
+  "longFunctions": [
+    {
+      "file": "packages/cli/src/doctor.ts",
+      "name": "probeMarkerBuild",
+      "lines": 105
+    },
+    {
+      "file": "packages/cli/src/index.ts",
+      "name": "<anonymous>:205",
+      "lines": 114
+    },
+    {
+      "file": "packages/cli/src/index.ts",
+      "name": "run",
+      "lines": 212
+    },
+    {
+      "file": "packages/core/src/analyzer/collectors/ConfigCollector.ts",
+      "name": "collectInjections",
+      "lines": 108
+    },
+    {
+      "file": "packages/core/src/analyzer/graphAdapter.ts",
+      "name": "replay",
+      "lines": 101
+    },
+    {
+      "file": "packages/core/src/analyzer/parsers/InjectionParser.ts",
+      "name": "parse",
+      "lines": 304
+    },
+    {
+      "file": "packages/core/src/generator/DirectEmitter.ts",
+      "name": "emitOptimizedContainer",
+      "lines": 189
+    },
+    {
+      "file": "packages/core/src/generator/FactoryEmitter.ts",
+      "name": "constructorArguments",
+      "lines": 102
+    },
+    {
+      "file": "packages/core/src/generator/FactoryEmitter.ts",
+      "name": "emitFactoryBody",
+      "lines": 130
+    },
+    {
+      "file": "packages/core/src/generator/Generator.ts",
+      "name": "buildBody",
+      "lines": 462
+    },
+    {
+      "file": "packages/core/src/generator/Generator.ts",
+      "name": "constructor",
+      "lines": 102
+    },
+    {
+      "file": "packages/core/src/generator/LifecycleEmitter.ts",
+      "name": "generateInitializeMethod",
+      "lines": 211
+    },
+    {
+      "file": "packages/core/src/generator/LifecycleEmitter.ts",
+      "name": "generateOverrideMethods",
+      "lines": 112
+    },
+    {
+      "file": "packages/core/src/generator/LifecycleEmitter.ts",
+      "name": "initializeHead",
+      "lines": 115
+    },
+    {
+      "file": "packages/core/src/generator/ResolveEmitter.ts",
+      "name": "generateDirectAccessors",
+      "lines": 109
+    },
+    {
+      "file": "packages/core/src/generator/observationEmitter.ts",
+      "name": "observationTypes",
+      "lines": 134
+    },
+    {
+      "file": "packages/ui/src/html.ts",
+      "name": "buildMainJs",
+      "lines": 254
+    },
+    {
+      "file": "packages/ui/src/html.ts",
+      "name": "buildProjectHtml",
+      "lines": 185
+    },
+    {
+      "file": "packages/unplugin/src/index.ts",
+      "name": "<anonymous>:172",
+      "lines": 416
+    },
+    {
+      "file": "packages/unplugin/src/session.ts",
+      "name": "applyMappedEdits",
+      "lines": 105
+    },
+    {
+      "file": "packages/unplugin/src/session.ts",
+      "name": "compileWith",
+      "lines": 201
+    },
+    {
+      "file": "packages/unplugin/src/session.ts",
+      "name": "composeMapText",
+      "lines": 115
+    },
+    {
+      "file": "packages/unplugin/src/transformer.ts",
+      "name": "neoSyringeTransformer",
+      "lines": 129
+    },
+    {
+      "file": "packages/unplugin/src/useInterfaceTransform.ts",
+      "name": "collectUseSiteEdits",
+      "lines": 135
+    }
+  ],
+  "wideFunctions": [
+    {
+      "file": "packages/core/src/analyzer/collectors/ConfigCollector.ts",
+      "name": "visitNode",
+      "parameters": 6
+    },
+    {
+      "file": "packages/core/src/analyzer/collectors/resolutionUsages.ts",
+      "name": "addView",
+      "parameters": 7
+    },
+    {
+      "file": "packages/core/src/analyzer/graphAdapter.ts",
+      "name": "emitDuplicate",
+      "parameters": 6
+    },
+    {
+      "file": "packages/core/src/analyzer/graphAdapter.ts",
+      "name": "replay",
+      "parameters": 6
+    },
+    {
+      "file": "packages/core/src/analyzer/parsers/ConfigParser.ts",
+      "name": "readRootList",
+      "parameters": 6
+    },
+    {
+      "file": "packages/core/src/analyzer/parsers/ConfigParser.ts",
+      "name": "retainDependency",
+      "parameters": 6
+    },
+    {
+      "file": "packages/core/src/analyzer/parsers/InjectionParser.ts",
+      "name": "parseAlias",
+      "parameters": 6
+    },
+    {
+      "file": "packages/core/src/analyzer/resolvers/TokenResolver.ts",
+      "name": "addTokensFromConfig",
+      "parameters": 6
+    },
+    {
+      "file": "packages/core/src/analyzer/resolvers/TokenResolver.ts",
+      "name": "collectMulti",
+      "parameters": 6
+    },
+    {
+      "file": "packages/core/src/analyzer/resolvers/TokenResolver.ts",
+      "name": "resolveRecursive",
+      "parameters": 6
+    },
+    {
+      "file": "packages/core/src/analyzer/shared/registrationGraph.ts",
+      "name": "inheritedConstructorSignature",
+      "parameters": 6
+    },
+    {
+      "file": "packages/core/src/analyzer/shared/registrationGraph.ts",
+      "name": "pushSlot",
+      "parameters": 9
+    },
+    {
+      "file": "packages/core/src/analyzer/shared/registrationGraph.ts",
+      "name": "signatureFromSlots",
+      "parameters": 7
+    },
+    {
+      "file": "packages/core/src/analyzer/shared/registrationGraph.ts",
+      "name": "takePropertyToken",
+      "parameters": 8
+    },
+    {
+      "file": "packages/core/src/analyzer/shared/tokensManifest.ts",
+      "name": "publishedNamedParts",
+      "parameters": 6
+    },
+    {
+      "file": "packages/core/src/analyzer/validators/DisposableTransientCaptureValidator.ts",
+      "name": "descend",
+      "parameters": 7
+    },
+    {
+      "file": "packages/core/src/analyzer/validators/MissingDependencyValidator.ts",
+      "name": "privateRoot",
+      "parameters": 6
+    },
+    {
+      "file": "packages/core/src/generator/FactoryEmitter.ts",
+      "name": "aliasReadExpressions",
+      "parameters": 6
+    },
+    {
+      "file": "packages/core/src/generator/FactoryEmitter.ts",
+      "name": "construction",
+      "parameters": 9
+    },
+    {
+      "file": "packages/core/src/generator/FactoryEmitter.ts",
+      "name": "constructionExpression",
+      "parameters": 9
+    },
+    {
+      "file": "packages/core/src/generator/FactoryEmitter.ts",
+      "name": "constructorArguments",
+      "parameters": 9
+    },
+    {
+      "file": "packages/core/src/generator/FactoryEmitter.ts",
+      "name": "creator",
+      "parameters": 6
+    },
+    {
+      "file": "packages/core/src/generator/FactoryEmitter.ts",
+      "name": "emitFactoryBody",
+      "parameters": 14
+    },
+    {
+      "file": "packages/core/src/generator/FactoryEmitter.ts",
+      "name": "emitInvocation",
+      "parameters": 6
+    },
+    {
+      "file": "packages/core/src/generator/FactoryEmitter.ts",
+      "name": "generateFactories",
+      "parameters": 15
+    },
+    {
+      "file": "packages/core/src/generator/FactoryEmitter.ts",
+      "name": "generateMultiFactories",
+      "parameters": 13
+    },
+    {
+      "file": "packages/core/src/generator/FactoryEmitter.ts",
+      "name": "resolveConstructorArgs",
+      "parameters": 9
+    },
+    {
+      "file": "packages/core/src/generator/Generator.ts",
+      "name": "constructor",
+      "parameters": 10
+    },
+    {
+      "file": "packages/core/src/generator/Generator.ts",
+      "name": "containerState",
+      "parameters": 7
+    },
+    {
+      "file": "packages/core/src/generator/Generator.ts",
+      "name": "runtimeHelpers",
+      "parameters": 8
+    },
+    {
+      "file": "packages/core/src/generator/LifecycleEmitter.ts",
+      "name": "asyncSteps",
+      "parameters": 6
+    },
+    {
+      "file": "packages/core/src/generator/LifecycleEmitter.ts",
+      "name": "collectMultiAsyncLines",
+      "parameters": 6
+    },
+    {
+      "file": "packages/core/src/generator/LifecycleEmitter.ts",
+      "name": "destroyMembers",
+      "parameters": 8
+    },
+    {
+      "file": "packages/core/src/generator/LifecycleEmitter.ts",
+      "name": "disposalLines",
+      "parameters": 6
+    },
+    {
+      "file": "packages/core/src/generator/LifecycleEmitter.ts",
+      "name": "generateCreateScopeMethod",
+      "parameters": 7
+    },
+    {
+      "file": "packages/core/src/generator/LifecycleEmitter.ts",
+      "name": "generateDestroyMethod",
+      "parameters": 9
+    },
+    {
+      "file": "packages/core/src/generator/LifecycleEmitter.ts",
+      "name": "generateInitializeMethod",
+      "parameters": 13
+    },
+    {
+      "file": "packages/core/src/generator/LifecycleEmitter.ts",
+      "name": "generateOverrideMethods",
+      "parameters": 9
+    },
+    {
+      "file": "packages/core/src/generator/LifecycleEmitter.ts",
+      "name": "generateScopeMethod",
+      "parameters": 8
+    },
+    {
+      "file": "packages/core/src/generator/LifecycleEmitter.ts",
+      "name": "initializationJobs",
+      "parameters": 6
+    },
+    {
+      "file": "packages/core/src/generator/LifecycleEmitter.ts",
+      "name": "orderedAsyncLines",
+      "parameters": 6
+    },
+    {
+      "file": "packages/core/src/generator/ResolveEmitter.ts",
+      "name": "closedResolveAll",
+      "parameters": 6
+    },
+    {
+      "file": "packages/core/src/generator/ResolveEmitter.ts",
+      "name": "ctorArgReadMethod",
+      "parameters": 11
+    },
+    {
+      "file": "packages/core/src/generator/ResolveEmitter.ts",
+      "name": "generateAliasMembers",
+      "parameters": 6
+    },
+    {
+      "file": "packages/core/src/generator/ResolveEmitter.ts",
+      "name": "generateDirectAccessors",
+      "parameters": 12
+    },
+    {
+      "file": "packages/core/src/generator/ResolveEmitter.ts",
+      "name": "generateDirectResolveAll",
+      "parameters": 12
+    },
+    {
+      "file": "packages/core/src/generator/ResolveEmitter.ts",
+      "name": "generateResolveAllMethod",
+      "parameters": 7
+    },
+    {
+      "file": "packages/unplugin/src/markerUtils.ts",
+      "name": "namedReaches",
+      "parameters": 7
+    },
+    {
+      "file": "packages/unplugin/src/markerUtils.ts",
+      "name": "namespaceReaches",
+      "parameters": 6
+    },
+    {
+      "file": "packages/unplugin/src/session.ts",
+      "name": "attachRewrites",
+      "parameters": 7
+    },
+    {
+      "file": "packages/unplugin/src/transformer.ts",
+      "name": "<anonymous>:289",
+      "parameters": 6
+    },
+    {
+      "file": "packages/unplugin/src/transformer.ts",
+      "name": "positionedDiagnostic",
+      "parameters": 6
+    }
+  ],
+  "importCycles": [
+    [
+      "packages/core/src/generator/FactoryEmitter.ts",
+      "packages/core/src/generator/LifecycleEmitter.ts",
+      "packages/core/src/generator/ResolveEmitter.ts",
+      "packages/core/src/generator/factoryLeaseEmitter.ts",
+      "packages/core/src/generator/moduleHelpers.ts",
+      "packages/core/src/generator/signalEmitter.ts"
+    ],
+    [
+      "packages/unplugin/src/analysisCache.ts",
+      "packages/unplugin/src/buildEndUsages.ts",
+      "packages/unplugin/src/buildErrors.ts",
+      "packages/unplugin/src/projectSession.ts",
+      "packages/unplugin/src/session.ts"
+    ],
+    [
+      "packages/vscode-extension/src/GraphPanel.ts",
+      "packages/vscode-extension/src/extension.ts"
+    ]
+  ],
+  "compilerSurface": {
+    "analyzer": {
+      "ArrayLiteralExpression": {
+        "elements": 17
+      },
+      "BigIntLiteralType": {
+        "value": 1
+      },
+      "BinaryExpression": {
+        "left": 1,
+        "operatorToken": 1
+      },
+      "BindingElement": {
+        "propertyName": 1
+      },
+      "CallExpression": {
+        "arguments": 11,
+        "expression": 20,
+        "typeArguments": 18
+      },
+      "ClassDeclaration": {
+        "name": 6
+      },
+      "ClassLikeDeclarationBase": {
+        "heritageClauses": 1,
+        "members": 1,
+        "typeParameters": 1
+      },
+      "ComputedPropertyName": {
+        "expression": 1
+      },
+      "ConditionalExpression": {
+        "whenFalse": 1,
+        "whenTrue": 1
+      },
+      "ConstructorDeclaration": {
+        "body": 1
+      },
+      "DiagnosticCategory": {
+        "Error": 1,
+        "Message": 1,
+        "Warning": 1
+      },
+      "ElementAccessExpression": {
+        "argumentExpression": 2,
+        "expression": 1
+      },
+      "ElementFlags": {
+        "Required": 1
+      },
+      "EnumDeclaration": {
+        "name": 1
+      },
+      "ExportAssignment": {
+        "expression": 2,
+        "isExportEquals": 3
+      },
+      "ExportDeclaration": {
+        "exportClause": 1,
+        "moduleSpecifier": 1
+      },
+      "FunctionExpression": {
+        "body": 3,
+        "modifiers": 1
+      },
+      "HeritageClause": {
+        "parent": 1,
+        "token": 2,
+        "types": 1
+      },
+      "Identifier": {
+        "text": 65
+      },
+      "ImportClause": {
+        "isTypeOnly": 3,
+        "name": 1,
+        "namedBindings": 1
+      },
+      "ImportDeclaration": {
+        "importClause": 1,
+        "moduleSpecifier": 4
+      },
+      "ImportSpecifier": {
+        "isTypeOnly": 2,
+        "name": 3,
+        "parent": 1,
+        "propertyName": 2
+      },
+      "InternalSymbolName": {
+        "Type": 1
+      },
+      "LineAndCharacter": {
+        "character": 3,
+        "line": 5
+      },
+      "LiteralLikeNode": {
+        "text": 18
+      },
+      "ModifierFlags": {
+        "Abstract": 1
+      },
+      "ModuleBlock": {
+        "parent": 3
+      },
+      "ModuleDeclaration": {
+        "name": 1,
+        "parent": 1
+      },
+      "NamedImports": {
+        "elements": 1,
+        "parent": 1
+      },
+      "NamespaceImport": {
+        "parent": 1
+      },
+      "Node": {
+        "flags": 2,
+        "getEnd": 10,
+        "getSourceFile": 45,
+        "getStart": 34,
+        "getText": 15,
+        "kind": 2,
+        "parent": 26
+      },
+      "NodeFlags": {
+        "Const": 2
+      },
+      "NodeWithTypeArguments": {
+        "typeArguments": 1
+      },
+      "NumberLiteralType": {
+        "value": 1
+      },
+      "ObjectLiteralExpressionBase": {
+        "properties": 17
+      },
+      "ParameterDeclaration": {
+        "dotDotDotToken": 1,
+        "initializer": 1,
+        "name": 5,
+        "questionToken": 1,
+        "type": 3
+      },
+      "ParenthesizedExpression": {
+        "expression": 6
+      },
+      "PrefixUnaryExpression": {
+        "operand": 1,
+        "operator": 2
+      },
+      "Program": {
+        "getModeForUsageLocation": 1,
+        "getSourceFiles": 2,
+        "getTypeChecker": 1,
+        "isSourceFileDefaultLibrary": 1
+      },
+      "PropertyAccessExpression": {
+        "expression": 10,
+        "name": 16
+      },
+      "PropertyAssignment": {
+        "initializer": 46,
+        "name": 38,
+        "parent": 1
+      },
+      "PseudoBigInt": {
+        "base10Value": 1,
+        "negative": 1
+      },
+      "QualifiedName": {
+        "left": 1,
+        "right": 3
+      },
+      "ReadonlyTextRange": {
+        "end": 1,
+        "pos": 3
+      },
+      "ResolvedModuleWithFailedLookupLocations": {
+        "resolvedModule": 1
+      },
+      "ScriptReferenceHost": {
+        "getCompilerOptions": 1,
+        "getSourceFile": 1
+      },
+      "ShorthandPropertyAssignment": {
+        "name": 5
+      },
+      "Signature": {
+        "getDeclaration": 1,
+        "getParameters": 4,
+        "getReturnType": 3
+      },
+      "SignatureDeclarationBase": {
+        "parameters": 3
+      },
+      "SourceFile": {
+        "fileName": 44,
+        "getLineAndCharacterOfPosition": 8,
+        "isDeclarationFile": 4,
+        "statements": 2,
+        "text": 1
+      },
+      "SpreadElement": {
+        "expression": 1
+      },
+      "StringLiteralType": {
+        "value": 5
+      },
+      "SubstitutionType": {
+        "baseType": 1
+      },
+      "Symbol": {
+        "declarations": 21,
+        "flags": 20,
+        "getDeclarations": 3,
+        "getName": 31,
+        "name": 1,
+        "valueDeclaration": 9
+      },
+      "SymbolFlags": {
+        "Alias": 16,
+        "Class": 1,
+        "Enum": 1,
+        "EnumMember": 1,
+        "NamespaceModule": 1,
+        "Value": 2,
+        "ValueModule": 1
+      },
+      "SyntaxKind": {
+        "AsyncKeyword": 1,
+        "DefaultKeyword": 1,
+        "ExportKeyword": 1,
+        "ExtendsKeyword": 1,
+        "FalseKeyword": 1,
+        "FirstAssignment": 1,
+        "ImplementsKeyword": 1,
+        "LastAssignment": 1,
+        "MinusMinusToken": 1,
+        "PlusPlusToken": 1,
+        "TrueKeyword": 1
+      },
+      "Token": {
+        "kind": 4
+      },
+      "TupleType": {
+        "elementFlags": 1,
+        "readonly": 1
+      },
+      "TupleTypeReference": {
+        "target": 1
+      },
+      "Type": {
+        "aliasSymbol": 8,
+        "aliasTypeArguments": 5,
+        "flags": 25,
+        "getBaseTypes": 1,
+        "getCallSignatures": 6,
+        "getConstructSignatures": 6,
+        "getProperties": 1,
+        "getProperty": 5,
+        "getSymbol": 10,
+        "isIntersection": 1,
+        "isNumberLiteral": 1,
+        "isStringLiteral": 4,
+        "isUnion": 5
+      },
+      "TypeAliasDeclaration": {
+        "type": 1
+      },
+      "TypeChecker": {
+        "getAliasedSymbol": 14,
+        "getDeclaredTypeOfSymbol": 3,
+        "getExportsOfModule": 4,
+        "getImmediateAliasedSymbol": 2,
+        "getNonNullableType": 2,
+        "getPropertiesOfType": 1,
+        "getReturnTypeOfSignature": 5,
+        "getShorthandAssignmentValueSymbol": 2,
+        "getSymbolAtLocation": 38,
+        "getSymbolsInScope": 1,
+        "getTypeArguments": 4,
+        "getTypeAtLocation": 19,
+        "getTypeFromTypeNode": 9,
+        "getTypeOfSymbol": 8,
+        "getTypeOfSymbolAtLocation": 4,
+        "isArrayType": 1,
+        "isTupleType": 1,
+        "isTypeAssignableTo": 6,
+        "typeToString": 14
+      },
+      "TypeFlags": {
+        "Any": 5,
+        "BigInt": 1,
+        "BigIntLiteral": 1,
+        "Boolean": 1,
+        "BooleanLiteral": 2,
+        "Conditional": 1,
+        "ESSymbol": 1,
+        "Index": 1,
+        "IndexedAccess": 1,
+        "Intersection": 1,
+        "Never": 1,
+        "NonPrimitive": 1,
+        "Null": 3,
+        "Number": 1,
+        "String": 1,
+        "StringMapping": 1,
+        "Substitution": 1,
+        "TemplateLiteral": 1,
+        "TypeParameter": 2,
+        "Undefined": 4,
+        "Union": 1,
+        "Unknown": 4,
+        "Void": 2
+      },
+      "TypeQueryNode": {
+        "exprName": 2
+      },
+      "TypeReference": {
+        "target": 2
+      },
+      "TypeReferenceNode": {
+        "typeName": 4
+      },
+      "UnionOrIntersectionType": {
+        "types": 8
+      },
+      "VariableDeclaration": {
+        "initializer": 16,
+        "name": 14,
+        "parent": 2,
+        "type": 3
+      },
+      "VariableDeclarationList": {
+        "parent": 1
+      },
+      "ts": {
+        "DiagnosticCategory": 3,
+        "ElementFlags": 1,
+        "InternalSymbolName": 2,
+        "ModifierFlags": 1,
+        "NodeFlags": 2,
+        "SymbolFlags": 23,
+        "SyntaxKind": 11,
+        "TypeFlags": 33,
+        "canHaveModifiers": 1,
+        "forEachChild": 11,
+        "getCombinedModifierFlags": 1,
+        "getDefaultLibFilePath": 1,
+        "getModifiers": 1,
+        "getNameOfDeclaration": 2,
+        "isArrayLiteralExpression": 13,
+        "isArrowFunction": 5,
+        "isAsExpression": 7,
+        "isBinaryExpression": 1,
+        "isBindingElement": 1,
+        "isBlock": 1,
+        "isBreakOrContinueStatement": 1,
+        "isCallExpression": 20,
+        "isClassDeclaration": 4,
+        "isClassExpression": 5,
+        "isComputedPropertyName": 3,
+        "isConditionalExpression": 2,
+        "isConstructorDeclaration": 2,
+        "isElementAccessExpression": 2,
+        "isEnumDeclaration": 3,
+        "isEnumMember": 1,
+        "isExportAssignment": 4,
+        "isExportDeclaration": 3,
+        "isExportSpecifier": 3,
+        "isExpression": 2,
+        "isExpressionWithTypeArguments": 1,
+        "isExternalModule": 2,
+        "isFunctionDeclaration": 1,
+        "isFunctionExpression": 5,
+        "isGetAccessorDeclaration": 1,
+        "isHeritageClause": 1,
+        "isIdentifier": 62,
+        "isImportClause": 3,
+        "isImportDeclaration": 3,
+        "isImportEqualsDeclaration": 1,
+        "isImportSpecifier": 5,
+        "isInterfaceDeclaration": 2,
+        "isJsxAttribute": 1,
+        "isLabeledStatement": 1,
+        "isMethodDeclaration": 1,
+        "isMethodSignature": 1,
+        "isModuleBlock": 1,
+        "isModuleDeclaration": 1,
+        "isNamedImports": 1,
+        "isNamedTupleMember": 1,
+        "isNamespaceExport": 1,
+        "isNamespaceImport": 5,
+        "isNoSubstitutionTemplateLiteral": 2,
+        "isNonNullExpression": 4,
+        "isNumericLiteral": 2,
+        "isObjectLiteralExpression": 21,
+        "isOmittedExpression": 2,
+        "isParameter": 2,
+        "isParenthesizedExpression": 7,
+        "isPostfixUnaryExpression": 1,
+        "isPrefixUnaryExpression": 1,
+        "isPropertyAccessExpression": 18,
+        "isPropertyAssignment": 18,
+        "isPropertyDeclaration": 2,
+        "isPropertySignature": 2,
+        "isQualifiedName": 3,
+        "isSatisfiesExpression": 8,
+        "isSetAccessorDeclaration": 1,
+        "isShorthandPropertyAssignment": 5,
+        "isSourceFile": 3,
+        "isSpreadAssignment": 3,
+        "isSpreadElement": 8,
+        "isStringLiteral": 16,
+        "isStringLiteralLike": 1,
+        "isTypeAliasDeclaration": 2,
+        "isTypeAssertionExpression": 4,
+        "isTypeLiteralNode": 1,
+        "isTypeQueryNode": 2,
+        "isTypeReferenceNode": 3,
+        "isVariableDeclaration": 17,
+        "isVariableDeclarationList": 3,
+        "isVariableStatement": 2,
+        "resolveModuleName": 1,
+        "sys": 1
+      }
+    },
+    "cli": {
+      "DiagnosticRelatedInformation": {
+        "code": 1,
+        "messageText": 2
+      },
+      "ScriptReferenceHost": {
+        "getSourceFile": 1
+      },
+      "System": {
+        "fileExists": 1
+      },
+      "ts": {
+        "createProgram": 2,
+        "flattenDiagnosticMessageText": 2,
+        "sys": 1,
+        "version": 4
+      }
+    },
+    "core": {
+      "DiagnosticRelatedInformation": {
+        "messageText": 1
+      },
+      "ParsedCommandLine": {
+        "errors": 1,
+        "fileNames": 1,
+        "options": 1,
+        "projectReferences": 1
+      },
+      "System": {
+        "fileExists": 1,
+        "readFile": 1
+      },
+      "ts": {
+        "config": 1,
+        "error": 2,
+        "findConfigFile": 1,
+        "flattenDiagnosticMessageText": 1,
+        "parseJsonConfigFileContent": 1,
+        "readConfigFile": 1,
+        "resolveProjectReferencePath": 1,
+        "sys": 3
+      }
+    },
+    "generator": {
+      "CallExpression": {
+        "typeArguments": 1
+      },
+      "ClassDeclaration": {
+        "name": 2
+      },
+      "ClassLikeDeclarationBase": {
+        "heritageClauses": 1,
+        "members": 2,
+        "typeParameters": 1
+      },
+      "CompilerOptions": {
+        "declarationDir": 1,
+        "outDir": 1,
+        "rootDir": 1
+      },
+      "ComputedPropertyName": {
+        "expression": 1
+      },
+      "DeclarationStatement": {
+        "name": 3
+      },
+      "ExportDeclaration": {
+        "exportClause": 7,
+        "isTypeOnly": 1,
+        "moduleSpecifier": 1
+      },
+      "ExportSpecifier": {
+        "isTypeOnly": 1,
+        "name": 3,
+        "propertyName": 1
+      },
+      "ExpressionWithTypeArguments": {
+        "expression": 1
+      },
+      "FunctionDeclaration": {
+        "name": 2
+      },
+      "HeritageClause": {
+        "token": 1,
+        "types": 1
+      },
+      "Identifier": {
+        "text": 10
+      },
+      "ImportClause": {
+        "isTypeOnly": 1,
+        "name": 1,
+        "namedBindings": 1
+      },
+      "ImportDeclaration": {
+        "importClause": 1
+      },
+      "ImportSpecifier": {
+        "isTypeOnly": 1
+      },
+      "MethodDeclaration": {
+        "name": 1
+      },
+      "ModifierFlags": {
+        "Export": 2,
+        "Static": 1
+      },
+      "NamedExports": {
+        "elements": 4
+      },
+      "NamedImports": {
+        "elements": 2
+      },
+      "Node": {
+        "forEachChild": 1,
+        "getEnd": 1,
+        "getSourceFile": 19,
+        "getStart": 1,
+        "parent": 9
+      },
+      "ObjectLiteralExpressionBase": {
+        "properties": 1
+      },
+      "Program": {
+        "getSourceFiles": 1,
+        "getTypeChecker": 1
+      },
+      "PropertyAccessExpression": {
+        "expression": 1
+      },
+      "PropertyAssignment": {
+        "name": 2
+      },
+      "PropertyDeclaration": {
+        "initializer": 1
+      },
+      "ScriptKind": {
+        "TS": 1
+      },
+      "ScriptReferenceHost": {
+        "getCompilerOptions": 1,
+        "getSourceFile": 1
+      },
+      "ScriptTarget": {
+        "Latest": 1
+      },
+      "SignatureDeclarationBase": {
+        "parameters": 1
+      },
+      "SourceFile": {
+        "fileName": 11,
+        "isDeclarationFile": 3,
+        "statements": 3,
+        "text": 1
+      },
+      "Symbol": {
+        "declarations": 12,
+        "flags": 3,
+        "getName": 6,
+        "name": 1
+      },
+      "SymbolFlags": {
+        "Alias": 3,
+        "Class": 1,
+        "Namespace": 1,
+        "Type": 1,
+        "Value": 1
+      },
+      "SyntaxKind": {
+        "ExportKeyword": 1,
+        "ExtendsKeyword": 1
+      },
+      "Token": {
+        "kind": 1
+      },
+      "Type": {
+        "aliasSymbol": 1,
+        "aliasTypeArguments": 1,
+        "getSymbol": 1
+      },
+      "TypeChecker": {
+        "getAliasedSymbol": 2,
+        "getExportsOfModule": 1,
+        "getSymbolAtLocation": 1,
+        "getSymbolsInScope": 1,
+        "getTypeArguments": 1,
+        "getTypeFromTypeNode": 1
+      },
+      "TypeReference": {
+        "target": 1
+      },
+      "VariableDeclaration": {
+        "initializer": 3,
+        "name": 9
+      },
+      "VariableDeclarationList": {
+        "declarations": 1
+      },
+      "VariableStatement": {
+        "declarationList": 1
+      },
+      "ts": {
+        "ModifierFlags": 3,
+        "ScriptKind": 1,
+        "ScriptTarget": 1,
+        "SymbolFlags": 4,
+        "SyntaxKind": 2,
+        "canHaveDecorators": 1,
+        "canHaveModifiers": 1,
+        "createSourceFile": 1,
+        "forEachChild": 1,
+        "getCombinedModifierFlags": 3,
+        "getDecorators": 1,
+        "getModifiers": 1,
+        "isAsExpression": 1,
+        "isCallExpression": 1,
+        "isClassDeclaration": 3,
+        "isClassExpression": 1,
+        "isClassLike": 2,
+        "isClassStaticBlockDeclaration": 1,
+        "isComputedPropertyName": 1,
+        "isConstructorDeclaration": 1,
+        "isExportAssignment": 1,
+        "isExportDeclaration": 3,
+        "isFunctionDeclaration": 2,
+        "isFunctionLike": 2,
+        "isGetAccessorDeclaration": 1,
+        "isIdentifier": 7,
+        "isImportDeclaration": 1,
+        "isInterfaceDeclaration": 1,
+        "isMethodDeclaration": 1,
+        "isNamedExports": 3,
+        "isNamedImports": 1,
+        "isNoSubstitutionTemplateLiteral": 1,
+        "isNonNullExpression": 1,
+        "isNumericLiteral": 1,
+        "isObjectLiteralExpression": 2,
+        "isParenthesizedExpression": 1,
+        "isPropertyAccessExpression": 1,
+        "isPropertyAssignment": 1,
+        "isPropertyDeclaration": 2,
+        "isSatisfiesExpression": 1,
+        "isSetAccessorDeclaration": 1,
+        "isStringLiteral": 1,
+        "isTypeAliasDeclaration": 1,
+        "isVariableDeclaration": 4,
+        "isVariableStatement": 1
+      }
+    },
+    "lsp": {
+      "DiagnosticCategory": {
+        "Error": 2
+      },
+      "LanguageService": {
+        "getProgram": 2,
+        "getSemanticDiagnostics": 4
+      },
+      "Logger": {
+        "endGroup": 2,
+        "info": 1,
+        "loggingEnabled": 2,
+        "startGroup": 2
+      },
+      "Node": {
+        "getSourceFile": 1,
+        "getText": 2
+      },
+      "Program": {
+        "getTypeChecker": 1
+      },
+      "ScriptReferenceHost": {
+        "getSourceFile": 2
+      },
+      "SourceFile": {
+        "fileName": 1
+      },
+      "ts": {
+        "DiagnosticCategory": 2,
+        "version": 3
+      }
+    },
+    "unplugin": {
+      "CallExpression": {
+        "arguments": 2,
+        "expression": 3,
+        "typeArguments": 4
+      },
+      "CompilerHost": {
+        "createHash": 1,
+        "getCanonicalFileName": 1,
+        "getCurrentDirectory": 1,
+        "getSourceFile": 5,
+        "resolveModuleNameLiterals": 1,
+        "writeFile": 1
+      },
+      "CompilerOptions": {
+        "configFilePath": 2
+      },
+      "CreateSourceFileOptions": {
+        "impliedNodeFormat": 2,
+        "jsDocParsingMode": 1,
+        "languageVersion": 2
+      },
+      "DiagnosticCategory": {
+        "Error": 1
+      },
+      "DiagnosticRelatedInformation": {
+        "code": 1,
+        "messageText": 1
+      },
+      "ExportAssignment": {
+        "expression": 2,
+        "isExportEquals": 1
+      },
+      "ExportDeclaration": {
+        "exportClause": 9,
+        "isTypeOnly": 1,
+        "moduleSpecifier": 2
+      },
+      "ExportSpecifier": {
+        "isTypeOnly": 1,
+        "name": 3,
+        "propertyName": 6
+      },
+      "ExpressionStatement": {
+        "expression": 1
+      },
+      "Extension": {
+        "Ts": 1,
+        "Tsx": 1
+      },
+      "ExternalModuleReference": {
+        "expression": 1
+      },
+      "FunctionDeclaration": {
+        "name": 2
+      },
+      "Identifier": {
+        "text": 20
+      },
+      "ImportClause": {
+        "isTypeOnly": 2,
+        "name": 4,
+        "namedBindings": 2
+      },
+      "ImportDeclaration": {
+        "importClause": 4,
+        "moduleSpecifier": 3
+      },
+      "ImportEqualsDeclaration": {
+        "moduleReference": 2,
+        "name": 2
+      },
+      "ImportSpecifier": {
+        "isTypeOnly": 2,
+        "name": 3,
+        "propertyName": 3
+      },
+      "LineAndCharacter": {
+        "character": 3,
+        "line": 3
+      },
+      "LiteralLikeNode": {
+        "text": 8
+      },
+      "ModuleKind": {
+        "ESNext": 2
+      },
+      "ModuleResolutionHost": {
+        "fileExists": 3,
+        "readFile": 3,
+        "realpath": 1
+      },
+      "ModuleResolutionKind": {
+        "Bundler": 2
+      },
+      "NamedExports": {
+        "elements": 2
+      },
+      "NamedImports": {
+        "elements": 2
+      },
+      "NamespaceExport": {
+        "name": 1
+      },
+      "NamespaceImport": {
+        "name": 2
+      },
+      "Node": {
+        "getEnd": 9,
+        "getSourceFile": 2,
+        "getStart": 14,
+        "parent": 1
+      },
+      "ParenthesizedExpression": {
+        "expression": 2
+      },
+      "Program": {
+        "emit": 1,
+        "getGlobalDiagnostics": 1,
+        "getRootFileNames": 2,
+        "getSourceFiles": 6,
+        "getTypeChecker": 1
+      },
+      "PropertyAccessExpression": {
+        "expression": 2
+      },
+      "ReadonlyTextRange": {
+        "end": 1
+      },
+      "ResolvedModule": {
+        "isExternalLibraryImport": 1,
+        "resolvedFileName": 2
+      },
+      "ResolvedModuleFull": {
+        "extension": 2
+      },
+      "ResolvedModuleWithFailedLookupLocations": {
+        "resolvedModule": 2
+      },
+      "ScriptReferenceHost": {
+        "getCompilerOptions": 4,
+        "getSourceFile": 5
+      },
+      "ScriptTarget": {
+        "ES2020": 2,
+        "Latest": 5
+      },
+      "SourceFile": {
+        "fileName": 36,
+        "getLineAndCharacterOfPosition": 4,
+        "getPositionOfLineAndCharacter": 1,
+        "impliedNodeFormat": 1,
+        "isDeclarationFile": 4,
+        "languageVersion": 1,
+        "statements": 6,
+        "text": 8
+      },
+      "Symbol": {
+        "getName": 1
+      },
+      "SyntaxKind": {
+        "ExportKeyword": 1
+      },
+      "System": {
+        "fileExists": 5,
+        "getCurrentDirectory": 1,
+        "readFile": 8,
+        "useCaseSensitiveFileNames": 2
+      },
+      "TaggedTemplateExpression": {
+        "tag": 1
+      },
+      "Token": {
+        "kind": 1
+      },
+      "Type": {
+        "aliasTypeArguments": 1,
+        "getSymbol": 1
+      },
+      "TypeChecker": {
+        "getSymbolAtLocation": 4,
+        "getTypeAtLocation": 2,
+        "getTypeFromTypeNode": 1,
+        "typeToString": 1
+      },
+      "TypeFormatFlags": {
+        "NoTruncation": 1,
+        "UseAliasDefinedOutsideCurrentScope": 1
+      },
+      "VariableDeclaration": {
+        "name": 2
+      },
+      "VariableDeclarationList": {
+        "declarations": 1
+      },
+      "VariableStatement": {
+        "declarationList": 1
+      },
+      "ts": {
+        "DiagnosticCategory": 1,
+        "Extension": 2,
+        "ModuleKind": 2,
+        "ModuleResolutionKind": 2,
+        "ScriptTarget": 7,
+        "SyntaxKind": 1,
+        "TypeFormatFlags": 2,
+        "canHaveModifiers": 1,
+        "config": 1,
+        "createCompilerHost": 4,
+        "createModuleResolutionCache": 1,
+        "createProgram": 3,
+        "createSourceFile": 9,
+        "error": 1,
+        "findConfigFile": 2,
+        "flattenDiagnosticMessageText": 1,
+        "forEachChild": 5,
+        "getDefaultLibFilePath": 1,
+        "getModeForUsageLocation": 1,
+        "getModifiers": 1,
+        "isAsExpression": 1,
+        "isCallExpression": 6,
+        "isClassDeclaration": 1,
+        "isElementAccessExpression": 2,
+        "isExportAssignment": 1,
+        "isExportDeclaration": 2,
+        "isExpressionStatement": 1,
+        "isExternalModule": 1,
+        "isExternalModuleReference": 1,
+        "isFunctionDeclaration": 1,
+        "isIdentifier": 7,
+        "isImportDeclaration": 3,
+        "isImportEqualsDeclaration": 2,
+        "isNamedExports": 2,
+        "isNamedImports": 2,
+        "isNamespaceExport": 2,
+        "isNamespaceImport": 2,
+        "isNonNullExpression": 1,
+        "isParenthesizedExpression": 2,
+        "isPropertyAccessExpression": 2,
+        "isSatisfiesExpression": 1,
+        "isStringLiteral": 6,
+        "isTaggedTemplateExpression": 1,
+        "isTypeAssertionExpression": 1,
+        "isVariableStatement": 1,
+        "parseJsonConfigFileContent": 1,
+        "readConfigFile": 1,
+        "resolveModuleName": 2,
+        "sys": 17,
+        "version": 5
+      }
+    },
+    "vscode-extension": {
+      "DiagnosticRelatedInformation": {
+        "code": 1,
+        "messageText": 1
+      },
+      "ts": {
+        "createProgram": 1,
+        "flattenDiagnosticMessageText": 1
+      }
+    }
+  }
 }
