@@ -518,7 +518,7 @@ describe('API reference', () => {
 
 const ERRORS = 'docs/api/errors.md';
 const RESERVED = 'NEO_IMPORT_UNRESOLVED';
-const TYPES_FILE = 'packages/core/src/analyzer/types.ts';
+const TYPES_FILE = 'packages/core/src/model/graph.ts';
 const LABELS = ['**Message**', '**Cause**', '**Fix**', '**Example**'] as const;
 
 /** The source files under `src` of each package of the repository at `repo`. */
@@ -534,7 +534,7 @@ function sourcesOf(repo: string): string[] {
   return readdirSync(packages).flatMap((name) => (existsSync(path.join(packages, name, 'src')) ? walk(path.join(packages, name, 'src')) : []));
 }
 
-/** The members of a union type `export type <name> = 'a' | 'b';` of `types.ts` in the repository at `repo`. */
+/** The members of a union type `export type <name> = 'a' | 'b';` of `model/graph.ts` in the repository at `repo`. */
 function unionOf(repo: string, name: string): string[] {
   const file = path.join(repo, TYPES_FILE);
   if (!existsSync(file)) return [];

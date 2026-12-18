@@ -32,7 +32,7 @@ export const CONFIG_CASES = ['profile-full', 'profile-minimal', 'mode-open', 'mo
 
 /** Every `DiagnosticCode`, read from the type itself so a new code makes the corpus guard fail. */
 export function diagnosticCodes(): string[] {
-  const text = readFileSync(path.join(REPO_ROOT, 'packages/core/src/analyzer/types.ts'), 'utf8');
+  const text = readFileSync(path.join(REPO_ROOT, 'packages/core/src/model/graph.ts'), 'utf8');
   const start = text.indexOf('export type DiagnosticCode =');
   const end = text.indexOf(';', start);
   return [...text.slice(start, end).matchAll(/'(NEO_[A-Z_]+)'/g)].map((match) => match[1]);
