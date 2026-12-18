@@ -1035,6 +1035,118 @@
         "sys": 1
       }
     },
+    "bindings": {
+      "LiteralType": {
+        "value": 1
+      },
+      "Node": {
+        "flags": 1,
+        "getEnd": 2,
+        "getSourceFile": 4,
+        "getStart": 2,
+        "getText": 1,
+        "kind": 5,
+        "parent": 1
+      },
+      "ObjectType": {
+        "objectFlags": 1
+      },
+      "Program": {
+        "getSourceFiles": 2,
+        "getTypeChecker": 1,
+        "isSourceFileDefaultLibrary": 1
+      },
+      "PseudoBigInt": {
+        "base10Value": 1,
+        "negative": 1
+      },
+      "ScriptReferenceHost": {
+        "getSourceFile": 1
+      },
+      "Signature": {
+        "getDeclaration": 1,
+        "getParameters": 1
+      },
+      "SourceFile": {
+        "fileName": 4,
+        "getLineAndCharacterOfPosition": 1,
+        "text": 1
+      },
+      "SubstitutionType": {
+        "baseType": 1
+      },
+      "Symbol": {
+        "declarations": 3,
+        "flags": 2,
+        "name": 2,
+        "valueDeclaration": 1
+      },
+      "SyntaxKind": {
+        "FirstAssignment": 1,
+        "LastAssignment": 1
+      },
+      "Token": {
+        "kind": 1
+      },
+      "TupleType": {
+        "elementFlags": 1,
+        "readonly": 1
+      },
+      "Type": {
+        "aliasSymbol": 2,
+        "aliasTypeArguments": 1,
+        "flags": 3,
+        "getBaseTypes": 1,
+        "getCallSignatures": 1,
+        "getConstructSignatures": 1,
+        "getProperty": 1,
+        "getSymbol": 1,
+        "isLiteral": 1,
+        "isUnionOrIntersection": 1
+      },
+      "TypeChecker": {
+        "getAliasedSymbol": 1,
+        "getDeclaredTypeOfSymbol": 1,
+        "getExportsOfModule": 1,
+        "getImmediateAliasedSymbol": 1,
+        "getNonNullableType": 1,
+        "getPropertiesOfType": 1,
+        "getReturnTypeOfSignature": 1,
+        "getShorthandAssignmentValueSymbol": 1,
+        "getSymbolAtLocation": 1,
+        "getSymbolsInScope": 1,
+        "getTypeArguments": 1,
+        "getTypeAtLocation": 1,
+        "getTypeFromTypeNode": 1,
+        "getTypeOfSymbol": 1,
+        "getTypeOfSymbolAtLocation": 1,
+        "isArrayType": 1,
+        "isTupleType": 2,
+        "isTypeAssignableTo": 1,
+        "typeToString": 1
+      },
+      "TypeReference": {
+        "target": 2
+      },
+      "UnionOrIntersectionType": {
+        "types": 1
+      },
+      "ts": {
+        "ElementFlags": 1,
+        "NodeFlags": 1,
+        "ObjectFlags": 1,
+        "SymbolFlags": 1,
+        "SyntaxKind": 4,
+        "TypeFlags": 2,
+        "canHaveModifiers": 1,
+        "forEachChild": 1,
+        "getModifiers": 1,
+        "getNameOfDeclaration": 1,
+        "isExpression": 1,
+        "isExternalModule": 1,
+        "isSourceFile": 1
+      }
+    },
     "cli": {
       "DiagnosticRelatedInformation": {
         "code": 1,
