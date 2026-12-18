@@ -890,8 +890,8 @@ function analysisErrorsOfValidation(errors: readonly GraphValidationError[]): An
 }
 
 /**
- * `identity.root` is the root the artifact key sees. A host program has none: the directory it was created in is not a
- * project root, so the key stays the unrooted one.
+ * `identity.root` is the root the artifact key sees. A host program with no config file has none: the directory it was
+ * created in is not a project root, so the key stays the unrooted one.
  */
 function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | undefined, context: AnalysisContext, identity: { root: string | undefined } = { root: context.root }): SessionOutput {
   const key = programFileName(input.id);
@@ -1148,8 +1148,9 @@ export function runCompilationSession(input: SessionInput): SessionOutput {
   if (input.hostProgram && !input.project) {
     const configFilePath = input.hostProgram.getCompilerOptions().configFilePath;
     const root = typeof configFilePath === 'string' ? path.dirname(configFilePath) : input.hostProgram.getCurrentDirectory();
-    // The analysis reads `root`; the artifact key does not: the directory of a host program is no project root.
-    return compileWith(input, undefined, { root, validation: 'strict' }, { root: undefined });
+    // The analysis reads `root`. The artifact key reads it only when it is the directory of a config file: the directory a
+    // program was created in is no project root.
+    return compileWith(input, undefined, { root, validation: 'strict' }, { root: typeof configFilePath === 'string' ? root : undefined });
   }
   const resolved = resolveCached(input);
   const references = resolved.references;
