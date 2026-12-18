@@ -44,6 +44,7 @@ export interface NativeType extends TypeRef {
   getCallSignatures(): readonly NativeSignature[];
   getConstructSignatures(): readonly NativeSignature[];
   getTarget(): NativeType;
+  getBaseType(): NativeType | undefined;
   isUnionType(): boolean;
   isIntersectionType(): boolean;
   isTypeReference(): boolean;
@@ -91,6 +92,6 @@ export interface NativeProgram {
 /** The three modules the binding is given. The enums are read by name, so no number is ever written in core. */
 export interface NativeCompiler {
   readonly sync: { readonly SymbolFlags: object; readonly TypeFlags: object; readonly ElementFlags: object; readonly ModifierFlags: object };
-  readonly ast: { readonly SyntaxKind: object; readonly NodeFlags: object };
+  readonly ast: { readonly SyntaxKind: object; readonly NodeFlags: object; readonly getNameOfDeclaration: (node: never) => unknown };
   readonly is: { readonly isExpression: (node: never) => boolean };
 }
