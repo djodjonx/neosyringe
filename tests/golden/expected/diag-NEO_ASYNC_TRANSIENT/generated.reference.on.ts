@@ -1,0 +1,1 @@
+// refused: Async factory for 'tok' cannot use lifecycle: 'transient'. Async factories are pre-initialized once in initialize() and must be singletons. Remove lifecycle: 'transient' or make the factory synchronous.

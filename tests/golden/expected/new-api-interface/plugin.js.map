@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "sources/new-api-interface/interface.ts"
+  ],
+  "names": [],
+  "mappings": "AAAA,SAAS,qBAAqB,eAAe,OAAO,SAAS;;AAE7D,IAAI,OAAO;;;;;;;;;;;;;;;AACX,UAAU;AACV,EAAE,IAAI,SAAS,SAAS;AACxB;;AAEA,MAAM,cAAc,WAAW;AAC/B,EAAE,IAAI,SAAS,SAAS;AACxB,IAAI,QAAQ,SAAS,EAAE;AACvB;AACA;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAEA,OAAO,MAAM,gLAGX;AACF,IAAI,UAAU;;AAEd,OAAO,SAAS,OAAO;AACvB,MAAM,OAAO;AACb,EAAE,MAAM,SAAS,UAAU,0BAA+B;AAC1D,EAAE,MAAM,MAAM,SAAS,OAAO,KAAK;AACnC,MAAM,UAAU;AAChB,EAAE,OAAO;AACT",
+  "sourcesContent": [
+    "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';\n\n// #region interface\ninterface ILogger {\n  log(message: string): string;\n}\n\nclass ConsoleLogger implements ILogger {\n  log(message: string): string {\n    return `console: ${message}`;\n  }\n}\n\nexport const container = defineBuilderConfig({\n  name: 'InterfaceApp',\n  injections: [{ token: useInterface<ILogger>(), provider: ConsoleLogger }],\n});\n// #endregion interface\n\nexport function run(): string {\n  // #region resolve\n  const logger = container.resolve(useInterface<ILogger>());\n  const line: string = logger.log('hello');\n  // #endregion resolve\n  return line;\n}\n"
+  ]
+}

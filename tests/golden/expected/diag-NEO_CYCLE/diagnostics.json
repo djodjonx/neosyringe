@@ -1,0 +1,10 @@
+[
+  {
+    "code": "NEO_CYCLE",
+    "severity": "error",
+    "message": "Circular dependency detected: A -> B -> A",
+    "file": "sources/diag-NEO_CYCLE/container.ts",
+    "start": 241,
+    "length": 12
+  }
+]

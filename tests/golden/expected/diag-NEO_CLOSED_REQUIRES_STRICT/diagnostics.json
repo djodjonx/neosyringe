@@ -1,0 +1,10 @@
+[
+  {
+    "code": "NEO_CLOSED_REQUIRES_STRICT",
+    "severity": "error",
+    "message": "NEO_CLOSED_REQUIRES_STRICT: closed mode requires validation: 'strict'.",
+    "file": "sources/diag-NEO_CLOSED_REQUIRES_STRICT/container.ts",
+    "start": 125,
+    "length": 104
+  }
+]

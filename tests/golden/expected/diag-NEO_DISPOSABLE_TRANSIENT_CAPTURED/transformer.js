@@ -1,0 +1,1 @@
+// build failed: [NeoSyringe] NEO_DISPOSABLE_TRANSIENT_CAPTURED: container 'GoldenDisposable' singleton 'Repository' captures disposable transient 'Connection'. A transient is owned by the caller and is never closed by the container. Register it as a singleton, or construct it inside the singleton and close it from that service's own dispose.

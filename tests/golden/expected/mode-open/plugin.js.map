@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "sources/mode-open/container.ts"
+  ],
+  "names": [],
+  "mappings": "AAAA,SAAS,qBAAqB,eAAe,OAAO,SAAS;;;;;;;;;;;;;;;AAC7D,MAAM,QAAQ,QAAQ,OAAO;AAC7B,MAAM,SAAS,YAAY,OAAO,OAAO;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AACzC,OAAO,MAAM,sKAAkI",
+  "sourcesContent": [
+    "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';\nclass Clock { now() { return 1; } }\nclass Report { constructor(public clock: Clock) {} }\nexport const c = defineBuilderConfig({ name: 'GoldenOpen', optimization: { mode: 'open' }, injections: [{ token: Clock }, { token: Report }] });\n"
+  ]
+}

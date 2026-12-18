@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "packageName": "neosyringe-golden-corpus",
+  "contractVersion": "tokens-v1",
+  "tokens": [
+    {
+      "exportPath": "dist/shared/kit.d.ts",
+      "exportName": "auditToken",
+      "runtimeKey": "Audit_3c589a3c",
+      "descriptor": "v1|named|sources/production-http-src-container/shared/kit.ts|Audit|",
+      "typeExport": {
+        "exportPath": "dist/shared/kit.d.ts",
+        "exportName": "Audit"
+      }
+    }
+  ]
+}

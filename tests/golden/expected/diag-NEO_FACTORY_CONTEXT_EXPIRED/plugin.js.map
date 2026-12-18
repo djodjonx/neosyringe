@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "sources/diag-NEO_FACTORY_CONTEXT_EXPIRED/container.ts"
+  ],
+  "names": [],
+  "mappings": "AAAA,SAAS,qBAAqB,eAAe,OAAO,SAAS;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAC7D,UAAU,IAAI,GAAG;AACjB,UAAU,IAAI,GAAG;AACjB,MAAM,oBAAyB;AAC/B,MAAM,mBAAwB;AAC9B,IAAI,QAAQ,UAAU,OAAO,OAAO,UAAU,MAAM;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;kDAEY,SAAS,GAAG;;;;;;;;;;;;8GACR,CAAC,cAAc,OAAO,SAAS,SAAS,GAAG;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAF/G,OAAO,MAAM,yKAGT;AACJ,OAAO,SAAS;AAChB,EAAE,EAAE,QAAQ;AACZ,EAAE,MAAM,OAAO,OAAO,MAAM,QAAQ,OAAO,MAAM,OAAO,SAAS,QAAQ,MAAM,GAAG,OAAO;AACzF",
+  "sourcesContent": [
+    "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';\ninterface O { n: number }\ninterface M { n: number }\nconst other = useInterface<O>();\nconst main = useInterface<M>();\nlet kept: { resolve: (token: typeof other) => O } | undefined;\nexport const c = defineBuilderConfig({ name: 'GoldenExpired', injections: [\n  { token: other, useFactory: true, dependencies: [], provider: () => ({ n: 1 }) },\n  { token: main, useFactory: true, dependencies: [other], provider: (context) => { kept = context; return { n: 1 }; } },\n] });\nexport function run() {\n  c.resolve(main);\n  try { return String(kept?.resolve(other).n); } catch (error) { return (error as Error).message; }\n}\n"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "sources/new-api-explicit-provider/explicit-provider.ts"
+  ],
+  "names": [],
+  "mappings": "AAAA,SAAS,sBAAsB,OAAO,SAAS;;AAE/C,IAAI,OAAO,SAAS;;;;;;;;;;;;;;;AACpB,MAAM;AACN,EAAE,YAAY;AACd,IAAI,QAAQ;AACZ;AACA;;AAEA,MAAM,gBAAgB,QAAQ;AAC9B,EAAE,SAAS,YAAY;AACvB,IAAI,QAAQ;AACZ;AACA;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAEA,OAAO,MAAM,uLAGX;AACF,IAAI,UAAU,SAAS;;AAEvB,OAAO,SAAS,OAAO;AACvB,EAAE,OAAO,UAAU,QAAQ,aAAa;AACxC",
+  "sourcesContent": [
+    "import { defineBuilderConfig } from '@djodjonx/neosyringe';\n\n// #region explicit-provider\nclass UserService {\n  validate(): string {\n    return 'checked';\n  }\n}\n\nclass TestUserService extends UserService {\n  override validate(): string {\n    return 'skipped';\n  }\n}\n\nexport const container = defineBuilderConfig({\n  name: 'ExplicitProviderApp',\n  injections: [{ token: UserService, provider: TestUserService }],\n});\n// #endregion explicit-provider\n\nexport function run(): string {\n  return container.resolve(UserService).validate();\n}\n"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "sources/new-api-class/class.ts"
+  ],
+  "names": [],
+  "mappings": "AAAA,SAAS,sBAAsB,OAAO,SAAS;;AAE/C,IAAI,OAAO;;;;;;;;;;;;;;;AACX,MAAM;AACN,EAAE,WAAW;AACb,IAAI,SAAS,OAAO;AACpB;AACA;;AAEA,MAAM;AACN,EAAE,YAAY,QAAQ,SAAS,MAAM;;AAErC,EAAE,SAAS;AACX,IAAI,OAAO,KAAK,KAAK,UAAU;AAC/B;AACA;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAEA,OAAO,MAAM,4KAGX;AACF,IAAI,UAAU;;AAEd,IAAI,OAAO;AACX,MAAM;AACN,EAAE,YAAY,QAAQ,SAAS,cAAc,MAAM,OAAO,SAAS;;AAEnE,EAAE,SAAS;AACX,IAAI,KAAK,WAAW,OAAO;AAC3B,IAAI,OAAO,KAAK,cAAc,aAAa,GAAG,cAAc;AAC5D;AACA;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAEA,OAAO,MAAM,8KAGX;AACF,IAAI,UAAU;;AAEd,OAAO,SAAS,OAAO;AACvB,MAAM,OAAO;AACb,EAAE,MAAM,UAAU,UAAU,QAAQ;AACpC,EAAE,MAAM,OAAO,SAAS,QAAQ;AAChC,MAAM,UAAU;AAChB,EAAE,QAAQ,EAAE,QAAQ,EAAE,SAAS,QAAQ,SAAS;AAChD",
+  "sourcesContent": [
+    "import { defineBuilderConfig } from '@djodjonx/neosyringe';\n\n// #region class\nclass UserRepository {\n  findAll(): string[] {\n    return ['ana', 'bob'];\n  }\n}\n\nclass UserService {\n  constructor(private readonly repo: UserRepository) {}\n\n  names(): string {\n    return this.repo.findAll().join(', ');\n  }\n}\n\nexport const container = defineBuilderConfig({\n  name: 'ClassApp',\n  injections: [{ token: UserRepository }, { token: UserService }],\n});\n// #endregion class\n\n// #region optional\nclass Greeter {\n  constructor(private readonly telemetry?: { track(event: string): void }) {}\n\n  greet(): string {\n    this.telemetry?.track('greet');\n    return this.telemetry === undefined ? 'no telemetry' : 'telemetry';\n  }\n}\n\nexport const optional = defineBuilderConfig({\n  name: 'OptionalApp',\n  injections: [{ token: Greeter }],\n});\n// #endregion optional\n\nexport function run(): string {\n  // #region resolve\n  const service = container.resolve(UserService);\n  const names: string = service.names();\n  // #endregion resolve\n  return `${names}; ${optional.resolve(Greeter).greet()}`;\n}\n"
+  ]
+}

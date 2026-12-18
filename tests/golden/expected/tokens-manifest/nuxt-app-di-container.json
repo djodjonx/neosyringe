@@ -1,0 +1,3 @@
+{
+  "refused": "tokens held inside an exported object are not supported: TOKENS"
+}

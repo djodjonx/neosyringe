@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "sources/diag-NEO_FACTORY_RETURNED_PROMISE/container.ts"
+  ],
+  "names": [],
+  "mappings": "AAAA,SAAS,qBAAqB,eAAe,OAAO,SAAS;;;;;;;;;;;;;;;AAC7D,UAAU,IAAI,QAAQ;AACtB,MAAM,kBAAuB;AAC7B,MAAM,KAAK,QAAQ,SAAS,eAAe,aAAa;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;kDAC+E,MAAM,IAAI;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAAjJ,OAAO,MAAM,yKAAmJ;AAChK,OAAO,SAAS;AAChB,EAAE,MAAM,OAAO,EAAE,QAAQ,KAAK,UAAU,OAAO,SAAS,QAAQ,MAAM,GAAG,OAAO;AAChF",
+  "sourcesContent": [
+    "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';\ninterface C { ping(): string }\nconst tok = useInterface<C>();\nconst lib: any = { connect: async () => ({ ping: () => 'pong' }) };\nexport const c = defineBuilderConfig({ name: 'GoldenPromise', injections: [{ token: tok, useFactory: true, dependencies: [], provider: () => lib.connect() }] });\nexport function run() {\n  try { return c.resolve(tok).ping(); } catch (error) { return (error as Error).message; }\n}\n"
+  ]
+}

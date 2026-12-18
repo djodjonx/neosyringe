@@ -1,0 +1,98 @@
+[
+  {
+    "code": "NEO_FACTORY_DEPENDENCIES_REQUIRED",
+    "severity": "error",
+    "message": "NEO_FACTORY_DEPENDENCIES_REQUIRED: factory 'Report' requires a dependencies list.",
+    "file": "sources/new-api-migration-before/migration-before.ts",
+    "start": 1163,
+    "length": 97
+  },
+  {
+    "code": "NEO_FACTORY_DEPENDENCIES_REQUIRED",
+    "severity": "error",
+    "message": "NEO_FACTORY_DEPENDENCIES_REQUIRED: factory 'Client' requires a dependencies list.",
+    "file": "sources/new-api-migration-before/migration-before.ts",
+    "start": 1386,
+    "length": 229
+  },
+  {
+    "code": "NEO_FACTORY_DEPENDENCIES_REQUIRED",
+    "severity": "error",
+    "message": "NEO_FACTORY_DEPENDENCIES_REQUIRED: factory 'Handler' requires a dependencies list.",
+    "file": "sources/new-api-migration-before/migration-before.ts",
+    "start": 1845,
+    "length": 97
+  },
+  {
+    "code": "NEO_MISSING_PROVIDER",
+    "severity": "error",
+    "message": "NEO_MISSING_PROVIDER: 'Report' is not in container 'Container_23d60b58'",
+    "file": "sources/new-api-migration-before/migration-before.ts",
+    "start": 2196,
+    "length": 25
+  },
+  {
+    "code": "NEO_MISSING_PROVIDER",
+    "severity": "error",
+    "message": "NEO_MISSING_PROVIDER: 'Report' is not in container 'Container_23d60b58'",
+    "file": "sources/new-api-migration-before/migration-before.ts",
+    "start": 2377,
+    "length": 25
+  },
+  {
+    "code": "NEO_MISSING_PROVIDER",
+    "severity": "error",
+    "message": "NEO_MISSING_PROVIDER: 'Report' is not in container 'Container_23d60b58'",
+    "file": "sources/new-api-migration-before/migration-before.ts",
+    "start": 2463,
+    "length": 25
+  },
+  {
+    "code": "NEO_MISSING_PROVIDER",
+    "severity": "error",
+    "message": "NEO_MISSING_PROVIDER: 'Report' is not in container 'Container_23d60b58'",
+    "file": "sources/new-api-migration-before/migration-before.ts",
+    "start": 2574,
+    "length": 25
+  },
+  {
+    "code": "NEO_MISSING_PROVIDER",
+    "severity": "error",
+    "message": "NEO_MISSING_PROVIDER: 'Client' is not in container 'Container_18e7452a'",
+    "file": "sources/new-api-migration-before/migration-before.ts",
+    "start": 2795,
+    "length": 24
+  },
+  {
+    "code": "NEO_MISSING_PROVIDER",
+    "severity": "error",
+    "message": "NEO_MISSING_PROVIDER: 'Client' is not in container 'Container_18e7452a'",
+    "file": "sources/new-api-migration-before/migration-before.ts",
+    "start": 2937,
+    "length": 24
+  },
+  {
+    "code": "NEO_MISSING_PROVIDER",
+    "severity": "error",
+    "message": "NEO_MISSING_PROVIDER: 'Client' is not in container 'Container_18e7452a'",
+    "file": "sources/new-api-migration-before/migration-before.ts",
+    "start": 3050,
+    "length": 24
+  },
+  {
+    "code": "NEO_MISSING_PROVIDER",
+    "severity": "error",
+    "message": "NEO_MISSING_PROVIDER: 'Handler' is not in container 'Container_1a406106'",
+    "file": "sources/new-api-migration-before/migration-before.ts",
+    "start": 3243,
+    "length": 22
+  },
+  {
+    "code": "NEO_MISSING_PROVIDER",
+    "severity": "error",
+    "message": "NEO_MISSING_PROVIDER: 'Handler' is not in container 'Container_1a406106'",
+    "file": "sources/new-api-migration-before/migration-before.ts",
+    "start": 3321,
+    "length": 22
+  }
+]

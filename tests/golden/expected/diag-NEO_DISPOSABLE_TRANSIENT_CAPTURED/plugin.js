@@ -1,0 +1,1 @@
+// build failed: sources/diag-NEO_DISPOSABLE_TRANSIENT_CAPTURED/container.ts:4:126 error NEO_DISPOSABLE_TRANSIENT_CAPTURED

@@ -1,0 +1,20 @@
+[
+  {
+    "generatedStart": 3247,
+    "sourceFile": "sources/new-api-concurrency/concurrency.ts",
+    "sourceStart": 744,
+    "length": 26
+  },
+  {
+    "generatedStart": 3693,
+    "sourceFile": "sources/new-api-concurrency/concurrency.ts",
+    "sourceStart": 845,
+    "length": 23
+  },
+  {
+    "generatedStart": 3282,
+    "sourceFile": "sources/new-api-concurrency/concurrency.ts",
+    "sourceStart": 1364,
+    "length": 106
+  }
+]

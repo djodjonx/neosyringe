@@ -1,0 +1,10 @@
+[
+  {
+    "code": "NEO_FACTORY_DEPENDENCIES_REQUIRED",
+    "severity": "error",
+    "message": "NEO_FACTORY_DEPENDENCIES_REQUIRED: factory 'useInterface<IConfig>()' requires a dependencies list.",
+    "file": "sources/new-api-errors-factory-dependencies/factory-dependencies.ts",
+    "start": 305,
+    "length": 102
+  }
+]

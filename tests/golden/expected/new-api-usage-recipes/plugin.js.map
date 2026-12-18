@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "sources/new-api-usage-recipes/usage-recipes.ts"
+  ],
+  "names": [],
+  "mappings": "AAAA,SAAS,qBAAqB,eAAe,OAAO,SAAS;;AAE7D,GAAG,IAAI,cAAc,GAAG,SAAS,WAAW,MAAM,IAAI,MAAM,GAAG,OAAO,MAAM,EAAE,QAAQ,OAAO,MAAM,IAAI;;;;;;;;;;;;;;;;AAEvG,MAAM;AACN,EAAE,YAAY,SAAS,OAAO;AAC9B;;AAEA,UAAU;AACV,EAAE,UAAU;AACZ;;AAEA,MAAM,8BAAmC;AACzC,MAAM,WAAW,IAAI,WAAW;;AAEhC,IAAI,OAAO;;;oDAOsB,EAAE,YAAY;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;kEAFb,MAAM;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAJxC,OAAO,MAAM,gLAQX;AACF,IAAI,UAAU;;AAEd,OAAO,MAAM,SAAS;AACtB,EAAE,MAAM,WAAW,UAAU,QAAQ;AACrC,EAAE,MAAM,WAAW,UAAU,QAAQ,UAAU;AAC/C,EAAE,MAAM,WAAW,UAAU,SAAS,OAAO,YAAY,aAAa,UAAU;AAChF,EAAE,MAAM,UAAU;AAClB,EAAE,OAAO;AACT",
+  "sourcesContent": [
+    "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';\n\n// The registrations of packages/neosyringe/USAGE.md, built in strict mode: a factory always lists its dependencies.\n\nclass SomeClass {\n  constructor(readonly label: string) {}\n}\n\ninterface Settings {\n  endpoint: string;\n}\n\nconst settings = useInterface<Settings>();\nconst instance = new SomeClass('prebuilt');\n\n// #region container\nexport const container = defineBuilderConfig({\n  name: 'UsageRecipes',\n  injections: [\n    // A pre-built instance under a class token: a factory, not `useValue`.\n    { token: SomeClass, provider: () => instance, useFactory: true, dependencies: [] },\n    // `useValue` for an interface token.\n    { token: settings, useValue: { endpoint: '/api' } },\n  ],\n});\n// #endregion container\n\nexport async function run() {\n  const prebuilt = container.resolve(SomeClass);\n  const endpoint = container.resolve(settings).endpoint;\n  const result = { prebuilt: prebuilt.label, sameObject: prebuilt === instance, endpoint };\n  await container.destroy();\n  return result;\n}\n"
+  ]
+}

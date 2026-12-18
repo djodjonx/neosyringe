@@ -1,0 +1,10 @@
+[
+  {
+    "code": "NEO_TOKEN_COLLISION",
+    "severity": "error",
+    "message": "NEO_TOKEN_COLLISION: local <> @acme/a",
+    "file": "sources/diag-NEO_TOKEN_COLLISION/container.ts",
+    "start": 403,
+    "length": 85
+  }
+]
