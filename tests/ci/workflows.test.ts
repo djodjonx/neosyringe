@@ -660,9 +660,9 @@ describe('CI workflows', () => {
     const ci = readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8').split('\n');
     expect(ci[11]).toBe('    runs-on: ubuntu-latest');
     expect(ci[14]).toContain('node-version:');
-    expect(ci[55]).toBe('        run: pnpm audit --prod --audit-level=high --ignore-registry-errors');
-    expect(ci[66]).toBe('          node-version: 22');
-    expect(ci[221]).toMatch(/^\s+continue-on-error: true # continue-on-error: /);
+    expect(ci[58]).toBe('        run: pnpm audit --prod --audit-level=high --ignore-registry-errors');
+    expect(ci[69]).toBe('          node-version: 22');
+    expect(ci[230]).toMatch(/^\s+continue-on-error: true # continue-on-error: /);
   });
 
   it('windows job runs build, unit and e2e on windows-latest', () => {
