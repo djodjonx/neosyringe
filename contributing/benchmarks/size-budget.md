@@ -26,14 +26,14 @@ The budget is the constant `SIZE_BUDGET` in `scripts/ci/lib/size-budget.mjs`. It
 Do not raise it. A change that lowers the measure records the lower number in both places.
 
 Measured on the slot change (base `fd5123a`), 2026-12-18, esbuild 0.27.2, Node 22. The bench builds with `debug` off,
-so its members have short names. Above the table threshold (size 1000) a sync class singleton is a numbered slot of the
-container: its accessor reads and writes `this._s[n]` and no longer names its token for the cache, and its row is a number
+so its members have short names. Above the table threshold (size 1000) a sync class singleton has a numbered row, and its accessor
+reads and stores `instances` through one expression and a static of the class (`__neoSet`) instead of two statements
 (before: full 372.15, minimal 364.15 on `fd5123a`):
 
 | Profile | module.min at 100 | module.min at 1000 | bytes per service |
 |---|---|---|---|
-| full | 49750 | 376745 | 363.33 |
-| minimal | 48159 | 367905 | 355.27 |
+| full | 49750 | 324964 | 305.79 |
+| minimal | 48159 | 289145 | 267.76 |
 
 A test refuses a budget above the measure of this table (`budgetProblems`).
 

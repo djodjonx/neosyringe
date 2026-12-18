@@ -13,9 +13,10 @@
  * later is never missed. With ESM output the same read throws at once, a binding not yet initialized.
  *
  * Slots: above the threshold an open container may number its sync class singletons (`DispatchEntry.slot`). The row of such a token
- * answers the number, and `_resolveInternal` reads the instance from the container's `_s` array: a filled slot with no listener
- * is the answer, anything else calls the accessor of the slot (`__neoAcc`, one member per slot, in slot order). A row of any other
- * registration stays its accessor. The numbers are the container's, never the table's: a scope has its own `_s` and shares the table.
+ * answers the number, and `_resolveInternal` reads the instance from the cache of reads `_s` of the container: a filled cell with no
+ * listener is the answer, anything else calls the accessor of the slot (`<field>Acc`, one member per slot, in slot order), which reads
+ * and stores `instances` as any accessor does. A row of any other registration stays its accessor. The numbers are the table's, the
+ * cache is the container's: a scope has its own `_s` and shares the table.
  *
  * A table of few rows is not worth that machinery. Each table is counted on its own rows: up to `DISPATCH_LINEAR_MAX`
  * rows it is the linear `if (token === key)` cases of the container, no static field, no method, no `Map`; with more rows
@@ -51,7 +52,7 @@ export interface DispatchEntry {
   /** Produced by `resolveTokenKey`, never by interpolating a raw user string. */
   readonly keyExpression: string;
   readonly accessor: string;
-  /** A `single` row of a sync class singleton: its slot number. The row stores the number; `slotAccessors` of the table says which member serves it. */
+  /** A `single` row of a sync class singleton: its slot number. The row stores the number; `emitSlotAccessors` says which member serves it. */
   readonly slot?: number;
   /** A `list` row read as a linear case: the body of the reader `accessor`, a statement that returns the list. */
   readonly inline?: string;
@@ -121,7 +122,6 @@ export function emitDispatchField(
     ...(chunk.some((row) => row.prototype) ? [prototypeRead] : []),
     ...chunk.map((row) => row.text),
   ];
-  const member = memberType(className, kind);
   const table = `Map<unknown, ${rowType(className, kind, slotted)}>`;
   // One body holds at most `FILL_CHUNK_MAX` rows: a longer table is filled by members, called in row order (see FILL_CHUNK_MAX).
   const chunks: (typeof rows)[] = [];
@@ -170,28 +170,56 @@ export function emitSlotAccessors(className: string, field: string, accessors: r
 }
 
 /**
+ * How the cache of reads is laid out: `_s` is an array of chunks, `_s[slot >> bits]` is the chunk of a slot and `[slot & mask]` its cell.
+ * A flat array of every slot is a growth to the highest slot, or the whole array at once (measured on the bench: a store at slot 999 into
+ * `[]` is x55 on the first resolve). A chunk is allocated at the first fill into it, the array of chunks (about `sqrt(count)` entries) at the first fill.
+ */
+export interface SlotLayout {
+  readonly bits: number;
+  readonly mask: number;
+  /** Cells of a chunk. */
+  readonly size: number;
+  /** Chunks of the array `_s`. */
+  readonly top: number;
+}
+
+export function slotLayout(count: number): SlotLayout {
+  const bits = Math.max(4, Math.round(Math.log2(Math.sqrt(Math.max(1, count)))));
+  const size = 2 ** bits;
+  return { bits, mask: size - 1, size, top: Math.ceil(count / size) };
+}
+
+/**
  * The read of one table: a hit answers, a miss falls through to what follows. A stored `undefined` is the accessor's answer.
  * A built table is read from its field; the method runs only while the field is empty.
+ *
+ * A number row is a slot. The accessor builds and caches the instance in `instances`, as for any row; `_s` only remembers what a later read
+ * answers without a lookup. It is filled from the second miss of a container: the first resolve of a container allocates nothing
+ * (`null` is a cache that saw no miss, `undefined` one that saw one). `_s` is dropped (`null`) wherever `instances` drops an entry.
+ * With a listener the accessor runs on a hit too: it tells the event.
  */
 export function emitDispatchRead(
   className: string,
   field: string,
   kind: DispatchKind = 'single',
-  /** The table has slots: a number row is read from `_s`. `listeners`: the container has resolve listeners, which a hit must still tell. */
-  slots?: { listeners: boolean },
+  slots?: { listeners: boolean; layout: SlotLayout },
 ): string {
   assertIdentifier(className);
   assertIdentifier(field);
   const args = kind === 'list' ? ', token' : '';
-  const slotRead = slots === undefined ? '' : slots.listeners
-    ? `
+  const slotRead = slots === undefined ? '' : (() => {
+    const { bits, mask, size, top } = slots.layout;
+    const hit = slots.listeners ? '__neoHit !== undefined && this.resolveListeners.size === 0' : '__neoHit !== undefined';
+    return `
     if (typeof __neoRead === 'number') {
-      const __neoHit = this._s[__neoRead];
-      if (__neoHit !== undefined && this.resolveListeners.size === 0) return __neoHit;
-      return ${className}.${field}Acc[__neoRead]!.call(this);
-    }`
-    : `
-    if (typeof __neoRead === 'number') return this._s[__neoRead] ?? ${className}.${field}Acc[__neoRead]!.call(this);`;
+      const __neoHit = this._s?.[__neoRead >> ${bits}]?.[__neoRead & ${mask}];
+      if (${hit}) return __neoHit;
+      const __neoBuilt = ${className}.${field}Acc[__neoRead]!.call(this);
+      if (this._s === null) this._s = undefined;
+      else ((this._s ??= new ${realm('Array')}(${top}))[__neoRead >> ${bits}] ??= new ${realm('Array')}(${size}))[__neoRead & ${mask}] = __neoBuilt;
+      return __neoBuilt;
+    }`;
+  })();
   return `const __neoRead = (${className}.${field} ?? ${className}.${field}Table()).get(token);${slotRead}
     if (__neoRead !== undefined) return __neoRead.call(this${args});`;
 }
