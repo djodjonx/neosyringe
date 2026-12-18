@@ -308,4 +308,45 @@ describe('T10 session identity', () => {
     expect(suffix(withProject)).toMatch(/^[0-9a-f]{24}$/);
     expect(suffix(hostCode)).toBe(suffix(withProject));
   });
+
+  it('T10-S8 a host program created inside a subfolder of the package keeps the unrooted key', () => {
+    const root = keep('t10-s8-');
+    mkdirSync(path.join(root, 'src'), { recursive: true });
+    const web = path.join(root, 'web');
+    mkdirSync(web);
+    writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'fixture-app', version: '1.0.0' }));
+    const project = writeProject(root);
+    const code = rootedSource('app');
+    const file = path.join(root, 'src', 'app.ts');
+    writeFileSync(file, code);
+    const withProject = compile(root, project, blankState(), file, code);
+    const read = ts.readConfigFile(project, ts.sys.readFile);
+    const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, root, undefined, project);
+    const options = { ...parsed.options };
+    delete options.configFilePath;
+    const compilerHost = ts.createCompilerHost(options);
+    compilerHost.getCurrentDirectory = () => web;
+    const host = ts.createProgram([file], options, compilerHost);
+    expect(host.getCurrentDirectory()).toBe(web);
+    let hostCode = '';
+    try {
+      hostCode = runCompilationSession({
+        code,
+        id: file,
+        cwd: web,
+        emitDebugHelpers: false,
+        testOverrides: false,
+        devtools: false,
+        state: blankState(),
+        errorPrefix: '[neosyringe-plugin]',
+        hostProgram: host,
+        hostSource: host.getSourceFile(file),
+      }).code;
+    } catch (error) {
+      hostCode = error instanceof Error ? error.message : String(error);
+    }
+    const suffix = (text: string): string | undefined => text.match(/class NeoContainer_([0-9a-f]{24})/)?.[1];
+    expect(suffix(withProject)).toMatch(/^[0-9a-f]{24}$/);
+    expect(suffix(hostCode)).toBe(suffix(withProject));
+  });
 });
