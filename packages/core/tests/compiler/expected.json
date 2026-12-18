@@ -843,5 +843,44 @@
     "hidesDefaultLib": true,
     "libSymbol": true,
     "localSymbol": false
+  },
+  "names": {
+    "exportAssignment": [
+      "foo"
+    ],
+    "exportEquals": [
+      false
+    ],
+    "binary": [
+      "'key'"
+    ],
+    "elementAccess": [
+      "'key'"
+    ],
+    "classes": [
+      "Named"
+    ],
+    "variables": [
+      "foo",
+      "table"
+    ],
+    "propertyOf": {
+      "item": "item",
+      "missing": true
+    },
+    "substitution": [
+      {
+        "is": true,
+        "base": "T"
+      }
+    ],
+    "files": [
+      "src/lib.ts",
+      "src/main.ts",
+      "src/names.ts",
+      "src/reexport.ts",
+      "src/syntax.ts",
+      "src/types.ts"
+    ]
   }
 }
