@@ -1,23 +1,462 @@
-// Stub: the real measure comes with the fix.
-export function measure() {
+// Architecture ratchet. `measure(root)` reads `<root>/architecture/map.json` and the production sources
+// `<root>/packages/*/src/**/*.ts` (no `*.test.ts`, no `*.d.ts`) and returns an ArchitectureReport. `check(report,
+// baseline)` says where the report is not the stored one. The decision record of the layers is named by the map.
+//
+// What counts as an import, for the layer rules, the typescript rule and the cycles: `import`, `import type`,
+// `export ... from`, `import x = require()`, a dynamic `import('x')` and an import type `import('x').T`. A relative
+// specifier resolves to a scanned file: the path itself, with `.js`/`.mjs` read as `.ts`, `<path>.ts`, or
+// `<path>/index.ts`. A specifier that resolves to no scanned file is not an edge. Entries are repo-relative posix paths.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import * as ts from 'typescript';
+
+const TS_CONTEXT = 'packages/core/src/TSContext.ts';
+const AMBIENT_MEMBERS = new Set(['projectRoot', 'knownProjectRoot', 'runWithProjectRoot']);
+const MAX_LINES = 100;
+const MAX_PARAMETERS = 5;
+const BASELINE = 'architecture/baseline.json';
+
+const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const underPath = (file, prefix) => file === prefix || file.startsWith(`${prefix}/`);
+
+function readMap(root) {
+  return JSON.parse(readFileSync(path.join(root, 'architecture/map.json'), 'utf8'));
+}
+
+/** `packages/<name>/src/**\/*.ts` without tests and declaration files, sorted. */
+function scanSources(root) {
+  const found = [];
+  const walk = (directory) => {
+    for (const entry of readdirSync(path.join(root, directory), { withFileTypes: true })) {
+      const relative = path.posix.join(directory, entry.name);
+      if (entry.isDirectory()) walk(relative);
+      else if (entry.isFile() && relative.endsWith('.ts') && !relative.endsWith('.d.ts') && !relative.endsWith('.test.ts')) {
+        found.push(relative);
+      }
+    }
+  };
+  const packages = path.join(root, 'packages');
+  if (!existsSync(packages)) return found;
+  for (const pack of readdirSync(packages, { withFileTypes: true })) {
+    const source = path.posix.join('packages', pack.name, 'src');
+    if (pack.isDirectory() && existsSync(path.join(root, source))) walk(source);
+  }
+  return found.sort(compare);
+}
+
+/** Every module specifier of a file, whatever the form. */
+function moduleSpecifiers(sourceFile) {
+  const specifiers = [];
+  const visit = (node) => {
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+      specifiers.push(node.moduleSpecifier.text);
+    } else if (
+      ts.isImportEqualsDeclaration(node)
+      && ts.isExternalModuleReference(node.moduleReference)
+      && ts.isStringLiteral(node.moduleReference.expression)
+    ) {
+      specifiers.push(node.moduleReference.expression.text);
+    } else if (
+      ts.isCallExpression(node)
+      && node.expression.kind === ts.SyntaxKind.ImportKeyword
+      && node.arguments.length > 0
+      && ts.isStringLiteralLike(node.arguments[0])
+    ) {
+      specifiers.push(node.arguments[0].text);
+    } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteral(node.argument.literal)) {
+      specifiers.push(node.argument.literal.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return specifiers;
+}
+
+function resolveRelative(from, specifier, fileSet) {
+  const base = path.posix.normalize(path.posix.join(path.posix.dirname(from), specifier));
+  const candidates = [base, base.replace(/\.m?js$/, '.ts'), `${base}.ts`, `${base}/index.ts`];
+  return candidates.find((candidate) => fileSet.has(candidate)) ?? null;
+}
+
+const isTypescriptSpecifier = (specifier) => specifier === 'typescript' || specifier.startsWith('typescript/');
+
+function packageOf(file) {
+  return file.split('/')[1];
+}
+
+function layerOf(map, file) {
+  let best = null;
+  let bestLength = -1;
+  for (const layer of map.layers) {
+    for (const prefix of layer.paths) {
+      if (underPath(file, prefix) && prefix.length > bestLength) {
+        best = layer;
+        bestLength = prefix.length;
+      }
+    }
+  }
+  return best;
+}
+
+/** Strongly connected groups of size > 1 (Tarjan), each sorted, the list sorted. */
+function cyclesOf(nodes, edges) {
+  const index = new Map();
+  const low = new Map();
+  const onStack = new Set();
+  const stack = [];
+  const groups = [];
+  let counter = 0;
+  const connect = (node) => {
+    index.set(node, counter);
+    low.set(node, counter);
+    counter += 1;
+    stack.push(node);
+    onStack.add(node);
+    for (const next of edges.get(node) ?? []) {
+      if (!index.has(next)) {
+        connect(next);
+        low.set(node, Math.min(low.get(node), low.get(next)));
+      } else if (onStack.has(next)) {
+        low.set(node, Math.min(low.get(node), index.get(next)));
+      }
+    }
+    if (low.get(node) === index.get(node)) {
+      const group = [];
+      let member;
+      do {
+        member = stack.pop();
+        onStack.delete(member);
+        group.push(member);
+      } while (member !== node);
+      if (group.length > 1) groups.push(group.sort(compare));
+    }
+  };
+  for (const node of nodes) if (!index.has(node)) connect(node);
+  return groups.sort((a, b) => compare(a.join('\n'), b.join('\n')));
+}
+
+function functionName(node, sourceFile, line) {
+  if (ts.isConstructorDeclaration(node)) return 'constructor';
+  if (node.name) {
+    const text = node.name.getText(sourceFile);
+    if (ts.isGetAccessorDeclaration(node)) return `get ${text}`;
+    if (ts.isSetAccessorDeclaration(node)) return `set ${text}`;
+    return text;
+  }
+  let parent = node.parent;
+  while (
+    ts.isParenthesizedExpression(parent)
+    || ts.isAsExpression(parent)
+    || ts.isSatisfiesExpression(parent)
+    || ts.isNonNullExpression(parent)
+  ) {
+    parent = parent.parent;
+  }
+  if (ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name)) return parent.name.text;
+  if (ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent)) return parent.name.getText(sourceFile);
+  if (ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+    if (ts.isIdentifier(parent.left)) return parent.left.text;
+    if (ts.isPropertyAccessExpression(parent.left)) return parent.left.name.text;
+  }
+  return `<anonymous>:${line}`;
+}
+
+const isFunctionWithBody = (node) =>
+  (ts.isFunctionDeclaration(node)
+    || ts.isFunctionExpression(node)
+    || ts.isArrowFunction(node)
+    || ts.isMethodDeclaration(node)
+    || ts.isConstructorDeclaration(node)
+    || ts.isGetAccessorDeclaration(node)
+    || ts.isSetAccessorDeclaration(node))
+  && node.body !== undefined;
+
+/** Functions of a file longer than MAX_LINES (start of the node, trivia and JSDoc excluded) or wider than MAX_PARAMETERS. */
+function functionSizes(file, sourceFile) {
+  const long = [];
+  const wide = [];
+  const visit = (node) => {
+    if (isFunctionWithBody(node)) {
+      const startLine = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line;
+      const endLine = sourceFile.getLineAndCharacterOfPosition(node.getEnd()).line;
+      const lines = endLine - startLine + 1;
+      const parameters = node.parameters.filter((parameter) => !(ts.isIdentifier(parameter.name) && parameter.name.text === 'this')).length;
+      if (lines > MAX_LINES || parameters > MAX_PARAMETERS) {
+        const name = functionName(node, sourceFile, startLine + 1);
+        if (lines > MAX_LINES) long.push({ file, name, lines });
+        if (parameters > MAX_PARAMETERS) wide.push({ file, name, parameters });
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return { long, wide };
+}
+
+/** Local names that stand for the `TSContext` class in a file, from any import that resolves to `TSContext.ts`. */
+function contextNames(file, sourceFile, map, fileSet) {
+  const names = new Set();
+  const core = map.hosts.corePackage;
+  for (const statement of sourceFile.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    const specifier = statement.moduleSpecifier.text;
+    const target = specifier.startsWith('.')
+      ? resolveRelative(file, specifier, fileSet)
+      : specifier.startsWith(`${core}/`)
+        ? map.hosts.corePublic[specifier.slice(core.length + 1)]
+        : null;
+    const bindings = statement.importClause?.namedBindings;
+    if (target !== TS_CONTEXT || !bindings || !ts.isNamedImports(bindings) || statement.importClause.isTypeOnly) continue;
+    for (const element of bindings.elements) {
+      if ((element.propertyName ?? element.name).text === 'TSContext' && !element.isTypeOnly) names.add(element.name.text);
+    }
+  }
+  return names;
+}
+
+/** `TSContext.ts` reads and ambient project root reads of a file. */
+function contextReads(names, sourceFile) {
+  let global = 0;
+  let ambient = 0;
+  if (names.size === 0) return { global, ambient };
+  const visit = (node) => {
+    if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression) && names.has(node.expression.text)) {
+      if (node.name.text === 'ts') global += 1;
+      if (AMBIENT_MEMBERS.has(node.name.text)) ambient += 1;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return { global, ambient };
+}
+
+/** A folder under `packages/core/src`, else the package name (a file directly in `core/src` is `core`). */
+function areaOf(file) {
+  const parts = file.split('/');
+  return parts[1] === 'core' && parts.length > 4 ? parts[3] : parts[1];
+}
+
+const isCompilerDeclaration = (declaration) => /[\\/]typescript[\\/]lib[\\/]typescript\.d\.ts$/.test(declaration.getSourceFile().fileName);
+
+/** The type of `typescript.d.ts` that declares a member: interface, class, enum, alias or namespace. */
+function ownerOf(declaration) {
+  for (let node = declaration.parent; node; node = node.parent) {
+    if (
+      (ts.isInterfaceDeclaration(node)
+        || ts.isClassDeclaration(node)
+        || ts.isEnumDeclaration(node)
+        || ts.isTypeAliasDeclaration(node)
+        || ts.isModuleDeclaration(node))
+      && node.name
+    ) {
+      return node.name.text;
+    }
+  }
+  return null;
+}
+
+function compilerOptions(root, map) {
+  const options = {
+    target: ts.ScriptTarget.ESNext,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    strict: true,
+    skipLibCheck: true,
+    noEmit: true,
+    types: [],
+  };
+  // Workspace packages resolve to their sources, so a built `dist` changes nothing: the paths of the root tsconfig, and
+  // the public sub-paths of core from the map.
+  const tsconfig = path.join(root, 'tsconfig.json');
+  const paths = existsSync(tsconfig) ? ts.readConfigFile(tsconfig, ts.sys.readFile).config?.compilerOptions?.paths : undefined;
+  options.paths = { ...paths };
+  for (const [sub, file] of Object.entries(map.hosts.corePublic)) {
+    options.paths[`${map.hosts.corePackage}/${sub}`] = [`./${file}`];
+  }
+  options.pathsBasePath = root;
+  return options;
+}
+
+/** area -> owner -> member -> reads: every property access whose member is declared in `typescript.d.ts`. */
+function compilerSurface(root, files, map) {
+  const program = ts.createProgram({ rootNames: files.map((file) => path.join(root, file)), options: compilerOptions(root, map) });
+  const checker = program.getTypeChecker();
+  const counts = new Map();
+  for (const file of files) {
+    const sourceFile = program.getSourceFile(path.join(root, file));
+    if (!sourceFile) continue;
+    const area = areaOf(file);
+    const visit = (node) => {
+      if (ts.isPropertyAccessExpression(node)) {
+        const declaration = checker.getSymbolAtLocation(node.name)?.declarations?.[0];
+        if (declaration && isCompilerDeclaration(declaration)) {
+          const owner = ownerOf(declaration);
+          if (owner) {
+            const key = `${area}\n${owner}\n${node.name.text}`;
+            counts.set(key, (counts.get(key) ?? 0) + 1);
+          }
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+  }
+  const surface = {};
+  for (const key of [...counts.keys()].sort(compare)) {
+    const [area, owner, member] = key.split('\n');
+    ((surface[area] ??= {})[owner] ??= {})[member] = counts.get(key);
+  }
+  return surface;
+}
+
+export function measure(root) {
+  const map = readMap(root);
+  const files = scanSources(root);
+  const fileSet = new Set(files);
+  const core = map.hosts.corePackage;
+  const publicFiles = new Set(Object.values(map.hosts.corePublic));
+  const layerViolations = [];
+  const typescriptImports = [];
+  const unlayeredFiles = [];
+  const longFunctions = [];
+  const wideFunctions = [];
+  const edgesByPackage = new Map();
+  let globalCompilerReads = 0;
+  let ambientRootReads = 0;
+
+  for (const file of files) {
+    const sourceFile = ts.createSourceFile(file, readFileSync(path.join(root, file), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const pack = packageOf(file);
+    const isCore = pack === 'core';
+    const isHost = map.hosts.packages.includes(pack);
+    const layer = isCore ? layerOf(map, file) : null;
+    if (isCore && !layer) unlayeredFiles.push(file);
+
+    let importsTypescript = false;
+    // One edge per imported module, however many statements import it.
+    for (const specifier of new Set(moduleSpecifiers(sourceFile))) {
+      if (isTypescriptSpecifier(specifier)) {
+        importsTypescript = true;
+      } else if (specifier.startsWith('.')) {
+        const target = resolveRelative(file, specifier, fileSet);
+        if (!target) continue;
+        if (packageOf(target) === pack) {
+          if (!edgesByPackage.has(pack)) edgesByPackage.set(pack, new Map());
+          const edges = edgesByPackage.get(pack);
+          if (target !== file) edges.set(file, [...(edges.get(file) ?? []), target]);
+        }
+        if (isCore && layer) {
+          const targetLayer = layerOf(map, target);
+          if (packageOf(target) === 'core' && targetLayer && targetLayer !== layer && !layer.imports.includes(targetLayer.name)) {
+            layerViolations.push({ from: file, to: target, rule: `${layer.name} -> ${targetLayer.name}` });
+          }
+        } else if (isHost && packageOf(target) === 'core' && !publicFiles.has(target)) {
+          layerViolations.push({ from: file, to: target, rule: 'host -> core internals' });
+        }
+      } else if (isHost && (specifier === core || specifier.startsWith(`${core}/`))) {
+        const sub = specifier.slice(core.length + 1);
+        if (!Object.hasOwn(map.hosts.corePublic, sub)) layerViolations.push({ from: file, to: specifier, rule: 'host -> core internals' });
+      }
+    }
+    if (importsTypescript && !map.typescript.allowed.some((place) => underPath(file, place))) typescriptImports.push(file);
+
+    const reads = contextReads(contextNames(file, sourceFile, map, fileSet), sourceFile);
+    globalCompilerReads += reads.global;
+    ambientRootReads += reads.ambient;
+
+    const sizes = functionSizes(file, sourceFile);
+    longFunctions.push(...sizes.long);
+    wideFunctions.push(...sizes.wide);
+  }
+
+  const importCycles = [];
+  for (const [pack, edges] of edgesByPackage) {
+    importCycles.push(...cyclesOf(files.filter((file) => packageOf(file) === pack), edges));
+  }
+
   return {
-    layerViolations: [],
-    typescriptImports: [],
-    unlayeredFiles: [],
-    globalCompilerReads: 0,
-    ambientRootReads: 0,
-    longFunctions: [],
-    wideFunctions: [],
-    importCycles: [],
-    compilerSurface: {},
+    layerViolations: layerViolations.sort((a, b) => compare(`${a.from}\n${a.to}\n${a.rule}`, `${b.from}\n${b.to}\n${b.rule}`)),
+    typescriptImports: typescriptImports.sort(compare),
+    unlayeredFiles: unlayeredFiles.sort(compare),
+    globalCompilerReads,
+    ambientRootReads,
+    longFunctions: longFunctions.sort((a, b) => compare(`${a.file}\n${a.name}\n${String(a.lines).padStart(8)}`, `${b.file}\n${b.name}\n${String(b.lines).padStart(8)}`)),
+    wideFunctions: wideFunctions.sort((a, b) => compare(`${a.file}\n${a.name}\n${String(a.parameters).padStart(8)}`, `${b.file}\n${b.name}\n${String(b.parameters).padStart(8)}`)),
+    importCycles: importCycles.sort((a, b) => compare(a.join('\n'), b.join('\n'))),
+    compilerSurface: compilerSurface(root, files, map),
   };
 }
-export function check() {
-  return [];
+
+// Identity of a stored entry: all its fields, so a function whose size changed is one stale and one new entry.
+const LISTS = {
+  layerViolations: {
+    key: (entry) => `${entry.from}\n${entry.to}\n${entry.rule}`,
+    text: (entry) => `${entry.from} -> ${entry.to} (${entry.rule})`,
+  },
+  typescriptImports: { key: (entry) => entry, text: (entry) => entry },
+  unlayeredFiles: { key: (entry) => entry, text: (entry) => `${entry} (in no layer)` },
+  longFunctions: {
+    key: (entry) => `${entry.file}\n${entry.name}\n${entry.lines}`,
+    text: (entry) => `${entry.file} ${entry.name} (${entry.lines} lines)`,
+  },
+  wideFunctions: {
+    key: (entry) => `${entry.file}\n${entry.name}\n${entry.parameters}`,
+    text: (entry) => `${entry.file} ${entry.name} (${entry.parameters} parameters)`,
+  },
+  importCycles: { key: (entry) => entry.join('\n'), text: (entry) => entry.join(' <-> ') },
+};
+const COUNTERS = ['globalCompilerReads', 'ambientRootReads'];
+
+function tally(entries, key) {
+  const counts = new Map();
+  for (const entry of entries) counts.set(key(entry), { entry, count: (counts.get(key(entry))?.count ?? 0) + 1 });
+  return counts;
 }
-export function checkRecord() {
-  return [];
+
+/**
+ * Messages where `report` is not `baseline`: one per new entry, one per stale entry (a duplicate counts once per copy),
+ * one per counter that differs. `compilerSurface` is stored for review and not compared here.
+ */
+export function check(report, baseline) {
+  const messages = [];
+  for (const [field, { key, text }] of Object.entries(LISTS)) {
+    const measured = tally(report[field], key);
+    const stored = tally(baseline[field], key);
+    for (const [id, { entry, count }] of measured) {
+      for (let copy = (stored.get(id)?.count ?? 0); copy < count; copy += 1) messages.push(`new ${field}: ${text(entry)}`);
+    }
+    for (const [id, { entry, count }] of stored) {
+      for (let copy = (measured.get(id)?.count ?? 0); copy < count; copy += 1) {
+        messages.push(`stale ${field}: ${text(entry)}, remove it from ${BASELINE}`);
+      }
+    }
+  }
+  for (const counter of COUNTERS) {
+    if (report[counter] !== baseline[counter]) {
+      messages.push(`${counter}: stored ${baseline[counter]}, measured ${report[counter]}`);
+    }
+  }
+  return messages;
 }
-export function formatSurface() {
-  return '';
+
+/** The decision record named by the map exists and names every layer of the map, as `` `layer` ``. */
+export function checkRecord(root) {
+  const map = readMap(root);
+  const record = path.join(root, map.record);
+  if (!existsSync(record)) return [`decision record missing: ${map.record}`];
+  const text = readFileSync(record, 'utf8');
+  return map.layers
+    .filter((layer) => !text.includes(`\`${layer.name}\``))
+    .map((layer) => `decision record ${map.record} does not name the layer ${layer.name}`);
+}
+
+/** One row per read member: `area owner member reads`, separated by one space, one row per line. */
+export function formatSurface(surface) {
+  const rows = [];
+  for (const [area, owners] of Object.entries(surface)) {
+    for (const [owner, members] of Object.entries(owners)) {
+      for (const [member, reads] of Object.entries(members)) rows.push(`${area} ${owner} ${member} ${reads}\n`);
+    }
+  }
+  return rows.join('');
 }

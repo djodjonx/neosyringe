@@ -1,0 +1,64 @@
+# 0001 — Layers of `packages/core/src`
+
+Status: accepted. Rule file: `architecture/map.json`. Stored exceptions and counters: `architecture/baseline.json`.
+Check: `node scripts/ci/architecture.mjs` (CI step "Test CI contracts", `tests/ci/architecture.test.ts`).
+
+## Decision
+
+Core is cut into layers, lowest first. A layer may import itself and the layers listed in its row, nothing else.
+
+| Layer | Folder | May import |
+|---|---|---|
+| `model` | `packages/core/src/model` | nothing in core |
+| `compiler` | `packages/core/src/compiler` | `model` |
+| `generator` | `packages/core/src/generator` | `model` |
+| `analyzer` | `packages/core/src/analyzer` | `model`, `compiler` |
+| `app` | `packages/core/src/app` | `model`, `compiler`, `analyzer`, `generator` |
+| `bindings` | `packages/core/src/bindings` | `model`, `compiler`, `app` |
+
+- `typescript` may be imported only under `packages/core/src/bindings`, in `packages/unplugin/src/transformer.ts`,
+  in `packages/unplugin/src/bin/neosyringe-tsc-guard.ts` and in `packages/lsp/src` (TypeScript loads those hosts itself).
+- Host packages (`cli`, `lsp`, `neosyringe`, `ui`, `unplugin`, `vscode-extension`) import core only through its public
+  sub-paths: `@djodjonx/neosyringe-core/analyzer`, `/context`, `/generator`. Anything else is a `host -> core internals`
+  violation.
+- `model`, `compiler`, `app` and `bindings` do not exist yet. The rules are written for them now.
+- A production file of `packages/core/src` that is in no layer fails the check (`unlayeredFiles`). A layer is a folder
+  or a single file, the longest prefix decides. An import into or from an unlayered file is no violation.
+- Test files (`*.test.ts`), declaration files and files outside `packages/*/src` are not scanned.
+
+## How it is measured
+
+Imports: `import`, `import type`, `export ... from`, `import x = require()`, dynamic `import('x')` and import types
+`import('x').T` all count, type or value alike. A relative specifier resolves to a scanned file (the path, `.js` read
+as `.ts`, `<path>.ts`, `<path>/index.ts`). One edge per imported module, however many statements import it.
+
+`architecture/map.json`: `record` (path of this record), `layers[]` (`name`, `paths`, `imports`, lowest first),
+`typescript.allowed` (files or folders), `hosts` (`packages`, `corePackage`, `corePublic`: sub-path -> core file).
+
+Report (`measure(root)`, printed by `--json`, stored sorted in `architecture/baseline.json`):
+
+- `layerViolations`: `{from, to, rule}`, `rule` is `<layer> -> <layer>` or `host -> core internals`.
+- `typescriptImports`, `unlayeredFiles`: files.
+- `globalCompilerReads`: `TSContext.ts` property reads (the class imported from `TSContext.ts` or from
+  `@djodjonx/neosyringe-core/context`, local alias followed). `ambientRootReads`: `projectRoot`, `knownProjectRoot`,
+  `runWithProjectRoot` read the same way. Code reads only: comments do not count.
+- `longFunctions`: more than 100 lines, from the first token (JSDoc and trivia out, decorators in) to the end.
+  `wideFunctions`: more than 5 parameters (`this` out, rest, destructured and constructor parameter properties count
+  as one each). Functions, arrows, methods, constructors and accessors with a body; overload signatures, interface
+  methods, function types, abstract methods and `declare function` are not counted. Name: the declared name
+  (`constructor`, `get x`, `set x`), else the variable or property it is assigned to, else `<anonymous>:<line>`.
+- `importCycles`: strongly connected groups of two or more files, per package, files sorted.
+- `compilerSurface`: `area -> owner -> member -> reads`, from the type checker. A read is a property access whose member
+  is declared in `typescript.d.ts`. Area: folder under `core/src`, else the package name. Owner: the type or namespace
+  that declares the member. The program uses `bundler` resolution, `strict`, no `@types`. Workspace packages resolve to
+  their sources (the `paths` of the root `tsconfig.json` when there is one, and the public sub-paths of the map), so a
+  built `dist` changes nothing. `--surface` prints one row `area owner member reads` per line.
+
+## The ratchet
+
+`check(report, baseline)` returns one message per new entry, one per stale entry and one per counter that differs, in
+both directions. An entry is identified by all its fields: a function that shrinks or grows is one stale and one new
+entry. `compilerSurface` is stored for review and printed by `--surface`; `check` does not compare it, a test compares
+the printed report with the stored file byte for byte. To record a fix, run
+`node scripts/ci/architecture.mjs --json > architecture/baseline.json` in the same pull request: the diff shows only
+entries that left.
