@@ -1,6 +1,20 @@
-import type { BorrowedRegistration, ConfigGraph, DependencyGraph, DependencyNode, TokenId } from '../types';
+import type { BorrowedRegistration, ConfigGraph, DependencyGraph, DependencyNode, ServiceDefinition, TokenId } from '../types';
 import { exportedRootIds } from '../parsers/ConfigParser';
 
+/**
+ * Records a parent class token: its symbol, and beside it the plain reference of that class (same key).
+ * The token is the class of the token, else the class of the implementation.
+ */
+function recordClassToken(graph: DependencyGraph, tokenId: TokenId, service: ServiceDefinition | undefined): void {
+  const symbol = service?.tokenSymbol ?? service?.implementationSymbol;
+  if (!symbol) return;
+  graph.parentClassTokenSymbols ??= new Map();
+  graph.parentClassTokenSymbols.set(tokenId, symbol);
+  const reference = service?.tokenClass ?? service?.implementationClass;
+  if (!reference) return;
+  graph.parentClassTokens ??= new Map();
+  graph.parentClassTokens.set(tokenId, reference);
+}
 
 /**
  * Resolves parent container tokens and manages container hierarchy.
@@ -97,11 +111,7 @@ export class ParentContainerResolver {
       if (node.service.isInterfaceToken || node.service.isValueToken) {
         graph.parentResolvableTokens.add(tokenId);
       } else {
-        const symbol = node.service.tokenSymbol ?? node.service.implementationSymbol;
-        if (symbol) {
-          graph.parentClassTokenSymbols ??= new Map();
-          graph.parentClassTokenSymbols.set(tokenId, symbol);
-        }
+        recordClassToken(graph, tokenId, node.service);
       }
     }
 
@@ -113,11 +123,7 @@ export class ParentContainerResolver {
         if (node?.service.isInterfaceToken || node?.service.isValueToken) {
           graph.parentResolvableTokens.add(tokenId);
         } else {
-          const symbol = node?.service.tokenSymbol ?? node?.service.implementationSymbol;
-          if (symbol) {
-            graph.parentClassTokenSymbols ??= new Map();
-            graph.parentClassTokenSymbols.set(tokenId, symbol);
-          }
+          recordClassToken(graph, tokenId, node?.service);
         }
       }
     }
@@ -138,6 +144,10 @@ export class ParentContainerResolver {
       for (const [tokenId, symbol] of parentGraph.parentClassTokenSymbols) {
         graph.parentClassTokenSymbols.set(tokenId, symbol);
       }
+    }
+    if (parentGraph.parentClassTokens) {
+      graph.parentClassTokens ??= new Map();
+      for (const [tokenId, reference] of parentGraph.parentClassTokens) graph.parentClassTokens.set(tokenId, reference);
     }
 
     // Propagate "needs initialize()" up the chain: a child with no async
@@ -165,10 +175,7 @@ export class ParentContainerResolver {
         graph.parentResolvableTokens?.add(tokenId);
         return;
       }
-      const symbol = node?.service.tokenSymbol ?? node?.service.implementationSymbol;
-      if (!symbol) return;
-      graph.parentClassTokenSymbols ??= new Map();
-      graph.parentClassTokenSymbols.set(tokenId, symbol);
+      recordClassToken(graph, tokenId, node?.service);
     };
     for (const [tokenId, node] of parentGraph.nodes) take(tokenId, node);
     if (parentGraph.multiNodes) {

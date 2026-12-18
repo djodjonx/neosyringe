@@ -18,6 +18,7 @@ import { CycleError, ErrorFormatter } from './errors';
 import { UNSUPPORTED_SHAPE_MESSAGE } from './errors/registrationErrors';
 import { TokenResolverService } from './shared';
 import { graphsFromSnapshot, mergedGraphFromSnapshot } from './graphAdapter';
+import { stampErrors, stampGraph } from './shared/plainFacts';
 
 /** A memo that also remembers a failure, so a second read throws the same error instead of recomputing. */
 class Memo<T> {
@@ -221,13 +222,13 @@ function createSnapshot(program: ts.Program, context: AnalysisContext): ProjectS
       if (sourceFile && !sourceFile.isDeclarationFile) {
         errors.push(...missingDeps.validateResolutionUsages(sourceFile, allConfigs));
       }
-      return listedCaptures(errors);
+      return stampErrors(listedCaptures(errors));
     },
     list: (diagnostics) => listedCaptures(diagnostics),
-    graphs: (_program, collection) => graphsFromSnapshot(env, collection),
+    graphs: (_program, collection) => graphsFromSnapshot(env, collection).map(stampGraph),
     fileOfGraph: (graph) => graph.sourceFileName ?? '',
   });
-  const merged = new Memo(() => mergedGraphFromSnapshot(env, analysis.collection()));
+  const merged = new Memo(() => stampGraph(mergedGraphFromSnapshot(env, analysis.collection())));
 
   return {
     collection: () => analysis.collection(),

@@ -34,6 +34,32 @@ export interface SourceOrigin {
 }
 
 /**
+ * A class the generator names, as plain data: what it reads from the compiler symbol of that class, written once at
+ * analysis time. Dual write (#315): nothing reads it yet, the symbol stays beside it.
+ */
+export interface ClassReference {
+  /**
+   * Identity: the declaring file relative to the project root (forward slashes), `#`, and the start of the first
+   * declaration (`src/a.ts#12`). One declaration has one id, whatever name reaches it (an alias, a re-export, a
+   * namespace import); two declarations never share one. A symbol with no declaration has no file: its id is `#`, its name
+   * and a number.
+   */
+  id: string;
+  /** The name of the symbol: `default` for a default export. */
+  name: string;
+  /** The declaring file, relative to the project root, forward slashes. Absent when the symbol has no declaration. */
+  file?: string;
+  /** The name written at the declaration, when `name` is `default`. Absent for an anonymous default class. */
+  declaredName?: string;
+  /** The class declares type parameters. */
+  generic?: true;
+  /** The symbol is a class declaration (a token bound to a class, not to a value that holds one). */
+  classBinding?: true;
+  /** The declaring file runs code when it is loaded. */
+  loadEffect?: true;
+}
+
+/**
  * A change the plugin makes inside a copied expression: the range `start`..`end` of the origin file
  * (absolute UTF-16 offsets) is written as `text`. Plain data. The text around it is still a copy.
  */
@@ -104,6 +130,18 @@ export interface ServiceDefinition {
 
   /** The source node where the registration happened (for error reporting). */
   registrationNode: Node;
+
+  /** The class of `implementationSymbol`, as plain data. Absent where `implementationSymbol` is. */
+  implementationClass?: ClassReference;
+
+  /** The class of `tokenSymbol`, as plain data. Absent where `tokenSymbol` is. */
+  tokenClass?: ClassReference;
+
+  /** Where `registrationNode` sits: the file, and the start and length of its text. */
+  registrationOrigin?: SourceOrigin;
+
+  /** Where the `token` property of an object literal registration sits. Absent when the registration has none. */
+  tokenPropertyOrigin?: SourceOrigin;
 
   /** How this service was registered. */
   type: RegistrationType;
@@ -627,6 +665,9 @@ export interface DependencyGraph {
    */
   parentClassTokenSymbols?: Map<TokenId, Symbol>;
 
+  /** The same tokens as `parentClassTokenSymbols` (same keys), as plain data. */
+  parentClassTokens?: Map<TokenId, ClassReference>;
+
   /**
    * True when the `useContainer` parent (transitively) has async factories of
    * its own, i.e. its generated container has an `initialize()` method that
@@ -761,6 +802,15 @@ export interface AnalysisError {
 
   /** The source file containing the error. */
   sourceFile: SourceFile;
+
+  /** Where `node` sits: the file, and the start and length of its text. */
+  origin?: SourceOrigin;
+
+  /** The 0-based line of the start of `node`. */
+  line?: number;
+
+  /** The 0-based character of the start of `node`, in its line. */
+  character?: number;
 
   /** Additional context for the message. */
   context?: ErrorContext;
