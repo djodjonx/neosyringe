@@ -410,7 +410,7 @@ describe('T01 slots', () => {
     expect(typeof build(BASIC, TABLE).row('Dep')).toBe('number');
   });
 
-  it('S8 reconfigure and failed initialize, new instance', async () => {
+  it('S8 reconfigure, new instance; failed initialize stays failed', async () => {
     await withBuilt(BASIC, TABLE, true, async (built) => {
       expect(typeof built.row('Svc')).toBe('number');
       const svc = built.token('Svc');
