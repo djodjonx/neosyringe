@@ -24,3 +24,6 @@ export let tNotImported = makeRepo();
 export let tClass!: typeof Repo;
 export let tNull!: null;
 export let tBoolean!: boolean;
+
+type Wrap<U> = { readonly u: U };
+export type Narrow<T> = T extends string ? Wrap<T> : never;

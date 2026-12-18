@@ -74,6 +74,7 @@ export interface Observations {
   readonly types: Record<string, unknown>;
   readonly declarations: Record<string, unknown>;
   readonly scope: Record<string, unknown>;
+  readonly names: Record<string, unknown>;
 }
 
 /** Everything the contract compares, as plain data: the same project must give the same answers on every compiler. */
@@ -84,6 +85,7 @@ export function observe(view: ProgramView, root: string): Observations {
     types: typeAnswers(view, root),
     declarations: declarationAnswers(view, root),
     scope: scopeAnswers(view, root),
+    names: nameAnswers(view, root),
   };
 }
 
@@ -286,4 +288,38 @@ function scopeAnswers(view: ProgramView, root: string): Record<string, unknown> 
 export function assertEveryOperation(view: ProgramView, binding: string): void {
   const missing = missingOperations(view);
   if (missing.length > 0) throw new Error(`${binding} binding has no operation ${missing.join(', ')}`);
+}
+
+function nameAnswers(view: ProgramView, root: string): Record<string, unknown> {
+  const { syntax, semantics } = view;
+  const names = walk(view, fileNamed(view, root, 'names'));
+  const declared = (kind: Parameters<typeof syntax.is>[1]): unknown[] =>
+    names.filter((node) => syntax.is(node, kind)).map((node) => {
+      const name = syntax.nameOfDeclaration(node);
+      return name === undefined ? null : syntax.textOf(name);
+    });
+  const types = fileNamed(view, root, 'types');
+  const generic = identifiersNamed(view, types, 'tGeneric')[0];
+  const genericType = generic === undefined ? undefined : semantics.typeAt(generic);
+  const narrow = walk(view, types).filter(
+    (node) => syntax.is(node, 'TypeReference') && syntax.textOf(node) === 'T' && syntax.is(syntax.parentOf(node) ?? node, 'TypeReference'),
+  );
+  const substituted = narrow.map((node) => semantics.typeFromTypeNode(node));
+  return {
+    exportAssignment: declared('ExportAssignment'),
+    exportEquals: names.filter((node) => syntax.is(node, 'ExportAssignment')).map((node) => syntax.hasFact(node, 'isExportEquals')),
+    binary: declared('BinaryExpression'),
+    elementAccess: declared('ElementAccessExpression'),
+    classes: declared('ClassDeclaration'),
+    variables: declared('VariableDeclaration'),
+    propertyOf: {
+      item: genericType === undefined ? null : (semantics.propertyOf(genericType, 'item') === undefined ? null : 'item'),
+      missing: genericType === undefined ? null : semantics.propertyOf(genericType, 'missing') === undefined,
+    },
+    substitution: substituted.map((type) => ({
+      is: semantics.typeIs(type, 'substitution'),
+      base: ((base) => (base === undefined ? null : semantics.typeText(base)))(semantics.substitutionBaseOf(type)),
+    })),
+    files: view.sourceFiles().map((file) => relative(root, syntax.fileNameOf(file))).filter((name) => name.startsWith('src/')).sort(),
+  };
 }
