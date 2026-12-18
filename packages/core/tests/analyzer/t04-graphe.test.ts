@@ -7,6 +7,7 @@ import { DependencyAnalyzer } from '../../src/analyzer/validators/DependencyAnal
 import { resolveConstructorSignature } from '../../src/analyzer/shared/registrationGraph';
 import { TokenResolverService } from '../../src/analyzer/shared/TokenResolverService';
 import type { AnalysisError, DependencyEdge, DependencyGraph, DependencyNode } from '../../src/analyzer/types';
+import { analysisContext } from '../helpers/analysisContext';
 
 const ROOT = path.join(process.cwd(), 't04-virtual');
 const DIAG_FILE = path.join(ROOT, 'diag.ts');
@@ -311,7 +312,7 @@ describe('T04 graphe et constructeurs', () => {
 
   beforeAll(() => {
     program = createProgram(files);
-    analyzer = new Analyzer(program);
+    analyzer = new Analyzer(program, analysisContext());
   });
 
   it('T04-A04 diagnostic', () => {
@@ -356,7 +357,7 @@ describe('T04 graphe et constructeurs', () => {
     );
     expect(info).toBeDefined();
     const checker = program.getTypeChecker();
-    const fromAnalyzer = new DependencyAnalyzer(checker, new TokenResolverService(checker)).edgesFor(
+    const fromAnalyzer = new DependencyAnalyzer(checker, new TokenResolverService(checker, process.cwd())).edgesFor(
       info!.definition,
     );
     expect(derived?.service.dependencyEdges?.[0]?.origin).toBe('inherited');
@@ -378,7 +379,7 @@ describe('T04 graphe et constructeurs', () => {
 
   it('T04-P10 signature', () => {
     const checker = program.getTypeChecker();
-    const tokens = new TokenResolverService(checker);
+    const tokens = new TokenResolverService(checker, process.cwd());
     const baseDecl = classDecl(program, SIG_FILE, 'SigBase');
     const loggerDecl = classDecl(program, SIG_FILE, 'SigLogger');
     const expected = tokens.getTypeId(checker.getTypeAtLocation(loggerDecl.name!));
@@ -475,7 +476,7 @@ describe('T04 graphe et constructeurs', () => {
 
   it('T04-P16 union sans undefined', () => {
     const checker = program.getTypeChecker();
-    const tokens = new TokenResolverService(checker);
+    const tokens = new TokenResolverService(checker, process.cwd());
     const flagParam = constructorOf(program, UNION_FILE, 'OptFlag').parameters[0];
     const unionParam = constructorOf(program, UNION_FILE, 'OptUnion').parameters[0];
     const inheritedParam = constructorOf(program, UNION_FILE, 'OptUnionBase').parameters[0];

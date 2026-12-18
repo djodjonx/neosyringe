@@ -1,5 +1,6 @@
 import type * as ts from 'typescript';
-import type { AnalysisError, ConfigGraph, TokenId, ValidationMode } from '../types';
+import type { AnalysisError, ConfigGraph, TokenId } from '../types';
+import type { AnalysisContext } from '../../model/analysisContext';
 import type { IValidator, ValidationContext } from './Validator';
 import type { IErrorFormatter } from '../errors/ErrorFormatter';
 import { buildContainerTokenView, collectResolutionUsages, type ContainerTokenView } from '../collectors/resolutionUsages';
@@ -27,7 +28,7 @@ export class MissingDependencyValidator implements IValidator {
     private errorFormatter: IErrorFormatter,
     private dependencyAnalyzer: DependencyAnalyzer,
     private checker: ts.TypeChecker,
-    private validation: ValidationMode,
+    private context: AnalysisContext,
   ) {}
 
   /**
@@ -37,7 +38,7 @@ export class MissingDependencyValidator implements IValidator {
    */
   validateResolutionUsages(sourceFile: ts.SourceFile, allConfigs: Map<string, ConfigGraph>): AnalysisError[] {
     const errors: AnalysisError[] = [];
-    const usages = collectResolutionUsages(sourceFile, this.checker);
+    const usages = collectResolutionUsages(sourceFile, this.checker, this.context);
     const views = new Map<string, ContainerTokenView>();
     for (const usage of usages) {
       if (!usage.containerKey) {
@@ -122,7 +123,7 @@ export class MissingDependencyValidator implements IValidator {
     if (cached) return cached;
     const config = allConfigs.get(key);
     if (!config) return undefined;
-    const view = buildContainerTokenView(config, allConfigs, this.checker);
+    const view = buildContainerTokenView(config, allConfigs, { checker: this.checker, root: this.context.root });
     cache.set(key, view);
     return view;
   }
@@ -155,7 +156,7 @@ export class MissingDependencyValidator implements IValidator {
     return {
       type: 'unsupported',
       code: 'NEO_UNKNOWN_CONTAINER',
-      severity: this.validation === 'compatible' ? 'warning' : 'error',
+      severity: this.context.validation === 'compatible' ? 'warning' : 'error',
       message: dynamicList
         ? 'NEO_UNKNOWN_CONTAINER: resolveMany tokens are not a literal list'
         : 'NEO_UNKNOWN_CONTAINER: resolve receiver is not a known container',

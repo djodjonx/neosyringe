@@ -46,7 +46,7 @@ ${content}
     };
 
     const program = ts.createProgram(Object.keys(files), {}, compilerHost);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, { root: process.cwd(), validation: 'strict' });
     const graph = analyzer.extract();
 
     const validator = new GraphValidator();

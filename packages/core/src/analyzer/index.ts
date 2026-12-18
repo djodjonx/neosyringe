@@ -1,6 +1,7 @@
 // The public surface of `@djodjonx/neosyringe-core/analyzer`: one name per line of scripts/ci/lib/core-exports.json.
 // Add a name here and to that file together; tests/ci/core-exports.test.ts compares the two.
 export { Analyzer } from './Analyzer';
+export type { AnalysisContext } from '../model/analysisContext';
 export type { AnalysisError, DependencyGraph, DependencyNode, DiagnosticCode, SourceOrigin, SourceRewrite, ValidationMode } from './types';
 export { CollisionRegistry } from './shared/artifactIdentity';
 export { TokenResolverService } from './shared/TokenResolverService';

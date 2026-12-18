@@ -633,9 +633,9 @@ describe('G04 units: plugin state, watcher, close, analysis cache', () => {
     const state = blankState();
     const a = path.join(dir, 'a.ts').replace(/\\/g, '/');
     const b = path.join(dir, 'b.ts').replace(/\\/g, '/');
-    TSContext.runWithProjectRoot(dir, () => {
+    {
       const program = session.snapshot();
-      const build = () => new Analyzer(program).extractAll();
+      const build = () => new Analyzer(program, { root: dir, validation: 'strict' }).extractAll();
       const first = graphsForProgram(state, build, undefined, { program, file: a });
       expect(first).toHaveLength(1);
       expect(first[0]?.sourceFileName?.replace(/\\/g, '/')).toBe(a);
@@ -652,12 +652,12 @@ describe('G04 units: plugin state, watcher, close, analysis cache', () => {
       expect(state.analysesBuilt).toBe(1);
       session.update(a, `${CONTAINER}\n`);
       const next = session.snapshot();
-      graphsForProgram(state, () => new Analyzer(next).extractAll(), undefined, { program: next, file: a });
+      graphsForProgram(state, () => new Analyzer(next, { root: dir, validation: 'strict' }).extractAll(), undefined, { program: next, file: a });
       expect(state.analysesBuilt).toBe(2);
       releaseGraphCache(state);
-      graphsForProgram(state, () => new Analyzer(next).extractAll(), undefined, { program: next, file: a });
+      graphsForProgram(state, () => new Analyzer(next, { root: dir, validation: 'strict' }).extractAll(), undefined, { program: next, file: a });
       expect(state.analysesBuilt).toBe(3);
-    });
+    }
   });
 
   it('G04-U38 noteAnalysisBuilt counts from nothing', () => {
@@ -711,11 +711,11 @@ describe('G04 units: plugin state, watcher, close, analysis cache', () => {
     const state = blankState();
     const a = path.join(dir, 'a.ts').replace(/\\/g, '/');
     const b = path.join(dir, 'b.ts').replace(/\\/g, '/');
-    TSContext.runWithProjectRoot(dir, () => {
+    {
       const viewA = session.scoped(a);
       const viewB = session.scoped(b);
       const run = (view: ts.Program, file: string) =>
-        graphsForProgram(state, () => new Analyzer(view).extractAll(), undefined, { program: view, file });
+        graphsForProgram(state, () => new Analyzer(view, { root: dir, validation: 'strict' }).extractAll(), undefined, { program: view, file });
       // Each view lists one container: an analysis collects one.
       expect(run(viewA, a)).toHaveLength(1);
       expect(state.analysesBuilt).toBe(1);
@@ -726,7 +726,7 @@ describe('G04 units: plugin state, watcher, close, analysis cache', () => {
       // A is analysed again: B's analysis replaced it, nothing keeps the analyses of every file.
       run(viewA, a);
       expect(state.analysesBuilt).toBe(3);
-    });
+    }
   });
   it('G04-U42 graphsForProgram without a scope counts the containers its analysis collected', () => {
     const dir = tempDir('g04-u42-');
@@ -739,12 +739,12 @@ describe('G04 units: plugin state, watcher, close, analysis cache', () => {
     const session = new ProjectSession(dir, [path.join(dir, 'a.ts'), path.join(dir, 'b.ts')], { ...OPTIONS, baseUrl: dir, paths });
     opened.push(session);
     const state = blankState();
-    TSContext.runWithProjectRoot(dir, () => {
+    {
       const program = session.snapshot();
-      graphsForProgram(state, () => new Analyzer(program).extractAll(), undefined);
+      graphsForProgram(state, () => new Analyzer(program, { root: dir, validation: 'strict' }).extractAll(), undefined);
       expect(state.analysesBuilt).toBe(1);
       expect(state.containersAnalysed).toBe(2);
-    });
+    }
   });
 });
 

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
+import { analysisContext } from '../helpers/analysisContext';
 
 describe('Analyzer - Duplicate Config Names (buildNameIndex)', () => {
   /**
@@ -105,7 +106,7 @@ describe('Analyzer - Duplicate Config Names (buildNameIndex)', () => {
       compilerHost
     );
 
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     // Both configs should be in the graph (they're both collected)
@@ -227,7 +228,7 @@ describe('Analyzer - Duplicate Config Names (buildNameIndex)', () => {
       compilerHost
     );
 
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     // DatabaseConnection should be found (from partial1, the explicitly imported one)

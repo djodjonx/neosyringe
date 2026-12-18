@@ -13,9 +13,9 @@ import { normalizeDiagnostic } from '../../src/analyzer/errors/stableDiagnostic'
 import { listedCaptures, SnapshotAnalysis, snapshotFor } from '../../src/analyzer/snapshot';
 import { TokenResolverService } from '../../src/analyzer/shared/TokenResolverService';
 import type { AnalysisError, DependencyGraph } from '../../src/analyzer/types';
-import { TSContext } from '../../src/TSContext';
 import { DUMP_ROOT } from '../helpers/t03c1-dump';
 import { captureRoot, memoryProgram } from '../helpers/memoryModules';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * P8: every new exported function must be observable. A stand-in that returns nothing, an empty list
@@ -45,16 +45,14 @@ const SOURCE = [
   '',
 ].join('\n');
 
+const context = () => analysisContext({ root: DUMP_ROOT });
+
 function program(): ts.Program {
   return memoryProgram(new Map([[FILE, SOURCE]]));
 }
 
-function withRoot<T>(run: () => T): T {
-  return TSContext.runWithProjectRoot(DUMP_ROOT, run);
-}
-
 function appGraph(): DependencyGraph {
-  const graph = withRoot(() => new Analyzer(program()).extractAll().find((item) => item.containerName === 'StubApp'));
+  const graph = new Analyzer(program(), context()).extractAll().find((item) => item.containerName === 'StubApp');
   if (!graph) throw new Error('missing graph');
   return graph;
 }
@@ -62,9 +60,9 @@ function appGraph(): DependencyGraph {
 describe('T03 C1 the new exports do something observable', () => {
   it('P8 snapshotFor returns one collected snapshot per program, validation mode and root', () => {
     const subject = program();
-    const snapshot = withRoot(() => snapshotFor(subject, 'strict'));
-    expect(withRoot(() => snapshotFor(subject, 'strict'))).toBe(snapshot);
-    expect(withRoot(() => snapshotFor(subject, 'compatible'))).not.toBe(snapshot);
+    const snapshot = snapshotFor(subject, context());
+    expect(snapshotFor(subject, context())).toBe(snapshot);
+    expect(snapshotFor(subject, analysisContext({ root: DUMP_ROOT, validation: 'compatible' }))).not.toBe(snapshot);
     expect([...snapshot.configs().values()].map((config) => `${config.type}:${config.name}`)).toEqual([
       'partial:part',
       'builder:app',
@@ -109,27 +107,25 @@ describe('T03 C1 the new exports do something observable', () => {
   it('P8 graphsFromSnapshot and mergedGraphFromSnapshot build graphs from the collection', () => {
     const subject = program();
     const checker = subject.getTypeChecker();
-    const tokens = new TokenResolverService(checker);
-    withRoot(() => {
-      const collection = new ConfigCollector(subject, checker, tokens, 'strict').collectAll();
-      const env = { checker, tokens, validation: 'strict' as const };
-      const graphs = graphsFromSnapshot(env, collection);
-      expect(graphs).toHaveLength(1);
-      const [graph] = graphs;
-      expect(graph?.containerName).toBe('StubApp');
-      expect([...(graph?.nodes.keys() ?? [])].map((id) => id.split('_')[0])).toEqual(['Logger', 'Service', 'NeedsMissing']);
-      expect([...(graph?.multiNodes?.values() ?? [])][0]).toHaveLength(2);
-      expect(graph?.sourceFileName).toBe(FILE);
-      const merged = mergedGraphFromSnapshot(env, collection);
-      expect([...merged.nodes.keys()]).toEqual([...(graph?.nodes.keys() ?? [])]);
-      expect(merged.sourceFileName).toBeUndefined();
-    });
+    const tokens = new TokenResolverService(checker, DUMP_ROOT);
+    const collection = new ConfigCollector(subject, checker, context(), tokens).collectAll();
+    const env = { checker, tokens, validation: 'strict' as const, root: DUMP_ROOT };
+    const graphs = graphsFromSnapshot(env, collection);
+    expect(graphs).toHaveLength(1);
+    const [graph] = graphs;
+    expect(graph?.containerName).toBe('StubApp');
+    expect([...(graph?.nodes.keys() ?? [])].map((id) => id.split('_')[0])).toEqual(['Logger', 'Service', 'NeedsMissing']);
+    expect([...(graph?.multiNodes?.values() ?? [])][0]).toHaveLength(2);
+    expect(graph?.sourceFileName).toBe(FILE);
+    const merged = mergedGraphFromSnapshot(env, collection);
+    expect([...merged.nodes.keys()]).toEqual([...(graph?.nodes.keys() ?? [])]);
+    expect(merged.sourceFileName).toBeUndefined();
   });
 
   it('P8 positionsOfCall fills the export modifier and the statement start', () => {
     const subject = program();
     const checker = subject.getTypeChecker();
-    const collection = withRoot(() => new ConfigCollector(subject, checker, new TokenResolverService(checker)).collectAll());
+    const collection = new ConfigCollector(subject, checker, context(), new TokenResolverService(checker, DUMP_ROOT)).collectAll();
     const builder = [...collection.configs.values()].find((config) => config.type === 'builder');
     if (!builder) throw new Error('missing builder');
     const target: DependencyGraph = { containerId: 'x', nodes: new Map(), roots: [] };
@@ -141,7 +137,7 @@ describe('T03 C1 the new exports do something observable', () => {
 
   it('P8 containerIROf lists registrations in graph order with local, all and parent references', () => {
     const graph = appGraph();
-    const ir = withRoot(() => containerIROf(graph, DUMP_ROOT));
+    const ir = containerIROf(graph, DUMP_ROOT);
     expect(ir.schemaVersion).toBe(1);
     expect(ir.mode).toBe('open');
     expect(ir.profile).toBe('full');
@@ -167,9 +163,9 @@ describe('T03 C1 the new exports do something observable', () => {
   });
 
   it('P8 diagnosticIROf carries code, severity, origin and chain', () => {
-    const error = withRoot(() => new Analyzer(program()).extractAllErrors().find((item) => item.code === 'NEO_MISSING_PROVIDER'));
+    const error = new Analyzer(program(), context()).extractAllErrors().find((item) => item.code === 'NEO_MISSING_PROVIDER');
     if (!error) throw new Error('missing error');
-    const diagnostic = withRoot(() => diagnosticIROf(error, DUMP_ROOT));
+    const diagnostic = diagnosticIROf(error, DUMP_ROOT);
     expect(diagnostic.code).toBe('NEO_MISSING_PROVIDER');
     expect(diagnostic.severity).toBe('error');
     expect(diagnostic.message).toContain('Missing');
@@ -180,7 +176,7 @@ describe('T03 C1 the new exports do something observable', () => {
   });
 
   it('P8 assertLocalReferences refuses a duplicate id and a reference to nothing', () => {
-    const ir: ContainerIR = withRoot(() => containerIROf(appGraph(), DUMP_ROOT));
+    const ir: ContainerIR = containerIROf(appGraph(), DUMP_ROOT);
     const first = ir.registrations[0];
     if (!first) throw new Error('missing registration');
     expect(() => assertLocalReferences({ ...ir, registrations: [first, first] })).toThrow('duplicate registration id');
@@ -189,7 +185,7 @@ describe('T03 C1 the new exports do something observable', () => {
   });
 
   it('P8 normalizeDiagnostic keeps code (or type), severity, file and start', () => {
-    const error = withRoot(() => new Analyzer(program()).extractAllErrors().find((item) => item.code === 'NEO_MISSING_PROVIDER'));
+    const error = new Analyzer(program(), context()).extractAllErrors().find((item) => item.code === 'NEO_MISSING_PROVIDER');
     if (!error) throw new Error('missing error');
     expect(normalizeDiagnostic(error)).toEqual({
       code: 'NEO_MISSING_PROVIDER',
@@ -202,7 +198,7 @@ describe('T03 C1 the new exports do something observable', () => {
   });
 
   it('P8 listedCaptures keeps one capture per registration and token', () => {
-    const [base] = withRoot(() => new Analyzer(program()).extractAllErrors());
+    const [base] = new Analyzer(program(), context()).extractAllErrors();
     if (!base) throw new Error('missing error');
     const capture: AnalysisError = { ...base, code: 'NEO_DISPOSABLE_TRANSIENT_CAPTURED', context: { tokenText: 'T' } };
     const other: AnalysisError = { ...capture, context: { tokenText: 'U' } };

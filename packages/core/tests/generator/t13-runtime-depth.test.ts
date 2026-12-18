@@ -9,6 +9,7 @@ import type { DependencyGraph } from '../../src/analyzer/types';
 import { Generator } from '../../src/generator/Generator';
 import { GraphValidator } from '../../src/generator/GraphValidator';
 import { createFastProgram, warmLibCache } from '../fastProgram';
+import { analysisContext } from '../helpers/analysisContext';
 
 const STUB_NAME = '/virtual/t13-depth-stub.ts';
 const STUB_TEXT = 'export function defineBuilderConfig<T>(config: T): T { return config; }\n';
@@ -78,7 +79,7 @@ function resolveChain(depth: number, emitter: 'reference' | 'optimized' | 'defau
   warmLibCache();
   const fileName = `/virtual/t13-depth-${emitter}.ts`;
   const source = chainSource(depth);
-  const graphs = new Analyzer(programOf(fileName, source)).extractAll();
+  const graphs = new Analyzer(programOf(fileName, source), analysisContext()).extractAll();
   const graph = graphs[0];
   if (!graph) throw new Error('missing graph');
   const cycles = new GraphValidator().validateAll(graph).errors.filter((error) => error.code === 'NEO_CYCLE');

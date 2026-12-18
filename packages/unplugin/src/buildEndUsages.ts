@@ -1,7 +1,7 @@
 import * as ts from 'typescript';
-import { Analyzer, type AnalysisError, type ValidationMode } from '@djodjonx/neosyringe-core/analyzer';
+import { Analyzer, type AnalysisContext, type AnalysisError, type ValidationMode } from '@djodjonx/neosyringe-core/analyzer';
 import { ProjectSession } from './projectSession';
-import { liveSession, type SessionState } from './session';
+import { liveSession, sessionRoot, type SessionState } from './session';
 
 export interface BuildEndUsageReport {
   errors: string[];
@@ -40,14 +40,14 @@ export function usageErrorsAtBuildEnd(
   const used = usageProgram(sourceTexts, state, environment);
   if (!used) return { errors: [], warnings: [], analysisErrors: [] };
   try {
-    return usageReport(used.program, sourceTexts, validation);
+    return usageReport(used.program, sourceTexts, { root: sessionRoot(state, used.program, environment), validation });
   } finally {
     used.transient?.close();
   }
 }
 
-function usageReport(program: ts.Program, sourceTexts: Map<string, string>, validation: ValidationMode): BuildEndUsageReport {
-  const analyzer = new Analyzer(program, { validation });
+function usageReport(program: ts.Program, sourceTexts: Map<string, string>, context: AnalysisContext): BuildEndUsageReport {
+  const analyzer = new Analyzer(program, context);
   const errors: LocatedUsage[] = [];
   const warnings: LocatedUsage[] = [];
   for (const sourceFile of program.getSourceFiles()) {

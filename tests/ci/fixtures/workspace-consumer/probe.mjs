@@ -12,10 +12,9 @@ const read = ts.readConfigFile(path.join(project, 'tsconfig.json'), ts.sys.readF
 const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, project);
 const program = ts.createProgram(parsed.fileNames, parsed.options);
 TSContext.ts = ts;
-TSContext.projectRoot = project;
 const source = program.getSourceFile(file);
 const checker = program.getTypeChecker();
-const service = new TokenResolverService(checker);
+const service = new TokenResolverService(checker, project);
 
 function declaration(variable) {
   let found;

@@ -5,6 +5,7 @@ import { Generator } from '../../src/generator/Generator';
 import { warmLibCache } from '../fastProgram';
 import { named, programOf } from '../helpers/t00-contract';
 import { checkStrict, formatDiagnostic, unsafeTypesMessage, type EmittedModule, type StrictInput } from '../helpers/t23-program';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * T01 types. The shared tables are typed: the output of the default emitter holds no unsafe type
@@ -102,7 +103,7 @@ function expectStrict(name: string, text: string, tables: readonly string[], lin
   const dir = '/virtual/t01-types';
   const userFile = `${name.replace(/ /g, '-')}.ts`;
   const userPath = `${dir}/${userFile}`;
-  const graphs = new Analyzer(programOf(userPath, text)).extractAll();
+  const graphs = new Analyzer(programOf(userPath, text), analysisContext()).extractAll();
   const render = (graph: string): string =>
     new Generator(named(graphs, graph), false, dirname(userPath), true, false, undefined, undefined, undefined, { linearMax }).generate();
   const outputs: EmittedModule[] = [

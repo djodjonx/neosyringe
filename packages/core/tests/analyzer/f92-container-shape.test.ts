@@ -6,6 +6,7 @@ import { UNSUPPORTED_SHAPE_MESSAGE } from '../../src/analyzer/errors/registratio
 import type { AnalysisError } from '../../src/analyzer/types';
 import { createVirtualProgram } from '../helpers/createVirtualProgram';
 import { captureRoot, memoryProgram } from '../helpers/memoryModules';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * A `defineBuilderConfig(...)` that is neither assigned nor `export default` is a diagnostic of the
@@ -69,7 +70,7 @@ function analyzeFile(source: string): { errors: AnalysisError[]; call: ts.CallEx
   if (sourceFile === undefined) throw new Error(`file missing: ${FILE}`);
   const call = builderCalls(sourceFile)[0];
   if (call === undefined) throw new Error('defineBuilderConfig call missing');
-  return { errors: new Analyzer(program).extractForFile(sourceFile.fileName).errors, call };
+  return { errors: new Analyzer(program, analysisContext()).extractForFile(sourceFile.fileName).errors, call };
 }
 
 describe('f92 container shape', () => {
@@ -96,7 +97,7 @@ describe('f92 container shape', () => {
       }
     `;
     const program = memoryProgram(new Map([[fileA, source('makeA')], [fileB, source('makeB')]]));
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     expect(unsupported(analyzer.extractForFile(fileA).errors)).toHaveLength(1);
     expect(unsupported(analyzer.extractForFile(fileB).errors)).toHaveLength(1);
     expect(unsupported(analyzer.extractAllErrors())).toHaveLength(2);
@@ -124,7 +125,7 @@ describe('f92 container shape', () => {
       export const config = defineBuilderConfig({ injections: [{ token: NeedsPort }] });
     `;
     const program = memoryProgram(new Map([[fileA, bare], [fileB, other]]));
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const onB = analyzer.extractForFile(fileB).errors;
     expect(unsupported(analyzer.extractForFile(fileA).errors)).toHaveLength(1);
     expect(unsupported(onB)).toHaveLength(0);

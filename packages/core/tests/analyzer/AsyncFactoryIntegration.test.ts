@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { Generator } from '../../src/generator/Generator';
+import { analysisContext } from '../helpers/analysisContext';
 
 const createProgram = (fileName: string, content: string) => {
   const host = ts.createCompilerHost({});
@@ -35,7 +36,7 @@ describe('Async factories — Analyzer to Generator integration', () => {
       });
     `);
 
-    const graph = new Analyzer(program).extract();
+    const graph = new Analyzer(program, analysisContext()).extract();
     expect(graph.errors ?? []).toHaveLength(0);
 
     const dbNode = [...graph.nodes.values()].find(n => n.service.tokenId.includes('IDatabase'));
@@ -87,7 +88,7 @@ describe('Async factories — Analyzer to Generator integration', () => {
       });
     `);
 
-    const graph = new Analyzer(program).extract();
+    const graph = new Analyzer(program, analysisContext()).extract();
     expect(graph.errors ?? []).toHaveLength(0);
     expect(graph.parentHasAsyncInitialize).toBe(true);
 
@@ -117,7 +118,7 @@ describe('Async factories — Analyzer to Generator integration', () => {
       });
     `);
 
-    const graph = new Analyzer(program).extract();
+    const graph = new Analyzer(program, analysisContext()).extract();
     const code = new Generator(graph, true).generate();
 
     expect(code).not.toContain('async initialize()');
@@ -145,7 +146,7 @@ describe('Async factories — Analyzer to Generator integration', () => {
       });
     `);
 
-    const graph = new Analyzer(program).extract();
+    const graph = new Analyzer(program, analysisContext()).extract();
     expect(graph.errors!.length).toBeGreaterThan(0);
     expect(graph.errors![0].message).toContain('transient');
     expect(graph.errors![0].message).toContain('Async');
@@ -170,7 +171,7 @@ describe('Async factories — Analyzer to Generator integration', () => {
       });
     `);
 
-    const graph = new Analyzer(program).extract();
+    const graph = new Analyzer(program, analysisContext()).extract();
     const code = new Generator(graph, true).generate();
 
     expect(code).toContain('destroy()');

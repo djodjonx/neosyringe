@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
+import { analysisContext } from '../helpers/analysisContext';
 
 describe('Analyzer V2 - Interface ID Stability', () => {
   it('should generate different IDs for same-named interfaces in different files', () => {
@@ -36,7 +37,7 @@ describe('Analyzer V2 - Interface ID Stability', () => {
     compilerHost.fileExists = (name) => files.has(name) || originalFileExists(name);
 
     const program = ts.createProgram([fileA, fileB], {}, compilerHost);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
     
     // We expect 2 nodes in the graph because the IDs should be different.

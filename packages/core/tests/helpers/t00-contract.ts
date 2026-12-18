@@ -4,6 +4,7 @@ import { Analyzer } from '../../src/analyzer/Analyzer';
 import type { DependencyGraph } from '../../src/analyzer/types';
 import { Generator } from '../../src/generator/Generator';
 import { createFastProgram, warmLibCache } from '../fastProgram';
+import { analysisContext } from './analysisContext';
 
 /**
  * One cell of the topic 00 matrix.
@@ -281,7 +282,7 @@ export async function emitProduct(cell: ContractCell, emitter?: ProductEmitter):
   const opened: Runtime[] = [];
   return finishBuild(opened, async () => {
     const fileName = `/virtual/t00/${cell.profile}-${cell.mode}-${cell.timing}-${cell.owner}.ts`;
-    const graphs = new Analyzer(programOf(fileName, sourceFor(cell))).extractAll();
+    const graphs = new Analyzer(programOf(fileName, sourceFor(cell)), analysisContext()).extractAll();
     const boxGraph = named(graphs, 'box');
     const modules = { T00Single: singleCtor(), T00ChildView: childCtor() };
     let parent: Runtime | undefined;

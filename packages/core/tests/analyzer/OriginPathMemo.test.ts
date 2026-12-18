@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import * as ts from 'typescript';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { analysisContext } from '../helpers/analysisContext';
 
 const lookups: string[] = [];
 
@@ -69,7 +70,7 @@ function run(root: string, spelled: string, count: number) {
   const file = spelled.replace(/\\/g, '/');
   const program = programOf(file, config(count));
   lookups.length = 0;
-  const graphs = TSContext.runWithProjectRoot(root, () => new Analyzer(program).extractAll());
+  const graphs = new Analyzer(program, analysisContext({ root })).extractAll();
   const calls = lookups.filter((target) => counted(target, root, file)).length;
   expect(graphs).toHaveLength(1);
   const graph = graphs[0]!;

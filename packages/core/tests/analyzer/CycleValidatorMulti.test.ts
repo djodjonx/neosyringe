@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
+import { analysisContext } from '../helpers/analysisContext';
 
 function createProgram(fileName: string, content: string): ts.Program {
   const host = ts.createCompilerHost({});
@@ -28,7 +29,7 @@ describe('CycleValidator — multi-injection tokens', () => {
       });
     `;
 
-    const result = new Analyzer(createProgram('test.ts', source)).extractForFile('test.ts');
+    const result = new Analyzer(createProgram('test.ts', source), analysisContext()).extractForFile('test.ts');
     const cycleErrors = result.errors.filter(e => e.type === 'cycle');
     expect(cycleErrors.length).toBeGreaterThan(0);
     expect(
@@ -61,7 +62,7 @@ describe('CycleValidator — multi-injection tokens', () => {
       });
     `;
 
-    const result = new Analyzer(createProgram('test.ts', source)).extractForFile('test.ts');
+    const result = new Analyzer(createProgram('test.ts', source), analysisContext()).extractForFile('test.ts');
     const cycleErrors = result.errors.filter(e => e.type === 'cycle');
     expect(cycleErrors.length).toBe(0);
   });
@@ -89,7 +90,7 @@ describe('CycleValidator — multi-injection tokens', () => {
       });
     `;
 
-    const result = new Analyzer(createProgram('test.ts', source)).extractForFile('test.ts');
+    const result = new Analyzer(createProgram('test.ts', source), analysisContext()).extractForFile('test.ts');
     const cycleErrors = result.errors.filter(e => e.type === 'cycle');
     // Both PluginA and PluginB participate in the self-cycle — expect exactly 2 errors.
     expect(cycleErrors.length).toBe(2);

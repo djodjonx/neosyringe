@@ -73,13 +73,10 @@ function init(modules: { typescript: typeof import('typescript') }) {
       }
       return typescriptUnsupportedProxy(ts, info);
     }
-    // Set the project root so HashUtils produces identical token IDs to the build plugin.
-    // tsserver loads this module once and calls `create` once per project: the analysis below runs under the root of
-    // the project that created this service, not under whichever project called `create` last.
+    // The project root makes the token ids identical to the ones of the build plugin. tsserver loads this module once and
+    // calls `create` once per project: the analysis below gets the root of the project that created this service. A project
+    // with no directory has no root to measure from: it is not analysed under the process directory.
     const projectRoot = info.project?.getCurrentDirectory?.();
-    if (projectRoot) {
-      TSContext.projectRoot = projectRoot;
-    }
     const logger = new LSPLogger(info.project?.projectService?.logger);
 
     // Cache the Analyzer per program instance — programs change when files are modified,
@@ -87,10 +84,10 @@ function init(modules: { typescript: typeof import('typescript') }) {
     let cachedProgram: ts.Program | undefined;
     let cachedAnalyzer: Analyzer | undefined;
 
-    function getAnalyzer(program: ts.Program): Analyzer {
+    function getAnalyzer(program: ts.Program, root: string): Analyzer {
       if (program !== cachedProgram) {
         cachedProgram = program;
-        cachedAnalyzer = new Analyzer(program);
+        cachedAnalyzer = new Analyzer(program, { root, validation: 'strict' });
       }
       return cachedAnalyzer!;
     }
@@ -104,10 +101,10 @@ function init(modules: { typescript: typeof import('typescript') }) {
 
     proxy.getSemanticDiagnostics = (fileName) => {
       const prior = info.languageService.getSemanticDiagnostics(fileName);
-      return projectRoot ? TSContext.runWithProjectRoot(projectRoot, () => analyse(fileName, prior)) : analyse(fileName, prior);
+      return projectRoot ? analyse(fileName, prior, projectRoot) : prior;
     };
 
-    function analyse(fileName: string, prior: ts.Diagnostic[]): ts.Diagnostic[] {
+    function analyse(fileName: string, prior: ts.Diagnostic[], root: string): ts.Diagnostic[] {
       const program = info.languageService.getProgram();
       if (!program) return prior;
 
@@ -122,11 +119,11 @@ function init(modules: { typescript: typeof import('typescript') }) {
       try {
         // The text matched only a resolve call. Skip the project when none of them is a container.
         if (!holdsBuilder && !holdsPartial) {
-          const usages = collectResolutionUsages(sourceFile, program.getTypeChecker());
+          const usages = collectResolutionUsages(sourceFile, program.getTypeChecker(), { root, validation: 'strict' });
           if (usages.length === 0) return prior;
         }
 
-        const analyzer = getAnalyzer(program);
+        const analyzer = getAnalyzer(program, root);
 
         // Modular validation: duplicates, type mismatches, missing dependencies, cycles
         const result = analyzer.extractForFile(fileName);

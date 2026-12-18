@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { resolveNeoMarker } from '@djodjonx/neosyringe-core/analyzer';
 import { neoSyringePlugin } from '../src/index';
@@ -137,11 +137,6 @@ describe('T01 plugin provenance', () => {
     ].join('\n');
     pluginTransform(plugin, code, id);
     endBuild(plugin);
-  });
-
-  beforeEach(() => {
-    const configFile = ts.findConfigFile(process.cwd(), ts.sys.fileExists, 'tsconfig.json');
-    if (configFile) TSContext.projectRoot = path.dirname(configFile);
   });
 
   afterEach(() => {

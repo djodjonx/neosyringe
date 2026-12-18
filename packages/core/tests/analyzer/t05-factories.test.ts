@@ -5,6 +5,7 @@ import { hasText, sameFile, textAt } from '../helpers/tsPath';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { GraphValidator } from '../../src/generator/GraphValidator';
 import type { AnalysisError, DependencyGraph } from '../../src/analyzer/types';
+import { analysisContext } from '../helpers/analysisContext';
 
 const ROOT = path.join(process.cwd(), 't05-virtual');
 const MISSING_FILE = path.join(ROOT, 'missing.ts');
@@ -333,7 +334,7 @@ describe('T05 factories', () => {
 
   beforeAll(() => {
     program = createProgram(files);
-    analyzer = new Analyzer(program);
+    analyzer = new Analyzer(program, analysisContext());
   });
 
   it('missing factory dep is NEO_MISSING_PROVIDER', () => {
@@ -366,7 +367,7 @@ describe('T05 factories', () => {
     expect(strictError?.severity).not.toBe('warning');
     expect(strictError?.message).toContain('OpaqueFactory');
 
-    const compatible = new Analyzer(program, { validation: 'compatible' });
+    const compatible = new Analyzer(program, analysisContext({ validation: 'compatible' }));
     const result = compatible.extractForFile(REQUIRED_FILE);
     const warning = byCode(result.errors, 'NEO_FACTORY_DEPENDENCIES_REQUIRED');
     expect(warning?.severity).toBe('warning');
@@ -518,7 +519,7 @@ describe('T05 factories', () => {
   });
 
   it('compatible reports nothing', () => {
-    const compatible = new Analyzer(program, { validation: 'compatible' });
+    const compatible = new Analyzer(program, analysisContext({ validation: 'compatible' }));
     const files = [UNDECLARED_FILE, PLAIN_ALL_FILE, ABSENT_ALL_FILE, ALL_ENTRY_FILE, MANY_FILE, NESTED_FILE, SILENT_FILE];
     // Strict reports where compatible does not.
     expect(files.map((file) => undeclaredErrors(file).length)).toEqual([2, 1, 1, 1, 1, 3, 1]);

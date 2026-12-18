@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
+import { analysisContext } from '../helpers/analysisContext';
 
 describe('Analyzer - External Bindings (useContainer)', () => {
   it('should parse parent container and resolve dependencies from it', () => {
@@ -36,7 +37,7 @@ describe('Analyzer - External Bindings (useContainer)', () => {
       };
 
       const program = ts.createProgram([fileName], {}, compilerHost);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const graph = analyzer.extract();
 
       // 1. Verify SharedKernel is in parent provided tokens

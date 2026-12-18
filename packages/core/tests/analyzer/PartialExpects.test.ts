@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * Tests for definePartialConfig `expects` field.
@@ -39,7 +40,7 @@ describe('definePartialConfig — expects field', () => {
         injections: [{ token: Login }]
       });
     `;
-    const graph = new Analyzer(createProgram({ 'partial.ts': code })).extract();
+    const graph = new Analyzer(createProgram({ 'partial.ts': code }), analysisContext()).extract();
     const missingErrors = graph.errors?.filter(e => e.type === 'missing') ?? [];
     expect(missingErrors).toHaveLength(0);
   });
@@ -62,7 +63,7 @@ describe('definePartialConfig — expects field', () => {
       });
     `;
     const program = createProgram({ 'partial.ts': code });
-    const result = new Analyzer(program).extractForFile('partial.ts');
+    const result = new Analyzer(program, analysisContext()).extractForFile('partial.ts');
     const missingErrors = result.errors.filter(e => e.type === 'missing');
     expect(missingErrors).toHaveLength(1);
     expect(missingErrors[0].message).toContain('ITokenService');
@@ -82,7 +83,7 @@ describe('definePartialConfig — expects field', () => {
       });
     `;
     const program = createProgram({ 'partial.ts': code });
-    const result = new Analyzer(program).extractForFile('partial.ts');
+    const result = new Analyzer(program, analysisContext()).extractForFile('partial.ts');
     const missingErrors = result.errors.filter(e => e.type === 'missing');
     expect(missingErrors).toHaveLength(1);
     expect(missingErrors[0].message).toContain('ICacheClient');
@@ -100,7 +101,7 @@ describe('definePartialConfig — expects field', () => {
         injections: [{ token: Login }]
       });
     `;
-    const graph = new Analyzer(createProgram({ 'partial.ts': code })).extract();
+    const graph = new Analyzer(createProgram({ 'partial.ts': code }), analysisContext()).extract();
     const missingErrors = graph.errors?.filter(e => e.type === 'missing') ?? [];
     expect(missingErrors).toHaveLength(0);
   });
@@ -120,7 +121,7 @@ describe('definePartialConfig — expects field', () => {
       });
     `;
     const program = createProgram({ 'partial.ts': code });
-    const result = new Analyzer(program).extractForFile('partial.ts');
+    const result = new Analyzer(program, analysisContext()).extractForFile('partial.ts');
     const missingErrors = result.errors.filter(e => e.type === 'missing');
     expect(missingErrors).toHaveLength(0);
   });
@@ -161,7 +162,7 @@ describe('definePartialConfig — expects field', () => {
         });
       `,
     };
-    const missingErrors = new Analyzer(createProgram(files)).extractAllErrors().filter(e => e.type === 'missing');
+    const missingErrors = new Analyzer(createProgram(files), analysisContext()).extractAllErrors().filter(e => e.type === 'missing');
     expect(missingErrors).toHaveLength(0);
   });
 
@@ -189,7 +190,7 @@ describe('definePartialConfig — expects field', () => {
         });
       `,
     };
-    const missingErrors = new Analyzer(createProgram(files)).extractAllErrors().filter(e => e.type === 'missing');
+    const missingErrors = new Analyzer(createProgram(files), analysisContext()).extractAllErrors().filter(e => e.type === 'missing');
     expect(missingErrors.length).toBeGreaterThan(0);
     expect(missingErrors.some(e => e.message.includes('ICacheClient'))).toBe(true);
   });
@@ -231,7 +232,7 @@ describe('definePartialConfig — expects field', () => {
         });
       `,
     };
-    const missingErrors = new Analyzer(createProgram(files)).extractAllErrors().filter(e => e.type === 'missing');
+    const missingErrors = new Analyzer(createProgram(files), analysisContext()).extractAllErrors().filter(e => e.type === 'missing');
     expect(missingErrors).toHaveLength(0);
   });
 });

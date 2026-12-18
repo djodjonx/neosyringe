@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
+import { analysisContext } from '../helpers/analysisContext';
 
 describe('Analyzer - PropertyToken Support', () => {
   const createProgram = (fileName: string, fileContent: string) => {
@@ -73,7 +74,7 @@ describe('Analyzer - PropertyToken Support', () => {
     `;
 
     const program = createProgram(fileName, fileContent);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     // Should have PropertyToken nodes
@@ -110,7 +111,7 @@ it('should auto-wire class with PropertyToken dependencies', () => {
     `;
 
     const program = createProgram(fileName, fileContent);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     // ApiService should have apiUrl as dependency
@@ -149,7 +150,7 @@ it('should auto-wire class with PropertyToken dependencies', () => {
     `;
 
     const program = createProgram(fileName, fileContent);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     // Should have 2 different PropertyTokens
@@ -198,7 +199,7 @@ it('should auto-wire class with PropertyToken dependencies', () => {
     `;
 
     const program = createProgram(fileName, fileContent);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     const apiServiceNode = findClassNode(graph, 'ApiService');

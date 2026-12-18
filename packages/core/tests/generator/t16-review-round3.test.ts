@@ -6,6 +6,7 @@ import { Analyzer } from '../../src/analyzer/Analyzer';
 import type { AnalysisError, DependencyGraph } from '../../src/analyzer/types';
 import { Generator } from '../../src/generator/Generator';
 import { createFastProgram, warmLibCache } from '../fastProgram';
+import { analysisContext } from '../helpers/analysisContext';
 
 const ROOT = '/virtual/t16-review';
 
@@ -314,7 +315,7 @@ describe('T16 review round 3', () => {
   beforeAll(() => {
     warmLibCache();
     const program = programFrom(files);
-    analyzer = new Analyzer(program);
+    analyzer = new Analyzer(program, analysisContext());
     graphs = new Map();
     for (const graph of analyzer.extractAll()) graphs.set(graph.containerId, graph);
   });

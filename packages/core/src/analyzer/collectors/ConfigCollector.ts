@@ -1,7 +1,8 @@
 import type * as ts from 'typescript';
 import { basename } from 'node:path';
 import { TSContext } from '../../TSContext';
-import type { ConfigCollection, ConfigGraph, ExtendsLink, RejectedBuilder, ServiceDefinition, InjectionInfo, ConfigType, TokenId, AnalysisError, ValidationMode, DiagnosticReason } from '../types';
+import type { ConfigCollection, ConfigGraph, ExtendsLink, RejectedBuilder, ServiceDefinition, InjectionInfo, ConfigType, TokenId, AnalysisError, DiagnosticReason } from '../types';
+import type { AnalysisContext } from '../../model/analysisContext';
 import { HashUtils, TokenResolverService, DEFAULT_EXPORT_CONTAINER_NAME } from '../shared';
 import { containerKeyFor, partialInjectionsSpreadError, stampRegistration, valueCaptureFor } from '../shared/registrationGraph';
 import { buildContainerTokenView } from './resolutionUsages';
@@ -85,11 +86,11 @@ export class ConfigCollector implements IConfigCollector {
   constructor(
     private program: ts.Program,
     private checker: ts.TypeChecker,
+    private context: AnalysisContext,
     tokenResolverService?: TokenResolverService,
-    private validation: ValidationMode = 'strict',
   ) {
-    this.tokenResolverService = tokenResolverService ?? new TokenResolverService(checker);
-    this.injectionParser = new InjectionParser(checker, this.tokenResolverService, this.program, validation);
+    this.tokenResolverService = tokenResolverService ?? new TokenResolverService(checker, context.root);
+    this.injectionParser = new InjectionParser(checker, this.tokenResolverService, this.program, context);
     this.dependencyAnalyzer = new DependencyAnalyzer(checker, this.tokenResolverService);
   }
 
@@ -150,7 +151,7 @@ export class ConfigCollector implements IConfigCollector {
       const opaqueNames = [...opaque.single, ...opaque.multi];
       const closedErrors = closedModeDiagnostics(
         optimization.optimizationMode,
-        this.validation,
+        this.context.validation,
         opaqueNames,
         configArg,
         config.sourceFile,
@@ -313,7 +314,7 @@ export class ConfigCollector implements IConfigCollector {
       const fileName = basename(sourceFile.fileName, '.ts');
       return {
         containerId: HashUtils.generateContainerId(fileName, node.getStart(), node.getText()),
-        containerKey: containerKeyFor(node),
+        containerKey: containerKeyFor(node, this.context.root),
         name,
         type,
         sourceFile,
@@ -329,7 +330,7 @@ export class ConfigCollector implements IConfigCollector {
 
     // Generate unique container ID from 'name' field or hash
     const containerId = this.generateContainerId(configArg, sourceFile, node.getStart());
-    const containerKey = containerKeyFor(node);
+    const containerKey = containerKeyFor(node, this.context.root);
 
     // Collect injections and detect internal duplicates
     const { injections: localInjections, duplicates, valueErrors, rejected, conflicts, multiInjections } = this.collectInjections(
@@ -517,7 +518,7 @@ export class ConfigCollector implements IConfigCollector {
     containerKey: string,
   ): void {
     const stamp = (info: InjectionInfo) => {
-      stampRegistration(info.definition, info.node, containerKey);
+      stampRegistration(info.definition, info.node, containerKey, this.context.root);
     };
     for (const info of localInjections.values()) stamp(info);
     if (multiInjections) {
@@ -544,7 +545,7 @@ export class ConfigCollector implements IConfigCollector {
     known: Set<TokenId>,
     multi: Set<TokenId>,
   ): void {
-    const view = buildContainerTokenView(config, allConfigs, this.checker);
+    const view = buildContainerTokenView(config, allConfigs, { checker: this.checker, root: this.context.root });
     for (const tokenId of view.single) known.add(tokenId);
     for (const tokenId of view.multi) {
       known.add(tokenId);
@@ -684,7 +685,7 @@ export class ConfigCollector implements IConfigCollector {
       if (!element) continue;
       const binding = extendsCaptureText(element);
       const call = binding ? this.partialCallFor(element) : undefined;
-      const partial = call ? configs.get(containerKeyFor(call)) : undefined;
+      const partial = call ? configs.get(containerKeyFor(call, this.context.root)) : undefined;
       if (!binding || !partial?.containerKey || seen.has(partial.containerKey)) continue;
       seen.add(partial.containerKey);
       this.writePartialCaptures(partial, binding);
@@ -794,7 +795,7 @@ export class ConfigCollector implements IConfigCollector {
     const call = declaration.initializer;
     const marker = resolveNeoMarker(this.checker, call);
     if (marker === 'defineBuilderConfig' || marker === 'definePartialConfig') {
-      return { kind: 'config', key: containerKeyFor(call) };
+      return { kind: 'config', key: containerKeyFor(call, this.context.root) };
     }
     if (marker === 'declareContainerTokens') {
       return { kind: 'declared', tokens: this.extractDeclaredTokens(call) };
@@ -845,7 +846,7 @@ export class ConfigCollector implements IConfigCollector {
         errors.push(inlineShapeError(element, sourceFile, 'an extends element', marker));
         continue;
       }
-      links.push({ key: containerKeyFor(call), binding });
+      links.push({ key: containerKeyFor(call, this.context.root), binding });
     }
     return { links, errors };
   }

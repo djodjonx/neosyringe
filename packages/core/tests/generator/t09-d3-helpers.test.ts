@@ -11,6 +11,7 @@ import {
   type EmissionCase,
   type StrictDiagnostic,
 } from '../helpers/t23-program';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * Topic 09, stage D3. A container carries only the helpers its graph needs, and no provider the closed
@@ -107,7 +108,7 @@ function open(body: string, options: Options): Opened {
   const fileName = `/virtual/t09-d3/${fileSeq}.ts`;
   fileSeq += 1;
   const source = `${STUB}\n${body}`;
-  const graphs = new Analyzer(programOf(fileName, source)).extractAll();
+  const graphs = new Analyzer(programOf(fileName, source), analysisContext()).extractAll();
   const found = graphs.find((item) => item.exportedVariableName === 'box');
   if (!found) throw new Error('missing container box');
   const graph: DependencyGraph = options.profile === undefined ? found : { ...found, runtimeProfile: options.profile };

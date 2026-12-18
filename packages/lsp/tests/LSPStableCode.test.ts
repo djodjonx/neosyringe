@@ -50,8 +50,8 @@ function messageOf(diagnostic: ts.Diagnostic): string {
 describe('T19 LSP stable code and severity', () => {
   const program = programFor(FILE, SOURCE);
   const sourceFile = program.getSourceFile(FILE);
-  const compatible = new Analyzer(program, { validation: 'compatible' }).extractAllErrors();
-  const strict = new Analyzer(program).extractAllErrors();
+  const compatible = new Analyzer(program, { root: process.cwd(), validation: 'compatible' }).extractAllErrors();
+  const strict = new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAllErrors();
 
   function errorWith(errors: AnalysisError[], predicate: (error: AnalysisError) => boolean): AnalysisError {
     const found = errors.find(predicate);
@@ -93,7 +93,7 @@ describe('T19 LSP stable code and severity', () => {
   it('T19 lsp publishes the NEO code', () => {
     const proxy = init({ typescript: ts }).create({
       languageService: { getSemanticDiagnostics: () => [], getProgram: () => program },
-      project: { projectService: { logger: { info: () => {}, loggingEnabled: () => false, startGroup: () => {}, endGroup: () => {} } } },
+      project: { getCurrentDirectory: () => process.cwd(), projectService: { logger: { info: () => {}, loggingEnabled: () => false, startGroup: () => {}, endGroup: () => {} } } },
     } as never);
     const published = proxy.getSemanticDiagnostics(FILE);
     const missing = published.find((item) => messageOf(item).includes('NEO_MISSING_PROVIDER'));

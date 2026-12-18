@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * Regression test: `export default defineBuilderConfig({...})` was never
@@ -38,7 +39,7 @@ describe('Analyzer — export default defineBuilderConfig() positioning', () => 
   `;
 
   it('extractAll() positions it and reports variableExportModifier "export default"', () => {
-    const analyzer = new Analyzer(makeProgram(CODE));
+    const analyzer = new Analyzer(makeProgram(CODE), analysisContext());
     const graphs = analyzer.extractAll();
     expect(graphs).toHaveLength(1);
     expect(graphs[0].variableExportModifier).toBe('export default');
@@ -46,7 +47,7 @@ describe('Analyzer — export default defineBuilderConfig() positioning', () => 
   });
 
   it('extract() (legacy path) also positions it without throwing', () => {
-    const analyzer = new Analyzer(makeProgram(CODE));
+    const analyzer = new Analyzer(makeProgram(CODE), analysisContext());
     const graph = analyzer.extract();
     expect(graph.variableExportModifier).toBe('export default');
     expect(graph.nodes.size).toBe(1);

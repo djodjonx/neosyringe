@@ -9,6 +9,7 @@
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
+import { analysisContext } from '../helpers/analysisContext';
 
 const FILE = 'container.ts';
 
@@ -46,7 +47,7 @@ describe('Regression — same-file parent token registration', () => {
 
   it('extractAll(): TokenService token appears in some graph.nodes (not only parentProvidedTokens)', () => {
     const program = ts.createProgram([FILE], {}, host(CODE));
-    const graphs = new Analyzer(program).extractAll();
+    const graphs = new Analyzer(program, analysisContext()).extractAll();
 
     // The token ID for TokenService must exist in at least one graph's nodes
     const allRegisteredTokenIds = new Set<string>();
@@ -61,7 +62,7 @@ describe('Regression — same-file parent token registration', () => {
 
   it('extract() legacy path: TokenService token is in parentProvidedTokens of child graph (existing behaviour unchanged)', () => {
     const program = ts.createProgram([FILE], {}, host(CODE));
-    const graph = new Analyzer(program).extract();
+    const graph = new Analyzer(program, analysisContext()).extract();
 
     // Legacy path: child graph's parentProvidedTokens has the token (no change expected)
     const tokenServiceId = [...(graph.parentProvidedTokens ?? [])].find(id =>

@@ -10,6 +10,7 @@ import { HashUtils } from '../../src/analyzer/shared/HashUtils';
 import { TokenResolverService } from '../../src/analyzer/shared/TokenResolverService';
 import { TOKEN_MANIFEST_REMEDY } from '../../src/analyzer/shared/tokensManifest';
 import { createFastProgram, warmLibCache } from '../fastProgram';
+import { analysisContext } from '../helpers/analysisContext';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const neosyringeEntry = path.join(repoRoot, 'packages/neosyringe/src/index.ts');
@@ -112,9 +113,9 @@ describe('third-party package without a tokens manifest', () => {
         ],
       });
     `);
-    const errors = new Analyzer(program).extractAllErrors();
+    const errors = new Analyzer(program, analysisContext()).extractAllErrors();
     expect(errors.map((error) => error.message)).toEqual([]);
-    const service = new TokenResolverService(program.getTypeChecker());
+    const service = new TokenResolverService(program.getTypeChecker(), process.cwd());
     const clockText = textOf(() => service.describeType(variableType(program, file, 'clockProbe')));
     const loggerText = textOf(() => service.describeType(variableType(program, file, 'loggerProbe')));
     expect(clockText).toContain('|pkg/acme-logger/dist/index.d.ts|Clock|');
@@ -139,9 +140,9 @@ describe('third-party package without a tokens manifest', () => {
         injections: [{ token: App }],
       });
     `);
-    const errors = new Analyzer(program).extractAllErrors();
+    const errors = new Analyzer(program, analysisContext()).extractAllErrors();
     expect(errors.map((error) => error.message)).toEqual([]);
-    const text = textOf(() => new TokenResolverService(program.getTypeChecker()).describeType(variableType(program, file, 'clockProbe')));
+    const text = textOf(() => new TokenResolverService(program.getTypeChecker(), process.cwd()).describeType(variableType(program, file, 'clockProbe')));
     expect(text).toContain('|pkg/acme-logger/dist/index.d.ts|Clock|');
   });
 
@@ -163,7 +164,7 @@ describe('third-party package without a tokens manifest', () => {
         ],
       });
     `);
-    const errors = new Analyzer(program).extractAllErrors();
+    const errors = new Analyzer(program, analysisContext()).extractAllErrors();
     expect(errors.some((error) => error.code === 'NEO_TOKEN_BOUNDARY_UNSUPPORTED' && error.message.includes('manifest-absent') && error.message.includes('acme-logger') && error.message.includes(TOKEN_MANIFEST_REMEDY))).toBe(true);
     const probe = programAt(root, `
       import type { Clock } from '${from}';
@@ -171,7 +172,7 @@ describe('third-party package without a tokens manifest', () => {
     `);
     let caught: unknown;
     try {
-      new TokenResolverService(probe.program.getTypeChecker()).getTypeId(variableType(probe.program, probe.file, 'clockProbe'));
+      new TokenResolverService(probe.program.getTypeChecker(), process.cwd()).getTypeId(variableType(probe.program, probe.file, 'clockProbe'));
     } catch (error) {
       caught = error;
     }
@@ -208,7 +209,7 @@ describe('third-party package without a tokens manifest', () => {
     if (!token) throw new Error('missing ClockToken');
     let caught: unknown;
     try {
-      new TokenResolverService(program.getTypeChecker()).resolveTokenId(token);
+      new TokenResolverService(program.getTypeChecker(), process.cwd()).resolveTokenId(token);
     } catch (error) {
       caught = error;
     }

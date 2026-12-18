@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Analyzer } from '../../src/analyzer';
 import type { AnalysisError } from '../../src/analyzer/types';
 import { createVirtualProgram } from '../helpers/createVirtualProgram';
+import { analysisContext } from '../helpers/analysisContext';
 
 const FILE = 'unknown-key.ts';
 
@@ -25,7 +26,7 @@ interface Paths {
 /** `extractAllErrors()` and the errors of the graphs the build reads, restricted to one predicate. */
 function bothPaths(source: string, keep: (error: AnalysisError) => boolean = isUnsupported): Paths {
   const program: ts.Program = createVirtualProgram(FILE, `${HEADER}\n${source}`);
-  const analyzer = new Analyzer(program);
+  const analyzer = new Analyzer(program, analysisContext());
   return {
     all: analyzer.extractAllErrors().filter(keep),
     graph: analyzer.extractAll().flatMap((graph) => graph.errors ?? []).filter(keep),

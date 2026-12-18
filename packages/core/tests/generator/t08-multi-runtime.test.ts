@@ -5,6 +5,7 @@ import { hasText, textAt } from '../helpers/tsPath';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { Generator } from '../../src/generator/Generator';
 import type { DependencyGraph } from '../../src/analyzer/types';
+import { analysisContext } from '../helpers/analysisContext';
 
 const ROOT = path.join(process.cwd(), 't08-runtime');
 const PAIR_FILE = path.join(ROOT, 'pair.ts');
@@ -1058,7 +1059,7 @@ async function flush(): Promise<void> {
 
 function partialOrder(): string[] {
   const program = createProgram(new Map([[ORDER_FILE, ORDER_SOURCE]]));
-  const graph = new Analyzer(program).extractAll().find((item) => item.containerId === 'T08PartialOrder');
+  const graph = new Analyzer(program, analysisContext()).extractAll().find((item) => item.containerId === 'T08PartialOrder');
   if (!graph) throw new Error('missing T08PartialOrder');
   const container = execute(graph, { mid: tokenId(graph, 'OrderMid') });
   return container.resolveAll(tokenId(graph, 'OrderMid')).map((item) => {
@@ -1072,7 +1073,7 @@ describe('T08 multi runtime', () => {
 
   beforeAll(() => {
     graphs = new Map();
-    for (const graph of new Analyzer(createProgram(files)).extractAll()) graphs.set(graph.containerId, graph);
+    for (const graph of new Analyzer(createProgram(files), analysisContext()).extractAll()) graphs.set(graph.containerId, graph);
   });
 
   afterEach(async () => {

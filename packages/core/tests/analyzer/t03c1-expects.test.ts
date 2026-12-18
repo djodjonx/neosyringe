@@ -6,6 +6,7 @@ import { Generator } from '../../src/generator/Generator';
 import { CORPUS, fixtureFiles } from '../helpers/t03c1-corpus';
 import { dumpExpectedExternal } from '../helpers/t03c1-dump';
 import { captureRoot, memoryProgram } from '../helpers/memoryModules';
+import { analysisContext } from '../helpers/analysisContext';
 
 const FILE = captureRoot('expects-field/app.ts');
 
@@ -42,7 +43,7 @@ describe('T03 C1 the graph of a host carries what its partials expect', () => {
       'export const first = definePartialConfig({ extends: [inner], expects: [Three, One], injections: [] });',
       'export const second = definePartialConfig({ expects: [Three], injections: [] });',
       "export const host = defineBuilderConfig({ name: 'ExpectingHost', extends: [first, second], injections: [{ token: One }, { token: Two }, { token: Three }] });",
-    ));
+    ), analysisContext());
     const host = analyzer.extractAll().find((graph) => graph.containerName === 'ExpectingHost');
     expect(simple(host ? dumpExpectedExternal(host) : null)).toEqual(['Two', 'One', 'Three']);
   });
@@ -53,7 +54,7 @@ describe('T03 C1 the graph of a host carries what its partials expect', () => {
       'export const plain = definePartialConfig({ injections: [{ token: One }] });',
       "export const alone = defineBuilderConfig({ name: 'Alone', injections: [{ token: One }] });",
       "export const withPlain = defineBuilderConfig({ name: 'WithPlain', extends: [plain], injections: [] });",
-    ));
+    ), analysisContext());
     const graphs = analyzer.extractAll();
     expect(graphs.map((graph) => dumpExpectedExternal(graph))).toEqual([null, null]);
   });
@@ -63,8 +64,8 @@ describe('T03 C1 the graph of a host carries what its partials expect', () => {
     for (const fixture of CORPUS) {
       const compiled = memoryProgram(fixtureFiles(fixture));
       const validation = fixture.validation ?? 'strict';
-      const analyzer = new Analyzer(compiled, { validation });
-      const { configs } = new ConfigCollector(compiled, compiled.getTypeChecker(), undefined, validation).collectAll();
+      const analyzer = new Analyzer(compiled, analysisContext({ validation }));
+      const { configs } = new ConfigCollector(compiled, compiled.getTypeChecker(), analysisContext({ validation })).collectAll();
       // A fixture that holds an unsupported shape makes extractAll throw, on base too (it is a golden entry).
       const graphs = (() => {
         try {
@@ -92,7 +93,7 @@ describe('T03 C1 the graph of a host carries what its partials expect', () => {
       'class Needed {}',
       'export const part = definePartialConfig({ expects: [Needed], injections: [] });',
       "export const host = defineBuilderConfig({ name: 'GenHost', extends: [part], injections: [{ token: Needed }] });",
-    )).extractAll();
+    ), analysisContext()).extractAll();
     const host = graphs[0];
     if (!host) throw new Error('missing graph');
     expect(host.expectedExternalTokens?.size).toBe(1);

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
+import { analysisContext } from '../helpers/analysisContext';
 
 describe('Analyzer - Factory Support', () => {
   const createProgram = (fileName: string, fileContent: string) => {
@@ -54,7 +55,7 @@ describe('Analyzer - Factory Support', () => {
     `;
 
     const program = createProgram(fileName, fileContent);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     expect(hasNodeWithName(graph, 'IConfig')).toBe(true);
@@ -89,7 +90,7 @@ describe('Analyzer - Factory Support', () => {
     `;
 
     const program = createProgram(fileName, fileContent);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     expect(hasNodeWithName(graph, 'IDatabase')).toBe(true);
@@ -130,7 +131,7 @@ describe('Analyzer - Factory Support', () => {
     `;
 
     const program = createProgram(fileName, fileContent);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     expect(hasNodeWithName(graph, 'ILogger')).toBe(true);
@@ -164,7 +165,7 @@ describe('Analyzer - Factory Support', () => {
     `;
 
     const program = createProgram(fileName, fileContent);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     const node = findNodeByName(graph, 'IRequest');
@@ -188,7 +189,7 @@ describe('Analyzer - Factory Support', () => {
     `;
 
     const program = createProgram(fileName, fileContent);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     const node = findNodeByName(graph, 'UserService');

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { Generator } from '../../src/generator/Generator';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * Tests that verify both analysis paths (legacy extract() and modular extractForFile())
@@ -48,7 +49,7 @@ describe('DualPathEquivalence', () => {
       `;
 
       const program = createProgram('test.ts', source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
 
       // Modular path: extractForFile → detects missing dependencies
       const modularResult = analyzer.extractForFile('test.ts');
@@ -87,7 +88,7 @@ describe('DualPathEquivalence', () => {
       `;
 
       const program = createProgram('test.ts', source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
 
       // Modular path
       const modularResult = analyzer.extractForFile('test.ts');
@@ -149,7 +150,7 @@ describe('DualPathEquivalence', () => {
         },
       });
 
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
 
       // Modular path
       const modularResult = analyzer.extractForFile('test.ts');
@@ -193,7 +194,7 @@ describe('DualPathEquivalence', () => {
       `;
 
       const program = createProgram('test.ts', source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
 
       // Modular path
       const modularResult = analyzer.extractForFile('test.ts');
@@ -234,7 +235,7 @@ describe('DualPathEquivalence', () => {
       `;
 
       const program = createProgram('test.ts', source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
 
       // Modular path: detects cycles during analysis
       const modularResult = analyzer.extractForFile('test.ts');

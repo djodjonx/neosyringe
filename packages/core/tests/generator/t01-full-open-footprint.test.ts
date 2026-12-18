@@ -6,6 +6,7 @@ import { Generator } from '../../src/generator/Generator';
 import { named, programOf } from '../helpers/t00-contract';
 import { warmLibCache } from '../fastProgram';
 import { membersOf, perServiceMembers, type MemberKind } from '../helpers/short-members';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * T01 footprint of the full profile in open mode. One class provider is one `_get_` accessor: it reads, builds
@@ -100,7 +101,7 @@ function configSource(options: Options, classes: string, injections: string, opt
 function emit(source: string, options: Options): Emitted {
   warmLibCache();
   fileSeq += 1;
-  const graphs = new Analyzer(programOf(`/virtual/t01-footprint/${fileSeq}.ts`, source)).extractAll();
+  const graphs = new Analyzer(programOf(`/virtual/t01-footprint/${fileSeq}.ts`, source), analysisContext()).extractAll();
   const graph = named(graphs, 'box');
   const generator = new Generator(graph, false, undefined, false, options.testOverrides);
   return { code: generator.generate(), graph, instantiation: generator.generateInstantiation() };

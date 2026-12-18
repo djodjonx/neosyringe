@@ -7,6 +7,7 @@ import { Generator } from '../../src/generator/Generator';
 import { GraphValidator } from '../../src/generator/GraphValidator';
 import type { AnalysisError, DependencyGraph } from '../../src/analyzer/types';
 import { createFastProgram, warmLibCache } from '../fastProgram';
+import { analysisContext } from '../helpers/analysisContext';
 
 const ROOT = '/virtual/t16-runtime';
 
@@ -490,11 +491,11 @@ describe('T16 closed runtime', () => {
   beforeAll(() => {
     warmLibCache();
     const program = programFrom(files);
-    analyzer = new Analyzer(program);
+    analyzer = new Analyzer(program, analysisContext());
     graphs = new Map();
     for (const graph of analyzer.extractAll()) graphs.set(graph.sourceFileName ?? graph.containerId, graph);
     compatible = new Map();
-    for (const graph of new Analyzer(program, { validation: 'compatible' }).extractAll()) {
+    for (const graph of new Analyzer(program, analysisContext({ validation: 'compatible' })).extractAll()) {
       compatible.set(graph.sourceFileName ?? graph.containerId, graph);
     }
   });

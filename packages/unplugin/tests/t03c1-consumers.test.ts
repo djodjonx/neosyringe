@@ -290,7 +290,7 @@ function fromAnalysisErrors(errors: readonly AnalysisError[]): NormalizedDiagnos
 
 /** CLI: what main() calls — the analyzer's extractAllErrors, written by buildJsonReport. */
 function viaCli(program: ts.Program): NormalizedDiagnostic[] {
-  const errors = new Analyzer(program).extractAllErrors();
+  const errors = new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAllErrors();
   const report = buildJsonReport(errors, dir);
   return sorted(report.errors.map((item) => {
     const file = path.join(dir, item.file).replace(/\\/g, '/');
@@ -435,7 +435,7 @@ function withoutPrefix(text: string, prefix: RegExp): string {
 }
 
 function messagesViaCli(program: ts.Program): string[] {
-  return buildJsonReport(new Analyzer(program).extractAllErrors(), dir).errors.map((item) => item.message);
+  return buildJsonReport(new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAllErrors(), dir).errors.map((item) => item.message);
 }
 
 function messagesViaLsp(program: ts.Program): string[] {
@@ -551,7 +551,7 @@ describe('T03 C1 every consumer reports the same normalized diagnostics', () => 
     expect(viaTransformer(programOf())).toEqual(cli);
 
     // Base: extractAll threw a NeoTokenError here. The snapshot keeps the error on the graph instead.
-    const graphs = new Analyzer(programOf()).extractAll();
+    const graphs = new Analyzer(programOf(), { root: process.cwd(), validation: 'strict' }).extractAll();
     expect(graphs.flatMap((graph) => graph.errors ?? []).map((error) => error.code)).toContain('NEO_TOKEN_BOUNDARY_UNSUPPORTED');
   });
 
@@ -593,7 +593,7 @@ describe('T03 C1 every consumer reports the same normalized diagnostics', () => 
       'Circular dependency detected: CycleA -> CycleM -> CycleA',
       'Circular dependency detected: CycleA -> CycleM -> CycleA',
     ];
-    expect(new Analyzer(programOf()).extractAllErrors().map((error) => error.message)).toEqual(core);
+    expect(new Analyzer(programOf(), { root: process.cwd(), validation: 'strict' }).extractAllErrors().map((error) => error.message)).toEqual(core);
     expect(messagesViaCli(programOf()), 'CLI report').toEqual(core);
     expect(messagesViaLsp(programOf()), 'LSP diagnostic').toEqual(core);
     expect(messagesViaPlugin(), 'plugin error').toEqual(core);
@@ -621,7 +621,7 @@ describe('T03 C1 every consumer reports the same normalized diagnostics', () => 
     expect(analysisErrorsOf(failure).map((error) => error.code)).toEqual(['NEO_MULTI_REQUIRES_RESOLVE_ALL']);
 
     // One message on the four surfaces: the core's, naming the class, the parameter and the token.
-    const core = new Analyzer(programOf()).extractAllErrors().map((error) => error.message);
+    const core = new Analyzer(programOf(), { root: process.cwd(), validation: 'strict' }).extractAllErrors().map((error) => error.message);
     expect(core).toHaveLength(1);
     for (const text of ["'One'", "'p'", "'IPlugin'", 'resolveAll']) expect(core[0]).toContain(text);
     expect(messagesViaCli(programOf()), 'CLI report').toEqual(core);
@@ -642,7 +642,7 @@ describe('T03 C1 every consumer reports the same normalized diagnostics', () => 
     expect(viaLsp(programOf())).toEqual(expected);
     expect(viaPlugin()).toEqual(expected);
     expect(viaTransformer(programOf())).toEqual(expected);
-    const core = new Analyzer(programOf()).extractAllErrors().map((error) => error.message);
+    const core = new Analyzer(programOf(), { root: process.cwd(), validation: 'strict' }).extractAllErrors().map((error) => error.message);
     expect(messagesViaCli(programOf()), 'CLI report').toEqual(core);
     expect(messagesViaLsp(programOf()), 'LSP diagnostic').toEqual(core);
     expect(messagesViaPlugin(), 'plugin error').toEqual(core);

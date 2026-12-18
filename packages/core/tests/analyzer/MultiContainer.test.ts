@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer';
+import { analysisContext } from '../helpers/analysisContext';
 
 describe('Multi-Container per File', () => {
   function createProgram(source: string, fileName = 'test.ts'): ts.Program {
@@ -35,7 +36,7 @@ describe('Multi-Container per File', () => {
       `;
 
       const program = createProgram(source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const result = analyzer.extractForFile('test.ts');
 
       expect(result.configs.size).toBe(1);
@@ -53,7 +54,7 @@ describe('Multi-Container per File', () => {
       `;
 
       const program = createProgram(source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const result = analyzer.extractForFile('test.ts');
 
       expect(result.configs.size).toBe(1);
@@ -84,7 +85,7 @@ describe('Multi-Container per File', () => {
       `;
 
       const program = createProgram(source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const result = analyzer.extractForFile('test.ts');
 
       expect(result.configs.size).toBe(2);
@@ -115,7 +116,7 @@ describe('Multi-Container per File', () => {
       `;
 
       const program = createProgram(source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
 
       const result = analyzer.extractForFile('test.ts');
       expect(result.errors.some(e => /Duplicate container name 'MyContainer'/.test(e.message))).toBe(true);
@@ -160,7 +161,7 @@ describe('Multi-Container per File', () => {
       };
 
       const program = ts.createProgram(['file1.ts', 'file2.ts'], compilerOptions, host);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
 
       // Should not throw - same name in different files is OK
       const result1 = analyzer.extractForFile('file1.ts');
@@ -210,7 +211,7 @@ describe('Multi-Container per File', () => {
       `;
 
       const program = createProgram(source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const result = analyzer.extractForFile('test.ts');
 
       expect(result.configs.size).toBe(2);
@@ -245,7 +246,7 @@ describe('Multi-Container per File', () => {
       `;
 
       const program = createProgram(source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const result = analyzer.extractForFile('test.ts');
 
       expect(result.configs.size).toBe(1);
@@ -265,11 +266,11 @@ describe('Multi-Container per File', () => {
       `;
 
       const program1 = createProgram(source);
-      const analyzer1 = new Analyzer(program1);
+      const analyzer1 = new Analyzer(program1, analysisContext());
       const result1 = analyzer1.extractForFile('test.ts');
 
       const program2 = createProgram(source);
-      const analyzer2 = new Analyzer(program2);
+      const analyzer2 = new Analyzer(program2, analysisContext());
       const result2 = analyzer2.extractForFile('test.ts');
 
       const config1 = Array.from(result1.configs.values())[0];
@@ -298,11 +299,11 @@ describe('Multi-Container per File', () => {
       `;
 
       const program1 = createProgram(source1);
-      const analyzer1 = new Analyzer(program1);
+      const analyzer1 = new Analyzer(program1, analysisContext());
       const result1 = analyzer1.extractForFile('test.ts');
 
       const program2 = createProgram(source2);
-      const analyzer2 = new Analyzer(program2);
+      const analyzer2 = new Analyzer(program2, analysisContext());
       const result2 = analyzer2.extractForFile('test.ts');
 
       const config1 = Array.from(result1.configs.values())[0];

@@ -152,7 +152,7 @@ describe('serializeGraph', () => {
       });
     `;
     const program = createProgram(fileName, source);
-    const graphs = new Analyzer(program).extractAll();
+    const graphs = new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAll();
     const parent = graphs.find((graph) => graph.exportedVariableName === 'parentC');
     const child = graphs.find((graph) => graph.exportedVariableName === 'childC');
     expect(parent?.containerKey).toEqual(expect.any(String));
@@ -229,11 +229,11 @@ const T19_SOURCE = `
 describe('T19 serializeGraph retention and diagnostics', () => {
   const fileName = path.join(tmpdir(), 't19-serialize-graph.ts').replace(/\\/g, '/');
   const program = createProgram(fileName, T19_SOURCE);
-  const graphs = new Analyzer(program).extractAll();
-  const compatible = new Analyzer(program, { validation: 'compatible' });
+  const graphs = new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAll();
+  const compatible = new Analyzer(program, { root: process.cwd(), validation: 'compatible' });
   const compatibleGraphs = compatible.extractAll();
   const compatibleErrors = compatible.extractAllErrors();
-  const strictErrors = new Analyzer(program).extractAllErrors();
+  const strictErrors = new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAllErrors();
 
   function graphNamed(list: DependencyGraph[], name: string): DependencyGraph {
     const found = list.find((graph) => graph.containerName === name);

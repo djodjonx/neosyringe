@@ -5,6 +5,7 @@ import { Generator } from '../src/generator/Generator';
 import { named, programOf } from './helpers/t00-contract';
 import { warmLibCache } from './fastProgram';
 import { membersOf } from './helpers/short-members';
+import { analysisContext } from './helpers/analysisContext';
 
 /**
  * Minimal profile: a creator that has one caller is written inside its `_direct_` accessor, so a sync class service
@@ -36,7 +37,7 @@ let fileSeq = 0;
 function emit(source: string): Emitted {
   warmLibCache();
   fileSeq += 1;
-  const graphs = new Analyzer(programOf(`/virtual/minimal-one-member/${fileSeq}.ts`, source)).extractAll();
+  const graphs = new Analyzer(programOf(`/virtual/minimal-one-member/${fileSeq}.ts`, source), analysisContext()).extractAll();
   const generator = new Generator(named(graphs, 'box'), false, undefined, false, false);
   return { code: generator.generate(), instantiation: generator.generateInstantiation() };
 }

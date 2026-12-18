@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type * as ts from 'typescript';
 import { TSContext } from '../../TSContext';
+import { assertAnalysisContext, type AnalysisContext } from '../../model/analysisContext';
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { containerKeyFor } from '../shared/registrationGraph';
 import { literalTokenList } from '../shared/literalTokenList';
@@ -29,6 +30,12 @@ export interface ResolutionUsage {
   dynamicList?: true;
 }
 
+/** What a lookup of a named container reads through the program: the checker, and the root its keys are measured from. */
+export interface ViewLookup {
+  checker: ts.TypeChecker;
+  root: string;
+}
+
 /** Tokens visible to one container, split the way resolve and resolveAll are. */
 export interface ContainerTokenView {
   single: Set<TokenId>;
@@ -53,9 +60,15 @@ export function textCallsResolve(text: string): boolean {
  * `resolve` / `resolveAll` calls in one file, and the tokens of `resolveMany` calls.
  * A receiver that is not a NeoSyringe container is omitted (`ignore`).
  */
-export function collectResolutionUsages(sourceFile: ts.SourceFile, checker: ts.TypeChecker): ResolutionUsage[] {
+export function collectResolutionUsages(
+  sourceFile: ts.SourceFile,
+  checker: ts.TypeChecker,
+  context: AnalysisContext,
+): ResolutionUsage[] {
+  assertAnalysisContext(context);
+  const { root } = context;
   const found: ResolutionUsage[] = [];
-  const tokens = new TokenResolverService(checker);
+  const tokens = new TokenResolverService(checker, root);
 
   const visit = (node: ts.Node): void => {
     if (TSContext.ts.isCallExpression(node)) {
@@ -69,7 +82,7 @@ export function collectResolutionUsages(sourceFile: ts.SourceFile, checker: ts.T
         const receiver = TSContext.ts.isPropertyAccessExpression(node.expression)
           ? node.expression.expression
           : undefined;
-        let target: ReceiverTarget = receiver ? classifyReceiver(receiver, checker) : { kind: 'ignore' };
+        let target: ReceiverTarget = receiver ? classifyReceiver(receiver, checker, root) : { kind: 'ignore' };
         if (target.kind === 'ignore') return;
         if (kind === 'resolveMany') found.push(...manyUsages(node, target, tokens));
         else found.push(toUsage(node, kind, target, tokens));
@@ -89,12 +102,12 @@ export function collectResolutionUsages(sourceFile: ts.SourceFile, checker: ts.T
 export function buildContainerTokenView(
   config: ConfigGraph,
   allConfigs: Map<string, ConfigGraph>,
-  checker?: ts.TypeChecker,
+  lookup?: ViewLookup,
 ): ContainerTokenView {
   const single = new Set<TokenId>();
   const multi = new Set<TokenId>();
   const closedPrivate = new Set<TokenId>();
-  addView(config, allConfigs, single, multi, closedPrivate, new Set(), checker);
+  addView(config, allConfigs, single, multi, closedPrivate, new Set(), lookup);
   // The inputs of this container only: a scope input is not something a child reads from its parent.
   for (const input of config.scopeInputs ?? []) single.add(input.tokenId);
   return { single, multi, closedPrivate };
@@ -159,9 +172,9 @@ function resolutionKind(expr: ts.Expression): 'resolve' | 'resolveAll' | 'resolv
   return undefined;
 }
 
-function classifyReceiver(expr: ts.Expression, checker: ts.TypeChecker): ReceiverTarget {
-  const call = resolveConfigCall(expr, checker);
-  if (call) return { kind: 'container', containerKey: containerKeyFor(call) };
+function classifyReceiver(expr: ts.Expression, checker: ts.TypeChecker, root: string): ReceiverTarget {
+  const call = resolveConfigCall(expr, checker, root);
+  if (call) return { kind: 'container', containerKey: containerKeyFor(call, root) };
   if (isNeoContainerType(checker.getTypeAtLocation(expr), checker)) return { kind: 'unknown' };
   return { kind: 'ignore' };
 }
@@ -169,6 +182,7 @@ function classifyReceiver(expr: ts.Expression, checker: ts.TypeChecker): Receive
 function resolveConfigCall(
   expr: ts.Expression,
   checker: ts.TypeChecker,
+  root: string,
   depth = 0,
 ): ts.CallExpression | undefined {
   if (depth > 20) return undefined;
@@ -182,7 +196,7 @@ function resolveConfigCall(
       && current.expression.name.text === 'createScope'
     ) {
       const receiver = current.expression.expression;
-      const receiverCall = resolveConfigCall(receiver, checker, depth + 1);
+      const receiverCall = resolveConfigCall(receiver, checker, root, depth + 1);
       if (
         receiverCall !== undefined
         && isNeoContainerType(checker.getTypeAtLocation(receiver), checker)
@@ -193,20 +207,20 @@ function resolveConfigCall(
     return resolveNeoMarker(checker, current) === 'defineBuilderConfig' ? current : undefined;
   }
   if (TSContext.ts.isConditionalExpression(current)) {
-    const whenTrue = resolveConfigCall(current.whenTrue, checker, depth + 1);
-    const whenFalse = resolveConfigCall(current.whenFalse, checker, depth + 1);
+    const whenTrue = resolveConfigCall(current.whenTrue, checker, root, depth + 1);
+    const whenFalse = resolveConfigCall(current.whenFalse, checker, root, depth + 1);
     if (!whenTrue || !whenFalse) return undefined;
-    return containerKeyFor(whenTrue) === containerKeyFor(whenFalse) ? whenTrue : undefined;
+    return containerKeyFor(whenTrue, root) === containerKeyFor(whenFalse, root) ? whenTrue : undefined;
   }
   if (TSContext.ts.isIdentifier(current)) {
     const next = initializerOf(current, checker);
     if (!next) return undefined;
-    return resolveConfigCall(next, checker, depth + 1);
+    return resolveConfigCall(next, checker, root, depth + 1);
   }
   if (TSContext.ts.isPropertyAccessExpression(current)) {
     const next = propertyInitializer(current, checker);
     if (!next) return undefined;
-    return resolveConfigCall(next, checker, depth + 1);
+    return resolveConfigCall(next, checker, root, depth + 1);
   }
   return undefined;
 }
@@ -368,7 +382,7 @@ function addView(
   multi: Set<TokenId>,
   closedPrivate: Set<TokenId>,
   seen: Set<string>,
-  checker: ts.TypeChecker | undefined,
+  lookup: ViewLookup | undefined,
 ): void {
   const mark = config.containerKey ?? `${config.sourceFile.fileName}:${config.node.getStart()}`;
   if (seen.has(mark)) return;
@@ -381,19 +395,19 @@ function addView(
     for (const tokenId of config.legacyParentTokens) single.add(tokenId);
   }
   for (const ref of config.extendsRefs) {
-    const partial = findNamedConfig(config, ref, allConfigs, 'partial', checker);
-    if (partial) addView(partial, allConfigs, single, multi, closedPrivate, seen, checker);
+    const partial = findNamedConfig(config, ref, allConfigs, 'partial', lookup);
+    if (partial) addView(partial, allConfigs, single, multi, closedPrivate, seen, lookup);
   }
   if (config.type !== 'builder') return;
   const parent = config.useContainerRef
-    ? findNamedConfig(config, config.useContainerRef, allConfigs, 'builder', checker)
+    ? findNamedConfig(config, config.useContainerRef, allConfigs, 'builder', lookup)
     : undefined;
   if (!parent) return;
   if (parent.optimizationMode === 'closed') {
     addClosedParent(parent, single, multi, closedPrivate);
     return;
   }
-  addView(parent, allConfigs, single, multi, closedPrivate, seen, checker);
+  addView(parent, allConfigs, single, multi, closedPrivate, seen, lookup);
 }
 
 /** A closed parent contributes its exported roots only. ADR006 lines 45-46. */
@@ -421,13 +435,13 @@ function findNamedConfig(
   name: string,
   allConfigs: Map<string, ConfigGraph>,
   type: ConfigType,
-  checker: ts.TypeChecker | undefined,
+  lookup: ViewLookup | undefined,
 ): ConfigGraph | undefined {
   const sameFile = configsNamed(allConfigs, from.sourceFile.fileName, name, type);
   if (sameFile.length === 1) return sameFile[0];
   if (sameFile.length > 1) return nearestPrior(sameFile, from.node.getStart());
-  if (checker) {
-    const viaSymbol = configBySymbol(from, name, allConfigs, type, checker);
+  if (lookup) {
+    const viaSymbol = configBySymbol(from, name, allConfigs, type, lookup);
     if (viaSymbol) return viaSymbol;
   }
   const binding = importBinding(from.sourceFile, name);
@@ -512,7 +526,7 @@ function configBySymbol(
   name: string,
   allConfigs: Map<string, ConfigGraph>,
   type: ConfigType,
-  checker: ts.TypeChecker,
+  { checker, root }: ViewLookup,
 ): ConfigGraph | undefined {
   const identifier = identifierNamed(from.sourceFile, name);
   if (!identifier) return undefined;
@@ -524,7 +538,7 @@ function configBySymbol(
   if (!call) return undefined;
   const marker = type === 'builder' ? 'defineBuilderConfig' : 'definePartialConfig';
   if (resolveNeoMarker(checker, call) !== marker) return undefined;
-  const config = allConfigs.get(containerKeyFor(call));
+  const config = allConfigs.get(containerKeyFor(call, root));
   if (!config || config.type !== type) return undefined;
   return config;
 }

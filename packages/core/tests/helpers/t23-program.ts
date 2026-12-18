@@ -12,6 +12,7 @@ import {
   type ContractCell,
   type ProductEmitter,
 } from './t00-contract';
+import { analysisContext } from './analysisContext';
 
 /**
  * Real strict Program over emitted output, topic 23 B5.
@@ -485,7 +486,7 @@ export function emitCase(emission: EmissionCase, emitter: ProductEmitter): CaseE
   const dir = `/virtual/t23/${emitter}`;
   const userPath = `${dir}/${userFile}`;
   const program = programOf(userPath, emission.source);
-  const graphs = (emission.validation ? new Analyzer(program, { validation: emission.validation }) : new Analyzer(program)).extractAll();
+  const graphs = (emission.validation ? new Analyzer(program, analysisContext({ validation: emission.validation })) : new Analyzer(program, analysisContext())).extractAll();
   const render = (name: string): string =>
     new Generator(
       named(graphs, name),

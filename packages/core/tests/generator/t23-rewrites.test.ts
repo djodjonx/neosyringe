@@ -11,6 +11,7 @@ import {
 } from '../../src/generator/fragments';
 import type { DependencyGraph, DependencyNode, SourceOrigin, SourceRewrite } from '../../src/analyzer/types';
 import { createVirtualProgram } from '../helpers/createVirtualProgram';
+import { analysisContext } from '../helpers/analysisContext';
 
 /** The type a generated factory declaration carries: the user text is assigned to it, so it is checked against it. */
 const FACTORY_TYPE = '(context: NeoContainerFactoryContext) => unknown';
@@ -58,7 +59,7 @@ const SOURCE = `
 `;
 
 function analysed(): DependencyGraph {
-  const graph = new Analyzer(createVirtualProgram('container.ts', SOURCE, {})).extract();
+  const graph = new Analyzer(createVirtualProgram('container.ts', SOURCE, {}), analysisContext()).extract();
   expect(graph.errors ?? []).toHaveLength(0);
   return graph;
 }

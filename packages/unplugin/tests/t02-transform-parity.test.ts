@@ -137,7 +137,7 @@ function editsOf(
   const program = programFor([fileName], options);
   const sourceFile = program.getSourceFile(fileName);
   if (!sourceFile) throw new Error(`fichier absent du programme: ${fileName}`);
-  return collectUseSiteEdits(sourceFile, program.getTypeChecker(), usedTokens, hash ? { hash } : undefined);
+  return collectUseSiteEdits(sourceFile, program.getTypeChecker(), path.dirname(fileName), usedTokens, hash ? { hash } : undefined);
 }
 
 describe('T02 parité du transform', () => {
@@ -159,7 +159,6 @@ describe('T02 parité du transform', () => {
   let graphIds: string[] = [];
 
   beforeAll(() => {
-    TSContext.projectRoot = dir;
     writeFileSync(stubName, NEO_STUB);
     remember(stubName, NEO_STUB);
     const roots: string[] = [];
@@ -170,12 +169,12 @@ describe('T02 parité du transform', () => {
       roots.push(fileName);
     }
     const program = programFor(roots, options);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, { root: dir, validation: 'strict' });
     graphIds = [...analyzer.extract().nodes.keys()];
     const appName = path.join(dir, 'app.ts');
     const appFile = program.getSourceFile(appName);
     transformed = appFile
-      ? applyEdits(FILES['app.ts'], collectUseSiteEdits(appFile, program.getTypeChecker()))
+      ? applyEdits(FILES['app.ts'], collectUseSiteEdits(appFile, program.getTypeChecker(), dir))
       : FILES['app.ts'];
   });
 

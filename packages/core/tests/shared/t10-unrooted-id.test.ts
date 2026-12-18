@@ -26,11 +26,11 @@ function projectRoot(): string {
 describe('T10 unrooted identity', () => {
   it('T10-U1 an id outside every root has no absolute path and two files differ', () => {
     const project = projectRoot();
-    const resolve = (sourceFileName: string) => TSContext.runWithProjectRoot(project, () => resolveArtifactIdentity({
+    const resolve = (sourceFileName: string) => resolveArtifactIdentity({
       sourceFileName,
       defineBuilderConfigStart: 3,
       containerId: 'App',
-    }));
+    }, project);
     const left = resolve('/abs/left/Widget.ts');
     const right = resolve('/abs/right/Widget.ts');
     // the file name stays readable, the directory is a hash

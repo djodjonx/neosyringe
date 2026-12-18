@@ -4,6 +4,7 @@ import { Analyzer } from '../../src/analyzer/Analyzer';
 import { Generator } from '../../src/generator/Generator';
 import type { DependencyGraph } from '../../src/analyzer/types';
 import { captureRoot, memoryProgram } from '../helpers/memoryModules';
+import { analysisContext } from '../helpers/analysisContext';
 
 const PART = captureRoot('part.ts');
 const NAMED = captureRoot('named.ts');
@@ -128,7 +129,7 @@ describe('T09 partial capture', () => {
       [NAMESPACE, host("import * as P from './part';", 'P.part', 'T09Ns')],
     ]);
     const graphs = new Map<string, DependencyGraph>();
-    for (const graph of new Analyzer(memoryProgram(files)).extractAll()) {
+    for (const graph of new Analyzer(memoryProgram(files), analysisContext()).extractAll()) {
       graphs.set(graph.containerId, graph);
     }
     Reflect.set(globalThis, '__t09Calls', 0);
@@ -158,7 +159,7 @@ describe('T09 partial capture', () => {
       [PRIM_HOST, host("import { part } from './prim';", 'part', 'T09Prim')],
     ]);
     let graph: DependencyGraph | undefined;
-    for (const found of new Analyzer(memoryProgram(files)).extractAll()) {
+    for (const found of new Analyzer(memoryProgram(files), analysisContext()).extractAll()) {
       if (found.containerId === 'T09Prim') graph = found;
     }
     if (!graph) throw new Error('missing T09Prim');

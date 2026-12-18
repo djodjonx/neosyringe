@@ -2,7 +2,6 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
 import { Analyzer, resolveProjectConfig } from '@djodjonx/neosyringe-core/analyzer';
-import { TSContext } from '@djodjonx/neosyringe-core/context';
 import { serializeGraph, type SerializableGraph } from '@djodjonx/neosyringe-ui';
 
 /** `null` asks the worker to discover every tsconfig under `workspaceRoot`. */
@@ -73,11 +72,9 @@ export function analyseProject(tsconfigPath: string, workspaceRoot: string): Ana
     if (resolved.fileNames.length === 0) {
       return { tsconfig: tsconfigPath, projectName, fileNames: [], graphs: [] };
     }
-    return TSContext.runWithProjectRoot(resolved.root, () => {
-      const program = ts.createProgram(resolved.fileNames, resolved.options);
-      const graphs = new Analyzer(program).extractAll().map((graph) => serializeGraph(graph));
-      return { tsconfig: tsconfigPath, projectName, fileNames: resolved.fileNames, graphs };
-    });
+    const program = ts.createProgram(resolved.fileNames, resolved.options);
+    const graphs = new Analyzer(program, { root: resolved.root, validation: 'strict' }).extractAll().map((graph) => serializeGraph(graph));
+    return { tsconfig: tsconfigPath, projectName, fileNames: resolved.fileNames, graphs };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { tsconfig: tsconfigPath, projectName, error: message };

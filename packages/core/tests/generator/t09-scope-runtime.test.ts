@@ -5,6 +5,7 @@ import { hasText, textAt } from '../helpers/tsPath';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { Generator } from '../../src/generator/Generator';
 import type { DependencyGraph, ServiceDefinition } from '../../src/analyzer/types';
+import { analysisContext } from '../helpers/analysisContext';
 
 const ROOT = path.join(process.cwd(), 't09-runtime');
 const ORDER_FILE = path.join(ROOT, 'order.ts');
@@ -615,7 +616,7 @@ function loadNamed(
 ): Map<string, DependencyGraph> {
   const fileName = path.join(ROOT, `case-${validation}.ts`);
   const named = new Map<string, DependencyGraph>();
-  for (const graph of new Analyzer(createProgram(new Map([[fileName, source]])), { validation }).extractAll()) {
+  for (const graph of new Analyzer(createProgram(new Map([[fileName, source]])), analysisContext({ validation })).extractAll()) {
     named.set(graph.containerId, graph);
   }
   return named;
@@ -718,7 +719,7 @@ describe('T09 scope runtime', () => {
 
   beforeAll(() => {
     graphs = new Map();
-    for (const graph of new Analyzer(createProgram(files)).extractAll()) {
+    for (const graph of new Analyzer(createProgram(files), analysisContext()).extractAll()) {
       graphs.set(graph.containerId, graph);
     }
   });

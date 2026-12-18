@@ -45,7 +45,7 @@ function messageOf(diagnostic: ts.Diagnostic | ts.DiagnosticRelatedInformation):
 describe('G07 LSP related information', () => {
   const program = programFor(FILE, SOURCE);
   const sourceFile = program.getSourceFile(FILE);
-  const errors = new Analyzer(program).extractAllErrors();
+  const errors = new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAllErrors();
 
   function convert(predicate: (error: AnalysisError) => boolean, patch: Partial<AnalysisError> = {}): ts.Diagnostic {
     const found = errors.find(predicate);

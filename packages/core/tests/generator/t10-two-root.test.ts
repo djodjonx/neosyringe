@@ -9,6 +9,7 @@ import { Generator } from '../../src/generator/Generator';
 import { resolveProjectConfig } from '../../src/resolveProjectConfig';
 import { TSContext } from '../../src/TSContext';
 import { createFastProgram, warmLibCache } from '../fastProgram';
+import { analysisContext } from '../helpers/analysisContext';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const neosyringeEntry = path.resolve(here, '../../../neosyringe/src/index.ts');
@@ -59,7 +60,7 @@ function writeRoot(): string {
 function containerGraph(root: string): DependencyGraph {
   const resolved = resolveProjectConfig(root);
   const program = createFastProgram(resolved.fileNames, resolved.options);
-  const graphs = new Analyzer(program).extractAll();
+  const graphs = new Analyzer(program, analysisContext({ root })).extractAll();
   const graph = graphs.find((item) => (item.sourceFileName ?? '').endsWith('/src/app.ts'));
   if (!graph) throw new Error('missing container graph');
   return graph;
@@ -67,14 +68,12 @@ function containerGraph(root: string): DependencyGraph {
 
 function emit(root: string): { reference: string; optimized: string; separate: string } {
   const src = path.join(root, 'src');
-  return TSContext.runWithProjectRoot(root, () => {
-    const graph = containerGraph(root);
-    return {
-      reference: new Generator(graph, true, src, false, false, 'reference').generate(),
-      optimized: new Generator(graph, true, src, false, false, 'optimized').generate(),
-      separate: new Generator(graph, false, src, false, false, 'reference').generate(),
-    };
-  });
+  const graph = containerGraph(root);
+  return {
+    reference: new Generator(graph, true, src, false, false, 'reference', { root }).generate(),
+    optimized: new Generator(graph, true, src, false, false, 'optimized', { root }).generate(),
+    separate: new Generator(graph, false, src, false, false, 'reference', { root }).generate(),
+  };
 }
 
 describe('T10 two roots', () => {

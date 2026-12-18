@@ -3,6 +3,7 @@ import { Analyzer } from '../../src/analyzer';
 import type { AnalysisError, DependencyEdge, DependencyGraph } from '../../src/analyzer/types';
 import { GraphValidator } from '../../src/generator/GraphValidator';
 import { createVirtualProgram } from '../helpers/createVirtualProgram';
+import { analysisContext } from '../helpers/analysisContext';
 
 const FILE = 'class-expression-provider.ts';
 
@@ -24,7 +25,7 @@ interface Paths {
 }
 
 function paths(source: string): Paths {
-  const analyzer = new Analyzer(createVirtualProgram(FILE, `${HEAD}${source}`));
+  const analyzer = new Analyzer(createVirtualProgram(FILE, `${HEAD}${source}`), analysisContext());
   const graphs = analyzer.extractAll();
   const validator = new GraphValidator();
   return {

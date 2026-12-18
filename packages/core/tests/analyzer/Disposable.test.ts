@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
+import { analysisContext } from '../helpers/analysisContext';
 
 const createProgram = (fileName: string, content: string) => {
   const host = ts.createCompilerHost({});
@@ -24,7 +25,7 @@ describe('Analyzer - disposable detection', () => {
       });
     `);
 
-    const graph = new Analyzer(program).extract();
+    const graph = new Analyzer(program, analysisContext()).extract();
     const node = [...graph.nodes.values()].find(n => n.service.tokenId.includes('DbConnection'));
 
     expect(node).toBeDefined();
@@ -44,7 +45,7 @@ describe('Analyzer - disposable detection', () => {
       });
     `);
 
-    const graph = new Analyzer(program).extract();
+    const graph = new Analyzer(program, analysisContext()).extract();
     const node = [...graph.nodes.values()].find(n => n.service.tokenId.includes('RedisClient'));
 
     expect(node!.service.isDisposable).toBeUndefined();
@@ -61,7 +62,7 @@ describe('Analyzer - disposable detection', () => {
       });
     `);
 
-    const graph = new Analyzer(program).extract();
+    const graph = new Analyzer(program, analysisContext()).extract();
     const node = [...graph.nodes.values()].find(n => n.service.tokenId.includes('SimpleService'));
 
     expect(node!.service.isDisposable).toBeUndefined();
@@ -83,7 +84,7 @@ describe('Analyzer - disposable detection', () => {
       });
     `);
 
-    const graph = new Analyzer(program).extract();
+    const graph = new Analyzer(program, analysisContext()).extract();
     const node = [...graph.nodes.values()].find(n => n.service.tokenId.includes('IConnection'));
 
     // Factories are excluded — we cannot inspect their return type statically

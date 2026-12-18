@@ -133,46 +133,23 @@ describe('T07 test 6: one LSP plugin module, two TypeScript projects', () => {
     expect(messages(proxyB.getSemanticDiagnostics(b.file))).toEqual(after);
   });
 
-  it("T07-6 the project root seen by the analysis is the caller's", () => {
+  it("T07-6 a project created first keeps its own analysis after another one is created", () => {
     const plugin = init({ typescript: ts });
     const a = project('a', DUPLICATE);
-    const b = project('b', DUPLICATE);
-    const seen: string[] = [];
-    // The probe sits inside the real wrapper: the analysis asks the program for its checker, and that call records the root.
-    const probed = (service: ts.LanguageService): ts.LanguageService => ({
-      ...service,
-      getSemanticDiagnostics: (name) => service.getSemanticDiagnostics(name),
-      getProgram: () => {
-        const program = service.getProgram();
-        if (program === undefined) return undefined;
-        return new Proxy(program, {
-          get(target, key) {
-            if (key === 'getTypeChecker') {
-              return () => {
-                seen.push(TSContext.knownProjectRoot ?? 'none');
-                return target.getTypeChecker();
-              };
-            }
-            const value = Reflect.get(target, key);
-            return typeof value === 'function' ? value.bind(target) : value;
-          },
-        });
-      },
-    });
-    const proxyA = plugin.create({ languageService: probed(a.service), project: { getCurrentDirectory: () => a.root } });
-    plugin.create({ languageService: probed(b.service), project: { getCurrentDirectory: () => b.root } });
-    // Project B was created last, so the global root is B's. A asks now.
-    proxyA.getSemanticDiagnostics(a.file);
-    expect(seen.length).toBeGreaterThan(0);
-    expect(new Set(seen)).toEqual(new Set([a.root]));
+    const b = project('b', MISSING);
+    const proxyA = plugin.create({ languageService: a.service, project: { getCurrentDirectory: () => a.root } });
+    plugin.create({ languageService: b.service, project: { getCurrentDirectory: () => b.root } });
+    // Project B was created last. A asks now: its diagnostics are A's, not B's.
+    const ofA = messages(proxyA.getSemanticDiagnostics(a.file));
+    expect(ofA.length).toBe(1);
+    expect(ofA[0]).toContain('Dup');
   });
 
-  it('T07-6 without a project the analysis still runs and the root stays unset', () => {
+  it('T07-6 without a project directory the file is not analysed', () => {
     const plugin = init({ typescript: ts });
     const a = project('a', DUPLICATE);
     const proxy = plugin.create({ languageService: a.service });
-    expect(messages(proxy.getSemanticDiagnostics(a.file)).length).toBe(1);
-    expect(TSContext.knownProjectRoot).toBeUndefined();
+    expect(messages(proxy.getSemanticDiagnostics(a.file))).toEqual([]);
     expect(readFileSync(a.file, 'utf8')).toBe(DUPLICATE);
   });
 });

@@ -108,7 +108,7 @@ function programOf(source) {
 /** The module of one case: the user classes, the container class, and `create()`. */
 function moduleOf(concurrency) {
   const source = sourceOf(concurrency);
-  const graphs = new Analyzer(programOf(source)).extractAll();
+  const graphs = new Analyzer(programOf(source), { root: process.cwd(), validation: 'strict' }).extractAll();
   const graph = graphs.find((item) => item.exportedVariableName === 'box');
   if (!graph) throw new Error('no container');
   const messages = (graph.errors ?? []).filter((error) => error.severity !== 'warning').map((error) => error.message);

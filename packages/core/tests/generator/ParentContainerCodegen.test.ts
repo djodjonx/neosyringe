@@ -3,6 +3,7 @@ import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { GraphValidator } from '../../src/generator/GraphValidator';
 import { Generator } from '../../src/generator/Generator';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * Regression tests for: a constructor dependency satisfied by a `useContainer`
@@ -55,7 +56,7 @@ describe('FactoryEmitter — parent/legacy container wiring', () => {
     `;
 
     const program = createProgram(fileName, fileContent);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     new GraphValidator().validate(graph); // must not throw
@@ -92,7 +93,7 @@ describe('FactoryEmitter — parent/legacy container wiring', () => {
     `;
 
     const program = createProgram(fileName, fileContent);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     new GraphValidator().validate(graph);
@@ -131,7 +132,7 @@ describe('FactoryEmitter — parent/legacy container wiring', () => {
     `;
 
     const program = createProgram(fileName, fileContent);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     new GraphValidator().validate(graph); // must not throw
@@ -212,7 +213,7 @@ describe('FactoryEmitter — parent/legacy container wiring', () => {
     `;
 
     const program = createProgram(fileName, fileContent);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
     const code = new Generator(graph, true, undefined, true, false, 'reference').generate();
 

@@ -92,7 +92,7 @@ function typeId(app: string, options: ts.CompilerOptions, from = '@acme/unit/dis
   if (source) visit(source);
   if (!found) throw new Error('missing type probe');
   try {
-    return TSContext.runWithProjectRoot(app, () => new TokenResolverService(checker).getTypeId(found as ts.Type));
+    return new TokenResolverService(checker, app).getTypeId(found as ts.Type);
   } catch (error) {
     if (error instanceof NeoTokenError) return error;
     throw error;
@@ -267,15 +267,13 @@ describe('T86 package version', () => {
     const root = tree(TWO, '2.0.0');
     const { checker, typeOf } = open(root);
     let caught: unknown;
-    TSContext.runWithProjectRoot(root, () => {
-      const service = new TokenResolverService(checker);
-      service.getTypeId(typeOf('top'));
-      try {
-        service.getTypeId(typeOf('nested'));
-      } catch (error) {
-        caught = error;
-      }
-    });
+    const service = new TokenResolverService(checker, root);
+    service.getTypeId(typeOf('top'));
+    try {
+      service.getTypeId(typeOf('nested'));
+    } catch (error) {
+      caught = error;
+    }
     expect(caught).toBeInstanceOf(NeoTokenError);
     const error = caught as NeoTokenError;
     expect(error.code).toBe('NEO_TOKEN_BOUNDARY_UNSUPPORTED');
@@ -294,15 +292,13 @@ describe('T86 package version', () => {
     const root = tree(probe, '2.0.0');
     const { checker, typeOf } = open(root);
     let caught: unknown;
-    TSContext.runWithProjectRoot(root, () => {
-      const service = new TokenResolverService(checker);
-      service.getTypeId(typeOf('top'));
-      try {
-        service.getTypeId(typeOf('boxed'));
-      } catch (error) {
-        caught = error;
-      }
-    });
+    const service = new TokenResolverService(checker, root);
+    service.getTypeId(typeOf('top'));
+    try {
+      service.getTypeId(typeOf('boxed'));
+    } catch (error) {
+      caught = error;
+    }
     expect(caught).toBeInstanceOf(NeoTokenError);
     const error = caught as NeoTokenError;
     expect(error.message).toContain('package-version fakelib Client 1.0.0 <> 2.0.0');
@@ -314,10 +310,8 @@ describe('T86 package version', () => {
     const top = typeOf('top');
     const nested = typeOf('nested');
     expect(declarationFile(checker, top)).not.toBe(declarationFile(checker, nested));
-    const ids = TSContext.runWithProjectRoot(root, () => {
-      const service = new TokenResolverService(checker);
-      return [service.getTypeId(top), service.getTypeId(nested)];
-    });
+    const service = new TokenResolverService(checker, root);
+    const ids = [service.getTypeId(top), service.getTypeId(nested)];
     expect(ids[0]).toBe(CLIENT_ID);
     expect(ids[1]).toBe(CLIENT_ID);
   });
@@ -332,10 +326,8 @@ describe('T86 package version', () => {
     const top = typeOf('top');
     const nested = typeOf('nested');
     expect(declarationFile(checker, top)).not.toBe(declarationFile(checker, nested));
-    const ids = TSContext.runWithProjectRoot(root, () => {
-      const service = new TokenResolverService(checker);
-      return [service.getTypeId(top), service.getTypeId(nested)];
-    });
+    const service = new TokenResolverService(checker, root);
+    const ids = [service.getTypeId(top), service.getTypeId(nested)];
     expect(ids[0]).toBe(CLIENT_ID);
     expect(ids[1]).toBe(CLIENT_ID);
   });
@@ -343,10 +335,8 @@ describe('T86 package version', () => {
   it('T86-P3b two resolver instances keep separate registries', () => {
     const root = tree(TWO, '2.0.0');
     const { checker, typeOf } = open(root);
-    const id = TSContext.runWithProjectRoot(root, () => {
-      new TokenResolverService(checker).getTypeId(typeOf('top'));
-      return new TokenResolverService(checker).getTypeId(typeOf('nested'));
-    });
+    new TokenResolverService(checker, root).getTypeId(typeOf('top'));
+    const id = new TokenResolverService(checker, root).getTypeId(typeOf('nested'));
     expect(id).toBe(CLIENT_ID);
   });
 
@@ -360,10 +350,8 @@ describe('T86 package version', () => {
     ].join('\n');
     const root = tree(probe);
     const { checker, typeOf } = open(root);
-    const ids = TSContext.runWithProjectRoot(root, () => {
-      const service = new TokenResolverService(checker);
-      return [service.getTypeId(typeOf('top')), service.getTypeId(typeOf('local'))];
-    });
+    const service = new TokenResolverService(checker, root);
+    const ids = [service.getTypeId(typeOf('top')), service.getTypeId(typeOf('local'))];
     expect(ids[0]).toBe(CLIENT_ID);
     expect(ids[1]).toMatch(/^Local_[0-9a-f]{8}$/);
   });

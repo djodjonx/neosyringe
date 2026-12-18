@@ -6,6 +6,7 @@ import { Analyzer } from '../../src/analyzer/Analyzer';
 import type { AnalysisError, DependencyGraph } from '../../src/analyzer/types';
 import { assignRetention } from '../../src/analyzer/parsers/ConfigParser';
 import { createFastProgram, warmLibCache } from '../fastProgram';
+import { analysisContext } from '../helpers/analysisContext';
 
 const ROOT = '/virtual/t16-retention';
 
@@ -191,8 +192,8 @@ describe('T16 retention', () => {
   beforeAll(() => {
     warmLibCache();
     const program = programFrom(files);
-    graphs = new Analyzer(program).extractAll();
-    compatible = new Analyzer(program, { validation: 'compatible' }).extractAll();
+    graphs = new Analyzer(program, analysisContext()).extractAll();
+    compatible = new Analyzer(program, analysisContext({ validation: 'compatible' })).extractAll();
   });
 
   afterAll(() => {

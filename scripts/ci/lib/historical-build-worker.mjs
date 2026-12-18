@@ -42,6 +42,9 @@ function noteRoot(value) {
 
 const { TSContext } = await import(pathToFileURL(contextFile).href);
 const descriptor = Object.getOwnPropertyDescriptor(TSContext, 'projectRoot');
+// A build that predates the analysis context holds its root on `TSContext`. A current build holds none: it analyses the
+// project it is run in, so the working directory is the project root it reports.
+if (!descriptor) noteRoot(process.cwd());
 if (descriptor) {
   Object.defineProperty(TSContext, 'projectRoot', {
     configurable: true,
@@ -90,7 +93,7 @@ try {
   error = parts.join('\n');
 }
 
-noteRoot(TSContext.projectRoot);
+if (descriptor) noteRoot(TSContext.projectRoot);
 const projectRoots = [];
 for (const value of roots) {
   try {

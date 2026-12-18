@@ -10,6 +10,7 @@ import {
   type ActionableDiagnostic,
 } from '../../src/analyzer/errors';
 import type { AnalysisError, DiagnosticCode } from '../../src/analyzer/types';
+import { analysisContext } from '../helpers/analysisContext';
 
 const ROOT = '/virtual/g07';
 const FILE = `${ROOT}/app.ts`;
@@ -55,7 +56,7 @@ function positionOf(text: string, needle: string): { line: number; column: numbe
   return { line: before.length, column: (before[before.length - 1] ?? '').length + 1 };
 }
 
-const errors = new Analyzer(programFor(FILE, SOURCE)).extractAllErrors();
+const errors = new Analyzer(programFor(FILE, SOURCE), analysisContext()).extractAllErrors();
 
 function errorWith(predicate: (error: AnalysisError) => boolean): AnalysisError {
   const found = errors.find(predicate);

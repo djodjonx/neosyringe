@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { CORPUS, fixtureFiles } from '../helpers/t03c1-corpus';
 import { captureRoot, memoryProgram } from '../helpers/memoryModules';
+import { analysisContext } from '../helpers/analysisContext';
 
 function messagesOf(fixtureName: string): { message: string; file: string }[] {
   const fixture = CORPUS.find((entry) => entry.name === fixtureName);
   if (!fixture) throw new Error(`no fixture ${fixtureName}`);
-  return new Analyzer(memoryProgram(fixtureFiles(fixture)))
+  return new Analyzer(memoryProgram(fixtureFiles(fixture)), analysisContext())
     .extractAllErrors()
     .map((error) => ({ message: error.message, file: error.sourceFile.fileName }));
 }
@@ -34,7 +35,7 @@ describe('T03 C1 expects is checked for a partial extended under another name', 
   it('W15 a partial extended under its own name keeps its own name in the message', () => {
     const fixture = CORPUS.find((entry) => entry.name === 'expects');
     if (!fixture) throw new Error('no fixture expects');
-    const errors = new Analyzer(memoryProgram(fixtureFiles(fixture))).extractAllErrors();
+    const errors = new Analyzer(memoryProgram(fixtureFiles(fixture)), analysisContext()).extractAllErrors();
     expect(errors.map((error) => error.message)).toEqual([expectation('part')]);
   });
 });

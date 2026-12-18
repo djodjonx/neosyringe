@@ -17,7 +17,7 @@ describe('LSP Diagnostics — multi-registration and async factories', () => {
   const createPluginProxy = (languageService: any) =>
     pluginFactory.create({
       languageService,
-      project: { projectService: { logger: createMockLogger() } },
+      project: { getCurrentDirectory: () => process.cwd(), projectService: { logger: createMockLogger() } },
     } as any);
 
   const makeProgram = (fileName: string, fileContent: string) =>

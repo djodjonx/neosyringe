@@ -149,7 +149,7 @@ describe('published runtime key owners', () => {
         export const rightProbe: UserB = null!;
       `,
     });
-    const service = new TokenResolverService(program.getTypeChecker());
+    const service = new TokenResolverService(program.getTypeChecker(), process.cwd());
     expect(service.getTypeId(variableType(program, file, 'leftProbe'))).toBe(userKey);
     const error = caught(() => service.getTypeId(variableType(program, file, 'rightProbe')));
     expect(error?.code).toBe('NEO_TOKEN_COLLISION');
@@ -173,11 +173,9 @@ describe('published runtime key owners', () => {
       [localFile]: readFileSync(localFile, 'utf8'),
       [consumerFile]: readFileSync(consumerFile, 'utf8'),
     });
-    const error = TSContext.runWithProjectRoot(root, () => {
-      const service = new TokenResolverService(program.getTypeChecker());
-      expect(service.getTypeId(variableType(program, consumerFile, 'localProbe'))).toBe(userKey);
-      return caught(() => service.getTypeId(variableType(program, consumerFile, 'foreignProbe')));
-    });
+    const service = new TokenResolverService(program.getTypeChecker(), root);
+    expect(service.getTypeId(variableType(program, consumerFile, 'localProbe'))).toBe(userKey);
+    const error = caught(() => service.getTypeId(variableType(program, consumerFile, 'foreignProbe')));
     expect(error?.code).toBe('NEO_TOKEN_COLLISION');
     expect(error?.message).toBe('NEO_TOKEN_COLLISION: local <> @acme/a');
   });
@@ -195,7 +193,7 @@ describe('published runtime key owners', () => {
         export const rightProbe: UserB = null!;
       `,
     });
-    const service = new TokenResolverService(program.getTypeChecker());
+    const service = new TokenResolverService(program.getTypeChecker(), process.cwd());
     expect(service.getTypeId(variableType(program, file, 'leftProbe'))).toBe(userKey);
     expect(service.getTypeId(variableType(program, file, 'rightProbe'))).toBe(userKey);
   });

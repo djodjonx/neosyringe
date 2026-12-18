@@ -51,7 +51,6 @@ describe('E17-P19 the typed rewrite emits the same JavaScript', () => {
 
   beforeAll(() => {
     dir = mkdtempSync(path.join(tmpdir(), 't23-typed-edits-'));
-    TSContext.projectRoot = dir;
     writeFileSync(path.join(dir, 'neo-stub.ts'), NEO_STUB);
     writeFileSync(path.join(dir, 'app.ts'), APP);
     const program = ts.createProgram([path.join(dir, 'app.ts')], {
@@ -66,8 +65,8 @@ describe('E17-P19 the typed rewrite emits the same JavaScript', () => {
     });
     const file = program.getSourceFile(path.join(dir, 'app.ts'));
     if (!file) throw new Error('app.ts is missing from the program');
-    plain = collectUseSiteEdits(file, program.getTypeChecker());
-    typed = collectUseSiteEdits(file, program.getTypeChecker(), undefined, { typed: true });
+    plain = collectUseSiteEdits(file, program.getTypeChecker(), dir);
+    typed = collectUseSiteEdits(file, program.getTypeChecker(), dir, undefined, { typed: true });
   });
 
   afterAll(() => {
@@ -115,7 +114,7 @@ describe('E17-P19 the typed rewrite emits the same JavaScript', () => {
     });
     const file = program.getSourceFile(path.join(dir, 'classes.ts'));
     if (!file) throw new Error('classes.ts is missing from the program');
-    const text = applyEdits(source, collectUseSiteEdits(file, program.getTypeChecker(), undefined, { typed: true }));
+    const text = applyEdits(source, collectUseSiteEdits(file, program.getTypeChecker(), dir, undefined, { typed: true }));
     expect(text).toContain("export const defaulted = \"");
     expect(text).toMatch(/__type: string; __class: unknown; __name: "secret" \};\nexport const explicit/);
     // The type argument of an explicit C stays where the user wrote it, so a copied factory rebinds its names.

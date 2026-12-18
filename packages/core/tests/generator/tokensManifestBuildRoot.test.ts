@@ -12,6 +12,7 @@ import { TSContext } from '../../src/TSContext';
 import { emitUnderRoot } from '../emitUnderRoot';
 import { createFastProgram, warmLibCache } from '../fastProgram';
 import { emitTokensManifest } from '../../../cli/src/tokensManifest';
+import { analysisContext } from '../helpers/analysisContext';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const neosyringeEntry = path.join(repoRoot, 'packages/neosyringe/src/index.ts');
@@ -86,12 +87,11 @@ function compileLayout(root: string, project: string | undefined): CompiledLayou
 
 /** Generator output for one tsconfig layout, compared with the manifest key. */
 function manifestKeyInGeneratedCode(layout: CompiledLayout): string {
-  const code = TSContext.runWithProjectRoot(layout.configRoot, () => {
-    const graphs = new Analyzer(layout.program).extractAll();
-    const graph = graphs.find((item) => item.nodes.has(layout.key));
-    if (!graph) return graphs.map((item) => [...item.nodes.keys()].join(',')).join('|');
-    return new Generator(graph, true).generate();
-  });
+  const graphs = new Analyzer(layout.program, analysisContext({ root: layout.configRoot })).extractAll();
+  const graph = graphs.find((item) => item.nodes.has(layout.key));
+  const code = graph
+    ? new Generator(graph, true, undefined, true, false, undefined, { root: layout.configRoot }).generate()
+    : graphs.map((item) => [...item.nodes.keys()].join(',')).join('|');
   return code.includes(`"${layout.key}"`) ? layout.key : `${layout.key} missing from ${code}`;
 }
 

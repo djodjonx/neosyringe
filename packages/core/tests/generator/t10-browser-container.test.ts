@@ -9,6 +9,7 @@ import { Generator } from '../../src/generator/Generator';
 import { resolveProjectConfig } from '../../src/resolveProjectConfig';
 import { TSContext } from '../../src/TSContext';
 import { createFastProgram, warmLibCache } from '../fastProgram';
+import { analysisContext } from '../helpers/analysisContext';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const neosyringeDist = path.resolve(here, '../../../neosyringe/dist');
@@ -81,7 +82,7 @@ function containerGraph(): DependencyGraph {
   writeFileSync(path.join(src, 'app.ts'), APP);
   const resolved = resolveProjectConfig(root);
   const program = createFastProgram(resolved.fileNames, resolved.options);
-  const graph = new Analyzer(program).extractAll().find((item) => (item.sourceFileName ?? '').endsWith('/src/app.ts'));
+  const graph = new Analyzer(program, analysisContext()).extractAll().find((item) => (item.sourceFileName ?? '').endsWith('/src/app.ts'));
   if (!graph) throw new Error('missing container graph');
   return graph;
 }

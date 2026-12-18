@@ -20,7 +20,7 @@ import type { ManifestCache, PackageCopies, PublishedTokenRef } from './tokensMa
  *
  * @example
  * ```typescript
- * const service = new TokenResolverService(checker);
+ * const service = new TokenResolverService(checker, root);
  *
  * // Resolve a variable reference
  * const resolved = service.resolveToInitializer(tokenNode);
@@ -46,6 +46,7 @@ export class TokenResolverService {
 
   constructor(
     private readonly checker: ts.TypeChecker,
+    private readonly root: string,
     private readonly logger: ILogger = consoleLogger,
     options?: { hash?: (value: string) => string },
   ) {
@@ -83,7 +84,7 @@ export class TokenResolverService {
 
   /** Canonical descriptor. Same text as `canonicalDescriptor`, and nothing is claimed. */
   describeType(type: ts.Type): string {
-    return canonicalDescriptor(this.checker, type);
+    return canonicalDescriptor(this.checker, type, this.root);
   }
 
   /**
@@ -416,7 +417,7 @@ export class TokenResolverService {
    * Format: `PropertyToken:${className}.${param}_${hash}`.
    */
   getPropertyTokenId(classType: ts.Type, paramName: string): TokenId {
-    const classParts = canonicalParts(this.checker, classType, { valueClass: true });
+    const classParts = canonicalParts(this.checker, classType, { root: this.root, valueClass: true });
     const propDescriptor = `${TOKEN_DESCRIPTOR_SCHEMA}|prop|${classParts.descriptor}|${escapeParam(paramName)}`;
     const propHash = HashUtils.hashDescriptor(propDescriptor, this.hashFn);
     const propId = `PropertyToken:${classParts.name}.${paramName}_${propHash}`;
@@ -447,7 +448,7 @@ export class TokenResolverService {
    * ```
    */
   getTypeId(type: ts.Type): TokenId {
-    const parts = canonicalParts(this.checker, type, { manifestCache: this.manifestCache, packageCopies: this.packageCopies });
+    const parts = canonicalParts(this.checker, type, { root: this.root, manifestCache: this.manifestCache, packageCopies: this.packageCopies });
     return this.emit(parts.name, parts.descriptor, parts.published);
   }
 
@@ -470,7 +471,7 @@ export class TokenResolverService {
    */
   getTypeIdFromConstructor(type: ts.Type, at?: ts.Node): TokenId {
     this.refuseInterfaceToken(type, at);
-    const parts = canonicalParts(this.checker, type, { valueClass: true, manifestCache: this.manifestCache, packageCopies: this.packageCopies });
+    const parts = canonicalParts(this.checker, type, { root: this.root, valueClass: true, manifestCache: this.manifestCache, packageCopies: this.packageCopies });
     return this.emit(parts.name, parts.descriptor, parts.published);
   }
 
@@ -556,7 +557,7 @@ export class TokenResolverService {
       return this.extractPropertyTokenId(node);
     }
 
-    const published = publishedValueToken(this.checker, tokenNode, this.manifestCache);
+    const published = publishedValueToken(this.checker, tokenNode, this.root, this.manifestCache);
     if (published) return this.emit(published.name, published.descriptor, published.published);
 
     // Case: Class (direct reference)

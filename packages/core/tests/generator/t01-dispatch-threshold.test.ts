@@ -9,6 +9,7 @@ import { createFastProgram, warmLibCache } from '../fastProgram';
 import { named, programOf } from '../helpers/t00-contract';
 import { checkStrict, formatDiagnostic } from '../helpers/t23-program';
 import { kindOfMember, membersOf } from '../helpers/short-members';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * T01 threshold. A table of at most `linearMax` rows is the linear `if (token === key)` cases of the container
@@ -84,7 +85,7 @@ function analyze(source: string, options: AnalyzeOptions = {}): { fileName: stri
   const fileName = `/virtual/t01t/case-${fileCounter}.ts`;
   const files = new Map([[fileName, source]]);
   for (const [path, text] of options.modules ?? []) files.set(`/virtual/t01t/${path}`, text);
-  const graphs = new Analyzer(programFor(files)).extractAll().filter((graph) => graph.sourceFileName === fileName);
+  const graphs = new Analyzer(programFor(files), analysisContext()).extractAll().filter((graph) => graph.sourceFileName === fileName);
   return { fileName, graphs };
 }
 
@@ -205,7 +206,7 @@ function strictDiagnostics(source: string, label: string): string[] {
   const dir = '/virtual/t01-threshold';
   const userFile = `${label}.ts`;
   const userPath = `${dir}/${userFile}`;
-  const graphs = new Analyzer(programOf(userPath, source)).extractAll();
+  const graphs = new Analyzer(programOf(userPath, source), analysisContext()).extractAll();
   const code = new Generator(named(graphs, 'box'), false, dirname(userPath), true, false).generate();
   return checkStrict({
     dir,

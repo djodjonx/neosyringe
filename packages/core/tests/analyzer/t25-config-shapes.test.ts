@@ -6,6 +6,7 @@ import { Analyzer } from '../../src/analyzer';
 import type { AnalysisError } from '../../src/analyzer/types';
 import { createVirtualProgram } from '../helpers/createVirtualProgram';
 import { captureRoot, memoryProgram } from '../helpers/memoryModules';
+import { analysisContext } from '../helpers/analysisContext';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 
@@ -15,7 +16,7 @@ function analyze(source: string): { errors: AnalysisError[]; configs: ReturnType
   const program = createVirtualProgram(FILE, source);
   const sourceFile = program.getSourceFile(FILE);
   if (!sourceFile) throw new Error(`fichier absent: ${FILE}`);
-  const result = new Analyzer(program).extractForFile(sourceFile.fileName);
+  const result = new Analyzer(program, analysisContext()).extractForFile(sourceFile.fileName);
   return { errors: result.errors, configs: result.configs };
 }
 
@@ -25,7 +26,7 @@ function unsupported(source: string): AnalysisError[] {
 
 /** The two paths of the analyzer: `extractAllErrors()` and the errors of the graphs the build reads. */
 function bothPaths(program: ts.Program): { all: AnalysisError[]; graph: AnalysisError[] } {
-  const analyzer = new Analyzer(program);
+  const analyzer = new Analyzer(program, analysisContext());
   const onlyUnsupported = (errors: readonly AnalysisError[]): AnalysisError[] =>
     errors.filter((error) => error.code === 'NEO_CONFIG_UNSUPPORTED');
   return {
@@ -283,7 +284,7 @@ describe('T25 config shapes the build cannot read', () => {
     });
     const sourceFile = program.getSourceFile(FILE);
     if (!sourceFile) throw new Error(`fichier absent: ${FILE}`);
-    const result = new Analyzer(program).extractForFile(sourceFile.fileName);
+    const result = new Analyzer(program, analysisContext()).extractForFile(sourceFile.fileName);
     const errors = result.errors.filter((error) => error.code === 'NEO_CONFIG_UNSUPPORTED');
     const builders = [...result.configs.values()].filter((config) => config.type === 'builder');
     const info = [...(builders[0]?.localInjections.values() ?? [])][0];

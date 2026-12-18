@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import * as ts from 'typescript';
-import { TSContext } from '../TSContext';
+import { assertAnalysisContext, type AnalysisContext } from '../model/analysisContext';
 import { resolveNeoMarker } from '../analyzer/shared/markerProvenance';
 import { TokenResolverService } from '../analyzer/shared/TokenResolverService';
 import type { TokenManifestEntry, TokenManifestTypeExport, TokensManifest } from '../model/tokensManifest';
@@ -10,12 +10,8 @@ import { canonicalParts } from '../analyzer/shared/tokenDescriptor';
 
 export interface WriteTokensManifestInput {
   program: ts.Program;
+  /** The package the manifest describes. `exportPath` stays relative to it. */
   packageRoot: string;
-  /**
-   * Descriptor origin. The build uses the tsconfig directory (`resolved.root`).
-   * Defaults to `packageRoot`. `exportPath` stays relative to `packageRoot`.
-   */
-  projectRoot?: string;
   /** Explicit token contract. Independent of package.json `version`. */
   contractVersion: string;
 }
@@ -207,9 +203,10 @@ function typeExportOf(
 function collectTokens(
   program: ts.Program,
   packageRoot: string,
+  root: string,
 ): TokenManifestEntry[] {
   const checker = program.getTypeChecker();
-  const resolver = new TokenResolverService(checker);
+  const resolver = new TokenResolverService(checker, root);
   const tokens: TokenManifestEntry[] = [];
   for (const sourceFile of program.getSourceFiles()) {
     if (sourceFile.isDeclarationFile) continue;
@@ -223,7 +220,7 @@ function collectTokens(
         const typeNode = node.typeArguments?.[0];
         if (exportName && typeNode) {
           const type = checker.getTypeFromTypeNode(typeNode);
-          const parts = canonicalParts(checker, type);
+          const parts = canonicalParts(checker, type, { root });
           const runtimeKey = resolver.getTypeId(type);
           const entry: TokenManifestEntry = {
             exportPath: declarationEmitPath(program, sourceFile, packageRoot),
@@ -245,20 +242,22 @@ function collectTokens(
   return tokens;
 }
 
-/** Writes protocol v1 from exported `useInterface` calls. `contractVersion` is required. */
-export function writeTokensManifest(input: WriteTokensManifestInput): TokensManifest {
+/**
+ * Writes protocol v1 from exported `useInterface` calls. `contractVersion` is required.
+ * `context.root` is the descriptor origin: the build gives the tsconfig directory (`resolved.root`).
+ * @throws TypeError when `context.root` is missing or empty.
+ */
+export function writeTokensManifest(input: WriteTokensManifestInput, context: AnalysisContext): TokensManifest {
+  assertAnalysisContext(context);
   if (input.contractVersion === '') {
     throw new Error('NEO_TOKEN_BOUNDARY_UNSUPPORTED: contract-version');
   }
-  const projectRoot = input.projectRoot ?? input.packageRoot;
-  return TSContext.runWithProjectRoot(projectRoot, () => {
-    const manifest: TokensManifest = {
-      schemaVersion: TOKENS_MANIFEST_SCHEMA_VERSION,
-      packageName: packageNameOf(input.packageRoot),
-      contractVersion: input.contractVersion,
-      tokens: collectTokens(input.program, input.packageRoot),
-    };
-    assertPerFileDeclarations(input.packageRoot, manifest.tokens);
-    return manifest;
-  });
+  const manifest: TokensManifest = {
+    schemaVersion: TOKENS_MANIFEST_SCHEMA_VERSION,
+    packageName: packageNameOf(input.packageRoot),
+    contractVersion: input.contractVersion,
+    tokens: collectTokens(input.program, input.packageRoot, context.root),
+  };
+  assertPerFileDeclarations(input.packageRoot, manifest.tokens);
+  return manifest;
 }

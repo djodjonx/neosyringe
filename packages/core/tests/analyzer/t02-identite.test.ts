@@ -10,6 +10,7 @@ import { HashUtils } from '../../src/analyzer/shared/HashUtils';
 import { TokenResolverService } from '../../src/analyzer/shared/TokenResolverService';
 import { TOKEN_DESCRIPTOR_SCHEMA, canonicalDescriptor, canonicalParts } from '../../src/analyzer/shared/tokenDescriptor';
 import { TSContext } from '../../src/TSContext';
+import { analysisContext } from '../helpers/analysisContext';
 
 const USER_FILE = path.join(process.cwd(), 't02-virtual/user.ts');
 const REEXPORT_FILE = path.join(process.cwd(), 't02-virtual/reexport.ts');
@@ -324,7 +325,7 @@ describe('T02 identité des tokens', () => {
   });
 
   it('T02-A04 alias, import renommé et réexport gardent l’identité', () => {
-    const service = new TokenResolverService(checker);
+    const service = new TokenResolverService(checker, process.cwd());
     const userId = service.extractInterfaceTokenId(callWithType(ALIAS_FILE, 'User'));
     const aliasId = service.extractInterfaceTokenId(callWithType(ALIAS_FILE, 'A'));
     const renamedId = service.extractInterfaceTokenId(callWithType(ALIAS_FILE, 'U'));
@@ -337,7 +338,7 @@ describe('T02 identité des tokens', () => {
   });
 
   it('T02-A06 une fonction de hash qui collisionne lève NEO_TOKEN_COLLISION', () => {
-    const service = new TokenResolverService(checker, undefined, { hash: () => 'aaaaaaaa' });
+    const service = new TokenResolverService(checker, process.cwd(), undefined, { hash: () => 'aaaaaaaa' });
     const portA = variableType(PORT_A_FILE, 'port');
     const portB = variableType(PORT_B_FILE, 'port');
     service.getTypeId(portA);
@@ -352,7 +353,7 @@ describe('T02 identité des tokens', () => {
   });
 
   it('T02-A07a les formes non canonisables lèvent NEO_TOKEN_UNSUPPORTED', () => {
-    const service = new TokenResolverService(checker);
+    const service = new TokenResolverService(checker, process.cwd());
     const cases: Array<[ts.Type, ts.CallExpression, string]> = [
       [functionParameterType(UNSUPPORTED_FILE, 'unbound'), callWithType(UNSUPPORTED_FILE, 'T'), 'unbound-type-parameter'],
       [variableType(UNSUPPORTED_FILE, 'anyValue'), callWithType(UNSUPPORTED_FILE, 'any'), 'any'],
@@ -374,7 +375,7 @@ describe('T02 identité des tokens', () => {
     for (const [type, call, reason] of cases) {
       assertReason(() => service.getTypeId(type), reason);
       assertReason(() => service.extractInterfaceTokenId(call), reason);
-      assertReason(() => canonicalParts(checker, type), reason);
+      assertReason(() => canonicalParts(checker, type, { root: process.cwd() }), reason);
       assertReason(() => service.describeType(type), reason);
     }
   });
@@ -383,34 +384,17 @@ describe('T02 identité des tokens', () => {
     const typeA = variableType(PROJ_A, 'port');
     const typeB = variableType(PROJ_B, 'port');
     const sibling = variableType(SIBLING, 'port');
-    TSContext.projectRoot = '/a/proj';
-    let idA = '';
-    try {
-      idA = new TokenResolverService(checker).getTypeId(typeA);
-    } finally {
-      TSContext.reset();
-    }
-    TSContext.projectRoot = '/b/other/proj';
-    let idB = '';
-    try {
-      idB = new TokenResolverService(checker).getTypeId(typeB);
-    } finally {
-      TSContext.reset();
-    }
+    const idA = new TokenResolverService(checker, '/a/proj').getTypeId(typeA);
+    const idB = new TokenResolverService(checker, '/b/other/proj').getTypeId(typeB);
     expect(idA).toBe(idB);
     expect(idA).toMatch(/^Port_[0-9a-f]{8}$/);
-    TSContext.projectRoot = '/a/proj';
-    try {
-      const siblingService = new TokenResolverService(checker);
-      expect(() => siblingService.getTypeId(sibling)).not.toThrow();
-      expect(canonicalDescriptor(checker, sibling)).toContain('../sibling/');
-    } finally {
-      TSContext.reset();
-    }
+    const siblingService = new TokenResolverService(checker, '/a/proj');
+    expect(() => siblingService.getTypeId(sibling)).not.toThrow();
+    expect(canonicalDescriptor(checker, sibling, '/a/proj')).toContain('../sibling/');
   });
 
   it('T02-generics arguments, unions, tableaux, tuples et littéraux', () => {
-    const service = new TokenResolverService(checker);
+    const service = new TokenResolverService(checker, process.cwd());
     const repoUser = service.getTypeId(variableType(GENERICS_FILE, 'repoUser'));
     const repoOrder = service.getTypeId(variableType(GENERICS_FILE, 'repoOrder'));
     const repoAB = service.getTypeId(variableType(GENERICS_FILE, 'repoAB'));
@@ -427,8 +411,8 @@ describe('T02 identité des tokens', () => {
     expect(asArray).not.toBe(asLiteral);
     expect(asTuple).not.toBe(asLiteral);
     expect(new Set([repoUser, repoAB, nodeUser, asArray, asTuple, asLiteral]).size).toBe(6);
-    const literal = canonicalDescriptor(checker, variableType(GENERICS_FILE, 'asLitUnion'));
-    const reversed = canonicalDescriptor(checker, variableType(GENERICS_FILE, 'asLitUnionRev'));
+    const literal = canonicalDescriptor(checker, variableType(GENERICS_FILE, 'asLitUnion'), process.cwd());
+    const reversed = canonicalDescriptor(checker, variableType(GENERICS_FILE, 'asLitUnionRev'), process.cwd());
     expect(literal).toBe(reversed);
     const aAt = literal.indexOf('lit|string|a');
     const bAt = literal.indexOf('lit|string|b');
@@ -437,9 +421,9 @@ describe('T02 identité des tokens', () => {
   });
 
   it('T02-A07 classe générique enregistrée sans arguments ne satisfait pas Box<User>', () => {
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
-    const service = new TokenResolverService(checker);
+    const service = new TokenResolverService(checker, process.cwd());
     const classId = service.getTypeIdFromConstructor(classValueType(BOX_FILE, 'Box'));
     const paramId = service.getTypeId(parameterType(BOX_FILE, 'Consumer', 0));
     expect(classId).not.toBe(paramId);
@@ -456,7 +440,7 @@ describe('T02 identité des tokens', () => {
       const source = registrationSource(body, name);
       const fileName = path.join(process.cwd(), 't02-virtual/ctor-param.ts');
       const local = createProgram(new Map([[fileName, source]]));
-      const analyzer = new Analyzer(local);
+      const analyzer = new Analyzer(local, analysisContext());
       let extracted = false;
       try {
         analyzer.extract();
@@ -482,7 +466,7 @@ describe('T02 identité des tokens', () => {
     );
     const optionalFile = path.join(process.cwd(), 't02-virtual/ctor-optional.ts');
     const optionalProgram = createProgram(new Map([[optionalFile, optional]]));
-    const optionalAnalyzer = new Analyzer(optionalProgram);
+    const optionalAnalyzer = new Analyzer(optionalProgram, analysisContext());
     let optionalExtracted = false;
     try {
       optionalAnalyzer.extract();
@@ -496,21 +480,21 @@ describe('T02 identité des tokens', () => {
   });
 
   it('T02-P14 Repo<N1.User> et Repo<N2.User> sont distincts', () => {
-    const service = new TokenResolverService(checker);
+    const service = new TokenResolverService(checker, process.cwd());
     const ns1 = service.getTypeId(variableType(SCOPE_FILE, 'ns1'));
     const ns2 = service.getTypeId(variableType(SCOPE_FILE, 'ns2'));
     expect(ns1).not.toBe(ns2);
   });
 
   it('T02-P15 Repo<Q> et Repo<E.Q> sont distincts', () => {
-    const service = new TokenResolverService(checker);
+    const service = new TokenResolverService(checker, process.cwd());
     const repoQ = service.getTypeId(variableType(SCOPE_FILE, 'repoQ'));
     const repoEQ = service.getTypeId(variableType(SCOPE_FILE, 'repoEQ'));
     expect(repoQ).not.toBe(repoEQ);
   });
 
   it('T02-P16 une déclaration locale lève NEO_TOKEN_UNSUPPORTED', () => {
-    const service = new TokenResolverService(checker);
+    const service = new TokenResolverService(checker, process.cwd());
     const cases: Array<[ts.Type, ts.CallExpression]> = [
       [variableType(SCOPE_FILE, 'localToken'), callWithType(SCOPE_FILE, 'LocalToken')],
       [variableType(SCOPE_FILE, 'localClass'), callWithType(SCOPE_FILE, 'LocalClass')],
@@ -522,13 +506,13 @@ describe('T02 identité des tokens', () => {
   });
 
   it('T02-P17 deux typeof objet lèvent NEO_TOKEN_UNSUPPORTED', () => {
-    const service = new TokenResolverService(checker);
+    const service = new TokenResolverService(checker, process.cwd());
     expect(() => service.getTypeId(variableType(SCOPE_FILE, 'type1'))).toThrow('NEO_TOKEN_UNSUPPORTED: anonymous-object');
     expect(() => service.getTypeId(variableType(SCOPE_FILE, 'type2'))).toThrow('NEO_TOKEN_UNSUPPORTED: anonymous-object');
   });
 
   it('T02-P18 les tuples imbriqués Repo ne partagent pas un id', () => {
-    const service = new TokenResolverService(checker);
+    const service = new TokenResolverService(checker, process.cwd());
     const nest1 = service.getTypeId(variableType(SCOPE_FILE, 'nest1'));
     const nest2 = service.getTypeId(variableType(SCOPE_FILE, 'nest2'));
     expect(nest1).not.toBe(nest2);
@@ -536,59 +520,37 @@ describe('T02 identité des tokens', () => {
 
   it('T02-P19 Repo<Date> porte une origine lib stable', () => {
     const type = variableType(SCOPE_FILE, 'repoDate');
-    TSContext.projectRoot = '/proj-a';
     let text = '';
     let idA = '';
-    try {
-      const service = new TokenResolverService(checker);
-      text = service.describeType(type);
-      idA = service.getTypeId(type);
-    } finally {
-      TSContext.reset();
-    }
-    TSContext.projectRoot = '/proj-b';
-    let idB = '';
-    try {
-      idB = new TokenResolverService(checker).getTypeId(type);
-    } finally {
-      TSContext.reset();
-    }
+    const service = new TokenResolverService(checker, '/proj-a');
+    text = service.describeType(type);
+    idA = service.getTypeId(type);
+    const idB = new TokenResolverService(checker, '/proj-b').getTypeId(type);
     expect(text).toMatch(/\|lib\/lib\.[^|]+\|/);
     expect(idA).toBe(idB);
   });
 
   it('T02-P20 une déclaration node_modules porte une origine pkg stable', () => {
     const type = variableType(PKG_WIDGET_FILE, 'widget');
-    TSContext.projectRoot = '/proj-a';
     let text = '';
     let idA = '';
-    try {
-      const service = new TokenResolverService(checker);
-      text = service.describeType(type);
-      idA = service.getTypeId(type);
-    } finally {
-      TSContext.reset();
-    }
-    TSContext.projectRoot = '/proj-b';
-    let idB = '';
-    try {
-      idB = new TokenResolverService(checker).getTypeId(type);
-    } finally {
-      TSContext.reset();
-    }
+    const service = new TokenResolverService(checker, '/proj-a');
+    text = service.describeType(type);
+    idA = service.getTypeId(type);
+    const idB = new TokenResolverService(checker, '/proj-b').getTypeId(type);
     expect(text).toContain('|pkg/acme/index.d.ts|');
     expect(idA).toBe(idB);
   });
 
   it('T02-W10 la déclaration fusionnée choisit la plus petite origine', () => {
-    const text = canonicalDescriptor(checker, variableType(MERGE_B_FILE, 'mixedB'));
+    const text = canonicalDescriptor(checker, variableType(MERGE_B_FILE, 'mixedB'), process.cwd());
     expect(program.getRootFileNames().indexOf(MERGE_B_FILE)).toBeLessThan(program.getRootFileNames().indexOf(MERGE_A_FILE));
     expect(text).toContain('merge-a.ts');
     expect(text).not.toContain('merge-b.ts');
   });
 
   it('T02-P21 les formes tuple et tableau ne partagent pas un id', () => {
-    const service = new TokenResolverService(checker);
+    const service = new TokenResolverService(checker, process.cwd());
     const id = (name: string): string => service.getTypeId(variableType(SCOPE_FILE, name));
     const plainTuple = id('plainTuple');
     const restTuple = id('restTuple');
@@ -606,7 +568,7 @@ describe('T02 identité des tokens', () => {
   });
 
   it('T02-P22 une class expression lève NEO_TOKEN_UNSUPPORTED', () => {
-    const service = new TokenResolverService(checker);
+    const service = new TokenResolverService(checker, process.cwd());
     const assertClassExpression = (run: () => unknown): void => {
       try {
         run();
@@ -628,11 +590,11 @@ describe('T02 identité des tokens', () => {
 
   it('T02-schema le descripteur commence par v1', () => {
     const type = variableType(USER_FILE, 'user');
-    const text = canonicalDescriptor(checker, type);
+    const text = canonicalDescriptor(checker, type, process.cwd());
     expect(TOKEN_DESCRIPTOR_SCHEMA).toBe('v1');
     expect(text.startsWith(`${TOKEN_DESCRIPTOR_SCHEMA}|named|`)).toBe(true);
     expect(text).toContain('|User|');
-    expect(new TokenResolverService(checker).describeType(type)).toBe(text);
+    expect(new TokenResolverService(checker, process.cwd()).describeType(type)).toBe(text);
   });
 
   it('T02-hash-descriptor', () => {

@@ -73,7 +73,7 @@ describe('CLI report — buildJsonReport', { timeout: TEST_TIMEOUT }, () => {
       });
     `;
     const program = createProgram(fileName, source);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, { root: process.cwd(), validation: 'strict' });
     const errors = analyzer.extractAllErrors();
     expect(errors.length).toBeGreaterThan(0);
 

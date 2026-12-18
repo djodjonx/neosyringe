@@ -6,6 +6,7 @@ import { generateFactories, resolveConstructorArgs } from '../../src/generator/F
 import type { DependencyGraph, DependencyNode, FactoryDependency, RetentionReason } from '../../src/analyzer/types';
 import { createVirtualProgram } from '../helpers/createVirtualProgram';
 import { captureRoot, memoryProgram } from '../helpers/memoryModules';
+import { analysisContext } from '../helpers/analysisContext';
 
 /** The type a generated factory declaration carries: the user text is assigned to it, so it is checked against it. */
 /** The context type a factory is written against, with the names of the two `resolveMany` aliases and of the signal alias. */
@@ -230,7 +231,7 @@ const SOURCE = `
 `;
 
 function analysed(): DependencyGraph {
-  const graph = new Analyzer(createVirtualProgram('container.ts', SOURCE, {})).extract();
+  const graph = new Analyzer(createVirtualProgram('container.ts', SOURCE, {}), analysisContext()).extract();
   expect(graph.errors ?? []).toHaveLength(0);
   return graph;
 }
@@ -341,7 +342,7 @@ const CLOSED_PARENT = `
 describe('T23 a class that reads a parent token asks for the generic resolver (B1)', () => {
   it('T23-P1 a closed class provider with a parent dependency declares _resolveInternal', () => {
     const program = createVirtualProgram('/virtual/t23/closed-parent.ts', CLOSED_PARENT, {});
-    const graph = new Analyzer(program).extractAll().find((item) => item.exportedVariableName === 'child');
+    const graph = new Analyzer(program, analysisContext()).extractAll().find((item) => item.exportedVariableName === 'child');
     if (!graph) throw new Error('missing child graph');
     expect(graph.errors ?? []).toHaveLength(0);
     const code = new Generator(graph, true).generate();
@@ -461,7 +462,7 @@ describe('T23 a partial capture is a read, a direct useValue is hoisted (B2)', (
         '',
       ].join('\n')],
     ]);
-    const analyzer = new Analyzer(memoryProgram(files));
+    const analyzer = new Analyzer(memoryProgram(files), analysisContext());
     const graph = analyzer.extractAll().find((item) => item.containerId === 'T23Host');
     if (!graph) throw new Error('missing T23Host');
     const partial = [...analyzer.extractForFile(host).configs.values()]

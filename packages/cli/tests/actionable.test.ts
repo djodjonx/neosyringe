@@ -61,7 +61,7 @@ function messageOf(diagnostic: ts.Diagnostic | ts.DiagnosticRelatedInformation):
 describe('G07 the same error in CLI text, CLI JSON and the language service', () => {
   const program = programFor(FILE, SOURCE);
   const sourceFile = program.getSourceFile(FILE);
-  const errors = new Analyzer(program).extractAllErrors();
+  const errors = new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAllErrors();
 
   function errorWith(code: string): AnalysisError {
     const found = errors.find((error) => error.code === code);
@@ -72,7 +72,7 @@ describe('G07 the same error in CLI text, CLI JSON and the language service', ()
   function languageServiceDiagnostics(): ts.Diagnostic[] {
     const service = init({ typescript: ts }).create({
       languageService: { getSemanticDiagnostics: () => [], getProgram: () => program },
-      project: { projectService: { logger: { info: () => {}, loggingEnabled: () => false, startGroup: () => {}, endGroup: () => {} } } },
+      project: { getCurrentDirectory: () => ROOT, projectService: { logger: { info: () => {}, loggingEnabled: () => false, startGroup: () => {}, endGroup: () => {} } } },
     } as never);
     return service.getSemanticDiagnostics(FILE);
   }

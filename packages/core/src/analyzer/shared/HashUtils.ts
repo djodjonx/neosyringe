@@ -2,7 +2,6 @@ import * as crypto from 'node:crypto';
 import * as path from 'node:path';
 import type * as ts from 'typescript';
 
-import { TSContext } from '../../TSContext';
 import { relativeToRoot } from './projectRelative';
 
 /**
@@ -21,7 +20,7 @@ import { relativeToRoot } from './projectRelative';
  * @example
  * ```typescript
  * // Generate token ID for a symbol
- * const tokenId = HashUtils.generateTokenId(symbol, sourceFile);
+ * const tokenId = HashUtils.generateTokenId(symbol, sourceFile, root);
  * // Returns: "ILogger_a1b2c3d4"
  *
  * // Generate container ID
@@ -34,30 +33,29 @@ export class HashUtils {
    * Generates an MD5 hash (8 characters) from a file path.
    *
    * Ensures cross-environment consistency by:
-   * 1. Converting to relative path using `TSContext.projectRoot` (not `process.cwd()`)
+   * 1. Converting to a path relative to the `root` the caller gives (not `process.cwd()`)
    *    so that the LSP plugin and the build plugin produce identical token IDs.
    * 2. Normalizing separators to POSIX style (Windows vs Unix)
    * 3. Using MD5 for deterministic output
    *
    * @param filePath - Absolute file path to hash
+   * @param root - The project root the path is measured from
    * @returns 8-character hex hash
    *
    * @example
    * ```typescript
-   * // In build plugin (TSContext.projectRoot set by the plugin):
-   * TSContext.projectRoot = 'project';
-   * HashUtils.hashFilePath('project/src/Logger.ts');
+   * // In build plugin (the plugin gives the project root):
+   * HashUtils.hashFilePath('project/src/Logger.ts', 'project');
    * // Returns: "a1b2c3d4"  (relative: "src/Logger.ts")
    *
-   * // In LSP plugin (TSContext.projectRoot set from tsserver project root):
-   * TSContext.projectRoot = 'project';
-   * HashUtils.hashFilePath('project/src/Logger.ts');
+   * // In LSP plugin (the root comes from the tsserver project):
+   * HashUtils.hashFilePath('project/src/Logger.ts', 'project');
    * // Returns: "a1b2c3d4"  ← same, even though process.cwd() differs between contexts
    * ```
    */
-  static hashFilePath(filePath: string): string {
+  static hashFilePath(filePath: string, root: string): string {
     // Get relative path to ensure consistency across environments
-    let relativePath = relativeToRoot(TSContext.projectRoot, filePath);
+    let relativePath = relativeToRoot(root, filePath);
 
     // Normalize to POSIX style (forward slashes) for Windows compatibility
     relativePath = relativePath.split(path.sep).join('/');
@@ -108,18 +106,19 @@ export class HashUtils {
    *
    * @param symbol - TypeScript symbol to generate ID for
    * @param sourceFile - Source file containing the symbol
+   * @param root - The project root the file is measured from
    * @returns Unique token ID
    *
    * @example
    * ```typescript
    * // File: src/services/Logger.ts
    * interface ILogger { }
-   * const tokenId = HashUtils.generateTokenId(loggerSymbol, sourceFile);
+   * const tokenId = HashUtils.generateTokenId(loggerSymbol, sourceFile, root);
    * // Returns: "ILogger_a1b2c3d4"
    *
    * // File: src/shared/Logger.ts
    * interface ILogger { }
-   * const tokenId = HashUtils.generateTokenId(loggerSymbol, sourceFile);
+   * const tokenId = HashUtils.generateTokenId(loggerSymbol, sourceFile, root);
    * // Returns: "ILogger_x9y8z7w6" (different file = different hash)
    * ```
    */
@@ -132,9 +131,9 @@ export class HashUtils {
     return full.slice(0, 8);
   }
 
-  static generateTokenId(symbol: ts.Symbol, sourceFile: ts.SourceFile): string {
+  static generateTokenId(symbol: ts.Symbol, sourceFile: ts.SourceFile, root: string): string {
     const name = symbol.getName();
-    const hash = this.hashFilePath(sourceFile.fileName);
+    const hash = this.hashFilePath(sourceFile.fileName, root);
     return `${name}_${hash}`;
   }
 

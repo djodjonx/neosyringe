@@ -44,9 +44,8 @@ export function emitTokensManifest(request: TokensManifestRequest): string {
   const manifest = writeTokensManifest({
     program,
     packageRoot: packageRootOf(resolved.root),
-    projectRoot: resolved.root,
     contractVersion: request.contractVersion,
-  });
+  }, { root: resolved.root, validation: 'strict' });
   const outFile = path.resolve(request.cwd, request.tokensManifest);
   mkdirSync(path.dirname(outFile), { recursive: true });
   writeFileSync(outFile, `${JSON.stringify(manifest, null, 2)}\n`);

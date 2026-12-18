@@ -7,6 +7,7 @@ import { emitFactoryPolicy, factoryLeaseHelpers } from '../../src/generator/fact
 import { createFastProgram, warmLibCache } from '../fastProgram';
 import { named } from '../helpers/t00-contract';
 import { capability, many } from '../helpers/e17-build';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * T14 factory policy and lease. A declared factory has one immutable permission policy per declaration, built once and
@@ -180,7 +181,7 @@ function build(source: string, options: BuildOptions = {}): Built {
   const files = new Map<string, string>([[fileName, source]]);
   for (const [path, text] of options.modules ?? []) files.set(`${directory}/${path}`, text);
   const program = programFor(files);
-  const analyzer = options.validation ? new Analyzer(program, { validation: options.validation }) : new Analyzer(program);
+  const analyzer = options.validation ? new Analyzer(program, analysisContext({ validation: options.validation })) : new Analyzer(program, analysisContext());
   const graphs = analyzer.extractAll().filter((graph) => graph.sourceFileName === fileName);
   const ordered = [...graphs].sort((left, right) => (right.variableStatementStart ?? 0) - (left.variableStatementStart ?? 0));
   let code = source;

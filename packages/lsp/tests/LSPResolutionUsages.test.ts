@@ -106,6 +106,7 @@ describe('LSP resolution usages', () => {
       getProgram: () => program,
     },
     project: {
+      getCurrentDirectory: () => process.cwd(),
       projectService: {
         logger: {
           info: () => {},

@@ -2,9 +2,8 @@ import * as path from 'node:path';
 import { TraceMap, decodedMappings, encodedMappings, originalPositionFor, type SourceMapSegment } from '@jridgewell/trace-mapping';
 import * as ts from 'typescript';
 import { Analyzer, CollisionRegistry, UnsupportedContainerShapeError, formatUnsupportedMarker, projectReferencesMessage, referenceListing, resolveNeoMarker, resolveProjectConfig, stableSeverityOf, unresolvedMarkerCall } from '@djodjonx/neosyringe-core/analyzer';
-import type { AnalysisError, DependencyGraph, DependencyNode, SourceOrigin, SourceRewrite } from '@djodjonx/neosyringe-core/analyzer';
+import type { AnalysisContext, AnalysisError, DependencyGraph, DependencyNode, SourceOrigin, SourceRewrite } from '@djodjonx/neosyringe-core/analyzer';
 import { Generator, GraphValidator, ModuleHelpers, NamePool, reservedNamesOf, snapshotOfFiles, type CopyMapping, type GraphValidationError, type Snapshot } from '@djodjonx/neosyringe-core/generator';
-import { TSContext } from '@djodjonx/neosyringe-core/context';
 import { serializeGraph } from '@djodjonx/neosyringe-ui/serialize';
 import type { SerializableGraph } from '@djodjonx/neosyringe-ui/serialize';
 import {
@@ -755,17 +754,25 @@ function visitServices(graph: DependencyGraph, visit: (node: DependencyNode) => 
   }
 }
 
+/**
+ * The root a build measures its ids from: the project of the session of `environment`, else the project the plugin
+ * resolved, else the directory the program was created in.
+ */
+export function sessionRoot(state: SessionState, program: ts.Program, environment?: string): string {
+  return state.projects?.get(environment ?? '')?.config.root ?? state.resolved?.root ?? program.getCurrentDirectory();
+}
+
 /** Use-site edits of one foreign file, walked once per compileWith call. */
 function cachedForeignUseEdits(
   sourceFile: ts.SourceFile,
   checker: ts.TypeChecker,
   usedTokens: Map<string, UsedTokenEntry>,
   cache: Map<ts.SourceFile, readonly SourceEdit[]>,
-  typed?: boolean,
+  edit: { root: string; typed?: boolean },
 ): readonly SourceEdit[] {
   const cached = cache.get(sourceFile);
   if (cached) return cached;
-  const collected = collectUseSiteEdits(sourceFile, checker, usedTokens, { typed });
+  const collected = collectUseSiteEdits(sourceFile, checker, edit.root, usedTokens, { typed: edit.typed });
   cache.set(sourceFile, collected);
   return collected;
 }
@@ -794,7 +801,7 @@ export function attachRewrites(
   checker: ts.TypeChecker,
   usedTokens: Map<string, UsedTokenEntry>,
   foreignEdits: Map<ts.SourceFile, readonly SourceEdit[]>,
-  typed?: boolean,
+  edit: { root: string; typed?: boolean },
 ): void {
   visitServices(graph, (node) => {
     const { service } = node;
@@ -804,7 +811,7 @@ export function attachRewrites(
     if (registrationFile.fileName !== origin.file) return;
     const fileEdits = registrationFile === sourceFile
       ? edits
-      : cachedForeignUseEdits(registrationFile, checker, usedTokens, foreignEdits, typed);
+      : cachedForeignUseEdits(registrationFile, checker, usedTokens, foreignEdits, edit);
     const rewrites = rewritesIn(origin, fileEdits);
     if (rewrites.length === 0) return;
     if (service.type === 'factory') service.factoryRewrites = rewrites;
@@ -854,9 +861,9 @@ function buildFailure(input: SessionInput, errors: readonly AnalysisError[], nam
 }
 
 /** What the snapshot reports for a file whose graphs could not be extracted. Empty when the snapshot cannot say either. */
-function snapshotFailure(program: ts.Program, sourceFile: ts.SourceFile): AnalysisError[] {
+function snapshotFailure(program: ts.Program, sourceFile: ts.SourceFile, context: AnalysisContext): AnalysisError[] {
   try {
-    return blockingErrors(new Analyzer(program).extractForFile(sourceFile.fileName).errors);
+    return blockingErrors(new Analyzer(program, context).extractForFile(sourceFile.fileName).errors);
   } catch {
     return [];
   }
@@ -882,7 +889,7 @@ function analysisErrorsOfValidation(errors: readonly GraphValidationError[]): An
   }));
 }
 
-function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | undefined): SessionOutput {
+function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | undefined, context: AnalysisContext): SessionOutput {
   const key = programFileName(input.id);
   if (!input.hostProgram && !callsCanReachNeoSyringe(input.filterSource ?? input.code, key, resolved?.options ?? {}, input.state.filterMemo)) {
     return { code: input.code, map: null };
@@ -933,7 +940,7 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
     try {
       allGraphs = graphsForProgram(
         input.state,
-        () => new Analyzer(analysisProgram).extractAll(),
+        () => new Analyzer(analysisProgram, context).extractAll(),
         input.hostProgram,
         input.hostProgram ? undefined : { program: analysisProgram, file: key },
       );
@@ -941,7 +948,7 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
       // A container shape the build cannot read keeps its own error: the transformer reports it once per shape.
       if (error instanceof UnsupportedContainerShapeError) throw error;
       // An analysis that throws is a diagnostic of the snapshot (NEO_CONFIG_UNSUPPORTED "analysis failed"), as the CLI reports it.
-      const reported = sourceFile ? snapshotFailure(analysisProgram, sourceFile) : [];
+      const reported = sourceFile ? snapshotFailure(analysisProgram, sourceFile, context) : [];
       if (reported.length === 0) throw error;
       throw buildFailure(input, reported);
     }
@@ -957,7 +964,7 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
   // what the CLI and the IDE report. A resolve call is checked once every file is known (buildEnd).
   // The build prints them as the CLI does: one block per error (buildErrors.ts).
   const fileErrors = declaresContainer && sourceFile
-    ? blockingErrors(new Analyzer(analysisProgram).extractForFile(sourceFile.fileName).errors)
+    ? blockingErrors(new Analyzer(analysisProgram, context).extractForFile(sourceFile.fileName).errors)
     : [];
   if (fileErrors.length > 0) throw buildFailure(input, fileErrors);
 
@@ -983,7 +990,7 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
   const useEdits: SourceEdit[] = [];
   if (sourceFile && typeof checker.getSymbolAtLocation === 'function') {
     pureEdits.push(...collectDefinePartialConfigPureEdits(sourceFile, checker));
-    useEdits.push(...collectUseSiteEdits(sourceFile, checker, input.state.usedTokens, { typed: input.typedTokens }));
+    useEdits.push(...collectUseSiteEdits(sourceFile, checker, context.root, input.state.usedTokens, { typed: input.typedTokens }));
   }
 
   const foreignEdits = new Map<ts.SourceFile, readonly SourceEdit[]>();
@@ -1009,7 +1016,7 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
   const snapshot = analysisSnapshot(thisFileGraphs, program);
   const mapFiles: string[] = [sourceFile?.fileName ?? key];
   for (const graph of thisFileGraphs) {
-    if (sourceFile) attachRewrites(graph, sourceFile, useEdits, checker, input.state.usedTokens, foreignEdits, input.typedTokens);
+    if (sourceFile) attachRewrites(graph, sourceFile, useEdits, checker, input.state.usedTokens, foreignEdits, { root: context.root, typed: input.typedTokens });
     const generator = new Generator(
       graph,
       true,
@@ -1017,7 +1024,7 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
       input.emitDebugHelpers,
       input.testOverrides,
       undefined,
-      { collisions: input.state.collisions, hash: input.state.artifactHash },
+      { collisions: input.state.collisions, hash: input.state.artifactHash, root: context.root },
       { names, snapshot, shared },
       undefined,
       input.observation === true ? { observation: true } : undefined,
@@ -1136,8 +1143,8 @@ function tsconfigLabel(resolved: ResolvedSessionConfig | undefined, program: ts.
 export function runCompilationSession(input: SessionInput): SessionOutput {
   if (input.hostProgram && !input.project) {
     const configFilePath = input.hostProgram.getCompilerOptions().configFilePath;
-    if (typeof configFilePath !== 'string') return compileWith(input, undefined);
-    return TSContext.runWithProjectRoot(path.dirname(configFilePath), () => compileWith(input, undefined));
+    const root = typeof configFilePath === 'string' ? path.dirname(configFilePath) : input.hostProgram.getCurrentDirectory();
+    return compileWith(input, undefined, { root, validation: 'strict' });
   }
   const resolved = resolveCached(input);
   const references = resolved.references;
@@ -1157,7 +1164,7 @@ export function runCompilationSession(input: SessionInput): SessionOutput {
     if (input.warn) input.warn(REFERENCES_NOTICE);
     else console.warn(REFERENCES_NOTICE);
   }
-  return TSContext.runWithProjectRoot(resolved.root, () => compileWith(input, resolved));
+  return compileWith(input, resolved, { root: resolved.root, validation: 'strict' });
 }
 
 interface EmittedSourceMap {

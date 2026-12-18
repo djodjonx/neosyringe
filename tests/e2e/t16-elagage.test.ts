@@ -209,7 +209,7 @@ function openGraphs(): DependencyGraph[] {
   };
   host.fileExists = (fileName) => hasText(sources, fileName) || ts.sys.fileExists(fileName);
   const program = createFastProgram([...sources.keys()], options, host);
-  return new Analyzer(program).extractAll();
+  return new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAll();
 }
 
 const USEFUL = `

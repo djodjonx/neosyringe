@@ -12,6 +12,7 @@ import { TSContext } from '../../src/TSContext';
 import { emitUnderRoot } from '../emitUnderRoot';
 import { createFastProgram, warmLibCache } from '../fastProgram';
 import { EMITTERS, type Emitter } from '../helpers/t06-run';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * F22 (topic 22), the id a subscriber reads against the id the build writes. `registrationId` of an event is the token id
@@ -115,27 +116,27 @@ describe('F22 registrationId and the tokens manifest', () => {
       const resolved = resolveProjectConfig(root);
       const program = createFastProgram(resolved.fileNames, resolved.options);
       emitUnderRoot(program, root);
-      const manifest = writeTokensManifest({ program, packageRoot: root, contractVersion: 'contract-a' });
+      const manifest = writeTokensManifest({ program, packageRoot: root, contractVersion: 'contract-a' }, analysisContext({ root }));
       const keyOf = (exportName: string): string => {
         const entry = manifest.tokens.find((token) => token.exportName === exportName);
         if (entry === undefined) throw new Error(`the manifest has no token ${exportName}`);
         return entry.runtimeKey;
       };
-      const graphs = TSContext.runWithProjectRoot(root, () => new Analyzer(program).extractAll());
+      const graphs = new Analyzer(program, analysisContext({ root })).extractAll();
       const graph = graphs.find((item) => item.exportedVariableName === 'box');
       if (graph === undefined) throw new Error('missing container box');
-      const source = TSContext.runWithProjectRoot(root, () => new Generator(
+      const source = new Generator(
         graph,
         false,
         undefined,
         false,
         false,
         emitter,
-        undefined,
+        { root },
         undefined,
         undefined,
         { observation: true },
-      ).generate());
+      ).generate();
       const { box } = run(emitter, source, 'box');
       const seen: unknown[] = [];
       const stop = call(box, 'observe', (event: unknown) => {

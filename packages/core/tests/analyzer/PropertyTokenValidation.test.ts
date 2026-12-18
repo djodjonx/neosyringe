@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * Type validation tests for useProperty<T> + factory provider.
@@ -37,7 +38,7 @@ describe('useProperty<T> provider type validation', () => {
       });
     `;
 
-    const graph = new Analyzer(createProgram(code)).extract();
+    const graph = new Analyzer(createProgram(code), analysisContext()).extract();
     const errors = graph.errors?.filter(e => e.type === 'type-mismatch') ?? [];
 
     expect(errors.length).toBeGreaterThan(0);
@@ -59,7 +60,7 @@ describe('useProperty<T> provider type validation', () => {
       });
     `;
 
-    const graph = new Analyzer(createProgram(code)).extract();
+    const graph = new Analyzer(createProgram(code), analysisContext()).extract();
     const errors = graph.errors?.filter(e => e.type === 'type-mismatch') ?? [];
 
     expect(errors.length).toBeGreaterThan(0);
@@ -81,7 +82,7 @@ describe('useProperty<T> provider type validation', () => {
       });
     `;
 
-    const graph = new Analyzer(createProgram(code)).extract();
+    const graph = new Analyzer(createProgram(code), analysisContext()).extract();
     const errors = graph.errors?.filter(e => e.type === 'type-mismatch') ?? [];
 
     expect(errors.length).toBeGreaterThan(0);
@@ -101,7 +102,7 @@ describe('useProperty<T> provider type validation', () => {
       });
     `;
 
-    const graph = new Analyzer(createProgram(code)).extract();
+    const graph = new Analyzer(createProgram(code), analysisContext()).extract();
     const errors = graph.errors?.filter(e => e.type === 'type-mismatch') ?? [];
 
     expect(errors.length).toBeGreaterThan(0);
@@ -123,7 +124,7 @@ describe('useProperty<T> provider type validation', () => {
       });
     `;
 
-    const graph = new Analyzer(createProgram(code)).extract();
+    const graph = new Analyzer(createProgram(code), analysisContext()).extract();
     const typeErrors = graph.errors?.filter(e => e.type === 'type-mismatch') ?? [];
 
     expect(typeErrors.length).toBe(0);
@@ -143,7 +144,7 @@ describe('useProperty<T> provider type validation', () => {
       });
     `;
 
-    const graph = new Analyzer(createProgram(code)).extract();
+    const graph = new Analyzer(createProgram(code), analysisContext()).extract();
     const typeErrors = graph.errors?.filter(e => e.type === 'type-mismatch') ?? [];
 
     expect(typeErrors.length).toBe(0);
@@ -163,7 +164,7 @@ describe('useProperty<T> provider type validation', () => {
       });
     `;
 
-    const graph = new Analyzer(createProgram(code)).extract();
+    const graph = new Analyzer(createProgram(code), analysisContext()).extract();
     const typeErrors = graph.errors?.filter(e => e.type === 'type-mismatch') ?? [];
 
     expect(typeErrors.length).toBe(0);
@@ -184,7 +185,7 @@ describe('useProperty<T> provider type validation', () => {
       });
     `;
 
-    const graph = new Analyzer(createProgram(code)).extract();
+    const graph = new Analyzer(createProgram(code), analysisContext()).extract();
     const typeErrors = graph.errors?.filter(e => e.type === 'type-mismatch') ?? [];
 
     expect(typeErrors.length).toBe(0);
@@ -205,7 +206,7 @@ describe('useProperty<T> provider type validation', () => {
       });
     `;
 
-    const graph = new Analyzer(createProgram(code)).extract();
+    const graph = new Analyzer(createProgram(code), analysisContext()).extract();
     const typeErrors = graph.errors?.filter(e => e.type === 'type-mismatch') ?? [];
 
     expect(typeErrors.length).toBe(0);
@@ -229,7 +230,7 @@ describe('useProperty<T> provider type validation', () => {
       });
     `;
 
-    const graph = new Analyzer(createProgram(code)).extract();
+    const graph = new Analyzer(createProgram(code), analysisContext()).extract();
     const typeErrors = graph.errors?.filter(e => e.type === 'type-mismatch') ?? [];
     expect(typeErrors.length).toBe(0);
   });
@@ -251,7 +252,7 @@ describe('useProperty<T> provider type validation', () => {
       });
     `;
 
-    const graph = new Analyzer(createProgram(code)).extract();
+    const graph = new Analyzer(createProgram(code), analysisContext()).extract();
     const typeErrors = graph.errors?.filter(e => e.type === 'type-mismatch') ?? [];
     expect(typeErrors.length).toBeGreaterThan(0);
     expect(typeErrors[0].message).toContain('factory function');
@@ -274,7 +275,7 @@ describe('useProperty<T> provider type validation', () => {
     `;
 
     const program = createProgram(code);
-    const result = new Analyzer(program).extractForFile('test.ts');
+    const result = new Analyzer(program, analysisContext()).extractForFile('test.ts');
 
     const errors = result.errors.filter(e => e.type === 'type-mismatch');
     expect(errors.length).toBeGreaterThan(0);

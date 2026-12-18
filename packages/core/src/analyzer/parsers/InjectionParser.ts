@@ -1,6 +1,6 @@
 import type * as ts from 'typescript';
 import { TSContext } from '../../TSContext';
-import type { AliasTarget, TokenId, AnalysisError, CopiedBinding, FactoryDependency, SourceOrigin, TypeReference, ValidationMode } from '../types';
+import type { AliasTarget, AnalysisContext, TokenId, AnalysisError, CopiedBinding, FactoryDependency, SourceOrigin, TypeReference } from '../types';
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { TokenResolverService } from '../shared/TokenResolverService';
 import { containerKeyFor } from '../shared/registrationGraph';
@@ -122,7 +122,7 @@ export class InjectionParser {
     private readonly checker: ts.TypeChecker,
     private readonly tokenResolverService: TokenResolverService,
     private readonly program: ts.Program,
-    private readonly validation: ValidationMode = 'strict',
+    private readonly context: AnalysisContext,
   ) {}
 
   parse(
@@ -837,7 +837,7 @@ export class InjectionParser {
     }
 
     const dependenciesMissing = !dependenciesNode;
-    if (this.validation === 'strict' && !dependenciesNode) {
+    if (this.context.validation === 'strict' && !dependenciesNode) {
       return {
         type: 'unsupported',
         code: 'NEO_FACTORY_DEPENDENCIES_REQUIRED',
@@ -873,7 +873,7 @@ export class InjectionParser {
 
     const parsed = this.parseFactoryDependencies(dependenciesNode, obj, tokenText, sourceFile);
     if (!('__deps' in parsed)) return parsed;
-    if (this.validation === 'strict' && providerNode) {
+    if (this.context.validation === 'strict' && providerNode) {
       const escape = this.findCapturedContainerResolve(providerNode, tokenText, obj, sourceFile);
       if (escape) return escape;
       const contextErrors = this.findUndeclaredContextCalls(providerNode, parsed.deps, tokenText, sourceFile);
@@ -935,11 +935,11 @@ export class InjectionParser {
     let current: ts.Node | undefined = node;
     while (current) {
       if (TSContext.ts.isCallExpression(current) && this.isConfigCallee(current)) {
-        return containerKeyFor(current);
+        return containerKeyFor(current, this.context.root);
       }
       current = current.parent;
     }
-    return containerKeyFor(node);
+    return containerKeyFor(node, this.context.root);
   }
 
   private isConfigCallee(call: ts.CallExpression): boolean {

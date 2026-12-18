@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { GraphValidator } from '../../src/generator/GraphValidator';
+import { analysisContext } from '../helpers/analysisContext';
 
 describe('Analyzer Safety', () => {
   it('should throw error on duplicate registration', () => {
@@ -28,7 +29,7 @@ describe('Analyzer Safety', () => {
     };
 
     const program = ts.createProgram([fileName], {}, compilerHost);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
 
     const graph = analyzer.extract();
 
@@ -76,7 +77,7 @@ describe('Analyzer Safety', () => {
     };
 
     const program = ts.createProgram([fileName], {}, compilerHost);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
 // The duplicate with parent is detected by GraphValidator, not Analyzer

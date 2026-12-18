@@ -5,6 +5,7 @@ import { hasText, textAt } from '../helpers/tsPath';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { Generator } from '../../src/generator/Generator';
 import type { DependencyGraph } from '../../src/analyzer/types';
+import { analysisContext } from '../helpers/analysisContext';
 
 const ROOT = path.join(process.cwd(), 't05-runtime');
 const EMPTY_FILE = path.join(ROOT, 'empty.ts');
@@ -381,11 +382,11 @@ describe('T05 factory runtime', () => {
 
   beforeAll(() => {
     const program = createProgram(files);
-    analyzer = new Analyzer(program);
+    analyzer = new Analyzer(program, analysisContext());
     graphs = new Map();
     for (const graph of analyzer.extractAll()) graphs.set(graph.containerId, graph);
     compatibleGraphs = new Map();
-    for (const graph of new Analyzer(program, { validation: 'compatible' }).extractAll()) {
+    for (const graph of new Analyzer(program, analysisContext({ validation: 'compatible' })).extractAll()) {
       compatibleGraphs.set(graph.containerId, graph);
     }
   });

@@ -7,6 +7,7 @@ import { Analyzer } from '../../src/analyzer/Analyzer';
 import { stableCodeOf } from '../../src/analyzer/errors/stableDiagnostic';
 import { containerIROf } from '../../src/analyzer/ir';
 import type { AnalysisError } from '../../src/analyzer/types';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * E18 `scopeInputs` in the analyzer: a literal list of interface and property tokens is read, and everything else is
@@ -261,7 +262,7 @@ describe('E18 scope inputs diagnostics', () => {
   let analyzer: Analyzer;
 
   beforeAll(() => {
-    analyzer = new Analyzer(createProgram(files));
+    analyzer = new Analyzer(createProgram(files), analysisContext());
   });
 
   afterAll(() => {

@@ -363,7 +363,7 @@ function project(files: Record<string, string>): { program: ts.Program; graphs: 
     baseUrl: dir,
     paths: { '@djodjonx/neosyringe': [fileURLToPath(new URL('../../neosyringe/src/index.ts', import.meta.url))] },
   });
-  return { program, graphs: new Analyzer(program).extractAll(), dir };
+  return { program, graphs: new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAll(), dir };
 }
 
 describe('T23-P10 analysisSnapshot holds the texts the graphs copy from, read from the Program', () => {
@@ -453,9 +453,9 @@ describe('T23-P10 attachRewrites carries the use-site rewrites of a provider and
     if (!graph || !sourceFile) throw new Error('graphe absent');
     const checker = program.getTypeChecker();
     const usedTokens = new Map<string, UsedTokenEntry>();
-    const edits: readonly SourceEdit[] = collectUseSiteEdits(sourceFile, checker, usedTokens);
+    const edits: readonly SourceEdit[] = collectUseSiteEdits(sourceFile, checker, process.cwd(), usedTokens);
     if (mutate) for (const node of graph.nodes.values()) mutate(node.service);
-    attachRewrites(graph, sourceFile, edits, checker, usedTokens, new Map());
+    attachRewrites(graph, sourceFile, edits, checker, usedTokens, new Map(), { root: process.cwd() });
     const byToken = (name: string) => {
       const found = [...graph.nodes.values()].find((node) => node.service.tokenId.includes(name));
       if (!found) throw new Error(`missing ${name}`);

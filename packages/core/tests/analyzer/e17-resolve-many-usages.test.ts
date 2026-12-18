@@ -6,6 +6,7 @@ import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { textCallsResolve } from '../../src/analyzer/collectors/resolutionUsages';
 import type { AnalysisError } from '../../src/analyzer/types';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * E17 `resolveMany` in the analyzer: a literal list is read as one usage per element, at the position of that element;
@@ -239,7 +240,7 @@ describe('E17 resolveMany usages', () => {
 
   beforeAll(() => {
     program = createProgram(files);
-    analyzer = new Analyzer(program);
+    analyzer = new Analyzer(program, analysisContext());
   });
 
   afterAll(() => {
@@ -298,7 +299,7 @@ describe('E17 resolveMany usages', () => {
   });
 
   it('E17-P9 the same list is a warning in the compatible mode', () => {
-    const compatible = new Analyzer(program, { validation: 'compatible' });
+    const compatible = new Analyzer(program, analysisContext({ validation: 'compatible' }));
     const errors = usageErrors(compatible.extractForFile(DYNAMIC).errors);
     expect(errors.map((error) => `${error.code} ${error.severity}`)).toEqual([
       'NEO_UNKNOWN_CONTAINER warning',

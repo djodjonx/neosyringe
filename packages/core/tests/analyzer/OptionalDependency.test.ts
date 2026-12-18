@@ -3,6 +3,7 @@ import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { GraphValidator } from '../../src/generator/GraphValidator';
 import { Generator } from '../../src/generator/Generator';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * Optional dependencies: a constructor parameter marked `?` or typed
@@ -42,7 +43,7 @@ describe('Optional dependencies (build path — Analyzer.extract()/GraphValidato
         injections: [{ token: UserService }]
       });
     `;
-    const graph = new Analyzer(createProgram(fileName, fileContent)).extract();
+    const graph = new Analyzer(createProgram(fileName, fileContent), analysisContext()).extract();
     expect(() => new GraphValidator().validate(graph)).not.toThrow();
 
     const code = new Generator(graph, true).generate();
@@ -73,7 +74,7 @@ describe('Optional dependencies (build path — Analyzer.extract()/GraphValidato
     };
     const program = ts.createProgram([fileName], { strictNullChecks: true }, compilerHost);
 
-    const graph = new Analyzer(program).extract();
+    const graph = new Analyzer(program, analysisContext()).extract();
     expect(() => new GraphValidator().validate(graph)).not.toThrow();
   });
 
@@ -90,7 +91,7 @@ describe('Optional dependencies (build path — Analyzer.extract()/GraphValidato
         injections: [{ token: UserService }]
       });
     `;
-    const graph = new Analyzer(createProgram(fileName, fileContent)).extract();
+    const graph = new Analyzer(createProgram(fileName, fileContent), analysisContext()).extract();
     expect(() => new GraphValidator().validate(graph)).toThrow(/Missing injection.*ITelemetry/);
   });
 
@@ -112,7 +113,7 @@ describe('Optional dependencies (build path — Analyzer.extract()/GraphValidato
         ]
       });
     `;
-    const graph = new Analyzer(createProgram(fileName, fileContent)).extract();
+    const graph = new Analyzer(createProgram(fileName, fileContent), analysisContext()).extract();
     expect(() => new GraphValidator().validate(graph)).not.toThrow();
 
     const code = new Generator(graph, true, undefined, true, false, 'reference').generate();
@@ -140,14 +141,14 @@ describe('Optional dependencies (build path — Analyzer.extract()/GraphValidato
       });
     `;
     // Both consumers on one container: only the required one is refused.
-    const refused = new GraphValidator().validateAll(new Analyzer(createProgram('multi-optional.ts', source)).extract());
+    const refused = new GraphValidator().validateAll(new Analyzer(createProgram('multi-optional.ts', source), analysisContext()).extract());
     const multi = refused.errors.filter((error) => (error.code as string | undefined) === 'NEO_MULTI_REQUIRES_RESOLVE_ALL');
     expect(multi).toHaveLength(1);
     expect(multi[0].message).toContain("'Two'");
     expect(multi[0].message).toContain("'p'");
 
     // The CLI and editor path says the same: one error, on the required consumer only.
-    const viaFile = new Analyzer(createProgram('multi-optional.ts', source)).extractForFile('multi-optional.ts').errors
+    const viaFile = new Analyzer(createProgram('multi-optional.ts', source), analysisContext()).extractForFile('multi-optional.ts').errors
       .filter((error) => error.code === 'NEO_MULTI_REQUIRES_RESOLVE_ALL');
     expect(viaFile).toHaveLength(1);
     expect(viaFile[0].message).toContain("'Two'");
@@ -155,8 +156,8 @@ describe('Optional dependencies (build path — Analyzer.extract()/GraphValidato
 
     // The optional one alone builds, and both emitters hand `undefined`, the same instance twice.
     const alone = source.replace(/ *\{ token: Two \},\n/, '');
-    expect(new Analyzer(createProgram('multi-optional-only.ts', alone)).extractForFile('multi-optional-only.ts').errors).toEqual([]);
-    const graph = new Analyzer(createProgram('multi-optional-only.ts', alone)).extract();
+    expect(new Analyzer(createProgram('multi-optional-only.ts', alone), analysisContext()).extractForFile('multi-optional-only.ts').errors).toEqual([]);
+    const graph = new Analyzer(createProgram('multi-optional-only.ts', alone), analysisContext()).extract();
     expect(new GraphValidator().validateAll(graph).errors).toEqual([]);
     for (const emitter of ['reference', 'optimized'] as const) {
       const generator = new Generator(graph, true, undefined, true, false, emitter);
