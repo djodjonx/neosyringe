@@ -14,7 +14,7 @@ import {
   type UserCopy,
   realm,
 } from './fragments';
-import { dispatchIsLinear, emitDispatchField, emitDispatchRead, emitLinearRead, emitSlotAccessors, type DispatchEntry } from './dispatchEmitter';
+import { dispatchIsLinear, emitDispatchField, emitDispatchRead, emitLinearRead, emitSlotAccessors, slotLayout, type DispatchEntry } from './dispatchEmitter';
 import { factoryLeaseHelpers } from './factoryLeaseEmitter';
 import { READABLE_NAMES, type MemberNames } from './memberNames';
 import { formatTokenText, inlineRefs, type HelperRefs, type ModuleHelpers } from './moduleHelpers';
@@ -186,26 +186,24 @@ function tableFieldsOf(className: string, single: boolean, testOverrides: boolea
   private resolveListeners: ${listeners} = ${className}.__neoNoListeners;`;
 }
 
-/** The slots of a container or scope: one cell per sync class singleton, empty until it is built. */
+/**
+ * The cache of reads of a container or scope (see `emitDispatchRead`): `null` until the first miss, then `undefined`, then the chunks.
+ * `instances` is still where an instance lives.
+ */
 function slotField(slots: ReadonlyMap<TokenId, number>): string {
-  return slots.size === 0 ? '' : '\n  private _s: unknown[] = [];';
+  return slots.size === 0 ? '' : '\n  private _s: unknown[][] | null | undefined = null;';
 }
 
 /**
- * Takes the instance of a journal key out of its cache: the slot of a slotted token, the `instances` entry of any other. The slot of a
- * token is the number its row of the table answers.
+ * The store of a class of a slotted table, a static of the class: the accessor reads `instances` and stores through it in one expression.
+ * A static, not a member of the prototype: V8 keeps the prototype of a class in fast mode up to 1020 properties, and a class of 1000
+ * services already has 1019 (measured: one member more tripled the warm resolve). An async container journals the key while it initializes.
  */
-function undoMethod(className: string): string {
-  return `private _neoUndo(__neoKey: unknown): unknown {
-    const __neoSlot = (${className}.__neoDispatch ?? ${className}.__neoDispatchTable()).get(__neoKey);
-    if (typeof __neoSlot === 'number') {
-      const __neoHeld = this._s[__neoSlot];
-      this._s[__neoSlot] = undefined;
-      return __neoHeld;
-    }
-    const __neoInst = this.instances.get(__neoKey);
-    this.instances.delete(__neoKey);
-    return __neoInst;
+function setMethod(className: string, hasAsync: boolean): string {
+  return `private static __neoSet<T>(__neoBox: ${className}, __neoKey: unknown, __neoValue: T): T {
+    __neoBox.instances.set(__neoKey, __neoValue);${hasAsync ? `
+    if (__neoBox._initRunning) __neoBox._initJournal.push(__neoKey);` : ''}
+    return __neoValue;
   }`;
 }
 
@@ -298,7 +296,12 @@ function resolveInterior(input: OptimizedContainerInput, read: string, multiGuar
 function tableRead(input: OptimizedContainerInput, field: string, entries: readonly DispatchEntry[]): string {
   if (entries.length === 0) return '';
   if (dispatchIsLinear(entries, input.dispatchLinearMax)) return emitLinearRead(entries, 'single');
-  return emitDispatchRead(input.className, field, 'single', entries.some((entry) => entry.slot !== undefined) ? { listeners: !input.minimal } : undefined);
+  return emitDispatchRead(input.className, field, 'single', entries.some((entry) => entry.slot !== undefined) ? { listeners: !input.minimal, layout: slotLayout(slotCount(entries)) } : undefined);
+}
+
+/** The slots of a table: its number rows. */
+function slotCount(entries: readonly DispatchEntry[]): number {
+  return entries.filter((entry) => entry.slot !== undefined).length;
 }
 
 /** The table, and for a table with slots the static array of the accessors that serve them. */
@@ -416,7 +419,7 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   // one) and its `_direct_` accessors; the minimal profile has no `_get_`.
   const unified = !minimal && !closed;
   const observation = input.observation === true;
-  // Above the table threshold, a sync class singleton of an open container has a numbered slot (`_s`) and not an `instances` entry.
+  // Above the table threshold, a sync class singleton of an open container has a numbered row: a read of it is answered from the cache `_s`.
   const slots = slotsOf(input);
   const refs = refsOf(input);
   const inlined = new Map<TokenId, string>();
@@ -454,7 +457,7 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
     ...generateMultiFactories(graph, getImport, getForeignImport, hasAsync, closed, direct, copy, providerTypes, input.className, manyNames, observation, refs, input.names),
   ];
   const accessors = [
-    ...generateDirectAccessors(graph, sorted, getImport, hasAsync, { minimal, honourOverrides, single: unified }, refs.formatToken, providerTypes, inlined, aliasReadExpressions(graph, getImport, getForeignImport, providerTypes, honourOverrides, memberNames), memberNames, slots),
+    ...generateDirectAccessors(graph, sorted, getImport, hasAsync, { minimal, honourOverrides, single: unified }, refs.formatToken, providerTypes, inlined, aliasReadExpressions(graph, getImport, getForeignImport, providerTypes, honourOverrides, memberNames), memberNames, slots, input.className),
     ...generateDirectContributions(graph, hasAsync, providerTypes, memberNames),
   ];
   const needs = factoryContextNeeds(graph);
@@ -492,11 +495,11 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   );
 
   const initialize = hasAsync
-    ? generateInitializeMethod(graph, sorted, getImport, hasAsync, refs.formatToken, input.eagerLines, minimal, input.className, observation, input.reconfigurable, parents, input.lifeBase === undefined ? 'inline' : 'run', memberNames, slots.size > 0)
+    ? generateInitializeMethod(graph, sorted, getImport, hasAsync, refs.formatToken, input.eagerLines, minimal, input.className, observation, input.reconfigurable, parents, input.lifeBase === undefined ? 'inline' : 'run', memberNames)
     : input.eagerLines.length > 0
       ? generateEagerSyncInitialize(input.eagerLines, minimal, boundInitializeGuard(graph), input.reconfigurable)
       : generateSyncInitializeMethod(minimal, boundInitializeGuard(graph), input.reconfigurable);
-  const destroy = generateDestroyMethod(graph, sorted, getImport, refs.formatToken, hasAsync, minimal, observation, input.reconfigurable, slots);
+  const destroy = generateDestroyMethod(graph, sorted, getImport, refs.formatToken, hasAsync, minimal, observation, input.reconfigurable, slots.size > 0);
   const tableFields = minimal ? '' : tableFieldsOf(input.className, unified, input.testOverrides);
   const lifeHead = input.runtimeHelpers + input.assertRootMethod;
   const members: Piece[] = [
@@ -513,7 +516,7 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
     else input.shared.claim(id);
   }
   if (!minimal) {
-    members.push(generateOverrideMethods(graph, sorted, getImport, hasAsync, input.testOverrides, manyNames, refs.formatToken, observation, slots));
+    members.push(generateOverrideMethods(graph, sorted, getImport, hasAsync, input.testOverrides, manyNames, refs.formatToken, observation, slots.size > 0));
     members.push(eventMembers(input.className, unified));
   }
   if (honourOverrides) members.push(mockMethod());
@@ -523,10 +526,8 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   if (single) members.push(single);
   if (input.shared === undefined) members.push(formatTokenMember());
   else input.shared.claim('formatToken');
-  members.push(destroy);
-  // The rollback of a failed `initialize` reads a journal of token keys: it needs the slot of a key.
-  if (hasAsync && slots.size > 0) members.push(undoMethod(input.className));
-  members.push(resolveAllPublic);
+  if (slots.size > 0) members.push(setMethod(input.className, hasAsync));
+  members.push(destroy, resolveAllPublic);
   if (readsParentForAlias(graph)) members.push(parentReadMethod(input.notFoundErrorClassName, input.className, refs.formatToken));
   if (readsParentConstructorArg(graph, sorted)) {
     members.push(ctorArgReadMethod(

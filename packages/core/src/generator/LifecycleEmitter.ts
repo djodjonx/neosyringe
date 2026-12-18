@@ -342,17 +342,6 @@ function observedStep(observation: boolean, registration: string, step: string, 
 /** Cleared at the start of every `_runInitialize`, so a retry does not keep the previous step. */
 const resetFailedAt = 'this._neoFailedAt = undefined;';
 
-/**
- * What the rollback of a failed `initialize` does with one key of the journal: take the instance out of its cache. A container that has
- * slots asks `_neoUndo`, which knows the slot of a token (DirectEmitter); the others read and delete the map entry.
- */
-function rollbackRead(slotted: boolean): string {
-  return slotted
-    ? `const __neoInst = this._neoUndo(__neoKey) as ${MAYBE_DISPOSABLE};`
-    : `const __neoInst = this.instances.get(__neoKey) as ${MAYBE_DISPOSABLE};
-        this.instances.delete(__neoKey);`;
-}
-
 /** The no-cleanup path of `_runInitialize` rejects with the factory error itself. */
 const rethrowFactoryError = 'throw __neoInitError;';
 
@@ -615,7 +604,6 @@ export function generateInitializeMethod(
   parents = true,
   placement: 'inline' | 'run' = 'inline',
   members: MemberNames = READABLE_NAMES,
-  slotted = false,
 ): string {
   if (!hasAsync) return generateSyncInitializeMethod(minimal, boundInitializeGuard(graph), reconfigurable);
 
@@ -649,7 +637,7 @@ export function generateInitializeMethod(
   }
   lines.push(...eagerLines);
 
-  if (placement === 'run') return runInitialize(lines, observation, slotted);
+  if (placement === 'run') return runInitialize(lines, observation);
 
   // Joining the in-flight promise from a sync factory still on the stack deadlocks. Only the busy states refuse.
   // `initialize` is not `async`: a join answers the very promise the first call answered (`_initObserved`).
@@ -756,7 +744,8 @@ ${reconfigurable ? `    if (this._state === 'reconfiguring') return ${realm('Pro
       const __neoCleanup: unknown[] = [];
       const __neoSeen = new ${realm('Set')}();
       for (const __neoKey of [...this._initJournal].reverse()) {
-        ${rollbackRead(slotted)}
+        const __neoInst = this.instances.get(__neoKey) as ${MAYBE_DISPOSABLE};
+        this.instances.delete(__neoKey);
         if (__neoInst == null || this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) continue;
         __neoSeen.add(__neoInst);
         try {
@@ -814,7 +803,7 @@ ${reconfigurable ? `    if (this._state === 'reconfiguring') return ${realm('Pro
 }
 
 /** The graph half of `initialize`. The shell that calls it lives on {@link asyncLifeClass}. */
-function runInitialize(lines: readonly string[], observation: boolean, slotted: boolean): string {
+function runInitialize(lines: readonly string[], observation: boolean): string {
   return `protected async _runInitialize(): Promise<void> {
     this._initRunning = true;
     ${resetFailedAt}
@@ -827,7 +816,8 @@ function runInitialize(lines: readonly string[], observation: boolean, slotted: 
       const __neoCleanup: unknown[] = [];
       const __neoSeen = new ${realm('Set')}();
       for (const __neoKey of [...this._initJournal].reverse()) {
-        ${rollbackRead(slotted)}
+        const __neoInst = this.instances.get(__neoKey) as ${MAYBE_DISPOSABLE};
+        this.instances.delete(__neoKey);
         if (__neoInst == null || this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) continue;
         __neoSeen.add(__neoInst);
         try {
@@ -1173,8 +1163,6 @@ interface DisposalSlot {
   isAsync: boolean;
   guarded: boolean;
   late: boolean;
-  /** The slot number of the instance in `_s`, for a sync class singleton that has one. Absent: the instance is in `instances`. */
-  slot?: number;
 }
 
 /**
@@ -1285,12 +1273,11 @@ function combinedDisposals(
   graph: DependencyGraph,
   sorted: TokenId[],
   getImport: GetImport,
-  numbers: ReadonlyMap<TokenId, number> = new Map(),
 ): { slots: DisposalSlot[]; awaitClose: boolean } {
   const slots: DisposalSlot[] = [];
   const seen = new Set<string>();
   const factoryBuilt = new Set<string>();
-  const add = (id: string, service: ServiceDefinition, tokenKey: string, kind: 'unguarded' | 'guarded', slot?: number) => {
+  const add = (id: string, service: ServiceDefinition, tokenKey: string, kind: 'unguarded' | 'guarded') => {
     if (seen.has(id)) return;
     seen.add(id);
     if (service.type === 'factory') factoryBuilt.add(id);
@@ -1300,7 +1287,6 @@ function combinedDisposals(
       isAsync: !!service.isAsyncDisposable,
       guarded: kind === 'guarded',
       late: false,
-      ...(slot === undefined ? {} : { slot }),
     });
   };
 
@@ -1309,7 +1295,7 @@ function combinedDisposals(
     if (!node) continue;
     const kind = slotKind(node.service);
     if (kind === 'skip') continue;
-    add(`node:${tokenId}`, node.service, resolveTokenKey(node.service, getImport), kind, numbers.get(tokenId));
+    add(`node:${tokenId}`, node.service, resolveTokenKey(node.service, getImport), kind);
   }
 
   if (graph.multiNodes) {
@@ -1382,13 +1368,9 @@ function registrationOf(slot: DisposalSlot): string {
  * A member exists only when a slot of the graph reads it.
  */
 function disposeSlotMembers(slots: DisposalSlot[], awaitClose: boolean, observation: boolean): string {
-  const takeSlot = `private _neoTakeSlot(__neoSlot: number, __neoSeen: Set<unknown>): unknown {
-    const __neoInst = this._s[__neoSlot];
-    if (__neoInst === undefined || this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) return __neoSeen;
-    __neoSeen.add(__neoInst);
-    return __neoInst;
-  }`;
-  const take = `private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
+  const members = [
+    `private _neoMiss(__neoErrors: unknown[], __neoLost: unknown[], __neoError: unknown, __neoKey: unknown): void { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
+  private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
     if (!this.instances.has(__neoKey)) return __neoSeen;
     const __neoInst = this.instances.get(__neoKey);
     if (__neoInst != null) {
@@ -1396,14 +1378,7 @@ function disposeSlotMembers(slots: DisposalSlot[], awaitClose: boolean, observat
       __neoSeen.add(__neoInst);
     }
     return __neoInst;
-  }`;
-  // A reader that no slot calls is not written (a private member nobody reads is an error under `noUnusedLocals`).
-  const reads = [
-    ...(slots.some((slot) => slot.slot === undefined) ? [take] : []),
-    ...(slots.some((slot) => slot.slot !== undefined) ? [takeSlot] : []),
-  ];
-  const members = [
-    `private _neoMiss(__neoErrors: unknown[], __neoLost: unknown[], __neoError: unknown, __neoKey: unknown): void { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }${reads.map((read) => `\n  ${read}`).join('')}`,
+  }`,
   ];
   if (slots.some((slot) => !slot.late)) {
     members.push(`private _neoPend(__neoResult: unknown, __neoPending: unknown[], __neoKey: unknown): void {
@@ -1497,10 +1472,7 @@ function disposeSlot(slot: DisposalSlot, immediateAwait: boolean, observation: b
   const run = slot.guarded
     ? `const __neoD = this._neoDisposer(__neoG); if (__neoD) { ${finish('__neoD()', false)} }`
     : `const __neoInst = __neoG as ${DISPOSABLE}; ${finish('__neoInst.dispose()', true)}`;
-  // A slotted instance is read from its slot; the key is still what a failed disposal reports.
-  const take = slot.slot === undefined ? `this._neoTake(__neoK = ${slot.tokenKey}, __neoSeen)` : `this._neoTakeSlot(${slot.slot}, __neoSeen)`;
-  const key = slot.slot === undefined ? '' : `__neoK = ${slot.tokenKey}; `;
-  const body = `try { ${key}const __neoG = ${take}; if (__neoG !== __neoSeen) { ${run} } } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); }`;
+  const body = `try { const __neoG = this._neoTake(__neoK = ${slot.tokenKey}, __neoSeen); if (__neoG !== __neoSeen) { ${run} } } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); }`;
   return immediateAwait ? `{ let __neoLate: Promise<unknown> | undefined; ${body} if (__neoLate) await __neoLate; }` : body;
 }
 
@@ -1513,9 +1485,12 @@ function disposalFailure(formatToken: string): string {
   return `new ${realm('AggregateError')}(__neoErrors, '[' + this.name + '] disposal failed: ' + __neoLost.map(${formatToken}).join(', '))`;
 }
 
-/** What empties the caches of a container: the map, and the slots when it has any. */
+/**
+ * What empties the caches of a container: the map, and the cache of reads of its slots (`_s`, DirectEmitter) when it has any.
+ * A failed `initialize` rolls back from `instances` alone: the container refuses every read after it, so its cache is never read again.
+ */
 function clearLines(slotted: boolean): string[] {
-  return slotted ? ['this.instances.clear();', 'this._s.fill(undefined);'] : ['this.instances.clear();'];
+  return slotted ? ['this.instances.clear();', 'this._s = null;'] : ['this.instances.clear();'];
 }
 
 function sharedDisposalLines(slots: DisposalSlot[], awaitClose: boolean, observation = false, slotted = false): string[] {
@@ -1597,7 +1572,7 @@ export function generateOverrideMethods(
   names: ManyNames | undefined,
   formatToken: string,
   observation = false,
-  numbers: ReadonlyMap<TokenId, number> = new Map(),
+  slotted = false,
 ): string {
   const refused = `return ${realm('Promise')}.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));`;
   // Disabled: the members refuse and no reconfiguration, disposal of the cache or AggregateError is emitted. The full
@@ -1616,8 +1591,8 @@ export function generateOverrideMethods(
     ${refused}
   }`;
   }
-  const collected = combinedDisposals(graph, sorted, getImport, numbers);
-  const disposalBody = sharedDisposalLines(collected.slots, collected.awaitClose, observation, numbers.size > 0).join('\n    ');
+  const collected = combinedDisposals(graph, sorted, getImport);
+  const disposalBody = sharedDisposalLines(collected.slots, collected.awaitClose, observation, slotted).join('\n    ');
   // The refusals of the state, in the order the three methods test them: busy, destroyed, failed.
   const gates: Gate[] = [
     {
@@ -1716,12 +1691,12 @@ export function generateDestroyMethod(
   minimal = false,
   observation = false,
   reconfigurable = !minimal,
-  numbers: ReadonlyMap<TokenId, number> = new Map(),
+  slotted = false,
 ): string {
-  const collected = combinedDisposals(graph, sorted, getImport, numbers);
+  const collected = combinedDisposals(graph, sorted, getImport);
   // The disposal of one slot is written once, and only for a graph that has a slot (`_reconfigure` calls it too).
   const slotMember = collected.slots.length === 0 ? '' : `\n\n  ${disposeSlotMembers(collected.slots, collected.awaitClose, observation)}`;
-  const members = `${destroyMembers(graph, collected, formatToken, hasAsync, minimal, observation, reconfigurable, numbers.size > 0)}${slotMember}`;
+  const members = `${destroyMembers(graph, collected, formatToken, hasAsync, minimal, observation, reconfigurable, slotted)}${slotMember}`;
   return hasScopeInputs(graph) ? `${inputDestroyMethod()}\n\n  ${members}` : members;
 }
 

@@ -831,9 +831,8 @@ export const box = defineBuilderConfig({ name: 'Box', optimization: { mode: 'clo
     const code = build(source, { label: 'default' }).code;
     expect(code, 'the early slots are in members').toContain('this._neoDisposeEarly1(');
     expect(code, 'the late slots are in members').toContain('await this._neoDisposeLate1(');
-    // A slot of a sync class singleton reads its instance from its slot (`_neoTakeSlot`), any other slot through `_neoTake`.
-    const bodies = code.split('\n').filter((line) => /this\._neoTake(Slot)?\(/.test(line)).length;
-    expect(bodies, 'one `_neoTake` or `_neoTakeSlot` per slot, in members of at most 128 slots').toBe(slots);
+    const bodies = code.split('\n').filter((line) => line.includes('this._neoTake(')).length;
+    expect(bodies, 'one `_neoTake` per slot, in members of at most 128 slots').toBe(slots);
     await withBuilt(source, { label: 'default' }, {}, async (built) => {
       const box = built.box();
       for (let index = 0; index < pairs; index += 1) box.resolve(built.exports[`User${index}`]);
