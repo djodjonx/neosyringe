@@ -25,14 +25,15 @@ It is a property of the generator as it ships, not a noise.
 The budget is the constant `SIZE_BUDGET` in `scripts/ci/lib/size-budget.mjs`. It equals the measure below.
 Do not raise it. A change that lowers the measure records the lower number in both places.
 
-Measured on the one-cache-read change (base `b08caa2`), 2026-12-17, esbuild 0.27.2, Node 22. The bench builds with `debug` off,
-so its members have short names. A class built in place reads the instance cache once (`get`, no `has`), and an empty
-listener set is not iterated (before: full 385.15, minimal 366.15 on `b08caa2`):
+Measured on the slot change (base `fd5123a`), 2026-12-18, esbuild 0.27.2, Node 22. The bench builds with `debug` off,
+so its members have short names. Above the table threshold (size 1000) a sync class singleton is a numbered slot of the
+container: its accessor reads and writes `this._s[n]` and no longer names its token for the cache, and its row is a number
+(before: full 372.15, minimal 364.15 on `fd5123a`):
 
 | Profile | module.min at 100 | module.min at 1000 | bytes per service |
 |---|---|---|---|
-| full | 49750 | 384683 | 372.15 |
-| minimal | 48159 | 375896 | 364.15 |
+| full | 49750 | 376745 | 363.33 |
+| minimal | 48159 | 367905 | 355.27 |
 
 A test refuses a budget above the measure of this table (`budgetProblems`).
 

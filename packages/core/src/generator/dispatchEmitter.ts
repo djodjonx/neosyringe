@@ -12,6 +12,11 @@
  * key is used for that read only and is not stored: the next dynamic read builds it again, so a binding that arrives
  * later is never missed. With ESM output the same read throws at once, a binding not yet initialized.
  *
+ * Slots: above the threshold an open container may number its sync class singletons (`DispatchEntry.slot`). The row of such a token
+ * answers the number, and `_resolveInternal` reads the instance from the container's `_s` array: a filled slot with no listener
+ * is the answer, anything else calls the accessor of the slot (`__neoAcc`, one member per slot, in slot order). A row of any other
+ * registration stays its accessor. The numbers are the container's, never the table's: a scope has its own `_s` and shares the table.
+ *
  * A table of few rows is not worth that machinery. Each table is counted on its own rows: up to `DISPATCH_LINEAR_MAX`
  * rows it is the linear `if (token === key)` cases of the container, no static field, no method, no `Map`; with more rows
  * it is the shared table above. The two read the same way: the guards before, the fallbacks after.
@@ -46,6 +51,8 @@ export interface DispatchEntry {
   /** Produced by `resolveTokenKey`, never by interpolating a raw user string. */
   readonly keyExpression: string;
   readonly accessor: string;
+  /** A `single` row of a sync class singleton: its slot number. The row stores the number; `slotAccessors` of the table says which member serves it. */
+  readonly slot?: number;
   /** A `list` row read as a linear case: the body of the reader `accessor`, a statement that returns the list. */
   readonly inline?: string;
 }
@@ -65,6 +72,11 @@ function assertIdentifier(name: string): void {
 /** The member a row stores. It is unbound: the call site passes `this`. */
 function memberType(className: string, kind: DispatchKind): string {
   return kind === 'list' ? `(this: ${className}, token: unknown) => unknown[]` : `(this: ${className}) => unknown`;
+}
+
+/** The type of a row value: the member, or the slot number of a row that has one. */
+function rowType(className: string, kind: DispatchKind, slotted: boolean): string {
+  return slotted ? `number | (${memberType(className, kind)})` : memberType(className, kind);
 }
 
 /** A table of at most `linearMax` rows is the linear cases. */
@@ -99,29 +111,35 @@ export function emitDispatchField(
   assertIdentifier(field);
   const rows = entries.map((entry) => {
     if (!IDENTIFIER.test(entry.accessor)) throw new Error('invalid generated accessor');
-    return `__neoTable.set(${entry.keyExpression}, __neoP.${entry.accessor});`;
+    if (entry.slot !== undefined) return { text: `__neoTable.set(${entry.keyExpression}, ${entry.slot});`, prototype: false };
+    return { text: `__neoTable.set(${entry.keyExpression}, __neoP.${entry.accessor});`, prototype: true };
   });
-  // A body that holds rows reads the prototype once; a body with no rows declares no `__neoP` (`noUnusedLocals`).
+  const slotted = entries.some((entry) => entry.slot !== undefined);
+  // A body that holds a member row reads the prototype once; a body with none declares no `__neoP` (`noUnusedLocals`).
   const prototypeRead = `const __neoP = ${className}.prototype;`;
+  const bodyOf = (chunk: readonly { text: string; prototype: boolean }[]): string[] => [
+    ...(chunk.some((row) => row.prototype) ? [prototypeRead] : []),
+    ...chunk.map((row) => row.text),
+  ];
   const member = memberType(className, kind);
-  const table = `Map<unknown, ${member}>`;
+  const table = `Map<unknown, ${rowType(className, kind, slotted)}>`;
   // One body holds at most `FILL_CHUNK_MAX` rows: a longer table is filled by members, called in row order (see FILL_CHUNK_MAX).
-  const chunks: string[][] = [];
+  const chunks: (typeof rows)[] = [];
   if (rows.length > FILL_CHUNK_MAX) {
     for (let from = 0; from < rows.length; from += FILL_CHUNK_MAX) chunks.push(rows.slice(from, from + FILL_CHUNK_MAX));
   }
   const fill = chunks.length === 0
-    ? (rows.length === 0 ? '' : [prototypeRead, ...rows].join('\n      '))
+    ? bodyOf(rows).join('\n      ')
     : chunks.map((_, index) => `${className}.${field}Fill${index}(__neoTable);`).join('\n      ');
   const fillMembers = chunks.map((chunk, index) => `
   private static ${field}Fill${index}(__neoTable: ${table}): void {
-    ${[prototypeRead, ...chunk].join('\n    ')}
+    ${bodyOf(chunk).join('\n    ')}
   }`).join('');
   return `private static ${field}: ${table} | undefined;
   private static ${field}Table(): ${table} {
     let __neoTable = ${className}.${field};
     if (__neoTable === undefined) {
-      __neoTable = new ${realm('Map')}<unknown, ${member}>();
+      __neoTable = new ${realm('Map')}<unknown, ${rowType(className, kind, slotted)}>();
       ${fill}
       if (!__neoTable.has(undefined)) ${className}.${field} = __neoTable;
     }
@@ -130,13 +148,50 @@ export function emitDispatchField(
 }
 
 /**
+ * The static array that serves the slots of a table: `<field>Acc[n]` is the accessor of slot `n`, read from the prototype when the
+ * class is defined (a method needs no token, so there is no temporal dead zone to wait out). `accessors` are in slot order.
+ */
+export function emitSlotAccessors(className: string, field: string, accessors: readonly string[]): string {
+  assertIdentifier(className);
+  assertIdentifier(field);
+  for (const accessor of accessors) assertIdentifier(accessor);
+  const type = `Array<${memberType(className, 'single')}>`;
+  // `push` checks each member against the element type: a literal of thousands of members would infer a union of that many function types (TS2590).
+  // A statement holds at most `FILL_CHUNK_MAX` members.
+  const pushes: string[] = [];
+  for (let from = 0; from < accessors.length; from += FILL_CHUNK_MAX) {
+    pushes.push(`__neoAcc.push(${accessors.slice(from, from + FILL_CHUNK_MAX).map((accessor) => `__neoP.${accessor}`).join(', ')});`);
+  }
+  return `private static readonly ${field}Acc: ${type} = ((__neoP: ${className}): ${type} => {
+    const __neoAcc: ${type} = [];
+    ${pushes.join('\n    ')}
+    return __neoAcc;
+  })(${className}.prototype);`;
+}
+
+/**
  * The read of one table: a hit answers, a miss falls through to what follows. A stored `undefined` is the accessor's answer.
  * A built table is read from its field; the method runs only while the field is empty.
  */
-export function emitDispatchRead(className: string, field: string, kind: DispatchKind = 'single'): string {
+export function emitDispatchRead(
+  className: string,
+  field: string,
+  kind: DispatchKind = 'single',
+  /** The table has slots: a number row is read from `_s`. `listeners`: the container has resolve listeners, which a hit must still tell. */
+  slots?: { listeners: boolean },
+): string {
   assertIdentifier(className);
   assertIdentifier(field);
   const args = kind === 'list' ? ', token' : '';
-  return `const __neoRead = (${className}.${field} ?? ${className}.${field}Table()).get(token);
+  const slotRead = slots === undefined ? '' : slots.listeners
+    ? `
+    if (typeof __neoRead === 'number') {
+      const __neoHit = this._s[__neoRead];
+      if (__neoHit !== undefined && this.resolveListeners.size === 0) return __neoHit;
+      return ${className}.${field}Acc[__neoRead]!.call(this);
+    }`
+    : `
+    if (typeof __neoRead === 'number') return this._s[__neoRead] ?? ${className}.${field}Acc[__neoRead]!.call(this);`;
+  return `const __neoRead = (${className}.${field} ?? ${className}.${field}Table()).get(token);${slotRead}
     if (__neoRead !== undefined) return __neoRead.call(this${args});`;
 }
