@@ -49,24 +49,15 @@ Règle de version, avec `"bump-minor-pre-major": true` à la racine de `release-
 
 Aujourd'hui `packages/core` est en `3.2.0` et les six autres paquets sont en `0.x` (`.release-please-manifest.json:2-8`). Une plage `^0.3.0` n'accepte pas `0.4.0` : un consommateur ne reçoit pas une rupture sans le demander.
 
-### Versions fixées pour la ligne B
+### Les `release-as`
 
-`release-please-config.json` fixe une version par paquet avec `"release-as"` :
+Les six `release-as` de `release-please-config.json` appartenaient à la release du 2026-12-17. Cette release a publié leurs versions, puis les `release-as` ont été retirés. Laissés en place, ils font reproposer la version déjà publiée.
 
-| Paquet | Version publiée | `release-as` |
-|---|---|---|
-| `packages/neosyringe` | `0.3.0` (`.release-please-manifest.json:4`) | `0.4.0` |
-| `packages/unplugin` | `0.6.1` (`.release-please-manifest.json:8`) | `0.7.0` |
-| `packages/cli` | `0.4.1` (`.release-please-manifest.json:7`) | `0.5.0` |
-| `packages/lsp` | `0.4.6` (`.release-please-manifest.json:6`) | `0.5.0` |
-| `packages/ui` | `0.2.1` (`.release-please-manifest.json:3`) | `0.3.0` |
-| `packages/core` | `3.2.0` (`.release-please-manifest.json:5`) | `4.0.0` |
+`packages/vscode-extension` n'a jamais eu de `release-as`. `"bump-minor-pre-major": true` reste.
 
-`packages/vscode-extension` n'est pas fixé. `"bump-minor-pre-major": true` reste.
+Règle : un `release-as` est absent, ou strictement supérieur à la version du même paquet dans `.release-please-manifest.json`. La comparaison est numérique, sur la version majeure, la mineure et le correctif. Un `release-as` égal ou inférieur est refusé, comme tout `release-as` qui n'est pas de la forme `X.Y.Z`. `tests/ci/workflows.test.ts` applique cette règle aux deux fichiers.
 
-Pourquoi : aucun commit fusionné depuis la dernière release ne porte de `!`. Sans ces versions, release-please proposerait `0.3.1`, `0.6.2` et `3.3.0`. Ces versions sont dans la plage `^` des versions publiées : un consommateur recevrait la rupture sans la demander.
-
-À faire : dans la première pull request après la publication, le mainteneur retire tous les `release-as`. La documentation de release-please le dit : « once the release PR is merged you should either remove this or update it to a higher version ».
+Après chaque release, le mainteneur retire les `release-as` devenus égaux à la version publiée. La documentation de release-please le dit : « once the release PR is merged you should either remove this or update it to a higher version ».
 
 Les pages de référence de `docs/api/` datent leurs API avec une ligne `**Since:**`. Une entrée de référence qui décrit une API ajoutée après une release porte la ligne `- **Since:** unreleased`. Les pages de guide ne portent aucun marqueur de version. Dans la pull request de release, le mainteneur remplace chaque `unreleased` par ``- **Since:** `@djodjonx/<paquet>` X.Y.Z``, à la main, comme une étape de la liste de contrôle. Le paquet est celui qui publie l'API, et `X.Y.Z` est la version de cette release. `tests/ci/docs-since.test.ts` refuse toute autre forme, un paquet inconnu, une version au-dessus de celle du paquet et une ligne hors de `docs/api/`.
 

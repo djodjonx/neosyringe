@@ -14,33 +14,27 @@
     },
     "packages/ui": {
       "package-name": "@djodjonx/neosyringe-ui",
-      "changelog-path": "CHANGELOG.md",
-      "release-as": "0.3.0"
+      "changelog-path": "CHANGELOG.md"
     },
     "packages/neosyringe": {
       "package-name": "@djodjonx/neosyringe",
-      "changelog-path": "CHANGELOG.md",
-      "release-as": "0.4.0"
+      "changelog-path": "CHANGELOG.md"
     },
     "packages/core": {
       "package-name": "@djodjonx/neosyringe-core",
-      "changelog-path": "CHANGELOG.md",
-      "release-as": "4.0.0"
+      "changelog-path": "CHANGELOG.md"
     },
     "packages/lsp": {
       "package-name": "@djodjonx/neosyringe-lsp",
-      "changelog-path": "CHANGELOG.md",
-      "release-as": "0.5.0"
+      "changelog-path": "CHANGELOG.md"
     },
     "packages/cli": {
       "package-name": "@djodjonx/neosyringe-cli",
-      "changelog-path": "CHANGELOG.md",
-      "release-as": "0.5.0"
+      "changelog-path": "CHANGELOG.md"
     },
     "packages/unplugin": {
       "package-name": "@djodjonx/neosyringe-plugin",
-      "changelog-path": "CHANGELOG.md",
-      "release-as": "0.7.0"
+      "changelog-path": "CHANGELOG.md"
     }
   }
 }
