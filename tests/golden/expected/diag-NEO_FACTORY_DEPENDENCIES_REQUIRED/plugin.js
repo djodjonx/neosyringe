@@ -1,0 +1,1 @@
+// build failed: sources/diag-NEO_FACTORY_DEPENDENCIES_REQUIRED/container.ts:4:73 error NEO_FACTORY_DEPENDENCIES_REQUIRED

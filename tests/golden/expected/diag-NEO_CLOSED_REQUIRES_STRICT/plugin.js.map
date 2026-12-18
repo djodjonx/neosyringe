@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "sources/diag-NEO_CLOSED_REQUIRES_STRICT/container.ts"
+  ],
+  "names": [],
+  "mappings": "AAAA,SAAS,qBAAqB,eAAe,OAAO,SAAS;;;;;;;;;;;;;;;AAC7D,MAAM;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AACN,OAAO,MAAM,wKAAiI",
+  "sourcesContent": [
+    "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';\nclass Only {}\nexport const c = defineBuilderConfig({ name: 'GoldenClosed', optimization: { mode: 'closed', roots: [Only] }, injections: [{ token: Only }] });\n"
+  ]
+}

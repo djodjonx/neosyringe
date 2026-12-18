@@ -1,0 +1,10 @@
+[
+  {
+    "code": "NEO_TOKEN_BOUNDARY_UNSUPPORTED",
+    "severity": "error",
+    "message": "NEO_TOKEN_BOUNDARY_UNSUPPORTED: manifest-absent @acme/tokens Greeter. publish the token through a tokens manifest: neosyringe-check --tokens-manifest <file> --contract-version <v>, and reference it in package.json neosyringe.tokensManifest",
+    "file": "sources/diag-NEO_TOKEN_BOUNDARY_UNSUPPORTED/container.ts",
+    "start": 232,
+    "length": 91
+  }
+]

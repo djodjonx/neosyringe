@@ -1,0 +1,10 @@
+[
+  {
+    "code": "NEO_MISSING_PROVIDER",
+    "severity": "error",
+    "message": "Missing injection: 'A' required by 'B' is not registered in this builder nor its parents/extends",
+    "file": "sources/diag-NEO_MISSING_PROVIDER/container.ts",
+    "start": 202,
+    "length": 8
+  }
+]

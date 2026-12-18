@@ -1,0 +1,10 @@
+[
+  {
+    "code": "NEO_DUPLICATE_PROVIDER",
+    "severity": "error",
+    "message": "Duplicate registration: 'A' is already registered.",
+    "file": "sources/diag-NEO_DUPLICATE_PROVIDER/container.ts",
+    "start": 172,
+    "length": 8
+  }
+]

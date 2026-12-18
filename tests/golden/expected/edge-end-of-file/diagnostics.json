@@ -1,0 +1,10 @@
+[
+  {
+    "code": "NEO_CONFIG_UNSUPPORTED",
+    "severity": "error",
+    "message": "NEO_CONFIG_UNSUPPORTED: provider must be a class name or a namespace member; this expression is not read.",
+    "file": "sources/edge-end-of-file/container.ts",
+    "start": 183,
+    "length": 0
+  }
+]

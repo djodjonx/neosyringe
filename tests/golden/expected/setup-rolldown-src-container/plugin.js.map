@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "sources/setup-rolldown-src-container/container.ts"
+  ],
+  "names": [],
+  "mappings": "AAAA,IAAI,OAAO;AACX,GAAG,UAAU;AACb,SAAS,qBAAqB,eAAe,OAAO,SAAS;AAC7D,SAAS,KAAK,SAAS,gBAAgB,QAAQ,SAAS;AACxD,SAAS,cAAc,QAAQ,SAAS,KAAK;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAE7C,OAAO,MAAM,gLASX;AACF,IAAI,UAAU",
+  "sourcesContent": [
+    "// #region container\n// container.ts\nimport { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';\nimport { type ILogger, ConsoleLogger } from './services/logger';\nimport { UserService } from './services/user.service';\n\nexport const container = defineBuilderConfig({\n  name: 'AppContainer',\n  injections: [\n    // Bind interface to implementation\n    { token: useInterface<ILogger>(), provider: ConsoleLogger },\n\n    // Autowire class (dependencies resolved automatically)\n    { token: UserService }\n  ]\n});\n// #endregion container\n"
+  ]
+}

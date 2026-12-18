@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "sources/mode-closed/container.ts"
+  ],
+  "names": [],
+  "mappings": "AAAA,SAAS,qBAAqB,eAAe,OAAO,SAAS;;;;;;;;;;;;;;;AAC7D,MAAM,QAAQ,QAAQ,OAAO;AAC7B,MAAM,SAAS,YAAY,OAAO,OAAO;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AACzC,OAAO,MAAM,iLAAgK",
+  "sourcesContent": [
+    "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';\nclass Clock { now() { return 1; } }\nclass Report { constructor(public clock: Clock) {} }\nexport const report = defineBuilderConfig({ name: 'GoldenClosedMode', optimization: { mode: 'closed', roots: [Report] }, injections: [{ token: Clock }, { token: Report }] });\n"
+  ]
+}

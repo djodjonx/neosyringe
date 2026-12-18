@@ -1,0 +1,10 @@
+[
+  {
+    "code": "NEO_ROOT_NOT_EXPORTED",
+    "severity": "error",
+    "message": "NEO_ROOT_NOT_EXPORTED: 'RA' is not an exported root of this closed container.",
+    "file": "sources/diag-NEO_ROOT_NOT_EXPORTED/container.ts",
+    "start": 538,
+    "length": 13
+  }
+]

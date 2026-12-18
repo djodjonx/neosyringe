@@ -2,3 +2,5 @@
 * text=auto eol=lf
 # Historical audit inputs have pinned byte-level hashes: never convert them.
 audit/historical/** -text
+# The golden corpus is compared byte for byte: LF on every checkout, and never rewritten by a formatter.
+tests/golden/** text eol=lf

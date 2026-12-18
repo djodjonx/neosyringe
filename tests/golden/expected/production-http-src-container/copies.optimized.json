@@ -1,0 +1,20 @@
+[
+  {
+    "generatedStart": 437,
+    "sourceFile": "sources/production-http-src-container/container.ts",
+    "sourceStart": 1221,
+    "length": 16
+  },
+  {
+    "generatedStart": 4056,
+    "sourceFile": "sources/production-http-src-container/container.ts",
+    "sourceStart": 1478,
+    "length": 110
+  },
+  {
+    "generatedStart": 3731,
+    "sourceFile": "sources/production-http-src-container/container.ts",
+    "sourceStart": 2351,
+    "length": 130
+  }
+]

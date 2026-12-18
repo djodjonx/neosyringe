@@ -1,0 +1,10 @@
+[
+  {
+    "code": "NEO_UNKNOWN_CONTAINER",
+    "severity": "error",
+    "message": "NEO_UNKNOWN_CONTAINER: resolve receiver is not a known container",
+    "file": "sources/new-api-errors-receiver-function/receiver-function.ts",
+    "start": 272,
+    "length": 20
+  }
+]

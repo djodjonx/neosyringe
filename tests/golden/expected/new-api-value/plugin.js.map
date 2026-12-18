@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "sources/new-api-value/value.ts"
+  ],
+  "names": [],
+  "mappings": "AAAA,SAAS,qBAAqB,eAAe,OAAO,SAAS;;AAE7D,IAAI,OAAO;;;;;;;;;;;;;;;AACX,UAAU;AACV,EAAE,QAAQ;AACV,EAAE,OAAO;AACT;;AAEA,MAAM,6BAAkC;;;;qDAIE,EAAE,SAAS,OAAO,YAAY,OAAO;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAF/E,OAAO,MAAM,4KAGX;AACF,IAAI,UAAU;;AAEd,OAAO,SAAS,OAAO;AACvB,MAAM,OAAO;AACb,EAAE,MAAM,QAAQ,UAAU,QAAQ;AAClC,EAAE,MAAM,SAAS,UAAU,QAAQ;AACnC,MAAM,UAAU;AAChB,EAAE,OAAO,UAAU,SAAS,MAAM,UAAU;AAC5C",
+  "sourcesContent": [
+    "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';\n\n// #region value\ninterface AppConfig {\n  apiUrl: string;\n  debug: boolean;\n}\n\nconst config = useInterface<AppConfig>();\n\nexport const container = defineBuilderConfig({\n  name: 'ValueApp',\n  injections: [{ token: config, useValue: { apiUrl: 'http://localhost', debug: false } }],\n});\n// #endregion value\n\nexport function run(): string {\n  // #region resolve\n  const first = container.resolve(config);\n  const second = container.resolve(config);\n  // #endregion resolve\n  return first === second ? first.apiUrl : 'copied';\n}\n"
+  ]
+}

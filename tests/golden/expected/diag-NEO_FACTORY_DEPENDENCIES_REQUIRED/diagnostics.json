@@ -1,0 +1,10 @@
+[
+  {
+    "code": "NEO_FACTORY_DEPENDENCIES_REQUIRED",
+    "severity": "error",
+    "message": "NEO_FACTORY_DEPENDENCIES_REQUIRED: factory 'tok' requires a dependencies list.",
+    "file": "sources/diag-NEO_FACTORY_DEPENDENCIES_REQUIRED/container.ts",
+    "start": 203,
+    "length": 60
+  }
+]

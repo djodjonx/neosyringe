@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "sources/new-api-receiver-typeof/receiver-typeof.ts"
+  ],
+  "names": [],
+  "mappings": "AAAA,SAAS,sBAAsB,OAAO,SAAS;;;;;;;;;;;;;;;;AAE/C,MAAM;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AACN,OAAO,MAAM,qKAA4D;;AAEzE,GAAG,IAAI,WAAW,MAAM,IAAI,WAAW,IAAI,MAAM,QAAQ,GAAG,IAAI,OAAO;AACvE,SAAS,KAAK,KAAK,OAAO;AAC1B,EAAE,OAAO,IAAI,QAAQ;AACrB;AACA,OAAO,MAAM,YAAY,KAAK",
+  "sourcesContent": [
+    "import { defineBuilderConfig } from '@djodjonx/neosyringe';\n\nclass Repo {}\nexport const app = defineBuilderConfig({ injections: [{ token: Repo }] });\n\n// The annotation names the container: the build follows it and trusts it.\nfunction load(box: typeof app) {\n  return box.resolve(Repo);\n}\nexport const run = () => load(app);\n"
+  ]
+}

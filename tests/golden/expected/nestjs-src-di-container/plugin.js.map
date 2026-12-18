@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "sources/nestjs-src-di-container/di/container.ts"
+  ],
+  "names": [],
+  "mappings": "AAAA,SAAS,qBAAqB,eAAe,OAAO,SAAS;AAC7D,OAAO,OAAO,iBAAiB,SAAS,OAAO,EAAE,IAAI;AACrD,SAAS,wBAAwB,SAAS,eAAe,GAAG,OAAO,IAAI;AACvE,SAAS,cAAc,SAAS,OAAO,KAAK;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAE5C,OAAO,MAAM,iLAMX",
+  "sourcesContent": [
+    "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';\nimport type { ICatRepository } from '../domain/i-cat-repository';\nimport { InMemoryCatRepository } from '../infrastructure/in-memory-cat.repository';\nimport { CatsService } from '../domain/cats.service';\n\nexport const container = defineBuilderConfig({\n  name: 'CatsContainer',\n  injections: [\n    { token: useInterface<ICatRepository>(), provider: InMemoryCatRepository },\n    { token: CatsService },\n  ],\n});\n"
+  ]
+}

@@ -1,0 +1,10 @@
+[
+  {
+    "code": "NEO_TOKEN_UNSUPPORTED",
+    "severity": "error",
+    "message": "NEO_TOKEN_UNSUPPORTED: any",
+    "file": "sources/diag-NEO_TOKEN_UNSUPPORTED/container.ts",
+    "start": 206,
+    "length": 18
+  }
+]

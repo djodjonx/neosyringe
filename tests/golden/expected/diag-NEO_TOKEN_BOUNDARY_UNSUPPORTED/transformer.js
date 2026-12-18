@@ -1,0 +1,1 @@
+// build failed: [NeoSyringe] NEO_TOKEN_BOUNDARY_UNSUPPORTED: manifest-absent @acme/tokens Greeter. publish the token through a tokens manifest: neosyringe-check --tokens-manifest <file> --contract-version <v>, and reference it in package.json neosyringe.tokensManifest

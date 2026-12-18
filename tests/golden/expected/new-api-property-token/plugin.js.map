@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "sources/new-api-property-token/property-token.ts"
+  ],
+  "names": [],
+  "mappings": "AAAA,SAAS,qBAAqB,cAAc,OAAO,SAAS;;AAE5D,IAAI,OAAO,SAAS;;;;;;;;;;;;;;;AACpB,MAAM;AACN,EAAE;AACF,IAAI,SAAS,QAAQ;AACrB,IAAI,SAAS,SAAS;AACtB;AACA;;AAEA,MAAM,mDAAkD;AACxD,MAAM,qDAAoD;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;uCAKS,OAAO,QAAQ,IAAI,QAAQ;;;;;;;;;;;;uCAC1B,MAAM;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAJ1E,OAAO,MAAM,oLAOX;AACF,IAAI,UAAU,SAAS;;AAEvB,OAAO,SAAS,OAAO;AACvB,MAAM,OAAO;AACb,EAAE,MAAM,UAAU,UAAU,QAAQ;AACpC,EAAE,MAAM,QAAQ,EAAE,QAAQ,QAAQ,EAAE,QAAQ;AAC5C,MAAM,UAAU;AAChB,EAAE,OAAO;AACT",
+  "sourcesContent": [
+    "import { defineBuilderConfig, useProperty } from '@djodjonx/neosyringe';\n\n// #region property-token\nclass ApiService {\n  constructor(\n    readonly apiUrl: string,\n    readonly timeout: number,\n  ) {}\n}\n\nconst apiUrl = useProperty<string>(ApiService, 'apiUrl');\nconst timeout = useProperty<number>(ApiService, 'timeout');\n\nexport const container = defineBuilderConfig({\n  name: 'PropertyTokenApp',\n  injections: [\n    { token: apiUrl, useFactory: true, dependencies: [], provider: () => 'https://api.example.com' },\n    { token: timeout, useFactory: true, dependencies: [], provider: () => 5000 },\n    { token: ApiService },\n  ],\n});\n// #endregion property-token\n\nexport function run(): string {\n  // #region resolve\n  const service = container.resolve(ApiService);\n  const line = `${service.apiUrl} ${service.timeout}`;\n  // #endregion resolve\n  return line;\n}\n"
+  ]
+}

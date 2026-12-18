@@ -1,0 +1,292 @@
+/// <reference lib="esnext.disposable" />
+import { defineBuilderConfig } from '@djodjonx/neosyringe';
+
+// -- Shared helpers --
+function __neoSharedFormatToken(token: unknown): string {
+    if (typeof token === 'function') return token.name || '(anonymous)';
+    if (typeof token !== 'string') return String(token);
+    return token.replace(/_[a-f0-9]{6,12}$/i, '');
+  }
+function __neoSharedInstallAsyncDispose<T extends new (...args: never[]) => { destroy: () => Promise<void> }>(ctor: T): T {
+  const key = (Symbol as SymbolConstructor & { asyncDispose?: symbol }).asyncDispose;
+  if (key !== undefined && !Object.prototype.hasOwnProperty.call(ctor.prototype, key)) {
+    Object.defineProperty(ctor.prototype, key, { writable: true, configurable: true, value(this: { destroy: () => Promise<void> }): Promise<void> { return this.destroy(); } });
+  }
+  return ctor;
+}
+
+const closed: string[] = [];
+
+class Connection {
+  readonly name = 'connection';
+
+  dispose(): void {
+    closed.push(this.name);
+  }
+}
+
+class Repo {
+  readonly name = 'repo';
+
+  constructor(readonly connection: Connection) {}
+
+  async dispose(): Promise<void> {
+    closed.push(this.name);
+  }
+}
+
+// #region container
+// The container owns what it builds. `destroy()` calls `dispose()` once per instance, in the reverse order of construction.
+
+
+
+
+type __NeoToken_dd2ea4eb9a4233c9276f1eb1<T> =
+  | (new (...args: never[]) => T)
+  | { __brand: 'InterfaceToken'; __type: T }
+  | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
+type __NeoValues_dd2ea4eb9a4233c9276f1eb1<T extends readonly __NeoToken_dd2ea4eb9a4233c9276f1eb1<unknown>[]> = {
+  -readonly [K in keyof T]: T[K] extends __NeoToken_dd2ea4eb9a4233c9276f1eb1<infer V> ? V : never;
+};
+type __NeoOverrideEntry_dd2ea4eb9a4233c9276f1eb1 = readonly [__NeoToken_dd2ea4eb9a4233c9276f1eb1<unknown>, () => unknown];
+type __NeoOverrideInvalid_dd2ea4eb9a4233c9276f1eb1<E> = E extends __NeoOverrideEntry_dd2ea4eb9a4233c9276f1eb1
+  ? [ReturnType<E[1]>] extends [E[0] extends __NeoToken_dd2ea4eb9a4233c9276f1eb1<infer V> ? V : never] ? never : E
+  : E;
+type __NeoOverrideGuard_dd2ea4eb9a4233c9276f1eb1<E extends readonly __NeoOverrideEntry_dd2ea4eb9a4233c9276f1eb1[]> =
+  [{ [K in keyof E]: [__NeoOverrideInvalid_dd2ea4eb9a4233c9276f1eb1<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
+
+class NeoServiceNotFoundError_dd2ea4eb9a4233c9276f1eb1 extends Error {
+  constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
+}
+
+// -- Container --
+class NeoContainer_dd2ea4eb9a4233c9276f1eb1 {
+  static __neoInstalled?: typeof NeoContainer_dd2ea4eb9a4233c9276f1eb1;
+  private instances = new Map<unknown, unknown>();
+  private static readonly __neoNoListeners = new Set<(token: unknown, instance: unknown) => void>();
+  private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
+  private overrides: Map<unknown, () => unknown> = NeoContainer_dd2ea4eb9a4233c9276f1eb1.__neoNoOverrides;
+  private resolveListeners: Set<(token: unknown, instance: unknown) => void> = NeoContainer_dd2ea4eb9a4233c9276f1eb1.__neoNoListeners;
+  private _failure?: unknown;
+  private _closed = false;
+  private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } | undefined = undefined;
+  private _neoBorrow(__neoHeld: unknown): void {
+    if (typeof __neoHeld === 'function' || (typeof __neoHeld === 'object' && __neoHeld !== null)) {
+      if (this._borrowed === undefined) this._borrowed = new WeakSet<object>();
+      this._borrowed.add(__neoHeld as object);
+    }
+  }
+  private _destroyWork?: Promise<void> | undefined;
+
+  // -- Factories --
+  
+
+  // -- Accessors --
+  
+  private $a(): InstanceType<typeof Connection> {
+    let __neoValue: InstanceType<typeof Connection> = this.instances.get(Connection) as InstanceType<typeof Connection>;
+    if (__neoValue === undefined) {
+      __neoValue = new Connection();
+      this.instances.set(Connection, __neoValue);
+    }
+    this.notifyResolve(Connection, __neoValue);
+    return __neoValue;
+  }
+  
+  private $b(): InstanceType<typeof Repo> {
+    let __neoValue: InstanceType<typeof Repo> = this.instances.get(Repo) as InstanceType<typeof Repo>;
+    if (__neoValue === undefined) {
+      __neoValue = new Repo(this.$a());
+      this.instances.set(Repo, __neoValue);
+    }
+    this.notifyResolve(Repo, __neoValue);
+    return __neoValue;
+  }
+
+  constructor(
+    private name: string = 'NeoContainer'
+  ) {}
+
+  private _touchClosed(mark: boolean): boolean {
+    if (mark) this._closed = true;
+    return this._closed;
+  }
+  private _neoFail(code: string, detail: string, cause?: unknown): Error {
+    const error = new Error(code + ': [' + this.name + '] ' + detail) as Error & { code: string; cause?: unknown };
+    error.code = code;
+    if (arguments.length >= 3) error.cause = cause;
+    return error;
+  }
+
+  public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
+    if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
+    if (this._failure !== undefined) return Promise.reject(this._failure);
+    if (options?.signal?.aborted) return Promise.reject(options.signal.reason);
+    return Promise.resolve();
+  }
+
+  public createScope(): NeoContainer_dd2ea4eb9a4233c9276f1eb1 {
+    if (this._failure !== undefined) {
+    throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
+  }
+  if (this._touchClosed(false)) {
+    throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
+  }
+    return new NeoContainer_dd2ea4eb9a4233c9276f1eb1(this.name);
+  }
+
+  public override<T>(token: __NeoToken_dd2ea4eb9a4233c9276f1eb1<T>, factory: () => T): Promise<void>;
+  public override(_token: unknown, _factory: () => unknown): Promise<void> {
+    return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
+  }
+
+  public overrideMany<const E extends readonly (readonly [__NeoToken_dd2ea4eb9a4233c9276f1eb1<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard_dd2ea4eb9a4233c9276f1eb1<E>): Promise<void>;
+  public overrideMany(_entries: unknown): Promise<void> {
+    return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
+  }
+
+  public clearOverrides(): Promise<void> {
+    return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
+  }
+
+  /**
+   * Subscribes to container events — currently only 'resolve', fired with the
+   * token and the resolved instance every time resolve() succeeds (whether
+   * served from cache, freshly created, an override, or a parent/legacy
+   * container). Returns an unsubscribe function. A listener that throws is
+   * caught and ignored.
+   */
+  public on<K>(event: 'resolve', listener: (token: K, instance: unknown) => void): () => void;
+  public on(event: 'resolve', listener: (token: unknown, instance: unknown) => void): () => void {
+    if (this.resolveListeners === NeoContainer_dd2ea4eb9a4233c9276f1eb1.__neoNoListeners) this.resolveListeners = new Set();
+    this.resolveListeners.add(listener);
+    return () => { this.resolveListeners.delete(listener); };
+  }
+
+  private notifyResolve(token: unknown, instance: unknown): void {
+    if (this.resolveListeners.size === 0) return;
+    for (const listener of this.resolveListeners) {
+      try {
+        listener(token, instance);
+      } catch {
+        // A listener's own bug must never break the resolution it's observing.
+      }
+    }
+  }
+
+  public resolve<T>(token: __NeoToken_dd2ea4eb9a4233c9276f1eb1<T>): T;
+  public resolve(token: unknown): unknown;
+  public resolve(token: unknown): unknown {
+    return this._resolveInternal(token);
+  }
+
+  private _resolveInternal<T>(token: unknown): T;
+  private _resolveInternal(token: unknown): unknown {
+    if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
+    if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
+    
+    
+    if (token === Connection) return this.$a();
+    if (token === Repo) return this.$b();
+    throw new NeoServiceNotFoundError_dd2ea4eb9a4233c9276f1eb1(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
+  }
+
+  public async destroy(): Promise<void> {
+    if (this._destroyWork) return this._destroyWork;
+    if (this._touchClosed(false)) return Promise.resolve();
+    this._touchClosed(true);
+    const __neoRun = this._runDestroy();
+    this._destroyWork = __neoRun;
+    try {
+      await __neoRun;
+    } finally {
+      this._destroyWork = undefined;
+    }
+  }
+
+  private async _runDestroy(): Promise<void> {
+    const __neoSeen = new Set();
+    const __neoErrors: unknown[] = [];
+    const __neoLost: unknown[] = [];
+    let __neoK: unknown;
+    { let __neoLate: Promise<unknown> | undefined; try { const __neoG = this._neoTake(__neoK = Repo, __neoSeen); if (__neoG !== __neoSeen) { const __neoInst = __neoG as { dispose(): unknown }; const __neoResult = __neoInst.dispose(); __neoLate = this._neoLateEnd(__neoResult, __neoErrors, __neoLost, __neoK); } } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); } if (__neoLate) await __neoLate; }
+    { let __neoLate: Promise<unknown> | undefined; try { const __neoG = this._neoTake(__neoK = Connection, __neoSeen); if (__neoG !== __neoSeen) { const __neoInst = __neoG as { dispose(): unknown }; const __neoResult = __neoInst.dispose(); __neoLate = this._neoLateEnd(__neoResult, __neoErrors, __neoLost, __neoK); } } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); } if (__neoLate) await __neoLate; }
+    this.instances.clear();
+    this.overrides.clear();
+    this.resolveListeners.clear();
+    if (__neoErrors.length > 0) { const __neoDisposeFailure = new AggregateError(__neoErrors, '[' + this.name + '] disposal failed: ' + __neoLost.map(__neoSharedFormatToken).join(', ')); throw __neoDisposeFailure; }
+  }
+
+  private _neoMiss(__neoErrors: unknown[], __neoLost: unknown[], __neoError: unknown, __neoKey: unknown): void { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
+  private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
+    if (!this.instances.has(__neoKey)) return __neoSeen;
+    const __neoInst = this.instances.get(__neoKey);
+    if (__neoInst != null) {
+      if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) return __neoSeen;
+      __neoSeen.add(__neoInst);
+    }
+    return __neoInst;
+  }
+
+  private _neoLateEnd(__neoResult: unknown, __neoErrors: unknown[], __neoLost: unknown[], __neoKey: unknown): Promise<unknown> | undefined {
+    if (!(__neoResult && typeof (__neoResult as { then?: unknown }).then === 'function')) return undefined;
+    return Promise.resolve(__neoResult).then(undefined, (__neoDisposeError: unknown) => { this._neoMiss(__neoErrors, __neoLost, __neoDisposeError, __neoKey); });
+  }
+
+  public resolveAll<T>(token: __NeoToken_dd2ea4eb9a4233c9276f1eb1<T>): T[];
+  public resolveAll(token: unknown): unknown[];
+  public resolveAll(token: unknown): unknown[] {
+    return this._resolveAllInternal(token);
+  }
+
+  public resolveMany<const T extends readonly __NeoToken_dd2ea4eb9a4233c9276f1eb1<unknown>[]>(tokens: T): __NeoValues_dd2ea4eb9a4233c9276f1eb1<T>;
+  public resolveMany(tokens: readonly __NeoToken_dd2ea4eb9a4233c9276f1eb1<unknown>[]): unknown[] {
+    if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
+    if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
+    const __neoTokens = [...tokens];
+    const __neoValues: unknown[] = [];
+    for (const __neoToken of __neoTokens) __neoValues.push(this.resolve(__neoToken));
+    return __neoValues;
+  }
+
+  private _resolveAllInternal<T>(token: unknown): T[];
+  private _resolveAllInternal(token: unknown): unknown[] {
+    if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
+    if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
+    
+    return [];
+  }
+
+  // Debug data stripped at build time (see the plugin's `debug` option)
+  public get _graph() { return []; }
+  public get _dependencyGraph() { return []; }
+}
+type NeoContainer_dd2ea4eb9a4233c9276f1eb1AsyncDisposal = SymbolConstructor extends { readonly asyncDispose: infer K extends symbol } ? { [P in K]: () => Promise<void> } : Record<never, never>;
+interface NeoContainer_dd2ea4eb9a4233c9276f1eb1 extends NeoContainer_dd2ea4eb9a4233c9276f1eb1AsyncDisposal {}
+
+export const container = /* @__PURE__ */ new (NeoContainer_dd2ea4eb9a4233c9276f1eb1.__neoInstalled ??= __neoSharedInstallAsyncDispose(NeoContainer_dd2ea4eb9a4233c9276f1eb1))("DisposalApp");
+// #endregion container
+
+// #region using
+async function handle(): Promise<void> {
+  await using scope = container.createScope();
+  scope.resolve(Repo);
+} // `scope.destroy()` ran here: the repo closed, then the connection
+// #endregion using
+
+export async function run() {
+  await handle();
+  const afterUsing = [...closed];
+  closed.length = 0;
+
+  // #region destroy
+  const scope = container.createScope();
+  scope.resolve(Repo);
+  await scope.destroy();
+  const afterFirstDestroy = [...closed];
+  await scope.destroy();
+  // #endregion destroy
+
+  await container.destroy();
+  return { afterUsing, afterFirstDestroy, afterSecondDestroy: [...closed] };
+}

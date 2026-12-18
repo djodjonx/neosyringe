@@ -1,0 +1,10 @@
+[
+  {
+    "code": "NEO_UNDECLARED_FACTORY_DEP",
+    "severity": "error",
+    "message": "NEO_UNDECLARED_FACTORY_DEP: factory 'main' resolves a captured container instead of its context.",
+    "file": "sources/diag-NEO_UNDECLARED_FACTORY_DEP/container.ts",
+    "start": 356,
+    "length": 101
+  }
+]
