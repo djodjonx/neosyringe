@@ -210,7 +210,7 @@ describe('architecture ratchet', () => {
       rule: 'generator -> analyzer',
     });
     expect(baseline.globalCompilerReads).toBeGreaterThan(0);
-    expect(baseline.ambientRootReads).toBeGreaterThan(0);
+    expect(baseline.ambientRootReads).toBe(0);
 
     const printed = execFileSync('node', [command, '--json'], { cwd: repo, encoding: 'utf8', maxBuffer: 1 << 26 });
     expect(printed).toBe(stored);

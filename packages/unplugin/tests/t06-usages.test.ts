@@ -319,7 +319,7 @@ describe('T06 plugin usages', () => {
       transform(CONTAINER_A, path.join(dir, 'a.ts'));
       transform(CONTAINER_B, path.join(dir, 'b.ts'));
       const message = thrownMessage(buildEnd);
-      const analyzer = new Analyzer(programOf(dir, ['a.ts', 'b.ts', 'tokens.ts']));
+      const analyzer = new Analyzer(programOf(dir, ['a.ts', 'b.ts', 'tokens.ts']), { root: process.cwd(), validation: 'strict' });
       const errors = analyzer.extractForFile(path.join(dir, 'b.ts')).errors.filter(
         (error) => error.code === 'NEO_MISSING_PROVIDER' && error.message.startsWith('NEO_MISSING_PROVIDER: '),
       );

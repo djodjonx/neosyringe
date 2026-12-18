@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { GraphValidator } from '../../src/generator/GraphValidator';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * Tests for missing dependency validation.
@@ -46,7 +47,7 @@ describe('MissingDependencyValidator', () => {
       `;
 
       const program = createProgram('test.ts', source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const result = analyzer.extractForFile('test.ts');
 
       const missingErrors = result.errors.filter(e => e.type === 'missing');
@@ -73,7 +74,7 @@ describe('MissingDependencyValidator', () => {
       `;
 
       const program = createProgram('test.ts', source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const result = analyzer.extractForFile('test.ts');
 
       const missingErrors = result.errors.filter(e => e.type === 'missing');
@@ -97,7 +98,7 @@ describe('MissingDependencyValidator', () => {
       `;
 
       const program = createProgram('test.ts', source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const result = analyzer.extractForFile('test.ts');
 
       const missingErrors = result.errors.filter(e => e.type === 'missing');
@@ -125,7 +126,7 @@ describe('MissingDependencyValidator', () => {
       `;
 
       const program = createProgram('test.ts', source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const result = analyzer.extractForFile('test.ts');
 
       const missingErrors = result.errors.filter(e => e.type === 'missing');
@@ -159,7 +160,7 @@ describe('MissingDependencyValidator', () => {
       `;
 
       const program = createProgram('test.ts', source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const result = analyzer.extractForFile('test.ts');
 
       const missingErrors = result.errors.filter(e => e.type === 'missing');
@@ -191,7 +192,7 @@ describe('MissingDependencyValidator', () => {
       `;
 
       const program = createProgram('test.ts', source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const result = analyzer.extractForFile('test.ts');
 
       const missingErrors = result.errors.filter(e => e.type === 'missing');
@@ -222,7 +223,7 @@ describe('MissingDependencyValidator', () => {
       `;
 
       const program = createProgram('test.ts', source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const result = analyzer.extractForFile('test.ts');
 
       const missingErrors = result.errors.filter(e => e.type === 'missing');
@@ -263,7 +264,7 @@ describe('MissingDependencyValidator', () => {
       `;
 
       const program = createProgram('test.ts', source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const result = analyzer.extractForFile('test.ts');
 
       const missingErrors = result.errors.filter(e => e.type === 'missing');
@@ -305,7 +306,7 @@ describe('MissingDependencyValidator', () => {
       `;
 
       const program = createProgram('test.ts', source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const result = analyzer.extractForFile('test.ts');
 
       const missingErrors = result.errors.filter(e => e.type === 'missing');
@@ -336,7 +337,7 @@ describe('MissingDependencyValidator', () => {
       `;
 
       const program = createProgram('test.ts', source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const result = analyzer.extractForFile('test.ts');
 
       const missingErrors = result.errors.filter(e => e.type === 'missing');
@@ -360,7 +361,7 @@ describe('MissingDependencyValidator', () => {
       `;
 
       const program = createProgram('test.ts', source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const result = analyzer.extractForFile('test.ts');
 
       const missingErrors = result.errors.filter(e => e.type === 'missing');
@@ -386,7 +387,7 @@ describe('MissingDependencyValidator', () => {
       `;
 
       const program = createProgram('test.ts', source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const result = analyzer.extractForFile('test.ts');
 
       // Factory dependencies are handled at runtime via container.resolve()
@@ -417,7 +418,7 @@ describe('MissingDependencyValidator', () => {
       `;
 
       const program = createProgram('test.ts', source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const result = analyzer.extractForFile('test.ts');
 
       const missingErrors = result.errors.filter(e => e.type === 'missing');
@@ -439,7 +440,7 @@ describe('MissingDependencyValidator', () => {
       `;
 
       const program = createProgram('test.ts', source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const result = analyzer.extractForFile('test.ts');
 
       const missingErrors = result.errors.filter(e => e.type === 'missing');
@@ -461,7 +462,7 @@ describe('MissingDependencyValidator', () => {
       `;
 
       const program = createProgram('test.ts', source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const result = analyzer.extractForFile('test.ts');
 
       const missingErrors = result.errors.filter(e => e.type === 'missing');
@@ -483,7 +484,7 @@ describe('MissingDependencyValidator', () => {
       `;
 
       const program = createProgram('test.ts', source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const result = analyzer.extractForFile('test.ts');
 
       // No error because we can't determine the dependency type
@@ -520,7 +521,7 @@ describe('MissingDependencyValidator', () => {
       `;
 
       const program = createProgram('test.ts', source);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const result = analyzer.extractForFile('test.ts');
 
       const missingErrors = result.errors.filter(e => e.type === 'missing');
@@ -568,7 +569,7 @@ describe('MissingDependencyValidator', () => {
       };
 
       const program = createMultiFileProgram(files);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const result = analyzer.extractForFile('container.ts');
 
       const missingErrors = result.errors.filter(e => e.type === 'missing');
@@ -595,7 +596,7 @@ describe('MissingDependencyValidator', () => {
       };
 
       const program = createMultiFileProgram(files);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const result = analyzer.extractForFile('container.ts');
 
       const missingErrors = result.errors.filter(e => e.type === 'missing');
@@ -612,7 +613,7 @@ describe('MissingDependencyValidator', () => {
       class One { constructor(public p: IPlugin) {} }
     `;
     const multiErrors = (source: string) =>
-      new Analyzer(createProgram('test.ts', source)).extractForFile('test.ts').errors
+      new Analyzer(createProgram('test.ts', source), analysisContext()).extractForFile('test.ts').errors
         .filter((error) => error.code === 'NEO_MULTI_REQUIRES_RESOLVE_ALL');
 
     it('a required param of a multi-only token is one NEO_MULTI_REQUIRES_RESOLVE_ALL at the token property, local and inherited', () => {
@@ -639,7 +640,7 @@ describe('MissingDependencyValidator', () => {
 
       // Zero contribution is the plain missing provider (control): no multi error.
       const zero = new Analyzer(createProgram('test.ts', `${HEAD}
-        export const c = defineBuilderConfig({ injections: [ { token: One } ] });`)).extractForFile('test.ts').errors;
+        export const c = defineBuilderConfig({ injections: [ { token: One } ] });`), analysisContext()).extractForFile('test.ts').errors;
       expect(zero.filter((error) => error.code === 'NEO_MULTI_REQUIRES_RESOLVE_ALL')).toHaveLength(0);
       expect(zero.filter((error) => error.code === 'NEO_MISSING_PROVIDER')).toHaveLength(1);
 
@@ -675,7 +676,7 @@ describe('MissingDependencyValidator', () => {
       // The mixed error sits on the second registration of the token, whatever the order.
       for (const [order, second] of [[`${single} ${multi}`, multi], [`${multi} ${single}`, single]] as const) {
         const errors = new Analyzer(createProgram('test.ts', `${HEAD}
-          export const c = defineBuilderConfig({ injections: [ ${order} { token: One } ] });`))
+          export const c = defineBuilderConfig({ injections: [ ${order} { token: One } ] });`), analysisContext())
           .extractForFile('test.ts').errors;
         expect(errors.map((error) => error.message).filter((message) => message.includes(mixedText))).toHaveLength(1);
         expect(errors).toHaveLength(1);
@@ -691,7 +692,7 @@ describe('MissingDependencyValidator', () => {
 
     /** The build path on the same source: `Analyzer.extract()` then `GraphValidator`. */
     const graphErrors = (source: string) =>
-      new GraphValidator().validateAll(new Analyzer(createProgram('test.ts', source)).extract()).errors
+      new GraphValidator().validateAll(new Analyzer(createProgram('test.ts', source), analysisContext()).extract()).errors
         .filter((error) => (error.code as string | undefined) === 'NEO_MULTI_REQUIRES_RESOLVE_ALL');
     const shown = (errors: ReadonlyArray<{ message: string; node: ts.Node }>) =>
       errors.map((error) => `${error.node.getStart()} ${error.message}`).sort();

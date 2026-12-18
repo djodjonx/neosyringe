@@ -15,6 +15,7 @@ import { TSContext } from '../../src/TSContext';
 import { cycleEdges, type CycleMember } from '../../src/generator/cycleSearch';
 import { GraphValidator } from '../../src/generator/GraphValidator';
 import { createFastProgram, warmLibCache } from '../fastProgram';
+import { analysisContext } from '../helpers/analysisContext';
 
 const STUB_NAME = '/virtual/t13-stub.ts';
 const STUB_TEXT = 'export function defineBuilderConfig<T>(config: T): T { return config; }\n';
@@ -30,7 +31,7 @@ beforeAll(() => {
   };
   const program = createFastProgram([], options);
   const checker = program.getTypeChecker();
-  dependencyAnalyzer = new DependencyAnalyzer(checker, new TokenResolverService(checker));
+  dependencyAnalyzer = new DependencyAnalyzer(checker, new TokenResolverService(checker, process.cwd()));
 });
 
 function anchor(): { sourceFile: ts.SourceFile; call: ts.CallExpression } {
@@ -301,7 +302,7 @@ function realChain(size: number, loop: boolean): RealChecked {
     analyzerCount: 0,
   };
   try {
-    const analyzer = new Analyzer(programOf(fileName, chainSource(size, loop)));
+    const analyzer = new Analyzer(programOf(fileName, chainSource(size, loop)), analysisContext());
     const graphs = analyzer.extractAll();
     const graph = graphs[0];
     if (!graph) throw new Error('missing graph');
@@ -354,8 +355,9 @@ function cycleReports(
   fileName: string,
   source: string,
   pick: (graph: DependencyGraph) => boolean = () => true,
+  root?: string,
 ): { graph: Reported[]; modular: Reported[] } {
-  const analyzer = new Analyzer(programOf(fileName, source));
+  const analyzer = new Analyzer(programOf(fileName, source), analysisContext({ root }));
   const graph = analyzer.extractAll().find(pick);
   if (!graph) throw new Error('missing graph');
   const graphErrors = new GraphValidator().validateAll(graph).errors.filter((error) => error.code === 'NEO_CYCLE');
@@ -545,7 +547,7 @@ function corpusSource(kind: 'class' | 'factory' | 'all'): string {
 
 function corpusIds(kind: 'class' | 'factory' | 'all'): { graph: string[]; modular: string[] } {
   const fileName = `/virtual/t13-${kind}.ts`;
-  const analyzer = new Analyzer(programOf(fileName, corpusSource(kind)));
+  const analyzer = new Analyzer(programOf(fileName, corpusSource(kind)), analysisContext());
   const graph = analyzer.extractAll()[0];
   if (!graph) throw new Error(`missing ${kind} graph`);
   const validated = new GraphValidator().validateAll(graph);
@@ -703,7 +705,7 @@ describe('t13 deep graph', () => {
 
   it('P23 A to multi M to A', () => {
     const fileName = '/virtual/t13-anchor-multiAM.ts';
-    const analyzer = new Analyzer(programOf(fileName, MULTI_BACK));
+    const analyzer = new Analyzer(programOf(fileName, MULTI_BACK), analysisContext());
     const graph = analyzer.extractAll()[0];
     if (!graph) throw new Error('missing multi graph');
     const multi = [...(graph.multiNodes?.values() ?? [])][0]?.[0];
@@ -819,12 +821,10 @@ describe('t13 deep graph', () => {
 
   it('W5 GraphValidator anchors a cycle on the back-edge source', () => {
     // Values measured on 1934d9c: node, position and tokenId of the last node of the path.
-    // A tokenId hashes the file path relative to the project root (declarationOrigin), and the root
-    // falls back to process.cwd(). The root is pinned so the hashes do not depend on the checkout depth.
-    const [ab, abc] = TSContext.runWithProjectRoot('/virtual', () => [
-      cycleReports('/virtual/t13-anchor-ab.ts', ANCHOR_AB),
-      cycleReports('/virtual/t13-anchor-abc.ts', ANCHOR_ABC),
-    ]);
+    // A tokenId hashes the file path relative to the project root (declarationOrigin), and the helper's root
+    // is process.cwd(). The root is pinned so the hashes do not depend on the checkout depth.
+    const ab = cycleReports('/virtual/t13-anchor-ab.ts', ANCHOR_AB, undefined, '/virtual');
+    const abc = cycleReports('/virtual/t13-anchor-abc.ts', ANCHOR_ABC, undefined, '/virtual');
     expect(ab?.graph).toEqual([
       {
         message: 'Circular dependency detected: ClassA -> ClassB -> ClassA',

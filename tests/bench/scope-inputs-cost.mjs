@@ -108,7 +108,7 @@ function sourceOf(name) {
 
 function buildModule(core, name) {
   const text = sourceOf(name);
-  const graphs = new core.Analyzer(programOf(core.ts, text)).extractAll();
+  const graphs = new core.Analyzer(programOf(core.ts, text), { root: process.cwd(), validation: 'strict' }).extractAll();
   const graph = graphs[0];
   if (!graph) throw new Error(`${name}: no container`);
   const messages = [...(graph.errors ?? [])].filter((error) => error.severity !== 'warning').map((error) => error.message);

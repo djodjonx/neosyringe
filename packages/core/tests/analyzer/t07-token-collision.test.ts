@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { TSContext } from '../../src/TSContext';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * A published token and a local token that share one runtime key are a diagnostic
@@ -103,28 +104,24 @@ describe('token collision and a stored parse failure', () => {
     });
     const program = programOf(root);
     const source = appFile(program);
-    const analyzer = new Analyzer(program);
-    const result = TSContext.runWithProjectRoot(root, () => analyzer.extractForFile(source.fileName));
+    const analyzer = new Analyzer(program, analysisContext({ root }));
+    const result = analyzer.extractForFile(source.fileName);
     const collisions = result.errors.filter((error) => error.code === 'NEO_TOKEN_COLLISION');
     expect(collisions).toHaveLength(1);
     const error = collisions[0];
     if (error === undefined) throw new Error('diagnostic missing');
     expect(error.type).toBe('unsupported');
     expect(error.node.getStart()).toBe(source.text.indexOf('{ token: foreign'));
-    expect(() => TSContext.runWithProjectRoot(root, () => {
-      analyzer.extract();
-    })).not.toThrow();
+    expect(() => analyzer.extract()).not.toThrow();
   });
 
   it('extract() rethrows the stored useInterface error', () => {
     const root = project({ 'app.ts': BARE_INTERFACE });
     const program = programOf(root);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext({ root }));
     let caught: unknown;
     try {
-      TSContext.runWithProjectRoot(root, () => {
-        analyzer.extract();
-      });
+      analyzer.extract();
     } catch (error) {
       caught = error;
     }

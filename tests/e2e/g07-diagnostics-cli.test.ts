@@ -198,7 +198,7 @@ describe('G07 actionable diagnostics, CLI text / JSON / LSP', () => {
     const plugin = init({ typescript: ts });
     const service = plugin.create({
       languageService: { getSemanticDiagnostics: () => [], getProgram: () => program },
-      project: { projectService: { logger: { info: () => {}, loggingEnabled: () => false, startGroup: () => {}, endGroup: () => {} } } },
+      project: { getCurrentDirectory: () => project, projectService: { logger: { info: () => {}, loggingEnabled: () => false, startGroup: () => {}, endGroup: () => {} } } },
     } as never);
     const published = service.getSemanticDiagnostics(appFile);
     const lsp = published.find((item) => messageOf(item).includes('NEO_MISSING_PROVIDER'));

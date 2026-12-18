@@ -1,5 +1,6 @@
 import type * as ts from 'typescript';
-import type { DependencyGraph, AnalysisResult, AnalysisError, ValidationMode } from './types';
+import type { DependencyGraph, AnalysisResult, AnalysisError } from './types';
+import { assertAnalysisContext, type AnalysisContext } from '../model/analysisContext';
 import { snapshotFor, type ProjectSnapshot } from './snapshot';
 import { withOriginMemo } from './shared/projectRelative';
 
@@ -15,7 +16,7 @@ export {
  * One analysis serves every question about a program. `ConfigCollector.collect` is the only
  * discovery of builders and partials; graphs, diagnostics and resolve-call checks are all read
  * from that one collection, held in a snapshot that every `Analyzer` on the same immutable
- * `ts.Program` (with the same validation mode and project root) shares.
+ * `ts.Program` (with the same context: validation mode and project root) shares.
  *
  * - `extractAll()` and `extract()` build `DependencyGraph`s from the collection (see graphAdapter.ts).
  * - `extractAllErrors()` and `extractForFile()` return the diagnostics of the same snapshot; a file is
@@ -26,7 +27,7 @@ export {
  * @example
  * ```typescript
  * const program = TSContext.ts.createProgram(['src/container.ts'], compilerOptions);
- * const analyzer = new Analyzer(program);
+ * const analyzer = new Analyzer(program, { root: projectRoot, validation: 'strict' });
  *
  * // One graph per container, for CLI/build
  * const graphs = analyzer.extractAll();
@@ -40,16 +41,22 @@ export {
  */
 export class Analyzer {
   private program: ts.Program;
-  private validation: ValidationMode;
+  private context: AnalysisContext;
 
-  constructor(program: ts.Program, options?: { validation?: ValidationMode }) {
+  /**
+   * @param program - The program to analyse.
+   * @param context - The root its ids are measured from, and the validation mode. Both come from the caller: nothing is ambient.
+   * @throws TypeError when `context.root` is missing or empty.
+   */
+  constructor(program: ts.Program, context: AnalysisContext) {
+    assertAnalysisContext(context);
     this.program = program;
-    this.validation = options?.validation ?? 'strict';
+    this.context = context;
   }
 
   /** The analysis of this program, shared with every other analyzer on it. */
   private snapshot(): ProjectSnapshot {
-    return snapshotFor(this.program, this.validation);
+    return snapshotFor(this.program, this.context);
   }
 
   /**

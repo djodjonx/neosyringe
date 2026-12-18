@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
+import { analysisContext } from '../helpers/analysisContext';
 
 describe('Analyzer - Named Containers', () => {
   it('should extract the container name from defineBuilderConfig', () => {
@@ -24,7 +25,7 @@ describe('Analyzer - Named Containers', () => {
       };
 
       const program = ts.createProgram([fileName], {}, compilerHost);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const graph = analyzer.extract();
 
       expect(graph.containerName).toBe('AuthContainer');
@@ -50,7 +51,7 @@ describe('Analyzer - Named Containers', () => {
     };
 
     const program = ts.createProgram([fileName], {}, compilerHost);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     expect(graph.containerName).toBeUndefined();

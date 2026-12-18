@@ -6,6 +6,7 @@ import { Generator } from '../../src/generator/Generator';
 import { ModuleHelpers, NamePool, reservedNamesOf } from '../../src/generator/index';
 import { cacheLibHost, createFastProgram, warmLibCache } from '../fastProgram';
 import { named } from './t00-contract';
+import { analysisContext } from './analysisContext';
 
 /**
  * E17 (topic 17, `resolveMany`) build helper. It writes the generated container in place of the
@@ -140,7 +141,7 @@ export function build(source: string, options: BuildOptions = {}): Built {
   const files = new Map<string, string>([[fileName, source]]);
   for (const [path, text] of options.modules ?? []) files.set(`${directory}/${path}`, text);
   const program = programFor(files, options.lib);
-  const analyzer = options.validation ? new Analyzer(program, { validation: options.validation }) : new Analyzer(program);
+  const analyzer = options.validation ? new Analyzer(program, analysisContext({ validation: options.validation })) : new Analyzer(program, analysisContext());
   const graphs = analyzer.extractAll().filter((graph) => graph.sourceFileName === fileName);
   const ordered = [...graphs].sort((left, right) => (right.variableStatementStart ?? 0) - (left.variableStatementStart ?? 0));
   let code = source;

@@ -29,25 +29,25 @@ function createProgramFromSource(sourceCode: string, fileName = 'test.ts'): { pr
 describe('HashUtils', () => {
   describe('hashFilePath', () => {
     it('should generate consistent hash for same file', () => {
-      const hash1 = HashUtils.hashFilePath(__filename);
-      const hash2 = HashUtils.hashFilePath(__filename);
+      const hash1 = HashUtils.hashFilePath(__filename, process.cwd());
+      const hash2 = HashUtils.hashFilePath(__filename, process.cwd());
       expect(hash1).toBe(hash2);
     });
 
     it('should generate 8-character hex hash', () => {
-      const hash = HashUtils.hashFilePath(__filename);
+      const hash = HashUtils.hashFilePath(__filename, process.cwd());
       expect(hash).toMatch(/^[0-9a-f]{8}$/);
     });
 
     it('should generate different hashes for different files', () => {
-      const hash1 = HashUtils.hashFilePath('/path/to/file1.ts');
-      const hash2 = HashUtils.hashFilePath('/path/to/file2.ts');
+      const hash1 = HashUtils.hashFilePath('/path/to/file1.ts', process.cwd());
+      const hash2 = HashUtils.hashFilePath('/path/to/file2.ts', process.cwd());
       expect(hash1).not.toBe(hash2);
     });
 
     it('should handle Windows paths correctly', () => {
       // The function should normalize paths regardless of platform
-      const hash = HashUtils.hashFilePath('C:\\Users\\test\\file.ts');
+      const hash = HashUtils.hashFilePath('C:\\Users\\test\\file.ts', process.cwd());
       expect(hash).toMatch(/^[0-9a-f]{8}$/);
     });
   });
@@ -96,7 +96,7 @@ describe('HashUtils', () => {
       });
 
       if (interfaceSymbol) {
-        const tokenId = HashUtils.generateTokenId(interfaceSymbol, sourceFile);
+        const tokenId = HashUtils.generateTokenId(interfaceSymbol, sourceFile, process.cwd());
         expect(tokenId).toMatch(/^ILogger_[0-9a-f]{8}$/);
       } else {
         throw new Error('Interface symbol not found');
@@ -125,8 +125,8 @@ describe('HashUtils', () => {
       });
 
       if (symbol1 && symbol2) {
-        const tokenId1 = HashUtils.generateTokenId(symbol1, sourceFile1);
-        const tokenId2 = HashUtils.generateTokenId(symbol2, sourceFile2);
+        const tokenId1 = HashUtils.generateTokenId(symbol1, sourceFile1, process.cwd());
+        const tokenId2 = HashUtils.generateTokenId(symbol2, sourceFile2, process.cwd());
 
         expect(tokenId1).toMatch(/^ILogger_[0-9a-f]{8}$/);
         expect(tokenId2).toMatch(/^ILogger_[0-9a-f]{8}$/);
@@ -160,17 +160,12 @@ describe('HashUtils', () => {
     });
   });
 
-  describe('hashFilePath - TSContext.projectRoot consistency', () => {
-    afterEach(() => {
-      TSContext.projectRoot = process.cwd();
-    });
-
-    it('should use TSContext.projectRoot as the base for relative path computation', () => {
+  describe('hashFilePath - root consistency', () => {
+    it('should use the given root as the base for relative path computation', () => {
       const projectRoot = path.resolve('custom', 'project', 'root');
       const absolutePath = path.join(projectRoot, 'src', 'Logger.ts');
 
-      TSContext.projectRoot = projectRoot;
-      const hashWithProjectRoot = HashUtils.hashFilePath(absolutePath);
+      const hashWithProjectRoot = HashUtils.hashFilePath(absolutePath, projectRoot);
 
       const expectedRelative = path.relative(projectRoot, absolutePath).split(path.sep).join('/');
       const expectedHash = crypto.createHash('md5')

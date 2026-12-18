@@ -40,6 +40,7 @@ describe('LSP unsupported constructor diagnostic', () => {
       getProgram: () => program,
     },
     project: {
+      getCurrentDirectory: () => process.cwd(),
       projectService: {
         logger: {
           info: () => {},

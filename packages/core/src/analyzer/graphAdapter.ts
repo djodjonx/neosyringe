@@ -30,11 +30,13 @@ import { aliasMismatchMessage, aliasTypeMismatch } from './shared/aliasLinks';
 import { isRegistrationKeyNode } from './shared/registrationKeys';
 import { SHARED_STATEMENT_MESSAGE, UNSUPPORTED_SHAPE_MESSAGE, UnsupportedContainerShapeError } from './errors/registrationErrors';
 
-/** What the adapter needs from the analyzer: the checker, the shared token service and the validation mode. */
+/** What the adapter needs from the analyzer: the checker, the shared token service, the validation mode and the root. */
 export interface AdapterEnv {
   checker: ts.TypeChecker;
   tokens: TokenResolverService;
   validation: ValidationMode;
+  /** The root registration ids are measured from. */
+  root: string;
 }
 
 function isRejected(entry: ConfigGraph | RejectedBuilder): entry is RejectedBuilder {
@@ -572,7 +574,7 @@ export class GraphAdapter {
   }
 
   private addToGraph(isMulti: boolean, tokenId: TokenId, node: DependencyNode, graph: DependencyGraph): void {
-    stampRegistration(node.service, node.service.registrationNode, graph.containerKey);
+    stampRegistration(node.service, node.service.registrationNode, graph.containerKey, this.env.root);
     if (isMulti) {
       if (!graph.multiNodes) graph.multiNodes = new Map();
       const existing = graph.multiNodes.get(tokenId) ?? [];

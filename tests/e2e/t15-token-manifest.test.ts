@@ -174,15 +174,13 @@ describe('T15 token manifest', () => {
     manifest = readTokensManifest(readFileSync(manifestPath, 'utf8'));
     const resolved = resolveProject(producerRoot);
     const program = ts.createProgram(resolved.fileNames, resolved.options);
-    TSContext.runWithProjectRoot(producerRoot, () => {
-      const checker = program.getTypeChecker();
-      const service = new TokenResolverService(checker);
-      const userFile = resolved.fileNames.find((file) => path.basename(file) === 'types.ts');
-      const tokenFile = resolved.fileNames.find((file) => path.basename(file) === 'tokens.ts');
-      if (!userFile || !tokenFile) throw new Error('producer sources missing');
-      producerUserKey = service.getTypeId(variableType(program, userFile, 'userProbe'));
-      producerRepoKey = service.getTypeId(variableType(program, tokenFile, 'repoProbe'));
-    });
+    const checker = program.getTypeChecker();
+    const service = new TokenResolverService(checker, producerRoot);
+    const userFile = resolved.fileNames.find((file) => path.basename(file) === 'types.ts');
+    const tokenFile = resolved.fileNames.find((file) => path.basename(file) === 'tokens.ts');
+    if (!userFile || !tokenFile) throw new Error('producer sources missing');
+    producerUserKey = service.getTypeId(variableType(program, userFile, 'userProbe'));
+    producerRepoKey = service.getTypeId(variableType(program, tokenFile, 'repoProbe'));
   });
 
   afterAll(() => {
@@ -224,7 +222,7 @@ describe('T15 token manifest', () => {
       export const repoTokenProbe = UserRepoToken;
     `);
     const program = programFrom({ [file]: source });
-    const service = new TokenResolverService(program.getTypeChecker());
+    const service = new TokenResolverService(program.getTypeChecker(), process.cwd());
     expect(service.getTypeId(variableType(program, file, 'userProbe'))).toBe(producerUserKey);
     expect(service.resolveTokenId(identifier(program, file, 'UserToken'))).toBe(producerUserKey);
     expect(service.resolveTokenId(identifier(program, file, 'UserRepoToken'))).toBe(producerRepoKey);
@@ -243,7 +241,7 @@ describe('T15 token manifest', () => {
           'export const userProbe: User = null!;\n',
         ),
       });
-      const key = new TokenResolverService(program.getTypeChecker())
+      const key = new TokenResolverService(program.getTypeChecker(), process.cwd())
         .getTypeId(variableType(program, file, 'userProbe'));
       expect(key).not.toContain(root);
       expect(key).not.toContain('node_modules');
@@ -286,7 +284,7 @@ describe('T15 token manifest', () => {
       ),
     });
     const absentError = boundary(() => {
-      new TokenResolverService(absentProgram.getTypeChecker())
+      new TokenResolverService(absentProgram.getTypeChecker(), process.cwd())
         .getTypeId(variableType(absentProgram, absentFile, 'userProbe'));
     });
     expectBoundary(absentError, 'manifest-absent', '@acme/tokens');
@@ -298,7 +296,7 @@ describe('T15 token manifest', () => {
       badSchema.schemaVersion = 2;
       writeFileSync(manifestFile, JSON.stringify(badSchema));
       const schemaError = boundary(() => {
-        new TokenResolverService(checker).getTypeId(variableType(program, file, 'userProbe'));
+        new TokenResolverService(checker, process.cwd()).getTypeId(variableType(program, file, 'userProbe'));
       });
       expectBoundary(schemaError, 'schema-version', '@acme/tokens');
 
@@ -308,14 +306,14 @@ describe('T15 token manifest', () => {
       user.runtimeKey = 'User_deadbeef';
       writeFileSync(manifestFile, JSON.stringify(badKey));
       const keyError = boundary(() => {
-        new TokenResolverService(checker).getTypeId(variableType(program, file, 'userProbe'));
+        new TokenResolverService(checker, process.cwd()).getTypeId(variableType(program, file, 'userProbe'));
       });
       expectBoundary(keyError, 'runtime-key', '@acme/tokens');
     } finally {
       writeFileSync(manifestFile, original);
     }
 
-    const service = new TokenResolverService(checker);
+    const service = new TokenResolverService(checker, process.cwd());
     const unlisted = boundary(() => service.getTypeId(variableType(program, file, 'otherProbe')));
     expectBoundary(unlisted, 'token-not-listed', '@acme/tokens');
     expect(unlisted.message).toContain('Other');
@@ -342,7 +340,7 @@ describe('T15 token manifest', () => {
         export const otherProbe: UserC = null!;
       `),
     });
-    const service = new TokenResolverService(program.getTypeChecker());
+    const service = new TokenResolverService(program.getTypeChecker(), process.cwd());
     const leftKey = service.getTypeId(variableType(program, file, 'leftProbe'));
     const rightKey = service.getTypeId(variableType(program, file, 'rightProbe'));
     expect(leftKey).toBe(producerUserKey);
@@ -418,9 +416,9 @@ describe('T15 token manifest', () => {
         'export const userProbe: User = null!;\n',
       ),
     });
-    const directKey = new TokenResolverService(directProgram.getTypeChecker())
+    const directKey = new TokenResolverService(directProgram.getTypeChecker(), process.cwd())
       .getTypeId(variableType(directProgram, directFile, 'userProbe'));
-    const barrelKey = new TokenResolverService(barrelProgram.getTypeChecker())
+    const barrelKey = new TokenResolverService(barrelProgram.getTypeChecker(), process.cwd())
       .getTypeId(variableType(barrelProgram, barrelConsumer, 'userProbe'));
     expect(directKey).toBe(producerUserKey);
     expect(barrelKey).toBe(directKey);
@@ -451,7 +449,7 @@ describe('T15 token manifest', () => {
     const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, root);
     const program = ts.createProgram(parsed.fileNames, parsed.options);
     const app = path.join(root, 'app.ts');
-    const text = new TokenResolverService(program.getTypeChecker()).describeType(variableType(program, app, 'plainProbe'));
+    const text = new TokenResolverService(program.getTypeChecker(), process.cwd()).describeType(variableType(program, app, 'plainProbe'));
     expect(text).toContain('|pkg/@acme/plain/dist/index.d.ts|Plain|');
   });
 });
@@ -475,7 +473,7 @@ function publicAnalysis(dir: string, source: string): { errors: AnalysisError[];
   const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, dir);
   const program = ts.createProgram(parsed.fileNames, parsed.options);
   try {
-    return { errors: new Analyzer(program).extractAllErrors(), thrown: undefined };
+    return { errors: new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAllErrors(), thrown: undefined };
   } catch (error) {
     return { errors: [], thrown: error };
   }

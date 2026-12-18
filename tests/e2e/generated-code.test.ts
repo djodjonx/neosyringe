@@ -31,7 +31,7 @@ describe('E2E - Generated Code Validation', () => {
     };
 
     const program = ts.createProgram([fileName], {}, compilerHost);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, { root: process.cwd(), validation: 'strict' });
     const graph = analyzer.extract();
 
     const validator = new GraphValidator();

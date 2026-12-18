@@ -161,9 +161,9 @@ describe('T19 CLI explain and report', () => {
   beforeAll(() => {
     warmLibCache();
     const program = programFrom(files);
-    graphs = new Analyzer(program).extractAll();
-    strictErrors = new Analyzer(program).extractAllErrors();
-    compatibleErrors = new Analyzer(program, { validation: 'compatible' }).extractAllErrors();
+    graphs = new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAll();
+    strictErrors = new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAllErrors();
+    compatibleErrors = new Analyzer(program, { root: process.cwd(), validation: 'compatible' }).extractAllErrors();
     outDir = mkdtempSync(path.join(tmpdir(), 't19-cli-'));
   });
 

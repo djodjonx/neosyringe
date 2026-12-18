@@ -13,6 +13,7 @@ import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { Generator } from '../../src/generator/Generator';
+import { analysisContext } from '../helpers/analysisContext';
 
 function createMultiFileProgram(files: Record<string, string>): ts.Program {
   const host = ts.createCompilerHost({});
@@ -43,7 +44,7 @@ describe('DefaultExport integration (InjectionParser → Analyzer → Generator)
         `,
       };
 
-      const analyzer = new Analyzer(createMultiFileProgram(files));
+      const analyzer = new Analyzer(createMultiFileProgram(files), analysisContext());
       const graph = analyzer.extract();
 
       const node = [...graph.nodes.values()].find(n =>
@@ -69,7 +70,7 @@ describe('DefaultExport integration (InjectionParser → Analyzer → Generator)
         `,
       };
 
-      const analyzer = new Analyzer(createMultiFileProgram(files));
+      const analyzer = new Analyzer(createMultiFileProgram(files), analysisContext());
       const graph = analyzer.extract();
 
       const node = [...graph.nodes.values()].find(n =>
@@ -96,7 +97,7 @@ describe('DefaultExport integration (InjectionParser → Analyzer → Generator)
         `,
       };
 
-      const analyzer = new Analyzer(createMultiFileProgram(files));
+      const analyzer = new Analyzer(createMultiFileProgram(files), analysisContext());
       const graph = analyzer.extract();
 
       const node = [...graph.nodes.values()].find(n =>
@@ -121,7 +122,7 @@ describe('DefaultExport integration (InjectionParser → Analyzer → Generator)
         `,
       };
 
-      const analyzer = new Analyzer(createMultiFileProgram(files));
+      const analyzer = new Analyzer(createMultiFileProgram(files), analysisContext());
       const graph = analyzer.extract();
 
       const node = [...graph.nodes.values()][0];
@@ -147,7 +148,7 @@ describe('DefaultExport integration (InjectionParser → Analyzer → Generator)
         `,
       };
 
-      const analyzer = new Analyzer(createMultiFileProgram(files));
+      const analyzer = new Analyzer(createMultiFileProgram(files), analysisContext());
       const graph = analyzer.extract();
       const code = new Generator(graph, true).generate();
 
@@ -172,7 +173,7 @@ describe('DefaultExport integration (InjectionParser → Analyzer → Generator)
         `,
       };
 
-      const analyzer = new Analyzer(createMultiFileProgram(files));
+      const analyzer = new Analyzer(createMultiFileProgram(files), analysisContext());
       const graph = analyzer.extract();
       const code = new Generator(graph, true).generate();
 
@@ -197,7 +198,7 @@ describe('DefaultExport integration (InjectionParser → Analyzer → Generator)
         `,
       };
 
-      const analyzer = new Analyzer(createMultiFileProgram(files));
+      const analyzer = new Analyzer(createMultiFileProgram(files), analysisContext());
       const graph = analyzer.extract();
       const code = new Generator(graph, true).generate();
 
@@ -222,7 +223,7 @@ describe('DefaultExport integration (InjectionParser → Analyzer → Generator)
         `,
       };
 
-      const analyzer = new Analyzer(createMultiFileProgram(files));
+      const analyzer = new Analyzer(createMultiFileProgram(files), analysisContext());
       const graph = analyzer.extract();
       const code = new Generator(graph, true).generate();
 

@@ -6,6 +6,7 @@ import { Generator } from '../../src/generator/Generator';
 import { createFastProgram, warmLibCache } from '../fastProgram';
 import { checkStrict, formatDiagnostic, unsafeTypesMessage, type StrictDiagnostic } from '../helpers/t23-program';
 import { named, type ProductEmitter } from '../helpers/t00-contract';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * T23 B5, slice S3b (P8). A getter that builds a service has the type of the provider, so the argument
@@ -64,7 +65,7 @@ function emitOptimized(corpus: Corpus, options: { emitter?: ProductEmitter } = {
   host.directoryExists = (name) => name === dir || (directoryExists?.(name) ?? false);
   host.readFile = (name) => sources.get(name) ?? ts.sys.readFile(name);
   const program = createFastProgram([...sources.keys()], compilerOptions, host);
-  const graphs = new Analyzer(program).extractAll();
+  const graphs = new Analyzer(program, analysisContext()).extractAll();
   const code = new Generator(named(graphs, 'box'), false, dirname(userPath), true, false, options.emitter ?? 'optimized').generate();
   const extraFiles = Object.entries(corpus.files)
     .filter(([name]) => name !== 'main.ts')

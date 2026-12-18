@@ -3,6 +3,7 @@ import * as ts from 'typescript';
 import { tsPath, virtualResolved } from '../helpers/tsPath';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { ConfigCollector } from '../../src/analyzer/collectors/ConfigCollector';
+import { analysisContext } from '../helpers/analysisContext';
 
 const MISSING_A = "missing: Missing injection: 'A' required by 'Svc' is not registered in this builder nor its parents/extends";
 const UNBOUND_EXTENDS = "unsupported: NEO_CONFIG_UNSUPPORTED: an extends element must be written inline in defineBuilderConfig. Share registrations with definePartialConfig and list the partial in extends.";
@@ -185,11 +186,11 @@ function collect(program: ts.Program, fileName: string): {
   if (!app) throw new Error(`fichier absent: ${fileName}`);
   // The names a builder lists in `extends`, as the collector (the only discovery) reads them.
   const extendsReferences = new Set<string>();
-  const { configs } = new ConfigCollector(program, program.getTypeChecker()).collectAll();
+  const { configs } = new ConfigCollector(program, program.getTypeChecker(), analysisContext()).collectAll();
   for (const config of configs.values()) {
     for (const name of config.extendsRefs) extendsReferences.add(name);
   }
-  const analyzer = new Analyzer(program);
+  const analyzer = new Analyzer(program, analysisContext());
   return {
     errors: analyzer.extractAllErrors(),
     fileErrors: analyzer.extractForFile(app.fileName).errors,

@@ -134,7 +134,7 @@ function analyzeAll(providers = PROVIDERS, option = '', containers = 1, disposab
   host.fileExists = (fileName) => fileName === FIXTURE || exists(fileName);
   host.resolveModuleNames = (names, containing) => names.map((name) => ts.resolveModuleName(name, containing, options, host).resolvedModule);
   const program = ts.createProgram([FIXTURE], options, host);
-  const graphs = new Analyzer(program).extractAll();
+  const graphs = new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAll();
   if (graphs.length !== containers) throw new Error(`expected ${containers} container${containers === 1 ? '' : 's'}, got ${graphs.length}`);
   return graphs;
 }

@@ -8,6 +8,7 @@ import { stableCodeOf } from '../../src/analyzer/errors/stableDiagnostic';
 import { containerIROf } from '../../src/analyzer/ir';
 import type { AnalysisError, DependencyGraph } from '../../src/analyzer/types';
 import { GraphValidator } from '../../src/generator/GraphValidator';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * E20 `useExisting` in the analyzer: an alias is a registration of its own whose only dependency is its target. A
@@ -380,7 +381,7 @@ describe('E20 useExisting diagnostics', () => {
   let analyzer: Analyzer;
 
   beforeAll(() => {
-    analyzer = new Analyzer(createProgram(files));
+    analyzer = new Analyzer(createProgram(files), analysisContext());
   });
 
   afterAll(() => {
@@ -553,7 +554,7 @@ describe('E20 useExisting diagnostics', () => {
     let errors: readonly AnalysisError[] = [];
     let crashed: unknown;
     try {
-      errors = new Analyzer(createProgram(NO_NAME_FILES)).extractForFile(NONAME).errors;
+      errors = new Analyzer(createProgram(NO_NAME_FILES), analysisContext()).extractForFile(NONAME).errors;
     } catch (error) {
       crashed = error;
     }

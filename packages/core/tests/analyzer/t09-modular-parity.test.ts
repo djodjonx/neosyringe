@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import type { ServiceDefinition } from '../../src/analyzer/types';
 import { captureRoot, memoryProgram } from '../helpers/memoryModules';
+import { analysisContext } from '../helpers/analysisContext';
 
 const PART = captureRoot('parity-part.ts');
 const APP = captureRoot('parity-app.ts');
@@ -37,7 +38,7 @@ function fields(definition: ServiceDefinition | undefined): { ownership?: string
 
 describe('T09 modular parity', () => {
   it('T09-P17 modular path parity', () => {
-    const analyzer = new Analyzer(memoryProgram(new Map([[PART, PART_SOURCE], [APP, APP_SOURCE]])));
+    const analyzer = new Analyzer(memoryProgram(new Map([[PART, PART_SOURCE], [APP, APP_SOURCE]])), analysisContext());
     const legacy = analyzer.extractAll().find((graph) => graph.containerId === 'T09Host');
     const legacyDirect = [...(legacy?.nodes.values() ?? [])].find((node) => node.service.tokenId.includes('DirectPort'));
     const legacyPartial = [...(legacy?.nodes.values() ?? [])].find((node) => node.service.tokenId.includes('HeldPort'));

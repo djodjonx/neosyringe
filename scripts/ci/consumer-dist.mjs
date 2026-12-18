@@ -946,7 +946,7 @@ if (read.error) {
 const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, dir);
 const program = ts.createProgram(parsed.fileNames, parsed.options);
 const checker = program.getTypeChecker();
-const service = new TokenResolverService(checker);
+const service = new TokenResolverService(checker, process.cwd());
 const file = parsed.fileNames.find((name) => name.endsWith('resolve-token.mts'));
 if (!file) {
   console.error('missing resolve-token.mts');

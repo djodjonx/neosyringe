@@ -123,7 +123,7 @@ function compile(source) {
   const fileExists = host.fileExists.bind(host);
   host.fileExists = (name) => name === fileName || fileExists(name);
   const program = ts.createProgram([fileName], options, host);
-  const graph = new Analyzer(program).extractAll().find((candidate) => candidate.sourceFileName === fileName);
+  const graph = new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAll().find((candidate) => candidate.sourceFileName === fileName);
   if (!graph) throw new Error('missing graph');
   // testOverrides is the 5th argument of the Generator: `override`, `overrideMany` and `clearOverrides` are enabled.
   const generator = new Generator(graph, true, undefined, false, true);

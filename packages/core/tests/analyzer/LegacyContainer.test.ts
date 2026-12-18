@@ -3,6 +3,7 @@ import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { GraphValidator } from '../../src/generator/GraphValidator';
 import { Generator } from '../../src/generator/Generator';
+import { analysisContext } from '../helpers/analysisContext';
 
 describe('Legacy Container Integration', () => {
   const createProgram = (fileName: string, fileContent: string) => {
@@ -55,7 +56,7 @@ describe('Legacy Container Integration', () => {
       `;
 
       const program = createProgram(fileName, fileContent);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const graph = analyzer.extract();
 
       // Verify all legacy tokens are detected
@@ -106,7 +107,7 @@ describe('Legacy Container Integration', () => {
       `;
 
       const program = createProgram(fileName, fileContent);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const graph = analyzer.extract();
 
       const validator = new GraphValidator();
@@ -136,7 +137,7 @@ describe('Legacy Container Integration', () => {
       `;
 
       const program = createProgram(fileName, fileContent);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const graph = analyzer.extract();
 
       const validator = new GraphValidator();
@@ -174,7 +175,7 @@ describe('Legacy Container Integration', () => {
       `;
 
       const program = createProgram(fileName, fileContent);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const graph = analyzer.extract();
 
       const generator = new Generator(graph);
@@ -227,7 +228,7 @@ describe('Legacy Container Integration', () => {
       `;
 
       const program = createProgram(fileName, fileContent);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const graph = analyzer.extract();
 
       // Should have ILogger as local node
@@ -279,7 +280,7 @@ describe('Legacy Container Integration', () => {
       `;
 
       const program = createProgram(fileName, fileContent);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const graph = analyzer.extract();
 
       // AuthService should be available (transitively)

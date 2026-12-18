@@ -24,7 +24,7 @@ describe('E2E - Local Tokens Object', () => {
     };
 
     const program = ts.createProgram([fileName], {}, compilerHost);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, { root: process.cwd(), validation: 'strict' });
     const graph = analyzer.extract();
 
     const validator = new GraphValidator();

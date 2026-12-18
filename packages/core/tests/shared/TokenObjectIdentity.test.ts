@@ -5,6 +5,7 @@ import { TokenResolverService } from '../../src/analyzer/shared/TokenResolverSer
 import type { AnalysisError, DependencyGraph } from '../../src/analyzer/types';
 import { Generator } from '../../src/generator';
 import { fixturePath, type Files, tokenObjectProgram } from '../helpers/tokenObjectProgram';
+import { analysisContext } from '../helpers/analysisContext';
 
 const HEAD = `
 import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
@@ -156,7 +157,7 @@ interface Read {
 
 function read(files: Files): Read {
   const program = tokenObjectProgram(files);
-  const analyzer = new Analyzer(program);
+  const analyzer = new Analyzer(program, analysisContext());
   return { graphs: analyzer.extractAll(), errors: analyzer.extractAllErrors(), program };
 }
 
@@ -223,9 +224,9 @@ describe('A token read from an object keeps the identity of its own useInterface
         }
       };
       // Three instances of the three call paths (snapshot, use-site collector, use-site rewrite), asked in different orders.
-      const snapshot = new TokenResolverService(checker);
-      const collector = new TokenResolverService(checker);
-      const rewrite = new TokenResolverService(checker);
+      const snapshot = new TokenResolverService(checker, process.cwd());
+      const collector = new TokenResolverService(checker, process.cwd());
+      const rewrite = new TokenResolverService(checker, process.cwd());
       const [logger, repo] = tokens as [ts.Expression, ts.Expression];
       const fromSnapshot = [verdict(snapshot, logger), verdict(snapshot, repo)];
       const fromCollector = [verdict(collector, repo), verdict(collector, logger)].reverse();

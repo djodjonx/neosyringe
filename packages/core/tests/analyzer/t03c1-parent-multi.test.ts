@@ -4,6 +4,7 @@ import { ConfigCollector } from '../../src/analyzer/collectors/ConfigCollector';
 import { TokenResolver } from '../../src/analyzer/resolvers/TokenResolver';
 import { createVirtualProgram } from '../helpers/createVirtualProgram';
 import { captureRoot, memoryProgram } from '../helpers/memoryModules';
+import { analysisContext } from '../helpers/analysisContext';
 
 const FILE = captureRoot('multi.ts');
 
@@ -78,7 +79,7 @@ const GHOST = fixture(
 );
 
 function codesOf(files: ReadonlyMap<string, string>): string[] {
-  const analyzer = new Analyzer(memoryProgram(files));
+  const analyzer = new Analyzer(memoryProgram(files), analysisContext());
   const all = analyzer.extractAllErrors().map((error) => error.code ?? error.type);
   const forFile = analyzer.extractForFile(FILE).errors.map((error) => error.code ?? error.type);
   expect(forFile).toEqual(all);
@@ -95,7 +96,7 @@ describe('T03 C1 { all } reaches the multi tokens of the parent and the partials
   });
 
   it('W7 a closed parent still refuses { all } for a private multi token', () => {
-    const errors = new Analyzer(memoryProgram(CLOSED_PRIVATE)).extractAllErrors();
+    const errors = new Analyzer(memoryProgram(CLOSED_PRIVATE), analysisContext()).extractAllErrors();
     expect(errors.map((error) => error.code)).toEqual(['NEO_MISSING_PROVIDER']);
     expect(errors[0]?.message).toContain("Missing injection: 'Secret'");
   });
@@ -109,13 +110,13 @@ describe('T03 C1 { all } reaches the multi tokens of the parent and the partials
   });
 
   it('W7 a multi token that nobody registers is still reported once', () => {
-    const errors = new Analyzer(memoryProgram(GHOST)).extractAllErrors();
+    const errors = new Analyzer(memoryProgram(GHOST), analysisContext()).extractAllErrors();
     expect(errors.map((error) => error.code)).toEqual(['NEO_MISSING_PROVIDER']);
     expect(errors[0]?.message).toContain("Missing injection: 'Plugin'");
   });
 
   it('W7 a closed parent does not hand on the multi tokens of its own parent', () => {
-    const errors = new Analyzer(memoryProgram(CLOSED_MIDDLE)).extractAllErrors();
+    const errors = new Analyzer(memoryProgram(CLOSED_MIDDLE), analysisContext()).extractAllErrors();
     expect(errors.map((error) => error.code)).toEqual(['NEO_MISSING_PROVIDER']);
     expect(errors[0]?.message).toContain("Missing injection: 'Plugin'");
   });
@@ -130,7 +131,7 @@ describe('T03 C1 { all } reaches the multi tokens of the parent and the partials
       '',
     ].join('\n');
     const program = createVirtualProgram('t03c1-multi-loop.ts', source);
-    const configs = new ConfigCollector(program, program.getTypeChecker()).collect();
+    const configs = new ConfigCollector(program, program.getTypeChecker(), analysisContext()).collect();
     const first = [...configs.values()].find((config) => config.name === 'first');
     if (!first) throw new Error('missing builder first');
     const found = new TokenResolver().resolveInheritedMultiTokens(first, configs);

@@ -5,6 +5,7 @@ import { hasText, textAt } from '../helpers/tsPath';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { Generator } from '../../src/generator/Generator';
 import type { DependencyGraph } from '../../src/analyzer/types';
+import { analysisContext } from '../helpers/analysisContext';
 
 const ROOT = path.join(process.cwd(), 't07-runtime');
 const READ_FILE = path.join(ROOT, 'read.ts');
@@ -650,7 +651,7 @@ describe('T07 initialisation runtime', () => {
   beforeAll(() => {
     const program = createProgram(files);
     graphs = new Map();
-    for (const graph of new Analyzer(program).extractAll()) graphs.set(graph.containerId, graph);
+    for (const graph of new Analyzer(program, analysisContext()).extractAll()) graphs.set(graph.containerId, graph);
   });
 
   afterEach(async () => {

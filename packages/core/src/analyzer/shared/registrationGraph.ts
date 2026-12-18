@@ -20,18 +20,18 @@ interface ParameterSlot {
 }
 
 /** `${project-relative POSIX path}:${node start}`. Stable across two runs of one program. */
-export function registrationIdFor(file: ts.SourceFile, node: ts.Node): string {
-  return `${declarationOrigin(file.fileName)}:${node.getStart()}`;
+export function registrationIdFor(file: ts.SourceFile, node: ts.Node, root: string): string {
+  return `${declarationOrigin(file.fileName, root)}:${node.getStart()}`;
 }
 
 /**
  * Hash of the project-relative POSIX path, the call position and the config text.
  * The container name is not an input. The result is not an absolute path.
  */
-export function containerKeyFor(node: ts.Node): string {
+export function containerKeyFor(node: ts.Node, root: string): string {
   const sourceFile = node.getSourceFile();
   return HashUtils.generateContainerId(
-    declarationOrigin(sourceFile.fileName),
+    declarationOrigin(sourceFile.fileName, root),
     node.getStart(),
     node.getText(),
   );
@@ -78,8 +78,9 @@ export function stampRegistration(
   definition: ServiceDefinition,
   node: ts.Node,
   containerKey: string | undefined,
+  root: string,
 ): void {
-  definition.registrationId = registrationIdFor(node.getSourceFile(), node);
+  definition.registrationId = registrationIdFor(node.getSourceFile(), node, root);
   if (definition.ownership !== 'borrowed') definition.ownership = 'owned';
   if (definition.type === 'value') {
     definition.capturedInContainerId = containerKey;

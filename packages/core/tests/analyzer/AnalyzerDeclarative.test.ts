@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
+import { analysisContext } from '../helpers/analysisContext';
 
 describe('Analyzer - Declarative Config (defineBuilderConfig)', () => {
   it('should extract injections from defineBuilderConfig', () => {
@@ -29,7 +30,7 @@ describe('Analyzer - Declarative Config (defineBuilderConfig)', () => {
     };
 
     const program = ts.createProgram([fileName], {}, compilerHost);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     const findKey = (name: string) => Array.from(graph.nodes.keys()).find((k: any) => k.includes(name));
@@ -74,7 +75,7 @@ describe('Analyzer - Declarative Config (defineBuilderConfig)', () => {
     };
 
     const program = ts.createProgram([fileName], {}, compilerHost);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     // We expect the Analyzer to have found the implementation ConsoleLogger

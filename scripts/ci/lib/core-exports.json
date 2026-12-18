@@ -1,6 +1,6 @@
 {
   "analyzer": [
-    "AnalysisError", "Analyzer", "CollisionRegistry", "ContainerLookup", "DependencyGraph", "DependencyNode",
+    "AnalysisContext", "AnalysisError", "Analyzer", "CollisionRegistry", "ContainerLookup", "DependencyGraph", "DependencyNode",
     "DiagnosticCode", "ExplainResult", "NeoTokenError", "SourceOrigin", "SourceRewrite", "TokenResolverService",
     "UnsupportedContainerShapeError", "ValidationMode", "attributeErrors", "buildRetentionReport",
     "collectResolutionUsages", "containerLookupFor", "containerLookupOf", "explainRetention", "fixHintOfError",

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Analyzer } from '../../src/analyzer';
 import type { AnalysisError } from '../../src/analyzer/types';
 import { fixturePath, marked, tokenObjectProgram } from '../helpers/tokenObjectProgram';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * `Logger` is read by destructuring: its type is an interface token and the build cannot follow it to its
@@ -57,7 +58,7 @@ const SITES: Site[] = [
 function errorsOf(template: string): { errors: AnalysisError[]; start: number; end: number } {
   const { text, start, end } = marked(`${HEAD}${template}\n`);
   const program = tokenObjectProgram({ 'main.ts': text });
-  return { errors: new Analyzer(program).extractAllErrors(), start, end };
+  return { errors: new Analyzer(program, analysisContext()).extractAllErrors(), start, end };
 }
 
 describe('An interface token the build cannot follow is refused where it is read', () => {

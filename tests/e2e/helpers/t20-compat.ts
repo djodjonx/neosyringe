@@ -20,7 +20,7 @@ interface CompatGraph {
 }
 
 interface CoreAnalyzerModule {
-  Analyzer: new (program: ts.Program, options?: { validation?: 'strict' | 'compatible' }) => {
+  Analyzer: new (program: ts.Program, context: { root: string; validation: 'strict' | 'compatible' }) => {
     extractAll(): CompatGraph[];
   };
 }
@@ -63,7 +63,7 @@ export async function executeCompatible(source: string, testOverrides: boolean):
   assertDistFresh(path.join(process.cwd(), 'packages/core/dist/analyzer/index.mjs'), path.join(process.cwd(), 'packages/core/src'));
   const analyzerModule = await import('../../../packages/core/dist/analyzer/index.mjs') as unknown as CoreAnalyzerModule;
   const generatorModule = await import('../../../packages/core/dist/generator/index.mjs') as unknown as CoreGeneratorModule;
-  const graphs = new analyzerModule.Analyzer(programFor(source), { validation: 'compatible' }).extractAll();
+  const graphs = new analyzerModule.Analyzer(programFor(source), { root: process.cwd(), validation: 'compatible' }).extractAll();
   const all = graphs.flatMap((graph) => graph.errors ?? []);
   const errors = all.filter((error) => error.severity !== 'warning').map((error) => error.message);
   if (errors.length > 0) return { phase: 'build', errors };

@@ -4,6 +4,7 @@ import { Analyzer } from '../../src/analyzer/Analyzer';
 import type { DependencyGraph, ServiceDefinition } from '../../src/analyzer/types';
 import { createFastProgram, warmLibCache } from '../fastProgram';
 import { named } from '../helpers/t00-contract';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * T23 slice S3b, memory guard. The analyzer data S3b added to a ServiceDefinition (`factoryBindings`,
@@ -64,7 +65,7 @@ function analyse(): DependencyGraph {
   host.directoryExists = (name) => name === DIR || (directoryExists?.(name) ?? false);
   host.readFile = (name) => sources.get(name) ?? ts.sys.readFile(name);
   const program = createFastProgram([...sources.keys()], options, host);
-  return named(new Analyzer(program).extractAll(), 'box');
+  return named(new Analyzer(program, analysisContext()).extractAll(), 'box');
 }
 
 /** Paths of every value under `value` that is not plain data: an object whose prototype is not Object or Array. */

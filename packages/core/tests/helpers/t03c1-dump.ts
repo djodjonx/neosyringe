@@ -7,8 +7,8 @@ import type {
   ServiceDefinition,
   ValidationMode,
 } from '../../src/analyzer/types';
-import { TSContext } from '../../src/TSContext';
 import { captureRoot, memoryProgram } from './memoryModules';
+import { analysisContext } from './analysisContext';
 
 /**
  * Test-only oracle over the PUBLIC DependencyGraph / AnalysisError types.
@@ -220,19 +220,17 @@ function sourceFilesOf(program: ts.Program): string[] {
 
 /** One fixture, read through every public path of the analyzer. Each path gets its own Analyzer. */
 export function dumpProgram(program: ts.Program, validation: ValidationMode): FixtureDump {
-  return TSContext.runWithProjectRoot(DUMP_ROOT, () => {
-    const options = { validation };
-    const forFile: Record<string, ErrorDump[] | { thrown: string }> = {};
-    for (const file of sourceFilesOf(program)) {
-      forFile[relative(file)] = guarded(() => new Analyzer(program, options).extractForFile(file).errors.map(dumpError));
-    }
-    return {
-      extractAll: guarded(() => new Analyzer(program, options).extractAll().map(dumpGraph)),
-      extractAllErrors: guarded(() => new Analyzer(program, options).extractAllErrors().map(dumpError)),
-      extractForFile: forFile,
-      extract: guarded(() => dumpGraph(new Analyzer(program, options).extract())),
-    };
-  });
+  const options = analysisContext({ root: DUMP_ROOT, validation });
+  const forFile: Record<string, ErrorDump[] | { thrown: string }> = {};
+  for (const file of sourceFilesOf(program)) {
+    forFile[relative(file)] = guarded(() => new Analyzer(program, options).extractForFile(file).errors.map(dumpError));
+  }
+  return {
+    extractAll: guarded(() => new Analyzer(program, options).extractAll().map(dumpGraph)),
+    extractAllErrors: guarded(() => new Analyzer(program, options).extractAllErrors().map(dumpError)),
+    extractForFile: forFile,
+    extract: guarded(() => dumpGraph(new Analyzer(program, options).extract())),
+  };
 }
 
 export function dumpFiles(files: ReadonlyMap<string, string>, validation: ValidationMode): FixtureDump {

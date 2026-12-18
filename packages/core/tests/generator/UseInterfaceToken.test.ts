@@ -12,6 +12,7 @@ import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { GraphValidator } from '../../src/generator/GraphValidator';
 import { Generator } from '../../src/generator/Generator';
+import { analysisContext } from '../helpers/analysisContext';
 
 describe('useInterface Token Generation', () => {
   const generateCode = (fileContent: string) => {
@@ -27,7 +28,7 @@ describe('useInterface Token Generation', () => {
     };
 
     const program = ts.createProgram([fileName], {}, compilerHost);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     const validator = new GraphValidator();

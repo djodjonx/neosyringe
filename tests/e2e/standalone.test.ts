@@ -30,7 +30,7 @@ describe('E2E - NeoSyringe Standalone', () => {
     };
 
     const program = ts.createProgram([fileName], {}, compilerHost);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, { root: process.cwd(), validation: 'strict' });
     const graph = analyzer.extract();
 
     const validator = new GraphValidator();

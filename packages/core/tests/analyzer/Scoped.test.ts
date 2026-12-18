@@ -9,6 +9,7 @@ import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { GraphValidator } from '../../src/generator/GraphValidator';
 import { Generator } from '../../src/generator/Generator';
+import { analysisContext } from '../helpers/analysisContext';
 
 describe('Scoped Injection', () => {
   const createProgram = (fileName: string, fileContent: string) => {
@@ -42,7 +43,7 @@ describe('Scoped Injection', () => {
         });
       `);
 
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const graph = analyzer.extract();
 
       // Find node containing ILogger (may have filename prefix)
@@ -69,7 +70,7 @@ describe('Scoped Injection', () => {
         });
       `);
 
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const graph = analyzer.extract();
 
       // Find node containing ILogger (may have filename prefix)
@@ -97,7 +98,7 @@ describe('Scoped Injection', () => {
         });
       `);
 
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       // Should not throw - second scoped: true overrides the first
       expect(() => analyzer.extract()).not.toThrow();
     });
@@ -126,7 +127,7 @@ describe('Scoped Injection', () => {
         });
       `);
 
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const graph = analyzer.extract();
       const validator = new GraphValidator();
 
@@ -155,7 +156,7 @@ describe('Scoped Injection', () => {
         });
       `);
 
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const graph = analyzer.extract();
       const validator = new GraphValidator();
 
@@ -184,7 +185,7 @@ describe('Scoped Injection', () => {
         });
       `);
 
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const graph = analyzer.extract();
       const validator = new GraphValidator();
 
@@ -221,7 +222,7 @@ describe('Scoped Injection', () => {
         });
       `);
 
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const graph = analyzer.extract();
 
       // Skip validation for this test (it would throw duplicate without scoped handling in validator)
@@ -262,7 +263,7 @@ describe('Scoped Injection', () => {
         });
       `);
 
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const graph = analyzer.extract();
       const generator = new Generator(graph);
       const code = generator.generate();
@@ -302,7 +303,7 @@ describe('Scoped Injection', () => {
         });
       `);
 
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const graph = analyzer.extract();
 
       // Find node containing ILogger (may have filename prefix)
@@ -341,7 +342,7 @@ describe('Scoped Injection', () => {
         });
       `);
 
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const graph = analyzer.extract();
       const generator = new Generator(graph, false, undefined, true, false, 'reference');
       const code = generator.generate();
@@ -388,7 +389,7 @@ describe('Scoped Injection', () => {
         });
       `);
 
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const graph = analyzer.extract();
       const validator = new GraphValidator();
 
@@ -428,7 +429,7 @@ describe('Scoped Injection', () => {
         });
       `);
 
-const analyzer = new Analyzer(program);
+const analyzer = new Analyzer(program, analysisContext());
       const graph = analyzer.extract();
       const validator = new GraphValidator();
 

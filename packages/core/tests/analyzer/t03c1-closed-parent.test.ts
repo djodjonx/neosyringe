@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { GraphValidator } from '../../src/generator/GraphValidator';
 import { captureRoot, memoryProgram } from '../helpers/memoryModules';
+import { analysisContext } from '../helpers/analysisContext';
 
 const FILE = captureRoot('closed-parent/app.ts');
 
@@ -51,7 +52,7 @@ const PARTIAL_ROOT = fixture(
 );
 
 function codes(files: ReadonlyMap<string, string>): { all: (string | undefined)[]; forFile: (string | undefined)[] } {
-  const analyzer = new Analyzer(memoryProgram(files));
+  const analyzer = new Analyzer(memoryProgram(files), analysisContext());
   return {
     all: analyzer.extractAllErrors().map((error) => error.code ?? error.type),
     forFile: analyzer.extractForFile(FILE).errors.map((error) => error.code ?? error.type),
@@ -60,7 +61,7 @@ function codes(files: ReadonlyMap<string, string>): { all: (string | undefined)[
 
 describe('T03 C1 a closed parent offers its exported roots to the child, nothing else', () => {
   it('W10 a token the closed parent keeps private is missing in the child', () => {
-    const analyzer = new Analyzer(memoryProgram(READS_SECRET));
+    const analyzer = new Analyzer(memoryProgram(READS_SECRET), analysisContext());
     const errors = analyzer.extractAllErrors();
     expect(errors.map((error) => error.code)).toEqual(['NEO_MISSING_PROVIDER']);
     expect(errors[0]?.message).toContain("Missing injection: 'Secret'");
@@ -68,7 +69,7 @@ describe('T03 C1 a closed parent offers its exported roots to the child, nothing
   });
 
   it('W10 the build path refuses the same use, so the snapshot and GraphValidator agree', () => {
-    const graphs = new Analyzer(memoryProgram(READS_SECRET)).extractAll();
+    const graphs = new Analyzer(memoryProgram(READS_SECRET), analysisContext()).extractAll();
     const child = graphs.find((graph) => graph.containerName === 'ClosedC');
     if (!child) throw new Error('missing graph ClosedC');
     const refused = new GraphValidator().validateAll(child).errors.map((error) => error.code);
@@ -84,13 +85,13 @@ describe('T03 C1 a closed parent offers its exported roots to the child, nothing
   });
 
   it('W10 a closed parent does not hand on the tokens of its own parent', () => {
-    const errors = new Analyzer(memoryProgram(GRANDPARENT)).extractAllErrors();
+    const errors = new Analyzer(memoryProgram(GRANDPARENT), analysisContext()).extractAllErrors();
     expect(errors.map((error) => error.code)).toEqual(['NEO_MISSING_PROVIDER']);
     expect(errors[0]?.message).toContain("Missing injection: 'Far'");
   });
 
   it('W10 a root exported from a partial of the closed parent is available, the private one is not', () => {
-    const errors = new Analyzer(memoryProgram(PARTIAL_ROOT)).extractAllErrors();
+    const errors = new Analyzer(memoryProgram(PARTIAL_ROOT), analysisContext()).extractAllErrors();
     expect(errors.map((error) => error.code)).toEqual(['NEO_MISSING_PROVIDER']);
     expect(errors[0]?.message).toContain("Missing injection: 'Secret'");
   });

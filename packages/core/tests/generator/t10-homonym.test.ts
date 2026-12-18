@@ -11,6 +11,7 @@ import { Generator } from '../../src/generator/Generator';
 import { resolveProjectConfig } from '../../src/resolveProjectConfig';
 import { TSContext } from '../../src/TSContext';
 import { createFastProgram, warmLibCache } from '../fastProgram';
+import { analysisContext } from '../helpers/analysisContext';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const neosyringeEntry = path.resolve(here, '../../../neosyringe/src/index.ts');
@@ -65,7 +66,7 @@ export const loggerToken = useInterface<ILogger>();
 function load(root: string): { graph: DependencyGraph; program: ts.Program } {
   const resolved = resolveProjectConfig(root);
   const program = createFastProgram(resolved.fileNames, resolved.options);
-  const graphs = new Analyzer(program).extractAll();
+  const graphs = new Analyzer(program, analysisContext({ root })).extractAll();
   const graph = graphs.find((item) => (item.sourceFileName ?? '').endsWith('/src/app.ts'));
   if (!graph) throw new Error('missing container graph');
   return { graph, program };
@@ -96,8 +97,8 @@ interface Box {
   resolve(token: unknown): Side;
 }
 
-function execute(graph: DependencyGraph, outputDir: string): { box: Box; left: new () => Side; right: new () => Side } {
-  const code = new Generator(graph, false, outputDir, false, false, 'reference').generate();
+function execute(graph: DependencyGraph, outputDir: string, root: string): { box: Box; left: new () => Side; right: new () => Side } {
+  const code = new Generator(graph, false, outputDir, false, false, 'reference', { root }).generate();
   expect(code).toContain('from \'./left.ts\'');
   expect(code).toContain('from \'./right.ts\'');
   class LeftService implements Side { readonly side = 'left'; }
@@ -137,13 +138,11 @@ describe('T10 homonyms', () => {
   it('pinned public ids', () => {
     warmLibCache();
     const root = writeProject();
-    const { graph, program } = TSContext.runWithProjectRoot(root, () => load(root));
+    const { graph, program } = load(root);
     expect([...graph.nodes.keys()].sort()).toEqual(['Service_6285dcce', 'Service_fee80b4d']);
     const loggerFile = program.getSourceFiles().find((file) => file.fileName.endsWith('/useinterface-test.ts'));
     if (!loggerFile) throw new Error('missing logger file');
-    const loggerId = TSContext.runWithProjectRoot(root, () => {
-      return new TokenResolverService(program.getTypeChecker()).getTypeId(variableType(program, loggerFile.fileName));
-    });
+    const loggerId = new TokenResolverService(program.getTypeChecker(), root).getTypeId(variableType(program, loggerFile.fileName));
     expect(loggerId).toBe('ILogger_0b29e614');
   });
 
@@ -151,10 +150,8 @@ describe('T10 homonyms', () => {
     warmLibCache();
     const root = writeProject();
     const src = path.join(root, 'src');
-    const executed = TSContext.runWithProjectRoot(root, () => {
-      const { graph } = load(root);
-      return execute(graph, src);
-    });
+    const { graph } = load(root);
+    const executed = execute(graph, src, root);
     const left = executed.box.resolve(executed.left);
     const right = executed.box.resolve(executed.right);
     expect(left).not.toBe(right);

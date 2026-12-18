@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
+import { analysisContext } from '../helpers/analysisContext';
 
 const createProgram = (fileName: string, content: string) => {
   const host = ts.createCompilerHost({});
@@ -29,7 +30,7 @@ describe('Analyzer - async factories', () => {
       });
     `);
 
-    const graph = new Analyzer(program).extract();
+    const graph = new Analyzer(program, analysisContext()).extract();
     const node = [...graph.nodes.values()].find(n => n.service.tokenId.includes('IDatabase'));
 
     expect(node).toBeDefined();
@@ -56,7 +57,7 @@ describe('Analyzer - async factories', () => {
       });
     `);
 
-    const graph = new Analyzer(program).extract();
+    const graph = new Analyzer(program, analysisContext()).extract();
     const node = [...graph.nodes.values()].find(n => n.service.tokenId.includes('ICache'));
 
     expect(node!.service.isAsync).toBe(true);
@@ -81,7 +82,7 @@ describe('Analyzer - async factories', () => {
       });
     `);
 
-    const graph = new Analyzer(program).extract();
+    const graph = new Analyzer(program, analysisContext()).extract();
     const node = [...graph.nodes.values()].find(n => n.service.tokenId.includes('ILogger'));
 
     expect(node!.service.isAsync).toBeUndefined();
@@ -107,7 +108,7 @@ describe('Analyzer - async factories', () => {
       });
     `);
 
-    const graph = new Analyzer(program).extract();
+    const graph = new Analyzer(program, analysisContext()).extract();
     expect(graph.errors).toBeDefined();
     expect(graph.errors!.length).toBeGreaterThan(0);
     expect(graph.errors![0].message).toContain('transient');

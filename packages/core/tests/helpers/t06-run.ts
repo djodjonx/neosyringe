@@ -10,6 +10,7 @@ import {
   type Trace,
   type TraceEvent,
 } from './t06-model';
+import { analysisContext } from './analysisContext';
 
 /** Generator constructor argument. Same pair as the topic 00 harness. */
 export type Emitter = 'reference' | 'optimized';
@@ -72,7 +73,7 @@ export function loadSource(source: string, options: { validation?: 'compatible' 
   const fileName = `/virtual/t06/${fileSeq}.ts`;
   fileSeq += 1;
   const program = programOf(fileName, source);
-  const analyzer = options.validation === undefined ? new Analyzer(program) : new Analyzer(program, { validation: options.validation });
+  const analyzer = options.validation === undefined ? new Analyzer(program, analysisContext()) : new Analyzer(program, analysisContext({ validation: options.validation }));
   const graphs = analyzer.extractAll();
   return {
     graphs,

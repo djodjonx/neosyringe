@@ -107,10 +107,11 @@ export type UsedTokenEntry = {
 export function collectUseSiteEdits(
   sourceFile: ts.SourceFile,
   checker: ts.TypeChecker,
+  root: string,
   usedTokens?: Map<string, UsedTokenEntry>,
   options?: { hash?: (value: string) => string; typed?: boolean },
 ): SourceEdit[] {
-  const resolver = new TokenResolverService(checker, undefined, options);
+  const resolver = new TokenResolverService(checker, root, undefined, options);
   const typed = options?.typed === true;
   const edits: SourceEdit[] = [];
 
@@ -229,9 +230,7 @@ export function collectUseSiteEdits(
       if (marker && typeof marker === 'object') {
         throw new Error(formatUnsupportedMarker(node));
       }
-      if (marker === 'useInterface' || marker === 'useProperty') {
-        record(node, marker);
-      }
+      if (marker === 'useInterface' || marker === 'useProperty') record(node, marker);
     }
     ts.forEachChild(node, visit);
   };

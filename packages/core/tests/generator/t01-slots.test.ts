@@ -7,6 +7,7 @@ import { Generator } from '../../src/generator/Generator';
 import { createFastProgram, warmLibCache } from '../fastProgram';
 import { named, programOf } from '../helpers/t00-contract';
 import { checkStrict, formatDiagnostic } from '../helpers/t23-program';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * T01 slots. Above the table threshold an open container gives each sync class singleton a numbered slot, per container and
@@ -65,7 +66,7 @@ function analyze(source: string): { fileName: string; graphs: DependencyGraph[] 
   warmLibCache();
   fileCounter += 1;
   const fileName = `/virtual/t01s/case-${fileCounter}.ts`;
-  const graphs = new Analyzer(programFor(new Map([[fileName, source]]))).extractAll().filter((graph) => graph.sourceFileName === fileName);
+  const graphs = new Analyzer(programFor(new Map([[fileName, source]])), analysisContext()).extractAll().filter((graph) => graph.sourceFileName === fileName);
   return { fileName, graphs };
 }
 
@@ -394,7 +395,7 @@ describe('T01 slots', () => {
     const dir = '/virtual/t01-slots';
     const userFile = 'slots.ts';
     const userPath = `${dir}/${userFile}`;
-    const graphs = new Analyzer(programOf(userPath, BASIC)).extractAll();
+    const graphs = new Analyzer(programOf(userPath, BASIC), analysisContext()).extractAll();
     const diagnostics = (testOverrides: boolean): string[] => {
       const generator = new Generator(named(graphs, 'box'), false, dirname(userPath), true, testOverrides, undefined, undefined, undefined, { linearMax: 0 });
       return checkStrict({

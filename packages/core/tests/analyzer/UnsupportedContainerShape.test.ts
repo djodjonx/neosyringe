@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer, UnsupportedContainerShapeError } from '../../src/analyzer/Analyzer';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * Regression tests for: a `defineBuilderConfig(...)` call whose position can't
@@ -38,13 +39,13 @@ describe('Analyzer — unsupported defineBuilderConfig() shapes', () => {
   `;
 
   it('extractAll() throws UnsupportedContainerShapeError for a bare return', () => {
-    const analyzer = new Analyzer(makeProgram(BARE_RETURN_CODE));
+    const analyzer = new Analyzer(makeProgram(BARE_RETURN_CODE), analysisContext());
     expect(() => analyzer.extractAll()).toThrow(UnsupportedContainerShapeError);
     expect(() => analyzer.extractAll()).toThrow(/must be assigned to a variable/);
   });
 
   it('extract() (legacy path, used by the ts-patch transformer) also throws for a bare return', () => {
-    const analyzer = new Analyzer(makeProgram(BARE_RETURN_CODE));
+    const analyzer = new Analyzer(makeProgram(BARE_RETURN_CODE), analysisContext());
     expect(() => analyzer.extract()).toThrow(UnsupportedContainerShapeError);
   });
 
@@ -65,9 +66,9 @@ describe('Analyzer — unsupported defineBuilderConfig() shapes', () => {
         return container;
       }
     `;
-    const analyzer = new Analyzer(makeProgram(code));
+    const analyzer = new Analyzer(makeProgram(code), analysisContext());
     expect(() => analyzer.extractAll()).not.toThrow();
-    expect(() => new Analyzer(makeProgram(code)).extract()).not.toThrow();
+    expect(() => new Analyzer(makeProgram(code), analysisContext()).extract()).not.toThrow();
   });
 
   it('does not throw for export default defineBuilderConfig(...)', () => {
@@ -84,8 +85,8 @@ describe('Analyzer — unsupported defineBuilderConfig() shapes', () => {
         ],
       });
     `;
-    const analyzer = new Analyzer(makeProgram(code));
+    const analyzer = new Analyzer(makeProgram(code), analysisContext());
     expect(() => analyzer.extractAll()).not.toThrow();
-    expect(() => new Analyzer(makeProgram(code)).extract()).not.toThrow();
+    expect(() => new Analyzer(makeProgram(code), analysisContext()).extract()).not.toThrow();
   });
 });

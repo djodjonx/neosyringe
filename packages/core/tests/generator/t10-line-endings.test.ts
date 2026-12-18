@@ -3,6 +3,7 @@ import { Analyzer } from '../../src/analyzer/Analyzer';
 import { Generator } from '../../src/generator/Generator';
 import { TSContext } from '../../src/TSContext';
 import { memoryProgram } from '../helpers/memoryModules';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * Topic 10, line endings. A file checked out with CRLF and the same file with LF are one container: the offset the
@@ -33,11 +34,9 @@ function generated(lineEnding: string): { suffix: string | undefined; code: stri
     [`${ROOT}/container.ts`, CONTAINER.join(lineEnding)],
     [`${ROOT}/logger.ts`, LOGGER],
   ]);
-  return TSContext.runWithProjectRoot(ROOT, () => {
-    const graph = new Analyzer(memoryProgram(files)).extract();
-    const code = new Generator(graph, true, undefined, false, false, 'reference').generate();
-    return { suffix: code.match(/class NeoContainer_([0-9a-f]{24})/)?.[1], code };
-  });
+  const graph = new Analyzer(memoryProgram(files), analysisContext({ root: ROOT })).extract();
+  const code = new Generator(graph, true, undefined, false, false, 'reference', { root: ROOT }).generate();
+  return { suffix: code.match(/class NeoContainer_([0-9a-f]{24})/)?.[1], code };
 }
 
 describe('T10 line endings', () => {

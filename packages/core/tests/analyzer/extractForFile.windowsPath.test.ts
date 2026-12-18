@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
+import { analysisContext } from '../helpers/analysisContext';
 
 const FORWARD = 'C:/virtual/win-extract/app.ts';
 const BACKSLASH = 'C:\\virtual\\win-extract\\app.ts';
@@ -34,7 +35,7 @@ function program(): ts.Program {
 
 describe('extractForFile windows paths', () => {
   it('extractForFile accepts the backslash form of a TypeScript path', () => {
-    const analyzer = new Analyzer(program());
+    const analyzer = new Analyzer(program(), analysisContext());
     const forward = analyzer.extractForFile(FORWARD).errors.map((error) => error.message);
     const windows = analyzer.extractForFile(BACKSLASH).errors.map((error) => error.message);
     expect(forward.length).toBeGreaterThan(0);

@@ -21,7 +21,7 @@ describe('LSP Diagnostics Integration', () => {
   const createPluginProxy = (languageService: any) => {
     return pluginFactory.create({
       languageService,
-      project: { projectService: { logger: createMockLogger() } }
+      project: { getCurrentDirectory: () => process.cwd(), projectService: { logger: createMockLogger() } }
     } as any);
   };
 
@@ -385,7 +385,7 @@ describe('LSP Diagnostics Integration', () => {
 
     const proxy = pluginFactory.create({
       languageService,
-      project: { projectService: { logger: loggingTsLogger } },
+      project: { getCurrentDirectory: () => process.cwd(), projectService: { logger: loggingTsLogger } },
     } as any);
 
     expect(() => proxy.getSemanticDiagnostics(fileName)).not.toThrow();

@@ -6,6 +6,7 @@ import * as ts from 'typescript';
 import { sameFile, tsPath } from '../helpers/tsPath';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import type { AnalysisError, ConfigGraph } from '../../src/analyzer/types';
+import { analysisContext } from '../helpers/analysisContext';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const ROOT = path.join(process.cwd(), 't06-virtual');
@@ -463,7 +464,7 @@ describe('T06 usages par conteneur', () => {
 
   beforeAll(() => {
     program = createProgram(files);
-    analyzer = new Analyzer(program);
+    analyzer = new Analyzer(program, analysisContext());
   });
 
   afterAll(() => {
@@ -557,7 +558,7 @@ describe('T06 usages par conteneur', () => {
     expect(promise).toBeUndefined();
     expect(factory).toBeUndefined();
 
-    const compatible = new Analyzer(program, { validation: 'compatible' });
+    const compatible = new Analyzer(program, analysisContext({ validation: 'compatible' }));
     const warnings = usageErrors(compatible.extractForFile(A05).errors).filter(
       (error) => error.code === 'NEO_UNKNOWN_CONTAINER',
     );
@@ -720,7 +721,7 @@ describe('T06 usages par conteneur', () => {
 
   it('T06-TQ5 verdict per mode', () => {
     for (const validation of ['strict', 'compatible'] as const) {
-      const result = new Analyzer(program, { validation }).extractForFile(TQ5);
+      const result = new Analyzer(program, analysisContext({ validation })).extractForFile(TQ5);
       const errors = usageErrors(result.errors);
       const key = keyOf(result.configs, 'container', TQ5);
       const typeofReceiver = errors.filter((error) => error.node.getText() === 'c.resolve(B)');

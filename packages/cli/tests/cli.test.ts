@@ -62,7 +62,7 @@ describe('CLI - Validation Logic', () => {
         });
       `);
 
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, { root: process.cwd(), validation: 'strict' });
       const graph = analyzer.extract();
       const validator = new GraphValidator();
 
@@ -90,7 +90,7 @@ describe('CLI - Validation Logic', () => {
         });
       `);
 
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, { root: process.cwd(), validation: 'strict' });
       const graph = analyzer.extract();
 
       expect(graph.nodes.size).toBe(5);
@@ -109,7 +109,7 @@ describe('CLI - Validation Logic', () => {
         });
       `);
 
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, { root: process.cwd(), validation: 'strict' });
       const graph = analyzer.extract();
       const validator = new GraphValidator();
 
@@ -127,7 +127,7 @@ describe('CLI - Validation Logic', () => {
         });
       `);
 
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, { root: process.cwd(), validation: 'strict' });
       const graph = analyzer.extract();
       const validator = new GraphValidator();
 
@@ -144,7 +144,7 @@ describe('CLI - Validation Logic', () => {
         });
       `);
 
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, { root: process.cwd(), validation: 'strict' });
       const graph = analyzer.extract();
 
       // Check that duplicate error was collected
@@ -169,7 +169,7 @@ describe('CLI - Validation Logic', () => {
         });
       `);
 
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, { root: process.cwd(), validation: 'strict' });
       const graph = analyzer.extract();
       const validator = new GraphValidator();
 
@@ -193,7 +193,7 @@ describe('CLI - Validation Logic', () => {
         });
       `);
 
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, { root: process.cwd(), validation: 'strict' });
       const graph = analyzer.extract();
       const validator = new GraphValidator();
 
@@ -234,7 +234,7 @@ describe('CLI - Validation Logic', () => {
         });
       `);
 
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, { root: process.cwd(), validation: 'strict' });
       const graph = analyzer.extract();
       const validator = new GraphValidator();
 
@@ -261,7 +261,7 @@ describe('CLI - Validation Logic', () => {
         });
       `);
 
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, { root: process.cwd(), validation: 'strict' });
       const graph = analyzer.extract();
       const validator = new GraphValidator();
 
@@ -292,7 +292,7 @@ describe('CLI - Validation Logic', () => {
         });
       `);
 
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, { root: process.cwd(), validation: 'strict' });
       const graph = analyzer.extract();
       const validator = new GraphValidator();
 
@@ -321,7 +321,7 @@ describe('CLI - Validation Logic', () => {
         });
       `);
 
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, { root: process.cwd(), validation: 'strict' });
       const graph = analyzer.extract();
       const validator = new GraphValidator();
 
@@ -350,7 +350,7 @@ describe('CLI - Validation Logic', () => {
         });
       `);
 
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, { root: process.cwd(), validation: 'strict' });
       const graph = analyzer.extract();
       const validator = new GraphValidator();
 

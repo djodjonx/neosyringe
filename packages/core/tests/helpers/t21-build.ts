@@ -3,6 +3,7 @@ import { Analyzer } from '../../src/analyzer/Analyzer';
 import type { DependencyGraph } from '../../src/analyzer/types';
 import { EMITTERS, HEAD, build, programFor, readKey, type Built, type Emitter } from './e17-build';
 import { call } from './e18-build';
+import { analysisContext } from './analysisContext';
 
 /**
  * T21 (topic 21, standard disposal protocols) build helper, on top of the E17 one. The analysed program has the real
@@ -185,7 +186,7 @@ const ANALYSIS_FILE = '/virtual/t21/analysis/inline.ts';
 export function analyse(source: string, modules: ReadonlyMap<string, string> = new Map(), lib: readonly string[] = DISPOSABLE_LIB): readonly DependencyGraph[] {
   const files = new Map<string, string>([[ANALYSIS_FILE, `${HEAD}\n${source}`]]);
   for (const [path, text] of modules) files.set(`/virtual/t21/analysis/${path}`, text);
-  const analyzer = new Analyzer(programFor(files, lib));
+  const analyzer = new Analyzer(programFor(files, lib), analysisContext());
   return analyzer.extractAll().filter((graph) => graph.sourceFileName === ANALYSIS_FILE);
 }
 

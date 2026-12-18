@@ -7,6 +7,7 @@ import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { fixHintOf, toActionableDiagnostic } from '../../src/analyzer/errors';
 import type { AnalysisError } from '../../src/analyzer/types';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * G07 the fix of an error that shares a code with other causes is told by a structured sub-reason on the error
@@ -101,7 +102,7 @@ beforeAll(() => {
     baseUrl: REPO,
     paths: { '@djodjonx/neosyringe': ['packages/neosyringe/src/index.ts'] },
   });
-  errors = new Analyzer(program).extractAllErrors();
+  errors = new Analyzer(program, analysisContext()).extractAllErrors();
 });
 
 afterAll(() => {

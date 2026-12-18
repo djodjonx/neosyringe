@@ -24,7 +24,7 @@ function diagnosticsOf(text: string): ts.Diagnostic[] {
   const program = tokenObjectProgram({ 'main.ts': text });
   const service = init({ typescript: ts }).create({
     languageService: { getSemanticDiagnostics: () => [], getProgram: () => program },
-    project: { projectService: { logger: { info: () => {}, loggingEnabled: () => false, startGroup: () => {}, endGroup: () => {} } } },
+    project: { getCurrentDirectory: () => process.cwd(), projectService: { logger: { info: () => {}, loggingEnabled: () => false, startGroup: () => {}, endGroup: () => {} } } },
   } as never);
   return service.getSemanticDiagnostics(fixturePath('main.ts')).filter((item) => messageOf(item).includes('NEO_TOKEN_UNSUPPORTED'));
 }

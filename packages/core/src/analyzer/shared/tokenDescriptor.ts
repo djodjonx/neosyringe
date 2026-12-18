@@ -53,6 +53,8 @@ export interface CanonicalParts {
 }
 
 export interface CanonicalOptions {
+  /** The project root the origin of a declaration is measured from. */
+  root: string;
   /** Class value token: declaration only, type arguments dropped. */
   valueClass?: boolean;
   /** Owned by one TokenResolverService. Absent means each lookup reads the disk. */
@@ -65,17 +67,17 @@ export interface CanonicalOptions {
  * Canonical text for `type`, built before any hash and before any registry write.
  * An unsupported form throws {@link NeoTokenError} here, not a marker string.
  */
-export function canonicalDescriptor(checker: ts.TypeChecker, type: ts.Type): string {
-  return canonicalParts(checker, type).descriptor;
+export function canonicalDescriptor(checker: ts.TypeChecker, type: ts.Type, root: string): string {
+  return canonicalParts(checker, type, { root }).descriptor;
 }
 
 /** Declaration name plus the canonical descriptor. */
 export function canonicalParts(
   checker: ts.TypeChecker,
   type: ts.Type,
-  options?: CanonicalOptions,
+  options: CanonicalOptions,
 ): CanonicalParts {
-  return describeType(checker, type, 0, options?.valueClass === true, options);
+  return describeType(checker, type, 0, options.valueClass === true, options);
 }
 
 function unsupported(reason: string): never {
@@ -133,12 +135,12 @@ function packageOrigin(fileName: string): string | undefined {
 }
 
 /** Project-relative POSIX origin shared by token identity and container identity. */
-export function declarationOrigin(fileName: string): string {
+export function declarationOrigin(fileName: string, root: string): string {
   const normalized = fileName.replace(/\\/g, '/');
   if (isDefaultLib(normalized)) return `lib/${path.posix.basename(normalized)}`;
   const packaged = packageOrigin(normalized);
   if (packaged) return packaged;
-  const normalizedRelative = relativeToRoot(TSContext.projectRoot, fileName).split(path.sep).join('/');
+  const normalizedRelative = relativeToRoot(root, fileName).split(path.sep).join('/');
   return normalizedRelative;
 }
 
@@ -162,14 +164,14 @@ function isImportLike(node: ts.Node): boolean {
 }
 
 /** Smallest normalised origin, then source position. Program file order is not identity. */
-function canonicalDeclaration(symbol: ts.Symbol): ts.Declaration {
+function canonicalDeclaration(symbol: ts.Symbol, root: string): ts.Declaration {
   const declarations = symbol.declarations ?? [];
   const real = declarations.filter((declaration) => !isImportLike(declaration));
   const pool = real.length > 0 ? real : declarations.slice();
   if (pool.length === 0) return unsupported('anonymous-object');
   return pool.slice().sort((left, right) => {
-    const order = declarationOrigin(left.getSourceFile().fileName)
-      .localeCompare(declarationOrigin(right.getSourceFile().fileName));
+    const order = declarationOrigin(left.getSourceFile().fileName, root)
+      .localeCompare(declarationOrigin(right.getSourceFile().fileName, root));
     if (order !== 0) return order;
     return left.getStart() - right.getStart();
   })[0];
@@ -208,10 +210,10 @@ function namedFromSymbol(
   checker: ts.TypeChecker,
   symbol: ts.Symbol,
   argumentDescriptors: readonly string[],
-  state?: CanonicalOptions,
+  state: CanonicalOptions,
 ): CanonicalParts {
   const resolved = resolveAlias(checker, symbol);
-  const declaration = canonicalDeclaration(resolved);
+  const declaration = canonicalDeclaration(resolved, state.root);
   if (isFunctionOrBlockLocal(declaration)) return unsupported('local-declaration');
   // packages/core/src/analyzer/shared/tokenDescriptor.ts:175 does not walk a ClassExpression.
   if (TSContext.ts.isClassExpression(declaration)) return unsupported('class-expression');
@@ -224,7 +226,7 @@ function namedFromSymbol(
       resolved,
       argumentDescriptors.length,
       fileName,
-      state?.manifestCache,
+      { root: state.root, cache: state.manifestCache },
     );
     if (published) {
       return {
@@ -235,10 +237,10 @@ function namedFromSymbol(
     }
   }
   const declName = qualifiedDeclarationName(declaration, resolved.getName());
-  const origin = declarationOrigin(fileName);
+  const origin = declarationOrigin(fileName, state.root);
   if (!library) {
     const located = locatePackage(fileName);
-    if (located && state?.packageCopies) claimPackageCopy(state.packageCopies, located, origin, declName);
+    if (located && state.packageCopies) claimPackageCopy(state.packageCopies, located, origin, declName);
   }
   const argBody = argumentDescriptors.length === 0 ? '' : pack(argumentDescriptors);
   const descriptor = `${TOKEN_DESCRIPTOR_SCHEMA}|named|${escapeToken(origin)}|${escapeToken(declName)}|${argBody}`;
@@ -350,7 +352,7 @@ function describeType(
   type: ts.Type,
   depth: number,
   valueClass: boolean,
-  state?: CanonicalOptions,
+  state: CanonicalOptions,
 ): CanonicalParts {
   if (depth > MAX_DEPTH) return unsupported('alias-cycle');
   if (valueClass) return namedFromSymbol(checker, valueClassSymbol(checker, type), [], state);

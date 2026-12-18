@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer';
+import { analysisContext } from '../helpers/analysisContext';
 
 describe('Type Validation', () => {
   it('should throw TypeMismatchError when provider does not implement token interface', () => {
@@ -46,7 +47,7 @@ describe('Type Validation', () => {
       },
     });
 
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
 
     const graph = analyzer.extract();
 
@@ -102,7 +103,7 @@ describe('Type Validation', () => {
       },
     });
 
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
 
     const graph = analyzer.extract();
 
@@ -156,7 +157,7 @@ describe('Type Validation', () => {
       },
     });
 
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
 
     const graph = analyzer.extract();
 
@@ -204,7 +205,7 @@ function programOf(files: Map<string, string>): ts.Program {
 }
 
 function errorsOf(files: Map<string, string>): ReturnType<Analyzer['extractAllErrors']> {
-  return new Analyzer(programOf(files)).extractAllErrors();
+  return new Analyzer(programOf(files), analysisContext()).extractAllErrors();
 }
 
 describe('abstract class the container would instantiate', () => {

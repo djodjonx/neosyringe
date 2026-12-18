@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
+import { analysisContext } from '../helpers/analysisContext';
 
 describe('Analyzer V2 - Partials', () => {
   it('should extract injections from imported partials', () => {
@@ -70,7 +71,7 @@ describe('Analyzer V2 - Partials', () => {
         moduleResolution: ts.ModuleResolutionKind.NodeJs
     }, compilerHost);
 
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     const hasNode = (name: string) => Array.from(graph.nodes.keys()).some((k: any) => k.includes(name));

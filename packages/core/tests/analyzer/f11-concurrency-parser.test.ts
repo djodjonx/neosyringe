@@ -3,6 +3,7 @@ import { Analyzer } from '../../src/analyzer/Analyzer';
 import { stableCodeOf } from '../../src/analyzer/errors/stableDiagnostic';
 import type { AnalysisError } from '../../src/analyzer/types';
 import { programOf } from '../helpers/t00-contract';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * F11 (topic 11) `initialization: { concurrency: N }` in the analyzer. A positive integer literal is read into the graph;
@@ -45,7 +46,7 @@ function analyse(member: string): Analysis {
     injections: [{ token: db, useFactory: true, dependencies: [], provider: async () => ({ n: 1 }) }],
   });
 `;
-  const analyzer = new Analyzer(programOf(file, source));
+  const analyzer = new Analyzer(programOf(file, source), analysisContext());
   const graph = analyzer.extractAll().find((candidate) => candidate.exportedVariableName === 'box');
   if (!graph) throw new Error('missing container box');
   return { file, source, errors: analyzer.extractForFile(file).errors, concurrency: Reflect.get(graph, 'initializationConcurrency') };
@@ -128,7 +129,7 @@ describe('F11 initialization.concurrency in the analyzer', () => {
   });
   export const box = defineBuilderConfig({ name: 'F11Partial', extends: [shared], injections: [{ token: db, useFactory: true, dependencies: [], provider: async () => ({ n: 1 }) }] });
 `;
-    const analyzer = new Analyzer(programOf(file, source));
+    const analyzer = new Analyzer(programOf(file, source), analysisContext());
     const errors = analyzer.extractForFile(file).errors.filter((error) => stableCodeOf(error) === 'NEO_CONFIG_UNSUPPORTED');
     expect(errors.map((error) => error.node.getText().replace(/\s+/g, ' '))).toEqual(['initialization: { concurrency: 3 }']);
     expect(errors[0]?.message.startsWith('NEO_CONFIG_UNSUPPORTED: initialization')).toBe(true);

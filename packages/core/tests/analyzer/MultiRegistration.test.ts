@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
+import { analysisContext } from '../helpers/analysisContext';
 
 const createProgram = (fileName: string, content: string) => {
   const host = ts.createCompilerHost({});
@@ -28,7 +29,7 @@ describe('Analyzer - multi registrations', () => {
       });
     `);
 
-    const graph = new Analyzer(program).extract();
+    const graph = new Analyzer(program, analysisContext()).extract();
 
     // Should not be in regular nodes (single-resolve)
     const inNodes = [...graph.nodes.keys()].some(k => k.includes('IMiddleware'));
@@ -59,7 +60,7 @@ describe('Analyzer - multi registrations', () => {
       });
     `);
 
-    const graph = new Analyzer(program).extract();
+    const graph = new Analyzer(program, analysisContext()).extract();
     expect(graph.errors).toBeDefined();
     expect(graph.errors!.length).toBeGreaterThan(0);
     expect(graph.errors![0].message).toContain('multi');
@@ -81,7 +82,7 @@ describe('Analyzer - multi registrations', () => {
       });
     `);
 
-    const graph = new Analyzer(program).extract();
+    const graph = new Analyzer(program, analysisContext()).extract();
     expect(graph.errors ?? []).toHaveLength(0);
 
     // Should NOT be in regular nodes
@@ -114,7 +115,7 @@ describe('Analyzer - multi registrations', () => {
       });
     `);
 
-    const graph = new Analyzer(program).extract();
+    const graph = new Analyzer(program, analysisContext()).extract();
     expect(graph.errors ?? []).toHaveLength(0);
 
     const multiEntry = [...graph.multiNodes!.entries()].find(([k]) => k.includes('IPlugin'));

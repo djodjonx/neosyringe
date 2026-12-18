@@ -55,7 +55,7 @@ const token = useInterface<ILogger>();`;
       const { sourceFile, checker: testChecker } = createProgramFromSource(sourceCode);
 
       const callExpr = findNode(sourceFile, ts.isCallExpression);
-      expect(new TokenResolverService(testChecker).isUseInterfaceCall(callExpr)).toBe(true);
+      expect(new TokenResolverService(testChecker, process.cwd()).isUseInterfaceCall(callExpr)).toBe(true);
     });
 
     it('should return false for non-useInterface calls', () => {
@@ -63,12 +63,12 @@ const token = useInterface<ILogger>();`;
       const { sourceFile, checker: testChecker } = createProgramFromSource(sourceCode);
 
       const callExpr = findNode(sourceFile, ts.isCallExpression);
-      expect(new TokenResolverService(testChecker).isUseInterfaceCall(callExpr)).toBe(false);
+      expect(new TokenResolverService(testChecker, process.cwd()).isUseInterfaceCall(callExpr)).toBe(false);
     });
 
     it('should return false for undefined', () => {
       const { checker: testChecker } = createProgramFromSource('');
-      const testService = new TokenResolverService(testChecker);
+      const testService = new TokenResolverService(testChecker, process.cwd());
       expect(testService.isUseInterfaceCall(undefined)).toBe(false);
     });
   });
@@ -78,7 +78,7 @@ const token = useInterface<ILogger>();`;
       const sourceCode = `import { useProperty } from '@djodjonx/neosyringe';
 const token = useProperty<string>(MyClass, 'prop');`;
       const { sourceFile, checker: testChecker } = createProgramFromSource(sourceCode);
-      const testService = new TokenResolverService(testChecker);
+      const testService = new TokenResolverService(testChecker, process.cwd());
 
       const callExpr = findNode(sourceFile, ts.isCallExpression);
       expect(testService.isUsePropertyCall(callExpr)).toBe(true);
@@ -88,7 +88,7 @@ const token = useProperty<string>(MyClass, 'prop');`;
       const sourceCode = `import { useInterface } from '@djodjonx/neosyringe';
 const token = useInterface<ILogger>();`;
       const { sourceFile, checker: testChecker } = createProgramFromSource(sourceCode);
-      const testService = new TokenResolverService(testChecker);
+      const testService = new TokenResolverService(testChecker, process.cwd());
 
       const callExpr = findNode(sourceFile, ts.isCallExpression);
       expect(testService.isUsePropertyCall(callExpr)).toBe(false);
@@ -103,7 +103,7 @@ const token = useInterface<ILogger>();`;
         const token = useInterface<ILogger>();
       `;
       const { sourceFile, checker: testChecker } = createProgramFromSource(sourceCode);
-      const testService = new TokenResolverService(testChecker);
+      const testService = new TokenResolverService(testChecker, process.cwd());
 
       const callExpr = findNode(sourceFile, ts.isCallExpression);
       if (callExpr) {
@@ -118,7 +118,7 @@ const token = useInterface<ILogger>();`;
       const sourceCode = `import { useInterface } from '@djodjonx/neosyringe';
 const token = useInterface();`;
       const { sourceFile, checker: testChecker } = createProgramFromSource(sourceCode);
-      const testService = new TokenResolverService(testChecker);
+      const testService = new TokenResolverService(testChecker, process.cwd());
 
       const callExpr = findNode(sourceFile, ts.isCallExpression);
       if (callExpr) {
@@ -135,7 +135,7 @@ const token = useInterface();`;
 class DatabaseService {}
 const token = useProperty<string>(DatabaseService, 'connectionString');`;
       const { sourceFile, checker: testChecker } = createProgramFromSource(sourceCode);
-      const testService = new TokenResolverService(testChecker);
+      const testService = new TokenResolverService(testChecker, process.cwd());
 
       const callExpr = findNode(sourceFile, ts.isCallExpression);
       if (callExpr) {
@@ -148,7 +148,7 @@ const token = useProperty<string>(DatabaseService, 'connectionString');`;
       const sourceCode = `import { useProperty } from '@djodjonx/neosyringe';
 const token = useProperty<string>();`;
       const { sourceFile, checker: testChecker } = createProgramFromSource(sourceCode);
-      const testService = new TokenResolverService(testChecker);
+      const testService = new TokenResolverService(testChecker, process.cwd());
 
       const callExpr = findNode(sourceFile, ts.isCallExpression);
       if (callExpr) {
@@ -162,7 +162,7 @@ const token = useProperty<string>();`;
       const sourceCode = `import { useProperty } from '@djodjonx/neosyringe';
 const token = useProperty<string>("notIdentifier", 'prop');`;
       const { sourceFile, checker: testChecker } = createProgramFromSource(sourceCode);
-      const testService = new TokenResolverService(testChecker);
+      const testService = new TokenResolverService(testChecker, process.cwd());
 
       const callExpr = findNode(sourceFile, ts.isCallExpression);
       if (callExpr) {
@@ -178,7 +178,7 @@ const token = useProperty<string>("notIdentifier", 'prop');`;
       const sourceCode = `import { useInterface } from '@djodjonx/neosyringe';
 const token = useInterface<ILogger>();`;
       const { sourceFile, checker: testChecker } = createProgramFromSource(sourceCode);
-      const testService = new TokenResolverService(testChecker);
+      const testService = new TokenResolverService(testChecker, process.cwd());
 
       const callExpr = findNode(sourceFile, ts.isCallExpression);
       if (callExpr) {
@@ -194,7 +194,7 @@ const token = useInterface<ILogger>();`;
         const token = myToken;
       `;
       const { sourceFile, checker: testChecker } = createProgramFromSource(sourceCode);
-      const testService = new TokenResolverService(testChecker);
+      const testService = new TokenResolverService(testChecker, process.cwd());
 
       // Find the second identifier (myToken in assignment)
       let secondIdentifier: ts.Identifier | undefined;
@@ -223,7 +223,7 @@ const token = useInterface<ILogger>();`;
       const sourceCode = `import { useInterface } from '@djodjonx/neosyringe';
 const token = useInterface<ILogger>() as any;`;
       const { sourceFile, checker: testChecker } = createProgramFromSource(sourceCode);
-      const testService = new TokenResolverService(testChecker);
+      const testService = new TokenResolverService(testChecker, process.cwd());
 
       const asExpr = findNode(sourceFile, ts.isAsExpression);
       if (asExpr) {
@@ -237,7 +237,7 @@ const token = useInterface<ILogger>() as any;`;
       const sourceCode = `import { useInterface } from '@djodjonx/neosyringe';
 const token = (useInterface<ILogger>());`;
       const { sourceFile, checker: testChecker } = createProgramFromSource(sourceCode);
-      const testService = new TokenResolverService(testChecker);
+      const testService = new TokenResolverService(testChecker, process.cwd());
 
       const parenExpr = findNode(sourceFile, ts.isParenthesizedExpression);
       if (parenExpr) {
@@ -255,7 +255,7 @@ const token = (useInterface<ILogger>());`;
         const x: ILogger = null as any;
       `;
       const { sourceFile, checker: testChecker } = createProgramFromSource(sourceCode);
-      const testService = new TokenResolverService(testChecker);
+      const testService = new TokenResolverService(testChecker, process.cwd());
 
       // Find the type annotation
       const varDecl = findNode(sourceFile, ts.isVariableDeclaration);
@@ -269,7 +269,7 @@ const token = (useInterface<ILogger>());`;
     it('should reject anonymous object types', () => {
       const sourceCode = `const x: { log: () => void } = null as any;`;
       const { sourceFile, checker: testChecker } = createProgramFromSource(sourceCode);
-      const testService = new TokenResolverService(testChecker);
+      const testService = new TokenResolverService(testChecker, process.cwd());
 
       const varDecl = findNode(sourceFile, ts.isVariableDeclaration);
       if (varDecl && varDecl.type) {
@@ -281,7 +281,7 @@ const token = (useInterface<ILogger>());`;
     it('should handle internal property names', () => {
       const sourceCode = `type BrandedType = { __type: string, __brand: 'test' };`;
       const { sourceFile, checker: testChecker } = createProgramFromSource(sourceCode);
-      const testService = new TokenResolverService(testChecker);
+      const testService = new TokenResolverService(testChecker, process.cwd());
 
       const typeAlias = findNode(sourceFile, ts.isTypeAliasDeclaration);
       if (typeAlias) {
@@ -302,7 +302,7 @@ const token = (useInterface<ILogger>());`;
         const token = useInterface<ILogger>();
       `;
       const { sourceFile, checker: testChecker } = createProgramFromSource(sourceCode);
-      const testService = new TokenResolverService(testChecker);
+      const testService = new TokenResolverService(testChecker, process.cwd());
 
       const callExpr = findNode(sourceFile, ts.isCallExpression);
       if (callExpr) {
@@ -316,7 +316,7 @@ const token = (useInterface<ILogger>());`;
 class MyClass {}
 const token = useProperty<string>(MyClass, 'prop');`;
       const { sourceFile, checker: testChecker } = createProgramFromSource(sourceCode);
-      const testService = new TokenResolverService(testChecker);
+      const testService = new TokenResolverService(testChecker, process.cwd());
 
       const callExpr = findNode(sourceFile, ts.isCallExpression);
       if (callExpr) {
@@ -331,7 +331,7 @@ const token = useProperty<string>(MyClass, 'prop');`;
         const token = MyService;
       `;
       const { sourceFile, checker: testChecker } = createProgramFromSource(sourceCode);
-      const testService = new TokenResolverService(testChecker);
+      const testService = new TokenResolverService(testChecker, process.cwd());
 
       // Find the identifier in the second statement
       let identifier: ts.Identifier | undefined;
@@ -362,7 +362,7 @@ const token = useProperty<string>(MyClass, 'prop');`;
         const x: ILogger = null as any;
       `;
       const { sourceFile, checker: testChecker } = createProgramFromSource(sourceCode);
-      const testService = new TokenResolverService(testChecker);
+      const testService = new TokenResolverService(testChecker, process.cwd());
 
       const varDecl = findNode(sourceFile, ts.isVariableDeclaration);
       if (!varDecl || !varDecl.type) throw new Error('Variable declaration not found');
@@ -381,7 +381,7 @@ const token = useProperty<string>(MyClass, 'prop');`;
         const x: ServiceAlias = null as any;
       `;
       const { sourceFile, checker: testChecker } = createProgramFromSource(sourceCode);
-      const testService = new TokenResolverService(testChecker);
+      const testService = new TokenResolverService(testChecker, process.cwd());
 
       const varDecl = findNode(sourceFile, ts.isVariableDeclaration);
       if (!varDecl || !varDecl.type) throw new Error('Variable declaration not found');
@@ -395,7 +395,7 @@ const token = useProperty<string>(MyClass, 'prop');`;
     it('should call logger.warn when alias chain exceeds 20 hops', () => {
       const { checker: testChecker } = createProgramFromSource('');
       const mockLogger: ILogger = { warn: vi.fn() };
-      const testService = new TokenResolverService(testChecker, mockLogger);
+      const testService = new TokenResolverService(testChecker, process.cwd(), mockLogger);
 
       // Create a mock symbol that always returns itself as an alias
       const mockSymbol = {
@@ -408,7 +408,7 @@ const token = useProperty<string>(MyClass, 'prop');`;
         getAliasedSymbol: vi.fn(() => mockSymbol),
       } as unknown as ts.TypeChecker;
 
-      const serviceWithMockChecker = new TokenResolverService(mockChecker, mockLogger);
+      const serviceWithMockChecker = new TokenResolverService(mockChecker, process.cwd(), mockLogger);
       const result = serviceWithMockChecker.resolveSymbol(mockSymbol);
 
       // Should have called warn

@@ -205,7 +205,7 @@ describe('AnalysisContext, issue #319', () => {
     const line = (text: string): number => source.split('\n').indexOf(text) + 1;
     expect(Object.fromEntries(codes)).toEqual({
       [line('new Analyzer(program);')]: 'TS2554',
-      [line("new Analyzer(program, { validation: 'strict' });")]: 'TS2741',
+      [line("new Analyzer(program, { validation: 'strict' });")]: 'TS2345',
       [line('snapshotFor(program);')]: 'TS2554',
       [line("snapshotFor(program, 'strict');")]: 'TS2345',
       [line('collectResolutionUsages(sourceFile, checker);')]: 'TS2554',

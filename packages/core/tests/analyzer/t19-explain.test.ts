@@ -17,6 +17,7 @@ import {
   toStableDiagnostic,
 } from '../../src/analyzer/errors';
 import { createFastProgram, warmLibCache } from '../fastProgram';
+import { analysisContext } from '../helpers/analysisContext';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const ROOT = '/virtual/t19-explain';
@@ -328,11 +329,11 @@ describe('T19 explain and retention report', () => {
   beforeAll(() => {
     warmLibCache();
     program = programFrom(files);
-    graphs = new Analyzer(program).extractAll();
-    const loose = new Analyzer(program, { validation: 'compatible' });
+    graphs = new Analyzer(program, analysisContext()).extractAll();
+    const loose = new Analyzer(program, analysisContext({ validation: 'compatible' }));
     compatible = loose.extractAll();
     compatibleErrors = loose.extractAllErrors();
-    strictErrors = new Analyzer(program).extractAllErrors();
+    strictErrors = new Analyzer(program, analysisContext()).extractAllErrors();
   });
 
   afterAll(() => {
@@ -441,7 +442,7 @@ describe('T19 explain and retention report', () => {
 
     const edited = new Map(files);
     edited.set(TWINS, (files.get(TWINS) ?? '').replace('interface TwinTwo', 'interface TwinRenamed').replace('useInterface<TwinTwo>', 'useInterface<TwinRenamed>'));
-    const rebuilt = buildRetentionReport(new Analyzer(programFrom(edited)).extractAll());
+    const rebuilt = buildRetentionReport(new Analyzer(programFrom(edited), analysisContext()).extractAll());
     const again = rebuilt.containers.filter((item) => item.containerName === 'Twin');
     expect(again.map((item) => item.entries.map((entry) => entry.token))).toEqual([['TwinOne'], ['TwinRenamed']]);
     expect(again[1]?.containerKey).not.toBe(twins[1]?.containerKey);

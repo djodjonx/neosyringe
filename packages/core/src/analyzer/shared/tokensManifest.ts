@@ -282,11 +282,11 @@ function namesPackage(packageJsonPath: string): boolean {
  * producer read through a workspace link (`workspace:*`): the host followed the link to its real path. Its token would
  * get a local key instead of the published one, with no error. The project's own declarations are not a link.
  */
-function refuseWorkspaceLink(fileName: string, subject: string): void {
+function refuseWorkspaceLink(fileName: string, subject: string, root: string): void {
   if (!/\.d\.[cm]?ts$/.test(fileName.replace(/\\/g, '/'))) return;
   const owner = nearestPackageJson(path.dirname(fileName));
   if (owner === undefined) return;
-  const own = nearestPackageJson(TSContext.projectRoot);
+  const own = nearestPackageJson(root);
   if (own !== undefined && canonicalPath(own) === canonicalPath(owner)) return;
   let parsed: unknown;
   try {
@@ -296,6 +296,12 @@ function refuseWorkspaceLink(fileName: string, subject: string): void {
   }
   if (manifestField(parsed) === undefined) return;
   boundaryUnsupported('workspace-link', { packageName: packageNameOfJson(parsed, owner), subject });
+}
+
+/** The root a package copy is judged against, and the manifests this resolver already read. */
+export interface ManifestLookup {
+  root: string;
+  cache?: ManifestCache;
 }
 
 /** A failure stays in the map too. Stale until the next program (a new resolver). */
@@ -486,11 +492,12 @@ export function publishedNamedParts(
   resolved: ts.Symbol,
   argumentCount: number,
   fileName: string,
-  cache?: ManifestCache,
+  lookup: ManifestLookup,
 ): PublishedNamedParts | undefined {
+  const { root, cache } = lookup;
   const located = locatePackage(fileName);
   if (!located) {
-    refuseWorkspaceLink(fileName, resolved.getName());
+    refuseWorkspaceLink(fileName, resolved.getName(), root);
     return undefined;
   }
   const subject = resolved.getName();
@@ -510,6 +517,7 @@ export function publishedNamedParts(
 export function publishedValueToken(
   checker: ts.TypeChecker,
   node: ts.Node,
+  root: string,
   cache?: ManifestCache,
 ): { name: string; descriptor: string; published: PublishedTokenRef } | undefined {
   if (!TSContext.ts.isIdentifier(node)) return undefined;
@@ -522,7 +530,7 @@ export function publishedValueToken(
   const sourceFile = declaration.getSourceFile();
   const located = locatePackage(sourceFile.fileName);
   if (!located) {
-    refuseWorkspaceLink(sourceFile.fileName, node.text);
+    refuseWorkspaceLink(sourceFile.fileName, node.text, root);
     return undefined;
   }
   const manifest = manifestForPackage(located, node.text, isInterfaceTokenConst(checker, declaration), cache);

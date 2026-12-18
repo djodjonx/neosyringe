@@ -4,6 +4,7 @@ import { Analyzer } from '../../src/analyzer/Analyzer';
 import type { AnalysisError, DependencyGraph } from '../../src/analyzer/types';
 import { HEAD } from '../helpers/e17-build';
 import { analyse, readKey, serviceIn } from '../helpers/t21-build';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * T21 D5, static detection. A class, an interface or a factory result releases itself through a symbol-keyed method
@@ -209,7 +210,7 @@ describe('T21-P27 D5 a default library is one the program lists, not one that ca
       if (stripped === created.text) return created;
       return ts.createSourceFile(name, stripped, languageVersion, true);
     };
-    const graphs = new Analyzer(ts.createProgram([libFile, localFile], options, host)).extractAll();
+    const graphs = new Analyzer(ts.createProgram([libFile, localFile], options, host), analysisContext()).extractAll();
     expect(readKey(serviceIn(graphs, 'LibBox', 'Keyed'), 'symbolDisposer'), 'Keyed').toBe(true);
     expect(readKey(serviceIn(graphs, 'LocalBox', 'Local'), 'symbolDisposer'), 'Local').toBeUndefined();
   }, 10_000);

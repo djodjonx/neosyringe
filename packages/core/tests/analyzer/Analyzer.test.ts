@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as path from 'node:path';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
+import { analysisContext } from '../helpers/analysisContext';
 
 describe('Analyzer', () => {
   const findNodeByName = (graph: any, name: string) => {
@@ -19,7 +20,7 @@ describe('Analyzer', () => {
       module: ts.ModuleKind.CommonJS,
     });
 
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     // Verify nodes exist (using partial match since interface IDs include file path)
@@ -66,7 +67,7 @@ describe('Analyzer', () => {
       };
 
       const program = ts.createProgram([fileName], {}, compilerHost);
-      const analyzer = new Analyzer(program);
+      const analyzer = new Analyzer(program, analysisContext());
       const graph = analyzer.extract();
 
       const nodeA = findNodeByName(graph, 'A');

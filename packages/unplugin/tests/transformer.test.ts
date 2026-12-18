@@ -66,6 +66,7 @@ function makeProgram(sourceFiles: ts.SourceFile[] = []): ts.Program {
     getRootFileNames: () => sourceFiles.map(sf => sf.fileName),
     emit: vi.fn(),
     getGlobalDiagnostics: () => [],
+    getCurrentDirectory: () => '/test',
   } as unknown as ts.Program;
 }
 
@@ -179,6 +180,7 @@ describe('neoSyringeTransformer', () => {
       getTypeChecker: () => checkerDouble,
       getRootFileNames: () => [sf.fileName],
       emit: vi.fn(),
+      getCurrentDirectory: () => '/test',
     } as unknown as ts.Program;
 
     const finalProgram = makeProgram();

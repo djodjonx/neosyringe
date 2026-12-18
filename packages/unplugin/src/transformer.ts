@@ -12,7 +12,7 @@ import { checkTypeScript, unsupportedTypeScriptMessage } from '@djodjonx/neosyri
 import { resolveDebugFlag, resolveTestOverridesFlag } from '@djodjonx/neosyringe-core/generator';
 import { hasNeoSyringeMarkers } from './markerUtils';
 import { isResolutionUsageError } from './buildEndUsages';
-import { blockingConfigMessage, rewriteEmittedOutput, runCompilationSession, type SessionFileMap, type SessionState } from './session';
+import { blockingConfigMessage, rewriteEmittedOutput, runCompilationSession, sessionRoot, type SessionFileMap, type SessionState } from './session';
 
 /**
  * Sets `version` on a source file the transformer made, as TypeScript's own incremental host does
@@ -166,7 +166,7 @@ export default function neoSyringeTransformer(
 
   // A resolve / resolveAll / resolveMany call is checked against its container once every file is known,
   // as the bundler plugin does at buildEnd. The same snapshot answers for the whole program.
-  const usageErrors = canReachNeoSyringe ? resolutionUsageErrors(analysisProgram) : [];
+  const usageErrors = canReachNeoSyringe ? resolutionUsageErrors(analysisProgram, sessionRoot(state, analysisProgram)) : [];
   for (const error of usageErrors) {
     diagnostics.push(toTsDiagnostic(tsInstance, error, error.sourceFile));
   }
@@ -208,8 +208,8 @@ export default function neoSyringeTransformer(
   return withComposedEmit(created, sessionMaps, customHost);
 }
 
-function resolutionUsageErrors(program: ts.Program): AnalysisError[] {
-  const analyzer = new Analyzer(program);
+function resolutionUsageErrors(program: ts.Program, root: string): AnalysisError[] {
+  const analyzer = new Analyzer(program, { root, validation: 'strict' });
   const errors: AnalysisError[] = [];
   for (const sourceFile of program.getSourceFiles()) {
     if (sourceFile.isDeclarationFile) continue;

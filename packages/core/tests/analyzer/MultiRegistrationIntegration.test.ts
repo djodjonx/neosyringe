@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { Generator } from '../../src/generator/Generator';
+import { analysisContext } from '../helpers/analysisContext';
 
 const createProgram = (fileName: string, content: string) => {
   const host = ts.createCompilerHost({});
@@ -31,7 +32,7 @@ describe('resolveAll — Analyzer to Generator integration', () => {
       });
     `);
 
-    const graph = new Analyzer(program).extract();
+    const graph = new Analyzer(program, analysisContext()).extract();
     expect(graph.errors ?? []).toHaveLength(0);
 
     // Three multi-nodes for IMiddleware
@@ -67,7 +68,7 @@ describe('resolveAll — Analyzer to Generator integration', () => {
       });
     `);
 
-    const graph = new Analyzer(program).extract();
+    const graph = new Analyzer(program, analysisContext()).extract();
     const code = new Generator(graph, true, undefined, true, false, 'reference').generate();
 
     // resolveAll exists

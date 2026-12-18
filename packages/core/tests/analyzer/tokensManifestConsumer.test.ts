@@ -181,7 +181,7 @@ describe('tokens manifest consumer', () => {
 
   it('reuses the published runtime key', () => {
     const { program, file } = sharedConsumer();
-    const service = new TokenResolverService(program.getTypeChecker());
+    const service = new TokenResolverService(program.getTypeChecker(), process.cwd());
     expect(service.getTypeId(variableType(program, file, 'userProbe'))).toBe(runtimeKey);
     expect(service.resolveTokenId(identifier(program, file, 'UserToken'))).toBe(runtimeKey);
   });
@@ -190,7 +190,7 @@ describe('tokens manifest consumer', () => {
     const { program, file, pkg } = sharedConsumer();
     rmSync(path.join(pkg, 'dist/tokens-manifest.json'));
     const error = capture(() => {
-      new TokenResolverService(program.getTypeChecker()).getTypeId(variableType(program, file, 'userProbe'));
+      new TokenResolverService(program.getTypeChecker(), process.cwd()).getTypeId(variableType(program, file, 'userProbe'));
     });
     expectBoundary(error, 'manifest-absent', '@acme/unit');
 
@@ -199,13 +199,13 @@ describe('tokens manifest consumer', () => {
       neosyringe: { tokensManifest: './dist/tokens-manifest.json' },
     }));
     const unnamedError = capture(() => {
-      new TokenResolverService(program.getTypeChecker()).getTypeId(variableType(program, file, 'userProbe'));
+      new TokenResolverService(program.getTypeChecker(), process.cwd()).getTypeId(variableType(program, file, 'userProbe'));
     });
     expectBoundary(unnamedError, 'manifest-absent', 'unit');
 
     writeFileSync(path.join(pkg, 'package.json'), '{');
     const brokenError = capture(() => {
-      new TokenResolverService(program.getTypeChecker()).getTypeId(variableType(program, file, 'userProbe'));
+      new TokenResolverService(program.getTypeChecker(), process.cwd()).getTypeId(variableType(program, file, 'userProbe'));
     });
     expectBoundary(brokenError, 'manifest-absent', 'User');
   });
@@ -214,7 +214,7 @@ describe('tokens manifest consumer', () => {
     const { program, file, pkg } = sharedConsumer();
     writeFileSync(path.join(pkg, 'dist/tokens-manifest.json'), manifestText('contract-a', runtimeKey, 2));
     const error = capture(() => {
-      new TokenResolverService(program.getTypeChecker()).getTypeId(variableType(program, file, 'userProbe'));
+      new TokenResolverService(program.getTypeChecker(), process.cwd()).getTypeId(variableType(program, file, 'userProbe'));
     });
     expectBoundary(error, 'schema-version', '@acme/unit');
   });
@@ -223,7 +223,7 @@ describe('tokens manifest consumer', () => {
     const { program, file, pkg } = sharedConsumer();
     writeFileSync(path.join(pkg, 'dist/tokens-manifest.json'), manifestText('contract-a', 'User_deadbeef'));
     const error = capture(() => {
-      new TokenResolverService(program.getTypeChecker()).getTypeId(variableType(program, file, 'userProbe'));
+      new TokenResolverService(program.getTypeChecker(), process.cwd()).getTypeId(variableType(program, file, 'userProbe'));
     });
     expectBoundary(error, 'runtime-key', '@acme/unit');
     expect((error as NeoTokenError).message).toContain('User_deadbeef');
@@ -232,7 +232,7 @@ describe('tokens manifest consumer', () => {
   it('refuses a token that is not listed', () => {
     const { program, file } = sharedConsumer();
     const error = capture(() => {
-      new TokenResolverService(program.getTypeChecker()).getTypeId(variableType(program, file, 'otherProbe'));
+      new TokenResolverService(program.getTypeChecker(), process.cwd()).getTypeId(variableType(program, file, 'otherProbe'));
     });
     expectBoundary(error, 'token-not-listed', '@acme/unit');
     expect((error as NeoTokenError).message).toContain('Other');
@@ -256,7 +256,7 @@ describe('tokens manifest consumer', () => {
       export const leftProbe: UserA = null!;
       export const rightProbe: UserB = null!;
     `);
-    const service = new TokenResolverService(program.getTypeChecker());
+    const service = new TokenResolverService(program.getTypeChecker(), process.cwd());
     expect(service.getTypeId(variableType(program, file, 'leftProbe'))).toBe(runtimeKey);
     const error = capture(() => service.getTypeId(variableType(program, file, 'rightProbe')));
     expectBoundary(error, 'contract-version', '@acme/unit');
@@ -335,7 +335,7 @@ describe('tokens manifest consumer', () => {
     const { program, file, pkg } = sharedConsumer();
     const type = variableType(program, file, 'userProbe');
     const checker = program.getTypeChecker();
-    const first = new TokenResolverService(checker);
+    const first = new TokenResolverService(checker, process.cwd());
     expect(first.getTypeId(type)).toBe(runtimeKey);
     const nextDescriptor = `${DESCRIPTOR}next`;
     const nextKey = `User_${HashUtils.hashDescriptor(nextDescriptor)}`;
@@ -345,7 +345,7 @@ describe('tokens manifest consumer', () => {
       manifestText('contract-a', nextKey, 1, nextDescriptor),
     );
     expect(first.getTypeId(type)).toBe(runtimeKey);
-    expect(new TokenResolverService(checker).getTypeId(type)).toBe(nextKey);
+    expect(new TokenResolverService(checker, process.cwd()).getTypeId(type)).toBe(nextKey);
   });
 
   it('caches a manifest failure until the next resolver', () => {
@@ -353,12 +353,12 @@ describe('tokens manifest consumer', () => {
     writeFileSync(path.join(pkg, 'dist/tokens-manifest.json'), manifestText('contract-a', runtimeKey, 2));
     const type = variableType(program, file, 'userProbe');
     const checker = program.getTypeChecker();
-    const first = new TokenResolverService(checker);
+    const first = new TokenResolverService(checker, process.cwd());
     const firstError = capture(() => first.getTypeId(type));
     expectBoundary(firstError, 'schema-version', '@acme/unit');
     writeFileSync(path.join(pkg, 'dist/tokens-manifest.json'), manifestText('contract-a', runtimeKey));
     const secondError = capture(() => first.getTypeId(type));
     expectBoundary(secondError, 'schema-version', '@acme/unit');
-    expect(new TokenResolverService(checker).getTypeId(type)).toBe(runtimeKey);
+    expect(new TokenResolverService(checker, process.cwd()).getTypeId(type)).toBe(runtimeKey);
   });
 });

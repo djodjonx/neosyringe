@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { captureRoot, memoryProgram } from '../helpers/memoryModules';
+import { analysisContext } from '../helpers/analysisContext';
 
 const FILE = captureRoot('spread.ts');
 
@@ -24,7 +25,7 @@ const SOURCE = [
 
 describe('T09 partial spread', () => {
   it('T09-P25 partial spread', () => {
-    const analyzer = new Analyzer(memoryProgram(new Map([[FILE, SOURCE]])));
+    const analyzer = new Analyzer(memoryProgram(new Map([[FILE, SOURCE]])), analysisContext());
     const host = analyzer.extractAll().find((graph) => graph.containerId === 'T09SpreadHost');
     const legacy = (host?.errors ?? []).find((error) => error.code === 'NEO_CONFIG_UNSUPPORTED');
     const partial = [...analyzer.extractForFile(FILE).configs.values()].find((config) => config.type === 'partial');

@@ -156,7 +156,7 @@ describe('docs code panels (#188 part 4)', () => {
     const original = host.getSourceFile;
     host.getSourceFile = (name, languageVersion) => (name === fileName ? ts.createSourceFile(fileName, source, languageVersion) : original(name, languageVersion));
     const program = ts.createProgram([fileName], {}, host);
-    const graph = new Analyzer(program).extract();
+    const graph = new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extract();
     new GraphValidator().validate(graph);
     const generated = new Set(new Generator(graph, true, undefined, false, false).generate().split('\n').map((line) => mask(line.trimEnd())));
 

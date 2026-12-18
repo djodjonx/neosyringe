@@ -200,7 +200,7 @@ function programOf(ts, source) {
 
 function buildModule(core, spec) {
   const text = fixtureSource(spec);
-  const graphs = new core.Analyzer(programOf(core.ts, text)).extractAll();
+  const graphs = new core.Analyzer(programOf(core.ts, text), { root: process.cwd(), validation: 'strict' }).extractAll();
   const graph = graphs[0];
   if (!graph) throw new Error('no container');
   const messages = [...(graph.errors ?? [])].filter((error) => error.severity !== 'warning').map((error) => error.message);

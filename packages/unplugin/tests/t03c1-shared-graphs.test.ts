@@ -97,12 +97,12 @@ function hasCode(value: unknown): value is { code: string } {
 describe('T03 C1 a consumer that writes into a graph never writes into the shared snapshot', () => {
   it('P9 graphs returned without a host program are copies of the snapshot graphs', () => {
     const program = programOf();
-    const before = new Analyzer(program).extractAll().map(dumpGraph);
+    const before = new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAll().map(dumpGraph);
     expect(before).toHaveLength(1);
 
     const state = blankState();
-    const graphs = graphsForProgram(state, () => new Analyzer(program).extractAll(), undefined);
-    const shared = new Analyzer(program).extractAll();
+    const graphs = graphsForProgram(state, () => new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAll(), undefined);
+    const shared = new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAll();
     expect(graphs[0]).not.toBe(shared[0]);
 
     // What a consumer does when it writes into a registration. The plugin writes `factoryRewrites` and
@@ -110,7 +110,7 @@ describe('T03 C1 a consumer that writes into a graph never writes into the share
     for (const graph of graphs) {
       for (const node of graph.nodes.values()) node.service.factorySource = '() => "REWRITTEN"';
     }
-    expect(new Analyzer(program).extractAll().map(dumpGraph)).toEqual(before);
+    expect(new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAll().map(dumpGraph)).toEqual(before);
   });
 
   it('P9 a plugin transform leaves the snapshot graphs of its program as the analyzer built them', () => {
@@ -123,7 +123,7 @@ describe('T03 C1 a consumer that writes into a graph never writes into the share
 
     const program = sessionOf(plugin)?.previousProgram;
     if (!program) throw new Error('the session keeps no program');
-    const graphs = new Analyzer(program).extractAll();
+    const graphs = new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAll();
     expect(graphs).toHaveLength(1);
     const services = [...(graphs[0]?.nodes.values() ?? [])].map((node) => node.service);
     expect(services.length).toBeGreaterThan(0);

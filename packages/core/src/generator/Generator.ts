@@ -99,6 +99,14 @@ interface TypeImport {
   alias: string;
 }
 
+/** What the identity of an artifact reads: the registry, a test hash, and the root the analysis of the graph used. */
+export interface IdentityOptions {
+  collisions?: CollisionRegistry;
+  hash?: (descriptor: string) => string;
+  /** Absent for a caller with no root: the identity is then unrooted. */
+  root?: string;
+}
+
 /**
  * Generates TypeScript code for the dependency injection container.
  *
@@ -180,10 +188,7 @@ export class Generator {
      * to force two descriptors onto one key. The suffix is an artifact id, never
      * a public token id.
      */
-    private identityOptions?: {
-      collisions?: CollisionRegistry;
-      hash?: (descriptor: string) => string;
-    },
+    private identityOptions?: IdentityOptions,
     /**
      * Where the output comes from. `names` is the pool of the source file this output is
      * written into: pass the same pool to every Generator of one file so their bindings never
@@ -261,7 +266,7 @@ export class Generator {
       defineBuilderConfigStart: this.graph.defineBuilderConfigStart,
       defineBuilderConfigIdentityOffset: this.graph.defineBuilderConfigIdentityOffset,
       containerId: this.graph.containerId,
-    }, TSContext.knownProjectRoot);
+    }, this.identityOptions?.root);
     const descriptor = artifactDescriptor(identity);
     const key = hashArtifactDescriptor(descriptor, this.identityOptions?.hash);
     this.identityOptions?.collisions?.register(key, descriptor);

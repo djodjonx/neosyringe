@@ -111,7 +111,7 @@ describe('artifact identity', () => {
       sourceFileName: 'src/app.ts',
       defineBuilderConfigStart: 1,
       containerId: 'App',
-    })).toThrow(MESSAGE);
+    }, undefined)).toThrow(MESSAGE);
   });
 
   it('resolveArtifactIdentity does not read the process cwd', () => {
@@ -130,7 +130,7 @@ describe('artifact identity', () => {
         sourceFileName: path.join(root, 'src', 'app.ts'),
         defineBuilderConfigStart: 4,
         containerId: 'App',
-      });
+      }, undefined);
       expect(resolved.projectId).toBe('fixture-app');
       expect(calls).toEqual([]);
     } finally {
@@ -141,40 +141,40 @@ describe('artifact identity', () => {
   it('resolveArtifactIdentity uses the package name and refuses a silent parent path', () => {
     const root = keep(mkdtempSync(path.join(tmpdir(), 'neosyringe-t10-id-')));
     writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'fixture-app' }));
-    const inside = TSContext.runWithProjectRoot(root, () => resolveArtifactIdentity({
+    const inside = resolveArtifactIdentity({
       sourceFileName: path.join(root, 'src', 'app.ts'),
       defineBuilderConfigStart: 8,
       containerId: 'App',
-    }));
+    }, root);
     expect(inside.projectId).toBe('fixture-app');
     expect(inside.relativeFile).toBe('src/app.ts');
     expect(inside.relativeFile).not.toContain('..');
     expect(inside.declarationId).toBe('defineBuilderConfig:8');
 
     const nestedRoot = path.join(root, 'web');
-    const nested = TSContext.runWithProjectRoot(nestedRoot, () => resolveArtifactIdentity({
+    const nested = resolveArtifactIdentity({
       sourceFileName: path.join(nestedRoot, 'src', 'app.ts'),
       containerId: 'App',
-    }));
+    }, nestedRoot);
     expect(nested.projectId).toBe('fixture-app#web');
     expect(nested.relativeFile).toBe('web/src/app.ts');
     expect(nested.declarationId).toBe('container:App');
 
     const outside = path.join(tmpdir(), 'neosyringe-t10-elsewhere', 'Widget.ts');
-    const escaped = TSContext.runWithProjectRoot(root, () => resolveArtifactIdentity({
+    const escaped = resolveArtifactIdentity({
       sourceFileName: outside,
       defineBuilderConfigStart: 3,
       containerId: 'App',
-    }));
+    }, root);
     expect(escaped.relativeFile).toMatch(/^unrooted:Widget\.ts:[0-9a-f]{16}$/);
     expect(escaped.relativeFile).not.toContain('..');
 
     const bare = keep(mkdtempSync(path.join(tmpdir(), 'neosyringe-t10-local-')));
-    const local = TSContext.runWithProjectRoot(bare, () => resolveArtifactIdentity({
+    const local = resolveArtifactIdentity({
       sourceFileName: path.join(bare, 'src', 'app.ts'),
       defineBuilderConfigStart: 2,
       containerId: 'App',
-    }));
+    }, bare);
     expect(local.projectId).toBe('local');
     expect(local.relativeFile).toBe('src/app.ts');
   });
@@ -183,36 +183,34 @@ describe('artifact identity', () => {
     const root = keep(mkdtempSync(path.join(tmpdir(), 'neosyringe-t10-hit-')));
     writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'fixture-app' }));
     const registry = new CollisionRegistry();
-    const options = { collisions: registry, hash: () => 'same-key' };
+    const options = { collisions: registry, hash: () => 'same-key', root };
     const generate = (file: string, containerId: string) => {
       new Generator(graphAt(path.join(root, file), containerId), true, undefined, false, false, 'reference', options).generate();
     };
-    TSContext.runWithProjectRoot(root, () => {
-      generate('src/a.ts', 'A');
-      generate('src/a.ts', 'A');
-      expect(() => generate('src/b.ts', 'B')).toThrow(/identity collision/);
-    });
+    generate('src/a.ts', 'A');
+    generate('src/a.ts', 'A');
+    expect(() => generate('src/b.ts', 'B')).toThrow(/identity collision/);
   });
 
   it('two unrooted files get different artifact names', () => {
     const project = keep(mkdtempSync(path.join(tmpdir(), 'neosyringe-t10-project-')));
     const left = path.join(tmpdir(), 'neosyringe-t10-left', 'Widget.ts');
     const right = path.join(tmpdir(), 'neosyringe-t10-right', 'Widget.ts');
-    const resolve = (sourceFileName: string) => TSContext.runWithProjectRoot(project, () => resolveArtifactIdentity({
+    const resolve = (sourceFileName: string) => resolveArtifactIdentity({
       sourceFileName,
       defineBuilderConfigStart: 3,
       containerId: 'App',
-    }));
+    }, project);
     const leftId = resolve(left);
     const rightId = resolve(right);
     expect(leftId.relativeFile).toMatch(/^unrooted:Widget\.ts:[0-9a-f]{16}$/);
     expect(rightId.relativeFile).toMatch(/^unrooted:Widget\.ts:[0-9a-f]{16}$/);
     expect(leftId.relativeFile).not.toBe(rightId.relativeFile);
     const registry = new CollisionRegistry();
-    const options = { collisions: registry };
-    const emit = (file: string): string => TSContext.runWithProjectRoot(project, () => {
+    const options = { collisions: registry, root: project };
+    const emit = (file: string): string => {
       return new Generator(graphAt(file, 'App'), true, undefined, false, false, 'reference', options).generate();
-    });
+    };
     const leftCode = emit(left);
     const rightCode = emit(right);
     const suffix = (text: string): string | undefined => text.match(/class NeoContainer_([0-9a-f]{24})/)?.[1];
@@ -222,11 +220,11 @@ describe('artifact identity', () => {
 
   it('one unrooted file keeps one descriptor across query and slash variants', () => {
     const project = keep(mkdtempSync(path.join(tmpdir(), 'neosyringe-t10-variant-')));
-    const resolve = (sourceFileName: string) => TSContext.runWithProjectRoot(project, () => resolveArtifactIdentity({
+    const resolve = (sourceFileName: string) => resolveArtifactIdentity({
       sourceFileName,
       defineBuilderConfigStart: 4,
       containerId: 'App',
-    }));
+    }, project);
     const queryA = resolve('/abs/a.ts?v=1');
     const queryB = resolve('/abs/a.ts?v=2');
     const hashed = resolve('/abs/a.ts#part');

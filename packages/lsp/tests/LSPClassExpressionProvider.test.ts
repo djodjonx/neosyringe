@@ -44,7 +44,7 @@ function diagnosticsOf(source: string): { text: string; diagnostics: ts.Diagnost
   const program = programFor(text);
   const service = init({ typescript: ts }).create({
     languageService: { getSemanticDiagnostics: () => [], getProgram: () => program },
-    project: { projectService: { logger: { info: () => {}, loggingEnabled: () => false, startGroup: () => {}, endGroup: () => {} } } },
+    project: { getCurrentDirectory: () => process.cwd(), projectService: { logger: { info: () => {}, loggingEnabled: () => false, startGroup: () => {}, endGroup: () => {} } } },
   } as never);
   return { text, diagnostics: service.getSemanticDiagnostics(FILE).filter((item) => messageOf(item).includes('NEO_')) };
 }

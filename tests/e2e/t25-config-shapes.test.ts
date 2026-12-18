@@ -84,7 +84,7 @@ function editorDiagnostics(program: ts.Program, app: string): ts.Diagnostic[] {
   const plugin = init({ typescript: ts });
   const service = plugin.create({
     languageService: { getSemanticDiagnostics: () => [], getProgram: () => program },
-    project: { projectService: { logger: { info: () => {}, loggingEnabled: () => false, startGroup: () => {}, endGroup: () => {} } } },
+    project: { getCurrentDirectory: () => path.dirname(app), projectService: { logger: { info: () => {}, loggingEnabled: () => false, startGroup: () => {}, endGroup: () => {} } } },
   } as never);
   const read = () => service.getSemanticDiagnostics(app);
   const first = read();

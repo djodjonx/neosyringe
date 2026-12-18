@@ -60,7 +60,7 @@ export function programOf(golden: GoldenCase): ts.Program {
 
 export function diagnosticsOf(golden: GoldenCase): string {
   const program = programOf(golden);
-  const errors = TSContext.runWithProjectRoot(GOLDEN_ROOT, () => new Analyzer(program, { validation: validationOf(golden) }).extractAllErrors());
+  const errors = new Analyzer(program, { root: GOLDEN_ROOT, validation: validationOf(golden) }).extractAllErrors();
   return `${JSON.stringify(errors.map(diagnosticRow), null, 2)}\n`;
 }
 
@@ -85,30 +85,28 @@ interface Generated {
 /** The output of every container of the case, in the order the analyzer finds them. A refusal is stored as a comment. */
 export function generate(golden: GoldenCase, emitter: Emitter, debug: Debug): Generated {
   const program = programOf(golden);
-  return TSContext.runWithProjectRoot(GOLDEN_ROOT, () => {
-    const outputDir = path.join(EXPECTED_DIR, golden.name);
-    const analyzer = new Analyzer(program, { validation: validationOf(golden) });
-    const parts: string[] = [];
-    const copies: unknown[] = [];
-    let graphs: ReturnType<Analyzer['extractAll']> = [];
+  const outputDir = path.join(EXPECTED_DIR, golden.name);
+  const analyzer = new Analyzer(program, { root: GOLDEN_ROOT, validation: validationOf(golden) });
+  const parts: string[] = [];
+  const copies: unknown[] = [];
+  let graphs: ReturnType<Analyzer['extractAll']> = [];
+  try {
+    graphs = analyzer.extractAll();
+  } catch (error) {
+    parts.push(`// refused: ${portable(messageOf(error)).split('\n')[0]}\n`);
+  }
+  for (const graph of graphs) {
     try {
-      graphs = analyzer.extractAll();
+      new GraphValidator().validate(graph);
+      const rendered = new Generator(graph, false, outputDir, debug === 'on', false, emitter, { root: GOLDEN_ROOT }).generateRendered();
+      parts.push(rendered.code);
+      copies.push(...rendered.copies);
     } catch (error) {
-      parts.push(`// refused: ${portable(messageOf(error)).split('\n')[0]}\n`);
+      const message = error instanceof Error ? error.message : String(error);
+      parts.push(`// refused: ${portable(message).split('\n')[0]}\n`);
     }
-    for (const graph of graphs) {
-      try {
-        new GraphValidator().validate(graph);
-        const rendered = new Generator(graph, false, outputDir, debug === 'on', false, emitter).generateRendered();
-        parts.push(rendered.code);
-        copies.push(...rendered.copies);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        parts.push(`// refused: ${portable(message).split('\n')[0]}\n`);
-      }
-    }
-    return { code: portable(parts.join('\n')), copies: JSON.parse(portable(JSON.stringify(copies))) as unknown[] };
-  });
+  }
+  return { code: portable(parts.join('\n')), copies: JSON.parse(portable(JSON.stringify(copies))) as unknown[] };
 }
 
 export function generatedCode(golden: GoldenCase, emitter: Emitter, debug: Debug): string {
@@ -212,11 +210,10 @@ export function cliReportOf(): string {
   const options = corpusOptions();
   const read = ts.getParsedCommandLineOfConfigFile(TSCONFIG, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => undefined });
   const program = ts.createProgram(read?.fileNames ?? [], options, sharedHost(options));
-  return TSContext.runWithProjectRoot(GOLDEN_ROOT, () => {
-    const errors = new Analyzer(program).extractAllErrors();
-    const report = buildJsonReport(errors, GOLDEN_ROOT, undefined, { filesAnalyzed: read?.fileNames.length ?? 0, containerCount: snapshotFor(program, 'strict').collection().discovery.length });
-    return portable(`${JSON.stringify(report, null, 2)}\n`);
-  });
+  const context = { root: GOLDEN_ROOT, validation: 'strict' } as const;
+  const errors = new Analyzer(program, context).extractAllErrors();
+  const report = buildJsonReport(errors, GOLDEN_ROOT, undefined, { filesAnalyzed: read?.fileNames.length ?? 0, containerCount: snapshotFor(program, context).collection().discovery.length });
+  return portable(`${JSON.stringify(report, null, 2)}\n`);
 }
 
 /** True when `file` is `dir` or below it. `pathModule` is a parameter so a test can speak for Windows. */
@@ -243,7 +240,7 @@ export function tokensManifestOf(golden: GoldenCase): string {
     }, undefined, true);
     writeFileSync(path.join(scratch, 'package.json'), readFileSync(path.join(GOLDEN_ROOT, 'package.json'), 'utf8'));
     try {
-      const manifest = writeTokensManifest({ program, packageRoot: scratch, projectRoot: GOLDEN_ROOT, contractVersion: 'tokens-v1' });
+      const manifest = writeTokensManifest({ program, packageRoot: scratch, contractVersion: 'tokens-v1' }, { root: GOLDEN_ROOT, validation: 'strict' });
       return portable(`${JSON.stringify(manifest, null, 2)}\n`);
     } catch (error) {
       return `${JSON.stringify({ refused: portable(messageOf(error)).split('\n')[0] }, null, 2)}\n`;

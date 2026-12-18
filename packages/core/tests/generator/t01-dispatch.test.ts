@@ -7,6 +7,7 @@ import { emitDispatchField, emitDispatchRead } from '../../src/generator/dispatc
 import { createFastProgram, warmLibCache } from '../fastProgram';
 import { named } from '../helpers/t00-contract';
 import { membersOf } from '../helpers/short-members';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * T01 shared dispatch. The generated container reads one private static table per class to find the
@@ -184,7 +185,7 @@ function build(source: string, emitter: Emitter, options: BuildOptions = {}): Bu
   const fileName = `/virtual/t01/inline-${fileCounter}.ts`;
   const files = new Map([[fileName, source]]);
   for (const [path, text] of options.modules ?? []) files.set(`/virtual/t01/${path}`, text);
-  const graphs = new Analyzer(programFor(files)).extractAll().filter((graph) => graph.sourceFileName === fileName);
+  const graphs = new Analyzer(programFor(files), analysisContext()).extractAll().filter((graph) => graph.sourceFileName === fileName);
   const ordered = [...graphs].sort((left, right) => (right.variableStatementStart ?? 0) - (left.variableStatementStart ?? 0));
   let code = source;
   for (const graph of ordered) {
@@ -300,7 +301,7 @@ export const box = defineBuilderConfig({ name: 'Box', injections: [{ token: Left
     ]);
     class LeftService { readonly side = 'left'; }
     class RightService { readonly side = 'right'; }
-    const graphs = new Analyzer(programFor(files)).extractAll();
+    const graphs = new Analyzer(programFor(files), analysisContext()).extractAll();
     const graph = named(graphs, 'box');
     const run = async (emitter: Emitter): Promise<{ code: string; seen: unknown }> => {
       const code = new Generator(graph, false, '/virtual/t01h', false, false, emitter, undefined, undefined, { linearMax: 0 }).generate();
@@ -653,7 +654,7 @@ export class Svc {}
 export const box = defineBuilderConfig({ name: 'Box', injections: [{ token: Svc }] });
 `;
     fileCounter += 1;
-    const graphs = new Analyzer(programFor(new Map([[`/virtual/t01/default-${fileCounter}.ts`, source]]))).extractAll();
+    const graphs = new Analyzer(programFor(new Map([[`/virtual/t01/default-${fileCounter}.ts`, source]])), analysisContext()).extractAll();
     const graph = named(graphs, 'box');
     const byDefault = new Generator(graph, false, undefined, true, false, undefined, undefined, undefined, { linearMax: 0 }).generate();
     expect(byDefault).toMatch(/private static __neoDispatch\b/);
@@ -692,7 +693,7 @@ export const box = defineBuilderConfig({
     const guards = ['NEO_MULTI_REQUIRES_RESOLVE_ALL', 'NEO_OVERRIDE_MULTI_UNSUPPORTED'];
     return variants.map((variant) => {
       fileCounter += 1;
-      const graphs = new Analyzer(programFor(new Map([[`/virtual/t01/linear-${fileCounter}.ts`, variant]]))).extractAll();
+      const graphs = new Analyzer(programFor(new Map([[`/virtual/t01/linear-${fileCounter}.ts`, variant]])), analysisContext()).extractAll();
       const code = new Generator(named(graphs, 'box'), false, undefined, false, false, undefined, undefined, undefined, { linearMax }).generate();
       const comparisons = code.split('\n').filter((line) => line.includes('if (token ==='));
       return comparisons.filter((line) => !guards.some((guard) => line.includes(guard)));

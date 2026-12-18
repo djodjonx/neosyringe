@@ -8,6 +8,7 @@ import { Analyzer } from '../../src/analyzer/Analyzer';
 import type { DependencyGraph } from '../../src/analyzer/types';
 import { Generator } from '../../src/generator/Generator';
 import { createFastProgram, warmLibCache } from '../fastProgram';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * T01 depth. A full open container written with the default emitter resolves a chain of services in a fresh
@@ -85,7 +86,7 @@ function resolveChain(depth: number): Chain {
   warmLibCache();
   const fileName = `/virtual/t01-depth-${depth}.ts`;
   const source = chainSource(depth);
-  const graph = new Analyzer(programOf(fileName, source)).extractAll()[0];
+  const graph = new Analyzer(programOf(fileName, source), analysisContext()).extractAll()[0];
   if (!graph) throw new Error('missing graph');
   const generator = new Generator(graph, true);
   const code = generator.generate()

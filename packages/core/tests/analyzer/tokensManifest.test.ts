@@ -9,6 +9,7 @@ import { resolveProjectConfig } from '../../src/resolveProjectConfig';
 import { emitUnderRoot } from '../emitUnderRoot';
 import { createFastProgram, warmLibCache } from '../fastProgram';
 import * as ts from 'typescript';
+import { analysisContext } from '../helpers/analysisContext';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const neosyringeEntry = path.join(repoRoot, 'packages/neosyringe/src/index.ts');
@@ -66,7 +67,7 @@ describe('tokens manifest read and write', () => {
       program,
       packageRoot: root,
       contractVersion: 'contract-a',
-    });
+    }, analysisContext({ root }));
     const text = `${JSON.stringify(manifest)}\n`;
     expect(readTokensManifest(text)).toEqual(manifest);
     expect(manifest.schemaVersion).toBe(1);
@@ -123,7 +124,7 @@ describe('tokens manifest read and write', () => {
       program,
       packageRoot: root,
       contractVersion: '',
-    }))).toBe('NEO_TOKEN_BOUNDARY_UNSUPPORTED: contract-version');
+    }, analysisContext()))).toBe('NEO_TOKEN_BOUNDARY_UNSUPPORTED: contract-version');
   });
 
   it('rejects a missing package name', () => {
@@ -135,7 +136,7 @@ describe('tokens manifest read and write', () => {
       program,
       packageRoot: root,
       contractVersion: 'contract-a',
-    }))).toBe('missing package name');
+    }, analysisContext()))).toBe('missing package name');
   });
 
   it('rejects a missing rootDir', () => {
@@ -187,7 +188,7 @@ describe('tokens manifest read and write', () => {
       program,
       packageRoot: root,
       contractVersion: 'contract-a',
-    });
+    }, analysisContext());
     expect(manifest.tokens.map((token) => token.exportName)).toEqual(['AToken', 'ZToken']);
     expect(manifest.tokens[0]?.typeExport).toBeUndefined();
     expect(manifest.tokens[1]?.typeExport).toEqual({ exportPath: 'dist/user.d.ts', exportName: 'User' });
@@ -201,7 +202,7 @@ describe('tokens manifest read and write', () => {
       program,
       packageRoot: root,
       contractVersion: 'contract-a',
-    }))).toContain('run the manifest step after declaration emit; bundled declarations are not supported: per-file declaration emit required');
+    }, analysisContext()))).toContain('run the manifest step after declaration emit; bundled declarations are not supported: per-file declaration emit required');
   });
 
   it('lists a token re-exported with export { X }', () => {
@@ -219,7 +220,7 @@ describe('tokens manifest read and write', () => {
       program,
       packageRoot: root,
       contractVersion: 'contract-a',
-    });
+    }, analysisContext());
     expect(manifest.tokens.map((token) => token.exportName)).toEqual(['UserToken']);
     expect(manifest.tokens[0]?.typeExport).toEqual({ exportPath: 'dist/user.d.ts', exportName: 'User' });
   });
@@ -239,7 +240,7 @@ describe('tokens manifest read and write', () => {
       program,
       packageRoot: root,
       contractVersion: 'contract-a',
-    });
+    }, analysisContext());
     expect(manifest.tokens.map((token) => token.exportName)).toEqual(['Token']);
   });
 
@@ -256,7 +257,7 @@ describe('tokens manifest read and write', () => {
       program,
       packageRoot: root,
       contractVersion: 'contract-a',
-    }))).toBe('export default tokens are not supported');
+    }, analysisContext()))).toBe('export default tokens are not supported');
   });
 
   it('refuses a token held inside an exported object', () => {
@@ -272,7 +273,7 @@ describe('tokens manifest read and write', () => {
       program,
       packageRoot: root,
       contractVersion: 'contract-a',
-    }))).toBe('tokens held inside an exported object are not supported: bag');
+    }, analysisContext()))).toBe('tokens held inside an exported object are not supported: bag');
   });
 });
 

@@ -51,7 +51,7 @@ describe('useInterface Transformation', () => {
 
           if (declarations && declarations.length > 0) {
             const declSourceFile = declarations[0].getSourceFile();
-            tokenId = HashUtils.generateTokenId(symbol, declSourceFile);
+            tokenId = HashUtils.generateTokenId(symbol, declSourceFile, process.cwd());
           } else {
             tokenId = symbol.getName();
           }
@@ -157,7 +157,7 @@ describe('useInterface Transformation', () => {
       return original(name, languageVersion, onError, shouldCreate);
     };
     const program = ts.createProgram(['test-service.ts'], compilerOptions, host);
-    const edits = collectUseSiteEdits(sourceFile, program.getTypeChecker(), usedTokens);
+    const edits = collectUseSiteEdits(sourceFile, program.getTypeChecker(), process.cwd(), usedTokens);
     let output = input;
     for (const edit of [...edits].sort((a, b) => b.start - a.start)) {
       output = output.slice(0, edit.start) + edit.text + output.slice(edit.end);

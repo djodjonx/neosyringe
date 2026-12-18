@@ -118,7 +118,7 @@ function compile(source) {
   const fileExists = host.fileExists.bind(host);
   host.fileExists = (name) => name === fileName || fileExists(name);
   const program = ts.createProgram([fileName], options, host);
-  const graphs = new Analyzer(program).extractAll().filter((graph) => graph.sourceFileName === fileName);
+  const graphs = new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAll().filter((graph) => graph.sourceFileName === fileName);
   const graph = graphs[0];
   if (!graph) throw new Error('missing graph');
   const generator = new Generator(graph, true, undefined, false, false);

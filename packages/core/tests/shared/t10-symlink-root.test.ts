@@ -34,14 +34,13 @@ describe('T10 symlinked root', () => {
   it('T10-R2 a root reached through a symlink gives the identities of its real path', () => {
     const { real, link } = linkedProject();
     const file = path.join(real, 'src', 'logger.ts');
-    const under = <T>(root: string, read: () => T): T => TSContext.runWithProjectRoot(root, read);
-    expect(under(link, () => HashUtils.hashFilePath(file))).toBe(under(real, () => HashUtils.hashFilePath(file)));
-    expect(under(link, () => declarationOrigin(file))).toBe('src/logger.ts');
-    const identity = (root: string) => under(root, () => resolveArtifactIdentity({
+    expect(HashUtils.hashFilePath(file, link)).toBe(HashUtils.hashFilePath(file, real));
+    expect(declarationOrigin(file, link)).toBe('src/logger.ts');
+    const identity = (root: string) => resolveArtifactIdentity({
       sourceFileName: file,
       defineBuilderConfigStart: 7,
       containerId: 'App',
-    }));
+    }, root);
     expect(identity(link).relativeFile).toBe('src/logger.ts');
     expect(identity(link)).toEqual(identity(real));
   });

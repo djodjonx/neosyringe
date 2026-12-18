@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { GraphValidator } from '../../src/generator/GraphValidator';
+import { analysisContext } from '../helpers/analysisContext';
 
 describe('GraphValidator - Parent Container Support', () => {
   const createProgram = (fileName: string, fileContent: string) => {
@@ -49,7 +50,7 @@ describe('GraphValidator - Parent Container Support', () => {
     `;
 
     const program = createProgram(fileName, fileContent);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     // Should have parentProvidedTokens
@@ -95,7 +96,7 @@ describe('GraphValidator - Parent Container Support', () => {
     `;
 
     const program = createProgram(fileName, fileContent);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     const validator = new GraphValidator();
@@ -135,7 +136,7 @@ describe('GraphValidator - Parent Container Support', () => {
     `;
 
     const program = createProgram(fileName, fileContent);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     // Should have the declared tokens
@@ -193,7 +194,7 @@ describe('GraphValidator - Parent Container Support', () => {
     `;
 
     const program = createProgram(fileName, fileContent);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     // Should have tokens from both levels
@@ -238,7 +239,7 @@ describe('GraphValidator - Parent Container Support', () => {
     `;
 
     const program = createProgram(fileName, fileContent);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     // Should NOT throw cycle error (ILogger is from parent, not a cycle)
@@ -274,7 +275,7 @@ describe('GraphValidator - Parent Container Support', () => {
     `;
 
     const program = createProgram(fileName, fileContent);
-    const analyzer = new Analyzer(program);
+    const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 
     const validator = new GraphValidator();

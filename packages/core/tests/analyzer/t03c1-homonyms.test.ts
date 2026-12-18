@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { captureRoot, memoryProgram } from '../helpers/memoryModules';
+import { analysisContext } from '../helpers/analysisContext';
 
 const ONE = captureRoot('one.ts');
 const TWO = captureRoot('two.ts');
@@ -22,7 +23,7 @@ function homonym(label: string): string {
 describe('T03 C1 homonym builders are keyed by call, never by variable name', () => {
   it('P4 two files with the same variable name give two graphs with their own identity and positions', () => {
     const files = new Map([[ONE, homonym('One')], [TWO, homonym('Two')]]);
-    const graphs = new Analyzer(memoryProgram(files)).extractAll();
+    const graphs = new Analyzer(memoryProgram(files), analysisContext()).extractAll();
     expect(graphs).toHaveLength(2);
     const [one, two] = graphs;
     expect(one?.sourceFileName).toBe(ONE);
@@ -56,7 +57,7 @@ describe('T03 C1 homonym builders are keyed by call, never by variable name', ()
         '',
       ].join('\n')],
     ]);
-    const graphs = new Analyzer(memoryProgram(files)).extractAll();
+    const graphs = new Analyzer(memoryProgram(files), analysisContext()).extractAll();
     const two = graphs.find((graph) => graph.sourceFileName === TWO);
     const child = graphs.find((graph) => graph.sourceFileName === CHILD);
     expect(child?.borrowedRegistrations?.map((item) => item.containerId)).toEqual([two?.containerKey]);

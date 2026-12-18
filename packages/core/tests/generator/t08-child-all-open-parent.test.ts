@@ -6,6 +6,7 @@ import { Analyzer } from '../../src/analyzer/Analyzer';
 import type { DependencyGraph } from '../../src/analyzer/types';
 import { GraphValidator, type GraphValidationResult } from '../../src/generator/GraphValidator';
 import { createFastProgram } from '../fastProgram';
+import { analysisContext } from '../helpers/analysisContext';
 
 // One program for every child graph. extractAll keeps each defineBuilderConfig apart
 // (packages/core/src/analyzer/Analyzer.ts:335).
@@ -148,7 +149,7 @@ describe('T08 child { all } of a parent multi token', () => {
 
   beforeAll(() => {
     const program = createProgram(FILE_NAME, SOURCE);
-    graphs = new Analyzer(program, { validation: 'strict' }).extractAll();
+    graphs = new Analyzer(program, analysisContext({ validation: 'strict' })).extractAll();
   });
 
   function graphNamed(name: string): DependencyGraph {

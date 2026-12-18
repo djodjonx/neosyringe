@@ -745,7 +745,7 @@ export async function createHarness() {
 function buildModule(spec) {
   const { text, plan } = fixtureSource(spec);
   const program = programOf(text);
-  const graphs = new Analyzer(program).extractAll();
+  const graphs = new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAll();
   if (graphs.length === 0) throw new Error('no container');
   const messages = graphs.flatMap((graph) => graphMessages(graph));
   if (messages.length > 0) throw new Error(messages.join('\n'));

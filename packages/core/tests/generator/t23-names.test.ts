@@ -6,6 +6,7 @@ import { NamePool } from '../../src/generator/fragments';
 import { reservedNamesOf } from '../../src/generator/reservedNames';
 import type { DependencyGraph, DependencyNode } from '../../src/analyzer/types';
 import { createVirtualProgram } from '../helpers/createVirtualProgram';
+import { analysisContext } from '../helpers/analysisContext';
 
 interface RuntimeContainer {
   resolve: (token: unknown) => unknown;
@@ -67,7 +68,7 @@ const TWO_CONTAINERS: Record<string, string> = {
 };
 
 function twoGraphs(): DependencyGraph[] {
-  const graphs = new Analyzer(createMultiFileProgram(TWO_CONTAINERS)).extractAll()
+  const graphs = new Analyzer(createMultiFileProgram(TWO_CONTAINERS), analysisContext()).extractAll()
     .filter((graph) => graph.sourceFileName?.endsWith('container.ts'));
   expect(graphs.map((graph) => graph.exportedVariableName).sort()).toEqual(['first', 'second']);
   return graphs;

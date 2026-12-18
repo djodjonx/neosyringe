@@ -1,6 +1,7 @@
 import type * as ts from 'typescript';
 import { TSContext } from '../TSContext';
-import type { AnalysisError, ConfigCollection, ConfigGraph, DependencyGraph, ValidationMode } from './types';
+import type { AnalysisError, ConfigCollection, ConfigGraph, DependencyGraph } from './types';
+import { assertAnalysisContext, type AnalysisContext } from '../model/analysisContext';
 import { ConfigCollector } from './collectors';
 import { TokenResolver } from './resolvers';
 import {
@@ -141,12 +142,13 @@ export function analysisCounters(): { collections: number } {
   return { collections: collectionsBuilt };
 }
 
-function createSnapshot(program: ts.Program, validation: ValidationMode): ProjectSnapshot {
+function createSnapshot(program: ts.Program, context: AnalysisContext): ProjectSnapshot {
+  const { validation } = context;
   const checker = program.getTypeChecker();
-  const tokens = new TokenResolverService(checker);
+  const tokens = new TokenResolverService(checker, context.root);
   const errorFormatter = new ErrorFormatter();
   const dependencyAnalyzer = new DependencyAnalyzer(checker, tokens);
-  const missingDeps = new MissingDependencyValidator(errorFormatter, dependencyAnalyzer, checker, validation);
+  const missingDeps = new MissingDependencyValidator(errorFormatter, dependencyAnalyzer, checker, context);
   const tokenResolver = new TokenResolver();
   const validator = new CompositeValidator([
     new DuplicateValidator(errorFormatter),
@@ -155,12 +157,12 @@ function createSnapshot(program: ts.Program, validation: ValidationMode): Projec
     new CycleValidator(dependencyAnalyzer),
     new DisposableTransientCaptureValidator(validation),
   ]);
-  const env = { checker, tokens, validation };
+  const env = { checker, tokens, validation, root: context.root };
 
   const analysis = new SnapshotAnalysis<ts.Program, ConfigCollection, DependencyGraph, AnalysisError>(program, {
     collect: () => {
       ++collectionsBuilt;
-      return new ConfigCollector(program, checker, tokens, validation).collectAll();
+      return new ConfigCollector(program, checker, context, tokens).collectAll();
     },
     files: () => program.getSourceFiles().filter((file) => !file.isDeclarationFile).map((file) => file.fileName),
     validateFile: (_program, collection, fileName) => {
@@ -244,16 +246,17 @@ const snapshots = new WeakMap<ts.Program, Map<string, ProjectSnapshot>>();
  * validation mode and project root. Container identity depends on the root (project-relative origin),
  * so two roots never share. A new program has no snapshot: nothing of the old AST is reused.
  */
-export function snapshotFor(program: ts.Program, validation: ValidationMode): ProjectSnapshot {
+export function snapshotFor(program: ts.Program, context: AnalysisContext): ProjectSnapshot {
+  assertAnalysisContext(context);
   let byKey = snapshots.get(program);
   if (!byKey) {
     byKey = new Map();
     snapshots.set(program, byKey);
   }
-  const key = `${validation}\0${TSContext.projectRoot}`;
+  const key = `${context.validation}\0${context.root}`;
   let snapshot = byKey.get(key);
   if (!snapshot) {
-    snapshot = createSnapshot(program, validation);
+    snapshot = createSnapshot(program, context);
     byKey.set(key, snapshot);
   }
   return snapshot;

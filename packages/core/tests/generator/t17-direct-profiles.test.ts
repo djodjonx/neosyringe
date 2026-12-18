@@ -7,6 +7,7 @@ import { Generator } from '../../src/generator/Generator';
 import type { DependencyGraph, DependencyNode, FactoryDependency } from '../../src/analyzer/types';
 import { createFastProgram, warmLibCache } from '../fastProgram';
 import { kindOfMember, membersOf, perServiceMembers } from '../helpers/short-members';
+import { analysisContext } from '../helpers/analysisContext';
 
 /**
  * T17 differential tests. Each scenario runs the generated code of the reference
@@ -522,7 +523,7 @@ describe('T17 direct accessors and runtime profiles', () => {
   beforeAll(() => {
     warmLibCache();
     graphs = new Map();
-    for (const graph of new Analyzer(programFrom(files)).extractAll()) {
+    for (const graph of new Analyzer(programFrom(files), analysisContext()).extractAll()) {
       graphs.set(graph.sourceFileName ?? graph.containerId, graph);
     }
   });

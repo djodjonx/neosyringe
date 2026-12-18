@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
+import { analysisContext } from '../helpers/analysisContext';
 
 function createProgram(fileName: string, content: string): ts.Program {
   const host = ts.createCompilerHost({});
@@ -28,7 +29,7 @@ describe('T09 ownership', () => {
         }],
       });
     `);
-    const borrowed = new Analyzer(borrowedProgram).extract();
+    const borrowed = new Analyzer(borrowedProgram, analysisContext()).extract();
     const node = [...borrowed.nodes.values()].find((item) => item.service.tokenId.includes('ExternalPort'));
     expect(node?.service.ownership).toBe('borrowed');
 
@@ -46,7 +47,7 @@ describe('T09 ownership', () => {
         }],
       });
     `);
-    const ownedValue = new Analyzer(ownedValueProgram).extract();
+    const ownedValue = new Analyzer(ownedValueProgram, analysisContext()).extract();
     const diagnostic = (ownedValue.errors ?? []).find((error) => error.code === 'NEO_CONFIG_UNSUPPORTED');
     expect(diagnostic?.code).toBe('NEO_CONFIG_UNSUPPORTED');
     expect(diagnostic?.message).toContain('useValue');
