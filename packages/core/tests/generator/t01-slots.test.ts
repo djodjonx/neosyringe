@@ -487,4 +487,36 @@ describe('T01 slots', () => {
       expect(built.box.resolve(built.token('K0'))).not.toBe(last);
     });
   });
+
+  it('S12 a read answered from the cache is dropped by a reconfiguration', async () => {
+    await withBuilt(BASIC, TABLE, true, async (built) => {
+      expect(typeof built.row('Svc')).toBe('number');
+      const svc = built.token('Svc');
+      const dep = built.token('Dep');
+      // The cache of reads is filled from the second miss of a container: read each token until a read is a hit.
+      const warm = [built.box.resolve(dep), built.box.resolve(svc), built.box.resolve(dep), built.box.resolve(svc)];
+      expect(warm[2]).toBe(warm[0]);
+      expect(warm[3]).toBe(warm[1]);
+      expect(built.box.resolve(svc)).toBe(warm[1]);
+      // A reconfiguration disposes both and empties the container: the next read builds new ones, it does not answer the old.
+      await built.box.override(built.token('Fac'), () => ({ n: 2 }));
+      expect(built.log()).toEqual(['Svc#2', 'Dep#1']);
+      const fresh = built.box.resolve(svc);
+      expect(fresh).not.toBe(warm[1]);
+      expect(built.box.resolve(dep)).not.toBe(warm[0]);
+      expect(read(fresh, 'dep')).toBe(built.box.resolve(dep));
+      expect(built.box.resolve(svc)).toBe(fresh);
+      // A mock of a cached token wins, and once the override is cleared the real token is built again.
+      const real = built.box.resolve(dep);
+      const mock = { id: 'mock' };
+      await built.box.override(dep, () => mock);
+      expect(built.box.resolve(dep)).toBe(mock);
+      expect(built.box.resolve(dep)).toBe(mock);
+      await built.box.clearOverrides();
+      const again = built.box.resolve(dep);
+      expect(again).not.toBe(mock);
+      expect(again).not.toBe(real);
+      expect(built.box.resolve(dep)).toBe(again);
+    });
+  });
 });
