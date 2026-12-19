@@ -1,4 +1,4 @@
-import type { AnyGraph, ScopeInput, ServiceDefinition } from '../model/graph';
+import type { DependencyGraph, ScopeInput, ServiceDefinition } from '../model/graph';
 import type { SymbolRef } from '../compiler';
 import type { CompilerNode } from './shared/plainFacts';
 
@@ -17,7 +17,7 @@ export interface CompilerTable {
   /** The node of a scope input in the list `scopeInputs` declares. */
   scopeInputNode(input: ScopeInput): CompilerNode | undefined;
   /** The symbol of the class a parent token names, for the child graph. */
-  parentClassTokenSymbol(graph: AnyGraph, tokenId: string): SymbolRef | undefined;
+  parentClassTokenSymbol(graph: DependencyGraph<unknown>, tokenId: string): SymbolRef | undefined;
 }
 
 /** What the analysis writes: the same reads, and the way a fact is recorded. */
@@ -26,9 +26,9 @@ export interface CompilerTableWriter extends CompilerTable {
   /** `to` holds the facts of `from` (the analysis copies a service, never mutates the collected one). */
   copy(from: ServiceDefinition, to: ServiceDefinition): void;
   recordScopeInput(input: ScopeInput, node: CompilerNode): void;
-  recordParentClassToken(graph: AnyGraph, tokenId: string, symbol: SymbolRef): void;
+  recordParentClassToken(graph: DependencyGraph<unknown>, tokenId: string, symbol: SymbolRef): void;
   /** `to` holds the parent class tokens of `from`. */
-  copyParentClassTokens(from: AnyGraph, to: AnyGraph): void;
+  copyParentClassTokens(from: DependencyGraph<unknown>, to: DependencyGraph<unknown>): void;
 }
 
 interface ServiceFacts {
@@ -40,7 +40,7 @@ interface ServiceFacts {
 class Table implements CompilerTableWriter {
   private readonly services = new WeakMap<ServiceDefinition, ServiceFacts>();
   private readonly inputs = new WeakMap<ScopeInput, CompilerNode>();
-  private readonly parents = new WeakMap<AnyGraph, Map<string, SymbolRef>>();
+  private readonly parents = new WeakMap<DependencyGraph<unknown>, Map<string, SymbolRef>>();
 
   registrationNode(service: ServiceDefinition): CompilerNode | undefined {
     return this.services.get(service)?.registrationNode;
@@ -58,7 +58,7 @@ class Table implements CompilerTableWriter {
     return this.inputs.get(input);
   }
 
-  parentClassTokenSymbol(graph: AnyGraph, tokenId: string): SymbolRef | undefined {
+  parentClassTokenSymbol(graph: DependencyGraph<unknown>, tokenId: string): SymbolRef | undefined {
     return this.parents.get(graph)?.get(tokenId);
   }
 
@@ -75,7 +75,7 @@ class Table implements CompilerTableWriter {
     this.inputs.set(input, node);
   }
 
-  recordParentClassToken(graph: AnyGraph, tokenId: string, symbol: SymbolRef): void {
+  recordParentClassToken(graph: DependencyGraph<unknown>, tokenId: string, symbol: SymbolRef): void {
     let symbols = this.parents.get(graph);
     if (!symbols) {
       symbols = new Map();
@@ -84,7 +84,7 @@ class Table implements CompilerTableWriter {
     symbols.set(tokenId, symbol);
   }
 
-  copyParentClassTokens(from: AnyGraph, to: AnyGraph): void {
+  copyParentClassTokens(from: DependencyGraph<unknown>, to: DependencyGraph<unknown>): void {
     const symbols = this.parents.get(from);
     if (!symbols) return;
     for (const [tokenId, symbol] of symbols) this.recordParentClassToken(to, tokenId, symbol);
