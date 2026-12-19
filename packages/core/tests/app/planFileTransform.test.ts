@@ -86,7 +86,8 @@ function relativeDependencies(files: readonly string[]): string[] {
 
 const virtual = (name: string): string => path.join(goldenRoot, 'sources', 'plan-file-transform', name);
 
-describe('planFileTransform', () => {
+// Each test opens one or two TypeScript sessions over the golden project: a run under coverage needs more than the 5000 ms default.
+describe('planFileTransform', { timeout: 60_000 }, () => {
   it('one container equals the fixture', () => {
     const { fixture, plan: planned } = fixtureCase('new-api-alias');
     expect(planned.edits).toHaveLength(4);
