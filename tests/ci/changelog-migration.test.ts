@@ -205,6 +205,22 @@ describe('B10 changelog and migration', () => {
     expect(row[0]).toContain('new TokenResolverService(checker, root');
   });
 
+  it('B10 MG-46 is a migration row and a breaking changelog entry', () => {
+    const changelog = read('contributing/release/candidate-changelog.md');
+    const migration = read(TABLE);
+    const named = ['reservedNamesOf', 'collectTokenEntries', 'writeTokensManifest', 'GetImport', 'GraphValidationError', 'fileName'];
+    const entry = changelog.split('\n').filter((line) => line.startsWith('- ') && line.includes('**Breaking** [MG-46]'));
+    expect(entry).toHaveLength(1);
+    expect(entry[0]).toContain('@djodjonx/neosyringe-core');
+    for (const name of named) expect(entry[0], `changelog names ${name}`).toContain(name);
+    const row = migration.split('\n').filter((line) => line.startsWith('|') && line.includes('(MG-46)'));
+    expect(row).toHaveLength(1);
+    for (const name of named) expect(row[0], `migration row names ${name}`).toContain(name);
+    // The page of the site tells the same without the id: the entry moved, the callback and the error changed shape.
+    const page = read('docs/guide/upgrading.md');
+    for (const name of named) expect(page, `upgrading.md names ${name}`).toContain(name);
+  });
+
   it('B10 MG-43 is a migration row and a breaking changelog entry', () => {
     const changelog = read('contributing/release/candidate-changelog.md');
     const migration = read(TABLE);

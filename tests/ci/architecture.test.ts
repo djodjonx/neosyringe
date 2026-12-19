@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -335,5 +336,24 @@ describe('architecture ratchet of the syntax port', () => {
     expect(entriesAddedTo(report, base)).toEqual([]);
     // The syntax reads that left the analyzer leave the global count too: 415 is not below 415.
     expect(report.globalCompilerReads).toBeLessThan(base.globalCompilerReads);
+  });
+});
+
+describe('architecture ratchet of the generator input', () => {
+  it('generator holds no compiler import', { timeout: SLOW }, () => {
+    const report = measure(repo);
+    const generator = (file: string): boolean => file.startsWith(`${CORE}/generator/`);
+    expect(report.typescriptImports.filter(generator)).toEqual([]);
+    // No file of the layer reads the global compiler handle either: `TSContext` is the way back to the compiler.
+    const readers = readdirSync(path.join(repo, CORE, 'generator'))
+      .filter((name) => name.endsWith('.ts'))
+      .filter((name) => /TSContext/.test(readFileSync(path.join(repo, CORE, 'generator', name), 'utf8')));
+    expect(readers).toEqual([]);
+    expect(Object.keys(report.compilerSurface.generator ?? {})).toEqual([]);
+  });
+
+  it('generator imports no analyzer file', { timeout: SLOW }, () => {
+    const report = measure(repo);
+    expect(report.layerViolations.filter((violation) => violation.rule === 'generator -> analyzer')).toEqual([]);
   });
 });
