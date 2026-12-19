@@ -39,7 +39,6 @@ export interface ObservationInput {
   /** The generated module names the reconfiguration state. False unless test overrides are on for a full container. */
   reconfigurable: boolean;
 }
-
 /**
  * The types and the class, as top-level declarations after a line break. A class declaration with no static initializer:
  * an unread container stays a pure declaration (T14).
@@ -48,13 +47,29 @@ export function observationTypes(className: string, reconfigurable = true): stri
   const name = observationName(className);
   const reconfiguring = reconfigurable ? " | 'reconfiguring'" : '';
   return `
-type ${name}Phase = 'construct' | 'initialize' | 'dispose';
+${observationTypeAliases(name, reconfiguring)}
+${observationClassHead(name)}
+
+${observationPublishStart(name)}
+
+${observationSubscribe(name)}
+
+${observationStatics(name)}`;
+}
+
+/** The phase, event, sink, end, state and snapshot types. */
+function observationTypeAliases(name: string, reconfiguring: string): string {
+  return `type ${name}Phase = 'construct' | 'initialize' | 'dispose';
 type ${name}Event = Readonly<{ containerId: string; scopeId: string; registrationId: string; phase: ${name}Phase; kind: 'start' | 'end'; outcome?: 'ok' | 'error'; durationMs?: number; errorCode?: string }>;
 type ${name}Sink = (event: ${name}Event) => unknown;
 type ${name}End = (outcome: 'ok' | 'error', error?: unknown) => void;
 type ${name}State = 'created' | 'initializing' | 'cancelling'${reconfiguring} | 'ready' | 'failed' | 'destroying' | 'destroyed';
-type ${name}Snapshot = Readonly<{ state: ${name}State; constructs: number; initializes: number; disposes: number; failures: number; cancellations: number; inFlight: Readonly<{ construct: number; initialize: number; dispose: number }>; activeScopes: number }>;
-class ${name} {
+type ${name}Snapshot = Readonly<{ state: ${name}State; constructs: number; initializes: number; disposes: number; failures: number; cancellations: number; inFlight: Readonly<{ construct: number; initialize: number; dispose: number }>; activeScopes: number }>;`;
+}
+
+/** The class head: the fields, the constructor and `begin`. */
+function observationClassHead(name: string): string {
+  return `class ${name} {
   private readonly _subs: Array<{ sink: ${name}Sink | undefined; readonly now: () => number }> = [];
   private readonly _done: Record<${name}Phase, number> = { construct: 0, initialize: 0, dispose: 0 };
   private readonly _flight: Record<${name}Phase, number> = { construct: 0, initialize: 0, dispose: 0 };
@@ -73,9 +88,12 @@ class ${name} {
     this._flight[phase] += 1;
     if (this._subs.length === 0) return this._plain[phase];
     return this._publishStart(phase, scopeId, registrationId);
-  }
+  }`;
+}
 
-  private _publishStart(phase: ${name}Phase, scopeId: string, registrationId: string): ${name}End {
+/** `_publishStart` and `_settle`: what a subscriber is told at the start and the end of an operation. */
+function observationPublishStart(name: string): string {
+  return `  private _publishStart(phase: ${name}Phase, scopeId: string, registrationId: string): ${name}End {
     const subs = this._subs.slice();
     const meta = { containerId: this._containerId, scopeId, registrationId, phase };
     const starts: number[] = [];
@@ -103,9 +121,12 @@ class ${name} {
     this._flight[phase] -= 1;
     if (outcome === 'ok') this._done[phase] += 1;
     else this._failures += 1;
-  }
+  }`;
+}
 
-  subscribe(sink: ${name}Sink, options: { readonly now?: () => number } | undefined): () => void {
+/** `subscribe`, the scope counters and `snapshot`. */
+function observationSubscribe(name: string): string {
+  return `  subscribe(sink: ${name}Sink, options: { readonly now?: () => number } | undefined): () => void {
     const given = options?.now;
     if (given !== undefined && typeof given !== 'function') throw new ${realm('TypeError')}('observe() needs options.now to be a function');
     const sub: { sink: ${name}Sink | undefined; readonly now: () => number } = { sink, now: given ?? ${name}._clock() };
@@ -142,9 +163,12 @@ class ${name} {
       inFlight: { construct: this._flight.construct, initialize: this._flight.initialize, dispose: this._flight.dispose },
       activeScopes: this._scopes,
     };
-  }
+  }`;
+}
 
-  private static _clock(): () => number {
+/** The static helpers: the clock, the guarded read, the sink call and the error code. Closes the class. */
+function observationStatics(name: string): string {
+  return `  private static _clock(): () => number {
     const host = (globalThis as { performance?: { now(): number } }).performance;
     return host !== undefined && typeof host.now === 'function' ? () => host.now() : () => ${realm('Date')}.now();
   }
@@ -178,6 +202,7 @@ class ${name} {
   }
 }`;
 }
+
 
 /**
  * The state `stateSnapshot()` reports. An async container has one (`_state`). A sync container is ready from the start: it

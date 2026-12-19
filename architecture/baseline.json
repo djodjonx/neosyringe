@@ -81,11 +81,6 @@
       "lines": 104
     },
     {
-      "file": "packages/core/src/generator/observationEmitter.ts",
-      "name": "observationTypes",
-      "lines": 134
-    },
-    {
       "file": "packages/ui/src/html.ts",
       "name": "buildMainJs",
       "lines": 254
