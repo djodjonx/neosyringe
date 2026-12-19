@@ -326,7 +326,7 @@ describe('architecture ratchet of the syntax port', () => {
     expect(base.globalCompilerReads).toBe(415);
     const report = measure(repo);
     // The helper sees a function that grew by one line, a function that was not listed, and a new import of typescript.
-    const grown = { ...report, longFunctions: [...base.longFunctions.slice(1), { ...base.longFunctions[0], lines: (base.longFunctions[0]?.lines ?? 0) + 1 }] } as ArchitectureReport;
+    const grown = { ...base, longFunctions: [...base.longFunctions.slice(1), { ...base.longFunctions[0], lines: (base.longFunctions[0]?.lines ?? 0) + 1 }] } as ArchitectureReport;
     expect(entriesAddedTo(grown, base)).toHaveLength(1);
     expect(entriesAddedTo({ ...base, wideFunctions: [...base.wideFunctions, { file: 'a.ts', name: 'f', parameters: 6 }] } as ArchitectureReport, base)).toHaveLength(1);
     expect(entriesAddedTo({ ...base, typescriptImports: [...base.typescriptImports, 'packages/core/src/analyzer/x.ts'] }, base)).toHaveLength(1);
