@@ -8,7 +8,7 @@ import { Analyzer } from '../../src/analyzer/Analyzer';
 import { collectResolutionUsages } from '../../src/analyzer/collectors/resolutionUsages';
 import { snapshotFor } from '../../src/analyzer/snapshot';
 import type { DependencyGraph } from '../../src/analyzer/types';
-import { writeTokensManifest } from '../../src/generator/tokensManifest';
+import { collectTokenEntries } from '../../src/analyzer/tokensManifestEntries';
 import { resolveProjectConfig } from '../../src/resolveProjectConfig';
 import { createFastProgram, warmLibCache } from '../fastProgram';
 
@@ -31,7 +31,7 @@ const usagesWith = collectResolutionUsages as unknown as (
   checker: ts.TypeChecker,
   context: AnalysisContext,
 ) => unknown;
-const manifestWith = writeTokensManifest as unknown as (input: unknown, context: AnalysisContext) => unknown;
+const entriesWith = collectTokenEntries as unknown as (program: ts.Program, packageRoot: string, root: unknown) => unknown;
 
 afterEach(() => {
   for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -140,7 +140,6 @@ describe('AnalysisContext, issue #319', () => {
     const program = programOf(root);
     const sourceFile = program.getSourceFile(path.join(root, 'src', 'app.ts').replace(/\\/g, '/'));
     if (!sourceFile) throw new Error('missing fixture file');
-    const input = { program, packageRoot: root, contractVersion: '1' };
     const refused = new TypeError('AnalysisContext.root is required');
 
     const bad: unknown[] = [{ root: '', validation: 'strict' }, { root: '' }, {}, { validation: 'strict' }, undefined];
@@ -152,7 +151,7 @@ describe('AnalysisContext, issue #319', () => {
         () => usagesWith(sourceFile, program.getTypeChecker(), context as AnalysisContext),
         `collectResolutionUsages ${label}`,
       ).toThrow(refused);
-      expect(() => manifestWith(input, context as AnalysisContext), `writeTokensManifest ${label}`).toThrow(refused);
+      expect(() => entriesWith(program, root, (context as { root?: unknown } | undefined)?.root), `collectTokenEntries ${label}`).toThrow(refused);
     }
     // The error is a TypeError, not an Error that happens to carry the text.
     expect(() => new Analyzer(program, {} as AnalysisContext)).toThrow(TypeError);
@@ -166,17 +165,16 @@ describe('AnalysisContext, issue #319', () => {
       "import { Analyzer } from '../../src/analyzer/Analyzer';",
       "import { collectResolutionUsages } from '../../src/analyzer/collectors/resolutionUsages';",
       "import { snapshotFor } from '../../src/analyzer/snapshot';",
-      "import { writeTokensManifest } from '../../src/generator/tokensManifest';",
+      "import { collectTokenEntries } from '../../src/analyzer/tokensManifestEntries';",
       'declare const program: ts.Program;',
       'declare const sourceFile: ts.SourceFile;',
       'declare const checker: ts.TypeChecker;',
-      'declare const input: Parameters<typeof writeTokensManifest>[0];',
       'new Analyzer(program);',
       "new Analyzer(program, { validation: 'strict' });",
       'snapshotFor(program);',
       "snapshotFor(program, 'strict');",
       'collectResolutionUsages(sourceFile, checker);',
-      'writeTokensManifest(input);',
+      "collectTokenEntries(program, '/package');",
       '',
     ].join('\n');
     const options: ts.CompilerOptions = {
@@ -210,7 +208,7 @@ describe('AnalysisContext, issue #319', () => {
       [line('snapshotFor(program);')]: 'TS2554',
       [line("snapshotFor(program, 'strict');")]: 'TS2345',
       [line('collectResolutionUsages(sourceFile, checker);')]: 'TS2554',
-      [line('writeTokensManifest(input);')]: 'TS2554',
+      [line("collectTokenEntries(program, '/package');")]: 'TS2554',
     });
   }, 60_000);
 });

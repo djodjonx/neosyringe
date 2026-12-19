@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { tmpdir } from 'node:os';
+import { classRef } from '../helpers/classReference';
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { sameFile, tsPath } from '../helpers/tsPath';
@@ -28,13 +29,10 @@ function serviceNode(): DependencyNode {
   if (statement === undefined || !ts.isClassDeclaration(statement) || !statement.name) {
     throw new Error('classe Service absente');
   }
-  const symbol = program.getTypeChecker().getSymbolAtLocation(statement.name);
-  if (!symbol) throw new Error('symbole Service absent');
   return {
     service: {
       tokenId: 'Service',
-      implementationSymbol: symbol,
-      registrationNode: statement,
+      implementationClass: classRef('Service', sourceFile?.fileName),
       type: 'explicit',
       lifecycle: 'singleton',
     },

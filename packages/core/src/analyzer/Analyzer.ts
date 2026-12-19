@@ -2,13 +2,10 @@ import type * as ts from 'typescript';
 import type { DependencyGraph, AnalysisResult, AnalysisError } from './types';
 import { assertAnalysisContext, type AnalysisContext } from '../model/analysisContext';
 import { snapshotFor, type ProjectSnapshot } from './snapshot';
+import type { CompilerTable } from './compilerTable';
 import { withOriginMemo } from './shared/projectRelative';
 
-export {
-  DuplicateRegistrationError,
-  TypeMismatchError,
-  UnsupportedContainerShapeError,
-} from './errors/registrationErrors';
+export { UnsupportedContainerShapeError } from './errors/registrationErrors';
 
 /**
  * Analyzes TypeScript source code to extract the dependency injection graph.
@@ -57,6 +54,14 @@ export class Analyzer {
   /** The analysis of this program, shared with every other analyzer on it. */
   private snapshot(): ProjectSnapshot {
     return snapshotFor(this.program, this.context);
+  }
+
+  /**
+   * The compiler nodes and symbols of the registrations of this program: what the graphs do not hold. The table belongs to
+   * the snapshot, so every analyzer on the same program answers with the same one, and no other program shares it.
+   */
+  public compilerTable(): CompilerTable {
+    return this.snapshot().compilerTable();
   }
 
   /**

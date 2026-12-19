@@ -1,5 +1,4 @@
-import type * as ts from 'typescript';
-import type { DependencyGraph, DependencyNode, FactoryDependency, TokenId } from '../model/graph';
+import type { ClassReference, DependencyGraph, DependencyNode, FactoryDependency, TokenId } from '../model/graph';
 import { getSimpleName } from '../model/tokenName';
 import {
   concat,
@@ -30,12 +29,12 @@ import { observeBegin } from './observationEmitter';
 import { READABLE_NAMES, rawName, type MemberNames } from './memberNames';
 
 /**
- * Resolves a TypeScript symbol to a string reference usable in generated code.
+ * Resolves the reference of a class to a string usable in generated code.
  *
- * In direct-symbol mode (unplugin transform), this is just the symbol's name.
- * In imports mode (separate output file), this is `Import_N.SymbolName`.
+ * In direct-symbol mode (unplugin transform), this is just the name of the class.
+ * In imports mode (separate output file), this is `Import_N.ClassName`.
  */
-export type GetImport = (symbol: ts.Symbol) => string;
+export type GetImport = (reference: ClassReference) => string;
 
 /**
  * Creates a valid JavaScript function name from a token ID.
@@ -137,13 +136,13 @@ interface ConstructorArgs {
 /** A constructor dependency the child does not register, answered by a parent. The slot stores `new C(arg)`, not `arg`. */
 function isUnmarkedParentArg(graph: DependencyGraph, depId: TokenId): boolean {
   if (graph.nodes.has(depId)) return false;
-  return graph.parentResolvableTokens?.has(depId) === true || graph.parentClassTokenSymbols?.has(depId) === true;
+  return graph.parentResolvableTokens?.has(depId) === true || graph.parentClassTokens?.has(depId) === true;
 }
 
 /** True when a class creator of `sorted` (or a multi contribution) reads a parent through `_neoCtorArg`. */
 export function readsParentConstructorArg(graph: DependencyGraph, sorted: readonly TokenId[]): boolean {
   const hit = (node: DependencyNode): boolean => {
-    if (node.service.implementationSymbol === undefined) return false;
+    if (node.service.implementationClass === undefined) return false;
     if (node.service.type === 'factory' || node.service.type === 'value' || node.service.type === 'alias' || node.service.type === 'parent') return false;
     return node.dependencies.some((depId) => isUnmarkedParentArg(graph, depId));
   };
@@ -249,10 +248,10 @@ function constructorArguments(
         continue;
       }
       // A bare class token from the parent: resolved by class identity, not by
-      // string, so we need the actual class reference — see parentClassTokenSymbols.
-      const classSymbol = graph.parentClassTokenSymbols?.get(depId);
-      if (classSymbol) {
-        args.push(parentArg(getForeignImport(classSymbol), position));
+      // string, so we need the actual class reference — see parentClassTokens.
+      const parentClass = graph.parentClassTokens?.get(depId);
+      if (parentClass) {
+        args.push(parentArg(getForeignImport(parentClass), position));
         continue;
       }
       if (graph.parentProvidedTokens?.has(depId)) {
@@ -272,10 +271,10 @@ function constructorArguments(
 
     if (depNode.service.isInterfaceToken || depNode.service.isValueToken) {
       args.push(calledString(depNode.service.tokenId, position));
-    } else if (depNode.service.tokenSymbol) {
-      args.push(called(getImport(depNode.service.tokenSymbol)));
-    } else if (depNode.service.implementationSymbol) {
-      args.push(called(getImport(depNode.service.implementationSymbol)));
+    } else if (depNode.service.tokenClass) {
+      args.push(called(getImport(depNode.service.tokenClass)));
+    } else if (depNode.service.implementationClass) {
+      args.push(called(getImport(depNode.service.implementationClass)));
     } else {
       args.push('undefined');
     }
@@ -323,8 +322,8 @@ export function aliasReadExpressions(
 /** The runtime key of a token a parent provides, the way a dependency on it is written (see `constructorArguments`). */
 export function parentTokenKey(graph: DependencyGraph, tokenId: TokenId, getForeignImport: GetImport): string {
   if (graph.parentResolvableTokens?.has(tokenId)) return JSON.stringify(tokenId);
-  const symbol = graph.parentClassTokenSymbols?.get(tokenId);
-  if (symbol) return getForeignImport(symbol);
+  const reference = graph.parentClassTokens?.get(tokenId);
+  if (reference) return getForeignImport(reference);
   throw new Error(
     `[Generator] Cannot read '${getSimpleName(tokenId)}' from a parent/legacy container for an alias or a factory dependency: ` +
     `no registration provides it, and no symbol could be captured to reference it. Register it in this container or in the parent.`,
@@ -338,8 +337,8 @@ export function parentTokenKey(graph: DependencyGraph, tokenId: TokenId, getFore
  */
 export function resolveTokenKey(service: DependencyNode['service'], getImport: GetImport): string {
   if (service.isInterfaceToken) return JSON.stringify(service.tokenId);
-  if (service.tokenSymbol) return getImport(service.tokenSymbol);
-  if (service.implementationSymbol) return getImport(service.implementationSymbol);
+  if (service.tokenClass) return getImport(service.tokenClass);
+  if (service.implementationClass) return getImport(service.implementationClass);
   return JSON.stringify(service.tokenId);
 }
 
@@ -741,7 +740,7 @@ function creator(factoryId: string, body: Piece, needs: readonly HelperId[] = []
  */
 export function constructionExpression(
   node: DependencyNode,
-  symbol: ts.Symbol,
+  reference: ClassReference,
   graph: DependencyGraph,
   getImport: GetImport,
   getForeignImport: GetImport,
@@ -750,7 +749,7 @@ export function constructionExpression(
   direct: DirectReads | undefined,
   providerTypes: GetProviderTypes,
 ): { expression: string; needs: HelperId[] } {
-  const className = getImport(symbol);
+  const className = getImport(reference);
   const args = constructorArguments(node.dependencies, graph, getImport, getForeignImport, hasAsync, closed, direct, className, providerTypes);
   return { expression: builtClass(className, args.args, args.parentIndexes).expression, needs: args.needs };
 }
@@ -824,13 +823,13 @@ export function generateFactories(
       const emitted = emitFactoryBody(node.service, graph, getImport, getForeignImport, hasAsync, closed, direct, copy, className, factoryId, providerTypes(node).accessor, names, refs, pool);
       factories.push(creator(factoryId, emitted.body, emitted.body.needs, 'unknown', emitted.members, observation ? { id: tokenId, settles: node.service.isAsync === true } : undefined));
     } else {
-      if (!node.service.implementationSymbol) {
+      if (!node.service.implementationClass) {
         throw new Error(
           `[Generator] No implementation symbol for token '${tokenId}'. ` +
           `This is likely a bug — ensure all non-factory registrations have a provider class.`
         );
       }
-      const className = getImport(node.service.implementationSymbol);
+      const className = getImport(node.service.implementationClass);
       const built = construction(node, graph, getImport, getForeignImport, hasAsync, closed, direct, className, providerTypes);
       factories.push(creator(factoryId, built.body, built.needs, providerTypes(node).creator, '', observation ? { id: tokenId, settles: false } : undefined));
     }
@@ -869,8 +868,8 @@ export function generateMultiFactories(
       } else if (node.service.type === 'value' && node.service.valueSource !== undefined) {
         factories.push(creator(factoryId, fragment`return ${capturedValue(node, copy)};`, [], providerTypes(node).creator));
       } else {
-        if (!node.service.implementationSymbol) return;
-        const className = getImport(node.service.implementationSymbol);
+        if (!node.service.implementationClass) return;
+        const className = getImport(node.service.implementationClass);
         const built = construction(node, graph, getImport, getForeignImport, hasAsync, closed, direct, className, providerTypes);
         factories.push(creator(factoryId, built.body, built.needs, providerTypes(node).creator, '', observation ? { id: `multi:${tokenId}:${index}`, settles: false } : undefined));
       }

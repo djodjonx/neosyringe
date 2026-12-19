@@ -79,7 +79,7 @@ export function afterStore(valueExpr: string, tokenKey: string, hasAsync: boolea
 }
 
 /**
- * The sync class singletons whose row answers a number: a registration that is a class (it has an implementation symbol), a singleton,
+ * The sync class singletons whose row answers a number: a registration that is a class (it has an implementation class), a singleton,
  * built by the container itself (not async, not borrowed, not a scope input). The number is the cell of the token in the cache of reads
  * (`_s`); `instances` still holds the instance. An alias, a factory, a value, a transient and a parent token keep their accessor row.
  * `sorted` order gives the numbers, from 0, with no gap.
@@ -90,7 +90,7 @@ export function slotNumbers(graph: DependencyGraph, sorted: readonly TokenId[]):
     const service = graph.nodes.get(tokenId)?.service;
     if (service === undefined) continue;
     if (service.type !== 'explicit' && service.type !== 'autowire') continue;
-    if (service.implementationSymbol === undefined || service.lifecycle !== 'singleton') continue;
+    if (service.implementationClass === undefined || service.lifecycle !== 'singleton') continue;
     if (service.isAsync || service.inputSlot !== undefined || isBorrowedInstance(service)) continue;
     slots.set(tokenId, slots.size);
   }

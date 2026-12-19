@@ -2,9 +2,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import ts from 'typescript';
-import { Analyzer, snapshotFor, type AnalysisError } from '../../../packages/core/src/analyzer/index';
+import { Analyzer, collectTokenEntries, snapshotFor, type AnalysisError } from '../../../packages/core/src/analyzer/index';
 import { normalizeDiagnostic } from '../../../packages/core/src/analyzer/errors/stableDiagnostic';
-import { GraphValidator, Generator } from '../../../packages/core/src/generator/index';
+import { GraphValidator, Generator, snapshotOfFiles } from '../../../packages/core/src/generator/index';
 import { TSContext } from '../../../packages/core/src/TSContext';
 import { buildJsonReport } from '../../../packages/cli/src/report';
 import { writeTokensManifest } from '../../../packages/core/src/generator/tokensManifest';
@@ -89,6 +89,8 @@ export function generate(golden: GoldenCase, emitter: Emitter, debug: Debug): Ge
   const analyzer = new Analyzer(program, { root: GOLDEN_ROOT, validation: validationOf(golden) });
   const parts: string[] = [];
   const copies: unknown[] = [];
+  // What the plugin holds for the build: the text of every file of the program. A graph has no tree to copy from.
+  const snapshot = snapshotOfFiles(new Map(program.getSourceFiles().map((file) => [file.fileName, file.text])));
   let graphs: ReturnType<Analyzer['extractAll']> = [];
   try {
     graphs = analyzer.extractAll();
@@ -98,7 +100,7 @@ export function generate(golden: GoldenCase, emitter: Emitter, debug: Debug): Ge
   for (const graph of graphs) {
     try {
       new GraphValidator().validate(graph);
-      const rendered = new Generator(graph, false, outputDir, debug === 'on', false, emitter, { root: GOLDEN_ROOT }).generateRendered();
+      const rendered = new Generator(graph, false, outputDir, debug === 'on', false, emitter, { root: GOLDEN_ROOT }, { snapshot }).generateRendered();
       parts.push(rendered.code);
       copies.push(...rendered.copies);
     } catch (error) {
@@ -240,7 +242,7 @@ export function tokensManifestOf(golden: GoldenCase): string {
     }, undefined, true);
     writeFileSync(path.join(scratch, 'package.json'), readFileSync(path.join(GOLDEN_ROOT, 'package.json'), 'utf8'));
     try {
-      const manifest = writeTokensManifest({ program, packageRoot: scratch, contractVersion: 'tokens-v1' }, { root: GOLDEN_ROOT, validation: 'strict' });
+      const manifest = writeTokensManifest({ entries: collectTokenEntries(program, scratch, GOLDEN_ROOT), packageRoot: scratch, contractVersion: 'tokens-v1' });
       return portable(`${JSON.stringify(manifest, null, 2)}\n`);
     } catch (error) {
       return `${JSON.stringify({ refused: portable(messageOf(error)).split('\n')[0] }, null, 2)}\n`;

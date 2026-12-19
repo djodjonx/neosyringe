@@ -32,10 +32,12 @@ describe('class reference of a registration', () => {
         + '  { token: useInterface<I3>(), provider: lib.Logger },\n'
         + '] });\n',
     };
-    const services = servicesOf(analyzerOf(files).extractAll());
+    const analyzer = analyzerOf(files);
+    const services = servicesOf(analyzer.extractAll());
     expect(services).toHaveLength(3);
     // The test reaches all three: one compiler symbol behind the three names, and a literal id.
-    expect(new Set(services.map((service) => service.implementationSymbol)).size).toBe(1);
+    const table = analyzer.compilerTable();
+    expect(new Set(services.map((service) => table.implementationSymbol(service))).size).toBe(1);
     const references = services.map((service) => service.implementationClass);
     expect(references[0]?.id).toBe('src/lib.ts#13');
     expect(references[0]?.name).toBe('Logger');

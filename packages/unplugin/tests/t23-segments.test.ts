@@ -455,7 +455,7 @@ describe('T23-P10 attachRewrites carries the use-site rewrites of a provider and
     const usedTokens = new Map<string, UsedTokenEntry>();
     const edits: readonly SourceEdit[] = collectUseSiteEdits(sourceFile, checker, process.cwd(), usedTokens);
     if (mutate) for (const node of graph.nodes.values()) mutate(node.service);
-    attachRewrites(graph, sourceFile, edits, checker, usedTokens, new Map(), { root: process.cwd() });
+    attachRewrites(graph, sourceFile, edits, checker, usedTokens, new Map(), { root: process.cwd(), program });
     const byToken = (name: string) => {
       const found = [...graph.nodes.values()].find((node) => node.service.tokenId.includes(name));
       if (!found) throw new Error(`missing ${name}`);

@@ -1,3 +1,4 @@
+import { classRef } from '../helpers/classReference';
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Generator } from '../../src/generator/Generator';
@@ -11,7 +12,6 @@ function asyncFactoryNode(tokenId: string, factorySource: string): DependencyNod
   return {
     service: {
       tokenId,
-      registrationNode: mockNode(),
       type: 'factory',
       lifecycle: 'singleton',
       isInterfaceToken: true,
@@ -26,7 +26,6 @@ function syncFactoryNode(tokenId: string, factorySource: string): DependencyNode
   return {
     service: {
       tokenId,
-      registrationNode: mockNode(),
       type: 'factory',
       lifecycle: 'singleton',
       isInterfaceToken: true,
@@ -105,10 +104,7 @@ describe('Generator - async factories', () => {
   });
 
   it('should not pre-initialize sync services in initialize()', () => {
-    const implSymbol = {
-      getName: () => 'LoggerService',
-      declarations: [{ getSourceFile: () => ({ fileName: '/src/logger.ts' }) }],
-    } as unknown as ts.Symbol;
+    const implSymbol = classRef('LoggerService', '/src/logger.ts');
 
     const graph: DependencyGraph = {
       containerId: 'Test',
@@ -117,8 +113,7 @@ describe('Generator - async factories', () => {
         ['ILogger_def', {
           service: {
             tokenId: 'ILogger_def',
-            implementationSymbol: implSymbol,
-            registrationNode: mockNode(),
+            implementationClass: implSymbol,
             type: 'explicit',
             lifecycle: 'singleton',
             isInterfaceToken: true,

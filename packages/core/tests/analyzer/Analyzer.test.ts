@@ -32,7 +32,7 @@ describe('Analyzer', () => {
 
     // Verify bindings
     expect(loggerNode?.value.service.type).toBe('explicit');
-    expect(loggerNode?.value.service.implementationSymbol.getName()).toBe('ConsoleLogger');
+    expect(loggerNode?.value.service.implementationClass?.name).toBe('ConsoleLogger');
 
     expect(userNode?.value.service.type).toBe('autowire');
 

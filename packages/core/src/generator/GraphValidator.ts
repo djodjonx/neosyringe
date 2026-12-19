@@ -1,5 +1,4 @@
-import type { Node, ObjectLiteralExpression, SourceFile } from 'typescript';
-import { DependencyGraph, DependencyNode, DiagnosticReason, TokenId } from '../model/graph';
+import { DependencyGraph, DependencyNode, DiagnosticReason, SourceOrigin, TokenId } from '../model/graph';
 import { getSimpleName } from '../model/tokenName';
 import {
   MULTI_ONLY_CODE,
@@ -8,7 +7,6 @@ import {
   multiOnlyParameterMessage,
   requiredClassEdges,
 } from '../model/multiOnlyParameter';
-import { TSContext } from '../TSContext';
 import { cycleEdges, cycleGroups, type CycleMember } from './cycleSearch';
 
 /**
@@ -25,10 +23,11 @@ export interface GraphValidationError {
   chain?: string[];
   /** Human-readable error message */
   message: string;
-  /** The AST node where the error occurred (for positioning in IDE) */
-  node: Node;
-  /** The source file containing the error */
-  sourceFile: SourceFile;
+  /**
+   * Where the error sits, as plain data: the `registrationOrigin` of the service it is on (the `tokenPropertyOrigin` for a
+   * multi-only parameter). Absent when that service has no origin.
+   */
+  origin?: SourceOrigin;
   /** The token/service that has the error */
   tokenId: TokenId;
   /** The missing dependency (for 'missing' type) */
@@ -73,8 +72,7 @@ export class GraphValidator {
         errors.push({
           type: 'duplicate',
           message: `Duplicate registration: '${getSimpleName(nodeId)}' is already registered in the parent container. Use 'scoped: true' to override.`,
-          node: node.service.registrationNode,
-          sourceFile: node.service.registrationNode.getSourceFile(),
+          ...originOf(node.service.registrationOrigin),
           tokenId: nodeId,
         });
       }
@@ -93,8 +91,7 @@ export class GraphValidator {
             type: 'missing',
             code: 'NEO_MISSING_PROVIDER',
             message: `Missing injection: '${getSimpleName(depId)}' required by '${getSimpleName(nodeId)}' is not registered.`,
-            node: node.service.registrationNode,
-            sourceFile: node.service.registrationNode.getSourceFile(),
+            ...originOf(node.service.registrationOrigin),
             tokenId: nodeId,
             dependencyId: depId,
           });
@@ -115,8 +112,7 @@ export class GraphValidator {
                 type: 'missing',
                 code: 'NEO_MISSING_PROVIDER',
                 message: `Missing injection: '${getSimpleName(depId)}' required by multi-registration '${getSimpleName(tokenId)}' is not registered.`,
-                node: node.service.registrationNode,
-                sourceFile: node.service.registrationNode.getSourceFile(),
+                ...originOf(node.service.registrationOrigin),
                 tokenId,
                 dependencyId: depId,
               });
@@ -153,14 +149,12 @@ export class GraphValidator {
         const multiOnly = multiNodes.has(edge.tokenId) && !graph.nodes.has(edge.tokenId) && !parentTokens.has(edge.tokenId);
         if (!multiOnly) continue;
         const consumer = consumerNameOf(node.service);
-        const registration = node.service.registrationNode;
         errors.push({
           type: 'unsupported',
           code: MULTI_ONLY_CODE,
           reason: MULTI_ONLY_REASON,
           message: multiOnlyParameterMessage(consumer, edge.paramName, edge.tokenId),
-          node: tokenPropertyOf(registration) ?? registration,
-          sourceFile: registration.getSourceFile(),
+          ...originOf(node.service.tokenPropertyOrigin ?? node.service.registrationOrigin),
           tokenId: nodeId,
           dependencyId: edge.tokenId,
           chain: [consumer, getSimpleName(edge.tokenId)],
@@ -187,7 +181,7 @@ export class GraphValidator {
   }
 
   private collectCycles(graph: DependencyGraph, errors: GraphValidationError[]): void {
-    const located = new Map<string, { tokenId: string; name: string; node: Node; sourceFile: SourceFile }>();
+    const located = new Map<string, { tokenId: string; name: string; origin: SourceOrigin | undefined }>();
     const members: CycleMember[] = [];
     const multiTokens = new Set<string>();
     const add = (tokenId: string, node: DependencyNode, multiIndex?: number): void => {
@@ -199,8 +193,7 @@ export class GraphValidator {
       located.set(id, {
         tokenId,
         name: getSimpleName(tokenId),
-        node: node.service.registrationNode,
-        sourceFile: node.service.registrationNode.getSourceFile(),
+        origin: node.service.registrationOrigin,
       });
       if (multiIndex !== undefined) multiTokens.add(tokenId);
     };
@@ -222,8 +215,7 @@ export class GraphValidator {
         type: 'cycle',
         code: 'NEO_CYCLE',
         message: `Circular dependency detected: ${names.join(' -> ')}`,
-        node: anchor.node,
-        sourceFile: anchor.sourceFile,
+        ...originOf(anchor.origin),
         tokenId: anchor.tokenId,
       });
     }
@@ -231,13 +223,7 @@ export class GraphValidator {
 
 }
 
-/** The `token` property of a registration written as an object literal. */
-function tokenPropertyOf(registration: Node): Node | undefined {
-  const ts = TSContext.ts;
-  if (!ts.isObjectLiteralExpression(registration)) return undefined;
-  let found: Node | undefined;
-  for (const property of (registration as ObjectLiteralExpression).properties) {
-    if (ts.isPropertyAssignment(property) && ts.isIdentifier(property.name) && property.name.text === 'token') found = property;
-  }
-  return found;
+/** The `origin` key of an error, absent when the service has none. */
+function originOf(origin: SourceOrigin | undefined): { origin?: SourceOrigin } {
+  return origin === undefined ? {} : { origin };
 }

@@ -1,9 +1,9 @@
 import * as path from 'node:path';
 import { TraceMap, decodedMappings, encodedMappings, originalPositionFor, type SourceMapSegment } from '@jridgewell/trace-mapping';
 import * as ts from 'typescript';
-import { Analyzer, CollisionRegistry, UnsupportedContainerShapeError, formatUnsupportedMarker, projectReferencesMessage, referenceListing, resolveNeoMarker, resolveProjectConfig, stableSeverityOf, unresolvedMarkerCall } from '@djodjonx/neosyringe-core/analyzer';
+import { Analyzer, CollisionRegistry, UnsupportedContainerShapeError, formatUnsupportedMarker, projectReferencesMessage, referenceListing, reservedNamesOf, resolveNeoMarker, resolveProjectConfig, stableSeverityOf, unresolvedMarkerCall } from '@djodjonx/neosyringe-core/analyzer';
 import type { AnalysisContext, AnalysisError, DependencyGraph, DependencyNode, SourceOrigin, SourceRewrite } from '@djodjonx/neosyringe-core/analyzer';
-import { Generator, GraphValidator, ModuleHelpers, NamePool, reservedNamesOf, snapshotOfFiles, type CopyMapping, type GraphValidationError, type Snapshot } from '@djodjonx/neosyringe-core/generator';
+import { Generator, GraphValidator, ModuleHelpers, NamePool, snapshotOfFiles, type CopyMapping, type GraphValidationError, type Snapshot } from '@djodjonx/neosyringe-core/generator';
 import { serializeGraph } from '@djodjonx/neosyringe-ui/serialize';
 import type { SerializableGraph } from '@djodjonx/neosyringe-ui/serialize';
 import {
@@ -801,14 +801,15 @@ export function attachRewrites(
   checker: ts.TypeChecker,
   usedTokens: Map<string, UsedTokenEntry>,
   foreignEdits: Map<ts.SourceFile, readonly SourceEdit[]>,
-  edit: { root: string; typed?: boolean },
+  edit: { root: string; typed?: boolean; program: ts.Program },
 ): void {
   visitServices(graph, (node) => {
     const { service } = node;
     const origin = service.type === 'factory' ? service.factoryOrigin : service.type === 'value' ? service.valueOrigin : undefined;
-    if (!origin || !service.registrationNode) return;
-    const registrationFile = service.registrationNode.getSourceFile();
-    if (registrationFile.fileName !== origin.file) return;
+    if (!origin || !service.registrationOrigin) return;
+    // The file of the registration is read from the program that analysed it: the graph holds its name, not the file.
+    const registrationFile = edit.program.getSourceFile(service.registrationOrigin.file);
+    if (!registrationFile || registrationFile.fileName !== origin.file) return;
     const fileEdits = registrationFile === sourceFile
       ? edits
       : cachedForeignUseEdits(registrationFile, checker, usedTokens, foreignEdits, edit);
@@ -869,14 +870,40 @@ function snapshotFailure(program: ts.Program, sourceFile: ts.SourceFile, context
   }
 }
 
+/** The innermost node of `file` that holds exactly the text `origin` names, else the innermost one that holds its start. */
+function nodeAtOrigin(file: ts.SourceFile, origin: SourceOrigin): ts.Node {
+  const end = origin.start + origin.length;
+  let found: ts.Node = file;
+  let exact: ts.Node | undefined;
+  for (let descended = true; descended;) {
+    descended = false;
+    found.forEachChild((child) => {
+      if (descended || child.getStart(file) > origin.start || origin.start >= child.getEnd()) return;
+      found = child;
+      descended = true;
+      if (child.getStart(file) === origin.start && child.getEnd() === end) exact = child;
+    });
+  }
+  return exact ?? found;
+}
+
+/**
+ * The node and the file of a validation error, rebuilt from its plain origin: the file the program holds under that name,
+ * and the node written there. An error with no origin sits at the file being built.
+ */
+function positionOfValidation(error: GraphValidationError, program: ts.Program, current: ts.SourceFile | undefined): { node: ts.Node; sourceFile: ts.SourceFile } {
+  const file = error.origin ? program.getSourceFile(error.origin.file) : current;
+  if (!file) throw new Error(`${error.message} (no source file for the error)`);
+  return { node: error.origin ? nodeAtOrigin(file, error.origin) : file, sourceFile: file };
+}
+
 /** What the GraphValidator throw carries as analysis errors: the same fields, the code of a missing provider and of a cycle. */
-function analysisErrorsOfValidation(errors: readonly GraphValidationError[]): AnalysisError[] {
+function analysisErrorsOfValidation(errors: readonly GraphValidationError[], program: ts.Program, current: ts.SourceFile | undefined): AnalysisError[] {
   return errors.map((error) => ({
     type: error.type,
     ...(error.code !== undefined ? { code: error.code } : {}),
     message: error.message,
-    node: error.node,
-    sourceFile: error.sourceFile,
+    ...positionOfValidation(error, program, current),
     ...(error.dependencyId !== undefined
       ? {
           context: {
@@ -986,7 +1013,7 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
     const validator = new GraphValidator();
     for (const graph of thisFileGraphs) {
       const validationResult = validator.validateAll(graph);
-      if (!validationResult.valid) throw buildFailure(input, analysisErrorsOfValidation(validationResult.errors), 'Error');
+      if (!validationResult.valid) throw buildFailure(input, analysisErrorsOfValidation(validationResult.errors, analysisProgram, sourceFile), 'Error');
     }
   }
 
@@ -1020,7 +1047,7 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
   const snapshot = analysisSnapshot(thisFileGraphs, program);
   const mapFiles: string[] = [sourceFile?.fileName ?? key];
   for (const graph of thisFileGraphs) {
-    if (sourceFile) attachRewrites(graph, sourceFile, useEdits, checker, input.state.usedTokens, foreignEdits, { root: context.root, typed: input.typedTokens });
+    if (sourceFile) attachRewrites(graph, sourceFile, useEdits, checker, input.state.usedTokens, foreignEdits, { root: context.root, typed: input.typedTokens, program: analysisProgram });
     const generator = new Generator(
       graph,
       true,

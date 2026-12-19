@@ -32,6 +32,6 @@ describe('plain facts of the graph model', () => {
     expect(analyzer.extractAll()).toEqual([]);
     const merged = analyzer.extract();
     expect(merged.nodes.size).toBe(0);
-    expect(comparePlainFacts(process.cwd(), [merged], analyzer.extractAllErrors()).differences).toEqual([]);
+    expect(comparePlainFacts(process.cwd(), [merged], analyzer.extractAllErrors(), analyzer.compilerTable()).differences).toEqual([]);
   }, SLOW);
 });

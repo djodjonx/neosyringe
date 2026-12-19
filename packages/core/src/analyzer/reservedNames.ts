@@ -1,5 +1,5 @@
-import type * as ts from 'typescript';
 import { TSContext } from '../TSContext';
+import type { CompilerChecker, CompilerNode, CompilerSourceFile } from './shared/plainFacts';
 
 /**
  * Every name a source file declares in its module scope: variables (destructuring included, and a
@@ -14,30 +14,30 @@ import { TSContext } from '../TSContext';
  * The names are the bindings the checker holds for the file: the checker is the only source of
  * truth, there is no syntax fallback. `sourceFile` must belong to the checker's program.
  */
-export function reservedNamesOf(sourceFile: ts.SourceFile, checker: ts.TypeChecker, around: readonly number[] = []): Set<string> {
+export function reservedNamesOf(sourceFile: CompilerSourceFile, checker: CompilerChecker, around: readonly number[] = []): Set<string> {
+  const syntax = TSContext.syntax();
   const flags = TSContext.ts.SymbolFlags;
   const wanted = flags.Value | flags.Type | flags.Namespace | flags.Alias;
   const names = new Set<string>();
-  for (const location of [sourceFile, ...around.map((position) => innermostAt(sourceFile, position))]) {
+  const innermostAt = (position: number): CompilerNode => {
+    let found: CompilerNode = sourceFile;
+    for (let descended = true; descended;) {
+      descended = false;
+      syntax.forEachChild(found, (child) => {
+        const { start, end } = syntax.spanOf(child);
+        if (!descended && start <= position && position < end) {
+          found = child as CompilerNode;
+          descended = true;
+        }
+      });
+    }
+    return found;
+  };
+  for (const location of [sourceFile, ...around.map(innermostAt)]) {
     for (const symbol of checker.getSymbolsInScope(location, wanted)) {
       // The scope also holds every global of the program; only what this file declares can collide.
-      if (symbol.declarations?.some((declaration) => declaration.getSourceFile() === sourceFile)) names.add(symbol.name);
+      if (symbol.declarations?.some((declaration) => syntax.sourceFileOf(declaration) === sourceFile)) names.add(symbol.name);
     }
   }
   return names;
-}
-
-/** The deepest node of `sourceFile` that contains `position`: the file itself when none does. */
-function innermostAt(sourceFile: ts.SourceFile, position: number): ts.Node {
-  let found: ts.Node = sourceFile;
-  for (let descended = true; descended;) {
-    descended = false;
-    found.forEachChild((child) => {
-      if (!descended && child.getStart(sourceFile) <= position && position < child.getEnd()) {
-        found = child;
-        descended = true;
-      }
-    });
-  }
-  return found;
 }

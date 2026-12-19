@@ -14,60 +14,6 @@ function positionOfNode(
 }
 
 /**
- * Error thrown when a duplicate registration is detected.
- * Includes the position of the duplicate registration node.
- */
-export class DuplicateRegistrationError extends Error {
-  public readonly fileName: string;
-  public readonly line: number;
-  public readonly character: number;
-  /** Byte offset of the end of the offending node (for diagnostic span width). */
-  public readonly endOffset: number;
-
-  constructor(
-    message: string,
-    node: ts.Node,
-    sourceFile: ts.SourceFile,
-    syntax: Syntax = TSContext.syntax()
-  ) {
-    super(message);
-    this.name = 'DuplicateRegistrationError';
-    const position = positionOfNode(syntax, node, sourceFile);
-    this.fileName = position.fileName;
-    this.line = position.line;
-    this.character = position.character;
-    this.endOffset = position.endOffset;
-  }
-}
-
-/**
- * Error thrown when a provider type is incompatible with the token type.
- * Includes the position of the registration node.
- */
-export class TypeMismatchError extends Error {
-  public readonly fileName: string;
-  public readonly line: number;
-  public readonly character: number;
-  /** Byte offset of the end of the offending node (for diagnostic span width). */
-  public readonly endOffset: number;
-
-  constructor(
-    message: string,
-    node: ts.Node,
-    sourceFile: ts.SourceFile,
-    syntax: Syntax = TSContext.syntax()
-  ) {
-    super(message);
-    this.name = 'TypeMismatchError';
-    const position = positionOfNode(syntax, node, sourceFile);
-    this.fileName = position.fileName;
-    this.line = position.line;
-    this.character = position.character;
-    this.endOffset = position.endOffset;
-  }
-}
-
-/**
  * Error thrown when a `defineBuilderConfig(...)` call site has a shape the
  * plugin cannot statically position for replacement — e.g. a bare
  * `return defineBuilderConfig({...})` with no intermediate variable.

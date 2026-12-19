@@ -632,7 +632,6 @@ function flaggedValueGraph(): DependencyGraph {
     ownership: 'owned',
     valueSource: '(globalThis).__t09Flagged',
     valueCapture: '__neoCapture_flagged',
-    registrationNode: {} as ts.Node,
   };
   return {
     containerId: 'T09Flagged',

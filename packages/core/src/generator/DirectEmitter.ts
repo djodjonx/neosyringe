@@ -430,11 +430,11 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   if (unified && !observation) {
     for (const tokenId of sorted) {
       const node = graph.nodes.get(tokenId);
-      // Only a class registration has an implementation symbol (packages/core/src/analyzer/graphAdapter.ts:401-454).
-      const symbol = node?.service.implementationSymbol;
-      if (!node || !symbol) continue;
+      // Only a class registration has an implementation class (packages/core/src/analyzer/graphAdapter.ts:401-454).
+      const reference = node?.service.implementationClass;
+      if (!node || !reference) continue;
       if (aliases?.localTargets.has(tokenId)) continue;
-      inlined.set(tokenId, constructionExpression(node, symbol, graph, getImport, getForeignImport, hasAsync, closed, direct, providerTypes).expression);
+      inlined.set(tokenId, constructionExpression(node, reference, graph, getImport, getForeignImport, hasAsync, closed, direct, providerTypes).expression);
     }
   }
   // Minimal profile: the `_direct_` accessor is the one reader of a sync class creator, so it builds the class in place
@@ -445,9 +445,9 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
     const eager = new Set<TokenId>(graph.eagerRoots ?? []);
     for (const tokenId of sorted) {
       const node = graph.nodes.get(tokenId);
-      const symbol = node?.service.implementationSymbol;
-      if (!node || !symbol || node.service.isAsync || node.service.inputSlot !== undefined || eager.has(tokenId)) continue;
-      const built = constructionExpression(node, symbol, graph, getImport, getForeignImport, hasAsync, closed, direct, providerTypes);
+      const reference = node?.service.implementationClass;
+      if (!node || !reference || node.service.isAsync || node.service.inputSlot !== undefined || eager.has(tokenId)) continue;
+      const built = constructionExpression(node, reference, graph, getImport, getForeignImport, hasAsync, closed, direct, providerTypes);
       inlined.set(tokenId, built.expression);
       inlinedNeeds.push(...built.needs);
     }

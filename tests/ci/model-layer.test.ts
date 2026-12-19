@@ -8,7 +8,7 @@ import { type ArchitectureReport, measure } from '../../scripts/ci/lib/architect
 
 // Acceptance line -> test (`describe::test`):
 // A1 model layer::the tree has no analyzer -> generator entry
-// A2 model layer::the generator imports exactly four analyzer modules
+// A2 model layer::the generator imports no analyzer module
 // A3 model layer::model files are scanned, break no rule, an added import is one violation
 // A4 model layer::only model/graph.ts imports typescript in model
 // A5 model layer::every moved name is declared in model and kept by its old path
@@ -40,18 +40,11 @@ describe('model layer', () => {
     expect(entries).toEqual([]);
   });
 
-  it('the generator imports exactly four analyzer modules', { timeout: SLOW }, () => {
+  it('the generator imports no analyzer module', { timeout: SLOW }, () => {
     const targets = [
       ...new Set(realReport().layerViolations.filter((entry) => entry.rule === 'generator -> analyzer').map((entry) => entry.to)),
     ].sort();
-    expect(targets).toEqual(
-      [
-        `${CORE}/analyzer/Analyzer.ts`,
-        `${CORE}/analyzer/shared/TokenResolverService.ts`,
-        `${CORE}/analyzer/shared/markerProvenance.ts`,
-        `${CORE}/analyzer/shared/tokenDescriptor.ts`,
-      ].sort(),
-    );
+    expect(targets).toEqual([]);
   });
 
   it('model files are scanned, break no rule, an added import is one violation', { timeout: SLOW }, () => {

@@ -1,19 +1,13 @@
+import { classRef } from '../helpers/classReference';
 import { describe, it, expect } from 'vitest';
 import { Generator } from '../../src/generator/Generator';
 import { CELLS, thrown, use, withEnv } from '../helpers/e18-build';
 import { DependencyGraph, DependencyNode, ServiceDefinition, TokenId } from '../../src/analyzer/types';
 import * as ts from 'typescript';
 
-// Helper to create a mock symbol
-function createMockSymbol(name: string, filePath: string): ts.Symbol {
-  return {
-    getName: () => name,
-    declarations: [
-      {
-        getSourceFile: () => ({ fileName: filePath }),
-      },
-    ],
-  } as unknown as ts.Symbol;
+// Helper to create the reference of a class
+function createMockSymbol(name: string, filePath: string) {
+  return classRef(name, filePath);
 }
 
 // Helper to create a mock node
@@ -21,8 +15,7 @@ function createMockNode(id: TokenId, dependencies: TokenId[], implName: string, 
   return {
     service: {
       tokenId: id,
-      implementationSymbol: createMockSymbol(implName, filePath),
-      registrationNode: {} as ts.Node,
+      implementationClass: createMockSymbol(implName, filePath),
       type: 'explicit',
       lifecycle: lifecycle,
     } as ServiceDefinition,
@@ -381,16 +374,8 @@ describe('Generator', () => {
     // is a ClassDeclaration with name.text = className. This matches what
     // TypeScript produces for: export default class AuthService {}
     // (the 'default' export symbol has name "default", not the class name).
-    function createDefaultExportSymbol(className: string, fileName = '/src/auth.ts'): ts.Symbol {
-      const classDecl = {
-        kind: ts.SyntaxKind.ClassDeclaration,
-        name: { text: className },
-        getSourceFile: () => ({ fileName }),
-      };
-      return {
-        getName: () => 'default',
-        declarations: [classDecl],
-      } as unknown as ts.Symbol;
+    function createDefaultExportSymbol(className: string, fileName = '/src/auth.ts') {
+      return classRef('default', fileName, { declaredName: className });
     }
 
     function makeDefaultExportGraph(
@@ -405,8 +390,7 @@ describe('Generator', () => {
           ['IAuth', {
             service: {
               tokenId: 'IAuth',
-              implementationSymbol: implSymbol,
-              registrationNode: {} as ts.Node,
+              implementationClass: implSymbol,
               type: 'explicit',
               lifecycle: 'singleton',
               implementationLocalName: implLocalName,
@@ -456,14 +440,7 @@ describe('Generator', () => {
 
     it('anonymous default export: falls back gracefully', () => {
       // export default class {} — no class name
-      const anonymousSymbol = {
-        getName: () => 'default',
-        declarations: [{
-          kind: ts.SyntaxKind.ClassDeclaration,
-          name: undefined,
-          getSourceFile: () => ({ fileName: '/src/anon.ts' }),
-        }],
-      } as unknown as ts.Symbol;
+      const anonymousSymbol = classRef('default', '/src/anon.ts');
 
       const graph: DependencyGraph = {
         containerId: 'Test',
@@ -471,8 +448,7 @@ describe('Generator', () => {
           ['IAnon', {
             service: {
               tokenId: 'IAnon',
-              implementationSymbol: anonymousSymbol,
-              registrationNode: {} as ts.Node,
+              implementationClass: anonymousSymbol,
               type: 'explicit',
               lifecycle: 'singleton',
             } as ServiceDefinition,
@@ -496,9 +472,8 @@ describe('Generator', () => {
           ['AuthService', {
             service: {
               tokenId: 'AuthService',
-              implementationSymbol: authSymbol,
-              tokenSymbol: authSymbol,
-              registrationNode: {} as ts.Node,
+              implementationClass: authSymbol,
+              tokenClass: authSymbol,
               type: 'autowire',
               lifecycle: 'singleton',
               implementationLocalName: 'Auth',

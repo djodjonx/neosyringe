@@ -27,7 +27,7 @@ export function plainFactsOfCase(golden: GoldenCase): Comparison {
   const merged = attempt(() => analyzer.extract());
   const errors = attempt(() => analyzer.extractAllErrors()) ?? [];
   const total = emptyComparison();
-  for (const part of [comparePlainFacts(GOLDEN_ROOT, graphs, errors), comparePlainFacts(GOLDEN_ROOT, merged ? [merged] : [])]) {
+  for (const part of [comparePlainFacts(GOLDEN_ROOT, graphs, errors, analyzer.compilerTable()), comparePlainFacts(GOLDEN_ROOT, merged ? [merged] : [], [], analyzer.compilerTable())]) {
     total.compared += part.compared;
     total.differences.push(...part.differences.map((difference) => ({ ...difference, where: `${golden.name}: ${difference.where}` })));
   }

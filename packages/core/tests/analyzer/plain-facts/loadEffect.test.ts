@@ -27,12 +27,13 @@ describe('load effect of the declaring file', () => {
     const providers = FILES.map((_file, index) => `  { token: useInterface<I${index}>(), provider: S${index} },`).join('\n');
     files['src/container.ts'] = `${HEAD}${imports}export const c = defineBuilderConfig({ name: "C", injections: [\n${providers}\n] });\n`;
 
-    const services = servicesOf(analyzerOf(files).extractAll());
+    const analyzer = analyzerOf(files);
+    const services = servicesOf(analyzer.extractAll());
     expect(services).toHaveLength(FILES.length);
     const effects = new Map<string, boolean | undefined>();
     FILES.forEach((file, index) => {
       const service = services[index];
-      const declaring = service.implementationSymbol?.declarations?.[0]?.getSourceFile();
+      const declaring = analyzer.compilerTable().implementationSymbol(service)?.declarations?.[0]?.getSourceFile();
       expect(declaring?.fileName, file.name).toMatch(new RegExp(`/src/${file.name}\\.ts$`));
       // The generator's value, from the mirror of its code, and the value the test wrote down.
       expect(generatorHasTopLevelEffect(declaring!), file.name).toBe(file.effect);

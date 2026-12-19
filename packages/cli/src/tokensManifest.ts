@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as ts from 'typescript';
-import { resolveProjectConfig } from '@djodjonx/neosyringe-core/analyzer';
+import { collectTokenEntries, resolveProjectConfig } from '@djodjonx/neosyringe-core/analyzer';
 import { writeTokensManifest } from '@djodjonx/neosyringe-core/generator';
 
 export interface TokensManifestRequest {
@@ -41,11 +41,12 @@ export function emitTokensManifest(request: TokensManifestRequest): string {
     throw new Error(messages.join('\n'));
   }
   const program = request.program ?? ts.createProgram(resolved.fileNames, resolved.options);
+  const packageRoot = packageRootOf(resolved.root);
   const manifest = writeTokensManifest({
-    program,
-    packageRoot: packageRootOf(resolved.root),
+    entries: collectTokenEntries(program, packageRoot, resolved.root),
+    packageRoot,
     contractVersion: request.contractVersion,
-  }, { root: resolved.root, validation: 'strict' });
+  });
   const outFile = path.resolve(request.cwd, request.tokensManifest);
   mkdirSync(path.dirname(outFile), { recursive: true });
   writeFileSync(outFile, `${JSON.stringify(manifest, null, 2)}\n`);

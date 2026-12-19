@@ -2,6 +2,7 @@ import type * as ts from 'typescript';
 import type { Syntax } from '../../compiler';
 import type { AnalysisError, ConfigGraph, DependencyGraph, DependencyNode, ServiceDefinition, TokenId } from '../types';
 import type { IValidator, ValidationContext } from './Validator';
+import type { CompilerTable } from '../compilerTable';
 import { getSimpleName } from '../utils/TokenUtils';
 
 const MESSAGE =
@@ -35,7 +36,7 @@ interface CaptureSite {
 const sites = new WeakMap<DependencyGraph, Map<ts.Node, CaptureSite>>();
 
 /** Records the container key and label while this graph still owns them. */
-export function rememberCaptureSites(graph: DependencyGraph): void {
+export function rememberCaptureSites(graph: DependencyGraph, table: CompilerTable): void {
   const map = sites.get(graph) ?? new Map<ts.Node, CaptureSite>();
   sites.set(graph, map);
   const site: CaptureSite = {
@@ -43,7 +44,8 @@ export function rememberCaptureSites(graph: DependencyGraph): void {
     label: graph.containerName ?? graph.containerId,
   };
   const take = (node: DependencyNode) => {
-    if (!map.has(node.service.registrationNode)) map.set(node.service.registrationNode, site);
+    const registration = table.registrationNode(node.service);
+    if (registration && !map.has(registration)) map.set(registration, site);
   };
   for (const node of graph.nodes.values()) take(node);
   if (graph.multiNodes) {
@@ -98,6 +100,7 @@ export class DisposableTransientCaptureValidator implements IValidator {
   constructor(
     private readonly syntax: Syntax,
     private readonly validation: 'strict' | 'compatible',
+    private readonly table: CompilerTable,
   ) {}
 
   validate(config: ConfigGraph, context: ValidationContext): AnalysisError[] {
@@ -165,6 +168,8 @@ export class DisposableTransientCaptureValidator implements IValidator {
   }
 
   private viewFromService(service: ServiceDefinition, fromParent: boolean): View {
+    const registration = this.table.registrationNode(service);
+    if (!registration) throw new Error(`no registration node is known for '${service.tokenId}'`);
     return {
       tokenId: service.tokenId,
       name: getSimpleName(service.tokenId),
@@ -175,8 +180,8 @@ export class DisposableTransientCaptureValidator implements IValidator {
       isAsyncDisposable: service.isAsyncDisposable === true,
       ownership: service.ownership,
       edges: captureEdgesOf(service),
-      node: service.registrationNode,
-      sourceFile: this.syntax.sourceFileOf(service.registrationNode) as ts.SourceFile,
+      node: registration,
+      sourceFile: this.syntax.sourceFileOf(registration) as ts.SourceFile,
       fromParent,
     };
   }

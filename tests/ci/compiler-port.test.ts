@@ -312,11 +312,13 @@ const SYNTAX_ENTRIES = [
   'collectors/resolutionUsages.ts',
   'errors/registrationErrors.ts',
   'errors/stableDiagnostic.ts',
+  'reservedNames.ts',
   'shared/HashUtils.ts',
   'shared/TokenResolverService.ts',
   'shared/markerProvenance.ts',
   'shared/tokenDescriptor.ts',
   'snapshot.ts',
+  'tokensManifestEntries.ts',
   'tsDiagnostic.ts',
 ];
 const MAX_SYNTAX_CALLS = 19;
@@ -331,7 +333,7 @@ describe('compiler port', () => {
     const reads = mapping.reads['TypeChecker.getSymbolsInScope'] ?? [];
     const byFile = Object.fromEntries(reads.map((read) => [read.at, read.operation]));
     expect(byFile['packages/core/src/analyzer/parsers/InjectionParser.ts:751']).toBe('semantics.isDefaultLibSymbol');
-    expect(byFile['packages/core/src/generator/reservedNames.ts:22']).toBe('semantics.namesInScope');
+    expect(byFile['packages/core/src/analyzer/reservedNames.ts:37']).toBe('semantics.namesInScope');
     expect(mapping.rows['TypeChecker.getSymbolsInScope']).toBe('semantics.namesInScope');
     for (const [member, list] of Object.entries(mapping.reads)) {
       for (const entry of list) {

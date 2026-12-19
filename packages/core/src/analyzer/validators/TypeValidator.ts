@@ -7,6 +7,7 @@ import { findProperty, findTokenAssignment } from '../utils/PropertyFinder';
 import { aliasTargetNode, aliasTypeMismatch } from '../shared/aliasLinks';
 import type { TokenResolverService } from '../shared/TokenResolverService';
 import { child, children, isKind } from '../shared/syntaxReads';
+import type { CompilerTable } from '../compilerTable';
 
 /**
  * Validates type compatibility between tokens and providers.
@@ -19,7 +20,8 @@ export class TypeValidator implements IValidator {
     private readonly syntax: Syntax,
     private checker: ts.TypeChecker,
     private errorFormatter: IErrorFormatter,
-    private tokens?: TokenResolverService,
+    private tokens: TokenResolverService | undefined,
+    private readonly table: CompilerTable,
   ) {}
 
   validate(config: ConfigGraph, _context: ValidationContext): AnalysisError[] {
@@ -49,7 +51,7 @@ export class TypeValidator implements IValidator {
 
     if (definition.type === 'factory') return this.checkFactoryReturn(info);
     if (definition.type === 'alias') return this.checkAlias(info);
-    if (!definition.implementationSymbol) return null;
+    if (!this.table.implementationSymbol(definition)) return null;
     if (!definition.isInterfaceToken) return null;
     if (definition.type === 'value') return null; // no class to type-check
 
@@ -89,7 +91,7 @@ export class TypeValidator implements IValidator {
   }
 
   private instantiatedSymbol(info: InjectionInfo): ts.Symbol | undefined {
-    return info.definition.implementationSymbol;
+    return this.table.implementationSymbol(info.definition);
   }
 
   /**
@@ -114,12 +116,13 @@ export class TypeValidator implements IValidator {
 
   private getImplementationType(info: InjectionInfo): ts.Type | null {
     const { definition } = info;
-    if (!definition.implementationSymbol) return null;
+    const implementation = this.table.implementationSymbol(definition);
+    if (!implementation) return null;
 
     // getDeclaredTypeOfSymbol returns the instance type (e.g., ConsoleLogger),
     // whereas getTypeOfSymbolAtLocation returns the constructor type (typeof ConsoleLogger)
     // which is not structurally assignable to an interface.
-    return this.checker.getDeclaredTypeOfSymbol(definition.implementationSymbol);
+    return this.checker.getDeclaredTypeOfSymbol(implementation);
   }
 
   /** The value of the target of an alias must be the value of its token: an instance of the class, the `T` of the interface. */

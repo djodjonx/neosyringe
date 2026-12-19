@@ -21,7 +21,6 @@ describe('GraphValidator Safety', () => {
         ['A', {
             service: {
               tokenId: 'A',
-              registrationNode: mockNode,
             } as ServiceDefinition,
             dependencies: ['B']
         } as DependencyNode]
@@ -45,7 +44,6 @@ describe('GraphValidator Safety', () => {
         ['A', {
             service: {
               tokenId: 'A',
-              registrationNode: mockNode,
             } as ServiceDefinition,
             dependencies: ['B', 'C']
         } as DependencyNode]

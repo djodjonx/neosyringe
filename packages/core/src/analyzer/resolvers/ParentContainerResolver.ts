@@ -1,15 +1,20 @@
 import type { BorrowedRegistration, ConfigGraph, DependencyGraph, DependencyNode, ServiceDefinition, TokenId } from '../types';
 import { exportedRootIds } from '../parsers/ConfigParser';
+import type { CompilerTableWriter } from '../compilerTable';
 
 /**
  * Records a parent class token: its symbol, and beside it the plain reference of that class (same key).
  * The token is the class of the token, else the class of the implementation.
  */
-function recordClassToken(graph: DependencyGraph, tokenId: TokenId, service: ServiceDefinition | undefined): void {
-  const symbol = service?.tokenSymbol ?? service?.implementationSymbol;
+function recordClassToken(
+  table: CompilerTableWriter,
+  graph: DependencyGraph,
+  tokenId: TokenId,
+  service: ServiceDefinition | undefined,
+): void {
+  const symbol = service ? table.tokenSymbol(service) ?? table.implementationSymbol(service) : undefined;
   if (!symbol) return;
-  graph.parentClassTokenSymbols ??= new Map();
-  graph.parentClassTokenSymbols.set(tokenId, symbol);
+  table.recordParentClassToken(graph, tokenId, symbol);
   const reference = service?.tokenClass ?? service?.implementationClass;
   if (!reference) return;
   graph.parentClassTokens ??= new Map();
@@ -40,6 +45,7 @@ export class ParentContainerResolver {
   constructor(
     /** Builds the unresolved graph of a parent config from the snapshot. The same parent may be asked for many times. */
     private parentGraphOf: (parent: ConfigGraph) => DependencyGraph,
+    private readonly table: CompilerTableWriter,
     private resolveParentGraph?: (graph: DependencyGraph) => void,
   ) {}
 
@@ -103,7 +109,7 @@ export class ParentContainerResolver {
     // is the JSON id (resolveTokenKey), so a child can delegate with
     // this.resolve(tokenId). Bare class tokens match by identity instead; the
     // symbol needed to reference that class from the child's own generated code
-    // is captured separately in parentClassTokenSymbols (see field doc).
+    // is captured separately in parentClassTokens (see field doc).
     for (const [tokenId, node] of parentGraph.nodes) {
       // A scope input is the value of one scope, never a service a child can read from its parent.
       if (node.service.inputSlot !== undefined) continue;
@@ -111,7 +117,7 @@ export class ParentContainerResolver {
       if (node.service.isInterfaceToken || node.service.isValueToken) {
         graph.parentResolvableTokens.add(tokenId);
       } else {
-        recordClassToken(graph, tokenId, node.service);
+        recordClassToken(this.table, graph, tokenId, node.service);
       }
     }
 
@@ -123,7 +129,7 @@ export class ParentContainerResolver {
         if (node?.service.isInterfaceToken || node?.service.isValueToken) {
           graph.parentResolvableTokens.add(tokenId);
         } else {
-          recordClassToken(graph, tokenId, node?.service);
+          recordClassToken(this.table, graph, tokenId, node?.service);
         }
       }
     }
@@ -139,12 +145,7 @@ export class ParentContainerResolver {
         graph.parentResolvableTokens.add(tokenId);
       }
     }
-    if (parentGraph.parentClassTokenSymbols) {
-      graph.parentClassTokenSymbols ??= new Map();
-      for (const [tokenId, symbol] of parentGraph.parentClassTokenSymbols) {
-        graph.parentClassTokenSymbols.set(tokenId, symbol);
-      }
-    }
+    this.table.copyParentClassTokens(parentGraph, graph);
     if (parentGraph.parentClassTokens) {
       graph.parentClassTokens ??= new Map();
       for (const [tokenId, reference] of parentGraph.parentClassTokens) graph.parentClassTokens.set(tokenId, reference);
@@ -175,7 +176,7 @@ export class ParentContainerResolver {
         graph.parentResolvableTokens?.add(tokenId);
         return;
       }
-      recordClassToken(graph, tokenId, node?.service);
+      recordClassToken(this.table, graph, tokenId, node?.service);
     };
     for (const [tokenId, node] of parentGraph.nodes) take(tokenId, node);
     if (parentGraph.multiNodes) {

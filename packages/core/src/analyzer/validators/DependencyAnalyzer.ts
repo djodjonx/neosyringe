@@ -15,6 +15,7 @@ import {
   unreadableProviderDiagnostic,
 } from '../shared/registrationGraph';
 import { TokenResolverService } from '../shared/TokenResolverService';
+import type { CompilerTable } from '../compilerTable';
 
 /**
  * Analyzes class constructors and factory functions to extract required dependencies.
@@ -23,7 +24,9 @@ export class DependencyAnalyzer {
   constructor(
     private readonly syntax: Syntax,
     private readonly checker: ts.TypeChecker,
-    private readonly tokenResolverService: TokenResolverService
+    private readonly tokenResolverService: TokenResolverService,
+    /** The symbols and nodes of the definitions this analyzer is asked about. */
+    private readonly table: CompilerTable,
   ) {}
 
   /**
@@ -47,11 +50,16 @@ export class DependencyAnalyzer {
     if (definition.type === 'alias') return this.readSignature(definition, knownTokenIds).edges.map((edge) => edge.tokenId);
 
     // No implementation symbol means no dependencies to analyze
-    if (!definition.implementationSymbol) {
+    if (!this.table.implementationSymbol(definition)) {
       return [];
     }
 
     return this.readSignature(definition, knownTokenIds).edges.map((edge) => edge.tokenId);
+  }
+
+  /** The name of the class a collected definition provides, as its symbol spells it. */
+  implementationNameOf(definition: ServiceDefinition): string | undefined {
+    return this.table.implementationSymbol(definition)?.getName();
   }
 
   /** Constructor edges, including inherited parameters and kept positions. */
@@ -88,12 +96,14 @@ export class DependencyAnalyzer {
         : [{ tokenId: target.tokenId, paramIndex: 0, optional: false, multi: false, origin: 'declared' }];
       return { edges, diagnostics: [] };
     }
-    if (definition.type === 'factory' || definition.type === 'value' || !definition.implementationSymbol) {
+    const implementation = this.table.implementationSymbol(definition);
+    if (definition.type === 'factory' || definition.type === 'value' || !implementation) {
       return { edges: [], diagnostics: [] };
     }
-    const reading = providerClassOf(this.syntax, this.checker, definition.implementationSymbol);
+    const reading = providerClassOf(this.syntax, this.checker, implementation);
     if (reading.kind === 'unreadable') {
-      const provider = definition.type === 'explicit' ? providerExpressionOf(this.syntax, definition.registrationNode) : undefined;
+      const registration = this.table.registrationNode(definition);
+      const provider = definition.type === 'explicit' && registration ? providerExpressionOf(this.syntax, registration) : undefined;
       return { edges: [], diagnostics: provider ? [unreadableProviderDiagnostic(this.syntax, provider)] : [] };
     }
     if (reading.kind === 'none') return { edges: [], diagnostics: [] };

@@ -4,12 +4,14 @@ import { Analyzer } from '../../src/analyzer/Analyzer';
 import { DependencyAnalyzer } from '../../src/analyzer/validators/DependencyAnalyzer';
 import { CycleValidator } from '../../src/analyzer/validators/CycleValidator';
 import { TokenResolverService } from '../../src/analyzer/shared/TokenResolverService';
+import { createCompilerTable } from '../../src/analyzer/compilerTable';
 import type {
   ConfigGraph,
   DependencyGraph,
   DependencyNode,
   InjectionInfo,
   ServiceDefinition,
+  SourceOrigin,
 } from '../../src/analyzer/types';
 import { TSContext } from '../../src/TSContext';
 import { cycleEdges, type CycleMember } from '../../src/generator/cycleSearch';
@@ -31,7 +33,7 @@ beforeAll(() => {
   };
   const program = createFastProgram([], options);
   const checker = program.getTypeChecker();
-  dependencyAnalyzer = new DependencyAnalyzer(TSContext.syntax(), checker, new TokenResolverService(checker, process.cwd()));
+  dependencyAnalyzer = new DependencyAnalyzer(TSContext.syntax(), checker, new TokenResolverService(checker, process.cwd()), createCompilerTable());
 });
 
 function anchor(): { sourceFile: ts.SourceFile; call: ts.CallExpression } {
@@ -52,10 +54,22 @@ function anchor(): { sourceFile: ts.SourceFile; call: ts.CallExpression } {
   return { sourceFile, call };
 }
 
+/** Where a node sits, as plain data: the file, the start of its text and its length. */
+function originOf(node: ts.Node): SourceOrigin {
+  const sourceFile = node.getSourceFile();
+  const start = node.getStart(sourceFile);
+  return { file: sourceFile.fileName, start, length: node.getEnd() - start };
+}
+
+/** The text an origin names, read from the file the program holds. */
+function textAt(sourceFile: ts.SourceFile | undefined, origin: SourceOrigin | undefined): string {
+  return origin && sourceFile ? sourceFile.text.slice(origin.start, origin.start + origin.length) : '';
+}
+
 function factory(id: string, deps: readonly string[], node: ts.Node): ServiceDefinition {
   return {
     tokenId: id,
-    registrationNode: node,
+    registrationOrigin: originOf(node),
     registrationId: id,
     type: 'factory',
     lifecycle: 'singleton',
@@ -202,12 +216,12 @@ function checkPair(graph: DependencyGraph, config: ConfigGraph): Checked {
       analyzerCycles: analyzed.filter((error) => error.code === 'NEO_CYCLE').length,
       graphMessage: graphCycle?.message ?? '',
       analyzerMessage: analyzerCycle?.message ?? '',
-      graphFile: graphCycle?.sourceFile.fileName ?? '',
+      graphFile: graphCycle?.origin?.file ?? '',
       analyzerFile: analyzerCycle?.sourceFile.fileName ?? '',
       graphCodes: validated.errors.map((error) => error.code ?? error.type),
       graphTokenId: graphCycle?.tokenId ?? '',
-      graphStart: graphCycle?.node.getStart() ?? -1,
-      graphText: graphCycle?.node.getText() ?? '',
+      graphStart: graphCycle?.origin?.start ?? -1,
+      graphText: textAt(config.sourceFile, graphCycle?.origin),
       analyzerStart: analyzerCycle?.node.getStart() ?? -1,
       analyzerText: analyzerCycle?.node.getText() ?? '',
     };
@@ -302,7 +316,8 @@ function realChain(size: number, loop: boolean): RealChecked {
     analyzerCount: 0,
   };
   try {
-    const analyzer = new Analyzer(programOf(fileName, chainSource(size, loop)), analysisContext());
+    const program = programOf(fileName, chainSource(size, loop));
+    const analyzer = new Analyzer(program, analysisContext());
     const graphs = analyzer.extractAll();
     const graph = graphs[0];
     if (!graph) throw new Error('missing graph');
@@ -316,12 +331,12 @@ function realChain(size: number, loop: boolean): RealChecked {
       analyzerCycles: analyzerCycles.length,
       graphMessage: graphCycle?.message ?? '',
       analyzerMessage: analyzerCycles[0]?.message ?? '',
-      graphFile: graphCycle?.sourceFile.fileName ?? graph.sourceFileName ?? '',
+      graphFile: graphCycle?.origin?.file ?? graph.sourceFileName ?? '',
       analyzerFile: analyzerCycles[0]?.sourceFile.fileName ?? '',
       graphCodes: validated.errors.map((error) => error.code ?? error.type),
       graphTokenId: graphCycle?.tokenId ?? '',
-      graphStart: graphCycle?.node.getStart() ?? -1,
-      graphText: graphCycle?.node.getText() ?? '',
+      graphStart: graphCycle?.origin?.start ?? -1,
+      graphText: textAt(program.getSourceFile(graphCycle?.origin?.file ?? ''), graphCycle?.origin),
       analyzerStart: analyzerCycles[0]?.node.getStart() ?? -1,
       analyzerText: analyzerCycles[0]?.node.getText() ?? '',
       analyzerCount: analyzerCycles.length,
@@ -337,9 +352,9 @@ function realChain(size: number, loop: boolean): RealChecked {
   }
 }
 
-/** 1-based `line:column` of a node, as the editor shows it. */
-function place(node: ts.Node, sourceFile: ts.SourceFile): string {
-  const at = sourceFile.getLineAndCharacterOfPosition(node.getStart());
+/** 1-based `line:column` of an offset, as the editor shows it. */
+function place(start: number, sourceFile: ts.SourceFile): string {
+  const at = sourceFile.getLineAndCharacterOfPosition(start);
   return `${at.line + 1}:${at.character + 1}`;
 }
 
@@ -357,7 +372,8 @@ function cycleReports(
   pick: (graph: DependencyGraph) => boolean = () => true,
   root?: string,
 ): { graph: Reported[]; modular: Reported[] } {
-  const analyzer = new Analyzer(programOf(fileName, source), analysisContext({ root }));
+  const program = programOf(fileName, source);
+  const analyzer = new Analyzer(program, analysisContext({ root }));
   const graph = analyzer.extractAll().find(pick);
   if (!graph) throw new Error('missing graph');
   const graphErrors = new GraphValidator().validateAll(graph).errors.filter((error) => error.code === 'NEO_CYCLE');
@@ -365,13 +381,13 @@ function cycleReports(
   return {
     graph: graphErrors.map((error) => ({
       message: error.message,
-      place: place(error.node, error.sourceFile),
-      text: error.node.getText().slice(0, 40),
+      place: place(error.origin?.start ?? 0, program.getSourceFile(error.origin?.file ?? '') ?? (() => { throw new Error('no source file for the error'); })()),
+      text: textAt(program.getSourceFile(error.origin?.file ?? ''), error.origin).slice(0, 40),
       tokenId: error.tokenId,
     })),
     modular: modularErrors.map((error) => ({
       message: error.message,
-      place: place(error.node, error.sourceFile),
+      place: place(error.node.getStart(), error.sourceFile),
       text: error.node.getText().slice(0, 40),
     })),
   };

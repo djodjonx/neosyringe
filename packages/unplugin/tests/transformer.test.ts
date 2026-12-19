@@ -26,7 +26,6 @@ vi.mock('@djodjonx/neosyringe-core/generator', async () => {
   return {
     NamePool: actual.NamePool,
     ModuleHelpers: actual.ModuleHelpers,
-    reservedNamesOf: actual.reservedNamesOf,
     snapshotOfFiles: actual.snapshotOfFiles,
     Generator: vi.fn().mockImplementation(() => ({
       generateRendered: vi.fn().mockReturnValue({ code: 'class __CatsContainer__ {}', copies: [] }),

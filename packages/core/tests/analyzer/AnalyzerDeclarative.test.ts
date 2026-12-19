@@ -83,7 +83,7 @@ describe('Analyzer - Declarative Config (defineBuilderConfig)', () => {
 
     // Since we don't know the ID yet, let's iterate.
     const nodes = Array.from(graph.nodes.values());
-    const loggerNode = nodes.find(n => n.service.implementationSymbol?.getName() === 'ConsoleLogger');
+    const loggerNode = nodes.find(n => n.service.implementationClass?.name === 'ConsoleLogger');
 
     expect(loggerNode).toBeDefined();
     expect(loggerNode?.service.type).toBe('explicit');

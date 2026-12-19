@@ -121,12 +121,13 @@ export function dumpError(error: AnalysisError): ErrorDump {
 
 function dumpService(node: DependencyNode): ServiceDump {
   const service: ServiceDefinition = node.service;
-  const registrationFile = service.registrationNode.getSourceFile();
+  const origin = service.registrationOrigin;
+  if (!origin) throw new Error(`no registration origin for '${service.tokenId}'`);
   return {
     tokenId: service.tokenId,
     type: service.type,
     lifecycle: service.lifecycle,
-    registration: `${relative(registrationFile.fileName)}:${service.registrationNode.getStart(registrationFile)}`,
+    registration: `${relative(origin.file)}:${origin.start}`,
     registrationId: orNull(service.registrationId),
     ownership: orNull(service.ownership),
     capturedInContainerId: orNull(service.capturedInContainerId),
@@ -142,8 +143,8 @@ function dumpService(node: DependencyNode): ServiceDump {
     valueSource: orNull(service.valueSource),
     implementationLocalName: orNull(service.implementationLocalName),
     tokenLocalName: orNull(service.tokenLocalName),
-    implementationSymbol: service.implementationSymbol ? service.implementationSymbol.getName() : null,
-    tokenSymbol: service.tokenSymbol ? service.tokenSymbol.getName() : null,
+    implementationSymbol: service.implementationClass ? service.implementationClass.name : null,
+    tokenSymbol: service.tokenClass ? service.tokenClass.name : null,
     factoryDependencies: service.factoryDependencies
       ? service.factoryDependencies.map((dep) => `${dep.tokenId}|${dep.all}|${dep.source}|${dep.containerId}`)
       : null,
@@ -175,8 +176,8 @@ export function dumpGraph(graph: DependencyGraph): GraphDump {
     legacyContainers: graph.legacyContainers ? [...graph.legacyContainers] : null,
     parentProvidedTokens: graph.parentProvidedTokens ? [...graph.parentProvidedTokens] : null,
     parentResolvableTokens: graph.parentResolvableTokens ? [...graph.parentResolvableTokens] : null,
-    parentClassTokenSymbols: graph.parentClassTokenSymbols
-      ? [...graph.parentClassTokenSymbols].map(([token, symbol]) => `${token}|${symbol.getName()}`)
+    parentClassTokenSymbols: graph.parentClassTokens
+      ? [...graph.parentClassTokens].map(([token, reference]) => `${token}|${reference.name}`)
       : null,
     parentHasAsyncInitialize: orNull(graph.parentHasAsyncInitialize),
     borrowed: graph.borrowedRegistrations

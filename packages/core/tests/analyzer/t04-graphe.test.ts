@@ -267,14 +267,14 @@ function classDecl(program: ts.Program, fileName: string, className: string): ts
 
 function implNames(graph: DependencyGraph): string[] {
   return [...graph.nodes.values()]
-    .map((node) => node.service.implementationSymbol?.getName() ?? '')
+    .map((node) => node.service.implementationClass?.name ?? '')
     .filter((name) => name !== '')
     .sort();
 }
 
 function serviceNode(graph: DependencyGraph, className: string): DependencyNode | undefined {
   return [...graph.nodes.values()].find(
-    (node) => node.service.implementationSymbol?.getName() === className,
+    (node) => node.service.implementationClass?.name === className,
   );
 }
 
@@ -284,7 +284,7 @@ function builderDefinition(analyzer: Analyzer, fileName: string, className: stri
     (item) => sameFile(item.sourceFile.fileName, fileName) && item.type === 'builder',
   );
   const info = [...(config?.localInjections.values() ?? [])].find(
-    (item) => item.definition.implementationSymbol?.getName() === className,
+    (item) => analyzer.compilerTable().implementationSymbol(item.definition)?.getName() === className,
   );
   return { modular, definition: info?.definition };
 }
@@ -349,16 +349,16 @@ describe('T04 graphe et constructeurs', () => {
   it('T04-A07 mêmes arêtes', () => {
     const graph = analyzer.extract();
     const derived = [...graph.nodes.values()].find(
-      (node) => node.service.implementationSymbol?.getName() === 'EdgeDerived',
+      (node) => node.service.implementationClass?.name === 'EdgeDerived',
     );
     const modular = analyzer.extractForFile(EDGES_FILE);
     const config = [...modular.configs.values()].find((item) => sameFile(item.sourceFile.fileName, EDGES_FILE));
     const info = [...(config?.localInjections.values() ?? [])].find(
-      (item) => item.definition.implementationSymbol?.getName() === 'EdgeDerived',
+      (item) => analyzer.compilerTable().implementationSymbol(item.definition)?.getName() === 'EdgeDerived',
     );
     expect(info).toBeDefined();
     const checker = program.getTypeChecker();
-    const fromAnalyzer = new DependencyAnalyzer(TSContext.syntax(), checker, new TokenResolverService(checker, process.cwd())).edgesFor(
+    const fromAnalyzer = new DependencyAnalyzer(TSContext.syntax(), checker, new TokenResolverService(checker, process.cwd()), analyzer.compilerTable()).edgesFor(
       info!.definition,
     );
     expect(derived?.service.dependencyEdges?.[0]?.origin).toBe('inherited');

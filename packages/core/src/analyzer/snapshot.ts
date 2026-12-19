@@ -18,6 +18,7 @@ import {
 import { CycleError, ErrorFormatter } from './errors';
 import { UNSUPPORTED_SHAPE_MESSAGE } from './errors/registrationErrors';
 import { TokenResolverService } from './shared';
+import { createCompilerTable, type CompilerTable } from './compilerTable';
 import { graphsFromSnapshot, mergedGraphFromSnapshot } from './graphAdapter';
 import { stampErrors, stampGraph } from './shared/plainFacts';
 
@@ -118,6 +119,8 @@ export interface ProjectSnapshot {
   diagnosticsOfFile(file: string): readonly AnalysisError[];
   graphs(): readonly DependencyGraph[];
   merged(): DependencyGraph;
+  /** The nodes and symbols of the compiler the graphs of this snapshot do not hold. */
+  compilerTable(): CompilerTable;
 }
 
 /** One diagnostic per file, registration and captured token, when errors are listed together. */
@@ -149,22 +152,23 @@ function createSnapshot(syntax: Syntax, program: ts.Program, context: AnalysisCo
   const checker = program.getTypeChecker();
   const tokens = new TokenResolverService(checker, context.root);
   const errorFormatter = new ErrorFormatter(syntax);
-  const dependencyAnalyzer = new DependencyAnalyzer(syntax, checker, tokens);
+  const table = createCompilerTable();
+  const dependencyAnalyzer = new DependencyAnalyzer(syntax, checker, tokens, table);
   const missingDeps = new MissingDependencyValidator(syntax, errorFormatter, dependencyAnalyzer, checker, context);
   const tokenResolver = new TokenResolver();
   const validator = new CompositeValidator([
     new DuplicateValidator(errorFormatter),
-    new TypeValidator(syntax, checker, errorFormatter, tokens),
+    new TypeValidator(syntax, checker, errorFormatter, tokens, table),
     missingDeps,
     new CycleValidator(dependencyAnalyzer),
-    new DisposableTransientCaptureValidator(syntax, validation),
+    new DisposableTransientCaptureValidator(syntax, validation, table),
   ]);
-  const env = { checker, tokens, validation, root: context.root };
+  const env = { checker, tokens, validation, root: context.root, table };
 
   const analysis = new SnapshotAnalysis<ts.Program, ConfigCollection, DependencyGraph, AnalysisError>(program, {
     collect: () => {
       ++collectionsBuilt;
-      return new ConfigCollector(program, checker, context, tokens).collectAll();
+      return new ConfigCollector(program, checker, context, tokens, table).collectAll();
     },
     files: () => program.getSourceFiles().filter((file) => !syntax.hasFact(file, 'isDeclarationFile')).map((file) => syntax.fileNameOf(file)),
     validateFile: (_program, collection, fileName) => {
@@ -238,6 +242,7 @@ function createSnapshot(syntax: Syntax, program: ts.Program, context: AnalysisCo
     diagnosticsOfFile: (file) => analysis.diagnosticsOfFile(file),
     graphs: () => analysis.graphs(),
     merged: () => merged.get(),
+    compilerTable: () => table,
   };
 }
 

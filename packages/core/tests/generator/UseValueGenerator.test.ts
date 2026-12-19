@@ -1,3 +1,4 @@
+import { classRef } from '../helpers/classReference';
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Generator } from '../../src/generator/Generator';
@@ -11,7 +12,6 @@ function valueNode(tokenId: string, valueSource: string): DependencyNode {
   return {
     service: {
       tokenId,
-      registrationNode: mockNode(),
       type: 'value',
       lifecycle: 'singleton',
       isInterfaceToken: true,
@@ -55,10 +55,7 @@ describe('Generator - useValue', () => {
   });
 
   it('should allow a service to depend on a useValue token', () => {
-    const implSymbol = {
-      getName: () => 'UserService',
-      declarations: [{ getSourceFile: () => ({ fileName: '/src/user.ts' }) }],
-    } as unknown as ts.Symbol;
+    const implSymbol = classRef('UserService', '/src/user.ts');
 
     const graph: DependencyGraph = {
       containerId: 'Test',
@@ -67,8 +64,7 @@ describe('Generator - useValue', () => {
         ['UserService_def', {
           service: {
             tokenId: 'UserService_def',
-            implementationSymbol: implSymbol,
-            registrationNode: mockNode(),
+            implementationClass: implSymbol,
             type: 'explicit',
             lifecycle: 'singleton',
             isInterfaceToken: false,

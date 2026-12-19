@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { PlainError } from '../../helpers/plainFacts';
-import { DuplicateRegistrationError } from '../../../src/analyzer/errors/registrationErrors';
 import { HEAD, analyzerOf } from './analyze';
 
 const DUPLICATE = `${HEAD}interface IA {}\nclass Impl {}\nexport const c = defineBuilderConfig({ name: "C", injections: [\n`
@@ -79,10 +78,10 @@ describe('error position', () => {
       seen.add(source.label);
       for (const error of errors) {
         const start = error.node.getStart(error.sourceFile);
-        // The build error of registrationErrors.ts:21-25, built on the same node.
-        const build = new DuplicateRegistrationError(error.message, error.node, error.sourceFile);
-        expect(error.origin, source.label).toEqual({ file: error.sourceFile.fileName, start, length: build.endOffset - start });
-        expect({ line: error.line, character: error.character }, source.label).toEqual({ line: build.line, character: build.character });
+        // The position the compiler gives the same node: its start, its end, and the line and character of its start.
+        const position = error.sourceFile.getLineAndCharacterOfPosition(start);
+        expect(error.origin, source.label).toEqual({ file: error.sourceFile.fileName, start, length: error.node.getEnd() - start });
+        expect({ line: error.line, character: error.character }, source.label).toEqual({ line: position.line, character: position.character });
         if (source.spans === undefined) continue;
         // The position of a text the test wrote itself, not read from the node.
         const span = source.spans.find(([from]) => from === start);

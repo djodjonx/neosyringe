@@ -19,7 +19,6 @@ describe('Generator — container.override() (executed, not just string-matched)
       valueSource: '"real-logger"',
       lifecycle: 'singleton',
       isInterfaceToken: true,
-      registrationNode: {} as ts.Node,
     };
     const graph: DependencyGraph = {
       containerId: 'Test',

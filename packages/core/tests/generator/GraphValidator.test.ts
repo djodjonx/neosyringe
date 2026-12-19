@@ -1,25 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { GraphValidator } from '../../src/generator/GraphValidator';
-import { DependencyGraph, DependencyNode, ServiceDefinition, TokenId } from '../../src/analyzer/types';
+import { DependencyGraph, DependencyNode, ServiceDefinition, SourceOrigin, TokenId } from '../../src/analyzer/types';
 import * as ts from 'typescript';
-
-// Create a mock source file for testing
-const mockSourceFile = ts.createSourceFile('test.ts', '', ts.ScriptTarget.Latest);
 
 // Helper to create a mock node without needing real TS symbols
 function createMockNode(id: TokenId, dependencies: TokenId[]): DependencyNode {
-  // Create a mock node with getSourceFile method
-  const mockNode = {
-    getSourceFile: () => mockSourceFile,
-    getStart: () => 0,
-    getEnd: () => 10,
-  } as unknown as ts.Node;
-
   return {
     service: {
       tokenId: id,
-      implementationSymbol: {} as ts.Symbol, // Mock
-      registrationNode: mockNode,
       type: 'autowire',
       lifecycle: 'singleton',
     } as ServiceDefinition,
@@ -117,15 +105,12 @@ describe('GraphValidator', () => {
   });
 
   it('should NOT report missing when dep is satisfied by a multi-node (legacy path)', () => {
-    const mockNode = { getSourceFile: () => mockSourceFile } as unknown as ts.Node;
-
     const graph: DependencyGraph = {
       containerId: 'Test',
       nodes: new Map([
         ['PluginManager', {
           service: {
             tokenId: 'PluginManager',
-            registrationNode: mockNode,
             type: 'autowire',
             lifecycle: 'singleton',
             dependencyEdges: [
@@ -139,7 +124,7 @@ describe('GraphValidator', () => {
       roots: [],
       multiNodes: new Map([
         ['IPlugin_abc', [
-          { service: { tokenId: 'IPlugin_abc', registrationNode: mockNode, type: 'explicit', lifecycle: 'singleton' } as any, dependencies: [] },
+          { service: { tokenId: 'IPlugin_abc', type: 'explicit', lifecycle: 'singleton' } as any, dependencies: [] },
         ]],
       ]),
     };
@@ -159,22 +144,30 @@ describe('GraphValidator', () => {
 describe('GraphValidator, a required parameter of a multi-only token', () => {
   const validator = new GraphValidator();
 
-  /** One registration `({ token: One })` parsed for real: the error must sit on its `token` property. */
-  function registration(): { node: ts.ObjectLiteralExpression; sourceFile: ts.SourceFile } {
-    const sourceFile = ts.createSourceFile('container.ts', '({ token: One })', ts.ScriptTarget.Latest, true);
+  const TEXT = '({ token: One })';
+
+  function originOf(node: ts.Node, sourceFile: ts.SourceFile): SourceOrigin {
+    const start = node.getStart(sourceFile);
+    return { file: sourceFile.fileName, start, length: node.getEnd() - start };
+  }
+
+  /** One registration `({ token: One })` parsed for real: where it sits and where its `token` property sits, as plain data. */
+  function registration(): { registrationOrigin: SourceOrigin; tokenPropertyOrigin: SourceOrigin } {
+    const sourceFile = ts.createSourceFile('container.ts', TEXT, ts.ScriptTarget.Latest, true);
     const statement = sourceFile.statements[0] as ts.ExpressionStatement;
     const parenthesized = statement.expression as ts.ParenthesizedExpression;
-    return { node: parenthesized.expression as ts.ObjectLiteralExpression, sourceFile };
+    const node = parenthesized.expression as ts.ObjectLiteralExpression;
+    return { registrationOrigin: originOf(node, sourceFile), tokenPropertyOrigin: originOf(node.properties[0], sourceFile) };
   }
 
   function consumer(
     params: Array<{ name: string; optional?: boolean }>,
-    node: ts.Node,
+    origins: ReturnType<typeof registration>,
   ): DependencyNode {
     return {
       service: {
         tokenId: 'One_abc123',
-        registrationNode: node,
+        ...origins,
         type: 'autowire',
         lifecycle: 'singleton',
         dependencyEdges: params.map((param, paramIndex) => ({
@@ -193,22 +186,22 @@ describe('GraphValidator, a required parameter of a multi-only token', () => {
     };
   }
 
-  function contribution(node: ts.Node): DependencyNode {
+  function contribution(origins: ReturnType<typeof registration>): DependencyNode {
     return {
-      service: { tokenId: 'IPlugin_abc123', registrationNode: node, type: 'autowire', lifecycle: 'singleton' } as unknown as ServiceDefinition,
+      service: { tokenId: 'IPlugin_abc123', ...origins, type: 'autowire', lifecycle: 'singleton' } as unknown as ServiceDefinition,
       dependencies: [],
     };
   }
 
   function graphWith(contributions: number, params: Array<{ name: string; optional?: boolean }>): DependencyGraph {
-    const { node } = registration();
+    const origins = registration();
     const multi = new Map<TokenId, DependencyNode[]>();
     if (contributions > 0) {
-      multi.set('IPlugin_abc123', Array.from({ length: contributions }, () => contribution(node)));
+      multi.set('IPlugin_abc123', Array.from({ length: contributions }, () => contribution(origins)));
     }
     return {
       containerId: 'Test',
-      nodes: new Map([['One_abc123', consumer(params, node)]]),
+      nodes: new Map([['One_abc123', consumer(params, origins)]]),
       roots: [],
       multiNodes: multi,
     };
@@ -233,7 +226,7 @@ describe('GraphValidator, a required parameter of a multi-only token', () => {
       expect(error.message).toContain('single provider');
       expect(error.tokenId).toBe('One_abc123');
       expect(error.dependencyId).toBe('IPlugin_abc123');
-      expect(error.node.getText()).toBe('token: One');
+      expect(error.origin).toEqual({ file: 'container.ts', start: TEXT.indexOf('token: One'), length: 'token: One'.length });
     }
 
     // Two such parameters: two errors, one per parameter, at the same position.
@@ -241,7 +234,7 @@ describe('GraphValidator, a required parameter of a multi-only token', () => {
     expect(two.errors).toHaveLength(2);
     expect(two.errors[0].message).toContain("'p'");
     expect(two.errors[1].message).toContain("'q'");
-    expect(two.errors[1].node).toBe(two.errors[0].node);
+    expect(two.errors[1].origin).toEqual(two.errors[0].origin);
 
     // An optional parameter keeps its `undefined`: no error.
     const optional = validator.validateAll(graphWith(2, [{ name: 'p', optional: true }]));
@@ -249,11 +242,11 @@ describe('GraphValidator, a required parameter of a multi-only token', () => {
   });
 
   it('a factory that lists the multi token, or reads it with { all }, is not refused (kept out)', () => {
-    const { node } = registration();
+    const origins = registration();
     const factoryOne: DependencyNode = {
       service: {
         tokenId: 'One_abc123',
-        registrationNode: node,
+        ...origins,
         type: 'factory',
         lifecycle: 'singleton',
         // A required edge on the multi token: only the type of the registration keeps a factory out.
@@ -265,7 +258,7 @@ describe('GraphValidator, a required parameter of a multi-only token', () => {
       containerId: 'Test',
       nodes: new Map([['One_abc123', factoryOne]]),
       roots: [],
-      multiNodes: new Map([['IPlugin_abc123', [contribution(node)]]]),
+      multiNodes: new Map([['IPlugin_abc123', [contribution(origins)]]]),
     });
     expect(result.errors).toEqual([]);
   });

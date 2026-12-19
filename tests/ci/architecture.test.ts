@@ -207,11 +207,8 @@ describe('architecture ratchet', () => {
       'packages/core/src/resolveProjectConfig.ts',
       'packages/core/src/typescriptSupport.ts',
     ]);
-    expect(baseline.layerViolations).toContainEqual({
-      from: 'packages/core/src/generator/Generator.ts',
-      to: 'packages/core/src/analyzer/Analyzer.ts',
-      rule: 'generator -> analyzer',
-    });
+    // The generator reads the model only: no layer rule is broken any more.
+    expect(baseline.layerViolations).toEqual([]);
     expect(baseline.globalCompilerReads).toBeGreaterThan(0);
     expect(baseline.ambientRootReads).toBe(0);
 
@@ -223,7 +220,8 @@ describe('architecture ratchet', () => {
   it('an unchanged tree has no message', { timeout: SLOW }, () => {
     const measured = measure(repo);
     // A measure that finds nothing would equal an empty baseline: the tree has known entries.
-    expect(measured.layerViolations.length).toBeGreaterThan(0);
+    expect(measured.typescriptImports.length).toBeGreaterThan(0);
+    expect(measured.globalCompilerReads).toBeGreaterThan(0);
     expect(measured.unlayeredFiles).toHaveLength(3);
     expect(check(measured, readBaseline())).toEqual([]);
   });

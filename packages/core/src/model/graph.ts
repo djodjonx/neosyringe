@@ -1,4 +1,4 @@
-import type { Symbol, Node, SourceFile, CallExpression } from 'typescript';
+import type { Node, SourceFile, CallExpression } from 'typescript';
 
 /**
  * Unique identifier for a token (interface name or class name).
@@ -34,8 +34,8 @@ export interface SourceOrigin {
 }
 
 /**
- * A class the generator names, as plain data: what it reads from the compiler symbol of that class, written once at
- * analysis time. Dual write (#315): nothing reads it yet, the symbol stays beside it.
+ * A class the generator names, as plain data: what the analysis read from the compiler symbol of that class, written
+ * once at analysis time. The generator reads nothing else of a class.
  */
 export interface ClassReference {
   /**
@@ -49,6 +49,11 @@ export interface ClassReference {
   name: string;
   /** The declaring file, relative to the project root, forward slashes. Absent when the symbol has no declaration. */
   file?: string;
+  /**
+   * The declaring file as the compiler spells it: the module an import of the class names. `file` is for identity and
+   * stays the same from one machine to the next; `path` is the file to import. Absent with `file`.
+   */
+  path?: string;
   /** The name written at the declaration, when `name` is `default`. Absent for an anonymous default class. */
   declaredName?: string;
   /** The class declares type parameters. */
@@ -117,27 +122,18 @@ export interface ServiceDefinition {
   tokenId: TokenId;
 
   /**
-   * The TypeScript symbol of the concrete class implementation.
+   * The concrete class implementation.
    * Undefined if the provider is a factory function.
    */
-  implementationSymbol?: Symbol;
-
-  /**
-   * The TypeScript symbol of the token (if it is a Class/Value).
-   * Undefined if the token is a virtual interface ID.
-   */
-  tokenSymbol?: Symbol;
-
-  /** The source node where the registration happened (for error reporting). */
-  registrationNode: Node;
-
-  /** The class of `implementationSymbol`, as plain data. Absent where `implementationSymbol` is. */
   implementationClass?: ClassReference;
 
-  /** The class of `tokenSymbol`, as plain data. Absent where `tokenSymbol` is. */
+  /**
+   * The class of the token (if it is a Class/Value).
+   * Undefined if the token is a virtual interface ID.
+   */
   tokenClass?: ClassReference;
 
-  /** Where `registrationNode` sits: the file, and the start and length of its text. */
+  /** Where the registration happened (for error reporting): the file, and the start and length of its text. */
   registrationOrigin?: SourceOrigin;
 
   /** Where the `token` property of an object literal registration sits. Absent when the registration has none. */
@@ -286,7 +282,6 @@ export interface ScopeInput {
   tokenId: TokenId;
   /** Index in the declared list. A scope stores its value under this number. */
   slot: number;
-  node: Node;
 }
 
 /** One entry of a factory `dependencies` list. `containerId` is `containerKeyFor` of the config. */
@@ -657,15 +652,12 @@ export interface DependencyGraph {
 
   /**
    * For parent-provided tokens that are bare class registrations (not interface
-   * tokens, so absent from `parentResolvableTokens`), the symbol needed to
-   * reference that class from the child's generated code (passed to
+   * tokens, so absent from `parentResolvableTokens`), the class needed to
+   * reference it from the child's generated code (passed to
    * Generator's import-resolution so the child can emit
    * `this.resolve(TheClass)` instead of failing to wire it). Populated only
-   * when a symbol could actually be captured for the registration.
+   * when a class could actually be captured for the registration.
    */
-  parentClassTokenSymbols?: Map<TokenId, Symbol>;
-
-  /** The same tokens as `parentClassTokenSymbols` (same keys), as plain data. */
   parentClassTokens?: Map<TokenId, ClassReference>;
 
   /**

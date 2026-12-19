@@ -21,7 +21,6 @@ function makeNode(tokenId: string, deps: string[] = [], optDeps: string[] = []):
       tokenId,
       lifecycle: 'singleton',
       type: 'explicit',
-      registrationNode: {} as never,
     },
     dependencies: deps,
     optionalDependencies: optDeps.length > 0 ? new Set(optDeps) : undefined,
@@ -331,7 +330,6 @@ function makeAlias(tokenId: string, target: string): DependencyNode {
       lifecycle: 'singleton',
       type: 'alias',
       aliasTarget: { tokenId: target },
-      registrationNode: {} as never,
     },
     dependencies: [target],
   };

@@ -41,7 +41,7 @@ function container(provider: string, injections = ''): string {
 }
 
 function edgesOf(graphs: readonly DependencyGraph[]): DependencyEdge[] {
-  const node = graphs.flatMap((graph) => [...graph.nodes.values()]).find((candidate) => candidate.service.implementationSymbol !== undefined);
+  const node = graphs.flatMap((graph) => [...graph.nodes.values()]).find((candidate) => candidate.service.implementationClass !== undefined);
   return node?.service.dependencyEdges ?? [];
 }
 

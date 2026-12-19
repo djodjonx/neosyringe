@@ -48,7 +48,7 @@ describe('DefaultExport integration (InjectionParser → Analyzer → Generator)
       const graph = analyzer.extract();
 
       const node = [...graph.nodes.values()].find(n =>
-        n.service.implementationSymbol?.getName() === 'default'
+        n.service.implementationClass?.name === 'default'
       );
       expect(node).toBeDefined();
       expect(node!.service.implementationLocalName).toBe('Login');
@@ -74,7 +74,7 @@ describe('DefaultExport integration (InjectionParser → Analyzer → Generator)
       const graph = analyzer.extract();
 
       const node = [...graph.nodes.values()].find(n =>
-        n.service.implementationSymbol?.getName() === 'default'
+        n.service.implementationClass?.name === 'default'
       );
       expect(node).toBeDefined();
       // Must be the import alias, NOT the class declaration name
@@ -101,7 +101,7 @@ describe('DefaultExport integration (InjectionParser → Analyzer → Generator)
       const graph = analyzer.extract();
 
       const node = [...graph.nodes.values()].find(n =>
-        n.service.implementationSymbol?.getName() === 'default'
+        n.service.implementationClass?.name === 'default'
       );
       expect(node).toBeDefined();
       expect(node!.service.implementationLocalName).toBe('Login');
@@ -127,7 +127,7 @@ describe('DefaultExport integration (InjectionParser → Analyzer → Generator)
 
       const node = [...graph.nodes.values()][0];
       expect(node).toBeDefined();
-      expect(node.service.implementationSymbol?.getName()).not.toBe('default');
+      expect(node.service.implementationClass?.name).not.toBe('default');
       expect(node.service.implementationLocalName).toBeUndefined();
     });
   });
