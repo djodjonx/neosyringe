@@ -116,6 +116,42 @@ interface FactoryContract {
   contextErrors?: AnalysisError[];
 }
 
+/** What the properties of one registration say, before any of them is judged. */
+interface RegistrationProps {
+  readonly __props: true;
+  tokenNode?: ts.Expression;
+  providerNode?: ts.Expression;
+  valueNode?: ts.Expression;
+  aliasNode?: ts.Expression;
+  lifecycle: 'singleton' | 'transient';
+  useFactory: boolean;
+  isScoped: boolean;
+  isMulti: boolean;
+  ownershipSeen: boolean;
+  ownershipText?: string;
+  declared: Set<string>;
+}
+
+/** The properties that are a static true or false, and the field of the registration each one sets. */
+const FLAG_FIELDS = { useFactory: 'useFactory', scoped: 'isScoped', multi: 'isMulti' } as const;
+
+/** The token of a registration: its id, how it is written, and which kind it is. */
+interface TokenRead {
+  tokenNode: ts.Expression;
+  resolvedTokenNode: ts.Expression;
+  tokenId: TokenId;
+  tokenText: string;
+  tokenSymbol: SymbolRef | undefined;
+  isInterfaceToken: boolean;
+  isValueToken: boolean;
+}
+
+/** A registration that builds something: its token, and whether a factory builds it. */
+interface ProvidedShape {
+  read: TokenRead;
+  useFactory: boolean;
+}
+
 /**
  * The id of a token expression, or `null` when it names none (a literal, an object: `NEO_TOKEN_UNSUPPORTED`). An alias
  * reports that at its registration; a boundary error is not an alias matter and goes on.
@@ -154,75 +190,16 @@ export class InjectionParser {
     marker: ConfigMarker,
   ): ParsedInjection | AnalysisError | null {
     // 1. Extract properties
-    let tokenNode: ts.Expression | undefined;
-    let providerNode: ts.Expression | undefined;
-    let lifecycle: 'singleton' | 'transient' = 'singleton';
-    let useFactory = false;
-    let isScoped = false;
-    let valueNode: ts.Expression | undefined;
-    let isMulti = false;
-    let ownershipSeen = false;
-    let ownershipText: string | undefined;
-    let aliasNode: ts.Expression | undefined;
-    const declared = new Set<string>();
-
-    for (const prop of children<ts.ObjectLiteralElementLike>(this.syntax, obj, 'properties')) {
-      const entry = this.plainAssignment(prop);
-      if (entry === undefined) return this.propertyShapeError(prop, sourceFile, marker);
-      declared.add(entry.name);
-
-      switch (entry.name) {
-        case 'useExisting': aliasNode = entry.initializer; break;
-        case 'token': tokenNode = entry.initializer; break;
-        case 'provider': providerNode = entry.initializer; break;
-        case 'lifecycle': {
-          const value = this.staticLiteral(entry.initializer);
-          if (value !== 'singleton' && value !== 'transient') {
-            return this.scalarError(entry.initializer, sourceFile, "lifecycle must be a static 'singleton' or 'transient' literal.");
-          }
-          lifecycle = value;
-          break;
-        }
-        case 'useFactory': {
-          const value = this.staticLiteral(entry.initializer);
-          if (value !== true && value !== false) {
-            return this.scalarError(entry.initializer, sourceFile, 'useFactory must be a static true or false literal.');
-          }
-          useFactory = value;
-          break;
-        }
-        case 'scoped': {
-          const value = this.staticLiteral(entry.initializer);
-          if (value !== true && value !== false) {
-            return this.scalarError(entry.initializer, sourceFile, 'scoped must be a static true or false literal.');
-          }
-          isScoped = value;
-          break;
-        }
-        case 'useValue': valueNode = entry.initializer; break;
-        case 'multi': {
-          const value = this.staticLiteral(entry.initializer);
-          if (value !== true && value !== false) {
-            return this.scalarError(entry.initializer, sourceFile, 'multi must be a static true or false literal.');
-          }
-          isMulti = value;
-          break;
-        }
-        case 'ownership': {
-          ownershipSeen = true;
-          const value = this.staticLiteral(entry.initializer);
-          ownershipText = value === 'owned' || value === 'borrowed' ? value : undefined;
-          break;
-        }
-      }
-    }
+    const props = this.readProperties(obj, sourceFile, marker);
+    if (!('__props' in props)) return props;
+    const { tokenNode, providerNode, aliasNode } = props;
 
     if (!tokenNode) return null;
 
     // An alias is read before anything else: a property token or `ownership` would otherwise be judged as a registration.
-    if (aliasNode) return this.parseAlias(obj, sourceFile, tokenNode, aliasNode, isScoped, declared);
+    if (aliasNode) return this.parseAlias(obj, sourceFile, tokenNode, aliasNode, props);
 
-    if (ownershipSeen && ownershipText !== 'owned' && ownershipText !== 'borrowed') {
+    if (props.ownershipSeen && props.ownershipText !== 'owned' && props.ownershipText !== 'borrowed') {
       return {
         type: 'unsupported',
         code: 'NEO_CONFIG_UNSUPPORTED',
@@ -232,15 +209,86 @@ export class InjectionParser {
       };
     }
 
-    // 2. Auto-detect factory if provider is a function literal
-    if (
-      providerNode &&
-      this.isFunctionLiteral(providerNode)
-    ) {
-      useFactory = true;
-    }
+    // 2. Resolve token ID and determine token type
+    const read = this.readToken(obj, sourceFile, props, tokenNode);
+    if (read === null || !('tokenId' in read)) return read;
 
-    // 3. Resolve token ID and determine token type
+    // 3. useValue path
+    if (props.valueNode) return this.parseValue(obj, sourceFile, props, read);
+
+    // 4. A provider that is a function literal, and a property token, are factories
+    const useFactory = props.useFactory || read.isValueToken || (providerNode !== undefined && this.isFunctionLiteral(providerNode));
+    return this.parseProvided(obj, sourceFile, props, { read, useFactory });
+  }
+
+  /** The properties of a registration, in the order they are written. The first one that is not read is the error. */
+  private readProperties(obj: ts.ObjectLiteralExpression, sourceFile: ts.SourceFile, marker: ConfigMarker): RegistrationProps | AnalysisError {
+    const props: RegistrationProps = {
+      __props: true,
+      lifecycle: 'singleton',
+      useFactory: false,
+      isScoped: false,
+      isMulti: false,
+      ownershipSeen: false,
+      declared: new Set(),
+    };
+    for (const prop of children<ts.ObjectLiteralElementLike>(this.syntax, obj, 'properties')) {
+      const entry = this.plainAssignment(prop);
+      if (entry === undefined) return this.propertyShapeError(prop, sourceFile, marker);
+      props.declared.add(entry.name);
+      const refused = this.readProperty(props, entry, sourceFile);
+      if (refused) return refused;
+    }
+    return props;
+  }
+
+  private readProperty(
+    props: RegistrationProps,
+    entry: { name: string; initializer: ts.Expression },
+    sourceFile: ts.SourceFile,
+  ): AnalysisError | undefined {
+    const { name, initializer } = entry;
+    switch (name) {
+      case 'useExisting': props.aliasNode = initializer; return undefined;
+      case 'token': props.tokenNode = initializer; return undefined;
+      case 'provider': props.providerNode = initializer; return undefined;
+      case 'useValue': props.valueNode = initializer; return undefined;
+      case 'lifecycle': {
+        const value = this.staticLiteral(initializer);
+        if (value !== 'singleton' && value !== 'transient') {
+          return this.scalarError(initializer, sourceFile, "lifecycle must be a static 'singleton' or 'transient' literal.");
+        }
+        props.lifecycle = value;
+        return undefined;
+      }
+      case 'useFactory':
+      case 'scoped':
+      case 'multi': {
+        const value = this.staticLiteral(initializer);
+        if (value !== true && value !== false) {
+          return this.scalarError(initializer, sourceFile, `${name} must be a static true or false literal.`);
+        }
+        props[FLAG_FIELDS[name]] = value;
+        return undefined;
+      }
+      case 'ownership': {
+        props.ownershipSeen = true;
+        const value = this.staticLiteral(initializer);
+        props.ownershipText = value === 'owned' || value === 'borrowed' ? value : undefined;
+        return undefined;
+      }
+      default: return undefined;
+    }
+  }
+
+  /** The id of the token of a registration, how it is written, and the errors of a property token. `null` when it names none. */
+  private readToken(
+    obj: ts.ObjectLiteralExpression,
+    sourceFile: ts.SourceFile,
+    props: RegistrationProps,
+    tokenNode: ts.Expression,
+  ): TokenRead | AnalysisError | null {
+    const { providerNode } = props;
     const resolvedTokenNode = this.tokenResolverService.resolveToInitializer(tokenNode) ?? tokenNode;
     let tokenId: TokenId | null = null;
     let tokenSymbol: SymbolRef | undefined;
@@ -261,8 +309,6 @@ export class InjectionParser {
           sourceFile,
         };
       }
-      useFactory = true;
-
       const propertyTypeError = this.checkPropertyProviderType(
         resolvedTokenNode as ts.CallExpression,
         providerNode,
@@ -279,59 +325,77 @@ export class InjectionParser {
     }
 
     if (!tokenId) return null;
+    return { tokenNode, resolvedTokenNode, tokenId, tokenSymbol, isInterfaceToken, isValueToken, tokenText: this.syntax.textOf(tokenNode) };
+  }
 
-    const tokenText = this.syntax.textOf(tokenNode);
-
-    // 4. useValue path
-    if (valueNode) {
-      if (isInterfaceToken) {
-        const primitiveError = this.checkPrimitiveTokenForValue(resolvedTokenNode, obj, sourceFile);
-        if (primitiveError) return primitiveError;
-      } else {
-        // useValue with class token is not supported (bug fix: was missing in ConfigCollector)
-        return {
-          type: 'type-mismatch',
-          message: `useValue cannot be used with a class token. Use provider: ${tokenText} to register a class, or useInterface<T>() with useValue for an interface token.`,
-          node: obj,
-          sourceFile,
-        };
-      }
-
-      // useValue is never owned: the caller keeps the object and destroys it.
-      if (ownershipSeen && ownershipText !== 'borrowed') {
-        return {
-          type: 'unsupported',
-          code: 'NEO_CONFIG_UNSUPPORTED',
-          message: `NEO_CONFIG_UNSUPPORTED: useValue cannot be declared owned. Register a factory with ownership: 'owned', or omit ownership.`,
-          node: obj,
-          sourceFile,
-          context: { reason: 'value-owned' },
-        };
-      }
-
+  /** `useValue`: an interface token and a value, never owned. A class token has no value to register. */
+  private parseValue(
+    obj: ts.ObjectLiteralExpression,
+    sourceFile: ts.SourceFile,
+    props: RegistrationProps,
+    read: TokenRead,
+  ): ParsedInjection | AnalysisError {
+    const { tokenNode, resolvedTokenNode, tokenId, tokenText, tokenSymbol, isInterfaceToken } = read;
+    const valueNode = props.valueNode as ts.Expression;
+    if (isInterfaceToken) {
+      const primitiveError = this.checkPrimitiveTokenForValue(resolvedTokenNode, obj, sourceFile);
+      if (primitiveError) return primitiveError;
+    } else {
+      // useValue with class token is not supported (bug fix: was missing in ConfigCollector)
       return {
-        __kind: 'parsed',
-        tokenNode,
-        resolvedTokenNode,
-        tokenId,
-        tokenText,
-        tokenSymbol,
-        isInterfaceToken,
-        isValueToken: false,
-        isMulti,
-        isScoped,
-        lifecycle: 'singleton',
-        valueSource: this.syntax.textOf(valueNode),
-        valueOrigin: originOf(this.syntax, valueNode, sourceFile),
-        tokenType: this.interfaceTokenType(resolvedTokenNode),
-        useFactory: false,
-        isAsync: false,
-        registrationType: 'value',
-        isDisposable: false,
-        isAsyncDisposable: false,
-        ownership: ownershipText === 'borrowed' ? 'borrowed' : undefined,
+        type: 'type-mismatch',
+        message: `useValue cannot be used with a class token. Use provider: ${tokenText} to register a class, or useInterface<T>() with useValue for an interface token.`,
+        node: obj,
+        sourceFile,
       };
     }
+
+    // useValue is never owned: the caller keeps the object and destroys it.
+    if (props.ownershipSeen && props.ownershipText !== 'borrowed') {
+      return {
+        type: 'unsupported',
+        code: 'NEO_CONFIG_UNSUPPORTED',
+        message: `NEO_CONFIG_UNSUPPORTED: useValue cannot be declared owned. Register a factory with ownership: 'owned', or omit ownership.`,
+        node: obj,
+        sourceFile,
+        context: { reason: 'value-owned' },
+      };
+    }
+
+    return {
+      __kind: 'parsed',
+      tokenNode,
+      resolvedTokenNode,
+      tokenId,
+      tokenText,
+      tokenSymbol,
+      isInterfaceToken,
+      isValueToken: false,
+      isMulti: props.isMulti,
+      isScoped: props.isScoped,
+      lifecycle: 'singleton',
+      valueSource: this.syntax.textOf(valueNode),
+      valueOrigin: originOf(this.syntax, valueNode, sourceFile),
+      tokenType: this.interfaceTokenType(resolvedTokenNode),
+      useFactory: false,
+      isAsync: false,
+      registrationType: 'value',
+      isDisposable: false,
+      isAsyncDisposable: false,
+      ownership: props.ownershipText === 'borrowed' ? 'borrowed' : undefined,
+    };
+  }
+
+  /** A factory, an explicit provider or an autowired class. */
+  private parseProvided(
+    obj: ts.ObjectLiteralExpression,
+    sourceFile: ts.SourceFile,
+    props: RegistrationProps,
+    shape: ProvidedShape,
+  ): ParsedInjection | AnalysisError {
+    const { read, useFactory } = shape;
+    const { tokenNode, resolvedTokenNode, tokenId, tokenText, tokenSymbol, isInterfaceToken, isValueToken } = read;
+    const { providerNode, lifecycle } = props;
 
     // 5. Async factory detection and transient validation
     const isAsync = useFactory && providerNode ? this.isAsyncFunction(providerNode) : false;
@@ -345,46 +409,20 @@ export class InjectionParser {
       };
     }
 
-    let factoryDependencies: FactoryDependency[] | undefined;
-    let opaque: boolean | undefined;
-    let dependenciesWarning: AnalysisError | undefined;
-    let contextErrors: AnalysisError[] | undefined;
+    let contract: FactoryContract | undefined;
     if (useFactory) {
-      const contract = this.readFactoryContract(obj, providerNode, tokenText, sourceFile);
-      if (!('__factory' in contract)) return contract;
-      factoryDependencies = contract.factoryDependencies;
-      opaque = contract.opaque;
-      dependenciesWarning = contract.dependenciesWarning;
-      contextErrors = contract.contextErrors;
+      const read = this.readFactoryContract(obj, providerNode, tokenText, sourceFile);
+      if (!('__factory' in read)) return read;
+      contract = read;
     }
 
     // 6. Determine registration type
-    let registrationType: ParsedRegistrationType;
-    if (useFactory) {
-      registrationType = 'factory';
-    } else if (providerNode) {
-      registrationType = 'explicit';
-    } else {
-      registrationType = 'autowire';
-    }
+    const registrationType: ParsedRegistrationType = useFactory ? 'factory' : providerNode ? 'explicit' : 'autowire';
 
     // 7. Resolve implementation symbol
-    let implementationSymbol: SymbolRef | undefined;
-    if (registrationType !== 'factory') {
-      if (providerNode) {
-        implementationSymbol = this.semantics.symbolAt(providerNode) ?? undefined;
-        // A provider that names no symbol is not read: dropping it would leave the token unregistered.
-        if (!implementationSymbol) {
-          return this.scalarError(
-            providerNode,
-            sourceFile,
-            `provider must be a class name or a namespace member; ${this.unreadableProviderShape(providerNode)} is not read.`,
-          );
-        }
-      } else if (isNamedToken(this.syntax, tokenNode)) {
-        implementationSymbol = this.semantics.symbolAt(tokenNode) ?? undefined;
-      }
-    }
+    const implementation = this.implementationOf(registrationType, props, tokenNode, sourceFile);
+    if ('type' in implementation) return implementation;
+    const implementationSymbol = implementation.symbol;
 
     // 8. Detect disposable interface. Singleton factories stay unset.
     const { isDisposable, isAsyncDisposable, symbolDisposer } = this.disposableFlagsFor(
@@ -395,10 +433,7 @@ export class InjectionParser {
       tokenNode,
     );
 
-    const factorySource =
-      registrationType === 'factory' && providerNode ? this.syntax.textOf(providerNode) : undefined;
-    const factoryOrigin =
-      registrationType === 'factory' && providerNode ? originOf(this.syntax, providerNode, sourceFile) : undefined;
+    const isFactory = registrationType === 'factory' && providerNode !== undefined;
 
     // 9. Capture local identifier names for default exports.
     // When `import Auth from './AuthService'` is used, getSymbolAtLocation returns an alias
@@ -424,14 +459,14 @@ export class InjectionParser {
       tokenSymbol,
       isInterfaceToken,
       isValueToken,
-      isMulti,
-      isScoped,
+      isMulti: props.isMulti,
+      isScoped: props.isScoped,
       lifecycle,
       valueSource: undefined,
       useFactory,
-      factorySource,
-      factoryOrigin,
-      factoryBindings: registrationType === 'factory' && providerNode ? this.copiedBindings(providerNode) : undefined,
+      factorySource: isFactory ? this.syntax.textOf(providerNode) : undefined,
+      factoryOrigin: isFactory ? originOf(this.syntax, providerNode, sourceFile) : undefined,
+      factoryBindings: isFactory ? this.copiedBindings(providerNode) : undefined,
       isAsync,
       implementationSymbol,
       registrationType,
@@ -443,13 +478,37 @@ export class InjectionParser {
       implementationBinding: identifierText(this.syntax, providerNode ?? tokenNode),
       tokenBinding: tokenSymbol ? identifierText(this.syntax, tokenNode) : undefined,
       tokenType: isInterfaceToken ? this.interfaceTokenType(resolvedTokenNode) : undefined,
-      factoryDependencies,
-      opaque,
+      factoryDependencies: contract?.factoryDependencies,
+      opaque: contract?.opaque,
       factoryParameterless: registrationType === 'factory' ? this.factoryParameterless(providerNode) : undefined,
-      dependenciesWarning,
-      contextErrors,
-      ownership: ownershipText === 'owned' || ownershipText === 'borrowed' ? ownershipText : undefined,
+      dependenciesWarning: contract?.dependenciesWarning,
+      contextErrors: contract?.contextErrors,
+      ownership: props.ownershipText === 'owned' || props.ownershipText === 'borrowed' ? props.ownershipText : undefined,
     };
+  }
+
+  /** The class a registration builds: the provider, or the token itself when there is none. A factory builds none. */
+  private implementationOf(
+    registrationType: ParsedRegistrationType,
+    props: RegistrationProps,
+    tokenNode: ts.Expression,
+    sourceFile: ts.SourceFile,
+  ): { symbol: SymbolRef | undefined } | AnalysisError {
+    const { providerNode } = props;
+    if (registrationType === 'factory') return { symbol: undefined };
+    if (providerNode) {
+      const symbol = this.semantics.symbolAt(providerNode) ?? undefined;
+      // A provider that names no symbol is not read: dropping it would leave the token unregistered.
+      if (!symbol) {
+        return this.scalarError(
+          providerNode,
+          sourceFile,
+          `provider must be a class name or a namespace member; ${this.unreadableProviderShape(providerNode)} is not read.`,
+        );
+      }
+      return { symbol };
+    }
+    return { symbol: isNamedToken(this.syntax, tokenNode) ? this.semantics.symbolAt(tokenNode) ?? undefined : undefined };
   }
 
   /**
@@ -463,9 +522,9 @@ export class InjectionParser {
     sourceFile: ts.SourceFile,
     tokenNode: ts.Expression,
     aliasNode: ts.Expression,
-    isScoped: boolean,
-    declared: ReadonlySet<string>,
+    props: RegistrationProps,
   ): ParsedInjection | AnalysisError {
+    const { isScoped, declared } = props;
     const unsupported = (message: string): AnalysisError => ({
       type: 'unsupported',
       code: 'NEO_CONFIG_UNSUPPORTED',
