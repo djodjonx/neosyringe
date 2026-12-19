@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.4.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-vscode-v0.3.0...neosyringe-vscode-v0.4.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** the analysis takes its root and validation from an AnalysisContext
+
+### Features
+
+* **core:** read configs, modules and files through the compiler binding ([8f0f74e](https://github.com/djodjonx/neosyringe/commit/8f0f74e3befdc4fbebb2e15af2c27bfd9190f436))
+
+
+### Code Refactoring
+
+* **core:** the analysis takes its root and validation from an AnalysisContext ([7eb844b](https://github.com/djodjonx/neosyringe/commit/7eb844b5afdecb107fb205a864319ca0f4ea87d9))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 5.0.0
+    * @djodjonx/neosyringe-ui bumped to 0.4.0
+
 ## [0.3.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-vscode-v0.2.0...neosyringe-vscode-v0.3.0) (2026-12-17)
 
 

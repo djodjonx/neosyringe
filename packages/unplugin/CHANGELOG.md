@@ -1,5 +1,48 @@
 # @djodjonx/neosyringe-plugin
 
+## [0.8.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-plugin-v0.7.0...neosyringe-plugin-v0.8.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** analysis errors carry plain origin, line and character
+* **core:** pass one options object to the generator
+* **core:** the generator reads plain data and imports no compiler
+* **core:** the analysis takes its root and validation from an AnalysisContext
+* **core:** import from @djodjonx/neosyringe-core/analyzer, /generator and /context only the names listed in scripts/ci/lib/core-exports.json. The six names ConfigCollector, HashUtils, NormalizedDiagnostic, analysisCounters, memberKindOf and normalizeDiagnostic come from @djodjonx/neosyringe-core/testing.
+
+### Features
+
+* **core:** open a project through CompilerSession and key the plugin caches on its revision ([a02748b](https://github.com/djodjonx/neosyringe/commit/a02748b111531ed4b284279785ccc36e67c3bc6a))
+* **core:** read configs, modules and files through the compiler binding ([8f0f74e](https://github.com/djodjonx/neosyringe/commit/8f0f74e3befdc4fbebb2e15af2c27bfd9190f436))
+
+
+### Bug Fixes
+
+* **generator:** a class built in place reads the cache once, an empty listener set is not iterated ([fd5123a](https://github.com/djodjonx/neosyringe/commit/fd5123a8e9f9c6ff972e2a64af04b2bce2e1cba4))
+* **generator:** short per-service member names with the debug flag off ([87e11fc](https://github.com/djodjonx/neosyringe/commit/87e11fc5b339123083822e5bacf5f9613448bd4c))
+* **unplugin:** a host program gives the generator no root, MG-45 names TokenResolverService ([146d263](https://github.com/djodjonx/neosyringe/commit/146d263e257d30c63a042682638f9475d81b1188))
+* **unplugin:** keep compileWith at its baseline length ([3989225](https://github.com/djodjonx/neosyringe/commit/39892250d46b5d0b6ccda409aa1c13e79d1c18b6))
+* **unplugin:** one binding selection for buildStart, the transform and the session ([e12bd5a](https://github.com/djodjonx/neosyringe/commit/e12bd5a45d61d113dfdb3541dfbe68618c0cafe7))
+* **unplugin:** only a host program without a config file gives the generator no root ([df95b95](https://github.com/djodjonx/neosyringe/commit/df95b95b3a9d655be9f323639cddd93a02d2692a))
+
+
+### Code Refactoring
+
+* **core:** analysis errors carry plain origin, line and character ([2c1e110](https://github.com/djodjonx/neosyringe/commit/2c1e1100f6c2b34e146c617f3e17a3e911302085))
+* **core:** export an explicit list of names ([97a85f7](https://github.com/djodjonx/neosyringe/commit/97a85f7d2a64321f861446a427288352dd2832ca))
+* **core:** pass one options object to the generator ([d19b70c](https://github.com/djodjonx/neosyringe/commit/d19b70c8bd4fac2305b9862e086a3ad91af3efd1))
+* **core:** the analysis takes its root and validation from an AnalysisContext ([7eb844b](https://github.com/djodjonx/neosyringe/commit/7eb844b5afdecb107fb205a864319ca0f4ea87d9))
+* **core:** the generator reads plain data and imports no compiler ([efc3338](https://github.com/djodjonx/neosyringe/commit/efc333810dd20ad88721507bebc740a2887e92b2))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 5.0.0
+    * @djodjonx/neosyringe-ui bumped to 0.4.0
+
 ## [0.7.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-plugin-v0.6.1...neosyringe-plugin-v0.7.0) (2026-12-17)
 
 

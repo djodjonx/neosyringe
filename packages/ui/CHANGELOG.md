@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.4.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-ui-v0.3.0...neosyringe-ui-v0.4.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** the generator reads plain data and imports no compiler
+* **core:** the analysis takes its root and validation from an AnalysisContext
+
+### Code Refactoring
+
+* **core:** the analysis takes its root and validation from an AnalysisContext ([7eb844b](https://github.com/djodjonx/neosyringe/commit/7eb844b5afdecb107fb205a864319ca0f4ea87d9))
+* **core:** the generator reads plain data and imports no compiler ([efc3338](https://github.com/djodjonx/neosyringe/commit/efc333810dd20ad88721507bebc740a2887e92b2))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 5.0.0
+
 ## [0.3.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-ui-v0.2.1...neosyringe-ui-v0.3.0) (2026-12-17)
 
 
