@@ -8,8 +8,7 @@ import { Analyzer } from '../src/analyzer/Analyzer';
 import { analysisCounters } from '../src/app/testing';
 import { diskFiles } from '../src/app/diskFiles';
 import { createClassicBinding } from '../src/bindings/typescript-classic';
-import * as port from '../src/compiler';
-import type { ProgramView } from '../src/compiler';
+import { CompilerSessionClosedError, type CompilerSession } from '../src/compiler';
 
 // Acceptance line -> test (`describe::test`):
 // A2 CompilerSession::revision per call
@@ -21,19 +20,7 @@ import type { ProgramView } from '../src/compiler';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const neosyringeEntry = path.join(repoRoot, 'packages/neosyringe/src/index.ts');
-// The session API is read through these shapes until the port declares it (the seam is what this suite pins).
-interface CompilerSession {
-  update(file: string, text: string): void;
-  forget(file: string): void;
-  addRoot(file: string): void;
-  revalidate(): void;
-  view(scope?: { entry: string }): ProgramView;
-  close(): void;
-}
-const CompilerSessionClosedError = Reflect.get(port, 'CompilerSessionClosedError') as new (...args: never[]) => Error;
-const binding = createClassicBinding(ts) as unknown as {
-  openSession?: (project: { root: string; options: ts.CompilerOptions; fileNames: string[] }, files: typeof diskFiles) => CompilerSession;
-};
+const binding = createClassicBinding(ts);
 
 const NEO = "import { defineBuilderConfig } from '@djodjonx/neosyringe';";
 const container = (name: string): string =>
@@ -75,7 +62,7 @@ function open(files: Record<string, string>, dir = mkdtempProject()): Project {
   }
   const file = (name: string): string => path.join(dir, name).replace(/\\/g, '/');
   expect(typeof binding.openSession, 'the classic binding opens a session').toBe('function');
-  const session = binding.openSession!({ root: dir, options, fileNames: Object.keys(files).map(file) }, diskFiles);
+  const session = binding.openSession({ root: dir, options, fileNames: Object.keys(files).map(file) }, diskFiles);
   sessions.push(session);
   return { dir, file, session };
 }

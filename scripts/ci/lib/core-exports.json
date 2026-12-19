@@ -13,9 +13,9 @@
     "resolveDebugFlag", "resolveTestOverridesFlag", "snapshotOfFiles", "writeTokensManifest"
   ],
   "context": [
-    "CompilerBinding", "ParsedFile", "ProgramView", "ProjectInput", "ResolvedProject", "SUPPORTED_TYPESCRIPT", "SelectedBinding",
-    "SourceFiles", "TSContext", "ViewHooks", "checkTypeScript", "diskFiles", "installedCompiler", "isPrerelease", "parseVersion",
-    "satisfies", "selectBinding", "unsupportedTypeScriptMessage"
+    "ClassicProgram", "CompilerBinding", "CompilerSession", "CompilerSessionClosedError", "ParsedFile", "ProgramView", "ProjectInput", "ResolvedProject", "SUPPORTED_TYPESCRIPT", "SelectedBinding",
+    "SessionOptions", "SessionScope", "SessionStats", "SourceFiles", "SourceStore", "TSContext", "ViewHooks", "checkTypeScript", "diskFiles",
+    "installedCompiler", "isPrerelease", "optionsFingerprint", "parseVersion", "programOf", "satisfies", "selectBinding", "unsupportedTypeScriptMessage"
   ],
   "testing": [
     "ConfigCollector", "HashUtils", "NormalizedDiagnostic", "analysisCounters", "memberKindOf", "normalizeDiagnostic"

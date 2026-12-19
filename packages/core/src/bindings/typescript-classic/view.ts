@@ -7,15 +7,18 @@ import { createSyntax } from './syntax';
 
 type Compiler = typeof ts;
 
-/** A view of one classic `ts.Program`. `close()` makes every later call throw; the program itself is not touched. */
-export function createView(compiler: Compiler, program: ts.Program): ProgramView {
+/**
+ * A view of one classic `ts.Program`. `close()` makes every later call throw; the program itself is not touched.
+ * `revision` is the one the owner of the view gives (a session keeps its own count); without it, a hash of every file name and text.
+ */
+export function createView(compiler: Compiler, program: ts.Program, owned?: string): ProgramView {
   let closed = false;
   const before = (): void => {
     if (closed) throw new CompilerViewClosedError();
   };
   const keep = (error: unknown): unknown => error;
   // A program does not change: its revision is read once.
-  let revision: string | undefined;
+  let revision: string | undefined = owned;
   const files = guarded(
     {
       sourceFiles: (): readonly SourceFileRef[] => program.getSourceFiles(),

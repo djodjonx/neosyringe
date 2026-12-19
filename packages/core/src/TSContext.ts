@@ -24,16 +24,23 @@ export {
   unsupportedTypeScriptMessage,
 } from './typescriptSupport';
 export { installedCompiler } from './bindings/typescript-classic';
+export type { ClassicProgram } from './bindings/typescript-classic';
 export { selectBinding } from './bindings/typescript-classic/select';
 export { diskFiles } from './app/diskFiles';
+export { CompilerSessionClosedError, optionsFingerprint, programOf } from './compiler';
 export type {
   CompilerBinding,
+  CompilerSession,
   ParsedFile,
   ProgramView,
   ProjectInput,
   ResolvedProject,
   SelectedBinding,
+  SessionOptions,
+  SessionScope,
+  SessionStats,
   SourceFiles,
+  SourceStore,
   ViewHooks,
 } from './compiler';
 
@@ -98,6 +105,20 @@ export class TSContext {
     const semantics = createCheckerSemantics(compiler, checker);
     SEMANTICS.set(checker, { compiler, value: semantics });
     return semantics;
+  }
+
+  /**
+   * Runs `run` with `compiler` as the active TypeScript module, then puts back the one that was active. For a host that loads its own
+   * compiler (the language service) and must not change the module the rest of the process reads. `run` is synchronous.
+   */
+  static using<T>(compiler: Compiler, run: () => T): T {
+    const previous = this._ts;
+    this._ts = compiler;
+    try {
+      return run();
+    } finally {
+      this._ts = previous;
+    }
   }
 
   /**

@@ -1,8 +1,9 @@
 import { realpathSync } from 'node:fs';
 import * as path from 'node:path';
-import * as ts from 'typescript';
 import type { DependencyGraph, DependencyNode } from '@djodjonx/neosyringe-core/analyzer';
-import { SnapshotCache } from './invalidation';
+import { TSContext, type ClassicProgram } from '@djodjonx/neosyringe-core/context';
+import { bindingOf } from './compilerBinding';
+import { RevisionCache } from './invalidation';
 import type { SessionState } from './session';
 
 export function readAnalysisCounters(state: SessionState): {
@@ -60,36 +61,11 @@ function chainFiles(reads: { file: string }[]): string[] {
 }
 
 /**
- * The tsconfig plus every file `extends` makes TypeScript read.
- * `readDirectory` stays empty: the analysis program is built from the entry, and `include` is not an input.
- */
-function readConfigChain(configPath: string): { file: string; text: string }[] {
-  const root = path.resolve(configPath);
-  const reads: { file: string; text: string }[] = [];
-  const readFile = (file: string): string | undefined => {
-    const text = ts.sys.readFile(file);
-    reads.push({ file: path.resolve(file), text: text ?? '' });
-    return text;
-  };
-  const host: ts.ParseConfigHost = {
-    useCaseSensitiveFileNames: ts.sys.useCaseSensitiveFileNames,
-    readDirectory: () => [],
-    fileExists: ts.sys.fileExists,
-    readFile,
-  };
-  const read = ts.readConfigFile(root.replace(/\\/g, '/'), readFile);
-  if (!read.error) {
-    ts.parseJsonConfigFileContent(read.config, host, path.dirname(root), undefined, root.replace(/\\/g, '/'));
-  }
-  return reads;
-}
-
-/**
  * Text of the tsconfig plus every file `extends` makes TypeScript read.
  * The root file is separated from the chain so a chain-only edit is visible.
  */
 export function configChainTexts(configPath: string): string {
-  const reads = readConfigChain(configPath);
+  const reads = bindingOf().configChain(configPath);
   const root = path.resolve(configPath);
   lastChain = { root, files: chainFiles(reads) };
   const rootText = reads.find((row) => row.file === root)?.text ?? '';
@@ -104,9 +80,14 @@ export function configChainTexts(configPath: string): string {
 export function configChainFiles(configPath: string): string[] {
   const root = path.resolve(configPath);
   if (lastChain?.root === root) return lastChain.files;
-  const files = chainFiles(readConfigChain(configPath));
+  const files = chainFiles(bindingOf().configChain(configPath));
   lastChain = { root, files };
   return files;
+}
+
+/** The files of the tsconfig chain with `/`, or none when there is no tsconfig. A session lists what an entry imports, not these. */
+export function configChainOf(configPath: string | undefined): string[] {
+  return configPath === undefined || configPath === '' ? [] : configChainFiles(configPath).map((file) => file.replace(/\\/g, '/'));
 }
 
 function cloneNode(node: DependencyNode): DependencyNode {
@@ -144,27 +125,27 @@ export function cloneGraph(graph: DependencyGraph): DependencyGraph {
 
 /**
  * A content graph cache was slower on the first build than the same work without it, so no graph
- * is kept by text. A host program keeps one clean copy for the other files of that same Program.
- * A plugin transform (`scope`) reads the analysis Program of one file (`ProjectSession.scoped`): the
- * containers of the files that file imports are analysed once for that Program and kept in a cache that dies
- * with it. Only the last file is kept, so a build of N files holds one analysis, not N.
+ * is kept by text. A host program keeps one clean copy for the other files of that same program (`graphRevision`).
+ * A plugin transform (`scope`) reads the view of one entry (`CompilerSession.view({ entry })`): the containers of the files
+ * that entry imports are analysed once for that view's revision and kept for it. An entry keeps its analysis while its
+ * revision holds, so a change reaches the entries that import the file and no other.
  *
- * The graphs `build` returns belong to the analysis snapshot of their Program, which every
- * analyzer on that Program shares. A transform writes into the graphs it gets (attachRewrites),
+ * The graphs `build` returns belong to the analysis snapshot of their view, which every
+ * analyzer on that view shares. A transform writes into the graphs it gets (attachRewrites),
  * so every path returns copies and never the snapshot's own objects.
  */
 export function graphsForProgram(
   state: SessionState,
   build: () => DependencyGraph[],
-  hostProgram: ts.Program | undefined,
-  scope?: { program: ts.Program; file: string },
+  hostProgram: ClassicProgram | undefined,
+  scope?: { revision: string; file: string },
 ): DependencyGraph[] {
   if (scope && !hostProgram) {
-    const cache = state.snapshotCache ?? new SnapshotCache<DependencyGraph[]>();
+    const cache = state.snapshotCache ?? new RevisionCache<DependencyGraph[]>();
     state.snapshotCache = cache;
-    cache.begin(scope.program);
-    const analysed = cache.getOrCompute('graphs', () => {
+    const analysed = cache.getOrCompute(scope.file, scope.revision, () => {
       noteAnalysisBuilt(state);
+      (state.analysedEntries ??= []).push(scope.file);
       const graphs = build();
       noteContainersAnalysed(state, graphs.length);
       return graphs;
@@ -179,18 +160,18 @@ export function graphsForProgram(
   noteGraphsBuilt(state, fresh.length);
   if (!hostProgram) {
     state.graphs = undefined;
-    state.graphProgram = undefined;
+    state.graphRevision = undefined;
     return fresh.map(cloneGraph);
   }
   const clean = fresh.map(cloneGraph);
   state.graphs = clean;
-  state.graphProgram = hostProgram;
+  state.graphRevision = TSContext.view(hostProgram).revision;
   return clean.map(cloneGraph);
 }
 
-/** Drops the last graphs. Identity keys stay until the file is deleted or the session closes. */
+/** Drops the last graphs. */
 export function releaseGraphCache(state: SessionState): void {
   state.graphs = undefined;
-  state.graphProgram = undefined;
+  state.graphRevision = undefined;
   state.snapshotCache?.clear();
 }

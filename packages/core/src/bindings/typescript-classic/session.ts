@@ -1,31 +1,18 @@
 import * as path from 'node:path';
-import * as ts from 'typescript';
-import { configChainFiles } from './analysisCache';
-
-/** A lib or declaration SourceFile kept by a plugin instance. The stamp is the file text it was parsed from. */
-export type DeclarationStore = Map<string, { stamp: string; source: ts.SourceFile }>;
-
-export interface ProjectSessionOptions {
-  /** Where lib and declaration SourceFiles live. The plugin instance owns it; close does not empty it. */
-  declarationStore?: DeclarationStore;
-  /**
-   * Where the SourceFiles of project files outlive this session. The plugin instance owns it; close does not empty it. A file
-   * whose text and parse shape are the ones stored is not parsed again by the next session. Unset: no project source outlives the session.
-   */
-  sourceStore?: DeclarationStore;
-  /** Called with the file name each time a project SourceFile is parsed (a cache miss). */
-  onParse?: (file: string) => void;
-}
-
-export interface ProjectSessionStats {
-  /** Programs created by `snapshot`. A snapshot at an unchanged revision adds nothing. */
-  programsBuilt: number;
-  sourcesParsed: number;
-  sourcesReused: number;
-  overlays: number;
-  /** Invalidations by kind and reason, counted. Bounded by the number of distinct reasons. */
-  invalidations: { kind: 'files' | 'environment'; reason: string; count: number }[];
-}
+import type * as ts from 'typescript';
+import { diskFiles } from '../../app/diskFiles';
+import {
+  CompilerSessionClosedError,
+  type CompilerSession,
+  type ProgramView,
+  type SessionOptions,
+  type SessionScope,
+  type SessionStats,
+  type SourceFiles,
+  type SourceStore,
+} from '../../compiler';
+import { createView } from './view';
+import type { Compiler } from './types';
 
 interface Held {
   file: string;
@@ -35,6 +22,12 @@ interface Held {
 }
 
 type ParseOptions = ts.ScriptTarget | ts.CreateSourceFileOptions;
+
+interface Invalidation {
+  kind: 'files' | 'environment';
+  reason: string;
+  count: number;
+}
 
 /** What decides the shape of a parsed SourceFile. The options object itself holds a function, which JSON drops. */
 function parseKeyOf(options: ParseOptions): string {
@@ -52,30 +45,41 @@ function parsedAs(source: ts.SourceFile, options: ParseOptions): boolean {
   return source.languageVersion === languageVersion && source.impliedNodeFormat === format;
 }
 
-/** The compiler options as one stable string, keys sorted. Two sessions compile alike only when it is equal. */
-export function optionsFingerprint(options: ts.CompilerOptions): string {
-  return JSON.stringify(options, (_key, value: unknown) => {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) return value;
-    return Object.fromEntries(Object.entries(value).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)));
-  });
-}
-
 function isDeclarationName(file: string): boolean {
   return file.endsWith('.d.ts') || file.endsWith('.d.mts') || file.endsWith('.d.cts');
 }
 
+/** The `neosyringe.tokensManifest` path of a package.json text, resolved from its directory. */
+function manifestPathOf(packageJson: string, text: string): string | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (typeof parsed !== 'object' || parsed === null || !('neosyringe' in parsed)) return undefined;
+  const section = parsed.neosyringe;
+  if (typeof section !== 'object' || section === null || !('tokensManifest' in section)) return undefined;
+  const relative = section.tokensManifest;
+  return typeof relative === 'string' ? path.posix.join(path.posix.dirname(packageJson), relative) : undefined;
+}
+
+let opened = 0;
+
 /**
- * One instance per plugin instance, project, compiler options and bundler environment. It owns the text
- * the bundler transformed (overlays), the parsed SourceFiles, and the one Program built from every root.
- * It never owns the Program of an IDE. Compiler options are fixed for its life: a change of options is a
- * new instance (`optionsFingerprint`).
+ * The session of the classic compiler. It owns the text the bundler transformed (overlays), the parsed SourceFiles, and the one
+ * Program built from every root, which the next one is built on (`oldProgram`).
  */
-export class ProjectSession {
+class ClassicSession implements CompilerSession {
   closed = false;
+  readonly #compiler: Compiler;
   readonly #cwd: string;
   readonly #options: ts.CompilerOptions;
-  readonly #declarations: DeclarationStore | undefined;
-  readonly #store: DeclarationStore | undefined;
+  readonly #id: string;
+  readonly #readFile: (file: string) => string | undefined;
+  readonly #fileExists: (file: string) => boolean;
+  readonly #declarations: SourceStore | undefined;
+  readonly #store: SourceStore | undefined;
   readonly #onParse: ((file: string) => void) | undefined;
   readonly #libDirectory: string;
   readonly #overlays = new Map<string, string>();
@@ -89,39 +93,58 @@ export class ProjectSession {
   readonly #packageJsonOf = new Map<string, string | null>();
   /**
    * Project declaration files the program read, by key: the ones `revalidate` compares with the disk. Lib files are not in it.
-   * The stamp is the text of the SourceFile this session holds, not the one the shared store holds now: another session may
-   * have parsed a newer text since.
+   * The stamp is the text of the SourceFile this session holds, not the one the shared store holds now.
    */
   readonly #declared = new Map<string, { file: string; stamp: string }>();
-  readonly #invalidations = new Map<string, { kind: 'files' | 'environment'; reason: string; count: number }>();
+  readonly #invalidations = new Map<string, Invalidation>();
+  /** The clock of the session: every change takes the next tick. A tick is stored where it happened, per file or for all. */
+  #clock = 0;
+  readonly #changedAt = new Map<string, number>();
+  #environmentAt = 0;
+  #allAt = 0;
   #roots = new Map<string, string>();
   readonly #extraRoots = new Map<string, string>();
   #ambientRoots: string[] = [];
   #program: ts.Program | undefined;
-  /** The last view `scoped` gave: one entry, so a build of N files does not hold N analyses. */
-  #view: { program: ts.Program; entry: string; scoped: ts.Program } | undefined;
-  #revision = 0;
-  #builtRevision = -1;
+  /** The views of the current program, one per scope (`''` for none): the same revision gives the same object. */
+  readonly #views = new Map<string, { program: ts.Program; revision: string; view: ProgramView }>();
+  #builtClock = -1;
   #allDirty = false;
   #environmentDirty = false;
   #programsBuilt = 0;
   #parsed = 0;
   #reused = 0;
 
-  constructor(cwd: string, roots: readonly string[], options: ts.CompilerOptions, extra: ProjectSessionOptions = {}) {
-    this.#cwd = cwd;
-    this.#options = options;
-    this.#declarations = extra.declarationStore;
-    this.#store = extra.sourceStore;
+  constructor(
+    compiler: Compiler,
+    project: { options: unknown; fileNames: readonly string[]; root: string },
+    files: SourceFiles | undefined,
+    extra: SessionOptions,
+  ) {
+    this.#compiler = compiler;
+    this.#cwd = extra.cwd ?? project.root;
+    this.#options = project.options as ts.CompilerOptions;
+    opened += 1;
+    this.#id = `s${opened}`;
+    // The disk is read as the compiler reads it (byte order marks, encodings). Another source of files is read as given.
+    if (files === undefined || files === diskFiles) {
+      this.#readFile = (file) => compiler.sys.readFile(file);
+      this.#fileExists = (file) => compiler.sys.fileExists(file);
+    } else {
+      this.#readFile = (file) => files.read(file);
+      this.#fileExists = (file) => files.exists(file);
+    }
+    this.#declarations = extra.declarations;
+    this.#store = extra.sources;
     this.#onParse = extra.onParse;
-    const lib = ts.getDefaultLibFilePath(options).replace(/\\/g, '/');
+    const lib = compiler.getDefaultLibFilePath(this.#options).replace(/\\/g, '/');
     this.#libDirectory = lib.slice(0, lib.lastIndexOf('/'));
-    this.#roots = this.#rootMap(roots);
+    this.#roots = this.#rootMap(project.fileNames);
   }
 
   #key(file: string): string {
     const absolute = path.resolve(this.#cwd, file).replace(/\\/g, '/');
-    return ts.sys.useCaseSensitiveFileNames ? absolute : absolute.toLowerCase();
+    return this.#compiler.sys.useCaseSensitiveFileNames ? absolute : absolute.toLowerCase();
   }
 
   /** The name a root keeps in the program: as given, with `/`. The SourceFile and its graphs are named by it. */
@@ -136,16 +159,17 @@ export class ProjectSession {
   }
 
   #readDisk(file: string): string | undefined {
-    return ts.sys.readFile(path.resolve(this.#cwd, file));
+    return this.#readFile(path.resolve(this.#cwd, file));
   }
 
   #assertOpen(): void {
-    if (this.closed) throw new Error('[NeoSyringe] the project session is closed');
+    if (this.closed) throw new CompilerSessionClosedError();
   }
 
   #touch(key: string): void {
     this.#dirty.add(key);
-    this.#revision += 1;
+    this.#clock += 1;
+    this.#changedAt.set(key, this.#clock);
   }
 
   #log(kind: 'files' | 'environment', reason: string): void {
@@ -155,7 +179,6 @@ export class ProjectSession {
     else this.#invalidations.set(id, { kind, reason, count: 1 });
   }
 
-  /** True when the session holds this file: an overlay, a parsed source, or a root. */
   has(file: string): boolean {
     const key = this.#key(file);
     return this.#overlays.has(key) || this.#sources.has(key) || this.#roots.has(key) || this.#extraRoots.has(key);
@@ -183,17 +206,16 @@ export class ProjectSession {
     this.#touch(key);
   }
 
-  /** The file is a root of the program even when the tsconfig does not list it (a file the plugin transformed). */
   addRoot(file: string): void {
     this.#assertOpen();
     const key = this.#key(file);
     if (this.#roots.has(key) || this.#extraRoots.has(key)) return;
     this.#extraRoots.set(key, this.#display(file));
-    // A file the program already holds (imported by a root) changes nothing in it by becoming a root.
-    if (!this.#sources.has(key)) this.#revision += 1;
+    // A file the program already holds (imported by a root) changes nothing in it by becoming a root. Only the view of the
+    // whole program sees a new root: the view of a scope holds the files its entry reaches.
+    if (!this.#sources.has(key)) this.#clock += 1;
   }
 
-  /** The file is gone: its overlay, its parsed source and its root go, and the environment changes. */
   remove(file: string): void {
     this.#assertOpen();
     const key = this.#key(file);
@@ -206,8 +228,7 @@ export class ProjectSession {
     this.invalidateEnvironment('delete');
   }
 
-  /** The text the bundler transformed is no longer current (the file changed on disk): read the disk again. */
-  dropOverlay(file: string): void {
+  forget(file: string): void {
     this.#assertOpen();
     const key = this.#key(file);
     if (this.#overlays.delete(key)) {
@@ -216,7 +237,6 @@ export class ProjectSession {
     }
   }
 
-  /** The roots the tsconfig lists. A change of the list is a change of environment. */
   setRoots(roots: readonly string[]): void {
     this.#assertOpen();
     const next = this.#rootMap(roots);
@@ -226,44 +246,47 @@ export class ProjectSession {
     this.invalidateEnvironment('roots');
   }
 
-  /** These files changed on disk, or all of them when none is named. Their text is read again at the next snapshot. */
   invalidateFiles(files?: readonly string[], reason = 'update'): void {
     this.#assertOpen();
-    if (files === undefined) this.#allDirty = true;
-    else for (const file of files) this.#dirty.add(this.#key(file));
-    this.#revision += 1;
+    this.#clock += 1;
+    if (files === undefined) {
+      this.#allDirty = true;
+      this.#allAt = this.#clock;
+    } else {
+      for (const file of files) {
+        const key = this.#key(file);
+        this.#dirty.add(key);
+        this.#changedAt.set(key, this.#clock);
+      }
+    }
     this.#log('files', reason);
   }
 
-  /**
-   * A creation, a deletion, a package.json or a tsconfig changed what modules resolve to. Every text is
-   * read again and the old Program is not reused: its resolutions would be kept for unchanged files.
-   */
+  /** Every text is read again and the old Program is not reused: its resolutions would be kept for unchanged files. */
   invalidateEnvironment(reason: string): void {
     this.#assertOpen();
     this.#allDirty = true;
     this.#environmentDirty = true;
     this.#packageJsonOf.clear();
-    this.#revision += 1;
+    this.#clock += 1;
+    this.#environmentAt = this.#clock;
     this.#log('environment', reason);
   }
 
-  /**
-   * Reads again the disk text of the files this entry reaches (its import closure), of the roots that are
-   * scripts, and of the manifests of the packages it uses. A bundler without a watcher event for them
-   * still gets the current text. Returns whether anything changed. A file with an overlay is not probed:
-   * its text is not the disk text on purpose.
-   */
-  revalidate(entry: string): boolean {
+  /** The keys the walk starts from: the entry and the script roots, or every file held when the entry is not known yet. */
+  #startOf(entry: string | undefined): string[] {
+    const start = entry === undefined ? undefined : this.#key(entry);
+    return start !== undefined && this.#sources.has(start) ? [start, ...this.#ambientRoots] : [...this.#sources.keys(), ...this.#declared.keys()];
+  }
+
+  revalidate(entry?: string): boolean {
     this.#assertOpen();
     // Nothing is held, or a rebuild already reads every file again: there is nothing new to learn.
     if (!this.#program || this.#allDirty) return false;
     const changed: string[] = [];
     let deleted = false;
     const seen = new Set<string>();
-    const start = this.#key(entry);
-    // An entry the program has not read yet has no known imports: every project file it holds is probed once.
-    const queue = this.#sources.has(start) ? [start, ...this.#ambientRoots] : [...this.#sources.keys(), ...this.#declared.keys()];
+    const queue = this.#startOf(entry);
     for (let cursor = 0; cursor < queue.length; cursor += 1) {
       const key = queue[cursor];
       if (seen.has(key)) continue;
@@ -283,23 +306,23 @@ export class ProjectSession {
     }
     let manifest = false;
     for (const [file, stamp] of this.#manifests) {
-      if (ts.sys.readFile(file) !== stamp) manifest = true;
+      if (this.#readFile(file) !== stamp) manifest = true;
     }
     if (deleted) this.invalidateEnvironment('probe-delete');
-    else if (changed.length > 0 || manifest) this.invalidateFiles(changed, manifest ? 'probe-manifest' : 'probe');
+    else if (changed.length > 0 || manifest) {
+      this.invalidateFiles(changed, manifest ? 'probe-manifest' : 'probe');
+      // A manifest is read with the file system, outside the program: every analysis may hold its old text.
+      if (manifest) this.#allAt = this.#clock;
+    }
     return deleted || changed.length > 0 || manifest;
   }
 
-  /**
-   * Files this entry was computed from: its import closure, the script roots, the project declaration files,
-   * the package manifests, and the tsconfig chain. The entry itself is not included. Held sources are not read again.
-   */
-  dependenciesOf(entry: string, configPath?: string): string[] {
+  dependenciesOf(entry: string): string[] {
     this.#assertOpen();
     const files = new Set<string>();
     const seen = new Set<string>();
     const start = this.#key(entry);
-    const queue = this.#sources.has(start) ? [start, ...this.#ambientRoots] : [...this.#sources.keys(), ...this.#declared.keys()];
+    const queue = this.#startOf(entry);
     for (let cursor = 0; cursor < queue.length; cursor += 1) {
       const key = queue[cursor];
       if (seen.has(key)) continue;
@@ -312,24 +335,20 @@ export class ProjectSession {
       if (file !== undefined) files.add(path.resolve(this.#cwd, file).replace(/\\/g, '/'));
     }
     for (const file of this.#manifests.keys()) files.add(path.resolve(file).replace(/\\/g, '/'));
-    if (configPath !== undefined && configPath !== '') {
-      for (const file of configChainFiles(configPath)) files.add(file.replace(/\\/g, '/'));
-    }
     return [...files];
   }
 
-  /** The overlays and the extra roots, to hand to a new instance that replaces this one. */
   carry(): { overlays: [string, string][]; roots: string[] } {
     const overlays: [string, string][] = [];
     for (const [key, text] of this.#overlays) overlays.push([this.#names.get(key) ?? key, text]);
     return { overlays, roots: [...this.#extraRoots.values()] };
   }
 
-  /** The Program of the current revision: built from every root, with every overlay. Same revision, same object. */
-  snapshot(): ts.Program {
-    this.#assertOpen();
-    if (this.#program && this.#builtRevision === this.#revision) return this.#program;
-    const host = ts.createCompilerHost(this.#options, true);
+  /** The Program of the current clock: built from every root, with every overlay. Same clock, same object. */
+  #snapshot(): ts.Program {
+    if (this.#program && this.#builtClock === this.#clock) return this.#program;
+    const compiler = this.#compiler;
+    const host = compiler.createCompilerHost(this.#options, true);
     // No `realpath`: a package linked into node_modules keeps its node_modules path, which is what the token
     // boundary and the package origin key on. A host that follows the link reads it as project source.
     delete host.realpath;
@@ -338,21 +357,21 @@ export class ProjectSession {
     if (oldProgram === undefined) this.#edges.clear();
     host.getCurrentDirectory = () => this.#cwd;
     host.readFile = (file) => this.#overlays.get(this.#key(file)) ?? this.#readDisk(file);
-    host.fileExists = (file) => this.#overlays.has(this.#key(file)) || ts.sys.fileExists(path.resolve(this.#cwd, file));
+    host.fileExists = (file) => this.#overlays.has(this.#key(file)) || this.#fileExists(path.resolve(this.#cwd, file));
     host.getSourceFile = (file, languageVersionOrOptions, _onError, shouldCreateNewSourceFile) => {
       accessed.add(this.#key(file));
       return this.#sourceFor(file, languageVersionOrOptions, shouldCreateNewSourceFile === true);
     };
-    const cache = ts.createModuleResolutionCache(this.#cwd, (file) => host.getCanonicalFileName(file), this.#options);
+    const cache = compiler.createModuleResolutionCache(this.#cwd, (file) => host.getCanonicalFileName(file), this.#options);
     host.resolveModuleNameLiterals = (literals, containingFile, redirected, options, containingSourceFile) => {
       const results = literals.map((literal) => {
-        const mode = ts.getModeForUsageLocation(containingSourceFile, literal, options);
-        return ts.resolveModuleName(literal.text, containingFile, options, host, cache, redirected, mode);
+        const mode = compiler.getModeForUsageLocation(containingSourceFile, literal, options);
+        return compiler.resolveModuleName(literal.text, containingFile, options, host, cache, redirected, mode);
       });
       this.#recordEdges(containingFile, results);
       return results;
     };
-    const program = ts.createProgram({
+    const program = compiler.createProgram({
       rootNames: [...this.#roots.values(), ...this.#extraRoots.values()],
       options: this.#options,
       host,
@@ -364,50 +383,73 @@ export class ProjectSession {
     // One session reads the store (esbuild has one environment): what its Program no longer holds goes.
     if (this.#store) for (const key of this.#store.keys()) if (!accessed.has(key)) this.#store.delete(key);
     this.#program = program;
-    this.#builtRevision = this.#revision;
+    this.#builtClock = this.#clock;
     this.#dirty.clear();
     this.#allDirty = false;
     this.#environmentDirty = false;
     this.#programsBuilt += 1;
     this.#ambientRoots = [...this.#roots.keys(), ...this.#extraRoots.keys()].filter((key) => {
       const source = this.#sources.get(key)?.source ?? this.#declaredSource(key);
-      return source !== undefined && !ts.isExternalModule(source);
+      return source !== undefined && !compiler.isExternalModule(source);
     });
     this.#readManifests(program);
     return program;
   }
 
-  /**
-   * The Program one file's analysis reads. It is the Program of the current revision (its type checker, every
-   * root, every overlay) seen through the files that entry imports, itself included. The analysis collects the
-   * containers of the files the Program lists, so its cost follows what the entry depends on, not the number of
-   * roots. The closure is the one `revalidate` walks. A container in a file the entry does not import, directly
-   * or not, is not analysed. Declarations are left out: nothing is collected from them. Same revision and
-   * entry, same object.
-   */
-  scoped(entry: string): ts.Program {
-    const program = this.snapshot();
-    const start = this.#key(entry);
-    if (this.#view && this.#view.program === program && this.#view.entry === start) return this.#view.scoped;
-    const listed = new Set<ts.SourceFile>();
+  view(scope?: SessionScope): ProgramView {
+    this.#assertOpen();
+    const program = this.#snapshot();
+    if (scope === undefined) return this.#viewOf('', program, `${this.#id}::${this.#clock}`, program);
+    const start = this.#key(scope.entry);
+    const closure = this.#closureOf(start);
+    const scoped = this.#scopedProgram(program, closure);
+    return this.#viewOf(start, program, `${this.#id}:${start}:${this.#changeOf(closure)}`, scoped);
+  }
+
+  /** The keys the entry reaches through the imports it resolved, itself first. */
+  #closureOf(start: string): string[] {
     const seen = new Set<string>([start]);
     const queue = [start];
     for (let cursor = 0; cursor < queue.length; cursor += 1) {
-      const source = this.#sources.get(queue[cursor])?.source;
-      if (source) listed.add(source);
       for (const next of this.#edges.get(queue[cursor]) ?? []) {
         if (seen.has(next)) continue;
         seen.add(next);
         queue.push(next);
       }
     }
-    const files = program.getSourceFiles().filter((source) => listed.has(source));
-    const scoped: ts.Program = { ...program, getSourceFiles: () => files };
-    this.#view = { program, entry: start, scoped };
-    return scoped;
+    return queue;
   }
 
-  stats(): ProjectSessionStats {
+  /**
+   * The highest tick of what the files of a view depend on: the environment, a build that reads every file again, the script
+   * roots (they type every file), and each file of the closure. A file outside the closure moves none of them.
+   */
+  #changeOf(closure: readonly string[]): number {
+    let change = Math.max(this.#environmentAt, this.#allAt);
+    for (const key of [...closure, ...this.#ambientRoots]) change = Math.max(change, this.#changedAt.get(key) ?? 0);
+    return change;
+  }
+
+  /** The Program seen through the closure: the type checker and every root stay, `getSourceFiles` lists the closure. Declarations are left out. */
+  #scopedProgram(program: ts.Program, closure: readonly string[]): ts.Program {
+    const listed = new Set<ts.SourceFile>();
+    for (const key of closure) {
+      const source = this.#sources.get(key)?.source;
+      if (source) listed.add(source);
+    }
+    const files = program.getSourceFiles().filter((source) => listed.has(source));
+    return { ...program, getSourceFiles: () => files };
+  }
+
+  #viewOf(scope: string, program: ts.Program, revision: string, shown: ts.Program): ProgramView {
+    const known = this.#views.get(scope);
+    if (known && known.program === program && known.revision === revision) return known.view;
+    const view = createView(this.#compiler, shown, revision);
+    this.#views.set(scope, { program, revision, view });
+    return view;
+  }
+
+  stats(): SessionStats {
     return {
       programsBuilt: this.#programsBuilt,
       sourcesParsed: this.#parsed,
@@ -417,17 +459,18 @@ export class ProjectSession {
     };
   }
 
-  /** Frees the sources, the overlays and the Program. The declaration store belongs to the plugin instance. */
   close(): void {
     this.closed = true;
+    for (const { view } of this.#views.values()) view.close();
+    this.#views.clear();
     this.#program = undefined;
-    this.#view = undefined;
-    this.#builtRevision = -1;
+    this.#builtClock = -1;
     this.#overlays.clear();
     this.#names.clear();
     this.#sources.clear();
     this.#edges.clear();
     this.#dirty.clear();
+    this.#changedAt.clear();
     this.#manifests.clear();
     this.#packageJsonOf.clear();
     this.#declared.clear();
@@ -438,7 +481,7 @@ export class ProjectSession {
 
   #declaredSource(key: string): ts.SourceFile | undefined {
     const file = this.#declared.get(key)?.file;
-    return file === undefined ? undefined : this.#declarations?.get(file)?.source;
+    return file === undefined ? undefined : (this.#declarations?.get(file)?.source as ts.SourceFile | undefined);
   }
 
   #isLibFile(file: string): boolean {
@@ -472,13 +515,14 @@ export class ProjectSession {
     }
     // A file of an earlier session of this plugin instance, parsed from this very text: no parse.
     const kept = fresh ? undefined : this.#store?.get(key);
-    if (kept && kept.stamp === text && kept.source.fileName === file && parsedAs(kept.source, options)) {
-      this.#sources.set(key, { file, text, parseKey, source: kept.source });
+    if (kept && kept.stamp === text && (kept.source as ts.SourceFile).fileName === file && parsedAs(kept.source as ts.SourceFile, options)) {
+      const source = kept.source as ts.SourceFile;
+      this.#sources.set(key, { file, text, parseKey, source });
       this.#edges.delete(key);
       this.#reused += 1;
-      return kept.source;
+      return source;
     }
-    const source = ts.createSourceFile(file, text, options, true);
+    const source = this.#compiler.createSourceFile(file, text, options, true);
     this.#sources.set(key, { file, text, parseKey, source });
     this.#store?.set(key, { stamp: text, source });
     this.#edges.delete(key);
@@ -490,16 +534,17 @@ export class ProjectSession {
   #declarationFor(file: string, key: string, options: ParseOptions): ts.SourceFile | undefined {
     const store = this.#declarations;
     if (!store) return undefined;
-    // A declaration file of the project, not of a package or of TypeScript itself, is probed by `revalidate`.
+    // A declaration file of the project, not of a package or of the compiler itself, is probed by `revalidate`.
     const probed = !this.#isLibFile(file) && !file.replace(/\\/g, '/').includes('/node_modules/');
     const hold = (stamp: string): void => {
       if (probed) this.#declared.set(key, { file, stamp });
     };
     const cached = store.get(file);
-    if (cached && !this.#allDirty && !this.#dirty.has(key) && parsedAs(cached.source, options)) {
+    const cachedSource = cached?.source as ts.SourceFile | undefined;
+    if (cached && cachedSource && !this.#allDirty && !this.#dirty.has(key) && parsedAs(cachedSource, options)) {
       this.#reused += 1;
       hold(cached.stamp);
-      return cached.source;
+      return cachedSource;
     }
     const text = this.#readDisk(file);
     if (text === undefined) {
@@ -507,12 +552,12 @@ export class ProjectSession {
       this.#declared.delete(key);
       return undefined;
     }
-    if (cached && cached.stamp === text && parsedAs(cached.source, options)) {
+    if (cached && cachedSource && cached.stamp === text && parsedAs(cachedSource, options)) {
       this.#reused += 1;
       hold(text);
-      return cached.source;
+      return cachedSource;
     }
-    const source = ts.createSourceFile(file, text, options, true);
+    const source = this.#compiler.createSourceFile(file, text, options, true);
     store.set(file, { stamp: text, source });
     hold(text);
     this.#parsed += 1;
@@ -522,12 +567,13 @@ export class ProjectSession {
   #recordEdges(containingFile: string, results: readonly ts.ResolvedModuleWithFailedLookupLocations[]): void {
     const key = this.#key(containingFile);
     const edges = this.#edges.get(key) ?? new Set<string>();
+    const { Extension } = this.#compiler;
     for (const result of results) {
       const resolved = result.resolvedModule;
       if (!resolved) continue;
       // The declarations of a package are not project text. Its TypeScript source is: a workspace package, or a
       // container shared as source, is read and analysed like any file the entry imports.
-      if (resolved.isExternalLibraryImport && resolved.extension !== ts.Extension.Ts && resolved.extension !== ts.Extension.Tsx) continue;
+      if (resolved.isExternalLibraryImport && resolved.extension !== Extension.Ts && resolved.extension !== Extension.Tsx) continue;
       const name = resolved.resolvedFileName;
       if (this.#isDeclarationFile(name) && name.includes('/node_modules/')) continue;
       edges.add(this.#key(name));
@@ -541,7 +587,7 @@ export class ProjectSession {
     if (known !== undefined) return known;
     const candidate = path.posix.join(dir, 'package.json');
     const parent = path.posix.dirname(dir);
-    const owner = ts.sys.fileExists(candidate) ? candidate : parent === dir ? null : this.#owner(parent);
+    const owner = this.#fileExists(candidate) ? candidate : parent === dir ? null : this.#owner(parent);
     this.#packageJsonOf.set(dir, owner);
     return owner;
   }
@@ -559,26 +605,21 @@ export class ProjectSession {
       const owner = this.#owner(path.posix.dirname(name));
       if (owner === null || seen.has(owner)) continue;
       seen.add(owner);
-      const text = ts.sys.readFile(owner);
+      const text = this.#readFile(owner);
       if (text === undefined || !text.includes('"neosyringe"')) continue;
       this.#manifests.set(owner, text);
       const manifest = manifestPathOf(owner, text);
-      if (manifest !== undefined) this.#manifests.set(manifest, ts.sys.readFile(manifest));
+      if (manifest !== undefined) this.#manifests.set(manifest, this.#readFile(manifest));
     }
   }
 }
 
-/** The `neosyringe.tokensManifest` path of a package.json text, resolved from its directory. */
-function manifestPathOf(packageJson: string, text: string): string | undefined {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-  if (typeof parsed !== 'object' || parsed === null || !('neosyringe' in parsed)) return undefined;
-  const section = parsed.neosyringe;
-  if (typeof section !== 'object' || section === null || !('tokensManifest' in section)) return undefined;
-  const relative = section.tokensManifest;
-  return typeof relative === 'string' ? path.posix.join(path.posix.dirname(packageJson), relative) : undefined;
+/** A session of the classic compiler over the project. The caller closes it. */
+export function openClassicSession(
+  compiler: Compiler,
+  project: { options: unknown; fileNames: readonly string[]; root: string },
+  files: SourceFiles | undefined,
+  extra: SessionOptions = {},
+): CompilerSession {
+  return new ClassicSession(compiler, project, files, extra);
 }

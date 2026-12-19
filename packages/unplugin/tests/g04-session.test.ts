@@ -9,6 +9,7 @@ import { TSContext } from '@djodjonx/neosyringe-core/context';
 import { readAnalysisCounters } from '../src/analysisCache';
 import { neoSyringePlugin } from '../src/index';
 import { sessionStateKey, type SessionState } from '../src/session';
+import { programOfState } from './helpers/session-harness';
 
 /**
  * Topic 04: the incremental compilation session, seen through the public plugin hooks only
@@ -377,12 +378,12 @@ describe('G04 incremental compilation session', () => {
     const hooks = new Hooks(config);
     const app = path.join(dir, 'app.ts');
     expect(hooks.transform(app)).toContain('new Dep()');
-    expect(hooks.state.previousProgram?.getCompilerOptions().target).toBe(ts.ScriptTarget.ES2022);
+    expect(programOfState(hooks.state)?.getCompilerOptions().target).toBe(ts.ScriptTarget.ES2022);
     const parsed = readAnalysisCounters(hooks.state).filesParsed;
     writeTsconfig(dir, { target: 'ES2020' });
     hooks.watchChange(config, 'update');
     expect(hooks.transform(app)).toContain('new Dep()');
-    const program = hooks.state.previousProgram;
+    const program = programOfState(hooks.state);
     expect(program?.getCompilerOptions().target).toBe(ts.ScriptTarget.ES2020);
     const held = (program?.getSourceFiles() ?? []).filter((source) => !source.isDeclarationFile && source.fileName.startsWith(dir.replace(/\\/g, '/')));
     expect(held.length).toBeGreaterThan(1);
@@ -506,7 +507,7 @@ describe('G04 incremental compilation session', () => {
     writeTsconfig(dir, { target: 'ES2020' });
     hooks.watchChange(config, 'update');
     captured(() => hooks.transform(app));
-    const held = (hooks.state.previousProgram?.getSourceFiles() ?? []).filter((source) => !source.isDeclarationFile && source.fileName.startsWith(dir.replace(/\\/g, '/')));
+    const held = (programOfState(hooks.state)?.getSourceFiles() ?? []).filter((source) => !source.isDeclarationFile && source.fileName.startsWith(dir.replace(/\\/g, '/')));
     expect(parsed() - before).toBe(held.length);
   });
 
@@ -702,7 +703,7 @@ describe('G04 incremental compilation session', () => {
     const hooks = new Hooks(path.join(dir, 'tsconfig.json'));
     hooks.buildStart(true);
     const app = path.join(dir, 'app.ts');
-    const held = (): string[] => (hooks.state.previousProgram?.getSourceFiles() ?? [])
+    const held = (): string[] => (programOfState(hooks.state)?.getSourceFiles() ?? [])
       .filter((source) => !source.isDeclarationFile && source.fileName.startsWith(dir.replace(/\\/g, '/')))
       .map((source) => path.basename(source.fileName))
       .sort();
@@ -723,15 +724,15 @@ describe('G04 incremental compilation session', () => {
     const hooks = new Hooks(path.join(dir, 'tsconfig.json'));
     const app = path.join(dir, 'app.ts');
     expect(hooks.transform(app)).toContain('new Dep()');
-    const first = hooks.state.previousProgram;
+    const first = programOfState(hooks.state);
     const lib = first?.getSourceFiles().find((source) => first.isSourceFileDefaultLibrary(source));
     expect(lib).toBeDefined();
     // A build that is not a watch build ends: the session closes. An esbuild rebuild starts a new one.
     hooks.buildEnd();
     expect(hooks.transform(app)).toContain('new Dep()');
     // Booleans: a failing `toBe` on a SourceFile prints the whole tree.
-    expect(hooks.state.previousProgram === first).toBe(false);
-    expect(hooks.state.previousProgram?.getSourceFile(lib?.fileName ?? '') === lib).toBe(true);
+    expect(programOfState(hooks.state) === first).toBe(false);
+    expect(programOfState(hooks.state)?.getSourceFile(lib?.fileName ?? '') === lib).toBe(true);
   });
 
   it('G04-P24 a file that stops calling resolve is not checked again at the end of a watch build', () => {

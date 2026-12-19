@@ -11,9 +11,6 @@
     "packages/core/src/analyzer/snapshot.ts",
     "packages/core/src/analyzer/tsDiagnostic.ts",
     "packages/core/src/model/graph.ts",
-    "packages/unplugin/src/analysisCache.ts",
-    "packages/unplugin/src/buildEndUsages.ts",
-    "packages/unplugin/src/projectSession.ts",
     "packages/unplugin/src/session.ts",
     "packages/unplugin/src/useInterfaceTransform.ts"
   ],
@@ -22,7 +19,7 @@
     "packages/core/src/resolveProjectConfig.ts",
     "packages/core/src/typescriptSupport.ts"
   ],
-  "globalCompilerReads": 4,
+  "globalCompilerReads": 3,
   "ambientRootReads": 0,
   "longFunctions": [
     {
@@ -68,7 +65,7 @@
     {
       "file": "packages/unplugin/src/session.ts",
       "name": "compileWith",
-      "lines": 197
+      "lines": 180
     },
     {
       "file": "packages/unplugin/src/session.ts",
@@ -188,7 +185,6 @@
       "packages/unplugin/src/analysisCache.ts",
       "packages/unplugin/src/buildEndUsages.ts",
       "packages/unplugin/src/buildErrors.ts",
-      "packages/unplugin/src/projectSession.ts",
       "packages/unplugin/src/session.ts"
     ],
     [
@@ -236,11 +232,26 @@
     },
     "bindings": {
       "CompilerHost": {
-        "getSourceFile": 1
+        "getCanonicalFileName": 1,
+        "getCurrentDirectory": 1,
+        "getSourceFile": 2,
+        "resolveModuleNameLiterals": 1
+      },
+      "CreateSourceFileOptions": {
+        "impliedNodeFormat": 2,
+        "jsDocParsingMode": 1,
+        "languageVersion": 2
       },
       "DiagnosticRelatedInformation": {
         "code": 1,
         "messageText": 2
+      },
+      "Extension": {
+        "Ts": 1,
+        "Tsx": 1
+      },
+      "LiteralLikeNode": {
+        "text": 1
       },
       "LiteralType": {
         "value": 1
@@ -249,8 +260,9 @@
         "ESNext": 1
       },
       "ModuleResolutionHost": {
-        "fileExists": 1,
-        "readFile": 1
+        "fileExists": 2,
+        "readFile": 2,
+        "realpath": 1
       },
       "ModuleResolutionKind": {
         "Bundler": 1
@@ -274,7 +286,7 @@
         "projectReferences": 1
       },
       "Program": {
-        "getSourceFiles": 2,
+        "getSourceFiles": 4,
         "getTypeChecker": 1,
         "isSourceFileDefaultLibrary": 1
       },
@@ -283,10 +295,14 @@
         "negative": 1
       },
       "ResolvedModule": {
-        "resolvedFileName": 1
+        "isExternalLibraryImport": 1,
+        "resolvedFileName": 2
+      },
+      "ResolvedModuleFull": {
+        "extension": 2
       },
       "ResolvedModuleWithFailedLookupLocations": {
-        "resolvedModule": 1
+        "resolvedModule": 2
       },
       "ScriptReferenceHost": {
         "getSourceFile": 1
@@ -300,10 +316,12 @@
         "getParameters": 1
       },
       "SourceFile": {
-        "fileName": 4,
+        "fileName": 6,
         "getLineAndCharacterOfPosition": 1,
         "hasNoDefaultLib": 1,
+        "impliedNodeFormat": 1,
         "isDeclarationFile": 1,
+        "languageVersion": 1,
         "text": 2
       },
       "SubstitutionType": {
@@ -321,11 +339,12 @@
       },
       "System": {
         "directoryExists": 1,
-        "fileExists": 1,
+        "fileExists": 4,
         "getCurrentDirectory": 1,
         "getDirectories": 1,
-        "readFile": 1,
-        "realpath": 1
+        "readFile": 3,
+        "realpath": 1,
+        "useCaseSensitiveFileNames": 2
       },
       "Token": {
         "kind": 1
@@ -385,25 +404,28 @@
         "TypeFlags": 2,
         "canHaveDecorators": 1,
         "canHaveModifiers": 1,
-        "config": 1,
-        "createCompilerHost": 1,
-        "createProgram": 2,
-        "createSourceFile": 2,
-        "error": 2,
-        "findConfigFile": 1,
+        "config": 2,
+        "createCompilerHost": 2,
+        "createModuleResolutionCache": 1,
+        "createProgram": 3,
+        "createSourceFile": 4,
+        "error": 3,
+        "findConfigFile": 2,
         "flattenDiagnosticMessageText": 2,
         "forEachChild": 1,
         "getDecorators": 1,
+        "getDefaultLibFilePath": 1,
+        "getModeForUsageLocation": 1,
         "getModifiers": 1,
         "getNameOfDeclaration": 1,
         "isExpression": 1,
-        "isExternalModule": 1,
+        "isExternalModule": 2,
         "isSourceFile": 1,
-        "parseJsonConfigFileContent": 1,
-        "readConfigFile": 1,
-        "resolveModuleName": 1,
+        "parseJsonConfigFileContent": 2,
+        "readConfigFile": 2,
+        "resolveModuleName": 2,
         "resolveProjectReferencePath": 1,
-        "sys": 4,
+        "sys": 11,
         "version": 3
       }
     },
@@ -455,19 +477,11 @@
       },
       "CompilerHost": {
         "createHash": 1,
-        "getCanonicalFileName": 1,
-        "getCurrentDirectory": 1,
-        "getSourceFile": 5,
-        "resolveModuleNameLiterals": 1,
+        "getSourceFile": 4,
         "writeFile": 1
       },
       "CompilerOptions": {
         "configFilePath": 2
-      },
-      "CreateSourceFileOptions": {
-        "impliedNodeFormat": 2,
-        "jsDocParsingMode": 1,
-        "languageVersion": 2
       },
       "DiagnosticCategory": {
         "Error": 1
@@ -479,27 +493,16 @@
       "ExpressionStatement": {
         "expression": 1
       },
-      "Extension": {
-        "Ts": 1,
-        "Tsx": 1
-      },
       "LineAndCharacter": {
         "character": 3,
         "line": 3
       },
       "LiteralLikeNode": {
-        "text": 4
-      },
-      "ModuleKind": {
-        "ESNext": 1
+        "text": 3
       },
       "ModuleResolutionHost": {
-        "fileExists": 3,
-        "readFile": 3,
-        "realpath": 1
-      },
-      "ModuleResolutionKind": {
-        "Bundler": 1
+        "fileExists": 2,
+        "readFile": 2
       },
       "Node": {
         "forEachChild": 1,
@@ -516,7 +519,7 @@
         "getCurrentDirectory": 2,
         "getGlobalDiagnostics": 1,
         "getRootFileNames": 2,
-        "getSourceFiles": 6,
+        "getSourceFiles": 4,
         "getTypeChecker": 1
       },
       "PropertyAccessExpression": {
@@ -525,41 +528,20 @@
       "ReadonlyTextRange": {
         "end": 1
       },
-      "ResolvedModule": {
-        "isExternalLibraryImport": 1,
-        "resolvedFileName": 1
-      },
-      "ResolvedModuleFull": {
-        "extension": 2
-      },
-      "ResolvedModuleWithFailedLookupLocations": {
-        "resolvedModule": 1
-      },
       "ScriptReferenceHost": {
-        "getCompilerOptions": 4,
+        "getCompilerOptions": 3,
         "getSourceFile": 6
       },
-      "ScriptTarget": {
-        "ES2020": 1
-      },
       "SourceFile": {
-        "fileName": 21,
+        "fileName": 19,
         "getLineAndCharacterOfPosition": 4,
         "getPositionOfLineAndCharacter": 1,
-        "impliedNodeFormat": 1,
         "isDeclarationFile": 4,
-        "languageVersion": 1,
         "statements": 1,
         "text": 8
       },
       "Symbol": {
         "getName": 1
-      },
-      "System": {
-        "fileExists": 4,
-        "getCurrentDirectory": 1,
-        "readFile": 6,
-        "useCaseSensitiveFileNames": 2
       },
       "TaggedTemplateExpression": {
         "tag": 1
@@ -579,27 +561,16 @@
       },
       "ts": {
         "DiagnosticCategory": 1,
-        "Extension": 2,
-        "ModuleKind": 1,
-        "ModuleResolutionKind": 1,
-        "ScriptTarget": 1,
         "TypeFormatFlags": 2,
-        "config": 1,
-        "createCompilerHost": 4,
-        "createModuleResolutionCache": 1,
-        "createProgram": 3,
-        "createSourceFile": 4,
-        "error": 1,
-        "findConfigFile": 1,
+        "createCompilerHost": 3,
+        "createProgram": 2,
+        "createSourceFile": 2,
         "flattenDiagnosticMessageText": 1,
         "forEachChild": 3,
-        "getDefaultLibFilePath": 1,
-        "getModeForUsageLocation": 1,
         "isAsExpression": 1,
         "isCallExpression": 4,
         "isElementAccessExpression": 1,
         "isExpressionStatement": 1,
-        "isExternalModule": 1,
         "isIdentifier": 1,
         "isImportDeclaration": 1,
         "isNonNullExpression": 1,
@@ -609,10 +580,6 @@
         "isStringLiteral": 2,
         "isTaggedTemplateExpression": 1,
         "isTypeAssertionExpression": 1,
-        "parseJsonConfigFileContent": 1,
-        "readConfigFile": 1,
-        "resolveModuleName": 1,
-        "sys": 13,
         "version": 1
       }
     }

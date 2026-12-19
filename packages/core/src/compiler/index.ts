@@ -1,6 +1,8 @@
 // The compiler port: what core asks a compiler. Types, and the error of a closed view. No import of `typescript`.
 export { CompilerViewClosedError, isRecordedView, programOf, recordProgram } from './view';
 export type { ProgramView } from './view';
+export { CompilerSessionClosedError, optionsFingerprint } from './session';
+export type { CompilerSession, SessionOptions, SessionScope, SessionStats, SourceStore } from './session';
 export type { Declaration, NodeRef, SignatureRef, SourceFileRef, Span, SymbolRef, TypeRef } from './handles';
 export type {
   ModifierName,

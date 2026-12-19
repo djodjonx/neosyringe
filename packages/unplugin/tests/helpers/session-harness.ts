@@ -3,9 +3,10 @@ import { mkdtempSync, mkdirSync, readFileSync, realpathSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import * as esbuild from 'esbuild';
-import { TSContext } from '@djodjonx/neosyringe-core/context';
+import { TSContext, programOf } from '@djodjonx/neosyringe-core/context';
+import type * as ts from 'typescript';
 import { neoSyringePlugin } from '../../src/index';
-import { sessionStateKey, type SessionState } from '../../src/session';
+import { liveSession, sessionStateKey, type SessionState } from '../../src/session';
 
 /**
  * What the topic 04 files share: a temporary project, the plugin driven through its public hooks only, and the
@@ -43,6 +44,12 @@ export function compilerOptions(extra: Record<string, unknown> = {}): Record<str
     paths: { '@djodjonx/neosyringe': [path.join(ROOT, 'packages/neosyringe/src/index.ts')] },
     ...extra,
   };
+}
+
+/** The program of the session of an environment as it stands, or undefined when no session is open. */
+export function programOfState(state: SessionState, environment?: string): ts.Program | undefined {
+  const session = liveSession(state, environment);
+  return session ? programOf<ts.Program>(session.view()) : undefined;
 }
 
 export function isSessionState(value: unknown): value is SessionState {

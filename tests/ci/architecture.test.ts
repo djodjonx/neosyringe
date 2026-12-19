@@ -298,7 +298,14 @@ function entriesAddedTo(report: ArchitectureReport, base: ArchitectureReport): s
     }
   }
   const text = (entry: unknown): string => JSON.stringify(entry);
-  for (const list of ['layerViolations', 'typescriptImports', 'unlayeredFiles', 'importCycles'] as const) {
+  // A cycle that lost a file (a file left it, or left the tree) is the same cycle, smaller: no new place to cycle through.
+  const cycles = (base.importCycles as string[][]).map((cycle) => new Set(cycle));
+  for (const cycle of report.importCycles as string[][]) {
+    if (!cycles.some((known) => cycle.every((file) => known.has(file))) && !(base.importCycles as unknown[]).map(text).includes(text(cycle))) {
+      added.push(`new importCycles: ${text(cycle)}`);
+    }
+  }
+  for (const list of ['layerViolations', 'typescriptImports', 'unlayeredFiles'] as const) {
     const stored = new Set((base[list] as unknown[]).map(text));
     for (const entry of report[list] as unknown[]) if (!stored.has(text(entry))) added.push(`new ${list}: ${text(entry)}`);
   }
@@ -330,6 +337,10 @@ describe('architecture ratchet of the syntax port', () => {
     expect(entriesAddedTo(grown, base)).toHaveLength(1);
     expect(entriesAddedTo({ ...base, wideFunctions: [...base.wideFunctions, { file: 'a.ts', name: 'f', parameters: 6 }] } as ArchitectureReport, base)).toHaveLength(1);
     expect(entriesAddedTo({ ...base, typescriptImports: [...base.typescriptImports, 'packages/core/src/analyzer/x.ts'] }, base)).toHaveLength(1);
+    // A cycle that lost a file is not new. A cycle with a file the base cycle did not hold is.
+    const [cycle = []] = base.importCycles as string[][];
+    expect(entriesAddedTo({ ...base, importCycles: [cycle.slice(1)] } as ArchitectureReport, base)).toEqual([]);
+    expect(entriesAddedTo({ ...base, importCycles: [[...cycle, 'packages/unplugin/src/extra.ts']] } as ArchitectureReport, base)).toHaveLength(1);
     expect(entriesAddedTo({ ...base, longFunctions: base.longFunctions.map((entry) => ({ ...entry, lines: entry.lines - 1 })) }, base)).toEqual([]);
 
     expect(entriesAddedTo(report, base)).toEqual([]);

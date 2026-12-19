@@ -15,6 +15,7 @@ import { dumpGraph } from '../../core/tests/helpers/t03c1-dump';
 import { graphsForProgram } from '../src/analysisCache';
 import { neoSyringePlugin } from '../src/index';
 import { sessionStateKey, type SessionState } from '../src/session';
+import { programOfState } from './helpers/session-harness';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
@@ -121,7 +122,8 @@ describe('T03 C1 a consumer that writes into a graph never writes into the share
     const code = typeof output === 'string' ? output : hasCode(output) ? output.code : '';
     expect(code).toContain('() => "IPort_');
 
-    const program = sessionOf(plugin)?.previousProgram;
+    const state = sessionOf(plugin);
+    const program = state ? programOfState(state) : undefined;
     if (!program) throw new Error('the session keeps no program');
     const graphs = new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAll();
     expect(graphs).toHaveLength(1);

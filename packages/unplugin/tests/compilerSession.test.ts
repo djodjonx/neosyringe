@@ -2,23 +2,11 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as ts from 'typescript';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as context from '@djodjonx/neosyringe-core/context';
+import { CompilerSessionClosedError, type CompilerSession } from '@djodjonx/neosyringe-core/context';
 import { usageErrorsAtBuildEnd } from '../src/buildEndUsages';
 import { bindingOf } from '../src/compilerBinding';
 import { liveSession } from '../src/session';
 import { NEO, Workspace } from './helpers/session-harness';
-import type { SessionState } from '../src/session';
-
-// The session API is read through these shapes until the plugin declares it (the seam is what this suite pins).
-const CompilerSessionClosedError = Reflect.get(context, 'CompilerSessionClosedError') as new (...args: never[]) => Error;
-const analysedOf = (state: SessionState): string[] => (Reflect.get(state, 'analysedEntries') as string[] | undefined) ?? [];
-const openSessionsOf = (state: SessionState): unknown => Reflect.get(state, 'openSessions');
-const viewOf = (session: unknown): unknown => (session as { view(): unknown } | undefined)?.view();
-
-// Acceptance line -> test (`describe::test`):
-// A3 plugin sessions::analysis per entry kept
-// A4 plugin sessions::watch re-analyses importers
-// A9 plugin sessions::sessions close at build end
 
 const workspace = new Workspace();
 afterEach(() => {
@@ -49,7 +37,7 @@ function importers(prefix: string) {
   const transformAll = (): void => {
     for (const name of ['a.ts', 'b.ts', 'c.ts', 'd.ts']) hooks.transform(file(name));
   };
-  const analysed = (): string[] => analysedOf(hooks.state).map((entry) => path.basename(entry));
+  const analysed = (): string[] => (hooks.state.analysedEntries ?? []).map((entry) => path.basename(entry));
   return { dir, hooks, file, transformAll, analysed };
 }
 
@@ -95,18 +83,18 @@ describe('plugin sessions', () => {
     const server = { environment: { name: 'ssr' } };
     hooks.transform(file('a.ts'), undefined, client);
     hooks.transform(file('a.ts'), undefined, server);
-    expect(openSessionsOf(hooks.state), 'client and ssr hold one session each on one cwd').toBe(2);
+    expect(hooks.state.openSessions, 'client and ssr hold one session each on one cwd').toBe(2);
     const handles = [liveSession(hooks.state, 'client'), liveSession(hooks.state, 'ssr')];
     expect(handles.every((handle) => handle !== undefined)).toBe(true);
 
     hooks.closeBundle(false);
-    expect(openSessionsOf(hooks.state)).toBe(0);
-    for (const handle of handles) expect(() => viewOf(handle)).toThrow(CompilerSessionClosedError);
+    expect(hooks.state.openSessions).toBe(0);
+    for (const handle of handles) expect(() => handle?.view()).toThrow(CompilerSessionClosedError);
 
     // The usage check of a build with no session opens a transient one. It closes when the report throws.
     const binding = bindingOf();
-    expect(typeof Reflect.get(binding, 'openSession'), 'the binding opens sessions').toBe('function');
-    const opened = vi.spyOn(binding as unknown as { openSession(): unknown }, 'openSession');
+    expect(typeof binding.openSession, 'the binding opens sessions').toBe('function');
+    const opened = vi.spyOn(binding, 'openSession');
     hooks.state.resolved = {
       root: '',
       configPath: '',
@@ -117,7 +105,7 @@ describe('plugin sessions', () => {
     expect(() => usageErrorsAtBuildEnd(new Map([[usage, 'export const v = 1;\n']]), hooks.state, 'strict')).toThrow(/root is required/);
     expect(opened).toHaveBeenCalledTimes(1);
     const transient: unknown = opened.mock.results[0]?.value;
-    expect(() => (transient as { view(): unknown }).view()).toThrow(CompilerSessionClosedError);
-    expect(openSessionsOf(hooks.state)).toBe(0);
+    expect(() => (transient as CompilerSession).view()).toThrow(CompilerSessionClosedError);
+    expect(hooks.state.openSessions).toBe(0);
   });
 });

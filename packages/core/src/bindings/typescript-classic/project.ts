@@ -14,7 +14,7 @@ export interface ClassicProject {
 }
 
 /** Options that read a lone file: what a marker filter resolves modules with when the project has no tsconfig. */
-function probeOptions(compiler: Compiler): ClassicOptions {
+export function probeOptions(compiler: Compiler): ClassicOptions {
   return {
     module: compiler.ModuleKind.ESNext,
     moduleResolution: compiler.ModuleResolutionKind.Bundler,

@@ -1,31 +1,24 @@
 import * as path from 'node:path';
 
 /**
- * A cache that lives as long as one object, a Program. `begin` with another object drops every entry:
- * a key and a text that repeat do not prove the type environment repeats, so nothing is shared
- * between two Programs. Entries may hold checker-bound objects because they die with their Program.
+ * A cache of values by key, each kept for one revision. `getOrCompute(key, revision, compute)` returns the stored value while
+ * the revision of that key is the same, and computes it again when it moved. A revision that repeats is the same files: the
+ * session moves a revision only when a file the view reaches changed. Entries may hold checker-bound objects: the owner
+ * clears the cache when the session ends.
  */
-export class SnapshotCache<T> {
-  #snapshot: object | undefined;
-  readonly #entries = new Map<string, T>();
+export class RevisionCache<T> {
+  readonly #entries = new Map<string, { revision: string; value: T }>();
 
-  begin(snapshot: object): void {
-    if (this.#snapshot === snapshot) return;
-    this.#snapshot = snapshot;
-    this.#entries.clear();
-  }
-
-  getOrCompute(key: string, compute: () => T): T {
-    if (!this.#snapshot) throw new Error('begin(snapshot) is required');
-    if (this.#entries.has(key)) return this.#entries.get(key)!;
+  getOrCompute(key: string, revision: string, compute: () => T): T {
+    const known = this.#entries.get(key);
+    if (known?.revision === revision) return known.value;
     const value = compute();
-    this.#entries.set(key, value);
+    this.#entries.set(key, { revision, value });
     return value;
   }
 
   clear(): void {
     this.#entries.clear();
-    this.#snapshot = undefined;
   }
 }
 

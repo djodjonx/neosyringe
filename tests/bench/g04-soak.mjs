@@ -120,6 +120,7 @@ async function loadPlugin() {
     stdin: {
       contents: [
         `export { neoSyringePlugin } from ${JSON.stringify(path.join(unpluginRoot, 'packages/unplugin/src/index.ts'))};`,
+        `export { programOf } from '@djodjonx/neosyringe-core/context';`,
         `export { sessionStateKey } from ${JSON.stringify(path.join(unpluginRoot, 'packages/unplugin/src/session.ts'))};`,
       ].join('\n'),
       resolveDir: path.join(root, 'packages/unplugin'),
@@ -641,7 +642,7 @@ function retentionProbe(api, leaves, config) {
   const plugin = api.neoSyringePlugin.vite({ project: config });
   for (const file of leaves) transform(plugin, file);
   const state = stateOf(api, plugin);
-  const program = state.previousProgram;
+  const program = api.programOf(state.project.view());
   const refs = {
     program: new WeakRef(program),
     sources: leaves.slice(0, 3).map((file) => new WeakRef(program.getSourceFile(file))),

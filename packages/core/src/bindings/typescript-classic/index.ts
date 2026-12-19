@@ -8,8 +8,10 @@ import type {
   Syntax,
 } from '../../compiler';
 import { createView } from './view';
+import { openClassicSession } from './session';
+import { readClassicConfigChain } from './configChain';
 import { createSyntax } from './syntax';
-import { resolveClassicProject } from './project';
+import { probeOptions, resolveClassicProject } from './project';
 import { classicProgramOf, resolveClassicModule } from './modules';
 import type { ClassicProgram, Compiler } from './types';
 
@@ -49,6 +51,10 @@ export function createLazyClassicBinding(version: string, load: () => Compiler):
     resolveModule: (specifier, fromFile, project, files?: SourceFiles) =>
       resolveClassicModule(loaded(), specifier, fromFile, project.options, files),
     openView: (project, files) => createView(loaded(), classicProgramOf(loaded(), project, files)),
+    findProject: (cwd) => loaded().findConfigFile(cwd, loaded().sys.fileExists, 'tsconfig.json'),
+    defaultOptions: () => probeOptions(loaded()),
+    openSession: (project, files, extra) => openClassicSession(loaded(), project, files, extra),
+    configChain: (configPath) => readClassicConfigChain(loaded(), configPath),
     viewOf: (program) => createView(loaded(), program),
   };
 }
