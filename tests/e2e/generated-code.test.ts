@@ -37,7 +37,7 @@ describe('E2E - Generated Code Validation', () => {
     const validator = new GraphValidator();
     validator.validate(graph);
 
-    const generator = new Generator(graph, false, undefined, true, false, 'reference');
+    const generator = new Generator(graph, { directSymbolNames: false, debugHelpers: true, testOverrides: false, emitter: 'reference' });
     return generator.generate();
   };
 

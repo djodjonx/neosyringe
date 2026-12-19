@@ -278,7 +278,7 @@ function execute(graph: DependencyGraph, bindings: Record<string, string> = {}):
   const header = Object.entries(bindings)
     .map(([name, value]) => `const ${name} = ${JSON.stringify(value)};`)
     .join('\n');
-  const tsCode = `${header}\n${new Generator(graph, false).generate()}`;
+  const tsCode = `${header}\n${new Generator(graph, { directSymbolNames: false }).generate()}`;
   const jsCode = ts.transpileModule(tsCode, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
@@ -427,7 +427,7 @@ describe('T16 review round 3', () => {
     const graph = named('DisposeRoot');
     const root = tokenId(graph, 'DisposeRoot');
     const pruned = tokenId(graph, 'PrunedBox');
-    const code = new Generator(graph, false).generate();
+    const code = new Generator(graph, { directSymbolNames: false }).generate();
     const container = execute(graph, { root });
     container.resolve(root);
     await container.destroy();
@@ -439,7 +439,7 @@ describe('T16 review round 3', () => {
     const graph = named('DisposeRoot');
     const pruned = tokenId(graph, 'PrunedBox');
     const root = tokenId(graph, 'DisposeRoot');
-    const code = new Generator(graph, false, undefined, true).generate();
+    const code = new Generator(graph, { directSymbolNames: false, debugHelpers: true }).generate();
     expect(code).toContain(root);
     expect(code).not.toContain(pruned);
   });
@@ -461,7 +461,7 @@ describe('T16 review round 3', () => {
   });
 
   it('T16 eager field declared', () => {
-    const code = new Generator(named('EagerField'), false).generate();
+    const code = new Generator(named('EagerField'), { directSymbolNames: false }).generate();
     expect(code).toContain('private _eagerOnce = false;');
   });
 });

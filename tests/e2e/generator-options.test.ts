@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Analyzer } from '../../packages/core/src/analyzer/index';
-import { Generator, GraphValidator, snapshotOfFiles, type Snapshot } from '../../packages/core/src/generator/index';
+import { Generator, GraphValidator, snapshotOfFiles, type GeneratorOptions } from '../../packages/core/src/generator/index';
 import { DEBUGS, EMITTERS, EXPECTED_DIR, GOLDEN_ROOT, goldenCases, portable, type Debug, type Emitter, type GoldenCase } from './helpers/golden-corpus';
 import { programOf } from './helpers/golden-outputs';
 
@@ -11,18 +11,7 @@ import { programOf } from './helpers/golden-outputs';
 
 const SLOW = 900_000;
 
-/** What the constructor is given besides the graph. Passed through a loose type until the constructor takes the object. */
-interface Options {
-  directSymbolNames?: boolean;
-  outputDir?: string;
-  debugHelpers?: boolean;
-  testOverrides?: boolean;
-  emitter?: Emitter;
-  identity?: { root?: string };
-  provenance?: { snapshot?: Snapshot };
-}
 type Graph = ConstructorParameters<typeof Generator>[0];
-const Built = Generator as unknown as new (graph: Graph, options?: Options) => Generator;
 
 /** The one case analysed in `compatible` mode, as the corpus does. */
 function validationOf(golden: GoldenCase): 'strict' | 'compatible' {
@@ -34,7 +23,7 @@ function storedText(golden: GoldenCase, variant: string): string {
 }
 
 /** The output of every container of the case, as the corpus writes it, with the generator built by `build`. */
-function renderedBy(golden: GoldenCase, build: (graph: Graph, paths: Pick<Options, 'outputDir' | 'identity' | 'provenance'>) => Generator): string {
+function renderedBy(golden: GoldenCase, build: (graph: Graph, paths: Pick<GeneratorOptions, 'outputDir' | 'identity' | 'provenance'>) => Generator): string {
   const program = programOf(golden);
   const outputDir = path.join(EXPECTED_DIR, golden.name);
   const analyzer = new Analyzer(program, { root: GOLDEN_ROOT, validation: validationOf(golden) });
@@ -63,7 +52,7 @@ describe('generator options on the golden corpus', () => {
     expect(cases.length).toBeGreaterThan(50);
     const differing: string[] = [];
     for (const golden of cases) {
-      const text = renderedBy(golden, (graph, paths) => new Built(graph, paths));
+      const text = renderedBy(golden, (graph, paths) => new Generator(graph, { ...paths }));
       if (text !== storedText(golden, 'optimized.on')) differing.push(golden.name);
     }
     expect(differing).toEqual([]);
@@ -74,7 +63,7 @@ describe('generator options on the golden corpus', () => {
     for (const golden of goldenCases()) {
       for (const emitter of EMITTERS as readonly Emitter[]) {
         for (const debug of DEBUGS as readonly Debug[]) {
-          const text = renderedBy(golden, (graph, paths) => new Built(graph, {
+          const text = renderedBy(golden, (graph, paths) => new Generator(graph, {
             directSymbolNames: false,
             testOverrides: false,
             debugHelpers: debug === 'on',

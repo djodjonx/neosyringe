@@ -488,18 +488,14 @@ export function emitCase(emission: EmissionCase, emitter: ProductEmitter): CaseE
   const program = programOf(userPath, emission.source);
   const graphs = (emission.validation ? new Analyzer(program, analysisContext({ validation: emission.validation })) : new Analyzer(program, analysisContext())).extractAll();
   const render = (name: string): string =>
-    new Generator(
-      named(graphs, name),
-      false,
-      dirname(userPath),
-      true,
-      emission.testOverrides,
+    new Generator(named(graphs, name), {
+      directSymbolNames: false,
+      outputDir: dirname(userPath),
+      debugHelpers: true,
+      testOverrides: emission.testOverrides,
       emitter,
-      undefined,
-      undefined,
-      undefined,
-      emission.observation === true ? { observation: true } : undefined,
-    ).generate();
+      observation: emission.observation === true,
+    }).generate();
   const outputs: EmittedModule[] = [{ file: 'box.out.ts', code: render('box') }];
   let ambient: string | undefined = emission.ambient;
   if (emission.parent) {

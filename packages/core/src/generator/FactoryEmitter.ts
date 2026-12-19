@@ -3,7 +3,6 @@ import { getSimpleName } from '../model/tokenName';
 import {
   concat,
   fragment,
-  generatedCopy,
   generatedText,
   withNeeds,
   type NamePool,
@@ -13,28 +12,19 @@ import {
   type UserCopy,
   realm,
 } from './fragments';
-import { noProviderTypes, type GetProviderTypes } from './providerTypes';
 import {
   emitFactoryPolicy,
   emitFactoryRead,
   emitLeaseOpen,
   type PolicyEntry,
 } from './factoryLeaseEmitter';
-import { inlineRefs, type HelperRefs } from './moduleHelpers';
+import { type EmitContext, type GetImport } from './emitContext';
 import { inputRead } from './inputEmitter';
 import { aliasPlanOf } from '../model/aliasPlan';
-import { DEFAULT_MANY_NAMES, manyContextFunction, type ManyNames } from './manyEmitter';
+import { manyContextFunction, type ManyNames } from './manyEmitter';
 import { contextTypeName, signalTypeName } from './signalEmitter';
 import { observeBegin } from './observationEmitter';
 import { READABLE_NAMES, rawName, type MemberNames } from './memberNames';
-
-/**
- * Resolves the reference of a class to a string usable in generated code.
- *
- * In direct-symbol mode (unplugin transform), this is just the name of the class.
- * In imports mode (separate output file), this is `Import_N.ClassName`.
- */
-export type GetImport = (reference: ClassReference) => string;
 
 /**
  * Creates a valid JavaScript function name from a token ID.
@@ -111,17 +101,12 @@ function resolutionCalls(hasAsync: boolean, closed = false, receiver = 'this'): 
  * A caller that writes `text` into a class must declare `needs` there.
  */
 export function resolveConstructorArgs(
+  context: EmitContext,
   dependencies: TokenId[],
-  graph: DependencyGraph,
-  getImport: GetImport,
-  getForeignImport: GetImport,
-  hasAsync = false,
-  closed = false,
   direct?: DirectReads,
   className?: string,
-  providerTypes: GetProviderTypes = noProviderTypes,
 ): { text: string; needs: HelperId[] } {
-  const built = constructorArguments(dependencies, graph, getImport, getForeignImport, hasAsync, closed, direct, className, providerTypes);
+  const built = constructorArguments(context, dependencies, direct, className);
   return { text: built.text, needs: built.needs };
 }
 
@@ -180,16 +165,12 @@ function builtClass(className: string, args: readonly string[], parentIndexes: r
 }
 
 function constructorArguments(
+  context: EmitContext,
   dependencies: TokenId[],
-  graph: DependencyGraph,
-  getImport: GetImport,
-  getForeignImport: GetImport,
-  hasAsync: boolean,
-  closed: boolean,
   direct: DirectReads | undefined,
   className?: string,
-  providerTypes: GetProviderTypes = noProviderTypes,
 ): ConstructorArgs {
+  const { graph, getImport, getForeignImport, hasAsync, closed, providerTypes } = context;
   const calls = resolutionCalls(hasAsync, closed || direct !== undefined);
   let reads = false;
   const called = (argument: string): string => {
@@ -291,14 +272,10 @@ function constructorArguments(
  * compiler cannot check, and the analyzer checked it (`aliasTypeMismatch`). A target a parent provides has no accessor
  * of its own to check an override, so the read asks `overrides` first when the profile honours them.
  */
-export function aliasReadExpressions(
-  graph: DependencyGraph,
-  getImport: GetImport,
-  getForeignImport: GetImport,
-  providerTypes: GetProviderTypes,
-  honourOverrides: boolean,
-  members: MemberNames = READABLE_NAMES,
-): Map<TokenId, string> {
+export function aliasReadExpressions(context: EmitContext): Map<TokenId, string> {
+  const { graph, getForeignImport, providerTypes, members } = context;
+  // The full profile with test overrides honours an override: a target a parent provides has no accessor of its own to check.
+  const honourOverrides = !context.minimal && context.testOverrides;
   const reads = new Map<TokenId, string>();
   const plan = aliasPlanOf(graph);
   if (plan === undefined) return reads;
@@ -477,8 +454,9 @@ function factoryLocals(pool: NamePool | undefined, texts: readonly string[]): Fa
  * flags async (`isAsync`) is awaited. Any other answer is the service as it is, a thenable included, and a native
  * promise is refused with NEO_FACTORY_RETURNED_PROMISE after the context is expired (the catch below).
  */
-function emitInvocation(warmup: string, release: string, hasAsync: boolean, isAsync: boolean, label: string, local: FactoryLocals): string {
+function emitInvocation(emit: EmitContext, warmup: string, isAsync: boolean, label: string, local: FactoryLocals): string {
   const { factory, context, expire, result } = local;
+  const release = '';
   // The flag covers the synchronous factory call only, not an await continuation.
   // Sync containers never read it: their initialize() does not branch on _syncInit.
   const call = isAsync
@@ -497,7 +475,7 @@ function emitInvocation(warmup: string, release: string, hasAsync: boolean, isAs
       ${release}
       ${refusePromise(label, result)}
       return ${result};`;
-  const resultBlock = hasAsync
+  const resultBlock = emit.hasAsync
     ? `this._syncInit = (this._syncInit ?? 0) + 1;
     try {
       ${call}
@@ -548,21 +526,13 @@ function rewriteTouchesParameterList(service: DependencyNode['service']): boolea
 }
 
 function emitFactoryBody(
+  context: EmitContext,
   service: DependencyNode['service'],
-  graph: DependencyGraph,
-  getImport: GetImport,
-  getForeignImport: GetImport,
-  hasAsync: boolean,
-  closed: boolean,
   direct: DirectReads | undefined,
-  copy: UserCopy,
-  className: string,
   factoryId: string,
   declared: string | undefined,
-  names: ManyNames = DEFAULT_MANY_NAMES,
-  refs: HelperRefs = inlineRefs(className),
-  pool?: NamePool,
 ): FactoryBody {
+  const { graph, getImport, getForeignImport, hasAsync, closed, copy, className, manyNames: names, refs, names: pool } = context;
   const local = factoryLocals(pool, service.factorySource === undefined ? [] : [service.factorySource]);
   const userFactory = concat(
     service.factorySource === undefined
@@ -602,7 +572,6 @@ function emitFactoryBody(
   }
   const warmup = warmupLines.join('\n    ');
   const holdStart = '';
-  const release = '';
   const typedFactory = `const ${local.factory}: ${factoryType(declared, names, className)} =`;
   // No parameter and no `arguments`: call the function as written. No lease, no policy, no context.
   if (service.factoryParameterless === true && !opaqueFactory && !rewriteTouchesParameterList(service)) {
@@ -660,7 +629,7 @@ function emitFactoryBody(
       ${local.resolveMany},
     );
     ${holdStart}
-    ${emitInvocation('', release, hasAsync, service.isAsync === true, label, local)}`;
+    ${emitInvocation(context, '', service.isAsync === true, label, local)}`;
     return { body: withNeeds(opaqueBody, [...needs, 'factoryContext']), members: '' };
   }
   // The read member answers `unknown` for the token of the call, from the `host` it is given.
@@ -674,7 +643,7 @@ function emitFactoryBody(
   const declaredBody = fragment`${typedFactory} ${userFactory};
     ${emitLeaseOpen(className, factoryId, label, refs, local)}
     ${holdStart}
-    ${emitInvocation(warmup, release, hasAsync, service.isAsync === true, label, local)}`;
+    ${emitInvocation(context, warmup, service.isAsync === true, label, local)}`;
   return { body: withNeeds(declaredBody, [...needs, 'factoryPolicy', 'factoryLease']), members };
 }
 
@@ -694,6 +663,14 @@ interface ObservedCreator {
   settles: boolean;
 }
 
+/** What a creator can add to its body: the helpers it calls, the type it answers, the static members of its declaration, its observation. */
+interface CreatorExtras {
+  needs?: readonly HelperId[];
+  returns?: string;
+  members?: string;
+  observed?: ObservedCreator;
+}
+
 /**
  * One `private create_X(): <type> { ... }` method, then the static members of its declaration. A creator with no type
  * of its own answers `unknown`: that is every factory's, because the creator of an async factory answers a promise and the copied
@@ -702,7 +679,8 @@ interface ObservedCreator {
  * An observed creator (the build asked for the observation) keeps its body in `_neoRaw_create_X` and the method of the
  * creator wraps it: `begin` before, `end` exactly once, with the settlement of a promise or the error the body throws.
  */
-function creator(factoryId: string, body: Piece, needs: readonly HelperId[] = [], returns = 'unknown', members = '', observed?: ObservedCreator): Fragment {
+function creator(factoryId: string, body: Piece, extra: CreatorExtras = {}): Fragment {
+  const { needs = [], returns = 'unknown', members = '', observed } = extra;
   if (observed === undefined) {
     return withNeeds(fragment`
   private ${factoryId}(): ${returns} {
@@ -739,63 +717,35 @@ function creator(factoryId: string, body: Piece, needs: readonly HelperId[] = []
  * (packages/core/src/generator/DirectEmitter.ts:258), and an accessor is inlined in open mode only.
  */
 export function constructionExpression(
+  context: EmitContext,
   node: DependencyNode,
   reference: ClassReference,
-  graph: DependencyGraph,
-  getImport: GetImport,
-  getForeignImport: GetImport,
-  hasAsync: boolean,
-  closed: boolean,
   direct: DirectReads | undefined,
-  providerTypes: GetProviderTypes,
 ): { expression: string; needs: HelperId[] } {
-  const className = getImport(reference);
-  const args = constructorArguments(node.dependencies, graph, getImport, getForeignImport, hasAsync, closed, direct, className, providerTypes);
+  const className = context.getImport(reference);
+  const args = constructorArguments(context, node.dependencies, direct, className);
   return { expression: builtClass(className, args.args, args.parentIndexes).expression, needs: args.needs };
 }
 
 /** `return new Class(args);`, with the need of the generic resolver its arguments call. */
 function construction(
+  context: EmitContext,
   node: DependencyNode,
-  graph: DependencyGraph,
-  getImport: GetImport,
-  getForeignImport: GetImport,
-  hasAsync: boolean,
-  closed: boolean,
   direct: DirectReads | undefined,
   className: string,
-  providerTypes: GetProviderTypes,
 ): { body: string; needs: HelperId[] } {
-  const args = constructorArguments(node.dependencies, graph, getImport, getForeignImport, hasAsync, closed, direct, className, providerTypes);
+  const args = constructorArguments(context, node.dependencies, direct, className);
   return { body: builtClass(className, args.args, args.parentIndexes).body, needs: args.needs };
 }
 
-/**
- * The class a hand-built caller declares its factories in, when it does not say: the statics of a declared factory
- * are members of that class. The two emitters of the generator always pass the name of the class they write.
- */
-const DEFAULT_CLASS_NAME = 'NeoContainer';
-
 /** Generates a factory method for each service in topological order. */
 export function generateFactories(
-  graph: DependencyGraph,
-  sorted: TokenId[],
-  getImport: GetImport,
-  getForeignImport: GetImport,
-  hasAsync = false,
-  closed = false,
+  context: EmitContext,
   direct?: DirectReads,
-  copy: UserCopy = generatedCopy,
-  providerTypes: GetProviderTypes = noProviderTypes,
-  className = DEFAULT_CLASS_NAME,
   inlined: ReadonlySet<TokenId> = new Set(),
-  names: ManyNames = DEFAULT_MANY_NAMES,
-  observation = false,
-  refs: HelperRefs = inlineRefs(className),
-  pool?: NamePool,
 ): Fragment[] {
+  const { graph, sorted, getImport, copy, providerTypes, observation, members } = context;
   const factories: Fragment[] = [];
-  const members = direct?.members ?? READABLE_NAMES;
 
   for (const tokenId of sorted) {
     const node = graph.nodes.get(tokenId);
@@ -815,13 +765,13 @@ export function generateFactories(
     }
 
     if (node.service.type === 'value' && node.service.valueSource !== undefined) {
-      factories.push(creator(factoryId, fragment`return ${capturedValue(node, copy)};`, [], providerTypes(node).creator));
+      factories.push(creator(factoryId, fragment`return ${capturedValue(node, copy)};`, { returns: providerTypes(node).creator }));
       continue;
     }
 
     if (node.service.type === 'factory' && node.service.factorySource) {
-      const emitted = emitFactoryBody(node.service, graph, getImport, getForeignImport, hasAsync, closed, direct, copy, className, factoryId, providerTypes(node).accessor, names, refs, pool);
-      factories.push(creator(factoryId, emitted.body, emitted.body.needs, 'unknown', emitted.members, observation ? { id: tokenId, settles: node.service.isAsync === true } : undefined));
+      const emitted = emitFactoryBody(context, node.service, direct, factoryId, providerTypes(node).accessor);
+      factories.push(creator(factoryId, emitted.body, { needs: emitted.body.needs, members: emitted.members, observed: observation ? { id: tokenId, settles: node.service.isAsync === true } : undefined }));
     } else {
       if (!node.service.implementationClass) {
         throw new Error(
@@ -830,8 +780,8 @@ export function generateFactories(
         );
       }
       const className = getImport(node.service.implementationClass);
-      const built = construction(node, graph, getImport, getForeignImport, hasAsync, closed, direct, className, providerTypes);
-      factories.push(creator(factoryId, built.body, built.needs, providerTypes(node).creator, '', observation ? { id: tokenId, settles: false } : undefined));
+      const built = construction(context, node, direct, className);
+      factories.push(creator(factoryId, built.body, { needs: built.needs, returns: providerTypes(node).creator, observed: observation ? { id: tokenId, settles: false } : undefined }));
     }
   }
 
@@ -839,39 +789,25 @@ export function generateFactories(
 }
 
 /** Generates indexed factory methods for multi-registration nodes. */
-export function generateMultiFactories(
-  graph: DependencyGraph,
-  getImport: GetImport,
-  getForeignImport: GetImport,
-  hasAsync = false,
-  closed = false,
-  direct?: DirectReads,
-  copy: UserCopy = generatedCopy,
-  providerTypes: GetProviderTypes = noProviderTypes,
-  className = DEFAULT_CLASS_NAME,
-  names: ManyNames = DEFAULT_MANY_NAMES,
-  observation = false,
-  refs: HelperRefs = inlineRefs(className),
-  pool?: NamePool,
-): Fragment[] {
+export function generateMultiFactories(context: EmitContext, direct?: DirectReads): Fragment[] {
+  const { graph, getImport, copy, providerTypes, observation, members } = context;
   const factories: Fragment[] = [];
   if (!graph.multiNodes) return factories;
-  const members = direct?.members ?? READABLE_NAMES;
 
   for (const [tokenId, nodes] of graph.multiNodes) {
     nodes.forEach((node, index) => {
       const factoryId = members.factory(tokenId, index);
 
       if (node.service.type === 'factory' && node.service.factorySource) {
-        const emitted = emitFactoryBody(node.service, graph, getImport, getForeignImport, hasAsync, closed, direct, copy, className, factoryId, providerTypes(node).accessor, names, refs, pool);
-        factories.push(creator(factoryId, emitted.body, emitted.body.needs, 'unknown', emitted.members, observation ? { id: `multi:${tokenId}:${index}`, settles: node.service.isAsync === true } : undefined));
+        const emitted = emitFactoryBody(context, node.service, direct, factoryId, providerTypes(node).accessor);
+        factories.push(creator(factoryId, emitted.body, { needs: emitted.body.needs, members: emitted.members, observed: observation ? { id: `multi:${tokenId}:${index}`, settles: node.service.isAsync === true } : undefined }));
       } else if (node.service.type === 'value' && node.service.valueSource !== undefined) {
-        factories.push(creator(factoryId, fragment`return ${capturedValue(node, copy)};`, [], providerTypes(node).creator));
+        factories.push(creator(factoryId, fragment`return ${capturedValue(node, copy)};`, { returns: providerTypes(node).creator }));
       } else {
         if (!node.service.implementationClass) return;
         const className = getImport(node.service.implementationClass);
-        const built = construction(node, graph, getImport, getForeignImport, hasAsync, closed, direct, className, providerTypes);
-        factories.push(creator(factoryId, built.body, built.needs, providerTypes(node).creator, '', observation ? { id: `multi:${tokenId}:${index}`, settles: false } : undefined));
+        const built = construction(context, node, direct, className);
+        factories.push(creator(factoryId, built.body, { needs: built.needs, returns: providerTypes(node).creator, observed: observation ? { id: `multi:${tokenId}:${index}`, settles: false } : undefined }));
       }
     });
   }

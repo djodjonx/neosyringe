@@ -87,7 +87,7 @@ function execute(graph: DependencyGraph, prelude: string, tokens?: readonly stri
   const selected = tokens ?? [...graph.nodes.keys()].filter((id) => id.includes('Port')).slice(0, 1);
   if (selected.length === 0) return { error: 'missing token', resolved: [] };
   try {
-    const generator = new Generator(graph, true);
+    const generator = new Generator(graph, { directSymbolNames: true });
     const name = graph.exportedVariableName ?? 'container';
     const tsCode = `${prelude}\n${generator.generate()}\nexport const ${name} = ${generator.generateInstantiation()};`;
     const jsCode = ts.transpileModule(tsCode, {

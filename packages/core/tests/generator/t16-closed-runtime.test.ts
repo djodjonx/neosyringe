@@ -458,7 +458,7 @@ function execute(
   const header = Object.entries(bindings)
     .map(([name, value]) => `const ${name} = ${JSON.stringify(value)};`)
     .join('\n');
-  const tsCode = `${header}\n${prelude}\n${new Generator(graph, false).generate()}`;
+  const tsCode = `${header}\n${prelude}\n${new Generator(graph, { directSymbolNames: false }).generate()}`;
   const jsCode = ts.transpileModule(tsCode, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
@@ -697,7 +697,7 @@ describe('T16 closed runtime', () => {
   it('T16 retained emission', () => {
     const graph = named(graphs, 'Emitted');
     if (!graph) throw new Error('missing Emitted');
-    const code = new Generator(graph, false).generate();
+    const code = new Generator(graph, { directSymbolNames: false }).generate();
     const heavy = tokenId(graph, 'EmitHeavy');
     expect(code).not.toContain(heavy);
     expect(code).not.toContain('HEAVY_LEAF_IMPORT');
@@ -711,9 +711,9 @@ describe('T16 closed runtime', () => {
     const closedGraph = graphs.get(CLOSED_SAME);
     if (!absent || !explicit || !closedGraph) throw new Error('missing open comparison');
     const normalize = (value: string) => value.replace(/_[0-9a-f]{8}/g, '_HASH').replace(/export const \w+ =/, 'export const container =');
-    const withoutKey = normalize(new Generator(absent, false).generate());
-    const withOpen = normalize(new Generator(explicit, false).generate());
-    const closedCode = normalize(new Generator(closedGraph, false).generate());
+    const withoutKey = normalize(new Generator(absent, { directSymbolNames: false }).generate());
+    const withOpen = normalize(new Generator(explicit, { directSymbolNames: false }).generate());
+    const closedCode = normalize(new Generator(closedGraph, { directSymbolNames: false }).generate());
     expect(withoutKey).toBe(withOpen);
     expect(closedCode).not.toBe(withoutKey);
   });

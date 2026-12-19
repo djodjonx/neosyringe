@@ -1,6 +1,6 @@
 import type { DependencyGraph, DependencyNode, ServiceDefinition, TokenId } from '../model/graph';
-import { multiRegistrationKey, resolveTokenKey, type GetImport } from './FactoryEmitter';
-import { READABLE_NAMES, type MemberNames } from './memberNames';
+import { multiRegistrationKey, resolveTokenKey } from './FactoryEmitter';
+import type { EmitContext, GetImport } from './emitContext';
 import { emitOverrideMany, overrideManySignatures, overrideSignatures, type ManyNames } from './manyEmitter';
 import { boundInitializeGuard, hasScopeInputs, inputCreateScopeMethod, inputDestroyMethod } from './inputEmitter';
 import { MinIndexQueue } from './minHeap';
@@ -218,13 +218,11 @@ export function stableOrder<T extends { id: string }>(
 }
 
 function collectMultiAsyncLines(
-  graph: DependencyGraph,
-  getImport: GetImport,
+  context: EmitContext,
   add: (id: string, line: string) => void,
   multiIds: Map<string, string[]>,
-  observation = false,
-  members: MemberNames = READABLE_NAMES,
 ): void {
+  const { graph, observation, members } = context;
   if (!graph.multiNodes) return;
   for (const [tokenId, nodes] of graph.multiNodes) {
     const ids: string[] = [];
@@ -271,14 +269,8 @@ function linkNodeOrder(
  * for. A step is an async singleton registration or an async singleton multi contribution. A transient one is never a
  * step: the analyzer refuses it, and a hand-built graph that has one gets none.
  */
-function asyncSteps(
-  graph: DependencyGraph,
-  sorted: TokenId[],
-  getImport: GetImport,
-  minimal: boolean,
-  observation = false,
-  members: MemberNames = READABLE_NAMES,
-): OrderedStep[] {
+function asyncSteps(context: EmitContext): OrderedStep[] {
+  const { graph, sorted, getImport, minimal, observation, members } = context;
   const steps: OrderedStep[] = [];
   const ids = new Set<string>();
   const multiIds = new Map<string, string[]>();
@@ -298,7 +290,7 @@ function asyncSteps(
     add(`node:${tokenId}`, minimal ? `{ ${create} }` : `if (!this.overrides.has(${tokenKey})) { ${create} }`);
   }
 
-  collectMultiAsyncLines(graph, getImport, add, multiIds, observation, members);
+  collectMultiAsyncLines(context, add, multiIds);
 
   const before = new Map<string, Set<string>>();
   const needs = (id: string, pred: string) => {
@@ -324,8 +316,8 @@ function asyncSteps(
   return stableOrder(steps, before);
 }
 
-function orderedAsyncLines(graph: DependencyGraph, sorted: TokenId[], getImport: GetImport, minimal = false, observation = false, members: MemberNames = READABLE_NAMES): string[] {
-  return asyncSteps(graph, sorted, getImport, minimal, observation, members).map((step) => step.line);
+function orderedAsyncLines(context: EmitContext): string[] {
+  return asyncSteps(context).map((step) => step.line);
 }
 
 /**
@@ -376,17 +368,11 @@ interface InitJob {
  * @throws Error if the jobs wait for each other: a cycle the service graph does not show (a multi contribution a
  * registration reads, which reads that registration). It is refused here, before any effect.
  */
-export function initializationJobs(
-  graph: DependencyGraph,
-  sorted: TokenId[],
-  getImport: GetImport,
-  minimal = false,
-  observation = false,
-  members: MemberNames = READABLE_NAMES,
-): { limit: number; jobs: InitJob[] } | undefined {
+export function initializationJobs(context: EmitContext): { limit: number; jobs: InitJob[] } | undefined {
+  const { graph } = context;
   const requested = graph.initializationConcurrency ?? 1;
   if (requested <= 1) return undefined;
-  const steps = asyncSteps(graph, sorted, getImport, minimal, observation, members);
+  const steps = asyncSteps(context);
   if (steps.length < 2) return undefined;
   const ranks = new Map(steps.map((step, index) => [step.id, index]));
   const plan = aliasPlanOf(graph);
@@ -591,20 +577,12 @@ function runJobsLines(plan: { limit: number; jobs: InitJob[] }, parents = true):
  * `run` writes only `_runInitialize` (the graph). The shell lives on {@link asyncLifeClass}.
  */
 export function generateInitializeMethod(
-  graph: DependencyGraph,
-  sorted: TokenId[],
-  getImport: GetImport,
-  hasAsync: boolean,
-  formatToken: string,
+  context: EmitContext,
   eagerLines: string[] = [],
-  minimal = false,
-  className = 'NeoContainer',
-  observation = false,
-  reconfigurable = !minimal,
-  parents = true,
   placement: 'inline' | 'run' = 'inline',
-  members: MemberNames = READABLE_NAMES,
 ): string {
+  const { graph, getImport, hasAsync, minimal, className, observation, reconfigurable, parents } = context;
+  const formatToken = context.refs.formatToken;
   if (!hasAsync) return generateSyncInitializeMethod(minimal, boundInitializeGuard(graph), reconfigurable);
 
   const signal = signalTypeName(className);
@@ -628,11 +606,11 @@ export function generateInitializeMethod(
   // it starts and after the join. A destroy that has begun makes a sequential step return instead of start (the call
   // resolves, the state stays `destroying`), as the scheduler starts no queued job. The same `return` closes both
   // paths, after the last step and after the join, so the eager lines that follow start nothing once a destroy has begun.
-  const plan = initializationJobs(graph, sorted, getImport, minimal, observation, members);
+  const plan = initializationJobs(context);
   if (plan) {
     lines.push('this._neoCheck();', ...runJobsLines(plan, parents), 'if (this._neoCheck()) return;');
   } else {
-    for (const line of orderedAsyncLines(graph, sorted, getImport, minimal, observation, members)) lines.push('if (this._neoCheck()) return;', line);
+    for (const line of orderedAsyncLines(context)) lines.push('if (this._neoCheck()) return;', line);
     lines.push('if (this._neoCheck()) return;');
   }
   lines.push(...eagerLines);
@@ -1088,7 +1066,8 @@ function createScopeGuard(hasAsync: boolean, minimal: boolean, formatToken: stri
 }
 
 /** A scope shares the parent list and the name. It does not copy caches or call initialize(). The `new` names the class: it does not call the asyncDispose installer. */
-export function generateCreateScopeMethod(className: string, hasAsync: boolean, formatToken: string, minimal = false, observation = false, reconfigurable = !minimal, parents = true): string {
+export function generateCreateScopeMethod(context: EmitContext): string {
+  const { className, hasAsync, observation, parents } = context;
   const args = parents ? 'this.legacy, this.name' : 'this.name';
   const build = observation
     ? `const __neoScope = new ${className}(${args});
@@ -1096,7 +1075,7 @@ export function generateCreateScopeMethod(className: string, hasAsync: boolean, 
     return __neoScope;`
     : `return new ${className}(${args});`;
   return `public createScope(): ${className} {
-    ${createScopeGuard(hasAsync, minimal, formatToken, reconfigurable)}
+    ${createScopeGuard(hasAsync, context.minimal, context.refs.formatToken, context.reconfigurable)}
     ${build}
   }`;
 }
@@ -1105,10 +1084,11 @@ export function generateCreateScopeMethod(className: string, hasAsync: boolean, 
  * `createScope` of a container: the plain one, or the one that takes the values of its inputs when the graph
  * declares some. The state checks are the same text.
  */
-export function generateScopeMethod(graph: DependencyGraph, className: string, hasAsync: boolean, formatToken: string, minimal = false, observation = false, reconfigurable = !minimal, parents = true): string {
+export function generateScopeMethod(context: EmitContext): string {
+  const { graph, className, hasAsync, minimal, observation, reconfigurable, parents } = context;
   return hasScopeInputs(graph)
-    ? inputCreateScopeMethod(className, createScopeGuard(hasAsync, minimal, formatToken, reconfigurable), observation, parents)
-    : generateCreateScopeMethod(className, hasAsync, formatToken, minimal, observation, reconfigurable, parents);
+    ? inputCreateScopeMethod(className, createScopeGuard(hasAsync, minimal, context.refs.formatToken, reconfigurable), observation, parents)
+    : generateCreateScopeMethod(context);
 }
 
 /**
@@ -1516,7 +1496,9 @@ function sharedDisposalLines(slots: DisposalSlot[], awaitClose: boolean, observa
   return lines;
 }
 
-function disposalLines(slots: DisposalSlot[], awaitClose: boolean, formatToken: string, minimal = false, observation = false, slotted = false): string[] {
+function disposalLines(context: EmitContext, slots: DisposalSlot[], awaitClose: boolean, slotted: boolean): string[] {
+  const { minimal, observation } = context;
+  const formatToken = context.refs.formatToken;
   return [
     ...sharedDisposalLines(slots, awaitClose, observation, slotted),
     ...(minimal ? [] : ['this.overrides.clear();', 'this.resolveListeners.clear();']),
@@ -1563,17 +1545,9 @@ function asThrow(gate: Gate): string {
  * class, an interface and a property token alike (the Program transformer writes the last two as typed expressions).
  * No signature takes a bare string.
  */
-export function generateOverrideMethods(
-  graph: DependencyGraph,
-  sorted: TokenId[],
-  getImport: GetImport,
-  hasAsync: boolean,
-  testOverrides: boolean,
-  names: ManyNames | undefined,
-  formatToken: string,
-  observation = false,
-  slotted = false,
-): string {
+export function generateOverrideMethods(context: EmitContext, names: ManyNames | undefined, slotted = false): string {
+  const { graph, sorted, getImport, hasAsync, testOverrides, observation } = context;
+  const formatToken = context.refs.formatToken;
   const refused = `return ${realm('Promise')}.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));`;
   // Disabled: the members refuse and no reconfiguration, disposal of the cache or AggregateError is emitted. The full
   // container keeps the signatures (type-only text), so the refusal at run time does not hide a wrong factory at compile time.
@@ -1682,35 +1656,18 @@ export function generateOverrideMethods(
  * A graph with no disposal slot keeps a destroy that is not async. Any slot makes destroy close asynchronously inside
  * `_close` or `_runDestroy`, because what a disposer returns, a `dispose(): void` included, may be a promise to await.
  */
-export function generateDestroyMethod(
-  graph: DependencyGraph,
-  sorted: TokenId[],
-  getImport: GetImport,
-  formatToken: string,
-  hasAsync = false,
-  minimal = false,
-  observation = false,
-  reconfigurable = !minimal,
-  slotted = false,
-): string {
+export function generateDestroyMethod(context: EmitContext, slotted = false): string {
+  const { graph, sorted, getImport, observation } = context;
   const collected = combinedDisposals(graph, sorted, getImport);
   // The disposal of one slot is written once, and only for a graph that has a slot (`_reconfigure` calls it too).
   const slotMember = collected.slots.length === 0 ? '' : `\n\n  ${disposeSlotMembers(collected.slots, collected.awaitClose, observation)}`;
-  const members = `${destroyMembers(graph, collected, formatToken, hasAsync, minimal, observation, reconfigurable, slotted)}${slotMember}`;
+  const members = `${destroyMembers(context, collected, slotted)}${slotMember}`;
   return hasScopeInputs(graph) ? `${inputDestroyMethod()}\n\n  ${members}` : members;
 }
 
-function destroyMembers(
-  graph: DependencyGraph,
-  collected: ReturnType<typeof combinedDisposals>,
-  formatToken: string,
-  hasAsync = false,
-  minimal = false,
-  observation = false,
-  reconfigurable = !minimal,
-  slotted = false,
-): string {
-  const lines = disposalLines(collected.slots, collected.awaitClose, formatToken, minimal, observation, slotted);
+function destroyMembers(context: EmitContext, collected: ReturnType<typeof combinedDisposals>, slotted: boolean): string {
+  const { graph, hasAsync, observation, reconfigurable } = context;
+  const lines = disposalLines(context, collected.slots, collected.awaitClose, slotted);
   const body = lines.join('\n    ');
   const join = destroyJoinPrefix();
   // A container with inputs releases its values once its destroy is over: its own destroy has another name.

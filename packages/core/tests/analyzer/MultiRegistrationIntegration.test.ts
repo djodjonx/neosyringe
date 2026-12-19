@@ -41,7 +41,7 @@ describe('resolveAll — Analyzer to Generator integration', () => {
     expect(multiEntry).toBeDefined();
     expect(multiEntry![1]).toHaveLength(3);
 
-    const code = new Generator(graph, true).generate();
+    const code = new Generator(graph, { directSymbolNames: true }).generate();
 
     expect(code).toMatch(/public resolveAll<T>\(token: \w+<T>\): T\[\]/);
     expect(code).toContain('new AuthMiddleware()');
@@ -69,7 +69,7 @@ describe('resolveAll — Analyzer to Generator integration', () => {
     `);
 
     const graph = new Analyzer(program, analysisContext()).extract();
-    const code = new Generator(graph, true, undefined, true, false, 'reference').generate();
+    const code = new Generator(graph, { directSymbolNames: true, debugHelpers: true, testOverrides: false, emitter: 'reference' }).generate();
 
     // resolveAll exists
     expect(code).toContain('public resolveAll<T>');
@@ -84,7 +84,12 @@ describe('resolveAll — Analyzer to Generator integration', () => {
 
     // The default emitter has no resolveLocal: a multi token has no row in the dispatch table, only in the list table.
     // The list table is read here, so it is forced: a graph this small is the linear cases by default.
-    const dispatched = new Generator(graph, true, undefined, true, false, undefined, undefined, undefined, { linearMax: 0 }).generate();
+    const dispatched = new Generator(graph, {
+      directSymbolNames: true,
+      debugHelpers: true,
+      testOverrides: false,
+      dispatch: { linearMax: 0 },
+    }).generate();
     expect(dispatched).not.toContain('private resolveLocal');
     expect(dispatched).toContain('private static __neoListsTable()');
     expect(dispatched).not.toMatch(/private static __neoDispatch\b/);

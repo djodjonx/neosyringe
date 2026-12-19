@@ -28,7 +28,7 @@ describe('Generator — container.on(\'resolve\', ...) (executed, not just strin
       variableExportModifier: 'export',
     };
 
-    const tsCode = new Generator(graph, false, undefined, true, true).generate();
+    const tsCode = new Generator(graph, { directSymbolNames: false, debugHelpers: true, testOverrides: true }).generate();
     const jsCode = ts.transpileModule(tsCode, {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
     }).outputText;

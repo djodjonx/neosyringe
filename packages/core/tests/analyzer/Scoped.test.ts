@@ -344,7 +344,7 @@ describe('Scoped Injection', () => {
 
       const analyzer = new Analyzer(program, analysisContext());
       const graph = analyzer.extract();
-      const generator = new Generator(graph, false, undefined, true, false, 'reference');
+      const generator = new Generator(graph, { directSymbolNames: false, debugHelpers: true, testOverrides: false, emitter: 'reference' });
       const code = generator.generate();
 
       // Should have factory

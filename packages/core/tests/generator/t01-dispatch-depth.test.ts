@@ -88,7 +88,7 @@ function resolveChain(depth: number): Chain {
   const source = chainSource(depth);
   const graph = new Analyzer(programOf(fileName, source), analysisContext()).extractAll()[0];
   if (!graph) throw new Error('missing graph');
-  const generator = new Generator(graph, true);
+  const generator = new Generator(graph, { directSymbolNames: true });
   const code = generator.generate()
     .replace(/import \* as __neo_Import_\d+ from '[^']+';\s*/g, '')
     .replace(/__neo_Import_\d+\./g, '');

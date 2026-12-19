@@ -70,9 +70,30 @@ function emit(root: string): { reference: string; optimized: string; separate: s
   const src = path.join(root, 'src');
   const graph = containerGraph(root);
   return {
-    reference: new Generator(graph, true, src, false, false, 'reference', { root }).generate(),
-    optimized: new Generator(graph, true, src, false, false, 'optimized', { root }).generate(),
-    separate: new Generator(graph, false, src, false, false, 'reference', { root }).generate(),
+    reference: new Generator(graph, {
+      directSymbolNames: true,
+      outputDir: src,
+      debugHelpers: false,
+      testOverrides: false,
+      emitter: 'reference',
+      identity: { root },
+    }).generate(),
+    optimized: new Generator(graph, {
+      directSymbolNames: true,
+      outputDir: src,
+      debugHelpers: false,
+      testOverrides: false,
+      emitter: 'optimized',
+      identity: { root },
+    }).generate(),
+    separate: new Generator(graph, {
+      directSymbolNames: false,
+      outputDir: src,
+      debugHelpers: false,
+      testOverrides: false,
+      emitter: 'reference',
+      identity: { root },
+    }).generate(),
   };
 }
 

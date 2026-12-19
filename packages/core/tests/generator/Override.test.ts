@@ -31,7 +31,7 @@ describe('Generator — container.override() (executed, not just string-matched)
     // useDirectSymbolNames=false: emits `export const container = new NeoContainer(...)`
     // at the end (inline mode leaves that to the caller replacing the original
     // defineBuilderConfig() call, so it wouldn't produce anything to instantiate here).
-    const tsCode = new Generator(graph, false, undefined, true, true).generate();
+    const tsCode = new Generator(graph, { directSymbolNames: false, debugHelpers: true, testOverrides: true }).generate();
     const jsCode = ts.transpileModule(tsCode, {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
     }).outputText;

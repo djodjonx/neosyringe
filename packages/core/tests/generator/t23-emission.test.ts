@@ -3,6 +3,7 @@ import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { Generator } from '../../src/generator/Generator';
 import type { Snapshot } from '../../src/generator/fragments';
+import { emitContextOf } from '../../src/generator/emitContext';
 import { generateFactories, resolveConstructorArgs } from '../../src/generator/FactoryEmitter';
 import type { DependencyGraph, DependencyNode, FactoryDependency, RetentionReason } from '../../src/analyzer/types';
 import { createVirtualProgram } from '../helpers/createVirtualProgram';
@@ -107,7 +108,7 @@ describe('T23 helpers come from needs, never from text (P1)', () => {
     ['a useValue', valueNode('Local', `{ text: '${NAMES_A_HELPER}' }`)],
   ])('T23-P1 user text naming a helper activates none: %s', (_label, node) => {
     const graph = graphOf([['Local', node]], { optimizationMode: 'closed', publicRoots: ['Local'] });
-    const code = new Generator(graph, false).generate();
+    const code = new Generator(graph, { directSymbolNames: false }).generate();
     expect(code).not.toContain('private _resolveInternal<T>(');
     expect(code).not.toContain('private _resolveAllInternal<T>(');
     expect(load(code).resolve('Local')).toEqual({ text: NAMES_A_HELPER });
@@ -125,7 +126,7 @@ describe('T23 helpers come from needs, never from text (P1)', () => {
         parentResolvableTokens: new Set(['Parent_1']),
       },
     );
-    const code = new Generator(graph, false).generate();
+    const code = new Generator(graph, { directSymbolNames: false }).generate();
     expect(code).toContain('private _resolveInternal<T>(');
     expect(code).not.toContain('private _resolveAllInternal<T>(');
     const parent = { resolve: (token: unknown) => (token === 'Parent_1' ? 'from-parent' : undefined) };
@@ -148,14 +149,14 @@ describe('T23 helpers come from needs, never from text (P1)', () => {
         ]]]),
       },
     );
-    const code = new Generator(graph, false).generate();
+    const code = new Generator(graph, { directSymbolNames: false }).generate();
     expect(code).toContain('private _resolveAllInternal<T>(');
     expect(load(code).resolve('Consumer')).toEqual({ items: [{ n: 1 }, { n: 2 }] });
   });
 
   it('T23-P1 an open optimized container declares both helpers its public methods call', () => {
     const graph = graphOf([['Local', factoryNode('Local', '() => ({ n: 7 })')]]);
-    const code = new Generator(graph, false, undefined, false, false, 'optimized').generate();
+    const code = new Generator(graph, { directSymbolNames: false, debugHelpers: false, testOverrides: false, emitter: 'optimized' }).generate();
     expect(code).toContain('private _resolveInternal<T>(');
     expect(code).toContain('private _resolveAllInternal<T>(');
     expect(load(code).resolve('Local')).toEqual({ n: 7 });
@@ -166,7 +167,7 @@ describe('T23 helpers come from needs, never from text (P1)', () => {
 describe('T23 a hoisted useValue is chosen by a flag, not by the generated name (B2)', () => {
   it('T23-B2 a capture without the read flag is hoisted, whatever its name', () => {
     const graph = graphOf([['Port_1', valueNode('Port_1', '"hoisted-value"', { valueCapture: 'plainName' })]]);
-    const code = new Generator(graph, false).generate();
+    const code = new Generator(graph, { directSymbolNames: false }).generate();
     expect(code).toContain('const plainName = "hoisted-value";');
     expect(load(code).resolve('Port_1')).toBe('hoisted-value');
   });
@@ -179,7 +180,7 @@ describe('T23 a hoisted useValue is chosen by a flag, not by the generated name 
         valueCaptureRead: true,
       }),
     ]]);
-    const code = new Generator(graph, false).generate();
+    const code = new Generator(graph, { directSymbolNames: false }).generate();
     expect(code).not.toContain('const __neoCapture_lookalike');
     const prelude = 'const __neoCapture_lookalike = "read-value";\n';
     expect(load(`${prelude}${code}`).resolve('Port_1')).toBe('read-value');
@@ -201,7 +202,7 @@ describe('T23 a hoisted useValue is chosen by a flag, not by the generated name 
         retention: new Map<string, RetentionReason>([['r1', { kind: 'unreachable' }]]),
       },
     );
-    const code = new Generator(graph, false).generate();
+    const code = new Generator(graph, { directSymbolNames: false }).generate();
     expect(code).toContain('void __neoCapture_lookalike;');
     expect(code).not.toContain('const __neoCapture_lookalike');
     const prelude = 'const __neoCapture_lookalike = "read-value";\n';
@@ -229,7 +230,7 @@ const SOURCE = `
 const HELD: Snapshot = { id: 'plugin', files: new Map([['container.ts', SOURCE]]) };
 
 function generatorOf(graph: DependencyGraph): Generator {
-  return new Generator(graph, false, undefined, true, false, undefined, undefined, { snapshot: HELD });
+  return new Generator(graph, { directSymbolNames: false, debugHelpers: true, testOverrides: false, provenance: { snapshot: HELD } });
 }
 
 function analysed(): DependencyGraph {
@@ -310,7 +311,7 @@ describe('T23 user expressions are copies with a source range (B2)', () => {
 
   it('T23-B2 a graph built by hand has no origin: its text is emitted and nothing is copied', () => {
     const graph = graphOf([['Local', factoryNode('Local', '() => ({ n: 3 })')]]);
-    const rendered = new Generator(graph, false).generateRendered();
+    const rendered = new Generator(graph, { directSymbolNames: false }).generateRendered();
     expect(rendered.code).toContain(`const userFactory: ${FACTORY_TYPE} = () => ({ n: 3 });`);
     expect(rendered.copies).toEqual([]);
   });
@@ -347,7 +348,7 @@ describe('T23 a class that reads a parent token asks for the generic resolver (B
     const graph = new Analyzer(program, analysisContext()).extractAll().find((item) => item.exportedVariableName === 'child');
     if (!graph) throw new Error('missing child graph');
     expect(graph.errors ?? []).toHaveLength(0);
-    const code = new Generator(graph, true).generate();
+    const code = new Generator(graph, { directSymbolNames: true }).generate();
     expect(code).toMatch(/this\._neoCtorArg<ConstructorParameters<typeof UserService>\[0\]>\("ILogger_[a-f0-9]+"\)/);
     expect(code).toContain('private _neoCtorArg<T>(token: unknown): T;');
     expect(code).not.toContain('private _resolveAllInternal<T>(');
@@ -357,7 +358,7 @@ describe('T23 a class that reads a parent token asks for the generic resolver (B
 describe('T23 emitters without a copy function emit user text as generated text (B2)', () => {
   it('T23-P10 generateFactories keeps the user text and claims no copy by default', () => {
     const graph = graphOf([['Local', factoryNode('Local', '() => ({ n: 5 })')]]);
-    const [created] = generateFactories(graph, ['Local'], () => 'Unused', () => 'Unused');
+    const [created] = generateFactories(emitContextOf({ graph, sorted: ['Local'], getImport: () => 'Unused', getForeignImport: () => 'Unused' }));
     expect(created.parts.every((part) => part.kind === 'generated')).toBe(true);
     expect(created.parts.map((part) => (part.kind === 'generated' ? part.text : '')).join(''))
       .toContain(`const userFactory: ${FACTORY_TYPE} = () => ({ n: 5 });`);
@@ -368,12 +369,22 @@ describe('T23 emitters without a copy function emit user text as generated text 
   it('T23-P10 a snapshot passed as provenance is the only place copies come from', () => {
     const graph = analysed();
     const empty = { id: 'plugin', files: new Map<string, string>() };
-    const generator = new Generator(graph, false, undefined, true, false, undefined, undefined, { snapshot: empty });
+    const generator = new Generator(graph, {
+      directSymbolNames: false,
+      debugHelpers: true,
+      testOverrides: false,
+      provenance: { snapshot: empty },
+    });
     const rendered = generator.generateRendered();
     expect(rendered.copies).toEqual([]);
-    expect(rendered.code).toBe(new Generator(graph, false).generate());
+    expect(rendered.code).toBe(new Generator(graph, { directSymbolNames: false }).generate());
     const held = { id: 'plugin', files: new Map([['container.ts', SOURCE]]) };
-    const copies = new Generator(graph, false, undefined, true, false, undefined, undefined, { snapshot: held })
+    const copies = new Generator(graph, {
+      directSymbolNames: false,
+      debugHelpers: true,
+      testOverrides: false,
+      provenance: { snapshot: held },
+    })
       .generateRendered().copies;
     expect(copies).toHaveLength(3);
   });
@@ -385,7 +396,7 @@ describe('T23 the constructor arguments carry the helpers their text calls (R3, 
     ['Local', factoryNode('Local', '() => 2')],
   ]);
   const wire = (hasAsync: boolean, closed: boolean): { text: string; needs: string[] } =>
-    resolveConstructorArgs(['Dep'], dependency(), () => 'Unused', () => 'Unused', hasAsync, closed);
+    resolveConstructorArgs(emitContextOf({ graph: dependency(), getImport: () => 'Unused', getForeignImport: () => 'Unused', hasAsync, closed }), ['Dep']);
 
   it('T23-R4 an open sync class calls the public resolve and needs no helper', () => {
     expect(wire(false, false)).toEqual({ text: 'this.resolve("Dep")', needs: [] });
@@ -400,19 +411,19 @@ describe('T23 the constructor arguments carry the helpers their text calls (R3, 
   });
 
   it('T23-R4 a direct read of a local token calls no resolver and needs no helper', () => {
-    const wired = resolveConstructorArgs(['Dep'], dependency(), () => 'Unused', () => 'Unused', false, true, { notify: false });
+    const wired = resolveConstructorArgs(emitContextOf({ graph: dependency(), getImport: () => 'Unused', getForeignImport: () => 'Unused', closed: true }), ['Dep'], { notify: false });
     expect(wired.text).not.toContain('Internal');
     expect(wired.needs).toEqual([]);
   });
 
   it('T23-R3 a dependency nothing registers is `undefined`: no call, no need', () => {
-    const wired = resolveConstructorArgs(['Nowhere'], dependency(), () => 'Unused', () => 'Unused', false, true);
+    const wired = resolveConstructorArgs(emitContextOf({ graph: dependency(), getImport: () => 'Unused', getForeignImport: () => 'Unused', closed: true }), ['Nowhere']);
     expect(wired).toEqual({ text: 'undefined', needs: [] });
   });
 
   it('T23-R3 the need is declared by the same value that picks the call: a closed parent read', () => {
     const graph = graphOf([['Local', factoryNode('Local', '() => 2')]], { parentResolvableTokens: new Set(['Parent']) });
-    const wired = resolveConstructorArgs(['Parent'], graph, () => 'Unused', () => 'Unused', false, true);
+    const wired = resolveConstructorArgs(emitContextOf({ graph, getImport: () => 'Unused', getForeignImport: () => 'Unused', closed: true }), ['Parent']);
     expect(wired).toEqual({ text: 'this._neoCtorArg("Parent")', needs: [] });
   });
 });
@@ -422,7 +433,7 @@ describe('T23 an origin without a source file to read is generated text (R7)', (
     const node = factoryNode('Local', '() => ({ n: 5 })');
     node.service.factoryOrigin = { file: 'container.ts', start: 0, length: 15 };
     const graph = graphOf([['Local', node]]);
-    const rendered = new Generator(graph, true).generateRendered();
+    const rendered = new Generator(graph, { directSymbolNames: true }).generateRendered();
     expect(rendered.copies).toEqual([]);
     // Inline output suffixes the alias names: read them from the output.
     const token = /^type (__NeoToken\w*)</m.exec(rendered.code)?.[1];
@@ -435,7 +446,7 @@ describe('T23 an origin without a source file to read is generated text (R7)', (
     expect(alias, 'factory context alias declared').toBeDefined();
     expect(rendered.code).toContain(`type ${alias ?? ''} = ${contextLiteral(token ?? '', values ?? '', signal)};`);
     expect(rendered.code).toContain(`const userFactory: ${factoryTypeWith(alias)} = () => ({ n: 5 });`);
-    expect(rendered.code).toBe(new Generator(graph, true).generate());
+    expect(rendered.code).toBe(new Generator(graph, { directSymbolNames: true }).generate());
   });
 });
 

@@ -136,7 +136,12 @@ describe('E20 useExisting runtime', () => {
       const chain = chainGraph(50_000);
       if (minimal) chain.runtimeProfile = 'minimal';
       let generated: { box: object; text: string } | undefined;
-      const failed = attempt(() => { generated = runGenerated(new Generator(chain, true, undefined, false, false, emitter)); });
+      const failed = attempt(() => { generated = runGenerated(new Generator(chain, {
+        directSymbolNames: true,
+        debugHelpers: false,
+        testOverrides: false,
+        emitter,
+      })); });
       expect(failed, `${emitter} ${profile}: the generator accepts a chain of aliases`).toBeUndefined();
       if (generated === undefined) continue;
       const read = (token: string): unknown => use(generated?.box ?? {}, 'resolve', token);
@@ -386,7 +391,12 @@ export const box = defineBuilderConfig({
     graph.publicRoots = ['A_0'];
     graph.eagerRoots = ['A_0'];
     let text = '';
-    const failed = attempt(() => { text = runGenerated(new Generator(graph, true, undefined, false, false, 'reference')).text; });
+    const failed = attempt(() => { text = runGenerated(new Generator(graph, {
+      directSymbolNames: true,
+      debugHelpers: false,
+      testOverrides: false,
+      emitter: 'reference',
+    })).text; });
     expect(failed, 'the generator accepts an eager alias without building it').toBeUndefined();
     expect(text, 'and writes no construction of it').not.toContain('create_A_0');
   });
@@ -397,10 +407,15 @@ export const box = defineBuilderConfig({
     graph.nodes.delete('T');
     graph.nodes.set('A_0', { service: aliasService('A_0', 'FromParent'), dependencies: ['FromParent'] });
     graph.parentProvidedTokens = new Set(['FromParent']);
-    const failed = attempt(() => runGenerated(new Generator(graph, true, undefined, false, false, 'optimized')));
+    const failed = attempt(() => runGenerated(new Generator(graph, {
+      directSymbolNames: true,
+      debugHelpers: false,
+      testOverrides: false,
+      emitter: 'optimized',
+    })));
     expect(failed, 'no key reads a parent token that is neither resolvable by id nor a class').toContain("Cannot read 'FromParent' from a parent/legacy container for an alias");
     graph.parentResolvableTokens = new Set(['FromParent']);
-    const text = new Generator(graph, true, undefined, false, false, 'optimized').generate();
+    const text = new Generator(graph, { directSymbolNames: true, debugHelpers: false, testOverrides: false, emitter: 'optimized' }).generate();
     expect(text, 'with an id, the alias reads the parent through _neoParent').toContain('this._neoParent("FromParent")');
   });
 

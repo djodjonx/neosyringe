@@ -103,7 +103,7 @@ function emit(source: string, options: Options): Emitted {
   fileSeq += 1;
   const graphs = new Analyzer(programOf(`/virtual/t01-footprint/${fileSeq}.ts`, source), analysisContext()).extractAll();
   const graph = named(graphs, 'box');
-  const generator = new Generator(graph, false, undefined, false, options.testOverrides);
+  const generator = new Generator(graph, { directSymbolNames: false, debugHelpers: false, testOverrides: options.testOverrides });
   return { code: generator.generate(), graph, instantiation: generator.generateInstantiation() };
 }
 

@@ -62,7 +62,7 @@ describe('FactoryEmitter — parent/legacy container wiring', () => {
 
     new GraphValidator().validate(graph); // must not throw
 
-    const code = new Generator(graph, true, undefined, true, false, 'reference').generate();
+    const code = new Generator(graph, { directSymbolNames: true, debugHelpers: true, testOverrides: false, emitter: 'reference' }).generate();
 
     expect(code).not.toContain('new UserService(undefined)');
     expect(code).toMatch(/this\._neoCtorArg<ConstructorParameters<typeof UserService>\[0\]>\("ILogger_[a-f0-9]+"\)/);
@@ -99,7 +99,7 @@ describe('FactoryEmitter — parent/legacy container wiring', () => {
 
     new GraphValidator().validate(graph);
 
-    const code = new Generator(graph, true, undefined, true, false, 'reference').generate();
+    const code = new Generator(graph, { directSymbolNames: true, debugHelpers: true, testOverrides: false, emitter: 'reference' }).generate();
 
     expect(code).not.toContain('new UserService(undefined)');
     expect(code).toMatch(/this\._neoCtorArg<ConstructorParameters<typeof UserService>\[0\]>\("AuthService_[a-f0-9]+"\)/);
@@ -138,7 +138,7 @@ describe('FactoryEmitter — parent/legacy container wiring', () => {
 
     new GraphValidator().validate(graph); // must not throw
 
-    const code = new Generator(graph, true, undefined, true, false, 'reference').generate();
+    const code = new Generator(graph, { directSymbolNames: true, debugHelpers: true, testOverrides: false, emitter: 'reference' }).generate();
 
     expect(code).not.toContain('new UserService(undefined)');
     // Referenced via an explicit namespace import (not a bare "SharedRepo" identifier —
@@ -173,7 +173,7 @@ describe('FactoryEmitter — parent/legacy container wiring', () => {
       // Deliberately no parentResolvableTokens / parentClassTokenSymbols entry for SharedRepo.
     };
 
-    expect(() => new Generator(graph, true).generate()).toThrow(/Cannot wire dependency 'SharedRepo'/);
+    expect(() => new Generator(graph, { directSymbolNames: true }).generate()).toThrow(/Cannot wire dependency 'SharedRepo'/);
   });
 
   it('P7 a parent-provided factory dependency is emitted as its runtime key', () => {
@@ -212,7 +212,7 @@ describe('FactoryEmitter — parent/legacy container wiring', () => {
     const program = createProgram(fileName, fileContent);
     const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
-    const code = new Generator(graph, true, undefined, true, false, 'reference').generate();
+    const code = new Generator(graph, { directSymbolNames: true, debugHelpers: true, testOverrides: false, emitter: 'reference' }).generate();
 
     expect(code).toMatch(/\["ILogger_[a-f0-9]+", "simple"\]/);
     expect(code).toMatch(/_resolveInternal\("ILogger_[a-f0-9]+"\)/);

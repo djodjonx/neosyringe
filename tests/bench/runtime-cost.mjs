@@ -363,7 +363,7 @@ function inlineSameFileImports(code) {
 
 // The Generator option of an observation mode: `off` and no axis build as they always did.
 function observationOption(observation) {
-  return observation === 'on-no-subscriber' || observation === 'on-subscriber' ? { observation: true } : undefined;
+  return observation === 'on-no-subscriber' || observation === 'on-subscriber';
 }
 
 // What the harness does to each container it makes: `on-subscriber` subscribes a sink that does nothing, with the default clock.
@@ -389,7 +389,7 @@ function moduleProvenance() {
 function builtFactories(graphs, spec, provenance) {
   return graphs.map((graph) => {
     const dispatch = dispatchLinearMax === undefined ? undefined : { linearMax: dispatchLinearMax };
-    const generator = new Generator(graph, true, undefined, false, false, undefined, undefined, provenance, dispatch, observationOption(spec.observation));
+    const generator = new Generator(graph, { directSymbolNames: true, debugHelpers: false, testOverrides: false, provenance, dispatch, observation: observationOption(spec.observation) });
     const code = inlineSameFileImports(generator.generate());
     const instantiation = generator.generateInstantiation();
     const found = /class (NeoContainer\w*)/.exec(code);

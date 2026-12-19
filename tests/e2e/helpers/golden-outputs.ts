@@ -100,7 +100,15 @@ export function generate(golden: GoldenCase, emitter: Emitter, debug: Debug): Ge
   for (const graph of graphs) {
     try {
       new GraphValidator().validate(graph);
-      const rendered = new Generator(graph, false, outputDir, debug === 'on', false, emitter, { root: GOLDEN_ROOT }, { snapshot }).generateRendered();
+      const rendered = new Generator(graph, {
+        directSymbolNames: false,
+        outputDir,
+        debugHelpers: debug === 'on',
+        testOverrides: false,
+        emitter,
+        identity: { root: GOLDEN_ROOT },
+        provenance: { snapshot },
+      }).generateRendered();
       parts.push(rendered.code);
       copies.push(...rendered.copies);
     } catch (error) {

@@ -36,6 +36,10 @@ writeTokensManifest({ entries, packageRoot, contractVersion });
 
 // GetImport takes a ClassReference, not a ts.Symbol.
 // GraphValidationError has origin, not node and sourceFile; a registration error has origin, not fileName.
+
+// new Generator takes the graph and one GeneratorOptions object. Each option has a name; no flag is positional.
+// before: new Generator(graph, false, outputDir, true)
+const generator = new Generator(graph, { outputDir, debugHelpers: true });
 ```
 
 Every breaking change, with its tests, is in the [table of breaking changes](https://github.com/djodjonx/neosyringe/blob/main/contributing/release/breaking-changes.md).

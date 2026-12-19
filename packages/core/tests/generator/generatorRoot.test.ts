@@ -40,7 +40,13 @@ function graphAt(file: string): DependencyGraph {
 }
 
 function suffixOf(graph: DependencyGraph, root: string | undefined): string | undefined {
-  const code = new Generator(graph, true, undefined, false, false, 'reference', root === undefined ? undefined : ({ root } as never)).generate();
+  const code = new Generator(graph, {
+    directSymbolNames: true,
+    debugHelpers: false,
+    testOverrides: false,
+    emitter: 'reference',
+    identity: root === undefined ? undefined : ({ root } as never),
+  }).generate();
   return code.match(/class NeoContainer_([0-9a-f]{24})/)?.[1];
 }
 

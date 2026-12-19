@@ -3,7 +3,8 @@ import { moduleSpecifier } from './moduleSpecifier';
 import { ClassReference, DependencyGraph, DependencyNode, SourceRewrite, TokenId, TypeReference } from '../model/graph';
 import { DuplicateRegistrationError, TypeMismatchError } from '../model/registrationErrors';
 import { topologicalSort } from './TopologicalSorter';
-import { generateFactories, generateMultiFactories, readsParentConstructorArg, resolveTokenKey, type GetImport } from './FactoryEmitter';
+import { generateFactories, generateMultiFactories, readsParentConstructorArg, resolveTokenKey } from './FactoryEmitter';
+import type { EmitContext, GetImport } from './emitContext';
 import { generateAliasMembers, generateResolveCases, transientTokenTest, generateResolveAllMethod, generateMultiResolveGuard, buildAsyncResolveGuard, containerHasParent, ctorArgReadMethod, legacyParentInterface, manyEntryGuard, parentOpenCheck, resolveListenerOverload, singleOverload, isBorrowedInstance, afterStore } from './ResolveEmitter';
 import { emitManyAliases, emitOverrideAliases, emitResolveMany, type ManyNames } from './manyEmitter';
 import { hasAsyncFactories, generateInitializeMethod, initSchedulerMember, initializationJobs, generateSyncInitializeMethod, generateEagerSyncInitialize, generateDestroyMethod, generateScopeMethod, generateOverrideMethods, touchClosedMethod, assertParentsMethod, syncNeoFailMethod, disposerMember, needsDisposer, asyncDisposalTypes, asyncDisposalBase, pureInstalledNew, installedCacheField } from './LifecycleEmitter';
@@ -12,7 +13,8 @@ import { emitOptimizedContainer } from './DirectEmitter';
 import { DISPATCH_LINEAR_MAX, FILL_CHUNK_MAX } from './dispatchEmitter';
 import { boundGuard, boundInitializeGuard, hasScopeInputs, inputConstructor, inputMembers } from './inputEmitter';
 import { linkedFactoryLeaseHelpers } from './factoryLeaseEmitter';
-import { formatTokenText, inlineRefs, isFactoryHelper, type HelperRefs, type ModuleHelpers } from './moduleHelpers';
+import { formatTokenText, isFactoryHelper, type ModuleHelpers } from './moduleHelpers';
+import { inlineRefs, type HelperRefs } from './helperRefs';
 import { controllerTypeName, hasFactory, idleSignalMember, needsSignal, signalMembers, signalTypeName, signalTypes } from './signalEmitter';
 import { observationMembers, observationTypes, type ObservationInput } from './observationEmitter';
 import { providerTypesOf, type GetProviderTypes } from './providerTypes';
@@ -87,6 +89,67 @@ export interface IdentityOptions {
 }
 
 /**
+ * The options of a {@link Generator}, each by name. Every field is optional: a generator built with `{}` writes the text
+ * the optimized emitter writes for a build of its own file, with the debug data in.
+ */
+export interface GeneratorOptions {
+  /**
+   * When true, symbol names are referenced directly (e.g. `MyService`) instead of via namespace imports (`Import_0.MyService`).
+   * Use true when the generated code is inlined inside the same file as the original definitions (unplugin transform); use false
+   * (default) when the generated code is written to a separate output file that needs explicit imports.
+   */
+  directSymbolNames?: boolean;
+  /**
+   * Directory where the generated file will be written. Used to compute relative import paths when `directSymbolNames` is
+   * false. Defaults to `process.cwd()` when not provided.
+   */
+  outputDir?: string;
+  /**
+   * Whether to embed the `_graph`/`_dependencyGraph` debug data (token ids and dependency edges) in the generated source at
+   * all. This is a true build-time decision: when false, the literal data is never written into the output, so there is
+   * nothing for a bundler's dead-code elimination to depend on, which is what matters for the plain `tsc`/ts-patch path. The
+   * getters still exist either way (returning `[]` when disabled), so `container._graph` is never `undefined`. Default true.
+   */
+  debugHelpers?: boolean;
+  /**
+   * When true, the generated override() / clearOverrides() perform a real reconfigure. When false they reject
+   * NEO_TEST_API_DISABLED. The choice is fixed here so the emitted source never reads `process`. Default false.
+   */
+  testOverrides?: boolean;
+  /**
+   * Which container emitter to use. `reference` is the generic resolver, kept as the witness; `optimized` emits one direct
+   * accessor per registration (DirectEmitter). Absent: `optimized`, for every profile and mode.
+   */
+  emitter?: 'reference' | 'optimized';
+  /** The registry of the build, a hash a test uses to force two descriptors onto one key, and the root the analysis used. */
+  identity?: IdentityOptions;
+  /**
+   * Where the output comes from. `names` is the pool of the source file this output is written into: pass the same pool to
+   * every Generator of one file so their bindings never collide with each other or with a name the file declares. Absent: a
+   * private pool, which is right when the output has a file of its own. `snapshot` is the text user expressions are copied
+   * from. Absent: the files the graph was read from. `shared` is the registry of the helpers every container of the file
+   * calls (see `ModuleHelpers`): the caller writes its block once in the module. Absent: this output carries its own helpers.
+   */
+  provenance?: {
+    snapshot?: Snapshot;
+    names?: NamePool;
+    shared?: ModuleHelpers;
+  };
+  /**
+   * Internal. `linearMax` is the number of rows up to which a dispatch table of the optimized emitter is the linear
+   * `if (token === key)` cases and not the shared table: `0` forces the table, `Infinity` forces the cases. Absent:
+   * `DISPATCH_LINEAR_MAX`. The reference emitter has no table and ignores it.
+   */
+  dispatch?: { linearMax?: number };
+  /**
+   * Optional production observation (topic 22). `true` writes `observe()` and `stateSnapshot()` into the container and
+   * observes its constructs, initialize steps and disposals. Absent or false: none of it is written, and the output is the
+   * output of a build that never heard of the option.
+   */
+  observation?: boolean;
+}
+
+/**
  * Generates TypeScript code for the dependency injection container.
  *
  * Takes a validated dependency graph and produces:
@@ -121,80 +184,35 @@ export class Generator {
   /** The names of the file that a generated local would capture, read through a holder instead (issue #277). */
   private readonly keyRefs = new Set<string>();
 
+  private readonly useDirectSymbolNames: boolean;
+  private readonly outputDir: string | undefined;
+  private readonly emitDebugHelpers: boolean;
+  private readonly testOverrides: boolean;
+  private readonly emitter: 'reference' | 'optimized' | undefined;
+  private readonly identityOptions: IdentityOptions | undefined;
+  private readonly provenance: GeneratorOptions['provenance'];
+  private readonly dispatch: GeneratorOptions['dispatch'];
+  private readonly observation: boolean;
+
   /**
    * Creates a new Generator.
    *
    * @param graph - The validated dependency graph to generate code from.
-   * @param useDirectSymbolNames - When true, symbol names are referenced directly
-   *   (e.g. `MyService`) instead of via namespace imports (`Import_0.MyService`).
-   *   Use true when the generated code is inlined inside the same file as the
-   *   original definitions (unplugin transform); use false (default) when the
-   *   generated code is written to a separate output file that needs explicit imports.
-   * @param outputDir - Directory where the generated file will be written. Used to
-   *   compute relative import paths when `useDirectSymbolNames` is false. Defaults
-   *   to `process.cwd()` when not provided.
+   * @param options - What the generator is told besides the graph, each field by name (see {@link GeneratorOptions}).
    */
   constructor(
     private graph: DependencyGraph,
-    private useDirectSymbolNames: boolean = false,
-    private outputDir?: string,
-    /**
-     * Whether to embed the `_graph`/`_dependencyGraph` debug data (token ids
-     * and dependency edges) in the generated source at all. Unlike the
-     * previous NODE_ENV runtime check alone, this is a true build-time
-     * decision: when false, the literal data is never written into the
-     * output, so there is nothing for a bundler's dead-code elimination to
-     * depend on — this is what actually matters for the plain `tsc`/ts-patch
-     * path, which has no bundler/minifier step at all. The getters still
-     * exist either way (returning `[]` when disabled), so `container._graph`
-     * is never `undefined` — only its payload changes.
-     */
-    private emitDebugHelpers: boolean = true,
-    /**
-     * When true, the generated override() / clearOverrides() perform a real
-     * reconfigure. When false they reject NEO_TEST_API_DISABLED. The choice
-     * is fixed here so the emitted source never reads `process`.
-     */
-    private testOverrides: boolean = false,
-    /**
-     * Which container emitter to use. `reference` is the generic resolver, kept as the
-     * witness; `optimized` emits one direct accessor per registration (DirectEmitter).
-     * Undefined picks `optimized`, for every profile and mode.
-     */
-    private emitter?: 'reference' | 'optimized',
-    /**
-     * Shared collision registry for this build, and an optional hash used by tests
-     * to force two descriptors onto one key. The suffix is an artifact id, never
-     * a public token id.
-     */
-    private identityOptions?: IdentityOptions,
-    /**
-     * Where the output comes from. `names` is the pool of the source file this output is
-     * written into: pass the same pool to every Generator of one file so their bindings never
-     * collide with each other or with a name the file declares. Absent: a private pool, which is
-     * right when the output has a file of its own. `snapshot` is the text user expressions are
-     * copied from. Absent: the files the graph was read from. `shared` is the registry of the helpers every container of
-     * the file calls (see `ModuleHelpers`): the caller writes its block once in the module. Absent: this output carries
-     * its own helpers.
-     */
-    private provenance?: {
-      snapshot?: Snapshot;
-      names?: NamePool;
-      shared?: ModuleHelpers;
-    },
-    /**
-     * Internal. `linearMax` is the number of rows up to which a dispatch table of the optimized emitter is the linear
-     * `if (token === key)` cases and not the shared table: `0` forces the table, `Infinity` forces the cases. Absent:
-     * `DISPATCH_LINEAR_MAX`. The reference emitter has no table and ignores it.
-     */
-    private dispatch?: { linearMax?: number },
-    /**
-     * Optional production observation (topic 22). `observation: true` writes `observe()` and `stateSnapshot()` into the
-     * container and observes its constructs, initialize steps and disposals. Absent or false: none of it is written, and the
-     * output is the output of a build that never heard of the option.
-     */
-    private options?: { observation?: boolean }
+    options: GeneratorOptions = {},
   ) {
+    this.useDirectSymbolNames = options.directSymbolNames ?? false;
+    this.outputDir = options.outputDir;
+    this.emitDebugHelpers = options.debugHelpers ?? true;
+    this.testOverrides = options.testOverrides ?? false;
+    this.emitter = options.emitter;
+    this.identityOptions = options.identity;
+    this.provenance = options.provenance;
+    this.dispatch = options.dispatch;
+    this.observation = options.observation === true;
     // Check for analysis errors and throw the first one for CLI compatibility
     if (graph.errors && graph.errors.length > 0) {
       const firstError = graph.errors[0];
@@ -219,12 +237,12 @@ export class Generator {
     // registered, so two containers that collapse to one key fail in either mode.
     const artifactKey = this.getGeneratedClassSuffix();
     this.artifactKey = artifactKey;
-    this.names = provenance?.names ?? new NamePool([]);
+    this.names = this.provenance?.names ?? new NamePool([]);
     const suffix = this.useDirectSymbolNames ? `_${artifactKey}` : '';
     this.containerClassName = this.names.forKey(`class:${artifactKey}`, `NeoContainer${suffix}`);
     this.notFoundErrorClassName = this.names.forKey(`error:${artifactKey}`, `NeoServiceNotFoundError${suffix}`);
     this.legacyParentName = this.names.forKey(`legacy:${artifactKey}`, `NeoLegacyParent${suffix}`);
-    this.shared = provenance?.shared;
+    this.shared = this.provenance?.shared;
     this.helperRefs = this.shared === undefined ? inlineRefs(this.containerClassName) : this.shared.refs();
     this.manyNames = {
       token: this.names.forKey(`many-token:${artifactKey}`, `__NeoToken${suffix}`),
@@ -359,6 +377,28 @@ export class Generator {
       for (const [tokenId, list] of graph.multiNodes) multiNodes.set(tokenId, list.map(pooled));
     }
     return changed ? { ...graph, nodes, multiNodes } : graph;
+  }
+
+  /**
+   * The values every emitter reads, fixed for this container. `minimal` is the profile the text is written for. Optimized: the
+   * reconfiguration state is a test-override feature of the full profile, so a full container built without `testOverrides`,
+   * and every minimal container, writes none of that text. Reference: no container is minimal, and `override()` is written
+   * for every profile when test overrides are on, so the guards follow that flag.
+   */
+  private emitContext(parts: Pick<EmitContext, 'graph' | 'sorted' | 'getImport' | 'getForeignImport' | 'hasAsync' | 'closed' | 'minimal' | 'parents' | 'members' | 'providerTypes' | 'copy'>): EmitContext {
+    return {
+      ...parts,
+      reconfigurable: this.testOverrides && !parts.minimal,
+      testOverrides: this.testOverrides,
+      observation: this.observation,
+      className: this.containerClassName,
+      notFoundErrorClassName: this.notFoundErrorClassName,
+      containerId: this.artifactKey,
+      manyNames: this.manyNames,
+      names: this.names,
+      refs: this.helperRefs,
+      shared: this.shared,
+    };
   }
 
   private build(copy: UserCopy): Fragment {
@@ -586,46 +626,29 @@ export class Generator {
     // Flag off: the optimized emitter writes short names for its per-service members. Flag on, and the reference emitter: today's names.
     const members: MemberNames = this.useOptimizedEmitter() && !this.emitDebugHelpers ? shortNames() : READABLE_NAMES;
     const eagerLines = eagerSyncLines(emitted, getImport, hasAsync, members);
-    const observation = this.options?.observation === true;
+    const observation = this.observation;
     // Optimized: the reconfiguration state is a test-override feature of the full profile. A full container
     // built without testOverrides, and every minimal container, writes none of that text.
     // Reference: override() is written for every profile when test overrides are on, so the guards follow that flag.
-    const minimalProfile = emitted.runtimeProfile === 'minimal';
-    let reconfigurable = !minimalProfile && this.testOverrides;
-    const observed = (minimal: boolean): ObservationInput | undefined =>
-      observation ? { className: this.containerClassName, containerId: this.artifactKey, hasAsync, minimal, reconfigurable } : undefined;
+    // The reference emitter writes the real override() and the reconfiguration state for every profile when test overrides are on.
+    const minimal = this.useOptimizedEmitter() && emitted.runtimeProfile === 'minimal';
+    const context = this.emitContext({ graph: emitted, sorted, getImport, getForeignImport, hasAsync, closed, minimal, parents, members, providerTypes, copy });
+    const { reconfigurable } = context;
 
     if (this.useOptimizedEmitter()) {
-      const lifeBase = this.shared !== undefined && minimalProfile && hasAsync && !observation && !reconfigurable && !hasScopeInputs(emitted)
+      const lifeBase = this.shared !== undefined && minimal && hasAsync && !observation && !reconfigurable && !hasScopeInputs(emitted)
         ? this.shared.claimLife()
         : undefined;
-      const state = containerState(emitted, hasAsync, eagerLines, this.containerClassName, minimalProfile, reconfigurable, lifeBase !== undefined);
+      const state = containerState(context, eagerLines, lifeBase !== undefined);
       const containerClass = emitOptimizedContainer({
-        graph: emitted,
-        sorted,
-        getImport,
-        getForeignImport,
-        hasAsync,
-        closed,
-        minimal: minimalProfile,
-        reconfigurable,
-        testOverrides: this.testOverrides,
-        className: this.containerClassName,
-        notFoundErrorClassName: this.notFoundErrorClassName,
+        ...context,
         legacyParentName: this.legacyParentName,
-        manyNames: this.manyNames,
-        names: this.names,
-        members,
         eagerLines,
-        providerTypes,
         dispatchLinearMax: this.dispatch?.linearMax ?? DISPATCH_LINEAR_MAX,
         stateFields: `${state.stateFields}${state.eagerField}`,
         ...rootMembers(emitted, closed, getImport, this.containerClassName),
-        runtimeHelpers: runtimeHelpers(hasAsync, needsDisposer(emitted, hasAsync), runsJobs(emitted, sorted, getImport, hasAsync, minimalProfile), needsSignal(emitted, hasAsync) ? this.containerClassName : undefined, observed(minimalProfile), this.shared, parents, lifeBase !== undefined),
+        runtimeHelpers: runtimeHelpers(context, needsDisposer(emitted, hasAsync), runsJobs(context), needsSignal(emitted, hasAsync) ? this.containerClassName : undefined, lifeBase !== undefined),
         debugGetters: this.emitDebugGetter(emitted),
-        copy,
-        observation,
-        shared: this.shared,
         asyncDisposalBaseName: this.asyncDisposalBaseName(),
         lifeBase,
       });
@@ -639,10 +662,7 @@ ${asyncDisposalTypes(this.containerClassName)}${signalTypes(this.containerClassN
 ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
     }
 
-    // The reference emitter writes the real override() for every profile when test overrides are on.
-    reconfigurable = this.testOverrides;
-
-    const factories = generateFactories(emitted, sorted, getImport, getForeignImport, hasAsync, closed, undefined, copy, providerTypes, this.containerClassName, undefined, this.manyNames, observation, this.helperRefs, this.names);
+    const factories = generateFactories(context);
     const resolveCases = generateResolveCases(
       emitted,
       sorted,
@@ -650,7 +670,7 @@ ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
       hasAsync,
       this.helperRefs.formatToken,
     );
-    const multiFactories = generateMultiFactories(emitted, getImport, getForeignImport, hasAsync, closed, undefined, copy, providerTypes, this.containerClassName, this.manyNames, observation, this.helperRefs, this.names);
+    const multiFactories = generateMultiFactories(context);
     // The policy and the lease of the declared factories: only the helpers a creator asks for.
     const linkedHelpers = linkedFactoryLeaseHelpers(this.containerClassName, [...factories, ...multiFactories], this.manyNames);
     // Shared, the module holds them: the class only calls them.
@@ -659,15 +679,15 @@ ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
       for (const helper of linkedHelpers) if (isFactoryHelper(helper.id)) this.shared.claim(helper.id);
       this.shared.claim('formatToken');
     }
-    const resolveAllMethod = generateResolveAllMethod(emitted, getImport, hasAsync, closed, this.manyNames.token, reconfigurable, parents);
+    const resolveAllMethod = generateResolveAllMethod(context);
     const initializeMethod = hasAsync
-      ? generateInitializeMethod(emitted, sorted, getImport, hasAsync, this.helperRefs.formatToken, eagerLines, false, this.containerClassName, observation, reconfigurable, parents)
+      ? generateInitializeMethod(context, eagerLines)
       : eagerLines.length > 0
         ? generateEagerSyncInitialize(eagerLines, false, boundInitializeGuard(emitted), reconfigurable)
         : generateSyncInitializeMethod(false, boundInitializeGuard(emitted), reconfigurable);
-    const createScopeMethod = generateScopeMethod(emitted, this.containerClassName, hasAsync, this.helperRefs.formatToken, false, observation, reconfigurable, parents);
-    const destroyMethod = generateDestroyMethod(emitted, sorted, getImport, this.helperRefs.formatToken, hasAsync, false, observation, reconfigurable);
-    const overrideMethods = generateOverrideMethods(emitted, sorted, getImport, hasAsync, this.testOverrides, emitted.runtimeProfile === 'minimal' ? undefined : this.manyNames, this.helperRefs.formatToken, observation);
+    const createScopeMethod = generateScopeMethod(context);
+    const destroyMethod = generateDestroyMethod(context);
+    const overrideMethods = generateOverrideMethods(context, emitted.runtimeProfile === 'minimal' ? undefined : this.manyNames);
 
     const importLines = this.renderImportLines(imports, sourceGraph, typeImports);
 
@@ -676,12 +696,12 @@ ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
     const borrowBefore = `const legacyResult = legacyContainer.resolve(token);
                     this._neoBorrow(legacyResult);`;
     const borrowNotify = '';
-    const { stateFields, eagerField } = containerState(emitted, hasAsync, eagerLines, this.containerClassName, false, reconfigurable);
-    const runtimeHelpersText = runtimeHelpers(hasAsync, needsDisposer(emitted, hasAsync), runsJobs(emitted, sorted, getImport, hasAsync), needsSignal(emitted, hasAsync) ? this.containerClassName : undefined, observed(false), this.shared, parents);
+    const { stateFields, eagerField } = containerState(context, eagerLines);
+    const runtimeHelpersText = runtimeHelpers(context, needsDisposer(emitted, hasAsync), runsJobs(context), needsSignal(emitted, hasAsync) ? this.containerClassName : undefined);
     const captureLines: Piece[] = [...captureHoists(sourceGraph, copy, hoistTypes), ...residualValueReads(sourceGraph)];
     const multiGuard = generateMultiResolveGuard(emitted, getImport, hasAsync);
     const assertOne = closed ? 'this._assertRoot(token, false);' : '';
-    const aliases = generateAliasMembers(emitted, getImport, getForeignImport, this.containerClassName, this.notFoundErrorClassName, this.helperRefs.formatToken);
+    const aliases = generateAliasMembers(context);
     const legacyLoop = parents ? `
     // 2. Delegate to parent/legacy containers (useContainer's target, whether a
     // NeoSyringe container or a declareContainerTokens() legacy adapter, always
@@ -747,19 +767,7 @@ ${legacyLoop}
 
     const { rootFields, assertRootMethod } = rootMembers(emitted, closed, getImport, this.containerClassName);
     const ctorArg = readsParentConstructorArg(emitted, sorted)
-      ? `${ctorArgReadMethod(
-        emitted,
-        getImport,
-        this.notFoundErrorClassName,
-        this.helperRefs.formatToken,
-        hasAsync,
-        false,
-        reconfigurable,
-        parents,
-        true,
-        'inline',
-        !hasAsync && !closed ? boundGuard(emitted, 'resolve()') : '',
-      )}\n\n  `
+      ? `${ctorArgReadMethod(context, true, 'inline', !hasAsync && !closed ? boundGuard(emitted, 'resolve()') : '')}\n\n  `
       : '';
 
     return fragment`${generatedContainerHeader()}${openModeMark(sourceGraph.optimizationMode)}
@@ -972,15 +980,8 @@ const BORROWED_OBJECT = "typeof __neoHeld === 'object' && __neoHeld !== null";
 const BORROWED_HELD = `(${BORROWED_OBJECT}) || typeof __neoHeld === 'function'`;
 
 /** Scope and lifecycle fields shared by both emitters. */
-function containerState(
-  graph: DependencyGraph,
-  hasAsync: boolean,
-  eagerLines: string[],
-  className: string,
-  minimal = false,
-  reconfigurable = !minimal,
-  hoistLife = false,
-): { stateFields: string; eagerField: string } {
+function containerState(context: EmitContext, eagerLines: string[], hoistLife = false): { stateFields: string; eagerField: string } {
+  const { graph, hasAsync, className, reconfigurable } = context;
   const seeds = borrowedSeeds(graph);
   // No seed: the key exists and holds `undefined`, the set is created by the first `_neoBorrow`. A seed creates it here.
   const initial = seeds.length === 0
@@ -1031,11 +1032,15 @@ function generatedContainerHeader(): string {
  * above 1 meets at least two of them. Only then is `__neoRunJobs` a member. `minimal` is the profile `initialize()` is
  * emitted for: it changes the text of a step, never how many there are.
  */
-function runsJobs(graph: DependencyGraph, sorted: TokenId[], getImport: GetImport, hasAsync: boolean, minimal = false): boolean {
-  return hasAsync && initializationJobs(graph, sorted, getImport, minimal) !== undefined;
+function runsJobs(context: EmitContext): boolean {
+  return context.hasAsync && initializationJobs(context) !== undefined;
 }
 
-function runtimeHelpers(hasAsync: boolean, disposer: boolean, jobs: boolean, signalClass?: string, observation?: ObservationInput, shared?: ModuleHelpers, parents = true, hoistLife = false): string {
+function runtimeHelpers(context: EmitContext, disposer: boolean, jobs: boolean, signalClass?: string, hoistLife = false): string {
+  const { hasAsync, shared, parents } = context;
+  const observation: ObservationInput | undefined = context.observation
+    ? { className: context.className, containerId: context.containerId, hasAsync, minimal: context.minimal, reconfigurable: context.reconfigurable }
+    : undefined;
   if (hoistLife) {
     const parts: string[] = [];
     if (jobs) parts.push(initSchedulerMember());

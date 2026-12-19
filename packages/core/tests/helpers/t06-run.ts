@@ -200,18 +200,13 @@ function instantiate(graph: DependencyGraph, options: OpenOptions): Opened {
     .filter((error) => error.severity !== 'warning')
     .map((error) => error.message);
   if (messages.length > 0) throw new Error(messages.join('\n'));
-  const generated = new Generator(
-    graph,
-    false,
-    undefined,
-    false,
-    options.testOverrides === true,
-    options.emitter,
-    undefined,
-    undefined,
-    undefined,
-    options.observation === true ? { observation: true } : undefined,
-  ).generate();
+  const generated = new Generator(graph, {
+    directSymbolNames: false,
+    debugHelpers: false,
+    testOverrides: options.testOverrides === true,
+    emitter: options.emitter,
+    observation: options.observation === true,
+  }).generate();
   const js = ts.transpileModule(`${options.prelude ?? ''}\n${generated}`, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,

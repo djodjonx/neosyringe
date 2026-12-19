@@ -330,7 +330,7 @@ describe('T13 runtime proof', () => {
       exportedVariableName: 'container',
       variableExportModifier: 'export',
     };
-    const tsCode = new Generator(graph, false).generate();
+    const tsCode = new Generator(graph, { directSymbolNames: false }).generate();
     const jsCode = ts.transpileModule(tsCode, {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
     }).outputText;

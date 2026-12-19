@@ -145,7 +145,7 @@ function analyze(providers = PROVIDERS, option = '') {
 
 function measure(graph, label, emitter, profile) {
   const sized = { ...graph, runtimeProfile: profile };
-  const source = new Generator(sized, false, undefined, false, false, emitter).generate();
+  const source = new Generator(sized, { directSymbolNames: false, debugHelpers: false, testOverrides: false, emitter }).generate();
   const js = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
   }).outputText;
@@ -499,7 +499,12 @@ function sliceSum(rows) {
 
 function attributionReport(profile) {
   const graph = analyze();
-  const source = new Generator({ ...graph, runtimeProfile: profile }, false, undefined, false, false, 'optimized').generate();
+  const source = new Generator({ ...graph, runtimeProfile: profile }, {
+    directSymbolNames: false,
+    debugHelpers: false,
+    testOverrides: false,
+    emitter: 'optimized',
+  }).generate();
   const js = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
   }).outputText;
@@ -569,7 +574,12 @@ function closedOption(providers) {
 
 /** One container: generated, transpiled and categorized on its own. */
 function measureContainer(graph, debug) {
-  const source = new Generator({ ...graph, runtimeProfile: 'full' }, false, undefined, debug, false, 'optimized').generate();
+  const source = new Generator({ ...graph, runtimeProfile: 'full' }, {
+    directSymbolNames: false,
+    debugHelpers: debug,
+    testOverrides: false,
+    emitter: 'optimized',
+  }).generate();
   const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
   return { container: graph.containerId, total: Buffer.byteLength(js), categories: categorize(js) };
 }

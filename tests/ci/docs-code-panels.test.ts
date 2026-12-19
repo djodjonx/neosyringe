@@ -158,7 +158,7 @@ describe('docs code panels (#188 part 4)', () => {
     const program = ts.createProgram([fileName], {}, host);
     const graph = new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extract();
     new GraphValidator().validate(graph);
-    const generated = new Set(new Generator(graph, true, undefined, false, false).generate().split('\n').map((line) => mask(line.trimEnd())));
+    const generated = new Set(new Generator(graph, { directSymbolNames: true, debugHelpers: false, testOverrides: false }).generate().split('\n').map((line) => mask(line.trimEnd())));
 
     const missing = (lines: string[]) => lines.filter((line) => line.trim() !== '' && !generated.has(mask(line)));
     expect(excerpt.filter((line) => line.trim() !== '').length).toBeGreaterThan(8);

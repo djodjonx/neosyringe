@@ -126,7 +126,7 @@ function compile(source) {
   const graph = new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAll().find((candidate) => candidate.sourceFileName === fileName);
   if (!graph) throw new Error('missing graph');
   // testOverrides is the 5th argument of the Generator: `override`, `overrideMany` and `clearOverrides` are enabled.
-  const generator = new Generator(graph, true, undefined, false, true);
+  const generator = new Generator(graph, { directSymbolNames: true, debugHelpers: false, testOverrides: true });
   const generated = generator.generate();
   const code = `${source.slice(0, graph.variableStatementStart)}${generated}\nexport const box = ${generator.generateInstantiation()};${source.slice(graph.defineBuilderConfigEnd)}`;
   const js = ts.transpileModule(code.replace(/import\s*\{[^}]*\}\s*from\s*'@djodjonx\/neosyringe';\s*/g, ''), {

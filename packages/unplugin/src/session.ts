@@ -1048,18 +1048,14 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
   const mapFiles: string[] = [sourceFile?.fileName ?? key];
   for (const graph of thisFileGraphs) {
     if (sourceFile) attachRewrites(graph, sourceFile, useEdits, checker, input.state.usedTokens, foreignEdits, { root: context.root, typed: input.typedTokens, program: analysisProgram });
-    const generator = new Generator(
-      graph,
-      true,
-      undefined,
-      input.emitDebugHelpers,
-      input.testOverrides,
-      undefined,
-      { collisions: input.state.collisions, hash: input.state.artifactHash, root: identity.root },
-      { names, snapshot, shared },
-      undefined,
-      input.observation === true ? { observation: true } : undefined,
-    );
+    const generator = new Generator(graph, {
+      directSymbolNames: true,
+      debugHelpers: input.emitDebugHelpers,
+      testOverrides: input.testOverrides,
+      identity: { collisions: input.state.collisions, hash: input.state.artifactHash, root: identity.root },
+      provenance: { names, snapshot, shared },
+      observation: input.observation === true,
+    });
     const rendered = generator.generateRendered();
     const containerClass = rendered.code;
     const instantiation = generator.generateInstantiation();

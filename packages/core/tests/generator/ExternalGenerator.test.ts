@@ -39,7 +39,13 @@ describe('Generator - External Bindings', () => {
       roots: ['FeatureService'],
     };
 
-    const generator = new Generator(graph, false, '/src', true, false, 'reference');
+    const generator = new Generator(graph, {
+      directSymbolNames: false,
+      outputDir: '/src',
+      debugHelpers: true,
+      testOverrides: false,
+      emitter: 'reference',
+    });
     const code = generator.generate();
 
     // 1. Verify Import — paths are relative to outputDir ('/src')

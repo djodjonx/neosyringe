@@ -34,7 +34,7 @@ function valueService(tokenId: string, valueSource: string, isDisposable = false
 }
 
 function load(graph: DependencyGraph, testOverrides = false): SyncContainer {
-  const tsCode = new Generator(graph, false, undefined, true, testOverrides).generate();
+  const tsCode = new Generator(graph, { directSymbolNames: false, debugHelpers: true, testOverrides }).generate();
   const jsCode = ts.transpileModule(tsCode, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText;

@@ -35,7 +35,13 @@ function generated(lineEnding: string): { suffix: string | undefined; code: stri
     [`${ROOT}/logger.ts`, LOGGER],
   ]);
   const graph = new Analyzer(memoryProgram(files), analysisContext({ root: ROOT })).extract();
-  const code = new Generator(graph, true, undefined, false, false, 'reference', { root: ROOT }).generate();
+  const code = new Generator(graph, {
+    directSymbolNames: true,
+    debugHelpers: false,
+    testOverrides: false,
+    emitter: 'reference',
+    identity: { root: ROOT },
+  }).generate();
   return { suffix: code.match(/class NeoContainer_([0-9a-f]{24})/)?.[1], code };
 }
 

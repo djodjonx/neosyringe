@@ -121,7 +121,12 @@ function open(body: string, options: Options): Opened {
   const neo = { defineBuilderConfig: (config: unknown) => config, useInterface: () => ({}) };
   if (options.runUser !== false) runUser(userRecord, userRecord.exports, () => neo);
 
-  const generated = new Generator(graph, false, undefined, options.debug === true, options.testOverrides === true, options.emitter).generate();
+  const generated = new Generator(graph, {
+    directSymbolNames: false,
+    debugHelpers: options.debug === true,
+    testOverrides: options.testOverrides === true,
+    emitter: options.emitter,
+  }).generate();
   const keys = [...graph.nodes.keys(), ...(graph.multiNodes?.keys() ?? [])];
   const prelude = Object.entries(options.reads ?? {}).map(([name, prefix]) => {
     const id = keys.find((key) => key.startsWith(`${prefix}_`));

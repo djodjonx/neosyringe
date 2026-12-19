@@ -342,7 +342,7 @@ function execute(graph: DependencyGraph, bindings: Record<string, string> = {}):
   const prelude = Object.entries(bindings)
     .map(([name, value]) => `const ${name} = ${JSON.stringify(value)};`)
     .join('\n');
-  const tsCode = `${prelude}\n${new Generator(graph, false).generate()}`;
+  const tsCode = `${prelude}\n${new Generator(graph, { directSymbolNames: false }).generate()}`;
   const jsCode = ts.transpileModule(tsCode, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText;

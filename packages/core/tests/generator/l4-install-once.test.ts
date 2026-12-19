@@ -82,7 +82,7 @@ function createScopeText(source: string): string {
 }
 
 function openCreates(graph: DependencyGraph, emitter: Emitter): Opened {
-  const generator = new Generator(graph, false, undefined, false, false, emitter);
+  const generator = new Generator(graph, { directSymbolNames: false, debugHelpers: false, testOverrides: false, emitter });
   const source = generator.generate();
   const expression = generator.generateInstantiation();
   const js = ts.transpileModule(`${source}\nexport function createMeasured() { return ${expression}; }\n`, {

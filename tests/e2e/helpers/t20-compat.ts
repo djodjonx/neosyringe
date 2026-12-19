@@ -28,10 +28,7 @@ interface CoreAnalyzerModule {
 interface CoreGeneratorModule {
   Generator: new (
     graph: CompatGraph,
-    useDirectSymbolNames: boolean,
-    outputDir: string | undefined,
-    emitDebugHelpers: boolean,
-    testOverrides: boolean,
+    options: { directSymbolNames: boolean; debugHelpers: boolean; testOverrides: boolean },
   ) => { generate(): string; generateInstantiation(): string };
 }
 
@@ -77,7 +74,7 @@ export async function executeCompatible(source: string, testOverrides: boolean):
     const start = graph.variableStatementStart ?? 0;
     const declarationEnd = graph.defineBuilderConfigStart ?? start;
     const end = graph.defineBuilderConfigEnd ?? start;
-    const generator = new generatorModule.Generator(graph, true, undefined, false, testOverrides);
+    const generator = new generatorModule.Generator(graph, { directSymbolNames: true, debugHelpers: false, testOverrides });
     const declaration = transformed.slice(start, declarationEnd);
     transformed = `${transformed.slice(0, start)}${generator.generate()}\n${declaration}${generator.generateInstantiation()}${transformed.slice(end)}`;
   }

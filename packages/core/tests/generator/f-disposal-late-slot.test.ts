@@ -322,7 +322,7 @@ function emittedDestroy(cell: Cell, shape: { async: boolean }): string {
   const graphs = analyse(sourceFor(cell, chainParts(shape)).slice(HEAD.length));
   const graph = graphs[0];
   if (!graph) throw new Error('missing chain graph');
-  return new Generator(graph, true, undefined, false, false, cell.emitter).generate();
+  return new Generator(graph, { directSymbolNames: true, debugHelpers: false, testOverrides: false, emitter: cell.emitter }).generate();
 }
 
 describe('L8 a chain of 5000 classes with no disposer between two disposable ones', () => {
