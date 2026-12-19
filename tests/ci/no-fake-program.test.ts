@@ -108,8 +108,8 @@ function fakesIn(text: string): Array<{ rule: FakeRule; line: number }> {
   lines.forEach((line, index) => {
     if (!line.includes('@ts-expect-error')) return;
     const next = lines.slice(index + 1, index + 3).join('\n');
-    const before = lines.slice(Math.max(0, index - 1), index + 1).join('\n');
-    if (/createProgram\)\.mockReturnValue/.test(next) || /createProgram\)\.mockReturnValue\($/.test(before.split('\n')[0] ?? '')) {
+    const opensCall = (lines[index - 1] ?? '').trimEnd().endsWith('createProgram).mockReturnValue(');
+    if (next.includes('createProgram).mockReturnValue') || opensCall) {
       found.push({ rule: 'expect-error', line: index + 1 });
     }
   });

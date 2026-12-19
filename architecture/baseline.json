@@ -625,7 +625,7 @@
       },
       "ScriptReferenceHost": {
         "getCompilerOptions": 4,
-        "getSourceFile": 7
+        "getSourceFile": 6
       },
       "ScriptTarget": {
         "ES2020": 2,
@@ -664,7 +664,6 @@
         "getSymbol": 1
       },
       "TypeChecker": {
-        "getSymbolAtLocation": 4,
         "getTypeAtLocation": 2,
         "getTypeFromTypeNode": 1,
         "typeToString": 1

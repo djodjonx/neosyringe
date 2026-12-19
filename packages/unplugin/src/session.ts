@@ -946,15 +946,15 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
 
   const checker = program.getTypeChecker();
   const sourceFile = input.hostSource
-    ?? (typeof program.getSourceFile === 'function' ? program.getSourceFile(key) ?? program.getSourceFile(input.id) : undefined);
-  if (sourceFile && typeof checker.getSymbolAtLocation === 'function') {
+    ?? program.getSourceFile(key) ?? program.getSourceFile(input.id);
+  if (sourceFile) {
     const unresolved = unresolvedMarkerCall(checker, sourceFile, program);
     if (unresolved) {
       throw new Error(formatUnresolvedMarker(unresolved, tsconfigLabel(resolved, program)));
     }
   }
   let declaresContainer = true;
-  if (sourceFile && typeof checker.getSymbolAtLocation === 'function') {
+  if (sourceFile) {
     const facts = markerFacts(sourceFile, checker);
     if (!facts.usesMarker) return { code: input.code, map: null };
     declaresContainer = facts.declaresContainer;
@@ -1019,7 +1019,7 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
 
   const pureEdits: SourceEdit[] = [];
   const useEdits: SourceEdit[] = [];
-  if (sourceFile && typeof checker.getSymbolAtLocation === 'function') {
+  if (sourceFile) {
     pureEdits.push(...collectDefinePartialConfigPureEdits(sourceFile, checker));
     useEdits.push(...collectUseSiteEdits(sourceFile, checker, context.root, input.state.usedTokens, { typed: input.typedTokens }));
   }
@@ -1081,7 +1081,7 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
     edits.push({ start: at, end: at, text: `${shared.render()}\n`, copies: [] });
   }
 
-  if (sourceFile && typeof checker.getSymbolAtLocation === 'function') {
+  if (sourceFile) {
     const ranges = edits.map((edit) => ({ start: edit.start, end: edit.end }));
     const outside = (offset: number) => !ranges.some((range) => offset >= range.start && offset < range.end);
     for (const edit of pureEdits) {
