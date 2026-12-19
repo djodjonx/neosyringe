@@ -1,0 +1,138 @@
+
+❌ Validation failed — 33 error(s) found:
+
+sources/diag-NEO_ASYNC_TRANSIENT/container.ts:4:74 error NEO_ASYNC_TRANSIENT
+Async factory for 'tok' cannot use lifecycle: 'transient'. Async factories are pre-initialized once in initialize() and must be singletons. Remove lifecycle: 'transient' or make the factory synchronous.
+Fix: Remove lifecycle: 'transient': an async factory is always a singleton.
+
+sources/diag-NEO_CONFIG_UNSUPPORTED/container.ts:1:1 error NEO_CONFIG_UNSUPPORTED
+defineBuilderConfig() must be assigned to a variable — 'const container = defineBuilderConfig({...})' (then `return container;` separately if inside a function) — or used as 'export default defineBuilderConfig({...})'. A bare 'return defineBuilderConfig({...})' (or any other shape) cannot be located for replacement and would silently ship the untransformed call, which is unsafe at runtime.
+Fix: Assign the container to a const, then return the const.
+
+sources/diag-NEO_CYCLE/container.ts:4:88 error NEO_CYCLE
+Circular dependency detected: A -> B -> A
+Dependency chain: A -> B -> A
+Fix: Break the cycle: introduce an intermediate abstraction, or invert one dependency of the chain.
+
+sources/diag-NEO_DISPOSABLE_TRANSIENT_CAPTURED/container.ts:4:126 error NEO_DISPOSABLE_TRANSIENT_CAPTURED
+NEO_DISPOSABLE_TRANSIENT_CAPTURED: container 'GoldenDisposable' singleton 'Repository' captures disposable transient 'Connection'. A transient is owned by the caller and is never closed by the container. Register it as a singleton, or construct it inside the singleton and close it from that service's own dispose.
+Dependency chain: Repository -> Connection
+Fix: Do not let a singleton hold a disposable transient: make the dependency a singleton, or make its consumer transient.
+
+sources/diag-NEO_DUPLICATE_PROVIDER/container.ts:3:88 error NEO_DUPLICATE_PROVIDER
+Duplicate registration: 'A' is already registered.
+Fix: Keep one declaration of 'A': remove the duplicate.
+
+sources/diag-NEO_FACTORY_DEPENDENCIES_REQUIRED/container.ts:4:73 error NEO_FACTORY_DEPENDENCIES_REQUIRED
+NEO_FACTORY_DEPENDENCIES_REQUIRED: factory 'tok' requires a dependencies list.
+Fix: Add a dependencies list to the factory: dependencies: [] when it needs nothing, else the tokens it reads from its context.
+
+sources/diag-NEO_MISSING_PROVIDER/container.ts:4:78 error NEO_MISSING_PROVIDER
+Missing injection: 'A' required by 'B' is not registered in this builder nor its parents/extends
+Dependency chain: B -> A
+Fix: Register 'A' in the same container as 'B', in a parent container (useContainer) or in an extended partial.
+
+sources/diag-NEO_MULTI_REQUIRES_RESOLVE_ALL/container.ts:5:32 error NEO_MULTI_REQUIRES_RESOLVE_ALL
+NEO_MULTI_REQUIRES_RESOLVE_ALL: 'N' is multi; use resolveAll
+Fix: Use resolveAll('N') for a multi token: resolve() answers one object.
+
+sources/diag-NEO_ROOT_NOT_EXPORTED/container.ts:10:32 error NEO_ROOT_NOT_EXPORTED
+NEO_ROOT_NOT_EXPORTED: 'RA' is not an exported root of this closed container.
+Fix: Add the token to optimization.roots of the closed container, or resolve one of its roots.
+
+sources/diag-NEO_TOKEN_BOUNDARY_UNSUPPORTED/container.ts:4:77 error NEO_TOKEN_BOUNDARY_UNSUPPORTED
+NEO_TOKEN_BOUNDARY_UNSUPPORTED: manifest-absent @acme/tokens Greeter. publish the token through a tokens manifest: neosyringe-check --tokens-manifest <file> --contract-version <v>, and reference it in package.json neosyringe.tokensManifest
+Fix: Describe the external token in the token manifest of the package that owns it, or register it in this project.
+
+sources/diag-NEO_TOKEN_COLLISION/container.ts:8:3 error NEO_TOKEN_COLLISION
+NEO_TOKEN_COLLISION: local <> @acme/a
+Fix: Give the two tokens distinct declarations: they have the same identity.
+
+sources/diag-NEO_TOKEN_UNSUPPORTED/container.ts:3:80 error NEO_TOKEN_UNSUPPORTED
+NEO_TOKEN_UNSUPPORTED: any
+Fix: Use a token the build can identify (an exported class, useInterface<T>() or useProperty()), and check that its import resolves.
+
+sources/diag-NEO_UNDECLARED_FACTORY_DEP/container.ts:8:3 error NEO_UNDECLARED_FACTORY_DEP
+NEO_UNDECLARED_FACTORY_DEP: factory 'main' resolves a captured container instead of its context.
+Fix: Resolve through the factory context and list the token in dependencies: do not call resolve on a captured container.
+
+sources/diag-NEO_UNKNOWN_CONTAINER/container.ts:4:32 error NEO_UNKNOWN_CONTAINER
+NEO_UNKNOWN_CONTAINER: resolve receiver is not a known container
+Fix: The build cannot tell which container this receiver is. Call resolve on the const from defineBuilderConfig or on its createScope() result, annotate the receiver as typeof that const (for example c: typeof container), or pass the resolved service instead of the container.
+
+sources/edge-end-of-file/container.ts:3:99 error NEO_CONFIG_UNSUPPORTED
+NEO_CONFIG_UNSUPPORTED: provider must be a class name or a namespace member; this expression is not read.
+Fix: Rewrite this option in the form the message above accepts: the build reads only forms it can resolve without running your code.
+
+sources/new-api-errors-factory-dependencies/factory-dependencies.ts:11:5 error NEO_FACTORY_DEPENDENCIES_REQUIRED
+NEO_FACTORY_DEPENDENCIES_REQUIRED: factory 'useInterface<IConfig>()' requires a dependencies list.
+Fix: Add a dependencies list to the factory: dependencies: [] when it needs nothing, else the tokens it reads from its context.
+
+sources/new-api-errors-receiver-field/receiver-field.ts:10:12 error NEO_UNKNOWN_CONTAINER
+NEO_UNKNOWN_CONTAINER: resolve receiver is not a known container
+Fix: The build cannot tell which container this receiver is. Call resolve on the const from defineBuilderConfig or on its createScope() result, annotate the receiver as typeof that const (for example c: typeof container), or pass the resolved service instead of the container.
+
+sources/new-api-errors-receiver-function/receiver-function.ts:10:21 error NEO_UNKNOWN_CONTAINER
+NEO_UNKNOWN_CONTAINER: resolve receiver is not a known container
+Fix: The build cannot tell which container this receiver is. Call resolve on the const from defineBuilderConfig or on its createScope() result, annotate the receiver as typeof that const (for example c: typeof container), or pass the resolved service instead of the container.
+
+sources/new-api-errors-receiver-parameter/receiver-parameter.ts:8:10 error NEO_UNKNOWN_CONTAINER
+NEO_UNKNOWN_CONTAINER: resolve receiver is not a known container
+Fix: The build cannot tell which container this receiver is. Call resolve on the const from defineBuilderConfig or on its createScope() result, annotate the receiver as typeof that const (for example c: typeof container), or pass the resolved service instead of the container.
+
+sources/new-api-errors-receiver-property/receiver-property.ts:8:10 error NEO_UNKNOWN_CONTAINER
+NEO_UNKNOWN_CONTAINER: resolve receiver is not a known container
+Fix: The build cannot tell which container this receiver is. Call resolve on the const from defineBuilderConfig or on its createScope() result, annotate the receiver as typeof that const (for example c: typeof container), or pass the resolved service instead of the container.
+
+sources/new-api-migration-before/migration-before.ts:70:5 error NEO_FACTORY_DEPENDENCIES_REQUIRED
+NEO_FACTORY_DEPENDENCIES_REQUIRED: factory 'Report' requires a dependencies list.
+Fix: Add a dependencies list to the factory: dependencies: [] when it needs nothing, else the tokens it reads from its context.
+
+sources/new-api-migration-before/migration-before.ts:78:5 error NEO_FACTORY_DEPENDENCIES_REQUIRED
+NEO_FACTORY_DEPENDENCIES_REQUIRED: factory 'Client' requires a dependencies list.
+Fix: Add a dependencies list to the factory: dependencies: [] when it needs nothing, else the tokens it reads from its context.
+
+sources/new-api-migration-before/migration-before.ts:99:5 error NEO_FACTORY_DEPENDENCIES_REQUIRED
+NEO_FACTORY_DEPENDENCIES_REQUIRED: factory 'Handler' requires a dependencies list.
+Fix: Add a dependencies list to the factory: dependencies: [] when it needs nothing, else the tokens it reads from its context.
+
+sources/new-api-migration-before/migration-before.ts:111:16 error NEO_MISSING_PROVIDER
+NEO_MISSING_PROVIDER: 'Report' is not in container 'Container_23d60b58'
+Fix: Register 'Report' in this container, in a parent container (useContainer) or in an extended partial.
+
+sources/new-api-migration-before/migration-before.ts:115:18 error NEO_MISSING_PROVIDER
+NEO_MISSING_PROVIDER: 'Report' is not in container 'Container_23d60b58'
+Fix: Register 'Report' in this container, in a parent container (useContainer) or in an extended partial.
+
+sources/new-api-migration-before/migration-before.ts:117:20 error NEO_MISSING_PROVIDER
+NEO_MISSING_PROVIDER: 'Report' is not in container 'Container_23d60b58'
+Fix: Register 'Report' in this container, in a parent container (useContainer) or in an extended partial.
+
+sources/new-api-migration-before/migration-before.ts:121:5 error NEO_MISSING_PROVIDER
+NEO_MISSING_PROVIDER: 'Report' is not in container 'Container_23d60b58'
+Fix: Register 'Report' in this container, in a parent container (useContainer) or in an extended partial.
+
+sources/new-api-migration-before/migration-before.ts:129:5 error NEO_MISSING_PROVIDER
+NEO_MISSING_PROVIDER: 'Client' is not in container 'Container_18e7452a'
+Fix: Register 'Client' in this container, in a parent container (useContainer) or in an extended partial.
+
+sources/new-api-migration-before/migration-before.ts:134:25 error NEO_MISSING_PROVIDER
+NEO_MISSING_PROVIDER: 'Client' is not in container 'Container_18e7452a'
+Fix: Register 'Client' in this container, in a parent container (useContainer) or in an extended partial.
+
+sources/new-api-migration-before/migration-before.ts:138:5 error NEO_MISSING_PROVIDER
+NEO_MISSING_PROVIDER: 'Client' is not in container 'Container_18e7452a'
+Fix: Register 'Client' in this container, in a parent container (useContainer) or in an extended partial.
+
+sources/new-api-migration-before/migration-before.ts:144:24 error NEO_MISSING_PROVIDER
+NEO_MISSING_PROVIDER: 'Handler' is not in container 'Container_1a406106'
+Fix: Register 'Handler' in this container, in a parent container (useContainer) or in an extended partial.
+
+sources/new-api-migration-before/migration-before.ts:145:21 error NEO_MISSING_PROVIDER
+NEO_MISSING_PROVIDER: 'Handler' is not in container 'Container_1a406106'
+Fix: Register 'Handler' in this container, in a parent container (useContainer) or in an extended partial.
+
+sources/new-api-receiver-compatible/receiver-compatible.ts:8:10 error NEO_UNKNOWN_CONTAINER
+NEO_UNKNOWN_CONTAINER: resolve receiver is not a known container
+Fix: The build cannot tell which container this receiver is. Call resolve on the const from defineBuilderConfig or on its createScope() result, annotate the receiver as typeof that const (for example c: typeof container), or pass the resolved service instead of the container.
+

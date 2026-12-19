@@ -1,0 +1,5 @@
+Analyzing project: <repo>/packages/cli/tests/fixtures/host-output/clean-project/tsconfig.json
+🔍 Validating all dependency containers...
+Analysed 1 file(s), 1 container(s).
+📊 Graph written to: <repo>/packages/cli/tests/fixtures/host-output/clean-project/neosyringe-graph.html
+✅ Validation passed! No errors found.

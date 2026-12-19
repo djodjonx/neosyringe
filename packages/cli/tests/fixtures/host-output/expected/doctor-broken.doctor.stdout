@@ -1,0 +1,12 @@
+NeoSyringe doctor
+ERROR    typescript: typescript is not installed in this project or above it.
+  Fix: Install it: npm install -D typescript
+ERROR    neosyringe-packages: no NeoSyringe package is installed in this project or above it.
+  Fix: Install the runtime and the build plugin: npm install @djodjonx/neosyringe && npm install -D @djodjonx/neosyringe-plugin
+unknown  package-exports: no NeoSyringe package was resolved, so there is no export to check.
+ERROR    tsconfig: no tsconfig.json was found from the working directory.
+  Fix: Run from the project folder, or pass --project <path>.
+unknown  integration: no vite, rollup, webpack, rspack or nuxt config file in the working directory. An esbuild script or a ts-patch setup is not inspected.
+  Fix: Run neosyringe-check to validate the graph; doctor cannot tell how this project builds.
+
+Result: 3 error, 0 warning, 2 unknown. Exit code 1. Unknown means doctor could not prove it: it is not a success.
