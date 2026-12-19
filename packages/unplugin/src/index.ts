@@ -2,13 +2,13 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createUnplugin, type UnpluginOptions } from 'unplugin';
 import { textCallsResolve, type AnalysisError, type ValidationMode } from '@djodjonx/neosyringe-core/analyzer';
-import { diskFiles, selectBinding, SUPPORTED_TYPESCRIPT, type ResolvedProject } from '@djodjonx/neosyringe-core/context';
+import { diskFiles, SUPPORTED_TYPESCRIPT } from '@djodjonx/neosyringe-core/context';
 import { resolveDebugFlag, resolveTestOverridesFlag } from '@djodjonx/neosyringe-core/generator';
 import { canonicalPath, releaseGraphCache } from './analysisCache';
 import { usageErrorsAtBuildEnd, type BuildEndUsageReport } from './buildEndUsages';
 import { unsupportedRollupPlugin } from './bundlerSupport';
 import { firstLocation, formatBuildErrors, isNeoBuildError, type BuildLocation } from './buildErrors';
-import { bindingOf, projectWithoutTsconfig } from './compilerBinding';
+import { bindingOf, projectWithoutTsconfig, selectedBinding } from './compilerBinding';
 import { callsCanReachNeoSyringe, hasNeoSyringeMarkers, type FilterMemo } from './markerUtils';
 import { restoreBundle, type FoldedModule } from './foldedMap';
 import { lazyOnce } from './lazy';
@@ -392,7 +392,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
       // Rollup hands the input options to the hook: `@rollup/plugin-typescript` would compile the file before this plugin reads it.
       const unsupportedPlugin = unsupportedRollupPlugin(meta.framework, inputOptions);
       if (unsupportedPlugin !== undefined) throw new Error(unsupportedPlugin);
-      const selected = selectBinding();
+      const selected = selectedBinding();
       if ('unsupported' in selected) throw new Error(selected.unsupported);
       if (selected.unknown && !warnedTypeScript) {
         warnedTypeScript = true;

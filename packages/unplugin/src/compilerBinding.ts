@@ -1,17 +1,25 @@
-import { selectBinding, type CompilerBinding, type ResolvedProject } from '@djodjonx/neosyringe-core/context';
+import { installedCompiler, selectBinding, type CompilerBinding, type ResolvedProject, type SelectedBinding } from '@djodjonx/neosyringe-core/context';
 
-let selected: CompilerBinding | undefined;
+let kept: { version: string; picked: SelectedBinding } | undefined;
 
 /**
- * The binding of the installed compiler, selected once. A compiler outside the supported range is refused here with the same
- * message as the version check of `buildStart`: nothing reads a file with it.
+ * The selection for the installed compiler, made once per version: the binding, or the refusal, and the `unknown` verdict of a
+ * pre-release. `buildStart` reads the verdict from it, the transform and the session read the binding from it.
+ */
+export function selectedBinding(): SelectedBinding {
+  const { version } = installedCompiler();
+  if (kept?.version !== version) kept = { version, picked: selectBinding({ version }) };
+  return kept.picked;
+}
+
+/**
+ * The binding of the installed compiler. A compiler outside the supported range is refused here with the same message as the
+ * version check of `buildStart`: nothing reads a file with it.
  */
 export function bindingOf(): CompilerBinding {
-  if (selected) return selected;
-  const picked = selectBinding();
+  const picked = selectedBinding();
   if ('unsupported' in picked) throw new Error(picked.unsupported);
-  selected = picked.binding;
-  return selected;
+  return picked.binding;
 }
 
 /**
