@@ -1,5 +1,7 @@
 import type * as ts from 'typescript';
 import * as defaultTs from 'typescript';
+import type { Syntax } from './compiler';
+import { createSyntax } from './bindings/typescript-classic/syntax';
 
 // The public surface of `@djodjonx/neosyringe-core/context`: one name per line of scripts/ci/lib/core-exports.json.
 export {
@@ -38,6 +40,10 @@ export class TSContext {
 
   static set ts(instance: typeof ts) {
     this._ts = instance;
+  }
+
+  static syntax(): Syntax {
+    return createSyntax(defaultTs);
   }
 
   /**

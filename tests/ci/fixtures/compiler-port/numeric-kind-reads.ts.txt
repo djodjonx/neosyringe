@@ -1,0 +1,49 @@
+// An analyzer file that compares a node kind or flag with a number. A line that ends in `// hit` must be reported; no other line.
+import * as api from 'typescript';
+import type * as ts from 'typescript';
+import { TSContext } from '../TSContext';
+
+const { NodeFlags } = TSContext.ts;
+const Kinds = TSContext.ts.SyntaxKind;
+
+export function reads(node: ts.Node, list: ts.VariableDeclarationList, symbol: ts.Symbol, other: ts.Node): void {
+  if (node.kind === 80) return; // hit
+  if (node.kind !== TSContext.ts.SyntaxKind.Identifier) return; // hit
+  if (node.kind == api.SyntaxKind.CallExpression) return; // hit
+  if (api.SyntaxKind.Block != node.kind) return; // hit
+  if (node.kind < 10) return; // hit
+  if (node.kind >= Kinds.Block) return; // hit
+  if ((list.flags & TSContext.ts.NodeFlags.Const) !== 0) return; // hit
+  if (list.flags & NodeFlags.Let) return; // hit
+  if ((TSContext.ts.getCombinedModifierFlags(node as ts.Declaration) & TSContext.ts.ModifierFlags.Abstract) !== 0) return; // hit
+  const flags = TSContext.ts.getCombinedModifierFlags(node as ts.Declaration) | TSContext.ts.ModifierFlags.Export; // hit
+  void flags;
+  const kind = (other as ts.BinaryExpression).operatorToken.kind;
+  if (kind === 64) return; // hit
+  if (kind > TSContext.ts.SyntaxKind.FirstAssignment) return; // hit
+  const token = (node as ts.HeritageClause).token;
+  if (token === 96) return; // hit
+  const operator = (node as ts.PrefixUnaryExpression).operator;
+  if (operator !== 46) return; // hit
+  switch (node.kind) {
+    case TSContext.ts.SyntaxKind.Block: // hit
+      return;
+    case 80: // hit
+      return;
+    default:
+  }
+  const modifiers = node.flags;
+  if (modifiers === 0) return; // hit
+}
+
+export function clean(node: ts.Node, symbol: ts.Symbol, other: ts.Node): boolean {
+  if (symbol.flags & TSContext.ts.SymbolFlags.Alias) return true;
+  const kind = TSContext.syntax().kindOf(node);
+  if (kind === 'Identifier') return true;
+  switch (kind) {
+    case 'Block':
+      return false;
+    default:
+  }
+  return node === other || node.pos < 10;
+}

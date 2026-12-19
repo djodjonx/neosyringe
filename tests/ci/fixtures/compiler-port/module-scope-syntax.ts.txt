@@ -1,0 +1,26 @@
+// An analyzer file that holds a Syntax at module scope. A line that ends in `// hit <form>` must be reported as that form; no other line.
+import type { Syntax } from '../compiler';
+import { TSContext } from '../TSContext';
+import { createSyntax } from '../bindings/typescript-classic/syntax';
+
+const built = TSContext.syntax(); // hit a
+let created = createSyntax(TSContext.ts); // hit a
+var typed: Syntax | undefined; // hit b
+const annotated: Syntax = TSContext.syntax(); // hit a
+let cached: Syntax | undefined; // hit b
+let lazy;
+
+export function get(): Syntax {
+  lazy = TSContext.syntax(); // hit c
+  cached ??= TSContext.syntax(); // hit c
+  created = createSyntax(TSContext.ts); // hit c
+  return cached;
+}
+
+export class Holder {
+  static syntax: Syntax | undefined; // hit d
+  static other = TSContext.syntax(); // hit d
+  instance: Syntax = TSContext.syntax();
+}
+
+void [built, typed, annotated];

@@ -1,0 +1,27 @@
+// An analyzer file that builds a Syntax in a function and passes it down: no hit.
+import type { Syntax } from '../compiler';
+import { TSContext } from '../TSContext';
+
+let counter = 0;
+
+export function entry(): number {
+  const syntax = TSContext.syntax();
+  counter += 1;
+  return depth(syntax) + counter;
+}
+
+function depth(syntax: Syntax): number {
+  return syntax.kindOf({ pos: 0, end: 0 }) === 'Other' ? 1 : 0;
+}
+
+export class Reader {
+  private readonly syntax: Syntax;
+
+  constructor() {
+    this.syntax = TSContext.syntax();
+  }
+
+  read(): Syntax {
+    return this.syntax;
+  }
+}
