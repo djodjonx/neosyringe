@@ -109,7 +109,7 @@
     "SourceFile.getLineAndCharacterOfPosition": "syntax.positionOf",
     "SourceFile.isDeclarationFile": "syntax.hasFact",
     "SourceFile.statements": "syntax.childrenOf",
-    "SourceFile.text": "syntax.textOf",
+    "SourceFile.text": "syntax.fullTextOf",
     "SpreadElement.expression": "syntax.childOf",
     "StringLiteralType.value": "semantics.literalValueOf",
     "SubstitutionType.baseType": "semantics.substitutionBaseOf",
@@ -306,13 +306,13 @@
         "operation": "semantics.namesInScope"
       },
       {
-        "at": "packages/core/src/analyzer/parsers/InjectionParser.ts:734",
+        "at": "packages/core/src/analyzer/parsers/InjectionParser.ts:751",
         "operation": "semantics.isDefaultLibSymbol"
       }
     ],
     "Program.isSourceFileDefaultLibrary": [
       {
-        "at": "packages/core/src/analyzer/parsers/InjectionParser.ts:735",
+        "at": "packages/core/src/analyzer/parsers/InjectionParser.ts:752",
         "operation": "semantics.isDefaultLibSymbol"
       }
     ]
