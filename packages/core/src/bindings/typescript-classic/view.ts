@@ -1,5 +1,5 @@
 import type * as ts from 'typescript';
-import { CompilerViewClosedError, type ProgramView, type SourceFileRef } from '../../compiler';
+import { CompilerViewClosedError, recordProgram, type ProgramView, type SourceFileRef } from '../../compiler';
 import { guarded } from '../shared/guard';
 import { revisionOf } from '../shared/reads';
 import { createSemantics } from './semantics';
@@ -25,7 +25,7 @@ export function createView(compiler: Compiler, program: ts.Program): ProgramView
     before,
     keep,
   );
-  return {
+  const view: ProgramView = {
     get revision() {
       before();
       revision ??= revisionOf(program.getSourceFiles().flatMap((file) => [file.fileName, file.text]));
@@ -38,4 +38,7 @@ export function createView(compiler: Compiler, program: ts.Program): ProgramView
       closed = true;
     },
   };
+  // The classic program stays behind the view: a host that opened a view hands it to a call that reads a program.
+  recordProgram(view, program);
+  return view;
 }

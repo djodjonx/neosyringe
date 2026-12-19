@@ -2,7 +2,7 @@ import type * as ts from 'typescript';
 import { Analyzer, collectResolutionUsages, textCallsResolve } from '@djodjonx/neosyringe-core/analyzer';
 import { toTsDiagnostic } from './diagnostic';
 import { LSPLogger } from './logger';
-import { TSContext, checkTypeScript, unsupportedTypeScriptMessage } from '@djodjonx/neosyringe-core/context';
+import { TSContext, selectBinding } from '@djodjonx/neosyringe-core/context';
 
 /** What the plugin reads of `ts.server.PluginCreateInfo`: the language service, and the project when tsserver has one. */
 interface PluginInfo {
@@ -17,6 +17,7 @@ interface PluginInfo {
 function typescriptUnsupportedProxy(
   ts: typeof import('typescript'),
   info: PluginInfo,
+  message: string,
 ): ts.LanguageService {
   const proxy: ts.LanguageService = Object.create(null);
   for (const k of Object.keys(info.languageService) as Array<keyof ts.LanguageService>) {
@@ -33,7 +34,7 @@ function typescriptUnsupportedProxy(
       file: sourceFile,
       start: 0,
       length: 0,
-      messageText: unsupportedTypeScriptMessage(ts.version),
+      messageText: message,
       category: ts.DiagnosticCategory.Error,
       code: 9994,
     });
@@ -61,17 +62,17 @@ function analysisFailedDiagnostic(
 
 function init(modules: { typescript: typeof import('typescript') }) {
   const ts = modules.typescript;
-  const typescriptSupport = checkTypeScript(ts.version);
-  if (typescriptSupport !== 'unsupported') TSContext.ts = ts;
+  const selected = selectBinding({ version: ts.version, module: ts });
+  if (!('unsupported' in selected)) TSContext.ts = ts;
   let loggedUnsupportedTypeScript = false;
 
   function create(info: PluginInfo) {
-    if (typescriptSupport === 'unsupported') {
+    if ('unsupported' in selected) {
       if (!loggedUnsupportedTypeScript) {
         loggedUnsupportedTypeScript = true;
-        new LSPLogger(info.project?.projectService?.logger).error(unsupportedTypeScriptMessage(ts.version));
+        new LSPLogger(info.project?.projectService?.logger).error(selected.unsupported);
       }
-      return typescriptUnsupportedProxy(ts, info);
+      return typescriptUnsupportedProxy(ts, info, selected.unsupported);
     }
     // The project root makes the token ids identical to the ones of the build plugin. tsserver loads this module once and
     // calls `create` once per project: the analysis below gets the root of the project that created this service. A project

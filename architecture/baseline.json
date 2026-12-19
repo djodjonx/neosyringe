@@ -1,9 +1,6 @@
 {
   "layerViolations": [],
   "typescriptImports": [
-    "packages/cli/src/index.ts",
-    "packages/cli/src/tokensManifest.ts",
-    "packages/core/src/TSContext.ts",
     "packages/core/src/analyzer/Analyzer.ts",
     "packages/core/src/analyzer/collectors/resolutionUsages.ts",
     "packages/core/src/analyzer/errors/NeoTokenError.ts",
@@ -14,15 +11,11 @@
     "packages/core/src/analyzer/snapshot.ts",
     "packages/core/src/analyzer/tsDiagnostic.ts",
     "packages/core/src/model/graph.ts",
-    "packages/core/src/resolveProjectConfig.ts",
     "packages/unplugin/src/analysisCache.ts",
     "packages/unplugin/src/buildEndUsages.ts",
-    "packages/unplugin/src/index.ts",
-    "packages/unplugin/src/markerUtils.ts",
     "packages/unplugin/src/projectSession.ts",
     "packages/unplugin/src/session.ts",
-    "packages/unplugin/src/useInterfaceTransform.ts",
-    "packages/vscode-extension/src/analysis.ts"
+    "packages/unplugin/src/useInterfaceTransform.ts"
   ],
   "unlayeredFiles": [
     "packages/core/src/TSContext.ts",
@@ -40,7 +33,7 @@
     {
       "file": "packages/cli/src/index.ts",
       "name": "run",
-      "lines": 211
+      "lines": 210
     },
     {
       "file": "packages/core/src/analyzer/collectors/ConfigCollector.ts",
@@ -105,7 +98,7 @@
     {
       "file": "packages/unplugin/src/index.ts",
       "name": "<anonymous>:172",
-      "lines": 416
+      "lines": 411
     },
     {
       "file": "packages/unplugin/src/session.ts",
@@ -215,16 +208,6 @@
       "parameters": 6
     },
     {
-      "file": "packages/unplugin/src/markerUtils.ts",
-      "name": "namedReaches",
-      "parameters": 7
-    },
-    {
-      "file": "packages/unplugin/src/markerUtils.ts",
-      "name": "namespaceReaches",
-      "parameters": 6
-    },
-    {
       "file": "packages/unplugin/src/session.ts",
       "name": "attachRewrites",
       "parameters": 7
@@ -292,8 +275,25 @@
       }
     },
     "bindings": {
+      "CompilerHost": {
+        "getSourceFile": 1
+      },
+      "DiagnosticRelatedInformation": {
+        "code": 1,
+        "messageText": 2
+      },
       "LiteralType": {
         "value": 1
+      },
+      "ModuleKind": {
+        "ESNext": 1
+      },
+      "ModuleResolutionHost": {
+        "fileExists": 1,
+        "readFile": 1
+      },
+      "ModuleResolutionKind": {
+        "Bundler": 1
       },
       "Node": {
         "flags": 1,
@@ -307,6 +307,12 @@
       "ObjectType": {
         "objectFlags": 1
       },
+      "ParsedCommandLine": {
+        "errors": 1,
+        "fileNames": 1,
+        "options": 1,
+        "projectReferences": 1
+      },
       "Program": {
         "getSourceFiles": 2,
         "getTypeChecker": 1,
@@ -316,8 +322,18 @@
         "base10Value": 1,
         "negative": 1
       },
+      "ResolvedModule": {
+        "resolvedFileName": 1
+      },
+      "ResolvedModuleWithFailedLookupLocations": {
+        "resolvedModule": 1
+      },
       "ScriptReferenceHost": {
         "getSourceFile": 1
+      },
+      "ScriptTarget": {
+        "ES2020": 1,
+        "Latest": 1
       },
       "Signature": {
         "getDeclaration": 1,
@@ -342,6 +358,14 @@
       "SyntaxKind": {
         "FirstAssignment": 1,
         "LastAssignment": 1
+      },
+      "System": {
+        "directoryExists": 1,
+        "fileExists": 1,
+        "getCurrentDirectory": 1,
+        "getDirectories": 1,
+        "readFile": 1,
+        "realpath": 1
       },
       "Token": {
         "kind": 1
@@ -391,63 +415,44 @@
       },
       "ts": {
         "ElementFlags": 1,
+        "ModuleKind": 1,
+        "ModuleResolutionKind": 1,
         "NodeFlags": 1,
         "ObjectFlags": 1,
+        "ScriptTarget": 2,
         "SymbolFlags": 1,
         "SyntaxKind": 4,
         "TypeFlags": 2,
         "canHaveDecorators": 1,
         "canHaveModifiers": 1,
+        "config": 1,
+        "createCompilerHost": 1,
+        "createProgram": 2,
+        "createSourceFile": 2,
+        "error": 2,
+        "findConfigFile": 1,
+        "flattenDiagnosticMessageText": 2,
         "forEachChild": 1,
         "getDecorators": 1,
         "getModifiers": 1,
         "getNameOfDeclaration": 1,
         "isExpression": 1,
         "isExternalModule": 1,
-        "isSourceFile": 1
+        "isSourceFile": 1,
+        "parseJsonConfigFileContent": 1,
+        "readConfigFile": 1,
+        "resolveModuleName": 1,
+        "resolveProjectReferencePath": 1,
+        "sys": 4,
+        "version": 3
       }
     },
     "cli": {
       "DiagnosticRelatedInformation": {
-        "code": 1,
-        "messageText": 2
-      },
-      "ScriptReferenceHost": {
-        "getSourceFile": 1
-      },
-      "System": {
-        "fileExists": 1
+        "code": 1
       },
       "ts": {
-        "createProgram": 2,
-        "flattenDiagnosticMessageText": 2,
-        "sys": 1,
-        "version": 4
-      }
-    },
-    "core": {
-      "DiagnosticRelatedInformation": {
-        "messageText": 1
-      },
-      "ParsedCommandLine": {
-        "errors": 1,
-        "fileNames": 1,
-        "options": 1,
-        "projectReferences": 1
-      },
-      "System": {
-        "fileExists": 1,
-        "readFile": 1
-      },
-      "ts": {
-        "config": 1,
-        "error": 2,
-        "findConfigFile": 1,
-        "flattenDiagnosticMessageText": 1,
-        "parseJsonConfigFileContent": 1,
-        "readConfigFile": 1,
-        "resolveProjectReferencePath": 1,
-        "sys": 3
+        "version": 2
       }
     },
     "lsp": {
@@ -479,17 +484,14 @@
       },
       "ts": {
         "DiagnosticCategory": 2,
-        "version": 3
+        "version": 1
       }
     },
     "unplugin": {
       "CallExpression": {
         "arguments": 2,
-        "expression": 3,
+        "expression": 1,
         "typeArguments": 4
-      },
-      "ClassDeclaration": {
-        "name": 2
       },
       "CompilerHost": {
         "createHash": 1,
@@ -514,20 +516,6 @@
         "code": 1,
         "messageText": 1
       },
-      "ExportAssignment": {
-        "expression": 2,
-        "isExportEquals": 1
-      },
-      "ExportDeclaration": {
-        "exportClause": 9,
-        "isTypeOnly": 1,
-        "moduleSpecifier": 2
-      },
-      "ExportSpecifier": {
-        "isTypeOnly": 1,
-        "name": 3,
-        "propertyName": 6
-      },
       "ExpressionStatement": {
         "expression": 1
       },
@@ -535,39 +523,15 @@
         "Ts": 1,
         "Tsx": 1
       },
-      "ExternalModuleReference": {
-        "expression": 1
-      },
-      "Identifier": {
-        "text": 20
-      },
-      "ImportClause": {
-        "isTypeOnly": 2,
-        "name": 4,
-        "namedBindings": 2
-      },
-      "ImportDeclaration": {
-        "importClause": 4,
-        "moduleSpecifier": 3
-      },
-      "ImportEqualsDeclaration": {
-        "moduleReference": 2,
-        "name": 2
-      },
-      "ImportSpecifier": {
-        "isTypeOnly": 2,
-        "name": 3,
-        "propertyName": 3
-      },
       "LineAndCharacter": {
         "character": 3,
         "line": 3
       },
       "LiteralLikeNode": {
-        "text": 8
+        "text": 4
       },
       "ModuleKind": {
-        "ESNext": 2
+        "ESNext": 1
       },
       "ModuleResolutionHost": {
         "fileExists": 3,
@@ -575,19 +539,7 @@
         "realpath": 1
       },
       "ModuleResolutionKind": {
-        "Bundler": 2
-      },
-      "NamedExports": {
-        "elements": 2
-      },
-      "NamedImports": {
-        "elements": 2
-      },
-      "NamespaceExport": {
-        "name": 1
-      },
-      "NamespaceImport": {
-        "name": 2
+        "Bundler": 1
       },
       "Node": {
         "forEachChild": 1,
@@ -597,7 +549,7 @@
         "parent": 1
       },
       "ParenthesizedExpression": {
-        "expression": 2
+        "expression": 1
       },
       "Program": {
         "emit": 1,
@@ -608,56 +560,49 @@
         "getTypeChecker": 1
       },
       "PropertyAccessExpression": {
-        "expression": 2
+        "expression": 1
       },
       "ReadonlyTextRange": {
         "end": 1
       },
       "ResolvedModule": {
         "isExternalLibraryImport": 1,
-        "resolvedFileName": 2
+        "resolvedFileName": 1
       },
       "ResolvedModuleFull": {
         "extension": 2
       },
       "ResolvedModuleWithFailedLookupLocations": {
-        "resolvedModule": 2
+        "resolvedModule": 1
       },
       "ScriptReferenceHost": {
         "getCompilerOptions": 4,
         "getSourceFile": 6
       },
       "ScriptTarget": {
-        "ES2020": 2,
-        "Latest": 5
+        "ES2020": 1
       },
       "SourceFile": {
-        "fileName": 36,
+        "fileName": 21,
         "getLineAndCharacterOfPosition": 4,
         "getPositionOfLineAndCharacter": 1,
         "impliedNodeFormat": 1,
         "isDeclarationFile": 4,
         "languageVersion": 1,
-        "statements": 6,
+        "statements": 1,
         "text": 8
       },
       "Symbol": {
         "getName": 1
       },
-      "SyntaxKind": {
-        "ExportKeyword": 1
-      },
       "System": {
-        "fileExists": 5,
+        "fileExists": 4,
         "getCurrentDirectory": 1,
-        "readFile": 8,
+        "readFile": 6,
         "useCaseSensitiveFileNames": 2
       },
       "TaggedTemplateExpression": {
         "tag": 1
-      },
-      "Token": {
-        "kind": 1
       },
       "Type": {
         "aliasTypeArguments": 1,
@@ -672,76 +617,43 @@
         "NoTruncation": 1,
         "UseAliasDefinedOutsideCurrentScope": 1
       },
-      "VariableDeclaration": {
-        "name": 2
-      },
-      "VariableDeclarationList": {
-        "declarations": 1
-      },
-      "VariableStatement": {
-        "declarationList": 1
-      },
       "ts": {
         "DiagnosticCategory": 1,
         "Extension": 2,
-        "ModuleKind": 2,
-        "ModuleResolutionKind": 2,
-        "ScriptTarget": 7,
-        "SyntaxKind": 1,
+        "ModuleKind": 1,
+        "ModuleResolutionKind": 1,
+        "ScriptTarget": 1,
         "TypeFormatFlags": 2,
-        "canHaveModifiers": 1,
         "config": 1,
         "createCompilerHost": 4,
         "createModuleResolutionCache": 1,
         "createProgram": 3,
-        "createSourceFile": 9,
+        "createSourceFile": 4,
         "error": 1,
-        "findConfigFile": 2,
+        "findConfigFile": 1,
         "flattenDiagnosticMessageText": 1,
-        "forEachChild": 5,
+        "forEachChild": 3,
         "getDefaultLibFilePath": 1,
         "getModeForUsageLocation": 1,
-        "getModifiers": 1,
         "isAsExpression": 1,
-        "isCallExpression": 6,
-        "isClassDeclaration": 1,
-        "isElementAccessExpression": 2,
-        "isExportAssignment": 1,
-        "isExportDeclaration": 2,
+        "isCallExpression": 4,
+        "isElementAccessExpression": 1,
         "isExpressionStatement": 1,
         "isExternalModule": 1,
-        "isExternalModuleReference": 1,
-        "isFunctionDeclaration": 1,
-        "isIdentifier": 7,
-        "isImportDeclaration": 3,
-        "isImportEqualsDeclaration": 2,
-        "isNamedExports": 2,
-        "isNamedImports": 2,
-        "isNamespaceExport": 2,
-        "isNamespaceImport": 2,
+        "isIdentifier": 1,
+        "isImportDeclaration": 1,
         "isNonNullExpression": 1,
-        "isParenthesizedExpression": 2,
-        "isPropertyAccessExpression": 2,
+        "isParenthesizedExpression": 1,
+        "isPropertyAccessExpression": 1,
         "isSatisfiesExpression": 1,
-        "isStringLiteral": 6,
+        "isStringLiteral": 2,
         "isTaggedTemplateExpression": 1,
         "isTypeAssertionExpression": 1,
-        "isVariableStatement": 1,
         "parseJsonConfigFileContent": 1,
         "readConfigFile": 1,
-        "resolveModuleName": 2,
-        "sys": 17,
-        "version": 5
-      }
-    },
-    "vscode-extension": {
-      "DiagnosticRelatedInformation": {
-        "code": 1,
-        "messageText": 1
-      },
-      "ts": {
-        "createProgram": 1,
-        "flattenDiagnosticMessageText": 1
+        "resolveModuleName": 1,
+        "sys": 13,
+        "version": 1
       }
     }
   }

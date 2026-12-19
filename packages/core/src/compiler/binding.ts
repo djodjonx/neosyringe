@@ -1,0 +1,59 @@
+// The compiler binding: what core asks a compiler outside a program view. Types only. No import of `typescript`.
+import type { NodeRef } from './handles';
+import type { ProgramView } from './view';
+import type { Syntax } from './syntax';
+
+/** A source-file port: the disk by default (`diskFiles`). A caller may serve texts that are not on the disk. */
+export interface SourceFiles {
+  read(fileName: string): string | undefined;
+  exists(fileName: string): boolean;
+}
+
+/** One tsconfig, read. `options` is the compiler's own object: only the binding that read it opens it. */
+export interface ResolvedProject {
+  /** Empty when no tsconfig was found and the caller asked for the fallback. */
+  configPath: string;
+  root: string;
+  options: unknown;
+  fileNames: string[];
+  /** One entry per diagnostic of the parse, with the text flattened to lines. */
+  parseErrors: { code: number; text: string }[];
+  /** Absolute paths of `references`. Empty when the tsconfig lists none. */
+  references: string[];
+}
+
+/** What `resolveProject` reads. `project` is resolved from `cwd` and is not searched; without it the nearest `tsconfig.json` is. */
+export interface ProjectInput {
+  cwd: string;
+  project?: string;
+  /** The end of the message when no tsconfig is found. */
+  hint?: string;
+  /** No tsconfig found: give options that read a lone file (ESNext, Bundler, ES2020) instead of throwing. */
+  fallback?: boolean;
+}
+
+/** A file parsed on its own: no program, no types. */
+export interface ParsedFile {
+  syntax: Syntax;
+  root: NodeRef;
+}
+
+/** Called with the view a host just opened, inside its `try`: the `finally` that closes the view still runs when this throws. */
+export interface ViewHooks {
+  viewOpened(view: ProgramView): void;
+}
+
+export interface CompilerBinding {
+  readonly id: 'typescript-classic' | 'typescript-native';
+  readonly version: string;
+  /** The messages are the ones of `resolveProjectConfig`. */
+  resolveProject(input: ProjectInput): ResolvedProject;
+  parseFile(fileName: string, text: string): ParsedFile;
+  /** `files` serves the existence checks and the reads of the resolution; the disk when absent. */
+  resolveModule(specifier: string, fromFile: string, project: Pick<ResolvedProject, 'options'>, files?: SourceFiles): string | undefined;
+  /** One program, one view. The caller closes it. */
+  openView(project: Pick<ResolvedProject, 'options' | 'fileNames'>, files?: SourceFiles): ProgramView;
+}
+
+/** A binding, or the text of the refusal. `unknown` is a version this cannot compare (a pre-release): the binding is given and the host warns. */
+export type SelectedBinding = { binding: CompilerBinding; unknown?: true } | { unsupported: string };

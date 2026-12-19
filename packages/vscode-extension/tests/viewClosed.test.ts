@@ -1,18 +1,9 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import type { ViewHooks } from '@djodjonx/neosyringe-core/context';
 import { afterEach, describe, expect, it } from 'vitest';
-import { analyseProject as analyseOnBase } from '../src/analysis';
-
-// The base has no hook: these loose types stand in until the commit of the change, which gives the real signature.
-interface ProgramView {
-  close(): void;
-}
-const analyseProject = analyseOnBase as unknown as (
-  tsconfigPath: string,
-  workspaceRoot: string,
-  hooks?: { viewOpened(view: ProgramView): void },
-) => ReturnType<typeof analyseOnBase>;
+import { analyseProject } from '../src/analysis';
 
 // Acceptance line -> test (`describe::test`):
 // A6 analyseProject closes view once::the view is closed once when the analysis succeeds
@@ -38,7 +29,7 @@ function projectWith(files: Record<string, string>): string {
 }
 
 /** Counts the real `close` of each view the hook sees. `failure` is thrown after the wrap. */
-function counting(failure?: Error): { hooks: { viewOpened(view: ProgramView): void }; opened: number; closed: () => number } {
+function counting(failure?: Error): { hooks: ViewHooks; opened: number; closed: () => number } {
   const probe = { opened: 0, closed: 0 };
   return {
     get opened() {

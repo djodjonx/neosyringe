@@ -8,7 +8,7 @@ import {
   UnsupportedContainerShapeError,
   type AnalysisError,
 } from '@djodjonx/neosyringe-core/analyzer';
-import { checkTypeScript, unsupportedTypeScriptMessage } from '@djodjonx/neosyringe-core/context';
+import { selectBinding } from '@djodjonx/neosyringe-core/context';
 import { resolveDebugFlag, resolveTestOverridesFlag } from '@djodjonx/neosyringe-core/generator';
 import { hasNeoSyringeMarkers } from './markerUtils';
 import { isResolutionUsageError } from './buildEndUsages';
@@ -84,9 +84,9 @@ export default function neoSyringeTransformer(
   config: PluginConfig,
   { ts: tsInstance }: ProgramTransformerExtras,
 ): ts.Program {
-  if (checkTypeScript(tsInstance.version) === 'unsupported') {
-    throw new Error(unsupportedTypeScriptMessage(tsInstance.version));
-  }
+  // The compiler that runs this transformer is the one whose version is checked.
+  const selected = selectBinding({ version: tsInstance.version, module: tsInstance });
+  if ('unsupported' in selected) throw new Error(selected.unsupported);
   const compilerOptions = program.getCompilerOptions();
   // Reads a `debug` key from the plugin's own tsconfig.json entry, e.g.
   // { "transform": "@djodjonx/neosyringe-plugin/transformer", "debug": false }.
@@ -134,7 +134,7 @@ export default function neoSyringeTransformer(
   for (const sourceFile of analysisProgram.getSourceFiles()) {
     if (sourceFile.isDeclarationFile) continue;
     if (textCallsResolve(sourceFile.text)) canReachNeoSyringe = true;
-    if (!hasNeoSyringeMarkers(sourceFile.text)) continue;
+    if (!hasNeoSyringeMarkers(sourceFile.text, selected.binding)) continue;
     canReachNeoSyringe = true;
     let output: ReturnType<typeof runCompilationSession>;
     try {

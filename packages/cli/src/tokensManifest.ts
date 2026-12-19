@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import * as ts from 'typescript';
-import { collectTokenEntries, resolveProjectConfig } from '@djodjonx/neosyringe-core/analyzer';
+import { collectTokenEntries } from '@djodjonx/neosyringe-core/analyzer';
+import { diskFiles, installedCompiler, selectBinding, type ProgramView, type ViewHooks } from '@djodjonx/neosyringe-core/context';
 import { writeTokensManifest } from '@djodjonx/neosyringe-core/generator';
 
 export interface TokensManifestRequest {
@@ -9,14 +9,14 @@ export interface TokensManifestRequest {
   contractVersion?: string | undefined;
   project?: string | undefined;
   cwd: string;
-  /** Reuse the caller's program. Absent means a program is created here. */
-  program?: ts.Program;
+  /** Reuse the caller's view: this call opens none and closes none. Absent means a view is opened here and closed here. */
+  program?: ProgramView;
 }
 
 function packageRootOf(start: string): string {
   let dir = start;
   while (true) {
-    if (ts.sys.fileExists(path.join(dir, 'package.json'))) return dir;
+    if (diskFiles.exists(path.join(dir, 'package.json'))) return dir;
     const parent = path.dirname(dir);
     if (parent === dir) return start;
     dir = parent;
@@ -26,29 +26,38 @@ function packageRootOf(start: string): string {
 /**
  * `--tokens-manifest` writes protocol v1.
  * `--contract-version` is required and is not the package version.
+ * `hooks.viewOpened` is called with the view this call opened, inside the `try` whose `finally` closes it.
  */
-export function emitTokensManifest(request: TokensManifestRequest): string {
+export function emitTokensManifest(request: TokensManifestRequest, hooks?: ViewHooks): string {
   if (request.tokensManifest === undefined || request.tokensManifest === '' || request.tokensManifest.startsWith('--')) {
     throw new Error('--tokens-manifest <file> is required');
   }
   if (!request.contractVersion) {
     throw new Error('NEO_TOKEN_BOUNDARY_UNSUPPORTED: contract-version');
   }
-  const resolved = resolveProjectConfig(request.cwd, request.project, 'Use --project <path>.');
+  const compiler = installedCompiler(import.meta.url);
+  const selected = selectBinding({ version: compiler.version, module: compiler });
+  if ('unsupported' in selected) throw new Error(selected.unsupported);
+  const { binding } = selected;
+  const resolved = binding.resolveProject({ cwd: request.cwd, project: request.project, hint: 'Use --project <path>.' });
   if (resolved.parseErrors.length > 0) {
-    const messages = resolved.parseErrors.map((error) =>
-      ts.flattenDiagnosticMessageText(error.messageText, '\n'));
-    throw new Error(messages.join('\n'));
+    throw new Error(resolved.parseErrors.map((error) => error.text).join('\n'));
   }
-  const program = request.program ?? ts.createProgram(resolved.fileNames, resolved.options);
-  const packageRoot = packageRootOf(resolved.root);
-  const manifest = writeTokensManifest({
-    entries: collectTokenEntries(program, packageRoot, resolved.root),
-    packageRoot,
-    contractVersion: request.contractVersion,
-  });
-  const outFile = path.resolve(request.cwd, request.tokensManifest);
-  mkdirSync(path.dirname(outFile), { recursive: true });
-  writeFileSync(outFile, `${JSON.stringify(manifest, null, 2)}\n`);
-  return outFile;
+  const view = request.program ?? binding.openView(resolved);
+  const opened = request.program === undefined ? view : undefined;
+  try {
+    if (opened !== undefined) hooks?.viewOpened(opened);
+    const packageRoot = packageRootOf(resolved.root);
+    const manifest = writeTokensManifest({
+      entries: collectTokenEntries(view, packageRoot, resolved.root),
+      packageRoot,
+      contractVersion: request.contractVersion,
+    });
+    const outFile = path.resolve(request.cwd, request.tokensManifest);
+    mkdirSync(path.dirname(outFile), { recursive: true });
+    writeFileSync(outFile, `${JSON.stringify(manifest, null, 2)}\n`);
+    return outFile;
+  } finally {
+    opened?.close();
+  }
 }

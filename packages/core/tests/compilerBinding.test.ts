@@ -15,18 +15,7 @@ import { resolveProjectConfig } from '../src/resolveProjectConfig';
 //
 // The expected texts were copied from a run of `resolveProjectConfig` on the base (ea8b09a4), not rebuilt here.
 
-// The base has no `resolveProject`: this loose type stands in until the commit of the change, which gives the real one.
-interface Resolved {
-  configPath: string;
-  root: string;
-  options: unknown;
-  fileNames: string[];
-  parseErrors: { code: number; text: string }[];
-  references: string[];
-}
-const binding = createClassicBinding(ts) as unknown as {
-  resolveProject(input: { cwd: string; project?: string; hint?: string; fallback?: boolean }): Resolved;
-};
+const binding = createClassicBinding(ts);
 const scratch: string[] = [];
 
 afterEach(() => {

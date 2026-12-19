@@ -1,28 +1,9 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import * as context from '@djodjonx/neosyringe-core/context';
+import { selectBinding, type CompilerBinding, type SourceFiles } from '@djodjonx/neosyringe-core/context';
 import { afterEach, describe, expect, it } from 'vitest';
-import { callsCanReachNeoSyringe as callsOnBase, hasNeoSyringeMarkers as markersOnBase } from '../src/markerUtils';
-
-// The base has no binding: these loose types stand in until the commit of the change, which gives the real signatures.
-interface SourceFiles {
-  read(fileName: string): string | undefined;
-  exists(fileName: string): boolean;
-}
-interface Parsed {
-  readonly root: unknown;
-}
-interface CompilerBinding {
-  resolveProject(input: { cwd: string; fallback?: boolean }): unknown;
-  parseFile(fileName: string, text: string): Parsed;
-}
-const callsCanReachNeoSyringe = callsOnBase as unknown as (
-  input: string,
-  fileName: string,
-  options: { binding: CompilerBinding; files: SourceFiles; project: unknown },
-) => boolean;
-const hasNeoSyringeMarkers = markersOnBase as unknown as (input: string | Parsed, binding?: CompilerBinding) => boolean;
+import { callsCanReachNeoSyringe, hasNeoSyringeMarkers } from '../src/markerUtils';
 
 // Acceptance line -> test (`describe::test`):
 // A3 marker filter through binding::a file with no marker reads nothing, whatever it holds
@@ -51,11 +32,11 @@ function countingFiles(): { files: SourceFiles; reads: string[]; checks: string[
   const reads: string[] = [];
   const checks: string[] = [];
   const files: SourceFiles = {
-    read: (fileName: string) => {
+    read: (fileName) => {
       reads.push(fileName);
       return existsSync(fileName) ? readFileSync(fileName, 'utf8') : undefined;
     },
-    exists: (fileName: string) => {
+    exists: (fileName) => {
       checks.push(fileName);
       return existsSync(fileName) && statSync(fileName).isFile();
     },
@@ -64,7 +45,7 @@ function countingFiles(): { files: SourceFiles; reads: string[]; checks: string[
 }
 
 function bindingOf(): CompilerBinding {
-  const picked = (context as unknown as { selectBinding(): { binding: CompilerBinding } | { unsupported: string } }).selectBinding();
+  const picked = selectBinding();
   if ('unsupported' in picked) throw new Error(picked.unsupported);
   return picked.binding;
 }

@@ -23,3 +23,21 @@ export interface ProgramView {
   /** A second call does nothing. */
   close(): void;
 }
+
+// A registered symbol, not a module-level map: two copies of core (a host that loads one beside the analyzer's) read the same record.
+const PROGRAM = Symbol.for('neosyringe.view.program');
+
+/** The binding that made `view` records the program behind it: a host that opened a view hands it to a call that reads a program. */
+export function recordProgram(view: ProgramView, program: object): void {
+  Object.defineProperty(view, PROGRAM, { value: program });
+}
+
+/** True for a view that a binding made and recorded. */
+export function isRecordedView(source: object): source is ProgramView {
+  return Reflect.has(source, PROGRAM);
+}
+
+/** The program behind a view of a binding, or `source` itself when it is not a recorded view. */
+export function programOf<P extends object>(source: P | ProgramView): P {
+  return isRecordedView(source) ? (Reflect.get(source, PROGRAM) as P) : source;
+}

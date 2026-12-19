@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as ts from 'typescript';
+import { diskFiles } from '@djodjonx/neosyringe-core/context';
+import { bindingOf } from '../src/compilerBinding';
 import { callsCanReachNeoSyringe, hasNeoSyringeMarkers } from '../src/markerUtils';
 import { neoSyringePlugin } from '../src/index';
 
@@ -132,7 +134,7 @@ describe('hasNeoSyringeMarkers', () => {
     writeFileSync(path.join(dir, 'foreign-barrel.ts'), `export { defineBuilderConfig } from './foreign';\n`);
     writeFileSync(path.join(dir, 'other-pkg-barrel.ts'), `export { defineBuilderConfig } from 'other-pkg';\n`);
 
-    const reach = (file: string, code: string): boolean => callsCanReachNeoSyringe(code, path.join(dir, file), options);
+    const reach = (file: string, code: string): boolean => callsCanReachNeoSyringe(code, path.join(dir, file), { binding: bindingOf(), files: diskFiles, project: { options } });
 
     expect(
       reach(
@@ -216,7 +218,7 @@ describe('hasNeoSyringeMarkers', () => {
       `import { defineBuilderConfig } from '@djodjonx/neosyringe';\nexport = defineBuilderConfig;\n`,
     );
 
-    const reach = (file: string, code: string): boolean => callsCanReachNeoSyringe(code, path.join(dir, file), options);
+    const reach = (file: string, code: string): boolean => callsCanReachNeoSyringe(code, path.join(dir, file), { binding: bindingOf(), files: diskFiles, project: { options } });
 
     expect(reach('direct.ts', `import d from './expdef';\nexport const c = d({});\n`)).toBe(true);
     expect(reach('alias.ts', `import d from './aliasdef';\nexport const c = d({});\n`)).toBe(true);

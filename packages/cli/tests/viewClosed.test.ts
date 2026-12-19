@@ -3,24 +3,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { ProgramView } from '../../core/src/compiler';
+import type { ProgramView, ViewHooks } from '../../core/src/compiler';
 import { resolveProjectConfig } from '../../core/src/resolveProjectConfig';
-import { TSContext } from '../../core/src/TSContext';
+import { selectBinding } from '../../core/src/TSContext';
 import { emitUnderRoot } from '../../core/tests/emitUnderRoot';
 import { createFastProgram, warmLibCache } from '../../core/tests/fastProgram';
-import * as entry from '../src/index';
-import { emitTokensManifest as emitOnBase } from '../src/tokensManifest';
-
-// The base has no hook and does not export `run`: these loose types stand in until the commit of the change, which gives
-// the real signatures and the compile proof.
-interface Hooks {
-  viewOpened(view: ProgramView): void;
-}
-const run = (entry as unknown as { run: (argv: string[], hooks?: Hooks) => number | Promise<number> }).run;
-const emitTokensManifest = emitOnBase as unknown as (
-  request: { tokensManifest: string; contractVersion: string; cwd: string; program?: ProgramView },
-  hooks?: Hooks,
-) => string;
+import { run } from '../src/index';
+import { emitTokensManifest } from '../src/tokensManifest';
 
 // Acceptance line -> test (`describe::test`):
 // A6 view closed once::the check closes its view once when the analysis succeeds
@@ -59,7 +48,7 @@ const TOKEN = {
 };
 
 /** A hook that counts the real `close` of each view it sees, and throws `failure` after wrapping it when given. */
-function counting(failure?: Error): { hooks: { viewOpened(view: ProgramView): void }; opened: ProgramView[]; closed: () => number } {
+function counting(failure?: Error): { hooks: ViewHooks; opened: ProgramView[]; closed: () => number } {
   const opened: ProgramView[] = [];
   let closed = 0;
   return {
@@ -127,7 +116,10 @@ describe('emitTokensManifest closes its view', () => {
     const resolved = resolveProjectConfig(root);
     const program = createFastProgram(resolved.fileNames, resolved.options);
     emitUnderRoot(program, root);
-    const view = TSContext.view(program);
+    // A view of the binding, as the check hands one to the manifest: the program behind it is recorded.
+    const picked = selectBinding();
+    if ('unsupported' in picked) throw new Error(picked.unsupported);
+    const view = picked.binding.openView(picked.binding.resolveProject({ cwd: root }));
     let closed = 0;
     const close = view.close.bind(view);
     view.close = () => {

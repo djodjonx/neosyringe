@@ -1,15 +1,6 @@
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import * as context from '../src/TSContext';
-
-// The base has no `selectBinding`: these loose types stand in until the commit of the change, which gives the real ones.
-interface Binding {
-  id: string;
-  version: string;
-  parseFile(fileName: string, text: string): { syntax: { kindOf(node: unknown): string }; root: unknown };
-}
-type Picked = { unsupported: string } | { binding: Binding; unknown?: true };
-const selectBinding = (context as unknown as { selectBinding: (installed?: { version: string; module?: typeof ts }) => Picked }).selectBinding;
+import { selectBinding } from '../src/TSContext';
 
 // Acceptance line -> test (`describe::test`):
 // A4 selectBinding by version::7.1.2, 5.8.0, 5.9.2 and 6.1.0 are unsupported with the exact message and no binding
