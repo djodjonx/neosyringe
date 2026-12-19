@@ -237,6 +237,23 @@ describe('B10 changelog and migration', () => {
     expect(page).toContain('GeneratorOptions');
   });
 
+  it('B10 MG-48 is a migration row and a breaking changelog entry', () => {
+    const changelog = read('contributing/release/candidate-changelog.md');
+    const migration = read(TABLE);
+    const named = ['analysisErrors', 'AnalysisError', 'origin', 'line', 'character', 'node', 'sourceFile'];
+    const entry = changelog.split('\n').filter((line) => line.startsWith('- ') && line.includes('**Breaking** [MG-48]'));
+    expect(entry).toHaveLength(1);
+    expect(entry[0]).toContain('@djodjonx/neosyringe-plugin');
+    for (const name of named) expect(entry[0], `changelog names ${name}`).toContain(name);
+    const row = migration.split('\n').filter((line) => line.startsWith('|') && line.includes('(MG-48)'));
+    expect(row).toHaveLength(1);
+    for (const name of named) expect(row[0], `migration row names ${name}`).toContain(name);
+    // The page of the site tells the same without the id: the errors of a failed build are plain data.
+    const page = read('docs/guide/upgrading.md');
+    expect(page).toContain('analysisErrors');
+    expect(page).toContain('origin');
+  });
+
   it('B10 MG-43 is a migration row and a breaking changelog entry', () => {
     const changelog = read('contributing/release/candidate-changelog.md');
     const migration = read(TABLE);
