@@ -3,6 +3,7 @@ import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { GraphValidator } from '../../src/generator/GraphValidator';
 import { analysisContext } from '../helpers/analysisContext';
+import { spanTextOf, tracked } from '../helpers/spanText';
 
 /**
  * Tests for missing dependency validation.
@@ -26,7 +27,7 @@ describe('MissingDependencyValidator', () => {
       return parsed;
     };
 
-    return ts.createProgram([fileName], {}, compilerHost);
+    return tracked(ts.createProgram([fileName], {}, compilerHost));
   }
 
   describe('partialConfig', () => {
@@ -545,7 +546,7 @@ describe('MissingDependencyValidator', () => {
         return orig.call(host, name, v);
       };
       host.fileExists = (f) => Object.keys(files).some(k => f.endsWith(k.replace('./', ''))) || ts.sys.fileExists(f);
-      return ts.createProgram(Object.keys(files), {}, host);
+      return tracked(ts.createProgram(Object.keys(files), {}, host));
     }
 
     it('detects missing injection when provider is a named import', () => {
@@ -629,7 +630,7 @@ describe('MissingDependencyValidator', () => {
         const [error] = errors;
         expect(error.type).toBe('unsupported');
         expect(error.containerId).toBeUndefined();
-        expect(error.node.getText()).toBe('token: One');
+        expect(spanTextOf(error)).toBe('token: One');
         expect(error.context?.reason).toBe('multi-only-parameter');
         expect(error.context?.tokenText).toContain('IPlugin');
         expect(error.context?.chain).toEqual(['One', 'IPlugin']);
@@ -654,7 +655,7 @@ describe('MissingDependencyValidator', () => {
       expect(twoParams).toHaveLength(2);
       expect(twoParams[0].message).toContain("'a'");
       expect(twoParams[1].message).toContain("'b'");
-      expect(twoParams[1].node).toBe(twoParams[0].node);
+      expect(twoParams[1].origin).toEqual(twoParams[0].origin);
 
       // Inherited through `extends`: two containers on one partial, one error each.
       const inherited = multiErrors(`${HEAD}
@@ -664,8 +665,8 @@ describe('MissingDependencyValidator', () => {
         export const a = defineBuilderConfig({ extends: [partial], injections: [ { token: One } ] });
         export const b = defineBuilderConfig({ extends: [partial], injections: [ { token: One } ] });`);
       expect(inherited).toHaveLength(2);
-      expect(inherited.map((error) => error.node.getText())).toEqual(['token: One', 'token: One']);
-      expect(inherited[0].node).not.toBe(inherited[1].node);
+      expect(inherited.map((error) => spanTextOf(error))).toEqual(['token: One', 'token: One']);
+      expect(inherited[0].origin.start).not.toBe(inherited[1].origin.start);
     });
 
     it('a mixed token keeps its one mixed error in both orders, beside a multi-only consumer that gets the new code', () => {
@@ -682,7 +683,7 @@ describe('MissingDependencyValidator', () => {
         expect(errors).toHaveLength(1);
         expect(errors[0].type).toBe('duplicate');
         expect(errors[0].code).toBeUndefined();
-        expect(errors[0].node.getText()).toBe(second.replace(/,$/, ''));
+        expect(spanTextOf(errors[0])).toBe(second.replace(/,$/, ''));
       }
       // Control: the same consumer on a multi-only token (no single registration) gets the new code.
       const only = multiErrors(`${HEAD}
@@ -729,7 +730,7 @@ describe('MissingDependencyValidator', () => {
         ] });`;
       const analyzer = multiErrors(source);
       expect(analyzer).toHaveLength(1);
-      expect(analyzer[0].node.getText()).toBe('token: One');
+      expect(spanTextOf(analyzer[0])).toBe('token: One');
       expect(shown(graphErrors(source))).toEqual(shown(analyzer));
     });
 

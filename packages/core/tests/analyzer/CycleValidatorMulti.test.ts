@@ -2,13 +2,14 @@ import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { analysisContext } from '../helpers/analysisContext';
+import { spanTextOf, tracked } from '../helpers/spanText';
 
 function createProgram(fileName: string, content: string): ts.Program {
   const host = ts.createCompilerHost({});
   const orig = host.getSourceFile.bind(host);
   host.getSourceFile = (n, l) =>
     n === fileName ? ts.createSourceFile(fileName, content, l, true) : orig(n, l);
-  return ts.createProgram([fileName], {}, host);
+  return tracked(ts.createProgram([fileName], {}, host));
 }
 
 describe('CycleValidator — multi-injection tokens', () => {
@@ -40,7 +41,7 @@ describe('CycleValidator — multi-injection tokens', () => {
     ).toBe(true);
     // Exactly one error, anchored on the one contribution.
     expect(cycleErrors.map(e => e.message)).toEqual(['Circular dependency detected: IPlugin -> IPlugin']);
-    expect(cycleErrors.map(e => e.node.getText())).toEqual([
+    expect(cycleErrors.map(e => spanTextOf(e))).toEqual([
       '{ token: useInterface<IPlugin>(), provider: PluginA, multi: true }',
     ]);
   });
@@ -99,7 +100,7 @@ describe('CycleValidator — multi-injection tokens', () => {
       'Circular dependency detected: IPlugin -> IPlugin',
       'Circular dependency detected: IPlugin -> IPlugin',
     ]);
-    expect(cycleErrors.map(e => e.node.getText())).toEqual([
+    expect(cycleErrors.map(e => spanTextOf(e))).toEqual([
       '{ token: useInterface<IPlugin>(), provider: PluginA, multi: true }',
       '{ token: useInterface<IPlugin>(), provider: PluginB, multi: true }',
     ]);

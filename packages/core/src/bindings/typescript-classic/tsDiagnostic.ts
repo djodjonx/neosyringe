@@ -5,9 +5,8 @@ import {
   stableCodeOf,
   stableSeverityOf,
   toActionableDiagnostic,
-} from './errors';
-import { TSContext } from '../TSContext';
-import type { AnalysisError, AnalysisErrorType } from './types';
+} from '../../app/diagnosticParts';
+import type { AnalysisError, AnalysisErrorType } from '../../model/graph';
 
 const NeoSyringeErrorCode = {
   Unsupported: 9994,
@@ -49,8 +48,7 @@ export function toTsDiagnostic(
   error: AnalysisError,
   sourceFile: ts.SourceFile,
 ): ts.Diagnostic {
-  const { start, end } = TSContext.syntax().spanOf(error.node);
-  const length = end - start;
+  const { start, length } = error.origin;
   const code = getErrorCode(error.type);
   const actionable = toActionableDiagnostic(error);
   const relatedInformation = [chainLineOf(actionable), fixLineOf(actionable)].flatMap((line) => (

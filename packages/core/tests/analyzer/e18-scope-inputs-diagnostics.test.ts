@@ -9,6 +9,7 @@ import { containerIROf } from '../../src/analyzer/ir';
 import type { AnalysisError } from '../../src/analyzer/types';
 import { analysisContext } from '../helpers/analysisContext';
 import { TSContext } from '../../src/TSContext';
+import { spanTextOf, tracked } from '../helpers/spanText';
 
 /**
  * E18 `scopeInputs` in the analyzer: a literal list of interface and property tokens is read, and everything else is
@@ -214,7 +215,7 @@ function createProgram(sources: Map<string, string>): ts.Program {
     baseUrl: REPO,
     paths: { '@djodjonx/neosyringe': ['packages/neosyringe/src/index.ts'] },
   };
-  return ts.createProgram([...sources.keys()], options);
+  return tracked(ts.createProgram([...sources.keys()], options));
 }
 
 const CODES = new Set([
@@ -230,9 +231,8 @@ function found(errors: readonly AnalysisError[]): string[] {
   return errors
     .filter((error) => CODES.has(stableCodeOf(error) ?? ''))
     .map((error) => {
-      const position = error.sourceFile.getLineAndCharacterOfPosition(error.node.getStart(error.sourceFile));
-      const text = error.node.getText().replace(/\s+/g, ' ');
-      return `${stableCodeOf(error)} ${position.line + 1}:${position.character + 1} ${text}`;
+      const text = spanTextOf(error).replace(/\s+/g, ' ');
+      return `${stableCodeOf(error)} ${error.line + 1}:${error.character + 1} ${text}`;
     });
 }
 

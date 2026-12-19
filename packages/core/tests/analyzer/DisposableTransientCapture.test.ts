@@ -700,7 +700,7 @@ describe('DisposableTransientCapture', () => {
     const partB = captured(named(graphs, 'PartB').errors);
     expect(partA).toHaveLength(1);
     expect(partB).toHaveLength(1);
-    expect(partA[0]?.node.getStart()).toBe(partB[0]?.node.getStart());
+    expect(partA[0].origin.start).toBe(partB[0].origin.start);
   });
 
   it('P7b listing paths report the shared partial once', () => {

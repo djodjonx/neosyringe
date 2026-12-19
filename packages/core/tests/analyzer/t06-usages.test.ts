@@ -7,6 +7,7 @@ import { sameFile, tsPath } from '../helpers/tsPath';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import type { AnalysisError, ConfigGraph } from '../../src/analyzer/types';
 import { analysisContext } from '../helpers/analysisContext';
+import { spanTextOf, tracked } from '../helpers/spanText';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const ROOT = path.join(process.cwd(), 't06-virtual');
@@ -441,7 +442,7 @@ function createProgram(sources: Map<string, string>): ts.Program {
       '@t06/part': [path.relative(REPO, F2_PART).split(path.sep).join('/')],
     },
   };
-  return ts.createProgram([...sources.keys()], options);
+  return tracked(ts.createProgram([...sources.keys()], options));
 }
 
 function usageErrors(errors: readonly AnalysisError[]): AnalysisError[] {
@@ -484,8 +485,8 @@ describe('T06 usages par conteneur', () => {
       `NEO_MISSING_PROVIDER: 'IFoo' is not in container '${containerB.containerKey}'`,
     );
     expect(missing[0]?.containerId).toBe(containerB.containerKey);
-    expect(tsPath(missing[0]?.sourceFile.fileName ?? '')).toBe(tsPath(A01_B));
-    expect(missing[0]?.node.getText()).toContain('containerB.resolve');
+    expect(tsPath(missing[0].origin.file ?? '')).toBe(tsPath(A01_B));
+    expect(spanTextOf(missing[0])).toContain('containerB.resolve');
     expect(bar).toHaveLength(0);
     expect(usageErrors(analyzer.extractForFile(A01_A).errors)).toHaveLength(0);
     expect(usageErrors(again.errors).map((error) => error.message)).toEqual(
@@ -514,7 +515,7 @@ describe('T06 usages par conteneur', () => {
     expect(missing[0]?.code).toBe('NEO_MISSING_PROVIDER');
     expect(missing[0]?.containerId).toBe(useKey);
     expect(missing[0]?.containerId).not.toBe(regKey);
-    expect(tsPath(missing[0]?.sourceFile.fileName ?? '')).toBe(tsPath(A03_USE));
+    expect(tsPath(missing[0].origin.file ?? '')).toBe(tsPath(A03_USE));
     expect(usageErrors(registered.errors)).toHaveLength(0);
   });
 
@@ -529,14 +530,14 @@ describe('T06 usages par conteneur', () => {
       (config) => config.name === 'containerB' && sameFile(config.sourceFile.fileName, A05),
     );
     if (!containerB) throw new Error('missing config containerB');
-    const alias = strict.find((error) => error.node.getText().startsWith('c.resolve'));
-    const followed = strict.find((error) => error.node.getText().startsWith('same.resolve'));
-    const computed = strict.find((error) => error.node.getText().includes('getContainer()'));
-    const parameter = strict.find((error) => error.node.getText().startsWith('box.resolve'));
-    const unrelated = strict.find((error) => error.node.getText().includes('unrelated.resolve'));
-    const loose = strict.find((error) => error.node.getText().includes('loose.resolve'));
-    const promise = strict.find((error) => error.node.getText().startsWith('Promise.resolve'));
-    const factory = strict.find((error) => error.node.getText().includes('context.resolve'));
+    const alias = strict.find((error) => spanTextOf(error).startsWith('c.resolve'));
+    const followed = strict.find((error) => spanTextOf(error).startsWith('same.resolve'));
+    const computed = strict.find((error) => spanTextOf(error).includes('getContainer()'));
+    const parameter = strict.find((error) => spanTextOf(error).startsWith('box.resolve'));
+    const unrelated = strict.find((error) => spanTextOf(error).includes('unrelated.resolve'));
+    const loose = strict.find((error) => spanTextOf(error).includes('loose.resolve'));
+    const promise = strict.find((error) => spanTextOf(error).startsWith('Promise.resolve'));
+    const factory = strict.find((error) => spanTextOf(error).includes('context.resolve'));
 
     expect(alias?.code).toBe('NEO_MISSING_PROVIDER');
     expect(alias?.containerId).toBe(containerB.containerKey);
@@ -568,12 +569,12 @@ describe('T06 usages par conteneur', () => {
 
   it('T06-A06 resolve and resolveAll', () => {
     const errors = usageErrors(analyzer.extractForFile(A06).errors);
-    const multiResolve = errors.find((error) => error.node.getText().startsWith('box.resolve('));
-    const singleAll = errors.find((error) => error.node.getText().includes('resolveAll(useInterface<ISingle>'));
-    const multiAll = errors.find((error) => error.node.getText().includes('resolveAll(useInterface<IMulti>'));
-    const singleResolve = errors.find((error) => error.node.getText().includes('box.resolve(useInterface<ISingle>'));
+    const multiResolve = errors.find((error) => spanTextOf(error).startsWith('box.resolve('));
+    const singleAll = errors.find((error) => spanTextOf(error).includes('resolveAll(useInterface<ISingle>'));
+    const multiAll = errors.find((error) => spanTextOf(error).includes('resolveAll(useInterface<IMulti>'));
+    const singleResolve = errors.find((error) => spanTextOf(error).includes('box.resolve(useInterface<ISingle>'));
 
-    const absentAll = errors.find((error) => error.node.getText().includes('resolveAll(useInterface<IUnused>'));
+    const absentAll = errors.find((error) => spanTextOf(error).includes('resolveAll(useInterface<IUnused>'));
 
     expect(multiResolve?.code).toBe('NEO_MULTI_REQUIRES_RESOLVE_ALL');
     expect(multiResolve?.message).toBe("NEO_MULTI_REQUIRES_RESOLVE_ALL: 'IMulti' is multi; use resolveAll");
@@ -585,8 +586,8 @@ describe('T06 usages par conteneur', () => {
     // Parent resolveAll delegation is a runtime concern of another task.
     // The parent multi stays in the multi set so resolve still reports it.
     const parent = usageErrors(analyzer.extractForFile(A06_PARENT).errors);
-    const parentAll = parent.find((error) => error.node.getText().includes('resolveAll'));
-    const parentOne = parent.find((error) => error.node.getText().startsWith('childMulti.resolve('));
+    const parentAll = parent.find((error) => spanTextOf(error).includes('resolveAll'));
+    const parentOne = parent.find((error) => spanTextOf(error).startsWith('childMulti.resolve('));
     expect(parentAll).toBeUndefined();
     expect(parentOne?.code).toBe('NEO_MULTI_REQUIRES_RESOLVE_ALL');
   });
@@ -600,9 +601,9 @@ describe('T06 usages par conteneur', () => {
     for (const fileName of cases) {
       const errors = usageErrors(analyzer.extractForFile(fileName).errors);
       const kept = errors.find((error) =>
-        error.node.getText().includes('IFoo') || error.node.getText().includes('IExt'),
+        spanTextOf(error).includes('IFoo') || spanTextOf(error).includes('IExt'),
       );
-      const missing = errors.find((error) => error.node.getText().includes('IBar'));
+      const missing = errors.find((error) => spanTextOf(error).includes('IBar'));
       expect(kept).toBeUndefined();
       expect(missing?.code).toBe('NEO_MISSING_PROVIDER');
     }
@@ -610,8 +611,8 @@ describe('T06 usages par conteneur', () => {
 
   it('T06-F6 reassigned let is unknown', () => {
     const errors = usageErrors(analyzer.extractForFile(F6_LET).errors);
-    const reassigned = errors.find((error) => error.node.getText().startsWith('c.resolve'));
-    const stable = errors.find((error) => error.node.getText().startsWith('stable.resolve'));
+    const reassigned = errors.find((error) => spanTextOf(error).startsWith('c.resolve'));
+    const stable = errors.find((error) => spanTextOf(error).startsWith('stable.resolve'));
     expect(reassigned?.code).toBe('NEO_UNKNOWN_CONTAINER');
     expect(reassigned?.severity).toBe('error');
     expect(stable).toBeUndefined();
@@ -620,10 +621,10 @@ describe('T06 usages par conteneur', () => {
   it('T06-F7 default export container', () => {
     const direct = usageErrors(analyzer.extractForFile(F7_USE).errors);
     const viaId = usageErrors(analyzer.extractForFile(F7_ID_USE).errors);
-    const present = direct.find((error) => error.node.getText().includes('IFoo'));
-    const absent = direct.find((error) => error.node.getText().includes('IBar'));
-    const presentId = viaId.find((error) => error.node.getText().includes('IFoo'));
-    const absentId = viaId.find((error) => error.node.getText().includes('IBar'));
+    const present = direct.find((error) => spanTextOf(error).includes('IFoo'));
+    const absent = direct.find((error) => spanTextOf(error).includes('IBar'));
+    const presentId = viaId.find((error) => spanTextOf(error).includes('IFoo'));
+    const absentId = viaId.find((error) => spanTextOf(error).includes('IBar'));
     expect(present).toBeUndefined();
     expect(absent?.code).toBe('NEO_MISSING_PROVIDER');
     expect(presentId).toBeUndefined();
@@ -647,12 +648,12 @@ describe('T06 usages par conteneur', () => {
     const importedErrors = usageErrors(imported.errors);
     const importedKey = keyOf(imported.configs, 'container', TQ_DEF);
 
-    expect(sameErrors.map((error) => error.node.getText())).toEqual(['c.resolve(B)']);
+    expect(sameErrors.map((error) => spanTextOf(error))).toEqual(['c.resolve(B)']);
     expect(sameErrors[0]?.code).toBe('NEO_MISSING_PROVIDER');
     expect(sameErrors[0]?.severity).toBe('error');
     expect(sameErrors[0]?.message).toBe(`NEO_MISSING_PROVIDER: 'B' is not in container '${sameKey}'`);
     expect(sameErrors[0]?.containerId).toBe(sameKey);
-    expect(importedErrors.map((error) => error.node.getText())).toEqual(['c.resolve(B)']);
+    expect(importedErrors.map((error) => spanTextOf(error))).toEqual(['c.resolve(B)']);
     expect(importedErrors[0]?.code).toBe('NEO_MISSING_PROVIDER');
     expect(importedErrors[0]?.message).toBe(`NEO_MISSING_PROVIDER: 'B' is not in container '${importedKey}'`);
     expect(importedErrors[0]?.containerId).toBe(importedKey);
@@ -664,7 +665,7 @@ describe('T06 usages par conteneur', () => {
     const local = keyOf(result.configs, 'container', TQ2);
     const qualified = keyOf(result.configs, 'container', TQ_DEF);
 
-    expect(errors.map((error) => error.node.getText())).toEqual([
+    expect(errors.map((error) => spanTextOf(error))).toEqual([
       'this.param.resolve(B)',
       'this.field.resolve(B)',
       'this.declared.resolve(B)',
@@ -688,7 +689,7 @@ describe('T06 usages par conteneur', () => {
     const b = keyOf(result.configs, 'b', TQ3);
 
     expect(a).not.toBe(b);
-    expect(errors.map((error) => `${error.node.getText()} ${error.containerId}`)).toEqual([
+    expect(errors.map((error) => `${spanTextOf(error)} ${error.containerId}`)).toEqual([
       `c1.resolve(B) ${a}`,
       `c2.resolve(B) ${a}`,
       `x.resolve(B) ${a}`,
@@ -699,7 +700,7 @@ describe('T06 usages par conteneur', () => {
 
   it('T06-TQ4 let, parameter, Container, unannotated stay unknown', () => {
     const errors = usageErrors(analyzer.extractForFile(TQ4).errors);
-    const byText = (text: string) => errors.find((error) => error.node.getText() === text);
+    const byText = (text: string) => errors.find((error) => spanTextOf(error) === text);
 
     expect(byText('c.resolve(B)')?.code).toBe('NEO_MISSING_PROVIDER');
     expect(errors.map((error) => error.code)).toEqual([
@@ -709,7 +710,7 @@ describe('T06 usages par conteneur', () => {
       'NEO_UNKNOWN_CONTAINER',
       'NEO_UNKNOWN_CONTAINER',
     ]);
-    expect(errors.map((error) => error.node.getText())).toEqual([
+    expect(errors.map((error) => spanTextOf(error))).toEqual([
       'c.resolve(B)',
       'c.resolve(B)',
       'c.resolve(B)',
@@ -724,14 +725,14 @@ describe('T06 usages par conteneur', () => {
       const result = new Analyzer(program, analysisContext({ validation })).extractForFile(TQ5);
       const errors = usageErrors(result.errors);
       const key = keyOf(result.configs, 'container', TQ5);
-      const typeofReceiver = errors.filter((error) => error.node.getText() === 'c.resolve(B)');
+      const typeofReceiver = errors.filter((error) => spanTextOf(error) === 'c.resolve(B)');
       const generic = errors.filter((error) => error.code === 'NEO_UNKNOWN_CONTAINER');
 
       expect(typeofReceiver).toHaveLength(1);
       expect(typeofReceiver[0]?.code).toBe('NEO_MISSING_PROVIDER');
       expect(typeofReceiver[0]?.severity).toBe('error');
       expect(typeofReceiver[0]?.containerId).toBe(key);
-      expect(generic.map((error) => error.node.getText())).toEqual(['c.resolve(A)', 'c.resolve(A)']);
+      expect(generic.map((error) => spanTextOf(error))).toEqual(['c.resolve(A)', 'c.resolve(A)']);
       expect(generic.every((error) => error.severity === (validation === 'strict' ? 'error' : 'warning'))).toBe(
         true,
       );
@@ -740,8 +741,8 @@ describe('T06 usages par conteneur', () => {
 
   it('a user class with method createScope() is ignored', () => {
     const errors = usageErrors(analyzer.extractForFile(P5_SCOPE).errors);
-    const box = errors.find((error) => error.node.getText().startsWith('box.createScope'));
-    const constructed = errors.find((error) => error.node.getText().includes('new ForeignScope()'));
+    const box = errors.find((error) => spanTextOf(error).startsWith('box.createScope'));
+    const constructed = errors.find((error) => spanTextOf(error).includes('new ForeignScope()'));
     expect(box).toBeUndefined();
     expect(constructed).toBeUndefined();
   });

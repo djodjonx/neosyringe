@@ -455,7 +455,7 @@ describe('T02 identité des tokens', () => {
       const error = tokenErrors[0];
       if (error === undefined) throw new Error('diagnostic missing');
       expect(error.message.startsWith('NEO_TOKEN_UNSUPPORTED:')).toBe(true);
-      expect(error.node.getStart(error.sourceFile)).toBe(source.indexOf(`{ token: ${name} }`));
+      expect(error.origin.start).toBe(source.indexOf(`{ token: ${name} }`));
     }
   });
 

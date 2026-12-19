@@ -8,6 +8,7 @@ import { Analyzer } from '../../src/analyzer/Analyzer';
 import { fixHintOf, toActionableDiagnostic } from '../../src/analyzer/errors';
 import type { AnalysisError } from '../../src/analyzer/types';
 import { analysisContext } from '../helpers/analysisContext';
+import { spanTextOf, tracked } from '../helpers/spanText';
 
 /**
  * G07 the fix of an error that shares a code with other causes is told by a structured sub-reason on the error
@@ -92,7 +93,7 @@ beforeAll(() => {
   mkdirSync(root, { recursive: true });
   file = path.join(root, 'app.ts');
   writeFileSync(file, SOURCE);
-  const program = ts.createProgram([file], {
+  const program = tracked(ts.createProgram([file], {
     target: ts.ScriptTarget.ES2020,
     module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler,
@@ -101,7 +102,7 @@ beforeAll(() => {
     noEmit: true,
     baseUrl: REPO,
     paths: { '@djodjonx/neosyringe': ['packages/neosyringe/src/index.ts'] },
-  });
+  }));
   errors = new Analyzer(program, analysisContext()).extractAllErrors();
 });
 
@@ -117,11 +118,11 @@ function hintAt(code: string, context: string, target: string = context): string
   const start = SOURCE.indexOf(context) + context.lastIndexOf(target);
   expect(SOURCE.indexOf(context), `missing ${context}`).toBeGreaterThanOrEqual(0);
   const matches = errors.filter(
-    (error) => error.code === code && error.node.getStart(error.sourceFile) === start,
+    (error) => error.code === code && error.origin.start === start,
   );
   expect(
     matches.map((error) => error.message),
-    `errors of ${code} at ${target}; every error: ${JSON.stringify(errors.map((error) => [error.code, error.node.getStart(error.sourceFile), error.node.getText().slice(0, 30)]))}`,
+    `errors of ${code} at ${target}; every error: ${JSON.stringify(errors.map((error) => [error.code, error.origin.start, spanTextOf(error).slice(0, 30)]))}`,
   ).toHaveLength(1);
   const [match] = matches;
   return match === undefined ? undefined : toActionableDiagnostic(match).hint;
@@ -215,7 +216,7 @@ describe('G07 NEO_UNDECLARED_FACTORY_DEP: one fix per reason', () => {
     const at = (needle: string): AnalysisError | undefined => {
       const start = SOURCE.indexOf(needle);
       expect(start, `missing ${needle}`).toBeGreaterThanOrEqual(0);
-      return errors.find((error) => error.code === 'NEO_UNDECLARED_FACTORY_DEP' && error.node.getStart(error.sourceFile) === start);
+      return errors.find((error) => error.code === 'NEO_UNDECLARED_FACTORY_DEP' && error.origin.start === start);
     };
 
     const undeclared = at('ctx.resolve(Needed)');

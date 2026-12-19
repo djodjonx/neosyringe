@@ -109,8 +109,7 @@ function pluginFailure(dir: string, file: string, source: string): PluginFailure
         const carried = error as { analysisErrors?: Array<Parameters<typeof isResolutionUsageError>[0]> };
         const first = carried.analysisErrors?.[0];
         if (!first) throw error;
-        const at = first.sourceFile.getLineAndCharacterOfPosition(first.node.getStart(first.sourceFile));
-        return { code: first.code, line: at.line + 1, column: at.character + 1, usage: isResolutionUsageError(first) };
+        return { code: first.code, line: first.line + 1, column: first.character + 1, usage: isResolutionUsageError(first) };
       }
     };
     const transform = plugin.transform as (code: string, id: string) => unknown;

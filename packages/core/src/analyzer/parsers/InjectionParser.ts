@@ -1,7 +1,7 @@
 import type { ts } from '../shared/plainFacts';
 import { declarationNodes } from '../shared/plainFacts';
 import type { Syntax } from '../../compiler';
-import type { AliasTarget, AnalysisContext, TokenId, AnalysisError, CopiedBinding, FactoryDependency, SourceOrigin, TypeReference } from '../types';
+import type { AliasTarget, AnalysisContext, TokenId, LocatedError, CopiedBinding, FactoryDependency, SourceOrigin, TypeReference } from '../types';
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { TokenResolverService } from '../shared/TokenResolverService';
 import { containerKeyFor } from '../shared/registrationGraph';
@@ -100,9 +100,9 @@ export interface ParsedInjection {
   opaque?: boolean;
   /** Arrow or function expression, zero parameters, and the body does not mention `arguments`. */
   factoryParameterless?: true;
-  dependenciesWarning?: AnalysisError;
+  dependenciesWarning?: LocatedError;
   /** What a strict build found wrong in the calls the factory makes on its context. The registration is kept. */
-  contextErrors?: AnalysisError[];
+  contextErrors?: LocatedError[];
   ownership?: 'owned' | 'borrowed';
   /** Only an alias has one: the token it stands for. */
   aliasTarget?: AliasTarget;
@@ -112,8 +112,8 @@ interface FactoryContract {
   readonly __factory: true;
   factoryDependencies: FactoryDependency[];
   opaque?: boolean;
-  dependenciesWarning?: AnalysisError;
-  contextErrors?: AnalysisError[];
+  dependenciesWarning?: LocatedError;
+  contextErrors?: LocatedError[];
 }
 
 /** What the properties of one registration say, before any of them is judged. */
@@ -169,7 +169,7 @@ function namedToken(resolve: () => TokenId | null): TokenId | null {
 /**
  * Shared injection parser for both ConfigParser (code generation path) and
  * ConfigCollector (LSP modular path). Extracts and validates a single injection
- * object literal, returning a ParsedInjection or an AnalysisError if invalid.
+ * object literal, returning a ParsedInjection or an LocatedError if invalid.
  */
 export class InjectionParser {
   private readonly syntax: Syntax;
@@ -188,7 +188,7 @@ export class InjectionParser {
     obj: ts.ObjectLiteralExpression,
     sourceFile: ts.SourceFile,
     marker: ConfigMarker,
-  ): ParsedInjection | AnalysisError | null {
+  ): ParsedInjection | LocatedError | null {
     // 1. Extract properties
     const props = this.readProperties(obj, sourceFile, marker);
     if (!('__props' in props)) return props;
@@ -222,7 +222,7 @@ export class InjectionParser {
   }
 
   /** The properties of a registration, in the order they are written. The first one that is not read is the error. */
-  private readProperties(obj: ts.ObjectLiteralExpression, sourceFile: ts.SourceFile, marker: ConfigMarker): RegistrationProps | AnalysisError {
+  private readProperties(obj: ts.ObjectLiteralExpression, sourceFile: ts.SourceFile, marker: ConfigMarker): RegistrationProps | LocatedError {
     const props: RegistrationProps = {
       __props: true,
       lifecycle: 'singleton',
@@ -246,7 +246,7 @@ export class InjectionParser {
     props: RegistrationProps,
     entry: { name: string; initializer: ts.Expression },
     sourceFile: ts.SourceFile,
-  ): AnalysisError | undefined {
+  ): LocatedError | undefined {
     const { name, initializer } = entry;
     switch (name) {
       case 'useExisting': props.aliasNode = initializer; return undefined;
@@ -287,7 +287,7 @@ export class InjectionParser {
     sourceFile: ts.SourceFile,
     props: RegistrationProps,
     tokenNode: ts.Expression,
-  ): TokenRead | AnalysisError | null {
+  ): TokenRead | LocatedError | null {
     const { providerNode } = props;
     const resolvedTokenNode = this.tokenResolverService.resolveToInitializer(tokenNode) ?? tokenNode;
     let tokenId: TokenId | null = null;
@@ -334,7 +334,7 @@ export class InjectionParser {
     sourceFile: ts.SourceFile,
     props: RegistrationProps,
     read: TokenRead,
-  ): ParsedInjection | AnalysisError {
+  ): ParsedInjection | LocatedError {
     const { tokenNode, resolvedTokenNode, tokenId, tokenText, tokenSymbol, isInterfaceToken } = read;
     const valueNode = props.valueNode as ts.Expression;
     if (isInterfaceToken) {
@@ -392,7 +392,7 @@ export class InjectionParser {
     sourceFile: ts.SourceFile,
     props: RegistrationProps,
     shape: ProvidedShape,
-  ): ParsedInjection | AnalysisError {
+  ): ParsedInjection | LocatedError {
     const { read, useFactory } = shape;
     const { tokenNode, resolvedTokenNode, tokenId, tokenText, tokenSymbol, isInterfaceToken, isValueToken } = read;
     const { providerNode, lifecycle } = props;
@@ -493,7 +493,7 @@ export class InjectionParser {
     props: RegistrationProps,
     tokenNode: ts.Expression,
     sourceFile: ts.SourceFile,
-  ): { symbol: SymbolRef | undefined } | AnalysisError {
+  ): { symbol: SymbolRef | undefined } | LocatedError {
     const { providerNode } = props;
     if (registrationType === 'factory') return { symbol: undefined };
     if (providerNode) {
@@ -523,9 +523,9 @@ export class InjectionParser {
     tokenNode: ts.Expression,
     aliasNode: ts.Expression,
     props: RegistrationProps,
-  ): ParsedInjection | AnalysisError {
+  ): ParsedInjection | LocatedError {
     const { isScoped, declared } = props;
-    const unsupported = (message: string): AnalysisError => ({
+    const unsupported = (message: string): LocatedError => ({
       type: 'unsupported',
       code: 'NEO_CONFIG_UNSUPPORTED',
       message: `NEO_CONFIG_UNSUPPORTED: ${message}`,
@@ -613,7 +613,7 @@ export class InjectionParser {
     return undefined;
   }
 
-  private propertyShapeError(node: ts.Node, sourceFile: ts.SourceFile, marker: ConfigMarker): AnalysisError {
+  private propertyShapeError(node: ts.Node, sourceFile: ts.SourceFile, marker: ConfigMarker): LocatedError {
     return {
       type: 'unsupported',
       code: 'NEO_CONFIG_UNSUPPORTED',
@@ -633,7 +633,7 @@ export class InjectionParser {
     return 'this expression';
   }
 
-  private scalarError(node: ts.Node, sourceFile: ts.SourceFile, sentence: string): AnalysisError {
+  private scalarError(node: ts.Node, sourceFile: ts.SourceFile, sentence: string): LocatedError {
     return {
       type: 'unsupported',
       code: 'NEO_CONFIG_UNSUPPORTED',
@@ -648,7 +648,7 @@ export class InjectionParser {
     tokenNode: ts.Expression,
     registrationNode: ts.ObjectLiteralExpression,
     sourceFile: ts.SourceFile
-  ): AnalysisError | null {
+  ): LocatedError | null {
     if (!this.syntax.is(tokenNode, 'CallExpression')) return null;
     const typeArguments = children<ts.TypeNode>(this.syntax, tokenNode, 'typeArguments');
     if (typeArguments.length === 0) return null;
@@ -834,7 +834,7 @@ export class InjectionParser {
     providerNode: ts.Expression,
     registrationNode: ts.ObjectLiteralExpression,
     sourceFile: ts.SourceFile
-  ): AnalysisError | null {
+  ): LocatedError | null {
     const typeArguments = children<ts.TypeNode>(this.syntax, tokenCall, 'typeArguments');
     if (typeArguments.length === 0) return null;
 
@@ -916,7 +916,7 @@ export class InjectionParser {
     providerNode: ts.Expression | undefined,
     tokenText: string,
     sourceFile: ts.SourceFile,
-  ): AnalysisError | FactoryContract {
+  ): LocatedError | FactoryContract {
     let dependenciesNode: ts.Expression | undefined;
     for (const prop of children<ts.ObjectLiteralElementLike>(this.syntax, obj, 'properties')) {
       const entry = this.plainAssignment(prop);
@@ -974,7 +974,7 @@ export class InjectionParser {
     obj: ts.ObjectLiteralExpression,
     tokenText: string,
     sourceFile: ts.SourceFile,
-  ): AnalysisError | { __deps: true; deps: FactoryDependency[] } {
+  ): LocatedError | { __deps: true; deps: FactoryDependency[] } {
     const containerId = this.enclosingContainerId(obj);
     const deps: FactoryDependency[] = [];
     for (const element of children<ts.Expression>(this.syntax, array, 'elements')) {
@@ -1008,7 +1008,7 @@ export class InjectionParser {
     tokenText: string,
     obj: ts.ObjectLiteralExpression,
     sourceFile: ts.SourceFile,
-  ): AnalysisError {
+  ): LocatedError {
     return {
       type: 'unsupported',
       code: 'NEO_CONFIG_UNSUPPORTED',
@@ -1052,7 +1052,7 @@ export class InjectionParser {
     tokenText: string,
     obj: ts.ObjectLiteralExpression,
     sourceFile: ts.SourceFile,
-  ): AnalysisError | undefined {
+  ): LocatedError | undefined {
     if (!this.isFunctionLiteral(providerNode)) {
       return undefined;
     }
@@ -1093,11 +1093,11 @@ export class InjectionParser {
     deps: readonly FactoryDependency[],
     tokenText: string,
     sourceFile: ts.SourceFile,
-  ): AnalysisError[] {
+  ): LocatedError[] {
     if (!this.isFunctionLiteral(providerNode)) return [];
     const paramSymbol = this.factoryParameterSymbol(providerNode);
     if (!paramSymbol) return [];
-    const errors: AnalysisError[] = [];
+    const errors: LocatedError[] = [];
     const check = (token: ts.Expression, node: ts.Node, method: 'resolve' | 'resolveAll'): void => {
       // A token the build cannot read (a string, an object, a collision) is the run time guard's: no diagnostic here.
       let tokenId: TokenId | null;

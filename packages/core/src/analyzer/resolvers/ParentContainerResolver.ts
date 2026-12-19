@@ -1,4 +1,4 @@
-import type { BorrowedRegistration, ConfigGraph, DependencyGraph, DependencyNode, ServiceDefinition, TokenId } from '../types';
+import type { BorrowedRegistration, ConfigGraph, LocatedGraph, DependencyNode, ServiceDefinition, TokenId } from '../types';
 import { exportedRootIds } from '../parsers/ConfigParser';
 import type { CompilerTableWriter } from '../compilerTable';
 
@@ -8,7 +8,7 @@ import type { CompilerTableWriter } from '../compilerTable';
  */
 function recordClassToken(
   table: CompilerTableWriter,
-  graph: DependencyGraph,
+  graph: LocatedGraph,
   tokenId: TokenId,
   service: ServiceDefinition | undefined,
 ): void {
@@ -35,7 +35,7 @@ function recordClassToken(
  * ```typescript
  * const resolver = new ParentContainerResolver((parent) => buildParentGraph(parent));
  *
- * const graph: DependencyGraph = { ... };
+ * const graph: LocatedGraph = { ... };
  * resolver.extractFromConfig(parentConfig, graph);
  *
  * // graph.parentProvidedTokens now contains all tokens from the parent
@@ -44,20 +44,20 @@ function recordClassToken(
 export class ParentContainerResolver {
   constructor(
     /** Builds the unresolved graph of a parent config from the snapshot. The same parent may be asked for many times. */
-    private parentGraphOf: (parent: ConfigGraph) => DependencyGraph,
+    private parentGraphOf: (parent: ConfigGraph) => LocatedGraph,
     private readonly table: CompilerTableWriter,
-    private resolveParentGraph?: (graph: DependencyGraph) => void,
+    private resolveParentGraph?: (graph: LocatedGraph) => void,
   ) {}
 
   /** Unresolved parent graph. Constructor edges are filled the first time a capture walk needs them. */
-  private readonly parentGraphs = new WeakMap<DependencyGraph, DependencyGraph>();
-  private readonly resolvedParents = new WeakSet<DependencyGraph>();
+  private readonly parentGraphs = new WeakMap<LocatedGraph, LocatedGraph>();
+  private readonly resolvedParents = new WeakSet<LocatedGraph>();
 
   /** Parent registrations, with constructor edges resolved on this call only. */
-  ancestorNodes(child: DependencyGraph): DependencyNode[] {
+  ancestorNodes(child: LocatedGraph): DependencyNode[] {
     const nodes: DependencyNode[] = [];
-    const seen = new Set<DependencyGraph>();
-    let host: DependencyGraph | undefined = child;
+    const seen = new Set<LocatedGraph>();
+    let host: LocatedGraph | undefined = child;
     while (host && !seen.has(host)) {
       seen.add(host);
       const parent = this.parentGraphs.get(host);
@@ -75,7 +75,7 @@ export class ParentContainerResolver {
     return nodes;
   }
 
-  private linkParent(child: DependencyGraph, parent: DependencyGraph): void {
+  private linkParent(child: LocatedGraph, parent: LocatedGraph): void {
     this.parentGraphs.set(child, parent);
   }
 
@@ -86,7 +86,7 @@ export class ParentContainerResolver {
    * @param parent - The collected config named by `useContainer`
    * @param graph - The dependency graph to populate with parent tokens
    */
-  extractFromConfig(parent: ConfigGraph, graph: DependencyGraph): void {
+  extractFromConfig(parent: ConfigGraph, graph: LocatedGraph): void {
     // Ensure parentProvidedTokens is initialized before any sub-call populates it
     if (!graph.parentProvidedTokens) {
       graph.parentProvidedTokens = new Set();
@@ -166,7 +166,7 @@ export class ParentContainerResolver {
    * Copies only the parent's exported roots. Private registrations stay on the parent.
    * ADR006 lines 45-46.
    */
-  private copyClosedParent(parentGraph: DependencyGraph, graph: DependencyGraph): void {
+  private copyClosedParent(parentGraph: LocatedGraph, graph: LocatedGraph): void {
     const exposed = exportedRootIds(parentGraph);
     const allow = new Set<TokenId>([...exposed.single, ...exposed.multi]);
     const take = (tokenId: TokenId, node: DependencyNode | undefined) => {
@@ -188,7 +188,7 @@ export class ParentContainerResolver {
   }
 
   /** Async work that a child must cascade into. Pruned providers do not count. */
-  private exposedAsync(parentGraph: DependencyGraph, allow: Set<TokenId>): boolean {
+  private exposedAsync(parentGraph: LocatedGraph, allow: Set<TokenId>): boolean {
     for (const [tokenId, node] of parentGraph.nodes) {
       if (allow.has(tokenId) && node.service.isAsync) return true;
     }
@@ -200,7 +200,7 @@ export class ParentContainerResolver {
   }
 
   /** Records parent registrations borrowed by the child. The container id is the parent key. */
-  private recordBorrowed(parentGraph: DependencyGraph, graph: DependencyGraph, allow?: Set<TokenId>): void {
+  private recordBorrowed(parentGraph: LocatedGraph, graph: LocatedGraph, allow?: Set<TokenId>): void {
     const containerId = parentGraph.containerKey;
     if (!containerId) return;
     const borrowed: BorrowedRegistration[] = [];
@@ -221,7 +221,7 @@ export class ParentContainerResolver {
   }
 
   /** Minimal local check — avoids a reverse dependency on the generator package. */
-  private hasAsyncFactories(graph: DependencyGraph): boolean {
+  private hasAsyncFactories(graph: LocatedGraph): boolean {
     for (const node of graph.nodes.values()) {
       if (node.service.isAsync) return true;
     }
@@ -243,7 +243,7 @@ export class ParentContainerResolver {
    * @param tokens - Token ids read from the declared type by the collector
    * @param graph - The graph to populate with declared tokens
    */
-  extractFromDeclaredTokens(tokens: ReadonlySet<TokenId> | undefined, graph: DependencyGraph): void {
+  extractFromDeclaredTokens(tokens: ReadonlySet<TokenId> | undefined, graph: LocatedGraph): void {
     if (!tokens) return;
 
     graph.parentProvidedTokens ??= new Set();

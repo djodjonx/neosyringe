@@ -1,6 +1,5 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import * as ts from 'typescript';
 import type { AnalysisError } from '@djodjonx/neosyringe-core/analyzer';
 import { formatBuildErrors } from '../src/buildErrors';
 
@@ -17,18 +16,12 @@ const TEXT = [
   '',
 ].join('\n');
 
-/** An analysis error anchored on the `{ ... }` of the injection at `line` (1-based). */
-function errorAt(line: number, fields: Omit<AnalysisError, 'node' | 'sourceFile'>): AnalysisError {
-  const sourceFile = ts.createSourceFile(FILE, TEXT, ts.ScriptTarget.Latest, true);
-  const start = sourceFile.getPositionOfLineAndCharacter(line - 1, 4);
-  let found: ts.Node | undefined;
-  const visit = (node: ts.Node): void => {
-    if (found === undefined && node.getStart(sourceFile) === start && ts.isObjectLiteralExpression(node)) found = node;
-    ts.forEachChild(node, visit);
-  };
-  visit(sourceFile);
-  if (found === undefined) throw new Error(`no injection at line ${line}`);
-  return { ...fields, node: found, sourceFile };
+/** An analysis error anchored on the `{ ... }` of the injection at `line` (1-based): plain fields only, no compiler object. */
+function errorAt(line: number, fields: Pick<AnalysisError, 'type' | 'message' | 'code' | 'context'>): AnalysisError {
+  const lines = TEXT.split('\n');
+  const text = (lines[line - 1] ?? '').trim().replace(/,$/, '');
+  const start = lines.slice(0, line - 1).reduce((offset, row) => offset + row.length + 1, 0) + 4;
+  return { ...fields, origin: { file: FILE, start, length: text.length }, line: line - 1, character: 4 };
 }
 
 const DUPLICATE = (): AnalysisError =>

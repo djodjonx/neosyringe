@@ -1,6 +1,6 @@
 import type { ts } from '../shared/plainFacts';
 import type { NodeRef, Syntax } from '../../compiler';
-import type { AnalysisError, ConfigGraph, DependencyGraph, DependencyNode, ServiceDefinition, TokenId } from '../types';
+import type { LocatedError, ConfigGraph, AnyGraph, DependencyNode, ServiceDefinition, TokenId } from '../types';
 import type { IValidator, ValidationContext } from './Validator';
 import type { CompilerTable } from '../compilerTable';
 import { getSimpleName } from '../utils/TokenUtils';
@@ -16,7 +16,7 @@ interface Edge {
 interface CaptureWalk {
   captor: View;
   registry: Map<TokenId, View[]>;
-  errors: AnalysisError[];
+  errors: LocatedError[];
   reported: Set<string>;
 }
 
@@ -41,10 +41,10 @@ interface CaptureSite {
   label: string;
 }
 
-const sites = new WeakMap<DependencyGraph, Map<NodeRef, CaptureSite>>();
+const sites = new WeakMap<AnyGraph, Map<NodeRef, CaptureSite>>();
 
 /** Records the container key and label while this graph still owns them. */
-export function rememberCaptureSites(graph: DependencyGraph, table: CompilerTable): void {
+export function rememberCaptureSites(graph: AnyGraph, table: CompilerTable): void {
   const map = sites.get(graph) ?? new Map<NodeRef, CaptureSite>();
   sites.set(graph, map);
   const site: CaptureSite = {
@@ -63,7 +63,7 @@ export function rememberCaptureSites(graph: DependencyGraph, table: CompilerTabl
   }
 }
 
-function captureSite(graph: DependencyGraph, node: ts.Node): CaptureSite {
+function captureSite(graph: AnyGraph, node: ts.Node): CaptureSite {
   return sites.get(graph)?.get(node) ?? {
     containerId: graph.containerKey,
     label: graph.containerName ?? graph.containerId,
@@ -102,7 +102,7 @@ export class DisposableTransientCaptureValidator implements IValidator {
   private parentTokens: Set<TokenId> | undefined;
   private loadAncestors: (() => readonly DependencyNode[]) | undefined;
   private ancestorsLoaded = false;
-  private siteGraph: DependencyGraph | undefined;
+  private siteGraph: AnyGraph | undefined;
   private container: CaptureSite = { label: 'container' };
 
   constructor(
@@ -111,7 +111,7 @@ export class DisposableTransientCaptureValidator implements IValidator {
     private readonly table: CompilerTable,
   ) {}
 
-  validate(config: ConfigGraph, context: ValidationContext): AnalysisError[] {
+  validate(config: ConfigGraph, context: ValidationContext): LocatedError[] {
     this.parentTokens = undefined;
     this.loadAncestors = undefined;
     this.ancestorsLoaded = false;
@@ -136,9 +136,9 @@ export class DisposableTransientCaptureValidator implements IValidator {
   }
 
   validateGraph(
-    graph: DependencyGraph,
+    graph: AnyGraph,
     loadAncestors?: () => readonly DependencyNode[],
-  ): AnalysisError[] {
+  ): LocatedError[] {
     this.parentTokens = graph.parentProvidedTokens;
     this.loadAncestors = loadAncestors;
     this.ancestorsLoaded = false;
@@ -255,8 +255,8 @@ export class DisposableTransientCaptureValidator implements IValidator {
     this.addViews(views, registry, [], true);
   }
 
-  private collect(captors: readonly View[], registry: Map<TokenId, View[]>): AnalysisError[] {
-    const errors: AnalysisError[] = [];
+  private collect(captors: readonly View[], registry: Map<TokenId, View[]>): LocatedError[] {
+    const errors: LocatedError[] = [];
     const reported = new Set<string>();
     this.armParent(captors, registry);
     for (const captor of captors) {
@@ -296,7 +296,7 @@ export class DisposableTransientCaptureValidator implements IValidator {
     captor: View,
     captured: View,
     chain: string[],
-    errors: AnalysisError[],
+    errors: LocatedError[],
     reported: Set<string>,
   ): void {
     const key = `${this.syntax.spanOf(captor.node).start}\0${captured.tokenId}`;
@@ -305,7 +305,7 @@ export class DisposableTransientCaptureValidator implements IValidator {
     errors.push(this.makeError(captor, captured, chain));
   }
 
-  private makeError(captor: View, captured: View, chain: string[]): AnalysisError {
+  private makeError(captor: View, captured: View, chain: string[]): LocatedError {
     const site = this.siteGraph ? captureSite(this.siteGraph, captor.node) : this.container;
     return {
       type: 'unsupported',

@@ -96,12 +96,12 @@ function relativeSpan(origin: { file: string; start: number; length: number }, r
   };
 }
 
-export function diagnosticIROf(syntax: Syntax, error: AnalysisError, root: string): DiagnosticIR {
+export function diagnosticIROf(error: AnalysisError, root: string): DiagnosticIR {
   return {
     code: stableCodeOf(error) ?? error.type,
     severity: stableSeverityOf(error),
     message: error.message,
-    origin: spanOf(syntax, error.node, root),
+    origin: relativeSpan(error.origin, root),
     related: [],
     chain: error.context?.chain ? [...error.context.chain] : [],
   };
@@ -229,6 +229,6 @@ export function containerIROf(syntax: Syntax, graph: DependencyGraph, root: stri
     ...(graph.scopeInputs && graph.scopeInputs.length > 0
       ? { inputs: graph.scopeInputs.map((input) => ({ token: input.tokenId, slot: input.slot })) }
       : {}),
-    diagnostics: (graph.errors ?? []).map((error) => diagnosticIROf(syntax, error, root)),
+    diagnostics: (graph.errors ?? []).map((error) => diagnosticIROf(error, root)),
   };
 }

@@ -1,5 +1,6 @@
 import * as ts from 'typescript';
 import { hasText, textAt, tsPath, virtualResolved } from './tsPath';
+import { tracked } from './spanText';
 
 const ROOT = '/virtual/t09-capture';
 const STUB = `${ROOT}/neo-stub.ts`;
@@ -54,7 +55,7 @@ export function memoryProgram(files: ReadonlyMap<string, string>, oldProgram?: t
   host.resolveModuleNameLiterals = (literals, containingFile) => literals.map((literal) => ({
     resolvedModule: resolve(literal.text, containingFile),
   }));
-  return ts.createProgram([...files.keys()], OPTIONS, host, oldProgram);
+  return tracked(ts.createProgram([...files.keys()], OPTIONS, host, oldProgram));
 }
 
 export function captureRoot(name: string): string {

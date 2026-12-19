@@ -1,7 +1,7 @@
 import type { ts } from '../shared/plainFacts';
 import { valueDeclarationNode } from '../shared/plainFacts';
 import type { Syntax } from '../../compiler';
-import type { AnalysisError, ConfigGraph, InjectionInfo } from '../types';
+import type { LocatedError, ConfigGraph, InjectionInfo } from '../types';
 import type { IValidator, ValidationContext } from './Validator';
 import type { IErrorFormatter } from '../errors/ErrorFormatter';
 import { findProperty, findTokenAssignment } from '../utils/PropertyFinder';
@@ -26,8 +26,8 @@ export class TypeValidator implements IValidator {
     private readonly table: CompilerTable,
   ) {}
 
-  validate(config: ConfigGraph, _context: ValidationContext): AnalysisError[] {
-    const errors: AnalysisError[] = [];
+  validate(config: ConfigGraph, _context: ValidationContext): LocatedError[] {
+    const errors: LocatedError[] = [];
 
     for (const [_tokenId, info] of config.localInjections) {
       const typeError = this.checkTypeCompatibility(info);
@@ -46,7 +46,7 @@ export class TypeValidator implements IValidator {
     return errors;
   }
 
-  private checkTypeCompatibility(info: InjectionInfo): AnalysisError | null {
+  private checkTypeCompatibility(info: InjectionInfo): LocatedError | null {
     const { definition } = info;
     const abstractError = this.abstractClassError(info);
     if (abstractError) return abstractError;
@@ -72,7 +72,7 @@ export class TypeValidator implements IValidator {
     return null;
   }
 
-  private abstractClassError(info: InjectionInfo): AnalysisError | null {
+  private abstractClassError(info: InjectionInfo): LocatedError | null {
     const { definition } = info;
     if (definition.type !== 'explicit' && definition.type !== 'autowire') return null;
     const symbol = this.instantiatedSymbol(info);
@@ -128,7 +128,7 @@ export class TypeValidator implements IValidator {
   }
 
   /** The value of the target of an alias must be the value of its token: an instance of the class, the `T` of the interface. */
-  private checkAlias(info: InjectionInfo): AnalysisError | null {
+  private checkAlias(info: InjectionInfo): LocatedError | null {
     if (!this.tokens || !isKind<ts.ObjectLiteralExpression>(this.syntax, info.node, 'ObjectLiteralExpression')) return null;
     const token = findTokenAssignment(this.syntax, info.node);
     const target = aliasTargetNode(this.syntax, info.node);
@@ -138,7 +138,7 @@ export class TypeValidator implements IValidator {
     return mismatch ? this.errorFormatter.formatTypeMismatchError(info, mismatch.expected, mismatch.actual) : null;
   }
 
-  private checkFactoryReturn(info: InjectionInfo): AnalysisError | null {
+  private checkFactoryReturn(info: InjectionInfo): LocatedError | null {
     const tokenType = this.getTokenType(info);
     if (!tokenType) return null;
     if (!isKind<ts.ObjectLiteralExpression>(this.syntax, info.node, 'ObjectLiteralExpression')) return null;

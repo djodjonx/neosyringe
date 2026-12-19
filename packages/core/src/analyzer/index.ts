@@ -19,8 +19,7 @@ export {
 export { buildRetentionReport, explainRetention, retentionEntries, type ExplainResult } from './errors/retentionReport';
 export { fixHintOfError, formatDiagnostic, toActionableDiagnostic } from './errors/actionableDiagnostic';
 export { collectResolutionUsages, textCallsResolve } from './collectors/resolutionUsages';
-export { toTsDiagnostic } from './tsDiagnostic';
 export { snapshotFor } from './snapshot';
 export { reservedNamesOf } from './reservedNames';
 export { collectTokenEntries } from './tokensManifestEntries';
-export { projectReferencesMessage, referenceListing, resolveProjectConfig } from '../resolveProjectConfig';
+export { projectReferencesMessage, referenceListing, resolveProjectConfig, toTsDiagnostic } from '../resolveProjectConfig';

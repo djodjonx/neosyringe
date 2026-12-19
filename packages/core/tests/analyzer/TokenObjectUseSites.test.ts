@@ -3,6 +3,7 @@ import { Analyzer } from '../../src/analyzer';
 import type { AnalysisError } from '../../src/analyzer/types';
 import { fixturePath, marked, tokenObjectProgram } from '../helpers/tokenObjectProgram';
 import { analysisContext } from '../helpers/analysisContext';
+import { endOf } from '../helpers/spanText';
 
 /**
  * `Logger` is read by destructuring: its type is an interface token and the build cannot follow it to its
@@ -72,9 +73,9 @@ describe('An interface token the build cannot follow is refused where it is read
       expect(error.message, `${site.name}: message`).toMatch(/^NEO_TOKEN_UNSUPPORTED: interface-token-unfollowed/);
       expect(error.context?.reason, `${site.name}: reason`).toBe('interface-token-unfollowed');
       // At the token expression, not at the registration around it.
-      expect(error.node.getSourceFile().fileName, `${site.name}: file`).toBe(fixturePath('main.ts'));
-      expect(error.node.getStart(), `${site.name}: start`).toBe(start);
-      expect(error.node.getEnd(), `${site.name}: end`).toBe(end);
+      expect(error.origin.file, `${site.name}: file`).toBe(fixturePath('main.ts'));
+      expect(error.origin.start, `${site.name}: start`).toBe(start);
+      expect(endOf(error), `${site.name}: end`).toBe(end);
       // A use site names its container: that is how a build tells it from a registration read.
       expect(error.containerId !== undefined, `${site.name}: container`).toBe(site.useSite);
     }

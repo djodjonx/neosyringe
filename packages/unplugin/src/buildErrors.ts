@@ -39,8 +39,7 @@ export function formatBuildErrors(errors: readonly AnalysisError[], root: string
 export function firstLocation(errors: readonly AnalysisError[]): BuildLocation {
   const [first] = errors;
   if (first === undefined) throw new Error('A build error needs at least one analysis error.');
-  const { line, character } = first.sourceFile.getLineAndCharacterOfPosition(first.node.getStart(first.sourceFile));
-  return { file: first.sourceFile.fileName, line: line + 1, column: character };
+  return { file: first.origin.file, line: first.line + 1, column: first.character };
 }
 
 /** The error of a transform that found these analysis errors in the module `id`. */

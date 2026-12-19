@@ -7,6 +7,7 @@ import { Analyzer } from '../../src/analyzer/Analyzer';
 import { textCallsResolve } from '../../src/analyzer/collectors/resolutionUsages';
 import type { AnalysisError } from '../../src/analyzer/types';
 import { analysisContext } from '../helpers/analysisContext';
+import { spanTextOf, tracked } from '../helpers/spanText';
 
 /**
  * E17 `resolveMany` in the analyzer: a literal list is read as one usage per element, at the position of that element;
@@ -198,7 +199,7 @@ function createProgram(sources: Map<string, string>): ts.Program {
     baseUrl: REPO,
     paths: { '@djodjonx/neosyringe': ['packages/neosyringe/src/index.ts'] },
   };
-  return ts.createProgram([...sources.keys()], options);
+  return tracked(ts.createProgram([...sources.keys()], options));
 }
 
 const USAGE_CODES = new Set(['NEO_UNKNOWN_CONTAINER', 'NEO_MULTI_REQUIRES_RESOLVE_ALL', 'NEO_ROOT_NOT_EXPORTED', 'NEO_MISSING_PROVIDER']);
@@ -209,8 +210,7 @@ function usageErrors(errors: readonly AnalysisError[]): AnalysisError[] {
 
 /** `line:column` (1-based) of the node of an error, the way a diagnostic would show it. */
 function where(error: AnalysisError): string {
-  const position = error.sourceFile.getLineAndCharacterOfPosition(error.node.getStart(error.sourceFile));
-  return `${position.line + 1}:${position.character + 1}`;
+  return `${error.line + 1}:${error.character + 1}`;
 }
 
 /** `line:column` of the first `needle` on line `line` (1-based). */
@@ -252,7 +252,7 @@ describe('E17 resolveMany usages', () => {
     const first = lineOf(ELEMENTS, 'containerB.resolveMany([useInterface<IBar>()');
     const multiLine = lineOf(ELEMENTS, 'containerB.resolveMany([', 2);
     const spread = lineOf(ELEMENTS, '[...[useInterface<IFoo>()]');
-    expect(errors.map((error) => `${error.code} ${where(error)} ${error.node.getText()}`)).toEqual([
+    expect(errors.map((error) => `${error.code} ${where(error)} ${spanTextOf(error)}`)).toEqual([
       `NEO_MISSING_PROVIDER ${at(ELEMENTS, first, 'useInterface<IFoo>()')} useInterface<IFoo>()`,
       `NEO_MISSING_PROVIDER ${at(ELEMENTS, multiLine + 1, 'useInterface<IFoo>()')} useInterface<IFoo>()`,
       `NEO_MISSING_PROVIDER ${at(ELEMENTS, multiLine + 3, 'useInterface<IExt>()')} useInterface<IExt>()`,
@@ -265,7 +265,7 @@ describe('E17 resolveMany usages', () => {
   it('E17-P8 a closed container refuses its private token at the element', () => {
     const errors = usageErrors(analyzer.extractForFile(CLOSED).errors);
     const line = lineOf(CLOSED, 'closedBox.resolveMany');
-    expect(errors.map((error) => `${error.code} ${where(error)} ${error.node.getText()}`)).toEqual([
+    expect(errors.map((error) => `${error.code} ${where(error)} ${spanTextOf(error)}`)).toEqual([
       `NEO_ROOT_NOT_EXPORTED ${at(CLOSED, line, 'Priv')} Priv`,
     ]);
     expect(errors[0]?.message).toBe("NEO_ROOT_NOT_EXPORTED: 'Priv' is not an exported root of this closed container.");
@@ -291,7 +291,7 @@ describe('E17 resolveMany usages', () => {
     const errors = usageErrors(analyzer.extractForFile(DYNAMIC).errors);
     const first = lineOf(DYNAMIC, 'containerB.resolveMany(list)');
     const second = lineOf(DYNAMIC, 'containerB.resolveMany(tokens())');
-    expect(errors.map((error) => `${error.code} ${error.severity} ${where(error)} ${error.node.getText()}`)).toEqual([
+    expect(errors.map((error) => `${error.code} ${error.severity} ${where(error)} ${spanTextOf(error)}`)).toEqual([
       `NEO_UNKNOWN_CONTAINER error ${at(DYNAMIC, first, 'list)', 'containerB.resolveMany('.length)} list`,
       `NEO_UNKNOWN_CONTAINER error ${at(DYNAMIC, second, 'tokens())', 'containerB.resolveMany('.length)} tokens()`,
     ]);
@@ -310,7 +310,7 @@ describe('E17 resolveMany usages', () => {
   it('E17-P9 a list with one spread that is not literal is not expanded', () => {
     const errors = usageErrors(analyzer.extractForFile(SPREAD).errors);
     const line = lineOf(SPREAD, 'containerB.resolveMany');
-    expect(errors.map((error) => `${error.code} ${where(error)} ${error.node.getText()}`)).toEqual([
+    expect(errors.map((error) => `${error.code} ${where(error)} ${spanTextOf(error)}`)).toEqual([
       `NEO_UNKNOWN_CONTAINER ${at(SPREAD, line, 'rest]')} rest`,
     ]);
   });
@@ -320,7 +320,7 @@ describe('E17 resolveMany usages', () => {
     expect(errors).toHaveLength(1);
     expect(errors[0]?.code).toBe('NEO_UNKNOWN_CONTAINER');
     expect(errors[0]?.message).toBe('NEO_UNKNOWN_CONTAINER: resolve receiver is not a known container');
-    expect(errors[0]?.node.getText().startsWith('getContainer().resolveMany(')).toBe(true);
+    expect(spanTextOf(errors[0]).startsWith('getContainer().resolveMany(')).toBe(true);
   });
 
   it('E17-P18 a list wrapped in as const, satisfies, parentheses or ! is still read element by element', () => {
@@ -330,7 +330,7 @@ describe('E17 resolveMany usages', () => {
     const satisfied = lineOf(WRAPPED, 'satisfies readonly');
     const spread = lineOf(WRAPPED, '...([useInterface<IExt>()]');
     const bang = lineOf(WRAPPED, ']!);');
-    expect(errors.map((error) => `${error.code} ${where(error)} ${error.node.getText()}`)).toEqual([
+    expect(errors.map((error) => `${error.code} ${where(error)} ${spanTextOf(error)}`)).toEqual([
       `NEO_MISSING_PROVIDER ${at(WRAPPED, asConst, 'useInterface<IFoo>()')} useInterface<IFoo>()`,
       `NEO_MISSING_PROVIDER ${at(WRAPPED, asConst, 'useInterface<IExt>()')} useInterface<IExt>()`,
       `NEO_MISSING_PROVIDER ${at(WRAPPED, parenthesised, 'useInterface<IFoo>()')} useInterface<IFoo>()`,

@@ -193,7 +193,7 @@ describe('t03c2 transformer diagnostics', () => {
     expect(ran.stdout).toMatch(/^any\.ts\(4,38\): error TS9994: \[NeoSyringe\]/m);
   }, 60_000);
 
-  it('bundler path carries the call node', () => {
+  it('bundler path carries the call position', () => {
     const dir = project({ 'any.ts': ANY_CALL });
     const previous = process.cwd();
     process.chdir(dir);
@@ -205,8 +205,8 @@ describe('t03c2 transformer diagnostics', () => {
       try {
         transform(ANY_CALL, path.join(dir, 'any.ts'));
       } catch (error: unknown) {
-        const carried = (error as { analysisErrors?: { node: { getStart(): number } }[] }).analysisErrors;
-        start = carried?.[0]?.node.getStart();
+        const carried = (error as { analysisErrors?: { origin: { start: number } }[] }).analysisErrors;
+        start = carried?.[0]?.origin.start;
       }
     } finally {
       process.chdir(previous);

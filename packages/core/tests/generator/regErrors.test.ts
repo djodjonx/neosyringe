@@ -1,20 +1,14 @@
-import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { Generator } from '../../src/generator';
 import type { AnalysisError, DependencyGraph, SourceOrigin } from '../../src/model/graph';
 
 // An analysis error holds its position as plain data (`origin`, `line`, `character`). The generator builds the error it
-// throws from those three, never from `node` and `sourceFile`: the test gives `node` and `sourceFile` a position of their
-// own, so an error built from them cannot pass.
+// throws from those three.
 
-const COMPILER_FILE = '/compiler/elsewhere.ts';
 const STAMPED: SourceOrigin = { file: '/project/src/container.ts', start: 120, length: 18 };
 
 function errorOf(type: 'duplicate' | 'type-mismatch', message: string): AnalysisError {
-  const sourceFile = ts.createSourceFile(COMPILER_FILE, 'const a = 1;\n  const b = 2;\n', ts.ScriptTarget.ES2022, true);
-  const node = sourceFile.statements[1];
-  if (node === undefined) throw new Error('the fixture holds two statements');
-  return { type, message, node, sourceFile, origin: STAMPED, line: 7, character: 3 };
+  return { type, message, origin: STAMPED, line: 7, character: 3 };
 }
 
 function graphWith(error: AnalysisError): DependencyGraph {

@@ -60,8 +60,7 @@ describe('Type Validation', () => {
     expect(typeError!.message).toContain('Type mismatch');
     expect(typeError!.message).toContain('ConsoleLogger');
     expect(typeError!.message).toContain('IRepository');
-    expect(typeError!.node).toBeDefined();
-    expect(typeError!.sourceFile).toBeDefined();
+    expect(typeError!.origin.file).toBeDefined();
   });
 
   it('should not throw when provider correctly implements token interface', () => {
@@ -221,7 +220,7 @@ describe('abstract class the container would instantiate', () => {
     expect(errors).toHaveLength(1);
     expect(errors[0]?.type).toBe('type-mismatch');
     expect(errors[0]?.message).toBe(contract('Base'));
-    expect(errors[0]?.sourceFile.fileName.replace(/\\/g, '/')).toBe(fixture);
+    expect(errors[0].origin.file.replace(/\\/g, '/')).toBe(fixture);
   });
 
   it('zero registrations give no error', () => {
@@ -314,6 +313,6 @@ describe('abstract class the container would instantiate', () => {
     ]));
     const matches = errors.filter((error) => error.message === contract('Base'));
     expect(matches).toHaveLength(1);
-    expect(matches[0]?.sourceFile.fileName.replace(/\\/g, '/')).toBe(partial);
+    expect(matches[0].origin.file.replace(/\\/g, '/')).toBe(partial);
   });
 });

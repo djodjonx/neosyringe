@@ -7,6 +7,7 @@ import type { AnalysisError } from '../../src/analyzer/types';
 import { createVirtualProgram } from '../helpers/createVirtualProgram';
 import { captureRoot, memoryProgram } from '../helpers/memoryModules';
 import { analysisContext } from '../helpers/analysisContext';
+import { spanTextOf } from '../helpers/spanText';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 
@@ -70,7 +71,7 @@ describe('T25 config shapes the build cannot read', () => {
     `);
 
     expect(errors).toHaveLength(1);
-    expect(errors[0]?.node.getText()).toBe('injections');
+    expect(spanTextOf(errors[0])).toBe('injections');
   });
 
   it('T25-P1 empty injections list passes', () => {
@@ -114,7 +115,7 @@ describe('T25 config shapes the build cannot read', () => {
     const builders = [...result.configs.values()].filter((config) => config.type === 'builder');
 
     expect(errors).toHaveLength(1);
-    expect(errors[0]?.node.getText()).toBe(argument);
+    expect(spanTextOf(errors[0])).toBe(argument);
     expect(builders).toHaveLength(1);
     expect(builders[0]?.localInjections.size).toBe(0);
   });
@@ -150,7 +151,7 @@ describe('T25 config shapes the build cannot read', () => {
     `);
 
     expect(errors).toHaveLength(1);
-    expect(errors[0]?.node.getText()).toBe(node);
+    expect(spanTextOf(errors[0])).toBe(node);
     if (label === 'spread') {
       expect(errors[0]?.message).toContain('definePartialConfig');
       expect(errors[0]?.message).toContain('extends');
@@ -177,7 +178,7 @@ describe('T25 config shapes the build cannot read', () => {
     `);
 
     expect(errors).toHaveLength(1);
-    expect(errors[0]?.node.getText()).toBe('life');
+    expect(spanTextOf(errors[0])).toBe('life');
     expect(errors[0]?.message).toBe("NEO_CONFIG_UNSUPPORTED: lifecycle must be a static 'singleton' or 'transient' literal.");
   });
 
@@ -194,7 +195,7 @@ describe('T25 config shapes the build cannot read', () => {
     `);
 
     expect(errors).toHaveLength(1);
-    expect(errors[0]?.node.getText()).toBe('flag');
+    expect(spanTextOf(errors[0])).toBe('flag');
     expect(errors[0]?.message).toBe('NEO_CONFIG_UNSUPPORTED: multi must be a static true or false literal.');
   });
 
@@ -205,7 +206,7 @@ describe('T25 config shapes the build cannot read', () => {
       export const part = definePartialConfig(cfg);
       export const container = defineBuilderConfig({ name: 'A', extends: [part], injections: [] });
     `);
-    const atArgument = errors.filter((error) => error.node.getText() === 'cfg');
+    const atArgument = errors.filter((error) => spanTextOf(error) === 'cfg');
 
     expect(atArgument).toHaveLength(1);
     expect(atArgument[0]?.code).toBe('NEO_CONFIG_UNSUPPORTED');
@@ -220,7 +221,7 @@ describe('T25 config shapes the build cannot read', () => {
     `);
 
     expect(errors).toHaveLength(1);
-    expect(errors[0]?.node.getText()).toBe('parts');
+    expect(spanTextOf(errors[0])).toBe('parts');
   });
 
   it('T25-P8 extends spread is refused', () => {
@@ -232,7 +233,7 @@ describe('T25 config shapes the build cannot read', () => {
     `);
 
     expect(errors).toHaveLength(1);
-    expect(errors[0]?.node.getText()).toBe('...parts');
+    expect(spanTextOf(errors[0])).toBe('...parts');
     expect(errors[0]?.message).toContain('definePartialConfig');
     expect(errors[0]?.message).toContain('extends');
   });
@@ -338,7 +339,7 @@ describe('T25 config shapes the build cannot read', () => {
     `);
 
     expect(errors).toHaveLength(1);
-    expect(errors[0]?.node.getText()).toBe('flag');
+    expect(spanTextOf(errors[0])).toBe('flag');
     expect(errors[0]?.message).toBe('NEO_CONFIG_UNSUPPORTED: scoped must be a static true or false literal.');
   });
 
@@ -353,7 +354,7 @@ describe('T25 config shapes the build cannot read', () => {
     `);
 
     expect(errors).toHaveLength(1);
-    expect(errors[0]?.node.getText()).toBe('flag');
+    expect(spanTextOf(errors[0])).toBe('flag');
     expect(errors[0]?.message).toBe('NEO_CONFIG_UNSUPPORTED: useFactory must be a static true or false literal.');
   });
 
@@ -371,7 +372,7 @@ describe('T25 config shapes the build cannot read', () => {
     `);
 
     expect(errors).toHaveLength(1);
-    expect(errors[0]?.node.getText()).toBe(node);
+    expect(spanTextOf(errors[0])).toBe(node);
     expect(errors[0]?.message).toContain('key: value');
   });
 
@@ -383,7 +384,7 @@ describe('T25 config shapes the build cannot read', () => {
     `);
 
     expect(errors).toHaveLength(1);
-    expect(errors[0]?.node.getText()).toBe('injections');
+    expect(spanTextOf(errors[0])).toBe('injections');
     expect(errors[0]?.message).toContain('definePartialConfig');
   });
 
@@ -395,7 +396,7 @@ describe('T25 config shapes the build cannot read', () => {
     `);
 
     expect(errors).toHaveLength(1);
-    expect(errors[0]?.node.getText()).toBe('extra');
+    expect(spanTextOf(errors[0])).toBe('extra');
     expect(errors[0]?.message).toContain('definePartialConfig');
   });
 
@@ -424,7 +425,7 @@ describe('T25 config shapes the build cannot read', () => {
     const builder = [...result.configs.values()].find((config) => config.type === 'builder');
 
     expect(errors).toHaveLength(1);
-    expect(errors[0]?.node.getText()).toBe(node);
+    expect(spanTextOf(errors[0])).toBe(node);
     expect(errors[0]?.message).toContain('definePartialConfig');
     expect(errors[0]?.message).toContain('extends');
     expect(partial?.localInjections.size).toBe(1);
@@ -441,7 +442,7 @@ describe('T25 config shapes the build cannot read', () => {
     const errors = result.errors.filter((error) => error.code === 'NEO_CONFIG_UNSUPPORTED');
 
     expect(errors).toHaveLength(1);
-    expect(errors[0]?.node.getText()).toBe(call);
+    expect(spanTextOf(errors[0])).toBe(call);
     expect(errors[0]?.message).toBe(
       'NEO_CONFIG_UNSUPPORTED: a definePartialConfig(...) call inside extends of defineBuilderConfig is not read. Declare the partial in a const and list that const in extends.',
     );
@@ -455,7 +456,7 @@ describe('T25 config shapes the build cannot read', () => {
     `);
 
     expect(errors).toHaveLength(1);
-    expect(errors[0]?.node.getText()).toBe(call);
+    expect(spanTextOf(errors[0])).toBe(call);
   });
 
   it('T25 partial extends inline partial names definePartialConfig', () => {
@@ -466,7 +467,7 @@ describe('T25 config shapes the build cannot read', () => {
     `);
 
     expect(errors).toHaveLength(1);
-    expect(errors[0]?.node.getText()).toBe(call);
+    expect(spanTextOf(errors[0])).toBe(call);
     expect(errors[0]?.message).toContain(
       'inside extends of definePartialConfig is not read',
     );
@@ -481,7 +482,7 @@ describe('T25 config shapes the build cannot read', () => {
     `);
 
     expect(errors).toHaveLength(1);
-    expect(errors[0]?.node.getText()).toBe(call);
+    expect(spanTextOf(errors[0])).toBe(call);
     expect(errors[0]?.message).toContain('definePartialConfig(...) call inside extends');
   });
 
@@ -494,7 +495,7 @@ describe('T25 config shapes the build cannot read', () => {
     `);
 
     expect(errors).toHaveLength(1);
-    expect(errors[0]?.node.getText()).toBe(call);
+    expect(spanTextOf(errors[0])).toBe(call);
     expect(errors[0]?.message).toContain('definePartialConfig(...) call inside extends');
   });
 
@@ -512,7 +513,7 @@ describe('T25 config shapes the build cannot read', () => {
     `);
 
     expect(errors).toHaveLength(1);
-    expect(errors[0]?.node.getText()).toBe(call);
+    expect(spanTextOf(errors[0])).toBe(call);
   });
 
   it('T25 extends inline partial next to a const partial keeps the const link', () => {
@@ -527,7 +528,7 @@ describe('T25 config shapes the build cannot read', () => {
     const builder = [...result.configs.values()].find((config) => config.type === 'builder');
 
     expect(errors).toHaveLength(1);
-    expect(errors[0]?.node.getText()).toBe(call);
+    expect(spanTextOf(errors[0])).toBe(call);
     expect(builder?.extendsLinks ?? []).toHaveLength(1);
   });
 
@@ -577,7 +578,7 @@ describe('T25 config shapes the build cannot read', () => {
     const configs = [...result.configs.values()];
 
     expect(errors).toHaveLength(1);
-    expect(errors[0]?.node.getText()).toBe(node);
+    expect(spanTextOf(errors[0])).toBe(node);
     expect(errors[0]?.message).toContain('a configuration property');
     expect(errors[0]?.message).toContain(marker);
     expect(errors[0]?.message).toContain('key: value');
@@ -606,12 +607,12 @@ describe('T25 config shapes the build cannot read', () => {
     for (const path of [one.all, one.graph]) {
       expect(path).toHaveLength(1);
       expect(path[0]?.type).toBe('unsupported');
-      expect(path[0]?.node.getText()).toBe('prod ? L1 : L2');
+      expect(spanTextOf(path[0])).toBe('prod ? L1 : L2');
       expect(path[0]?.context).toEqual({ reason: 'static-option' });
       expect(path[0]?.message).toBe(`${PROVIDER_SENTENCE}a conditional expression is not read.`);
     }
-    expect(two.all.map((error) => error.node.getText())).toEqual(['prod ? L1 : L2', 'prod ? M1 : M1']);
-    expect(two.graph.map((error) => error.node.getText())).toEqual(['prod ? L1 : L2', 'prod ? M1 : M1']);
+    expect(two.all.map((error) => spanTextOf(error))).toEqual(['prod ? L1 : L2', 'prod ? M1 : M1']);
+    expect(two.graph.map((error) => spanTextOf(error))).toEqual(['prod ? L1 : L2', 'prod ? M1 : M1']);
   }, 30_000);
 
   it('T25-P10 each unreadable provider shape is refused at the provider', () => {
@@ -625,7 +626,7 @@ describe('T25 config shapes the build cannot read', () => {
       const result = loggers(provider);
       for (const path of [result.all, result.graph]) {
         expect(path, provider).toHaveLength(1);
-        expect(path[0]?.node.getText(), provider).toBe(provider);
+        expect(spanTextOf(path[0]), provider).toBe(provider);
         expect(path[0]?.message, provider).toBe(`${PROVIDER_SENTENCE}${what} is not read.`);
       }
     }
@@ -636,7 +637,7 @@ describe('T25 config shapes the build cannot read', () => {
 
     for (const path of [result.all, result.graph]) {
       expect(path).toHaveLength(1);
-      expect(path[0]?.node.getText()).toBe('pick()');
+      expect(spanTextOf(path[0])).toBe('pick()');
       expect(path[0]?.message).toBe(`${PROVIDER_SENTENCE}this expression is not read.`);
     }
   });
@@ -646,7 +647,7 @@ describe('T25 config shapes the build cannot read', () => {
 
     for (const path of [result.all, result.graph]) {
       expect(path).toHaveLength(1);
-      expect(path[0]?.node.getText()).toBe('(() => new L1())');
+      expect(spanTextOf(path[0])).toBe('(() => new L1())');
       expect(path[0]?.message).toBe(`${PROVIDER_SENTENCE}a parenthesised expression is not read.`);
     }
   });
@@ -688,8 +689,8 @@ export const second = defineBuilderConfig({ name: 'Second', extends: [shared], i
     ]);
     const result = bothPaths(memoryProgram(files));
 
-    expect(result.all.map((error) => error.node.getText())).toEqual(['prod ? L1 : L2']);
-    expect(result.graph.map((error) => error.node.getText())).toEqual(['prod ? L1 : L2', 'prod ? L1 : L2']);
-    for (const error of [...result.all, ...result.graph]) expect(error.sourceFile.fileName).toBe(partFile);
+    expect(result.all.map((error) => spanTextOf(error))).toEqual(['prod ? L1 : L2']);
+    expect(result.graph.map((error) => spanTextOf(error))).toEqual(['prod ? L1 : L2', 'prod ? L1 : L2']);
+    for (const error of [...result.all, ...result.graph]) expect(error.origin.file).toBe(partFile);
   });
 });

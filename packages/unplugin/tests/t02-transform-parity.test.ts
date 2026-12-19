@@ -221,8 +221,8 @@ describe('T02 parité du transform', () => {
       thrown = error;
     }
     expect(thrown).toBeInstanceOf(NeoTokenError);
-    const collision = (thrown as { analysisErrors?: { node?: { getStart(): number } }[] }).analysisErrors?.[0]?.node;
-    expect(collision?.getStart()).toBe(rightCode.indexOf('useInterface<Port>()'));
+    const collision = (thrown as { analysisErrors?: { origin?: { start: number } }[] }).analysisErrors?.[0]?.origin;
+    expect(collision?.start).toBe(rightCode.indexOf('useInterface<Port>()'));
     expect((thrown as NeoTokenError).code).toBe('NEO_TOKEN_COLLISION');
     const message = (thrown as Error).message;
     const stored = [...usedTokens.values()][0]?.descriptor;

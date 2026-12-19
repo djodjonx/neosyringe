@@ -2,7 +2,7 @@ import type { CompilerTableWriter } from '../compilerTable';
 import type { ts } from '../shared/plainFacts';
 import type { Syntax } from '../../compiler';
 import { NeoTokenError } from '../errors/NeoTokenError';
-import type { AnalysisError, DependencyGraph, DependencyNode, DiagnosticReason, RetentionReason, ScopeInput, TokenId, ValidationMode } from '../types';
+import type { LocatedError, AnyGraph, DependencyNode, DiagnosticReason, RetentionReason, ScopeInput, TokenId, ValidationMode } from '../types';
 import { child, children, isKind } from '../shared/syntaxReads';
 import { getSimpleName } from '../utils/TokenUtils';
 
@@ -29,7 +29,7 @@ export interface OptimizationTarget {
   runtimeProfile?: 'full' | 'minimal';
   initializationConcurrency?: number;
   scopeInputs?: ScopeInput[];
-  errors?: AnalysisError[];
+  errors?: LocatedError[];
 }
 
 function unwrapExpression(syntax: Syntax, expr: ts.Expression): ts.Expression {
@@ -66,7 +66,7 @@ export interface RootScope {
   aliases?: ReadonlySet<TokenId>;
 }
 
-function pushConfigError(target: OptimizationTarget, error: AnalysisError): void {
+function pushConfigError(target: OptimizationTarget, error: LocatedError): void {
   if (!target.errors) target.errors = [];
   target.errors.push(error);
 }
@@ -476,7 +476,7 @@ function readOneRoot(
   return id ? { id, all: false } : undefined;
 }
 
-export function opaqueFactoryNames(graph: DependencyGraph): string[] {
+export function opaqueFactoryNames(graph: AnyGraph): string[] {
   const names: string[] = [];
   const visit = (node: DependencyNode) => {
     if (node.service.opaque === true) names.push(getSimpleName(node.service.tokenId));
@@ -495,9 +495,9 @@ export function closedModeDiagnostics(
   opaqueNames: readonly string[],
   node: ts.Node,
   sourceFile: ts.SourceFile,
-): AnalysisError[] {
+): LocatedError[] {
   if (mode !== 'closed') return [];
-  const errors: AnalysisError[] = [];
+  const errors: LocatedError[] = [];
   if (validation === 'compatible') {
     errors.push({
       type: 'unsupported',
@@ -530,7 +530,7 @@ function remember(reasons: Map<string, RetentionReason>, key: string, next: Rete
   if (!current || RETENTION_RANK[next.kind] > RETENTION_RANK[current.kind]) reasons.set(key, next);
 }
 
-function markBoundary(graph: DependencyGraph, reasons: Map<string, RetentionReason>): void {
+function markBoundary(graph: AnyGraph, reasons: Map<string, RetentionReason>): void {
   for (const [tokenId, node] of graph.nodes) remember(reasons, registrationKey(node, tokenId), { kind: 'parent-boundary' });
   if (!graph.multiNodes) return;
   for (const [tokenId, nodes] of graph.multiNodes) {
@@ -538,11 +538,11 @@ function markBoundary(graph: DependencyGraph, reasons: Map<string, RetentionReas
   }
 }
 
-function retainClosed(graph: DependencyGraph, reasons: Map<string, RetentionReason>): void {
+function retainClosed(graph: AnyGraph, reasons: Map<string, RetentionReason>): void {
   seedClosed(graph, reasons);
 }
 
-function seedClosed(graph: DependencyGraph, reasons: Map<string, RetentionReason>): void {
+function seedClosed(graph: AnyGraph, reasons: Map<string, RetentionReason>): void {
   for (const id of graph.publicRoots ?? []) markRoot(graph, reasons, id);
   for (const id of graph.publicMultiRoots ?? []) {
     const nodes = graph.multiNodes?.get(id) ?? [];
@@ -585,12 +585,12 @@ function seedClosed(graph: DependencyGraph, reasons: Map<string, RetentionReason
   }
 }
 
-function markRoot(graph: DependencyGraph, reasons: Map<string, RetentionReason>, id: TokenId): void {
+function markRoot(graph: AnyGraph, reasons: Map<string, RetentionReason>, id: TokenId): void {
   const node = graph.nodes.get(id);
   if (node) remember(reasons, registrationKey(node, id), { kind: 'root' });
 }
 
-function markEager(graph: DependencyGraph, reasons: Map<string, RetentionReason>, id: TokenId): void {
+function markEager(graph: AnyGraph, reasons: Map<string, RetentionReason>, id: TokenId): void {
   const node = graph.nodes.get(id);
   if (node) remember(reasons, registrationKey(node, id), { kind: 'eager' });
   const nodes = graph.multiNodes?.get(id);
@@ -600,7 +600,7 @@ function markEager(graph: DependencyGraph, reasons: Map<string, RetentionReason>
 
 /** What the walk of a closed graph carries: the graph, one reason per registration, and the registrations still to follow. */
 interface Retention {
-  graph: DependencyGraph;
+  graph: AnyGraph;
   reasons: Map<string, RetentionReason>;
   pending: Array<{ tokenId: TokenId; node: DependencyNode }>;
 }
@@ -639,7 +639,7 @@ function retainDependency(retention: Retention, requester: TokenId, depId: Token
 }
 
 /** One reason per registration. Open is a conservative boundary. ADR006 lines 16-24 and 47-50. */
-export function assignRetention(graph: DependencyGraph): void {
+export function assignRetention(graph: AnyGraph): void {
   const reasons = new Map<string, RetentionReason>();
   if (graph.optimizationMode !== 'closed') {
     // Absent mode is sealed back to a boundary. Explicit open is already one.
@@ -654,7 +654,7 @@ export function assignRetention(graph: DependencyGraph): void {
  * The boundary reason is written by {@link assignRetention}. Nothing is rewritten here.
  * ADR006 line 49.
  */
-export function sealOpenParent(graph: DependencyGraph): void {
+export function sealOpenParent(graph: AnyGraph): void {
   if (graph.optimizationMode === 'closed' || graph.optimizationMode === 'open') return;
 }
 

@@ -1,6 +1,6 @@
 import type { ts } from '../shared/plainFacts';
 import type { Syntax } from '../../compiler';
-import type { DependencyEdge, DependencyGraph, DependencyNode } from '../types';
+import type { DependencyEdge, LocatedGraph, DependencyNode } from '../types';
 import {
   declaredFactoryEdges,
   providerClassOf,
@@ -50,7 +50,7 @@ export class DependencyResolver {
    *
    * @example
    * ```typescript
-   * const graph: DependencyGraph = {
+   * const graph: LocatedGraph = {
    *   nodes: new Map([
    *     ['UserService', { service: userServiceDef, dependencies: [] }],
    *     ['ILogger', { service: loggerDef, dependencies: [] }]
@@ -62,7 +62,7 @@ export class DependencyResolver {
    * // Now: graph.nodes.get('UserService').dependencies = ['ILogger']
    * ```
    */
-  resolveAll(graph: DependencyGraph): void {
+  resolveAll(graph: LocatedGraph): void {
     for (const node of graph.nodes.values()) {
       this.resolve(node, graph);
     }
@@ -99,7 +99,7 @@ export class DependencyResolver {
    * // userServiceNode.dependencies = ['ILogger_abc123', 'PropertyToken:UserService.apiUrl']
    * ```
    */
-  resolve(node: DependencyNode, graph: DependencyGraph): void {
+  resolve(node: DependencyNode, graph: LocatedGraph): void {
     // Factories handle their own dependencies via container.resolve()
     // We don't need to analyze them statically
     // Values are constants with no constructor to analyze
@@ -175,7 +175,7 @@ export class DependencyResolver {
   }
 
   /** A provider whose constructor cannot be read is refused at the `provider`, never built blind. */
-  private refuseUnreadable(node: DependencyNode, graph: DependencyGraph): void {
+  private refuseUnreadable(node: DependencyNode, graph: LocatedGraph): void {
     if (node.service.type !== 'explicit') return;
     const registration = this.table.registrationNode(node.service);
     const provider = registration ? providerExpressionOf(this.syntax, registration) : undefined;

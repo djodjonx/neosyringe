@@ -1,6 +1,6 @@
 import type { ts } from '../shared/plainFacts';
 import type { Syntax } from '../../compiler';
-import type { AnalysisError, InjectionInfo, TokenSource } from '../types';
+import type { LocatedError, InjectionInfo, TokenSource } from '../types';
 import { findTokenAssignment } from '../utils/PropertyFinder';
 
 /**
@@ -11,21 +11,21 @@ export interface IErrorFormatter {
   formatDuplicateError(
     injection: InjectionInfo,
     source: TokenSource | { name: string; type: 'internal' }
-  ): AnalysisError;
+  ): LocatedError;
 
   formatTypeMismatchError(
     injection: InjectionInfo,
     expectedType: string,
     actualType: string
-  ): AnalysisError;
+  ): LocatedError;
 
-  formatAbstractProviderError(injection: InjectionInfo, className: string): AnalysisError;
+  formatAbstractProviderError(injection: InjectionInfo, className: string): LocatedError;
 
   formatCycleError(
     chain: string[],
     node: ts.Node,
     sourceFile: ts.SourceFile
-  ): AnalysisError;
+  ): LocatedError;
 }
 
 /**
@@ -37,7 +37,7 @@ export class ErrorFormatter implements IErrorFormatter {
   formatDuplicateError(
     injection: InjectionInfo,
     source: TokenSource | { name: string; type: 'internal' }
-  ): AnalysisError {
+  ): LocatedError {
     let message: string;
 
     if (source.type === 'internal') {
@@ -69,7 +69,7 @@ export class ErrorFormatter implements IErrorFormatter {
     injection: InjectionInfo,
     expectedType: string,
     actualType: string
-  ): AnalysisError {
+  ): LocatedError {
     // Use the full registration object so the error spans both token and provider,
     // making it clear which combination is incompatible.
     const errorNode = injection.node;
@@ -85,7 +85,7 @@ export class ErrorFormatter implements IErrorFormatter {
     };
   }
 
-  formatAbstractProviderError(injection: InjectionInfo, className: string): AnalysisError {
+  formatAbstractProviderError(injection: InjectionInfo, className: string): LocatedError {
     const errorNode = injection.node;
 
     return {
@@ -103,7 +103,7 @@ export class ErrorFormatter implements IErrorFormatter {
     chain: string[],
     node: ts.Node,
     sourceFile: ts.SourceFile
-  ): AnalysisError {
+  ): LocatedError {
     return {
       type: 'cycle',
       message: `Circular dependency detected: ${chain.join(' -> ')}`,

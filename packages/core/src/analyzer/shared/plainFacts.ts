@@ -1,6 +1,6 @@
 import type * as ts from 'typescript';
 import type { NodeRef, ProgramView, Semantics, SymbolRef, Syntax } from '../../compiler';
-import type { AnalysisError, ClassReference, DependencyGraph, SourceOrigin } from '../../model/graph';
+import type { AnalysisError, ClassReference, DependencyGraph, LocatedError, LocatedGraph, SourceOrigin } from '../../model/graph';
 import { relativeToRoot } from './projectRelative';
 import { child, children, textOfName } from './syntaxReads';
 
@@ -38,7 +38,7 @@ export function valueDeclarationNode(semantics: Semantics, symbol: SymbolRef): t
 
 /**
  * The plain facts the generator derives from the compiler objects of the graph model (#315): the class reference of a
- * symbol, where a node sits, and the position of an error. Dual write: the compiler object stays beside each fact.
+ * symbol, where a node sits, and the position of an error.
  */
 
 /** File, start and length of the exact text `node.getText(sourceFile)` returns. `file` is the name the program holds. */
@@ -49,25 +49,28 @@ export function originOf(syntax: Syntax, node: ts.Node): SourceOrigin {
 }
 
 /**
- * Writes `origin`, `line` and `character` (both 0-based, of the start of the node) on each error, as the build error
- * of `registrationErrors.ts` computes them. An error that already holds them keeps them. Returns the same list.
+ * The plain error of a located one: the same fields, with `origin`, `line` and `character` (both 0-based, of the start of
+ * the node) in place of `node` and `sourceFile`. The compiler objects stay with the analyzer: the copy holds none, and
+ * `JSON.stringify` of it loses nothing.
  */
-export function stampErrors<T extends readonly AnalysisError[]>(syntax: Syntax, errors: T): T {
-  for (const error of errors) {
-    if (error.origin !== undefined) continue;
-    const origin = originOf(syntax, error.node);
-    const position = syntax.positionOf(error.sourceFile, origin.start);
-    error.origin = origin;
-    error.line = position.line;
-    error.character = position.character;
-  }
-  return errors;
+export function plainErrorOf(syntax: Syntax, error: LocatedError): AnalysisError {
+  const { node, sourceFile, ...rest } = error;
+  const origin = originOf(syntax, node);
+  const position = syntax.positionOf(sourceFile, origin.start);
+  return { ...rest, origin, line: position.line, character: position.character };
 }
 
-/** Stamps the errors a graph collected. Returns the same graph. */
-export function stampGraph(syntax: Syntax, graph: DependencyGraph): DependencyGraph {
-  if (graph.errors) stampErrors(syntax, graph.errors);
-  return graph;
+/** The plain errors of the located ones, in the same order. */
+export function stampErrors(syntax: Syntax, errors: readonly LocatedError[]): AnalysisError[] {
+  return errors.map((error) => plainErrorOf(syntax, error));
+}
+
+/**
+ * Makes the errors of a graph plain, in place: the compiler table keys a graph by its identity, so the graph the snapshot
+ * hands out is the one the build made. Returns the same graph.
+ */
+export function stampGraph(syntax: Syntax, graph: LocatedGraph): DependencyGraph {
+  return Object.assign(graph, { errors: graph.errors === undefined ? undefined : stampErrors(syntax, graph.errors) });
 }
 
 /** The plain reference of a class symbol. One symbol gives one object, and one declaration gives one object. */

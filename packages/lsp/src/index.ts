@@ -121,9 +121,7 @@ function init(modules: { typescript: typeof import('typescript') }) {
         // Modular validation: duplicates, type mismatches, missing dependencies, cycles
         const result = analyzer.extractForFile(fileName);
         for (const error of result.errors) {
-          const nodeFile = error.node.getSourceFile();
-          const targetFile = nodeFile?.fileName === fileName ? nodeFile : sourceFile;
-          prior.push(toTsDiagnostic(ts, error, targetFile));
+          prior.push(toTsDiagnostic(ts, error, sourceFile));
         }
       } catch (e: unknown) {
         logger.error(`NeoSyringe analysis failed: ${e instanceof Error ? e.message : String(e)}`);

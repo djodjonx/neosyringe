@@ -414,7 +414,6 @@ const PINNED_IMPORTS = [
   'reservedNames.ts',
   'collectors/resolutionUsages.ts',
   'shared/TokenResolverService.ts',
-  'tsDiagnostic.ts',
   'errors/NeoTokenError.ts',
   'errors/registrationErrors.ts',
   'shared/plainFacts.ts',

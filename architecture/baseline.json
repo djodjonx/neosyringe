@@ -9,7 +9,6 @@
     "packages/core/src/analyzer/shared/markerProvenance.ts",
     "packages/core/src/analyzer/shared/plainFacts.ts",
     "packages/core/src/analyzer/snapshot.ts",
-    "packages/core/src/analyzer/tsDiagnostic.ts",
     "packages/core/src/model/graph.ts",
     "packages/unplugin/src/session.ts",
     "packages/unplugin/src/useInterfaceTransform.ts"
@@ -70,7 +69,7 @@
     {
       "file": "packages/unplugin/src/useInterfaceTransform.ts",
       "name": "collectUseSiteEdits",
-      "lines": 134
+      "lines": 133
     }
   ],
   "wideFunctions": [
@@ -109,11 +108,6 @@
         "outDir": 1,
         "rootDir": 1
       },
-      "DiagnosticCategory": {
-        "Error": 1,
-        "Message": 1,
-        "Warning": 1
-      },
       "Program": {
         "getModeForUsageLocation": 1
       },
@@ -131,7 +125,6 @@
         "Latest": 1
       },
       "ts": {
-        "DiagnosticCategory": 3,
         "ScriptKind": 1,
         "ScriptTarget": 1,
         "createSourceFile": 1,
@@ -151,6 +144,11 @@
         "impliedNodeFormat": 2,
         "jsDocParsingMode": 1,
         "languageVersion": 2
+      },
+      "DiagnosticCategory": {
+        "Error": 1,
+        "Message": 1,
+        "Warning": 1
       },
       "DiagnosticRelatedInformation": {
         "code": 1,
@@ -303,6 +301,7 @@
         "types": 1
       },
       "ts": {
+        "DiagnosticCategory": 3,
         "ElementFlags": 1,
         "ModuleKind": 1,
         "ModuleResolutionKind": 1,
@@ -362,7 +361,6 @@
         "startGroup": 2
       },
       "Node": {
-        "getSourceFile": 1,
         "getText": 2
       },
       "Program": {
@@ -370,9 +368,6 @@
       },
       "ScriptReferenceHost": {
         "getSourceFile": 2
-      },
-      "SourceFile": {
-        "fileName": 1
       },
       "ts": {
         "DiagnosticCategory": 2,
@@ -404,8 +399,8 @@
         "expression": 1
       },
       "LineAndCharacter": {
-        "character": 3,
-        "line": 3
+        "character": 1,
+        "line": 1
       },
       "LiteralLikeNode": {
         "text": 3
@@ -415,10 +410,9 @@
         "readFile": 2
       },
       "Node": {
-        "forEachChild": 1,
         "getEnd": 11,
         "getSourceFile": 1,
-        "getStart": 16,
+        "getStart": 14,
         "parent": 1
       },
       "ParenthesizedExpression": {
@@ -440,10 +434,10 @@
       },
       "ScriptReferenceHost": {
         "getCompilerOptions": 3,
-        "getSourceFile": 6
+        "getSourceFile": 7
       },
       "SourceFile": {
-        "fileName": 19,
+        "fileName": 21,
         "getLineAndCharacterOfPosition": 4,
         "getPositionOfLineAndCharacter": 1,
         "isDeclarationFile": 4,

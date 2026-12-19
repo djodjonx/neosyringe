@@ -111,7 +111,7 @@ describe('token collision and a stored parse failure', () => {
     const error = collisions[0];
     if (error === undefined) throw new Error('diagnostic missing');
     expect(error.type).toBe('unsupported');
-    expect(error.node.getStart()).toBe(source.text.indexOf('{ token: foreign'));
+    expect(error.origin.start).toBe(source.text.indexOf('{ token: foreign'));
     expect(() => analyzer.extract()).not.toThrow();
   });
 
