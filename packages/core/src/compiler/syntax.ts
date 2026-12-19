@@ -17,6 +17,8 @@ export interface Syntax {
   literalTextOf(node: NodeRef): string | undefined;
   sourceFileOf(node: NodeRef): SourceFileRef;
   fileNameOf(file: SourceFileRef): string;
+  /** The whole text of the file, leading trivia included: offsets of the port index into it. */
+  fullTextOf(file: SourceFileRef): string;
   /** 0-based line and character of an offset of the file. */
   positionOf(file: SourceFileRef, offset: number): { readonly line: number; readonly character: number };
   hasModifier(node: NodeRef, modifier: ModifierName): boolean;

@@ -50,7 +50,7 @@ function treeReads(
   };
 }
 
-function textReads(): Pick<Syntax, 'spanOf' | 'textOf' | 'literalTextOf' | 'fileNameOf' | 'positionOf'> {
+function textReads(): Pick<Syntax, 'spanOf' | 'textOf' | 'literalTextOf' | 'fileNameOf' | 'fullTextOf' | 'positionOf'> {
   return {
     spanOf: (node): Span => {
       const target = asNode(node);
@@ -63,6 +63,7 @@ function textReads(): Pick<Syntax, 'spanOf' | 'textOf' | 'literalTextOf' | 'file
       return typeof text === 'string' ? text : undefined;
     },
     fileNameOf: (file) => asFile(file).fileName,
+    fullTextOf: (file) => asFile(file).getText(),
     positionOf: (file, offset) => asFile(file).getLineAndCharacterOfPosition(offset),
   };
 }
