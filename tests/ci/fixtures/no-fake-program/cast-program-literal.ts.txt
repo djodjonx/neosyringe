@@ -1,0 +1,2 @@
+export const first = { getSourceFile: () => undefined, getTypeChecker: () => ({}) };
+export const second = { getTypeChecker() { return {}; } };
