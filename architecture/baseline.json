@@ -33,16 +33,6 @@
       "lines": 210
     },
     {
-      "file": "packages/core/src/analyzer/collectors/ConfigCollector.ts",
-      "name": "collectInjections",
-      "lines": 105
-    },
-    {
-      "file": "packages/core/src/analyzer/parsers/InjectionParser.ts",
-      "name": "parse",
-      "lines": 303
-    },
-    {
       "file": "packages/ui/src/html.ts",
       "name": "buildMainJs",
       "lines": 254
@@ -84,86 +74,6 @@
     }
   ],
   "wideFunctions": [
-    {
-      "file": "packages/core/src/analyzer/collectors/ConfigCollector.ts",
-      "name": "visitNode",
-      "parameters": 6
-    },
-    {
-      "file": "packages/core/src/analyzer/collectors/resolutionUsages.ts",
-      "name": "addView",
-      "parameters": 6
-    },
-    {
-      "file": "packages/core/src/analyzer/graphAdapter.ts",
-      "name": "emitDuplicate",
-      "parameters": 6
-    },
-    {
-      "file": "packages/core/src/analyzer/graphAdapter.ts",
-      "name": "replay",
-      "parameters": 6
-    },
-    {
-      "file": "packages/core/src/analyzer/parsers/ConfigParser.ts",
-      "name": "readRootList",
-      "parameters": 6
-    },
-    {
-      "file": "packages/core/src/analyzer/parsers/ConfigParser.ts",
-      "name": "retainDependency",
-      "parameters": 6
-    },
-    {
-      "file": "packages/core/src/analyzer/parsers/InjectionParser.ts",
-      "name": "parseAlias",
-      "parameters": 6
-    },
-    {
-      "file": "packages/core/src/analyzer/resolvers/TokenResolver.ts",
-      "name": "addTokensFromConfig",
-      "parameters": 6
-    },
-    {
-      "file": "packages/core/src/analyzer/resolvers/TokenResolver.ts",
-      "name": "collectMulti",
-      "parameters": 6
-    },
-    {
-      "file": "packages/core/src/analyzer/resolvers/TokenResolver.ts",
-      "name": "resolveRecursive",
-      "parameters": 6
-    },
-    {
-      "file": "packages/core/src/analyzer/shared/registrationGraph.ts",
-      "name": "pushSlot",
-      "parameters": 8
-    },
-    {
-      "file": "packages/core/src/analyzer/shared/registrationGraph.ts",
-      "name": "signatureFromSlots",
-      "parameters": 6
-    },
-    {
-      "file": "packages/core/src/analyzer/shared/registrationGraph.ts",
-      "name": "takePropertyToken",
-      "parameters": 8
-    },
-    {
-      "file": "packages/core/src/analyzer/shared/tokensManifest.ts",
-      "name": "publishedNamedParts",
-      "parameters": 6
-    },
-    {
-      "file": "packages/core/src/analyzer/validators/DisposableTransientCaptureValidator.ts",
-      "name": "descend",
-      "parameters": 7
-    },
-    {
-      "file": "packages/core/src/analyzer/validators/MissingDependencyValidator.ts",
-      "name": "privateRoot",
-      "parameters": 6
-    },
     {
       "file": "packages/unplugin/src/session.ts",
       "name": "attachRewrites",
