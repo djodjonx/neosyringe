@@ -458,6 +458,44 @@ function moduleObject(value: unknown): Record<string, unknown> | undefined {
   return asRecord(value);
 }
 
+/** The files of the probe in `dir`: the marker and a tsconfig that maps the runtime to the one the project installs. */
+function writeProbeFixture(dir: string, runtimeDir: string): void {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, 'marker.ts'), MARKER_SOURCE);
+  writeFileSync(path.join(dir, 'tsconfig.json'), JSON.stringify({
+    compilerOptions: {
+      target: 'ES2022',
+      module: 'ESNext',
+      moduleResolution: 'Bundler',
+      strict: true,
+      skipLibCheck: true,
+      types: [],
+      paths: { [PROBE_RUNTIME]: [runtimeDir.replace(/\\/g, '/')] },
+    },
+    include: ['marker.ts'],
+  }));
+}
+
+/** The verdict of a build of the marker: ok when its output holds a generated container. */
+function markerVerdict(result: unknown, versions: string): DoctorCheck {
+  const files = asRecord(result)?.outputFiles;
+  const first = Array.isArray(files) ? asRecord(files[0]) : undefined;
+  const text = asString(first?.text) ?? '';
+  if (!/NeoContainer_[0-9a-f]{24}/.test(text)) {
+    return {
+      id: PROBE_ID,
+      status: 'error',
+      message: `${versions} built the marker, and the output holds no generated container: the plugin did not transform defineBuilderConfig.`,
+      remedy: 'Install matching versions of the NeoSyringe packages, and check that the plugin runs before the TypeScript loader (enforce: "pre").',
+    };
+  }
+  return {
+    id: PROBE_ID,
+    status: 'ok',
+    message: `${versions} turned a generated marker into a container. This proves the installed plugin and bundler, not the wiring of your config file: a passing probe does not prove the wiring of your config.`,
+  };
+}
+
 /**
  * Builds a generated marker with the plugin and with esbuild, both resolved from the project, and checks that the
  * plugin turned `defineBuilderConfig` into a container. The fixture lives in the temporary directory of the OS and is
@@ -505,20 +543,7 @@ export async function probeMarkerBuild(cwd: string): Promise<DoctorCheck> {
       if (typeof build !== 'function' || typeof factory !== 'function') {
         return { id: PROBE_ID, status: 'unknown', message: 'esbuild or the plugin does not expose the API the probe drives: no marker was built.' };
       }
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(path.join(dir, 'marker.ts'), MARKER_SOURCE);
-      writeFileSync(path.join(dir, 'tsconfig.json'), JSON.stringify({
-        compilerOptions: {
-          target: 'ES2022',
-          module: 'ESNext',
-          moduleResolution: 'Bundler',
-          strict: true,
-          skipLibCheck: true,
-          types: [],
-          paths: { [PROBE_RUNTIME]: [runtime.dir.replace(/\\/g, '/')] },
-        },
-        include: ['marker.ts'],
-      }));
+      writeProbeFixture(dir, runtime.dir);
       const versions = `@djodjonx/neosyringe-plugin ${versionOf(plugin) ?? '?'} and esbuild ${asString(esbuild?.version) ?? '?'}`;
       try {
         const result: unknown = await Reflect.apply(build, esbuild, [{
@@ -532,22 +557,7 @@ export async function probeMarkerBuild(cwd: string): Promise<DoctorCheck> {
           alias: { [PROBE_RUNTIME]: runtime.dir },
           plugins: [Reflect.apply(factory, pluginModule?.neoSyringePlugin, [{ project: path.join(dir, 'tsconfig.json') }])],
         }]);
-        const files = asRecord(result)?.outputFiles;
-        const first = Array.isArray(files) ? asRecord(files[0]) : undefined;
-        const text = asString(first?.text) ?? '';
-        if (!/NeoContainer_[0-9a-f]{24}/.test(text)) {
-          return {
-            id: PROBE_ID,
-            status: 'error',
-            message: `${versions} built the marker, and the output holds no generated container: the plugin did not transform defineBuilderConfig.`,
-            remedy: 'Install matching versions of the NeoSyringe packages, and check that the plugin runs before the TypeScript loader (enforce: "pre").',
-          };
-        }
-        return {
-          id: PROBE_ID,
-          status: 'ok',
-          message: `${versions} turned a generated marker into a container. This proves the installed plugin and bundler, not the wiring of your config file: a passing probe does not prove the wiring of your config.`,
-        };
+        return markerVerdict(result, versions);
       } catch (error) {
         const first = (error instanceof Error ? error.message : String(error)).split('\n')[0] ?? '';
         return {
