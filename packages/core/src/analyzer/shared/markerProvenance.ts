@@ -206,7 +206,8 @@ export function resolveNeoMarkerWith(syntax: Syntax, checker: ts.TypeChecker, no
 
 /** The reads of a checker. The one place of this file that asks `TSContext` for them; a function that holds `Semantics` calls `resolveNeoMarkerOf`. */
 function semanticsOf(checker: ts.TypeChecker): Semantics {
-  if (!checker || typeof checker !== 'object') {
+  // The public entry takes any value a JavaScript caller passes: the guard reads the member by name, not as a typed `TypeChecker` member.
+  if (!checker || typeof Reflect.get(Object(checker), 'getSymbolAtLocation') !== 'function') {
     throw new TypeError('resolveNeoMarker requires a TypeChecker.getSymbolAtLocation');
   }
   return TSContext.semantics(checker);
