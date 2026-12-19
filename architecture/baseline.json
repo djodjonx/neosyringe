@@ -46,11 +46,6 @@
       "lines": 303
     },
     {
-      "file": "packages/core/src/generator/DirectEmitter.ts",
-      "name": "emitOptimizedContainer",
-      "lines": 158
-    },
-    {
       "file": "packages/core/src/generator/Generator.ts",
       "name": "buildBody",
       "lines": 422
