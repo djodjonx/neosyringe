@@ -1319,7 +1319,7 @@
         "file": "src/globals.ts"
       },
       "local": {
-        "name": "Used",
+        "name": "local",
         "found": true,
         "defaultLib": false,
         "value": true,

@@ -284,7 +284,7 @@ function builderDefinition(analyzer: Analyzer, fileName: string, className: stri
     (item) => sameFile(item.sourceFile.fileName, fileName) && item.type === 'builder',
   );
   const info = [...(config?.localInjections.values() ?? [])].find(
-    (item) => analyzer.compilerTable().implementationSymbol(item.definition)?.getName() === className,
+    (item) => analyzer.compilerTable().implementationSymbol(item.definition)?.name === className,
   );
   return { modular, definition: info?.definition };
 }
@@ -354,11 +354,11 @@ describe('T04 graphe et constructeurs', () => {
     const modular = analyzer.extractForFile(EDGES_FILE);
     const config = [...modular.configs.values()].find((item) => sameFile(item.sourceFile.fileName, EDGES_FILE));
     const info = [...(config?.localInjections.values() ?? [])].find(
-      (item) => analyzer.compilerTable().implementationSymbol(item.definition)?.getName() === 'EdgeDerived',
+      (item) => analyzer.compilerTable().implementationSymbol(item.definition)?.name === 'EdgeDerived',
     );
     expect(info).toBeDefined();
     const checker = program.getTypeChecker();
-    const fromAnalyzer = new DependencyAnalyzer(TSContext.syntax(), checker, new TokenResolverService(checker, process.cwd()), analyzer.compilerTable()).edgesFor(
+    const fromAnalyzer = new DependencyAnalyzer(TSContext.syntax(), TSContext.semantics(checker), TokenResolverService.of(TSContext.semantics(checker), process.cwd()), analyzer.compilerTable()).edgesFor(
       info!.definition,
     );
     expect(derived?.service.dependencyEdges?.[0]?.origin).toBe('inherited');
@@ -384,7 +384,7 @@ describe('T04 graphe et constructeurs', () => {
     const baseDecl = classDecl(program, SIG_FILE, 'SigBase');
     const loggerDecl = classDecl(program, SIG_FILE, 'SigLogger');
     const expected = tokens.getTypeId(checker.getTypeAtLocation(loggerDecl.name!));
-    const signature = resolveConstructorSignature(TSContext.syntax(), checker, tokens, baseDecl, new Set());
+    const signature = resolveConstructorSignature(TSContext.syntax(), TSContext.semantics(checker), tokens, baseDecl, new Set());
     expect(signature.diagnostics).toEqual([]);
     expect(signature.edges).toHaveLength(1);
     expect(signature.edges[0]).toMatchObject({

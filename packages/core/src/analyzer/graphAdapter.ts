@@ -1,8 +1,7 @@
-import type * as ts from 'typescript';
+import type { ts } from './shared/plainFacts';
 import { basename } from 'node:path';
-import type { Syntax } from '../compiler';
+import type { NodeRef, Syntax } from '../compiler';
 import type { CompilerTableWriter } from './compilerTable';
-import { TSContext } from '../TSContext';
 import type {
   AnalysisError,
   ConfigCollection,
@@ -33,10 +32,11 @@ import { createClassReferences, originOf, type ClassReferences } from './shared/
 import { isRegistrationKeyNode } from './shared/registrationKeys';
 import { child, children, isKind, parent as parentOf, textOfName } from './shared/syntaxReads';
 import { SHARED_STATEMENT_MESSAGE, UNSUPPORTED_SHAPE_MESSAGE, UnsupportedContainerShapeError } from './errors/registrationErrors';
+import type { Semantics, TypeRef } from '../compiler';
 
-/** What the adapter needs from the analyzer: the checker, the shared token service, the validation mode and the root. */
+/** What the adapter needs from the analyzer: the semantics, the shared token service, the validation mode and the root. */
 export interface AdapterEnv {
-  checker: ts.TypeChecker;
+  semantics: Semantics;
   tokens: TokenResolverService;
   validation: ValidationMode;
   /** The root registration ids are measured from. */
@@ -121,8 +121,8 @@ function configObject(syntax: Syntax, config: ConfigGraph): ts.ObjectLiteralExpr
 }
 
 /** Every parsed injection of one config, found by the object literal that holds it. */
-function infosByNode(config: ConfigGraph): Map<ts.Node, InjectionInfo> {
-  const byNode = new Map<ts.Node, InjectionInfo>();
+function infosByNode(config: ConfigGraph): Map<NodeRef, InjectionInfo> {
+  const byNode = new Map<NodeRef, InjectionInfo>();
   for (const info of config.localInjections.values()) byNode.set(info.node, info);
   if (config.multiInjections) {
     for (const infos of config.multiInjections.values()) {
@@ -166,8 +166,8 @@ export class GraphAdapter {
     private readonly env: AdapterEnv,
     private readonly collection: ConfigCollection,
   ) {
-    this.classes = createClassReferences(syntax, TSContext.ts, env.root);
-    this.dependencyResolver = new DependencyResolver(syntax, env.checker, env.tokens, env.table);
+    this.classes = createClassReferences(syntax, env.semantics, env.root);
+    this.dependencyResolver = new DependencyResolver(syntax, env.semantics, env.tokens, env.table);
     this.parentResolver = new ParentContainerResolver(
       (parent) => this.parentGraphOf(parent),
       env.table,
@@ -535,7 +535,7 @@ export class GraphAdapter {
     const tokenProperty = propertyAssignment(this.syntax, obj, 'token');
     const targetProperty = propertyAssignment(this.syntax, obj, 'useExisting');
     if (tokenProperty && targetProperty) {
-      const mismatch = aliasTypeMismatch(this.syntax, this.env.checker, this.env.tokens, this.initializerOf(tokenProperty), this.initializerOf(targetProperty));
+      const mismatch = aliasTypeMismatch(this.syntax, this.env.semantics, this.env.tokens, this.initializerOf(tokenProperty), this.initializerOf(targetProperty));
       if (mismatch) {
         this.pushError(graph, {
           type: 'type-mismatch',
@@ -676,8 +676,8 @@ export class GraphAdapter {
     registrationNode: ts.Node,
     graph: DependencyGraph,
   ): void {
-    const { checker, tokens } = this.env;
-    let tokenType: ts.Type | undefined;
+    const { semantics, tokens } = this.env;
+    let tokenType: TypeRef | undefined;
 
     // Resolve tokenNode to the actual call expression
     let resolvedTokenNode = tokenNode;
@@ -688,19 +688,19 @@ export class GraphAdapter {
 
     if (this.syntax.isIn(resolvedTokenNode, 'Expression') && tokens.isUseInterfaceCall(resolvedTokenNode as ts.Expression)) {
       const typeArgs = children<ts.TypeNode>(this.syntax, resolvedTokenNode, 'typeArguments');
-      if (typeArgs.length > 0) tokenType = checker.getTypeFromTypeNode(typeArgs[0]);
+      if (typeArgs.length > 0) tokenType = semantics.typeFromTypeNode(typeArgs[0]);
     }
     if (!tokenType) return;
 
-    const providerType = checker.getTypeAtLocation(providerNode);
-    const constructSignatures = providerType.getConstructSignatures();
-    const providerInstanceType = constructSignatures.length > 0 ? constructSignatures[0].getReturnType() : providerType;
+    const providerType = semantics.typeAt(providerNode);
+    const constructSignatures = semantics.signaturesOf(providerType, 'construct');
+    const providerInstanceType = constructSignatures[0] !== undefined ? semantics.returnTypeOf(constructSignatures[0]) : providerType;
     if (!providerInstanceType) return;
 
-    if (checker.isTypeAssignableTo(providerInstanceType, tokenType)) return;
+    if (semantics.isAssignable(providerInstanceType, tokenType)) return;
     this.pushError(graph, {
       type: 'type-mismatch',
-      message: `Type mismatch: Provider '${checker.typeToString(providerInstanceType)}' is not assignable to token type '${checker.typeToString(tokenType)}'.`,
+      message: `Type mismatch: Provider '${semantics.typeText(providerInstanceType)}' is not assignable to token type '${semantics.typeText(tokenType)}'.`,
       node: registrationNode,
       sourceFile: this.sourceFileOf(registrationNode),
     });

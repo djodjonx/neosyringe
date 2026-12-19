@@ -1,4 +1,3 @@
-import type * as ts from 'typescript';
 import type { Syntax } from '../../compiler';
 import type {
   ConstructorDiagnostic,
@@ -16,6 +15,7 @@ import {
 } from '../shared/registrationGraph';
 import { TokenResolverService } from '../shared/TokenResolverService';
 import type { CompilerTable } from '../compilerTable';
+import type { Semantics } from '../../compiler';
 
 /**
  * Analyzes class constructors and factory functions to extract required dependencies.
@@ -23,7 +23,7 @@ import type { CompilerTable } from '../compilerTable';
 export class DependencyAnalyzer {
   constructor(
     private readonly syntax: Syntax,
-    private readonly checker: ts.TypeChecker,
+    private readonly semantics: Semantics,
     private readonly tokenResolverService: TokenResolverService,
     /** The symbols and nodes of the definitions this analyzer is asked about. */
     private readonly table: CompilerTable,
@@ -59,7 +59,8 @@ export class DependencyAnalyzer {
 
   /** The name of the class a collected definition provides, as its symbol spells it. */
   implementationNameOf(definition: ServiceDefinition): string | undefined {
-    return this.table.implementationSymbol(definition)?.getName();
+    const symbol = this.table.implementationSymbol(definition);
+    return symbol === undefined ? undefined : this.semantics.nameOf(symbol);
   }
 
   /** Constructor edges, including inherited parameters and kept positions. */
@@ -100,7 +101,7 @@ export class DependencyAnalyzer {
     if (definition.type === 'factory' || definition.type === 'value' || !implementation) {
       return { edges: [], diagnostics: [] };
     }
-    const reading = providerClassOf(this.syntax, this.checker, implementation);
+    const reading = providerClassOf(this.syntax, this.semantics, implementation);
     if (reading.kind === 'unreadable') {
       const registration = this.table.registrationNode(definition);
       const provider = definition.type === 'explicit' && registration ? providerExpressionOf(this.syntax, registration) : undefined;
@@ -108,6 +109,6 @@ export class DependencyAnalyzer {
     }
     if (reading.kind === 'none') return { edges: [], diagnostics: [] };
     const classDecl = reading.node;
-    return resolveConstructorSignature(this.syntax, this.checker, this.tokenResolverService, classDecl, knownTokenIds);
+    return resolveConstructorSignature(this.syntax, this.semantics, this.tokenResolverService, classDecl, knownTokenIds);
   }
 }

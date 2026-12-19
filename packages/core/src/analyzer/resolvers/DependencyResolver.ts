@@ -1,4 +1,4 @@
-import type * as ts from 'typescript';
+import type { ts } from '../shared/plainFacts';
 import type { Syntax } from '../../compiler';
 import type { DependencyEdge, DependencyGraph, DependencyNode } from '../types';
 import {
@@ -10,6 +10,7 @@ import {
 } from '../shared/registrationGraph';
 import { TokenResolverService } from '../shared/TokenResolverService';
 import type { CompilerTable } from '../compilerTable';
+import type { Semantics } from '../../compiler';
 
 /**
  * Service for resolving dependencies of services by analyzing constructors.
@@ -22,7 +23,7 @@ import type { CompilerTable } from '../compilerTable';
  *
  * @example
  * ```typescript
- * const resolver = new DependencyResolver(syntax, checker, tokenResolverService, table);
+ * const resolver = new DependencyResolver(syntax, semantics, tokenResolverService, table);
  *
  * // Resolve all dependencies in a graph
  * resolver.resolveAll(graph);
@@ -34,7 +35,7 @@ import type { CompilerTable } from '../compilerTable';
 export class DependencyResolver {
   constructor(
     private readonly syntax: Syntax,
-    private checker: ts.TypeChecker,
+    private semantics: Semantics,
     private tokenResolverService: TokenResolverService,
     private readonly table: CompilerTable,
   ) {}
@@ -128,7 +129,7 @@ export class DependencyResolver {
     const symbol = this.table.implementationSymbol(node.service);
     if (!symbol) return;
 
-    const reading = providerClassOf(this.syntax, this.checker, symbol);
+    const reading = providerClassOf(this.syntax, this.semantics, symbol);
     if (reading.kind === 'unreadable') {
       this.refuseUnreadable(node, graph);
       return;
@@ -142,7 +143,7 @@ export class DependencyResolver {
     }
     const signature = resolveConstructorSignature(
       this.syntax,
-      this.checker,
+      this.semantics,
       this.tokenResolverService,
       classDecl,
       knownTokenIds,

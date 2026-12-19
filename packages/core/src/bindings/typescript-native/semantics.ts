@@ -30,7 +30,7 @@ function symbolReads(
   program: NativeProgram,
 ): Pick<
   Semantics,
-  'symbolAt' | 'aliasedSymbol' | 'immediateAliasOf' | 'shorthandValueSymbol' | 'exportsOf' | 'namesInScope' | 'isDefaultLibSymbol' | 'nameOf' | 'symbolIs'
+  'symbolAt' | 'aliasedSymbol' | 'immediateAliasOf' | 'shorthandValueSymbol' | 'exportsOf' | 'namesInScope' | 'scopeSymbols' | 'isDefaultLibSymbol' | 'nameOf' | 'symbolIs'
 > {
   const flags = (name: string): number => enumMember('typescript/sync SymbolFlags', compiler.sync.SymbolFlags, name);
   const isAlias = (symbol: NativeSymbol): boolean => (symbol.flags & flags('Alias')) !== 0;
@@ -42,6 +42,7 @@ function symbolReads(
     immediateAliasOf: (symbol) => (isAlias(asSymbol(symbol)) ? checker.getImmediateAliasedSymbol(asSymbol(symbol)) : undefined),
     shorthandValueSymbol: (node) => checker.getShorthandAssignmentValueSymbol(asNode(node)),
     exportsOf: (moduleSymbol) => checker.getExportsOfModule(asSymbol(moduleSymbol)),
+    scopeSymbols: (at) => checker.getSymbolsInScope(asNode(at), everywhere),
     namesInScope: (at) =>
       new Set(
         checker

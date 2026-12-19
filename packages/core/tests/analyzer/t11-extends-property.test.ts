@@ -1,3 +1,4 @@
+import { TSContext } from '../../src/TSContext';
 import { afterAll, describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
 import { tsPath, virtualResolved } from '../helpers/tsPath';
@@ -186,7 +187,7 @@ function collect(program: ts.Program, fileName: string): {
   if (!app) throw new Error(`fichier absent: ${fileName}`);
   // The names a builder lists in `extends`, as the collector (the only discovery) reads them.
   const extendsReferences = new Set<string>();
-  const { configs } = new ConfigCollector(program, program.getTypeChecker(), analysisContext()).collectAll();
+  const { configs } = new ConfigCollector(TSContext.view(program), analysisContext()).collectAll();
   for (const config of configs.values()) {
     for (const name of config.extendsRefs) extendsReferences.add(name);
   }

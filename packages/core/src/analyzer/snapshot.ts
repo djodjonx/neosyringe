@@ -1,6 +1,6 @@
 import type * as ts from 'typescript';
 import { TSContext } from '../TSContext';
-import type { Syntax } from '../compiler';
+import type { ProgramView, Syntax } from '../compiler';
 import type { AnalysisError, ConfigCollection, ConfigGraph, DependencyGraph } from './types';
 import { assertAnalysisContext, type AnalysisContext } from '../model/analysisContext';
 import { ConfigCollector } from './collectors';
@@ -20,7 +20,7 @@ import { UNSUPPORTED_SHAPE_MESSAGE } from './errors/registrationErrors';
 import { TokenResolverService } from './shared';
 import { createCompilerTable, type CompilerTable } from './compilerTable';
 import { graphsFromSnapshot, mergedGraphFromSnapshot } from './graphAdapter';
-import { stampErrors, stampGraph } from './shared/plainFacts';
+import { sourceFileNodes, stampErrors, stampGraph } from './shared/plainFacts';
 
 /** A memo that also remembers a failure, so a second read throws the same error instead of recomputing. */
 class Memo<T> {
@@ -147,10 +147,11 @@ export function analysisCounters(): { collections: number } {
   return { collections: collectionsBuilt };
 }
 
-function createSnapshot(syntax: Syntax, program: ts.Program, context: AnalysisContext): ProjectSnapshot {
+/** The snapshot of one view, built once: a second call on the same view builds a second snapshot over the same handles. */
+export function createSnapshot(syntax: Syntax, view: ProgramView, context: AnalysisContext): ProjectSnapshot {
   const { validation } = context;
-  const checker = program.getTypeChecker();
-  const tokens = new TokenResolverService(checker, context.root);
+  const checker = view.semantics;
+  const tokens = TokenResolverService.of(checker, context.root);
   const errorFormatter = new ErrorFormatter(syntax);
   const table = createCompilerTable();
   const dependencyAnalyzer = new DependencyAnalyzer(syntax, checker, tokens, table);
@@ -163,14 +164,14 @@ function createSnapshot(syntax: Syntax, program: ts.Program, context: AnalysisCo
     new CycleValidator(dependencyAnalyzer),
     new DisposableTransientCaptureValidator(syntax, validation, table),
   ]);
-  const env = { checker, tokens, validation, root: context.root, table };
+  const env = { semantics: checker, tokens, validation, root: context.root, table };
 
-  const analysis = new SnapshotAnalysis<ts.Program, ConfigCollection, DependencyGraph, AnalysisError>(program, {
+  const analysis = new SnapshotAnalysis<ProgramView, ConfigCollection, DependencyGraph, AnalysisError>(view, {
     collect: () => {
       ++collectionsBuilt;
-      return new ConfigCollector(program, checker, context, tokens, table).collectAll();
+      return new ConfigCollector(view, context, tokens, table).collectAll();
     },
-    files: () => program.getSourceFiles().filter((file) => !syntax.hasFact(file, 'isDeclarationFile')).map((file) => syntax.fileNameOf(file)),
+    files: () => sourceFileNodes(view).filter((file) => !syntax.hasFact(file, 'isDeclarationFile')).map((file) => syntax.fileNameOf(file)),
     validateFile: (_program, collection, fileName) => {
       const allConfigs = collection.configs;
       const errors: AnalysisError[] = [];
@@ -223,7 +224,7 @@ function createSnapshot(syntax: Syntax, program: ts.Program, context: AnalysisCo
           sourceFile: syntax.sourceFileOf(entry.node) as ts.SourceFile,
         });
       }
-      const sourceFile = program.getSourceFile(fileName);
+      const sourceFile = view.sourceFile(fileName) as ts.SourceFile | undefined;
       if (sourceFile && !syntax.hasFact(sourceFile, 'isDeclarationFile')) {
         errors.push(...missingDeps.validateResolutionUsages(sourceFile, allConfigs));
       }
@@ -246,25 +247,30 @@ function createSnapshot(syntax: Syntax, program: ts.Program, context: AnalysisCo
   };
 }
 
-const snapshots = new WeakMap<ts.Program, Map<string, ProjectSnapshot>>();
+const snapshots = new WeakMap<ProgramView, Map<string, ProjectSnapshot>>();
 
 /**
- * The snapshot of an immutable program. It is shared by every analyzer on that program with the same
+ * The snapshot of an immutable view. It is shared by every analyzer on that view with the same
  * validation mode and project root. Container identity depends on the root (project-relative origin),
- * so two roots never share. A new program has no snapshot: nothing of the old AST is reused.
+ * so two roots never share. A new program has a new view: nothing of the old AST is reused.
  */
-export function snapshotFor(program: ts.Program, context: AnalysisContext): ProjectSnapshot {
+export function snapshotForView(view: ProgramView, context: AnalysisContext): ProjectSnapshot {
   assertAnalysisContext(context);
-  let byKey = snapshots.get(program);
+  let byKey = snapshots.get(view);
   if (!byKey) {
     byKey = new Map();
-    snapshots.set(program, byKey);
+    snapshots.set(view, byKey);
   }
-  const key = `${context.validation}\0${context.root}`;
+  const key = `${view.revision}\0${context.validation}\0${context.root}`;
   let snapshot = byKey.get(key);
   if (!snapshot) {
-    snapshot = createSnapshot(TSContext.syntax(), program, context);
+    snapshot = createSnapshot(view.syntax, view, context);
     byKey.set(key, snapshot);
   }
   return snapshot;
+}
+
+/** The snapshot of an immutable program: the one of its view. */
+export function snapshotFor(program: ts.Program, context: AnalysisContext): ProjectSnapshot {
+  return snapshotForView(TSContext.view(program), context);
 }

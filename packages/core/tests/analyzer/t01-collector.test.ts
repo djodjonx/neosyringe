@@ -1,3 +1,4 @@
+import { TSContext } from '../../src/TSContext';
 import { describe, expect, it } from 'vitest';
 import { ConfigCollector } from '../../src/analyzer/collectors/ConfigCollector';
 import { createVirtualProgram } from '../helpers/createVirtualProgram';
@@ -30,7 +31,7 @@ export const app = builder({
 describe('T01 ConfigCollector provenance', () => {
   it('T01-P8-collector', () => {
     const program = createVirtualProgram('t01-collector.ts', ALIASED);
-    const configs = [...new ConfigCollector(program, program.getTypeChecker(), analysisContext()).collect().values()];
+    const configs = [...new ConfigCollector(TSContext.view(program), analysisContext()).collect().values()];
     const partial = configs.find((config) => config.type === 'partial' && config.name === 'shared');
     const container = configs.find((config) => config.type === 'builder' && config.name === 'app');
 

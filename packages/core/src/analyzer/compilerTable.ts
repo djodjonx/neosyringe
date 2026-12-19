@@ -1,5 +1,6 @@
 import type { DependencyGraph, ScopeInput, ServiceDefinition } from '../model/graph';
-import type { CompilerNode, CompilerSymbol } from './shared/plainFacts';
+import type { SymbolRef } from '../compiler';
+import type { CompilerNode } from './shared/plainFacts';
 
 /**
  * What the analysis keeps of a registration beside the plain graph: the nodes and the symbols of the compiler. The graph
@@ -10,46 +11,46 @@ export interface CompilerTable {
   /** The node where the registration was written. */
   registrationNode(service: ServiceDefinition): CompilerNode | undefined;
   /** The symbol of the class a registration provides. Absent for a factory and a value. */
-  implementationSymbol(service: ServiceDefinition): CompilerSymbol | undefined;
+  implementationSymbol(service: ServiceDefinition): SymbolRef | undefined;
   /** The symbol of the token, when it is a class or a value. */
-  tokenSymbol(service: ServiceDefinition): CompilerSymbol | undefined;
+  tokenSymbol(service: ServiceDefinition): SymbolRef | undefined;
   /** The node of a scope input in the list `scopeInputs` declares. */
   scopeInputNode(input: ScopeInput): CompilerNode | undefined;
   /** The symbol of the class a parent token names, for the child graph. */
-  parentClassTokenSymbol(graph: DependencyGraph, tokenId: string): CompilerSymbol | undefined;
+  parentClassTokenSymbol(graph: DependencyGraph, tokenId: string): SymbolRef | undefined;
 }
 
 /** What the analysis writes: the same reads, and the way a fact is recorded. */
 export interface CompilerTableWriter extends CompilerTable {
-  record(service: ServiceDefinition, facts: { registrationNode?: CompilerNode; implementationSymbol?: CompilerSymbol; tokenSymbol?: CompilerSymbol }): void;
+  record(service: ServiceDefinition, facts: { registrationNode?: CompilerNode; implementationSymbol?: SymbolRef; tokenSymbol?: SymbolRef }): void;
   /** `to` holds the facts of `from` (the analysis copies a service, never mutates the collected one). */
   copy(from: ServiceDefinition, to: ServiceDefinition): void;
   recordScopeInput(input: ScopeInput, node: CompilerNode): void;
-  recordParentClassToken(graph: DependencyGraph, tokenId: string, symbol: CompilerSymbol): void;
+  recordParentClassToken(graph: DependencyGraph, tokenId: string, symbol: SymbolRef): void;
   /** `to` holds the parent class tokens of `from`. */
   copyParentClassTokens(from: DependencyGraph, to: DependencyGraph): void;
 }
 
 interface ServiceFacts {
   registrationNode?: CompilerNode;
-  implementationSymbol?: CompilerSymbol;
-  tokenSymbol?: CompilerSymbol;
+  implementationSymbol?: SymbolRef;
+  tokenSymbol?: SymbolRef;
 }
 
 class Table implements CompilerTableWriter {
   private readonly services = new WeakMap<ServiceDefinition, ServiceFacts>();
   private readonly inputs = new WeakMap<ScopeInput, CompilerNode>();
-  private readonly parents = new WeakMap<DependencyGraph, Map<string, CompilerSymbol>>();
+  private readonly parents = new WeakMap<DependencyGraph, Map<string, SymbolRef>>();
 
   registrationNode(service: ServiceDefinition): CompilerNode | undefined {
     return this.services.get(service)?.registrationNode;
   }
 
-  implementationSymbol(service: ServiceDefinition): CompilerSymbol | undefined {
+  implementationSymbol(service: ServiceDefinition): SymbolRef | undefined {
     return this.services.get(service)?.implementationSymbol;
   }
 
-  tokenSymbol(service: ServiceDefinition): CompilerSymbol | undefined {
+  tokenSymbol(service: ServiceDefinition): SymbolRef | undefined {
     return this.services.get(service)?.tokenSymbol;
   }
 
@@ -57,7 +58,7 @@ class Table implements CompilerTableWriter {
     return this.inputs.get(input);
   }
 
-  parentClassTokenSymbol(graph: DependencyGraph, tokenId: string): CompilerSymbol | undefined {
+  parentClassTokenSymbol(graph: DependencyGraph, tokenId: string): SymbolRef | undefined {
     return this.parents.get(graph)?.get(tokenId);
   }
 
@@ -74,7 +75,7 @@ class Table implements CompilerTableWriter {
     this.inputs.set(input, node);
   }
 
-  recordParentClassToken(graph: DependencyGraph, tokenId: string, symbol: CompilerSymbol): void {
+  recordParentClassToken(graph: DependencyGraph, tokenId: string, symbol: SymbolRef): void {
     let symbols = this.parents.get(graph);
     if (!symbols) {
       symbols = new Map();

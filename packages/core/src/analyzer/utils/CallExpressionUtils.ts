@@ -1,7 +1,8 @@
-import type * as ts from 'typescript';
+import type { ts } from '../shared/plainFacts';
 import type { Syntax } from '../../compiler';
-import { resolveNeoMarker } from '../shared/markerProvenance';
+import { resolveNeoMarkerOf } from '../shared/markerProvenance';
 import { child, isKind } from '../shared/syntaxReads';
+import type { Semantics } from '../../compiler';
 
 /**
  * Utility functions for identifying specific call expressions in the AST.
@@ -30,9 +31,9 @@ export class CallExpressionUtils {
    * CallExpressionUtils.isDefineBuilderConfig(syntax, node); // true
    * ```
    */
-  static isDefineBuilderConfig(syntax: Syntax, node: ts.CallExpression, checker?: ts.TypeChecker): boolean {
-    if (checker && typeof checker.getSymbolAtLocation === 'function') {
-      return resolveNeoMarker(checker, node) === 'defineBuilderConfig';
+  static isDefineBuilderConfig(syntax: Syntax, node: ts.CallExpression, semantics?: Semantics): boolean {
+    if (semantics && typeof semantics.symbolAt === 'function') {
+      return resolveNeoMarkerOf(syntax, semantics, node) === 'defineBuilderConfig';
     }
     const expression = child<ts.Expression>(syntax, node, 'expression');
     return isKind<ts.Identifier>(syntax, expression, 'Identifier') && syntax.literalTextOf(expression) === 'defineBuilderConfig';
@@ -51,9 +52,9 @@ export class CallExpressionUtils {
    * CallExpressionUtils.isDefinePartialConfig(syntax, node); // true
    * ```
    */
-  static isDefinePartialConfig(syntax: Syntax, node: ts.CallExpression, checker?: ts.TypeChecker): boolean {
-    if (checker && typeof checker.getSymbolAtLocation === 'function') {
-      return resolveNeoMarker(checker, node) === 'definePartialConfig';
+  static isDefinePartialConfig(syntax: Syntax, node: ts.CallExpression, semantics?: Semantics): boolean {
+    if (semantics && typeof semantics.symbolAt === 'function') {
+      return resolveNeoMarkerOf(syntax, semantics, node) === 'definePartialConfig';
     }
     const expression = child<ts.Expression>(syntax, node, 'expression');
     return isKind<ts.Identifier>(syntax, expression, 'Identifier') && syntax.literalTextOf(expression) === 'definePartialConfig';
@@ -74,9 +75,9 @@ export class CallExpressionUtils {
    * CallExpressionUtils.isDeclareContainerTokens(syntax, node); // true
    * ```
    */
-  static isDeclareContainerTokens(syntax: Syntax, node: ts.CallExpression, checker?: ts.TypeChecker): boolean {
-    if (checker && typeof checker.getSymbolAtLocation === 'function') {
-      return resolveNeoMarker(checker, node) === 'declareContainerTokens';
+  static isDeclareContainerTokens(syntax: Syntax, node: ts.CallExpression, semantics?: Semantics): boolean {
+    if (semantics && typeof semantics.symbolAt === 'function') {
+      return resolveNeoMarkerOf(syntax, semantics, node) === 'declareContainerTokens';
     }
     const expression = child<ts.Expression>(syntax, node, 'expression');
     return isKind<ts.Identifier>(syntax, expression, 'Identifier') &&
@@ -90,9 +91,9 @@ export class CallExpressionUtils {
    * @param node - The call expression to check
    * @returns True if the call is a NeoSyringe config function
    */
-  static isConfigCall(syntax: Syntax, node: ts.CallExpression, checker?: ts.TypeChecker): boolean {
-    return this.isDefineBuilderConfig(syntax, node, checker) ||
-           this.isDefinePartialConfig(syntax, node, checker) ||
-           this.isDeclareContainerTokens(syntax, node, checker);
+  static isConfigCall(syntax: Syntax, node: ts.CallExpression, semantics?: Semantics): boolean {
+    return this.isDefineBuilderConfig(syntax, node, semantics) ||
+           this.isDefinePartialConfig(syntax, node, semantics) ||
+           this.isDeclareContainerTokens(syntax, node, semantics);
   }
 }

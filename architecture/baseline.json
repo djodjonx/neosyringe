@@ -5,35 +5,14 @@
     "packages/cli/src/tokensManifest.ts",
     "packages/core/src/TSContext.ts",
     "packages/core/src/analyzer/Analyzer.ts",
-    "packages/core/src/analyzer/collectors/ConfigCollector.ts",
     "packages/core/src/analyzer/collectors/resolutionUsages.ts",
-    "packages/core/src/analyzer/errors/ErrorFormatter.ts",
     "packages/core/src/analyzer/errors/NeoTokenError.ts",
     "packages/core/src/analyzer/errors/registrationErrors.ts",
-    "packages/core/src/analyzer/graphAdapter.ts",
-    "packages/core/src/analyzer/ir.ts",
-    "packages/core/src/analyzer/parsers/ConfigParser.ts",
-    "packages/core/src/analyzer/parsers/InjectionParser.ts",
-    "packages/core/src/analyzer/resolvers/DependencyResolver.ts",
-    "packages/core/src/analyzer/shared/HashUtils.ts",
     "packages/core/src/analyzer/shared/TokenResolverService.ts",
-    "packages/core/src/analyzer/shared/aliasLinks.ts",
-    "packages/core/src/analyzer/shared/extendsReference.ts",
-    "packages/core/src/analyzer/shared/literalTokenList.ts",
     "packages/core/src/analyzer/shared/markerProvenance.ts",
     "packages/core/src/analyzer/shared/plainFacts.ts",
-    "packages/core/src/analyzer/shared/registrationGraph.ts",
-    "packages/core/src/analyzer/shared/registrationKeys.ts",
-    "packages/core/src/analyzer/shared/tokenDescriptor.ts",
-    "packages/core/src/analyzer/shared/tokensManifest.ts",
     "packages/core/src/analyzer/snapshot.ts",
     "packages/core/src/analyzer/tsDiagnostic.ts",
-    "packages/core/src/analyzer/utils/CallExpressionUtils.ts",
-    "packages/core/src/analyzer/utils/PropertyFinder.ts",
-    "packages/core/src/analyzer/validators/DependencyAnalyzer.ts",
-    "packages/core/src/analyzer/validators/DisposableTransientCaptureValidator.ts",
-    "packages/core/src/analyzer/validators/MissingDependencyValidator.ts",
-    "packages/core/src/analyzer/validators/TypeValidator.ts",
     "packages/core/src/model/graph.ts",
     "packages/core/src/resolveProjectConfig.ts",
     "packages/unplugin/src/analysisCache.ts",
@@ -50,7 +29,7 @@
     "packages/core/src/resolveProjectConfig.ts",
     "packages/core/src/typescriptSupport.ts"
   ],
-  "globalCompilerReads": 64,
+  "globalCompilerReads": 4,
   "ambientRootReads": 0,
   "longFunctions": [
     {
@@ -439,9 +418,6 @@
   ],
   "compilerSurface": {
     "analyzer": {
-      "BigIntLiteralType": {
-        "value": 1
-      },
       "CompilerOptions": {
         "declarationDir": 1,
         "outDir": 1,
@@ -452,24 +428,8 @@
         "Message": 1,
         "Warning": 1
       },
-      "ElementFlags": {
-        "Required": 1
-      },
-      "InternalSymbolName": {
-        "Type": 1
-      },
-      "NumberLiteralType": {
-        "value": 1
-      },
       "Program": {
-        "getModeForUsageLocation": 1,
-        "getSourceFiles": 3,
-        "getTypeChecker": 2,
-        "isSourceFileDefaultLibrary": 1
-      },
-      "PseudoBigInt": {
-        "base10Value": 1,
-        "negative": 1
+        "getModeForUsageLocation": 1
       },
       "ResolvedModuleWithFailedLookupLocations": {
         "resolvedModule": 1
@@ -479,123 +439,15 @@
       },
       "ScriptReferenceHost": {
         "getCompilerOptions": 2,
-        "getSourceFile": 2
+        "getSourceFile": 1
       },
       "ScriptTarget": {
         "Latest": 1
       },
-      "Signature": {
-        "getDeclaration": 1,
-        "getParameters": 4,
-        "getReturnType": 3
-      },
-      "StringLiteralType": {
-        "value": 5
-      },
-      "SubstitutionType": {
-        "baseType": 1
-      },
-      "Symbol": {
-        "declarations": 28,
-        "flags": 22,
-        "getDeclarations": 3,
-        "getName": 34,
-        "name": 2,
-        "valueDeclaration": 9
-      },
-      "SymbolFlags": {
-        "Alias": 18,
-        "Class": 2,
-        "Enum": 1,
-        "EnumMember": 1,
-        "Namespace": 1,
-        "NamespaceModule": 1,
-        "Type": 1,
-        "Value": 3,
-        "ValueModule": 1
-      },
-      "TupleType": {
-        "elementFlags": 1,
-        "readonly": 1
-      },
-      "TupleTypeReference": {
-        "target": 1
-      },
-      "Type": {
-        "aliasSymbol": 9,
-        "aliasTypeArguments": 6,
-        "flags": 25,
-        "getBaseTypes": 1,
-        "getCallSignatures": 6,
-        "getConstructSignatures": 6,
-        "getProperties": 1,
-        "getProperty": 5,
-        "getSymbol": 11,
-        "isIntersection": 1,
-        "isNumberLiteral": 1,
-        "isStringLiteral": 4,
-        "isUnion": 5
-      },
-      "TypeChecker": {
-        "getAliasedSymbol": 15,
-        "getDeclaredTypeOfSymbol": 3,
-        "getExportsOfModule": 5,
-        "getImmediateAliasedSymbol": 2,
-        "getNonNullableType": 2,
-        "getPropertiesOfType": 1,
-        "getReturnTypeOfSignature": 5,
-        "getShorthandAssignmentValueSymbol": 2,
-        "getSymbolAtLocation": 39,
-        "getSymbolsInScope": 2,
-        "getTypeArguments": 5,
-        "getTypeAtLocation": 19,
-        "getTypeFromTypeNode": 10,
-        "getTypeOfSymbol": 8,
-        "getTypeOfSymbolAtLocation": 4,
-        "isArrayType": 1,
-        "isTupleType": 1,
-        "isTypeAssignableTo": 6,
-        "typeToString": 14
-      },
-      "TypeFlags": {
-        "Any": 5,
-        "BigInt": 1,
-        "BigIntLiteral": 1,
-        "Boolean": 1,
-        "BooleanLiteral": 2,
-        "Conditional": 1,
-        "ESSymbol": 1,
-        "Index": 1,
-        "IndexedAccess": 1,
-        "Intersection": 1,
-        "Never": 1,
-        "NonPrimitive": 1,
-        "Null": 3,
-        "Number": 1,
-        "String": 1,
-        "StringMapping": 1,
-        "Substitution": 1,
-        "TemplateLiteral": 1,
-        "TypeParameter": 2,
-        "Undefined": 4,
-        "Union": 1,
-        "Unknown": 4,
-        "Void": 2
-      },
-      "TypeReference": {
-        "target": 2
-      },
-      "UnionOrIntersectionType": {
-        "types": 8
-      },
       "ts": {
         "DiagnosticCategory": 3,
-        "ElementFlags": 1,
-        "InternalSymbolName": 2,
         "ScriptKind": 1,
         "ScriptTarget": 1,
-        "SymbolFlags": 26,
-        "TypeFlags": 33,
         "createSourceFile": 1,
         "getDefaultLibFilePath": 1,
         "resolveModuleName": 1,
@@ -609,7 +461,7 @@
       "Node": {
         "flags": 1,
         "getEnd": 2,
-        "getSourceFile": 4,
+        "getSourceFile": 5,
         "getStart": 2,
         "getText": 1,
         "kind": 5,
@@ -637,6 +489,8 @@
       "SourceFile": {
         "fileName": 4,
         "getLineAndCharacterOfPosition": 1,
+        "hasNoDefaultLib": 1,
+        "isDeclarationFile": 1,
         "text": 2
       },
       "SubstitutionType": {
@@ -681,7 +535,7 @@
         "getReturnTypeOfSignature": 1,
         "getShorthandAssignmentValueSymbol": 1,
         "getSymbolAtLocation": 1,
-        "getSymbolsInScope": 1,
+        "getSymbolsInScope": 2,
         "getTypeArguments": 1,
         "getTypeAtLocation": 1,
         "getTypeFromTypeNode": 1,

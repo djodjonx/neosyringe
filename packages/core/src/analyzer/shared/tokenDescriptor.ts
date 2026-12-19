@@ -1,5 +1,6 @@
 import * as path from 'node:path';
-import type * as ts from 'typescript';
+import type { ts } from './plainFacts';
+import { declarationNodes } from './plainFacts';
 import type { Syntax } from '../../compiler';
 import { TSContext } from '../../TSContext';
 import { NeoTokenError } from '../errors/NeoTokenError';
@@ -13,6 +14,7 @@ import {
   type PackageCopies,
   type PublishedTokenRef,
 } from './tokensManifest';
+import type { Semantics, SymbolRef, TypeRef } from '../../compiler';
 
 /**
  * Version of the canonical token descriptor.
@@ -25,27 +27,41 @@ const MAX_DEPTH = 32;
 
 const SKIPPED_SYMBOL_NAMES = new Set(['__type', '__brand', 'InterfaceToken']);
 
-let cachedPrimitiveFlags: ReadonlyArray<readonly [ts.TypeFlags, string]> | undefined;
+/** The primitive facts of a type, in the order the descriptor tests them, and the name each one gives. */
+const PRIMITIVE_FACTS = [
+  ['string', 'string'],
+  ['number', 'number'],
+  ['bigint', 'bigint'],
+  ['boolean', 'boolean'],
+  ['void', 'void'],
+  ['undefined', 'undefined'],
+  ['null', 'null'],
+  ['never', 'never'],
+  ['esSymbol', 'symbol'],
+  ['nonPrimitive', 'object'],
+] as const;
 
-/** Built on the first call. Loading this module reads nothing from the TypeScript namespace. */
-function primitiveFlags(): ReadonlyArray<readonly [ts.TypeFlags, string]> {
-  const cached = cachedPrimitiveFlags;
-  if (cached !== undefined) return cached;
-  const flags: ReadonlyArray<readonly [ts.TypeFlags, string]> = [
-    [TSContext.ts.TypeFlags.String, 'string'],
-    [TSContext.ts.TypeFlags.Number, 'number'],
-    [TSContext.ts.TypeFlags.BigInt, 'bigint'],
-    [TSContext.ts.TypeFlags.Boolean, 'boolean'],
-    [TSContext.ts.TypeFlags.Void, 'void'],
-    [TSContext.ts.TypeFlags.Undefined, 'undefined'],
-    [TSContext.ts.TypeFlags.Null, 'null'],
-    [TSContext.ts.TypeFlags.Never, 'never'],
-    [TSContext.ts.TypeFlags.ESSymbol, 'symbol'],
-    [TSContext.ts.TypeFlags.NonPrimitive, 'object'],
-  ];
-  cachedPrimitiveFlags = flags;
-  return flags;
-}
+/** TypeScript's own names for a symbol it makes (`__object`, `__function`, `__class`); `__type` stays out, so an alias of a type literal can still be named. */
+const STRUCTURAL_SYMBOL_NAMES: ReadonlySet<string> = new Set([
+  '__call',
+  '__constructor',
+  '__new',
+  '__index',
+  '__export',
+  '__global',
+  '__missing',
+  '__object',
+  '__jsxAttributes',
+  '__class',
+  '__function',
+  '__computed',
+  '__resolving__',
+  '__instantiationExpression',
+  '__importAttributes',
+]);
+
+/** The mark the version 1 descriptor writes for each element of a tuple: the number its first compiler gave the element, and no mark for a required one. */
+const TUPLE_ELEMENT_MARKS = { required: '', optional: '2', rest: '4', variadic: '8' } as const;
 
 export interface CanonicalParts {
   name: string;
@@ -69,13 +85,13 @@ export interface CanonicalOptions {
  * Canonical text for `type`, built before any hash and before any registry write.
  * An unsupported form throws {@link NeoTokenError} here, not a marker string.
  */
-export function canonicalDescriptor(checker: ts.TypeChecker, type: ts.Type, root: string): string {
-  return canonicalDescriptorWith(TSContext.syntax(), checker, type, root);
+export function canonicalDescriptor(semantics: Semantics, type: TypeRef, root: string): string {
+  return canonicalDescriptorWith(TSContext.syntax(), semantics, type, root);
 }
 
 /** `canonicalDescriptor`, reading the tree through `syntax`. */
-export function canonicalDescriptorWith(syntax: Syntax, checker: ts.TypeChecker, type: ts.Type, root: string): string {
-  return canonicalPartsWith(syntax, checker, type, { root }).descriptor;
+export function canonicalDescriptorWith(syntax: Syntax, semantics: Semantics, type: TypeRef, root: string): string {
+  return canonicalPartsWith(syntax, semantics, type, { root }).descriptor;
 }
 
 /** The options of a walk, and the syntax it reads declarations through. */
@@ -84,18 +100,18 @@ interface CanonicalState extends CanonicalOptions {
 }
 
 /** Declaration name plus the canonical descriptor. */
-export function canonicalParts(checker: ts.TypeChecker, type: ts.Type, options: CanonicalOptions): CanonicalParts {
-  return canonicalPartsWith(TSContext.syntax(), checker, type, options);
+export function canonicalParts(semantics: Semantics, type: TypeRef, options: CanonicalOptions): CanonicalParts {
+  return canonicalPartsWith(TSContext.syntax(), semantics, type, options);
 }
 
 /** `canonicalParts`, reading the tree through `syntax`. */
 export function canonicalPartsWith(
   syntax: Syntax,
-  checker: ts.TypeChecker,
-  type: ts.Type,
+  semantics: Semantics,
+  type: TypeRef,
   options: CanonicalOptions,
 ): CanonicalParts {
-  return describeType(checker, type, 0, options.valueClass === true, { ...options, syntax });
+  return describeType(semantics, type, 0, options.valueClass === true, { ...options, syntax });
 }
 
 function unsupported(reason: string): never {
@@ -162,11 +178,11 @@ export function declarationOrigin(fileName: string, root: string): string {
   return normalizedRelative;
 }
 
-function resolveAlias(checker: ts.TypeChecker, symbol: ts.Symbol): ts.Symbol {
+function resolveAlias(semantics: Semantics, symbol: SymbolRef): SymbolRef {
   let current = symbol;
   for (let hop = 0; hop < MAX_DEPTH; hop += 1) {
-    if ((current.flags & TSContext.ts.SymbolFlags.Alias) === 0) return current;
-    const next = checker.getAliasedSymbol(current);
+    if (!semantics.symbolIs(current, 'alias')) return current;
+    const next = semantics.aliasedSymbol(current);
     if (next === current) return current;
     current = next;
   }
@@ -182,8 +198,8 @@ function isImportLike(syntax: Syntax, node: ts.Node): boolean {
 }
 
 /** Smallest normalised origin, then source position. Program file order is not identity. */
-function canonicalDeclaration(syntax: Syntax, symbol: ts.Symbol, root: string): ts.Declaration {
-  const declarations = symbol.declarations ?? [];
+function canonicalDeclaration(syntax: Syntax, semantics: Semantics, symbol: SymbolRef, root: string): ts.Declaration {
+  const declarations = declarationNodes(semantics, symbol);
   const real = declarations.filter((declaration) => !isImportLike(syntax, declaration));
   const pool = real.length > 0 ? real : declarations.slice();
   if (pool.length === 0) return unsupported('anonymous-object');
@@ -226,14 +242,14 @@ function qualifiedDeclarationName(syntax: Syntax, declaration: ts.Declaration, l
 }
 
 function namedFromSymbol(
-  checker: ts.TypeChecker,
-  symbol: ts.Symbol,
+  semantics: Semantics,
+  symbol: SymbolRef,
   argumentDescriptors: readonly string[],
   state: CanonicalState,
 ): CanonicalParts {
   const { syntax } = state;
-  const resolved = resolveAlias(checker, symbol);
-  const declaration = canonicalDeclaration(syntax, resolved, state.root);
+  const resolved = resolveAlias(semantics, symbol);
+  const declaration = canonicalDeclaration(syntax, semantics, resolved, state.root);
   if (isFunctionOrBlockLocal(syntax, declaration)) return unsupported('local-declaration');
   // packages/core/src/analyzer/shared/tokenDescriptor.ts:175 does not walk a ClassExpression.
   if (syntax.is(declaration, 'ClassExpression')) return unsupported('class-expression');
@@ -241,7 +257,7 @@ function namedFromSymbol(
   const library = isDefaultLib(fileName.replace(/\\/g, '/'));
   if (!library) {
     const published = publishedNamedParts(
-      checker,
+      semantics,
       declaration,
       resolved,
       argumentDescriptors.length,
@@ -250,13 +266,13 @@ function namedFromSymbol(
     );
     if (published) {
       return {
-        name: resolved.getName(),
+        name: semantics.nameOf(resolved),
         descriptor: published.descriptor,
         published: published.published,
       };
     }
   }
-  const declName = qualifiedDeclarationName(syntax, declaration, resolved.getName());
+  const declName = qualifiedDeclarationName(syntax, declaration, semantics.nameOf(resolved));
   const origin = declarationOrigin(fileName, state.root);
   if (!library) {
     const located = locatePackage(fileName);
@@ -264,26 +280,25 @@ function namedFromSymbol(
   }
   const argBody = argumentDescriptors.length === 0 ? '' : pack(argumentDescriptors);
   const descriptor = `${TOKEN_DESCRIPTOR_SCHEMA}|named|${escapeToken(origin)}|${escapeToken(declName)}|${argBody}`;
-  return { name: resolved.getName(), descriptor };
+  return { name: semantics.nameOf(resolved), descriptor };
 }
 
-function valueClassSymbol(checker: ts.TypeChecker, type: ts.Type): ts.Symbol {
-  const signatures = type.getConstructSignatures();
-  const instance = signatures.length > 0 ? signatures[0].getReturnType() : type;
-  const symbol = instance.getSymbol() ?? instance.aliasSymbol;
+function valueClassSymbol(semantics: Semantics, type: TypeRef): SymbolRef {
+  const signatures = semantics.signaturesOf(type, 'construct');
+  const instance = signatures[0] !== undefined ? semantics.returnTypeOf(signatures[0]) : type;
+  const symbol = semantics.symbolOfType(instance) ?? semantics.aliasOf(instance)?.symbol;
   if (!symbol) return unsupported('anonymous-object');
-  return resolveAlias(checker, symbol);
+  return resolveAlias(semantics, symbol);
 }
 
-function referenceArguments(checker: ts.TypeChecker, type: ts.Type): readonly ts.Type[] {
-  const reference = type as ts.TypeReference;
-  if (reference.target) return checker.getTypeArguments(reference);
-  if (type.aliasTypeArguments && type.aliasTypeArguments.length > 0) return type.aliasTypeArguments;
-  return [];
+function referenceArguments(semantics: Semantics, type: TypeRef): readonly TypeRef[] {
+  if (semantics.targetOf(type)) return semantics.typeArgumentsOf(type);
+  const aliasArguments = semantics.aliasOf(type)?.typeArguments ?? [];
+  return aliasArguments;
 }
 
-function primitiveName(type: ts.Type): string | undefined {
-  const intrinsic = (type as ts.Type & { intrinsicName?: string }).intrinsicName;
+function primitiveName(semantics: Semantics, type: TypeRef): string | undefined {
+  const intrinsic = (type as TypeRef & { intrinsicName?: string }).intrinsicName;
   if (
     intrinsic === 'string' || intrinsic === 'number' || intrinsic === 'bigint'
     || intrinsic === 'boolean' || intrinsic === 'void' || intrinsic === 'undefined'
@@ -292,36 +307,35 @@ function primitiveName(type: ts.Type): string | undefined {
   ) {
     return intrinsic;
   }
-  for (const [flag, name] of primitiveFlags()) {
-    if ((type.flags & flag) !== 0) return name;
+  for (const [fact, name] of PRIMITIVE_FACTS) {
+    if (semantics.typeIs(type, fact)) return name;
   }
   return undefined;
 }
 
-function literalParts(type: ts.Type): CanonicalParts | undefined {
-  if (type.isStringLiteral()) {
+function literalParts(semantics: Semantics, type: TypeRef): CanonicalParts | undefined {
+  const value = semantics.literalValueOf(type);
+  if (semantics.typeIs(type, 'stringLiteral')) {
     return {
       name: 'Literal',
-      descriptor: `${TOKEN_DESCRIPTOR_SCHEMA}|lit|string|${escapeToken(type.value)}`,
+      descriptor: `${TOKEN_DESCRIPTOR_SCHEMA}|lit|string|${escapeToken(String(value))}`,
     };
   }
-  if (type.isNumberLiteral()) {
-    const value = String((type as ts.NumberLiteralType).value);
+  if (semantics.typeIs(type, 'numberLiteral')) {
     return {
       name: 'Literal',
-      descriptor: `${TOKEN_DESCRIPTOR_SCHEMA}|lit|number|${escapeToken(value)}`,
+      descriptor: `${TOKEN_DESCRIPTOR_SCHEMA}|lit|number|${escapeToken(String(value))}`,
     };
   }
-  if ((type.flags & TSContext.ts.TypeFlags.BigIntLiteral) !== 0) {
-    const value = (type as ts.BigIntLiteralType).value;
+  if (semantics.typeIs(type, 'bigintLiteral') && typeof value === 'object') {
     const text = `${value.negative ? '-' : ''}${value.base10Value}`;
     return {
       name: 'Literal',
       descriptor: `${TOKEN_DESCRIPTOR_SCHEMA}|lit|bigint|${escapeToken(text)}`,
     };
   }
-  if ((type.flags & TSContext.ts.TypeFlags.BooleanLiteral) !== 0) {
-    const intrinsic = (type as ts.Type & { intrinsicName?: string }).intrinsicName ?? 'true';
+  if (semantics.typeIs(type, 'booleanLiteral')) {
+    const intrinsic = (type as TypeRef & { intrinsicName?: string }).intrinsicName ?? 'true';
     return {
       name: 'Literal',
       descriptor: `${TOKEN_DESCRIPTOR_SCHEMA}|lit|boolean|${escapeToken(intrinsic)}`,
@@ -347,100 +361,101 @@ function sequenceDescriptor(
   return composite(readonlyForm ? `${kind}-ro` : kind, tagged);
 }
 
-function tupleMarks(type: ts.Type): { marks: string[]; readonlyForm: boolean } {
-  const target = (type as ts.TupleTypeReference).target;
-  const required = TSContext.ts.ElementFlags.Required;
-  const marks = (target?.elementFlags ?? []).map((flag) => (flag === required ? '' : String(flag)));
-  return { marks, readonlyForm: target?.readonly === true };
+function tupleMarks(semantics: Semantics, type: TypeRef): { marks: string[]; readonlyForm: boolean } {
+  const tuple = semantics.tupleOf(type);
+  const marks = (tuple?.elements ?? []).map((element) => TUPLE_ELEMENT_MARKS[element]);
+  return { marks, readonlyForm: tuple?.readonly === true };
 }
 
-function arrayMarks(type: ts.Type): { marks: string[]; readonlyForm: boolean } {
-  const target = (type as ts.TypeReference).target;
-  const name = type.getSymbol()?.getName() ?? target?.getSymbol()?.getName();
+function arrayMarks(semantics: Semantics, type: TypeRef): { marks: string[]; readonlyForm: boolean } {
+  const target = semantics.targetOf(type);
+  const own = semantics.symbolOfType(type);
+  const targetSymbol = target === undefined ? undefined : semantics.symbolOfType(target);
+  const owner = own ?? targetSymbol;
+  const name = owner === undefined ? undefined : semantics.nameOf(owner);
   return { marks: [], readonlyForm: name === 'ReadonlyArray' };
 }
 
 /** TypeScript's own names (`__object`, `__function`, `__class`). `__type` stays skippable so a named alias of a type literal can still be recovered. */
-function isStructuralAnonymousSymbol(symbol: ts.Symbol): boolean {
-  const name = symbol.getName();
-  if (name === TSContext.ts.InternalSymbolName.Type || !name.startsWith('__')) return false;
-  return (Object.values(TSContext.ts.InternalSymbolName) as readonly string[]).includes(name);
+function isStructuralAnonymousSymbol(semantics: Semantics, symbol: SymbolRef): boolean {
+  return STRUCTURAL_SYMBOL_NAMES.has(semantics.nameOf(symbol));
 }
 
 function describeType(
-  checker: ts.TypeChecker,
-  type: ts.Type,
+  semantics: Semantics,
+  type: TypeRef,
   depth: number,
   valueClass: boolean,
   state: CanonicalState,
 ): CanonicalParts {
   if (depth > MAX_DEPTH) return unsupported('alias-cycle');
-  if (valueClass) return namedFromSymbol(checker, valueClassSymbol(checker, type), [], state);
-  if ((type.flags & TSContext.ts.TypeFlags.Any) !== 0) return unsupported('any');
-  if ((type.flags & TSContext.ts.TypeFlags.Unknown) !== 0) return unsupported('unknown');
-  if ((type.flags & TSContext.ts.TypeFlags.TypeParameter) !== 0) return unsupported('unbound-type-parameter');
-  if ((type.flags & TSContext.ts.TypeFlags.Conditional) !== 0) return unsupported('conditional');
-  if ((type.flags & TSContext.ts.TypeFlags.Substitution) !== 0) {
-    return describeType(checker, (type as ts.SubstitutionType).baseType, depth + 1, false, state);
+  if (valueClass) return namedFromSymbol(semantics, valueClassSymbol(semantics, type), [], state);
+  if (semantics.typeIs(type, 'any')) return unsupported('any');
+  if (semantics.typeIs(type, 'unknown')) return unsupported('unknown');
+  if (semantics.typeIs(type, 'typeParameter')) return unsupported('unbound-type-parameter');
+  if (semantics.typeIs(type, 'conditional')) return unsupported('conditional');
+  if (semantics.typeIs(type, 'substitution')) {
+    return describeType(semantics, semantics.substitutionBaseOf(type) ?? type, depth + 1, false, state);
   }
 
-  const enumSymbol = type.getSymbol();
-  if (enumSymbol && (enumSymbol.flags & (TSContext.ts.SymbolFlags.Enum | TSContext.ts.SymbolFlags.EnumMember)) !== 0) {
-    return namedFromSymbol(checker, enumSymbol, [], state);
+  const enumSymbol = semantics.symbolOfType(type);
+  if (enumSymbol && (semantics.symbolIs(enumSymbol, 'enum') || semantics.symbolIs(enumSymbol, 'enumMember'))) {
+    return namedFromSymbol(semantics, enumSymbol, [], state);
   }
 
-  const literal = literalParts(type);
+  const literal = literalParts(semantics, type);
   if (literal) return literal;
 
-  const primitive = primitiveName(type);
+  const primitive = primitiveName(semantics, type);
   if (primitive) {
     return { name: primitive, descriptor: `${TOKEN_DESCRIPTOR_SCHEMA}|prim|${primitive}` };
   }
 
-  if (type.isUnion()) {
-    const unionMembers = type.types.map((part) => describeType(checker, part, depth + 1, false, state).descriptor);
+  if (semantics.typeIs(type, 'union')) {
+    const unionMembers = semantics.partsOf(type).map((part) => describeType(semantics, part, depth + 1, false, state).descriptor);
     unionMembers.sort();
     return { name: 'Union', descriptor: composite('union', unionMembers) };
   }
-  if ((type.flags & TSContext.ts.TypeFlags.Intersection) !== 0) return unsupported('intersection');
-  if ((type.flags & (TSContext.ts.TypeFlags.Index | TSContext.ts.TypeFlags.IndexedAccess)) !== 0) {
+  if (semantics.typeIs(type, 'intersection')) return unsupported('intersection');
+  if (semantics.typeIs(type, 'index') || semantics.typeIs(type, 'indexedAccess')) {
     return unsupported('indexed-access');
   }
-  if ((type.flags & (TSContext.ts.TypeFlags.TemplateLiteral | TSContext.ts.TypeFlags.StringMapping)) !== 0) {
+  if (semantics.typeIs(type, 'templateLiteral') || semantics.typeIs(type, 'stringMapping')) {
     return unsupported('template-literal');
   }
 
-  if (checker.isTupleType(type)) {
-    const parts = checker.getTypeArguments(type as ts.TypeReference)
-      .map((part) => describeType(checker, part, depth + 1, false, state).descriptor);
-    const shape = tupleMarks(type);
+  if (semantics.typeIs(type, 'tuple')) {
+    const parts = semantics.typeArgumentsOf(type)
+      .map((part) => describeType(semantics, part, depth + 1, false, state).descriptor);
+    const shape = tupleMarks(semantics, type);
     return { name: 'Tuple', descriptor: sequenceDescriptor('tuple', parts, shape.marks, shape.readonlyForm) };
   }
-  if (checker.isArrayType(type)) {
-    const inner = checker.getTypeArguments(type as ts.TypeReference)[0];
+  if (semantics.typeIs(type, 'array')) {
+    const inner = semantics.typeArgumentsOf(type)[0];
     if (!inner) return anonymousObject();
-    const element = describeType(checker, inner, depth + 1, false, state);
-    const shape = arrayMarks(type);
+    const element = describeType(semantics, inner, depth + 1, false, state);
+    const shape = arrayMarks(semantics, type);
     return { name: 'Array', descriptor: sequenceDescriptor('array', [element.descriptor], shape.marks, shape.readonlyForm) };
   }
 
-  const symbol = type.getSymbol();
-  if (symbol && isStructuralAnonymousSymbol(symbol)) return unsupported('anonymous-object');
-  if (symbol && !SKIPPED_SYMBOL_NAMES.has(symbol.getName())) {
-    const argumentTypes = referenceArguments(checker, type);
-    const argumentDescriptors = argumentTypes.map((argument) => describeType(checker, argument, depth + 1, false, state).descriptor);
-    return namedFromSymbol(checker, symbol, argumentDescriptors, state);
+  const symbol = semantics.symbolOfType(type);
+  if (symbol && isStructuralAnonymousSymbol(semantics, symbol)) return unsupported('anonymous-object');
+  if (symbol && !SKIPPED_SYMBOL_NAMES.has(semantics.nameOf(symbol))) {
+    const argumentTypes = referenceArguments(semantics, type);
+    const argumentDescriptors = argumentTypes.map((argument) => describeType(semantics, argument, depth + 1, false, state).descriptor);
+    return namedFromSymbol(semantics, symbol, argumentDescriptors, state);
   }
 
-  if (type.aliasSymbol) {
-    const alias = resolveAlias(checker, type.aliasSymbol);
-    const declaration = alias.declarations?.find((node): node is ts.TypeAliasDeclaration =>
+  const aliasSymbol = semantics.aliasOf(type)?.symbol;
+  if (aliasSymbol) {
+    const alias = resolveAlias(semantics, aliasSymbol);
+    const declaration = declarationNodes(semantics, alias).find((node): node is ts.TypeAliasDeclaration =>
       state.syntax.is(node, 'TypeAliasDeclaration'));
     const aliased = declaration && child(state.syntax, declaration, 'type');
     if (declaration && aliased && state.syntax.is(aliased, 'TypeLiteral')) {
-      const aliasArgumentDescriptors = (type.aliasTypeArguments ?? [])
-        .map((argument) => describeType(checker, argument, depth + 1, false, state).descriptor);
-      return namedFromSymbol(checker, alias, aliasArgumentDescriptors, state);
+      const aliasArgumentDescriptors = (semantics.aliasOf(type)?.typeArguments ?? [])
+        .map((argument) => describeType(semantics, argument, depth + 1, false, state).descriptor);
+      return namedFromSymbol(semantics, alias, aliasArgumentDescriptors, state);
     }
   }
 

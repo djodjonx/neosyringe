@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type * as ts from 'typescript';
 import { generatorHasTopLevelEffect } from '../../helpers/plainFacts';
 import { HEAD, analyzerOf, servicesOf } from './analyze';
 
@@ -33,7 +34,7 @@ describe('load effect of the declaring file', () => {
     const effects = new Map<string, boolean | undefined>();
     FILES.forEach((file, index) => {
       const service = services[index];
-      const declaring = analyzer.compilerTable().implementationSymbol(service)?.declarations?.[0]?.getSourceFile();
+      const declaring = (analyzer.compilerTable().implementationSymbol(service) as ts.Symbol | undefined)?.declarations?.[0]?.getSourceFile();
       expect(declaring?.fileName, file.name).toMatch(new RegExp(`/src/${file.name}\\.ts$`));
       // The generator's value, from the mirror of its code, and the value the test wrote down.
       expect(generatorHasTopLevelEffect(declaring!), file.name).toBe(file.effect);

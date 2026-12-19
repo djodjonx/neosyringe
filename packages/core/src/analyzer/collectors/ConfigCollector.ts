@@ -1,6 +1,6 @@
-import type * as ts from 'typescript';
+import type { ts } from '../shared/plainFacts';
+import { declarationNodes, sourceFileNodes, valueDeclarationNode } from '../shared/plainFacts';
 import { basename } from 'node:path';
-import { TSContext } from '../../TSContext';
 import type { Syntax } from '../../compiler';
 import type { ConfigCollection, ConfigGraph, ExtendsLink, RejectedBuilder, ServiceDefinition, InjectionInfo, ConfigType, TokenId, AnalysisError, DiagnosticReason } from '../types';
 import type { AnalysisContext } from '../../model/analysisContext';
@@ -9,13 +9,14 @@ import { HashUtils, TokenResolverService, DEFAULT_EXPORT_CONTAINER_NAME } from '
 import { containerKeyFor, partialInjectionsSpreadError, stampRegistration, valueCaptureFor } from '../shared/registrationGraph';
 import { buildContainerTokenView } from './resolutionUsages';
 import { extendsCaptureText, extendsReferenceName } from '../shared/extendsReference';
-import { resolveNeoMarker } from '../shared/markerProvenance';
+import { resolveNeoMarkerOf } from '../shared/markerProvenance';
 import { unknownKeyErrors } from '../shared/registrationKeys';
 import { child, children, isKind, parent as parentOf, textOfName } from '../shared/syntaxReads';
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { PARTIAL_INITIALIZATION_MESSAGE, PARTIAL_SCOPE_INPUTS_MESSAGE, closedModeDiagnostics, readInitialization, readOptimization, readRuntimeProfile, readScopeInputs, type OptimizationTarget } from '../parsers/ConfigParser';
 import { InjectionParser } from '../parsers/InjectionParser';
 import { DependencyAnalyzer } from '../validators/DependencyAnalyzer';
+import type { ProgramView, Semantics } from '../../compiler';
 
 const LIST_REMEDY = 'Share registrations with definePartialConfig and list the partial in extends.';
 
@@ -72,7 +73,7 @@ export interface IConfigCollector {
  *
  * @example
  * ```typescript
- * const collector = new ConfigCollector(program, checker);
+ * const collector = new ConfigCollector(view, context);
  * const configs = collector.collect();
  *
  * for (const [key, config] of configs) {
@@ -83,22 +84,23 @@ export interface IConfigCollector {
  */
 export class ConfigCollector implements IConfigCollector {
   private readonly syntax: Syntax;
+  private readonly semantics: Semantics;
   private readonly tokenResolverService: TokenResolverService;
   private readonly injectionParser: InjectionParser;
   private readonly dependencyAnalyzer: DependencyAnalyzer;
 
   constructor(
-    private program: ts.Program,
-    private checker: ts.TypeChecker,
+    private readonly view: ProgramView,
     private context: AnalysisContext,
     tokenResolverService?: TokenResolverService,
     /** Where the nodes and the symbols of the registrations are kept. A collector on its own keeps them in a table of its own. */
     private readonly table: CompilerTableWriter = createCompilerTable(),
   ) {
-    this.syntax = TSContext.syntax();
-    this.tokenResolverService = tokenResolverService ?? new TokenResolverService(checker, context.root);
-    this.injectionParser = new InjectionParser(this.syntax, checker, this.tokenResolverService, this.program, context);
-    this.dependencyAnalyzer = new DependencyAnalyzer(this.syntax, checker, this.tokenResolverService, this.table);
+    this.syntax = view.syntax;
+    this.semantics = view.semantics;
+    this.tokenResolverService = tokenResolverService ?? TokenResolverService.of(view.semantics, context.root);
+    this.injectionParser = new InjectionParser(view, this.tokenResolverService, context);
+    this.dependencyAnalyzer = new DependencyAnalyzer(this.syntax, this.semantics, this.tokenResolverService, this.table);
   }
 
   collect(): Map<string, ConfigGraph> {
@@ -115,7 +117,7 @@ export class ConfigCollector implements IConfigCollector {
     const discovery: Array<ConfigGraph | RejectedBuilder> = [];
     const containerIdsByFile = new Map<string, Map<string, ConfigGraph>>();
 
-    for (const sourceFile of this.program.getSourceFiles()) {
+    for (const sourceFile of sourceFileNodes(this.view)) {
       if (this.syntax.hasFact(sourceFile, 'isDeclarationFile')) continue;
 
       const fileConfigs = new Map<string, ConfigGraph>();
@@ -289,7 +291,7 @@ export class ConfigCollector implements IConfigCollector {
     node: ts.CallExpression,
     sourceFile: ts.SourceFile
   ): ConfigGraph | RejectedBuilder | null {
-    const marker = resolveNeoMarker(this.checker, node);
+    const marker = resolveNeoMarkerOf(this.syntax, this.semantics, node);
 
     try {
       if (marker === 'defineBuilderConfig') {
@@ -551,7 +553,7 @@ export class ConfigCollector implements IConfigCollector {
     known: Set<TokenId>,
     multi: Set<TokenId>,
   ): void {
-    const view = buildContainerTokenView(this.syntax, config, allConfigs, { checker: this.checker, root: this.context.root });
+    const view = buildContainerTokenView(this.syntax, config, allConfigs, { semantics: this.semantics, root: this.context.root });
     for (const tokenId of view.single) known.add(tokenId);
     for (const tokenId of view.multi) {
       known.add(tokenId);
@@ -726,19 +728,19 @@ export class ConfigCollector implements IConfigCollector {
     if (!this.syntax.is(element, 'Identifier') && !this.syntax.is(element, 'PropertyAccessExpression')) return undefined;
     const located = this.syntax.is(element, 'PropertyAccessExpression') ? child<ts.Node>(this.syntax, element, 'name') : element;
     if (located === undefined) return undefined;
-    const symbol = this.checker.getSymbolAtLocation(located);
+    const symbol = this.semantics.symbolAt(located);
     if (!symbol) return undefined;
     const resolved = this.tokenResolverService.resolveSymbol(symbol);
-    const call = this.initializerCallOf(resolved.valueDeclaration ?? resolved.declarations?.[0]);
+    const call = this.initializerCallOf(valueDeclarationNode(this.semantics, resolved) ?? declarationNodes(this.semantics, resolved)[0]);
     if (!call) return undefined;
-    return resolveNeoMarker(this.checker, call) === 'definePartialConfig' ? call : undefined;
+    return resolveNeoMarkerOf(this.syntax, this.semantics, call) === 'definePartialConfig' ? call : undefined;
   }
 
   private getExtendsRefs(configObj: ts.ObjectLiteralExpression): string[] {
     const refs: string[] = [];
 
     for (const element of this.arrayElements(configObj, 'extends') ?? []) {
-      const name = extendsReferenceName(this.syntax, this.checker, element);
+      const name = extendsReferenceName(this.syntax, this.semantics, element);
       if (name) refs.push(name);
     }
 
@@ -775,12 +777,12 @@ export class ConfigCollector implements IConfigCollector {
   ): { kind: 'config'; key: string } | { kind: 'declared'; tokens: Set<string> | undefined } | undefined {
     const useContainer = this.propertyInitializer(configObj, 'useContainer');
     if (!useContainer || !this.syntax.is(useContainer, 'Identifier')) return undefined;
-    const symbol = this.checker.getSymbolAtLocation(useContainer);
+    const symbol = this.semantics.symbolAt(useContainer);
     if (!symbol) return undefined;
     const resolved = this.tokenResolverService.resolveSymbol(symbol);
-    const call = this.initializerCallOf(resolved.valueDeclaration ?? resolved.declarations?.[0]);
+    const call = this.initializerCallOf(valueDeclarationNode(this.semantics, resolved) ?? declarationNodes(this.semantics, resolved)[0]);
     if (!call) return undefined;
-    const marker = resolveNeoMarker(this.checker, call);
+    const marker = resolveNeoMarkerOf(this.syntax, this.semantics, call);
     if (marker === 'defineBuilderConfig' || marker === 'definePartialConfig') {
       return { kind: 'config', key: containerKeyFor(this.syntax, call, this.context.root) };
     }
@@ -816,7 +818,7 @@ export class ConfigCollector implements IConfigCollector {
       if (
         !binding
         && isKind<ts.CallExpression>(this.syntax, element, 'CallExpression')
-        && resolveNeoMarker(this.checker, element) === 'definePartialConfig'
+        && resolveNeoMarkerOf(this.syntax, this.semantics, element) === 'definePartialConfig'
       ) {
         errors.push({
           type: 'unsupported',
@@ -890,13 +892,13 @@ export class ConfigCollector implements IConfigCollector {
     }
 
     const typeArg = typeArguments[0];
-    const type = this.checker.getTypeFromTypeNode(typeArg);
+    const type = this.semantics.typeFromTypeNode(typeArg);
 
     const tokens = new Set<string>();
-    const properties = type.getProperties();
+    const properties = this.semantics.propertiesOf(type);
 
     for (const prop of properties) {
-      const propType = this.checker.getTypeOfSymbol(prop);
+      const propType = this.semantics.typeOfSymbol(prop);
       if (propType) {
         const tokenId = this.tokenResolverService.getTypeId(propType);
         tokens.add(tokenId);
@@ -1117,7 +1119,7 @@ export class ConfigCollector implements IConfigCollector {
     }
 
     // Class token — the constructor type itself is the token
-    const type = this.checker.getTypeAtLocation(element);
+    const type = this.semantics.typeAt(element);
     return this.tokenResolverService.getTypeIdFromConstructor(type, element);
   }
 }

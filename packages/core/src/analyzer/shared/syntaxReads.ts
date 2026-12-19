@@ -1,7 +1,7 @@
 import type { NodeListRole, NodeRef, NodeRole, Syntax, SyntaxKindName } from '../../compiler';
 
 // Typed forms of the reads of `Syntax`, for the analyzer. The port answers with `NodeRef`; the analyzer still hands nodes to
-// the checker, which wants the compiler type. `T` names that type at the call: `child<ts.Identifier>(syntax, node, 'name')`.
+// the semantics, which wants the compiler type. `T` names that type at the call: `child<ts.Identifier>(syntax, node, 'name')`.
 // This file imports no compiler module and holds nothing: every function takes the `Syntax` it reads from.
 
 /** The child of `node` under `role`, or `undefined`. */

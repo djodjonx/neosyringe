@@ -7,11 +7,13 @@ import { assertAnalysisContext, type AnalysisContext } from '../../model/analysi
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { containerKeyFor } from '../shared/registrationGraph';
 import { literalTokenList } from '../shared/literalTokenList';
-import { NEO_SYRINGE_SPECIFIER, resolveNeoMarker } from '../shared/markerProvenance';
+import { NEO_SYRINGE_SPECIFIER, resolveNeoMarkerOf } from '../shared/markerProvenance';
 import { DEFAULT_EXPORT_CONTAINER_NAME } from '../shared/constants';
 import { TokenResolverService } from '../shared/TokenResolverService';
 import { child, children, isKind, parent as parentOf, textOfName } from '../shared/syntaxReads';
 import type { ConfigGraph, ConfigType, TokenId } from '../types';
+import type { Semantics, SymbolRef, TypeRef } from '../../compiler';
+import { declarationNodes, valueDeclarationNode } from '../shared/plainFacts';
 
 /**
  * One `resolve` / `resolveAll` call, or one token of a `resolveMany` call. `useInterface` is not a usage.
@@ -32,9 +34,9 @@ export interface ResolutionUsage {
   dynamicList?: true;
 }
 
-/** What a lookup of a named container reads through the program: the checker, and the root its keys are measured from. */
+/** What a lookup of a named container reads through the program: the semantics, and the root its keys are measured from. */
 export interface ViewLookup {
-  checker: ts.TypeChecker;
+  semantics: Semantics;
   root: string;
 }
 
@@ -67,15 +69,24 @@ export function collectResolutionUsages(
   checker: ts.TypeChecker,
   context: AnalysisContext,
 ): ResolutionUsage[] {
+  return collectResolutionUsagesWith(sourceFile, TSContext.semantics(checker), context);
+}
+
+/** `collectResolutionUsages` for a caller that holds the reads of its checker (the analysis). */
+export function collectResolutionUsagesWith(
+  sourceFile: ts.SourceFile,
+  semantics: Semantics,
+  context: AnalysisContext,
+): ResolutionUsage[] {
   assertAnalysisContext(context);
   const { root } = context;
   const syntax = TSContext.syntax();
   const found: ResolutionUsage[] = [];
-  const tokens = new TokenResolverService(checker, root);
+  const tokens = TokenResolverService.of(semantics, root);
 
   const visit = (node: ts.Node): void => {
     if (isKind<ts.CallExpression>(syntax, node, 'CallExpression')) {
-      const marker = resolveNeoMarker(checker, node);
+      const marker = resolveNeoMarkerOf(syntax, semantics, node);
       if (marker === 'useInterface') {
         syntax.forEachChild(node, visit as (node: NodeRef) => void);
         return;
@@ -86,7 +97,7 @@ export function collectResolutionUsages(
         const receiver = isKind<ts.PropertyAccessExpression>(syntax, callee, 'PropertyAccessExpression')
           ? child<ts.Expression>(syntax, callee, 'expression')
           : undefined;
-        let target: ReceiverTarget = receiver ? classifyReceiver(syntax, receiver, checker, root) : { kind: 'ignore' };
+        let target: ReceiverTarget = receiver ? classifyReceiver(syntax, receiver, semantics, root) : { kind: 'ignore' };
         if (target.kind === 'ignore') return;
         if (kind === 'resolveMany') found.push(...manyUsages(syntax, node, target, tokens));
         else found.push(toUsage(syntax, node, kind, target, tokens));
@@ -182,17 +193,17 @@ function resolutionKind(syntax: Syntax, expr: ts.Expression | undefined): 'resol
   return undefined;
 }
 
-function classifyReceiver(syntax: Syntax, expr: ts.Expression, checker: ts.TypeChecker, root: string): ReceiverTarget {
-  const call = resolveConfigCall(syntax, expr, checker, root);
+function classifyReceiver(syntax: Syntax, expr: ts.Expression, semantics: Semantics, root: string): ReceiverTarget {
+  const call = resolveConfigCall(syntax, expr, semantics, root);
   if (call) return { kind: 'container', containerKey: containerKeyFor(syntax, call, root) };
-  if (isNeoContainerType(syntax, checker.getTypeAtLocation(expr), checker)) return { kind: 'unknown' };
+  if (isNeoContainerType(syntax, semantics.typeAt(expr), semantics)) return { kind: 'unknown' };
   return { kind: 'ignore' };
 }
 
 function resolveConfigCall(
   syntax: Syntax,
   expr: ts.Expression,
-  checker: ts.TypeChecker,
+  semantics: Semantics,
   root: string,
   depth = 0,
 ): ts.CallExpression | undefined {
@@ -208,31 +219,31 @@ function resolveConfigCall(
       && textOfName(syntax, child(syntax, callee, 'name')) === 'createScope'
     ) {
       const receiver = child<ts.Expression>(syntax, callee, 'expression')!;
-      const receiverCall = resolveConfigCall(syntax, receiver, checker, root, depth + 1);
+      const receiverCall = resolveConfigCall(syntax, receiver, semantics, root, depth + 1);
       if (
         receiverCall !== undefined
-        && isNeoContainerType(syntax, checker.getTypeAtLocation(receiver), checker)
+        && isNeoContainerType(syntax, semantics.typeAt(receiver), semantics)
       ) {
         return receiverCall;
       }
     }
-    return resolveNeoMarker(checker, current) === 'defineBuilderConfig' ? current : undefined;
+    return resolveNeoMarkerOf(syntax, semantics, current) === 'defineBuilderConfig' ? current : undefined;
   }
   if (syntax.is(current, 'ConditionalExpression')) {
-    const whenTrue = resolveConfigCall(syntax, child<ts.Expression>(syntax, current, 'whenTrue')!, checker, root, depth + 1);
-    const whenFalse = resolveConfigCall(syntax, child<ts.Expression>(syntax, current, 'whenFalse')!, checker, root, depth + 1);
+    const whenTrue = resolveConfigCall(syntax, child<ts.Expression>(syntax, current, 'whenTrue')!, semantics, root, depth + 1);
+    const whenFalse = resolveConfigCall(syntax, child<ts.Expression>(syntax, current, 'whenFalse')!, semantics, root, depth + 1);
     if (!whenTrue || !whenFalse) return undefined;
     return containerKeyFor(syntax, whenTrue, root) === containerKeyFor(syntax, whenFalse, root) ? whenTrue : undefined;
   }
   if (isKind<ts.Identifier>(syntax, current, 'Identifier')) {
-    const next = initializerOf(syntax, current, checker);
+    const next = initializerOf(syntax, current, semantics);
     if (!next) return undefined;
-    return resolveConfigCall(syntax, next, checker, root, depth + 1);
+    return resolveConfigCall(syntax, next, semantics, root, depth + 1);
   }
   if (isKind<ts.PropertyAccessExpression>(syntax, current, 'PropertyAccessExpression')) {
-    const next = propertyInitializer(syntax, current, checker);
+    const next = propertyInitializer(syntax, current, semantics);
     if (!next) return undefined;
-    return resolveConfigCall(syntax, next, checker, root, depth + 1);
+    return resolveConfigCall(syntax, next, semantics, root, depth + 1);
   }
   return undefined;
 }
@@ -251,42 +262,42 @@ function unwrap(syntax: Syntax, expr: ts.Expression): ts.Expression {
   return current;
 }
 
-function initializerOf(syntax: Syntax, node: ts.Identifier, checker: ts.TypeChecker): ts.Expression | undefined {
-  const symbol = checker.getSymbolAtLocation(node);
+function initializerOf(syntax: Syntax, node: ts.Identifier, semantics: Semantics): ts.Expression | undefined {
+  const symbol = semantics.symbolAt(node);
   if (!symbol) return undefined;
-  return expressionOfDeclaration(syntax, valueDeclaration(checker, symbol), checker);
+  return expressionOfDeclaration(syntax, valueDeclaration(semantics, symbol), semantics);
 }
 
 function propertyInitializer(
   syntax: Syntax,
   access: ts.PropertyAccessExpression,
-  checker: ts.TypeChecker,
+  semantics: Semantics,
 ): ts.Expression | undefined {
-  const symbol = checker.getSymbolAtLocation(child(syntax, access, 'name')!) ?? checker.getSymbolAtLocation(access);
+  const symbol = semantics.symbolAt(child(syntax, access, 'name')!) ?? semantics.symbolAt(access);
   if (!symbol) return undefined;
-  return expressionOfDeclaration(syntax, valueDeclaration(checker, symbol), checker);
+  return expressionOfDeclaration(syntax, valueDeclaration(semantics, symbol), semantics);
 }
 
-function valueDeclaration(checker: ts.TypeChecker, symbol: ts.Symbol): ts.Declaration | undefined {
+function valueDeclaration(semantics: Semantics, symbol: SymbolRef): ts.Declaration | undefined {
   let current = symbol;
   for (let hop = 0; hop < 20; hop += 1) {
-    if ((current.flags & TSContext.ts.SymbolFlags.Alias) === 0) break;
-    current = checker.getAliasedSymbol(current);
+    if (!semantics.symbolIs(current, 'alias')) break;
+    current = semantics.aliasedSymbol(current);
   }
-  return current.valueDeclaration ?? current.declarations?.[0];
+  return valueDeclarationNode(semantics, current) ?? declarationNodes(semantics, current)[0];
 }
 
 function expressionOfDeclaration(
   syntax: Syntax,
   declaration: ts.Declaration | undefined,
-  checker: ts.TypeChecker,
+  semantics: Semantics,
 ): ts.Expression | undefined {
   if (!declaration) return undefined;
   // `: typeof X` names the container: the build follows X and trusts the annotation, whatever the initializer is.
   const annotated = typeQueryTarget(syntax, declaration);
   if (annotated) return annotated;
   if (isKind<ts.VariableDeclaration>(syntax, declaration, 'VariableDeclaration')) {
-    if (!keepsInitializer(syntax, declaration, checker)) return undefined;
+    if (!keepsInitializer(syntax, declaration, semantics)) return undefined;
     return child<ts.Expression>(syntax, declaration, 'initializer');
   }
   if (syntax.is(declaration, 'ExportAssignment') && !syntax.hasFact(declaration, 'isExportEquals')) {
@@ -297,7 +308,7 @@ function expressionOfDeclaration(
 
 /**
  * The name `X` of a `typeof X` annotation on a variable, a parameter, a class property or a property signature. For
- * `typeof ns.container` it is the last name, which the checker resolves to the exported variable.
+ * `typeof ns.container` it is the last name, which the semantics resolves to the exported variable.
  */
 function typeQueryTarget(syntax: Syntax, declaration: ts.Declaration): ts.Identifier | undefined {
   if (
@@ -315,29 +326,29 @@ function typeQueryTarget(syntax: Syntax, declaration: ts.Declaration): ts.Identi
 }
 
 /** `const`, or `let` / `var` that is never written after its initializer. */
-function keepsInitializer(syntax: Syntax, declaration: ts.VariableDeclaration, checker: ts.TypeChecker): boolean {
+function keepsInitializer(syntax: Syntax, declaration: ts.VariableDeclaration, semantics: Semantics): boolean {
   const list = parentOf(syntax, declaration);
   if (list === undefined || !syntax.is(list, 'VariableDeclarationList')) return false;
   if (syntax.hasFact(list, 'isConst')) return true;
   const name = child<ts.BindingName>(syntax, declaration, 'name');
   if (!isKind<ts.Identifier>(syntax, name, 'Identifier')) return false;
-  const symbol = checker.getSymbolAtLocation(name);
+  const symbol = semantics.symbolAt(name);
   if (!symbol) return false;
-  return !writtenAfterInitializer(syntax, symbol, name, syntax.sourceFileOf(declaration) as ts.SourceFile, checker);
+  return !writtenAfterInitializer(syntax, symbol, name, syntax.sourceFileOf(declaration) as ts.SourceFile, semantics);
 }
 
 function writtenAfterInitializer(
   syntax: Syntax,
-  symbol: ts.Symbol,
+  symbol: SymbolRef,
   name: ts.Identifier,
   sourceFile: ts.SourceFile,
-  checker: ts.TypeChecker,
+  semantics: Semantics,
 ): boolean {
   let written = false;
   const visit = (node: ts.Node): void => {
     if (written) return;
     if (node !== name && isKind<ts.Identifier>(syntax, node, 'Identifier') && isAssignmentTarget(syntax, node)) {
-      if (checker.getSymbolAtLocation(node) === symbol) written = true;
+      if (semantics.symbolAt(node) === symbol) written = true;
     }
     syntax.forEachChild(node, visit as (node: NodeRef) => void);
   };
@@ -362,32 +373,33 @@ function isAssignmentTarget(syntax: Syntax, node: ts.Identifier): boolean {
 
 function isNeoContainerType(
   syntax: Syntax,
-  type: ts.Type,
-  checker: ts.TypeChecker,
-  seen = new Set<ts.Type>(),
+  type: TypeRef,
+  semantics: Semantics,
+  seen = new Set<TypeRef>(),
 ): boolean {
   if (seen.has(type)) return false;
   seen.add(type);
-  const flags = TSContext.ts.TypeFlags;
-  // The public TypeFlags enum has no Error member. An error type is Any.
-  if ((type.flags & (flags.Any | flags.Unknown)) !== 0) return false;
-  if (type.isUnion()) {
-    const parts = type.types.filter((part) =>
-      (part.flags & (flags.Undefined | flags.Null | flags.Void)) === 0,
+  // The compiler has no fact for an error type. An error type is Any.
+  if (semantics.typeIs(type, 'any') || semantics.typeIs(type, 'unknown')) return false;
+  if (semantics.typeIs(type, 'union')) {
+    const parts = semantics.partsOf(type).filter((part) =>
+      !semantics.typeIs(part, 'undefined') && !semantics.typeIs(part, 'null') && !semantics.typeIs(part, 'void'),
     );
-    return parts.length > 0 && parts.every((part) => isNeoContainerType(syntax, part, checker, seen));
+    return parts.length > 0 && parts.every((part) => isNeoContainerType(syntax, part, semantics, seen));
   }
   // `BoundContainer<I, P>` is an intersection alias: its own name decides, its parts (`BoundCore`, `FullMembers`) are not container names.
-  const aliasName = type.aliasSymbol?.getName();
-  if (aliasName !== undefined && NEO_CONTAINER_NAMES.has(aliasName) && typeDeclaredByNeoSyringe(syntax, type, checker)) return true;
-  if (type.isIntersection()) {
-    return type.types.some((part) => isNeoContainerType(syntax, part, checker, seen));
+  const aliasSymbol = semantics.aliasOf(type)?.symbol;
+  const aliasName = aliasSymbol === undefined ? undefined : semantics.nameOf(aliasSymbol);
+  if (aliasName !== undefined && NEO_CONTAINER_NAMES.has(aliasName) && typeDeclaredByNeoSyringe(syntax, type, semantics)) return true;
+  if (semantics.typeIs(type, 'intersection')) {
+    return semantics.partsOf(type).some((part) => isNeoContainerType(syntax, part, semantics, seen));
   }
-  const name = aliasName ?? type.getSymbol()?.getName();
+  const ownSymbol = semantics.symbolOfType(type);
+  const name = aliasName ?? (ownSymbol === undefined ? undefined : semantics.nameOf(ownSymbol));
   if (name === 'FactoryContext') return false;
-  if (name && NEO_CONTAINER_NAMES.has(name)) return typeDeclaredByNeoSyringe(syntax, type, checker);
-  const bases = type.getBaseTypes?.() ?? [];
-  return bases.some((base) => isNeoContainerType(syntax, base, checker, seen));
+  if (name && NEO_CONTAINER_NAMES.has(name)) return typeDeclaredByNeoSyringe(syntax, type, semantics);
+  const bases = semantics.baseTypesOf(type);
+  return bases.some((base) => isNeoContainerType(syntax, base, semantics, seen));
 }
 
 function addView(
@@ -556,18 +568,18 @@ function configBySymbol(
   from: ConfigGraph,
   { name, type }: NamedConfigQuery,
   allConfigs: Map<string, ConfigGraph>,
-  { checker, root }: ViewLookup,
+  { semantics, root }: ViewLookup,
 ): ConfigGraph | undefined {
   const identifier = identifierNamed(syntax, from.sourceFile, name);
   if (!identifier) return undefined;
-  const symbol = checker.getSymbolAtLocation(identifier);
+  const symbol = semantics.symbolAt(identifier);
   if (!symbol) return undefined;
-  const expression = expressionOfDeclaration(syntax, valueDeclaration(checker, symbol), checker);
+  const expression = expressionOfDeclaration(syntax, valueDeclaration(semantics, symbol), semantics);
   if (!expression) return undefined;
-  const call = configCallOf(syntax, expression, checker);
+  const call = configCallOf(syntax, expression, semantics);
   if (!call) return undefined;
   const marker = type === 'builder' ? 'defineBuilderConfig' : 'definePartialConfig';
-  if (resolveNeoMarker(checker, call) !== marker) return undefined;
+  if (resolveNeoMarkerOf(syntax, semantics, call) !== marker) return undefined;
   const config = allConfigs.get(containerKeyFor(syntax, call, root));
   if (!config || config.type !== type) return undefined;
   return config;
@@ -576,25 +588,25 @@ function configBySymbol(
 function configCallOf(
   syntax: Syntax,
   expr: ts.Expression,
-  checker: ts.TypeChecker,
+  semantics: Semantics,
   depth = 0,
 ): ts.CallExpression | undefined {
   if (depth > 20) return undefined;
   const current = unwrap(syntax, expr);
   if (isKind<ts.CallExpression>(syntax, current, 'CallExpression')) {
-    const marker = resolveNeoMarker(checker, current);
+    const marker = resolveNeoMarkerOf(syntax, semantics, current);
     if (marker === 'defineBuilderConfig' || marker === 'definePartialConfig') return current;
     return undefined;
   }
   if (isKind<ts.Identifier>(syntax, current, 'Identifier')) {
-    const followed = initializerOf(syntax, current, checker);
+    const followed = initializerOf(syntax, current, semantics);
     if (!followed) return undefined;
-    return configCallOf(syntax, followed, checker, depth + 1);
+    return configCallOf(syntax, followed, semantics, depth + 1);
   }
   if (isKind<ts.PropertyAccessExpression>(syntax, current, 'PropertyAccessExpression')) {
-    const followed = propertyInitializer(syntax, current, checker);
+    const followed = propertyInitializer(syntax, current, semantics);
     if (!followed) return undefined;
-    return configCallOf(syntax, followed, checker, depth + 1);
+    return configCallOf(syntax, followed, semantics, depth + 1);
   }
   return undefined;
 }
@@ -614,26 +626,26 @@ function identifierNamed(syntax: Syntax, sourceFile: ts.SourceFile, name: string
 }
 
 /** Name match is not enough: the declaration must come from `@djodjonx/neosyringe`. */
-function typeDeclaredByNeoSyringe(syntax: Syntax, type: ts.Type, checker: ts.TypeChecker): boolean {
-  const alias = type.aliasSymbol;
-  const symbol = type.getSymbol();
-  if (alias && symbolFromNeoSyringe(syntax, checker, alias)) return true;
-  if (symbol && symbol !== alias && symbolFromNeoSyringe(syntax, checker, symbol)) return true;
+function typeDeclaredByNeoSyringe(syntax: Syntax, type: TypeRef, semantics: Semantics): boolean {
+  const alias = semantics.aliasOf(type)?.symbol;
+  const symbol = semantics.symbolOfType(type);
+  if (alias && symbolFromNeoSyringe(syntax, semantics, alias)) return true;
+  if (symbol && symbol !== alias && symbolFromNeoSyringe(syntax, semantics, symbol)) return true;
   return false;
 }
 
-function symbolFromNeoSyringe(syntax: Syntax, checker: ts.TypeChecker, symbol: ts.Symbol): boolean {
-  const seen = new Set<ts.Symbol>();
-  let current: ts.Symbol | undefined = symbol;
+function symbolFromNeoSyringe(syntax: Syntax, semantics: Semantics, symbol: SymbolRef): boolean {
+  const seen = new Set<SymbolRef>();
+  let current: SymbolRef | undefined = symbol;
   for (let hop = 0; current && hop < 20; hop += 1) {
     if (seen.has(current)) return false;
     seen.add(current);
-    for (const decl of current.declarations ?? []) {
+    for (const decl of declarationNodes(semantics, current)) {
       if (moduleSpecifierText(syntax, decl) === NEO_SYRINGE_SPECIFIER) return true;
       if (packageNameOf(syntax.fileNameOf(syntax.sourceFileOf(decl))) === NEO_SYRINGE_SPECIFIER) return true;
     }
-    if ((current.flags & TSContext.ts.SymbolFlags.Alias) === 0) return false;
-    const next = checker.getAliasedSymbol(current);
+    if (!semantics.symbolIs(current, 'alias')) return false;
+    const next = semantics.aliasedSymbol(current);
     if (!next || next === current) return false;
     current = next;
   }

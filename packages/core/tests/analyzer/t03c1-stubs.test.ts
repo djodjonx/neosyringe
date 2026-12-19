@@ -108,11 +108,11 @@ describe('T03 C1 the new exports do something observable', () => {
 
   it('P8 graphsFromSnapshot and mergedGraphFromSnapshot build graphs from the collection', () => {
     const subject = program();
-    const checker = subject.getTypeChecker();
-    const tokens = new TokenResolverService(checker, DUMP_ROOT);
+    const view = TSContext.view(subject);
+    const tokens = TokenResolverService.of(view.semantics, DUMP_ROOT);
     const table = createCompilerTable();
-    const collection = new ConfigCollector(subject, checker, context(), tokens, table).collectAll();
-    const env = { checker, tokens, validation: 'strict' as const, root: DUMP_ROOT, table };
+    const collection = new ConfigCollector(view, context(), tokens, table).collectAll();
+    const env = { semantics: view.semantics, tokens, validation: 'strict' as const, root: DUMP_ROOT, table };
     const graphs = graphsFromSnapshot(TSContext.syntax(), env, collection);
     expect(graphs).toHaveLength(1);
     const [graph] = graphs;
@@ -127,8 +127,8 @@ describe('T03 C1 the new exports do something observable', () => {
 
   it('P8 positionsOfCall fills the export modifier and the statement start', () => {
     const subject = program();
-    const checker = subject.getTypeChecker();
-    const collection = new ConfigCollector(subject, checker, context(), new TokenResolverService(checker, DUMP_ROOT)).collectAll();
+    const view = TSContext.view(subject);
+    const collection = new ConfigCollector(view, context(), TokenResolverService.of(view.semantics, DUMP_ROOT)).collectAll();
     const builder = [...collection.configs.values()].find((config) => config.type === 'builder');
     if (!builder) throw new Error('missing builder');
     const target: DependencyGraph = { containerId: 'x', nodes: new Map(), roots: [] };

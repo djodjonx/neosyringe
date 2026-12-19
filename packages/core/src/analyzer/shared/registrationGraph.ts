@@ -1,5 +1,5 @@
-import type * as ts from 'typescript';
-import { TSContext } from '../../TSContext';
+import type { ts } from './plainFacts';
+import { declarationNodes, valueDeclarationNode } from './plainFacts';
 import type { SourceFileRef, Syntax } from '../../compiler';
 import type {
   ConstructorDiagnostic,
@@ -13,18 +13,19 @@ import { HashUtils } from './HashUtils';
 import { declarationOrigin } from './tokenDescriptor';
 import { child, children, isKind, parent, textOfName } from './syntaxReads';
 import type { TokenResolverService } from './TokenResolverService';
+import type { Semantics, SymbolRef, TypeRef, SignatureRef } from '../../compiler';
 
-/** What a constructor reading needs besides the class: the tree, the checker and the token service. */
+/** What a constructor reading needs besides the class: the tree, the semantics and the token service. */
 interface Reading {
   readonly syntax: Syntax;
-  readonly checker: ts.TypeChecker;
+  readonly semantics: Semantics;
   readonly tokens: TokenResolverService;
 }
 
 interface ParameterSlot {
   name: string;
   declaration: ts.ParameterDeclaration | undefined;
-  type: ts.Type | undefined;
+  type: TypeRef | undefined;
   index: number;
 }
 
@@ -149,10 +150,10 @@ function classNameNode(syntax: Syntax, classDecl: ClassLike): ts.Identifier | un
  * The instance type a property token is keyed on. A class expression has none: a property token names a class
  * declaration, so no `useProperty` reaches a parameter of a class expression.
  */
-function instanceTypeOf(syntax: Syntax, checker: ts.TypeChecker, classDecl: ClassLike): ts.Type | undefined {
+function instanceTypeOf(syntax: Syntax, semantics: Semantics, classDecl: ClassLike): TypeRef | undefined {
   if (syntax.is(classDecl, 'ClassExpression')) return undefined;
   const name = child<ts.Node>(syntax, classDecl, 'name');
-  return name ? checker.getTypeAtLocation(name) : undefined;
+  return name ? semantics.typeAt(name) : undefined;
 }
 
 /** What the build can read of a provider symbol: a class, nothing to read, or a value whose constructor it cannot read. */
@@ -166,8 +167,8 @@ export type ProviderClass =
  * Any other value (a mixin call, an alias of a class, a declared constructor type) is unreadable, unless its type
  * is a constructor with no parameter: nothing to inject, so nothing to read. A symbol with no value has no constructor.
  */
-export function providerClassOf(syntax: Syntax, checker: ts.TypeChecker, symbol: ts.Symbol): ProviderClass {
-  const declarations = symbol.getDeclarations() ?? [];
+export function providerClassOf(syntax: Syntax, semantics: Semantics, symbol: SymbolRef): ProviderClass {
+  const declarations = declarationNodes(semantics, symbol) ?? [];
   const declaration = declarations.find((candidate) => syntax.is(candidate, 'ClassDeclaration'));
   if (declaration) return { kind: 'class', node: declaration as ts.ClassDeclaration };
   for (const candidate of declarations) {
@@ -177,11 +178,11 @@ export function providerClassOf(syntax: Syntax, checker: ts.TypeChecker, symbol:
       return { kind: 'class', node: initializer };
     }
   }
-  if ((symbol.flags & TSContext.ts.SymbolFlags.Value) === 0 || declarations.length === 0) return { kind: 'none' };
-  const at = symbol.valueDeclaration ?? declarations[0];
+  if (!semantics.symbolIs(symbol, 'value') || declarations.length === 0) return { kind: 'none' };
+  const at = valueDeclarationNode(semantics, symbol) ?? declarations[0];
   if (!at) return { kind: 'none' };
-  const signatures = checker.getTypeOfSymbolAtLocation(symbol, at).getConstructSignatures();
-  const parameterless = signatures.length > 0 && signatures.every((signature) => signature.getParameters().length === 0);
+  const signatures = semantics.signaturesOf(semantics.typeOfSymbol(symbol, at), 'construct');
+  const parameterless = signatures.length > 0 && signatures.every((signature) => semantics.parametersOf(signature).length === 0);
   return parameterless ? { kind: 'none' } : { kind: 'unreadable' };
 }
 
@@ -215,21 +216,21 @@ export function unreadableProviderDiagnostic(syntax: Syntax, provider: ts.Node):
  */
 export function resolveConstructorSignature(
   syntax: Syntax,
-  checker: ts.TypeChecker,
+  semantics: Semantics,
   tokens: TokenResolverService,
   classDecl: ClassLike,
   knownTokenIds?: Set<TokenId>,
 ): ConstructorSignature {
   const className = classNameOf(syntax, classDecl);
-  const instanceType = instanceTypeOf(syntax, checker, classDecl);
+  const instanceType = instanceTypeOf(syntax, semantics, classDecl);
   const ownCtor = implementationConstructor(syntax, classDecl);
-  const reading: Reading = { syntax, checker, tokens };
+  const reading: Reading = { syntax, semantics, tokens };
   if (!ownCtor) {
     return inheritedConstructorSignature(reading, classDecl, knownTokenIds, className, instanceType);
   }
   return signatureFromSlots(
     reading,
-    slotsFromConstructor(syntax, checker, ownCtor),
+    slotsFromConstructor(syntax, semantics, ownCtor),
     'declared',
     className,
     instanceType,
@@ -250,25 +251,25 @@ function inheritedConstructorSignature(
   classDecl: ClassLike,
   knownTokenIds: Set<TokenId> | undefined,
   className: string,
-  instanceType: ts.Type | undefined,
+  instanceType: TypeRef | undefined,
 ): ConstructorSignature {
-  const { syntax, checker } = reading;
+  const { syntax, semantics } = reading;
   const nameNode = classNameNode(syntax, classDecl);
-  const classSymbol = nameNode ? checker.getSymbolAtLocation(nameNode) : undefined;
-  const staticType = classSymbol ? checker.getTypeOfSymbolAtLocation(classSymbol, classDecl) : undefined;
-  const signature = widestSignature(staticType?.getConstructSignatures() ?? []);
-  const declaration = signature?.getDeclaration();
+  const classSymbol = nameNode ? semantics.symbolAt(nameNode) : undefined;
+  const staticType = classSymbol ? semantics.typeOfSymbol(classSymbol, classDecl) : undefined;
+  const signature = widestSignature(semantics, staticType === undefined ? [] : semantics.signaturesOf(staticType, 'construct'));
+  const declaration = signature === undefined ? undefined : semantics.declarationOfSignature(signature)?.node;
   if (signature && declaration && syntax.is(declaration, 'Constructor')) {
     return signatureFromSlots(
       reading,
-      slotsFromSignature(syntax, checker, signature),
+      slotsFromSignature(syntax, semantics, signature),
       'inherited',
       className,
       instanceType,
       knownTokenIds,
     );
   }
-  if (isUnresolvedMixin(syntax, checker, classDecl)) {
+  if (isUnresolvedMixin(syntax, semantics, classDecl)) {
     return {
       edges: [],
       diagnostics: [{
@@ -280,55 +281,54 @@ function inheritedConstructorSignature(
   return { edges: [], diagnostics: [] };
 }
 
-function widestSignature(signatures: readonly ts.Signature[]): ts.Signature | undefined {
-  return signatures.reduce<ts.Signature | undefined>((widest, signature) => {
+function widestSignature(semantics: Semantics, signatures: readonly SignatureRef[]): SignatureRef | undefined {
+  return signatures.reduce<SignatureRef | undefined>((widest, signature) => {
     if (!widest) return signature;
-    return signature.getParameters().length >= widest.getParameters().length ? signature : widest;
+    return semantics.parametersOf(signature).length >= semantics.parametersOf(widest).length ? signature : widest;
   }, undefined);
 }
 
-function isUnresolvedMixin(syntax: Syntax, checker: ts.TypeChecker, classDecl: ClassLike): boolean {
+function isUnresolvedMixin(syntax: Syntax, semantics: Semantics, classDecl: ClassLike): boolean {
   const extendsClause = children(syntax, classDecl, 'heritageClauses').find(
     (clause) => syntax.tokenOf(clause) === 'ExtendsKeyword',
   );
   const heritage = extendsClause && children<ts.ExpressionWithTypeArguments>(syntax, extendsClause, 'types')[0];
   if (!heritage) return false;
-  const baseType = checker.getTypeFromTypeNode(heritage);
-  const flags = TSContext.ts.TypeFlags;
-  return (baseType.flags & flags.Any) !== 0 || (baseType.flags & flags.TypeParameter) !== 0;
+  const baseType = semantics.typeFromTypeNode(heritage);
+  return semantics.typeIs(baseType, 'any') || semantics.typeIs(baseType, 'typeParameter');
 }
 
-function slotsFromConstructor(syntax: Syntax, checker: ts.TypeChecker, constructor: ts.ConstructorDeclaration): ParameterSlot[] {
+function slotsFromConstructor(syntax: Syntax, semantics: Semantics, constructor: ts.ConstructorDeclaration): ParameterSlot[] {
   return children<ts.ParameterDeclaration>(syntax, constructor, 'parameters').map((parameter, index) => ({
     name: parameterName(syntax, parameter),
     declaration: parameter,
-    type: slotType(syntax, checker, parameter),
+    type: slotType(syntax, semantics, parameter),
     index,
   }));
 }
 
 /** Annotation first: `flag?: boolean` stays `boolean`, and `{ a }: Logger` still has a type. */
-function slotType(syntax: Syntax, checker: ts.TypeChecker, parameter: ts.ParameterDeclaration): ts.Type | undefined {
+function slotType(syntax: Syntax, semantics: Semantics, parameter: ts.ParameterDeclaration): TypeRef | undefined {
   const annotation = child<ts.TypeNode>(syntax, parameter, 'type');
-  if (annotation) return checker.getTypeFromTypeNode(annotation);
+  if (annotation) return semantics.typeFromTypeNode(annotation);
   const parameterNameNode = child<ts.Node>(syntax, parameter, 'name');
   if (parameterNameNode && syntax.is(parameterNameNode, 'Identifier')) {
-    const named = checker.getSymbolAtLocation(parameterNameNode);
-    if (named) return checker.getTypeOfSymbol(named);
+    const named = semantics.symbolAt(parameterNameNode);
+    if (named) return semantics.typeOfSymbol(named);
   }
-  return checker.getTypeAtLocation(parameter);
+  return semantics.typeAt(parameter);
 }
 
-function slotsFromSignature(syntax: Syntax, checker: ts.TypeChecker, signature: ts.Signature): ParameterSlot[] {
-  return signature.getParameters().map((parameterSymbol, index) => {
-    const valueDeclaration = parameterSymbol.valueDeclaration;
+function slotsFromSignature(syntax: Syntax, semantics: Semantics, signature: SignatureRef): ParameterSlot[] {
+  return semantics.parametersOf(signature).map((parameterSymbol, index) => {
+    const valueDeclaration = valueDeclarationNode(semantics, parameterSymbol);
     const declaration = isKind<ts.ParameterDeclaration>(syntax, valueDeclaration, 'Parameter')
       ? valueDeclaration
       : undefined;
     return {
-      name: parameterSymbol.getName(),
+      name: semantics.nameOf(parameterSymbol),
       declaration,
-      type: checker.getTypeOfSymbol(parameterSymbol),
+      type: semantics.typeOfSymbol(parameterSymbol),
       index,
     };
   });
@@ -339,7 +339,7 @@ function signatureFromSlots(
   slots: readonly ParameterSlot[],
   origin: DependencyEdge['origin'],
   className: string,
-  instanceType: ts.Type | undefined,
+  instanceType: TypeRef | undefined,
   knownTokenIds: Set<TokenId> | undefined,
 ): ConstructorSignature {
   const edges: DependencyEdge[] = [];
@@ -355,12 +355,12 @@ function pushSlot(
   slot: ParameterSlot,
   origin: DependencyEdge['origin'],
   className: string,
-  instanceType: ts.Type | undefined,
+  instanceType: TypeRef | undefined,
   knownTokenIds: Set<TokenId> | undefined,
   edges: DependencyEdge[],
   diagnostics: ConstructorDiagnostic[],
 ): void {
-  const { syntax, checker, tokens } = reading;
+  const { syntax, semantics, tokens } = reading;
   const { name, declaration, type, index } = slot;
   if (declaration && child(syntax, declaration, 'dotDotDotToken')) {
     diagnostics.push({
@@ -370,13 +370,13 @@ function pushSlot(
     });
     return;
   }
-  const optional = parameterIsOptional(syntax, declaration, type);
+  const optional = parameterIsOptional(syntax, semantics, declaration, type);
   if (takePropertyToken(tokens, name, index, optional, origin, instanceType, knownTokenIds, edges)) return;
   if (!(declaration && child(syntax, declaration, 'type')) && !optional) {
     reportMissingType(diagnostics, className, name);
     return;
   }
-  const tokenType = origin === 'inherited' && type ? stripUndefined(checker, type) : type;
+  const tokenType = origin === 'inherited' && type ? stripUndefined(semantics, type) : type;
   if (!tokenType) {
     pushAbsentOptional(edges, className, index, origin);
     return;
@@ -412,7 +412,7 @@ function takePropertyToken(
   index: number,
   optional: boolean,
   origin: DependencyEdge['origin'],
-  instanceType: ts.Type | undefined,
+  instanceType: TypeRef | undefined,
   knownTokenIds: Set<TokenId> | undefined,
   edges: DependencyEdge[],
 ): boolean {
@@ -463,22 +463,22 @@ function parameterName(syntax: Syntax, parameter: ts.ParameterDeclaration): stri
 
 function parameterIsOptional(
   syntax: Syntax,
+  semantics: Semantics,
   declaration: ts.ParameterDeclaration | undefined,
-  type: ts.Type | undefined,
+  type: TypeRef | undefined,
 ): boolean {
   if (declaration && child(syntax, declaration, 'questionToken')) return true;
   if (declaration && child(syntax, declaration, 'initializer')) return true;
-  if (!type?.isUnion()) return false;
-  return type.types.some((part) => (part.flags & TSContext.ts.TypeFlags.Undefined) !== 0);
+  if (type === undefined || !semantics.typeIs(type, 'union')) return false;
+  return semantics.partsOf(type).some((part) => semantics.typeIs(part, 'undefined'));
 }
 
-function stripUndefined(checker: ts.TypeChecker, type: ts.Type): ts.Type {
-  if (!type.isUnion()) return type;
-  const undefinedFlag = TSContext.ts.TypeFlags.Undefined;
-  if (!type.types.some((part) => (part.flags & undefinedFlag) !== 0)) return type;
-  const kept = type.types.filter((part) => (part.flags & undefinedFlag) === 0);
+function stripUndefined(semantics: Semantics, type: TypeRef): TypeRef {
+  if (!semantics.typeIs(type, 'union')) return type;
+  const parts = semantics.partsOf(type);
+  if (!parts.some((part) => semantics.typeIs(part, 'undefined'))) return type;
+  const kept = parts.filter((part) => !semantics.typeIs(part, 'undefined'));
   if (kept.length === 1) return kept[0];
-  const nullFlag = TSContext.ts.TypeFlags.Null;
-  if (type.types.some((part) => (part.flags & nullFlag) !== 0)) return type;
-  return checker.getNonNullableType(type);
+  if (parts.some((part) => semantics.typeIs(part, 'null'))) return type;
+  return semantics.nonNullable(type);
 }

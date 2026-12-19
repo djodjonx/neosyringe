@@ -1,5 +1,5 @@
 import type { CompilerTableWriter } from '../compilerTable';
-import type * as ts from 'typescript';
+import type { ts } from '../shared/plainFacts';
 import type { Syntax } from '../../compiler';
 import { NeoTokenError } from '../errors/NeoTokenError';
 import type { AnalysisError, DependencyGraph, DependencyNode, DiagnosticReason, RetentionReason, ScopeInput, TokenId, ValidationMode } from '../types';

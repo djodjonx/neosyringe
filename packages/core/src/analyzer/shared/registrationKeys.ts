@@ -1,4 +1,4 @@
-import type * as ts from 'typescript';
+import type { ts } from './plainFacts';
 import type { Syntax } from '../../compiler';
 import type { AnalysisError } from '../types';
 import { child, children, parent as parentOf } from './syntaxReads';

@@ -375,7 +375,7 @@ describe('T02 identité des tokens', () => {
     for (const [type, call, reason] of cases) {
       assertReason(() => service.getTypeId(type), reason);
       assertReason(() => service.extractInterfaceTokenId(call), reason);
-      assertReason(() => canonicalParts(checker, type, { root: process.cwd() }), reason);
+      assertReason(() => canonicalParts(TSContext.semantics(checker), type, { root: process.cwd() }), reason);
       assertReason(() => service.describeType(type), reason);
     }
   });
@@ -390,7 +390,7 @@ describe('T02 identité des tokens', () => {
     expect(idA).toMatch(/^Port_[0-9a-f]{8}$/);
     const siblingService = new TokenResolverService(checker, '/a/proj');
     expect(() => siblingService.getTypeId(sibling)).not.toThrow();
-    expect(canonicalDescriptor(checker, sibling, '/a/proj')).toContain('../sibling/');
+    expect(canonicalDescriptor(TSContext.semantics(checker), sibling, '/a/proj')).toContain('../sibling/');
   });
 
   it('T02-generics arguments, unions, tableaux, tuples et littéraux', () => {
@@ -411,8 +411,8 @@ describe('T02 identité des tokens', () => {
     expect(asArray).not.toBe(asLiteral);
     expect(asTuple).not.toBe(asLiteral);
     expect(new Set([repoUser, repoAB, nodeUser, asArray, asTuple, asLiteral]).size).toBe(6);
-    const literal = canonicalDescriptor(checker, variableType(GENERICS_FILE, 'asLitUnion'), process.cwd());
-    const reversed = canonicalDescriptor(checker, variableType(GENERICS_FILE, 'asLitUnionRev'), process.cwd());
+    const literal = canonicalDescriptor(TSContext.semantics(checker), variableType(GENERICS_FILE, 'asLitUnion'), process.cwd());
+    const reversed = canonicalDescriptor(TSContext.semantics(checker), variableType(GENERICS_FILE, 'asLitUnionRev'), process.cwd());
     expect(literal).toBe(reversed);
     const aAt = literal.indexOf('lit|string|a');
     const bAt = literal.indexOf('lit|string|b');
@@ -543,7 +543,7 @@ describe('T02 identité des tokens', () => {
   });
 
   it('T02-W10 la déclaration fusionnée choisit la plus petite origine', () => {
-    const text = canonicalDescriptor(checker, variableType(MERGE_B_FILE, 'mixedB'), process.cwd());
+    const text = canonicalDescriptor(TSContext.semantics(checker), variableType(MERGE_B_FILE, 'mixedB'), process.cwd());
     expect(program.getRootFileNames().indexOf(MERGE_B_FILE)).toBeLessThan(program.getRootFileNames().indexOf(MERGE_A_FILE));
     expect(text).toContain('merge-a.ts');
     expect(text).not.toContain('merge-b.ts');
@@ -590,7 +590,7 @@ describe('T02 identité des tokens', () => {
 
   it('T02-schema le descripteur commence par v1', () => {
     const type = variableType(USER_FILE, 'user');
-    const text = canonicalDescriptor(checker, type, process.cwd());
+    const text = canonicalDescriptor(TSContext.semantics(checker), type, process.cwd());
     expect(TOKEN_DESCRIPTOR_SCHEMA).toBe('v1');
     expect(text.startsWith(`${TOKEN_DESCRIPTOR_SCHEMA}|named|`)).toBe(true);
     expect(text).toContain('|User|');

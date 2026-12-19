@@ -1,9 +1,10 @@
 import * as crypto from 'node:crypto';
 import * as path from 'node:path';
-import type * as ts from 'typescript';
+import type { ts } from './plainFacts';
 
 import { TSContext } from '../../TSContext';
 import { relativeToRoot } from './projectRelative';
+import type { SymbolRef } from '../../compiler';
 
 /**
  * Utilities for generating deterministic hashes used in token ID generation.
@@ -132,8 +133,8 @@ export class HashUtils {
     return full.slice(0, 8);
   }
 
-  static generateTokenId(symbol: ts.Symbol, sourceFile: ts.SourceFile, root: string): string {
-    const name = symbol.getName();
+  static generateTokenId(symbol: SymbolRef, sourceFile: ts.SourceFile, root: string): string {
+    const { name } = symbol;
     const hash = this.hashFilePath(TSContext.syntax().fileNameOf(sourceFile), root);
     return `${name}_${hash}`;
   }

@@ -313,10 +313,11 @@ function scopeSymbolAnswers(view: ProgramView, root: string, at: NodeRef | undef
     };
   };
   return {
-    declared: symbols.filter((symbol) => !semantics.isDefaultLibSymbol(symbol)).map((symbol) => semantics.nameOf(symbol)).sort(),
+    // `globalThis` and `undefined` are the compiler's own: no declaration, in no file.
+    declared: symbols.filter((symbol) => !semantics.isDefaultLibSymbol(symbol) && semantics.declarationsOf(symbol).length > 0).map((symbol) => semantics.nameOf(symbol)).sort(),
     library: ['Array', 'Promise', 'Symbol'].map(describe),
     anotherFile: describe('sharedGlobal'),
-    local: describe('Used'),
+    local: describe('local'),
   };
 }
 

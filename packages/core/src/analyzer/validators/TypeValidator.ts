@@ -1,4 +1,5 @@
-import type * as ts from 'typescript';
+import type { ts } from '../shared/plainFacts';
+import { valueDeclarationNode } from '../shared/plainFacts';
 import type { Syntax } from '../../compiler';
 import type { AnalysisError, ConfigGraph, InjectionInfo } from '../types';
 import type { IValidator, ValidationContext } from './Validator';
@@ -8,6 +9,7 @@ import { aliasTargetNode, aliasTypeMismatch } from '../shared/aliasLinks';
 import type { TokenResolverService } from '../shared/TokenResolverService';
 import { child, children, isKind } from '../shared/syntaxReads';
 import type { CompilerTable } from '../compilerTable';
+import type { Semantics, SymbolRef, TypeRef } from '../../compiler';
 
 /**
  * Validates type compatibility between tokens and providers.
@@ -18,7 +20,7 @@ export class TypeValidator implements IValidator {
 
   constructor(
     private readonly syntax: Syntax,
-    private checker: ts.TypeChecker,
+    private semantics: Semantics,
     private errorFormatter: IErrorFormatter,
     private tokens: TokenResolverService | undefined,
     private readonly table: CompilerTable,
@@ -61,9 +63,9 @@ export class TypeValidator implements IValidator {
     const implType = this.getImplementationType(info);
     if (!implType) return null;
 
-    if (!this.checker.isTypeAssignableTo(implType, tokenType)) {
-      const expectedTypeName = this.checker.typeToString(tokenType);
-      const actualTypeName = this.checker.typeToString(implType);
+    if (!this.semantics.isAssignable(implType, tokenType)) {
+      const expectedTypeName = this.semantics.typeText(tokenType);
+      const actualTypeName = this.semantics.typeText(implType);
       return this.errorFormatter.formatTypeMismatchError(info, expectedTypeName, actualTypeName);
     }
 
@@ -74,7 +76,7 @@ export class TypeValidator implements IValidator {
     const { definition } = info;
     if (definition.type !== 'explicit' && definition.type !== 'autowire') return null;
     const symbol = this.instantiatedSymbol(info);
-    const declaration = symbol?.valueDeclaration;
+    const declaration = symbol === undefined ? undefined : valueDeclarationNode(this.semantics, symbol);
     if (
       !symbol
       || !declaration
@@ -86,11 +88,11 @@ export class TypeValidator implements IValidator {
     const className = child(this.syntax, declaration, 'name');
     return this.errorFormatter.formatAbstractProviderError(
       info,
-      (className === undefined ? undefined : this.syntax.literalTextOf(className)) ?? symbol.getName(),
+      (className === undefined ? undefined : this.syntax.literalTextOf(className)) ?? this.semantics.nameOf(symbol),
     );
   }
 
-  private instantiatedSymbol(info: InjectionInfo): ts.Symbol | undefined {
+  private instantiatedSymbol(info: InjectionInfo): SymbolRef | undefined {
     return this.table.implementationSymbol(info.definition);
   }
 
@@ -98,7 +100,7 @@ export class TypeValidator implements IValidator {
    * Extracts the interface type T from the useInterface<T>() call in the injection object.
    * The injection object is { token: useInterface<T>(), provider: Impl }.
    */
-  private getTokenType(info: InjectionInfo): ts.Type | null {
+  private getTokenType(info: InjectionInfo): TypeRef | null {
     const tokenProp = findTokenAssignment(this.syntax, info.node);
     if (!tokenProp) return null;
 
@@ -108,13 +110,13 @@ export class TypeValidator implements IValidator {
     if (typeArguments.length === 0) return null;
 
     try {
-      return this.checker.getTypeFromTypeNode(typeArguments[0]);
+      return this.semantics.typeFromTypeNode(typeArguments[0]);
     } catch {
       return null;
     }
   }
 
-  private getImplementationType(info: InjectionInfo): ts.Type | null {
+  private getImplementationType(info: InjectionInfo): TypeRef | null {
     const { definition } = info;
     const implementation = this.table.implementationSymbol(definition);
     if (!implementation) return null;
@@ -122,7 +124,7 @@ export class TypeValidator implements IValidator {
     // getDeclaredTypeOfSymbol returns the instance type (e.g., ConsoleLogger),
     // whereas getTypeOfSymbolAtLocation returns the constructor type (typeof ConsoleLogger)
     // which is not structurally assignable to an interface.
-    return this.checker.getDeclaredTypeOfSymbol(implementation);
+    return this.semantics.declaredTypeOf(implementation);
   }
 
   /** The value of the target of an alias must be the value of its token: an instance of the class, the `T` of the interface. */
@@ -132,7 +134,7 @@ export class TypeValidator implements IValidator {
     const target = aliasTargetNode(this.syntax, info.node);
     const tokenValue = token && child<ts.Expression>(this.syntax, token, 'initializer');
     if (!tokenValue || !target) return null;
-    const mismatch = aliasTypeMismatch(this.syntax, this.checker, this.tokens, tokenValue, target);
+    const mismatch = aliasTypeMismatch(this.syntax, this.semantics, this.tokens, tokenValue, target);
     return mismatch ? this.errorFormatter.formatTypeMismatchError(info, mismatch.expected, mismatch.actual) : null;
   }
 
@@ -143,31 +145,31 @@ export class TypeValidator implements IValidator {
     const providerProp = findProperty(this.syntax, info.node, 'provider');
     const provider = providerProp && child<ts.Expression>(this.syntax, providerProp, 'initializer');
     if (!provider) return null;
-    const signatures = this.checker.getTypeAtLocation(provider).getCallSignatures();
+    const signatures = this.semantics.signaturesOf(this.semantics.typeAt(provider), 'call');
     if (signatures.length === 0) return null;
-    const rawReturn = this.checker.getReturnTypeOfSignature(signatures[0]);
+    const rawReturn = this.semantics.returnTypeOf(signatures[0]);
     if (this.factoryReturnAssignable(rawReturn, tokenType)) return null;
     const returnType = this.unwrapPromiseLike(rawReturn);
     return this.errorFormatter.formatTypeMismatchError(
       info,
-      this.checker.typeToString(tokenType),
-      this.checker.typeToString(returnType),
+      this.semantics.typeText(tokenType),
+      this.semantics.typeText(returnType),
     );
   }
 
-  private factoryReturnAssignable(type: ts.Type, tokenType: ts.Type): boolean {
-    if (type.isUnion()) {
-      const parts = type.types.map((part) => this.unwrapPromiseLike(part));
-      return parts.every((part) => this.checker.isTypeAssignableTo(part, tokenType));
+  private factoryReturnAssignable(type: TypeRef, tokenType: TypeRef): boolean {
+    if (this.semantics.typeIs(type, 'union')) {
+      const parts = this.semantics.partsOf(type).map((part) => this.unwrapPromiseLike(part));
+      return parts.every((part) => this.semantics.isAssignable(part, tokenType));
     }
-    return this.checker.isTypeAssignableTo(this.unwrapPromiseLike(type), tokenType);
+    return this.semantics.isAssignable(this.unwrapPromiseLike(type), tokenType);
   }
 
-  private unwrapPromiseLike(type: ts.Type): ts.Type {
-    const symbol = type.aliasSymbol ?? type.getSymbol();
-    const name = symbol?.getName();
+  private unwrapPromiseLike(type: TypeRef): TypeRef {
+    const symbol = this.semantics.aliasOf(type)?.symbol ?? this.semantics.symbolOfType(type);
+    const name = symbol === undefined ? undefined : this.semantics.nameOf(symbol);
     if (name !== 'Promise' && name !== 'PromiseLike') return type;
-    const args = type.aliasTypeArguments ?? this.checker.getTypeArguments(type as ts.TypeReference);
+    const args = this.semantics.aliasOf(type)?.typeArguments ?? this.semantics.typeArgumentsOf(type);
     return args[0] ?? type;
   }
 }

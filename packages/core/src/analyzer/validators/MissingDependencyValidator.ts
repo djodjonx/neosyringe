@@ -1,10 +1,10 @@
-import type * as ts from 'typescript';
+import type { ts } from '../shared/plainFacts';
 import type { Syntax } from '../../compiler';
 import type { AnalysisError, ConfigGraph, TokenId } from '../types';
 import type { AnalysisContext } from '../../model/analysisContext';
 import type { IValidator, ValidationContext } from './Validator';
 import type { IErrorFormatter } from '../errors/ErrorFormatter';
-import { buildContainerTokenView, collectResolutionUsages, type ContainerTokenView } from '../collectors/resolutionUsages';
+import { buildContainerTokenView, collectResolutionUsagesWith, type ContainerTokenView } from '../collectors/resolutionUsages';
 import { DependencyAnalyzer } from './DependencyAnalyzer';
 import { INTERFACE_TOKEN_UNFOLLOWED } from '../errors/NeoTokenError';
 import { findTokenAssignment } from '../utils/PropertyFinder';
@@ -16,6 +16,7 @@ import {
   multiOnlyParameterMessage,
   requiredClassEdges,
 } from '../shared/multiOnlyParameter';
+import type { Semantics } from '../../compiler';
 
 /**
  * Validates that all required dependencies are available in the container.
@@ -29,7 +30,7 @@ export class MissingDependencyValidator implements IValidator {
     private readonly syntax: Syntax,
     private errorFormatter: IErrorFormatter,
     private dependencyAnalyzer: DependencyAnalyzer,
-    private checker: ts.TypeChecker,
+    private semantics: Semantics,
     private context: AnalysisContext,
   ) {}
 
@@ -40,7 +41,7 @@ export class MissingDependencyValidator implements IValidator {
    */
   validateResolutionUsages(sourceFile: ts.SourceFile, allConfigs: Map<string, ConfigGraph>): AnalysisError[] {
     const errors: AnalysisError[] = [];
-    const usages = collectResolutionUsages(sourceFile, this.checker, this.context);
+    const usages = collectResolutionUsagesWith(sourceFile, this.semantics, this.context);
     const views = new Map<string, ContainerTokenView>();
     for (const usage of usages) {
       if (!usage.containerKey) {
@@ -125,7 +126,7 @@ export class MissingDependencyValidator implements IValidator {
     if (cached) return cached;
     const config = allConfigs.get(key);
     if (!config) return undefined;
-    const view = buildContainerTokenView(this.syntax, config, allConfigs, { checker: this.checker, root: this.context.root });
+    const view = buildContainerTokenView(this.syntax, config, allConfigs, { semantics: this.semantics, root: this.context.root });
     cache.set(key, view);
     return view;
   }

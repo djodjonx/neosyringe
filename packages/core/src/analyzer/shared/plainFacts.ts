@@ -1,22 +1,40 @@
 import type * as ts from 'typescript';
-import type { NodeRef, Syntax } from '../../compiler';
+import type { NodeRef, ProgramView, Semantics, SymbolRef, Syntax } from '../../compiler';
 import type { AnalysisError, ClassReference, DependencyGraph, SourceOrigin } from '../../model/graph';
 import { relativeToRoot } from './projectRelative';
 import { child, children, textOfName } from './syntaxReads';
 
-type Compiler = typeof ts;
+
+/**
+ * The compiler's types, spelled in one place: a file of the analyzer that names a node, a source file or a call writes `ts.Node`
+ * after `import type { ts } from './plainFacts'` and imports no compiler module itself. A symbol, a type and a signature are the
+ * handles of the port (`SymbolRef`, `TypeRef`, `SignatureRef`), never a compiler type.
+ */
+export type { ts };
 
 /**
  * The compiler objects a layer of the analyzer names without importing `typescript` itself: a node, a symbol, a program.
  * The file `plainFacts.ts` is the one place the analyzer spells them.
  */
 export type CompilerNode = ts.Node;
-export type CompilerSymbol = ts.Symbol;
 export type CompilerProgram = ts.Program;
 export type CompilerSourceFile = ts.SourceFile;
-export type CompilerChecker = ts.TypeChecker;
-export type CompilerType = ts.Type;
 export type CompilerCall = ts.CallExpression;
+
+/** The source files of a view, as compiler nodes. */
+export function sourceFileNodes(view: ProgramView): ts.SourceFile[] {
+  return view.sourceFiles() as ts.SourceFile[];
+}
+
+/** The declaration nodes of a symbol, as compiler nodes. */
+export function declarationNodes(semantics: Semantics, symbol: SymbolRef): ts.Declaration[] {
+  return semantics.declarationsOf(symbol).map((declaration) => declaration.node as ts.Declaration);
+}
+
+/** The node of the value declaration of a symbol, when it has one. */
+export function valueDeclarationNode(semantics: Semantics, symbol: SymbolRef): ts.Declaration | undefined {
+  return semantics.valueDeclarationOf(symbol)?.node as ts.Declaration | undefined;
+}
 
 /**
  * The plain facts the generator derives from the compiler objects of the graph model (#315): the class reference of a
@@ -54,7 +72,7 @@ export function stampGraph(syntax: Syntax, graph: DependencyGraph): DependencyGr
 
 /** The plain reference of a class symbol. One symbol gives one object, and one declaration gives one object. */
 export interface ClassReferences {
-  of(symbol: ts.Symbol): ClassReference;
+  of(symbol: SymbolRef): ClassReference;
 }
 
 /**
@@ -157,38 +175,38 @@ class LoadEffect {
 }
 
 class References implements ClassReferences {
-  private readonly bySymbol = new WeakMap<ts.Symbol, ClassReference>();
+  private readonly bySymbol = new WeakMap<SymbolRef, ClassReference>();
   private readonly byId = new Map<string, ClassReference>();
-  private readonly effects = new Map<ts.SourceFile, boolean>();
+  private readonly effects = new Map<NodeRef, boolean>();
   private readonly loadEffect: LoadEffect;
   private unplaced = 0;
 
   constructor(
     private readonly syntax: Syntax,
-    private readonly api: Compiler,
+    private readonly semantics: Semantics,
     private readonly root: string,
   ) {
     this.loadEffect = new LoadEffect(syntax);
   }
 
-  of(symbol: ts.Symbol): ClassReference {
+  of(symbol: SymbolRef): ClassReference {
     const known = this.bySymbol.get(symbol);
     if (known) return known;
-    const declaration = symbol.declarations?.[0];
+    const declaration = declarationNodes(this.semantics, symbol)[0];
     const reference = declaration ? this.placed(symbol, declaration) : this.unplacedOf(symbol);
     this.bySymbol.set(symbol, reference);
     return reference;
   }
 
   /** A symbol with a declaration: its id is the file and the start of the declaration, so every name of it shares one. */
-  private placed(symbol: ts.Symbol, declaration: ts.Declaration): ClassReference {
+  private placed(symbol: SymbolRef, declaration: ts.Declaration): ClassReference {
     const { syntax } = this;
     const sourceFile = syntax.sourceFileOf(declaration) as ts.SourceFile;
     const file = relativeToRoot(this.root, syntax.fileNameOf(sourceFile)).replace(/\\/g, '/');
     const id = `${file}#${syntax.spanOf(declaration).start}`;
     const existing = this.byId.get(id);
     if (existing) return existing;
-    const reference: ClassReference = { id, name: symbol.getName(), file, path: syntax.fileNameOf(sourceFile) };
+    const reference: ClassReference = { id, name: this.semantics.nameOf(symbol), file, path: syntax.fileNameOf(sourceFile) };
     this.describe(reference, symbol);
     if (!syntax.hasFact(sourceFile, 'isDeclarationFile') && this.fileRuns(sourceFile)) reference.loadEffect = true;
     this.byId.set(id, reference);
@@ -196,18 +214,18 @@ class References implements ClassReferences {
   }
 
   /** A symbol with no declaration has no file: its id is `#`, its name and a number, in the order the symbols are met. */
-  private unplacedOf(symbol: ts.Symbol): ClassReference {
+  private unplacedOf(symbol: SymbolRef): ClassReference {
     this.unplaced += 1;
-    const reference: ClassReference = { id: `#${symbol.getName()}:${this.unplaced}`, name: symbol.getName() };
+    const reference: ClassReference = { id: `#${this.semantics.nameOf(symbol)}:${this.unplaced}`, name: this.semantics.nameOf(symbol) };
     this.describe(reference, symbol);
     return reference;
   }
 
-  private describe(reference: ClassReference, symbol: ts.Symbol): void {
+  private describe(reference: ClassReference, symbol: SymbolRef): void {
     const declaredName = this.declaredNameOf(symbol);
     if (declaredName !== undefined) reference.declaredName = declaredName;
     if (this.isGeneric(symbol)) reference.generic = true;
-    if ((symbol.flags & this.api.SymbolFlags.Class) !== 0) reference.classBinding = true;
+    if (this.semantics.symbolIs(symbol, 'class')) reference.classBinding = true;
   }
 
   private fileRuns(file: ts.SourceFile): boolean {
@@ -220,9 +238,9 @@ class References implements ClassReferences {
   }
 
   /** The name written at the declaration of a default export (the generator reads it when no local name is known). */
-  private declaredNameOf(symbol: ts.Symbol): string | undefined {
-    if (symbol.getName() !== 'default') return undefined;
-    const declaration = symbol.declarations?.[0];
+  private declaredNameOf(symbol: SymbolRef): string | undefined {
+    if (this.semantics.nameOf(symbol) !== 'default') return undefined;
+    const declaration = declarationNodes(this.semantics, symbol)[0];
     if (!declaration) return undefined;
     const { syntax } = this;
     if (syntax.is(declaration, 'ClassDeclaration') || syntax.is(declaration, 'FunctionDeclaration')) {
@@ -233,9 +251,9 @@ class References implements ClassReferences {
   }
 
   /** A class that declares type parameters, written as a declaration or held by a variable (`providerTypes.ts`). */
-  private isGeneric(symbol: ts.Symbol): boolean {
+  private isGeneric(symbol: SymbolRef): boolean {
     const { syntax } = this;
-    return (symbol.declarations ?? []).some((declaration) => {
+    return declarationNodes(this.semantics, symbol).some((declaration) => {
       const held = syntax.is(declaration, 'VariableDeclaration') ? child(syntax, declaration, 'initializer') : undefined;
       const written = syntax.is(declaration, 'ClassDeclaration') ? declaration : held && syntax.is(held, 'ClassExpression') ? held : undefined;
       return written !== undefined && children(syntax, written, 'typeParameters').length > 0;
@@ -243,7 +261,7 @@ class References implements ClassReferences {
   }
 }
 
-/** One set of references per analysis: the compiler it reads with and the root its ids are measured from. */
-export function createClassReferences(syntax: Syntax, api: Compiler, root: string): ClassReferences {
-  return new References(syntax, api, root);
+/** One set of references per analysis: the reads it makes of a symbol and the root its ids are measured from. */
+export function createClassReferences(syntax: Syntax, semantics: Semantics, root: string): ClassReferences {
+  return new References(syntax, semantics, root);
 }

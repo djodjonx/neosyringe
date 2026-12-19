@@ -1,6 +1,6 @@
 {
   "record": "#320",
-  "note": "One row per member of compilerSurface.analyzer of architecture/baseline.json. The value is the port operation that answers it, as `<owner>.<member>` of the port types in packages/core/src/compiler. `deferred:#324` is a read of the project configuration or the module resolution, which the port leaves to CompilerBinding. `reads` tells apart the reads of one member that go to different operations.",
+  "note": "One row per member of compilerSurface.analyzer of architecture/baseline.json. The value is the port operation that answers it, as `<owner>.<member>` of the port types in packages/core/src/compiler. `deferred:#324` is a read of the project configuration or the module resolution, which the port leaves to CompilerBinding.",
   "rows": {
     "ArrayLiteralExpression.elements": "syntax.childrenOf",
     "BigIntLiteralType.value": "semantics.literalValueOf",
@@ -171,7 +171,7 @@
     "TypeChecker.getReturnTypeOfSignature": "semantics.returnTypeOf",
     "TypeChecker.getShorthandAssignmentValueSymbol": "semantics.shorthandValueSymbol",
     "TypeChecker.getSymbolAtLocation": "semantics.symbolAt",
-    "TypeChecker.getSymbolsInScope": "semantics.namesInScope",
+    "TypeChecker.getSymbolsInScope": "semantics.scopeSymbols",
     "TypeChecker.getTypeArguments": "semantics.typeArgumentsOf",
     "TypeChecker.getTypeAtLocation": "semantics.typeAt",
     "TypeChecker.getTypeFromTypeNode": "semantics.typeFromTypeNode",
@@ -308,23 +308,5 @@
     "ts.isVariableStatement": "syntax.is",
     "ts.resolveModuleName": "deferred:#324",
     "ts.sys": "deferred:#324"
-  },
-  "reads": {
-    "TypeChecker.getSymbolsInScope": [
-      {
-        "at": "packages/core/src/analyzer/reservedNames.ts:37",
-        "operation": "semantics.namesInScope"
-      },
-      {
-        "at": "packages/core/src/analyzer/parsers/InjectionParser.ts:751",
-        "operation": "semantics.isDefaultLibSymbol"
-      }
-    ],
-    "Program.isSourceFileDefaultLibrary": [
-      {
-        "at": "packages/core/src/analyzer/parsers/InjectionParser.ts:752",
-        "operation": "semantics.isDefaultLibSymbol"
-      }
-    ]
   }
 }
