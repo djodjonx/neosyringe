@@ -155,6 +155,13 @@ function crlfBefore(text: string, end: number): number {
   return count;
 }
 
+/** Where a registration sits in the list it is replayed from: the host binding, its index and whether the graph is merged. */
+interface ReplaySite {
+  binding: string | undefined;
+  index: number;
+  merge: boolean;
+}
+
 export class GraphAdapter {
   private readonly dependencyResolver: DependencyResolver;
   private readonly parentResolver: ParentContainerResolver;
@@ -404,7 +411,7 @@ export class GraphAdapter {
       }
       if (!isKind<ts.ObjectLiteralExpression>(this.syntax, element, 'ObjectLiteralExpression')) return;
       const info = byNode.get(element);
-      if (info) this.replay(info, element, graph, binding, index, merge);
+      if (info) this.replay(info, element, graph, { binding, index, merge });
     });
   }
 
@@ -422,16 +429,9 @@ export class GraphAdapter {
   }
 
   /** The registration, built the way the legacy parser built it for this type and host. */
-  private replay(
-    info: InjectionInfo,
-    obj: ts.ObjectLiteralExpression,
-    graph: DependencyGraph,
-    binding: string | undefined,
-    index: number,
-    merge: boolean,
-  ): void {
+  private replay(info: InjectionInfo, obj: ts.ObjectLiteralExpression, graph: DependencyGraph, site: ReplaySite): void {
+    const { binding, index, merge } = site;
     const collected = info.definition;
-    const sourceFile = this.sourceFileOf(obj);
     const { tokenId } = collected;
     const { isMulti, isScoped, tokenText } = info;
 
@@ -463,7 +463,7 @@ export class GraphAdapter {
 
     if (collected.type === 'factory') {
       if (this.emitMixedMultiError(isMulti, tokenId, tokenText, obj, graph)) return;
-      if (this.emitDuplicate(graph, tokenId, tokenText, isScoped, obj, sourceFile)) return;
+      if (this.emitDuplicate(graph, info, obj)) return;
       const definition: ServiceDefinition = {
         tokenId,
         tokenLocalName: collected.tokenLocalName,
@@ -495,7 +495,7 @@ export class GraphAdapter {
     // explicit / autowire
     if (!this.env.table.implementationSymbol(collected)) return;
     if (this.emitMixedMultiError(isMulti, tokenId, tokenText, obj, graph)) return;
-    if (this.emitDuplicate(graph, tokenId, tokenText, isScoped, obj, sourceFile)) return;
+    if (this.emitDuplicate(graph, info, obj)) return;
 
     const tokenProperty = propertyAssignment(this.syntax, obj, 'token');
     const providerProperty = propertyAssignment(this.syntax, obj, 'provider');
@@ -531,7 +531,7 @@ export class GraphAdapter {
     const { tokenText, isScoped } = info;
     const { tokenId } = collected;
     if (this.emitMixedMultiError(false, tokenId, tokenText, obj, graph)) return;
-    if (this.emitDuplicate(graph, tokenId, tokenText, isScoped, obj, this.sourceFileOf(obj))) return;
+    if (this.emitDuplicate(graph, info, obj)) return;
     const tokenProperty = propertyAssignment(this.syntax, obj, 'token');
     const targetProperty = propertyAssignment(this.syntax, obj, 'useExisting');
     if (tokenProperty && targetProperty) {
@@ -581,20 +581,13 @@ export class GraphAdapter {
     }
   }
 
-  private emitDuplicate(
-    graph: DependencyGraph,
-    tokenId: TokenId,
-    tokenText: string,
-    isScoped: boolean,
-    obj: ts.ObjectLiteralExpression,
-    sourceFile: ts.SourceFile,
-  ): boolean {
-    if (!graph.nodes.has(tokenId) || isScoped) return false;
+  private emitDuplicate(graph: DependencyGraph, info: InjectionInfo, obj: ts.ObjectLiteralExpression): boolean {
+    if (!graph.nodes.has(info.definition.tokenId) || info.isScoped) return false;
     this.pushError(graph, {
       type: 'duplicate',
-      message: `Duplicate registration: '${tokenText}' is already registered.`,
+      message: `Duplicate registration: '${info.tokenText}' is already registered.`,
       node: obj,
-      sourceFile,
+      sourceFile: this.sourceFileOf(obj),
     });
     return true;
   }
