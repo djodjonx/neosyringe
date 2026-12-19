@@ -9,7 +9,6 @@
     "packages/core/src/analyzer/shared/markerProvenance.ts",
     "packages/core/src/analyzer/shared/plainFacts.ts",
     "packages/core/src/analyzer/snapshot.ts",
-    "packages/core/src/model/graph.ts",
     "packages/unplugin/src/session.ts",
     "packages/unplugin/src/useInterfaceTransform.ts"
   ],

@@ -1,5 +1,3 @@
-import type { Node, SourceFile, CallExpression } from 'typescript';
-
 /**
  * Unique identifier for a token (interface name or class name).
  */
@@ -306,21 +304,6 @@ export interface DependencyEdge {
   origin: 'declared' | 'inherited';
 }
 
-/** Diagnostic for a constructor shape the analyzer will not treat as zero dependencies. */
-export interface ConstructorDiagnostic {
-  code: 'NEO_CONFIG_UNSUPPORTED' | 'NEO_TOKEN_BOUNDARY_UNSUPPORTED' | 'NEO_TOKEN_UNSUPPORTED';
-  message: string;
-  paramName?: string;
-  /** Where the error sits when it is not the registration (the `provider` expression). */
-  node?: Node;
-}
-
-/** Effective construct signature shared by the legacy and modular paths. */
-export interface ConstructorSignature {
-  edges: DependencyEdge[];
-  diagnostics: ConstructorDiagnostic[];
-}
-
 /** A parent registration borrowed by a child container. `containerId` holds the parent containerKey. */
 export interface BorrowedRegistration {
   registrationId: string;
@@ -337,162 +320,10 @@ export interface BorrowedRegistration {
  */
 export type ConfigType = 'builder' | 'partial';
 
-/**
- * Represents a collected configuration (defineBuilderConfig or definePartialConfig).
- */
-export interface ConfigGraph {
-  /** Unique container ID (from 'name' field or generated hash) */
-  containerId: string;
-
-  /**
-   * Identity of this config: hash of the project-relative POSIX path, the
-   * call position and the config text. Never the container name.
-   */
-  containerKey?: string;
-
-  /** Variable name (appContainer, sharedPartial) */
-  name: string;
-
-  /** Configuration type */
-  type: ConfigType;
-
-  /** Source file containing this config */
-  sourceFile: SourceFile;
-
-  /** AST node of the call expression */
-  node: CallExpression;
-
-  /** Local injections (tokenId -> info) */
-  localInjections: Map<TokenId, InjectionInfo>;
-
-  /** Duplicate injections detected during collection (for error reporting) */
-  duplicates: InjectionInfo[];
-
-  /** Extended partial names - BUILDER ONLY */
-  extendsRefs: string[];
-
-  /** Parent container reference - BUILDER ONLY */
-  useContainerRef: string | null;
-
-  /** Tokens provided by legacy parent containers (declareContainerTokens) - BUILDER ONLY */
-  legacyParentTokens?: Set<TokenId>;
-
-  /**
-   * Token IDs declared as external dependencies by a partial config (via `expects`).
-   * These tokens will be provided by the host BuilderConfig, not by the partial itself.
-   * PARTIAL ONLY — undefined for builder configs.
-   */
-  expectedExternalTokens?: Set<TokenId>;
-
-  /** Container name from config */
-  containerName?: string;
-
-  /** Errors from useValue primitive type violations */
-  valueErrors?: LocatedError[];
-
-  /** Multi-registrations (token -> ordered list of injection infos) */
-  multiInjections?: Map<TokenId, InjectionInfo[]>;
-
-  /** Absent means open. ADR006 line 9. `roots` on DependencyGraph stays empty. */
-  optimizationMode?: 'open' | 'closed';
-
-  /** Simple exported roots of a closed container. */
-  publicRoots?: TokenId[];
-
-  /** `{ all: token }` roots. resolveAll is allowed for these tokens only. */
-  publicMultiRoots?: TokenId[];
-
-  /** Eager tokens. They start once and are not public roots. ADR006 line 12. */
-  eagerRoots?: TokenId[];
-
-  /** Literal `runtime.profile`. Absent means full. ADR007 "Profils de génération". */
-  runtimeProfile?: 'full' | 'minimal';
-
-  /** Literal `initialization.concurrency`, a positive integer. Absent means 1, the sequential initialization. BUILDER ONLY. */
-  initializationConcurrency?: number;
-
-  /** The inputs of a literal `scopeInputs`, in declared order. A rejected entry is not listed. BUILDER ONLY. */
-  scopeInputs?: ScopeInput[];
-
-  /**
-   * Partials listed in `extends`, as configuration identities, in array order.
-   * `key` is the `containerKey` of the partial, `binding` the text written in `extends`.
-   * An element that is not a partial has no link.
-   */
-  extendsLinks?: ExtendsLink[];
-
-  /** `containerKey` of the config named by `useContainer`, followed through aliases. */
-  useContainerKey?: string;
-
-  /** What `useContainer` names: a NeoSyringe config or a `declareContainerTokens` shim. */
-  useContainerKind?: 'config' | 'declared';
-
-  /**
-   * Errors of injections that never became a registration (parser errors, a partial spread),
-   * in source order. They are also listed in `valueErrors`.
-   */
-  rejectedInjections?: LocatedError[];
-
-  /** Errors of the literal `optimization` and `runtime` blocks. They are also listed in `valueErrors`. */
-  optimizationErrors?: LocatedError[];
-
-  /**
-   * Parsed injections dropped because the same token is registered with and without `multi: true`.
-   * They own no registration here, but a host that extends this config may still see them as one.
-   */
-  conflicts?: InjectionInfo[];
-}
-
 /** A partial named in `extends`: its configuration identity and the expression the consumer wrote. */
 export interface ExtendsLink {
   key: string;
   binding: string;
-}
-
-/**
- * A `defineBuilderConfig` call the collector could not turn into a config.
- * `shape`: not assigned to a variable or `export default`, so it cannot be located for replacement.
- * `failed`: parsing the call threw. The snapshot reports that error at the call. The graph step throws it again.
- * An argument that is not an object literal is a config with `NEO_CONFIG_UNSUPPORTED`, not a rejection.
- */
-export type RejectedBuilder =
-  | { node: CallExpression; reason: 'shape' }
-  | { node: CallExpression; reason: 'failed'; error: unknown };
-
-/** Everything one collection found, in discovery order. */
-export interface ConfigCollection {
-  configs: Map<string, ConfigGraph>;
-  rejected: RejectedBuilder[];
-  /** Builders and partials as found, with rejected builders in place. */
-  discovery: ReadonlyArray<ConfigGraph | RejectedBuilder>;
-}
-
-/**
- * Information about a single injection.
- */
-export interface InjectionInfo {
-  readonly __kind: 'info';
-
-  /** Service definition */
-  definition: ServiceDefinition;
-
-  /** AST node for error positioning */
-  node: Node;
-
-  /** Token text for error messages */
-  tokenText: string;
-
-  /** Is this a scoped override? */
-  isScoped: boolean;
-
-  /** True when registered with multi: true */
-  isMulti: boolean;
-
-  /** Warnings produced while parsing this injection. The registration is kept. */
-  warnings?: LocatedError[];
-
-  /** Errors found in the calls an inline factory makes on its context. The registration is kept. */
-  contextErrors?: LocatedError[];
 }
 
 // ============================================================================
@@ -553,7 +384,7 @@ export interface DependencyNode {
 /**
  * Complete dependency graph for a container configuration.
  */
-export interface DependencyGraph<E extends AnalysisError | LocatedError = AnalysisError> {
+export interface DependencyGraph<E = AnalysisError> {
   /** Unique container ID (from 'name' field or generated hash) */
   containerId: string;
 
@@ -804,40 +635,4 @@ export interface AnalysisError {
 
   /** `containerKey` of the container the resolve call was checked against. */
   containerId?: string;
-}
-
-/**
- * An error as the analyzer builds it: the plain fields of `AnalysisError`, but for the position, and the compiler objects
- * it comes from. The snapshot turns it into an `AnalysisError`. A `LocatedError` never leaves the analyzer.
- */
-export interface LocatedError extends Omit<AnalysisError, 'origin' | 'line' | 'character'> {
-  /** The AST node where the error occurred. */
-  node: Node;
-
-  /** The source file containing the error. */
-  sourceFile: SourceFile;
-}
-
-/** A graph while the analyzer builds it: its errors still hold their compiler objects. The snapshot hands out a `DependencyGraph`. */
-export type LocatedGraph = DependencyGraph<LocatedError>;
-
-/** A graph read for what is not its errors: the analyzer's own graph, or the one it hands out. */
-export type AnyGraph = DependencyGraph<AnalysisError | LocatedError>;
-
-// ============================================================================
-// ANALYSIS RESULT
-// ============================================================================
-
-/**
- * Result of analyzing a file or program.
- */
-export interface AnalysisResult {
-  /** All configs collected */
-  configs: Map<string, ConfigGraph>;
-
-  /** Detected errors */
-  errors: AnalysisError[];
-
-  /** Primary graph for code generation */
-  primaryGraph?: DependencyGraph;
 }
