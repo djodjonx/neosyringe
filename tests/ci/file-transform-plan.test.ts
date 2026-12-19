@@ -113,4 +113,48 @@ describe('file transform plan', () => {
       expect(report.wideFunctions.map((entry) => entry.name), `${label}: attachRewrites leaves wideFunctions`).not.toContain('attachRewrites');
     }
   }, 180_000);
+
+  it('compilerSurface adds nothing but the reads behind the two new port operations', () => {
+    type Surface = Record<string, Record<string, Record<string, number>>>;
+    const base = (recordOf(readFileSync(path.join(root, 'tests/ci/fixtures/ftp/base-baseline.json'), 'utf8'), 'base-baseline.json') as unknown as { compilerSurface: Surface }).compilerSurface;
+    const stored = (recordOf(readFileSync(path.join(root, 'architecture/baseline.json'), 'utf8'), 'baseline.json') as unknown as { compilerSurface: Surface }).compilerSurface;
+    const measured = measure(root).compilerSurface as Surface;
+    // `Syntax.startWithDocOf` reads `Node.getStart(file, true)` and `Semantics.typeTextAt` reads `typeToString(type, node, flags)`: both
+    // reads left the analyzer for the bindings, one read each in the classic binding and one in the native binding. Nothing else may grow.
+    const allowed: Record<string, number> = {
+      'bindings Node.getSourceFile': 6,
+      'bindings Node.getStart': 3,
+      'bindings TypeChecker.typeToString': 2,
+      'bindings ts.TypeFormatFlags': 2,
+    };
+    expect(stored, 'the stored surface is the measured one').toEqual(measured);
+    for (const [label, surface] of [['baseline.json', stored], ['measure()', measured]] as const) {
+      const grown: string[] = [];
+      for (const [area, owners] of Object.entries(surface)) {
+        for (const [owner, members] of Object.entries(owners)) {
+          for (const [member, count] of Object.entries(members)) {
+            const key = `${area} ${owner}.${member}`;
+            const before = base[area]?.[owner]?.[member] ?? 0;
+            if (count > Math.max(before, allowed[key] ?? 0)) grown.push(`${key}: ${before} -> ${count}`);
+          }
+        }
+      }
+      expect(grown, `${label}: compilerSurface grew`).toEqual([]);
+    }
+  }, 180_000);
+
+  it('the new port members have a row in compiler-port.json', () => {
+    const mapping = recordOf(readFileSync(path.join(root, 'architecture/compiler-port.json'), 'utf8'), 'compiler-port.json') as unknown as {
+      rows: Record<string, string>;
+      added?: Record<string, string>;
+    };
+    expect(mapping.rows['ts.isExpressionStatement']).toBe('syntax.is');
+    expect(mapping.rows['ts.isTaggedTemplateExpression']).toBe('syntax.is');
+    expect(mapping.rows['ExpressionStatement.expression']).toBe('syntax.childOf');
+    expect(mapping.rows['TaggedTemplateExpression.tag']).toBe('syntax.childOf');
+    expect(mapping.rows['ts.TypeFormatFlags']).toBe('semantics.typeTextAt');
+    // A member answered by an operation of its own: the row of `Node.getStart` stays `syntax.spanOf`.
+    expect(mapping.added?.['syntax.startWithDocOf']).toBe('Node.getStart(sourceFile, true)');
+    expect(mapping.added?.['semantics.typeTextAt']).toBe('TypeChecker.typeToString(type, node, flags)');
+  });
 });
