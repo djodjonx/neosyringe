@@ -1,7 +1,8 @@
 import type * as ts from 'typescript';
 import { TSContext } from '../../TSContext';
-import type { NodeRef, Syntax } from '../../compiler';
+import type { NodeRef, Semantics, SymbolRef, Syntax } from '../../compiler';
 import { child, children, isKind, parent, textOfName } from './syntaxReads';
+import { declarationNodes } from './plainFacts';
 
 /** Public package whose exports are the NeoSyringe markers. */
 export const NEO_SYRINGE_SPECIFIER = '@djodjonx/neosyringe';
@@ -41,10 +42,10 @@ function moduleSpecifierOf(syntax: Syntax, decl: ts.Node): string | undefined {
   return undefined;
 }
 
-function moduleSourceFile(syntax: Syntax, checker: ts.TypeChecker, specifier: ts.Expression): ts.SourceFile | undefined {
-  const symbol = checker.getSymbolAtLocation(specifier);
+function moduleSourceFile(syntax: Syntax, semantics: Semantics, specifier: ts.Expression): ts.SourceFile | undefined {
+  const symbol = semantics.symbolAt(specifier);
   if (!symbol) return undefined;
-  for (const decl of symbol.declarations ?? []) {
+  for (const decl of declarationNodes(semantics, symbol)) {
     if (isKind<ts.SourceFile>(syntax, decl, 'SourceFile')) return decl;
   }
   return undefined;
@@ -56,9 +57,9 @@ function moduleSourceFile(syntax: Syntax, checker: ts.TypeChecker, specifier: ts
  */
 function starReexportsPackage(
   syntax: Syntax,
-  checker: ts.TypeChecker,
+  semantics: Semantics,
   sourceFile: ts.SourceFile,
-  seen: Set<ts.SourceFile>,
+  seen: Set<NodeRef>,
 ): boolean {
   if (seen.has(sourceFile)) return false;
   seen.add(sourceFile);
@@ -67,26 +68,26 @@ function starReexportsPackage(
     const spec = child<ts.Expression>(syntax, stmt, 'moduleSpecifier');
     if (!spec || !syntax.is(spec, 'StringLiteral')) continue;
     if (syntax.literalTextOf(spec) === NEO_SYRINGE_SPECIFIER) return true;
-    const inner = moduleSourceFile(syntax, checker, spec);
-    if (inner && starReexportsPackage(syntax, checker, inner, seen)) return true;
+    const inner = moduleSourceFile(syntax, semantics, spec);
+    if (inner && starReexportsPackage(syntax, semantics, inner, seen)) return true;
   }
   return false;
 }
 
-function aliasEnd(checker: ts.TypeChecker, symbol: ts.Symbol): ts.Symbol | undefined {
-  const seen = new Set<ts.Symbol>();
-  let current: ts.Symbol | undefined = symbol;
-  while (current && (current.flags & TSContext.ts.SymbolFlags.Alias) !== 0 && !seen.has(current)) {
+function aliasEnd(semantics: Semantics, symbol: SymbolRef): SymbolRef | undefined {
+  const seen = new Set<SymbolRef>();
+  let current: SymbolRef | undefined = symbol;
+  while (current && semantics.symbolIs(current, 'alias') && !seen.has(current)) {
     seen.add(current);
-    const next = immediateAlias(checker, current);
+    const next = immediateAlias(semantics, current);
     if (!next) return undefined;
     current = next;
   }
   return current;
 }
 
-function isLocalValue(syntax: Syntax, symbol: ts.Symbol, file: ts.SourceFile): boolean {
-  for (const decl of symbol.declarations ?? []) {
+function isLocalValue(syntax: Syntax, semantics: Semantics, symbol: SymbolRef, file: ts.SourceFile): boolean {
+  for (const decl of declarationNodes(semantics, symbol)) {
     if (syntax.sourceFileOf(decl) !== file) continue;
     if (
       syntax.is(decl, 'FunctionDeclaration') ||
@@ -103,18 +104,18 @@ function isLocalValue(syntax: Syntax, symbol: ts.Symbol, file: ts.SourceFile): b
  * Named import or export whose target module is `export *` from the package.
  * A local value declared in that module hides the star re-export.
  */
-function starBarrelMarker(syntax: Syntax, checker: ts.TypeChecker, symbol: ts.Symbol): NeoMarkerName | null {
-  for (const decl of symbol.declarations ?? []) {
+function starBarrelMarker(syntax: Syntax, semantics: Semantics, symbol: SymbolRef): NeoMarkerName | null {
+  for (const decl of declarationNodes(semantics, symbol)) {
     if (!syntax.is(decl, 'ImportSpecifier') && !syntax.is(decl, 'ExportSpecifier')) continue;
     const marker = asMarker(exportedName(syntax, decl));
     if (!marker) continue;
     if (moduleSpecifierOf(syntax, decl) === NEO_SYRINGE_SPECIFIER) continue;
     const specNode = moduleSpecifierNode(syntax, decl);
     if (!specNode) continue;
-    const source = moduleSourceFile(syntax, checker, specNode);
-    if (!source || !starReexportsPackage(syntax, checker, source, new Set())) continue;
-    const end = aliasEnd(checker, symbol);
-    if (end && isLocalValue(syntax, end, source)) return null;
+    const source = moduleSourceFile(syntax, semantics, specNode);
+    if (!source || !starReexportsPackage(syntax, semantics, source, new Set())) continue;
+    const end = aliasEnd(semantics, symbol);
+    if (end && isLocalValue(syntax, semantics, end, source)) return null;
     return marker;
   }
   return null;
@@ -126,13 +127,8 @@ function exportedName(syntax: Syntax, decl: ts.Node): string {
   return textOfName(syntax, child(syntax, decl, 'name'));
 }
 
-function immediateAlias(checker: ts.TypeChecker, symbol: ts.Symbol): ts.Symbol | undefined {
-  if ((symbol.flags & TSContext.ts.SymbolFlags.Alias) === 0) return undefined;
-  const withImmediate = checker as ts.TypeChecker & {
-    getImmediateAliasedSymbol?(symbol: ts.Symbol): ts.Symbol | undefined;
-  };
-  if (typeof withImmediate.getImmediateAliasedSymbol !== 'function') return undefined;
-  const next = withImmediate.getImmediateAliasedSymbol(symbol);
+function immediateAlias(semantics: Semantics, symbol: SymbolRef): SymbolRef | undefined {
+  const next = semantics.immediateAliasOf(symbol);
   return next && next !== symbol ? next : undefined;
 }
 
@@ -141,37 +137,37 @@ function immediateAlias(checker: ts.TypeChecker, symbol: ts.Symbol): ts.Symbol |
  * marker exported by `@djodjonx/neosyringe`. A local declaration wins when
  * the symbol is not that import.
  */
-function markerFromSymbol(syntax: Syntax, checker: ts.TypeChecker, symbol: ts.Symbol): NeoMarkerName | null {
-  const seen = new Set<ts.Symbol>();
-  let current: ts.Symbol | undefined = symbol;
+function markerFromSymbol(syntax: Syntax, semantics: Semantics, symbol: SymbolRef): NeoMarkerName | null {
+  const seen = new Set<SymbolRef>();
+  let current: SymbolRef | undefined = symbol;
   for (let hop = 0; current && hop < 20; hop += 1) {
     if (seen.has(current)) return null;
     seen.add(current);
-    for (const decl of current.declarations ?? []) {
+    for (const decl of declarationNodes(semantics, current)) {
       if (syntax.is(decl, 'ImportSpecifier') || syntax.is(decl, 'ExportSpecifier')) {
         if (moduleSpecifierOf(syntax, decl) === NEO_SYRINGE_SPECIFIER) {
           return asMarker(exportedName(syntax, decl));
         }
       }
     }
-    const viaStar = starBarrelMarker(syntax, checker, current);
+    const viaStar = starBarrelMarker(syntax, semantics, current);
     if (viaStar) return viaStar;
-    const next = immediateAlias(checker, current);
+    const next = immediateAlias(semantics, current);
     if (!next) return null;
     current = next;
   }
   return null;
 }
 
-function isNeoNamespace(syntax: Syntax, checker: ts.TypeChecker, expression: ts.Expression): boolean {
-  const symbol = checker.getSymbolAtLocation(expression);
+function isNeoNamespace(syntax: Syntax, semantics: Semantics, expression: ts.Expression): boolean {
+  const symbol = semantics.symbolAt(expression);
   if (!symbol) return false;
-  const seen = new Set<ts.Symbol>();
-  let current: ts.Symbol | undefined = symbol;
+  const seen = new Set<SymbolRef>();
+  let current: SymbolRef | undefined = symbol;
   for (let hop = 0; current && hop < 20; hop += 1) {
     if (seen.has(current)) return false;
     seen.add(current);
-    for (const decl of current.declarations ?? []) {
+    for (const decl of declarationNodes(semantics, current)) {
       if (
         syntax.is(decl, 'NamespaceImport') &&
         moduleSpecifierOf(syntax, decl) === NEO_SYRINGE_SPECIFIER
@@ -183,11 +179,11 @@ function isNeoNamespace(syntax: Syntax, checker: ts.TypeChecker, expression: ts.
       }
       if (syntax.is(decl, 'NamespaceImport')) {
         const specNode = moduleSpecifierNode(syntax, decl);
-        const source = specNode && moduleSourceFile(syntax, checker, specNode);
-        if (source && starReexportsPackage(syntax, checker, source, new Set())) return true;
+        const source = specNode && moduleSourceFile(syntax, semantics, specNode);
+        if (source && starReexportsPackage(syntax, semantics, source, new Set())) return true;
       }
     }
-    const next = immediateAlias(checker, current);
+    const next = immediateAlias(semantics, current);
     if (!next) return false;
     current = next;
   }
@@ -205,30 +201,40 @@ export function resolveNeoMarker(checker: ts.TypeChecker, node: ts.Node): NeoMar
 
 /** `resolveNeoMarker` reading the tree through `syntax`, for the callers that already hold one. */
 export function resolveNeoMarkerWith(syntax: Syntax, checker: ts.TypeChecker, node: ts.Node): NeoMarkerResolution {
-  if (!checker || typeof checker.getSymbolAtLocation !== 'function') {
+  return resolveNeoMarkerOf(syntax, semanticsOf(checker), node);
+}
+
+/** The reads of a checker. The one place of this file that asks `TSContext` for them; a function that holds `Semantics` calls `resolveNeoMarkerOf`. */
+function semanticsOf(checker: ts.TypeChecker): Semantics {
+  if (!checker || typeof checker !== 'object') {
     throw new TypeError('resolveNeoMarker requires a TypeChecker.getSymbolAtLocation');
   }
+  return TSContext.semantics(checker);
+}
+
+/** `resolveNeoMarker` for a caller that holds the reads of its checker. */
+export function resolveNeoMarkerOf(syntax: Syntax, semantics: Semantics, node: ts.Node): NeoMarkerResolution {
   if (!syntax.is(node, 'CallExpression')) return null;
 
   const expr = child<ts.Expression>(syntax, node, 'expression');
   if (expr === undefined) return null;
   if (syntax.is(expr, 'Identifier')) {
-    const symbol = checker.getSymbolAtLocation(expr);
-    return symbol ? markerFromSymbol(syntax, checker, symbol) : null;
+    const symbol = semantics.symbolAt(expr);
+    return symbol ? markerFromSymbol(syntax, semantics, symbol) : null;
   }
 
   if (syntax.is(expr, 'PropertyAccessExpression')) {
     const target = child<ts.Expression>(syntax, expr, 'expression');
     const name = child<ts.Node>(syntax, expr, 'name');
     if (target === undefined || name === undefined) return null;
-    if (isNeoNamespace(syntax, checker, target)) return asMarker(textOfName(syntax, name));
-    const symbol = checker.getSymbolAtLocation(name);
-    return symbol ? markerFromSymbol(syntax, checker, symbol) : null;
+    if (isNeoNamespace(syntax, semantics, target)) return asMarker(textOfName(syntax, name));
+    const symbol = semantics.symbolAt(name);
+    return symbol ? markerFromSymbol(syntax, semantics, symbol) : null;
   }
 
   if (syntax.is(expr, 'ElementAccessExpression')) {
     const target = child<ts.Expression>(syntax, expr, 'expression');
-    if (target === undefined || !isNeoNamespace(syntax, checker, target)) return null;
+    if (target === undefined || !isNeoNamespace(syntax, semantics, target)) return null;
     const argument = child(syntax, expr, 'argumentExpression');
     if (argument && syntax.is(argument, 'StringLiteral')) return asMarker(textOfName(syntax, argument));
     return { code: 'NEO_CONFIG_UNSUPPORTED' };
@@ -303,7 +309,7 @@ function unresolvedSpecifier(
 function unresolvedOf(
   syntax: Syntax,
   program: ts.Program,
-  checker: ts.TypeChecker,
+  semantics: Semantics,
   call: ts.CallExpression,
 ): { call: ts.CallExpression; specifier: ts.StringLiteral; marker: NeoMarkerName } | undefined {
   const expr = child<ts.Expression>(syntax, call, 'expression');
@@ -319,9 +325,9 @@ function unresolvedOf(
   } else {
     return undefined;
   }
-  const symbol = checker.getSymbolAtLocation(root);
+  const symbol = semantics.symbolAt(root);
   if (!symbol) return undefined;
-  for (const decl of symbol.declarations ?? []) {
+  for (const decl of declarationNodes(semantics, symbol)) {
     if (typeOnlyImport(syntax, decl)) continue;
     if (syntax.is(decl, 'ImportSpecifier')) {
       const marker = asMarker(exportedName(syntax, decl));
@@ -349,11 +355,12 @@ export function unresolvedMarkerCall(
   program: ts.Program,
 ): { call: ts.CallExpression; specifier: ts.StringLiteral; marker: NeoMarkerName } | undefined {
   const syntax = TSContext.syntax();
+  const semantics = semanticsOf(checker);
   let unresolved: { call: ts.CallExpression; specifier: ts.StringLiteral; marker: NeoMarkerName } | undefined;
   const visit = (node: NodeRef): void => {
     if (unresolved) return;
     if (isKind<ts.CallExpression>(syntax, node, 'CallExpression')) {
-      const hit = unresolvedOf(syntax, program, checker, node);
+      const hit = unresolvedOf(syntax, program, semantics, node);
       if (hit) {
         unresolved = hit;
         return;

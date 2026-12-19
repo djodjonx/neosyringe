@@ -1,13 +1,14 @@
-import type * as ts from 'typescript';
-import { TSContext } from '../../TSContext';
+import type { ts } from '../shared/plainFacts';
+import { declarationNodes } from '../shared/plainFacts';
 import type { Syntax } from '../../compiler';
 import type { AliasTarget, AnalysisContext, TokenId, AnalysisError, CopiedBinding, FactoryDependency, SourceOrigin, TypeReference } from '../types';
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { TokenResolverService } from '../shared/TokenResolverService';
 import { containerKeyFor } from '../shared/registrationGraph';
-import { resolveNeoMarkerWith } from '../shared/markerProvenance';
+import { resolveNeoMarkerOf } from '../shared/markerProvenance';
 import { ALIAS_FORBIDDEN } from '../shared/registrationKeys';
 import { child, children, isKind, parent as optionalParent } from '../shared/syntaxReads';
+import type { ProgramView, Semantics, SymbolRef, TypeRef } from '../../compiler';
 
 export type ParsedRegistrationType = 'explicit' | 'autowire' | 'factory' | 'value' | 'alias';
 
@@ -58,11 +59,11 @@ const NOT_DISPOSABLE: DisposableFlags = { isDisposable: false, isAsyncDisposable
 
 /** The key types of the protocols, as the program's own lib declares them. A lib without them has none. */
 interface DisposalKeys {
-  sync?: ts.Type;
-  async?: ts.Type;
+  sync?: TypeRef;
+  async?: TypeRef;
 }
 
-const DISPOSAL_KEYS = new WeakMap<ts.TypeChecker, DisposalKeys | null>();
+const DISPOSAL_KEYS = new WeakMap<Semantics, DisposalKeys | null>();
 
 export interface ParsedInjection {
   readonly __kind: 'parsed';
@@ -71,7 +72,7 @@ export interface ParsedInjection {
   providerNode?: ts.Expression;
   tokenId: TokenId;
   tokenText: string;
-  tokenSymbol?: ts.Symbol;
+  tokenSymbol?: SymbolRef;
   isInterfaceToken: boolean;
   isValueToken: boolean;
   isMulti: boolean;
@@ -84,7 +85,7 @@ export interface ParsedInjection {
   factoryOrigin?: SourceOrigin;
   factoryBindings?: readonly CopiedBinding[];
   isAsync: boolean;
-  implementationSymbol?: ts.Symbol;
+  implementationSymbol?: SymbolRef;
   registrationType: ParsedRegistrationType;
   isDisposable: boolean;
   isAsyncDisposable: boolean;
@@ -135,13 +136,17 @@ function namedToken(resolve: () => TokenId | null): TokenId | null {
  * object literal, returning a ParsedInjection or an AnalysisError if invalid.
  */
 export class InjectionParser {
+  private readonly syntax: Syntax;
+  private readonly semantics: Semantics;
+
   constructor(
-    private readonly syntax: Syntax,
-    private readonly checker: ts.TypeChecker,
+    view: ProgramView,
     private readonly tokenResolverService: TokenResolverService,
-    private readonly program: ts.Program,
     private readonly context: AnalysisContext,
-  ) {}
+  ) {
+    this.syntax = view.syntax;
+    this.semantics = view.semantics;
+  }
 
   parse(
     obj: ts.ObjectLiteralExpression,
@@ -238,7 +243,7 @@ export class InjectionParser {
     // 3. Resolve token ID and determine token type
     const resolvedTokenNode = this.tokenResolverService.resolveToInitializer(tokenNode) ?? tokenNode;
     let tokenId: TokenId | null = null;
-    let tokenSymbol: ts.Symbol | undefined;
+    let tokenSymbol: SymbolRef | undefined;
     let isInterfaceToken = false;
     let isValueToken = false;
 
@@ -266,10 +271,10 @@ export class InjectionParser {
       );
       if (propertyTypeError) return propertyTypeError;
     } else {
-      const tokenType = this.checker.getTypeAtLocation(tokenNode);
+      const tokenType = this.semantics.typeAt(tokenNode);
       tokenId = this.tokenResolverService.getTypeIdFromConstructor(tokenType, tokenNode);
       if (isNamedToken(this.syntax, tokenNode)) {
-        tokenSymbol = this.checker.getSymbolAtLocation(tokenNode) ?? undefined;
+        tokenSymbol = this.semantics.symbolAt(tokenNode) ?? undefined;
       }
     }
 
@@ -364,10 +369,10 @@ export class InjectionParser {
     }
 
     // 7. Resolve implementation symbol
-    let implementationSymbol: ts.Symbol | undefined;
+    let implementationSymbol: SymbolRef | undefined;
     if (registrationType !== 'factory') {
       if (providerNode) {
-        implementationSymbol = this.checker.getSymbolAtLocation(providerNode) ?? undefined;
+        implementationSymbol = this.semantics.symbolAt(providerNode) ?? undefined;
         // A provider that names no symbol is not read: dropping it would leave the token unregistered.
         if (!implementationSymbol) {
           return this.scalarError(
@@ -377,7 +382,7 @@ export class InjectionParser {
           );
         }
       } else if (isNamedToken(this.syntax, tokenNode)) {
-        implementationSymbol = this.checker.getSymbolAtLocation(tokenNode) ?? undefined;
+        implementationSymbol = this.semantics.symbolAt(tokenNode) ?? undefined;
       }
     }
 
@@ -480,14 +485,14 @@ export class InjectionParser {
       return unsupported('an alias cannot be a property token (useProperty): a property token is provided by a factory. Register a factory for it, or alias a class or interface token.');
     }
     let tokenId: TokenId | null;
-    let tokenSymbol: ts.Symbol | undefined;
+    let tokenSymbol: SymbolRef | undefined;
     let isInterfaceToken = false;
     if (this.tokenResolverService.isUseInterfaceCall(resolvedTokenNode)) {
       tokenId = this.tokenResolverService.extractInterfaceTokenId(resolvedTokenNode);
       isInterfaceToken = true;
     } else {
-      tokenId = namedToken(() => this.tokenResolverService.getTypeIdFromConstructor(this.checker.getTypeAtLocation(tokenNode), tokenNode));
-      if (isNamedToken(this.syntax, tokenNode)) tokenSymbol = this.checker.getSymbolAtLocation(tokenNode) ?? undefined;
+      tokenId = namedToken(() => this.tokenResolverService.getTypeIdFromConstructor(this.semantics.typeAt(tokenNode), tokenNode));
+      if (isNamedToken(this.syntax, tokenNode)) tokenSymbol = this.semantics.symbolAt(tokenNode) ?? undefined;
     }
     const targetId = namedToken(() => this.tokenResolverService.resolveTokenId(aliasNode));
     if (!tokenId || !targetId) {
@@ -523,7 +528,7 @@ export class InjectionParser {
     };
   }
 
-  /** A string or boolean the checker can know without running the file: a literal, `as const`, or a const binding. */
+  /** A string or boolean the semantics can know without running the file: a literal, `as const`, or a const binding. */
   private staticLiteral(expr: ts.Expression): string | boolean | undefined {
     let current = expr;
     while (
@@ -539,10 +544,10 @@ export class InjectionParser {
     // Flow type at the use. `const L: Lifecycle = 'transient'` and
     // `const O: 'owned' | 'borrowed' = 'borrowed'` are that literal here.
     // `declare const flag: boolean` and `declare const life: string` are not.
-    const type = this.checker.getTypeAtLocation(current);
-    if (type.isStringLiteral()) return type.value;
-    if ((type.flags & TSContext.ts.TypeFlags.BooleanLiteral) !== 0 && (type.flags & TSContext.ts.TypeFlags.Union) === 0) {
-      const text = this.checker.typeToString(type);
+    const type = this.semantics.typeAt(current);
+    if (this.semantics.typeIs(type, 'stringLiteral')) return this.semantics.literalValueOf(type) as string;
+    if (this.semantics.typeIs(type, 'booleanLiteral') && !this.semantics.typeIs(type, 'union')) {
+      const text = this.semantics.typeText(type);
       if (text === 'true') return true;
       if (text === 'false') return false;
     }
@@ -590,8 +595,8 @@ export class InjectionParser {
     if (typeArguments.length === 0) return null;
 
     const typeArg = typeArguments[0];
-    const type = this.checker.getTypeFromTypeNode(typeArg);
-    const typeName = this.checker.typeToString(type);
+    const type = this.semantics.typeFromTypeNode(typeArg);
+    const typeName = this.semantics.typeText(type);
 
     const primitives = ['string', 'number', 'boolean', 'symbol', 'bigint'];
     if (!primitives.includes(typeName)) return null;
@@ -614,7 +619,7 @@ export class InjectionParser {
   private disposableFlagsFor(
     registrationType: ParsedRegistrationType,
     lifecycle: 'singleton' | 'transient',
-    implementationSymbol: ts.Symbol | undefined,
+    implementationSymbol: SymbolRef | undefined,
     providerNode: ts.Expression | undefined,
     tokenNode: ts.Expression,
   ): DisposableFlags {
@@ -632,10 +637,10 @@ export class InjectionParser {
     tokenNode: ts.Expression,
   ): DisposableFlags {
     if (providerNode) {
-      const providerType = this.checker.getTypeAtLocation(providerNode);
-      const signature = providerType.getCallSignatures()[0];
+      const providerType = this.semantics.typeAt(providerNode);
+      const signature = this.semantics.signaturesOf(providerType, 'call')[0];
       if (signature) {
-        const flags = this.disposableFlags(this.checker.getReturnTypeOfSignature(signature), tokenNode);
+        const flags = this.disposableFlags(this.semantics.returnTypeOf(signature), tokenNode);
         if (flags.isDisposable || flags.isAsyncDisposable) return flags;
       }
     }
@@ -646,8 +651,8 @@ export class InjectionParser {
    * Class tokens use the instance type. Interface and property tokens use T
    * from `InterfaceToken<T>` / `PropertyToken<T>`.
    */
-  private tokenServiceType(tokenNode: ts.Expression): ts.Type {
-    const type = this.checker.getTypeAtLocation(tokenNode);
+  private tokenServiceType(tokenNode: ts.Expression): TypeRef {
+    const type = this.semantics.typeAt(tokenNode);
     const branded = this.brandedArgument(type);
     if (branded) return branded;
     const classSymbol = this.classSymbolOf(tokenNode);
@@ -655,36 +660,37 @@ export class InjectionParser {
     return type;
   }
 
-  private declaredInstance(classSymbol: ts.Symbol): ts.Type {
-    return this.checker.getDeclaredTypeOfSymbol(classSymbol);
+  private declaredInstance(classSymbol: SymbolRef): TypeRef {
+    return this.semantics.declaredTypeOf(classSymbol);
   }
 
-  private brandedArgument(type: ts.Type): ts.Type | undefined {
-    if (type.flags & TSContext.ts.TypeFlags.Any || type.flags & TSContext.ts.TypeFlags.Unknown) return undefined;
-    const brand = type.getProperty('__brand');
-    const argument = type.getProperty('__type');
+  private brandedArgument(type: TypeRef): TypeRef | undefined {
+    if (this.semantics.typeIs(type, 'any') || this.semantics.typeIs(type, 'unknown')) return undefined;
+    const brand = this.semantics.propertyOf(type, '__brand');
+    const argument = this.semantics.propertyOf(type, '__type');
     if (!brand || !argument) return undefined;
-    const brandType = this.checker.getTypeOfSymbol(brand);
-    if (!brandType.isStringLiteral()) return undefined;
-    if (brandType.value !== 'InterfaceToken' && brandType.value !== 'PropertyToken') return undefined;
-    return this.checker.getTypeOfSymbol(argument);
+    const brandType = this.semantics.typeOfSymbol(brand);
+    if (!this.semantics.typeIs(brandType, 'stringLiteral')) return undefined;
+    const brandValue = this.semantics.literalValueOf(brandType);
+    if (brandValue !== 'InterfaceToken' && brandValue !== 'PropertyToken') return undefined;
+    return this.semantics.typeOfSymbol(argument);
   }
 
-  private classSymbolOf(tokenNode: ts.Expression): ts.Symbol | undefined {
-    const atNode = this.checker.getSymbolAtLocation(tokenNode);
-    const symbol = atNode && (atNode.flags & TSContext.ts.SymbolFlags.Alias)
-      ? this.checker.getAliasedSymbol(atNode)
+  private classSymbolOf(tokenNode: ts.Expression): SymbolRef | undefined {
+    const atNode = this.semantics.symbolAt(tokenNode);
+    const symbol = atNode && (this.semantics.symbolIs(atNode, 'alias'))
+      ? this.semantics.aliasedSymbol(atNode)
       : atNode;
-    if (symbol && (symbol.flags & TSContext.ts.SymbolFlags.Class)) return symbol;
+    if (symbol && (this.semantics.symbolIs(symbol, 'class'))) return symbol;
     return undefined;
   }
 
   /** Detects how a class symbol releases itself: `dispose()`, `[Symbol.asyncDispose]()` or `[Symbol.dispose]()`. */
-  private detectDisposable(symbol: ts.Symbol, location: ts.Node): DisposableFlags {
-    if (symbol.flags & TSContext.ts.SymbolFlags.Alias) {
-      symbol = this.checker.getAliasedSymbol(symbol);
+  private detectDisposable(symbol: SymbolRef, location: ts.Node): DisposableFlags {
+    if (this.semantics.symbolIs(symbol, 'alias')) {
+      symbol = this.semantics.aliasedSymbol(symbol);
     }
-    return this.disposableFlags(this.checker.getDeclaredTypeOfSymbol(symbol), location);
+    return this.disposableFlags(this.semantics.declaredTypeOf(symbol), location);
   }
 
   /**
@@ -692,36 +698,36 @@ export class InjectionParser {
    * `[Symbol.asyncDispose]`, then `[Symbol.dispose]`. A `dispose` that is not callable gives way to the symbols.
    * `location` is any node of the program: it is where the lib's symbols are looked up.
    */
-  private disposableFlags(type: ts.Type, location: ts.Node): DisposableFlags {
-    if (type.flags & TSContext.ts.TypeFlags.Any || type.flags & TSContext.ts.TypeFlags.Unknown) return NOT_DISPOSABLE;
+  private disposableFlags(type: TypeRef, location: ts.Node): DisposableFlags {
+    if (this.semantics.typeIs(type, 'any') || this.semantics.typeIs(type, 'unknown')) return NOT_DISPOSABLE;
     return this.legacyDisposeFlags(type) ?? this.symbolDisposeFlags(type, location) ?? NOT_DISPOSABLE;
   }
 
   /** `dispose(): void` or `dispose(): Promise<...>`, or `undefined` when the type has no callable `dispose`. */
-  private legacyDisposeFlags(type: ts.Type): DisposableFlags | undefined {
-    const disposeMember = type.getProperty('dispose');
+  private legacyDisposeFlags(type: TypeRef): DisposableFlags | undefined {
+    const disposeMember = this.semantics.propertyOf(type, 'dispose');
     if (!disposeMember) return undefined;
-    const signature = this.checker.getTypeOfSymbol(disposeMember).getCallSignatures()[0];
+    const signature = this.semantics.signaturesOf(this.semantics.typeOfSymbol(disposeMember), 'call')[0];
     if (!signature) return undefined;
-    const returnType = this.checker.getReturnTypeOfSignature(signature);
-    const isAsync = this.checker.typeToString(returnType).startsWith('Promise');
+    const returnType = this.semantics.returnTypeOf(signature);
+    const isAsync = this.semantics.typeText(returnType).startsWith('Promise');
     return { isDisposable: !isAsync, isAsyncDisposable: isAsync };
   }
 
   /**
    * A member whose key is the very symbol `Symbol.asyncDispose` or `Symbol.dispose` of the lib. The key is compared as a
    * type, by identity: the text of a name, a string `'Symbol.dispose'` or another unique symbol never matches. Without
-   * the disposable lib the symbols do not exist for the checker and nothing is found.
+   * the disposable lib the symbols do not exist for the semantics and nothing is found.
    */
-  private symbolDisposeFlags(type: ts.Type, location: ts.Node): DisposableFlags | undefined {
+  private symbolDisposeFlags(type: TypeRef, location: ts.Node): DisposableFlags | undefined {
     const keys = this.disposalKeys(location);
     if (!keys) return undefined;
-    const callable = new Map<ts.Type, boolean>();
-    for (const property of this.checker.getPropertiesOfType(type)) {
+    const callable = new Map<TypeRef, boolean>();
+    for (const property of this.semantics.propertiesOf(type)) {
       const key = this.symbolKeyOf(property);
       if (!key || (key !== keys.async && key !== keys.sync)) continue;
-      const member = this.checker.getNonNullableType(this.checker.getTypeOfSymbol(property));
-      if (member.getCallSignatures().length > 0) callable.set(key, true);
+      const member = this.semantics.nonNullable(this.semantics.typeOfSymbol(property));
+      if (this.semantics.signaturesOf(member, 'call').length > 0) callable.set(key, true);
     }
     if (keys.async && callable.get(keys.async)) return { isDisposable: false, isAsyncDisposable: true, symbolDisposer: true };
     if (keys.sync && callable.get(keys.sync)) return { isDisposable: true, isAsyncDisposable: false, symbolDisposer: true };
@@ -729,32 +735,32 @@ export class InjectionParser {
   }
 
   /** The type of the computed key of a member (`[Symbol.dispose]`), `undefined` for a member with a plain name. */
-  private symbolKeyOf(property: ts.Symbol): ts.Type | undefined {
-    for (const declaration of property.declarations ?? []) {
+  private symbolKeyOf(property: SymbolRef): TypeRef | undefined {
+    for (const declaration of declarationNodes(this.semantics, property)) {
       const name = this.syntax.nameOfDeclaration(declaration);
-      if (name && this.syntax.is(name, 'ComputedPropertyName')) return this.checker.getTypeAtLocation(expressionOf(this.syntax, name as ts.Node));
+      if (name && this.syntax.is(name, 'ComputedPropertyName')) return this.semantics.typeAt(expressionOf(this.syntax, name as ts.Node));
     }
     return undefined;
   }
 
-  /** The unique-symbol types of `Symbol.dispose` and `Symbol.asyncDispose` the program's lib declares, read once per checker. */
+  /** The unique-symbol types of `Symbol.dispose` and `Symbol.asyncDispose` the program's lib declares, read once per semantics. */
   private disposalKeys(location: ts.Node): DisposalKeys | null {
-    const cached = DISPOSAL_KEYS.get(this.checker);
+    const cached = DISPOSAL_KEYS.get(this.semantics);
     if (cached !== undefined) return cached;
     const keys = this.readDisposalKeys(location);
-    DISPOSAL_KEYS.set(this.checker, keys);
+    DISPOSAL_KEYS.set(this.semantics, keys);
     return keys;
   }
 
   private readDisposalKeys(location: ts.Node): DisposalKeys | null {
-    const constructor = this.checker
-      .getSymbolsInScope(location, TSContext.ts.SymbolFlags.Value)
-      .find((candidate) => candidate.name === 'Symbol' && (candidate.declarations ?? []).some((declaration) => this.program.isSourceFileDefaultLibrary(sourceFileOf(this.syntax, declaration))));
+    const constructor = this.semantics
+      .scopeSymbols(location)
+      .find((candidate) => this.semantics.symbolIs(candidate, 'value') && this.semantics.nameOf(candidate) === 'Symbol' && this.semantics.isDefaultLibSymbol(candidate));
     if (!constructor) return null;
-    const type = this.checker.getTypeOfSymbolAtLocation(constructor, location);
-    const read = (name: string): ts.Type | undefined => {
-      const member = type.getProperty(name);
-      return member ? this.checker.getTypeOfSymbol(member) : undefined;
+    const type = this.semantics.typeOfSymbol(constructor, location);
+    const read = (name: string): TypeRef | undefined => {
+      const member = this.semantics.propertyOf(type, name);
+      return member ? this.semantics.typeOfSymbol(member) : undefined;
     };
     const keys: DisposalKeys = { sync: read('dispose'), async: read('asyncDispose') };
     return keys.sync || keys.async ? keys : null;
@@ -773,23 +779,23 @@ export class InjectionParser {
     const typeArguments = children<ts.TypeNode>(this.syntax, tokenCall, 'typeArguments');
     if (typeArguments.length === 0) return null;
 
-    let expectedType: ts.Type;
+    let expectedType: TypeRef;
     try {
-      expectedType = this.checker.getTypeFromTypeNode(typeArguments[0]);
+      expectedType = this.semantics.typeFromTypeNode(typeArguments[0]);
     } catch {
       return null;
     }
 
-    const providerType = this.checker.getTypeAtLocation(providerNode);
-    const signatures = providerType.getCallSignatures();
+    const providerType = this.semantics.typeAt(providerNode);
+    const signatures = this.semantics.signaturesOf(providerType, 'call');
 
     if (signatures.length === 0) {
       // Distinguish between a class constructor (has construct signatures — clearly wrong for
       // useProperty) and other non-callables like object literals (handled elsewhere or
       // intentionally unvalidated here). Only emit an error for class constructors.
-      const constructSignatures = providerType.getConstructSignatures();
+      const constructSignatures = this.semantics.signaturesOf(providerType, 'construct');
       if (constructSignatures.length > 0) {
-        const expectedName = this.checker.typeToString(expectedType);
+        const expectedName = this.semantics.typeText(expectedType);
         return {
           type: 'type-mismatch',
           message: `Type mismatch: provider for useProperty<${expectedName}> must be a factory function () => ${expectedName}, not a class constructor.`,
@@ -806,11 +812,11 @@ export class InjectionParser {
     if (this.isAsyncFunction(providerNode)) return null;
 
     // Note: for overloaded providers only signatures[0] is checked (simplification).
-    const returnType = this.checker.getReturnTypeOfSignature(signatures[0]);
+    const returnType = this.semantics.returnTypeOf(signatures[0]);
 
-    if (!this.checker.isTypeAssignableTo(returnType, expectedType)) {
-      const expectedName = this.checker.typeToString(expectedType);
-      const returnName = this.checker.typeToString(returnType);
+    if (!this.semantics.isAssignable(returnType, expectedType)) {
+      const expectedName = this.semantics.typeText(expectedType);
+      const returnName = this.semantics.typeText(returnType);
       return {
         type: 'type-mismatch',
         message: `Type mismatch: provider for useProperty<${expectedName}> returns '${returnName}', but '${expectedName}' is expected.`,
@@ -832,13 +838,17 @@ export class InjectionParser {
   }
 
   private returnsPromiseLike(fn: ts.Expression): boolean {
-    const signatures = this.checker.getTypeAtLocation(fn).getCallSignatures();
+    const signatures = this.semantics.signaturesOf(this.semantics.typeAt(fn), 'call');
     if (signatures.length === 0) return false;
-    return this.isPromiseLikeType(this.checker.getReturnTypeOfSignature(signatures[0]));
+    return this.isPromiseLikeType(this.semantics.returnTypeOf(signatures[0]));
   }
 
-  private isPromiseLikeType(type: ts.Type): boolean {
-    const names = [type.getSymbol()?.getName(), type.aliasSymbol?.getName()];
+  private nameOfSymbol(symbol: SymbolRef | undefined): string | undefined {
+    return symbol ? this.semantics.nameOf(symbol) : undefined;
+  }
+
+  private isPromiseLikeType(type: TypeRef): boolean {
+    const names = [this.nameOfSymbol(this.semantics.symbolOfType(type)), this.nameOfSymbol(this.semantics.aliasOf(type)?.symbol)];
     return names.includes('Promise') || names.includes('PromiseLike');
   }
 
@@ -961,13 +971,14 @@ export class InjectionParser {
   }
 
   private isConfigCallee(call: ts.CallExpression): boolean {
-    const marker = resolveNeoMarkerWith(this.syntax, this.checker, call);
+    const marker = resolveNeoMarkerOf(this.syntax, this.semantics, call);
     if (marker === 'defineBuilderConfig' || marker === 'definePartialConfig') return true;
     const expr = expressionOf(this.syntax, call);
     if (this.syntax.is(expr, 'Identifier')) {
       const text = this.syntax.literalTextOf(expr);
       if (text === 'defineBuilderConfig' || text === 'definePartialConfig') return true;
-      const name = this.checker.getSymbolAtLocation(expr)?.getName();
+      const symbolOfExpr = this.semantics.symbolAt(expr);
+      const name = symbolOfExpr ? this.semantics.nameOf(symbolOfExpr) : undefined;
       return name === 'defineBuilderConfig' || name === 'definePartialConfig';
     }
     if (this.syntax.is(expr, 'PropertyAccessExpression')) {
@@ -1059,7 +1070,7 @@ export class InjectionParser {
       if (
         call !== undefined
         && this.syntax.is(call.receiver, 'Identifier')
-        && this.checker.getSymbolAtLocation(call.receiver) === paramSymbol
+        && this.semantics.symbolAt(call.receiver) === paramSymbol
       ) {
         const method = call.method;
         const first = children<ts.Expression>(this.syntax, node, 'arguments')[0];
@@ -1103,16 +1114,16 @@ export class InjectionParser {
     return found;
   }
 
-  private factoryParameterSymbol(provider: ts.ArrowFunction | ts.FunctionExpression): ts.Symbol | undefined {
+  private factoryParameterSymbol(provider: ts.ArrowFunction | ts.FunctionExpression): SymbolRef | undefined {
     const param = children<ts.ParameterDeclaration>(this.syntax, provider, 'parameters')[0];
     const name = param && child<ts.BindingName>(this.syntax, param, 'name');
     if (!isKind<ts.Identifier>(this.syntax, name, 'Identifier')) return undefined;
-    return this.checker.getSymbolAtLocation(name);
+    return this.semantics.symbolAt(name);
   }
 
-  private isOtherContainerReceiver(receiver: ts.Expression, paramSymbol: ts.Symbol | undefined): boolean {
+  private isOtherContainerReceiver(receiver: ts.Expression, paramSymbol: SymbolRef | undefined): boolean {
     if (!this.syntax.is(receiver, 'Identifier')) return false;
-    const symbol = this.checker.getSymbolAtLocation(receiver);
+    const symbol = this.semantics.symbolAt(receiver);
     if (paramSymbol && symbol === paramSymbol) return false;
     return this.initializerIsConfigCall(receiver, 0);
   }
@@ -1130,8 +1141,8 @@ export class InjectionParser {
     }
     if (isKind<ts.CallExpression>(this.syntax, current, 'CallExpression')) return this.isConfigCallee(current);
     if (!this.syntax.is(current, 'Identifier')) return false;
-    const symbol = this.checker.getSymbolAtLocation(current);
-    const decl = symbol?.getDeclarations()?.[0];
+    const symbol = this.semantics.symbolAt(current);
+    const decl = symbol ? declarationNodes(this.semantics, symbol)[0] : undefined;
     const initializer = decl && this.syntax.is(decl, 'VariableDeclaration') ? child<ts.Expression>(this.syntax, decl, 'initializer') : undefined;
     if (!initializer) return false;
     return this.initializerIsConfigCall(initializer, depth + 1);
@@ -1150,7 +1161,6 @@ export class InjectionParser {
    * nothing in another file could import them.
    */
   private copiedBindings(expression: ts.Expression): CopiedBinding[] | undefined {
-    const api = TSContext.ts;
     const syntax = this.syntax;
     const sourceFile = sourceFileOf(syntax, expression);
     const { start, end } = syntax.spanOf(expression);
@@ -1193,12 +1203,12 @@ export class InjectionParser {
         && syntax.is(parent, 'VariableDeclarationList')
         && parentOf(syntax, parentOf(syntax, parent)) === sourceFileOf(syntax, declaration);
     };
-    const exportNameOf = (file: ts.SourceFile, target: ts.Symbol): string | undefined => {
-      const moduleSymbol = this.checker.getSymbolAtLocation(file);
+    const exportNameOf = (file: ts.SourceFile, target: SymbolRef): string | undefined => {
+      const moduleSymbol = this.semantics.symbolAt(file);
       if (!moduleSymbol) return undefined;
-      for (const exported of this.checker.getExportsOfModule(moduleSymbol)) {
-        const resolved = (exported.flags & api.SymbolFlags.Alias) !== 0 ? this.checker.getAliasedSymbol(exported) : exported;
-        if (resolved === target) return exported.getName();
+      for (const exported of this.semantics.exportsOf(moduleSymbol)) {
+        const resolved = this.semantics.symbolIs(exported, 'alias') ? this.semantics.aliasedSymbol(exported) : exported;
+        if (resolved === target) return this.semantics.nameOf(exported);
       }
       return undefined;
     };
@@ -1206,14 +1216,14 @@ export class InjectionParser {
       if (isKind<ts.Identifier>(syntax, node, 'Identifier') && !isNameOnly(node)) {
         const shorthand = syntax.is(parentOf(syntax, node), 'ShorthandPropertyAssignment') && child(syntax, parentOf(syntax, node), 'name') === node;
         const symbol = shorthand
-          ? this.checker.getShorthandAssignmentValueSymbol(parentOf(syntax, node))
-          : this.checker.getSymbolAtLocation(node);
-        const declaredInside = symbol?.declarations?.some((declaration) =>
+          ? this.semantics.shorthandValueSymbol(parentOf(syntax, node))
+          : this.semantics.symbolAt(node);
+        const declaredInside = symbol && declarationNodes(this.semantics, symbol).some((declaration) =>
           sourceFileOf(syntax, declaration) === sourceFile && syntax.spanOf(declaration).start >= start && syntax.spanOf(declaration).end <= end);
         if (symbol && !declaredInside) {
-          const alias = (symbol.flags & api.SymbolFlags.Alias) !== 0;
-          const target = alias ? this.checker.getAliasedSymbol(symbol) : symbol;
-          const declaration = target.declarations?.[0];
+          const alias = this.semantics.symbolIs(symbol, 'alias');
+          const target = alias ? this.semantics.aliasedSymbol(symbol) : symbol;
+          const declaration = declarationNodes(this.semantics, target)[0];
           const declaringFile = declaration && isKind<ts.SourceFile>(syntax, declaration, 'SourceFile') ? declaration : declaration && sourceFileOf(syntax, declaration);
           const usable = declaration !== undefined && declaringFile !== undefined
             && !syntax.hasFact(declaringFile, 'isDeclarationFile')
@@ -1252,16 +1262,15 @@ export class InjectionParser {
    * keeps `unknown` for that provider and narrows where the value is read.
    */
   private interfaceTokenType(tokenNode: ts.Expression): TypeReference | undefined {
-    const ts = TSContext.ts;
     const syntax = this.syntax;
     if (!syntax.is(tokenNode, 'CallExpression')) return undefined;
     const typeNode = children<ts.TypeNode>(syntax, tokenNode, 'typeArguments')[0];
     if (!typeNode || !syntax.is(typeNode, 'TypeReference')) return undefined;
     const typeName = child<ts.EntityName>(syntax, typeNode, 'typeName');
     if (children(syntax, typeNode, 'typeArguments').length > 0 || !isKind<ts.Identifier>(syntax, typeName, 'Identifier')) return undefined;
-    let symbol = this.checker.getSymbolAtLocation(typeName);
-    if (symbol && (symbol.flags & ts.SymbolFlags.Alias) !== 0) symbol = this.checker.getAliasedSymbol(symbol);
-    const declaration = symbol?.declarations?.[0];
+    let symbol = this.semantics.symbolAt(typeName);
+    if (symbol && this.semantics.symbolIs(symbol, 'alias')) symbol = this.semantics.aliasedSymbol(symbol);
+    const declaration = symbol ? declarationNodes(this.semantics, symbol)[0] : undefined;
     if (!symbol || !declaration) return undefined;
     const named = syntax.is(declaration, 'InterfaceDeclaration')
       || syntax.is(declaration, 'TypeAliasDeclaration')
@@ -1271,13 +1280,13 @@ export class InjectionParser {
     if (!syntax.is(declaration, 'EnumDeclaration') && children(syntax, declaration, 'typeParameters').length > 0) return undefined;
     const file = sourceFileOf(syntax, declaration);
     const fileName = syntax.fileNameOf(file);
-    const name = symbol.getName();
+    const name = this.semantics.nameOf(symbol);
     if (!syntax.hasFact(file, 'isExternalModule')) return { name, file: fileName, global: true };
-    const moduleSymbol = this.checker.getSymbolAtLocation(file);
+    const moduleSymbol = this.semantics.symbolAt(file);
     if (!moduleSymbol) return { name, file: fileName };
-    for (const exported of this.checker.getExportsOfModule(moduleSymbol)) {
-      const target = (exported.flags & ts.SymbolFlags.Alias) !== 0 ? this.checker.getAliasedSymbol(exported) : exported;
-      if (target === symbol) return { name, file: fileName, exportName: exported.getName() };
+    for (const exported of this.semantics.exportsOf(moduleSymbol)) {
+      const target = this.semantics.symbolIs(exported, 'alias') ? this.semantics.aliasedSymbol(exported) : exported;
+      if (target === symbol) return { name, file: fileName, exportName: this.semantics.nameOf(exported) };
     }
     return { name, file: fileName };
   }
@@ -1319,14 +1328,14 @@ export class InjectionParser {
   }
 
   private resolveDefaultLocalName(
-    symbol: ts.Symbol | undefined,
+    symbol: SymbolRef | undefined,
     identifierNode: ts.Expression | undefined
   ): string | undefined {
     if (!symbol || !identifierNode || !this.syntax.is(identifierNode, 'Identifier')) return undefined;
-    if (!(symbol.flags & TSContext.ts.SymbolFlags.Alias)) return undefined;
+    if (!(this.semantics.symbolIs(symbol, 'alias'))) return undefined;
 
-    const aliased = this.checker.getAliasedSymbol(symbol);
-    if (aliased.getName() !== 'default') return undefined;
+    const aliased = this.semantics.aliasedSymbol(symbol);
+    if (this.semantics.nameOf(aliased) !== 'default') return undefined;
 
     return this.syntax.literalTextOf(identifierNode);
   }

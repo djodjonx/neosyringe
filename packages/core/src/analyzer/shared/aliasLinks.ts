@@ -1,7 +1,8 @@
-import type * as ts from 'typescript';
+import type { ts } from './plainFacts';
 import type { Syntax } from '../../compiler';
 import { child, children } from './syntaxReads';
 import type { TokenResolverService } from './TokenResolverService';
+import type { Semantics, TypeRef } from '../../compiler';
 
 export {
   aliasPlanOf,
@@ -18,38 +19,38 @@ export {
 
 /**
  * The type a token expression stands for: the `T` of `useInterface<T>()` or `useProperty<T>(...)`, the instance type of
- * a class. `undefined` when the checker cannot tell (no type argument, an abstract or generic shape without a
+ * a class. `undefined` when the semantics cannot tell (no type argument, an abstract or generic shape without a
  * construct signature): the pair is then not checked.
  */
 export function valueTypeOfToken(
   syntax: Syntax,
-  checker: ts.TypeChecker,
+  semantics: Semantics,
   tokens: TokenResolverService,
   expression: ts.Expression,
-): ts.Type | undefined {
+): TypeRef | undefined {
   const resolved = tokens.resolveToInitializer(expression) ?? expression;
   if (tokens.isUseInterfaceCall(resolved) || tokens.isUsePropertyCall(resolved)) {
     const argument = children<ts.TypeNode>(syntax, resolved, 'typeArguments')[0];
-    return argument === undefined ? undefined : checker.getTypeFromTypeNode(argument);
+    return argument === undefined ? undefined : semantics.typeFromTypeNode(argument);
   }
-  const constructor = checker.getTypeAtLocation(expression);
-  const signature = constructor.getConstructSignatures()[0];
-  return signature?.getReturnType();
+  const constructor = semantics.typeAt(expression);
+  const signature = semantics.signaturesOf(constructor, 'construct')[0];
+  return signature === undefined ? undefined : semantics.returnTypeOf(signature);
 }
 
 /** The two type names of an alias whose target does not have the value of its token, or `undefined` when it does. */
 export function aliasTypeMismatch(
   syntax: Syntax,
-  checker: ts.TypeChecker,
+  semantics: Semantics,
   tokens: TokenResolverService,
   token: ts.Expression,
   target: ts.Expression,
 ): { expected: string; actual: string } | undefined {
-  const expected = valueTypeOfToken(syntax, checker, tokens, token);
-  const actual = valueTypeOfToken(syntax, checker, tokens, target);
+  const expected = valueTypeOfToken(syntax, semantics, tokens, token);
+  const actual = valueTypeOfToken(syntax, semantics, tokens, target);
   if (expected === undefined || actual === undefined) return undefined;
-  if (checker.isTypeAssignableTo(actual, expected)) return undefined;
-  return { expected: checker.typeToString(expected), actual: checker.typeToString(actual) };
+  if (semantics.isAssignable(actual, expected)) return undefined;
+  return { expected: semantics.typeText(expected), actual: semantics.typeText(actual) };
 }
 
 /** The `useExisting` initializer of an injection object literal. */

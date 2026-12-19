@@ -1,11 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { TSContext } from '../TSContext';
-import type { NodeRef, Syntax } from '../compiler';
+import type { NodeRef, ProgramView, Semantics, SymbolRef, Syntax, TypeRef } from '../compiler';
 import { assertAnalysisContext } from '../model/analysisContext';
 import type { TokenManifestEntry, TokenManifestTypeExport } from '../model/tokensManifest';
-import { resolveNeoMarker } from './shared/markerProvenance';
-import type { CompilerCall, CompilerChecker, CompilerNode, CompilerProgram, CompilerSourceFile, CompilerSymbol, CompilerType } from './shared/plainFacts';
+import { resolveNeoMarkerOf } from './shared/markerProvenance';
+import type { CompilerCall, CompilerNode, CompilerProgram, CompilerSourceFile } from './shared/plainFacts';
+import { declarationNodes, sourceFileNodes } from './shared/plainFacts';
 import { child, children, isKind, parent as parentOf, textOfName } from './shared/syntaxReads';
 import { canonicalParts } from './shared/tokenDescriptor';
 import { TokenResolverService } from './shared/TokenResolverService';
@@ -53,20 +54,24 @@ class Collection {
   constructor(
     private readonly syntax: Syntax,
     private readonly program: CompilerProgram,
-    private readonly checker: CompilerChecker,
+    private readonly view: ProgramView,
     private readonly packageRoot: string,
     private readonly root: string,
-  ) {}
+  ) {
+    this.semantics = view.semantics;
+  }
+
+  private readonly semantics: Semantics;
 
   entries(): TokenManifestEntry[] {
     const { syntax } = this;
-    const resolver = new TokenResolverService(this.checker, this.root);
+    const resolver = TokenResolverService.of(this.semantics, this.root);
     const tokens: TokenManifestEntry[] = [];
-    for (const sourceFile of this.program.getSourceFiles()) {
+    for (const sourceFile of sourceFileNodes(this.view)) {
       if (syntax.hasFact(sourceFile, 'isDeclarationFile')) continue;
       const visit = (node: NodeRef): void => {
         if (OPAQUE_KINDS.some((kind) => syntax.is(node, kind))) return;
-        if (syntax.is(node, 'CallExpression') && resolveNeoMarker(this.checker, node as CompilerCall) === 'useInterface') {
+        if (syntax.is(node, 'CallExpression') && resolveNeoMarkerOf(syntax, this.semantics, node as CompilerCall) === 'useInterface') {
           const entry = this.entryOf(node as CompilerCall, sourceFile, resolver);
           if (entry) tokens.push(entry);
         }
@@ -80,15 +85,15 @@ class Collection {
   }
 
   private entryOf(node: CompilerCall, sourceFile: CompilerSourceFile, resolver: TokenResolverService): TokenManifestEntry | undefined {
-    const { syntax, checker } = this;
+    const { syntax, semantics } = this;
     if (this.isDefaultExportCall(node)) throw new Error('export default tokens are not supported');
     const holder = this.exportedObjectName(node);
     if (holder) throw new Error(`tokens held inside an exported object are not supported: ${holder}`);
     const exportName = this.exportNameOfCall(node);
     const typeNode = children<CompilerNode>(syntax, node, 'typeArguments')[0];
     if (!exportName || !typeNode) return undefined;
-    const type = checker.getTypeFromTypeNode(typeNode as Parameters<CompilerChecker['getTypeFromTypeNode']>[0]);
-    const parts = canonicalParts(checker, type, { root: this.root });
+    const type = semantics.typeFromTypeNode(typeNode);
+    const parts = canonicalParts(semantics, type, { root: this.root });
     const entry: TokenManifestEntry = {
       exportPath: declarationEmitPath(this.program, syntax.fileNameOf(sourceFile), this.packageRoot),
       exportName,
@@ -177,38 +182,37 @@ class Collection {
     }
   }
 
-  private typeArgumentsOf(type: CompilerType): readonly CompilerType[] {
-    const reference = type as CompilerType & { target?: unknown };
-    if (reference.target) return this.checker.getTypeArguments(reference as Parameters<CompilerChecker['getTypeArguments']>[0]);
-    return type.aliasTypeArguments ?? [];
+  private typeArgumentsOf(type: TypeRef): readonly TypeRef[] {
+    if (this.semantics.targetOf(type)) return this.semantics.typeArgumentsOf(type);
+    return this.semantics.aliasOf(type)?.typeArguments ?? [];
   }
 
-  private resolveAlias(symbol: CompilerSymbol): CompilerSymbol {
-    return (symbol.flags & TSContext.ts.SymbolFlags.Alias) !== 0 ? this.checker.getAliasedSymbol(symbol) : symbol;
+  private resolveAlias(symbol: SymbolRef): SymbolRef {
+    return this.semantics.symbolIs(symbol, 'alias') ? this.semantics.aliasedSymbol(symbol) : symbol;
   }
 
-  private typeExportOf(type: CompilerType): TokenManifestTypeExport | undefined {
-    const { syntax, checker, program } = this;
+  private typeExportOf(type: TypeRef): TokenManifestTypeExport | undefined {
+    const { syntax, program } = this;
     if (this.typeArgumentsOf(type).length > 0) return undefined;
-    const symbol = type.aliasSymbol ?? type.getSymbol();
+    const symbol = this.semantics.aliasOf(type)?.symbol ?? this.semantics.symbolOfType(type);
     if (!symbol) return undefined;
     const resolved = this.resolveAlias(symbol);
-    const declaration = resolved.declarations?.find((node) => {
+    const declaration = declarationNodes(this.semantics, resolved).find((node) => {
       const file = syntax.sourceFileOf(node);
       return !syntax.hasFact(file, 'isDeclarationFile') && program.getSourceFile(syntax.fileNameOf(file)) !== undefined;
     });
     if (!declaration) return undefined;
     const sourceFile = syntax.sourceFileOf(declaration) as CompilerSourceFile;
-    const fileSymbol = checker.getSymbolAtLocation(sourceFile);
+    const fileSymbol = this.semantics.symbolAt(sourceFile);
     if (!fileSymbol) return undefined;
-    const resolvedDecls = new Set(resolved.declarations ?? []);
-    for (const exported of checker.getExportsOfModule(fileSymbol)) {
+    const resolvedDecls = new Set(declarationNodes(this.semantics, resolved));
+    for (const exported of this.semantics.exportsOf(fileSymbol)) {
       const target = this.resolveAlias(exported);
-      const same = target === resolved || (target.declarations ?? []).some((node) => resolvedDecls.has(node));
+      const same = target === resolved || (declarationNodes(this.semantics, target)).some((node) => resolvedDecls.has(node));
       if (!same) continue;
       return {
         exportPath: declarationEmitPath(program, syntax.fileNameOf(sourceFile), this.packageRoot),
-        exportName: exported.getName(),
+        exportName: this.semantics.nameOf(exported),
       };
     }
     return undefined;
@@ -271,7 +275,7 @@ function assertPerFileDeclarations(syntax: Syntax, packageRoot: string, tokens: 
 export function collectTokenEntries(program: CompilerProgram, packageRoot: string, root: string): TokenManifestEntry[] {
   assertAnalysisContext({ root, validation: 'strict' });
   const syntax = TSContext.syntax();
-  const tokens = new Collection(syntax, program, program.getTypeChecker(), packageRoot, root).entries();
+  const tokens = new Collection(syntax, program, TSContext.view(program), packageRoot, root).entries();
   assertPerFileDeclarations(syntax, packageRoot, tokens);
   return tokens;
 }

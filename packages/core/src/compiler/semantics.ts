@@ -18,6 +18,11 @@ export interface Semantics {
    * The default-library names are left out on purpose: the two compilers ship different library files.
    */
   namesInScope(at: NodeRef): ReadonlySet<string>;
+  /**
+   * The symbols in scope at a node, with a name, a value, a type, a namespace or an alias: the library ones too (`Symbol`, `Array`), and
+   * the globals another file of the program declares. Test `isDefaultLibSymbol` to tell the library from the program.
+   */
+  scopeSymbols(at: NodeRef): readonly SymbolRef[];
   /** True when every declaration of the symbol sits in a default library file (the global `Symbol`, `Promise`, ...). */
   isDefaultLibSymbol(symbol: SymbolRef): boolean;
   nameOf(symbol: SymbolRef): string;

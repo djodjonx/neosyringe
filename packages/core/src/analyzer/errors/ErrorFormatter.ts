@@ -1,4 +1,4 @@
-import type { SourceFile, Node } from 'typescript';
+import type { ts } from '../shared/plainFacts';
 import type { Syntax } from '../../compiler';
 import type { AnalysisError, InjectionInfo, TokenSource } from '../types';
 import { findTokenAssignment } from '../utils/PropertyFinder';
@@ -23,8 +23,8 @@ export interface IErrorFormatter {
 
   formatCycleError(
     chain: string[],
-    node: Node,
-    sourceFile: SourceFile
+    node: ts.Node,
+    sourceFile: ts.SourceFile
   ): AnalysisError;
 }
 
@@ -56,7 +56,7 @@ export class ErrorFormatter implements IErrorFormatter {
       code: 'NEO_DUPLICATE_PROVIDER',
       message,
       node: errorNode,
-      sourceFile: this.syntax.sourceFileOf(errorNode) as SourceFile,
+      sourceFile: this.syntax.sourceFileOf(errorNode) as ts.SourceFile,
       context: {
         tokenText: injection.tokenText,
         conflictSource: source.name,
@@ -78,7 +78,7 @@ export class ErrorFormatter implements IErrorFormatter {
       type: 'type-mismatch',
       message: `Type mismatch: Provider '${actualType}' is not assignable to token type '${expectedType}'.`,
       node: errorNode,
-      sourceFile: this.syntax.sourceFileOf(errorNode) as SourceFile,
+      sourceFile: this.syntax.sourceFileOf(errorNode) as ts.SourceFile,
       context: {
         tokenText: injection.tokenText,
       },
@@ -92,7 +92,7 @@ export class ErrorFormatter implements IErrorFormatter {
       type: 'type-mismatch',
       message: `Type mismatch: '${className}' is abstract and cannot be instantiated. Add a concrete provider, or a factory.`,
       node: errorNode,
-      sourceFile: this.syntax.sourceFileOf(errorNode) as SourceFile,
+      sourceFile: this.syntax.sourceFileOf(errorNode) as ts.SourceFile,
       context: {
         tokenText: injection.tokenText,
       },
@@ -101,8 +101,8 @@ export class ErrorFormatter implements IErrorFormatter {
 
   formatCycleError(
     chain: string[],
-    node: Node,
-    sourceFile: SourceFile
+    node: ts.Node,
+    sourceFile: ts.SourceFile
   ): AnalysisError {
     return {
       type: 'cycle',

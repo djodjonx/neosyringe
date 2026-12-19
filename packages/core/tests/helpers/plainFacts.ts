@@ -247,8 +247,8 @@ class Walk {
 
   service(where: string, definition: ServiceDefinition): void {
     const service = definition as PlainService;
-    this.classOf(`${where} implementation`, this.table.implementationSymbol(definition), service.implementationClass);
-    this.classOf(`${where} token`, this.table.tokenSymbol(definition), service.tokenClass);
+    this.classOf(`${where} implementation`, this.table.implementationSymbol(definition) as ts.Symbol | undefined, service.implementationClass);
+    this.classOf(`${where} token`, this.table.tokenSymbol(definition) as ts.Symbol | undefined, service.tokenClass);
     const node = this.table.registrationNode(definition);
     this.same(where, 'registrationOrigin', service.registrationOrigin, node ? derivedOrigin(node) : undefined);
     const property = node ? tokenPropertyOf(node) : undefined;
@@ -275,7 +275,7 @@ class Walk {
     const plain = graph.parentClassTokens;
     const symbols = new Map<string, ts.Symbol>();
     for (const id of plain?.keys() ?? []) {
-      const symbol = this.table.parentClassTokenSymbol(built, id);
+      const symbol = this.table.parentClassTokenSymbol(built, id) as ts.Symbol | undefined;
       if (symbol) symbols.set(id, symbol);
     }
     this.same(where, 'parentClassTokens keys', [...(plain?.keys() ?? [])].sort(), [...symbols.keys()].sort());

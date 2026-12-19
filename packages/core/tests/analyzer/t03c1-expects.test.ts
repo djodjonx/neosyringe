@@ -1,3 +1,4 @@
+import { TSContext } from '../../src/TSContext';
 import { describe, expect, it } from 'vitest';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { ConfigCollector } from '../../src/analyzer/collectors/ConfigCollector';
@@ -65,7 +66,7 @@ describe('T03 C1 the graph of a host carries what its partials expect', () => {
       const compiled = memoryProgram(fixtureFiles(fixture));
       const validation = fixture.validation ?? 'strict';
       const analyzer = new Analyzer(compiled, analysisContext({ validation }));
-      const { configs } = new ConfigCollector(compiled, compiled.getTypeChecker(), analysisContext({ validation })).collectAll();
+      const { configs } = new ConfigCollector(TSContext.view(compiled), analysisContext({ validation })).collectAll();
       // A fixture that holds an unsupported shape makes extractAll throw, on base too (it is a golden entry).
       const graphs = (() => {
         try {

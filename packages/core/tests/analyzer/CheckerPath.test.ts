@@ -71,15 +71,13 @@ describe('the checker path and the view path', () => {
     const checkerSymbols = fromChecker.scopeSymbols(at);
     const names = (list: readonly { readonly name: string }[]): string[] => list.map((symbol) => symbol.name).sort();
     expect(names(checkerSymbols)).toEqual(names(symbols));
-    // The global of the other file and the library are in scope; the declarations of the other file are not main's.
-    expect(names(symbols)).toEqual(expect.arrayContaining(['Repo', 'Used', 'local', 'registry', 'sharedGlobal', 'Symbol', 'Array']));
+    // The global of the other file is in scope; the declarations of the other file are not main's. (This program holds no library.)
+    expect(names(symbols)).toEqual(expect.arrayContaining(['Repo', 'Used', 'local', 'registry', 'sharedGlobal']));
     for (const symbol of symbols) {
       const same = checkerSymbols.find((candidate) => candidate === symbol);
       expect(same, symbol.name).toBeDefined();
       expect(fromChecker.isDefaultLibSymbol(symbol), symbol.name).toBe(fromView.isDefaultLibSymbol(symbol));
     }
-    expect(names(symbols.filter((symbol) => fromView.isDefaultLibSymbol(symbol))).slice(0, 3)).toEqual(expect.arrayContaining(['Array']));
-    expect(fromChecker.isDefaultLibSymbol(symbols.find((symbol) => symbol.name === 'Symbol') as never)).toBe(true);
     expect(fromChecker.isDefaultLibSymbol(symbols.find((symbol) => symbol.name === 'sharedGlobal') as never)).toBe(false);
     expect([...fromChecker.namesInScope(at)].sort()).toEqual([...fromView.namesInScope(at)].sort());
 

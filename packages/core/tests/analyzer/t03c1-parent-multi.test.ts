@@ -1,3 +1,4 @@
+import { TSContext } from '../../src/TSContext';
 import { describe, expect, it } from 'vitest';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { ConfigCollector } from '../../src/analyzer/collectors/ConfigCollector';
@@ -131,7 +132,7 @@ describe('T03 C1 { all } reaches the multi tokens of the parent and the partials
       '',
     ].join('\n');
     const program = createVirtualProgram('t03c1-multi-loop.ts', source);
-    const configs = new ConfigCollector(program, program.getTypeChecker(), analysisContext()).collect();
+    const configs = new ConfigCollector(TSContext.view(program), analysisContext()).collect();
     const first = [...configs.values()].find((config) => config.name === 'first');
     if (!first) throw new Error('missing builder first');
     const found = new TokenResolver().resolveInheritedMultiTokens(first, configs);

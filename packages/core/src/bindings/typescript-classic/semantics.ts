@@ -10,15 +10,29 @@ const asSymbol = (symbol: SymbolRef): ts.Symbol => symbol as ts.Symbol;
 const asType = (type: TypeRef): ts.Type => type as ts.Type;
 const asSignature = (signature: SignatureRef): ts.Signature => signature as ts.Signature;
 
-/** The reads on symbols and types, over the classic TypeScript API (5.9 and 6.0). Every handle is the real object. */
+/** The reads on symbols and types of a program, over the classic TypeScript API (5.9 and 6.0). Every handle is the real object. */
 export function createSemantics(compiler: Compiler, program: ts.Program): Semantics {
-  const checker = program.getTypeChecker();
+  return createSemanticsOf(compiler, program.getTypeChecker(), (node) => program.isSourceFileDefaultLibrary(node.getSourceFile()));
+}
+
+/**
+ * The reads of a checker that has no program in hand: a library file is a declaration file with the `no-default-lib` directive,
+ * which every file of the default library carries.
+ */
+export function createCheckerSemantics(compiler: Compiler, checker: ts.TypeChecker): Semantics {
+  return createSemanticsOf(compiler, checker, (node) => {
+    const file = node.getSourceFile();
+    return file.isDeclarationFile && file.hasNoDefaultLib;
+  });
+}
+
+function createSemanticsOf(compiler: Compiler, checker: ts.TypeChecker, inDefaultLib: (node: ts.Node) => boolean): Semantics {
   const declaration = (node: ts.Node): Declaration => {
     const file = node.getSourceFile();
     return { span: { file: file.fileName, start: node.getStart(file), end: node.getEnd() }, node };
   };
   return {
-    ...symbolReads(compiler, checker, program),
+    ...symbolReads(compiler, checker, inDefaultLib),
     ...declarationReads(declaration),
     ...typeReads(compiler, checker),
     ...structureReads(compiler, checker),
@@ -28,14 +42,13 @@ export function createSemantics(compiler: Compiler, program: ts.Program): Semant
 function symbolReads(
   compiler: Compiler,
   checker: ts.TypeChecker,
-  program: ts.Program,
+  inDefaultLib: (node: ts.Node) => boolean,
 ): Pick<
   Semantics,
-  'symbolAt' | 'aliasedSymbol' | 'immediateAliasOf' | 'shorthandValueSymbol' | 'exportsOf' | 'namesInScope' | 'isDefaultLibSymbol' | 'nameOf' | 'symbolIs'
+  'symbolAt' | 'aliasedSymbol' | 'immediateAliasOf' | 'shorthandValueSymbol' | 'exportsOf' | 'namesInScope' | 'scopeSymbols' | 'isDefaultLibSymbol' | 'nameOf' | 'symbolIs'
 > {
   const flags = (name: string): number => enumMember('typescript SymbolFlags', compiler.SymbolFlags, name);
   const isAlias = (symbol: ts.Symbol): boolean => (symbol.flags & flags('Alias')) !== 0;
-  const inDefaultLib = (node: ts.Node): boolean => program.isSourceFileDefaultLibrary(node.getSourceFile());
   const everywhere = flags('Value') | flags('Type') | flags('Namespace') | flags('Alias');
   return {
     symbolAt: (node) => checker.getSymbolAtLocation(asNode(node)),
@@ -43,6 +56,7 @@ function symbolReads(
     immediateAliasOf: (symbol) => (isAlias(asSymbol(symbol)) ? checker.getImmediateAliasedSymbol(asSymbol(symbol)) : undefined),
     shorthandValueSymbol: (node) => checker.getShorthandAssignmentValueSymbol(asNode(node)),
     exportsOf: (moduleSymbol) => checker.getExportsOfModule(asSymbol(moduleSymbol)),
+    scopeSymbols: (at) => checker.getSymbolsInScope(asNode(at), everywhere),
     namesInScope: (at) =>
       new Set(
         checker

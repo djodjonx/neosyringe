@@ -1,13 +1,14 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import type * as ts from 'typescript';
+import type { ts } from './plainFacts';
+import { declarationNodes, valueDeclarationNode } from './plainFacts';
 import type { Syntax } from '../../compiler';
-import { TSContext } from '../../TSContext';
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { canonicalPath } from './projectRelative';
 import { child, textOfName } from './syntaxReads';
 import { TOKENS_MANIFEST_SCHEMA_VERSION } from '../../model/tokensManifest';
 import type { TokenManifestEntry, TokenManifestTypeExport, TokensManifest } from '../../model/tokensManifest';
+import type { Semantics, SymbolRef } from '../../compiler';
 
 export {
   TOKENS_MANIFEST_SCHEMA_VERSION,
@@ -388,23 +389,23 @@ export function declaredTokenName(descriptor: string): string {
   boundaryUnsupported('runtime-key');
 }
 
-function resolveAlias(checker: ts.TypeChecker, symbol: ts.Symbol): ts.Symbol {
-  if ((symbol.flags & TSContext.ts.SymbolFlags.Alias) === 0) return symbol;
-  return checker.getAliasedSymbol(symbol);
+function resolveAlias(semantics: Semantics, symbol: SymbolRef): SymbolRef {
+  if (!semantics.symbolIs(symbol, 'alias')) return symbol;
+  return semantics.aliasedSymbol(symbol);
 }
 
 export function moduleExportName(
-  checker: ts.TypeChecker,
+  semantics: Semantics,
   sourceFile: ts.SourceFile,
-  resolved: ts.Symbol,
+  resolved: SymbolRef,
 ): string | undefined {
-  const fileSymbol = checker.getSymbolAtLocation(sourceFile);
+  const fileSymbol = semantics.symbolAt(sourceFile);
   if (!fileSymbol) return undefined;
-  const resolvedDecls = new Set(resolved.declarations ?? []);
-  for (const exported of checker.getExportsOfModule(fileSymbol)) {
-    const target = resolveAlias(checker, exported);
-    if (target === resolved) return exported.getName();
-    if ((target.declarations ?? []).some((decl) => resolvedDecls.has(decl))) return exported.getName();
+  const resolvedDecls = new Set(declarationNodes(semantics, resolved));
+  for (const exported of semantics.exportsOf(fileSymbol)) {
+    const target = resolveAlias(semantics, exported);
+    if (target === resolved) return semantics.nameOf(exported);
+    if ((declarationNodes(semantics, target)).some((decl) => resolvedDecls.has(decl))) return semantics.nameOf(exported);
   }
   return undefined;
 }
@@ -442,13 +443,15 @@ function typeReferenceName(syntax: Syntax, typeNode: ts.TypeNode): string | unde
 }
 
 /** A `useInterface` const: its type is the NeoSyringe `InterfaceToken`. */
-function isInterfaceTokenConst(syntax: Syntax, checker: ts.TypeChecker, declaration: ts.Declaration): boolean {
+function isInterfaceTokenConst(syntax: Syntax, semantics: Semantics, declaration: ts.Declaration): boolean {
   if (!syntax.is(declaration, 'VariableDeclaration')) return false;
   const declared = child<ts.TypeNode>(syntax, declaration, 'type');
   if (declared && typeReferenceName(syntax, declared) === 'InterfaceToken') return true;
-  const type = checker.getTypeAtLocation(declaration);
-  if (type.aliasSymbol?.getName() === 'InterfaceToken') return true;
-  return type.getSymbol()?.getName() === 'InterfaceToken';
+  const type = semantics.typeAt(declaration);
+  const alias = semantics.aliasOf(type)?.symbol;
+  if (alias !== undefined && semantics.nameOf(alias) === 'InterfaceToken') return true;
+  const owner = semantics.symbolOfType(type);
+  return owner !== undefined && semantics.nameOf(owner) === 'InterfaceToken';
 }
 
 /**
@@ -493,9 +496,9 @@ function publishedRef(manifest: TokensManifest, entry: TokenManifestEntry): Publ
  * without that field is refused.
  */
 export function publishedNamedParts(
-  checker: ts.TypeChecker,
+  semantics: Semantics,
   declaration: ts.Declaration,
-  resolved: ts.Symbol,
+  resolved: SymbolRef,
   argumentCount: number,
   fileName: string,
   lookup: ManifestLookup,
@@ -503,14 +506,14 @@ export function publishedNamedParts(
   const { syntax, root, cache } = lookup;
   const located = locatePackage(fileName);
   if (!located) {
-    refuseWorkspaceLink(fileName, resolved.getName(), root);
+    refuseWorkspaceLink(fileName, semantics.nameOf(resolved), root);
     return undefined;
   }
-  const subject = resolved.getName();
-  const manifest = manifestForPackage(located, subject, isInterfaceTokenConst(syntax, checker, declaration), cache);
+  const subject = semantics.nameOf(resolved);
+  const manifest = manifestForPackage(located, subject, isInterfaceTokenConst(syntax, semantics, declaration), cache);
   if (!manifest) return undefined;
   if (argumentCount > 0) boundaryUnsupported('token-not-listed', { packageName: manifest.packageName, subject });
-  const exportName = moduleExportName(checker, syntax.sourceFileOf(declaration) as ts.SourceFile, resolved);
+  const exportName = moduleExportName(semantics, syntax.sourceFileOf(declaration) as ts.SourceFile, resolved);
   if (!exportName) boundaryUnsupported('token-not-listed', { packageName: manifest.packageName, subject });
   const entry = manifest.tokens.find((token) =>
     token.typeExport?.exportPath === located.relativePath
@@ -522,17 +525,17 @@ export function publishedNamedParts(
 /** Exported const matched by `(exportPath, exportName)`. */
 export function publishedValueToken(
   syntax: Syntax,
-  checker: ts.TypeChecker,
+  semantics: Semantics,
   node: ts.Node,
   root: string,
   cache?: ManifestCache,
 ): { name: string; descriptor: string; published: PublishedTokenRef } | undefined {
   if (!syntax.is(node, 'Identifier')) return undefined;
-  const symbol = checker.getSymbolAtLocation(node);
+  const symbol = semantics.symbolAt(node);
   if (!symbol) return undefined;
-  const resolved = resolveAlias(checker, symbol);
-  const declaration = resolved.valueDeclaration
-    ?? resolved.declarations?.find((decl) => syntax.is(decl, 'VariableDeclaration'));
+  const resolved = resolveAlias(semantics, symbol);
+  const declaration = valueDeclarationNode(semantics, resolved)
+    ?? declarationNodes(semantics, resolved).find((decl) => syntax.is(decl, 'VariableDeclaration'));
   if (!declaration || !syntax.is(declaration, 'VariableDeclaration')) return undefined;
   const sourceFile = syntax.sourceFileOf(declaration) as ts.SourceFile;
   const located = locatePackage(syntax.fileNameOf(sourceFile));
@@ -541,9 +544,9 @@ export function publishedValueToken(
     refuseWorkspaceLink(syntax.fileNameOf(sourceFile), name, root);
     return undefined;
   }
-  const manifest = manifestForPackage(located, name, isInterfaceTokenConst(syntax, checker, declaration), cache);
+  const manifest = manifestForPackage(located, name, isInterfaceTokenConst(syntax, semantics, declaration), cache);
   if (!manifest) return undefined;
-  const exportName = moduleExportName(checker, sourceFile, resolved);
+  const exportName = moduleExportName(semantics, sourceFile, resolved);
   if (!exportName) boundaryUnsupported('token-not-listed', { packageName: manifest.packageName, subject: name });
   const entry = manifest.tokens.find((token) =>
     token.exportPath === located.relativePath && token.exportName === exportName);

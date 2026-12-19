@@ -1,7 +1,8 @@
-import type * as ts from 'typescript';
-import { TSContext } from '../../TSContext';
+import type { ts } from './plainFacts';
+import { declarationNodes, valueDeclarationNode } from './plainFacts';
 import type { Syntax } from '../../compiler';
 import { child } from './syntaxReads';
+import type { Semantics, SymbolRef } from '../../compiler';
 
 /**
  * Name of a partial listed in `extends`.
@@ -9,15 +10,15 @@ import { child } from './syntaxReads';
  * uses the variable that declares the partial, the same symbol walk as
  * `ConfigParser.parsePartialConfig`. Any other declaration is not a ref.
  */
-export function extendsReferenceName(syntax: Syntax, checker: ts.TypeChecker, element: ts.Expression): string | undefined {
+export function extendsReferenceName(syntax: Syntax, semantics: Semantics, element: ts.Expression): string | undefined {
   if (syntax.is(element, 'Identifier')) return syntax.literalTextOf(element);
   if (!syntax.is(element, 'PropertyAccessExpression')) return undefined;
   const located = child<ts.Node>(syntax, element, 'name');
   if (located === undefined) return undefined;
-  const symbol = checker.getSymbolAtLocation(located);
+  const symbol = semantics.symbolAt(located);
   if (!symbol) return undefined;
-  const resolved = resolveAlias(checker, symbol);
-  const declaration = resolved.valueDeclaration ?? resolved.declarations?.[0];
+  const resolved = resolveAlias(semantics, symbol);
+  const declaration = valueDeclarationNode(semantics, resolved) ?? declarationNodes(semantics, resolved)[0];
   if (declaration && syntax.is(declaration, 'VariableDeclaration')) {
     const name = child(syntax, declaration, 'name');
     if (name !== undefined && syntax.is(name, 'Identifier')) return syntax.literalTextOf(name);
@@ -33,12 +34,12 @@ export function extendsCaptureText(syntax: Syntax, element: ts.Expression): stri
   return undefined;
 }
 
-function resolveAlias(checker: ts.TypeChecker, symbol: ts.Symbol): ts.Symbol {
+function resolveAlias(semantics: Semantics, symbol: SymbolRef): SymbolRef {
   let current = symbol;
   let depth = 0;
-  while (current.flags & TSContext.ts.SymbolFlags.Alias) {
+  while (semantics.symbolIs(current, 'alias')) {
     if (depth++ > 20) break;
-    current = checker.getAliasedSymbol(current);
+    current = semantics.aliasedSymbol(current);
   }
   return current;
 }

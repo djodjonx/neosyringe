@@ -1,13 +1,13 @@
 import path from 'node:path';
-import type * as ts from 'typescript';
+import type { ts } from './shared/plainFacts';
 import type { Syntax } from '../compiler';
 import type { AnalysisError, DependencyGraph, DependencyNode, TokenId } from './types';
 import { stableCodeOf, stableSeverityOf } from './errors/stableDiagnostic';
 import { aliasPlanOf } from './shared/aliasLinks';
 
 /**
- * The compiler-free shape of one analyzed container (topic 03). It holds no `ts.Node`, `ts.Symbol`
- * or `ts.Type`: every position is a file, an offset and a length. An alias is a registration of provider kind `alias`:
+ * The compiler-free shape of one analyzed container (topic 03). It holds no `ts.Node`, `SymbolRef`
+ * or `TypeRef`: every position is a file, an offset and a length. An alias is a registration of provider kind `alias`:
  * one reference to its direct target, the lifecycle and the owner of its canonical local target.
  */
 export interface SourceSpan {

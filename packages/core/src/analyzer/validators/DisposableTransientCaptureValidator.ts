@@ -1,5 +1,5 @@
-import type * as ts from 'typescript';
-import type { Syntax } from '../../compiler';
+import type { ts } from '../shared/plainFacts';
+import type { NodeRef, Syntax } from '../../compiler';
 import type { AnalysisError, ConfigGraph, DependencyGraph, DependencyNode, ServiceDefinition, TokenId } from '../types';
 import type { IValidator, ValidationContext } from './Validator';
 import type { CompilerTable } from '../compilerTable';
@@ -33,11 +33,11 @@ interface CaptureSite {
   label: string;
 }
 
-const sites = new WeakMap<DependencyGraph, Map<ts.Node, CaptureSite>>();
+const sites = new WeakMap<DependencyGraph, Map<NodeRef, CaptureSite>>();
 
 /** Records the container key and label while this graph still owns them. */
 export function rememberCaptureSites(graph: DependencyGraph, table: CompilerTable): void {
-  const map = sites.get(graph) ?? new Map<ts.Node, CaptureSite>();
+  const map = sites.get(graph) ?? new Map<NodeRef, CaptureSite>();
   sites.set(graph, map);
   const site: CaptureSite = {
     containerId: graph.containerKey,

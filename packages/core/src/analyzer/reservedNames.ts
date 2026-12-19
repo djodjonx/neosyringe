@@ -1,5 +1,7 @@
 import { TSContext } from '../TSContext';
-import type { CompilerChecker, CompilerNode, CompilerSourceFile } from './shared/plainFacts';
+import type { ts } from './shared/plainFacts';
+import type { CompilerNode, CompilerSourceFile } from './shared/plainFacts';
+import { declarationNodes } from './shared/plainFacts';
 
 /**
  * Every name a source file declares in its module scope: variables (destructuring included, and a
@@ -14,10 +16,9 @@ import type { CompilerChecker, CompilerNode, CompilerSourceFile } from './shared
  * The names are the bindings the checker holds for the file: the checker is the only source of
  * truth, there is no syntax fallback. `sourceFile` must belong to the checker's program.
  */
-export function reservedNamesOf(sourceFile: CompilerSourceFile, checker: CompilerChecker, around: readonly number[] = []): Set<string> {
+export function reservedNamesOf(sourceFile: CompilerSourceFile, checker: ts.TypeChecker, around: readonly number[] = []): Set<string> {
   const syntax = TSContext.syntax();
-  const flags = TSContext.ts.SymbolFlags;
-  const wanted = flags.Value | flags.Type | flags.Namespace | flags.Alias;
+  const semantics = TSContext.semantics(checker);
   const names = new Set<string>();
   const innermostAt = (position: number): CompilerNode => {
     let found: CompilerNode = sourceFile;
@@ -34,9 +35,9 @@ export function reservedNamesOf(sourceFile: CompilerSourceFile, checker: Compile
     return found;
   };
   for (const location of [sourceFile, ...around.map(innermostAt)]) {
-    for (const symbol of checker.getSymbolsInScope(location, wanted)) {
+    for (const symbol of semantics.scopeSymbols(location)) {
       // The scope also holds every global of the program; only what this file declares can collide.
-      if (symbol.declarations?.some((declaration) => syntax.sourceFileOf(declaration) === sourceFile)) names.add(symbol.name);
+      if (declarationNodes(semantics, symbol).some((declaration) => syntax.sourceFileOf(declaration) === sourceFile)) names.add(semantics.nameOf(symbol));
     }
   }
   return names;

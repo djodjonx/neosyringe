@@ -14,6 +14,8 @@ export function createView(compiler: Compiler, program: ts.Program): ProgramView
     if (closed) throw new CompilerViewClosedError();
   };
   const keep = (error: unknown): unknown => error;
+  // A program does not change: its revision is read once.
+  let revision: string | undefined;
   const files = guarded(
     {
       sourceFiles: (): readonly SourceFileRef[] => program.getSourceFiles(),
@@ -26,7 +28,8 @@ export function createView(compiler: Compiler, program: ts.Program): ProgramView
   return {
     get revision() {
       before();
-      return revisionOf(program.getSourceFiles().flatMap((file) => [file.fileName, file.text]));
+      revision ??= revisionOf(program.getSourceFiles().flatMap((file) => [file.fileName, file.text]));
+      return revision;
     },
     syntax: guarded(createSyntax(compiler), before, keep),
     semantics: guarded(createSemantics(compiler, program), before, keep),

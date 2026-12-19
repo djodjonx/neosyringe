@@ -5,11 +5,13 @@ import { INTERFACE_TOKEN_UNFOLLOWED, NeoTokenError } from '../errors/NeoTokenErr
 import type { TokenId } from '../types';
 import { HashUtils } from './HashUtils';
 import { type ILogger, consoleLogger } from './Logger';
-import { resolveNeoMarker } from './markerProvenance';
+import { resolveNeoMarkerOf } from './markerProvenance';
 import { child, children } from './syntaxReads';
 import { TOKEN_DESCRIPTOR_SCHEMA, canonicalDescriptorWith, canonicalPartsWith } from './tokenDescriptor';
 import { boundaryUnsupported, publishedValueToken } from './tokensManifest';
 import type { ManifestCache, PackageCopies, PublishedTokenRef } from './tokensManifest';
+import type { Semantics, SymbolRef, TypeRef } from '../../compiler';
+import { declarationNodes, valueDeclarationNode } from './plainFacts';
 
 /**
  * Service for resolving TypeScript nodes to token IDs.
@@ -47,14 +49,23 @@ export class TokenResolverService {
   /** First installed copy of a package type, and one read per package.json. This instance only. */
   private readonly packageCopies: PackageCopies = { types: new Map(), versions: new Map() };
 
+  private readonly semantics: Semantics;
+
+  /** A checker is read through `TSContext.semantics`; a caller that holds the reads (the analysis) passes them and no checker. */
   constructor(
-    private readonly checker: ts.TypeChecker,
+    checker: ts.TypeChecker | Semantics,
     private readonly root: string,
     private readonly logger: ILogger = consoleLogger,
     options?: { hash?: (value: string) => string },
   ) {
     this.syntax = TSContext.syntax();
+    this.semantics = 'symbolAt' in checker ? checker : TSContext.semantics(checker);
     this.hashFn = options?.hash;
+  }
+
+  /** A service over reads the caller already holds. */
+  static of(semantics: Semantics, root: string, logger?: ILogger, options?: { hash?: (value: string) => string }): TokenResolverService {
+    return new TokenResolverService(semantics, root, logger, options);
   }
 
   /**
@@ -87,8 +98,8 @@ export class TokenResolverService {
   }
 
   /** Canonical descriptor. Same text as `canonicalDescriptor`, and nothing is claimed. */
-  describeType(type: ts.Type): string {
-    return canonicalDescriptorWith(this.syntax, this.checker, type, this.root);
+  describeType(type: TypeRef): string {
+    return canonicalDescriptorWith(this.syntax, this.semantics, type, this.root);
   }
 
   /**
@@ -178,8 +189,8 @@ export class TokenResolverService {
   }
 
   /** The symbol an alias (an import, a re-export) stands for. Any other symbol is returned as it is. */
-  private unalias(symbol: ts.Symbol): ts.Symbol {
-    return symbol.flags & TSContext.ts.SymbolFlags.Alias ? this.checker.getAliasedSymbol(symbol) : symbol;
+  private unalias(symbol: SymbolRef): SymbolRef {
+    return this.semantics.symbolIs(symbol, 'alias') ? this.semantics.aliasedSymbol(symbol) : symbol;
   }
 
   /**
@@ -203,13 +214,13 @@ export class TokenResolverService {
    * ```
    */
   private resolveIdentifierToInitializer(identifier: ts.Identifier): ts.Expression | undefined {
-    const symbol = this.checker.getSymbolAtLocation(identifier);
+    const symbol = this.semantics.symbolAt(identifier);
     if (!symbol) return undefined;
     return this.initializerOfSymbol(this.unalias(symbol));
   }
 
-  private initializerOfSymbol(symbol: ts.Symbol): ts.Expression | undefined {
-    const declarations = symbol.getDeclarations();
+  private initializerOfSymbol(symbol: SymbolRef): ts.Expression | undefined {
+    const declarations = declarationNodes(this.semantics, symbol);
     if (!declarations || declarations.length === 0) return undefined;
     return this.getVariableInitializer(declarations[0]);
   }
@@ -273,7 +284,7 @@ export class TokenResolverService {
     if (!found) return undefined;
     if (this.syntax.is(found, 'PropertyAssignment')) return child<ts.Expression>(this.syntax, found, 'initializer');
     if (this.syntax.is(found, 'ShorthandPropertyAssignment')) {
-      const symbol = this.checker.getShorthandAssignmentValueSymbol(found);
+      const symbol = this.semantics.shorthandValueSymbol(found);
       return symbol ? this.initializerOfSymbol(this.unalias(symbol)) : undefined;
     }
     return undefined;
@@ -295,12 +306,11 @@ export class TokenResolverService {
   private moduleMemberInitializer(expression: ts.Expression, name: string): ts.Expression | undefined {
     const object = this.unwrap(expression);
     if (!this.syntax.is(object, 'Identifier')) return undefined;
-    const symbol = this.checker.getSymbolAtLocation(object);
+    const symbol = this.semantics.symbolAt(object);
     if (!symbol) return undefined;
     const target = this.unalias(symbol);
-    const moduleFlags = TSContext.ts.SymbolFlags.ValueModule | TSContext.ts.SymbolFlags.NamespaceModule;
-    if (!(target.flags & moduleFlags)) return undefined;
-    const exported = this.checker.getExportsOfModule(target).find((member) => member.getName() === name);
+    if (!this.semantics.symbolIs(target, 'valueModule') && !this.semantics.symbolIs(target, 'namespaceModule')) return undefined;
+    const exported = this.semantics.exportsOf(target).find((member) => this.semantics.nameOf(member) === name);
     return exported ? this.initializerOfSymbol(this.unalias(exported)) : undefined;
   }
 
@@ -330,7 +340,7 @@ export class TokenResolverService {
    */
   isUseInterfaceCall(node: ts.Expression | undefined): node is ts.CallExpression {
     if (!node || !this.syntax.is(node, 'CallExpression')) return false;
-    return resolveNeoMarker(this.checker, node as ts.CallExpression) === 'useInterface';
+    return resolveNeoMarkerOf(this.syntax, this.semantics, node as ts.CallExpression) === 'useInterface';
   }
 
   /**
@@ -349,7 +359,7 @@ export class TokenResolverService {
    */
   isUsePropertyCall(node: ts.Expression | undefined): node is ts.CallExpression {
     if (!node || !this.syntax.is(node, 'CallExpression')) return false;
-    return resolveNeoMarker(this.checker, node as ts.CallExpression) === 'useProperty';
+    return resolveNeoMarkerOf(this.syntax, this.semantics, node as ts.CallExpression) === 'useProperty';
   }
 
   /**
@@ -385,7 +395,7 @@ export class TokenResolverService {
     }
 
     const typeNode = typeArguments[0];
-    const type = this.checker.getTypeFromTypeNode(typeNode);
+    const type = this.semantics.typeFromTypeNode(typeNode);
     return this.getTypeId(type);
   }
 
@@ -426,7 +436,7 @@ export class TokenResolverService {
     }
 
     const paramName = this.syntax.literalTextOf(nameArg) as string;
-    const classType = this.checker.getTypeAtLocation(classArg);
+    const classType = this.semantics.typeAt(classArg);
     return this.getPropertyTokenId(classType, paramName);
   }
 
@@ -434,8 +444,8 @@ export class TokenResolverService {
    * Property token id: class declaration identity plus the parameter name.
    * Format: `PropertyToken:${className}.${param}_${hash}`.
    */
-  getPropertyTokenId(classType: ts.Type, paramName: string): TokenId {
-    const classParts = canonicalPartsWith(this.syntax, this.checker, classType, { root: this.root, valueClass: true });
+  getPropertyTokenId(classType: TypeRef, paramName: string): TokenId {
+    const classParts = canonicalPartsWith(this.syntax, this.semantics, classType, { root: this.root, valueClass: true });
     const propDescriptor = `${TOKEN_DESCRIPTOR_SCHEMA}|prop|${classParts.descriptor}|${escapeParam(paramName)}`;
     const propHash = HashUtils.hashDescriptor(propDescriptor, this.hashFn);
     const propId = `PropertyToken:${classParts.name}.${paramName}_${propHash}`;
@@ -465,8 +475,8 @@ export class TokenResolverService {
    * // Returns: "Logger_x9y8z7w6"
    * ```
    */
-  getTypeId(type: ts.Type): TokenId {
-    const parts = canonicalPartsWith(this.syntax, this.checker, type, { root: this.root, manifestCache: this.manifestCache, packageCopies: this.packageCopies });
+  getTypeId(type: TypeRef): TokenId {
+    const parts = canonicalPartsWith(this.syntax, this.semantics, type, { root: this.root, manifestCache: this.manifestCache, packageCopies: this.packageCopies });
     return this.emit(parts.name, parts.descriptor, parts.published);
   }
 
@@ -482,14 +492,14 @@ export class TokenResolverService {
    * @example
    * ```typescript
    * // For: const token = MyClass
-   * const type = checker.getTypeAtLocation(tokenNode);
+   * const type = semantics.typeAt(tokenNode);
    * const tokenId = service.getTypeIdFromConstructor(type);
    * // Returns: "MyClass_a1b2c3d4"
    * ```
    */
-  getTypeIdFromConstructor(type: ts.Type, at?: ts.Node): TokenId {
+  getTypeIdFromConstructor(type: TypeRef, at?: ts.Node): TokenId {
     this.refuseInterfaceToken(type, at);
-    const parts = canonicalPartsWith(this.syntax, this.checker, type, { root: this.root, valueClass: true, manifestCache: this.manifestCache, packageCopies: this.packageCopies });
+    const parts = canonicalPartsWith(this.syntax, this.semantics, type, { root: this.root, valueClass: true, manifestCache: this.manifestCache, packageCopies: this.packageCopies });
     return this.emit(parts.name, parts.descriptor, parts.published);
   }
 
@@ -498,12 +508,12 @@ export class TokenResolverService {
    * so the fallback would give every one of them one id. A value of that type that no `useInterface<T>()` call was
    * followed from is refused, at the token expression `at`.
    */
-  private refuseInterfaceToken(type: ts.Type, at?: ts.Node): void {
-    const brand = type.getProperty('__brand');
-    const site = brand?.valueDeclaration ?? at;
+  private refuseInterfaceToken(type: TypeRef, at?: ts.Node): void {
+    const brand = this.semantics.propertyOf(type, '__brand');
+    const site = (brand === undefined ? undefined : valueDeclarationNode(this.semantics, brand)) ?? at;
     if (!brand || !site) return;
-    const brandType = this.checker.getTypeOfSymbolAtLocation(brand, site);
-    if (!brandType.isStringLiteral() || brandType.value !== 'InterfaceToken') return;
+    const brandType = this.semantics.typeOfSymbol(brand, site);
+    if (!this.semantics.typeIs(brandType, 'stringLiteral') || this.semantics.literalValueOf(brandType) !== 'InterfaceToken') return;
     const text = at === undefined ? undefined : this.syntax.textOf(at);
     throw new NeoTokenError(
       'NEO_TOKEN_UNSUPPORTED',
@@ -575,26 +585,26 @@ export class TokenResolverService {
       return this.extractPropertyTokenId(node);
     }
 
-    const published = publishedValueToken(this.syntax, this.checker, tokenNode, this.root, this.manifestCache);
+    const published = publishedValueToken(this.syntax, this.semantics, tokenNode, this.root, this.manifestCache);
     if (published) return this.emit(published.name, published.descriptor, published.published);
 
     // Case: Class (direct reference)
-    const type = this.checker.getTypeAtLocation(tokenNode);
+    const type = this.semantics.typeAt(tokenNode);
     return this.getTypeIdFromConstructor(type, tokenNode);
   }
 
   /**
-   * Produces a hash-based token ID from a ts.Type, matching the format used
+   * Produces a hash-based token ID from a TypeRef, matching the format used
    * when registering tokens in defineBuilderConfig (e.g. "IFoo_a1b2c3d4").
    * Used by DependencyAnalyzer to match constructor parameter types against
    * registered token IDs.
    *
    * Delegates to `getTypeId` to ensure type aliases are handled consistently.
-   * The old inline implementation only checked `type.getSymbol()`, missing
-   * `type.aliasSymbol`, which caused validators to produce false-positive
+   * The old inline implementation only checked `semantics.symbolOfType(type)`, missing
+   * `semantics.aliasOf(type)?.symbol`, which caused validators to produce false-positive
    * "missing dependency" errors for type aliases.
    */
-  getHashedTokenIdFromType(type: ts.Type): string {
+  getHashedTokenIdFromType(type: TypeRef): string {
     return this.getTypeId(type);
   }
 
@@ -605,18 +615,18 @@ export class TokenResolverService {
    * Implemented as an iterative loop to prevent stack overflow on deeply nested
    * re-exports (guarded at 20 hops to handle pathological cases).
    */
-  resolveSymbol(symbol: ts.Symbol): ts.Symbol {
+  resolveSymbol(symbol: SymbolRef): SymbolRef {
     let current = symbol;
     let depth = 0;
-    while (current.flags & TSContext.ts.SymbolFlags.Alias) {
+    while (this.semantics.symbolIs(current, 'alias')) {
       if (depth++ > TokenResolverService.MAX_ALIAS_CHAIN_DEPTH) {
         this.logger.warn(
-          `[NeoSyringe] resolveSymbol: alias chain exceeded ${TokenResolverService.MAX_ALIAS_CHAIN_DEPTH} hops for symbol '${symbol.getName()}'. ` +
+          `[NeoSyringe] resolveSymbol: alias chain exceeded ${TokenResolverService.MAX_ALIAS_CHAIN_DEPTH} hops for symbol '${this.semantics.nameOf(symbol)}'. ` +
           `Resolution truncated — check for circular re-exports.`
         );
         break;
       }
-      current = this.checker.getAliasedSymbol(current);
+      current = this.semantics.aliasedSymbol(current);
     }
     return current;
   }
