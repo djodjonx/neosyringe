@@ -9,7 +9,6 @@ function makeNode(deps: TokenId[]): DependencyNode {
       tokenId: 'dummy',
       type: 'autowire',
       lifecycle: 'singleton',
-      registrationNode: null as any,
     },
     dependencies: deps,
   };

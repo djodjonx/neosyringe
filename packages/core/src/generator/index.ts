@@ -4,6 +4,5 @@ export { Generator } from './Generator';
 export { NamePool, snapshotOfFiles, type CopyMapping, type Snapshot } from './fragments';
 export { GraphValidator, type GraphValidationError } from './GraphValidator';
 export { ModuleHelpers } from './moduleHelpers';
-export { reservedNamesOf } from './reservedNames';
 export { resolveDebugFlag, resolveTestOverridesFlag } from './DebugConfig';
 export { writeTokensManifest } from './tokensManifest';

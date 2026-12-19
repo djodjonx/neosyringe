@@ -1,4 +1,5 @@
 import * as ts from 'typescript';
+import type { CompilerTable } from '../../src/analyzer/compilerTable';
 import { relativeToRoot } from '../../src/analyzer/shared/projectRelative';
 import type {
   AnalysisError,
@@ -214,7 +215,10 @@ class Walk {
   private readonly symbolOfId = new Map<string, ts.Symbol>();
   private readonly objectOfId = new Map<string, PlainClass>();
 
-  constructor(private readonly root: string) {}
+  constructor(
+    private readonly root: string,
+    private readonly table: CompilerTable,
+  ) {}
 
   private same(where: string, field: string, plain: unknown, derived: unknown): void {
     this.result.compared += 1;
@@ -243,9 +247,9 @@ class Walk {
 
   service(where: string, definition: ServiceDefinition): void {
     const service = definition as PlainService;
-    this.classOf(`${where} implementation`, service.implementationSymbol, service.implementationClass);
-    this.classOf(`${where} token`, service.tokenSymbol, service.tokenClass);
-    const node = service.registrationNode;
+    this.classOf(`${where} implementation`, this.table.implementationSymbol(definition), service.implementationClass);
+    this.classOf(`${where} token`, this.table.tokenSymbol(definition), service.tokenClass);
+    const node = this.table.registrationNode(definition);
     this.same(where, 'registrationOrigin', service.registrationOrigin, node ? derivedOrigin(node) : undefined);
     const property = node ? tokenPropertyOf(node) : undefined;
     this.same(where, 'tokenPropertyOrigin', service.tokenPropertyOrigin, property ? derivedOrigin(property) : undefined);
@@ -268,10 +272,14 @@ class Walk {
     const graph = built as PlainGraph;
     for (const [id, node] of graph.nodes) this.node(`${where} node ${id}`, node);
     for (const [id, nodes] of graph.multiNodes ?? []) nodes.forEach((node, index) => this.node(`${where} multi ${id}[${index}]`, node));
-    const symbols = graph.parentClassTokenSymbols;
     const plain = graph.parentClassTokens;
-    this.same(where, 'parentClassTokens keys', [...(plain?.keys() ?? [])].sort(), [...(symbols?.keys() ?? [])].sort());
-    for (const [id, symbol] of symbols ?? []) this.classOf(`${where} parent token ${id}`, symbol, plain?.get(id));
+    const symbols = new Map<string, ts.Symbol>();
+    for (const id of plain?.keys() ?? []) {
+      const symbol = this.table.parentClassTokenSymbol(built, id);
+      if (symbol) symbols.set(id, symbol);
+    }
+    this.same(where, 'parentClassTokens keys', [...(plain?.keys() ?? [])].sort(), [...symbols.keys()].sort());
+    for (const [id, symbol] of symbols) this.classOf(`${where} parent token ${id}`, symbol, plain?.get(id));
     (graph.errors ?? []).forEach((error, index) => this.error(`${where} graph error ${index}`, error));
   }
 }
@@ -281,8 +289,9 @@ export function comparePlainFacts(
   root: string,
   graphs: readonly DependencyGraph[],
   errors: readonly AnalysisError[] = [],
+  table: CompilerTable,
 ): Comparison {
-  const walk = new Walk(root);
+  const walk = new Walk(root, table);
   graphs.forEach((graph, index) => walk.graph(`graph ${index}`, graph));
   errors.forEach((error, index) => walk.error(`error ${index}`, error));
   return walk.result;

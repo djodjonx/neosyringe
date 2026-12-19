@@ -1,3 +1,4 @@
+import { classRef } from '../helpers/classReference';
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Generator } from '../../src/generator/Generator';
@@ -11,11 +12,7 @@ function classNode(tokenId: string, implName: string, filePath: string): Depende
   return {
     service: {
       tokenId,
-      implementationSymbol: {
-        getName: () => implName,
-        declarations: [{ getSourceFile: () => ({ fileName: filePath }) }],
-      } as unknown as ts.Symbol,
-      registrationNode: mockNode(),
+      implementationClass: classRef(implName, filePath),
       type: 'explicit',
       lifecycle: 'singleton',
       isInterfaceToken: true,

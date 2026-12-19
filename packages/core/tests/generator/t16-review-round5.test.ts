@@ -144,7 +144,7 @@ function named(map: Map<string, DependencyGraph>, name: string): DependencyGraph
 function unreachableIn(graph: DependencyGraph, fileName: string): number {
   let count = 0;
   for (const node of graph.nodes.values()) {
-    const declared = node.service.implementationSymbol?.declarations?.[0]?.getSourceFile().fileName;
+    const declared = node.service.implementationClass?.path;
     if (declared !== fileName) continue;
     const id = node.service.registrationId ?? node.service.tokenId;
     if (graph.retention?.get(id)?.kind === 'unreachable') count += 1;

@@ -3,7 +3,7 @@ import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { Generator } from '../../src/generator/Generator';
 import { NamePool } from '../../src/generator/fragments';
-import { reservedNamesOf } from '../../src/generator/reservedNames';
+import { reservedNamesOf } from '../../src/analyzer/reservedNames';
 import type { DependencyGraph, DependencyNode } from '../../src/analyzer/types';
 import { createVirtualProgram } from '../helpers/createVirtualProgram';
 import { analysisContext } from '../helpers/analysisContext';
@@ -167,7 +167,6 @@ describe('T23 generated names come from one pool per source file (B4)', () => {
       valueCapture: '__neoCapture_hand_0',
       lifecycle: 'singleton',
       isInterfaceToken: true,
-      registrationNode: {} as ts.Node,
     };
     const graph: DependencyGraph = {
       containerId: 'Names',
@@ -193,7 +192,6 @@ describe('T23 generated names come from one pool per source file (B4)', () => {
       valueCaptureRead: true,
       lifecycle: 'singleton',
       isInterfaceToken: true,
-      registrationNode: {} as ts.Node,
     };
     const graph: DependencyGraph = {
       containerId: 'Names',

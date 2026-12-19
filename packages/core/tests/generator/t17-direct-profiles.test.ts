@@ -380,17 +380,12 @@ function count(trace: readonly string[], line: string): number {
   return trace.filter((entry) => entry === line).length;
 }
 
-function registrationNode(): ts.Node {
-  return {} as ts.Node;
-}
-
 function valueNode(tokenId: string, valueSource: string): DependencyNode {
   return {
     service: {
       tokenId,
       type: 'value',
       valueSource,
-      registrationNode: registrationNode(),
       lifecycle: 'singleton',
       isInterfaceToken: true,
     },
@@ -421,7 +416,6 @@ function factoryNode(tokenId: string, factorySource: string, options: FactoryOpt
       isAsync: options.async,
       ownership: 'owned',
       factoryDependencies: options.deps,
-      registrationNode: registrationNode(),
     },
     dependencies: options.deps?.map((item) => item.tokenId) ?? [],
   };

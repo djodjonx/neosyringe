@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { ConfigCollector } from '../../src/analyzer/collectors/ConfigCollector';
+import { createCompilerTable } from '../../src/analyzer/compilerTable';
 import { graphsFromSnapshot, mergedGraphFromSnapshot, positionsOfCall } from '../../src/analyzer/graphAdapter';
 import {
   assertLocalReferences,
@@ -109,8 +110,9 @@ describe('T03 C1 the new exports do something observable', () => {
     const subject = program();
     const checker = subject.getTypeChecker();
     const tokens = new TokenResolverService(checker, DUMP_ROOT);
-    const collection = new ConfigCollector(subject, checker, context(), tokens).collectAll();
-    const env = { checker, tokens, validation: 'strict' as const, root: DUMP_ROOT };
+    const table = createCompilerTable();
+    const collection = new ConfigCollector(subject, checker, context(), tokens, table).collectAll();
+    const env = { checker, tokens, validation: 'strict' as const, root: DUMP_ROOT, table };
     const graphs = graphsFromSnapshot(TSContext.syntax(), env, collection);
     expect(graphs).toHaveLength(1);
     const [graph] = graphs;

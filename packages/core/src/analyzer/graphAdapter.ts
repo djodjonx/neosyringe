@@ -1,6 +1,7 @@
 import type * as ts from 'typescript';
 import { basename } from 'node:path';
 import type { Syntax } from '../compiler';
+import type { CompilerTableWriter } from './compilerTable';
 import { TSContext } from '../TSContext';
 import type {
   AnalysisError,
@@ -40,6 +41,8 @@ export interface AdapterEnv {
   validation: ValidationMode;
   /** The root registration ids are measured from. */
   root: string;
+  /** Where the compiler nodes and symbols of the registrations are kept: the graphs hold none. */
+  table: CompilerTableWriter;
 }
 
 function isRejected(entry: ConfigGraph | RejectedBuilder): entry is RejectedBuilder {
@@ -164,9 +167,10 @@ export class GraphAdapter {
     private readonly collection: ConfigCollection,
   ) {
     this.classes = createClassReferences(syntax, TSContext.ts, env.root);
-    this.dependencyResolver = new DependencyResolver(syntax, env.checker, env.tokens);
+    this.dependencyResolver = new DependencyResolver(syntax, env.checker, env.tokens, env.table);
     this.parentResolver = new ParentContainerResolver(
       (parent) => this.parentGraphOf(parent),
+      env.table,
       (graph) => this.resolve(graph, false),
     );
   }
@@ -243,7 +247,7 @@ export class GraphAdapter {
   private build(graph: DependencyGraph, config: ConfigGraph): void {
     this.parseInto(graph, config, false, undefined, new Set([config.containerKey ?? '']));
     this.attachParent(graph, config);
-    rememberCaptureSites(graph);
+    rememberCaptureSites(graph, this.env.table);
   }
 
   private parentGraphOf(parent: ConfigGraph): DependencyGraph {
@@ -352,17 +356,24 @@ export class GraphAdapter {
    */
   private addScopeInputs(graph: DependencyGraph, config: ConfigGraph): void {
     if (!config.scopeInputs || config.scopeInputs.length === 0) return;
-    graph.scopeInputs = config.scopeInputs.map((input) => ({ ...input }));
+    const { table } = this.env;
+    graph.scopeInputs = config.scopeInputs.map((input) => {
+      const copy = { ...input };
+      const node = table.scopeInputNode(input);
+      if (node) table.recordScopeInput(copy, node);
+      return copy;
+    });
     for (const input of config.scopeInputs) {
       const definition: ServiceDefinition = {
         tokenId: input.tokenId,
-        registrationNode: input.node,
         type: 'value',
         lifecycle: 'singleton',
         isInterfaceToken: true,
         ownership: 'borrowed',
         inputSlot: input.slot,
       };
+      const inputNode = table.scopeInputNode(input);
+      if (inputNode) table.record(definition, { registrationNode: inputNode });
       this.addToGraph(false, input.tokenId, { service: definition, dependencies: [] }, graph);
     }
   }
@@ -433,7 +444,6 @@ export class GraphAdapter {
       if (this.emitMixedMultiError(isMulti, tokenId, tokenText, obj, graph)) return;
       const definition: ServiceDefinition = {
         tokenId,
-        registrationNode: obj,
         type: 'value',
         lifecycle: 'singleton',
         isInterfaceToken: collected.isInterfaceToken === true,
@@ -446,6 +456,7 @@ export class GraphAdapter {
         ownership: collected.ownership,
         isScoped,
       };
+      this.remember(definition, obj, collected, 'none');
       this.addToGraph(isMulti, tokenId, { service: definition, dependencies: [] }, graph);
       return;
     }
@@ -455,11 +466,9 @@ export class GraphAdapter {
       if (this.emitDuplicate(graph, tokenId, tokenText, isScoped, obj, sourceFile)) return;
       const definition: ServiceDefinition = {
         tokenId,
-        tokenSymbol: collected.tokenSymbol,
         tokenLocalName: collected.tokenLocalName,
         tokenBinding: collected.tokenBinding,
         tokenType: collected.tokenType,
-        registrationNode: obj,
         type: 'factory',
         lifecycle: collected.lifecycle,
         isInterfaceToken: collected.isInterfaceToken === true,
@@ -477,13 +486,14 @@ export class GraphAdapter {
         opaque: collected.opaque,
         ownership: collected.ownership,
       };
+      this.remember(definition, obj, collected, 'token');
       for (const warning of info.warnings ?? []) this.pushError(graph, warning);
       this.addToGraph(isMulti, tokenId, { service: definition, dependencies: declaredFactoryEdges(definition) }, graph);
       return;
     }
 
     // explicit / autowire
-    if (!collected.implementationSymbol) return;
+    if (!this.env.table.implementationSymbol(collected)) return;
     if (this.emitMixedMultiError(isMulti, tokenId, tokenText, obj, graph)) return;
     if (this.emitDuplicate(graph, tokenId, tokenText, isScoped, obj, sourceFile)) return;
 
@@ -495,9 +505,6 @@ export class GraphAdapter {
 
     const definition: ServiceDefinition = {
       tokenId,
-      implementationSymbol: collected.implementationSymbol,
-      tokenSymbol: collected.tokenSymbol,
-      registrationNode: obj,
       type: collected.type,
       lifecycle: collected.lifecycle,
       isInterfaceToken: collected.isInterfaceToken === true,
@@ -510,6 +517,7 @@ export class GraphAdapter {
       implementationBinding: collected.implementationBinding,
       tokenBinding: collected.tokenBinding,
     };
+    this.remember(definition, obj, collected, 'both');
     this.addToGraph(isMulti, tokenId, { service: definition, dependencies: [] }, graph);
   }
 
@@ -539,11 +547,9 @@ export class GraphAdapter {
     }
     const definition: ServiceDefinition = {
       tokenId,
-      tokenSymbol: collected.tokenSymbol,
       tokenLocalName: collected.tokenLocalName,
       tokenBinding: collected.tokenBinding,
       tokenType: collected.tokenType,
-      registrationNode: obj,
       type: 'alias',
       // A filler nobody reads: an alias is a singleton of nothing.
       lifecycle: 'singleton',
@@ -551,6 +557,7 @@ export class GraphAdapter {
       aliasTarget: collected.aliasTarget,
       isScoped,
     };
+    this.remember(definition, obj, collected, 'token');
     this.addToGraph(false, tokenId, { service: definition, dependencies: [] }, graph);
   }
 
@@ -560,7 +567,7 @@ export class GraphAdapter {
     for (const node of graph.nodes.values()) {
       const target = node.service.aliasTarget;
       if (node.service.type !== 'alias' || !target || !graph.multiNodes.has(target.tokenId)) continue;
-      const registration = node.service.registrationNode;
+      const registration = this.registrationOf(node.service);
       const anchor = isKind<ts.ObjectLiteralExpression>(this.syntax, registration, 'ObjectLiteralExpression')
         ? propertyAssignment(this.syntax, registration, 'token')
         : undefined;
@@ -592,9 +599,34 @@ export class GraphAdapter {
     return true;
   }
 
-  /** The plain facts beside the compiler objects of a registration (#315). Nothing reads them yet. */
+  /** Keeps the node of a registration beside the definition built from `collected`, with the symbols that definition names. */
+  private remember(
+    definition: ServiceDefinition,
+    registration: ts.Node,
+    collected: ServiceDefinition,
+    symbols: 'none' | 'token' | 'both',
+  ): void {
+    const { table } = this.env;
+    table.record(definition, {
+      registrationNode: registration,
+      ...(symbols === 'both' ? { implementationSymbol: table.implementationSymbol(collected) } : {}),
+      ...(symbols === 'none' ? {} : { tokenSymbol: table.tokenSymbol(collected) }),
+    });
+  }
+
+  /** The node of a registration the adapter built: always recorded before the service reaches the graph. */
+  private registrationOf(service: ServiceDefinition): ts.Node {
+    const node = this.env.table.registrationNode(service);
+    if (!node) throw new Error(`no registration node is known for '${service.tokenId}'`);
+    return node;
+  }
+
+  /** The plain facts of a registration: its classes and where it sits. The generator reads them, not the compiler objects. */
   private stampPlainFacts(service: ServiceDefinition): void {
-    const { implementationSymbol, tokenSymbol, registrationNode } = service;
+    const { table } = this.env;
+    const implementationSymbol = table.implementationSymbol(service);
+    const tokenSymbol = table.tokenSymbol(service);
+    const registrationNode = this.registrationOf(service);
     if (implementationSymbol) service.implementationClass = this.classes.of(implementationSymbol);
     if (tokenSymbol) service.tokenClass = this.classes.of(tokenSymbol);
     service.registrationOrigin = originOf(this.syntax, registrationNode);
@@ -606,7 +638,7 @@ export class GraphAdapter {
 
   private addToGraph(isMulti: boolean, tokenId: TokenId, node: DependencyNode, graph: DependencyGraph): void {
     this.stampPlainFacts(node.service);
-    stampRegistration(this.syntax, node.service, node.service.registrationNode, graph.containerKey, this.env.root);
+    stampRegistration(this.syntax, node.service, this.registrationOf(node.service), graph.containerKey, this.env.root);
     if (isMulti) {
       if (!graph.multiNodes) graph.multiNodes = new Map();
       const existing = graph.multiNodes.get(tokenId) ?? [];
@@ -689,7 +721,7 @@ export class GraphAdapter {
     assignRetention(graph);
     sealOpenParent(graph);
     if (!capture) return;
-    const validator = new DisposableTransientCaptureValidator(this.syntax, this.env.validation);
+    const validator = new DisposableTransientCaptureValidator(this.syntax, this.env.validation, this.env.table);
     const captured = validator.validateGraph(graph, () => this.parentResolver.ancestorNodes(graph));
     if (captured.length === 0) return;
     if (!graph.errors) graph.errors = [];

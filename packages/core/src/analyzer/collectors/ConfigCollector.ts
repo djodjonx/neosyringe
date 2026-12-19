@@ -4,6 +4,7 @@ import { TSContext } from '../../TSContext';
 import type { Syntax } from '../../compiler';
 import type { ConfigCollection, ConfigGraph, ExtendsLink, RejectedBuilder, ServiceDefinition, InjectionInfo, ConfigType, TokenId, AnalysisError, DiagnosticReason } from '../types';
 import type { AnalysisContext } from '../../model/analysisContext';
+import { createCompilerTable, type CompilerTableWriter } from '../compilerTable';
 import { HashUtils, TokenResolverService, DEFAULT_EXPORT_CONTAINER_NAME } from '../shared';
 import { containerKeyFor, partialInjectionsSpreadError, stampRegistration, valueCaptureFor } from '../shared/registrationGraph';
 import { buildContainerTokenView } from './resolutionUsages';
@@ -91,11 +92,13 @@ export class ConfigCollector implements IConfigCollector {
     private checker: ts.TypeChecker,
     private context: AnalysisContext,
     tokenResolverService?: TokenResolverService,
+    /** Where the nodes and the symbols of the registrations are kept. A collector on its own keeps them in a table of its own. */
+    private readonly table: CompilerTableWriter = createCompilerTable(),
   ) {
     this.syntax = TSContext.syntax();
     this.tokenResolverService = tokenResolverService ?? new TokenResolverService(checker, context.root);
     this.injectionParser = new InjectionParser(this.syntax, checker, this.tokenResolverService, this.program, context);
-    this.dependencyAnalyzer = new DependencyAnalyzer(this.syntax, checker, this.tokenResolverService);
+    this.dependencyAnalyzer = new DependencyAnalyzer(this.syntax, checker, this.tokenResolverService, this.table);
   }
 
   collect(): Map<string, ConfigGraph> {
@@ -600,13 +603,6 @@ export class ConfigCollector implements IConfigCollector {
     const parsed = result;
     const definition: ServiceDefinition = {
       tokenId: parsed.tokenId,
-      implementationSymbol: parsed.implementationSymbol
-        ? this.tokenResolverService.resolveSymbol(parsed.implementationSymbol)
-        : undefined,
-      tokenSymbol: parsed.tokenSymbol
-        ? this.tokenResolverService.resolveSymbol(parsed.tokenSymbol)
-        : undefined,
-      registrationNode: obj,
       type: parsed.registrationType,
       lifecycle: parsed.lifecycle,
       isInterfaceToken: parsed.isInterfaceToken || undefined,
@@ -637,6 +633,15 @@ export class ConfigCollector implements IConfigCollector {
         ? valueCaptureFor(containerKey, index)
         : undefined,
     };
+    this.table.record(definition, {
+      registrationNode: obj,
+      implementationSymbol: parsed.implementationSymbol
+        ? this.tokenResolverService.resolveSymbol(parsed.implementationSymbol)
+        : undefined,
+      tokenSymbol: parsed.tokenSymbol
+        ? this.tokenResolverService.resolveSymbol(parsed.tokenSymbol)
+        : undefined,
+    });
     return {
       __kind: 'info',
       definition,
@@ -1041,7 +1046,11 @@ export class ConfigCollector implements IConfigCollector {
   ): void {
     readRuntimeProfile(this.syntax, configArg, optimization);
     readInitialization(this.syntax, configArg, optimization);
-    readScopeInputs(this.syntax, configArg, optimization, (expr) => this.scopeInputTokenId(expr), this.registrationSites(config, configs, new Set()));
+    readScopeInputs(this.syntax, configArg, optimization, {
+      classify: (expr) => this.scopeInputTokenId(expr),
+      registered: this.registrationSites(config, configs, new Set()),
+      table: this.table,
+    });
     config.scopeInputs = optimization.scopeInputs;
   }
 

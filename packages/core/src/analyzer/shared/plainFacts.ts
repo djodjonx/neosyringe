@@ -7,6 +7,18 @@ import { child, children, textOfName } from './syntaxReads';
 type Compiler = typeof ts;
 
 /**
+ * The compiler objects a layer of the analyzer names without importing `typescript` itself: a node, a symbol, a program.
+ * The file `plainFacts.ts` is the one place the analyzer spells them.
+ */
+export type CompilerNode = ts.Node;
+export type CompilerSymbol = ts.Symbol;
+export type CompilerProgram = ts.Program;
+export type CompilerSourceFile = ts.SourceFile;
+export type CompilerChecker = ts.TypeChecker;
+export type CompilerType = ts.Type;
+export type CompilerCall = ts.CallExpression;
+
+/**
  * The plain facts the generator derives from the compiler objects of the graph model (#315): the class reference of a
  * symbol, where a node sits, and the position of an error. Dual write: the compiler object stays beside each fact.
  */
@@ -176,7 +188,7 @@ class References implements ClassReferences {
     const id = `${file}#${syntax.spanOf(declaration).start}`;
     const existing = this.byId.get(id);
     if (existing) return existing;
-    const reference: ClassReference = { id, name: symbol.getName(), file };
+    const reference: ClassReference = { id, name: symbol.getName(), file, path: syntax.fileNameOf(sourceFile) };
     this.describe(reference, symbol);
     if (!syntax.hasFact(sourceFile, 'isDeclarationFile') && this.fileRuns(sourceFile)) reference.loadEffect = true;
     this.byId.set(id, reference);

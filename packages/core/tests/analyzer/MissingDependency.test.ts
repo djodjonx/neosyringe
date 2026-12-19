@@ -694,8 +694,8 @@ describe('MissingDependencyValidator', () => {
     const graphErrors = (source: string) =>
       new GraphValidator().validateAll(new Analyzer(createProgram('test.ts', source), analysisContext()).extract()).errors
         .filter((error) => (error.code as string | undefined) === 'NEO_MULTI_REQUIRES_RESOLVE_ALL');
-    const shown = (errors: ReadonlyArray<{ message: string; node: ts.Node }>) =>
-      errors.map((error) => `${error.node.getStart()} ${error.message}`).sort();
+    const shown = (errors: ReadonlyArray<{ message: string; origin?: { start: number } }>) =>
+      errors.map((error) => `${error.origin?.start} ${error.message}`).sort();
 
     it('names the class of a consumer registered under an interface token, on both paths', () => {
       const source = `${HEAD}

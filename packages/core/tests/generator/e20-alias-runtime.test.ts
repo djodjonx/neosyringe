@@ -93,7 +93,7 @@ describe('E20 useExisting runtime', () => {
           // full open profile has none, its accessor builds it). The minimal profile writes none for a sync class either, its `_direct_` builds it:
           // the creators left are the registrations that are neither an alias, a parent, nor a sync class that is not multi.
           const kept = [...graphOf(env.built).nodes.values()].filter((node) => node.service.type !== 'alias' && node.service.type !== 'parent'
-            && !(cell.profile === 'minimal' && node.service.implementationSymbol !== undefined && node.service.isAsync !== true)).length;
+            && !(cell.profile === 'minimal' && node.service.implementationClass !== undefined && node.service.isAsync !== true)).length;
           const creators = membersOf(containerText(env.built), 'factory').length;
           if (cell.profile === 'minimal') expect(creators, `${name}: a creator for each registration that is no alias, parent or sync class`).toBe(kept);
           else expect(creators, `${name}: no creator for an alias`).toBeLessThanOrEqual(kept);
@@ -393,10 +393,9 @@ export const box = defineBuilderConfig({
 
   it('E20-W7 an alias of a token a parent provides is refused by the generator when no key can read it', () => {
     const graph = chainGraph(1);
-    const anchor = graph.nodes.get('T')?.service.registrationNode;
-    if (anchor === undefined) throw new Error('missing target node');
+    if (graph.nodes.get('T') === undefined) throw new Error('missing target node');
     graph.nodes.delete('T');
-    graph.nodes.set('A_0', { service: aliasService('A_0', 'FromParent', anchor), dependencies: ['FromParent'] });
+    graph.nodes.set('A_0', { service: aliasService('A_0', 'FromParent'), dependencies: ['FromParent'] });
     graph.parentProvidedTokens = new Set(['FromParent']);
     const failed = attempt(() => runGenerated(new Generator(graph, true, undefined, false, false, 'optimized')));
     expect(failed, 'no key reads a parent token that is neither resolvable by id nor a class').toContain("Cannot read 'FromParent' from a parent/legacy container for an alias");

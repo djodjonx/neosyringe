@@ -4,16 +4,24 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readTokensManifest } from '../../src/analyzer/shared/tokensManifest';
-import { declarationEmitPath, writeTokensManifest } from '../../src/generator/tokensManifest';
+import { collectTokenEntries, declarationEmitPath } from '../../src/analyzer/tokensManifestEntries';
+import { writeTokensManifest } from '../../src/generator/tokensManifest';
 import { resolveProjectConfig } from '../../src/resolveProjectConfig';
 import { emitUnderRoot } from '../emitUnderRoot';
 import { createFastProgram, warmLibCache } from '../fastProgram';
 import * as ts from 'typescript';
 import { analysisContext } from '../helpers/analysisContext';
+import type { AnalysisContext } from '../../src/model/analysisContext';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const neosyringeEntry = path.join(repoRoot, 'packages/neosyringe/src/index.ts');
 const scratch: string[] = [];
+
+/** The collection and the write, as the build runs them: the analyzer reads the program, the generator writes the entries. */
+function manifestOf(program: ts.Program, packageRoot: string, contractVersion: string, context: Partial<AnalysisContext> = {}) {
+  const { root } = analysisContext(context);
+  return writeTokensManifest({ entries: collectTokenEntries(program, packageRoot, root), packageRoot, contractVersion });
+}
 
 function writeProducer(name: string): string {
   const root = mkdtempSync(path.join(tmpdir(), `neosyringe-manifest-${name}-`));
@@ -63,11 +71,7 @@ describe('tokens manifest read and write', () => {
     const resolved = resolveProjectConfig(root);
     const program = createFastProgram(resolved.fileNames, resolved.options);
     emitUnderRoot(program, root);
-    const manifest = writeTokensManifest({
-      program,
-      packageRoot: root,
-      contractVersion: 'contract-a',
-    }, analysisContext({ root }));
+    const manifest = manifestOf(program, root, 'contract-a', { root });
     const text = `${JSON.stringify(manifest)}\n`;
     expect(readTokensManifest(text)).toEqual(manifest);
     expect(manifest.schemaVersion).toBe(1);
@@ -120,11 +124,7 @@ describe('tokens manifest read and write', () => {
     scratch.push(root);
     writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: '@acme/unit' }));
     const program = createFastProgram([], { strict: true });
-    expect(thrownMessage(() => writeTokensManifest({
-      program,
-      packageRoot: root,
-      contractVersion: '',
-    }, analysisContext()))).toBe('NEO_TOKEN_BOUNDARY_UNSUPPORTED: contract-version');
+    expect(thrownMessage(() => manifestOf(program, root, ''))).toBe('NEO_TOKEN_BOUNDARY_UNSUPPORTED: contract-version');
   });
 
   it('rejects a missing package name', () => {
@@ -132,11 +132,7 @@ describe('tokens manifest read and write', () => {
     scratch.push(root);
     writeFileSync(path.join(root, 'package.json'), JSON.stringify({ version: '0.0.0' }));
     const program = createFastProgram([], { strict: true });
-    expect(thrownMessage(() => writeTokensManifest({
-      program,
-      packageRoot: root,
-      contractVersion: 'contract-a',
-    }, analysisContext()))).toBe('missing package name');
+    expect(thrownMessage(() => manifestOf(program, root, 'contract-a'))).toBe('missing package name');
   });
 
   it('rejects a missing rootDir', () => {
@@ -147,7 +143,7 @@ describe('tokens manifest read and write', () => {
     const program = createFastProgram([fileName], { strict: true, target: ts.ScriptTarget.ES2022 });
     const source = program.getSourceFiles().find((file) => file.fileName.endsWith('token.ts'));
     expect(source).toBeDefined();
-    expect(thrownMessage(() => declarationEmitPath(program, source!, root))).toBe(
+    expect(thrownMessage(() => declarationEmitPath(program, source!.fileName, root))).toBe(
       'tsconfig rootDir and outDir or declarationDir are required for exportPath',
     );
   });
@@ -167,7 +163,7 @@ describe('tokens manifest read and write', () => {
     });
     const source = program.getSourceFiles().find((file) => file.fileName.endsWith('token.ts'));
     expect(source).toBeDefined();
-    expect(thrownMessage(() => declarationEmitPath(program, source!, root))).toBe(
+    expect(thrownMessage(() => declarationEmitPath(program, source!.fileName, root))).toBe(
       'declaration path escapes the package: ../out/token.d.ts',
     );
   });
@@ -184,11 +180,7 @@ describe('tokens manifest read and write', () => {
     const resolved = resolveProjectConfig(root);
     const program = createFastProgram(resolved.fileNames, resolved.options);
     emitUnderRoot(program, root);
-    const manifest = writeTokensManifest({
-      program,
-      packageRoot: root,
-      contractVersion: 'contract-a',
-    }, analysisContext());
+    const manifest = manifestOf(program, root, 'contract-a');
     expect(manifest.tokens.map((token) => token.exportName)).toEqual(['AToken', 'ZToken']);
     expect(manifest.tokens[0]?.typeExport).toBeUndefined();
     expect(manifest.tokens[1]?.typeExport).toEqual({ exportPath: 'dist/user.d.ts', exportName: 'User' });
@@ -198,11 +190,7 @@ describe('tokens manifest read and write', () => {
     const root = writeProducer('missing-dts');
     const resolved = resolveProjectConfig(root);
     const program = createFastProgram(resolved.fileNames, resolved.options);
-    expect(thrownMessage(() => writeTokensManifest({
-      program,
-      packageRoot: root,
-      contractVersion: 'contract-a',
-    }, analysisContext()))).toContain('run the manifest step after declaration emit; bundled declarations are not supported: per-file declaration emit required');
+    expect(thrownMessage(() => manifestOf(program, root, 'contract-a'))).toContain('run the manifest step after declaration emit; bundled declarations are not supported: per-file declaration emit required');
   });
 
   it('lists a token re-exported with export { X }', () => {
@@ -216,11 +204,7 @@ describe('tokens manifest read and write', () => {
     const resolved = resolveProjectConfig(root);
     const program = createFastProgram(resolved.fileNames, resolved.options);
     emitUnderRoot(program, root);
-    const manifest = writeTokensManifest({
-      program,
-      packageRoot: root,
-      contractVersion: 'contract-a',
-    }, analysisContext());
+    const manifest = manifestOf(program, root, 'contract-a');
     expect(manifest.tokens.map((token) => token.exportName)).toEqual(['UserToken']);
     expect(manifest.tokens[0]?.typeExport).toEqual({ exportPath: 'dist/user.d.ts', exportName: 'User' });
   });
@@ -236,11 +220,7 @@ describe('tokens manifest read and write', () => {
     const resolved = resolveProjectConfig(root);
     const program = createFastProgram(resolved.fileNames, resolved.options);
     emitUnderRoot(program, root);
-    const manifest = writeTokensManifest({
-      program,
-      packageRoot: root,
-      contractVersion: 'contract-a',
-    }, analysisContext());
+    const manifest = manifestOf(program, root, 'contract-a');
     expect(manifest.tokens.map((token) => token.exportName)).toEqual(['Token']);
   });
 
@@ -253,11 +233,7 @@ describe('tokens manifest read and write', () => {
     `);
     const resolved = resolveProjectConfig(root);
     const program = createFastProgram(resolved.fileNames, resolved.options);
-    expect(thrownMessage(() => writeTokensManifest({
-      program,
-      packageRoot: root,
-      contractVersion: 'contract-a',
-    }, analysisContext()))).toBe('export default tokens are not supported');
+    expect(thrownMessage(() => manifestOf(program, root, 'contract-a'))).toBe('export default tokens are not supported');
   });
 
   it('refuses a token held inside an exported object', () => {
@@ -269,11 +245,7 @@ describe('tokens manifest read and write', () => {
     `);
     const resolved = resolveProjectConfig(root);
     const program = createFastProgram(resolved.fileNames, resolved.options);
-    expect(thrownMessage(() => writeTokensManifest({
-      program,
-      packageRoot: root,
-      contractVersion: 'contract-a',
-    }, analysisContext()))).toBe('tokens held inside an exported object are not supported: bag');
+    expect(thrownMessage(() => manifestOf(program, root, 'contract-a'))).toBe('tokens held inside an exported object are not supported: bag');
   });
 });
 

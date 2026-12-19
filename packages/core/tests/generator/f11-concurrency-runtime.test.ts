@@ -769,7 +769,6 @@ function anchor(): ts.CallExpression {
 function asyncNode(tokenId: string, reads: string, all: boolean): DependencyNode {
   const service: ServiceDefinition = {
     tokenId,
-    registrationNode: anchor(),
     registrationId: tokenId,
     type: 'factory',
     lifecycle: 'singleton',

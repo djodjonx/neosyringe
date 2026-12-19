@@ -321,7 +321,6 @@ describe('T13 runtime proof', () => {
       valueSource: '"real-logger"',
       lifecycle: 'singleton',
       isInterfaceToken: true,
-      registrationNode: {} as ts.Node,
     };
     const graph: DependencyGraph = {
       containerId: 'Test',

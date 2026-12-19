@@ -85,10 +85,14 @@ function aliasPlanOrUndefined(graph: DependencyGraph): ReturnType<typeof aliasPl
 
 function spanOf(syntax: Syntax, node: ts.Node, root: string): SourceSpan {
   const { file, start, end } = syntax.spanOf(node);
+  return relativeSpan({ file, start, length: end - start }, root);
+}
+
+function relativeSpan(origin: { file: string; start: number; length: number }, root: string): SourceSpan {
   return {
-    file: path.relative(root, file).split(path.sep).join('/'),
-    start,
-    length: end - start,
+    file: path.relative(root, origin.file).split(path.sep).join('/'),
+    start: origin.start,
+    length: origin.length,
   };
 }
 
@@ -122,7 +126,7 @@ function providerOf(node: DependencyNode, id: string): RegistrationIR['provider'
   if (service.type === 'factory') return { kind: 'factory', expressionRef: `factory:${id}` };
   if (service.inputSlot !== undefined) return { kind: 'input', expressionRef: `input:${id}` };
   if (service.type === 'value') return { kind: 'value', expressionRef: `value:${id}` };
-  return { kind: 'class', expressionRef: service.implementationSymbol?.getName() ?? service.tokenId };
+  return { kind: 'class', expressionRef: service.implementationClass?.name ?? service.tokenId };
 }
 
 /**
@@ -198,7 +202,7 @@ export function containerIROf(syntax: Syntax, graph: DependencyGraph, root: stri
       async: service.isAsync === true,
       multi: entry.multi,
       dependencies,
-      origin: spanOf(syntax, service.registrationNode, root),
+      origin: relativeSpan(service.registrationOrigin ?? { file: '', start: 0, length: 0 }, root),
     };
   });
 

@@ -9,6 +9,7 @@ import {
   unreadableProviderDiagnostic,
 } from '../shared/registrationGraph';
 import { TokenResolverService } from '../shared/TokenResolverService';
+import type { CompilerTable } from '../compilerTable';
 
 /**
  * Service for resolving dependencies of services by analyzing constructors.
@@ -21,7 +22,7 @@ import { TokenResolverService } from '../shared/TokenResolverService';
  *
  * @example
  * ```typescript
- * const resolver = new DependencyResolver(syntax, checker, tokenResolverService);
+ * const resolver = new DependencyResolver(syntax, checker, tokenResolverService, table);
  *
  * // Resolve all dependencies in a graph
  * resolver.resolveAll(graph);
@@ -34,7 +35,8 @@ export class DependencyResolver {
   constructor(
     private readonly syntax: Syntax,
     private checker: ts.TypeChecker,
-    private tokenResolverService: TokenResolverService
+    private tokenResolverService: TokenResolverService,
+    private readonly table: CompilerTable,
   ) {}
 
   /**
@@ -123,7 +125,7 @@ export class DependencyResolver {
       return;
     }
 
-    const symbol = node.service.implementationSymbol;
+    const symbol = this.table.implementationSymbol(node.service);
     if (!symbol) return;
 
     const reading = providerClassOf(this.syntax, this.checker, symbol);
@@ -174,7 +176,8 @@ export class DependencyResolver {
   /** A provider whose constructor cannot be read is refused at the `provider`, never built blind. */
   private refuseUnreadable(node: DependencyNode, graph: DependencyGraph): void {
     if (node.service.type !== 'explicit') return;
-    const provider = providerExpressionOf(this.syntax, node.service.registrationNode);
+    const registration = this.table.registrationNode(node.service);
+    const provider = registration ? providerExpressionOf(this.syntax, registration) : undefined;
     if (!provider) return;
     const diagnostic = unreadableProviderDiagnostic(this.syntax, provider);
     if (!graph.errors) graph.errors = [];

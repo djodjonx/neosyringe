@@ -211,32 +211,13 @@ export function containerText(built: Built): string {
 // Hand-built graphs
 // ---------------------------------------------------------------------------------------------------------------
 
-function anchor(): ts.CallExpression {
-  const sourceFile = ts.createSourceFile(
-    'synthetic.ts',
-    'declare function defineBuilderConfig(config: unknown): unknown;\ndefineBuilderConfig({});\n',
-    ts.ScriptTarget.ES2022,
-    true,
-  );
-  let found: ts.CallExpression | undefined;
-  const visit = (node: ts.Node): void => {
-    if (found) return;
-    if (ts.isCallExpression(node)) found = node;
-    ts.forEachChild(node, visit);
-  };
-  visit(sourceFile);
-  if (!found) throw new Error('missing call');
-  return found;
-}
-
 /**
  * A definition of an alias of `target`. `Object.assign` keeps the helper compilable whatever the registration types
  * are: the generator reads `type` and `aliasTarget`, nothing else of it.
  */
-export function aliasService(id: string, target: string, node: ts.Node): ServiceDefinition {
+export function aliasService(id: string, target: string): ServiceDefinition {
   const base: ServiceDefinition = {
     tokenId: id,
-    registrationNode: node,
     registrationId: id,
     type: 'value',
     lifecycle: 'singleton',
@@ -250,11 +231,9 @@ export function aliasService(id: string, target: string, node: ts.Node): Service
  * `useValue`, so the generated text needs no import. Hand-built: no checker, no source file.
  */
 export function chainGraph(size: number): DependencyGraph {
-  const call = anchor();
   const nodes = new Map<string, DependencyNode>();
   const target: ServiceDefinition = {
     tokenId: 'T',
-    registrationNode: call,
     registrationId: 'T',
     type: 'value',
     lifecycle: 'singleton',
@@ -267,7 +246,7 @@ export function chainGraph(size: number): DependencyGraph {
   for (let index = 0; index < size; index += 1) {
     const id = `A_${index}`;
     const previous = index === 0 ? 'T' : `A_${index - 1}`;
-    nodes.set(id, { service: aliasService(id, previous, call), dependencies: [previous] });
+    nodes.set(id, { service: aliasService(id, previous), dependencies: [previous] });
   }
   return { containerId: 'chain', containerName: 'Chain', nodes, roots: [], sourceFileName: '/virtual/e20-chain.ts', defineBuilderConfigStart: 0 };
 }

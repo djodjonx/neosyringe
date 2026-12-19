@@ -1,14 +1,10 @@
+import { classRef } from '../helpers/classReference';
 import { describe, it, expect } from 'vitest';
 import { Generator } from '../../src/generator/Generator';
 import { DependencyGraph, DependencyNode } from '../../src/analyzer/types';
 
 describe('Generator - Factory Support', () => {
-  const createMockSymbol = (name: string) => ({
-    getName: () => name,
-    declarations: [{
-      getSourceFile: () => ({ fileName: '/mock/path.ts' })
-    }]
-  }) as any;
+  const createMockSymbol = (name: string) => classRef(name, '/mock/path.ts');
 
   it('should generate code for factory provider', () => {
     const graph: DependencyGraph = {
@@ -16,7 +12,6 @@ describe('Generator - Factory Support', () => {
         ['IConfig', {
           service: {
             tokenId: 'IConfig',
-            registrationNode: {} as any,
             type: 'factory',
             lifecycle: 'singleton',
             isInterfaceToken: true,
@@ -49,7 +44,6 @@ describe('Generator - Factory Support', () => {
         ['IDatabase', {
           service: {
             tokenId: 'IDatabase',
-            registrationNode: {} as any,
             type: 'factory',
             lifecycle: 'singleton',
             isInterfaceToken: true,
@@ -77,7 +71,6 @@ describe('Generator - Factory Support', () => {
         ['IRequest', {
           service: {
             tokenId: 'IRequest',
-            registrationNode: {} as any,
             type: 'factory',
             lifecycle: 'transient',
             isInterfaceToken: true,
@@ -104,9 +97,8 @@ describe('Generator - Factory Support', () => {
         ['UserService', {
           service: {
             tokenId: 'UserService',
-            implementationSymbol: createMockSymbol('UserService'),
-            tokenSymbol: createMockSymbol('UserService'),
-            registrationNode: {} as any,
+            implementationClass: createMockSymbol('UserService'),
+            tokenClass: createMockSymbol('UserService'),
             type: 'autowire',
             lifecycle: 'singleton',
             
@@ -130,7 +122,6 @@ describe('Generator - Factory Support', () => {
         ['IConfig', {
           service: {
             tokenId: 'IConfig',
-            registrationNode: {} as any,
             type: 'factory',
             lifecycle: 'singleton',
             isInterfaceToken: true,
@@ -142,9 +133,8 @@ describe('Generator - Factory Support', () => {
         ['AppService', {
           service: {
             tokenId: 'AppService',
-            implementationSymbol: createMockSymbol('AppService'),
-            tokenSymbol: createMockSymbol('AppService'),
-            registrationNode: {} as any,
+            implementationClass: createMockSymbol('AppService'),
+            tokenClass: createMockSymbol('AppService'),
             type: 'autowire',
             lifecycle: 'singleton',
             

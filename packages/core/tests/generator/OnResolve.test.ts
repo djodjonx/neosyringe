@@ -19,7 +19,6 @@ describe('Generator — container.on(\'resolve\', ...) (executed, not just strin
       valueSource: '"real-logger"',
       lifecycle: 'singleton',
       isInterfaceToken: true,
-      registrationNode: {} as ts.Node,
     };
     const graph: DependencyGraph = {
       containerId: 'Test',

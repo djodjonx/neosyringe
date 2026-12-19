@@ -1,8 +1,7 @@
-import type * as ts from 'typescript';
 import { dirname } from 'node:path';
 import { moduleSpecifier } from './moduleSpecifier';
-import { DependencyGraph, DependencyNode, SourceRewrite, TokenId, TypeReference } from '../model/graph';
-import { DuplicateRegistrationError, TypeMismatchError } from '../analyzer/Analyzer';
+import { ClassReference, DependencyGraph, DependencyNode, SourceRewrite, TokenId, TypeReference } from '../model/graph';
+import { DuplicateRegistrationError, TypeMismatchError } from '../model/registrationErrors';
 import { topologicalSort } from './TopologicalSorter';
 import { generateFactories, generateMultiFactories, readsParentConstructorArg, resolveTokenKey, type GetImport } from './FactoryEmitter';
 import { generateAliasMembers, generateResolveCases, transientTokenTest, generateResolveAllMethod, generateMultiResolveGuard, buildAsyncResolveGuard, containerHasParent, ctorArgReadMethod, legacyParentInterface, manyEntryGuard, parentOpenCheck, resolveListenerOverload, singleOverload, isBorrowedInstance, afterStore } from './ResolveEmitter';
@@ -34,7 +33,6 @@ import {
   type Snapshot,
   type UserCopy,
 } from './fragments';
-import { TSContext } from '../TSContext';
 import {
   artifactDescriptor,
   hashArtifactDescriptor,
@@ -43,46 +41,27 @@ import {
 } from '../model/artifactIdentity';
 
 /**
- * Returns a usable identifier name for a symbol in the context of direct symbol names
+ * Returns a usable identifier name for a class in the context of direct symbol names
  * (useDirectSymbolNames = true, i.e. the build plugin path where generated code is inlined).
  *
  * When a class is imported as a default export (`import Auth from './AuthService'`), TypeScript
- * resolves the symbol to the `"default"` export symbol — a reserved word that cannot appear
- * as an identifier in `new default(...)`. The correct name to emit is the local binding as it
- * appears in the container file (`"Auth"`), NOT the class declaration name (`"AuthService"`),
- * because only the local binding is in scope in the generated code.
- *
- * @param symbol - The resolved symbol (getName() may return "default")
- * @param localName - The local identifier name from the container file (e.g. "Auth").
- *   Captured by InjectionParser before resolveSymbol() follows the alias chain.
+ * resolves the symbol to the `"default"` export symbol: a reserved word that cannot appear
+ * as an identifier in `new default(...)`. The name to emit is then the name written at the declaration
+ * (`AuthService`), which the analysis recorded in `declaredName`. A default export with no such name keeps `default`.
  *
  * @example
  * // export default class AuthService {}
  * // import Auth from './AuthService'
- * // symbol.getName() === 'default'
- * resolveDefaultExportName(symbol, 'Auth') // → 'Auth'  ← uses local name (correct)
- * resolveDefaultExportName(symbol)         // → 'AuthService'  ← fallback (only when localName missing)
+ * // reference.name === 'default', reference.declaredName === 'AuthService'
+ * nameOf(reference) // → 'AuthService'
  */
-function resolveDefaultExportName(symbol: ts.Symbol, localName?: string): string {
-  const name = symbol.getName();
-  if (name !== 'default') return name;
-
-  // Prefer the local import identifier — it is the name actually in scope in the container file.
-  if (localName) return localName;
-
-  // Fallback: use the class/function declaration name (works when class name === import alias).
-  const decl = symbol.declarations?.[0];
-  if (!decl) return name;
-
-  if (TSContext.ts.isClassDeclaration(decl) && decl.name) {
-    return decl.name.text;
-  }
-  if (TSContext.ts.isFunctionDeclaration(decl) && decl.name) {
-    return decl.name.text;
-  }
-
-  return name;
+function nameOf(reference: ClassReference): string {
+  if (reference.name !== 'default') return reference.name;
+  return reference.declaredName ?? reference.name;
 }
+
+/** Where an error that was never stamped sits: nowhere. The position of an analysed graph always holds an origin. */
+const NO_ORIGIN = { file: '', start: 0, length: 0 };
 
 /** A file name as one spelling, so two names of one file compare equal. `undefined` stays `undefined`. */
 function normalizeFile(fileName: string | undefined): string | undefined {
@@ -219,10 +198,11 @@ export class Generator {
     // Check for analysis errors and throw the first one for CLI compatibility
     if (graph.errors && graph.errors.length > 0) {
       const firstError = graph.errors[0];
+      const position = { origin: firstError.origin ?? NO_ORIGIN, line: firstError.line ?? 0, character: firstError.character ?? 0 };
       if (firstError.type === 'duplicate') {
-        throw new DuplicateRegistrationError(firstError.message, firstError.node, firstError.sourceFile);
+        throw new DuplicateRegistrationError(firstError.message, position);
       } else if (firstError.type === 'type-mismatch') {
-        throw new TypeMismatchError(firstError.message, firstError.node, firstError.sourceFile);
+        throw new TypeMismatchError(firstError.message, position);
       }
     }
 
@@ -349,19 +329,12 @@ export class Generator {
     return render(this.build(copyFromSnapshot(snapshot)).parts, snapshot);
   }
 
-  /** The files the graph's user expressions were read from, as the analysis saw them. */
+  /**
+   * The files the user expressions are copied from. The caller gives them (`provenance.snapshot`); a graph has no tree to
+   * read them from. Absent: none, every expression is generated text and `copies` stays empty.
+   */
   private snapshotOfGraph(): Snapshot {
-    if (this.provenance?.snapshot) return this.provenance.snapshot;
-    const files = new Map<string, string>();
-    visitServices(this.graph, (node) => {
-      for (const origin of [node.service.factoryOrigin, node.service.valueOrigin]) {
-        if (!origin || files.has(origin.file)) continue;
-        // A registration is parsed from the file its origin names, so the node's file holds that text.
-        const file = node.service.registrationNode.getSourceFile?.();
-        if (file) files.set(origin.file, file.text);
-      }
-    });
-    return snapshotOfFiles(files);
+    return this.provenance?.snapshot ?? snapshotOfFiles(new Map());
   }
 
   /**
@@ -422,14 +395,14 @@ export class Generator {
     const sorted = topologicalSort(retained.nodes);
     const imports = new Map<string, string>(); // filePath -> importAliasPrefix
 
-    // Build a map from resolved symbol → local identifier name for default exports.
+    // The classes a registration names under a local name that is not the name they export: a default export.
     // InjectionParser captures the local name (e.g. "Auth" from `import Auth from './AuthService'`)
-    // before resolveSymbol() follows the alias chain and loses it.
-    const localNameBySymbol = new Map<ts.Symbol, string>();
+    // before resolveSymbol() follows the alias chain and loses it. Keyed by the identity of the class.
+    const defaultExports = new Map<string, ClassReference>();
     const indexLocalNames = (node: DependencyNode) => {
-      const { implementationSymbol, implementationLocalName, tokenSymbol, tokenLocalName } = node.service;
-      if (implementationSymbol && implementationLocalName) localNameBySymbol.set(implementationSymbol, implementationLocalName);
-      if (tokenSymbol && tokenLocalName) localNameBySymbol.set(tokenSymbol, tokenLocalName);
+      const { implementationClass, implementationLocalName, tokenClass, tokenLocalName } = node.service;
+      if (implementationClass && implementationLocalName) defaultExports.set(implementationClass.id, implementationClass);
+      if (tokenClass && tokenLocalName) defaultExports.set(tokenClass.id, tokenClass);
     };
     for (const node of retained.nodes.values()) indexLocalNames(node);
     if (retained.multiNodes) {
@@ -449,15 +422,12 @@ export class Generator {
     // an explicit namespace import is self-contained — the bundler never needs to rename it
     // and always knows what `Import_N.default` refers to.
     if (this.useDirectSymbolNames) {
-      for (const [symbol] of localNameBySymbol) {
-        const decl = symbol.declarations?.[0];
-        if (decl) {
-          const filePath = decl.getSourceFile().fileName;
-          if (!imports.has(filePath)) {
-            // Use __neo_ prefix to avoid collisions with any existing identifier in the
-            // user's file (code is injected inline, not in a separate generated file).
-            imports.set(filePath, this.importAlias(filePath, `__neo_Import_${imports.size}`));
-          }
+      for (const reference of defaultExports.values()) {
+        const filePath = reference.path;
+        if (filePath !== undefined && !imports.has(filePath)) {
+          // Use __neo_ prefix to avoid collisions with any existing identifier in the
+          // user's file (code is injected inline, not in a separate generated file).
+          imports.set(filePath, this.importAlias(filePath, `__neo_Import_${imports.size}`));
         }
       }
     }
@@ -468,63 +438,58 @@ export class Generator {
     // registers, or that a registration reaches through a namespace import (`deps.Logger`), has no binding
     // here: the output imports its file and reads the export from the namespace.
     const containerFile = normalizeFile(sourceGraph.sourceFileName);
-    const bindingBySymbol = new Map<ts.Symbol, string>();
-    const unboundSymbols = new Set<ts.Symbol>();
+    const bindingById = new Map<string, string>();
+    const unboundIds = new Set<string>();
     const indexBindings = (node: DependencyNode) => {
-      const { implementationSymbol, implementationBinding, tokenSymbol, tokenBinding } = node.service;
-      const registeredIn = normalizeFile(node.service.registrationNode?.getSourceFile?.()?.fileName);
-      // A hand-built graph has no tree to read: its names are taken as written.
+      const { implementationClass, implementationBinding, tokenClass, tokenBinding } = node.service;
+      const registeredIn = normalizeFile(node.service.registrationOrigin?.file);
+      // A hand-built graph has no origin to read: its names are taken as written.
       const readable = registeredIn !== undefined;
       const here = !readable || containerFile === undefined || registeredIn === containerFile;
-      const note = (symbol: ts.Symbol | undefined, binding: string | undefined) => {
-        if (!symbol) return;
+      const note = (reference: ClassReference | undefined, binding: string | undefined) => {
+        if (!reference) return;
         if (here && binding !== undefined) {
-          if (!bindingBySymbol.has(symbol)) bindingBySymbol.set(symbol, binding);
+          if (!bindingById.has(reference.id)) bindingById.set(reference.id, binding);
         } else if (readable) {
-          unboundSymbols.add(symbol);
+          unboundIds.add(reference.id);
         }
       };
-      note(implementationSymbol, implementationBinding);
-      note(tokenSymbol, tokenBinding);
+      note(implementationClass, implementationBinding);
+      note(tokenClass, tokenBinding);
     };
     for (const node of retained.nodes.values()) indexBindings(node);
     if (retained.multiNodes) {
       for (const nodes of retained.multiNodes.values()) nodes.forEach(indexBindings);
     }
 
-    const getImport: GetImport = (symbol: ts.Symbol): string => this.referTo(importOf(symbol));
-    const importOf = (symbol: ts.Symbol): string => {
+    const getImport: GetImport = (reference: ClassReference): string => this.referTo(importOf(reference));
+    const importOf = (reference: ClassReference): string => {
       if (this.useDirectSymbolNames) {
         // Default exports: use Import_N.default (explicit namespace import, bundler-safe).
-        if (localNameBySymbol.has(symbol)) {
-          const decl = symbol.declarations?.[0];
-          if (decl) {
-            const filePath = decl.getSourceFile().fileName;
-            const alias = imports.get(filePath);
-            if (alias) return `${alias}.default`;
-          }
+        if (defaultExports.has(reference.id)) {
+          const alias = reference.path === undefined ? undefined : imports.get(reference.path);
+          if (alias) return `${alias}.default`;
         }
         // Named exports: the local binding of the registration is stable — bundlers correctly rename all references.
-        const bound = bindingBySymbol.get(symbol);
+        const bound = bindingById.get(reference.id);
         if (bound !== undefined) return bound;
-        const declared = normalizeFile(symbol.declarations?.[0]?.getSourceFile().fileName);
-        if (unboundSymbols.has(symbol) && declared !== undefined && declared !== containerFile) {
-          return getForeignImport(symbol);
+        const declared = normalizeFile(reference.path);
+        if (unboundIds.has(reference.id) && declared !== undefined && declared !== containerFile) {
+          return getForeignImport(reference);
         }
-        return resolveDefaultExportName(symbol);
+        return nameOf(reference);
       }
-      const decl = symbol.declarations?.[0];
-      if (!decl) {
+      const filePath = reference.path;
+      if (filePath === undefined) {
         throw new Error(
-          `[Generator] Cannot resolve import for symbol '${symbol.getName()}': no declaration found. ` +
+          `[Generator] Cannot resolve import for symbol '${reference.name}': no declaration found. ` +
           `Ensure all service implementations have explicit source declarations (no ambient-only types).`
         );
       }
-      const filePath = decl.getSourceFile().fileName;
       if (!imports.has(filePath)) {
         imports.set(filePath, this.importAlias(filePath, `Import_${imports.size}`));
       }
-      return `${imports.get(filePath)}.${symbol.getName()}`;
+      return `${imports.get(filePath)}.${reference.name}`;
     };
 
     /** The namespace alias of an import of `filePath`, registered on first use. */
@@ -545,20 +510,20 @@ export class Generator {
     // class living in a useContainer parent's file is not guaranteed to be in
     // scope here at all — so the bare-identifier shortcut getImport takes for
     // same-file/named exports in inline mode is not safe to reuse for this case.
-    const getForeignImport: GetImport = (symbol: ts.Symbol): string => this.referTo(foreignImportOf(symbol));
-    const foreignImportOf = (symbol: ts.Symbol): string => {
-      const decl = symbol.declarations?.[0];
-      if (!decl) {
+    const getForeignImport: GetImport = (reference: ClassReference): string => this.referTo(foreignImportOf(reference));
+    const foreignImportOf = (reference: ClassReference): string => {
+      const filePath = reference.path;
+      if (filePath === undefined) {
         throw new Error(
-          `[Generator] Cannot resolve import for parent-provided class token '${symbol.getName()}': ` +
+          `[Generator] Cannot resolve import for parent-provided class token '${reference.name}': ` +
           `no declaration found.`
         );
       }
       // Inline, a class the container file itself declares is in scope under its own name: the file never imports itself.
-      if (this.useDirectSymbolNames && containerFile !== undefined && normalizeFile(decl.getSourceFile().fileName) === containerFile) {
-        return resolveDefaultExportName(symbol);
+      if (this.useDirectSymbolNames && containerFile !== undefined && normalizeFile(filePath) === containerFile) {
+        return nameOf(reference);
       }
-      return `${namespaceOf(decl.getSourceFile().fileName)}.${symbol.getName()}`;
+      return `${namespaceOf(filePath)}.${reference.name}`;
     };
 
     // A type in another file is named through an `import type`, kept in `typeImports` until the import lines
@@ -1346,118 +1311,15 @@ function loadEffectFiles(graph: DependencyGraph): string[] {
   const seen = new Set<string>();
   visitServices(graph, (node) => {
     if (!isUnreachable(graph, node)) return;
-    const symbol = node.service.implementationSymbol ?? node.service.tokenSymbol;
-    const declaration = symbol?.declarations?.[0];
-    if (!declaration) return;
-    const file = declaration.getSourceFile();
-    // A .d.ts is not executed. Importing it (and stripping .ts) yields a specifier no bundler resolves.
-    if (file.isDeclarationFile) return;
-    const name = file.fileName.replace(/\\/g, '/');
+    const reference = node.service.implementationClass ?? node.service.tokenClass;
+    // The analysis records the effect of the declaring file: a declaration file is not executed, so it has none.
+    if (reference?.loadEffect !== true || reference.path === undefined) return;
+    const name = reference.path.replace(/\\/g, '/');
     if (seen.has(name)) return;
     const host = graph.sourceFileName?.replace(/\\/g, '/');
     if (host && name === host) return;
-    if (!hasTopLevelEffect(file)) return;
     seen.add(name);
-    files.push(file.fileName);
+    files.push(reference.path);
   });
   return files;
-}
-
-function hasTopLevelEffect(file: ts.SourceFile): boolean {
-  for (const statement of file.statements) {
-    if (pureTopLevel(statement)) continue;
-    return true;
-  }
-  return false;
-}
-
-/** A load-time effect is anything that is not a pure declaration. ADR006 lines 35-38. */
-function pureTopLevel(statement: ts.Statement): boolean {
-  if (TSContext.ts.isInterfaceDeclaration(statement)) return true;
-  if (TSContext.ts.isTypeAliasDeclaration(statement)) return true;
-  if (TSContext.ts.isFunctionDeclaration(statement)) return true;
-  if (TSContext.ts.isImportDeclaration(statement)) return importIsTypeOnly(statement);
-  if (TSContext.ts.isExportDeclaration(statement)) return exportIsTypeOnly(statement);
-  if (TSContext.ts.isClassDeclaration(statement)) return !classRunsAtLoad(statement);
-  return false;
-}
-
-function importIsTypeOnly(statement: ts.ImportDeclaration): boolean {
-  const clause = statement.importClause;
-  if (!clause || clause.name) return false;
-  if (clause.isTypeOnly) return true;
-  const named = clause.namedBindings;
-  if (!named || !TSContext.ts.isNamedImports(named)) return false;
-  return named.elements.length > 0 && named.elements.every((element) => element.isTypeOnly);
-}
-
-function exportIsTypeOnly(statement: ts.ExportDeclaration): boolean {
-  if (statement.isTypeOnly) return true;
-  const clause = statement.exportClause;
-  if (!clause || !TSContext.ts.isNamedExports(clause)) return false;
-  return clause.elements.length > 0 && clause.elements.every((element) => element.isTypeOnly);
-}
-
-function classRunsAtLoad(statement: ts.ClassDeclaration): boolean {
-  if (decorated(statement)) return true;
-  if (definitionRunsAtLoad(statement)) return true;
-  for (const member of statement.members) {
-    if (decorated(member)) return true;
-    if (TSContext.ts.isClassStaticBlockDeclaration(member)) return true;
-    if (!TSContext.ts.isPropertyDeclaration(member) || !member.initializer) continue;
-    const flags = TSContext.ts.getCombinedModifierFlags(member);
-    if ((flags & TSContext.ts.ModifierFlags.Static) !== 0) return true;
-  }
-  return false;
-}
-
-/** A heritage call, a non-literal computed name, or a parameter decorator runs when the class is defined. */
-function definitionRunsAtLoad(statement: ts.ClassDeclaration): boolean {
-  for (const clause of statement.heritageClauses ?? []) {
-    if (clause.token !== TSContext.ts.SyntaxKind.ExtendsKeyword) continue;
-    for (const typeNode of clause.types) {
-      if (!heritageIsStable(typeNode.expression)) return true;
-    }
-  }
-  for (const member of statement.members) {
-    if (TSContext.ts.isConstructorDeclaration(member)) {
-      if (member.parameters.some((parameter) => decorated(parameter))) return true;
-      continue;
-    }
-    const name = namedMember(member);
-    if (name && computedNameRuns(name)) return true;
-  }
-  return false;
-}
-
-function heritageIsStable(expression: ts.Expression): boolean {
-  if (TSContext.ts.isIdentifier(expression)) return true;
-  if (!TSContext.ts.isPropertyAccessExpression(expression)) return false;
-  return heritageIsStable(expression.expression);
-}
-
-function namedMember(member: ts.ClassElement): ts.PropertyName | undefined {
-  if (
-    TSContext.ts.isPropertyDeclaration(member)
-    || TSContext.ts.isMethodDeclaration(member)
-    || TSContext.ts.isGetAccessorDeclaration(member)
-    || TSContext.ts.isSetAccessorDeclaration(member)
-  ) {
-    return member.name;
-  }
-  return undefined;
-}
-
-function computedNameRuns(name: ts.PropertyName): boolean {
-  if (!TSContext.ts.isComputedPropertyName(name)) return false;
-  const expression = name.expression;
-  if (TSContext.ts.isStringLiteral(expression)) return false;
-  if (TSContext.ts.isNumericLiteral(expression)) return false;
-  if (TSContext.ts.isNoSubstitutionTemplateLiteral(expression)) return false;
-  return true;
-}
-
-function decorated(node: ts.Node): boolean {
-  if (!TSContext.ts.canHaveDecorators(node)) return false;
-  return (TSContext.ts.getDecorators(node)?.length ?? 0) > 0;
 }

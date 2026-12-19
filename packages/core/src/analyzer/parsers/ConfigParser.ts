@@ -1,3 +1,4 @@
+import type { CompilerTableWriter } from '../compilerTable';
 import type * as ts from 'typescript';
 import type { Syntax } from '../../compiler';
 import { NeoTokenError } from '../errors/NeoTokenError';
@@ -300,9 +301,14 @@ export function readScopeInputs(
   syntax: Syntax,
   configObj: ts.ObjectLiteralExpression,
   target: OptimizationTarget,
-  classify: (expr: ts.Expression) => TokenId | undefined,
-  registered: ReadonlyMap<TokenId, ts.Node>,
+  reads: {
+    classify: (expr: ts.Expression) => TokenId | undefined;
+    registered: ReadonlyMap<TokenId, ts.Node>;
+    /** Keeps the node of each input beside it: the input holds none. */
+    table: CompilerTableWriter;
+  },
 ): void {
+  const { classify, registered, table } = reads;
   const initializer = literalMember(syntax, configObj, 'scopeInputs').initializer;
   if (!initializer) return;
   const sourceFile = syntax.sourceFileOf(configObj) as ts.SourceFile;
@@ -355,7 +361,9 @@ export function readScopeInputs(
       });
       continue;
     }
-    inputs.push({ tokenId, slot: inputs.length, node: element });
+    const input: ScopeInput = { tokenId, slot: inputs.length };
+    table.recordScopeInput(input, element);
+    inputs.push(input);
   }
   if (inputs.length > 0) target.scopeInputs = inputs;
 }

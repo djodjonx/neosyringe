@@ -22,10 +22,6 @@ interface CommonJsModule {
   exports: { container?: SyncContainer };
 }
 
-function registrationNode(): ts.Node {
-  return { getSourceFile: () => ({ fileName: '' }) } as unknown as ts.Node;
-}
-
 function valueService(tokenId: string, valueSource: string, isDisposable = false): ServiceDefinition {
   return {
     tokenId,
@@ -34,7 +30,6 @@ function valueService(tokenId: string, valueSource: string, isDisposable = false
     lifecycle: 'singleton',
     isInterfaceToken: true,
     isDisposable,
-    registrationNode: registrationNode(),
   };
 }
 
@@ -139,7 +134,6 @@ describe('T03 runtime', () => {
       isInterfaceToken: true,
       isDisposable: true,
       ownership: 'owned',
-      registrationNode: registrationNode(),
     });
     const graph: DependencyGraph = {
       containerId: 'Test',

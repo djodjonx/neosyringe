@@ -90,9 +90,12 @@ describe('T03 C1 one snapshot per Program', () => {
     expect(new Analyzer(after, analysisContext()).extractAll()[0]).toBe(newGraphs[0]);
     expect(newGraphs[0]).not.toBe(oldGraphs[0]);
 
+    const table = new Analyzer(after, analysisContext()).compilerTable();
     for (const graph of newGraphs) {
       for (const node of graph.nodes.values()) {
-        const file = node.service.registrationNode.getSourceFile();
+        const registration = table.registrationNode(node.service);
+        if (!registration) throw new Error(`no registration node for '${node.service.tokenId}'`);
+        const file = registration.getSourceFile();
         expect(after.getSourceFile(file.fileName)).toBe(file);
       }
     }

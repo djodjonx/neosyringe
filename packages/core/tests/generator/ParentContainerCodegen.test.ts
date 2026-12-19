@@ -1,3 +1,4 @@
+import { classRef } from '../helpers/classReference';
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
@@ -160,11 +161,7 @@ describe('FactoryEmitter — parent/legacy container wiring', () => {
         ['UserService', {
           service: {
             tokenId: 'UserService',
-            implementationSymbol: {
-              getName: () => 'UserService',
-              declarations: [{ getSourceFile: () => ({ fileName: '/src/user.ts' }) }],
-            } as unknown as ts.Symbol,
-            registrationNode: {} as ts.Node,
+            implementationClass: classRef('UserService', '/src/user.ts'),
             type: 'autowire' as const,
             lifecycle: 'singleton' as const,
           },

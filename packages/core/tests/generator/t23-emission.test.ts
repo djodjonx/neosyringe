@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { Generator } from '../../src/generator/Generator';
+import type { Snapshot } from '../../src/generator/fragments';
 import { generateFactories, resolveConstructorArgs } from '../../src/generator/FactoryEmitter';
 import type { DependencyGraph, DependencyNode, FactoryDependency, RetentionReason } from '../../src/analyzer/types';
 import { createVirtualProgram } from '../helpers/createVirtualProgram';
@@ -51,10 +52,6 @@ function load(code: string, bound: Record<string, unknown> = {}): RuntimeContain
   return container;
 }
 
-function registrationNode(): ts.Node {
-  return {} as ts.Node;
-}
-
 function dep(tokenId: string, all = false): FactoryDependency {
   return { tokenId, all, source: JSON.stringify(tokenId), containerId: 'T23' };
 }
@@ -69,7 +66,6 @@ function factoryNode(tokenId: string, factorySource: string, deps: FactoryDepend
       isInterfaceToken: true,
       ownership: 'owned',
       factoryDependencies: deps,
-      registrationNode: registrationNode(),
     },
     dependencies: deps.map((item) => item.tokenId),
   };
@@ -83,7 +79,6 @@ function valueNode(tokenId: string, valueSource: string, extra: Partial<Dependen
       valueSource,
       lifecycle: 'singleton',
       isInterfaceToken: true,
-      registrationNode: registrationNode(),
       ...extra,
     },
     dependencies: [],
@@ -230,6 +225,13 @@ const SOURCE = `
   });
 `;
 
+/** What the plugin holds for the file: the generator copies the text of a user expression from it, and from nothing else. */
+const HELD: Snapshot = { id: 'plugin', files: new Map([['container.ts', SOURCE]]) };
+
+function generatorOf(graph: DependencyGraph): Generator {
+  return new Generator(graph, false, undefined, true, false, undefined, undefined, { snapshot: HELD });
+}
+
 function analysed(): DependencyGraph {
   const graph = new Analyzer(createVirtualProgram('container.ts', SOURCE, {}), analysisContext()).extract();
   expect(graph.errors ?? []).toHaveLength(0);
@@ -262,7 +264,7 @@ describe('T23 user expressions are copies with a source range (B2)', () => {
   });
 
   it('T23-P10 generateRendered returns the code of generate() and one copy per user expression', () => {
-    const generator = new Generator(analysed(), false);
+    const generator = generatorOf(analysed());
     const rendered = generator.generateRendered();
     expect(rendered.code).toBe(generator.generate());
     const copied = rendered.copies.map((copy) => ({
@@ -280,7 +282,7 @@ describe('T23 user expressions are copies with a source range (B2)', () => {
   });
 
   it('T23-B2 the same factory text used twice is two copies of two different ranges', () => {
-    const rendered = new Generator(analysed(), false).generateRendered();
+    const rendered = generatorOf(analysed()).generateRendered();
     const provider = '() => ({ n: 1 })';
     const first = SOURCE.indexOf(provider);
     const second = SOURCE.indexOf(provider, first + 1);
@@ -295,7 +297,7 @@ describe('T23 user expressions are copies with a source range (B2)', () => {
     const graph = analysed();
     const factory = serviceOf(graph, 'Port');
     factory.factorySource = '() => ({ n: 99 })';
-    const rendered = new Generator(graph, false).generateRendered();
+    const rendered = generatorOf(graph).generateRendered();
     expect(rendered.code).toContain('const userFactory: () => unknown = () => ({ n: 99 });');
     expect(rendered.code, 'the alias of the factory context is written once, with the whole literal').toContain(
       `type NeoContainerFactoryContext = ${contextLiteral('__NeoToken', '__NeoValues')};`,
@@ -314,7 +316,7 @@ describe('T23 user expressions are copies with a source range (B2)', () => {
   });
 
   it('T23-B2 generating twice gives the same code and the same copies', () => {
-    const generator = new Generator(analysed(), false);
+    const generator = generatorOf(analysed());
     const first = generator.generateRendered();
     const second = generator.generateRendered();
     expect(second.code).toBe(first.code);

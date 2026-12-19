@@ -268,7 +268,7 @@ export class MissingDependencyValidator implements IValidator {
     const errors: AnalysisError[] = [];
     for (const edge of requiredClassEdges(info.definition)) {
       if (!multiOnly.has(edge.tokenId)) continue;
-      const consumer = consumerNameOf(info.definition);
+      const consumer = consumerNameOf(info.definition, this.dependencyAnalyzer.implementationNameOf(info.definition));
       errors.push({
         type: 'unsupported',
         code: MULTI_ONLY_CODE,

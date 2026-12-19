@@ -1,18 +1,12 @@
+import { classRef } from '../helpers/classReference';
 import { describe, it, expect } from 'vitest';
 import { Generator } from '../../src/generator/Generator';
 import { DependencyGraph, DependencyNode, ServiceDefinition, TokenId } from '../../src/analyzer/types';
 import * as ts from 'typescript';
 
-// Helper to create a mock symbol
-function createMockSymbol(name: string, filePath: string): ts.Symbol {
-  return {
-    getName: () => name,
-    declarations: [
-      {
-        getSourceFile: () => ({ fileName: filePath }),
-      },
-    ],
-  } as unknown as ts.Symbol;
+// Helper to create the reference of a class
+function createMockSymbol(name: string, filePath: string) {
+  return classRef(name, filePath);
 }
 
 // Helper to create a mock node
@@ -26,8 +20,7 @@ function createMockNode(
   return {
     service: {
       tokenId: id,
-      implementationSymbol: createMockSymbol(implName, filePath),
-      registrationNode: {} as ts.Node,
+      implementationClass: createMockSymbol(implName, filePath),
       type: type,
       lifecycle: 'singleton',
     } as ServiceDefinition,

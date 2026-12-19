@@ -6,6 +6,7 @@ import * as ts from 'typescript';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { Generator } from '../../src/generator/Generator';
+import { collectTokenEntries } from '../../src/analyzer/tokensManifestEntries';
 import { writeTokensManifest } from '../../src/generator/tokensManifest';
 import { resolveProjectConfig } from '../../src/resolveProjectConfig';
 import { TSContext } from '../../src/TSContext';
@@ -116,7 +117,7 @@ describe('F22 registrationId and the tokens manifest', () => {
       const resolved = resolveProjectConfig(root);
       const program = createFastProgram(resolved.fileNames, resolved.options);
       emitUnderRoot(program, root);
-      const manifest = writeTokensManifest({ program, packageRoot: root, contractVersion: 'contract-a' }, analysisContext({ root }));
+      const manifest = writeTokensManifest({ entries: collectTokenEntries(program, root, root), packageRoot: root, contractVersion: 'contract-a' });
       const keyOf = (exportName: string): string => {
         const entry = manifest.tokens.find((token) => token.exportName === exportName);
         if (entry === undefined) throw new Error(`the manifest has no token ${exportName}`);

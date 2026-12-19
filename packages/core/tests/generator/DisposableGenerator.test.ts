@@ -1,3 +1,4 @@
+import { classRef } from '../helpers/classReference';
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Generator } from '../../src/generator/Generator';
@@ -8,15 +9,11 @@ function mockNode(): ts.Node {
 }
 
 function classNode(tokenId: string, opts: { isDisposable?: boolean; isAsyncDisposable?: boolean; lifecycle?: 'singleton' | 'transient' } = {}): DependencyNode {
-  const implSymbol = {
-    getName: () => tokenId,
-    declarations: [{ getSourceFile: () => ({ fileName: '/src/test.ts' }) }],
-  } as unknown as ts.Symbol;
+  const implSymbol = classRef(tokenId, '/src/test.ts');
   return {
     service: {
       tokenId,
-      implementationSymbol: implSymbol,
-      registrationNode: mockNode(),
+      implementationClass: implSymbol,
       type: 'explicit',
       lifecycle: opts.lifecycle ?? 'singleton',
       isInterfaceToken: false,
@@ -80,30 +77,22 @@ describe('Generator - disposable', () => {
 
   it('should call dispose() in reverse dependency order', () => {
     // B depends on A, so A is created first → dispose order: B then A
-    const implA = {
-      getName: () => 'ServiceA',
-      declarations: [{ getSourceFile: () => ({ fileName: '/src/a.ts' }) }],
-    } as unknown as ts.Symbol;
-    const implB = {
-      getName: () => 'ServiceB',
-      declarations: [{ getSourceFile: () => ({ fileName: '/src/b.ts' }) }],
-    } as unknown as ts.Symbol;
+    const implA = classRef('ServiceA', '/src/a.ts');
+    const implB = classRef('ServiceB', '/src/b.ts');
 
     const graph: DependencyGraph = {
       containerId: 'Test',
       nodes: new Map([
         ['ServiceA', {
           service: {
-            tokenId: 'ServiceA', implementationSymbol: implA,
-            registrationNode: mockNode(), type: 'explicit',
+            tokenId: 'ServiceA', implementationClass: implA,
             lifecycle: 'singleton', isDisposable: true,
           } as ServiceDefinition,
           dependencies: [],
         }],
         ['ServiceB', {
           service: {
-            tokenId: 'ServiceB', implementationSymbol: implB,
-            registrationNode: mockNode(), type: 'explicit',
+            tokenId: 'ServiceB', implementationClass: implB,
             lifecycle: 'singleton', isDisposable: true,
           } as ServiceDefinition,
           dependencies: ['ServiceA'],
@@ -143,7 +132,6 @@ describe('Generator - disposable', () => {
         ['AsyncDep', {
           service: {
             tokenId: 'AsyncDep',
-            registrationNode: mockNode(),
             type: 'factory',
             lifecycle: 'singleton',
             isAsync: true,

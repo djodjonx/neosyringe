@@ -8,6 +8,7 @@ import {
   render,
   snapshotOfFiles,
   type Part,
+  type Snapshot,
 } from '../../src/generator/fragments';
 import type { DependencyGraph, DependencyNode, SourceOrigin, SourceRewrite } from '../../src/analyzer/types';
 import { createVirtualProgram } from '../helpers/createVirtualProgram';
@@ -58,6 +59,13 @@ const SOURCE = `
   });
 `;
 
+/** What the plugin holds for the file: the generator copies the text of a user expression from it, and from nothing else. */
+const HELD: Snapshot = { id: 'plugin', files: new Map([['container.ts', SOURCE]]) };
+
+function generatorOf(graph: DependencyGraph): Generator {
+  return new Generator(graph, false, undefined, true, false, undefined, undefined, { snapshot: HELD });
+}
+
 function analysed(): DependencyGraph {
   const graph = new Analyzer(createVirtualProgram('container.ts', SOURCE, {}), analysisContext()).extract();
   expect(graph.errors ?? []).toHaveLength(0);
@@ -88,7 +96,7 @@ describe('T23-S2 a rewrite is data on the graph: the text around it is still a c
     const graph = analysed();
     const factory = serviceOf(graph, 'Port');
     factory.factoryRewrites = [rewriteOf('() => ({ n: 1 })', '1', '99')];
-    const rendered = new Generator(graph, false).generateRendered();
+    const rendered = generatorOf(graph).generateRendered();
     expect(rendered.code).toContain('const userFactory: () => unknown = () => ({ n: 99 });');
     expect(copiedTexts(rendered.copies).filter(notTheValue)).toEqual(['() => ({ n: ', ' })']);
     expect(rendered.copies.map((copy) => rendered.code.slice(copy.generatedStart, copy.generatedStart + copy.length)))
@@ -100,7 +108,7 @@ describe('T23-S2 a rewrite is data on the graph: the text around it is still a c
     const graph = analysed();
     const factory = serviceOf(graph, 'Port');
     factory.factoryRewrites = [rewriteOf('() => ({ n: 1 })', '1', '99')];
-    new Generator(graph, false).generateRendered();
+    generatorOf(graph).generateRendered();
     expect(factory.factorySource).toBe('() => ({ n: 1 })');
   });
 
@@ -108,7 +116,7 @@ describe('T23-S2 a rewrite is data on the graph: the text around it is still a c
     const graph = analysed();
     const value = serviceOf(graph, 'Settings');
     value.valueRewrites = [rewriteOf("{ name: 'prod' }", "'prod'", "'dev'")];
-    const rendered = new Generator(graph, false).generateRendered();
+    const rendered = generatorOf(graph).generateRendered();
     expect(rendered.code).toContain("{ name: 'dev' }");
     expect(rendered.code).not.toContain("'prod'");
     expect(copiedTexts(rendered.copies).filter((text) => !text.includes('=>'))).toEqual(['{ name: ', ' }']);
@@ -119,7 +127,7 @@ describe('T23-S2 a rewrite is data on the graph: the text around it is still a c
     const graph = analysed();
     const factory = serviceOf(graph, 'Port');
     factory.factoryRewrites = [rewriteOf('() => ({ n: 1 })', '()', '(a)'), rewriteOf('() => ({ n: 1 })', '1', '7')];
-    const rendered = new Generator(graph, false).generateRendered();
+    const rendered = generatorOf(graph).generateRendered();
     // The rewrite edits the parameter list, so the factory takes a context and keeps the lease.
     expect(rendered.code).toContain(`const userFactory: ${FACTORY_TYPE} = (a) => ({ n: 7 });`);
     expect(rendered.code).toContain('__neoLease');
@@ -139,7 +147,6 @@ describe('T23-S2 a rewrite is data on the graph: the text around it is still a c
           factoryRewrites: [{ start: 21, end: 22, text: '5' }],
           lifecycle: 'singleton',
           isInterfaceToken: true,
-          registrationNode: {} as ts.Node,
         },
         dependencies: [],
       } satisfies DependencyNode]]),
@@ -166,7 +173,6 @@ describe('T23-S2 a useValue read without a capture applies its rewrite too', () 
           valueRewrites: [{ start: 9, end: 10, text: '5' }],
           lifecycle: 'singleton',
           isInterfaceToken: true,
-          registrationNode: {} as ts.Node,
         },
         dependencies: [],
       } satisfies DependencyNode]]),
@@ -256,7 +262,7 @@ describe('T23-S2 the snapshot a caller passes is the one the parts are cut from 
       nodes: new Map([...graph.nodes].map(([id, node]) => [id, node.service === factory
         ? {
           ...node,
-          service: { ...node.service, factoryOrigin: { ...origin, file: 'elsewhere.ts' }, registrationNode: {} as ts.Node },
+          service: { ...node.service, factoryOrigin: { ...origin, file: 'elsewhere.ts' } },
         }
         : node])),
     };

@@ -11,10 +11,12 @@ export function requiredClassEdges(service: ServiceDefinition): DependencyEdge[]
   return (service.dependencyEdges ?? []).filter((edge) => !edge.optional);
 }
 
-/** The class the registration builds: its implementation, else the name of its token. */
-export function consumerNameOf(service: ServiceDefinition): string {
-  const symbol = service.implementationSymbol;
-  return symbol !== undefined && typeof symbol.getName === 'function' ? symbol.getName() : getSimpleName(service.tokenId);
+/**
+ * The class the registration builds: its implementation, else the name of its token. `implementation` is the name the
+ * caller already read from the symbol of a definition that holds no class reference yet (the analyzer's collection).
+ */
+export function consumerNameOf(service: ServiceDefinition, implementation?: string): string {
+  return implementation ?? service.implementationClass?.name ?? getSimpleName(service.tokenId);
 }
 
 /** One message for both paths: the class, the parameter, the token and both fixes. */

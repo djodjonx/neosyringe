@@ -1,6 +1,4 @@
-import type * as ts from 'typescript';
-import { TSContext } from '../TSContext';
-import type { DependencyNode, ServiceDefinition, TypeReference } from '../model/graph';
+import type { ClassReference, DependencyNode, ServiceDefinition, TypeReference } from '../model/graph';
 
 /**
  * What a generated getter answers for one registration, as type text the generated file can write.
@@ -29,50 +27,39 @@ export const noProviderTypes: GetProviderTypes = () => ({});
 /** Names a type the output can refer to, or `undefined` when no import or name reaches it. */
 export type NameType = (reference: TypeReference) => string | undefined;
 
-type GetImport = (symbol: ts.Symbol) => string;
+type GetImport = (reference: ClassReference) => string;
 
 /**
  * A generic class has no single instance type to name: `InstanceType<typeof Box>` is `Box<unknown>`, which a
  * parameter typed `Box<string>` refuses. Its getters answer `unknown` and the constructor argument is narrowed.
  */
-function isGenericClass(symbol: ts.Symbol): boolean {
-  return (symbol.declarations ?? []).some((declaration) => {
-    const held = TSContext.ts.isVariableDeclaration(declaration) ? declaration.initializer : undefined;
-    const written = TSContext.ts.isClassDeclaration(declaration) ? declaration : held && TSContext.ts.isClassExpression(held) ? held : undefined;
-    return (written?.typeParameters?.length ?? 0) > 0;
-  });
+function isGenericClass(reference: ClassReference): boolean {
+  return reference.generic === true;
 }
 
 /** A provider is built with `new`, so its constructor is public: `InstanceType` accepts it. */
-function instanceOf(symbol: ts.Symbol, getImport: GetImport): string | undefined {
-  if (isGenericClass(symbol)) return undefined;
+function instanceOf(reference: ClassReference, getImport: GetImport): string | undefined {
+  if (isGenericClass(reference)) return undefined;
   // `InstanceType<typeof C>` and not `C`: `typeof C` is the value the generated code constructs, so the type
   // follows the same name (a renamed import, a namespace member).
-  return `InstanceType<typeof ${getImport(symbol)}>`;
-}
-
-/**
- * Whether the token is bound to a class declaration (the symbol is already followed through import aliases).
- * A local `const Alias = Clock`, a `let` or a property is a value: its name is not a type.
- */
-function isClassBinding(symbol: ts.Symbol): boolean {
-  return (symbol.flags & TSContext.ts.SymbolFlags.Class) !== 0;
+  return `InstanceType<typeof ${getImport(reference)}>`;
 }
 
 /**
  * The instance type of a class token, by the name the generated code reads the class with. A token is not
  * built by the output (a factory or a value stands behind it), so its constructor may be private, protected
  * or abstract: `InstanceType<typeof C>` would be a TS2344 there, the class name as a type is not. A token that
- * is not bound to a class (a value alias of one) has no type name: `undefined`, the getter answers `unknown`.
+ * is not bound to a class declaration (a value alias of one: a local `const Alias = Clock`, a `let` or a property)
+ * has no type name: `undefined`, the getter answers `unknown`.
  */
-function tokenInstance(symbol: ts.Symbol, getImport: GetImport): string | undefined {
-  if (!isClassBinding(symbol) || isGenericClass(symbol)) return undefined;
-  return getImport(symbol);
+function tokenInstance(reference: ClassReference, getImport: GetImport): string | undefined {
+  if (reference.classBinding !== true || isGenericClass(reference)) return undefined;
+  return getImport(reference);
 }
 
 /** The type a factory or a value registration is declared under, when the output can name it. */
 function declaredType(service: ServiceDefinition, getImport: GetImport, nameType: NameType): string | undefined {
-  if (service.tokenSymbol) return tokenInstance(service.tokenSymbol, getImport);
+  if (service.tokenClass) return tokenInstance(service.tokenClass, getImport);
   if (service.tokenType) return nameType(service.tokenType);
   return undefined;
 }
@@ -85,8 +72,8 @@ function declaredType(service: ServiceDefinition, getImport: GetImport, nameType
  */
 export function providerTypesOf(service: ServiceDefinition, getImport: GetImport, nameType: NameType): ProviderTypes {
   if (service.type === 'explicit' || service.type === 'autowire') {
-    if (!service.implementationSymbol) return {};
-    const type = instanceOf(service.implementationSymbol, getImport);
+    if (!service.implementationClass) return {};
+    const type = instanceOf(service.implementationClass, getImport);
     return type === undefined ? {} : { creator: type, accessor: type };
   }
   if (service.type === 'value') {
