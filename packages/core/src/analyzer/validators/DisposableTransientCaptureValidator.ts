@@ -12,6 +12,14 @@ interface Edge {
   tokenId: TokenId;
 }
 
+/** What the walk from one captor carries: the captor, the views by token, the errors found and the captures already reported. */
+interface CaptureWalk {
+  captor: View;
+  registry: Map<TokenId, View[]>;
+  errors: AnalysisError[];
+  reported: Set<string>;
+}
+
 interface View {
   tokenId: TokenId;
   name: string;
@@ -254,22 +262,14 @@ export class DisposableTransientCaptureValidator implements IValidator {
     for (const captor of captors) {
       if (!isCaptor(captor)) continue;
       const seen = new Set<TokenId>([captor.tokenId]);
-      for (const edge of captor.edges) {
-        this.descend(captor, edge.tokenId, [captor.name], seen, registry, errors, reported);
-      }
+      const walk: CaptureWalk = { captor, registry, errors, reported };
+      for (const edge of captor.edges) this.descend(walk, edge.tokenId, [captor.name], seen);
     }
     return errors;
   }
 
-  private descend(
-    captor: View,
-    tokenId: TokenId,
-    names: string[],
-    seen: Set<TokenId>,
-    registry: Map<TokenId, View[]>,
-    errors: AnalysisError[],
-    reported: Set<string>,
-  ): void {
+  private descend(walk: CaptureWalk, tokenId: TokenId, names: string[], seen: Set<TokenId>): void {
+    const { captor, registry, errors, reported } = walk;
     let targets = registry.get(tokenId);
     if ((!targets || targets.length === 0) && this.parentTokens?.has(tokenId)) {
       this.pullAncestors(registry);
@@ -287,7 +287,7 @@ export class DisposableTransientCaptureValidator implements IValidator {
       const next = new Set(seen);
       next.add(target.tokenId);
       for (const child of target.edges) {
-        this.descend(captor, child.tokenId, chain, next, registry, errors, reported);
+        this.descend(walk, child.tokenId, chain, next);
       }
     }
   }
