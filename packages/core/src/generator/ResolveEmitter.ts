@@ -454,6 +454,41 @@ function singleAccessor(a: SingleAccessor): string {
 }
 
 /**
+ * The accessors of an alias: the target read (`_direct_`) and, in the full profile, the read that fires the resolve event
+ * of the alias token (`_get_`). A single container gets the one accessor `singleAccessor` writes.
+ */
+function aliasAccessors(
+  context: EmitContext,
+  profile: DirectProfile,
+  tokenId: TokenId,
+  aliased: string,
+  tokenKey: string,
+): string[] {
+  const { graph, providerTypes, members } = context;
+  const node = graph.nodes.get(tokenId)!;
+  const returns = providerTypes(node).accessor ?? 'unknown';
+  if (profile.single) {
+    return [singleAccessor({
+      name: members.read(tokenId), returns, tokenKey, created: aliased, asType: '', mockType: '',
+      transient: true, asyncSingleton: false, builtInPlace: false, honourOverrides: false, stored: '', formatToken: context.refs.formatToken,
+    })];
+  }
+  const accessors = [`
+  private ${members.direct(tokenId)}(): ${returns} {
+    return ${aliased};
+  }`];
+  if (!profile.minimal) {
+    accessors.push(`
+  private ${members.read(tokenId)}(): ${returns} {
+    const __neoValue = this.${members.direct(tokenId)}();
+    this.notifyResolve(${tokenKey}, __neoValue);
+    return __neoValue;
+  }`);
+  }
+  return accessors;
+}
+
+/**
  * One accessor per registration, reading its own container state.
  * The cache flag is the presence of the key in `instances`, never the value, so a
  * factory that returns undefined or null runs once. Full profile adds a `_get_` twin
@@ -490,26 +525,7 @@ export function generateDirectAccessors(
     // the event of the alias token. The target is read through its `_direct_` accessor, which fires none.
     const aliased = aliasReads.get(tokenId);
     if (node.service.type === 'alias' && aliased !== undefined) {
-      const returns = providerTypes(node).accessor ?? 'unknown';
-      if (profile.single) {
-        accessors.push(singleAccessor({
-          name: members.read(tokenId), returns, tokenKey, created: aliased, asType: '', mockType: '',
-          transient: true, asyncSingleton: false, builtInPlace: false, honourOverrides: false, stored: '', formatToken,
-        }));
-        continue;
-      }
-      accessors.push(`
-  private ${members.direct(tokenId)}(): ${returns} {
-    return ${aliased};
-  }`);
-      if (!profile.minimal) {
-        accessors.push(`
-  private ${members.read(tokenId)}(): ${returns} {
-    const __neoValue = this.${members.direct(tokenId)}();
-    this.notifyResolve(${tokenKey}, __neoValue);
-    return __neoValue;
-  }`);
-      }
+      accessors.push(...aliasAccessors(context, profile, tokenId, aliased, tokenKey));
       continue;
     }
     // The target of an alias keeps the two accessors an alias reads: `_direct_` (no event) and `_get_` (the event).
