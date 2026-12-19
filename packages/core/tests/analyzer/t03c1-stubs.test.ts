@@ -60,6 +60,26 @@ function appGraph(): DependencyGraph {
 }
 
 describe('T03 C1 the new exports do something observable', () => {
+  it('P8 snapshotFor gives two programs two snapshots, and two roots two snapshots', () => {
+    const first = program();
+    const second = program();
+    const snapshot = snapshotFor(first, context());
+    // Two programs of the same text: each has its own view, so its own snapshot and its own handles.
+    const other = snapshotFor(second, context());
+    expect(other).not.toBe(snapshot);
+    expect(snapshotFor(second, context())).toBe(other);
+    expect(snapshotFor(first, context())).toBe(snapshot);
+    // One program, two project roots: the container identity depends on the root.
+    const rooted = snapshotFor(first, analysisContext({ root: `${DUMP_ROOT}/other` }));
+    expect(rooted).not.toBe(snapshot);
+    expect(snapshotFor(first, analysisContext({ root: `${DUMP_ROOT}/other` }))).toBe(rooted);
+    expect([...other.configs().values()].map((config) => config.name)).toEqual([...snapshot.configs().values()].map((config) => config.name));
+    const nodeOf = (value: typeof snapshot): unknown => [...value.configs().values()][1]?.node;
+    expect(nodeOf(snapshot)).toBeDefined();
+    expect(nodeOf(other)).not.toBe(nodeOf(snapshot));
+    expect(nodeOf(rooted)).toBe(nodeOf(snapshot));
+  });
+
   it('P8 snapshotFor returns one collected snapshot per program, validation mode and root', () => {
     const subject = program();
     const snapshot = snapshotFor(subject, context());
