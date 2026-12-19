@@ -61,6 +61,21 @@ describe('the Upgrading page and the breaking changes table', () => {
     expect(text).toContain('<<< @/../examples/new-api/migration-after.ts');
   });
 
+  it('upgrading.md keeps the guidance that the MG-46 note must not displace', () => {
+    // The note of MG-46 fits in the word cap without cutting a line a user relied on.
+    const text = read(UPGRADING);
+    for (const kept of [
+      'Drop objects resolved before the call.',
+      'with or without a symbol disposer',
+      'Add `dependencies` first: the old shape accepts it.',
+      'They give the same values.',
+      'keep the previous archives and the lockfile, and restore one consistent set of packages',
+      'in this release, and what you do',
+    ]) {
+      expect(text, kept).toContain(kept);
+    }
+  });
+
   it('upgrading.md names the five name-version pairs and fixes no version later', () => {
     const text = read(UPGRADING);
     expect(text).not.toMatch(/No version number is fixed yet/);
