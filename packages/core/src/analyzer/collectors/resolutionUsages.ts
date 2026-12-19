@@ -121,7 +121,7 @@ export function buildContainerTokenView(
   lookup?: ViewLookup,
 ): ContainerTokenView {
   const view: ContainerTokenView = { single: new Set(), multi: new Set(), closedPrivate: new Set() };
-  addView(syntax, config, allConfigs, view, new Set(), lookup);
+  addView(config, { syntax, allConfigs, lookup, view, seen: new Set() });
   // The inputs of this container only: a scope input is not something a child reads from its parent.
   for (const input of config.scopeInputs ?? []) view.single.add(input.tokenId);
   return view;
@@ -402,14 +402,17 @@ function isNeoContainerType(
   return bases.some((base) => isNeoContainerType(syntax, base, semantics, seen));
 }
 
-function addView(
-  syntax: Syntax,
-  config: ConfigGraph,
-  allConfigs: Map<string, ConfigGraph>,
-  view: ContainerTokenView,
-  seen: Set<string>,
-  lookup: ViewLookup | undefined,
-): void {
+/** What the walk of one container view carries: where configs are looked up, the view it fills and the configs seen. */
+interface ViewWalk {
+  syntax: Syntax;
+  allConfigs: Map<string, ConfigGraph>;
+  lookup: ViewLookup | undefined;
+  view: ContainerTokenView;
+  seen: Set<string>;
+}
+
+function addView(config: ConfigGraph, walk: ViewWalk): void {
+  const { syntax, allConfigs, lookup, view, seen } = walk;
   const { single, multi, closedPrivate } = view;
   const mark = config.containerKey ?? `${syntax.fileNameOf(config.sourceFile)}:${syntax.spanOf(config.node).start}`;
   if (seen.has(mark)) return;
@@ -423,7 +426,7 @@ function addView(
   }
   for (const ref of config.extendsRefs) {
     const partial = findNamedConfig(syntax, config, { name: ref, type: 'partial' }, allConfigs, lookup);
-    if (partial) addView(syntax, partial, allConfigs, view, seen, lookup);
+    if (partial) addView(partial, walk);
   }
   if (config.type !== 'builder') return;
   const parent = config.useContainerRef
@@ -434,7 +437,7 @@ function addView(
     addClosedParent(parent, single, multi, closedPrivate);
     return;
   }
-  addView(syntax, parent, allConfigs, view, seen, lookup);
+  addView(parent, walk);
 }
 
 /** A closed parent contributes its exported roots only. ADR006 lines 45-46. */
