@@ -1,5 +1,6 @@
 import path from 'node:path';
 import type * as ts from 'typescript';
+import type { Syntax } from '../compiler';
 import type { AnalysisError, DependencyGraph, DependencyNode, TokenId } from './types';
 import { stableCodeOf, stableSeverityOf } from './errors/stableDiagnostic';
 import { aliasPlanOf } from './shared/aliasLinks';
@@ -82,22 +83,21 @@ function aliasPlanOrUndefined(graph: DependencyGraph): ReturnType<typeof aliasPl
   }
 }
 
-function spanOf(node: ts.Node, root: string): SourceSpan {
-  const file = node.getSourceFile();
-  const start = node.getStart(file);
+function spanOf(syntax: Syntax, node: ts.Node, root: string): SourceSpan {
+  const { file, start, end } = syntax.spanOf(node);
   return {
-    file: path.relative(root, file.fileName).split(path.sep).join('/'),
+    file: path.relative(root, file).split(path.sep).join('/'),
     start,
-    length: node.getEnd() - start,
+    length: end - start,
   };
 }
 
-export function diagnosticIROf(error: AnalysisError, root: string): DiagnosticIR {
+export function diagnosticIROf(syntax: Syntax, error: AnalysisError, root: string): DiagnosticIR {
   return {
     code: stableCodeOf(error) ?? error.type,
     severity: stableSeverityOf(error),
     message: error.message,
-    origin: spanOf(error.node, root),
+    origin: spanOf(syntax, error.node, root),
     related: [],
     chain: error.context?.chain ? [...error.context.chain] : [],
   };
@@ -129,7 +129,7 @@ function providerOf(node: DependencyNode, id: string): RegistrationIR['provider'
  * One graph as a container IR. Registrations keep the graph's order: simple registrations first, then
  * every contribution of a multi token, in the order the graph holds them. Nothing is sorted.
  */
-export function containerIROf(graph: DependencyGraph, root: string): ContainerIR {
+export function containerIROf(syntax: Syntax, graph: DependencyGraph, root: string): ContainerIR {
   const located: Located[] = [];
   for (const [tokenId, node] of graph.nodes) located.push({ tokenId, node, multi: false, index: 0 });
   if (graph.multiNodes) {
@@ -198,7 +198,7 @@ export function containerIROf(graph: DependencyGraph, root: string): ContainerIR
       async: service.isAsync === true,
       multi: entry.multi,
       dependencies,
-      origin: spanOf(service.registrationNode, root),
+      origin: spanOf(syntax, service.registrationNode, root),
     };
   });
 
@@ -225,6 +225,6 @@ export function containerIROf(graph: DependencyGraph, root: string): ContainerIR
     ...(graph.scopeInputs && graph.scopeInputs.length > 0
       ? { inputs: graph.scopeInputs.map((input) => ({ token: input.tokenId, slot: input.slot })) }
       : {}),
-    diagnostics: (graph.errors ?? []).map((error) => diagnosticIROf(error, root)),
+    diagnostics: (graph.errors ?? []).map((error) => diagnosticIROf(syntax, error, root)),
   };
 }

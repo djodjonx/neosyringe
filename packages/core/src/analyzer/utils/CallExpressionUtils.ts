@@ -1,6 +1,7 @@
 import type * as ts from 'typescript';
-import { TSContext } from '../../TSContext';
+import type { Syntax } from '../../compiler';
 import { resolveNeoMarker } from '../shared/markerProvenance';
+import { child, isKind } from '../shared/syntaxReads';
 
 /**
  * Utility functions for identifying specific call expressions in the AST.
@@ -10,7 +11,7 @@ import { resolveNeoMarker } from '../shared/markerProvenance';
  *
  * @example
  * ```typescript
- * if (CallExpressionUtils.isDefineBuilderConfig(node)) {
+ * if (CallExpressionUtils.isDefineBuilderConfig(syntax, node)) {
  *   // Handle defineBuilderConfig call
  * }
  * ```
@@ -19,41 +20,43 @@ export class CallExpressionUtils {
   /**
    * Checks if a call expression is `defineBuilderConfig(...)`.
    *
+   * @param syntax - The reads on the syntax tree
    * @param node - The call expression to check
    * @returns True if the call is defineBuilderConfig
    *
    * @example
    * ```typescript
    * const node = ...; // defineBuilderConfig({ ... })
-   * CallExpressionUtils.isDefineBuilderConfig(node); // true
+   * CallExpressionUtils.isDefineBuilderConfig(syntax, node); // true
    * ```
    */
-  static isDefineBuilderConfig(node: ts.CallExpression, checker?: ts.TypeChecker): boolean {
+  static isDefineBuilderConfig(syntax: Syntax, node: ts.CallExpression, checker?: ts.TypeChecker): boolean {
     if (checker && typeof checker.getSymbolAtLocation === 'function') {
       return resolveNeoMarker(checker, node) === 'defineBuilderConfig';
     }
-    const expression = node.expression;
-    return TSContext.ts.isIdentifier(expression) && expression.text === 'defineBuilderConfig';
+    const expression = child<ts.Expression>(syntax, node, 'expression');
+    return isKind<ts.Identifier>(syntax, expression, 'Identifier') && syntax.literalTextOf(expression) === 'defineBuilderConfig';
   }
 
   /**
    * Checks if a call expression is `definePartialConfig(...)`.
    *
+   * @param syntax - The reads on the syntax tree
    * @param node - The call expression to check
    * @returns True if the call is definePartialConfig
    *
    * @example
    * ```typescript
    * const node = ...; // definePartialConfig({ ... })
-   * CallExpressionUtils.isDefinePartialConfig(node); // true
+   * CallExpressionUtils.isDefinePartialConfig(syntax, node); // true
    * ```
    */
-  static isDefinePartialConfig(node: ts.CallExpression, checker?: ts.TypeChecker): boolean {
+  static isDefinePartialConfig(syntax: Syntax, node: ts.CallExpression, checker?: ts.TypeChecker): boolean {
     if (checker && typeof checker.getSymbolAtLocation === 'function') {
       return resolveNeoMarker(checker, node) === 'definePartialConfig';
     }
-    const expression = node.expression;
-    return TSContext.ts.isIdentifier(expression) && expression.text === 'definePartialConfig';
+    const expression = child<ts.Expression>(syntax, node, 'expression');
+    return isKind<ts.Identifier>(syntax, expression, 'Identifier') && syntax.literalTextOf(expression) === 'definePartialConfig';
   }
 
   /**
@@ -61,32 +64,35 @@ export class CallExpressionUtils {
    *
    * Used to declare tokens provided by legacy containers.
    *
+   * @param syntax - The reads on the syntax tree
    * @param node - The call expression to check
    * @returns True if the call is declareContainerTokens
    *
    * @example
    * ```typescript
    * const node = ...; // declareContainerTokens<{ ILogger: ILogger }>()
-   * CallExpressionUtils.isDeclareContainerTokens(node); // true
+   * CallExpressionUtils.isDeclareContainerTokens(syntax, node); // true
    * ```
    */
-  static isDeclareContainerTokens(node: ts.CallExpression, checker?: ts.TypeChecker): boolean {
+  static isDeclareContainerTokens(syntax: Syntax, node: ts.CallExpression, checker?: ts.TypeChecker): boolean {
     if (checker && typeof checker.getSymbolAtLocation === 'function') {
       return resolveNeoMarker(checker, node) === 'declareContainerTokens';
     }
-    return TSContext.ts.isIdentifier(node.expression) &&
-           node.expression.text === 'declareContainerTokens';
+    const expression = child<ts.Expression>(syntax, node, 'expression');
+    return isKind<ts.Identifier>(syntax, expression, 'Identifier') &&
+           syntax.literalTextOf(expression) === 'declareContainerTokens';
   }
 
   /**
    * Checks if a call expression is any NeoSyringe config call.
    *
+   * @param syntax - The reads on the syntax tree
    * @param node - The call expression to check
    * @returns True if the call is a NeoSyringe config function
    */
-  static isConfigCall(node: ts.CallExpression, checker?: ts.TypeChecker): boolean {
-    return this.isDefineBuilderConfig(node, checker) ||
-           this.isDefinePartialConfig(node, checker) ||
-           this.isDeclareContainerTokens(node, checker);
+  static isConfigCall(syntax: Syntax, node: ts.CallExpression, checker?: ts.TypeChecker): boolean {
+    return this.isDefineBuilderConfig(syntax, node, checker) ||
+           this.isDefinePartialConfig(syntax, node, checker) ||
+           this.isDeclareContainerTokens(syntax, node, checker);
   }
 }

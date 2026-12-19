@@ -1,5 +1,7 @@
 import type * as ts from 'typescript';
 import { TSContext } from '../../TSContext';
+import type { Syntax } from '../../compiler';
+import { child } from './syntaxReads';
 
 /**
  * Name of a partial listed in `extends`.
@@ -7,28 +9,26 @@ import { TSContext } from '../../TSContext';
  * uses the variable that declares the partial, the same symbol walk as
  * `ConfigParser.parsePartialConfig`. Any other declaration is not a ref.
  */
-export function extendsReferenceName(checker: ts.TypeChecker, element: ts.Expression): string | undefined {
-  if (TSContext.ts.isIdentifier(element)) return element.text;
-  if (!TSContext.ts.isPropertyAccessExpression(element)) return undefined;
-  const located = element.name;
+export function extendsReferenceName(syntax: Syntax, checker: ts.TypeChecker, element: ts.Expression): string | undefined {
+  if (syntax.is(element, 'Identifier')) return syntax.literalTextOf(element);
+  if (!syntax.is(element, 'PropertyAccessExpression')) return undefined;
+  const located = child<ts.Node>(syntax, element, 'name');
+  if (located === undefined) return undefined;
   const symbol = checker.getSymbolAtLocation(located);
   if (!symbol) return undefined;
   const resolved = resolveAlias(checker, symbol);
   const declaration = resolved.valueDeclaration ?? resolved.declarations?.[0];
-  if (
-    declaration
-    && TSContext.ts.isVariableDeclaration(declaration)
-    && TSContext.ts.isIdentifier(declaration.name)
-  ) {
-    return declaration.name.text;
+  if (declaration && syntax.is(declaration, 'VariableDeclaration')) {
+    const name = child(syntax, declaration, 'name');
+    if (name !== undefined && syntax.is(name, 'Identifier')) return syntax.literalTextOf(name);
   }
   return undefined;
 }
 
 /** Text of an `extends` element, as the consumer wrote it (`P.part`, `p`, `part`). */
-export function extendsCaptureText(element: ts.Expression): string | undefined {
-  if (TSContext.ts.isIdentifier(element) || TSContext.ts.isPropertyAccessExpression(element)) {
-    return element.getText();
+export function extendsCaptureText(syntax: Syntax, element: ts.Expression): string | undefined {
+  if (syntax.is(element, 'Identifier') || syntax.is(element, 'PropertyAccessExpression')) {
+    return syntax.textOf(element);
   }
   return undefined;
 }

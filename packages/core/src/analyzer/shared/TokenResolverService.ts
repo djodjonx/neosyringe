@@ -1,11 +1,13 @@
 import type * as ts from 'typescript';
+import type { Syntax } from '../../compiler';
 import { TSContext } from '../../TSContext';
 import { INTERFACE_TOKEN_UNFOLLOWED, NeoTokenError } from '../errors/NeoTokenError';
 import type { TokenId } from '../types';
 import { HashUtils } from './HashUtils';
 import { type ILogger, consoleLogger } from './Logger';
 import { resolveNeoMarker } from './markerProvenance';
-import { TOKEN_DESCRIPTOR_SCHEMA, canonicalDescriptor, canonicalParts } from './tokenDescriptor';
+import { child, children } from './syntaxReads';
+import { TOKEN_DESCRIPTOR_SCHEMA, canonicalDescriptorWith, canonicalPartsWith } from './tokenDescriptor';
 import { boundaryUnsupported, publishedValueToken } from './tokensManifest';
 import type { ManifestCache, PackageCopies, PublishedTokenRef } from './tokensManifest';
 
@@ -33,6 +35,7 @@ import type { ManifestCache, PackageCopies, PublishedTokenRef } from './tokensMa
  */
 export class TokenResolverService {
   private static readonly MAX_ALIAS_CHAIN_DEPTH = 20;
+  private readonly syntax: Syntax;
   private readonly hashFn: ((value: string) => string) | undefined;
   private readonly descriptors = new Map<string, string>();
   /** packageName + descriptor → contractVersion. A second contract is refused. */
@@ -50,6 +53,7 @@ export class TokenResolverService {
     private readonly logger: ILogger = consoleLogger,
     options?: { hash?: (value: string) => string },
   ) {
+    this.syntax = TSContext.syntax();
     this.hashFn = options?.hash;
   }
 
@@ -84,7 +88,7 @@ export class TokenResolverService {
 
   /** Canonical descriptor. Same text as `canonicalDescriptor`, and nothing is claimed. */
   describeType(type: ts.Type): string {
-    return canonicalDescriptor(this.checker, type, this.root);
+    return canonicalDescriptorWith(this.syntax, this.checker, type, this.root);
   }
 
   /**
@@ -130,13 +134,13 @@ export class TokenResolverService {
   private unwrap(node: ts.Expression): ts.Expression {
     let expr = node;
     while (
-      TSContext.ts.isParenthesizedExpression(expr) ||
-      TSContext.ts.isAsExpression(expr) ||
-      TSContext.ts.isTypeAssertionExpression(expr) ||
-      TSContext.ts.isNonNullExpression(expr) ||
-      (TSContext.ts.isSatisfiesExpression && TSContext.ts.isSatisfiesExpression(expr))
+      this.syntax.is(expr, 'ParenthesizedExpression') ||
+      this.syntax.is(expr, 'AsExpression') ||
+      this.syntax.is(expr, 'TypeAssertionExpression') ||
+      this.syntax.is(expr, 'NonNullExpression') ||
+      this.syntax.is(expr, 'SatisfiesExpression')
     ) {
-      expr = expr.expression;
+      expr = child<ts.Expression>(this.syntax, expr, 'expression') as ts.Expression;
     }
     return expr;
   }
@@ -149,13 +153,13 @@ export class TokenResolverService {
   private follow(node: ts.Expression, depth: number): ts.Expression | undefined {
     if (depth > TokenResolverService.MAX_ALIAS_CHAIN_DEPTH) return undefined;
     const expr = this.unwrap(node);
-    if (TSContext.ts.isCallExpression(expr)) return expr;
+    if (this.syntax.is(expr, 'CallExpression')) return expr;
 
     let next: ts.Expression | undefined;
-    if (TSContext.ts.isIdentifier(expr)) {
-      next = this.resolveIdentifierToInitializer(expr);
-    } else if (TSContext.ts.isPropertyAccessExpression(expr) || TSContext.ts.isElementAccessExpression(expr)) {
-      next = this.resolveMemberToInitializer(expr, depth);
+    if (this.syntax.is(expr, 'Identifier')) {
+      next = this.resolveIdentifierToInitializer(expr as ts.Identifier);
+    } else if (this.syntax.is(expr, 'PropertyAccessExpression') || this.syntax.is(expr, 'ElementAccessExpression')) {
+      next = this.resolveMemberToInitializer(expr as ts.PropertyAccessExpression | ts.ElementAccessExpression, depth);
     }
     if (!next) return undefined;
     return this.follow(next, depth + 1) ?? next;
@@ -163,11 +167,12 @@ export class TokenResolverService {
 
   /** The expression a declaration holds: a variable initializer or the value of `export default`. */
   private getVariableInitializer(decl: ts.Declaration): ts.Expression | undefined {
-    if (TSContext.ts.isVariableDeclaration(decl) && decl.initializer) {
-      return decl.initializer;
+    if (this.syntax.is(decl, 'VariableDeclaration')) {
+      const initializer = child<ts.Expression>(this.syntax, decl, 'initializer');
+      if (initializer) return initializer;
     }
-    if (TSContext.ts.isExportAssignment(decl) && !decl.isExportEquals) {
-      return decl.expression;
+    if (this.syntax.is(decl, 'ExportAssignment') && !this.syntax.hasFact(decl, 'isExportEquals')) {
+      return child<ts.Expression>(this.syntax, decl, 'expression');
     }
     return undefined;
   }
@@ -211,9 +216,15 @@ export class TokenResolverService {
 
   /** The name a member read spells out: `.Logger`, `['Logger']`. A computed name is not one. */
   private memberName(access: ts.PropertyAccessExpression | ts.ElementAccessExpression): string | undefined {
-    if (TSContext.ts.isPropertyAccessExpression(access)) return access.name.text;
-    const argument = this.unwrap(access.argumentExpression);
-    if (TSContext.ts.isStringLiteral(argument) || TSContext.ts.isNoSubstitutionTemplateLiteral(argument)) return argument.text;
+    if (this.syntax.is(access, 'PropertyAccessExpression')) {
+      const name = child(this.syntax, access, 'name');
+      return name === undefined ? undefined : this.syntax.literalTextOf(name);
+    }
+    const argumentExpression = child<ts.Expression>(this.syntax, access, 'argumentExpression') as ts.Expression;
+    const argument = this.unwrap(argumentExpression);
+    if (this.syntax.is(argument, 'StringLiteral') || this.syntax.is(argument, 'NoSubstitutionTemplateLiteral')) {
+      return this.syntax.literalTextOf(argument);
+    }
     return undefined;
   }
 
@@ -241,22 +252,27 @@ export class TokenResolverService {
     const name = this.memberName(access);
     if (name === undefined) return undefined;
 
-    const moduleMember = this.moduleMemberInitializer(access.expression, name);
+    const target = child<ts.Expression>(this.syntax, access, 'expression') as ts.Expression;
+    const moduleMember = this.moduleMemberInitializer(target, name);
     if (moduleMember) return moduleMember;
 
-    const object = this.objectLiteralOf(access.expression, depth);
+    const object = this.objectLiteralOf(target, depth);
     if (!object) return undefined;
 
     // The last write wins, like the object does. A spread after the member may overwrite it with a value this read
     // cannot see: no id is promised, and the read ends in the refusal of an unfollowed interface token.
     let found: ts.ObjectLiteralElementLike | undefined;
-    for (const prop of object.properties) {
-      if (TSContext.ts.isSpreadAssignment(prop)) found = undefined;
-      else if (prop.name && this.propertyNameText(prop.name) === name) found = prop;
+    for (const prop of children<ts.ObjectLiteralElementLike>(this.syntax, object, 'properties')) {
+      if (this.syntax.is(prop, 'SpreadAssignment')) {
+        found = undefined;
+        continue;
+      }
+      const propName = child<ts.PropertyName>(this.syntax, prop, 'name');
+      if (propName && this.propertyNameText(propName) === name) found = prop;
     }
     if (!found) return undefined;
-    if (TSContext.ts.isPropertyAssignment(found)) return found.initializer;
-    if (TSContext.ts.isShorthandPropertyAssignment(found)) {
+    if (this.syntax.is(found, 'PropertyAssignment')) return child<ts.Expression>(this.syntax, found, 'initializer');
+    if (this.syntax.is(found, 'ShorthandPropertyAssignment')) {
       const symbol = this.checker.getShorthandAssignmentValueSymbol(found);
       return symbol ? this.initializerOfSymbol(this.unalias(symbol)) : undefined;
     }
@@ -265,12 +281,12 @@ export class TokenResolverService {
 
   private propertyNameText(name: ts.PropertyName): string | undefined {
     if (
-      TSContext.ts.isIdentifier(name) ||
-      TSContext.ts.isStringLiteral(name) ||
-      TSContext.ts.isNoSubstitutionTemplateLiteral(name) ||
-      TSContext.ts.isNumericLiteral(name)
+      this.syntax.is(name, 'Identifier') ||
+      this.syntax.is(name, 'StringLiteral') ||
+      this.syntax.is(name, 'NoSubstitutionTemplateLiteral') ||
+      this.syntax.is(name, 'NumericLiteral')
     ) {
-      return name.text;
+      return this.syntax.literalTextOf(name);
     }
     return undefined;
   }
@@ -278,7 +294,7 @@ export class TokenResolverService {
   /** The initializer of `name` exported by the module `expression` names (`import * as T`), or `undefined`. */
   private moduleMemberInitializer(expression: ts.Expression, name: string): ts.Expression | undefined {
     const object = this.unwrap(expression);
-    if (!TSContext.ts.isIdentifier(object)) return undefined;
+    if (!this.syntax.is(object, 'Identifier')) return undefined;
     const symbol = this.checker.getSymbolAtLocation(object);
     if (!symbol) return undefined;
     const target = this.unalias(symbol);
@@ -291,11 +307,11 @@ export class TokenResolverService {
   /** The object literal an expression holds, through consts, imports, members and the wrappers around the literal. */
   private objectLiteralOf(expression: ts.Expression, depth: number): ts.ObjectLiteralExpression | undefined {
     const expr = this.unwrap(expression);
-    if (TSContext.ts.isObjectLiteralExpression(expr)) return expr;
+    if (this.syntax.is(expr, 'ObjectLiteralExpression')) return expr as ts.ObjectLiteralExpression;
     const followed = this.follow(expr, depth + 1);
     if (!followed) return undefined;
     const held = this.unwrap(followed);
-    return TSContext.ts.isObjectLiteralExpression(held) ? held : undefined;
+    return this.syntax.is(held, 'ObjectLiteralExpression') ? (held as ts.ObjectLiteralExpression) : undefined;
   }
 
   /**
@@ -313,8 +329,8 @@ export class TokenResolverService {
    * ```
    */
   isUseInterfaceCall(node: ts.Expression | undefined): node is ts.CallExpression {
-    if (!node || !TSContext.ts.isCallExpression(node)) return false;
-    return resolveNeoMarker(this.checker, node) === 'useInterface';
+    if (!node || !this.syntax.is(node, 'CallExpression')) return false;
+    return resolveNeoMarker(this.checker, node as ts.CallExpression) === 'useInterface';
   }
 
   /**
@@ -332,8 +348,8 @@ export class TokenResolverService {
    * ```
    */
   isUsePropertyCall(node: ts.Expression | undefined): node is ts.CallExpression {
-    if (!node || !TSContext.ts.isCallExpression(node)) return false;
-    return resolveNeoMarker(this.checker, node) === 'useProperty';
+    if (!node || !this.syntax.is(node, 'CallExpression')) return false;
+    return resolveNeoMarker(this.checker, node as ts.CallExpression) === 'useProperty';
   }
 
   /**
@@ -358,16 +374,17 @@ export class TokenResolverService {
    * ```
    */
   extractInterfaceTokenId(node: ts.CallExpression): TokenId {
-    if (!node.typeArguments || node.typeArguments.length === 0) {
-      const sf = node.getSourceFile();
-      const { line, character } = sf.getLineAndCharacterOfPosition(node.getStart());
+    const typeArguments = children<ts.TypeNode>(this.syntax, node, 'typeArguments');
+    if (typeArguments.length === 0) {
+      const sf = this.syntax.sourceFileOf(node);
+      const { line, character } = this.syntax.positionOf(sf, this.syntax.spanOf(node).start);
       throw new Error(
         `useInterface() must have a type argument — e.g. useInterface<IMyService>(). ` +
-        `Found at ${sf.fileName}:${line + 1}:${character + 1}`
+        `Found at ${this.syntax.fileNameOf(sf)}:${line + 1}:${character + 1}`
       );
     }
 
-    const typeNode = node.typeArguments[0];
+    const typeNode = typeArguments[0];
     const type = this.checker.getTypeFromTypeNode(typeNode);
     return this.getTypeId(type);
   }
@@ -392,22 +409,23 @@ export class TokenResolverService {
    * ```
    */
   extractPropertyTokenId(node: ts.CallExpression): TokenId {
-    if (node.arguments.length < 2) {
+    const args = children<ts.Expression>(this.syntax, node, 'arguments');
+    if (args.length < 2) {
       throw new Error('useProperty requires two arguments: (Class, paramName)');
     }
 
-    const classArg = node.arguments[0];
-    const nameArg = node.arguments[1];
+    const classArg = args[0];
+    const nameArg = args[1];
 
-    if (!TSContext.ts.isIdentifier(classArg)) {
+    if (!this.syntax.is(classArg, 'Identifier')) {
       throw new Error('useProperty first argument must be a class identifier.');
     }
 
-    if (!TSContext.ts.isStringLiteral(nameArg)) {
+    if (!this.syntax.is(nameArg, 'StringLiteral')) {
       throw new Error('useProperty second argument must be a string literal.');
     }
 
-    const paramName = nameArg.text;
+    const paramName = this.syntax.literalTextOf(nameArg) as string;
     const classType = this.checker.getTypeAtLocation(classArg);
     return this.getPropertyTokenId(classType, paramName);
   }
@@ -417,7 +435,7 @@ export class TokenResolverService {
    * Format: `PropertyToken:${className}.${param}_${hash}`.
    */
   getPropertyTokenId(classType: ts.Type, paramName: string): TokenId {
-    const classParts = canonicalParts(this.checker, classType, { root: this.root, valueClass: true });
+    const classParts = canonicalPartsWith(this.syntax, this.checker, classType, { root: this.root, valueClass: true });
     const propDescriptor = `${TOKEN_DESCRIPTOR_SCHEMA}|prop|${classParts.descriptor}|${escapeParam(paramName)}`;
     const propHash = HashUtils.hashDescriptor(propDescriptor, this.hashFn);
     const propId = `PropertyToken:${classParts.name}.${paramName}_${propHash}`;
@@ -448,7 +466,7 @@ export class TokenResolverService {
    * ```
    */
   getTypeId(type: ts.Type): TokenId {
-    const parts = canonicalParts(this.checker, type, { root: this.root, manifestCache: this.manifestCache, packageCopies: this.packageCopies });
+    const parts = canonicalPartsWith(this.syntax, this.checker, type, { root: this.root, manifestCache: this.manifestCache, packageCopies: this.packageCopies });
     return this.emit(parts.name, parts.descriptor, parts.published);
   }
 
@@ -471,7 +489,7 @@ export class TokenResolverService {
    */
   getTypeIdFromConstructor(type: ts.Type, at?: ts.Node): TokenId {
     this.refuseInterfaceToken(type, at);
-    const parts = canonicalParts(this.checker, type, { root: this.root, valueClass: true, manifestCache: this.manifestCache, packageCopies: this.packageCopies });
+    const parts = canonicalPartsWith(this.syntax, this.checker, type, { root: this.root, valueClass: true, manifestCache: this.manifestCache, packageCopies: this.packageCopies });
     return this.emit(parts.name, parts.descriptor, parts.published);
   }
 
@@ -486,7 +504,7 @@ export class TokenResolverService {
     if (!brand || !site) return;
     const brandType = this.checker.getTypeOfSymbolAtLocation(brand, site);
     if (!brandType.isStringLiteral() || brandType.value !== 'InterfaceToken') return;
-    const text = at?.getText();
+    const text = at === undefined ? undefined : this.syntax.textOf(at);
     throw new NeoTokenError(
       'NEO_TOKEN_UNSUPPORTED',
       `NEO_TOKEN_UNSUPPORTED: ${INTERFACE_TOKEN_UNFOLLOWED}${text === undefined ? '' : ` '${text}'`}: the build cannot follow it to its useInterface<T>() call`,
@@ -557,7 +575,7 @@ export class TokenResolverService {
       return this.extractPropertyTokenId(node);
     }
 
-    const published = publishedValueToken(this.checker, tokenNode, this.root, this.manifestCache);
+    const published = publishedValueToken(this.syntax, this.checker, tokenNode, this.root, this.manifestCache);
     if (published) return this.emit(published.name, published.descriptor, published.published);
 
     // Case: Class (direct reference)

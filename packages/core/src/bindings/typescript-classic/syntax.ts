@@ -63,7 +63,7 @@ function textReads(): Pick<Syntax, 'spanOf' | 'textOf' | 'literalTextOf' | 'file
       return typeof text === 'string' ? text : undefined;
     },
     fileNameOf: (file) => asFile(file).fileName,
-    fullTextOf: (file) => asFile(file).getText(),
+    fullTextOf: (file) => asFile(file).text,
     positionOf: (file, offset) => asFile(file).getLineAndCharacterOfPosition(offset),
   };
 }

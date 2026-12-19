@@ -31,7 +31,7 @@ beforeAll(() => {
   };
   const program = createFastProgram([], options);
   const checker = program.getTypeChecker();
-  dependencyAnalyzer = new DependencyAnalyzer(checker, new TokenResolverService(checker, process.cwd()));
+  dependencyAnalyzer = new DependencyAnalyzer(TSContext.syntax(), checker, new TokenResolverService(checker, process.cwd()));
 });
 
 function anchor(): { sourceFile: ts.SourceFile; call: ts.CallExpression } {

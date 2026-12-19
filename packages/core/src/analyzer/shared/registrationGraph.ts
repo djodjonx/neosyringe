@@ -1,5 +1,6 @@
 import type * as ts from 'typescript';
 import { TSContext } from '../../TSContext';
+import type { SourceFileRef, Syntax } from '../../compiler';
 import type {
   ConstructorDiagnostic,
   ConstructorSignature,
@@ -10,7 +11,15 @@ import type {
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { HashUtils } from './HashUtils';
 import { declarationOrigin } from './tokenDescriptor';
+import { child, children, isKind, parent, textOfName } from './syntaxReads';
 import type { TokenResolverService } from './TokenResolverService';
+
+/** What a constructor reading needs besides the class: the tree, the checker and the token service. */
+interface Reading {
+  readonly syntax: Syntax;
+  readonly checker: ts.TypeChecker;
+  readonly tokens: TokenResolverService;
+}
 
 interface ParameterSlot {
   name: string;
@@ -20,20 +29,20 @@ interface ParameterSlot {
 }
 
 /** `${project-relative POSIX path}:${node start}`. Stable across two runs of one program. */
-export function registrationIdFor(file: ts.SourceFile, node: ts.Node, root: string): string {
-  return `${declarationOrigin(file.fileName, root)}:${node.getStart()}`;
+export function registrationIdFor(syntax: Syntax, file: SourceFileRef, node: ts.Node, root: string): string {
+  return `${declarationOrigin(syntax.fileNameOf(file), root)}:${syntax.spanOf(node).start}`;
 }
 
 /**
  * Hash of the project-relative POSIX path, the call position and the config text.
  * The container name is not an input. The result is not an absolute path.
  */
-export function containerKeyFor(node: ts.Node, root: string): string {
-  const sourceFile = node.getSourceFile();
+export function containerKeyFor(syntax: Syntax, node: ts.Node, root: string): string {
+  const sourceFile = syntax.sourceFileOf(node);
   return HashUtils.generateContainerId(
-    declarationOrigin(sourceFile.fileName, root),
-    node.getStart(),
-    node.getText(),
+    declarationOrigin(syntax.fileNameOf(sourceFile), root),
+    syntax.spanOf(node).start,
+    syntax.textOf(node),
   );
 }
 
@@ -53,16 +62,19 @@ export function valueCaptureFor(
 
 /** A spread shifts runtime indexes, so a partial useValue capture would read the wrong element. */
 export function partialInjectionsSpreadError(
+  syntax: Syntax,
   elements: readonly ts.Expression[],
 ): { code: 'NEO_CONFIG_UNSUPPORTED'; message: string; node: ts.Node } | undefined {
   let spread: ts.Node | undefined;
   let useValue = false;
   for (const element of elements) {
-    if (TSContext.ts.isSpreadElement(element)) spread = element;
-    if (!TSContext.ts.isObjectLiteralExpression(element)) continue;
-    for (const prop of element.properties) {
-      if (!TSContext.ts.isPropertyAssignment(prop) || !TSContext.ts.isIdentifier(prop.name)) continue;
-      if (prop.name.text === 'useValue') useValue = true;
+    if (syntax.is(element, 'SpreadElement')) spread = element;
+    if (!syntax.is(element, 'ObjectLiteralExpression')) continue;
+    for (const prop of children(syntax, element, 'properties')) {
+      if (!syntax.is(prop, 'PropertyAssignment')) continue;
+      const key = child(syntax, prop, 'name');
+      if (key === undefined || !syntax.is(key, 'Identifier')) continue;
+      if (syntax.literalTextOf(key) === 'useValue') useValue = true;
     }
   }
   if (!spread || !useValue) return undefined;
@@ -75,12 +87,13 @@ export function partialInjectionsSpreadError(
 
 /** Owns the registration in `containerKey`. A value records that key as its capture. */
 export function stampRegistration(
+  syntax: Syntax,
   definition: ServiceDefinition,
   node: ts.Node,
   containerKey: string | undefined,
   root: string,
 ): void {
-  definition.registrationId = registrationIdFor(node.getSourceFile(), node, root);
+  definition.registrationId = registrationIdFor(syntax, syntax.sourceFileOf(node), node, root);
   if (definition.ownership !== 'borrowed') definition.ownership = 'owned';
   if (definition.type === 'value') {
     definition.capturedInContainerId = containerKey;
@@ -101,39 +114,45 @@ export function declaredFactoryEdges(definition: ServiceDefinition): TokenId[] {
 export type ClassLike = ts.ClassDeclaration | ts.ClassExpression;
 
 /** The const a class expression is the initializer of, or `undefined` for any other position. */
-function holdingConst(expression: ts.ClassExpression): ts.VariableDeclaration | undefined {
-  const holder = expression.parent;
-  if (!TSContext.ts.isVariableDeclaration(holder) || holder.initializer !== expression) return undefined;
-  if (!TSContext.ts.isIdentifier(holder.name)) return undefined;
-  const list = holder.parent;
-  if (!TSContext.ts.isVariableDeclarationList(list)) return undefined;
-  return (list.flags & TSContext.ts.NodeFlags.Const) !== 0 ? holder : undefined;
+function holdingConst(syntax: Syntax, expression: ts.ClassExpression): ts.VariableDeclaration | undefined {
+  const holder = parent<ts.Node>(syntax, expression);
+  if (!isKind<ts.VariableDeclaration>(syntax, holder, 'VariableDeclaration') || child(syntax, holder, 'initializer') !== expression) return undefined;
+  const holderName = child(syntax, holder, 'name');
+  if (holderName === undefined || !syntax.is(holderName, 'Identifier')) return undefined;
+  const list = parent(syntax, holder);
+  if (list === undefined || !syntax.is(list, 'VariableDeclarationList')) return undefined;
+  return syntax.hasFact(list, 'isConst') ? holder : undefined;
 }
 
 /** The name the class answers to: a class expression answers to the const that holds it, a declaration to its own. */
-export function classNameOf(classDecl: ClassLike): string {
-  if (TSContext.ts.isClassExpression(classDecl)) {
-    const holder = holdingConst(classDecl);
-    if (holder && TSContext.ts.isIdentifier(holder.name)) return holder.name.text;
+export function classNameOf(syntax: Syntax, classDecl: ClassLike): string {
+  if (syntax.is(classDecl, 'ClassExpression')) {
+    const holder = holdingConst(syntax, classDecl as ts.ClassExpression);
+    const holderName = holder && child(syntax, holder, 'name');
+    if (holderName && syntax.is(holderName, 'Identifier')) return textOfName(syntax, holderName);
   }
-  return classDecl.name?.text ?? 'Anonymous';
+  const own = child(syntax, classDecl, 'name');
+  return (own && syntax.literalTextOf(own)) ?? 'Anonymous';
 }
 
 /** The name node whose symbol is the class value: the class name, or the name of the const that holds it. */
-function classNameNode(classDecl: ClassLike): ts.Identifier | undefined {
-  if (classDecl.name) return classDecl.name;
-  if (!TSContext.ts.isClassExpression(classDecl)) return undefined;
-  const holder = holdingConst(classDecl);
-  return holder && TSContext.ts.isIdentifier(holder.name) ? holder.name : undefined;
+function classNameNode(syntax: Syntax, classDecl: ClassLike): ts.Identifier | undefined {
+  const own = child<ts.Identifier>(syntax, classDecl, 'name');
+  if (own) return own;
+  if (!syntax.is(classDecl, 'ClassExpression')) return undefined;
+  const holder = holdingConst(syntax, classDecl as ts.ClassExpression);
+  const holderName = holder && child<ts.Identifier>(syntax, holder, 'name');
+  return holderName && syntax.is(holderName, 'Identifier') ? holderName : undefined;
 }
 
 /**
  * The instance type a property token is keyed on. A class expression has none: a property token names a class
  * declaration, so no `useProperty` reaches a parameter of a class expression.
  */
-function instanceTypeOf(checker: ts.TypeChecker, classDecl: ClassLike): ts.Type | undefined {
-  if (TSContext.ts.isClassExpression(classDecl)) return undefined;
-  return classDecl.name ? checker.getTypeAtLocation(classDecl.name) : undefined;
+function instanceTypeOf(syntax: Syntax, checker: ts.TypeChecker, classDecl: ClassLike): ts.Type | undefined {
+  if (syntax.is(classDecl, 'ClassExpression')) return undefined;
+  const name = child<ts.Node>(syntax, classDecl, 'name');
+  return name ? checker.getTypeAtLocation(name) : undefined;
 }
 
 /** What the build can read of a provider symbol: a class, nothing to read, or a value whose constructor it cannot read. */
@@ -147,18 +166,15 @@ export type ProviderClass =
  * Any other value (a mixin call, an alias of a class, a declared constructor type) is unreadable, unless its type
  * is a constructor with no parameter: nothing to inject, so nothing to read. A symbol with no value has no constructor.
  */
-export function providerClassOf(checker: ts.TypeChecker, symbol: ts.Symbol): ProviderClass {
+export function providerClassOf(syntax: Syntax, checker: ts.TypeChecker, symbol: ts.Symbol): ProviderClass {
   const declarations = symbol.getDeclarations() ?? [];
-  const declaration = declarations.find((candidate) => TSContext.ts.isClassDeclaration(candidate));
+  const declaration = declarations.find((candidate) => syntax.is(candidate, 'ClassDeclaration'));
   if (declaration) return { kind: 'class', node: declaration as ts.ClassDeclaration };
   for (const candidate of declarations) {
-    if (
-      TSContext.ts.isVariableDeclaration(candidate)
-      && candidate.initializer
-      && TSContext.ts.isClassExpression(candidate.initializer)
-      && holdingConst(candidate.initializer) === candidate
-    ) {
-      return { kind: 'class', node: candidate.initializer };
+    if (!syntax.is(candidate, 'VariableDeclaration')) continue;
+    const initializer = child(syntax, candidate, 'initializer');
+    if (isKind<ts.ClassExpression>(syntax, initializer, 'ClassExpression') && holdingConst(syntax, initializer) === candidate) {
+      return { kind: 'class', node: initializer };
     }
   }
   if ((symbol.flags & TSContext.ts.SymbolFlags.Value) === 0 || declarations.length === 0) return { kind: 'none' };
@@ -170,25 +186,23 @@ export function providerClassOf(checker: ts.TypeChecker, symbol: ts.Symbol): Pro
 }
 
 /** The `provider` expression of a registration object literal. */
-export function providerExpressionOf(registration: ts.Node): ts.Expression | undefined {
-  if (!TSContext.ts.isObjectLiteralExpression(registration)) return undefined;
-  for (const property of registration.properties) {
-    if (
-      TSContext.ts.isPropertyAssignment(property)
-      && TSContext.ts.isIdentifier(property.name)
-      && property.name.text === 'provider'
-    ) {
-      return property.initializer;
+export function providerExpressionOf(syntax: Syntax, registration: ts.Node): ts.Expression | undefined {
+  if (!syntax.is(registration, 'ObjectLiteralExpression')) return undefined;
+  for (const property of children(syntax, registration, 'properties')) {
+    if (!syntax.is(property, 'PropertyAssignment')) continue;
+    const name = child(syntax, property, 'name');
+    if (name !== undefined && syntax.is(name, 'Identifier') && syntax.literalTextOf(name) === 'provider') {
+      return child<ts.Expression>(syntax, property, 'initializer');
     }
   }
   return undefined;
 }
 
 /** The refusal of a provider whose constructor the build cannot read. The node is the `provider` expression. */
-export function unreadableProviderDiagnostic(provider: ts.Node): ConstructorDiagnostic {
+export function unreadableProviderDiagnostic(syntax: Syntax, provider: ts.Node): ConstructorDiagnostic {
   return {
     code: 'NEO_CONFIG_UNSUPPORTED',
-    message: `NEO_CONFIG_UNSUPPORTED: provider '${provider.getText()}' is not a class declaration or a const class expression, so its constructor cannot be read. Use a class declaration, or register it with useFactory: true.`,
+    message: `NEO_CONFIG_UNSUPPORTED: provider '${syntax.textOf(provider)}' is not a class declaration or a const class expression, so its constructor cannot be read. Use a class declaration, or register it with useFactory: true.`,
     node: provider,
   };
 }
@@ -200,21 +214,22 @@ export function unreadableProviderDiagnostic(provider: ts.Node): ConstructorDiag
  * contributes only its own parameters.
  */
 export function resolveConstructorSignature(
+  syntax: Syntax,
   checker: ts.TypeChecker,
   tokens: TokenResolverService,
   classDecl: ClassLike,
   knownTokenIds?: Set<TokenId>,
 ): ConstructorSignature {
-  const className = classNameOf(classDecl);
-  const instanceType = instanceTypeOf(checker, classDecl);
-  const ownCtor = implementationConstructor(classDecl);
+  const className = classNameOf(syntax, classDecl);
+  const instanceType = instanceTypeOf(syntax, checker, classDecl);
+  const ownCtor = implementationConstructor(syntax, classDecl);
+  const reading: Reading = { syntax, checker, tokens };
   if (!ownCtor) {
-    return inheritedConstructorSignature(checker, tokens, classDecl, knownTokenIds, className, instanceType);
+    return inheritedConstructorSignature(reading, classDecl, knownTokenIds, className, instanceType);
   }
   return signatureFromSlots(
-    checker,
-    tokens,
-    slotsFromConstructor(checker, ownCtor),
+    reading,
+    slotsFromConstructor(syntax, checker, ownCtor),
     'declared',
     className,
     instanceType,
@@ -222,39 +237,38 @@ export function resolveConstructorSignature(
   );
 }
 
-function implementationConstructor(classDecl: ClassLike): ts.ConstructorDeclaration | undefined {
-  const constructors = classDecl.members.filter((member) =>
-    TSContext.ts.isConstructorDeclaration(member),
+function implementationConstructor(syntax: Syntax, classDecl: ClassLike): ts.ConstructorDeclaration | undefined {
+  const constructors = children<ts.ClassElement>(syntax, classDecl, 'members').filter((member) =>
+    syntax.is(member, 'Constructor'),
   ) as ts.ConstructorDeclaration[];
   if (constructors.length === 0) return undefined;
-  return constructors.find((constructor) => constructor.body !== undefined) ?? constructors[constructors.length - 1];
+  return constructors.find((constructor) => child(syntax, constructor, 'body') !== undefined) ?? constructors[constructors.length - 1];
 }
 
 function inheritedConstructorSignature(
-  checker: ts.TypeChecker,
-  tokens: TokenResolverService,
+  reading: Reading,
   classDecl: ClassLike,
   knownTokenIds: Set<TokenId> | undefined,
   className: string,
   instanceType: ts.Type | undefined,
 ): ConstructorSignature {
-  const nameNode = classNameNode(classDecl);
+  const { syntax, checker } = reading;
+  const nameNode = classNameNode(syntax, classDecl);
   const classSymbol = nameNode ? checker.getSymbolAtLocation(nameNode) : undefined;
   const staticType = classSymbol ? checker.getTypeOfSymbolAtLocation(classSymbol, classDecl) : undefined;
   const signature = widestSignature(staticType?.getConstructSignatures() ?? []);
   const declaration = signature?.getDeclaration();
-  if (signature && declaration && TSContext.ts.isConstructorDeclaration(declaration)) {
+  if (signature && declaration && syntax.is(declaration, 'Constructor')) {
     return signatureFromSlots(
-      checker,
-      tokens,
-      slotsFromSignature(checker, signature),
+      reading,
+      slotsFromSignature(syntax, checker, signature),
       'inherited',
       className,
       instanceType,
       knownTokenIds,
     );
   }
-  if (isUnresolvedMixin(checker, classDecl)) {
+  if (isUnresolvedMixin(syntax, checker, classDecl)) {
     return {
       edges: [],
       diagnostics: [{
@@ -273,39 +287,42 @@ function widestSignature(signatures: readonly ts.Signature[]): ts.Signature | un
   }, undefined);
 }
 
-function isUnresolvedMixin(checker: ts.TypeChecker, classDecl: ClassLike): boolean {
-  const heritage = classDecl.heritageClauses?.find(
-    (clause) => clause.token === TSContext.ts.SyntaxKind.ExtendsKeyword,
-  )?.types[0];
+function isUnresolvedMixin(syntax: Syntax, checker: ts.TypeChecker, classDecl: ClassLike): boolean {
+  const extendsClause = children(syntax, classDecl, 'heritageClauses').find(
+    (clause) => syntax.tokenOf(clause) === 'ExtendsKeyword',
+  );
+  const heritage = extendsClause && children<ts.ExpressionWithTypeArguments>(syntax, extendsClause, 'types')[0];
   if (!heritage) return false;
   const baseType = checker.getTypeFromTypeNode(heritage);
   const flags = TSContext.ts.TypeFlags;
   return (baseType.flags & flags.Any) !== 0 || (baseType.flags & flags.TypeParameter) !== 0;
 }
 
-function slotsFromConstructor(checker: ts.TypeChecker, constructor: ts.ConstructorDeclaration): ParameterSlot[] {
-  return constructor.parameters.map((parameter, index) => ({
-    name: parameterName(parameter.name),
+function slotsFromConstructor(syntax: Syntax, checker: ts.TypeChecker, constructor: ts.ConstructorDeclaration): ParameterSlot[] {
+  return children<ts.ParameterDeclaration>(syntax, constructor, 'parameters').map((parameter, index) => ({
+    name: parameterName(syntax, parameter),
     declaration: parameter,
-    type: slotType(checker, parameter),
+    type: slotType(syntax, checker, parameter),
     index,
   }));
 }
 
 /** Annotation first: `flag?: boolean` stays `boolean`, and `{ a }: Logger` still has a type. */
-function slotType(checker: ts.TypeChecker, parameter: ts.ParameterDeclaration): ts.Type | undefined {
-  if (parameter.type) return checker.getTypeFromTypeNode(parameter.type);
-  if (TSContext.ts.isIdentifier(parameter.name)) {
-    const named = checker.getSymbolAtLocation(parameter.name);
+function slotType(syntax: Syntax, checker: ts.TypeChecker, parameter: ts.ParameterDeclaration): ts.Type | undefined {
+  const annotation = child<ts.TypeNode>(syntax, parameter, 'type');
+  if (annotation) return checker.getTypeFromTypeNode(annotation);
+  const parameterNameNode = child<ts.Node>(syntax, parameter, 'name');
+  if (parameterNameNode && syntax.is(parameterNameNode, 'Identifier')) {
+    const named = checker.getSymbolAtLocation(parameterNameNode);
     if (named) return checker.getTypeOfSymbol(named);
   }
   return checker.getTypeAtLocation(parameter);
 }
 
-function slotsFromSignature(checker: ts.TypeChecker, signature: ts.Signature): ParameterSlot[] {
+function slotsFromSignature(syntax: Syntax, checker: ts.TypeChecker, signature: ts.Signature): ParameterSlot[] {
   return signature.getParameters().map((parameterSymbol, index) => {
     const valueDeclaration = parameterSymbol.valueDeclaration;
-    const declaration = valueDeclaration && TSContext.ts.isParameter(valueDeclaration)
+    const declaration = isKind<ts.ParameterDeclaration>(syntax, valueDeclaration, 'Parameter')
       ? valueDeclaration
       : undefined;
     return {
@@ -318,8 +335,7 @@ function slotsFromSignature(checker: ts.TypeChecker, signature: ts.Signature): P
 }
 
 function signatureFromSlots(
-  checker: ts.TypeChecker,
-  tokens: TokenResolverService,
+  reading: Reading,
   slots: readonly ParameterSlot[],
   origin: DependencyEdge['origin'],
   className: string,
@@ -329,14 +345,13 @@ function signatureFromSlots(
   const edges: DependencyEdge[] = [];
   const diagnostics: ConstructorDiagnostic[] = [];
   for (const slot of slots) {
-    pushSlot(checker, tokens, slot, origin, className, instanceType, knownTokenIds, edges, diagnostics);
+    pushSlot(reading, slot, origin, className, instanceType, knownTokenIds, edges, diagnostics);
   }
   return { edges, diagnostics };
 }
 
 function pushSlot(
-  checker: ts.TypeChecker,
-  tokens: TokenResolverService,
+  reading: Reading,
   slot: ParameterSlot,
   origin: DependencyEdge['origin'],
   className: string,
@@ -345,8 +360,9 @@ function pushSlot(
   edges: DependencyEdge[],
   diagnostics: ConstructorDiagnostic[],
 ): void {
+  const { syntax, checker, tokens } = reading;
   const { name, declaration, type, index } = slot;
-  if (declaration?.dotDotDotToken) {
+  if (declaration && child(syntax, declaration, 'dotDotDotToken')) {
     diagnostics.push({
       code: 'NEO_CONFIG_UNSUPPORTED',
       message: `Constructor '${className}' parameter '${name}' is a rest parameter`,
@@ -354,9 +370,9 @@ function pushSlot(
     });
     return;
   }
-  const optional = parameterIsOptional(declaration, type);
+  const optional = parameterIsOptional(syntax, declaration, type);
   if (takePropertyToken(tokens, name, index, optional, origin, instanceType, knownTokenIds, edges)) return;
-  if (!declaration?.type && !optional) {
+  if (!(declaration && child(syntax, declaration, 'type')) && !optional) {
     reportMissingType(diagnostics, className, name);
     return;
   }
@@ -439,16 +455,19 @@ function reportMissingType(
   });
 }
 
-function parameterName(name: ts.BindingName): string {
-  return TSContext.ts.isIdentifier(name) ? name.text : name.getText();
+function parameterName(syntax: Syntax, parameter: ts.ParameterDeclaration): string {
+  const name = child(syntax, parameter, 'name');
+  if (name === undefined) return '';
+  return syntax.is(name, 'Identifier') ? textOfName(syntax, name) : syntax.textOf(name);
 }
 
 function parameterIsOptional(
+  syntax: Syntax,
   declaration: ts.ParameterDeclaration | undefined,
   type: ts.Type | undefined,
 ): boolean {
-  if (declaration?.questionToken) return true;
-  if (declaration?.initializer) return true;
+  if (declaration && child(syntax, declaration, 'questionToken')) return true;
+  if (declaration && child(syntax, declaration, 'initializer')) return true;
   if (!type?.isUnion()) return false;
   return type.types.some((part) => (part.flags & TSContext.ts.TypeFlags.Undefined) !== 0);
 }

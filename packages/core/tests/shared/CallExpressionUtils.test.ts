@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { CallExpressionUtils } from '../../src/analyzer/utils/CallExpressionUtils';
 import * as ts from 'typescript';
+import { TSContext } from '../../src/TSContext';
 
 describe('CallExpressionUtils', () => {
   /**
@@ -28,7 +29,7 @@ describe('CallExpressionUtils', () => {
       const callExpr = createCallExpression(code);
 
       expect(callExpr).toBeTruthy();
-      expect(CallExpressionUtils.isDefineBuilderConfig(callExpr!)).toBe(true);
+      expect(CallExpressionUtils.isDefineBuilderConfig(TSContext.syntax(), callExpr!)).toBe(true);
     });
 
     it('should return false for other calls', () => {
@@ -36,7 +37,7 @@ describe('CallExpressionUtils', () => {
       const callExpr = createCallExpression(code);
 
       expect(callExpr).toBeTruthy();
-      expect(CallExpressionUtils.isDefineBuilderConfig(callExpr!)).toBe(false);
+      expect(CallExpressionUtils.isDefineBuilderConfig(TSContext.syntax(), callExpr!)).toBe(false);
     });
 
     it('should return false for non-identifier expressions', () => {
@@ -44,7 +45,7 @@ describe('CallExpressionUtils', () => {
       const callExpr = createCallExpression(code);
 
       expect(callExpr).toBeTruthy();
-      expect(CallExpressionUtils.isDefineBuilderConfig(callExpr!)).toBe(false);
+      expect(CallExpressionUtils.isDefineBuilderConfig(TSContext.syntax(), callExpr!)).toBe(false);
     });
   });
 
@@ -54,7 +55,7 @@ describe('CallExpressionUtils', () => {
       const callExpr = createCallExpression(code);
 
       expect(callExpr).toBeTruthy();
-      expect(CallExpressionUtils.isDefinePartialConfig(callExpr!)).toBe(true);
+      expect(CallExpressionUtils.isDefinePartialConfig(TSContext.syntax(), callExpr!)).toBe(true);
     });
 
     it('should return false for other calls', () => {
@@ -62,7 +63,7 @@ describe('CallExpressionUtils', () => {
       const callExpr = createCallExpression(code);
 
       expect(callExpr).toBeTruthy();
-      expect(CallExpressionUtils.isDefinePartialConfig(callExpr!)).toBe(false);
+      expect(CallExpressionUtils.isDefinePartialConfig(TSContext.syntax(), callExpr!)).toBe(false);
     });
   });
 
@@ -72,7 +73,7 @@ describe('CallExpressionUtils', () => {
       const callExpr = createCallExpression(code);
 
       expect(callExpr).toBeTruthy();
-      expect(CallExpressionUtils.isDeclareContainerTokens(callExpr!)).toBe(true);
+      expect(CallExpressionUtils.isDeclareContainerTokens(TSContext.syntax(), callExpr!)).toBe(true);
     });
 
     it('should return false for other calls', () => {
@@ -80,7 +81,7 @@ describe('CallExpressionUtils', () => {
       const callExpr = createCallExpression(code);
 
       expect(callExpr).toBeTruthy();
-      expect(CallExpressionUtils.isDeclareContainerTokens(callExpr!)).toBe(false);
+      expect(CallExpressionUtils.isDeclareContainerTokens(TSContext.syntax(), callExpr!)).toBe(false);
     });
   });
 
@@ -90,7 +91,7 @@ describe('CallExpressionUtils', () => {
       const callExpr = createCallExpression(code);
 
       expect(callExpr).toBeTruthy();
-      expect(CallExpressionUtils.isConfigCall(callExpr!)).toBe(true);
+      expect(CallExpressionUtils.isConfigCall(TSContext.syntax(), callExpr!)).toBe(true);
     });
 
     it('should return true for definePartialConfig', () => {
@@ -98,7 +99,7 @@ describe('CallExpressionUtils', () => {
       const callExpr = createCallExpression(code);
 
       expect(callExpr).toBeTruthy();
-      expect(CallExpressionUtils.isConfigCall(callExpr!)).toBe(true);
+      expect(CallExpressionUtils.isConfigCall(TSContext.syntax(), callExpr!)).toBe(true);
     });
 
     it('should return true for declareContainerTokens', () => {
@@ -106,7 +107,7 @@ describe('CallExpressionUtils', () => {
       const callExpr = createCallExpression(code);
 
       expect(callExpr).toBeTruthy();
-      expect(CallExpressionUtils.isConfigCall(callExpr!)).toBe(true);
+      expect(CallExpressionUtils.isConfigCall(TSContext.syntax(), callExpr!)).toBe(true);
     });
 
     it('should return false for other calls', () => {
@@ -114,7 +115,7 @@ describe('CallExpressionUtils', () => {
       const callExpr = createCallExpression(code);
 
       expect(callExpr).toBeTruthy();
-      expect(CallExpressionUtils.isConfigCall(callExpr!)).toBe(false);
+      expect(CallExpressionUtils.isConfigCall(TSContext.syntax(), callExpr!)).toBe(false);
     });
   });
 });

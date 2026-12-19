@@ -1,5 +1,6 @@
 import type * as ts from 'typescript';
 import { TSContext } from '../TSContext';
+import type { Syntax } from '../compiler';
 import type { AnalysisError, ConfigCollection, ConfigGraph, DependencyGraph } from './types';
 import { assertAnalysisContext, type AnalysisContext } from '../model/analysisContext';
 import { ConfigCollector } from './collectors';
@@ -120,7 +121,7 @@ export interface ProjectSnapshot {
 }
 
 /** One diagnostic per file, registration and captured token, when errors are listed together. */
-export function listedCaptures(errors: readonly AnalysisError[]): AnalysisError[] {
+export function listedCaptures(syntax: Syntax, errors: readonly AnalysisError[]): AnalysisError[] {
   const seen = new Set<string>();
   const kept: AnalysisError[] = [];
   for (const error of errors) {
@@ -128,7 +129,7 @@ export function listedCaptures(errors: readonly AnalysisError[]): AnalysisError[
       kept.push(error);
       continue;
     }
-    const key = `${error.sourceFile.fileName}:${error.node.getStart()}\0${error.context?.tokenText ?? ''}`;
+    const key = `${syntax.fileNameOf(error.sourceFile)}:${syntax.spanOf(error.node).start}\0${error.context?.tokenText ?? ''}`;
     if (seen.has(key)) continue;
     seen.add(key);
     kept.push(error);
@@ -143,20 +144,20 @@ export function analysisCounters(): { collections: number } {
   return { collections: collectionsBuilt };
 }
 
-function createSnapshot(program: ts.Program, context: AnalysisContext): ProjectSnapshot {
+function createSnapshot(syntax: Syntax, program: ts.Program, context: AnalysisContext): ProjectSnapshot {
   const { validation } = context;
   const checker = program.getTypeChecker();
   const tokens = new TokenResolverService(checker, context.root);
-  const errorFormatter = new ErrorFormatter();
-  const dependencyAnalyzer = new DependencyAnalyzer(checker, tokens);
-  const missingDeps = new MissingDependencyValidator(errorFormatter, dependencyAnalyzer, checker, context);
+  const errorFormatter = new ErrorFormatter(syntax);
+  const dependencyAnalyzer = new DependencyAnalyzer(syntax, checker, tokens);
+  const missingDeps = new MissingDependencyValidator(syntax, errorFormatter, dependencyAnalyzer, checker, context);
   const tokenResolver = new TokenResolver();
   const validator = new CompositeValidator([
     new DuplicateValidator(errorFormatter),
-    new TypeValidator(checker, errorFormatter, tokens),
+    new TypeValidator(syntax, checker, errorFormatter, tokens),
     missingDeps,
     new CycleValidator(dependencyAnalyzer),
-    new DisposableTransientCaptureValidator(validation),
+    new DisposableTransientCaptureValidator(syntax, validation),
   ]);
   const env = { checker, tokens, validation, root: context.root };
 
@@ -165,11 +166,11 @@ function createSnapshot(program: ts.Program, context: AnalysisContext): ProjectS
       ++collectionsBuilt;
       return new ConfigCollector(program, checker, context, tokens).collectAll();
     },
-    files: () => program.getSourceFiles().filter((file) => !file.isDeclarationFile).map((file) => file.fileName),
+    files: () => program.getSourceFiles().filter((file) => !syntax.hasFact(file, 'isDeclarationFile')).map((file) => syntax.fileNameOf(file)),
     validateFile: (_program, collection, fileName) => {
       const allConfigs = collection.configs;
       const errors: AnalysisError[] = [];
-      const configsInFile = [...allConfigs.values()].filter((config) => config.sourceFile.fileName === fileName);
+      const configsInFile = [...allConfigs.values()].filter((config) => syntax.fileNameOf(config.sourceFile) === fileName);
       for (const config of configsInFile) {
         const context: ValidationContext = { allConfigs };
         if (config.type === 'builder') {
@@ -197,14 +198,14 @@ function createSnapshot(program: ts.Program, context: AnalysisContext): ProjectS
         errors.push(...validator.validate(config, context));
       }
       for (const entry of collection.rejected) {
-        if (entry.node.getSourceFile().fileName !== fileName) continue;
+        if (syntax.fileNameOf(syntax.sourceFileOf(entry.node)) !== fileName) continue;
         if (entry.reason === 'shape') {
           errors.push({
             type: 'unsupported',
             code: 'NEO_CONFIG_UNSUPPORTED',
             message: UNSUPPORTED_SHAPE_MESSAGE,
             node: entry.node,
-            sourceFile: entry.node.getSourceFile(),
+            sourceFile: syntax.sourceFileOf(entry.node) as ts.SourceFile,
             context: { reason: 'container-shape' },
           });
           continue;
@@ -215,20 +216,20 @@ function createSnapshot(program: ts.Program, context: AnalysisContext): ProjectS
           code: 'NEO_CONFIG_UNSUPPORTED',
           message: `analysis failed: ${error instanceof Error ? error.message : String(error)}`,
           node: entry.node,
-          sourceFile: entry.node.getSourceFile(),
+          sourceFile: syntax.sourceFileOf(entry.node) as ts.SourceFile,
         });
       }
       const sourceFile = program.getSourceFile(fileName);
-      if (sourceFile && !sourceFile.isDeclarationFile) {
+      if (sourceFile && !syntax.hasFact(sourceFile, 'isDeclarationFile')) {
         errors.push(...missingDeps.validateResolutionUsages(sourceFile, allConfigs));
       }
-      return stampErrors(listedCaptures(errors));
+      return stampErrors(syntax, listedCaptures(syntax, errors));
     },
-    list: (diagnostics) => listedCaptures(diagnostics),
-    graphs: (_program, collection) => graphsFromSnapshot(env, collection).map(stampGraph),
+    list: (diagnostics) => listedCaptures(syntax, diagnostics),
+    graphs: (_program, collection) => graphsFromSnapshot(syntax, env, collection).map((graph) => stampGraph(syntax, graph)),
     fileOfGraph: (graph) => graph.sourceFileName ?? '',
   });
-  const merged = new Memo(() => stampGraph(mergedGraphFromSnapshot(env, analysis.collection())));
+  const merged = new Memo(() => stampGraph(syntax, mergedGraphFromSnapshot(syntax, env, analysis.collection())));
 
   return {
     collection: () => analysis.collection(),
@@ -257,7 +258,7 @@ export function snapshotFor(program: ts.Program, context: AnalysisContext): Proj
   const key = `${context.validation}\0${context.root}`;
   let snapshot = byKey.get(key);
   if (!snapshot) {
-    snapshot = createSnapshot(program, context);
+    snapshot = createSnapshot(TSContext.syntax(), program, context);
     byKey.set(key, snapshot);
   }
   return snapshot;

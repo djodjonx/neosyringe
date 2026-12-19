@@ -1,4 +1,5 @@
 import type { SourceFile, Node } from 'typescript';
+import type { Syntax } from '../../compiler';
 import type { AnalysisError, InjectionInfo, TokenSource } from '../types';
 import { findTokenAssignment } from '../utils/PropertyFinder';
 
@@ -31,6 +32,8 @@ export interface IErrorFormatter {
  * Default error formatter with descriptive messages.
  */
 export class ErrorFormatter implements IErrorFormatter {
+  constructor(private readonly syntax: Syntax) {}
+
   formatDuplicateError(
     injection: InjectionInfo,
     source: TokenSource | { name: string; type: 'internal' }
@@ -46,14 +49,14 @@ export class ErrorFormatter implements IErrorFormatter {
     }
 
     // Use the token node for precise error positioning
-    const errorNode = findTokenAssignment(injection.node) ?? injection.node;
+    const errorNode = findTokenAssignment(this.syntax, injection.node) ?? injection.node;
 
     return {
       type: 'duplicate',
       code: 'NEO_DUPLICATE_PROVIDER',
       message,
       node: errorNode,
-      sourceFile: errorNode.getSourceFile(),
+      sourceFile: this.syntax.sourceFileOf(errorNode) as SourceFile,
       context: {
         tokenText: injection.tokenText,
         conflictSource: source.name,
@@ -75,7 +78,7 @@ export class ErrorFormatter implements IErrorFormatter {
       type: 'type-mismatch',
       message: `Type mismatch: Provider '${actualType}' is not assignable to token type '${expectedType}'.`,
       node: errorNode,
-      sourceFile: errorNode.getSourceFile(),
+      sourceFile: this.syntax.sourceFileOf(errorNode) as SourceFile,
       context: {
         tokenText: injection.tokenText,
       },
@@ -89,7 +92,7 @@ export class ErrorFormatter implements IErrorFormatter {
       type: 'type-mismatch',
       message: `Type mismatch: '${className}' is abstract and cannot be instantiated. Add a concrete provider, or a factory.`,
       node: errorNode,
-      sourceFile: errorNode.getSourceFile(),
+      sourceFile: this.syntax.sourceFileOf(errorNode) as SourceFile,
       context: {
         tokenText: injection.tokenText,
       },

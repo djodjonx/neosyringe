@@ -1,4 +1,5 @@
 import type * as ts from 'typescript';
+import type { Syntax } from '../../compiler';
 import type { AnalysisError, ConfigGraph, TokenId } from '../types';
 import type { AnalysisContext } from '../../model/analysisContext';
 import type { IValidator, ValidationContext } from './Validator';
@@ -25,6 +26,7 @@ export class MissingDependencyValidator implements IValidator {
   readonly name = 'MissingDependencyValidator';
 
   constructor(
+    private readonly syntax: Syntax,
     private errorFormatter: IErrorFormatter,
     private dependencyAnalyzer: DependencyAnalyzer,
     private checker: ts.TypeChecker,
@@ -123,7 +125,7 @@ export class MissingDependencyValidator implements IValidator {
     if (cached) return cached;
     const config = allConfigs.get(key);
     if (!config) return undefined;
-    const view = buildContainerTokenView(config, allConfigs, { checker: this.checker, root: this.context.root });
+    const view = buildContainerTokenView(this.syntax, config, allConfigs, { checker: this.checker, root: this.context.root });
     cache.set(key, view);
     return view;
   }
@@ -197,7 +199,7 @@ export class MissingDependencyValidator implements IValidator {
             type: 'unsupported',
             code: 'NEO_MULTI_REQUIRES_RESOLVE_ALL',
             message: `NEO_MULTI_REQUIRES_RESOLVE_ALL: alias '${info.tokenText}' targets the multi token '${getSimpleName(requiredDeps[0] ?? '')}'; an alias answers one object, use resolveAll on the target.`,
-            node: findTokenAssignment(info.node) ?? info.node,
+            node: findTokenAssignment(this.syntax, info.node) ?? info.node,
             sourceFile: config.sourceFile,
             context: { tokenText: requiredDeps[0] },
           });
@@ -206,7 +208,7 @@ export class MissingDependencyValidator implements IValidator {
       }
       for (const depTokenId of requiredDeps) {
         if (!availableTokens.has(depTokenId) && !optionalDeps.has(depTokenId)) {
-          const tokenNode = findTokenAssignment(info.node);
+          const tokenNode = findTokenAssignment(this.syntax, info.node);
           const errorNode = tokenNode || info.node;
           errors.push({
             type: 'missing',
@@ -271,7 +273,7 @@ export class MissingDependencyValidator implements IValidator {
         type: 'unsupported',
         code: MULTI_ONLY_CODE,
         message: multiOnlyParameterMessage(consumer, edge.paramName, edge.tokenId),
-        node: findTokenAssignment(info.node) ?? info.node,
+        node: findTokenAssignment(this.syntax, info.node) ?? info.node,
         sourceFile,
         context: {
           tokenText: edge.tokenId,

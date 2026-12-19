@@ -16,6 +16,7 @@ import type { AnalysisError, DependencyGraph } from '../../src/analyzer/types';
 import { DUMP_ROOT } from '../helpers/t03c1-dump';
 import { captureRoot, memoryProgram } from '../helpers/memoryModules';
 import { analysisContext } from '../helpers/analysisContext';
+import { TSContext } from '../../src/TSContext';
 
 /**
  * P8: every new exported function must be observable. A stand-in that returns nothing, an empty list
@@ -110,14 +111,14 @@ describe('T03 C1 the new exports do something observable', () => {
     const tokens = new TokenResolverService(checker, DUMP_ROOT);
     const collection = new ConfigCollector(subject, checker, context(), tokens).collectAll();
     const env = { checker, tokens, validation: 'strict' as const, root: DUMP_ROOT };
-    const graphs = graphsFromSnapshot(env, collection);
+    const graphs = graphsFromSnapshot(TSContext.syntax(), env, collection);
     expect(graphs).toHaveLength(1);
     const [graph] = graphs;
     expect(graph?.containerName).toBe('StubApp');
     expect([...(graph?.nodes.keys() ?? [])].map((id) => id.split('_')[0])).toEqual(['Logger', 'Service', 'NeedsMissing']);
     expect([...(graph?.multiNodes?.values() ?? [])][0]).toHaveLength(2);
     expect(graph?.sourceFileName).toBe(FILE);
-    const merged = mergedGraphFromSnapshot(env, collection);
+    const merged = mergedGraphFromSnapshot(TSContext.syntax(), env, collection);
     expect([...merged.nodes.keys()]).toEqual([...(graph?.nodes.keys() ?? [])]);
     expect(merged.sourceFileName).toBeUndefined();
   });
@@ -129,7 +130,7 @@ describe('T03 C1 the new exports do something observable', () => {
     const builder = [...collection.configs.values()].find((config) => config.type === 'builder');
     if (!builder) throw new Error('missing builder');
     const target: DependencyGraph = { containerId: 'x', nodes: new Map(), roots: [] };
-    expect(positionsOfCall(builder.node, target)).toBe(true);
+    expect(positionsOfCall(TSContext.syntax(), builder.node, target)).toBe(true);
     expect(target.exportedVariableName).toBe('app');
     expect(target.variableExportModifier).toBe('export');
     expect(target.variableStatementStart).toBe(SOURCE.indexOf('export const app'));
@@ -137,7 +138,7 @@ describe('T03 C1 the new exports do something observable', () => {
 
   it('P8 containerIROf lists registrations in graph order with local, all and parent references', () => {
     const graph = appGraph();
-    const ir = containerIROf(graph, DUMP_ROOT);
+    const ir = containerIROf(TSContext.syntax(), graph, DUMP_ROOT);
     expect(ir.schemaVersion).toBe(1);
     expect(ir.mode).toBe('open');
     expect(ir.profile).toBe('full');
@@ -165,7 +166,7 @@ describe('T03 C1 the new exports do something observable', () => {
   it('P8 diagnosticIROf carries code, severity, origin and chain', () => {
     const error = new Analyzer(program(), context()).extractAllErrors().find((item) => item.code === 'NEO_MISSING_PROVIDER');
     if (!error) throw new Error('missing error');
-    const diagnostic = diagnosticIROf(error, DUMP_ROOT);
+    const diagnostic = diagnosticIROf(TSContext.syntax(), error, DUMP_ROOT);
     expect(diagnostic.code).toBe('NEO_MISSING_PROVIDER');
     expect(diagnostic.severity).toBe('error');
     expect(diagnostic.message).toContain('Missing');
@@ -176,7 +177,7 @@ describe('T03 C1 the new exports do something observable', () => {
   });
 
   it('P8 assertLocalReferences refuses a duplicate id and a reference to nothing', () => {
-    const ir: ContainerIR = containerIROf(appGraph(), DUMP_ROOT);
+    const ir: ContainerIR = containerIROf(TSContext.syntax(), appGraph(), DUMP_ROOT);
     const first = ir.registrations[0];
     if (!first) throw new Error('missing registration');
     expect(() => assertLocalReferences({ ...ir, registrations: [first, first] })).toThrow('duplicate registration id');
@@ -202,6 +203,6 @@ describe('T03 C1 the new exports do something observable', () => {
     if (!base) throw new Error('missing error');
     const capture: AnalysisError = { ...base, code: 'NEO_DISPOSABLE_TRANSIENT_CAPTURED', context: { tokenText: 'T' } };
     const other: AnalysisError = { ...capture, context: { tokenText: 'U' } };
-    expect(listedCaptures([capture, capture, other, base])).toEqual([capture, other, base]);
+    expect(listedCaptures(TSContext.syntax(), [capture, capture, other, base])).toEqual([capture, other, base]);
   });
 });

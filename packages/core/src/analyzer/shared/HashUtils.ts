@@ -2,6 +2,7 @@ import * as crypto from 'node:crypto';
 import * as path from 'node:path';
 import type * as ts from 'typescript';
 
+import { TSContext } from '../../TSContext';
 import { relativeToRoot } from './projectRelative';
 
 /**
@@ -133,7 +134,7 @@ export class HashUtils {
 
   static generateTokenId(symbol: ts.Symbol, sourceFile: ts.SourceFile, root: string): string {
     const name = symbol.getName();
-    const hash = this.hashFilePath(sourceFile.fileName, root);
+    const hash = this.hashFilePath(TSContext.syntax().fileNameOf(sourceFile), root);
     return `${name}_${hash}`;
   }
 

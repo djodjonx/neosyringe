@@ -8,6 +8,7 @@ import { stableCodeOf } from '../../src/analyzer/errors/stableDiagnostic';
 import { containerIROf } from '../../src/analyzer/ir';
 import type { AnalysisError } from '../../src/analyzer/types';
 import { analysisContext } from '../helpers/analysisContext';
+import { TSContext } from '../../src/TSContext';
 
 /**
  * E18 `scopeInputs` in the analyzer: a literal list of interface and property tokens is read, and everything else is
@@ -289,7 +290,7 @@ describe('E18 scope inputs diagnostics', () => {
     const child = graphs.find((candidate) => candidate.containerName === 'Child');
     expect(ok && child, 'both graphs exist').toBeTruthy();
     if (!ok || !child) return;
-    const ir = containerIROf(ok, ROOT);
+    const ir = containerIROf(TSContext.syntax(), ok, ROOT);
     const listed: unknown = Reflect.get(ir, 'inputs');
     expect(Array.isArray(listed) ? listed.map((input: unknown) => Reflect.get(Object(input), 'slot')) : listed).toEqual([0, 1, 2]);
     const inputs = ir.registrations.filter((registration) => {
@@ -301,7 +302,7 @@ describe('E18 scope inputs diagnostics', () => {
       ['singleton', 'borrowed'],
       ['singleton', 'borrowed'],
     ]);
-    expect('inputs' in containerIROf(child, ROOT), 'no inputs key without inputs').toBe(false);
+    expect('inputs' in containerIROf(TSContext.syntax(), child, ROOT), 'no inputs key without inputs').toBe(false);
   });
 
   it('E18-P13 a list that is a variable is reported at the variable', () => {

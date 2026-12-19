@@ -8,6 +8,7 @@ import { resolveConstructorSignature } from '../../src/analyzer/shared/registrat
 import { TokenResolverService } from '../../src/analyzer/shared/TokenResolverService';
 import type { AnalysisError, DependencyEdge, DependencyGraph, DependencyNode } from '../../src/analyzer/types';
 import { analysisContext } from '../helpers/analysisContext';
+import { TSContext } from '../../src/TSContext';
 
 const ROOT = path.join(process.cwd(), 't04-virtual');
 const DIAG_FILE = path.join(ROOT, 'diag.ts');
@@ -357,7 +358,7 @@ describe('T04 graphe et constructeurs', () => {
     );
     expect(info).toBeDefined();
     const checker = program.getTypeChecker();
-    const fromAnalyzer = new DependencyAnalyzer(checker, new TokenResolverService(checker, process.cwd())).edgesFor(
+    const fromAnalyzer = new DependencyAnalyzer(TSContext.syntax(), checker, new TokenResolverService(checker, process.cwd())).edgesFor(
       info!.definition,
     );
     expect(derived?.service.dependencyEdges?.[0]?.origin).toBe('inherited');
@@ -383,7 +384,7 @@ describe('T04 graphe et constructeurs', () => {
     const baseDecl = classDecl(program, SIG_FILE, 'SigBase');
     const loggerDecl = classDecl(program, SIG_FILE, 'SigLogger');
     const expected = tokens.getTypeId(checker.getTypeAtLocation(loggerDecl.name!));
-    const signature = resolveConstructorSignature(checker, tokens, baseDecl, new Set());
+    const signature = resolveConstructorSignature(TSContext.syntax(), checker, tokens, baseDecl, new Set());
     expect(signature.diagnostics).toEqual([]);
     expect(signature.edges).toHaveLength(1);
     expect(signature.edges[0]).toMatchObject({
