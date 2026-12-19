@@ -51,11 +51,6 @@
       "lines": 158
     },
     {
-      "file": "packages/core/src/generator/FactoryEmitter.ts",
-      "name": "emitFactoryBody",
-      "lines": 121
-    },
-    {
       "file": "packages/core/src/generator/Generator.ts",
       "name": "buildBody",
       "lines": 422
