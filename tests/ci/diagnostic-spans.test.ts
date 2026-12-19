@@ -14,6 +14,7 @@ import { holdsCompilerObject, located } from '../e2e/helpers/plain-error';
 // A2 diagnostic spans::graph errors round-trip through JSON
 // A3 diagnostic spans::first and last character keep position
 // A4 diagnostic spans::toTsDiagnostic is in the classic binding
+// #326 part 2, line 5: diagnostic spans::the model imports no TypeScript type
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SLOW = 180_000;
@@ -139,5 +140,10 @@ describe('diagnostic spans', () => {
     const diagnostic = toTsDiagnostic(ts, error, sourceFile);
     expect({ start: diagnostic.start, length: diagnostic.length }).toEqual({ start: origin.start, length: origin.length });
     expect(sourceFile.getLineAndCharacterOfPosition(diagnostic.start ?? -1)).toEqual({ line, character });
+  });
+
+  it('the model imports no TypeScript type', { timeout: SLOW }, () => {
+    const inModel = measure(repo).typescriptImports.filter((file) => file.startsWith('packages/core/src/model/'));
+    expect(inModel).toEqual([]);
   });
 });
