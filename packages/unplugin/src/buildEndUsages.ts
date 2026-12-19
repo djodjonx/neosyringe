@@ -56,12 +56,11 @@ function usageReport(program: ClassicProgram, sourceTexts: Map<string, string>, 
     if (!sourceTexts.has(normalized) && !sourceTexts.has(sourceFile.fileName)) continue;
     const result = analyzer.extractForFile(sourceFile.fileName);
     for (const error of result.errors) {
-      const position = sourceFile.getLineAndCharacterOfPosition(error.node.getStart(sourceFile));
       const located: LocatedUsage = {
         file: sourceFile.fileName,
-        line: position.line,
-        character: position.character,
-        text: `${error.message} at ${sourceFile.fileName}:${position.line + 1}:${position.character + 1}`,
+        line: error.line,
+        character: error.character,
+        text: `${error.message} at ${sourceFile.fileName}:${error.line + 1}:${error.character + 1}`,
         error,
       };
       if (isResolutionUsageError(error)) {

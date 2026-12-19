@@ -4,6 +4,7 @@ import { stableCodeOf } from '../../src/analyzer/errors/stableDiagnostic';
 import type { AnalysisError } from '../../src/analyzer/types';
 import { programOf } from '../helpers/t00-contract';
 import { analysisContext } from '../helpers/analysisContext';
+import { spanTextOf } from '../helpers/spanText';
 
 /**
  * F11 (topic 11) `initialization: { concurrency: N }` in the analyzer. A positive integer literal is read into the graph;
@@ -57,8 +58,7 @@ function refusals(analysis: Analysis): string[] {
   return analysis.errors
     .filter((error) => stableCodeOf(error) === 'NEO_CONFIG_UNSUPPORTED')
     .map((error) => {
-      const position = error.sourceFile.getLineAndCharacterOfPosition(error.node.getStart(error.sourceFile));
-      return `${stableCodeOf(error)} ${position.line + 1}:${position.character + 1} ${error.node.getText().replace(/\s+/g, ' ')}`;
+      return `${stableCodeOf(error)} ${error.line + 1}:${error.character + 1} ${spanTextOf(error).replace(/\s+/g, ' ')}`;
     });
 }
 
@@ -131,7 +131,7 @@ describe('F11 initialization.concurrency in the analyzer', () => {
 `;
     const analyzer = new Analyzer(programOf(file, source), analysisContext());
     const errors = analyzer.extractForFile(file).errors.filter((error) => stableCodeOf(error) === 'NEO_CONFIG_UNSUPPORTED');
-    expect(errors.map((error) => error.node.getText().replace(/\s+/g, ' '))).toEqual(['initialization: { concurrency: 3 }']);
+    expect(errors.map((error) => spanTextOf(error).replace(/\s+/g, ' '))).toEqual(['initialization: { concurrency: 3 }']);
     expect(errors[0]?.message.startsWith('NEO_CONFIG_UNSUPPORTED: initialization')).toBe(true);
     const graph = analyzer.extractAll().find((candidate) => candidate.exportedVariableName === 'box');
     expect(Reflect.get(graph ?? {}, 'initializationConcurrency')).toBeUndefined();

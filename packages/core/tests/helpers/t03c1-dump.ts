@@ -104,15 +104,15 @@ function orNull<T>(value: T | undefined): T | null {
 }
 
 export function dumpError(error: AnalysisError): ErrorDump {
-  const start = error.node.getStart(error.sourceFile);
+  const { start } = error.origin;
   return {
     type: error.type,
     code: orNull(error.code),
     severity: orNull(error.severity),
     message: error.message,
-    file: relative(error.sourceFile.fileName),
+    file: relative(error.origin.file),
     start,
-    end: error.node.getEnd(),
+    end: start + error.origin.length,
     tokenText: orNull(error.context?.tokenText),
     chain: orNull(error.context?.chain),
     containerId: orNull(error.containerId),

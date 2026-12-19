@@ -9,6 +9,7 @@ import { containerIROf } from '../../src/analyzer/ir';
 import type { AnalysisError, DependencyGraph } from '../../src/analyzer/types';
 import { GraphValidator } from '../../src/generator/GraphValidator';
 import { analysisContext } from '../helpers/analysisContext';
+import { spanTextOf, tracked } from '../helpers/spanText';
 
 /**
  * E20 `useExisting` in the analyzer: an alias is a registration of its own whose only dependency is its target. A
@@ -320,7 +321,7 @@ function createProgram(sources: Map<string, string>): ts.Program {
     baseUrl: REPO,
     paths: { '@djodjonx/neosyringe': ['packages/neosyringe/src/index.ts'] },
   };
-  return ts.createProgram([...sources.keys()], options);
+  return tracked(ts.createProgram([...sources.keys()], options));
 }
 
 const CODES = new Set([
@@ -338,9 +339,8 @@ function found(errors: readonly AnalysisError[]): string[] {
   return errors
     .filter((error) => CODES.has(stableCodeOf(error) ?? ''))
     .map((error) => {
-      const position = error.sourceFile.getLineAndCharacterOfPosition(error.node.getStart(error.sourceFile));
-      const text = error.node.getText().replace(/\s+/g, ' ');
-      return `${stableCodeOf(error)} ${position.line + 1}:${position.character + 1} ${text}`;
+      const text = spanTextOf(error).replace(/\s+/g, ' ');
+      return `${stableCodeOf(error)} ${error.line + 1}:${error.character + 1} ${text}`;
     });
 }
 
@@ -404,8 +404,7 @@ describe('E20 useExisting diagnostics', () => {
     expect(typeOf(graphNamed(analyzer, 'Wrong'), 'IOther'), 'the graph has an alias node').toBe('alias');
     expect(errors.map((error) => error.type)).toEqual(['type-mismatch']);
     const [error] = errors;
-    const position = error?.sourceFile.getLineAndCharacterOfPosition(error.node.getStart(error.sourceFile));
-    expect(`${(position?.line ?? 0) + 1}:${(position?.character ?? 0) + 1}`).toBe(at(WRONG, '{ token: useInterface<IOther>()'));
+    expect(`${(error?.line ?? 0) + 1}:${(error?.character ?? 0) + 1}`).toBe(at(WRONG, '{ token: useInterface<IOther>()'));
     expect(error?.message).toContain("'Impl' is not assignable to token type 'IOther'");
     // The build reads the graph: the same refusal, with the same text.
     const fromGraph = graphNamed(analyzer, 'Wrong').errors?.map((item) => item.message);
@@ -460,8 +459,7 @@ describe('E20 useExisting diagnostics', () => {
     const codes = (graph.errors ?? []).map((error) => stableCodeOf(error));
     expect(codes, 'the graph the build reads refuses it').toEqual(['NEO_MULTI_REQUIRES_RESOLVE_ALL']);
     const [error] = graph.errors ?? [];
-    const position = error?.sourceFile.getLineAndCharacterOfPosition(error.node.getStart(error.sourceFile));
-    expect(`${(position?.line ?? 0) + 1}:${(position?.character ?? 0) + 1}`, 'at the token of the alias').toBe(at(REFUSE, 'token: thing', 2));
+    expect(`${(error?.line ?? 0) + 1}:${(error?.character ?? 0) + 1}`, 'at the token of the alias').toBe(at(REFUSE, 'token: thing', 2));
   });
 
   it('E20-P16 the messages say what to do', () => {

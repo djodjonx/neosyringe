@@ -77,21 +77,19 @@ describe('error position', () => {
       expect(errors.length, `${source.label}: an error of type ${source.type}`).toBeGreaterThan(0);
       seen.add(source.label);
       for (const error of errors) {
-        const start = error.node.getStart(error.sourceFile);
-        // The position the compiler gives the same node: its start, its end, and the line and character of its start.
-        const position = error.sourceFile.getLineAndCharacterOfPosition(start);
-        expect(error.origin, source.label).toEqual({ file: error.sourceFile.fileName, start, length: error.node.getEnd() - start });
-        expect({ line: error.line, character: error.character }, source.label).toEqual({ line: position.line, character: position.character });
-        if (source.spans === undefined) continue;
-        // The position of a text the test wrote itself, not read from the node.
-        const span = source.spans.find(([from]) => from === start);
-        expect(span, `${source.label}: the error starts at a text the test knows`).toBeDefined();
-        expect(error.origin?.length, source.label).toBe((span?.[1] ?? 0) - start);
+        const { start } = error.origin;
+        // The line and character of the start, counted in the text the test wrote.
         const before = source.text.slice(0, start).split('\n');
         expect({ line: error.line, character: error.character }, source.label).toEqual({
           line: before.length - 1,
           character: before[before.length - 1].length,
         });
+        expect(error.origin.file, source.label).toMatch(/container\.ts$/);
+        if (source.spans === undefined) continue;
+        // The position of a text the test wrote itself, not read from the node.
+        const span = source.spans.find(([from]) => from === start);
+        expect(span, `${source.label}: the error starts at a text the test knows`).toBeDefined();
+        expect(error.origin.length, source.label).toBe((span?.[1] ?? 0) - start);
       }
     }
     expect([...seen]).toHaveLength(SOURCES.length);

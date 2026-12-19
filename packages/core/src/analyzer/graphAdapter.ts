@@ -3,10 +3,11 @@ import { basename } from 'node:path';
 import type { NodeRef, Syntax } from '../compiler';
 import type { CompilerTableWriter } from './compilerTable';
 import type {
-  AnalysisError,
+  LocatedError,
   ConfigCollection,
   ConfigGraph,
-  DependencyGraph,
+  LocatedGraph,
+  AnyGraph,
   DependencyNode,
   InjectionInfo,
   RejectedBuilder,
@@ -49,7 +50,7 @@ function isRejected(entry: ConfigGraph | RejectedBuilder): entry is RejectedBuil
   return 'reason' in entry;
 }
 
-function emptyGraph(): DependencyGraph {
+function emptyGraph(): LocatedGraph {
   return { containerId: 'DefaultContainer', nodes: new Map(), roots: [], errors: [] };
 }
 
@@ -66,7 +67,7 @@ function shapeError(
  * populates the graph's position fields and export modifier.
  * Returns false if the positions could not be determined.
  */
-export function positionsOfCall(syntax: Syntax, node: ts.CallExpression, graph: DependencyGraph): boolean {
+export function positionsOfCall(syntax: Syntax, node: ts.CallExpression, graph: AnyGraph): boolean {
   const owner = parentOf<ts.Node>(syntax, node);
 
   // Case 1: const varName = defineBuilderConfig(...)
@@ -165,7 +166,7 @@ interface ReplaySite {
 export class GraphAdapter {
   private readonly dependencyResolver: DependencyResolver;
   private readonly parentResolver: ParentContainerResolver;
-  private readonly parentGraphs = new Map<string, DependencyGraph>();
+  private readonly parentGraphs = new Map<string, LocatedGraph>();
   private readonly classes: ClassReferences;
 
   constructor(
@@ -183,8 +184,8 @@ export class GraphAdapter {
   }
 
   /** One graph per defineBuilderConfig call, parents included, in discovery order. */
-  graphs(): DependencyGraph[] {
-    const graphs: DependencyGraph[] = [];
+  graphs(): LocatedGraph[] {
+    const graphs: LocatedGraph[] = [];
     const statements = new Set<string>();
     for (const entry of this.collection.discovery) {
       if (isRejected(entry)) {
@@ -208,7 +209,7 @@ export class GraphAdapter {
    * One merged graph for the whole program. A builder used as a parent, and a partial
    * extended by a config, are not graphs of their own: they are skipped by identity.
    */
-  merged(): DependencyGraph {
+  merged(): LocatedGraph {
     const graph = emptyGraph();
     const parentKeys = new Set<string>();
     const extendedKeys = new Set<string>();
@@ -230,7 +231,7 @@ export class GraphAdapter {
       }
       const owner = parentOf<ts.Node>(this.syntax, entry.node);
       if (owner === undefined || !this.syntax.is(owner, 'VariableDeclaration') || extendedKeys.has(key)) continue;
-      const partialGraph: DependencyGraph = { containerId: entry.name, nodes: new Map(), roots: [], errors: [] };
+      const partialGraph: LocatedGraph = { containerId: entry.name, nodes: new Map(), roots: [], errors: [] };
       this.build(partialGraph, entry);
       if (partialGraph.errors && partialGraph.errors.length > 0) {
         if (!graph.errors) graph.errors = [];
@@ -242,7 +243,7 @@ export class GraphAdapter {
   }
 
   /** Where the call sits. The merged graph spans several files, so it names none. */
-  private stampCall(graph: DependencyGraph, node: ts.CallExpression, withFile = true): void {
+  private stampCall(graph: LocatedGraph, node: ts.CallExpression, withFile = true): void {
     const { start, end } = this.syntax.spanOf(node);
     graph.defineBuilderConfigStart = start;
     graph.defineBuilderConfigIdentityOffset = start - crlfBefore(this.syntax.fullTextOf(this.syntax.sourceFileOf(node)), start);
@@ -251,24 +252,24 @@ export class GraphAdapter {
   }
 
   /** Parses one config into `graph`, takes its parent tokens and remembers its capture sites. */
-  private build(graph: DependencyGraph, config: ConfigGraph): void {
+  private build(graph: LocatedGraph, config: ConfigGraph): void {
     this.parseInto(graph, config, false, undefined, new Set([config.containerKey ?? '']));
     this.attachParent(graph, config);
     rememberCaptureSites(graph, this.env.table);
   }
 
-  private parentGraphOf(parent: ConfigGraph): DependencyGraph {
+  private parentGraphOf(parent: ConfigGraph): LocatedGraph {
     const key = parent.containerKey ?? '';
     const cached = this.parentGraphs.get(key);
     if (cached) return cached;
-    const graph: DependencyGraph = { containerId: parent.containerName ?? parent.name, nodes: new Map(), roots: [] };
+    const graph: LocatedGraph = { containerId: parent.containerName ?? parent.name, nodes: new Map(), roots: [] };
     // Set before the build: a parent chain that loops reuses the graph under construction.
     this.parentGraphs.set(key, graph);
     this.build(graph, parent);
     return graph;
   }
 
-  private attachParent(graph: DependencyGraph, config: ConfigGraph): void {
+  private attachParent(graph: LocatedGraph, config: ConfigGraph): void {
     if (config.useContainerRef === null) return;
     if (config.useContainerKind === 'config' && config.useContainerKey !== undefined) {
       const parent = this.collection.configs.get(config.useContainerKey);
@@ -286,7 +287,7 @@ export class GraphAdapter {
    * `merge` is true for a partial folded into its host: it keeps the host's name, id and key.
    */
   private parseInto(
-    graph: DependencyGraph,
+    graph: LocatedGraph,
     config: ConfigGraph,
     merge: boolean,
     binding: string | undefined,
@@ -361,7 +362,7 @@ export class GraphAdapter {
    * disposed), with no expression and no provider. A token a registration also provides never reaches here: the
    * collector refused that input.
    */
-  private addScopeInputs(graph: DependencyGraph, config: ConfigGraph): void {
+  private addScopeInputs(graph: LocatedGraph, config: ConfigGraph): void {
     if (!config.scopeInputs || config.scopeInputs.length === 0) return;
     const { table } = this.env;
     graph.scopeInputs = config.scopeInputs.map((input) => {
@@ -386,7 +387,7 @@ export class GraphAdapter {
   }
 
   private replayInjections(
-    graph: DependencyGraph,
+    graph: LocatedGraph,
     config: ConfigGraph,
     binding: string | undefined,
     merge: boolean,
@@ -423,13 +424,13 @@ export class GraphAdapter {
     return child<ts.Expression>(this.syntax, property, 'initializer') as ts.Expression;
   }
 
-  private pushError(graph: DependencyGraph, error: AnalysisError): void {
+  private pushError(graph: LocatedGraph, error: LocatedError): void {
     if (!graph.errors) graph.errors = [];
     graph.errors.push(error);
   }
 
   /** The registration, built the way the legacy parser built it for this type and host. */
-  private replay(info: InjectionInfo, obj: ts.ObjectLiteralExpression, graph: DependencyGraph, site: ReplaySite): void {
+  private replay(info: InjectionInfo, obj: ts.ObjectLiteralExpression, graph: LocatedGraph, site: ReplaySite): void {
     const { binding, index, merge } = site;
     const collected = info.definition;
     const { tokenId } = collected;
@@ -526,7 +527,7 @@ export class GraphAdapter {
    * the value of the token (the same refusal as the diagnostics, with the same text). Its only dependency is added once
    * every registration is known, when the dependencies are resolved.
    */
-  private replayAlias(info: InjectionInfo, obj: ts.ObjectLiteralExpression, graph: DependencyGraph): void {
+  private replayAlias(info: InjectionInfo, obj: ts.ObjectLiteralExpression, graph: LocatedGraph): void {
     const collected = info.definition;
     const { tokenText, isScoped } = info;
     const { tokenId } = collected;
@@ -562,7 +563,7 @@ export class GraphAdapter {
   }
 
   /** An alias of a multi token is refused: a multi token is read with resolveAll, and an alias answers one object. */
-  private refuseMultiAliases(graph: DependencyGraph): void {
+  private refuseMultiAliases(graph: LocatedGraph): void {
     if (!graph.multiNodes) return;
     for (const node of graph.nodes.values()) {
       const target = node.service.aliasTarget;
@@ -581,7 +582,7 @@ export class GraphAdapter {
     }
   }
 
-  private emitDuplicate(graph: DependencyGraph, info: InjectionInfo, obj: ts.ObjectLiteralExpression): boolean {
+  private emitDuplicate(graph: LocatedGraph, info: InjectionInfo, obj: ts.ObjectLiteralExpression): boolean {
     if (!graph.nodes.has(info.definition.tokenId) || info.isScoped) return false;
     this.pushError(graph, {
       type: 'duplicate',
@@ -629,7 +630,7 @@ export class GraphAdapter {
     if (property) service.tokenPropertyOrigin = originOf(this.syntax, property);
   }
 
-  private addToGraph(isMulti: boolean, tokenId: TokenId, node: DependencyNode, graph: DependencyGraph): void {
+  private addToGraph(isMulti: boolean, tokenId: TokenId, node: DependencyNode, graph: LocatedGraph): void {
     this.stampPlainFacts(node.service);
     stampRegistration(this.syntax, node.service, this.registrationOf(node.service), graph.containerKey, this.env.root);
     if (isMulti) {
@@ -653,7 +654,7 @@ export class GraphAdapter {
     tokenId: TokenId,
     tokenText: string,
     obj: ts.ObjectLiteralExpression,
-    graph: DependencyGraph,
+    graph: LocatedGraph,
   ): boolean {
     const message = `Token '${tokenText}' is registered both with and without 'multi: true'. All registrations for a token must consistently use multi: true or not at all.`;
     const mixed = isMulti ? graph.nodes.has(tokenId) : graph.multiNodes?.has(tokenId) === true;
@@ -667,7 +668,7 @@ export class GraphAdapter {
     tokenNode: ts.Node,
     providerNode: ts.Node,
     registrationNode: ts.Node,
-    graph: DependencyGraph,
+    graph: LocatedGraph,
   ): void {
     const { semantics, tokens } = this.env;
     let tokenType: TypeRef | undefined;
@@ -703,7 +704,7 @@ export class GraphAdapter {
    * Resolves dependencies for all nodes in the graph. Factory and constructor edges exist.
    * ADR006 lines 21-24. Do not drop nodes here.
    */
-  private resolve(graph: DependencyGraph, capture: boolean): void {
+  private resolve(graph: LocatedGraph, capture: boolean): void {
     this.dependencyResolver.resolveAll(graph);
     if (graph.multiNodes) {
       for (const nodes of graph.multiNodes.values()) {
@@ -723,11 +724,11 @@ export class GraphAdapter {
 }
 
 /** One graph per builder of the collection, parents included. */
-export function graphsFromSnapshot(syntax: Syntax, env: AdapterEnv, collection: ConfigCollection): DependencyGraph[] {
+export function graphsFromSnapshot(syntax: Syntax, env: AdapterEnv, collection: ConfigCollection): LocatedGraph[] {
   return new GraphAdapter(syntax, env, collection).graphs();
 }
 
 /** The single merged graph `Analyzer.extract()` returns. */
-export function mergedGraphFromSnapshot(syntax: Syntax, env: AdapterEnv, collection: ConfigCollection): DependencyGraph {
+export function mergedGraphFromSnapshot(syntax: Syntax, env: AdapterEnv, collection: ConfigCollection): LocatedGraph {
   return new GraphAdapter(syntax, env, collection).merged();
 }

@@ -423,7 +423,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
           const report = usageErrorsAtBuildEnd(texts, state, options?.validation ?? 'strict', name === '' ? undefined : name);
           for (const text of report.warnings) if (!warnings.includes(text)) warnings.push(text);
           for (const error of report.analysisErrors) {
-            const key = `${error.code ?? error.type}\0${error.sourceFile.fileName}\0${error.node.getStart(error.sourceFile)}\0${error.message}`;
+            const key = `${error.code ?? error.type}\0${error.origin.file}\0${error.origin.start}\0${error.message}`;
             if (seen.has(key)) continue;
             seen.add(key);
             analysisErrors.push(error);

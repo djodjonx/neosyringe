@@ -73,7 +73,7 @@ function diagnosticRow(error: AnalysisError): Record<string, unknown> {
     message: portable(error.message),
     file: storedPath(normalized.file),
     start,
-    length: error.node.getEnd() - start,
+    length: error.origin.length,
   };
 }
 

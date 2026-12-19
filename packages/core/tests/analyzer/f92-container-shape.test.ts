@@ -82,8 +82,8 @@ describe('f92 container shape', () => {
     expect(error.code).toBe('NEO_CONFIG_UNSUPPORTED');
     expect(error.type).toBe('unsupported');
     expect(error.message).toBe(UNSUPPORTED_SHAPE_MESSAGE);
-    expect(error.node.getStart()).toBe(call.getStart());
-    expect(error.node.getWidth()).toBe(call.getWidth());
+    expect(error.origin.start).toBe(call.getStart());
+    expect(error.origin.length).toBe(call.getWidth());
   });
 
   it('two bare returns give two errors', () => {

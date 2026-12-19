@@ -1,5 +1,6 @@
 import * as ts from 'typescript';
 import { sameFile } from './tsPath';
+import { tracked } from './spanText';
 
 /**
  * Creates a TypeScript program with a single virtual (in-memory) source file.
@@ -28,5 +29,5 @@ export function createVirtualProgram(
     }
     return originalGetSourceFile(name, languageVersion);
   };
-  return ts.createProgram([fileName], options, compilerHost);
+  return tracked(ts.createProgram([fileName], options, compilerHost));
 }

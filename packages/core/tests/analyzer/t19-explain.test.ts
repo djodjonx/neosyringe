@@ -506,11 +506,11 @@ describe('T19 explain and retention report', () => {
   });
 
   it('T19 diagnostic fields and duplicate code', () => {
-    const missing = strictErrors.find((error) => error.code === 'NEO_MISSING_PROVIDER' && error.type === 'missing' && sameFile(error.sourceFile.fileName, MISSING));
-    const duplicate = strictErrors.find((error) => error.type === 'duplicate' && sameFile(error.sourceFile.fileName, DUPLICATE));
-    const cycle = strictErrors.find((error) => error.type === 'cycle' && sameFile(error.sourceFile.fileName, CYCLE));
-    const multiCycle = strictErrors.find((error) => error.type === 'cycle' && sameFile(error.sourceFile.fileName, MULTI_CYCLE));
-    const miss = strictErrors.find((error) => error.code === 'NEO_MISSING_PROVIDER' && sameFile(error.sourceFile.fileName, RESOLVE));
+    const missing = strictErrors.find((error) => error.code === 'NEO_MISSING_PROVIDER' && error.type === 'missing' && sameFile(error.origin.file, MISSING));
+    const duplicate = strictErrors.find((error) => error.type === 'duplicate' && sameFile(error.origin.file, DUPLICATE));
+    const cycle = strictErrors.find((error) => error.type === 'cycle' && sameFile(error.origin.file, CYCLE));
+    const multiCycle = strictErrors.find((error) => error.type === 'cycle' && sameFile(error.origin.file, MULTI_CYCLE));
+    const miss = strictErrors.find((error) => error.code === 'NEO_MISSING_PROVIDER' && sameFile(error.origin.file, RESOLVE));
     if (!missing || !duplicate || !cycle || !multiCycle || !miss) throw new Error('expected diagnostics were not produced');
 
     expect(toStableDiagnostic(missing)).toMatchObject({
@@ -546,7 +546,7 @@ describe('T19 explain and retention report', () => {
   it('T19-A04 missing provider diagnostic names its container and source', () => {
     const needy = byName(graphs, 'Needy');
     const supplier = byName(graphs, 'Supplier');
-    const missing = strictErrors.find((error) => error.code === 'NEO_MISSING_PROVIDER' && sameFile(error.sourceFile.fileName, NEEDY));
+    const missing = strictErrors.find((error) => error.code === 'NEO_MISSING_PROVIDER' && sameFile(error.origin.file, NEEDY));
     if (!missing) throw new Error('missing provider error not produced');
 
     // The analyzer leaves containerId out of constructor-level misses: the unplugin tells them
@@ -584,8 +584,8 @@ describe('T19 explain and retention report', () => {
   it('T19 errors are attributed to their own container', () => {
     const needy = byName(graphs, 'Needy');
     const supplier = byName(graphs, 'Supplier');
-    const missing = strictErrors.find((error) => error.code === 'NEO_MISSING_PROVIDER' && sameFile(error.sourceFile.fileName, NEEDY));
-    const miss = strictErrors.find((error) => error.code === 'NEO_MISSING_PROVIDER' && sameFile(error.sourceFile.fileName, RESOLVE));
+    const missing = strictErrors.find((error) => error.code === 'NEO_MISSING_PROVIDER' && sameFile(error.origin.file, NEEDY));
+    const miss = strictErrors.find((error) => error.code === 'NEO_MISSING_PROVIDER' && sameFile(error.origin.file, RESOLVE));
     if (!missing || !miss) throw new Error('expected diagnostics were not produced');
     const owned = attributeErrors(graphs, strictErrors);
 
@@ -597,7 +597,7 @@ describe('T19 explain and retention report', () => {
   });
 
   it('T19 a container is named only when one container owns the error', () => {
-    const duplicate = strictErrors.find((error) => error.type === 'duplicate' && sameFile(error.sourceFile.fileName, DUPLICATE));
+    const duplicate = strictErrors.find((error) => error.type === 'duplicate' && sameFile(error.origin.file, DUPLICATE));
     if (!duplicate) throw new Error('duplicate error not produced');
     const own = byName(graphs, 'Duplicate');
     const twin = { ...own, containerKey: 'twin-key', containerName: 'Twin' };
@@ -614,7 +614,7 @@ describe('T19 explain and retention report', () => {
   });
 
   it('T19 a diagnostic outside every container range names no container', () => {
-    const outside = (file: string) => strictErrors.find((error) => error.code === 'NEO_UNKNOWN_CONTAINER' && sameFile(error.sourceFile.fileName, file));
+    const outside = (file: string) => strictErrors.find((error) => error.code === 'NEO_UNKNOWN_CONTAINER' && sameFile(error.origin.file, file));
     const twoContainers = outside(STRAY_TWO);
     const oneContainer = outside(STRAY_ONE);
     if (!twoContainers || !oneContainer) throw new Error('unknown receiver error not produced');
@@ -645,7 +645,7 @@ describe('T19 explain and retention report', () => {
   it('T19 a container id of another graph is not claimed by range', () => {
     const needy = byName(graphs, 'Needy');
     const supplier = byName(graphs, 'Supplier');
-    const missing = strictErrors.find((error) => error.code === 'NEO_MISSING_PROVIDER' && sameFile(error.sourceFile.fileName, NEEDY));
+    const missing = strictErrors.find((error) => error.code === 'NEO_MISSING_PROVIDER' && sameFile(error.origin.file, NEEDY));
     if (!missing) throw new Error('missing provider error not produced');
     const claimed = { ...missing, containerId: supplier.containerKey };
 

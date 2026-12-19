@@ -7,6 +7,13 @@ import {
   type AnalysisError,
 } from '@djodjonx/neosyringe-core/analyzer';
 
+/** The plain position of a node: its origin, and the 0-based line and character of its start. */
+function plainPositionOf(sourceFile: ts.SourceFile, node: ts.Node): Pick<AnalysisError, 'origin' | 'line' | 'character'> {
+  const start = node.getStart(sourceFile);
+  const { line, character } = sourceFile.getLineAndCharacterOfPosition(start);
+  return { origin: { file: sourceFile.fileName, start, length: node.getEnd() - start }, line, character };
+}
+
 export type SourceEdit = { start: number; end: number; text: string };
 
 /**
@@ -162,8 +169,7 @@ export function collectUseSiteEdits(
       type: 'unsupported',
       ...(code !== undefined ? { code } : {}),
       message: error.message,
-      node,
-      sourceFile,
+      ...plainPositionOf(sourceFile, node),
     }];
     throw failure;
   };

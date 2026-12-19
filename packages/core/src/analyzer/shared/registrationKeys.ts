@@ -1,6 +1,6 @@
 import type { ts } from './plainFacts';
 import type { Syntax } from '../../compiler';
-import type { AnalysisError } from '../types';
+import type { LocatedError } from '../types';
 import { child, children, parent as parentOf } from './syntaxReads';
 
 /**
@@ -49,8 +49,8 @@ export function unknownKeyErrors(
   syntax: Syntax,
   obj: ts.ObjectLiteralExpression,
   sourceFile: ts.SourceFile,
-): AnalysisError[] {
-  const errors: AnalysisError[] = [];
+): LocatedError[] {
+  const errors: LocatedError[] = [];
   for (const prop of children(syntax, obj, 'properties')) {
     if (!syntax.is(prop, 'PropertyAssignment')) continue;
     const key = child<ts.Identifier>(syntax, prop, 'name');

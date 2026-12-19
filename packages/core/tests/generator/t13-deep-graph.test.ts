@@ -18,6 +18,7 @@ import { cycleEdges, type CycleMember } from '../../src/generator/cycleSearch';
 import { GraphValidator } from '../../src/generator/GraphValidator';
 import { createFastProgram, warmLibCache } from '../fastProgram';
 import { analysisContext } from '../helpers/analysisContext';
+import { spanTextOf } from '../helpers/spanText';
 
 const STUB_NAME = '/virtual/t13-stub.ts';
 const STUB_TEXT = 'export function defineBuilderConfig<T>(config: T): T { return config; }\n';
@@ -332,13 +333,13 @@ function realChain(size: number, loop: boolean): RealChecked {
       graphMessage: graphCycle?.message ?? '',
       analyzerMessage: analyzerCycles[0]?.message ?? '',
       graphFile: graphCycle?.origin?.file ?? graph.sourceFileName ?? '',
-      analyzerFile: analyzerCycles[0]?.sourceFile.fileName ?? '',
+      analyzerFile: analyzerCycles[0]?.origin.file ?? '',
       graphCodes: validated.errors.map((error) => error.code ?? error.type),
       graphTokenId: graphCycle?.tokenId ?? '',
       graphStart: graphCycle?.origin?.start ?? -1,
       graphText: textAt(program.getSourceFile(graphCycle?.origin?.file ?? ''), graphCycle?.origin),
-      analyzerStart: analyzerCycles[0]?.node.getStart() ?? -1,
-      analyzerText: analyzerCycles[0]?.node.getText() ?? '',
+      analyzerStart: analyzerCycles[0]?.origin.start ?? -1,
+      analyzerText: analyzerCycles[0] === undefined ? '' : spanTextOf(analyzerCycles[0]),
       analyzerCount: analyzerCycles.length,
     };
     realCache.set(key, result);
@@ -387,8 +388,8 @@ function cycleReports(
     })),
     modular: modularErrors.map((error) => ({
       message: error.message,
-      place: place(error.node.getStart(), error.sourceFile),
-      text: error.node.getText().slice(0, 40),
+      place: place(error.origin.start, program.getSourceFile(error.origin.file) ?? (() => { throw new Error('no source file for the error'); })()),
+      text: spanTextOf(error).slice(0, 40),
     })),
   };
 }

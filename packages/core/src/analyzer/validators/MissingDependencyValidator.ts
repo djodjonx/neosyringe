@@ -1,6 +1,6 @@
 import type { ts } from '../shared/plainFacts';
 import type { Syntax } from '../../compiler';
-import type { AnalysisError, ConfigGraph, TokenId } from '../types';
+import type { LocatedError, ConfigGraph, TokenId } from '../types';
 import type { AnalysisContext } from '../../model/analysisContext';
 import type { IValidator, ValidationContext } from './Validator';
 import type { IErrorFormatter } from '../errors/ErrorFormatter';
@@ -39,8 +39,8 @@ export class MissingDependencyValidator implements IValidator {
    * A diagnostic points at `usage.at`: the call, or the element of a resolveMany list.
    * Constructor checks stay on {@link validate} and still union single and multi.
    */
-  validateResolutionUsages(sourceFile: ts.SourceFile, allConfigs: Map<string, ConfigGraph>): AnalysisError[] {
-    const errors: AnalysisError[] = [];
+  validateResolutionUsages(sourceFile: ts.SourceFile, allConfigs: Map<string, ConfigGraph>): LocatedError[] {
+    const errors: LocatedError[] = [];
     const usages = collectResolutionUsagesWith(sourceFile, this.semantics, this.context);
     const views = new Map<string, ContainerTokenView>();
     for (const usage of usages) {
@@ -137,7 +137,7 @@ export class MissingDependencyValidator implements IValidator {
     usage: ResolutionUsage,
     tokenId: TokenId,
     sourceFile: ts.SourceFile,
-  ): AnalysisError | undefined {
+  ): LocatedError | undefined {
     const { kind, at: node, containerKey: containerId } = usage;
     if (!config || config.optimizationMode !== 'closed') return undefined;
     const roots = kind === 'resolveAll' ? config.publicMultiRoots : config.publicRoots;
@@ -154,7 +154,7 @@ export class MissingDependencyValidator implements IValidator {
   }
 
   /** `dynamicList`: a resolveMany list the analyzer cannot read, on a container it knows. Same rule, same severity. */
-  private unknownContainer(node: ts.Node, sourceFile: ts.SourceFile, dynamicList = false): AnalysisError {
+  private unknownContainer(node: ts.Node, sourceFile: ts.SourceFile, dynamicList = false): LocatedError {
     return {
       type: 'unsupported',
       code: 'NEO_UNKNOWN_CONTAINER',
@@ -168,8 +168,8 @@ export class MissingDependencyValidator implements IValidator {
     };
   }
 
-  validate(config: ConfigGraph, context: ValidationContext): AnalysisError[] {
-    const errors: AnalysisError[] = [];
+  validate(config: ConfigGraph, context: ValidationContext): LocatedError[] {
+    const errors: LocatedError[] = [];
 
     const availableTokens = this.collectAvailableTokens(config, context);
     const multiOnly = this.multiOnlyTokens(config, context);
@@ -264,8 +264,8 @@ export class MissingDependencyValidator implements IValidator {
     info: import('../types').InjectionInfo,
     multiOnly: Set<TokenId>,
     sourceFile: ts.SourceFile,
-  ): AnalysisError[] {
-    const errors: AnalysisError[] = [];
+  ): LocatedError[] {
+    const errors: LocatedError[] = [];
     for (const edge of requiredClassEdges(info.definition)) {
       if (!multiOnly.has(edge.tokenId)) continue;
       const consumer = consumerNameOf(info.definition, this.dependencyAnalyzer.implementationNameOf(info.definition));
@@ -377,8 +377,8 @@ export class MissingDependencyValidator implements IValidator {
     config: ConfigGraph,
     context: ValidationContext,
     availableTokens: Set<TokenId>
-  ): AnalysisError[] {
-    const errors: AnalysisError[] = [];
+  ): LocatedError[] {
+    const errors: LocatedError[] = [];
 
     // Strict tokenId comparison: when the same interface is imported from the same
     // declaration file in both the partial and the builder, their tokenIds are identical

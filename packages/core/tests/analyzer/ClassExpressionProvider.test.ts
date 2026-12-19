@@ -4,6 +4,7 @@ import type { AnalysisError, DependencyEdge, DependencyGraph } from '../../src/a
 import { GraphValidator } from '../../src/generator/GraphValidator';
 import { createVirtualProgram } from '../helpers/createVirtualProgram';
 import { analysisContext } from '../helpers/analysisContext';
+import { spanTextOf } from '../helpers/spanText';
 
 const FILE = 'class-expression-provider.ts';
 
@@ -154,7 +155,7 @@ describe('Class expression provider', () => {
         const refused = unsupported(errors);
         expect(refused, `${provider}: ${name}`).toHaveLength(1);
         expect(refused[0]?.type, `${provider}: ${name}`).toBe('unsupported');
-        expect(refused[0]?.node.getText(), `${provider}: ${name}`).toBe(provider);
+        expect(spanTextOf(refused[0]), `${provider}: ${name}`).toBe(provider);
         expect(refused[0]?.message, `${provider}: ${name}`).toContain(`'${provider}'`);
         expect(refused[0]?.message, `${provider}: ${name}`).toMatch(/constructor cannot be read/);
       }

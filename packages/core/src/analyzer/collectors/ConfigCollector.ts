@@ -2,7 +2,7 @@ import type { ts } from '../shared/plainFacts';
 import { declarationNodes, sourceFileNodes, valueDeclarationNode } from '../shared/plainFacts';
 import { basename } from 'node:path';
 import type { Syntax } from '../../compiler';
-import type { ConfigCollection, ConfigGraph, ExtendsLink, RejectedBuilder, ServiceDefinition, InjectionInfo, ConfigType, TokenId, AnalysisError, DiagnosticReason } from '../types';
+import type { ConfigCollection, ConfigGraph, ExtendsLink, RejectedBuilder, ServiceDefinition, InjectionInfo, ConfigType, TokenId, LocatedError, DiagnosticReason } from '../types';
 import type { AnalysisContext } from '../../model/analysisContext';
 import { createCompilerTable, type CompilerTableWriter } from '../compilerTable';
 import { HashUtils, TokenResolverService, DEFAULT_EXPORT_CONTAINER_NAME } from '../shared';
@@ -32,7 +32,7 @@ function inlineShapeError(
   what: string,
   marker: ConfigMarker,
   remedy: string = LIST_REMEDY,
-): AnalysisError {
+): LocatedError {
   return {
     type: 'unsupported',
     code: 'NEO_CONFIG_UNSUPPORTED',
@@ -59,8 +59,8 @@ interface ConfigWalk {
 interface CollectedInjections {
   injections: Map<TokenId, InjectionInfo>;
   duplicates: InjectionInfo[];
-  valueErrors: AnalysisError[];
-  rejected: AnalysisError[];
+  valueErrors: LocatedError[];
+  rejected: LocatedError[];
   conflicts: InjectionInfo[];
   multiInjections?: Map<TokenId, InjectionInfo[]>;
 }
@@ -73,7 +73,7 @@ interface InjectionSite {
 }
 
 /** A refused element or key is both a value error and a rejected registration. */
-function refuseInjection(collected: CollectedInjections, error: AnalysisError): void {
+function refuseInjection(collected: CollectedInjections, error: LocatedError): void {
   collected.valueErrors.push(error);
   collected.rejected.push(error);
 }
@@ -273,7 +273,7 @@ export class ConfigCollector implements IConfigCollector {
             this.syntax.positionOf(config.sourceFile, this.syntax.spanOf(existing.node).start).line + 1;
           const duplicateLine =
             this.syntax.positionOf(config.sourceFile, this.syntax.spanOf(config.node).start).line + 1;
-          const error: AnalysisError = {
+          const error: LocatedError = {
             type: 'duplicate',
             message:
               `Duplicate container name '${config.containerId}' in this file.\n` +
@@ -512,7 +512,7 @@ export class ConfigCollector implements IConfigCollector {
     const info = this.parseInjection(element, sourceFile, containerKey, index, isPartial);
     // An unknown key is reported at the key, after the refusal of the registration if it has one, whatever the registration reads.
     const keyErrors = unknownKeyErrors(this.syntax, element, sourceFile);
-    // An AnalysisError (InjectionInfo has __kind: 'info')
+    // An LocatedError (InjectionInfo has __kind: 'info')
     if (info && !('__kind' in info)) refuseInjection(collected, info);
     for (const error of keyErrors) refuseInjection(collected, error);
     if (!info || !('__kind' in info)) return;
@@ -587,7 +587,7 @@ export class ConfigCollector implements IConfigCollector {
     containerKey: string,
     index: number,
     isPartial: boolean,
-  ): InjectionInfo | AnalysisError | null {
+  ): InjectionInfo | LocatedError | null {
     let result: ReturnType<InjectionParser['parse']>;
     try {
       result = this.injectionParser.parse(obj, sourceFile, isPartial ? 'definePartialConfig' : 'defineBuilderConfig');
@@ -601,8 +601,8 @@ export class ConfigCollector implements IConfigCollector {
     }
     if (result === null) return null;
 
-    // AnalysisError has a `message` field; ParsedInjection has __kind: 'parsed'
-    if (!('__kind' in result)) return result as AnalysisError;
+    // LocatedError has a `message` field; ParsedInjection has __kind: 'parsed'
+    if (!('__kind' in result)) return result as LocatedError;
 
     const parsed = result;
     const definition: ServiceDefinition = {
@@ -799,9 +799,9 @@ export class ConfigCollector implements IConfigCollector {
     configObj: ts.ObjectLiteralExpression,
     type: ConfigType,
     sourceFile: ts.SourceFile,
-  ): { links: ExtendsLink[]; errors: AnalysisError[] } {
+  ): { links: ExtendsLink[]; errors: LocatedError[] } {
     const links: ExtendsLink[] = [];
-    const errors: AnalysisError[] = [];
+    const errors: LocatedError[] = [];
     const marker = markerOf(type);
     const extendsBinding = this.namedValue(configObj, 'extends');
     if (!extendsBinding) return { links, errors };
@@ -847,8 +847,8 @@ export class ConfigCollector implements IConfigCollector {
     configObj: ts.ObjectLiteralExpression,
     sourceFile: ts.SourceFile,
     marker: ConfigMarker,
-  ): AnalysisError[] {
-    const errors: AnalysisError[] = [];
+  ): LocatedError[] {
+    const errors: LocatedError[] = [];
     const remedy = 'Write it as `key: value` with an identifier key.';
     for (const prop of children<ts.ObjectLiteralElementLike>(this.syntax, configObj, 'properties')) {
       if (this.isRefusedConfigProperty(prop)) {
@@ -1005,14 +1005,14 @@ export class ConfigCollector implements IConfigCollector {
   private collectExpectedTokens(
     configObj: ts.ObjectLiteralExpression,
     sourceFile: ts.SourceFile
-  ): { tokens: Set<string> | undefined; errors: import('../types').AnalysisError[] } {
+  ): { tokens: Set<string> | undefined; errors: LocatedError[] } {
     const expects = this.arrayElements(configObj, 'expects');
     if (!expects) {
       return { tokens: undefined, errors: [] };
     }
 
     const tokenIds = new Set<string>();
-    const errors: import('../types').AnalysisError[] = [];
+    const errors: LocatedError[] = [];
 
     for (const element of expects) {
       try {
@@ -1080,14 +1080,14 @@ export class ConfigCollector implements IConfigCollector {
   }
 
   /** `scopeInputs` of a partial. The type refuses it too (`PartialConfig` has no such member). */
-  private partialInputErrors(configArg: ts.ObjectLiteralExpression, type: ConfigType, sourceFile: ts.SourceFile): AnalysisError[] {
+  private partialInputErrors(configArg: ts.ObjectLiteralExpression, type: ConfigType, sourceFile: ts.SourceFile): LocatedError[] {
     const property = type === 'partial' ? this.findProperty(configArg, 'scopeInputs') : undefined;
     if (!property) return [];
     return [{ type: 'unsupported', code: 'NEO_CONFIG_UNSUPPORTED', message: PARTIAL_SCOPE_INPUTS_MESSAGE, node: property, sourceFile, context: { reason: 'partial-scope-inputs' } }];
   }
 
   /** `initialization` of a partial. The type refuses it too (`PartialConfig` has no such member): the bound belongs to the builder. */
-  private partialInitializationErrors(configArg: ts.ObjectLiteralExpression, type: ConfigType, sourceFile: ts.SourceFile): AnalysisError[] {
+  private partialInitializationErrors(configArg: ts.ObjectLiteralExpression, type: ConfigType, sourceFile: ts.SourceFile): LocatedError[] {
     const property = type === 'partial' ? this.findProperty(configArg, 'initialization') : undefined;
     if (!property) return [];
     return [{ type: 'unsupported', code: 'NEO_CONFIG_UNSUPPORTED', message: PARTIAL_INITIALIZATION_MESSAGE, node: property, sourceFile, context: { reason: 'partial-initialization' } }];
@@ -1127,7 +1127,7 @@ export class ConfigCollector implements IConfigCollector {
 }
 
 /** The refusal of an interface token the build cannot follow: at the token expression, `fallback` when it has none. */
-function unfollowedTokenError(error: NeoTokenError, fallback: ts.Node, sourceFile: ts.SourceFile): AnalysisError {
+function unfollowedTokenError(error: NeoTokenError, fallback: ts.Node, sourceFile: ts.SourceFile): LocatedError {
   return {
     type: 'unsupported',
     code: error.code,

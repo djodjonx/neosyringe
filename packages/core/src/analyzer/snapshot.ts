@@ -1,7 +1,7 @@
 import type * as ts from 'typescript';
 import { TSContext } from '../TSContext';
 import { isRecordedView, type ProgramView, type Syntax } from '../compiler';
-import type { AnalysisError, ConfigCollection, ConfigGraph, DependencyGraph } from './types';
+import type { AnalysisError, ConfigCollection, ConfigGraph, DependencyGraph, LocatedError } from './types';
 import { assertAnalysisContext, type AnalysisContext } from '../model/analysisContext';
 import { ConfigCollector } from './collectors';
 import { TokenResolver } from './resolvers';
@@ -123,16 +123,22 @@ export interface ProjectSnapshot {
   compilerTable(): CompilerTable;
 }
 
+/** Where an error starts, as one key: the located form reads its node, the plain form its origin. */
+function siteOf(syntax: Syntax, error: AnalysisError | LocatedError): string {
+  if ('origin' in error) return `${error.origin.file}:${error.origin.start}`;
+  return `${syntax.fileNameOf(error.sourceFile)}:${syntax.spanOf(error.node).start}`;
+}
+
 /** One diagnostic per file, registration and captured token, when errors are listed together. */
-export function listedCaptures(syntax: Syntax, errors: readonly AnalysisError[]): AnalysisError[] {
+export function listedCaptures<E extends AnalysisError | LocatedError>(syntax: Syntax, errors: readonly E[]): E[] {
   const seen = new Set<string>();
-  const kept: AnalysisError[] = [];
+  const kept: E[] = [];
   for (const error of errors) {
     if (error.code !== 'NEO_DISPOSABLE_TRANSIENT_CAPTURED') {
       kept.push(error);
       continue;
     }
-    const key = `${syntax.fileNameOf(error.sourceFile)}:${syntax.spanOf(error.node).start}\0${error.context?.tokenText ?? ''}`;
+    const key = `${siteOf(syntax, error)}\0${error.context?.tokenText ?? ''}`;
     if (seen.has(key)) continue;
     seen.add(key);
     kept.push(error);
@@ -174,7 +180,7 @@ export function createSnapshot(syntax: Syntax, view: ProgramView, context: Analy
     files: () => sourceFileNodes(view).filter((file) => !syntax.hasFact(file, 'isDeclarationFile')).map((file) => syntax.fileNameOf(file)),
     validateFile: (_program, collection, fileName) => {
       const allConfigs = collection.configs;
-      const errors: AnalysisError[] = [];
+      const errors: LocatedError[] = [];
       const configsInFile = [...allConfigs.values()].filter((config) => syntax.fileNameOf(config.sourceFile) === fileName);
       for (const config of configsInFile) {
         const context: ValidationContext = { allConfigs };

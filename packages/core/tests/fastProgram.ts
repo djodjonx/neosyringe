@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import * as ts from 'typescript';
+import { tracked } from './helpers/spanText';
 
 const require = createRequire(import.meta.url);
 const libDir = path.join(
@@ -52,12 +53,12 @@ export function createFastProgram(
     types: [],
     skipLibCheck: true,
   };
-  return ts.createProgram(
+  return tracked(ts.createProgram(
     rootNames,
     merged,
     cacheLibHost(host ?? ts.createCompilerHost(merged)),
     oldProgram,
-  );
+  ));
 }
 
 /** Parse the lib once in `beforeAll`, so the first `it` does not pay for it. */

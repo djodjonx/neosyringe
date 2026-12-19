@@ -1,4 +1,4 @@
-import type { AnalysisError, ConfigGraph, TokenId, InheritedToken } from '../types';
+import type { LocatedError, ConfigGraph, TokenId, InheritedToken } from '../types';
 
 /**
  * Context provided to validators during validation.
@@ -29,7 +29,7 @@ export interface IValidator {
   readonly name: string;
 
   /** Validate a config and return errors */
-  validate(config: ConfigGraph, context: ValidationContext): AnalysisError[];
+  validate(config: ConfigGraph, context: ValidationContext): LocatedError[];
 }
 
 /**
@@ -41,8 +41,8 @@ export class CompositeValidator implements IValidator {
 
   constructor(private validators: IValidator[] = []) {}
 
-  validate(config: ConfigGraph, context: ValidationContext): AnalysisError[] {
-    const errors: AnalysisError[] = [];
+  validate(config: ConfigGraph, context: ValidationContext): LocatedError[] {
+    const errors: LocatedError[] = [];
 
     for (const validator of this.validators) {
       errors.push(...validator.validate(config, context));

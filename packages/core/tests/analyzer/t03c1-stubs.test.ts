@@ -188,7 +188,7 @@ describe('T03 C1 the new exports do something observable', () => {
   it('P8 diagnosticIROf carries code, severity, origin and chain', () => {
     const error = new Analyzer(program(), context()).extractAllErrors().find((item) => item.code === 'NEO_MISSING_PROVIDER');
     if (!error) throw new Error('missing error');
-    const diagnostic = diagnosticIROf(TSContext.syntax(), error, DUMP_ROOT);
+    const diagnostic = diagnosticIROf(error, DUMP_ROOT);
     expect(diagnostic.code).toBe('NEO_MISSING_PROVIDER');
     expect(diagnostic.severity).toBe('error');
     expect(diagnostic.message).toContain('Missing');

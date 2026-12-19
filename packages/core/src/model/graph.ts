@@ -388,7 +388,7 @@ export interface ConfigGraph {
   containerName?: string;
 
   /** Errors from useValue primitive type violations */
-  valueErrors?: AnalysisError[];
+  valueErrors?: LocatedError[];
 
   /** Multi-registrations (token -> ordered list of injection infos) */
   multiInjections?: Map<TokenId, InjectionInfo[]>;
@@ -431,10 +431,10 @@ export interface ConfigGraph {
    * Errors of injections that never became a registration (parser errors, a partial spread),
    * in source order. They are also listed in `valueErrors`.
    */
-  rejectedInjections?: AnalysisError[];
+  rejectedInjections?: LocatedError[];
 
   /** Errors of the literal `optimization` and `runtime` blocks. They are also listed in `valueErrors`. */
-  optimizationErrors?: AnalysisError[];
+  optimizationErrors?: LocatedError[];
 
   /**
    * Parsed injections dropped because the same token is registered with and without `multi: true`.
@@ -489,10 +489,10 @@ export interface InjectionInfo {
   isMulti: boolean;
 
   /** Warnings produced while parsing this injection. The registration is kept. */
-  warnings?: AnalysisError[];
+  warnings?: LocatedError[];
 
   /** Errors found in the calls an inline factory makes on its context. The registration is kept. */
-  contextErrors?: AnalysisError[];
+  contextErrors?: LocatedError[];
 }
 
 // ============================================================================
@@ -553,7 +553,7 @@ export interface DependencyNode {
 /**
  * Complete dependency graph for a container configuration.
  */
-export interface DependencyGraph {
+export interface DependencyGraph<E extends AnalysisError | LocatedError = AnalysisError> {
   /** Unique container ID (from 'name' field or generated hash) */
   containerId: string;
 
@@ -671,7 +671,7 @@ export interface DependencyGraph {
   parentHasAsyncInitialize?: boolean;
 
   /** Analysis errors collected during extraction (duplicates, type mismatches, etc.). */
-  errors?: AnalysisError[];
+  errors?: E[];
 
   /** Multi-registration nodes (token -> ordered list of nodes) */
   multiNodes?: Map<TokenId, DependencyNode[]>;
@@ -774,7 +774,8 @@ export type RetentionReason =
   | { kind: 'unreachable' };
 
 /**
- * An error detected during dependency graph analysis.
+ * An error detected during dependency graph analysis. Plain data: it round-trips through JSON, and it holds no compiler
+ * object. The analyzer builds `LocatedError` and the snapshot hands out this form.
  */
 export interface AnalysisError {
   /** Type of error. */
@@ -789,20 +790,14 @@ export interface AnalysisError {
   /** Error message. */
   message: string;
 
-  /** The AST node where the error occurred. */
-  node: Node;
+  /** Where the error sits: the file, and the start and length of its text. */
+  origin: SourceOrigin;
 
-  /** The source file containing the error. */
-  sourceFile: SourceFile;
+  /** The 0-based line of the start of the error. */
+  line: number;
 
-  /** Where `node` sits: the file, and the start and length of its text. */
-  origin?: SourceOrigin;
-
-  /** The 0-based line of the start of `node`. */
-  line?: number;
-
-  /** The 0-based character of the start of `node`, in its line. */
-  character?: number;
+  /** The 0-based character of the start of the error, in its line. */
+  character: number;
 
   /** Additional context for the message. */
   context?: ErrorContext;
@@ -810,6 +805,24 @@ export interface AnalysisError {
   /** `containerKey` of the container the resolve call was checked against. */
   containerId?: string;
 }
+
+/**
+ * An error as the analyzer builds it: the plain fields of `AnalysisError`, but for the position, and the compiler objects
+ * it comes from. The snapshot turns it into an `AnalysisError`. A `LocatedError` never leaves the analyzer.
+ */
+export interface LocatedError extends Omit<AnalysisError, 'origin' | 'line' | 'character'> {
+  /** The AST node where the error occurred. */
+  node: Node;
+
+  /** The source file containing the error. */
+  sourceFile: SourceFile;
+}
+
+/** A graph while the analyzer builds it: its errors still hold their compiler objects. The snapshot hands out a `DependencyGraph`. */
+export type LocatedGraph = DependencyGraph<LocatedError>;
+
+/** A graph read for what is not its errors: the analyzer's own graph, or the one it hands out. */
+export type AnyGraph = DependencyGraph<AnalysisError | LocatedError>;
 
 // ============================================================================
 // ANALYSIS RESULT

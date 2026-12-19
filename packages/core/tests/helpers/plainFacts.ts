@@ -29,7 +29,7 @@ export type PlainService = ServiceDefinition & {
   tokenPropertyOrigin?: SourceOrigin;
 };
 export type PlainGraph = DependencyGraph & { parentClassTokens?: Map<string, PlainClass> };
-export type PlainError = AnalysisError & { origin?: SourceOrigin; line?: number; character?: number };
+export type PlainError = AnalysisError;
 
 /**
  * The comparison of the plain facts of a graph with the values the generator derives from the compiler objects
@@ -199,12 +199,6 @@ export function derivedOrigin(node: ts.Node): SourceOrigin {
   return { file: sourceFile.fileName, start, length: node.getEnd() - start };
 }
 
-/** registrationErrors.ts:21-25: 0-based line and character of the start of the node. */
-export function derivedPosition(error: AnalysisError): { line: number; character: number } {
-  const position = error.sourceFile.getLineAndCharacterOfPosition(error.node.getStart(error.sourceFile));
-  return { line: position.line, character: position.character };
-}
-
 // ---- The walk ----
 
 const CLASS_FIELDS = ['id', 'name', 'file', 'declaredName', 'generic', 'classBinding', 'loadEffect'] as const;
@@ -259,11 +253,11 @@ class Walk {
     this.service(where, node.service);
   }
 
-  error(where: string, failure: AnalysisError): void {
-    const error = failure as PlainError;
-    const node = error.node;
-    this.same(where, 'origin', error.origin, node ? derivedOrigin(node) : undefined);
-    const position = derivedPosition(error);
+  /** The line and character of an error are those of its start in the text of its file. A program made in memory has no file to read. */
+  error(where: string, error: AnalysisError): void {
+    const text = ts.sys.readFile(error.origin.file);
+    if (text === undefined) return;
+    const position = ts.createSourceFile(error.origin.file, text, ts.ScriptTarget.Latest, false).getLineAndCharacterOfPosition(error.origin.start);
     this.same(where, 'line', error.line, position.line);
     this.same(where, 'character', error.character, position.character);
   }

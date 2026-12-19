@@ -1,4 +1,4 @@
-import type { AnalysisError, ConfigGraph, InheritedToken, TokenId } from '../types';
+import type { LocatedError, ConfigGraph, InheritedToken, TokenId } from '../types';
 import type { IValidator, ValidationContext } from './Validator';
 import type { IErrorFormatter } from '../errors/ErrorFormatter';
 
@@ -12,8 +12,8 @@ export class DuplicateValidator implements IValidator {
 
   constructor(private errorFormatter: IErrorFormatter) {}
 
-  validate(config: ConfigGraph, context: ValidationContext): AnalysisError[] {
-    const errors: AnalysisError[] = [];
+  validate(config: ConfigGraph, context: ValidationContext): LocatedError[] {
+    const errors: LocatedError[] = [];
 
     // 1. Internal duplicates
     errors.push(...this.validateInternalDuplicates(config));
@@ -31,8 +31,8 @@ export class DuplicateValidator implements IValidator {
     return errors;
   }
 
-  private validateInternalDuplicates(config: ConfigGraph): AnalysisError[] {
-    const errors: AnalysisError[] = [];
+  private validateInternalDuplicates(config: ConfigGraph): LocatedError[] {
+    const errors: LocatedError[] = [];
 
     // Use pre-collected duplicates from ConfigCollector
     for (const duplicate of config.duplicates) {
@@ -47,8 +47,8 @@ export class DuplicateValidator implements IValidator {
     return errors;
   }
 
-  private validateLegacyDuplicates(config: ConfigGraph): AnalysisError[] {
-    const errors: AnalysisError[] = [];
+  private validateLegacyDuplicates(config: ConfigGraph): LocatedError[] {
+    const errors: LocatedError[] = [];
 
     for (const [tokenId, info] of config.localInjections) {
       if (info.isScoped) continue;
@@ -68,8 +68,8 @@ export class DuplicateValidator implements IValidator {
   private validateInheritedDuplicates(
     config: ConfigGraph,
     inheritedTokens: Map<TokenId, InheritedToken>
-  ): AnalysisError[] {
-    const errors: AnalysisError[] = [];
+  ): LocatedError[] {
+    const errors: LocatedError[] = [];
 
     for (const [tokenId, info] of config.localInjections) {
       if (info.isScoped) continue;

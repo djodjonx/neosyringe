@@ -175,7 +175,7 @@ describe('T19 CLI explain and report', () => {
   });
 
   it('T19-A05 schemaVersion survives a reworded message', () => {
-    const missing = strictErrors.find((error) => error.code === 'NEO_MISSING_PROVIDER' && error.sourceFile.fileName === MISSING);
+    const missing = strictErrors.find((error) => error.code === 'NEO_MISSING_PROVIDER' && error.origin.file === MISSING);
     if (!missing) throw new Error('missing provider error not produced');
     const original = JSON.parse(JSON.stringify(buildJsonReport([missing], ROOT)));
     const reworded = JSON.parse(JSON.stringify(buildJsonReport([{ ...missing, message: 'Another human sentence' }], ROOT)));
@@ -271,9 +271,9 @@ describe('T19 CLI explain and report', () => {
   });
 
   it('T19 JSON diagnostic fields', () => {
-    const missing = strictErrors.find((error) => error.code === 'NEO_MISSING_PROVIDER' && error.sourceFile.fileName === MISSING);
-    const cycle = strictErrors.find((error) => error.type === 'cycle' && error.sourceFile.fileName === CYCLE);
-    const duplicate = strictErrors.find((error) => error.type === 'duplicate' && error.sourceFile.fileName === DUPLICATE);
+    const missing = strictErrors.find((error) => error.code === 'NEO_MISSING_PROVIDER' && error.origin.file === MISSING);
+    const cycle = strictErrors.find((error) => error.type === 'cycle' && error.origin.file === CYCLE);
+    const duplicate = strictErrors.find((error) => error.type === 'duplicate' && error.origin.file === DUPLICATE);
     if (!missing || !cycle || !duplicate) throw new Error('expected diagnostics were not produced');
     const report = JSON.parse(JSON.stringify(buildJsonReport([missing, cycle, duplicate], ROOT)));
 
@@ -364,7 +364,7 @@ describe('T19 CLI explain and report', () => {
   it('T19-A04 missing provider diagnostic names its container and source', () => {
     const needy = graphs.find((graph) => graph.containerName === 'CliNeedy');
     const supplier = graphs.find((graph) => graph.containerName === 'CliSupplier');
-    const missing = strictErrors.find((error) => error.code === 'NEO_MISSING_PROVIDER' && error.sourceFile.fileName === NEEDY);
+    const missing = strictErrors.find((error) => error.code === 'NEO_MISSING_PROVIDER' && error.origin.file === NEEDY);
     if (!needy || !supplier || !missing) throw new Error('fixture not produced');
 
     expect(missing.containerId).toBeUndefined();
@@ -392,7 +392,7 @@ describe('T19 CLI explain and report', () => {
   it('T19 errors are attributed to their own container', () => {
     const twoA = graphs.find((graph) => graph.containerName === 'CliTwoA');
     const twoB = graphs.find((graph) => graph.containerName === 'CliTwoB');
-    const duplicate = strictErrors.find((error) => error.type === 'duplicate' && error.sourceFile.fileName === TWO);
+    const duplicate = strictErrors.find((error) => error.type === 'duplicate' && error.origin.file === TWO);
     if (!twoA || !twoB || !duplicate) throw new Error('fixture not produced');
     const owned = attributeErrors(graphs, strictErrors);
 
@@ -400,7 +400,7 @@ describe('T19 CLI explain and report', () => {
     expect(owned.get(twoA)).toContain(duplicate);
     expect(owned.get(twoB)).not.toContain(duplicate);
     for (const graph of graphs) {
-      for (const error of owned.get(graph) ?? []) expect(error.sourceFile.fileName).toBe(graph.sourceFileName);
+      for (const error of owned.get(graph) ?? []) expect(error.origin.file).toBe(graph.sourceFileName);
     }
     expect(attributeErrors(graphs, []).get(twoA)).toEqual([]);
   });
@@ -420,8 +420,8 @@ describe('T19 CLI explain and report', () => {
 
   it('T19 a diagnostic outside every container range names no container', () => {
     const outside = strictErrors.filter((error) => error.code === 'NEO_UNKNOWN_CONTAINER'
-      && (error.sourceFile.fileName === STRAY_TWO || error.sourceFile.fileName === STRAY_ONE));
-    expect(outside.map((error) => error.sourceFile.fileName).sort()).toEqual([STRAY_ONE, STRAY_TWO]);
+      && (error.origin.file === STRAY_TWO || error.origin.file === STRAY_ONE));
+    expect(outside.map((error) => error.origin.file).sort()).toEqual([STRAY_ONE, STRAY_TWO]);
 
     for (const error of outside) {
       expect(error.containerId).toBeUndefined();
@@ -433,7 +433,7 @@ describe('T19 CLI explain and report', () => {
       expect(entry).not.toHaveProperty('containerFile');
 
       const shown = serializeGraphs(graphs, strictErrors)
-        .filter((item) => item.sourceFileName === error.sourceFile.fileName)
+        .filter((item) => item.sourceFileName === error.origin.file)
         .flatMap((item) => (item.diagnostics ?? []).filter((diagnostic) => diagnostic.code === 'NEO_UNKNOWN_CONTAINER'));
       expect(shown.length).toBeGreaterThan(0);
       for (const diagnostic of shown) {

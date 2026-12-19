@@ -9,7 +9,7 @@ function messagesOf(fixtureName: string): { message: string; file: string }[] {
   if (!fixture) throw new Error(`no fixture ${fixtureName}`);
   return new Analyzer(memoryProgram(fixtureFiles(fixture)), analysisContext())
     .extractAllErrors()
-    .map((error) => ({ message: error.message, file: error.sourceFile.fileName }));
+    .map((error) => ({ message: error.message, file: error.origin.file }));
 }
 
 const APP = captureRoot('expects-alias/app.ts');

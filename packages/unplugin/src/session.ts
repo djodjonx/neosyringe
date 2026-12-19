@@ -898,31 +898,18 @@ function snapshotFailure(program: ts.Program, sourceFile: ts.SourceFile, context
   }
 }
 
-/** The innermost node of `file` that holds exactly the text `origin` names, else the innermost one that holds its start. */
-function nodeAtOrigin(file: ts.SourceFile, origin: SourceOrigin): ts.Node {
-  const end = origin.start + origin.length;
-  let found: ts.Node = file;
-  let exact: ts.Node | undefined;
-  for (let descended = true; descended;) {
-    descended = false;
-    found.forEachChild((child) => {
-      if (descended || child.getStart(file) > origin.start || origin.start >= child.getEnd()) return;
-      found = child;
-      descended = true;
-      if (child.getStart(file) === origin.start && child.getEnd() === end) exact = child;
-    });
-  }
-  return exact ?? found;
-}
-
 /**
- * The node and the file of a validation error, rebuilt from its plain origin: the file the program holds under that name,
- * and the node written there. An error with no origin sits at the file being built.
+ * The plain position of a validation error: its origin in the file the program holds under that name, and the line and
+ * character of its start. An error with no origin sits at the whole file being built.
  */
-function positionOfValidation(error: GraphValidationError, program: ts.Program, current: ts.SourceFile | undefined): { node: ts.Node; sourceFile: ts.SourceFile } {
+function positionOfValidation(error: GraphValidationError, program: ts.Program, current: ts.SourceFile | undefined): Pick<AnalysisError, 'origin' | 'line' | 'character'> {
   const file = error.origin ? program.getSourceFile(error.origin.file) : current;
   if (!file) throw new Error(`${error.message} (no source file for the error)`);
-  return { node: error.origin ? nodeAtOrigin(file, error.origin) : file, sourceFile: file };
+  const origin: SourceOrigin = error.origin
+    ? { ...error.origin, file: file.fileName }
+    : { file: file.fileName, start: file.getStart(file), length: file.getEnd() - file.getStart(file) };
+  const { line, character } = file.getLineAndCharacterOfPosition(origin.start);
+  return { origin, line, character };
 }
 
 /** What the GraphValidator throw carries as analysis errors: the same fields, the code of a missing provider and of a cycle. */

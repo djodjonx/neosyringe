@@ -711,9 +711,9 @@ describe('T03 C1 every consumer reports the same normalized diagnostics', () => 
       // node written there: the registration object.
       const carried = analysisErrorsOf(failure).map((error) => ({
         type: error.type,
-        file: normalized(error.sourceFile.fileName),
-        start: error.node.getStart(error.sourceFile),
-        text: error.node.getText(error.sourceFile),
+        file: normalized(error.origin.file),
+        start: error.origin.start,
+        text: (normalized(error.origin.file).endsWith('partial.ts') ? PARTIAL : OWN).slice(error.origin.start, error.origin.start + error.origin.length),
       }));
       expect(carried).toEqual([
         { type: 'duplicate', file: normalized(partialFile), start: shared.start, text: '{ token: Shared }' },

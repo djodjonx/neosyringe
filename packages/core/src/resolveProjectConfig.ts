@@ -1,6 +1,8 @@
 import * as path from 'node:path';
 import { installedCompiler, resolveClassicProject, type ClassicProject } from './bindings/typescript-classic';
 
+export { toTsDiagnostic } from './bindings/typescript-classic/tsDiagnostic';
+
 export type ResolvedProjectConfig = ClassicProject;
 
 /**

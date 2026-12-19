@@ -4,6 +4,7 @@ import { Analyzer } from '../../src/analyzer';
 import type { AnalysisError } from '../../src/analyzer/types';
 import { createVirtualProgram } from '../helpers/createVirtualProgram';
 import { analysisContext } from '../helpers/analysisContext';
+import { spanTextOf } from '../helpers/spanText';
 
 const FILE = 'unknown-key.ts';
 
@@ -40,7 +41,7 @@ const builder = (registration: string): string => `
   export const container = defineBuilderConfig({ name: 'A', injections: [${registration}] });
 `;
 
-const texts = (errors: readonly AnalysisError[]): string[] => errors.map((error) => error.node.getText());
+const texts = (errors: readonly AnalysisError[]): string[] => errors.map((error) => spanTextOf(error));
 
 describe('unknown registration key', () => {
   it.each([
@@ -90,14 +91,16 @@ describe('unknown registration key', () => {
       export const first = defineBuilderConfig({ name: 'First', extends: [shared], injections: [] });
       export const second = defineBuilderConfig({ name: 'Second', extends: [shared], injections: [] });
     `);
+    // The two programs share a file name: each text is read before the next program is made.
+    const sharedTexts = { all: texts(shared.all), graph: texts(shared.graph) };
     const alias = bothPaths(builder(`
       { token: Impl },
       { token: useInterface<IThing>(), useExisting: Impl, lifecyle: 'transient' }
     `));
 
     // A partial is read once by extractAllErrors() and once per host on the graph path.
-    expect(texts(shared.all)).toEqual(['lifecyle']);
-    expect(texts(shared.graph)).toEqual(['lifecyle', 'lifecyle']);
+    expect(sharedTexts.all).toEqual(['lifecyle']);
+    expect(sharedTexts.graph).toEqual(['lifecyle', 'lifecyle']);
     expect(texts(alias.all)).toEqual(['lifecyle']);
     expect(texts(alias.graph)).toEqual(['lifecyle']);
   });

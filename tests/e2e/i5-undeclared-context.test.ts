@@ -43,7 +43,7 @@ function positionOf(text: string, needle: string): { line: number; column: numbe
 }
 
 interface EsbuildFailure {
-  errors?: Array<{ text: string; detail?: { analysisErrors?: Array<{ code?: string; node: ts.Node; sourceFile: ts.SourceFile }> } }>;
+  errors?: Array<{ text: string; detail?: { analysisErrors?: Array<{ code?: string; origin: { start: number; length: number }; line: number; character: number }> } }>;
 }
 
 describe('I5 a factory resolves only what it declares', () => {
@@ -68,10 +68,10 @@ describe('I5 a factory resolves only what it declares', () => {
     );
     const reported = first?.detail?.analysisErrors?.[0];
     expect(reported?.code).toBe('NEO_UNDECLARED_FACTORY_DEP');
-    expect(reported?.node.getText()).toBe(CALL);
-    const at = reported?.sourceFile.getLineAndCharacterOfPosition(reported.node.getStart(reported.sourceFile));
-    const expected = positionOf(containerSource('[]'), CALL);
-    expect(at === undefined ? undefined : { line: at.line + 1, column: at.character + 1 }).toEqual(expected);
+    const source = containerSource('[]');
+    expect(reported === undefined ? undefined : source.slice(reported.origin.start, reported.origin.start + reported.origin.length)).toBe(CALL);
+    const expected = positionOf(source, CALL);
+    expect(reported === undefined ? undefined : { line: reported.line + 1, column: reported.character + 1 }).toEqual(expected);
 
     const declared = await bundleApp({ 'container.ts': containerSource('[A]'), 'app.ts': APP });
     expect(await runBundle(declared.code)).toBe('C+B+A');

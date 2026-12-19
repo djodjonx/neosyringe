@@ -219,7 +219,7 @@ describe('Multi-Container per File', () => {
       // ContainerA should have errors
       const containerA = Array.from(result.configs.values()).find(c => c.containerId === 'ContainerA');
       const _errorsA = result.errors.filter(e =>
-        e.sourceFile.fileName === 'test.ts' &&
+        e.origin.file === 'test.ts' &&
         e.message.includes('ServiceA') || e.message.includes('ContainerA')
       );
 

@@ -6,6 +6,7 @@ import { Analyzer } from '../../src/analyzer/Analyzer';
 import { GraphValidator } from '../../src/generator/GraphValidator';
 import type { AnalysisError, DependencyGraph } from '../../src/analyzer/types';
 import { analysisContext } from '../helpers/analysisContext';
+import { spanTextOf, tracked } from '../helpers/spanText';
 
 const ROOT = path.join(process.cwd(), 't05-virtual');
 const MISSING_FILE = path.join(ROOT, 'missing.ts');
@@ -315,7 +316,7 @@ function createProgram(sources: Map<string, string>): ts.Program {
     return originalGetSourceFile(fileName, languageVersion);
   };
   host.fileExists = (fileName) => hasText(sources, fileName) || originalFileExists(fileName);
-  return ts.createProgram([...sources.keys()], options, host);
+  return tracked(ts.createProgram([...sources.keys()], options, host));
 }
 
 function byCode(errors: readonly AnalysisError[], code: string): AnalysisError | undefined {
@@ -456,7 +457,7 @@ describe('T05 factories', () => {
       "NEO_UNDECLARED_FACTORY_DEP: factory 'Empty' resolves 'A', which is not in its dependencies.",
       "NEO_UNDECLARED_FACTORY_DEP: factory 'Listed' resolves 'A', which is not in its dependencies.",
     ]);
-    expect(errors.map((error) => error.node.getText())).toEqual(['ctx.resolve(A)', 'ctx.resolve(A)']);
+    expect(errors.map((error) => spanTextOf(error))).toEqual(['ctx.resolve(A)', 'ctx.resolve(A)']);
     expect(errors.map((error) => error.type)).toEqual(['unsupported', 'unsupported']);
     // The factory stays registered: the finding is reported beside it, it does not reject it.
     const config = [...result.configs.values()].find((item) => sameFile(item.sourceFile.fileName, UNDECLARED_FILE));
@@ -469,7 +470,7 @@ describe('T05 factories', () => {
     expect(errors.map((error) => error.message)).toEqual([
       "NEO_UNDECLARED_FACTORY_DEP: factory 'Plain' calls resolveAll on 'A', which dependencies lists without { all }.",
     ]);
-    expect(errors.map((error) => error.node.getText())).toEqual(['ctx.resolveAll(A)']);
+    expect(errors.map((error) => spanTextOf(error))).toEqual(['ctx.resolveAll(A)']);
   });
 
   it('resolveAll on an absent token', () => {
@@ -477,7 +478,7 @@ describe('T05 factories', () => {
     expect(errors.map((error) => error.message)).toEqual([
       "NEO_UNDECLARED_FACTORY_DEP: factory 'Absent' resolves 'A', which is not in its dependencies.",
     ]);
-    expect(errors.map((error) => error.node.getText())).toEqual(['ctx.resolveAll(A)']);
+    expect(errors.map((error) => spanTextOf(error))).toEqual(['ctx.resolveAll(A)']);
   });
 
   it('an all entry accepts resolve and resolveAll', () => {
@@ -486,7 +487,7 @@ describe('T05 factories', () => {
     expect(errors.map((error) => error.message)).toEqual([
       "NEO_UNDECLARED_FACTORY_DEP: factory 'Control' resolves 'C', which is not in its dependencies.",
     ]);
-    expect(errors.map((error) => error.node.getText())).toEqual(['ctx.resolve(C)']);
+    expect(errors.map((error) => spanTextOf(error))).toEqual(['ctx.resolve(C)']);
   });
 
   it('resolveMany reports the undeclared element', () => {
@@ -495,7 +496,7 @@ describe('T05 factories', () => {
     expect(errors.map((error) => error.message)).toEqual([
       "NEO_UNDECLARED_FACTORY_DEP: factory 'Mixed' resolves 'C', which is not in its dependencies.",
     ]);
-    expect(errors.map((error) => error.node.getText())).toEqual(['C']);
+    expect(errors.map((error) => spanTextOf(error))).toEqual(['C']);
   });
 
   it('nested calls and every finding', () => {
@@ -505,7 +506,7 @@ describe('T05 factories', () => {
       "NEO_UNDECLARED_FACTORY_DEP: factory 'Twice' resolves 'A', which is not in its dependencies.",
       "NEO_UNDECLARED_FACTORY_DEP: factory 'Twice' resolves 'C', which is not in its dependencies.",
     ]);
-    expect(errors.map((error) => error.node.getText())).toEqual(['ctx.resolve(A)', 'ctx.resolve(A)', 'ctx.resolve(C)']);
+    expect(errors.map((error) => spanTextOf(error))).toEqual(['ctx.resolve(A)', 'ctx.resolve(A)', 'ctx.resolve(C)']);
   });
 
   it('forms the build cannot see stay silent', () => {
@@ -515,7 +516,7 @@ describe('T05 factories', () => {
     expect(errors.map((error) => error.message)).toEqual([
       "NEO_UNDECLARED_FACTORY_DEP: factory 'Control' resolves 'C', which is not in its dependencies.",
     ]);
-    expect(errors.map((error) => error.node.getText())).toEqual(['ctx.resolve(C)']);
+    expect(errors.map((error) => spanTextOf(error))).toEqual(['ctx.resolve(C)']);
   });
 
   it('compatible reports nothing', () => {

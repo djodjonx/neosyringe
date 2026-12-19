@@ -168,7 +168,7 @@ export default function neoSyringeTransformer(
   // as the bundler plugin does at buildEnd. The same snapshot answers for the whole program.
   const usageErrors = canReachNeoSyringe ? resolutionUsageErrors(analysisProgram, sessionRoot(state, analysisProgram)) : [];
   for (const error of usageErrors) {
-    diagnostics.push(toTsDiagnostic(tsInstance, error, error.sourceFile));
+    diagnostics.push(toTsDiagnostic(tsInstance, error, fileNamed(analysisProgram, error.origin.file)));
   }
 
   if (diagnostics.length > 0) {
@@ -237,8 +237,8 @@ function diagnosticsOfFailure(error: unknown, sourceFile: ts.SourceFile, tsInsta
     return [positionedDiagnostic(tsInstance, owner, error.message, 9994, start, length)];
   }
   const carried = (error as CarriedFailure).analysisErrors;
-  if (carried && carried.length > 0 && carried.every((item) => item.node !== undefined && item.sourceFile !== undefined)) {
-    return carried.map((item) => toTsDiagnostic(tsInstance, item, item.sourceFile));
+  if (carried && carried.length > 0 && carried.every((item) => item.origin !== undefined)) {
+    return carried.map((item) => toTsDiagnostic(tsInstance, item, item.origin.file === sourceFile.fileName ? sourceFile : fileNamed(shapeProgram, item.origin.file)));
   }
   return [positionedDiagnostic(tsInstance, sourceFile, error.message, 9999, 0, 0)];
 }
@@ -304,4 +304,11 @@ function withComposedEmit(
   // Same program object: callers compare it with ===. Only emit is replaced.
   Object.assign(program, { emit: composed });
   return program;
+}
+
+/** The file of an error: the one the program holds under the name of its origin. */
+function fileNamed(program: ts.Program | undefined, name: string): ts.SourceFile {
+  const file = program?.getSourceFile(name);
+  if (file === undefined) throw new Error(`no source file ${name} for the error`);
+  return file;
 }

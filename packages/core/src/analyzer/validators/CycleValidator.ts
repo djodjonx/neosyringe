@@ -1,4 +1,4 @@
-import type { AnalysisError, ConfigGraph, InjectionInfo, ServiceDefinition, TokenId } from '../types';
+import type { LocatedError, ConfigGraph, InjectionInfo, ServiceDefinition, TokenId } from '../types';
 import type { IValidator, ValidationContext } from './Validator';
 import type { DependencyAnalyzer } from './DependencyAnalyzer';
 import { getSimpleName } from '../utils/TokenUtils';
@@ -22,8 +22,8 @@ export class CycleValidator implements IValidator {
 
   constructor(private readonly dependencyAnalyzer: DependencyAnalyzer) {}
 
-  validate(config: ConfigGraph, _context: ValidationContext): AnalysisError[] {
-    const errors: AnalysisError[] = [];
+  validate(config: ConfigGraph, _context: ValidationContext): LocatedError[] {
+    const errors: LocatedError[] = [];
     const members: CycleMember[] = [];
     const multiTokens = new Set<string>();
     // Same registrations and same edges as GraphValidator: a multi contribution has its own id.
