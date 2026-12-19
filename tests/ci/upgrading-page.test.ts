@@ -76,6 +76,16 @@ describe('the Upgrading page and the breaking changes table', () => {
     }
   });
 
+  it('upgrading.md shows the old and the new Generator call', () => {
+    const text = read(UPGRADING);
+    // The note sits in the fenced "Core API callers" block, and nowhere else on the page.
+    const block = text.split('Core API callers:')[1]?.split('```')[1] ?? '';
+    expect(block, 'the Core API callers block').not.toBe('');
+    expect(block).toContain('new Generator(graph, false, outputDir, true)');
+    expect(block).toContain('new Generator(graph, { outputDir, debugHelpers: true })');
+    expect(text.split('new Generator(').length - 1, 'the call is written in that block only').toBe(2);
+  });
+
   it('upgrading.md names the five name-version pairs and fixes no version later', () => {
     const text = read(UPGRADING);
     expect(text).not.toMatch(/No version number is fixed yet/);
