@@ -16,6 +16,12 @@ import { resolveProjectConfig } from '../src/resolveProjectConfig';
 // The expected texts were copied from a run of `resolveProjectConfig` on the base (ea8b09a4), not rebuilt here.
 
 const binding = createClassicBinding(ts);
+
+/**
+ * A path as the compiler gives it: forward slashes on every OS (`findConfigFile`, the directory of its result, the files it reads).
+ * A path that goes through `path.resolve` (the `references`) keeps the native form, so those are built with `path.join` alone.
+ */
+const compilerPath = (...parts: string[]): string => path.join(...parts).replace(/\\/g, '/');
 const scratch: string[] = [];
 
 afterEach(() => {
@@ -56,7 +62,7 @@ describe('resolveProject messages', () => {
   it('a tsconfig with a syntax error names the file', () => {
     const cwd = directoryWith({ 'tsconfig.json': '{ "compilerOptions": ' });
     expect(thrownBy(() => binding.resolveProject({ cwd }))).toBe(
-      `[NeoSyringe] Could not read ${path.join(cwd, 'tsconfig.json')}: Expression expected.`,
+      `[NeoSyringe] Could not read ${compilerPath(cwd, 'tsconfig.json')}: Expression expected.`,
     );
   });
 
@@ -66,8 +72,8 @@ describe('resolveProject messages', () => {
       'a/tsconfig.json': '{"include":["x.ts"]}',
     });
     expect(binding.resolveProject({ cwd: withReferences })).toEqual({
-      configPath: path.join(withReferences, 'tsconfig.json'),
-      root: withReferences,
+      configPath: compilerPath(withReferences, 'tsconfig.json'),
+      root: compilerPath(withReferences),
       options: {},
       fileNames: [],
       parseErrors: [],
@@ -75,8 +81,8 @@ describe('resolveProject messages', () => {
     });
     const empty = directoryWith({ 'tsconfig.json': '' });
     expect(binding.resolveProject({ cwd: empty })).toEqual({
-      configPath: path.join(empty, 'tsconfig.json'),
-      root: empty,
+      configPath: compilerPath(empty, 'tsconfig.json'),
+      root: compilerPath(empty),
       options: {},
       fileNames: [],
       parseErrors: [
@@ -104,7 +110,7 @@ describe('resolveProject messages', () => {
   it('fallback does not hide a tsconfig that exists', () => {
     const cwd = directoryWith({ 'tsconfig.json': '{ "compilerOptions": ' });
     expect(thrownBy(() => binding.resolveProject({ cwd, fallback: true }))).toBe(
-      `[NeoSyringe] Could not read ${path.join(cwd, 'tsconfig.json')}: Expression expected.`,
+      `[NeoSyringe] Could not read ${compilerPath(cwd, 'tsconfig.json')}: Expression expected.`,
     );
     // The exported resolver is a thin call: same text.
     expect(thrownBy(() => resolveProjectConfig(cwd))).toBe(thrownBy(() => binding.resolveProject({ cwd })));
