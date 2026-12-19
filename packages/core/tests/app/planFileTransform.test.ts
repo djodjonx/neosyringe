@@ -31,8 +31,11 @@ function newState(): TransformState {
   return { registeredTokens: new Set(), usedTokens: new Map(), generatedContainerVars: new Set() };
 }
 
-/** The plan of `file` as the plugin asks for it: one session over the golden project, the view of the entry. */
-function plan(file: string, text: string, state: TransformState = newState()): FilePlan {
+/**
+ * The plan of `file` as the plugin asks for it: one session over the golden project, the view of the entry. `named` is the name
+ * the plan is asked for when it is not `file`: a Windows host can hand it with backslashes.
+ */
+function plan(file: string, text: string, state: TransformState = newState(), named: string = file): FilePlan {
   const project = binding.resolveProject({ cwd: goldenRoot, project: tsconfig });
   const session = binding.openSession(project, diskFiles);
   sessions.push(session);
@@ -41,7 +44,7 @@ function plan(file: string, text: string, state: TransformState = newState()): F
   session.revalidate(file);
   return planFileTransform({
     view: session.view({ entry: file }),
-    file,
+    file: named,
     context,
     options: {
       debugHelpers: false,
@@ -97,6 +100,18 @@ describe('planFileTransform', () => {
     expect(portable(planned.copies)).toEqual(fixture.copies);
     expect(relativeDependencies(planned.dependencies)).toEqual(fixture.dependencies);
     expect(planned.graphs).toHaveLength(2);
+  });
+
+  it('a file named with backslashes gets the plan of the file named with slashes', () => {
+    const file = path.join(goldenRoot, 'sources/new-api-alias/alias.ts').replace(/\\/g, '/');
+    const text = readFileSync(file, 'utf8');
+    const named = plan(file, text);
+    const backslashed = plan(file, text, newState(), file.replace(/\//g, '\\'));
+    if (named.kind !== 'transform' || backslashed.kind !== 'transform') throw new Error(`the plans are ${named.kind} and ${backslashed.kind}`);
+    expect(backslashed.edits).toHaveLength(4);
+    expect(portable(backslashed.edits)).toEqual(portable(named.edits));
+    expect(backslashed.dependencies).toEqual(named.dependencies);
+    expect(backslashed.file).toBe(named.file);
   });
 
   it('no marker gives skip, no analysis', () => {
