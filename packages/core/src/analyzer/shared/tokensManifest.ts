@@ -486,6 +486,14 @@ function publishedRef(manifest: TokensManifest, entry: TokenManifestEntry): Publ
   };
 }
 
+/** The declaration a named token is read from: where it sits, what it resolves to, and how many arguments its call carries. */
+export interface PublishedSubject {
+  declaration: ts.Declaration;
+  resolved: SymbolRef;
+  argumentCount: number;
+  fileName: string;
+}
+
 /**
  * Package type matched by `typeExport`.
  * A generic specialization is refused here. `Repo<User>` is resolved from its
@@ -497,24 +505,22 @@ function publishedRef(manifest: TokensManifest, entry: TokenManifestEntry): Publ
  */
 export function publishedNamedParts(
   semantics: Semantics,
-  declaration: ts.Declaration,
-  resolved: SymbolRef,
-  argumentCount: number,
-  fileName: string,
+  subject: PublishedSubject,
   lookup: ManifestLookup,
 ): PublishedNamedParts | undefined {
+  const { declaration, resolved, argumentCount, fileName } = subject;
   const { syntax, root, cache } = lookup;
   const located = locatePackage(fileName);
   if (!located) {
     refuseWorkspaceLink(fileName, semantics.nameOf(resolved), root);
     return undefined;
   }
-  const subject = semantics.nameOf(resolved);
-  const manifest = manifestForPackage(located, subject, isInterfaceTokenConst(syntax, semantics, declaration), cache);
+  const name = semantics.nameOf(resolved);
+  const manifest = manifestForPackage(located, name, isInterfaceTokenConst(syntax, semantics, declaration), cache);
   if (!manifest) return undefined;
-  if (argumentCount > 0) boundaryUnsupported('token-not-listed', { packageName: manifest.packageName, subject });
+  if (argumentCount > 0) boundaryUnsupported('token-not-listed', { packageName: manifest.packageName, subject: name });
   const exportName = moduleExportName(semantics, syntax.sourceFileOf(declaration) as ts.SourceFile, resolved);
-  if (!exportName) boundaryUnsupported('token-not-listed', { packageName: manifest.packageName, subject });
+  if (!exportName) boundaryUnsupported('token-not-listed', { packageName: manifest.packageName, subject: name });
   const entry = manifest.tokens.find((token) =>
     token.typeExport?.exportPath === located.relativePath
     && token.typeExport.exportName === exportName);

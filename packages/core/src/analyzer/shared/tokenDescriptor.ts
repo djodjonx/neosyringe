@@ -258,10 +258,7 @@ function namedFromSymbol(
   if (!library) {
     const published = publishedNamedParts(
       semantics,
-      declaration,
-      resolved,
-      argumentDescriptors.length,
-      fileName,
+      { declaration, resolved, argumentCount: argumentDescriptors.length, fileName },
       { syntax, root: state.root, cache: state.manifestCache },
     );
     if (published) {
