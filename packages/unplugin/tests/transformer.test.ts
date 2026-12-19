@@ -212,7 +212,7 @@ describe('neoSyringeTransformer', () => {
       return {
         validateAll: vi.fn().mockReturnValue({
           valid: false,
-          errors: [{ type: 'missing', code: 'NEO_MISSING_PROVIDER', message: 'Missing dep', node: sf, sourceFile: sf, tokenId: 'A' }],
+          errors: [{ type: 'missing', code: 'NEO_MISSING_PROVIDER', message: 'Missing dep', tokenId: 'A' }],
         }),
       };
     } as any);

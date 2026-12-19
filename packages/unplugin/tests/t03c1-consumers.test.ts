@@ -657,6 +657,77 @@ describe('T03 C1 every consumer reports the same normalized diagnostics', () => 
     expect(viaTransformer(programOf())).toEqual([]);
   });
 
+  it('W13 the build rebuilds the node and the file of a validation error from its origin', async () => {
+    // The snapshot refuses every graph the validator refuses, so the validator runs here on a graph it is made to read as
+    // if its parent provided every token: the errors, their origins and the program are the real ones. One registration
+    // is written in the file being built, the other in a partial the container extends.
+    const PARTIAL = `
+  import { definePartialConfig } from '@djodjonx/neosyringe';
+
+  export class Shared {}
+
+  export const partial = definePartialConfig({
+    injections: [{ token: Shared }],
+  });
+`;
+    const OWN = `
+  import { defineBuilderConfig } from '@djodjonx/neosyringe';
+  import { partial } from './partial';
+
+  export class Own {}
+
+  export const container = defineBuilderConfig({
+    name: 'ValidatedContainer',
+    extends: [partial],
+    injections: [{ token: Own }],
+  });
+`;
+    useFixture(OWN, MULTI_ONLY_CALLER);
+    const partialFile = path.join(dir, 'partial.ts');
+    writeFileSync(partialFile, PARTIAL);
+    const { GraphValidator } = await import('@djodjonx/neosyringe-core/generator');
+    const validate = GraphValidator.prototype.validateAll;
+    const spy = vi.spyOn(GraphValidator.prototype, 'validateAll').mockImplementation(function (this: InstanceType<typeof GraphValidator>, graph) {
+      return validate.call(this, { ...graph, parentProvidedTokens: new Set(graph.nodes.keys()) });
+    });
+    try {
+      const plugin = neoSyringePlugin.vite({ project: 'tsconfig.json' });
+      if (Array.isArray(plugin) || typeof plugin.transform !== 'function') throw new Error('hook transform attendu');
+      const transform = plugin.transform as (code: string, id: string) => unknown;
+      const failure = thrown(() => transform(OWN, path.join(dir, 'container.ts')));
+      if (!(failure instanceof Error)) throw new Error('an Error was expected');
+      expect(spy).toHaveBeenCalled();
+
+      const registration = (text: string, file: string) => {
+        const start = text.indexOf('{ token: ');
+        const lines = text.slice(0, start).split('\n');
+        return { start, printed: `${file}:${lines.length}:${(lines[lines.length - 1] ?? '').length + 1}` };
+      };
+      const own = registration(OWN, 'container.ts');
+      const shared = registration(PARTIAL, 'partial.ts');
+      const normalized = (name: string) => name.replace(/\\/g, '/');
+
+      // The error of each registration carries the file the program holds under the name of its origin, and the innermost
+      // node written there: the registration object.
+      const carried = analysisErrorsOf(failure).map((error) => ({
+        type: error.type,
+        file: normalized(error.sourceFile.fileName),
+        start: error.node.getStart(error.sourceFile),
+        text: error.node.getText(error.sourceFile),
+      }));
+      expect(carried).toEqual([
+        { type: 'duplicate', file: normalized(partialFile), start: shared.start, text: '{ token: Shared }' },
+        { type: 'duplicate', file: normalized(path.join(dir, 'container.ts')), start: own.start, text: '{ token: Own }' },
+      ]);
+      // The block prints the position of each one.
+      expect(failure.message).toContain(`${shared.printed} error`);
+      expect(failure.message).toContain(`${own.printed} error`);
+    } finally {
+      spy.mockRestore();
+      rmSync(partialFile, { force: true });
+    }
+  });
+
   it('W11 the build names every blocking snapshot error, also the one the graph does not report', () => {
     useFixture(MIXED_CONTAINER, MIXED_CALLER);
     const plugin = neoSyringePlugin.vite({ project: 'tsconfig.json' });
