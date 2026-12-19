@@ -305,7 +305,9 @@ function blocked(plan: Plan, diagnostics: AnalysisError[], failureName?: string)
  * cannot read, or cannot resolve, throws with the text the build prints.
  */
 export function planFileTransform(input: PlanInput): FilePlan {
-  const { view, file: key, context, options } = input;
+  const { view, context, options } = input;
+  // The names of the view and of its graphs have `/`: a host on Windows can hand the file with `\`.
+  const key = input.file.replace(/\\/g, '/');
   const source = view.sourceFile(key);
   const plan: Plan = { view, key, source, text: source ? view.syntax.fullTextOf(source) : (options.text ?? ''), context, options };
   let declaresContainer = true;

@@ -16,6 +16,9 @@ import type { CompilerSession } from '../../src/compiler';
 // A5 second call: equal plan, one analysis
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
+/** The names a plan holds have `/`, whatever the system: the root they are read against has them too. */
+const slash = (name: string): string => name.replace(/\\/g, '/');
+const repoRootSlash = slash(repoRoot);
 const goldenRoot = path.join(repoRoot, 'tests/golden');
 const tsconfig = path.join(goldenRoot, 'tsconfig.json');
 const fixtureDir = path.join(repoRoot, 'packages/core/tests/fixtures/ftp');
@@ -74,11 +77,11 @@ interface Fixture {
 
 /** A plan value with no machine path: the repository root is `<root>`, a file outside it is `ABS:<path>`. */
 function portable(value: unknown): unknown {
-  return JSON.parse(JSON.stringify(value).split(repoRoot).join('<root>'));
+  return JSON.parse(JSON.stringify(value).split(repoRootSlash).join('<root>'));
 }
 
 function relativeDependencies(files: readonly string[]): string[] {
-  return files.map((file) => (file.startsWith(repoRoot) ? path.relative(repoRoot, file).split(path.sep).join('/') : `ABS:${file}`));
+  return files.map((file) => (file.startsWith(repoRootSlash) ? path.relative(repoRoot, file).split(path.sep).join('/') : `ABS:${file}`));
 }
 
 const virtual = (name: string): string => path.join(goldenRoot, 'sources', 'plan-file-transform', name);
@@ -135,7 +138,7 @@ describe('planFileTransform', () => {
     const file = virtual('unsupported.ts');
     const text = "import * as neo from '@djodjonx/neosyringe';\nconst kind = 'defineBuilderConfig';\nexport const c = neo[kind]({ injections: [] });\n";
     expect(() => plan(file, text)).toThrow(
-      `NEO_CONFIG_UNSUPPORTED: non-analysable config form at ${file}:3:18. `
+      `NEO_CONFIG_UNSUPPORTED: non-analysable config form at ${slash(file)}:3:18. `
       + 'Supported alternative: a direct call, an import alias, or a property access such as neo.defineBuilderConfig({ ... }).',
     );
   });
@@ -144,7 +147,7 @@ describe('planFileTransform', () => {
     const file = virtual('unresolved.ts');
     const text = "import { defineBuilderConfig } from '@acme/missing';\nexport const c = defineBuilderConfig({ injections: [] });\n";
     expect(() => plan(file, text)).toThrow(
-      `NEO_CONFIG_UNSUPPORTED: cannot resolve '@acme/missing' imported at ${file}:1:37 with ${tsconfig}; `
+      `NEO_CONFIG_UNSUPPORTED: cannot resolve '@acme/missing' imported at ${slash(file)}:1:37 with ${tsconfig}; `
       + 'defineBuilderConfig() would be left untransformed. '
       + 'Declare the alias in that tsconfig "paths", or pass the plugin option project.',
     );
