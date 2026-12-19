@@ -78,7 +78,8 @@ describe('marker filter through binding', () => {
     const main = path.join(cwd, 'main.ts');
     const text = readFileSync(main, 'utf8');
     expect(callsCanReachNeoSyringe(text, main, { binding, files, project })).toBe(true);
-    expect(reads).toContain(path.join(cwd, 'barrel.ts'));
+    // The compiler resolves the module: its path has forward slashes on every OS.
+    expect(reads).toContain(path.join(cwd, 'barrel.ts').replace(/\\/g, '/'));
   });
 
   it('hasNeoSyringeMarkers reads what binding.parseFile gives', () => {
