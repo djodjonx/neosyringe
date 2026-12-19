@@ -1,0 +1,490 @@
+{
+  "layerViolations": [],
+  "typescriptImports": [
+    "packages/core/src/analyzer/Analyzer.ts",
+    "packages/core/src/analyzer/collectors/resolutionUsages.ts",
+    "packages/core/src/analyzer/errors/NeoTokenError.ts",
+    "packages/core/src/analyzer/errors/registrationErrors.ts",
+    "packages/core/src/analyzer/shared/TokenResolverService.ts",
+    "packages/core/src/analyzer/shared/markerProvenance.ts",
+    "packages/core/src/analyzer/shared/plainFacts.ts",
+    "packages/core/src/analyzer/snapshot.ts",
+    "packages/unplugin/src/session.ts",
+    "packages/unplugin/src/useInterfaceTransform.ts"
+  ],
+  "unlayeredFiles": [
+    "packages/core/src/TSContext.ts",
+    "packages/core/src/resolveProjectConfig.ts",
+    "packages/core/src/typescriptSupport.ts"
+  ],
+  "globalCompilerReads": 3,
+  "ambientRootReads": 0,
+  "longFunctions": [
+    {
+      "file": "packages/cli/src/doctor.ts",
+      "name": "probeMarkerBuild",
+      "lines": 105
+    },
+    {
+      "file": "packages/cli/src/index.ts",
+      "name": "run",
+      "lines": 210
+    },
+    {
+      "file": "packages/ui/src/html.ts",
+      "name": "buildMainJs",
+      "lines": 254
+    },
+    {
+      "file": "packages/ui/src/html.ts",
+      "name": "buildProjectHtml",
+      "lines": 185
+    },
+    {
+      "file": "packages/unplugin/src/emittedMap.ts",
+      "name": "composeMapText",
+      "lines": 115
+    },
+    {
+      "file": "packages/unplugin/src/index.ts",
+      "name": "<anonymous>:172",
+      "lines": 411
+    },
+    {
+      "file": "packages/unplugin/src/session.ts",
+      "name": "compileWith",
+      "lines": 180
+    },
+    {
+      "file": "packages/unplugin/src/text/edits.ts",
+      "name": "applyMappedEdits",
+      "lines": 105
+    },
+    {
+      "file": "packages/unplugin/src/transformer.ts",
+      "name": "neoSyringeTransformer",
+      "lines": 129
+    },
+    {
+      "file": "packages/unplugin/src/useInterfaceTransform.ts",
+      "name": "collectUseSiteEdits",
+      "lines": 133
+    }
+  ],
+  "wideFunctions": [
+    {
+      "file": "packages/unplugin/src/session.ts",
+      "name": "attachRewrites",
+      "parameters": 7
+    },
+    {
+      "file": "packages/unplugin/src/transformer.ts",
+      "name": "<anonymous>:289",
+      "parameters": 6
+    },
+    {
+      "file": "packages/unplugin/src/transformer.ts",
+      "name": "positionedDiagnostic",
+      "parameters": 6
+    }
+  ],
+  "importCycles": [
+    [
+      "packages/unplugin/src/analysisCache.ts",
+      "packages/unplugin/src/buildEndUsages.ts",
+      "packages/unplugin/src/buildErrors.ts",
+      "packages/unplugin/src/session.ts"
+    ],
+    [
+      "packages/vscode-extension/src/GraphPanel.ts",
+      "packages/vscode-extension/src/extension.ts"
+    ]
+  ],
+  "compilerSurface": {
+    "analyzer": {
+      "CompilerOptions": {
+        "declarationDir": 1,
+        "outDir": 1,
+        "rootDir": 1
+      },
+      "Program": {
+        "getModeForUsageLocation": 1
+      },
+      "ResolvedModuleWithFailedLookupLocations": {
+        "resolvedModule": 1
+      },
+      "ScriptKind": {
+        "TS": 1
+      },
+      "ScriptReferenceHost": {
+        "getCompilerOptions": 2,
+        "getSourceFile": 1
+      },
+      "ScriptTarget": {
+        "Latest": 1
+      },
+      "ts": {
+        "ScriptKind": 1,
+        "ScriptTarget": 1,
+        "createSourceFile": 1,
+        "getDefaultLibFilePath": 1,
+        "resolveModuleName": 1,
+        "sys": 1
+      }
+    },
+    "bindings": {
+      "CompilerHost": {
+        "getCanonicalFileName": 1,
+        "getCurrentDirectory": 1,
+        "getSourceFile": 2,
+        "resolveModuleNameLiterals": 1
+      },
+      "CreateSourceFileOptions": {
+        "impliedNodeFormat": 2,
+        "jsDocParsingMode": 1,
+        "languageVersion": 2
+      },
+      "DiagnosticCategory": {
+        "Error": 1,
+        "Message": 1,
+        "Warning": 1
+      },
+      "DiagnosticRelatedInformation": {
+        "code": 1,
+        "messageText": 2
+      },
+      "Extension": {
+        "Ts": 1,
+        "Tsx": 1
+      },
+      "LiteralLikeNode": {
+        "text": 1
+      },
+      "LiteralType": {
+        "value": 1
+      },
+      "ModuleKind": {
+        "ESNext": 1
+      },
+      "ModuleResolutionHost": {
+        "fileExists": 2,
+        "readFile": 2,
+        "realpath": 1
+      },
+      "ModuleResolutionKind": {
+        "Bundler": 1
+      },
+      "Node": {
+        "flags": 1,
+        "getEnd": 2,
+        "getSourceFile": 5,
+        "getStart": 2,
+        "getText": 1,
+        "kind": 5,
+        "parent": 1
+      },
+      "ObjectType": {
+        "objectFlags": 1
+      },
+      "ParsedCommandLine": {
+        "errors": 1,
+        "fileNames": 1,
+        "options": 1,
+        "projectReferences": 1
+      },
+      "Program": {
+        "getSourceFiles": 4,
+        "getTypeChecker": 1,
+        "isSourceFileDefaultLibrary": 1
+      },
+      "PseudoBigInt": {
+        "base10Value": 1,
+        "negative": 1
+      },
+      "ResolvedModule": {
+        "isExternalLibraryImport": 1,
+        "resolvedFileName": 2
+      },
+      "ResolvedModuleFull": {
+        "extension": 2
+      },
+      "ResolvedModuleWithFailedLookupLocations": {
+        "resolvedModule": 2
+      },
+      "ScriptReferenceHost": {
+        "getSourceFile": 1
+      },
+      "ScriptTarget": {
+        "ES2020": 1,
+        "Latest": 1
+      },
+      "Signature": {
+        "getDeclaration": 1,
+        "getParameters": 1
+      },
+      "SourceFile": {
+        "fileName": 6,
+        "getLineAndCharacterOfPosition": 1,
+        "hasNoDefaultLib": 1,
+        "impliedNodeFormat": 1,
+        "isDeclarationFile": 1,
+        "languageVersion": 1,
+        "text": 2
+      },
+      "SubstitutionType": {
+        "baseType": 1
+      },
+      "Symbol": {
+        "declarations": 3,
+        "flags": 2,
+        "name": 2,
+        "valueDeclaration": 1
+      },
+      "SyntaxKind": {
+        "FirstAssignment": 1,
+        "LastAssignment": 1
+      },
+      "System": {
+        "directoryExists": 1,
+        "fileExists": 4,
+        "getCurrentDirectory": 1,
+        "getDirectories": 1,
+        "readFile": 3,
+        "realpath": 1,
+        "useCaseSensitiveFileNames": 2
+      },
+      "Token": {
+        "kind": 1
+      },
+      "TupleType": {
+        "elementFlags": 1,
+        "readonly": 1
+      },
+      "Type": {
+        "aliasSymbol": 2,
+        "aliasTypeArguments": 1,
+        "flags": 3,
+        "getBaseTypes": 1,
+        "getCallSignatures": 1,
+        "getConstructSignatures": 1,
+        "getProperty": 1,
+        "getSymbol": 1,
+        "isLiteral": 1,
+        "isUnionOrIntersection": 1
+      },
+      "TypeChecker": {
+        "getAliasedSymbol": 1,
+        "getDeclaredTypeOfSymbol": 1,
+        "getExportsOfModule": 1,
+        "getImmediateAliasedSymbol": 1,
+        "getNonNullableType": 1,
+        "getPropertiesOfType": 1,
+        "getReturnTypeOfSignature": 1,
+        "getShorthandAssignmentValueSymbol": 1,
+        "getSymbolAtLocation": 1,
+        "getSymbolsInScope": 2,
+        "getTypeArguments": 1,
+        "getTypeAtLocation": 1,
+        "getTypeFromTypeNode": 1,
+        "getTypeOfSymbol": 1,
+        "getTypeOfSymbolAtLocation": 1,
+        "isArrayType": 1,
+        "isTupleType": 2,
+        "isTypeAssignableTo": 1,
+        "typeToString": 1
+      },
+      "TypeReference": {
+        "target": 2
+      },
+      "UnionOrIntersectionType": {
+        "types": 1
+      },
+      "ts": {
+        "DiagnosticCategory": 3,
+        "ElementFlags": 1,
+        "ModuleKind": 1,
+        "ModuleResolutionKind": 1,
+        "NodeFlags": 1,
+        "ObjectFlags": 1,
+        "ScriptTarget": 2,
+        "SymbolFlags": 1,
+        "SyntaxKind": 4,
+        "TypeFlags": 2,
+        "canHaveDecorators": 1,
+        "canHaveModifiers": 1,
+        "config": 2,
+        "createCompilerHost": 2,
+        "createModuleResolutionCache": 1,
+        "createProgram": 3,
+        "createSourceFile": 4,
+        "error": 3,
+        "findConfigFile": 2,
+        "flattenDiagnosticMessageText": 2,
+        "forEachChild": 1,
+        "getDecorators": 1,
+        "getDefaultLibFilePath": 1,
+        "getModeForUsageLocation": 1,
+        "getModifiers": 1,
+        "getNameOfDeclaration": 1,
+        "isExpression": 1,
+        "isExternalModule": 2,
+        "isSourceFile": 1,
+        "parseJsonConfigFileContent": 2,
+        "readConfigFile": 2,
+        "resolveModuleName": 2,
+        "resolveProjectReferencePath": 1,
+        "sys": 11,
+        "version": 3
+      }
+    },
+    "cli": {
+      "DiagnosticRelatedInformation": {
+        "code": 1
+      },
+      "ts": {
+        "version": 2
+      }
+    },
+    "lsp": {
+      "DiagnosticCategory": {
+        "Error": 2
+      },
+      "LanguageService": {
+        "getProgram": 2,
+        "getSemanticDiagnostics": 4
+      },
+      "Logger": {
+        "endGroup": 2,
+        "info": 1,
+        "loggingEnabled": 2,
+        "startGroup": 2
+      },
+      "Node": {
+        "getText": 2
+      },
+      "Program": {
+        "getTypeChecker": 1
+      },
+      "ScriptReferenceHost": {
+        "getSourceFile": 2
+      },
+      "ts": {
+        "DiagnosticCategory": 2,
+        "version": 1
+      }
+    },
+    "unplugin": {
+      "CallExpression": {
+        "arguments": 2,
+        "expression": 1,
+        "typeArguments": 4
+      },
+      "CompilerHost": {
+        "createHash": 1,
+        "getSourceFile": 4,
+        "writeFile": 1
+      },
+      "CompilerOptions": {
+        "configFilePath": 2
+      },
+      "DiagnosticCategory": {
+        "Error": 1
+      },
+      "DiagnosticRelatedInformation": {
+        "code": 1,
+        "messageText": 1
+      },
+      "ExpressionStatement": {
+        "expression": 1
+      },
+      "LineAndCharacter": {
+        "character": 1,
+        "line": 1
+      },
+      "LiteralLikeNode": {
+        "text": 3
+      },
+      "ModuleResolutionHost": {
+        "fileExists": 2,
+        "readFile": 2
+      },
+      "Node": {
+        "getEnd": 11,
+        "getSourceFile": 1,
+        "getStart": 14,
+        "parent": 1
+      },
+      "ParenthesizedExpression": {
+        "expression": 1
+      },
+      "Program": {
+        "emit": 1,
+        "getCurrentDirectory": 2,
+        "getGlobalDiagnostics": 1,
+        "getRootFileNames": 2,
+        "getSourceFiles": 4,
+        "getTypeChecker": 1
+      },
+      "PropertyAccessExpression": {
+        "expression": 1
+      },
+      "ReadonlyTextRange": {
+        "end": 1
+      },
+      "ScriptReferenceHost": {
+        "getCompilerOptions": 3,
+        "getSourceFile": 7
+      },
+      "SourceFile": {
+        "fileName": 21,
+        "getLineAndCharacterOfPosition": 4,
+        "getPositionOfLineAndCharacter": 1,
+        "isDeclarationFile": 4,
+        "statements": 1,
+        "text": 8
+      },
+      "Symbol": {
+        "getName": 1
+      },
+      "TaggedTemplateExpression": {
+        "tag": 1
+      },
+      "Type": {
+        "aliasTypeArguments": 1,
+        "getSymbol": 1
+      },
+      "TypeChecker": {
+        "getTypeAtLocation": 2,
+        "getTypeFromTypeNode": 1,
+        "typeToString": 1
+      },
+      "TypeFormatFlags": {
+        "NoTruncation": 1,
+        "UseAliasDefinedOutsideCurrentScope": 1
+      },
+      "ts": {
+        "DiagnosticCategory": 1,
+        "TypeFormatFlags": 2,
+        "createCompilerHost": 3,
+        "createProgram": 2,
+        "createSourceFile": 2,
+        "flattenDiagnosticMessageText": 1,
+        "forEachChild": 3,
+        "isAsExpression": 1,
+        "isCallExpression": 4,
+        "isElementAccessExpression": 1,
+        "isExpressionStatement": 1,
+        "isIdentifier": 1,
+        "isImportDeclaration": 1,
+        "isNonNullExpression": 1,
+        "isParenthesizedExpression": 1,
+        "isPropertyAccessExpression": 1,
+        "isSatisfiesExpression": 1,
+        "isStringLiteral": 2,
+        "isTaggedTemplateExpression": 1,
+        "isTypeAssertionExpression": 1,
+        "version": 1
+      }
+    }
+  }
+}
