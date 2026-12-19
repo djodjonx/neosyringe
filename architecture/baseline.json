@@ -67,11 +67,6 @@
     },
     {
       "file": "packages/core/src/generator/LifecycleEmitter.ts",
-      "name": "generateOverrideMethods",
-      "lines": 104
-    },
-    {
-      "file": "packages/core/src/generator/LifecycleEmitter.ts",
       "name": "initializeHead",
       "lines": 115
     },
