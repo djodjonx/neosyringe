@@ -3,10 +3,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Analyzer as AnalyzerOnBase } from '../src/analyzer/Analyzer';
-import { snapshotFor as snapshotForOnBase } from '../src/analyzer/snapshot';
-import { collectTokenEntries as collectOnBase } from '../src/analyzer/tokensManifestEntries';
-import type { AnalysisContext } from '../src/model/analysisContext';
+import { Analyzer } from '../src/analyzer/Analyzer';
+import { snapshotFor } from '../src/analyzer/snapshot';
+import { collectTokenEntries } from '../src/analyzer/tokensManifestEntries';
 import { TSContext } from '../src/TSContext';
 import { resolveProjectConfig } from '../src/resolveProjectConfig';
 import { emitUnderRoot } from './emitUnderRoot';
@@ -16,11 +15,6 @@ import { createFastProgram, warmLibCache } from './fastProgram';
 // A8 accept a ProgramView::Analyzer reads a view as it reads its program
 // A8 accept a ProgramView::collectTokenEntries reads a view as it reads its program
 // A8 accept a ProgramView::snapshotFor gives one snapshot for a program and its view
-
-// The base takes a program only: these loose types stand in until the commit of the change, which gives the real signatures.
-const Analyzer = AnalyzerOnBase as unknown as new (source: unknown, context: AnalysisContext) => AnalyzerOnBase;
-const snapshotFor = snapshotForOnBase as unknown as (source: unknown, context: AnalysisContext) => unknown;
-const collectTokenEntries = collectOnBase as unknown as (source: unknown, packageRoot: string, root: string) => ReturnType<typeof collectOnBase>;
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const neosyringeEntry = path.join(repoRoot, 'packages/neosyringe/src/index.ts');

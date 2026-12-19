@@ -1,4 +1,4 @@
-import { SUPPORTED_TYPESCRIPT, checkTypeScript, unsupportedTypeScriptMessage } from '@djodjonx/neosyringe-core/context';
+import { SUPPORTED_TYPESCRIPT, selectBinding } from '@djodjonx/neosyringe-core/context';
 
 export interface TypeScriptGuardResult {
   exitCode: 0 | 1;
@@ -11,9 +11,9 @@ export interface TypeScriptGuardResult {
  * as `neosyringe-check` does.
  */
 export function typescriptGuard(version: string): TypeScriptGuardResult {
-  const support = checkTypeScript(version);
-  if (support === 'unsupported') return { exitCode: 1, stderr: unsupportedTypeScriptMessage(version) };
-  if (support === 'unknown') {
+  const selected = selectBinding({ version });
+  if ('unsupported' in selected) return { exitCode: 1, stderr: selected.unsupported };
+  if (selected.unknown) {
     return {
       exitCode: 0,
       stderr: `[neosyringe-tsc-guard] typescript ${version} is a pre-release: NeoSyringe cannot compare it with the supported range ${SUPPORTED_TYPESCRIPT}.`,

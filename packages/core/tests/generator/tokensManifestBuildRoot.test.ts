@@ -77,7 +77,7 @@ function compileLayout(root: string, project: string | undefined): CompiledLayou
     contractVersion: 'tokens-v1',
     project,
     cwd: root,
-    program,
+    program: TSContext.view(program),
   });
   const manifest = readTokensManifest(readFileSync(manifestPath, 'utf8'));
   const key = manifest.tokens.find((token) => token.exportName === 'UserToken')?.runtimeKey;

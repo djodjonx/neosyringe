@@ -3,6 +3,7 @@ import { TraceMap, decodedMappings, encodedMappings, originalPositionFor, type S
 import * as ts from 'typescript';
 import { Analyzer, CollisionRegistry, UnsupportedContainerShapeError, formatUnsupportedMarker, projectReferencesMessage, referenceListing, reservedNamesOf, resolveNeoMarker, resolveProjectConfig, stableSeverityOf, unresolvedMarkerCall } from '@djodjonx/neosyringe-core/analyzer';
 import type { AnalysisContext, AnalysisError, DependencyGraph, DependencyNode, SourceOrigin, SourceRewrite } from '@djodjonx/neosyringe-core/analyzer';
+import { diskFiles, type ParsedFile } from '@djodjonx/neosyringe-core/context';
 import { Generator, GraphValidator, ModuleHelpers, NamePool, snapshotOfFiles, type CopyMapping, type GraphValidationError, type Snapshot } from '@djodjonx/neosyringe-core/generator';
 import { serializeGraph } from '@djodjonx/neosyringe-ui/serialize';
 import type { SerializableGraph } from '@djodjonx/neosyringe-ui/serialize';
@@ -18,6 +19,7 @@ import { classifyWatchChange, isEnvironmentFile, type SnapshotCache, type WatchE
 import { ProjectSession, optionsFingerprint, type DeclarationStore } from './projectSession';
 import { collectDefinePartialConfigPureEdits, collectUseSiteEdits, type SourceEdit, type UsedTokenEntry } from './useInterfaceTransform';
 import { foldExtraSources, type FoldedLayout } from './foldedMap';
+import { bindingOf } from './compilerBinding';
 import { callsCanReachNeoSyringe, type FilterMemo } from './markerUtils';
 import { isResolutionUsageError } from './buildEndUsages';
 import { buildErrorOf } from './buildErrors';
@@ -153,7 +155,7 @@ export interface SessionInput {
   /** Rollup and Vite builds: the map carries ONE source, the sources of other files are folded into it (`foldedMap.ts`). */
   foldSources?: boolean;
   /** The SourceFile `transform` already parsed. The import filter does not parse this file again. */
-  filterSource?: ts.SourceFile;
+  filterSource?: ParsedFile;
 }
 
 export interface SessionOutput {
@@ -922,7 +924,7 @@ function analysisErrorsOfValidation(errors: readonly GraphValidationError[], pro
  */
 function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | undefined, context: AnalysisContext, identity: { root: string | undefined } = { root: context.root }): SessionOutput {
   const key = programFileName(input.id);
-  if (!input.hostProgram && !callsCanReachNeoSyringe(input.filterSource ?? input.code, key, resolved?.options ?? {}, input.state.filterMemo)) {
+  if (!input.hostProgram && !callsCanReachNeoSyringe(input.filterSource ?? input.code, key, { binding: bindingOf(), files: diskFiles, project: { options: resolved?.options ?? {} }, memo: input.state.filterMemo })) {
     return { code: input.code, map: null };
   }
   let program: ts.Program;

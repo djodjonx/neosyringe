@@ -1,14 +1,14 @@
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createUnplugin, type UnpluginOptions } from 'unplugin';
-import * as ts from 'typescript';
 import { textCallsResolve, type AnalysisError, type ValidationMode } from '@djodjonx/neosyringe-core/analyzer';
-import { checkTypeScript, SUPPORTED_TYPESCRIPT, unsupportedTypeScriptMessage } from '@djodjonx/neosyringe-core/context';
+import { diskFiles, selectBinding, SUPPORTED_TYPESCRIPT, type ResolvedProject } from '@djodjonx/neosyringe-core/context';
 import { resolveDebugFlag, resolveTestOverridesFlag } from '@djodjonx/neosyringe-core/generator';
 import { canonicalPath, releaseGraphCache } from './analysisCache';
 import { usageErrorsAtBuildEnd, type BuildEndUsageReport } from './buildEndUsages';
 import { unsupportedRollupPlugin } from './bundlerSupport';
 import { firstLocation, formatBuildErrors, isNeoBuildError, type BuildLocation } from './buildErrors';
+import { bindingOf, projectWithoutTsconfig } from './compilerBinding';
 import { callsCanReachNeoSyringe, hasNeoSyringeMarkers, type FilterMemo } from './markerUtils';
 import { restoreBundle, type FoldedModule } from './foldedMap';
 import { lazyOnce } from './lazy';
@@ -267,7 +267,8 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
     const extension = moduleExtension(id);
     if (refusedScriptExtension(extension)) {
       if (plainJavaScriptExtension(extension) && !code.includes('@djodjonx/neosyringe')) return undefined;
-      if (callsCanReachNeoSyringe(code, programFileName(id), {}, ensureFilterMemo(state))) {
+      const lone = { binding: bindingOf(), files: diskFiles, project: { options: {} }, memo: ensureFilterMemo(state) };
+      if (callsCanReachNeoSyringe(code, programFileName(id), lone)) {
         throw new Error(`[NeoSyringe] ${extension} is not supported. Supported extensions: .ts, .tsx.`);
       }
       return undefined;
@@ -277,7 +278,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
     const environment = environmentName(this);
     const fileName = programFileName(id);
     trackSourceText(state, rootDir(), fileName, code, environment);
-    const parsed = ts.createSourceFile(fileName, code, ts.ScriptTarget.Latest, true);
+    const parsed = bindingOf().parseFile(fileName, code);
     const markers = hasNeoSyringeMarkers(parsed);
     const usageFile = markers || textCallsResolve(code);
     // A file that stops matching leaves the check: a text kept from an earlier build of a watch would be judged.
@@ -303,13 +304,9 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
     ensureFilterMemo(state);
 
     // Missing tsconfig is an error only when a call can reach a marker.
-    if (!project && !state.resolved && !ts.findConfigFile(rootDir(), ts.sys.fileExists, 'tsconfig.json')) {
-      const probe: ts.CompilerOptions = {
-        module: ts.ModuleKind.ESNext,
-        moduleResolution: ts.ModuleResolutionKind.Bundler,
-        target: ts.ScriptTarget.ES2020,
-      };
-      if (!callsCanReachNeoSyringe(parsed, fileName, probe, state.filterMemo)) {
+    const lone = project || state.resolved ? undefined : projectWithoutTsconfig(rootDir());
+    if (lone) {
+      if (!callsCanReachNeoSyringe(parsed, fileName, { binding: bindingOf(), files: diskFiles, project: lone, memo: state.filterMemo })) {
         guardDevUsage();
         return undefined;
       }
@@ -395,13 +392,11 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
       // Rollup hands the input options to the hook: `@rollup/plugin-typescript` would compile the file before this plugin reads it.
       const unsupportedPlugin = unsupportedRollupPlugin(meta.framework, inputOptions);
       if (unsupportedPlugin !== undefined) throw new Error(unsupportedPlugin);
-      const typescriptSupport = checkTypeScript(ts.version);
-      if (typescriptSupport === 'unsupported') {
-        throw new Error(unsupportedTypeScriptMessage(ts.version));
-      }
-      if (typescriptSupport === 'unknown' && !warnedTypeScript) {
+      const selected = selectBinding();
+      if ('unsupported' in selected) throw new Error(selected.unsupported);
+      if (selected.unknown && !warnedTypeScript) {
         warnedTypeScript = true;
-        const message = `[neosyringe-plugin] typescript ${ts.version} is a pre-release: NeoSyringe cannot compare it with the supported range ${SUPPORTED_TYPESCRIPT}.`;
+        const message = `[neosyringe-plugin] typescript ${selected.binding.version} is a pre-release: NeoSyringe cannot compare it with the supported range ${SUPPORTED_TYPESCRIPT}.`;
         const host = this as { warn?: (message: string) => void } | undefined;
         if (typeof host?.warn === 'function') host.warn(message);
         else console.warn(message);

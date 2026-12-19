@@ -1,6 +1,6 @@
 import type * as ts from 'typescript';
 import { TSContext } from '../TSContext';
-import type { ProgramView, Syntax } from '../compiler';
+import { isRecordedView, type ProgramView, type Syntax } from '../compiler';
 import type { AnalysisError, ConfigCollection, ConfigGraph, DependencyGraph } from './types';
 import { assertAnalysisContext, type AnalysisContext } from '../model/analysisContext';
 import { ConfigCollector } from './collectors';
@@ -270,7 +270,7 @@ export function snapshotForView(view: ProgramView, context: AnalysisContext): Pr
   return snapshot;
 }
 
-/** The snapshot of an immutable program: the one of its view. */
-export function snapshotFor(program: ts.Program, context: AnalysisContext): ProjectSnapshot {
-  return snapshotForView(TSContext.view(program), context);
+/** The snapshot of an immutable program, or of a view of one: the one of its view. */
+export function snapshotFor(source: ts.Program | ProgramView, context: AnalysisContext): ProjectSnapshot {
+  return snapshotForView(isRecordedView(source) ? source : TSContext.view(source), context);
 }

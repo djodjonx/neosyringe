@@ -3,6 +3,7 @@ import type { DependencyGraph, AnalysisResult, AnalysisError } from './types';
 import { assertAnalysisContext, type AnalysisContext } from '../model/analysisContext';
 import { snapshotFor, type ProjectSnapshot } from './snapshot';
 import type { CompilerTable } from './compilerTable';
+import type { ProgramView } from '../compiler';
 import { withOriginMemo } from './shared/projectRelative';
 
 export { UnsupportedContainerShapeError } from './errors/registrationErrors';
@@ -37,15 +38,15 @@ export { UnsupportedContainerShapeError } from './errors/registrationErrors';
  * ```
  */
 export class Analyzer {
-  private program: ts.Program;
+  private program: ts.Program | ProgramView;
   private context: AnalysisContext;
 
   /**
-   * @param program - The program to analyse.
+   * @param program - The program to analyse, or the view of one that a compiler binding opened.
    * @param context - The root its ids are measured from, and the validation mode. Both come from the caller: nothing is ambient.
    * @throws TypeError when `context.root` is missing or empty.
    */
-  constructor(program: ts.Program, context: AnalysisContext) {
+  constructor(program: ts.Program | ProgramView, context: AnalysisContext) {
     assertAnalysisContext(context);
     this.program = program;
     this.context = context;

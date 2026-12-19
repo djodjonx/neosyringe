@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { TSContext } from '../TSContext';
-import type { NodeRef, ProgramView, Semantics, SymbolRef, Syntax, TypeRef } from '../compiler';
+import { isRecordedView, programOf, type NodeRef, type ProgramView, type Semantics, type SymbolRef, type Syntax, type TypeRef } from '../compiler';
 import { assertAnalysisContext } from '../model/analysisContext';
 import type { TokenManifestEntry, TokenManifestTypeExport } from '../model/tokensManifest';
 import { resolveNeoMarkerOf } from './shared/markerProvenance';
@@ -272,10 +272,12 @@ function assertPerFileDeclarations(syntax: Syntax, packageRoot: string, tokens: 
  * file by file is refused. `writeTokensManifest` (generator) writes the entries; it reads no program.
  * @throws TypeError when `root` is missing or empty.
  */
-export function collectTokenEntries(program: CompilerProgram, packageRoot: string, root: string): TokenManifestEntry[] {
+export function collectTokenEntries(source: CompilerProgram | ProgramView, packageRoot: string, root: string): TokenManifestEntry[] {
   assertAnalysisContext({ root, validation: 'strict' });
   const syntax = TSContext.syntax();
-  const tokens = new Collection(syntax, program, TSContext.view(program), packageRoot, root).entries();
+  const program = programOf(source);
+  const view = isRecordedView(source) ? source : TSContext.view(program);
+  const tokens = new Collection(syntax, program, view, packageRoot, root).entries();
   assertPerFileDeclarations(syntax, packageRoot, tokens);
   return tokens;
 }

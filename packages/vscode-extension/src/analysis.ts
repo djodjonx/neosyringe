@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import * as ts from 'typescript';
-import { Analyzer, resolveProjectConfig } from '@djodjonx/neosyringe-core/analyzer';
+import { Analyzer } from '@djodjonx/neosyringe-core/analyzer';
+import { selectBinding, type ViewHooks } from '@djodjonx/neosyringe-core/context';
 import { serializeGraph, type SerializableGraph } from '@djodjonx/neosyringe-ui';
 
 /** `null` asks the worker to discover every tsconfig under `workspaceRoot`. */
@@ -61,10 +61,13 @@ function walk(dir: string, found: string[], depth: number): void {
  * One project. A throw or a tsconfig diagnostic becomes `error`.
  * TS18003 ("No inputs were found") stays an empty file list: the project is skipped, as today.
  */
-export function analyseProject(tsconfigPath: string, workspaceRoot: string): AnalysisResult {
+export function analyseProject(tsconfigPath: string, workspaceRoot: string, hooks?: ViewHooks): AnalysisResult {
   const projectName = projectNameOf(workspaceRoot, tsconfigPath);
   try {
-    const resolved = resolveProjectConfig(path.dirname(tsconfigPath), tsconfigPath);
+    const selected = selectBinding();
+    if ('unsupported' in selected) return { tsconfig: tsconfigPath, projectName, error: selected.unsupported };
+    const { binding } = selected;
+    const resolved = binding.resolveProject({ cwd: path.dirname(tsconfigPath), project: tsconfigPath });
     const blocking = resolved.parseErrors.filter((diagnostic) => !isNoInputs(diagnostic));
     if (blocking.length > 0) {
       return { tsconfig: tsconfigPath, projectName, error: diagnosticText(blocking) };
@@ -72,9 +75,14 @@ export function analyseProject(tsconfigPath: string, workspaceRoot: string): Ana
     if (resolved.fileNames.length === 0) {
       return { tsconfig: tsconfigPath, projectName, fileNames: [], graphs: [] };
     }
-    const program = ts.createProgram(resolved.fileNames, resolved.options);
-    const graphs = new Analyzer(program, { root: resolved.root, validation: 'strict' }).extractAll().map((graph) => serializeGraph(graph));
-    return { tsconfig: tsconfigPath, projectName, fileNames: resolved.fileNames, graphs };
+    const view = binding.openView(resolved);
+    try {
+      hooks?.viewOpened(view);
+      const graphs = new Analyzer(view, { root: resolved.root, validation: 'strict' }).extractAll().map((graph) => serializeGraph(graph));
+      return { tsconfig: tsconfigPath, projectName, fileNames: resolved.fileNames, graphs };
+    } finally {
+      view.close();
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { tsconfig: tsconfigPath, projectName, error: message };
@@ -86,12 +94,10 @@ function projectNameOf(workspaceRoot: string, tsconfigPath: string): string {
   return relative || path.basename(workspaceRoot);
 }
 
-function isNoInputs(diagnostic: ts.Diagnostic): boolean {
+function isNoInputs(diagnostic: { code: number }): boolean {
   return diagnostic.code === 18003;
 }
 
-function diagnosticText(diagnostics: readonly ts.Diagnostic[]): string {
-  return diagnostics
-    .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))
-    .join('\n');
+function diagnosticText(diagnostics: readonly { text: string }[]): string {
+  return diagnostics.map((diagnostic) => diagnostic.text).join('\n');
 }
