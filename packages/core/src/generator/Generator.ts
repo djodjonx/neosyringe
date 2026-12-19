@@ -43,6 +43,78 @@ import {
 } from '../model/artifactIdentity';
 
 /**
+ * The classes a registration names under a local name that is not the name they export: a default export, keyed by the
+ * identity of the class. InjectionParser captures the local name (e.g. "Auth" from `import Auth from './AuthService'`)
+ * before resolveSymbol() follows the alias chain and loses it.
+ */
+function indexDefaultExports(retained: DependencyGraph): Map<string, ClassReference> {
+  const defaultExports = new Map<string, ClassReference>();
+  const indexLocalNames = (node: DependencyNode) => {
+    const { implementationClass, implementationLocalName, tokenClass, tokenLocalName } = node.service;
+    if (implementationClass && implementationLocalName) defaultExports.set(implementationClass.id, implementationClass);
+    if (tokenClass && tokenLocalName) defaultExports.set(tokenClass.id, tokenClass);
+  };
+  for (const node of retained.nodes.values()) indexLocalNames(node);
+  if (retained.multiNodes) {
+    for (const nodes of retained.multiNodes.values()) nodes.forEach(indexLocalNames);
+  }
+  return defaultExports;
+}
+
+/** What the registrations of the container's own file bind, and the classes that file does not bind. */
+function bindingsOf(
+  retained: DependencyGraph,
+  containerFile: string | undefined,
+): { bindingById: Map<string, string>; unboundIds: Set<string> } {
+  // The container's own file, and what it binds. The generated code is written into this file, so a bare
+  // identifier is right only for a name this file owns: the local binding the registration wrote
+  // (`import { Logger as Renamed }` is `Renamed`, never `Logger`). A class that a partial of another file
+  // registers, or that a registration reaches through a namespace import (`deps.Logger`), has no binding
+  // here: the output imports its file and reads the export from the namespace.
+  const bindingById = new Map<string, string>();
+  const unboundIds = new Set<string>();
+  const indexBindings = (node: DependencyNode) => {
+    const { implementationClass, implementationBinding, tokenClass, tokenBinding } = node.service;
+    const registeredIn = normalizeFile(node.service.registrationOrigin?.file);
+    // A hand-built graph has no origin to read: its names are taken as written.
+    const readable = registeredIn !== undefined;
+    const here = !readable || containerFile === undefined || registeredIn === containerFile;
+    const note = (reference: ClassReference | undefined, binding: string | undefined) => {
+      if (!reference) return;
+      if (here && binding !== undefined) {
+        if (!bindingById.has(reference.id)) bindingById.set(reference.id, binding);
+      } else if (readable) {
+        unboundIds.add(reference.id);
+      }
+    };
+    note(implementationClass, implementationBinding);
+    note(tokenClass, tokenBinding);
+  };
+  for (const node of retained.nodes.values()) indexBindings(node);
+  if (retained.multiNodes) {
+    for (const nodes of retained.multiNodes.values()) nodes.forEach(indexBindings);
+  }
+  return { bindingById, unboundIds };
+}
+
+/** The types a hoisted useValue constant is declared under, keyed by its capture. */
+function hoistedTypes(sourceGraph: DependencyGraph, providerTypes: GetProviderTypes): Map<string, string> {
+  // A hoisted useValue constant carries the type its registration is declared under: the user's own
+  // `Injection` typed the expression with it, and a bare `const` would widen its literals. Resolved here,
+  // before the import lines are written, because naming a type may add an `import type`.
+  const hoistTypes = new Map<string, string>();
+  visitServices(sourceGraph, (node) => {
+    const capture = node.service.valueCapture;
+    if (!capture || node.service.valueCaptureRead) return;
+    // A pruned value is evaluated once for its effect (ADR006): nothing reads it, so its type is not named, and no `import type` is written for it.
+    if (isUnreachable(sourceGraph, node)) return;
+    const type = providerTypes(node).creator;
+    if (type !== undefined) hoistTypes.set(capture, type);
+  });
+  return hoistTypes;
+}
+
+/**
  * Returns a usable identifier name for a class in the context of direct symbol names
  * (useDirectSymbolNames = true, i.e. the build plugin path where generated code is inlined).
  *
@@ -78,6 +150,40 @@ interface TypeImport {
   file: string;
   exportName?: string;
   alias: string;
+}
+
+/** What the two emitters read of one build. The graph as emitted, its order and its names are in `context`. */
+interface BodyState {
+  sourceGraph: DependencyGraph;
+  imports: Map<string, string>;
+  typeImports: Map<string, TypeImport>;
+  hoistTypes: Map<string, string>;
+  context: EmitContext;
+  eagerLines: string[];
+  copy: UserCopy;
+}
+
+/** The members of the reference class, each made before the class text so that the imports they register keep their order. */
+interface ReferenceParts {
+  importLines: string[];
+  captureLines: Piece[];
+  factories: ReturnType<typeof generateFactories>;
+  multiFactories: ReturnType<typeof generateMultiFactories>;
+  factoryHelpers: ReturnType<typeof linkedFactoryLeaseHelpers>;
+  resolveCases: string[];
+  stateFields: string;
+  eagerField: string;
+  rootFields: string;
+  assertRootMethod: string;
+  runtimeHelpersText: string;
+  initializeMethod: string;
+  createScopeMethod: string;
+  overrideMethods: string;
+  destroyMethod: string;
+  resolveAllMethod: string;
+  resolveMethod: string;
+  ctorArg: string;
+  aliases: ReturnType<typeof generateAliasMembers>;
 }
 
 /** What the identity of an artifact reads: the registry, a test hash, and the root the analysis of the graph used. */
@@ -434,21 +540,74 @@ export class Generator {
     const retained = dropUnreachable(sourceGraph);
     const sorted = topologicalSort(retained.nodes);
     const imports = new Map<string, string>(); // filePath -> importAliasPrefix
+    const defaultExports = indexDefaultExports(retained);
+    this.registerDefaultImports(defaultExports, imports);
+    // The container's own file: the generated code is written into it.
+    const containerFile = normalizeFile(sourceGraph.sourceFileName);
+    const bindings = bindingsOf(retained, containerFile);
+    const { getImport, getForeignImport, namespaceOf } = this.importResolvers(imports, defaultExports, bindings, containerFile);
 
-    // The classes a registration names under a local name that is not the name they export: a default export.
-    // InjectionParser captures the local name (e.g. "Auth" from `import Auth from './AuthService'`)
-    // before resolveSymbol() follows the alias chain and loses it. Keyed by the identity of the class.
-    const defaultExports = new Map<string, ClassReference>();
-    const indexLocalNames = (node: DependencyNode) => {
-      const { implementationClass, implementationLocalName, tokenClass, tokenLocalName } = node.service;
-      if (implementationClass && implementationLocalName) defaultExports.set(implementationClass.id, implementationClass);
-      if (tokenClass && tokenLocalName) defaultExports.set(tokenClass.id, tokenClass);
+    // A type in another file is named through an `import type`, kept in `typeImports` until the import lines
+    // are written (after every emitter ran). `exportName` undefined is the whole module (`import type * as`).
+    const typeImports = new Map<string, TypeImport>();
+    const typeAliasOf = (file: string, exportName: string | undefined, preferred: string): string => {
+      const key = `${file}\0${exportName ?? ''}`;
+      let entry = typeImports.get(key);
+      if (!entry) {
+        const alias = this.names.forKey(`type:${this.artifactKey}:${key}`, `__neo_Type_${preferred}`);
+        entry = { file, exportName, alias };
+        typeImports.set(key, entry);
+      }
+      return entry.alias;
     };
-    for (const node of retained.nodes.values()) indexLocalNames(node);
-    if (retained.multiNodes) {
-      for (const nodes of retained.multiNodes.values()) nodes.forEach(indexLocalNames);
-    }
 
+    // A factory of another file is copied into this one: the names its text reads are bound there, not here.
+    // Each read becomes a member of a namespace import of the module that exports it (inline layout only: a
+    // separate output file binds none of the user's names). A name read only in type positions is imported
+    // with `import type`, so the copy adds no runtime dependency the user did not write.
+    const emitted = this.useDirectSymbolNames
+      ? withBindingRewrites(retained, containerFile, namespaceOf, typeAliasOf)
+      : retained;
+    const parents = containerHasParent(emitted);
+    this.emittedParents = parents;
+
+    // The type of each getter. A type the output cannot name has no text: that getter answers `unknown`
+    // (providerTypes.ts).
+    const nameType = (reference: TypeReference): string | undefined => {
+      if (reference.global) return reference.name;
+      // Inline, the output is written into the file that declares the type: its own name is in scope.
+      if (this.useDirectSymbolNames && normalizeFile(reference.file) === containerFile) return reference.name;
+      // A declaration file has no module specifier this output can write.
+      if (reference.exportName === undefined || /\.d\.[cm]?ts$/.test(reference.file)) return undefined;
+      return typeAliasOf(reference.file, reference.exportName, reference.name);
+    };
+    const providerTypes: GetProviderTypes = (node) => providerTypesOf(node.service, getImport, nameType);
+
+    const hoistTypes = hoistedTypes(sourceGraph, providerTypes);
+
+    // A container with no async factories of its own still needs initialize()
+    // (and the guard below) if its useContainer parent/legacy chain has them —
+    // otherwise resolving from this container before the parent is ready would
+    // silently succeed for local tokens and only fail deep inside the parent's
+    // own resolve(), with no guidance that it's an initialization-order issue.
+    const hasAsync = hasAsyncFactories(emitted) || !!emitted.parentHasAsyncInitialize;
+    const closed = emitted.optimizationMode === 'closed';
+    // Flag off: the optimized emitter writes short names for its per-service members. Flag on, and the reference emitter: today's names.
+    const members: MemberNames = this.useOptimizedEmitter() && !this.emitDebugHelpers ? shortNames() : READABLE_NAMES;
+    const eagerLines = eagerSyncLines(emitted, getImport, hasAsync, members);
+    // Optimized: the reconfiguration state is a test-override feature of the full profile. A full container
+    // built without testOverrides, and every minimal container, writes none of that text.
+    // Reference: override() is written for every profile when test overrides are on, so the guards follow that flag.
+    // The reference emitter writes the real override() and the reconfiguration state for every profile when test overrides are on.
+    const minimal = this.useOptimizedEmitter() && emitted.runtimeProfile === 'minimal';
+    const context = this.emitContext({ graph: emitted, sorted, getImport, getForeignImport, hasAsync, closed, minimal, parents, members, providerTypes, copy });
+
+    const build: BodyState = { sourceGraph, imports, typeImports, hoistTypes, context, eagerLines, copy };
+    return this.useOptimizedEmitter() ? this.optimizedBody(build) : this.referenceBody(build);
+  }
+
+  /** A default export is imported through a namespace import of its file, registered ahead of every other import. */
+  private registerDefaultImports(defaultExports: ReadonlyMap<string, ClassReference>, imports: Map<string, string>): void {
     // For default exports in useDirectSymbolNames=true mode, pre-register their source file
     // in the imports map so we generate an explicit `import * as Import_N` statement.
     //
@@ -471,37 +630,16 @@ export class Generator {
         }
       }
     }
+  }
 
-    // The container's own file, and what it binds. The generated code is written into this file, so a bare
-    // identifier is right only for a name this file owns: the local binding the registration wrote
-    // (`import { Logger as Renamed }` is `Renamed`, never `Logger`). A class that a partial of another file
-    // registers, or that a registration reaches through a namespace import (`deps.Logger`), has no binding
-    // here: the output imports its file and reads the export from the namespace.
-    const containerFile = normalizeFile(sourceGraph.sourceFileName);
-    const bindingById = new Map<string, string>();
-    const unboundIds = new Set<string>();
-    const indexBindings = (node: DependencyNode) => {
-      const { implementationClass, implementationBinding, tokenClass, tokenBinding } = node.service;
-      const registeredIn = normalizeFile(node.service.registrationOrigin?.file);
-      // A hand-built graph has no origin to read: its names are taken as written.
-      const readable = registeredIn !== undefined;
-      const here = !readable || containerFile === undefined || registeredIn === containerFile;
-      const note = (reference: ClassReference | undefined, binding: string | undefined) => {
-        if (!reference) return;
-        if (here && binding !== undefined) {
-          if (!bindingById.has(reference.id)) bindingById.set(reference.id, binding);
-        } else if (readable) {
-          unboundIds.add(reference.id);
-        }
-      };
-      note(implementationClass, implementationBinding);
-      note(tokenClass, tokenBinding);
-    };
-    for (const node of retained.nodes.values()) indexBindings(node);
-    if (retained.multiNodes) {
-      for (const nodes of retained.multiNodes.values()) nodes.forEach(indexBindings);
-    }
-
+  /** The three ways a class is named in the output: a local, a namespace member of its file, a member of a parent's file. */
+  private importResolvers(
+    imports: Map<string, string>,
+    defaultExports: ReadonlyMap<string, ClassReference>,
+    bindings: { bindingById: ReadonlyMap<string, string>; unboundIds: ReadonlySet<string> },
+    containerFile: string | undefined,
+  ): { getImport: GetImport; getForeignImport: GetImport; namespaceOf: (filePath: string) => string } {
+    const { bindingById, unboundIds } = bindings;
     const getImport: GetImport = (reference: ClassReference): string => this.referTo(importOf(reference));
     const importOf = (reference: ClassReference): string => {
       if (this.useDirectSymbolNames) {
@@ -565,140 +703,48 @@ export class Generator {
       }
       return `${namespaceOf(filePath)}.${reference.name}`;
     };
+    return { getImport, getForeignImport, namespaceOf };
+  }
 
-    // A type in another file is named through an `import type`, kept in `typeImports` until the import lines
-    // are written (after every emitter ran). `exportName` undefined is the whole module (`import type * as`).
-    const typeImports = new Map<string, TypeImport>();
-    const typeAliasOf = (file: string, exportName: string | undefined, preferred: string): string => {
-      const key = `${file}\0${exportName ?? ''}`;
-      let entry = typeImports.get(key);
-      if (!entry) {
-        const alias = this.names.forKey(`type:${this.artifactKey}:${key}`, `__neo_Type_${preferred}`);
-        entry = { file, exportName, alias };
-        typeImports.set(key, entry);
-      }
-      return entry.alias;
-    };
-
-    // A factory of another file is copied into this one: the names its text reads are bound there, not here.
-    // Each read becomes a member of a namespace import of the module that exports it (inline layout only: a
-    // separate output file binds none of the user's names). A name read only in type positions is imported
-    // with `import type`, so the copy adds no runtime dependency the user did not write.
-    const emitted = this.useDirectSymbolNames
-      ? withBindingRewrites(retained, containerFile, namespaceOf, typeAliasOf)
-      : retained;
-    const parents = containerHasParent(emitted);
-    this.emittedParents = parents;
-
-    // The type of each getter. A type the output cannot name has no text: that getter answers `unknown`
-    // (providerTypes.ts).
-    const nameType = (reference: TypeReference): string | undefined => {
-      if (reference.global) return reference.name;
-      // Inline, the output is written into the file that declares the type: its own name is in scope.
-      if (this.useDirectSymbolNames && normalizeFile(reference.file) === containerFile) return reference.name;
-      // A declaration file has no module specifier this output can write.
-      if (reference.exportName === undefined || /\.d\.[cm]?ts$/.test(reference.file)) return undefined;
-      return typeAliasOf(reference.file, reference.exportName, reference.name);
-    };
-    const providerTypes: GetProviderTypes = (node) => providerTypesOf(node.service, getImport, nameType);
-
-    // A hoisted useValue constant carries the type its registration is declared under: the user's own
-    // `Injection` typed the expression with it, and a bare `const` would widen its literals. Resolved here,
-    // before the import lines are written, because naming a type may add an `import type`.
-    const hoistTypes = new Map<string, string>();
-    visitServices(sourceGraph, (node) => {
-      const capture = node.service.valueCapture;
-      if (!capture || node.service.valueCaptureRead) return;
-      // A pruned value is evaluated once for its effect (ADR006): nothing reads it, so its type is not named, and no `import type` is written for it.
-      if (isUnreachable(sourceGraph, node)) return;
-      const type = providerTypes(node).creator;
-      if (type !== undefined) hoistTypes.set(capture, type);
-    });
-
-    // A container with no async factories of its own still needs initialize()
-    // (and the guard below) if its useContainer parent/legacy chain has them —
-    // otherwise resolving from this container before the parent is ready would
-    // silently succeed for local tokens and only fail deep inside the parent's
-    // own resolve(), with no guidance that it's an initialization-order issue.
-    const hasAsync = hasAsyncFactories(emitted) || !!emitted.parentHasAsyncInitialize;
-    const closed = emitted.optimizationMode === 'closed';
-    const resolveGuard = buildAsyncResolveGuard(hasAsync);
-    // Flag off: the optimized emitter writes short names for its per-service members. Flag on, and the reference emitter: today's names.
-    const members: MemberNames = this.useOptimizedEmitter() && !this.emitDebugHelpers ? shortNames() : READABLE_NAMES;
-    const eagerLines = eagerSyncLines(emitted, getImport, hasAsync, members);
+  /** The container of the optimized emitter, with the module around it. */
+  private optimizedBody(build: BodyState): Fragment {
+    const { sourceGraph, imports, typeImports, hoistTypes, context, eagerLines, copy } = build;
+    const { graph: emitted, getImport, hasAsync, closed, minimal, reconfigurable } = context;
     const observation = this.observation;
-    // Optimized: the reconfiguration state is a test-override feature of the full profile. A full container
-    // built without testOverrides, and every minimal container, writes none of that text.
-    // Reference: override() is written for every profile when test overrides are on, so the guards follow that flag.
-    // The reference emitter writes the real override() and the reconfiguration state for every profile when test overrides are on.
-    const minimal = this.useOptimizedEmitter() && emitted.runtimeProfile === 'minimal';
-    const context = this.emitContext({ graph: emitted, sorted, getImport, getForeignImport, hasAsync, closed, minimal, parents, members, providerTypes, copy });
-    const { reconfigurable } = context;
-
-    if (this.useOptimizedEmitter()) {
-      const lifeBase = this.shared !== undefined && minimal && hasAsync && !observation && !reconfigurable && !hasScopeInputs(emitted)
-        ? this.shared.claimLife()
-        : undefined;
-      const state = containerState(context, eagerLines, lifeBase !== undefined);
-      const containerClass = emitOptimizedContainer({
-        ...context,
-        legacyParentName: this.legacyParentName,
-        eagerLines,
-        dispatchLinearMax: this.dispatch?.linearMax ?? DISPATCH_LINEAR_MAX,
-        stateFields: `${state.stateFields}${state.eagerField}`,
-        ...rootMembers(emitted, closed, getImport, this.containerClassName),
-        runtimeHelpers: runtimeHelpers(context, needsDisposer(emitted, hasAsync), runsJobs(context), needsSignal(emitted, hasAsync) ? this.containerClassName : undefined, lifeBase !== undefined),
-        debugGetters: this.emitDebugGetter(emitted),
-        asyncDisposalBaseName: this.asyncDisposalBaseName(),
-        lifeBase,
-      });
-      // Imports are read after the class: emitting it is what registers them.
-      return fragment`${generatedContainerHeader()}${openModeMark(sourceGraph.optimizationMode)}
+    const lifeBase = this.shared !== undefined && minimal && hasAsync && !observation && !reconfigurable && !hasScopeInputs(emitted)
+      ? this.shared.claimLife()
+      : undefined;
+    const state = containerState(context, eagerLines, lifeBase !== undefined);
+    const containerClass = emitOptimizedContainer({
+      ...context,
+      legacyParentName: this.legacyParentName,
+      eagerLines,
+      dispatchLinearMax: this.dispatch?.linearMax ?? DISPATCH_LINEAR_MAX,
+      stateFields: `${state.stateFields}${state.eagerField}`,
+      ...rootMembers(emitted, closed, getImport, this.containerClassName),
+      runtimeHelpers: runtimeHelpers(context, needsDisposer(emitted, hasAsync), runsJobs(context), needsSignal(emitted, hasAsync) ? this.containerClassName : undefined, lifeBase !== undefined),
+      debugGetters: this.emitDebugGetter(emitted),
+      asyncDisposalBaseName: this.asyncDisposalBaseName(),
+      lifeBase,
+    });
+    // Imports are read after the class: emitting it is what registers them.
+    return fragment`${generatedContainerHeader()}${openModeMark(sourceGraph.optimizationMode)}
 ${this.renderImportLines(imports, sourceGraph, typeImports).join('\n')}
 ${concat([...captureHoists(sourceGraph, copy, hoistTypes), ...residualValueReads(sourceGraph)], '\n')}
 
 ${containerClass}
 ${asyncDisposalTypes(this.containerClassName)}${signalTypes(this.containerClassName, lifeBase === undefined ? needsSignal(emitted, hasAsync) : true, hasAsync, hasFactory(emitted) ? this.manyNames : undefined, lifeBase === undefined && hasAsync)}${observation ? observationTypes(this.containerClassName, reconfigurable) : ''}
 ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
-    }
+  }
 
-    const factories = generateFactories(context);
-    const resolveCases = generateResolveCases(
-      emitted,
-      sorted,
-      getImport,
-      hasAsync,
-      this.helperRefs.formatToken,
-    );
-    const multiFactories = generateMultiFactories(context);
-    // The policy and the lease of the declared factories: only the helpers a creator asks for.
-    const linkedHelpers = linkedFactoryLeaseHelpers(this.containerClassName, [...factories, ...multiFactories], this.manyNames);
-    // Shared, the module holds them: the class only calls them.
-    const factoryHelpers = this.shared === undefined ? linkedHelpers : [];
-    if (this.shared !== undefined) {
-      for (const helper of linkedHelpers) if (isFactoryHelper(helper.id)) this.shared.claim(helper.id);
-      this.shared.claim('formatToken');
-    }
-    const resolveAllMethod = generateResolveAllMethod(context);
-    const initializeMethod = hasAsync
-      ? generateInitializeMethod(context, eagerLines)
-      : eagerLines.length > 0
-        ? generateEagerSyncInitialize(eagerLines, false, boundInitializeGuard(emitted), reconfigurable)
-        : generateSyncInitializeMethod(false, boundInitializeGuard(emitted), reconfigurable);
-    const createScopeMethod = generateScopeMethod(context);
-    const destroyMethod = generateDestroyMethod(context);
-    const overrideMethods = generateOverrideMethods(context, emitted.runtimeProfile === 'minimal' ? undefined : this.manyNames);
-
-    const importLines = this.renderImportLines(imports, sourceGraph, typeImports);
-
+  /** `resolve()` of the reference class (and its `_resolveInternal`), with the alias members it reads. */
+  private referenceResolve(context: EmitContext): { resolveMethod: string; aliases: ReturnType<typeof generateAliasMembers> } {
+    const { graph: emitted, sorted, getImport, hasAsync, closed, parents, reconfigurable } = context;
+    const resolveGuard = buildAsyncResolveGuard(hasAsync);
     // A successful legacy resolve borrows that instance. A throw must not mark the caller's own result.
     const borrowReset = '';
     const borrowBefore = `const legacyResult = legacyContainer.resolve(token);
                     this._neoBorrow(legacyResult);`;
-    const borrowNotify = '';
-    const { stateFields, eagerField } = containerState(context, eagerLines);
-    const runtimeHelpersText = runtimeHelpers(context, needsDisposer(emitted, hasAsync), runsJobs(context), needsSignal(emitted, hasAsync) ? this.containerClassName : undefined);
-    const captureLines: Piece[] = [...captureHoists(sourceGraph, copy, hoistTypes), ...residualValueReads(sourceGraph)];
     const multiGuard = generateMultiResolveGuard(emitted, getImport, hasAsync);
     const assertOne = closed ? 'this._assertRoot(token, false);' : '';
     const aliases = generateAliasMembers(context);
@@ -764,12 +810,66 @@ ${legacyLoop}
         : `${singleOverload('public', 'resolve', this.manyNames.token)}
     ${bound}${resolveGuard}${resolveInterior}
   }`;
+    return { resolveMethod, aliases };
+  }
 
+  /** The container of the reference emitter, with the module around it. */
+  private referenceBody(build: BodyState): Fragment {
+    const { sourceGraph, imports, typeImports, hoistTypes, context, eagerLines, copy } = build;
+    const { graph: emitted, sorted, getImport, hasAsync, closed, reconfigurable } = context;
+    const factories = generateFactories(context);
+    const resolveCases = generateResolveCases(
+      emitted,
+      sorted,
+      getImport,
+      hasAsync,
+      this.helperRefs.formatToken,
+    );
+    const multiFactories = generateMultiFactories(context);
+    // The policy and the lease of the declared factories: only the helpers a creator asks for.
+    const linkedHelpers = linkedFactoryLeaseHelpers(this.containerClassName, [...factories, ...multiFactories], this.manyNames);
+    // Shared, the module holds them: the class only calls them.
+    const factoryHelpers = this.shared === undefined ? linkedHelpers : [];
+    if (this.shared !== undefined) {
+      for (const helper of linkedHelpers) if (isFactoryHelper(helper.id)) this.shared.claim(helper.id);
+      this.shared.claim('formatToken');
+    }
+    const resolveAllMethod = generateResolveAllMethod(context);
+    const initializeMethod = hasAsync
+      ? generateInitializeMethod(context, eagerLines)
+      : eagerLines.length > 0
+        ? generateEagerSyncInitialize(eagerLines, false, boundInitializeGuard(emitted), reconfigurable)
+        : generateSyncInitializeMethod(false, boundInitializeGuard(emitted), reconfigurable);
+    const createScopeMethod = generateScopeMethod(context);
+    const destroyMethod = generateDestroyMethod(context);
+    const overrideMethods = generateOverrideMethods(context, emitted.runtimeProfile === 'minimal' ? undefined : this.manyNames);
+
+    const importLines = this.renderImportLines(imports, sourceGraph, typeImports);
+    const { stateFields, eagerField } = containerState(context, eagerLines);
+    const runtimeHelpersText = runtimeHelpers(context, needsDisposer(emitted, hasAsync), runsJobs(context), needsSignal(emitted, hasAsync) ? this.containerClassName : undefined);
+    const captureLines: Piece[] = [...captureHoists(sourceGraph, copy, hoistTypes), ...residualValueReads(sourceGraph)];
+    const { resolveMethod, aliases } = this.referenceResolve(context);
     const { rootFields, assertRootMethod } = rootMembers(emitted, closed, getImport, this.containerClassName);
     const ctorArg = readsParentConstructorArg(emitted, sorted)
       ? `${ctorArgReadMethod(context, true, 'inline', !hasAsync && !closed ? boundGuard(emitted, 'resolve()') : '')}\n\n  `
       : '';
+    return this.referenceClass(sourceGraph, context, {
+      importLines, captureLines, factories, multiFactories, factoryHelpers, resolveCases, stateFields, eagerField, rootFields,
+      assertRootMethod, runtimeHelpersText, initializeMethod, createScopeMethod, overrideMethods, destroyMethod, resolveAllMethod,
+      resolveMethod, ctorArg, aliases,
+    });
+  }
 
+  /** The class of the reference emitter: its fields, its factories and its members, in the order they are written. */
+  private referenceClass(sourceGraph: DependencyGraph, context: EmitContext, parts: ReferenceParts): Fragment {
+    const { graph: emitted, hasAsync, parents, reconfigurable } = context;
+    const observation = this.observation;
+    const borrowNotify = '';
+    const {
+      importLines, captureLines, factories, multiFactories, factoryHelpers, resolveCases, stateFields, eagerField, rootFields,
+      assertRootMethod, runtimeHelpersText, initializeMethod, createScopeMethod, overrideMethods, destroyMethod, resolveAllMethod,
+      resolveMethod, ctorArg, aliases,
+    } = parts;
     return fragment`${generatedContainerHeader()}${openModeMark(sourceGraph.optimizationMode)}
 ${importLines.join('\n')}
 ${concat(captureLines, '\n')}

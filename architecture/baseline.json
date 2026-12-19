@@ -46,11 +46,6 @@
       "lines": 303
     },
     {
-      "file": "packages/core/src/generator/Generator.ts",
-      "name": "buildBody",
-      "lines": 422
-    },
-    {
       "file": "packages/ui/src/html.ts",
       "name": "buildMainJs",
       "lines": 254
