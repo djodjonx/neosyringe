@@ -448,3 +448,59 @@ describe('architecture ratchet of the semantics port', () => {
     expect(contextTsReads('const { ts } = TSContext;\nconst k = TSContext.ts.sys;\nconst other = TSContext.syntax();').map((read) => read.line)).toEqual([1, 2]);
   });
 });
+
+const GENERATOR_DIR = `${CORE}/generator/`;
+
+/** The files that may hold a call of `Generator` and are scanned: git-tracked sources of these folders. */
+const GENERATOR_CALL_ROOTS = ['packages', 'tests', 'scripts'];
+/** Not scanned: this file (it writes the calls it looks for as text and as fixtures). */
+const GENERATOR_CALL_SKIPPED = ['tests/ci/architecture.test.ts'];
+
+/** Every `new Generator(` of a source text whose second argument is present and is not an object literal, as `line: text`. */
+function positionalGeneratorCalls(file: string, text: string): string[] {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('.ts') ? ts.ScriptKind.TS : ts.ScriptKind.JS);
+  const found: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'Generator') {
+      const second = node.arguments?.[1];
+      if (second !== undefined && !ts.isObjectLiteralExpression(second)) {
+        const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+        found.push(`${file}:${line}: ${node.getText(source).split('\n')[0]}`);
+      }
+    }
+    node.forEachChild(visit);
+  };
+  visit(source);
+  return found;
+}
+
+describe('architecture ratchet of the generator options', () => {
+  it('the generator holds no wide function', { timeout: SLOW }, () => {
+    const wide = measure(repo).wideFunctions.filter((entry) => entry.file.startsWith(GENERATOR_DIR));
+    expect(wide.map((entry) => `${entry.file} ${entry.name} ${entry.parameters}`)).toEqual([]);
+  });
+
+  it('no import cycle holds a generator file', { timeout: SLOW }, () => {
+    const cycles = measure(repo).importCycles.filter((cycle) => cycle.some((file) => file.startsWith(GENERATOR_DIR)));
+    expect(cycles).toEqual([]);
+  });
+
+  it('no call of Generator passes a positional option', { timeout: SLOW }, () => {
+    const tracked = execFileSync('git', ['ls-files', '-z', '--', ...GENERATOR_CALL_ROOTS], { cwd: repo, encoding: 'utf8', maxBuffer: 1 << 26 })
+      .split('\0')
+      .filter((file) => /\.(ts|mjs)$/.test(file) && !GENERATOR_CALL_SKIPPED.includes(file));
+    // The scan must reach the files that call the generator: a scan of nothing would find no call.
+    expect(tracked.length).toBeGreaterThan(500);
+    const offenders = tracked.flatMap((file) => positionalGeneratorCalls(file, readFileSync(path.join(repo, file), 'utf8')));
+    expect(offenders).toEqual([]);
+    // The reader sees a positional flag, an identifier and an expression on several lines, and takes an object literal or no option.
+    const calls = [
+      'new Generator(graph, true);',
+      'new Generator(graph, flag);',
+      'new Generator(\n  graph,\n  pick(a, b),\n);',
+      'new Generator(graph, { debugHelpers: false });',
+      'new Generator(graph);',
+    ].join('\n');
+    expect(positionalGeneratorCalls('x.ts', calls).map((line) => line.split(':')[1])).toEqual(['1', '2', '3']);
+  });
+});

@@ -50,6 +50,12 @@ describe('core entry export lists', () => {
     expect(messages).toEqual([]);
   });
 
+  it('the generator entry exports GeneratorOptions', () => {
+    // The options object of `new Generator(graph, options)` is a public type: the entry and its written list name it together.
+    expect(exportsOf(entryFile('generator'))).toContain('GeneratorOptions');
+    expect(storedList('generator')).toContain('GeneratorOptions');
+  });
+
   it('the six test names are only in the testing entry', () => {
     expect(existsSync(entryFile('testing')), `${ENTRIES.testing} exists`).toBe(true);
     expect(exportsOf(entryFile('testing'))).toEqual(TEST_ONLY);

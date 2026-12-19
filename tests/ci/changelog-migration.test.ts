@@ -80,9 +80,9 @@ describe('B10 changelog and migration', () => {
     expect(stageText(changelog, 'H')).toContain('node:http');
   });
 
-  it('B10 breaking-changes.md holds MG-01 to MG-46', () => {
+  it('B10 breaking-changes.md holds MG-01 to MG-47', () => {
     const ids = [...new Set([...read(TABLE).matchAll(/MG-\d+/g)].map((match) => match[0]))].sort();
-    expect(ids).toEqual(Array.from({ length: 46 }, (_, index) => `MG-${String(index + 1).padStart(2, '0')}`));
+    expect(ids).toEqual(Array.from({ length: 47 }, (_, index) => `MG-${String(index + 1).padStart(2, '0')}`));
   });
 
   it('B10 every breaking MG entry has a migration row and back, MG-01 to MG-44', () => {
@@ -219,6 +219,22 @@ describe('B10 changelog and migration', () => {
     // The page of the site tells the same without the id: the entry moved, the callback and the error changed shape.
     const page = read('docs/guide/upgrading.md');
     for (const name of named) expect(page, `upgrading.md names ${name}`).toContain(name);
+  });
+
+  it('B10 MG-47 is a migration row and a breaking changelog entry', () => {
+    const changelog = read('contributing/release/candidate-changelog.md');
+    const migration = read(TABLE);
+    const named = ['new Generator', 'GeneratorOptions', 'debugHelpers', 'directSymbolNames', 'EmitContext'];
+    const entry = changelog.split('\n').filter((line) => line.startsWith('- ') && line.includes('**Breaking** [MG-47]'));
+    expect(entry).toHaveLength(1);
+    expect(entry[0]).toContain('@djodjonx/neosyringe-core');
+    for (const name of named.slice(0, 4)) expect(entry[0], `changelog names ${name}`).toContain(name);
+    const row = migration.split('\n').filter((line) => line.startsWith('|') && line.includes('(MG-47)'));
+    expect(row).toHaveLength(1);
+    for (const name of named.slice(0, 4)) expect(row[0], `migration row names ${name}`).toContain(name);
+    // The page of the site tells the same without the id: the constructor takes the graph and one object.
+    const page = read('docs/guide/upgrading.md');
+    expect(page).toContain('GeneratorOptions');
   });
 
   it('B10 MG-43 is a migration row and a breaking changelog entry', () => {
