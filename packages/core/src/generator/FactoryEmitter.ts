@@ -525,6 +525,89 @@ function rewriteTouchesParameterList(service: DependencyNode['service']): boolea
   return rewrites.some((rewrite) => rewrite.start < end && start < rewrite.end);
 }
 
+/** What the three shapes of a factory body share: the names it declares, the text it copies and the helpers its calls need. */
+interface FactoryParts {
+  local: FactoryLocals;
+  userFactory: Fragment;
+  label: string;
+  warmup: string;
+  holdStart: string;
+  typedFactory: string;
+  needs: Set<HelperId>;
+  one: (receiver?: string) => string;
+  all: (receiver?: string) => string;
+}
+
+/** A factory with no parameter and no `arguments`: the function is called as written. No lease, no policy, no context. */
+function parameterlessFactoryBody(
+  context: EmitContext,
+  service: DependencyNode['service'],
+  declared: string | undefined,
+  parts: FactoryParts,
+): FactoryBody {
+  const { local, userFactory, label, warmup, needs } = parts;
+  const answer = declared === undefined ? 'unknown' : `${declared} | PromiseLike<${declared}>`;
+  const call = service.isAsync === true
+    ? `const ${local.result} = ${local.factory}();
+      if (${local.result} && typeof (${local.result} as { then?: unknown }).then === 'function') {
+        return ${realm('Promise')}.resolve(${local.result});
+      }
+      return ${local.result};`
+    : `const ${local.result} = ${local.factory}();
+      ${refusePromise(label, local.result)}
+      return ${local.result};`;
+  const resultBlock = context.hasAsync
+    ? `this._syncInit = (this._syncInit ?? 0) + 1;
+    try {
+      ${call}
+    } finally {
+      this._syncInit = (this._syncInit ?? 0) - 1;
+    }`
+    : call;
+  const bare = fragment`const ${local.factory}: () => ${answer} = ${userFactory};
+    ${warmup}
+    ${resultBlock}`;
+  return { body: withNeeds(bare, [...needs]), members: '' };
+}
+
+/** An opaque factory: it gets a context object that expires when the factory returns, and no lease. */
+function opaqueFactoryBody(context: EmitContext, service: DependencyNode['service'], parts: FactoryParts): FactoryBody {
+  const { className, manyNames: names, refs } = context;
+  const { local, userFactory, label, holdStart, typedFactory, needs, one, all } = parts;
+  const expireStmt = `const ${local.expire} = () => { ${local.expired} = true; };`;
+  const failStmt = `const ${local.fail} = (code: string, detail: string): never => {
+      const error = new ${realm('Error')}(code + ': factory ' + ${label} + ' ' + detail) as Error & { code: string };
+      error.code = code;
+      throw error;
+    };`;
+  // The batch reads through the context's own `resolve`, after its expiry check: it never reaches the container behind it.
+  const expiredGuard = `if (${local.expired}) ${local.fail}('NEO_FACTORY_CONTEXT_EXPIRED', 'context used after the factory returned');`;
+  const manyFunction = manyContextFunction(names, local.resolveMany, `${local.context}.resolve`, expiredGuard);
+  const opaqueBody = fragment`${typedFactory} ${userFactory};
+    let ${local.expired} = false;
+    ${expireStmt}
+    ${failStmt}
+    ${manyFunction}
+    const ${local.context} = new ${refs.contextClass}(
+      (): ${signalTypeName(className)} => {
+        ${expiredGuard}
+        return this._neoSignal();
+      },
+      <T,>(token: ${names.token}<T>): T => {
+        ${expiredGuard}
+        return ${one()}<T>(token);
+      },
+      <T,>(token: ${names.token}<T>): T[] => {
+        ${expiredGuard}
+        return ${all()}<T>(token);
+      },
+      ${local.resolveMany},
+    );
+    ${holdStart}
+    ${emitInvocation(context, '', service.isAsync === true, label, local)}`;
+  return { body: withNeeds(opaqueBody, [...needs, 'factoryContext']), members: '' };
+}
+
 function emitFactoryBody(
   context: EmitContext,
   service: DependencyNode['service'],
@@ -573,65 +656,12 @@ function emitFactoryBody(
   const warmup = warmupLines.join('\n    ');
   const holdStart = '';
   const typedFactory = `const ${local.factory}: ${factoryType(declared, names, className)} =`;
+  const parts: FactoryParts = { local, userFactory, label, warmup, holdStart, typedFactory, needs, one, all };
   // No parameter and no `arguments`: call the function as written. No lease, no policy, no context.
   if (service.factoryParameterless === true && !opaqueFactory && !rewriteTouchesParameterList(service)) {
-    const answer = declared === undefined ? 'unknown' : `${declared} | PromiseLike<${declared}>`;
-    const call = service.isAsync === true
-      ? `const ${local.result} = ${local.factory}();
-      if (${local.result} && typeof (${local.result} as { then?: unknown }).then === 'function') {
-        return ${realm('Promise')}.resolve(${local.result});
-      }
-      return ${local.result};`
-      : `const ${local.result} = ${local.factory}();
-      ${refusePromise(label, local.result)}
-      return ${local.result};`;
-    const resultBlock = hasAsync
-      ? `this._syncInit = (this._syncInit ?? 0) + 1;
-    try {
-      ${call}
-    } finally {
-      this._syncInit = (this._syncInit ?? 0) - 1;
-    }`
-      : call;
-    const bare = fragment`const ${local.factory}: () => ${answer} = ${userFactory};
-    ${warmup}
-    ${resultBlock}`;
-    return { body: withNeeds(bare, [...needs]), members: '' };
+    return parameterlessFactoryBody(context, service, declared, parts);
   }
-  if (opaqueFactory) {
-    const expireStmt = `const ${local.expire} = () => { ${local.expired} = true; };`;
-    const failStmt = `const ${local.fail} = (code: string, detail: string): never => {
-      const error = new ${realm('Error')}(code + ': factory ' + ${label} + ' ' + detail) as Error & { code: string };
-      error.code = code;
-      throw error;
-    };`;
-    // The batch reads through the context's own `resolve`, after its expiry check: it never reaches the container behind it.
-    const expiredGuard = `if (${local.expired}) ${local.fail}('NEO_FACTORY_CONTEXT_EXPIRED', 'context used after the factory returned');`;
-    const manyFunction = manyContextFunction(names, local.resolveMany, `${local.context}.resolve`, expiredGuard);
-    const opaqueBody = fragment`${typedFactory} ${userFactory};
-    let ${local.expired} = false;
-    ${expireStmt}
-    ${failStmt}
-    ${manyFunction}
-    const ${local.context} = new ${refs.contextClass}(
-      (): ${signalTypeName(className)} => {
-        ${expiredGuard}
-        return this._neoSignal();
-      },
-      <T,>(token: ${names.token}<T>): T => {
-        ${expiredGuard}
-        return ${one()}<T>(token);
-      },
-      <T,>(token: ${names.token}<T>): T[] => {
-        ${expiredGuard}
-        return ${all()}<T>(token);
-      },
-      ${local.resolveMany},
-    );
-    ${holdStart}
-    ${emitInvocation(context, '', service.isAsync === true, label, local)}`;
-    return { body: withNeeds(opaqueBody, [...needs, 'factoryContext']), members: '' };
-  }
+  if (opaqueFactory) return opaqueFactoryBody(context, service, parts);
   // The read member answers `unknown` for the token of the call, from the `host` it is given.
   const resolveTail = direct
     ? directContextResolve(listed, direct, () => one('host'))
