@@ -26,6 +26,8 @@ import { type ArchitectureReport, check, checkRecord, measure } from '../../scri
 // A7 architecture ratchet::names a core file that is in no layer
 // A8 architecture ratchet::the decision record exists and names every layer of the map
 // A9 architecture ratchet::--surface prints a known compiler member row
+// B1 architecture ratchet::the analyzer surface has no read of a syntax member
+// B2 architecture ratchet::the ratchet gains no entry against the base
 //
 // A temp root holds `architecture/map.json` (a copy of the real one) and the sources a test writes. `measure(root)`
 // reads `<root>/architecture/map.json` and scans `<root>/packages/*/src/**/*.ts`.
@@ -272,5 +274,66 @@ describe('architecture ratchet', () => {
     symlinkSync(path.join(repo, 'node_modules'), path.join(root, 'node_modules'), 'dir');
     const printed = execFileSync('node', [command, '--surface', root], { encoding: 'utf8' });
     expect(printed.split('\n')).toContain('analyzer Program getTypeChecker 1');
+  });
+});
+
+/** A stored baseline entry of `file` and `name`: a function entry keeps its identity when its size moves down. */
+type Sized = { readonly file: string; readonly name: string; readonly lines?: number; readonly parameters?: number };
+
+/**
+ * What a line adds to the ratchet, measured against the baseline of the base commit. A function is matched by file and name:
+ * it may shrink and may stay, it may not grow, and a function that was not listed and now is, is new. The other lists have no
+ * new entry; a stale entry is a gain and not reported.
+ */
+function entriesAddedTo(report: ArchitectureReport, base: ArchitectureReport): string[] {
+  const added: string[] = [];
+  const key = (entry: Sized): string => `${entry.file}\n${entry.name}`;
+  for (const [list, field] of [['longFunctions', 'lines'], ['wideFunctions', 'parameters']] as const) {
+    const stored = new Map<string, number>();
+    for (const entry of base[list] as Sized[]) stored.set(key(entry), Math.max(entry[field] ?? 0, stored.get(key(entry)) ?? 0));
+    for (const entry of report[list] as Sized[]) {
+      const before = stored.get(key(entry));
+      if (before === undefined) added.push(`new ${list}: ${entry.file} ${entry.name} (${entry[field]})`);
+      else if ((entry[field] ?? 0) > before) added.push(`grown ${list}: ${entry.file} ${entry.name} (${before} -> ${entry[field]})`);
+    }
+  }
+  const text = (entry: unknown): string => JSON.stringify(entry);
+  for (const list of ['layerViolations', 'typescriptImports', 'unlayeredFiles', 'importCycles'] as const) {
+    const stored = new Set((base[list] as unknown[]).map(text));
+    for (const entry of report[list] as unknown[]) if (!stored.has(text(entry))) added.push(`new ${list}: ${text(entry)}`);
+  }
+  return added;
+}
+
+describe('architecture ratchet of the syntax port', () => {
+  it('the analyzer surface has no read of a syntax member', { timeout: SLOW }, () => {
+    const mapping = JSON.parse(readFileSync(path.join(repo, 'architecture/compiler-port.json'), 'utf8')) as { rows: Record<string, string> };
+    const syntaxRows = Object.entries(mapping.rows).filter(([, operation]) => operation.startsWith('syntax.'));
+    // The check needs rows to look at: a mapping with no syntax row would pass whatever the tree holds.
+    expect(syntaxRows.length).toBeGreaterThan(100);
+    // A read the checker names under `Owner.member` and the mapping keys the same way.
+    const surface = measure(repo).compilerSurface.analyzer as Record<string, Record<string, number>>;
+    const reads = syntaxRows.flatMap(([member]) => {
+      const [owner, name] = member.split('.') as [string, string];
+      const count = surface[owner]?.[name] ?? 0;
+      return count > 0 ? [`${member} x${count}`] : [];
+    });
+    expect(reads).toEqual([]);
+  });
+
+  it('the ratchet gains no entry against the base', { timeout: SLOW }, () => {
+    const base = JSON.parse(readFileSync(path.join(fixtures, 'base-baseline.json'), 'utf8')) as ArchitectureReport;
+    expect(base.globalCompilerReads).toBe(415);
+    const report = measure(repo);
+    // The helper sees a function that grew by one line, a function that was not listed, and a new import of typescript.
+    const grown = { ...report, longFunctions: [...base.longFunctions.slice(1), { ...base.longFunctions[0], lines: (base.longFunctions[0]?.lines ?? 0) + 1 }] } as ArchitectureReport;
+    expect(entriesAddedTo(grown, base)).toHaveLength(1);
+    expect(entriesAddedTo({ ...base, wideFunctions: [...base.wideFunctions, { file: 'a.ts', name: 'f', parameters: 6 }] } as ArchitectureReport, base)).toHaveLength(1);
+    expect(entriesAddedTo({ ...base, typescriptImports: [...base.typescriptImports, 'packages/core/src/analyzer/x.ts'] }, base)).toHaveLength(1);
+    expect(entriesAddedTo({ ...base, longFunctions: base.longFunctions.map((entry) => ({ ...entry, lines: entry.lines - 1 })) }, base)).toEqual([]);
+
+    expect(entriesAddedTo(report, base)).toEqual([]);
+    // The syntax reads that left the analyzer leave the global count too: 415 is not below 415.
+    expect(report.globalCompilerReads).toBeLessThan(base.globalCompilerReads);
   });
 });

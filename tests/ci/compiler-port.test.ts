@@ -132,6 +132,192 @@ function sourcesUnder(directory: string): string[] {
   });
 }
 
+
+interface Hit {
+  readonly line: number;
+  readonly form: string;
+}
+
+const lineOf = (source: ts.SourceFile, node: ts.Node): number => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+const unwrap = (node: ts.Node): ts.Node => (ts.isParenthesizedExpression(node) || ts.isNonNullExpression(node) || ts.isAsExpression(node) ? unwrap(node.expression) : node);
+
+const KIND_MEMBERS = new Set(['kind', 'flags', 'operator', 'token']);
+const KIND_ENUMS = new Set(['SyntaxKind', 'NodeFlags', 'ModifierFlags']);
+const COMBINED_FLAGS = new Set(['getCombinedModifierFlags', 'getCombinedNodeFlags', 'getEffectiveModifierFlags', 'getSyntacticModifierFlags']);
+const KIND_OPERATORS = new Set([
+  ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken,
+  ts.SyntaxKind.LessThanToken, ts.SyntaxKind.LessThanEqualsToken, ts.SyntaxKind.GreaterThanToken, ts.SyntaxKind.GreaterThanEqualsToken,
+  ts.SyntaxKind.AmpersandToken, ts.SyntaxKind.BarToken,
+]);
+
+/**
+ * The lines of a source that compare a node kind or a node flag with a number or with a member of `SyntaxKind`, `NodeFlags` or
+ * `ModifierFlags` (also through an alias of the enum), and the lines that use such a member as a `case`. A local copied from a
+ * kind, a token, an operator, a flag or a combined modifier flag counts as that read. `SymbolFlags` and `TypeFlags` members do not count.
+ */
+function numericKindReads(text: string): Hit[] {
+  const source = ts.createSourceFile('analyzer.ts', text, ts.ScriptTarget.Latest, true);
+  const enumNames = new Set(KIND_ENUMS);
+  const copies = new Set<string>();
+  const declared: ts.VariableDeclaration[] = [];
+  const collect = (node: ts.Node): void => {
+    if (ts.isVariableDeclaration(node)) {
+      declared.push(node);
+      const initializer = node.initializer === undefined ? undefined : unwrap(node.initializer);
+      if (ts.isIdentifier(node.name) && initializer !== undefined && ts.isPropertyAccessExpression(initializer) && KIND_ENUMS.has(initializer.name.text)) {
+        enumNames.add(node.name.text);
+      }
+    }
+    node.forEachChild(collect);
+  };
+  collect(source);
+  const isEnumObject = (node: ts.Node): boolean => {
+    const target = unwrap(node);
+    return (ts.isIdentifier(target) && enumNames.has(target.text)) || (ts.isPropertyAccessExpression(target) && KIND_ENUMS.has(target.name.text));
+  };
+  const isEnumMember = (node: ts.Node): boolean => {
+    const target = unwrap(node);
+    return ts.isPropertyAccessExpression(target) && isEnumObject(target.expression);
+  };
+  const isNumber = (node: ts.Node): boolean => {
+    const target = unwrap(node);
+    return ts.isNumericLiteral(target) || (ts.isPrefixUnaryExpression(target) && ts.isNumericLiteral(target.operand));
+  };
+  const isKindRead = (node: ts.Node): boolean => {
+    const target = unwrap(node);
+    if (ts.isPropertyAccessExpression(target)) return KIND_MEMBERS.has(target.name.text);
+    if (ts.isIdentifier(target)) return copies.has(target.text);
+    if (ts.isCallExpression(target)) {
+      const callee = ts.isPropertyAccessExpression(target.expression) ? target.expression.name.text : ts.isIdentifier(target.expression) ? target.expression.text : '';
+      return COMBINED_FLAGS.has(callee);
+    }
+    return false;
+  };
+  for (let pass = 0; pass < 3; pass += 1) {
+    for (const declaration of declared) {
+      if (ts.isIdentifier(declaration.name) && declaration.initializer !== undefined && isKindRead(declaration.initializer)) copies.add(declaration.name.text);
+    }
+  }
+  const hits: Hit[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isBinaryExpression(node) && KIND_OPERATORS.has(node.operatorToken.kind)) {
+      const sides = [node.left, node.right];
+      const bitwise = node.operatorToken.kind === ts.SyntaxKind.AmpersandToken || node.operatorToken.kind === ts.SyntaxKind.BarToken;
+      const memberSide = sides.some((side) => isEnumMember(side));
+      const numberSide = sides.some((side) => isNumber(side)) && sides.some((side) => isKindRead(side));
+      if (memberSide || numberSide || (bitwise && sides.some((side) => isNumber(side)) && sides.some((side) => isKindRead(side)))) {
+        hits.push({ line: lineOf(source, node), form: 'compare' });
+      }
+    }
+    if (ts.isCaseClause(node) && (isEnumMember(node.expression) || isNumber(node.expression))) hits.push({ line: lineOf(source, node), form: 'case' });
+    node.forEachChild(visit);
+  };
+  visit(source);
+  return hits;
+}
+
+/** The module-scope `Syntax` forms: a: initialised from a call, b: typed `Syntax`, c: assigned from a call in a function, d: a `static` field. */
+function moduleScopeSyntax(text: string): Hit[] {
+  const source = ts.createSourceFile('analyzer.ts', text, ts.ScriptTarget.Latest, true);
+  const callsSyntax = (node: ts.Node | undefined): boolean => {
+    if (node === undefined) return false;
+    let found = false;
+    const visit = (child: ts.Node): void => {
+      if (ts.isFunctionLike(child)) return;
+      if (ts.isCallExpression(child)) {
+        const callee = child.expression;
+        if (ts.isIdentifier(callee) && callee.text === 'createSyntax') found = true;
+        if (ts.isPropertyAccessExpression(callee) && callee.name.text === 'syntax' && ts.isIdentifier(callee.expression) && callee.expression.text === 'TSContext') found = true;
+      }
+      child.forEachChild(visit);
+    };
+    visit(node);
+    return found;
+  };
+  const namesSyntax = (type: ts.TypeNode | undefined): boolean => {
+    if (type === undefined) return false;
+    let found = false;
+    const visit = (child: ts.Node): void => {
+      if (ts.isTypeReferenceNode(child) && ts.isIdentifier(child.typeName) && child.typeName.text === 'Syntax') found = true;
+      child.forEachChild(visit);
+    };
+    visit(type);
+    return found;
+  };
+  const holders = new Set<string>();
+  const hits: Hit[] = [];
+  for (const statement of source.statements) {
+    if (ts.isVariableStatement(statement)) {
+      for (const declaration of statement.declarationList.declarations) {
+        if (ts.isIdentifier(declaration.name)) holders.add(declaration.name.text);
+        if (callsSyntax(declaration.initializer)) hits.push({ line: lineOf(source, declaration), form: 'a' });
+        else if (namesSyntax(declaration.type)) hits.push({ line: lineOf(source, declaration), form: 'b' });
+      }
+    } else if (ts.isClassDeclaration(statement)) {
+      for (const member of statement.members) {
+        const isStatic = ts.isPropertyDeclaration(member) && (ts.getCombinedModifierFlags(member) & ts.ModifierFlags.Static) !== 0;
+        if (ts.isPropertyDeclaration(member) && isStatic && (namesSyntax(member.type) || callsSyntax(member.initializer))) hits.push({ line: lineOf(source, member), form: 'd' });
+      }
+    }
+  }
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isBinaryExpression(node)
+      && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment
+      && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+      && ts.isIdentifier(node.left)
+      && holders.has(node.left.text)
+      && callsSyntax(node.right)
+    ) {
+      hits.push({ line: lineOf(source, node), form: 'c' });
+    }
+    node.forEachChild(visit);
+  };
+  visit(source);
+  return hits.sort((a, b) => a.line - b.line);
+}
+
+/** Every `TSContext.syntax(` call of a source: the line, and the name of the function that holds it (`''` at module scope). */
+function syntaxCalls(text: string): { readonly line: number; readonly inside: string }[] {
+  const source = ts.createSourceFile('analyzer.ts', text, ts.ScriptTarget.Latest, true);
+  const found: { line: number; inside: string }[] = [];
+  const visit = (node: ts.Node, inside: string): void => {
+    let name = inside;
+    if (ts.isFunctionLike(node) && !ts.isTypeNode(node)) {
+      const own = (node as { name?: ts.Node }).name;
+      name = own !== undefined ? own.getText(source) : ts.isConstructorDeclaration(node) ? 'constructor' : inside || '<anonymous>';
+    }
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'syntax' && ts.isIdentifier(node.expression.expression) && node.expression.expression.text === 'TSContext') {
+      found.push({ line: lineOf(source, node), inside: name });
+    }
+    node.forEachChild((child) => visit(child, name));
+  };
+  visit(source, '');
+  return found;
+}
+
+/** The lines of a fixture that end in `// hit` or `// hit <form>`. */
+function markedLines(text: string): Hit[] {
+  return text.split('\n').flatMap((line, index) => {
+    const marker = /\/\/ hit(?: (\w+))?$/.exec(line);
+    return marker === null ? [] : [{ line: index + 1, form: marker[1] ?? '' }];
+  });
+}
+
+const ANALYZER = 'packages/core/src/analyzer';
+
+/** The files that may call `TSContext.syntax()`: an entry of the analyzer. Every other function takes its `Syntax` as a parameter. */
+const SYNTAX_ENTRIES = [
+  'collectors/ConfigCollector.ts',
+  'collectors/resolutionUsages.ts',
+  'errors/stableDiagnostic.ts',
+  'shared/TokenResolverService.ts',
+  'shared/markerProvenance.ts',
+  'snapshot.ts',
+  'tsDiagnostic.ts',
+];
+const MAX_SYNTAX_CALLS = 12;
+
 describe('compiler port', () => {
   it('every member has a row', () => {
     const surface = surfaceMembers();
@@ -174,6 +360,39 @@ describe('compiler port', () => {
     expect(numericOperations(fixture('clean.ts.txt'))).toEqual([]);
     // `kindOf` of the port answers a string: the union is closed, no `number` in it.
     expect(unionMembers(`${PORT}/names.ts`, 'SyntaxKindName')).toContain('EndOfFileToken');
+  });
+
+  it('the analyzer compares no node kind or flag with a number', () => {
+    const files = sourcesUnder(ANALYZER);
+    expect(files.length).toBeGreaterThan(30);
+    // One fixture line per form, and a clean one: a symbol flag, a port kind name, a position.
+    const negative = fixture('numeric-kind-reads.ts.txt');
+    expect(numericKindReads(negative).map((hit) => hit.line)).toEqual(markedLines(negative).map((hit) => hit.line));
+    expect(markedLines(negative).length).toBeGreaterThanOrEqual(17);
+    expect(numericKindReads('const t = node.kind === 80;').map((hit) => hit.line)).toEqual([1]);
+    expect(numericKindReads(fixture('clean.ts.txt'))).toEqual([]);
+    const reads = files.flatMap((file) => numericKindReads(read(file)).map((hit) => `${file}:${hit.line}`));
+    expect(reads).toEqual([]);
+  });
+
+  it('the analyzer holds no Syntax at module scope', () => {
+    const files = sourcesUnder(ANALYZER);
+    // One negative fixture line per form (a, b, c, d); a call in a function, kept in a local or a field, passes.
+    const negative = fixture('module-scope-syntax.ts.txt');
+    expect(moduleScopeSyntax(negative)).toEqual(markedLines(negative));
+    expect(new Set(markedLines(negative).map((hit) => hit.form))).toEqual(new Set(['a', 'b', 'c', 'd']));
+    expect(moduleScopeSyntax(fixture('local-syntax.ts.txt'))).toEqual([]);
+    const held = files.flatMap((file) => moduleScopeSyntax(read(file)).map((hit) => `${file}:${hit.line} (${hit.form})`));
+    expect(held).toEqual([]);
+
+    expect(syntaxCalls(fixture('module-scope-syntax.ts.txt')).filter((call) => call.inside === '').length).toBeGreaterThan(0);
+    expect(syntaxCalls(fixture('local-syntax.ts.txt')).map((call) => call.inside)).toEqual(['entry', 'constructor']);
+    // The entries get it from `TSContext.syntax()`, each call inside a function of a named entry file; no other file calls it.
+    const calls = files.flatMap((file) => syntaxCalls(read(file)).map((call) => ({ file: file.slice(ANALYZER.length + 1), ...call })));
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.filter((call) => call.inside === '')).toEqual([]);
+    expect(calls.filter((call) => !SYNTAX_ENTRIES.includes(call.file))).toEqual([]);
+    expect(calls.length).toBeLessThanOrEqual(MAX_SYNTAX_CALLS);
   });
 
   it('compiler imports no typescript', () => {

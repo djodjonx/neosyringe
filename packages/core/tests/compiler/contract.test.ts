@@ -171,6 +171,25 @@ describe('compiler contract', () => {
     });
   });
 
+  it('spanOf starts at the token, not at the leading trivia', async () => {
+    await withViews((views) => {
+      for (const binding of BINDINGS) {
+        const { view } = views[binding];
+        const file = fileNamed(view, FIXTURE_ROOT, 'syntax');
+        const text = readFileSync(`${FIXTURE_ROOT}/src/syntax.ts`, 'utf8');
+        const derived = walk(view, file).find((node) => view.syntax.kindOf(node) === 'ClassDeclaration' && view.syntax.textOf(node).startsWith('export class Derived'));
+        expect(derived, `${binding} finds the class Derived`).toBeDefined();
+        const node = derived as NodeRef;
+        // Two newlines sit between the end of `Base` and `export`: the node has leading trivia, so `pos` is not the start.
+        expect(node.pos, `${binding} node has leading trivia`).toBeLessThan(text.indexOf('export class Derived'));
+        const span = view.syntax.spanOf(node);
+        expect(span.start, binding).toBe(text.indexOf('export class Derived'));
+        expect(span.start, binding).toBeGreaterThan(node.pos);
+        expect(span.end, binding).toBe(node.end);
+      }
+    });
+  });
+
   it('a missing operation is named', async () => {
     const native = await openNative();
     try {
