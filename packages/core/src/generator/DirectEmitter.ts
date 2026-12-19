@@ -347,33 +347,13 @@ function listMembers(
   ];
 }
 
-/**
- * Optimized container class. The reference emitter in {@link Generator} stays the
- * witness (ADR007, "Comparaisons et instrumentation"); this one emits an accessor per
- * registration that calls its dependencies directly, with the state of one container
- * or scope in `instances`.
- *
- * Full profile: same events, overrides and invalidation as the reference.
- * Minimal profile: CoreContainer only. No on/override/clearOverrides, no overrides map,
- * no listeners, no notify branch. Destroy, initialize and createScope are unchanged.
- */
-/** Body of the one constructor a container that extends the shared life class runs. The base declares the fields and has no constructor; the container holds their initializers as class fields. */
-function lifeConstructorBody(): string {
-  return 'super(); this.name = name;';
-}
-
-export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment {
-  const { graph, sorted, hasAsync, closed, minimal, parents, manyNames, observation, refs } = input;
-  const parentName = input.legacyParentName ?? 'NeoLegacyParent';
-  const memberNames = input.members;
-  const direct: DirectReads = { notify: !minimal, members: memberNames };
-  const honourOverrides = !minimal && input.testOverrides;
-  // Full profile, open mode: one `_get_` accessor per registration. A sync class provider has no other reader, so its
-  // accessor builds it in place and its creator is not emitted. Closed mode keeps its creators (an eager root calls
-  // one) and its `_direct_` accessors; the minimal profile has no `_get_`.
-  const unified = !minimal && !closed;
-  // Above the table threshold, a sync class singleton of an open container has a numbered row: a read of it is answered from the cache `_s`.
-  const slots = slotsOf(input);
+/** Each class provider that its accessor builds in place, with the helpers the arguments of its constructor call ask for. */
+function inlinedCreators(
+  input: OptimizedContainerInput,
+  direct: DirectReads,
+  unified: boolean,
+): { inlined: Map<TokenId, string>; inlinedNeeds: HelperId[] } {
+  const { graph, sorted, minimal, observation } = input;
   const inlined = new Map<TokenId, string>();
   const inlinedNeeds: HelperId[] = [];
   // The target of an alias is read by `_direct_`, which the unified form does not have: it keeps its creator and its two accessors.
@@ -404,42 +384,30 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
       inlinedNeeds.push(...built.needs);
     }
   }
-  const creators = [
-    ...generateFactories(input, direct, new Set(inlined.keys())),
-    ...generateMultiFactories(input, direct),
-  ];
-  const accessors = [
-    ...generateDirectAccessors(input, { minimal, honourOverrides, single: unified }, inlined, aliasReadExpressions(input), slots),
-    ...generateDirectContributions(graph, hasAsync, input.providerTypes, memberNames),
-  ];
-  const needs = factoryContextNeeds(graph);
-  const listLocals = !closed || needs.opaque;
-  const resolve = resolveMethods(input, listLocals, manyNames.token, parents, slots);
-  const resolveAll = generateDirectResolveAll(input, input.dispatchLinearMax, listLocals ? undefined : needs.multiAll);
-  const resolveAllPublic = withNeeds(fragment`${resolveAll.publicMethod}`, closed ? [] : ['resolveAll']);
+  return { inlined, inlinedNeeds };
+}
 
-  // Each generic resolver is declared only when a fragment asks for it. Open: the public methods
-  // call it. Closed: only a factory that reads a parent token, a declared multi token or any token
-  // (opaque) does. The emitters declare that; no text, user text included, is searched.
-  const catalog: Helper[] = [
-    { id: 'resolveSingle', parts: [generatedText(joined([resolve.internalMethod, resolve.internalTable]))], needs: [] },
-    { id: 'resolveAll', parts: [generatedText(resolveAll.internalMethod)], needs: [] },
-    ...factoryLeaseHelpers(input.className, manyNames),
-  ];
-  // Deviation from the spec's `linkHelpers`: the helpers are kept in their slots (after `resolve`,
-  // after `resolveAll`) and not put before every root, because moving them would change the
-  // emitted class. `selectHelpers` is the first half of `linkHelpers`: same catalog, same needs.
-  const linked = new Map(
-    selectHelpers([...creators, withNeeds(fragment``, inlinedNeeds), resolve.publicMethod, resolveAllPublic], catalog).map((helper) => [helper.id, helper]),
-  );
+/** What the members of the container class are made from. */
+interface ClassBuild {
+  unified: boolean;
+  honourOverrides: boolean;
+  slots: ReadonlyMap<TokenId, number>;
+  resolve: ReturnType<typeof resolveMethods>;
+  resolveAll: ReturnType<typeof generateDirectResolveAll>;
+  resolveAllPublic: Fragment;
+  linked: ReadonlyMap<HelperId, Helper>;
+}
 
+/** The members of the container class after its accessors, in the order they are written. */
+function classMembers(input: OptimizedContainerInput, build: ClassBuild): Piece[] {
+  const { graph, sorted, hasAsync, minimal, parents, manyNames, refs } = input;
+  const { unified, honourOverrides, slots, resolve, resolveAll, resolveAllPublic, linked } = build;
   const initialize = hasAsync
     ? generateInitializeMethod(input, input.eagerLines, input.lifeBase === undefined ? 'inline' : 'run')
     : input.eagerLines.length > 0
       ? generateEagerSyncInitialize(input.eagerLines, minimal, boundInitializeGuard(graph), input.reconfigurable)
       : generateSyncInitializeMethod(minimal, boundInitializeGuard(graph), input.reconfigurable);
   const destroy = generateDestroyMethod(input, slots.size > 0);
-  const tableFields = minimal ? '' : tableFieldsOf(input.className, unified, input.testOverrides);
   const lifeHead = input.runtimeHelpers + input.assertRootMethod;
   const members: Piece[] = [
     ...(lifeHead.trim() === '' ? [] : [lifeHead]),
@@ -477,7 +445,18 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   if (many) members.push(many);
   members.push(...listMembers(input, resolveAll.publicLists, many ? resolveAll.internalLists : []));
   members.push(input.debugGetters);
+  return members;
+}
 
+/** The class itself: the aliases, the not-found error, the state fields, the creators, the accessors, the constructor and the members. */
+function containerClass(
+  input: OptimizedContainerInput,
+  build: { creators: Piece[]; accessors: string[]; slots: ReadonlyMap<TokenId, number>; unified: boolean; members: Piece[] },
+): Fragment {
+  const { graph, minimal, parents, manyNames, refs } = input;
+  const { creators, accessors, slots, unified, members } = build;
+  const parentName = input.legacyParentName ?? 'NeoLegacyParent';
+  const tableFields = minimal ? '' : tableFieldsOf(input.className, unified, input.testOverrides);
   const overrideAliases = !minimal ? `\n${emitOverrideAliases(manyNames)}` : '';
   const container = fragment`${emitManyAliases(manyNames)}${overrideAliases}
 
@@ -519,4 +498,64 @@ class ${input.className}${input.lifeBase === undefined ? '' : ` extends ${input.
 }`;
   // Every need is met by a helper above: what leaves here asks for nothing.
   return { parts: container.parts, needs: [] };
+}
+
+/**
+ * Optimized container class. The reference emitter in {@link Generator} stays the
+ * witness (ADR007, "Comparaisons et instrumentation"); this one emits an accessor per
+ * registration that calls its dependencies directly, with the state of one container
+ * or scope in `instances`.
+ *
+ * Full profile: same events, overrides and invalidation as the reference.
+ * Minimal profile: CoreContainer only. No on/override/clearOverrides, no overrides map,
+ * no listeners, no notify branch. Destroy, initialize and createScope are unchanged.
+ */
+/** Body of the one constructor a container that extends the shared life class runs. The base declares the fields and has no constructor; the container holds their initializers as class fields. */
+function lifeConstructorBody(): string {
+  return 'super(); this.name = name;';
+}
+
+export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment {
+  const { graph, hasAsync, closed, minimal, parents, manyNames } = input;
+  const memberNames = input.members;
+  const direct: DirectReads = { notify: !minimal, members: memberNames };
+  const honourOverrides = !minimal && input.testOverrides;
+  // Full profile, open mode: one `_get_` accessor per registration. A sync class provider has no other reader, so its
+  // accessor builds it in place and its creator is not emitted. Closed mode keeps its creators (an eager root calls
+  // one) and its `_direct_` accessors; the minimal profile has no `_get_`.
+  const unified = !minimal && !closed;
+  // Above the table threshold, a sync class singleton of an open container has a numbered row: a read of it is answered from the cache `_s`.
+  const slots = slotsOf(input);
+  const { inlined, inlinedNeeds } = inlinedCreators(input, direct, unified);
+  const creators = [
+    ...generateFactories(input, direct, new Set(inlined.keys())),
+    ...generateMultiFactories(input, direct),
+  ];
+  const accessors = [
+    ...generateDirectAccessors(input, { minimal, honourOverrides, single: unified }, inlined, aliasReadExpressions(input), slots),
+    ...generateDirectContributions(graph, hasAsync, input.providerTypes, memberNames),
+  ];
+  const needs = factoryContextNeeds(graph);
+  const listLocals = !closed || needs.opaque;
+  const resolve = resolveMethods(input, listLocals, manyNames.token, parents, slots);
+  const resolveAll = generateDirectResolveAll(input, input.dispatchLinearMax, listLocals ? undefined : needs.multiAll);
+  const resolveAllPublic = withNeeds(fragment`${resolveAll.publicMethod}`, closed ? [] : ['resolveAll']);
+
+  // Each generic resolver is declared only when a fragment asks for it. Open: the public methods
+  // call it. Closed: only a factory that reads a parent token, a declared multi token or any token
+  // (opaque) does. The emitters declare that; no text, user text included, is searched.
+  const catalog: Helper[] = [
+    { id: 'resolveSingle', parts: [generatedText(joined([resolve.internalMethod, resolve.internalTable]))], needs: [] },
+    { id: 'resolveAll', parts: [generatedText(resolveAll.internalMethod)], needs: [] },
+    ...factoryLeaseHelpers(input.className, manyNames),
+  ];
+  // Deviation from the spec's `linkHelpers`: the helpers are kept in their slots (after `resolve`,
+  // after `resolveAll`) and not put before every root, because moving them would change the
+  // emitted class. `selectHelpers` is the first half of `linkHelpers`: same catalog, same needs.
+  const linked = new Map(
+    selectHelpers([...creators, withNeeds(fragment``, inlinedNeeds), resolve.publicMethod, resolveAllPublic], catalog).map((helper) => [helper.id, helper]),
+  );
+
+  const members = classMembers(input, { unified, honourOverrides, slots, resolve, resolveAll, resolveAllPublic, linked });
+  return containerClass(input, { creators, accessors, slots, unified, members });
 }
