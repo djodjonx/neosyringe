@@ -11,6 +11,7 @@ import { run } from '../../src/index';
  * Normalization, the same for the stored files and for the test:
  * - the absolute path of the repository (its real path too, `\` read as `/`) is `<repo>`, and the temporary directory
  *   of a `doctor` environment is `<tmp>`;
+ * - a path below `<repo>` or `<tmp>` is written with `/` (a Windows path has `\`);
  * - every `major.minor.patch` version (TypeScript, packages, supported ranges) is `<semver>`, with a pre-release tail;
  * Each output file a command writes inside the project directory is removed once the command has ended.
  *
@@ -47,6 +48,8 @@ function replaceRoot(text: string, root: string, label: string): string {
 export function normalize(text: string, temporary?: string): string {
   let result = replaceRoot(text, REPO, '<repo>');
   if (temporary !== undefined) result = replaceRoot(result, temporary, '<tmp>');
+  // A path below a root is written with `/`: on Windows the rest of the path has `\`, or `\\` in a JSON string.
+  result = result.replace(/(<repo>|<tmp>)[^\s"]*/g, (tail) => tail.replace(/\\{1,2}/g, '/'));
   return result.replace(/\b\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\b/g, '<semver>');
 }
 
