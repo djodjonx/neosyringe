@@ -7,7 +7,7 @@ export const OPERATIONS: readonly string[] = [
     'fullTextOf', 'positionOf', 'hasModifier', 'hasFact', 'tokenOf', 'nameOfDeclaration', 'childOf', 'childrenOf',
   ].map((name) => `syntax.${name}`),
   ...[
-    'symbolAt', 'aliasedSymbol', 'immediateAliasOf', 'shorthandValueSymbol', 'exportsOf', 'namesInScope', 'isDefaultLibSymbol',
+    'symbolAt', 'aliasedSymbol', 'immediateAliasOf', 'shorthandValueSymbol', 'exportsOf', 'namesInScope', 'scopeSymbols', 'isDefaultLibSymbol',
     'nameOf', 'symbolIs', 'declarationsOf', 'valueDeclarationOf', 'declarationOfSignature', 'typeAt', 'typeFromTypeNode',
     'typeOfSymbol', 'declaredTypeOf', 'typeText', 'isAssignable', 'nonNullable', 'typeIs', 'partsOf', 'typeArgumentsOf', 'targetOf',
     'aliasOf', 'symbolOfType', 'propertiesOf', 'propertyOf', 'baseTypesOf', 'signaturesOf', 'returnTypeOf', 'parametersOf',
@@ -167,7 +167,17 @@ function symbolAnswers(view: ProgramView, root: string): Record<string, unknown>
   const repo = at('Repo');
   const exportsOfReexport = view.sourceFile(`${root}/src/reexport.ts`);
   const reexportSymbol = exportsOfReexport === undefined ? undefined : semantics.symbolAt(view.rootOf(exportsOfReexport));
+  const facts = fileNamed(view, root, 'facts');
+  const declaredIn = (name: string): SymbolRef | undefined => {
+    const node = identifiersNamed(view, facts, name)[0];
+    return node === undefined ? undefined : semantics.symbolAt(node);
+  };
   return {
+    // The declaration sites of `facts.ts`: an enum and its member, a namespace that holds a value, one that holds only a type.
+    enum: describe(declaredIn('Color')),
+    enumMember: describe(declaredIn('Red')),
+    valueNamespace: describe(declaredIn('Box')),
+    typeNamespace: describe(declaredIn('Shapes')),
     service: describe(service),
     serviceAliased: service === undefined ? null : describe(semantics.aliasedSymbol(service)),
     serviceImmediate: service === undefined ? null : describe(semantics.immediateAliasOf(service)),
@@ -194,10 +204,12 @@ function typeAnswers(view: ProgramView, root: string): Record<string, unknown> {
   const file = fileNamed(view, root, 'types');
   const answers: Record<string, unknown> = {};
   for (const node of walk(view, file)) {
-    if (!syntax.is(node, 'VariableDeclaration')) continue;
+    // A variable, or a parameter of `generic`: its type is generic there, so a conditional, an index and an indexed access exist.
+    const isParameter = syntax.is(node, 'Parameter') && syntax.is(syntax.parentOf(node) ?? node, 'FunctionDeclaration');
+    if (!syntax.is(node, 'VariableDeclaration') && !isParameter) continue;
     const name = syntax.childOf(node, 'name');
     const label = name === undefined ? undefined : syntax.literalTextOf(name);
-    if (name !== undefined && label !== undefined) answers[label] = typeAnswer(view, semantics.typeAt(name));
+    if (name !== undefined && label !== undefined) answers[isParameter ? `generic:${label}` : label] = typeAnswer(view, semantics.typeAt(name));
   }
   const inline = identifiersNamed(view, file, 'tInlineUnion')[0];
   const inlineType = inline === undefined ? undefined : semantics.typeAt(inline);
@@ -206,7 +218,11 @@ function typeAnswers(view: ProgramView, root: string): Record<string, unknown> {
   const literalType = literalName === undefined ? undefined : semantics.typeAt(literalName);
   const generic = walk(view, file).find((node) => syntax.is(node, 'VariableDeclaration') && syntax.textOf(node).startsWith('tGeneric'));
   const typeNode = generic === undefined ? undefined : syntax.childOf(generic, 'type');
+  const factsFile = fileNamed(view, root, 'facts');
+  const bigint = identifiersNamed(view, factsFile, 'tBigintLiteral')[0];
   answers['extra'] = {
+    // A type whose value the two compilers do not both give: only its facts are compared.
+    factTypes: { tBigintLiteral: bigint === undefined ? null : TYPE_FACTS.filter((fact) => semantics.typeIs(semantics.typeAt(bigint), fact)) },
     nonNullableOfInlineUnion: inlineType === undefined ? null : semantics.typeText(semantics.nonNullable(inlineType)),
     literalAssignableToString: literalType !== undefined && string !== undefined && semantics.isAssignable(literalType, string),
     stringAssignableToLiteral: literalType !== undefined && string !== undefined && semantics.isAssignable(string, literalType),
@@ -275,6 +291,35 @@ function declarationAnswers(view: ProgramView, root: string): Record<string, unk
   };
 }
 
+/** The port with `scopeSymbols`: the suite names an operation a binding lacks before it fails on the answer. */
+type Scoped = ProgramView['semantics'] & { scopeSymbols?(at: NodeRef): readonly SymbolRef[] };
+
+/** The symbols in scope at `registry`, the library ones among them, and a global that another file of the program declares. */
+function scopeSymbolAnswers(view: ProgramView, root: string, at: NodeRef | undefined): unknown {
+  const semantics: Scoped = view.semantics;
+  if (at === undefined || semantics.scopeSymbols === undefined) return null;
+  const symbols = semantics.scopeSymbols(at);
+  const named = (name: string): SymbolRef | undefined => symbols.find((symbol) => semantics.nameOf(symbol) === name);
+  const describe = (name: string): unknown => {
+    const symbol = named(name);
+    if (symbol === undefined) return { name, found: false };
+    const declaration = semantics.declarationsOf(symbol)[0];
+    return {
+      name,
+      found: true,
+      defaultLib: semantics.isDefaultLibSymbol(symbol),
+      value: semantics.symbolIs(symbol, 'value'),
+      file: declaration === undefined || semantics.isDefaultLibSymbol(symbol) ? null : relative(root, declaration.span.file),
+    };
+  };
+  return {
+    declared: symbols.filter((symbol) => !semantics.isDefaultLibSymbol(symbol)).map((symbol) => semantics.nameOf(symbol)).sort(),
+    library: ['Array', 'Promise', 'Symbol'].map(describe),
+    anotherFile: describe('sharedGlobal'),
+    local: describe('Used'),
+  };
+}
+
 function scopeAnswers(view: ProgramView, root: string): Record<string, unknown> {
   const { semantics } = view;
   const main = fileNamed(view, root, 'main');
@@ -286,6 +331,7 @@ function scopeAnswers(view: ProgramView, root: string): Record<string, unknown> 
   const localSymbol = local === undefined ? undefined : semantics.symbolAt(local);
   return {
     names: [...names].sort(),
+    scopeSymbols: scopeSymbolAnswers(view, root, first),
     hidesDefaultLib: !names.has('Symbol') && !names.has('Array') && !names.has('Promise'),
     libSymbol: lib === undefined ? null : semantics.isDefaultLibSymbol(lib),
     localSymbol: localSymbol === undefined ? null : semantics.isDefaultLibSymbol(localSymbol),

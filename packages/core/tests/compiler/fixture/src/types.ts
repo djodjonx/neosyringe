@@ -27,3 +27,26 @@ export let tBoolean!: boolean;
 
 type Wrap<U> = { readonly u: U };
 export type Narrow<T> = T extends string ? Wrap<T> : never;
+
+export let tAny!: any;
+export let tUnknown!: unknown;
+export let tNever!: never;
+export let tVoid!: void;
+export let tUndefined!: undefined;
+export let tString!: string;
+export let tNumber!: number;
+export let tBigint!: bigint;
+export let tTrue!: true;
+export let tSymbol!: symbol;
+export let tObject!: object;
+export let tUppercase!: Uppercase<string>;
+export let tTemplate!: `id-${string}`;
+export let tKeyof!: keyof ILogger;
+
+export function generic<T, K extends keyof T>(value: T, key: K, pick: T extends string ? number : never, index: T[K], names: keyof T): [T, K, T[K]] {
+  void pick;
+  void names;
+  return [value, key, index];
+}
+export type Param<T> = { readonly p: T };
+export type Conditional<T> = T extends string ? 'text' : 'other';

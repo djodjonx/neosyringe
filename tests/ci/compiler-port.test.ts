@@ -13,17 +13,28 @@ const fixture = (name: string): string => read(`tests/ci/fixtures/compiler-port/
 
 interface Mapping {
   readonly rows: Record<string, string>;
-  readonly reads: Record<string, readonly { readonly at: string; readonly operation: string }[]>;
+  readonly reads?: unknown;
+}
+
+/** A read of one member that goes to a different operation than its row, as the base (#320) spelled it. */
+interface BaseRead {
+  readonly member: string;
+  readonly at: string;
+  readonly text: string;
+  readonly operation: string;
 }
 
 function loadMapping(): Mapping {
   return JSON.parse(read('architecture/compiler-port.json')) as Mapping;
 }
 
-/** `Owner.member` of every member of `compilerSurface.analyzer` in the stored baseline. */
+/**
+ * `Owner.member` of every member of `compilerSurface.analyzer` on the base (#320), frozen in a fixture: the mapping keeps one row
+ * for each of them, whatever the analyzer reads today.
+ */
 function surfaceMembers(): string[] {
-  const baseline = JSON.parse(read('architecture/baseline.json')) as { compilerSurface: { analyzer: Record<string, Record<string, number>> } };
-  return Object.entries(baseline.compilerSurface.analyzer).flatMap(([owner, members]) => Object.keys(members).map((member) => `${owner}.${member}`));
+  const analyzer = JSON.parse(fixture('surface-base.json')) as Record<string, Record<string, number>>;
+  return Object.entries(analyzer).flatMap(([owner, members]) => Object.keys(members).map((member) => `${owner}.${member}`));
 }
 
 /** The members of one `export type X = 'a' | 'b'` of a port file. */
@@ -277,8 +288,8 @@ function moduleScopeSyntax(text: string): Hit[] {
   return hits.sort((a, b) => a.line - b.line);
 }
 
-/** Every `TSContext.syntax(` call of a source: the line, and the name of the function that holds it (`''` at module scope). */
-function syntaxCalls(text: string): { readonly line: number; readonly inside: string }[] {
+/** Every `TSContext.<member>(` call of a source: the line, and the name of the function that holds it (`''` at module scope). */
+function contextCalls(text: string, member: string): { readonly line: number; readonly inside: string }[] {
   const source = ts.createSourceFile('analyzer.ts', text, ts.ScriptTarget.Latest, true);
   const found: { line: number; inside: string }[] = [];
   const visit = (node: ts.Node, inside: string): void => {
@@ -287,13 +298,73 @@ function syntaxCalls(text: string): { readonly line: number; readonly inside: st
       const own = (node as { name?: ts.Node }).name;
       name = own !== undefined ? own.getText(source) : ts.isConstructorDeclaration(node) ? 'constructor' : inside || '<anonymous>';
     }
-    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'syntax' && ts.isIdentifier(node.expression.expression) && node.expression.expression.text === 'TSContext') {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === member && ts.isIdentifier(node.expression.expression) && node.expression.expression.text === 'TSContext') {
       found.push({ line: lineOf(source, node), inside: name });
     }
     node.forEachChild((child) => visit(child, name));
   };
   visit(source, '');
   return found;
+}
+
+const syntaxCalls = (text: string): { readonly line: number; readonly inside: string }[] => contextCalls(text, 'syntax');
+
+/** `x.flags & y`, also through a local copied from `flags` and through `objectFlags`: a flag tested as a number. */
+function flagMasks(text: string): Hit[] {
+  const source = ts.createSourceFile('analyzer.ts', text, ts.ScriptTarget.Latest, true);
+  const isFlags = (node: ts.Node, copies: ReadonlySet<string>): boolean => {
+    const target = unwrap(node);
+    if (ts.isPropertyAccessExpression(target)) return target.name.text === 'flags' || target.name.text === 'objectFlags';
+    return ts.isIdentifier(target) && copies.has(target.text);
+  };
+  const copies = new Set<string>();
+  const declared: ts.VariableDeclaration[] = [];
+  const collect = (node: ts.Node): void => {
+    if (ts.isVariableDeclaration(node)) declared.push(node);
+    node.forEachChild(collect);
+  };
+  collect(source);
+  for (let pass = 0; pass < 3; pass += 1) {
+    for (const declaration of declared) {
+      if (ts.isIdentifier(declaration.name) && declaration.initializer !== undefined && isFlags(declaration.initializer, copies)) copies.add(declaration.name.text);
+    }
+  }
+  const hits: Hit[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandToken && (isFlags(node.left, copies) || isFlags(node.right, copies))) {
+      hits.push({ line: lineOf(source, node), form: 'mask' });
+    }
+    node.forEachChild(visit);
+  };
+  visit(source);
+  return hits;
+}
+
+const COLLECTIONS = new Set(['Map', 'WeakMap', 'Set', 'WeakSet', 'ReadonlyMap', 'ReadonlySet']);
+const COMPILER_NAMES = new Set(['TypeChecker', 'Program', 'Symbol', 'Type', 'Signature']);
+
+/** A first type argument that names a compiler object: `ts.X`, a `Compiler*` alias, or one of the five bare names. */
+function namesCompilerObject(node: ts.TypeNode | undefined): boolean {
+  if (node === undefined || !ts.isTypeReferenceNode(node)) return false;
+  const name = node.typeName;
+  if (ts.isQualifiedName(name)) return ts.isIdentifier(name.left) && name.left.text === 'ts';
+  return /^Compiler[A-Z]/.test(name.text) || COMPILER_NAMES.has(name.text);
+}
+
+/** The collections of a source (`new Map<K, V>()` and `Map<K, V>` as a type) whose key is a compiler object. */
+function compilerKeyedCollections(text: string): Hit[] {
+  const source = ts.createSourceFile('analyzer.ts', text, ts.ScriptTarget.Latest, true);
+  const hits: Hit[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && COLLECTIONS.has(node.expression.text) && namesCompilerObject(node.typeArguments?.[0])) {
+      hits.push({ line: lineOf(source, node), form: 'new' });
+    } else if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName) && COLLECTIONS.has(node.typeName.text) && namesCompilerObject(node.typeArguments?.[0])) {
+      hits.push({ line: lineOf(source, node), form: 'type' });
+    }
+    node.forEachChild(visit);
+  };
+  visit(source);
+  return hits.sort((a, b) => a.line - b.line);
 }
 
 /** The lines of a fixture that end in `// hit` or `// hit <form>`. */
@@ -323,24 +394,32 @@ const SYNTAX_ENTRIES = [
 ];
 const MAX_SYNTAX_CALLS = 19;
 
+/** The files that may call `TSContext.view()` (a program) and `TSContext.semantics()` (a checker). Every other function takes them as a parameter. */
+const VIEW_ENTRIES = ['snapshot.ts', 'tokensManifestEntries.ts'];
+const SEMANTICS_ENTRIES = ['collectors/resolutionUsages.ts', 'reservedNames.ts', 'shared/TokenResolverService.ts', 'shared/markerProvenance.ts'];
+const MAX_CONTEXT_CALLS = 6;
+
 describe('compiler port', () => {
   it('every member has a row', () => {
     const surface = surfaceMembers();
     const mapping = loadMapping();
     expect(surface.length).toBeGreaterThan(90);
     expect(mappingProblems(surface, mapping, portOperations())).toEqual([]);
-    // The two reads of `getSymbolsInScope` go to two operations: the lib `Symbol` read is `isDefaultLibSymbol`, not `namesInScope`.
-    const reads = mapping.reads['TypeChecker.getSymbolsInScope'] ?? [];
-    const byFile = Object.fromEntries(reads.map((read) => [read.at, read.operation]));
-    expect(byFile['packages/core/src/analyzer/parsers/InjectionParser.ts:751']).toBe('semantics.isDefaultLibSymbol');
-    expect(byFile['packages/core/src/analyzer/reservedNames.ts:37']).toBe('semantics.namesInScope');
-    expect(mapping.rows['TypeChecker.getSymbolsInScope']).toBe('semantics.namesInScope');
-    for (const [member, list] of Object.entries(mapping.reads)) {
-      for (const entry of list) {
-        const [file, line] = entry.at.split(':');
-        expect(read(file ?? '').split('\n')[Number(line) - 1], `${member} read at ${entry.at}`).toContain(member.split('.')[1] ?? '');
-        expect(portOperations().has(entry.operation), entry.operation).toBe(true);
-      }
+    // The reads of the base are frozen with the text of their line: the analyzer no longer holds them. Both reads of
+    // `getSymbolsInScope` go to `scopeSymbols`.
+    expect(mapping.reads, 'the reads moved to fixtures/compiler-port/reads-base.json').toBeUndefined();
+    const reads = JSON.parse(fixture('reads-base.json')) as BaseRead[];
+    expect(reads.map((entry) => `${entry.member} ${entry.at}`)).toEqual([
+      'TypeChecker.getSymbolsInScope packages/core/src/analyzer/reservedNames.ts:37',
+      'TypeChecker.getSymbolsInScope packages/core/src/analyzer/parsers/InjectionParser.ts:751',
+      'Program.isSourceFileDefaultLibrary packages/core/src/analyzer/parsers/InjectionParser.ts:752',
+    ]);
+    expect(reads.filter((entry) => entry.member === 'TypeChecker.getSymbolsInScope').map((entry) => entry.operation)).toEqual(['semantics.scopeSymbols', 'semantics.scopeSymbols']);
+    expect(mapping.rows['TypeChecker.getSymbolsInScope']).toBe('semantics.scopeSymbols');
+    expect(mapping.rows['Program.isSourceFileDefaultLibrary']).toBe('semantics.isDefaultLibSymbol');
+    for (const entry of reads) {
+      expect(entry.text, `${entry.member} read at ${entry.at}`).toContain(entry.member.split('.')[1] ?? '');
+      expect(portOperations().has(entry.operation), entry.operation).toBe(true);
     }
   });
 
@@ -378,6 +457,54 @@ describe('compiler port', () => {
     expect(numericKindReads(fixture('clean.ts.txt'))).toEqual([]);
     const reads = files.flatMap((file) => numericKindReads(read(file)).map((hit) => `${file}:${hit.line}`));
     expect(reads).toEqual([]);
+  });
+
+  it('the analyzer tests no flag as a number', () => {
+    const files = sourcesUnder(ANALYZER);
+    expect(files.length).toBeGreaterThan(30);
+    // One fixture line per form, and a clean one: a fact, a comparison, a mask that holds no flag.
+    const negative = fixture('flags-mask.ts.txt');
+    expect(flagMasks(negative).map((hit) => hit.line)).toEqual(markedLines(negative).map((hit) => hit.line));
+    expect(markedLines(negative).length).toBeGreaterThanOrEqual(6);
+    expect(flagMasks('const ok = type.flags & 1;').map((hit) => hit.line)).toEqual([1]);
+    expect(flagMasks(fixture('clean.ts.txt'))).toEqual([]);
+    const masks = files.flatMap((file) => flagMasks(read(file)).map((hit) => `${file}:${hit.line}`));
+    expect(masks).toEqual([]);
+  });
+
+  it('the analyzer keys no map by a compiler object', () => {
+    const files = sourcesUnder(ANALYZER);
+    // One fixture line per form (`new`, alias, annotation, bare name, WeakSet); a value of a compiler type or a port handle passes.
+    const negative = fixture('compiler-keyed-maps.ts.txt');
+    expect(compilerKeyedCollections(negative).map((hit) => hit.line)).toEqual(markedLines(negative).map((hit) => hit.line));
+    expect(new Set(markedLines(negative).map((hit) => hit.form))).toEqual(new Set(['new', 'alias', 'annotation', 'bare', 'weakset']));
+    expect(compilerKeyedCollections(fixture('clean.ts.txt'))).toEqual([]);
+    const keyed = files.flatMap((file) => compilerKeyedCollections(read(file)).map((hit) => `${file}:${hit.line}`));
+    expect(keyed).toEqual([]);
+    // The two caches that outlive one call: disposal keys by the `Semantics` that read them, snapshots by the view.
+    expect(read(`${ANALYZER}/parsers/InjectionParser.ts`)).toMatch(/new WeakMap<Semantics, /);
+    expect(read(`${ANALYZER}/snapshot.ts`)).toMatch(/new WeakMap<ProgramView, Map<string, ProjectSnapshot>>\(\)/);
+  });
+
+  it('the analyzer builds its view at entries only', () => {
+    const files = sourcesUnder(ANALYZER);
+    const negative = fixture('view-calls.ts.txt');
+    expect(contextCalls(negative, 'view').map((call) => call.inside)).toEqual(['', 'constructor']);
+    expect(contextCalls(negative, 'semantics').map((call) => call.inside)).toEqual(['entry']);
+    // `TSContext` gives both, beside `syntax()`: the view of a program and the semantics of a checker, each kept by its key.
+    const context = read('packages/core/src/TSContext.ts');
+    expect(context).toMatch(/static view\(/);
+    expect(context).toMatch(/static semantics\(/);
+    const calls = (member: string) => files.flatMap((file) => contextCalls(read(file), member).map((call) => ({ file: file.slice(ANALYZER.length + 1), ...call })));
+    const views = calls('view');
+    const semantics = calls('semantics');
+    expect(views.filter((call) => call.inside === '')).toEqual([]);
+    expect(semantics.filter((call) => call.inside === '')).toEqual([]);
+    expect(views.filter((call) => !VIEW_ENTRIES.includes(call.file))).toEqual([]);
+    expect(semantics.filter((call) => !SEMANTICS_ENTRIES.includes(call.file))).toEqual([]);
+    expect([...new Set(views.map((call) => call.file))].sort()).toEqual([...VIEW_ENTRIES].sort());
+    expect([...new Set(semantics.map((call) => call.file))].sort()).toEqual([...SEMANTICS_ENTRIES].sort());
+    expect(views.length + semantics.length).toBeLessThanOrEqual(MAX_CONTEXT_CALLS);
   });
 
   it('the analyzer holds no Syntax at module scope', () => {

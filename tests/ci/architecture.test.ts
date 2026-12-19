@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type ArchitectureReport, check, checkRecord, measure } from '../../scripts/ci/lib/architecture.mjs';
 
@@ -353,5 +354,97 @@ describe('architecture ratchet of the generator input', () => {
   it('generator imports no analyzer file', { timeout: SLOW }, () => {
     const report = measure(repo);
     expect(report.layerViolations.filter((violation) => violation.rule === 'generator -> analyzer')).toEqual([]);
+  });
+});
+
+const ANALYZER = `${CORE}/analyzer`;
+
+/** The `.ts` files of a folder, repo-relative, with `/`. */
+function sourcesIn(directory: string): string[] {
+  return readdirSync(path.join(repo, directory), { withFileTypes: true }).flatMap((entry) => {
+    const relative = `${directory}/${entry.name}`;
+    if (entry.isDirectory()) return sourcesIn(relative);
+    return entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts') ? [relative] : [];
+  });
+}
+
+/** `TSContext.ts` read as a property, or taken out of `TSContext` by a destructuring, with the name of the function that holds it. */
+function contextTsReads(text: string): { readonly line: number; readonly inside: string }[] {
+  const source = ts.createSourceFile('analyzer.ts', text, ts.ScriptTarget.Latest, true);
+  const found: { line: number; inside: string }[] = [];
+  const isContext = (node: ts.Node | undefined): boolean => node !== undefined && ts.isIdentifier(node) && node.text === 'TSContext';
+  const visit = (node: ts.Node, inside: string): void => {
+    let name = inside;
+    if (ts.isFunctionLike(node) && !ts.isTypeNode(node)) {
+      const own = (node as { name?: ts.Node }).name;
+      name = own !== undefined ? own.getText(source) : inside || '<anonymous>';
+    }
+    const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+    if (ts.isPropertyAccessExpression(node) && isContext(node.expression) && node.name.text === 'ts') found.push({ line, inside: name });
+    if (
+      ts.isVariableDeclaration(node)
+      && ts.isObjectBindingPattern(node.name)
+      && isContext(node.initializer)
+      && node.name.elements.some((element) => (element.propertyName ?? element.name).getText(source) === 'ts')
+    ) {
+      found.push({ line, inside: name });
+    }
+    node.forEachChild((child) => visit(child, name));
+  };
+  visit(source, '');
+  return found;
+}
+
+/** The analyzer files that may import `typescript`: the entries, whose public signature holds a compiler type, and the files of their errors. */
+const PINNED_IMPORTS = [
+  'Analyzer.ts',
+  'snapshot.ts',
+  'shared/markerProvenance.ts',
+  'reservedNames.ts',
+  'collectors/resolutionUsages.ts',
+  'shared/TokenResolverService.ts',
+  'tsDiagnostic.ts',
+  'errors/NeoTokenError.ts',
+  'errors/registrationErrors.ts',
+  'shared/plainFacts.ts',
+].map((file) => `${ANALYZER}/${file}`);
+
+/** The files that still read the compiler module: the reads that stay with the binding (#324). */
+const PINNED_CONTEXT_READS = ['shared/markerProvenance.ts', 'shared/tokenDescriptor.ts', 'tokensManifestEntries.ts'].map((file) => `${ANALYZER}/${file}`);
+
+describe('architecture ratchet of the semantics port', () => {
+  it('the analyzer surface holds only deferred reads', { timeout: SLOW }, () => {
+    const mapping = JSON.parse(readFileSync(path.join(repo, 'architecture/compiler-port.json'), 'utf8')) as { rows: Record<string, string> };
+    const base = JSON.parse(readFileSync(path.join(repo, 'tests/ci/fixtures/compiler-port/surface-base.json'), 'utf8')) as Record<string, Record<string, number>>;
+    const baseDeferred = Object.entries(base).flatMap(([owner, members]) => Object.keys(members).map((member) => `${owner}.${member}`)).filter((member) => mapping.rows[member] === 'deferred:#324');
+    // The check needs rows to look at: a base with no deferred row would pass whatever the tree holds.
+    expect(baseDeferred.length).toBe(19);
+
+    const surface = measure(repo).compilerSurface.analyzer as Record<string, Record<string, number>>;
+    const members = Object.entries(surface).flatMap(([owner, reads]) => Object.keys(reads).map((member) => `${owner}.${member}`));
+    expect(members.length).toBeGreaterThan(0);
+    // Every member that is read has a deferred row: the project configuration and the module resolution stay with the binding.
+    expect(members.filter((member) => mapping.rows[member] !== 'deferred:#324')).toEqual([]);
+    expect(members.length).toBeLessThanOrEqual(baseDeferred.length);
+    // No checker, symbol, type, signature or flag owner is read.
+    const owners = Object.keys(surface).filter((owner) => ['TypeChecker', 'Symbol', 'Type', 'Signature', 'SymbolFlags', 'TypeFlags', 'ObjectFlags', 'ElementFlags'].includes(owner));
+    expect(owners).toEqual([]);
+  });
+
+  it('the analyzer keeps only pinned imports and global reads', { timeout: SLOW }, () => {
+    const report = measure(repo);
+    const imports = report.typescriptImports.filter((file) => file.startsWith(`${ANALYZER}/`));
+    expect(imports.filter((file) => !PINNED_IMPORTS.includes(file))).toEqual([]);
+    expect(report.layerViolations).toEqual([]);
+    expect(report.globalCompilerReads).toBeLessThanOrEqual(11);
+    expect(report.ambientRootReads).toBe(0);
+
+    // The compiler module is read in three files only, and in `tokensManifestEntries.ts` by one function of the manifest.
+    const reads = sourcesIn(ANALYZER).flatMap((file) => contextTsReads(readFileSync(path.join(repo, file), 'utf8')).map((read) => ({ file, ...read })));
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.filter((read) => !PINNED_CONTEXT_READS.includes(read.file))).toEqual([]);
+    expect(reads.filter((read) => read.file === `${ANALYZER}/tokensManifestEntries.ts`).map((read) => read.inside)).toEqual(['declarationExportsName']);
+    // The reader sees both forms: the property and the destructuring.
+    expect(contextTsReads('const { ts } = TSContext;\nconst k = TSContext.ts.sys;\nconst other = TSContext.syntax();').map((read) => read.line)).toEqual([1, 2]);
   });
 });

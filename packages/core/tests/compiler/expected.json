@@ -432,6 +432,33 @@
     "parents": true
   },
   "symbols": {
+    "enum": {
+      "name": "Color",
+      "facts": [
+        "enum",
+        "value"
+      ]
+    },
+    "enumMember": {
+      "name": "Red",
+      "facts": [
+        "enumMember",
+        "value"
+      ]
+    },
+    "valueNamespace": {
+      "name": "Box",
+      "facts": [
+        "value",
+        "valueModule"
+      ]
+    },
+    "typeNamespace": {
+      "name": "Shapes",
+      "facts": [
+        "namespaceModule"
+      ]
+    },
     "service": {
       "name": "Service",
       "facts": [
@@ -899,7 +926,316 @@
       "constructs": [],
       "literal": null
     },
+    "tAny": {
+      "text": "any",
+      "facts": [
+        "any"
+      ],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": null,
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tUnknown": {
+      "text": "unknown",
+      "facts": [
+        "unknown"
+      ],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": null,
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tNever": {
+      "text": "never",
+      "facts": [
+        "never"
+      ],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": null,
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tVoid": {
+      "text": "void",
+      "facts": [
+        "void"
+      ],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": null,
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tUndefined": {
+      "text": "undefined",
+      "facts": [
+        "undefined"
+      ],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": null,
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tString": {
+      "text": "string",
+      "facts": [
+        "string"
+      ],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": null,
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tNumber": {
+      "text": "number",
+      "facts": [
+        "number"
+      ],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": null,
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tBigint": {
+      "text": "bigint",
+      "facts": [
+        "bigint"
+      ],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": null,
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tTrue": {
+      "text": "true",
+      "facts": [
+        "booleanLiteral"
+      ],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": null,
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tSymbol": {
+      "text": "symbol",
+      "facts": [
+        "esSymbol"
+      ],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": null,
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tObject": {
+      "text": "object",
+      "facts": [
+        "nonPrimitive"
+      ],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": null,
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tUppercase": {
+      "text": "Uppercase<string>",
+      "facts": [
+        "stringMapping"
+      ],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": "Uppercase",
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tTemplate": {
+      "text": "`id-${string}`",
+      "facts": [
+        "templateLiteral"
+      ],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": null,
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "tKeyof": {
+      "text": "\"log\"",
+      "facts": [
+        "stringLiteral"
+      ],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": null,
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": "log"
+    },
+    "generic:value": {
+      "text": "T",
+      "facts": [
+        "typeParameter"
+      ],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": "T",
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "generic:key": {
+      "text": "K",
+      "facts": [
+        "typeParameter"
+      ],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": "K",
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "generic:pick": {
+      "text": "T extends string ? number : never",
+      "facts": [
+        "conditional"
+      ],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": null,
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "generic:index": {
+      "text": "T[K]",
+      "facts": [
+        "indexedAccess"
+      ],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": null,
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
+    "generic:names": {
+      "text": "keyof T",
+      "facts": [
+        "index"
+      ],
+      "parts": [],
+      "typeArguments": [],
+      "target": null,
+      "alias": null,
+      "tuple": null,
+      "symbol": null,
+      "properties": [],
+      "calls": [],
+      "constructs": [],
+      "literal": null
+    },
     "extra": {
+      "factTypes": {
+        "tBigintLiteral": [
+          "bigintLiteral"
+        ]
+      },
       "nonNullableOfInlineUnion": "string",
       "literalAssignableToString": true,
       "stringAssignableToLiteral": false,
@@ -933,11 +1269,63 @@
       "answer",
       "first",
       "local",
-      "registry"
+      "registry",
+      "sharedGlobal"
     ],
     "hidesDefaultLib": true,
     "libSymbol": true,
-    "localSymbol": false
+    "localSymbol": false,
+    "scopeSymbols": {
+      "declared": [
+        "ILogger",
+        "RenamedRepo",
+        "Repo",
+        "Service",
+        "Used",
+        "answer",
+        "first",
+        "local",
+        "registry",
+        "sharedGlobal"
+      ],
+      "library": [
+        {
+          "name": "Array",
+          "found": true,
+          "defaultLib": true,
+          "value": true,
+          "file": null
+        },
+        {
+          "name": "Promise",
+          "found": true,
+          "defaultLib": true,
+          "value": true,
+          "file": null
+        },
+        {
+          "name": "Symbol",
+          "found": true,
+          "defaultLib": true,
+          "value": true,
+          "file": null
+        }
+      ],
+      "anotherFile": {
+        "name": "sharedGlobal",
+        "found": true,
+        "defaultLib": false,
+        "value": true,
+        "file": "src/globals.ts"
+      },
+      "local": {
+        "name": "Used",
+        "found": true,
+        "defaultLib": false,
+        "value": true,
+        "file": "src/main.ts"
+      }
+    }
   },
   "names": {
     "exportAssignment": [
@@ -970,6 +1358,8 @@
       }
     ],
     "files": [
+      "src/facts.ts",
+      "src/globals.ts",
       "src/lib.ts",
       "src/main.ts",
       "src/names.ts",

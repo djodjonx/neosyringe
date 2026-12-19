@@ -1,0 +1,17 @@
+// An analyzer file that tests a flag as a number. A line that ends in `// hit` must be reported; no other line.
+import type * as ts from 'typescript';
+import { TSContext } from '../TSContext';
+
+const flags = TSContext.ts.TypeFlags;
+
+export function reads(type: ts.Type, symbol: ts.Symbol, checker: ts.TypeChecker, semantics: Semantics): void {
+  if ((type.flags & 1) !== 0) return; // hit
+  if ((symbol.flags & TSContext.ts.SymbolFlags.Alias) === 0) return; // hit
+  if ((type.flags & (flags.Any | flags.Unknown)) !== 0) return; // hit
+  const mask = type.flags;
+  if (mask & 4) return; // hit
+  if (((type as ts.ObjectType).objectFlags & 8) !== 0) return; // hit
+  if ((checker.getTypeOfSymbol(symbol).flags & 2) !== 0) return; // hit
+  if (semantics.typeIs(type, 'any') || semantics.symbolIs(symbol, 'alias')) return;
+  if (type.flags === 0 || (3 & 1) !== 0) return;
+}

@@ -1,0 +1,20 @@
+[
+  {
+    "member": "TypeChecker.getSymbolsInScope",
+    "at": "packages/core/src/analyzer/reservedNames.ts:37",
+    "text": "for (const symbol of checker.getSymbolsInScope(location, wanted)) {",
+    "operation": "semantics.scopeSymbols"
+  },
+  {
+    "member": "TypeChecker.getSymbolsInScope",
+    "at": "packages/core/src/analyzer/parsers/InjectionParser.ts:751",
+    "text": ".getSymbolsInScope(location, TSContext.ts.SymbolFlags.Value)",
+    "operation": "semantics.scopeSymbols"
+  },
+  {
+    "member": "Program.isSourceFileDefaultLibrary",
+    "at": "packages/core/src/analyzer/parsers/InjectionParser.ts:752",
+    "text": ".find((candidate) => candidate.name === 'Symbol' && (candidate.declarations ?? []).some((declaration) => this.program.isSourceFileDefaultLibrary(sourceFileOf(this.syntax, declaration))));",
+    "operation": "semantics.isDefaultLibSymbol"
+  }
+]

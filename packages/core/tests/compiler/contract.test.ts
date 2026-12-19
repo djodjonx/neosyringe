@@ -10,7 +10,15 @@ interface Expected {
   readonly syntax: { readonly endOfFile: string };
   readonly symbols: Record<string, unknown>;
   readonly declarations: Record<string, unknown>;
-  readonly scope: { readonly names: readonly string[] };
+  readonly scope: { readonly names: readonly string[]; readonly scopeSymbols: { readonly declared: readonly string[] } };
+  readonly names: { readonly substitution: readonly { readonly is: boolean }[] };
+}
+
+/** The members of `export type <name> = 'a' | 'b'` in the port: every fact a binding must answer. */
+function factsOf(name: 'SymbolFact' | 'TypeFact'): string[] {
+  const text = readFileSync(path.join(import.meta.dirname, '..', '..', 'src', 'compiler', 'names.ts'), 'utf8');
+  const declaration = new RegExp(`export type ${name} =([^;]*);`).exec(text)?.[1] ?? '';
+  return [...declaration.matchAll(/'(\w+)'/g)].map((match) => match[1] ?? '');
 }
 
 // One expected-answers file for every binding. It was written from the classic binding, read by hand, and the native binding
@@ -221,6 +229,35 @@ describe('compiler contract', () => {
         expect(syntax.spanOf(file as NonNullable<typeof file>).start, binding).toBe(source.indexOf('export'));
       }
     });
+  });
+
+  it('scopeSymbols and every fact have a case', async () => {
+    await withViews((views) => {
+      for (const binding of BINDINGS) {
+        const { view } = views[binding];
+        assertEveryOperation(view, binding);
+        // The symbols in scope at one place: the library ones are there, the declared ones are the names `namesInScope` gives,
+        // and a global that another file declares is read as a symbol of that file.
+        const answers = observe(view, FIXTURE_ROOT).scope['scopeSymbols'] as { declared: string[] };
+        expect(answers, binding).toEqual(expected.scope.scopeSymbols);
+        expect(answers.declared, binding).toEqual(expected.scope.names);
+      }
+    });
+    // Every symbol fact and every type fact is true on at least one stored answer, and the stored answers are the two bindings'.
+    const symbolFacts = new Set(Object.values(expected.symbols).flatMap((symbol) => ((symbol as { facts?: string[] } | null)?.facts ?? [])));
+    const typeFacts = new Set<string>();
+    for (const [label, type] of Object.entries(expected.types)) {
+      if (label === 'extra') {
+        for (const facts of Object.values((type as unknown as { factTypes: Record<string, string[]> }).factTypes)) for (const fact of facts) typeFacts.add(fact);
+      } else {
+        for (const fact of (type as unknown as { facts: string[] }).facts) typeFacts.add(fact);
+      }
+    }
+    if (expected.names.substitution.some((entry) => entry.is)) typeFacts.add('substitution');
+    expect(factsOf('SymbolFact').filter((fact) => !symbolFacts.has(fact))).toEqual([]);
+    expect(factsOf('TypeFact').filter((fact) => !typeFacts.has(fact))).toEqual([]);
+    expect(factsOf('SymbolFact')).toHaveLength(7);
+    expect(factsOf('TypeFact')).toHaveLength(27);
   });
 
   it('a missing operation is named', async () => {

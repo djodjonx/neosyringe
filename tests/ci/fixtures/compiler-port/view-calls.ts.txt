@@ -1,0 +1,14 @@
+// The calls of `TSContext.view` and `TSContext.semantics`: one at module scope, two in functions.
+import { TSContext } from '../TSContext';
+
+const held = TSContext.view(program);
+
+export function entry(checker: Checker) {
+  return TSContext.semantics(checker);
+}
+
+export class Holder {
+  constructor(program: Program) {
+    this.view = TSContext.view(program);
+  }
+}
