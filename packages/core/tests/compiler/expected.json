@@ -975,6 +975,7 @@
       "src/names.ts",
       "src/reexport.ts",
       "src/syntax.ts",
+      "src/trivia.ts",
       "src/types.ts"
     ]
   }

@@ -4,7 +4,7 @@ import type { NodeRef, ProgramView, SymbolFact, SymbolRef, TypeFact, TypeRef } f
 export const OPERATIONS: readonly string[] = [
   ...[
     'kindOf', 'is', 'isIn', 'parentOf', 'forEachChild', 'spanOf', 'textOf', 'literalTextOf', 'sourceFileOf', 'fileNameOf',
-    'positionOf', 'hasModifier', 'hasFact', 'tokenOf', 'nameOfDeclaration', 'childOf', 'childrenOf',
+    'fullTextOf', 'positionOf', 'hasModifier', 'hasFact', 'tokenOf', 'nameOfDeclaration', 'childOf', 'childrenOf',
   ].map((name) => `syntax.${name}`),
   ...[
     'symbolAt', 'aliasedSymbol', 'immediateAliasOf', 'shorthandValueSymbol', 'exportsOf', 'namesInScope', 'isDefaultLibSymbol',

@@ -207,6 +207,22 @@ describe('compiler contract', () => {
     });
   });
 
+  it('fullTextOf keeps the leading trivia that textOf drops', async () => {
+    await withViews((views) => {
+      for (const binding of BINDINGS) {
+        const { view } = views[binding];
+        const { syntax } = view;
+        const source = readFileSync(`${FIXTURE_ROOT}/src/trivia.ts`, 'utf8');
+        const file = view.sourceFile(`${FIXTURE_ROOT}/src/trivia.ts`);
+        expect(file, `${binding} opens trivia.ts`).toBeDefined();
+        expect(syntax.fullTextOf(file as NonNullable<typeof file>), binding).toBe(source);
+        // `textOf` and `spanOf` of the file start at the first token: offsets of the port index into the full text.
+        expect(syntax.textOf(file as NonNullable<typeof file>), binding).toBe(source.slice(source.indexOf('export')));
+        expect(syntax.spanOf(file as NonNullable<typeof file>).start, binding).toBe(source.indexOf('export'));
+      }
+    });
+  });
+
   it('a missing operation is named', async () => {
     const native = await openNative();
     try {

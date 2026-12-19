@@ -45,7 +45,7 @@ export function createSyntax(compiler: NativeCompiler): Syntax {
   };
 }
 
-function textReads(): Pick<Syntax, 'spanOf' | 'textOf' | 'literalTextOf' | 'sourceFileOf' | 'fileNameOf' | 'positionOf'> {
+function textReads(): Pick<Syntax, 'spanOf' | 'textOf' | 'literalTextOf' | 'sourceFileOf' | 'fileNameOf' | 'fullTextOf' | 'positionOf'> {
   return {
     spanOf: (node): Span => {
       const target = asNode(node);
@@ -58,6 +58,7 @@ function textReads(): Pick<Syntax, 'spanOf' | 'textOf' | 'literalTextOf' | 'sour
     },
     sourceFileOf: (node) => asNode(node).getSourceFile(),
     fileNameOf: (file) => asFile(file).fileName,
+    fullTextOf: (file) => asFile(file).getText(),
     positionOf: (file, offset) => asFile(file).getLineAndCharacterOfPosition(offset),
   };
 }
