@@ -47,6 +47,62 @@ function markerOf(type: ConfigType): ConfigMarker {
   return type === 'partial' ? 'definePartialConfig' : 'defineBuilderConfig';
 }
 
+/** What the walk of one source file fills: every config, the configs of this file, the refusals and the discovery order. */
+interface ConfigWalk {
+  configs: Map<string, ConfigGraph>;
+  fileConfigs: Map<string, ConfigGraph> | undefined;
+  rejected: RejectedBuilder[];
+  discovery: Array<ConfigGraph | RejectedBuilder>;
+}
+
+/** What the `injections` list of one config yields. `multiInjections` exists once a multi registration is placed. */
+interface CollectedInjections {
+  injections: Map<TokenId, InjectionInfo>;
+  duplicates: InjectionInfo[];
+  valueErrors: AnalysisError[];
+  rejected: AnalysisError[];
+  conflicts: InjectionInfo[];
+  multiInjections?: Map<TokenId, InjectionInfo[]>;
+}
+
+/** The config the elements of an `injections` list belong to. */
+interface InjectionSite {
+  sourceFile: ts.SourceFile;
+  containerKey: string;
+  isPartial: boolean;
+}
+
+/** A refused element or key is both a value error and a rejected registration. */
+function refuseInjection(collected: CollectedInjections, error: AnalysisError): void {
+  collected.valueErrors.push(error);
+  collected.rejected.push(error);
+}
+
+/** Puts a parsed registration in its list: single, multi, duplicate, or a conflict of the two kinds. */
+function placeInjection(collected: CollectedInjections, info: InjectionInfo, sourceFile: ts.SourceFile): void {
+  const tokenId = info.definition.tokenId;
+  const mixed = info.isMulti ? collected.injections.has(tokenId) : collected.multiInjections?.has(tokenId);
+  if (mixed) {
+    collected.valueErrors.push({
+      type: 'duplicate',
+      message: `Token '${info.tokenText}' is registered both with and without 'multi: true'. All registrations for a token must consistently use multi: true or not at all.`,
+      node: info.node,
+      sourceFile,
+    });
+    collected.conflicts.push(info);
+  } else if (info.isMulti) {
+    if (!collected.multiInjections) collected.multiInjections = new Map();
+    const existing = collected.multiInjections.get(tokenId) ?? [];
+    existing.push(info);
+    collected.multiInjections.set(tokenId, existing);
+  } else if (collected.injections.has(tokenId)) {
+    // This is a duplicate - store it for error reporting
+    collected.duplicates.push(info);
+  } else {
+    collected.injections.set(tokenId, info);
+  }
+}
+
 /** Opaque factories of a closed builder and of the partials folded into it: single registrations, then multi ones. */
 interface OpaqueNames {
   single: string[];
@@ -121,7 +177,7 @@ export class ConfigCollector implements IConfigCollector {
       if (this.syntax.hasFact(sourceFile, 'isDeclarationFile')) continue;
 
       const fileConfigs = new Map<string, ConfigGraph>();
-      this.visitNode(sourceFile, sourceFile, configs, fileConfigs, rejected, discovery);
+      this.visitNode(sourceFile, sourceFile, { configs, fileConfigs, rejected, discovery });
 
       if (fileConfigs.size > 0) {
         containerIdsByFile.set(this.syntax.fileNameOf(sourceFile), fileConfigs);
@@ -243,38 +299,32 @@ export class ConfigCollector implements IConfigCollector {
    *
    * @param node - AST node to visit
    * @param sourceFile - Source file containing the node
-   * @param configs - Global map of all configs
-   * @param fileConfigs - Optional map of configs in this file only (for validation)
+   * @param walk - What the walk of one file fills: global configs, configs of this file, refusals, discovery order
    */
-  private visitNode(
-    node: ts.Node,
-    sourceFile: ts.SourceFile,
-    configs: Map<string, ConfigGraph>,
-    fileConfigs: Map<string, ConfigGraph> | undefined,
-    rejected: RejectedBuilder[],
-    discovery: Array<ConfigGraph | RejectedBuilder>,
-  ): void {
+  private visitNode(node: ts.Node, sourceFile: ts.SourceFile, walk: ConfigWalk): void {
     if (isKind<ts.CallExpression>(this.syntax, node, 'CallExpression')) {
       const parsed = this.tryParseConfig(node, sourceFile);
       if (parsed && 'reason' in parsed) {
-        rejected.push(parsed);
-        discovery.push(parsed);
+        walk.rejected.push(parsed);
+        walk.discovery.push(parsed);
       } else if (parsed) {
-        const config = parsed;
-        // Identity is the container key (relative path + position + text), not the name.
-        // Per-file key uses name:position so the same name in another file is not a duplicate.
-        const uniqueKey = config.containerKey ?? `${this.syntax.fileNameOf(sourceFile)}:${config.name}`;
-        configs.set(uniqueKey, config);
-        discovery.push(config);
-        if (fileConfigs) {
-          const fileUniqueKey = `${config.name}:${this.syntax.spanOf(node).start}`;
-          fileConfigs.set(fileUniqueKey, config);
-        }
+        this.recordConfig(parsed, node, sourceFile, walk);
       }
     }
 
-    this.syntax.forEachChild(node, (next) =>
-      this.visitNode(next as ts.Node, sourceFile, configs, fileConfigs, rejected, discovery));
+    this.syntax.forEachChild(node, (next) => this.visitNode(next as ts.Node, sourceFile, walk));
+  }
+
+  private recordConfig(config: ConfigGraph, node: ts.CallExpression, sourceFile: ts.SourceFile, walk: ConfigWalk): void {
+    // Identity is the container key (relative path + position + text), not the name.
+    // Per-file key uses name:position so the same name in another file is not a duplicate.
+    const uniqueKey = config.containerKey ?? `${this.syntax.fileNameOf(sourceFile)}:${config.name}`;
+    walk.configs.set(uniqueKey, config);
+    walk.discovery.push(config);
+    if (walk.fileConfigs) {
+      const fileUniqueKey = `${config.name}:${this.syntax.spanOf(node).start}`;
+      walk.fileConfigs.set(fileUniqueKey, config);
+    }
   }
 
   /**
@@ -418,105 +468,57 @@ export class ConfigCollector implements IConfigCollector {
     sourceFile: ts.SourceFile,
     containerKey: string,
     isPartial: boolean,
-  ): { injections: Map<TokenId, InjectionInfo>; duplicates: InjectionInfo[]; valueErrors: AnalysisError[]; rejected: AnalysisError[]; conflicts: InjectionInfo[]; multiInjections?: Map<TokenId, InjectionInfo[]> } {
-    const injections = new Map<TokenId, InjectionInfo>();
-    const duplicates: InjectionInfo[] = [];
-    const valueErrors: AnalysisError[] = [];
-    const rejected: AnalysisError[] = [];
-    const conflicts: InjectionInfo[] = [];
-    let multiInjections: Map<TokenId, InjectionInfo[]> | undefined;
-
+  ): CollectedInjections {
+    const collected: CollectedInjections = {
+      injections: new Map(),
+      duplicates: [],
+      valueErrors: [],
+      rejected: [],
+      conflicts: [],
+    };
     const marker = markerOf(isPartial ? 'partial' : 'builder');
     const injectionsBinding = this.namedValue(configObj, 'injections');
-    if (!injectionsBinding) {
-      return { injections, duplicates, valueErrors, rejected, conflicts };
-    }
+    if (!injectionsBinding) return collected;
     if (!this.syntax.is(injectionsBinding.value, 'ArrayLiteralExpression')) {
-      const error = inlineShapeError(injectionsBinding.value, sourceFile, 'injections', marker);
-      valueErrors.push(error);
-      rejected.push(error);
-      return { injections, duplicates, valueErrors, rejected, conflicts };
+      refuseInjection(collected, inlineShapeError(injectionsBinding.value, sourceFile, 'injections', marker));
+      return collected;
     }
-
-    if (isPartial) {
-      const spread = partialInjectionsSpreadError(this.syntax, children<ts.Expression>(this.syntax, injectionsBinding.value, 'elements'));
-      if (spread) {
-        const error: AnalysisError = {
-          type: 'unsupported',
-          code: spread.code,
-          message: spread.message,
-          node: spread.node,
-          sourceFile,
-        };
-        valueErrors.push(error);
-        rejected.push(error);
-        return { injections, duplicates, valueErrors, rejected, conflicts };
-      }
+    const elements = children<ts.Expression>(this.syntax, injectionsBinding.value, 'elements');
+    const spread = isPartial ? partialInjectionsSpreadError(this.syntax, elements) : undefined;
+    if (spread) {
+      refuseInjection(collected, {
+        type: 'unsupported',
+        code: spread.code,
+        message: spread.message,
+        node: spread.node,
+        sourceFile,
+      });
+      return collected;
     }
 
     // Parse each injection. A spread, a variable or any other non-object element is an error at that element.
-    for (const [index, element] of children<ts.Expression>(this.syntax, injectionsBinding.value, 'elements').entries()) {
-      if (!isKind<ts.ObjectLiteralExpression>(this.syntax, element, 'ObjectLiteralExpression')) {
-        const error = inlineShapeError(element, sourceFile, 'an injections element', marker);
-        valueErrors.push(error);
-        rejected.push(error);
-        continue;
-      }
+    const site: InjectionSite = { sourceFile, containerKey, isPartial };
+    for (const [index, element] of elements.entries()) this.collectElement(collected, element, index, site);
+    return collected;
+  }
 
-      const info = this.parseInjection(element, sourceFile, containerKey, index, isPartial);
-      // An unknown key is reported at the key, after the refusal of the registration if it has one, whatever the registration reads.
-      const keyErrors = unknownKeyErrors(this.syntax, element, sourceFile);
-      if (info && !('__kind' in info)) {
-        // An AnalysisError (InjectionInfo has __kind: 'info')
-        valueErrors.push(info);
-        rejected.push(info);
-      }
-      for (const error of keyErrors) {
-        valueErrors.push(error);
-        rejected.push(error);
-      }
-      if (info) {
-        if (!('__kind' in info)) continue;
-        if (info.warnings) valueErrors.push(...info.warnings);
-        if (info.contextErrors) valueErrors.push(...info.contextErrors);
-
-        // Check for mixed multi/non-multi
-        if (info.isMulti && injections.has(info.definition.tokenId)) {
-          valueErrors.push({
-            type: 'duplicate',
-            message: `Token '${info.tokenText}' is registered both with and without 'multi: true'. All registrations for a token must consistently use multi: true or not at all.`,
-            node: info.node,
-            sourceFile,
-          });
-          conflicts.push(info);
-          continue;
-        }
-        if (!info.isMulti && multiInjections?.has(info.definition.tokenId)) {
-          valueErrors.push({
-            type: 'duplicate',
-            message: `Token '${info.tokenText}' is registered both with and without 'multi: true'. All registrations for a token must consistently use multi: true or not at all.`,
-            node: info.node,
-            sourceFile,
-          });
-          conflicts.push(info);
-          continue;
-        }
-
-        if (info.isMulti) {
-          if (!multiInjections) multiInjections = new Map();
-          const existing = multiInjections.get(info.definition.tokenId) ?? [];
-          existing.push(info);
-          multiInjections.set(info.definition.tokenId, existing);
-        } else if (injections.has(info.definition.tokenId)) {
-          // This is a duplicate - store it for error reporting
-          duplicates.push(info);
-        } else {
-          injections.set(info.definition.tokenId, info);
-        }
-      }
+  private collectElement(collected: CollectedInjections, element: ts.Expression, index: number, site: InjectionSite): void {
+    const { sourceFile, containerKey, isPartial } = site;
+    if (!isKind<ts.ObjectLiteralExpression>(this.syntax, element, 'ObjectLiteralExpression')) {
+      refuseInjection(collected, inlineShapeError(element, sourceFile, 'an injections element', markerOf(isPartial ? 'partial' : 'builder')));
+      return;
     }
 
-    return { injections, duplicates, valueErrors, rejected, conflicts, multiInjections };
+    const info = this.parseInjection(element, sourceFile, containerKey, index, isPartial);
+    // An unknown key is reported at the key, after the refusal of the registration if it has one, whatever the registration reads.
+    const keyErrors = unknownKeyErrors(this.syntax, element, sourceFile);
+    // An AnalysisError (InjectionInfo has __kind: 'info')
+    if (info && !('__kind' in info)) refuseInjection(collected, info);
+    for (const error of keyErrors) refuseInjection(collected, error);
+    if (!info || !('__kind' in info)) return;
+    if (info.warnings) collected.valueErrors.push(...info.warnings);
+    if (info.contextErrors) collected.valueErrors.push(...info.contextErrors);
+    placeInjection(collected, info, sourceFile);
   }
 
   private stampCollected(
