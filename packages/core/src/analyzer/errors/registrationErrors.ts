@@ -1,4 +1,17 @@
 import type * as ts from 'typescript';
+import { TSContext } from '../../TSContext';
+import type { Syntax } from '../../compiler';
+
+/** Where a registration error sits: the file, the 0-based line and character of the node start, and the end offset of the node. */
+function positionOfNode(
+  syntax: Syntax,
+  node: ts.Node,
+  sourceFile: ts.SourceFile
+): { fileName: string; line: number; character: number; endOffset: number } {
+  const span = syntax.spanOf(node);
+  const pos = syntax.positionOf(sourceFile, span.start);
+  return { fileName: syntax.fileNameOf(sourceFile), line: pos.line, character: pos.character, endOffset: span.end };
+}
 
 /**
  * Error thrown when a duplicate registration is detected.
@@ -14,15 +27,16 @@ export class DuplicateRegistrationError extends Error {
   constructor(
     message: string,
     node: ts.Node,
-    sourceFile: ts.SourceFile
+    sourceFile: ts.SourceFile,
+    syntax: Syntax = TSContext.syntax()
   ) {
     super(message);
     this.name = 'DuplicateRegistrationError';
-    this.fileName = sourceFile.fileName;
-    const pos = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
-    this.line = pos.line;
-    this.character = pos.character;
-    this.endOffset = node.getEnd();
+    const position = positionOfNode(syntax, node, sourceFile);
+    this.fileName = position.fileName;
+    this.line = position.line;
+    this.character = position.character;
+    this.endOffset = position.endOffset;
   }
 }
 
@@ -40,15 +54,16 @@ export class TypeMismatchError extends Error {
   constructor(
     message: string,
     node: ts.Node,
-    sourceFile: ts.SourceFile
+    sourceFile: ts.SourceFile,
+    syntax: Syntax = TSContext.syntax()
   ) {
     super(message);
     this.name = 'TypeMismatchError';
-    this.fileName = sourceFile.fileName;
-    const pos = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
-    this.line = pos.line;
-    this.character = pos.character;
-    this.endOffset = node.getEnd();
+    const position = positionOfNode(syntax, node, sourceFile);
+    this.fileName = position.fileName;
+    this.line = position.line;
+    this.character = position.character;
+    this.endOffset = position.endOffset;
   }
 }
 
@@ -72,15 +87,16 @@ export class UnsupportedContainerShapeError extends Error {
   constructor(
     message: string,
     node: ts.Node,
-    sourceFile: ts.SourceFile
+    sourceFile: ts.SourceFile,
+    syntax: Syntax = TSContext.syntax()
   ) {
     super(message);
     this.name = 'UnsupportedContainerShapeError';
-    this.fileName = sourceFile.fileName;
-    const pos = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
-    this.line = pos.line;
-    this.character = pos.character;
-    this.endOffset = node.getEnd();
+    const position = positionOfNode(syntax, node, sourceFile);
+    this.fileName = position.fileName;
+    this.line = position.line;
+    this.character = position.character;
+    this.endOffset = position.endOffset;
   }
 }
 

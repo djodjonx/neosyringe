@@ -1,4 +1,5 @@
 import type * as ts from 'typescript';
+import type { Syntax } from '../../compiler';
 import type { DependencyEdge, DependencyGraph, DependencyNode } from '../types';
 import {
   declaredFactoryEdges,
@@ -20,7 +21,7 @@ import { TokenResolverService } from '../shared/TokenResolverService';
  *
  * @example
  * ```typescript
- * const resolver = new DependencyResolver(checker, tokenResolverService);
+ * const resolver = new DependencyResolver(syntax, checker, tokenResolverService);
  *
  * // Resolve all dependencies in a graph
  * resolver.resolveAll(graph);
@@ -31,6 +32,7 @@ import { TokenResolverService } from '../shared/TokenResolverService';
  */
 export class DependencyResolver {
   constructor(
+    private readonly syntax: Syntax,
     private checker: ts.TypeChecker,
     private tokenResolverService: TokenResolverService
   ) {}
@@ -124,7 +126,7 @@ export class DependencyResolver {
     const symbol = node.service.implementationSymbol;
     if (!symbol) return;
 
-    const reading = providerClassOf(this.checker, symbol);
+    const reading = providerClassOf(this.syntax, this.checker, symbol);
     if (reading.kind === 'unreadable') {
       this.refuseUnreadable(node, graph);
       return;
@@ -137,6 +139,7 @@ export class DependencyResolver {
       for (const tokenId of graph.parentProvidedTokens) knownTokenIds.add(tokenId);
     }
     const signature = resolveConstructorSignature(
+      this.syntax,
       this.checker,
       this.tokenResolverService,
       classDecl,
@@ -156,7 +159,7 @@ export class DependencyResolver {
     }
     if (signature.diagnostics.length === 0) return;
     if (!graph.errors) graph.errors = [];
-    const sourceFile = classDecl.getSourceFile();
+    const sourceFile = this.syntax.sourceFileOf(classDecl) as ts.SourceFile;
     for (const diagnostic of signature.diagnostics) {
       graph.errors.push({
         type: 'unsupported',
@@ -171,16 +174,16 @@ export class DependencyResolver {
   /** A provider whose constructor cannot be read is refused at the `provider`, never built blind. */
   private refuseUnreadable(node: DependencyNode, graph: DependencyGraph): void {
     if (node.service.type !== 'explicit') return;
-    const provider = providerExpressionOf(node.service.registrationNode);
+    const provider = providerExpressionOf(this.syntax, node.service.registrationNode);
     if (!provider) return;
-    const diagnostic = unreadableProviderDiagnostic(provider);
+    const diagnostic = unreadableProviderDiagnostic(this.syntax, provider);
     if (!graph.errors) graph.errors = [];
     graph.errors.push({
       type: 'unsupported',
       code: diagnostic.code,
       message: diagnostic.message,
       node: provider,
-      sourceFile: provider.getSourceFile(),
+      sourceFile: this.syntax.sourceFileOf(provider) as ts.SourceFile,
     });
   }
 

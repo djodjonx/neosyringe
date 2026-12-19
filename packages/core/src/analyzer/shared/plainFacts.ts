@@ -1,6 +1,8 @@
 import type * as ts from 'typescript';
+import type { NodeRef, Syntax } from '../../compiler';
 import type { AnalysisError, ClassReference, DependencyGraph, SourceOrigin } from '../../model/graph';
 import { relativeToRoot } from './projectRelative';
+import { child, children, textOfName } from './syntaxReads';
 
 type Compiler = typeof ts;
 
@@ -10,21 +12,21 @@ type Compiler = typeof ts;
  */
 
 /** File, start and length of the exact text `node.getText(sourceFile)` returns. `file` is the name the program holds. */
-export function originOf(node: ts.Node): SourceOrigin {
-  const sourceFile = node.getSourceFile();
-  const start = node.getStart(sourceFile);
-  return { file: sourceFile.fileName, start, length: node.getEnd() - start };
+export function originOf(syntax: Syntax, node: ts.Node): SourceOrigin {
+  const sourceFile = syntax.sourceFileOf(node);
+  const { start, end } = syntax.spanOf(node);
+  return { file: syntax.fileNameOf(sourceFile), start, length: end - start };
 }
 
 /**
  * Writes `origin`, `line` and `character` (both 0-based, of the start of the node) on each error, as the build error
  * of `registrationErrors.ts` computes them. An error that already holds them keeps them. Returns the same list.
  */
-export function stampErrors<T extends readonly AnalysisError[]>(errors: T): T {
+export function stampErrors<T extends readonly AnalysisError[]>(syntax: Syntax, errors: T): T {
   for (const error of errors) {
     if (error.origin !== undefined) continue;
-    const origin = originOf(error.node);
-    const position = error.sourceFile.getLineAndCharacterOfPosition(origin.start);
+    const origin = originOf(syntax, error.node);
+    const position = syntax.positionOf(error.sourceFile, origin.start);
     error.origin = origin;
     error.line = position.line;
     error.character = position.character;
@@ -33,8 +35,8 @@ export function stampErrors<T extends readonly AnalysisError[]>(errors: T): T {
 }
 
 /** Stamps the errors a graph collected. Returns the same graph. */
-export function stampGraph(graph: DependencyGraph): DependencyGraph {
-  if (graph.errors) stampErrors(graph.errors);
+export function stampGraph(syntax: Syntax, graph: DependencyGraph): DependencyGraph {
+  if (graph.errors) stampErrors(syntax, graph.errors);
   return graph;
 }
 
@@ -45,62 +47,66 @@ export interface ClassReferences {
 
 /**
  * Whether the statements of a file are all pure declarations. A copy of the generator's rule
- * (`Generator.ts` `hasTopLevelEffect`, ADR006 lines 35-38) that takes the compiler as a value: the generator is a layer
+ * (`Generator.ts` `hasTopLevelEffect`, ADR006 lines 35-38) that reads the tree through a `Syntax`: the generator is a layer
  * that never imports the analyzer, and #316 deletes its copy.
  */
 class LoadEffect {
-  constructor(private readonly api: Compiler) {}
+  constructor(private readonly syntax: Syntax) {}
 
   of(file: ts.SourceFile): boolean {
-    return file.statements.some((statement) => !this.pure(statement));
+    return children<ts.Statement>(this.syntax, file, 'statements').some((statement) => !this.pure(statement));
   }
 
   private pure(statement: ts.Statement): boolean {
-    const { api } = this;
-    if (api.isInterfaceDeclaration(statement) || api.isTypeAliasDeclaration(statement) || api.isFunctionDeclaration(statement)) return true;
-    if (api.isImportDeclaration(statement)) return this.importIsTypeOnly(statement);
-    if (api.isExportDeclaration(statement)) return this.exportIsTypeOnly(statement);
-    if (api.isClassDeclaration(statement)) return !this.classRuns(statement);
+    const { syntax } = this;
+    if (syntax.is(statement, 'InterfaceDeclaration') || syntax.is(statement, 'TypeAliasDeclaration') || syntax.is(statement, 'FunctionDeclaration')) return true;
+    if (syntax.is(statement, 'ImportDeclaration')) return this.importIsTypeOnly(statement);
+    if (syntax.is(statement, 'ExportDeclaration')) return this.exportIsTypeOnly(statement);
+    if (syntax.is(statement, 'ClassDeclaration')) return !this.classRuns(statement);
     return false;
   }
 
-  private importIsTypeOnly(statement: ts.ImportDeclaration): boolean {
-    const clause = statement.importClause;
-    if (!clause || clause.name) return false;
-    if (clause.isTypeOnly) return true;
-    const named = clause.namedBindings;
-    if (!named || !this.api.isNamedImports(named)) return false;
-    return named.elements.length > 0 && named.elements.every((element) => element.isTypeOnly);
+  private importIsTypeOnly(statement: ts.Statement): boolean {
+    const { syntax } = this;
+    const clause = child(syntax, statement, 'importClause');
+    if (!clause || child(syntax, clause, 'name')) return false;
+    if (syntax.hasFact(clause, 'isTypeOnly')) return true;
+    const named = child(syntax, clause, 'namedBindings');
+    if (!named || !syntax.is(named, 'NamedImports')) return false;
+    const elements = children(syntax, named, 'elements');
+    return elements.length > 0 && elements.every((element) => syntax.hasFact(element, 'isTypeOnly'));
   }
 
-  private exportIsTypeOnly(statement: ts.ExportDeclaration): boolean {
-    if (statement.isTypeOnly) return true;
-    const clause = statement.exportClause;
-    if (!clause || !this.api.isNamedExports(clause)) return false;
-    return clause.elements.length > 0 && clause.elements.every((element) => element.isTypeOnly);
+  private exportIsTypeOnly(statement: ts.Statement): boolean {
+    const { syntax } = this;
+    if (syntax.hasFact(statement, 'isTypeOnly')) return true;
+    const clause = child(syntax, statement, 'exportClause');
+    if (!clause || !syntax.is(clause, 'NamedExports')) return false;
+    const elements = children(syntax, clause, 'elements');
+    return elements.length > 0 && elements.every((element) => syntax.hasFact(element, 'isTypeOnly'));
   }
 
-  private classRuns(statement: ts.ClassDeclaration): boolean {
-    const { api } = this;
+  private classRuns(statement: ts.Statement): boolean {
+    const { syntax } = this;
     if (this.decorated(statement) || this.definitionRuns(statement)) return true;
-    for (const member of statement.members) {
-      if (this.decorated(member) || api.isClassStaticBlockDeclaration(member)) return true;
-      if (!api.isPropertyDeclaration(member) || !member.initializer) continue;
-      if ((api.getCombinedModifierFlags(member) & api.ModifierFlags.Static) !== 0) return true;
+    for (const member of children<ts.ClassElement>(syntax, statement, 'members')) {
+      if (this.decorated(member) || syntax.is(member, 'ClassStaticBlockDeclaration')) return true;
+      if (!syntax.is(member, 'PropertyDeclaration') || !child(syntax, member, 'initializer')) continue;
+      if (syntax.hasModifier(member, 'static')) return true;
     }
     return false;
   }
 
   /** A heritage call, a non-literal computed name, or a parameter decorator runs when the class is defined. */
-  private definitionRuns(statement: ts.ClassDeclaration): boolean {
-    const { api } = this;
-    for (const clause of statement.heritageClauses ?? []) {
-      if (clause.token !== api.SyntaxKind.ExtendsKeyword) continue;
-      if (clause.types.some((typeNode) => !this.heritageIsStable(typeNode.expression))) return true;
+  private definitionRuns(statement: ts.Statement): boolean {
+    const { syntax } = this;
+    for (const clause of children(syntax, statement, 'heritageClauses')) {
+      if (syntax.tokenOf(clause) !== 'ExtendsKeyword') continue;
+      if (children(syntax, clause, 'types').some((typeNode) => !this.heritageIsStable(child<ts.Expression>(syntax, typeNode, 'expression')))) return true;
     }
-    for (const member of statement.members) {
-      if (api.isConstructorDeclaration(member)) {
-        if (member.parameters.some((parameter) => this.decorated(parameter))) return true;
+    for (const member of children<ts.ClassElement>(syntax, statement, 'members')) {
+      if (syntax.is(member, 'Constructor')) {
+        if (children(syntax, member, 'parameters').some((parameter) => this.decorated(parameter))) return true;
         continue;
       }
       const name = this.namedMember(member);
@@ -109,30 +115,32 @@ class LoadEffect {
     return false;
   }
 
-  private heritageIsStable(expression: ts.Expression): boolean {
-    if (this.api.isIdentifier(expression)) return true;
-    if (!this.api.isPropertyAccessExpression(expression)) return false;
-    return this.heritageIsStable(expression.expression);
+  private heritageIsStable(expression: ts.Expression | undefined): boolean {
+    const { syntax } = this;
+    if (expression === undefined) return false;
+    if (syntax.is(expression, 'Identifier')) return true;
+    if (!syntax.is(expression, 'PropertyAccessExpression')) return false;
+    return this.heritageIsStable(child<ts.Expression>(syntax, expression, 'expression'));
   }
 
   private namedMember(member: ts.ClassElement): ts.PropertyName | undefined {
-    const { api } = this;
-    if (api.isPropertyDeclaration(member) || api.isMethodDeclaration(member) || api.isGetAccessorDeclaration(member) || api.isSetAccessorDeclaration(member)) {
-      return member.name;
+    const { syntax } = this;
+    if (syntax.is(member, 'PropertyDeclaration') || syntax.is(member, 'MethodDeclaration') || syntax.is(member, 'GetAccessor') || syntax.is(member, 'SetAccessor')) {
+      return child<ts.PropertyName>(syntax, member, 'name');
     }
     return undefined;
   }
 
   private computedNameRuns(name: ts.PropertyName): boolean {
-    const { api } = this;
-    if (!api.isComputedPropertyName(name)) return false;
-    const expression = name.expression;
-    return !(api.isStringLiteral(expression) || api.isNumericLiteral(expression) || api.isNoSubstitutionTemplateLiteral(expression));
+    const { syntax } = this;
+    if (!syntax.is(name, 'ComputedPropertyName')) return false;
+    const expression = child(syntax, name, 'expression');
+    if (expression === undefined) return false;
+    return !(syntax.is(expression, 'StringLiteral') || syntax.is(expression, 'NumericLiteral') || syntax.is(expression, 'NoSubstitutionTemplateLiteral'));
   }
 
-  private decorated(node: ts.Node): boolean {
-    if (!this.api.canHaveDecorators(node)) return false;
-    return (this.api.getDecorators(node)?.length ?? 0) > 0;
+  private decorated(node: NodeRef): boolean {
+    return this.syntax.hasModifier(node, 'decorator');
   }
 }
 
@@ -144,10 +152,11 @@ class References implements ClassReferences {
   private unplaced = 0;
 
   constructor(
+    private readonly syntax: Syntax,
     private readonly api: Compiler,
     private readonly root: string,
   ) {
-    this.loadEffect = new LoadEffect(api);
+    this.loadEffect = new LoadEffect(syntax);
   }
 
   of(symbol: ts.Symbol): ClassReference {
@@ -161,14 +170,15 @@ class References implements ClassReferences {
 
   /** A symbol with a declaration: its id is the file and the start of the declaration, so every name of it shares one. */
   private placed(symbol: ts.Symbol, declaration: ts.Declaration): ClassReference {
-    const sourceFile = declaration.getSourceFile();
-    const file = relativeToRoot(this.root, sourceFile.fileName).replace(/\\/g, '/');
-    const id = `${file}#${declaration.getStart(sourceFile)}`;
+    const { syntax } = this;
+    const sourceFile = syntax.sourceFileOf(declaration) as ts.SourceFile;
+    const file = relativeToRoot(this.root, syntax.fileNameOf(sourceFile)).replace(/\\/g, '/');
+    const id = `${file}#${syntax.spanOf(declaration).start}`;
     const existing = this.byId.get(id);
     if (existing) return existing;
     const reference: ClassReference = { id, name: symbol.getName(), file };
     this.describe(reference, symbol);
-    if (!sourceFile.isDeclarationFile && this.fileRuns(sourceFile)) reference.loadEffect = true;
+    if (!syntax.hasFact(sourceFile, 'isDeclarationFile') && this.fileRuns(sourceFile)) reference.loadEffect = true;
     this.byId.set(id, reference);
     return reference;
   }
@@ -202,23 +212,26 @@ class References implements ClassReferences {
     if (symbol.getName() !== 'default') return undefined;
     const declaration = symbol.declarations?.[0];
     if (!declaration) return undefined;
-    if (this.api.isClassDeclaration(declaration) && declaration.name) return declaration.name.text;
-    if (this.api.isFunctionDeclaration(declaration) && declaration.name) return declaration.name.text;
+    const { syntax } = this;
+    if (syntax.is(declaration, 'ClassDeclaration') || syntax.is(declaration, 'FunctionDeclaration')) {
+      const name = child(syntax, declaration, 'name');
+      if (name) return textOfName(syntax, name);
+    }
     return undefined;
   }
 
   /** A class that declares type parameters, written as a declaration or held by a variable (`providerTypes.ts`). */
   private isGeneric(symbol: ts.Symbol): boolean {
-    const { api } = this;
+    const { syntax } = this;
     return (symbol.declarations ?? []).some((declaration) => {
-      const held = api.isVariableDeclaration(declaration) ? declaration.initializer : undefined;
-      const written = api.isClassDeclaration(declaration) ? declaration : held && api.isClassExpression(held) ? held : undefined;
-      return (written?.typeParameters?.length ?? 0) > 0;
+      const held = syntax.is(declaration, 'VariableDeclaration') ? child(syntax, declaration, 'initializer') : undefined;
+      const written = syntax.is(declaration, 'ClassDeclaration') ? declaration : held && syntax.is(held, 'ClassExpression') ? held : undefined;
+      return written !== undefined && children(syntax, written, 'typeParameters').length > 0;
     });
   }
 }
 
 /** One set of references per analysis: the compiler it reads with and the root its ids are measured from. */
-export function createClassReferences(api: Compiler, root: string): ClassReferences {
-  return new References(api, root);
+export function createClassReferences(syntax: Syntax, api: Compiler, root: string): ClassReferences {
+  return new References(syntax, api, root);
 }

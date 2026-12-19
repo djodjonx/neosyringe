@@ -1,4 +1,5 @@
 import type * as ts from 'typescript';
+import type { Syntax } from '../../compiler';
 import type {
   ConstructorDiagnostic,
   ConstructorSignature,
@@ -20,6 +21,7 @@ import { TokenResolverService } from '../shared/TokenResolverService';
  */
 export class DependencyAnalyzer {
   constructor(
+    private readonly syntax: Syntax,
     private readonly checker: ts.TypeChecker,
     private readonly tokenResolverService: TokenResolverService
   ) {}
@@ -89,13 +91,13 @@ export class DependencyAnalyzer {
     if (definition.type === 'factory' || definition.type === 'value' || !definition.implementationSymbol) {
       return { edges: [], diagnostics: [] };
     }
-    const reading = providerClassOf(this.checker, definition.implementationSymbol);
+    const reading = providerClassOf(this.syntax, this.checker, definition.implementationSymbol);
     if (reading.kind === 'unreadable') {
-      const provider = definition.type === 'explicit' ? providerExpressionOf(definition.registrationNode) : undefined;
-      return { edges: [], diagnostics: provider ? [unreadableProviderDiagnostic(provider)] : [] };
+      const provider = definition.type === 'explicit' ? providerExpressionOf(this.syntax, definition.registrationNode) : undefined;
+      return { edges: [], diagnostics: provider ? [unreadableProviderDiagnostic(this.syntax, provider)] : [] };
     }
     if (reading.kind === 'none') return { edges: [], diagnostics: [] };
     const classDecl = reading.node;
-    return resolveConstructorSignature(this.checker, this.tokenResolverService, classDecl, knownTokenIds);
+    return resolveConstructorSignature(this.syntax, this.checker, this.tokenResolverService, classDecl, knownTokenIds);
   }
 }

@@ -1,5 +1,6 @@
 import type * as ts from 'typescript';
 import { basename } from 'node:path';
+import type { Syntax } from '../compiler';
 import { TSContext } from '../TSContext';
 import type {
   AnalysisError,
@@ -29,6 +30,7 @@ import { declaredFactoryEdges, stampRegistration, valueCaptureFor } from './shar
 import { aliasMismatchMessage, aliasTypeMismatch } from './shared/aliasLinks';
 import { createClassReferences, originOf, type ClassReferences } from './shared/plainFacts';
 import { isRegistrationKeyNode } from './shared/registrationKeys';
+import { child, children, isKind, parent as parentOf, textOfName } from './shared/syntaxReads';
 import { SHARED_STATEMENT_MESSAGE, UNSUPPORTED_SHAPE_MESSAGE, UnsupportedContainerShapeError } from './errors/registrationErrors';
 
 /** What the adapter needs from the analyzer: the checker, the shared token service, the validation mode and the root. */
@@ -49,10 +51,11 @@ function emptyGraph(): DependencyGraph {
 }
 
 function shapeError(
+  syntax: Syntax,
   node: ts.CallExpression,
   message = UNSUPPORTED_SHAPE_MESSAGE,
 ): UnsupportedContainerShapeError {
-  return new UnsupportedContainerShapeError(message, node, node.getSourceFile());
+  return new UnsupportedContainerShapeError(message, node, syntax.sourceFileOf(node) as ts.SourceFile);
 }
 
 /**
@@ -60,33 +63,24 @@ function shapeError(
  * populates the graph's position fields and export modifier.
  * Returns false if the positions could not be determined.
  */
-export function positionsOfCall(node: ts.CallExpression, graph: DependencyGraph): boolean {
-  const api = TSContext.ts;
-  const parent = node.parent;
+export function positionsOfCall(syntax: Syntax, node: ts.CallExpression, graph: DependencyGraph): boolean {
+  const owner = parentOf<ts.Node>(syntax, node);
 
   // Case 1: const varName = defineBuilderConfig(...)
-  if (api.isVariableDeclaration(parent) && api.isIdentifier(parent.name)) {
-    graph.exportedVariableName = parent.name.text;
+  if (owner !== undefined && syntax.is(owner, 'VariableDeclaration') && isKind<ts.Identifier>(syntax, child(syntax, owner, 'name'), 'Identifier')) {
+    graph.exportedVariableName = textOfName(syntax, child(syntax, owner, 'name'));
 
-    let current: ts.Node = parent;
-    while (current && !api.isVariableStatement(current)) {
-      current = current.parent;
+    let current: ts.Node | undefined = owner;
+    while (current && !syntax.is(current, 'VariableStatement')) {
+      current = parentOf<ts.Node>(syntax, current);
     }
-    if (!current || !api.isVariableStatement(current)) return false;
+    if (!current) return false;
 
-    graph.variableStatementStart = current.getStart();
+    graph.variableStatementStart = syntax.spanOf(current).start;
 
-    const modifiers = api.canHaveModifiers(current)
-      ? api.getModifiers(current)
-      : undefined;
-
-    if (modifiers) {
-      const hasExport = modifiers.some(m => m.kind === api.SyntaxKind.ExportKeyword);
-      const hasDefault = modifiers.some(m => m.kind === api.SyntaxKind.DefaultKeyword);
-      graph.variableExportModifier = hasExport && hasDefault ? 'export default' : hasExport ? 'export' : 'none';
-    } else {
-      graph.variableExportModifier = 'none';
-    }
+    const hasExport = syntax.hasModifier(current, 'export');
+    const hasDefault = syntax.hasModifier(current, 'default');
+    graph.variableExportModifier = hasExport && hasDefault ? 'export default' : hasExport ? 'export' : 'none';
     return true;
   }
 
@@ -94,9 +88,9 @@ export function positionsOfCall(node: ts.CallExpression, graph: DependencyGraph)
   // NOTE: for `export default expr`, TypeScript's `isExportEquals` is `undefined`,
   // not `false` — only `export = expr` (CommonJS-style) sets it to `true`. A strict
   // `=== false` check here silently never matches real `export default` syntax.
-  if (api.isExportAssignment(parent) && parent.isExportEquals !== true) {
+  if (owner !== undefined && syntax.is(owner, 'ExportAssignment') && !syntax.hasFact(owner, 'isExportEquals')) {
     graph.variableExportModifier = 'export default';
-    graph.variableStatementStart = parent.getStart();
+    graph.variableStatementStart = syntax.spanOf(owner).start;
     return true;
   }
 
@@ -104,21 +98,23 @@ export function positionsOfCall(node: ts.CallExpression, graph: DependencyGraph)
 }
 
 function propertyAssignment(
+  syntax: Syntax,
   obj: ts.ObjectLiteralExpression,
   name: string,
 ): ts.PropertyAssignment | undefined {
   let found: ts.PropertyAssignment | undefined;
-  for (const prop of obj.properties) {
-    if (TSContext.ts.isPropertyAssignment(prop) && TSContext.ts.isIdentifier(prop.name) && prop.name.text === name) {
-      found = prop;
+  for (const prop of children<ts.ObjectLiteralElementLike>(syntax, obj, 'properties')) {
+    const key = isKind<ts.PropertyAssignment>(syntax, prop, 'PropertyAssignment') ? child(syntax, prop, 'name') : undefined;
+    if (isKind<ts.Identifier>(syntax, key, 'Identifier') && textOfName(syntax, key) === name) {
+      found = prop as ts.PropertyAssignment;
     }
   }
   return found;
 }
 
-function configObject(config: ConfigGraph): ts.ObjectLiteralExpression | undefined {
-  const arg = config.node.arguments[0];
-  return arg && TSContext.ts.isObjectLiteralExpression(arg) ? arg : undefined;
+function configObject(syntax: Syntax, config: ConfigGraph): ts.ObjectLiteralExpression | undefined {
+  const arg = children<ts.Expression>(syntax, config.node, 'arguments')[0];
+  return arg && isKind<ts.ObjectLiteralExpression>(syntax, arg, 'ObjectLiteralExpression') ? arg : undefined;
 }
 
 /** Every parsed injection of one config, found by the object literal that holds it. */
@@ -135,10 +131,13 @@ function infosByNode(config: ConfigGraph): Map<ts.Node, InjectionInfo> {
   return byNode;
 }
 
-function injectionElements(config: ConfigGraph): readonly ts.Expression[] {
-  const arg = configObject(config);
-  const prop = arg ? propertyAssignment(arg, 'injections') : undefined;
-  return prop && TSContext.ts.isArrayLiteralExpression(prop.initializer) ? prop.initializer.elements : [];
+function injectionElements(syntax: Syntax, config: ConfigGraph): readonly ts.Expression[] {
+  const arg = configObject(syntax, config);
+  const prop = arg ? propertyAssignment(syntax, arg, 'injections') : undefined;
+  const initializer = prop ? child<ts.Expression>(syntax, prop, 'initializer') : undefined;
+  return isKind<ts.ArrayLiteralExpression>(syntax, initializer, 'ArrayLiteralExpression')
+    ? children<ts.Expression>(syntax, initializer, 'elements')
+    : [];
 }
 
 /**
@@ -157,16 +156,15 @@ export class GraphAdapter {
   private readonly dependencyResolver: DependencyResolver;
   private readonly parentResolver: ParentContainerResolver;
   private readonly parentGraphs = new Map<string, DependencyGraph>();
-  private readonly api: typeof ts;
   private readonly classes: ClassReferences;
 
   constructor(
+    private readonly syntax: Syntax,
     private readonly env: AdapterEnv,
     private readonly collection: ConfigCollection,
   ) {
-    this.api = TSContext.ts;
-    this.classes = createClassReferences(this.api, env.root);
-    this.dependencyResolver = new DependencyResolver(env.checker, env.tokens);
+    this.classes = createClassReferences(syntax, TSContext.ts, env.root);
+    this.dependencyResolver = new DependencyResolver(syntax, env.checker, env.tokens);
     this.parentResolver = new ParentContainerResolver(
       (parent) => this.parentGraphOf(parent),
       (graph) => this.resolve(graph, false),
@@ -179,14 +177,14 @@ export class GraphAdapter {
     const statements = new Set<string>();
     for (const entry of this.collection.discovery) {
       if (isRejected(entry)) {
-        throw entry.reason === 'failed' ? entry.error : shapeError(entry.node);
+        throw entry.reason === 'failed' ? entry.error : shapeError(this.syntax, entry.node);
       }
       if (entry.type !== 'builder') continue;
       const graph = emptyGraph();
-      if (!positionsOfCall(entry.node, graph)) throw shapeError(entry.node);
+      if (!positionsOfCall(this.syntax, entry.node, graph)) throw shapeError(this.syntax, entry.node);
       this.stampCall(graph, entry.node);
       const statementKey = `${graph.sourceFileName}\n${graph.variableStatementStart}`;
-      if (statements.has(statementKey)) throw shapeError(entry.node, SHARED_STATEMENT_MESSAGE);
+      if (statements.has(statementKey)) throw shapeError(this.syntax, entry.node, SHARED_STATEMENT_MESSAGE);
       statements.add(statementKey);
       this.build(graph, entry);
       this.resolve(graph, true);
@@ -209,17 +207,18 @@ export class GraphAdapter {
     }
     for (const entry of this.collection.discovery) {
       if (isRejected(entry)) {
-        throw entry.reason === 'failed' ? entry.error : shapeError(entry.node);
+        throw entry.reason === 'failed' ? entry.error : shapeError(this.syntax, entry.node);
       }
       const key = entry.containerKey ?? '';
       if (entry.type === 'builder') {
         if (parentKeys.has(key)) continue;
-        if (!positionsOfCall(entry.node, graph)) throw shapeError(entry.node);
+        if (!positionsOfCall(this.syntax, entry.node, graph)) throw shapeError(this.syntax, entry.node);
         this.stampCall(graph, entry.node, false);
         this.build(graph, entry);
         continue;
       }
-      if (!TSContext.ts.isVariableDeclaration(entry.node.parent) || extendedKeys.has(key)) continue;
+      const owner = parentOf<ts.Node>(this.syntax, entry.node);
+      if (owner === undefined || !this.syntax.is(owner, 'VariableDeclaration') || extendedKeys.has(key)) continue;
       const partialGraph: DependencyGraph = { containerId: entry.name, nodes: new Map(), roots: [], errors: [] };
       this.build(partialGraph, entry);
       if (partialGraph.errors && partialGraph.errors.length > 0) {
@@ -233,11 +232,11 @@ export class GraphAdapter {
 
   /** Where the call sits. The merged graph spans several files, so it names none. */
   private stampCall(graph: DependencyGraph, node: ts.CallExpression, withFile = true): void {
-    const start = node.getStart();
+    const { start, end } = this.syntax.spanOf(node);
     graph.defineBuilderConfigStart = start;
-    graph.defineBuilderConfigIdentityOffset = start - crlfBefore(node.getSourceFile().text, start);
-    graph.defineBuilderConfigEnd = node.getEnd();
-    if (withFile) graph.sourceFileName = node.getSourceFile().fileName.replace(/\\/g, '/');
+    graph.defineBuilderConfigIdentityOffset = start - crlfBefore(this.syntax.fullTextOf(this.syntax.sourceFileOf(node)), start);
+    graph.defineBuilderConfigEnd = end;
+    if (withFile) graph.sourceFileName = this.syntax.fileNameOf(this.syntax.sourceFileOf(node)).replace(/\\/g, '/');
   }
 
   /** Parses one config into `graph`, takes its parent tokens and remembers its capture sites. */
@@ -282,16 +281,16 @@ export class GraphAdapter {
     binding: string | undefined,
     active: Set<string>,
   ): void {
-    const configArg = configObject(config);
+    const configArg = configObject(this.syntax, config);
     if (!configArg) return;
 
     if (!merge) {
       graph.containerName = config.containerName;
       graph.containerId = config.containerName
         ?? HashUtils.generateContainerId(
-          basename(config.sourceFile.fileName, '.ts'),
-          config.node.getStart(),
-          config.node.getText(),
+          basename(this.syntax.fileNameOf(config.sourceFile), '.ts'),
+          this.syntax.spanOf(config.node).start,
+          this.syntax.textOf(config.node),
         );
       graph.containerKey = config.containerKey;
     }
@@ -315,7 +314,7 @@ export class GraphAdapter {
       for (const tokenId of config.expectedExternalTokens) graph.expectedExternalTokens.add(tokenId);
     }
 
-    if (propertyAssignment(configArg, 'useContainer')) {
+    if (propertyAssignment(this.syntax, configArg, 'useContainer')) {
       if (!graph.legacyContainers) graph.legacyContainers = [];
       if (!graph.parentProvidedTokens) graph.parentProvidedTokens = new Set();
       if (config.useContainerRef !== null) graph.legacyContainers.push(config.useContainerRef);
@@ -374,24 +373,36 @@ export class GraphAdapter {
     binding: string | undefined,
     merge: boolean,
   ): void {
-    const elements = injectionElements(config);
+    const elements = injectionElements(this.syntax, config);
     const byNode = infosByNode(config);
     const rejected = config.rejectedInjections ?? [];
     elements.forEach((element, index) => {
-      const inside = rejected.filter((candidate) => candidate.node.pos >= element.pos && candidate.node.pos < element.end);
+      const range = this.syntax.spanOf(element);
+      const inside = rejected.filter((candidate) => {
+        const { start } = this.syntax.spanOf(candidate.node);
+        return start >= range.start && start < range.end;
+      });
       const first = inside[0];
       if (first) {
         // A spread in a partial is only an error once the partial is folded into a host.
-        if (TSContext.ts.isSpreadElement(first.node) && binding === undefined) return;
+        if (this.syntax.is(first.node, 'SpreadElement') && binding === undefined) return;
         if (!graph.errors) graph.errors = [];
         graph.errors.push(...inside);
         // An unknown key refuses the build but not the registration: it is replayed, so its dependents are not reported missing.
-        if (inside.some((candidate) => !isRegistrationKeyNode(candidate.node, element))) return;
+        if (inside.some((candidate) => !isRegistrationKeyNode(this.syntax, candidate.node, element))) return;
       }
-      if (!TSContext.ts.isObjectLiteralExpression(element)) return;
+      if (!isKind<ts.ObjectLiteralExpression>(this.syntax, element, 'ObjectLiteralExpression')) return;
       const info = byNode.get(element);
       if (info) this.replay(info, element, graph, binding, index, merge);
     });
+  }
+
+  private sourceFileOf(node: ts.Node): ts.SourceFile {
+    return this.syntax.sourceFileOf(node) as ts.SourceFile;
+  }
+
+  private initializerOf(property: ts.PropertyAssignment): ts.Expression {
+    return child<ts.Expression>(this.syntax, property, 'initializer') as ts.Expression;
   }
 
   private pushError(graph: DependencyGraph, error: AnalysisError): void {
@@ -409,7 +420,7 @@ export class GraphAdapter {
     merge: boolean,
   ): void {
     const collected = info.definition;
-    const sourceFile = obj.getSourceFile();
+    const sourceFile = this.sourceFileOf(obj);
     const { tokenId } = collected;
     const { isMulti, isScoped, tokenText } = info;
 
@@ -476,10 +487,10 @@ export class GraphAdapter {
     if (this.emitMixedMultiError(isMulti, tokenId, tokenText, obj, graph)) return;
     if (this.emitDuplicate(graph, tokenId, tokenText, isScoped, obj, sourceFile)) return;
 
-    const tokenProperty = propertyAssignment(obj, 'token');
-    const providerProperty = propertyAssignment(obj, 'provider');
+    const tokenProperty = propertyAssignment(this.syntax, obj, 'token');
+    const providerProperty = propertyAssignment(this.syntax, obj, 'provider');
     if (collected.type === 'explicit' && collected.isInterfaceToken && tokenProperty && providerProperty) {
-      this.validateTypeCompatibility(tokenProperty.initializer, providerProperty.initializer, obj, graph);
+      this.validateTypeCompatibility(this.initializerOf(tokenProperty), this.initializerOf(providerProperty), obj, graph);
     }
 
     const definition: ServiceDefinition = {
@@ -512,17 +523,17 @@ export class GraphAdapter {
     const { tokenText, isScoped } = info;
     const { tokenId } = collected;
     if (this.emitMixedMultiError(false, tokenId, tokenText, obj, graph)) return;
-    if (this.emitDuplicate(graph, tokenId, tokenText, isScoped, obj, obj.getSourceFile())) return;
-    const tokenProperty = propertyAssignment(obj, 'token');
-    const targetProperty = propertyAssignment(obj, 'useExisting');
+    if (this.emitDuplicate(graph, tokenId, tokenText, isScoped, obj, this.sourceFileOf(obj))) return;
+    const tokenProperty = propertyAssignment(this.syntax, obj, 'token');
+    const targetProperty = propertyAssignment(this.syntax, obj, 'useExisting');
     if (tokenProperty && targetProperty) {
-      const mismatch = aliasTypeMismatch(this.env.checker, this.env.tokens, tokenProperty.initializer, targetProperty.initializer);
+      const mismatch = aliasTypeMismatch(this.syntax, this.env.checker, this.env.tokens, this.initializerOf(tokenProperty), this.initializerOf(targetProperty));
       if (mismatch) {
         this.pushError(graph, {
           type: 'type-mismatch',
           message: aliasMismatchMessage(mismatch),
           node: obj,
-          sourceFile: obj.getSourceFile(),
+          sourceFile: this.sourceFileOf(obj),
         });
       }
     }
@@ -550,13 +561,15 @@ export class GraphAdapter {
       const target = node.service.aliasTarget;
       if (node.service.type !== 'alias' || !target || !graph.multiNodes.has(target.tokenId)) continue;
       const registration = node.service.registrationNode;
-      const anchor = TSContext.ts.isObjectLiteralExpression(registration) ? propertyAssignment(registration, 'token') : undefined;
+      const anchor = isKind<ts.ObjectLiteralExpression>(this.syntax, registration, 'ObjectLiteralExpression')
+        ? propertyAssignment(this.syntax, registration, 'token')
+        : undefined;
       this.pushError(graph, {
         type: 'unsupported',
         code: 'NEO_MULTI_REQUIRES_RESOLVE_ALL',
         message: `NEO_MULTI_REQUIRES_RESOLVE_ALL: alias '${getSimpleName(node.service.tokenId)}' targets the multi token '${getSimpleName(target.tokenId)}'; an alias answers one object, use resolveAll on the target.`,
         node: anchor ?? registration,
-        sourceFile: registration.getSourceFile(),
+        sourceFile: this.sourceFileOf(registration),
       });
     }
   }
@@ -584,14 +597,16 @@ export class GraphAdapter {
     const { implementationSymbol, tokenSymbol, registrationNode } = service;
     if (implementationSymbol) service.implementationClass = this.classes.of(implementationSymbol);
     if (tokenSymbol) service.tokenClass = this.classes.of(tokenSymbol);
-    service.registrationOrigin = originOf(registrationNode);
-    const property = this.api.isObjectLiteralExpression(registrationNode) ? propertyAssignment(registrationNode, 'token') : undefined;
-    if (property) service.tokenPropertyOrigin = originOf(property);
+    service.registrationOrigin = originOf(this.syntax, registrationNode);
+    const property = isKind<ts.ObjectLiteralExpression>(this.syntax, registrationNode, 'ObjectLiteralExpression')
+      ? propertyAssignment(this.syntax, registrationNode, 'token')
+      : undefined;
+    if (property) service.tokenPropertyOrigin = originOf(this.syntax, property);
   }
 
   private addToGraph(isMulti: boolean, tokenId: TokenId, node: DependencyNode, graph: DependencyGraph): void {
     this.stampPlainFacts(node.service);
-    stampRegistration(node.service, node.service.registrationNode, graph.containerKey, this.env.root);
+    stampRegistration(this.syntax, node.service, node.service.registrationNode, graph.containerKey, this.env.root);
     if (isMulti) {
       if (!graph.multiNodes) graph.multiNodes = new Map();
       const existing = graph.multiNodes.get(tokenId) ?? [];
@@ -618,7 +633,7 @@ export class GraphAdapter {
     const message = `Token '${tokenText}' is registered both with and without 'multi: true'. All registrations for a token must consistently use multi: true or not at all.`;
     const mixed = isMulti ? graph.nodes.has(tokenId) : graph.multiNodes?.has(tokenId) === true;
     if (!mixed) return false;
-    this.pushError(graph, { type: 'duplicate', message, node: obj, sourceFile: obj.getSourceFile() });
+    this.pushError(graph, { type: 'duplicate', message, node: obj, sourceFile: this.sourceFileOf(obj) });
     return true;
   }
 
@@ -634,14 +649,14 @@ export class GraphAdapter {
 
     // Resolve tokenNode to the actual call expression
     let resolvedTokenNode = tokenNode;
-    if (TSContext.ts.isExpression(tokenNode)) {
-      const resolved = tokens.resolveToInitializer(tokenNode);
+    if (this.syntax.isIn(tokenNode, 'Expression')) {
+      const resolved = tokens.resolveToInitializer(tokenNode as ts.Expression);
       if (resolved) resolvedTokenNode = resolved;
     }
 
-    if (TSContext.ts.isExpression(resolvedTokenNode) && tokens.isUseInterfaceCall(resolvedTokenNode)) {
-      const typeArgs = resolvedTokenNode.typeArguments;
-      if (typeArgs && typeArgs.length > 0) tokenType = checker.getTypeFromTypeNode(typeArgs[0]);
+    if (this.syntax.isIn(resolvedTokenNode, 'Expression') && tokens.isUseInterfaceCall(resolvedTokenNode as ts.Expression)) {
+      const typeArgs = children<ts.TypeNode>(this.syntax, resolvedTokenNode, 'typeArguments');
+      if (typeArgs.length > 0) tokenType = checker.getTypeFromTypeNode(typeArgs[0]);
     }
     if (!tokenType) return;
 
@@ -655,7 +670,7 @@ export class GraphAdapter {
       type: 'type-mismatch',
       message: `Type mismatch: Provider '${checker.typeToString(providerInstanceType)}' is not assignable to token type '${checker.typeToString(tokenType)}'.`,
       node: registrationNode,
-      sourceFile: registrationNode.getSourceFile(),
+      sourceFile: this.sourceFileOf(registrationNode),
     });
   }
 
@@ -674,7 +689,7 @@ export class GraphAdapter {
     assignRetention(graph);
     sealOpenParent(graph);
     if (!capture) return;
-    const validator = new DisposableTransientCaptureValidator(this.env.validation);
+    const validator = new DisposableTransientCaptureValidator(this.syntax, this.env.validation);
     const captured = validator.validateGraph(graph, () => this.parentResolver.ancestorNodes(graph));
     if (captured.length === 0) return;
     if (!graph.errors) graph.errors = [];
@@ -683,11 +698,11 @@ export class GraphAdapter {
 }
 
 /** One graph per builder of the collection, parents included. */
-export function graphsFromSnapshot(env: AdapterEnv, collection: ConfigCollection): DependencyGraph[] {
-  return new GraphAdapter(env, collection).graphs();
+export function graphsFromSnapshot(syntax: Syntax, env: AdapterEnv, collection: ConfigCollection): DependencyGraph[] {
+  return new GraphAdapter(syntax, env, collection).graphs();
 }
 
 /** The single merged graph `Analyzer.extract()` returns. */
-export function mergedGraphFromSnapshot(env: AdapterEnv, collection: ConfigCollection): DependencyGraph {
-  return new GraphAdapter(env, collection).merged();
+export function mergedGraphFromSnapshot(syntax: Syntax, env: AdapterEnv, collection: ConfigCollection): DependencyGraph {
+  return new GraphAdapter(syntax, env, collection).merged();
 }

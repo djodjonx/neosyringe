@@ -1,8 +1,10 @@
 import * as path from 'node:path';
 import type * as ts from 'typescript';
+import type { Syntax } from '../../compiler';
 import { TSContext } from '../../TSContext';
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { relativeToRoot } from './projectRelative';
+import { child, parent, textOfName } from './syntaxReads';
 import {
   claimPackageCopy,
   locatePackage,
@@ -68,16 +70,32 @@ export interface CanonicalOptions {
  * An unsupported form throws {@link NeoTokenError} here, not a marker string.
  */
 export function canonicalDescriptor(checker: ts.TypeChecker, type: ts.Type, root: string): string {
-  return canonicalParts(checker, type, { root }).descriptor;
+  return canonicalDescriptorWith(TSContext.syntax(), checker, type, root);
+}
+
+/** `canonicalDescriptor`, reading the tree through `syntax`. */
+export function canonicalDescriptorWith(syntax: Syntax, checker: ts.TypeChecker, type: ts.Type, root: string): string {
+  return canonicalPartsWith(syntax, checker, type, { root }).descriptor;
+}
+
+/** The options of a walk, and the syntax it reads declarations through. */
+interface CanonicalState extends CanonicalOptions {
+  syntax: Syntax;
 }
 
 /** Declaration name plus the canonical descriptor. */
-export function canonicalParts(
+export function canonicalParts(checker: ts.TypeChecker, type: ts.Type, options: CanonicalOptions): CanonicalParts {
+  return canonicalPartsWith(TSContext.syntax(), checker, type, options);
+}
+
+/** `canonicalParts`, reading the tree through `syntax`. */
+export function canonicalPartsWith(
+  syntax: Syntax,
   checker: ts.TypeChecker,
   type: ts.Type,
   options: CanonicalOptions,
 ): CanonicalParts {
-  return describeType(checker, type, 0, options.valueClass === true, options);
+  return describeType(checker, type, 0, options.valueClass === true, { ...options, syntax });
 }
 
 function unsupported(reason: string): never {
@@ -155,25 +173,25 @@ function resolveAlias(checker: ts.TypeChecker, symbol: ts.Symbol): ts.Symbol {
   return unsupported('alias-cycle');
 }
 
-function isImportLike(node: ts.Node): boolean {
-  return TSContext.ts.isImportSpecifier(node)
-    || TSContext.ts.isExportSpecifier(node)
-    || TSContext.ts.isImportClause(node)
-    || TSContext.ts.isNamespaceImport(node)
-    || TSContext.ts.isImportEqualsDeclaration(node);
+function isImportLike(syntax: Syntax, node: ts.Node): boolean {
+  return syntax.is(node, 'ImportSpecifier')
+    || syntax.is(node, 'ExportSpecifier')
+    || syntax.is(node, 'ImportClause')
+    || syntax.is(node, 'NamespaceImport')
+    || syntax.is(node, 'ImportEqualsDeclaration');
 }
 
 /** Smallest normalised origin, then source position. Program file order is not identity. */
-function canonicalDeclaration(symbol: ts.Symbol, root: string): ts.Declaration {
+function canonicalDeclaration(syntax: Syntax, symbol: ts.Symbol, root: string): ts.Declaration {
   const declarations = symbol.declarations ?? [];
-  const real = declarations.filter((declaration) => !isImportLike(declaration));
+  const real = declarations.filter((declaration) => !isImportLike(syntax, declaration));
   const pool = real.length > 0 ? real : declarations.slice();
   if (pool.length === 0) return unsupported('anonymous-object');
   return pool.slice().sort((left, right) => {
-    const order = declarationOrigin(left.getSourceFile().fileName, root)
-      .localeCompare(declarationOrigin(right.getSourceFile().fileName, root));
+    const order = declarationOrigin(syntax.fileNameOf(syntax.sourceFileOf(left)), root)
+      .localeCompare(declarationOrigin(syntax.fileNameOf(syntax.sourceFileOf(right)), root));
     if (order !== 0) return order;
-    return left.getStart() - right.getStart();
+    return syntax.spanOf(left).start - syntax.spanOf(right).start;
   })[0];
 }
 
@@ -181,26 +199,27 @@ function canonicalDeclaration(symbol: ts.Symbol, root: string): ts.Declaration {
  * A function body, a static block and a bare block are `SyntaxKind.Block`.
  * A namespace body is `ModuleBlock`, so it stays a real container.
  */
-function isFunctionOrBlockLocal(declaration: ts.Declaration): boolean {
-  let current: ts.Node | undefined = declaration.parent;
+function isFunctionOrBlockLocal(syntax: Syntax, declaration: ts.Declaration): boolean {
+  let current: ts.Node | undefined = parent<ts.Node>(syntax, declaration);
   while (current) {
-    if (TSContext.ts.isBlock(current)) return true;
-    current = current.parent;
+    if (syntax.is(current, 'Block')) return true;
+    current = parent<ts.Node>(syntax, current);
   }
   return false;
 }
 
-function qualifiedDeclarationName(declaration: ts.Declaration, leaf: string): string {
+function qualifiedDeclarationName(syntax: Syntax, declaration: ts.Declaration, leaf: string): string {
   const containers: string[] = [];
-  let current: ts.Node | undefined = declaration.parent;
+  let current: ts.Node | undefined = parent<ts.Node>(syntax, declaration);
   while (current) {
-    if (TSContext.ts.isModuleBlock(current) && TSContext.ts.isModuleDeclaration(current.parent)) {
-      containers.push(current.parent.name.text);
-      current = current.parent.parent;
+    const owner = syntax.is(current, 'ModuleBlock') ? parent<ts.Node>(syntax, current) : undefined;
+    if (owner !== undefined && syntax.is(owner, 'ModuleDeclaration')) {
+      containers.push(textOfName(syntax, child(syntax, owner, 'name')));
+      current = parent<ts.Node>(syntax, owner);
       continue;
     }
-    if (TSContext.ts.isEnumDeclaration(current)) containers.push(current.name.text);
-    current = current.parent;
+    if (syntax.is(current, 'EnumDeclaration')) containers.push(textOfName(syntax, child(syntax, current, 'name')));
+    current = parent<ts.Node>(syntax, current);
   }
   containers.reverse();
   return containers.length === 0 ? leaf : `${containers.join('.')}.${leaf}`;
@@ -210,14 +229,15 @@ function namedFromSymbol(
   checker: ts.TypeChecker,
   symbol: ts.Symbol,
   argumentDescriptors: readonly string[],
-  state: CanonicalOptions,
+  state: CanonicalState,
 ): CanonicalParts {
+  const { syntax } = state;
   const resolved = resolveAlias(checker, symbol);
-  const declaration = canonicalDeclaration(resolved, state.root);
-  if (isFunctionOrBlockLocal(declaration)) return unsupported('local-declaration');
+  const declaration = canonicalDeclaration(syntax, resolved, state.root);
+  if (isFunctionOrBlockLocal(syntax, declaration)) return unsupported('local-declaration');
   // packages/core/src/analyzer/shared/tokenDescriptor.ts:175 does not walk a ClassExpression.
-  if (TSContext.ts.isClassExpression(declaration)) return unsupported('class-expression');
-  const fileName = declaration.getSourceFile().fileName;
+  if (syntax.is(declaration, 'ClassExpression')) return unsupported('class-expression');
+  const fileName = syntax.fileNameOf(syntax.sourceFileOf(declaration));
   const library = isDefaultLib(fileName.replace(/\\/g, '/'));
   if (!library) {
     const published = publishedNamedParts(
@@ -226,7 +246,7 @@ function namedFromSymbol(
       resolved,
       argumentDescriptors.length,
       fileName,
-      { root: state.root, cache: state.manifestCache },
+      { syntax, root: state.root, cache: state.manifestCache },
     );
     if (published) {
       return {
@@ -236,7 +256,7 @@ function namedFromSymbol(
       };
     }
   }
-  const declName = qualifiedDeclarationName(declaration, resolved.getName());
+  const declName = qualifiedDeclarationName(syntax, declaration, resolved.getName());
   const origin = declarationOrigin(fileName, state.root);
   if (!library) {
     const located = locatePackage(fileName);
@@ -352,7 +372,7 @@ function describeType(
   type: ts.Type,
   depth: number,
   valueClass: boolean,
-  state: CanonicalOptions,
+  state: CanonicalState,
 ): CanonicalParts {
   if (depth > MAX_DEPTH) return unsupported('alias-cycle');
   if (valueClass) return namedFromSymbol(checker, valueClassSymbol(checker, type), [], state);
@@ -415,8 +435,9 @@ function describeType(
   if (type.aliasSymbol) {
     const alias = resolveAlias(checker, type.aliasSymbol);
     const declaration = alias.declarations?.find((node): node is ts.TypeAliasDeclaration =>
-      TSContext.ts.isTypeAliasDeclaration(node));
-    if (declaration && TSContext.ts.isTypeLiteralNode(declaration.type)) {
+      state.syntax.is(node, 'TypeAliasDeclaration'));
+    const aliased = declaration && child(state.syntax, declaration, 'type');
+    if (declaration && aliased && state.syntax.is(aliased, 'TypeLiteral')) {
       const aliasArgumentDescriptors = (type.aliasTypeArguments ?? [])
         .map((argument) => describeType(checker, argument, depth + 1, false, state).descriptor);
       return namedFromSymbol(checker, alias, aliasArgumentDescriptors, state);

@@ -1,6 +1,7 @@
 import type * as ts from 'typescript';
 import { basename } from 'node:path';
 import { TSContext } from '../../TSContext';
+import type { Syntax } from '../../compiler';
 import type { ConfigCollection, ConfigGraph, ExtendsLink, RejectedBuilder, ServiceDefinition, InjectionInfo, ConfigType, TokenId, AnalysisError, DiagnosticReason } from '../types';
 import type { AnalysisContext } from '../../model/analysisContext';
 import { HashUtils, TokenResolverService, DEFAULT_EXPORT_CONTAINER_NAME } from '../shared';
@@ -9,6 +10,7 @@ import { buildContainerTokenView } from './resolutionUsages';
 import { extendsCaptureText, extendsReferenceName } from '../shared/extendsReference';
 import { resolveNeoMarker } from '../shared/markerProvenance';
 import { unknownKeyErrors } from '../shared/registrationKeys';
+import { child, children, isKind, parent as parentOf, textOfName } from '../shared/syntaxReads';
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { PARTIAL_INITIALIZATION_MESSAGE, PARTIAL_SCOPE_INPUTS_MESSAGE, closedModeDiagnostics, readInitialization, readOptimization, readRuntimeProfile, readScopeInputs, type OptimizationTarget } from '../parsers/ConfigParser';
 import { InjectionParser } from '../parsers/InjectionParser';
@@ -79,6 +81,7 @@ export interface IConfigCollector {
  * ```
  */
 export class ConfigCollector implements IConfigCollector {
+  private readonly syntax: Syntax;
   private readonly tokenResolverService: TokenResolverService;
   private readonly injectionParser: InjectionParser;
   private readonly dependencyAnalyzer: DependencyAnalyzer;
@@ -89,9 +92,10 @@ export class ConfigCollector implements IConfigCollector {
     private context: AnalysisContext,
     tokenResolverService?: TokenResolverService,
   ) {
+    this.syntax = TSContext.syntax();
     this.tokenResolverService = tokenResolverService ?? new TokenResolverService(checker, context.root);
-    this.injectionParser = new InjectionParser(checker, this.tokenResolverService, this.program, context);
-    this.dependencyAnalyzer = new DependencyAnalyzer(checker, this.tokenResolverService);
+    this.injectionParser = new InjectionParser(this.syntax, checker, this.tokenResolverService, this.program, context);
+    this.dependencyAnalyzer = new DependencyAnalyzer(this.syntax, checker, this.tokenResolverService);
   }
 
   collect(): Map<string, ConfigGraph> {
@@ -109,13 +113,13 @@ export class ConfigCollector implements IConfigCollector {
     const containerIdsByFile = new Map<string, Map<string, ConfigGraph>>();
 
     for (const sourceFile of this.program.getSourceFiles()) {
-      if (sourceFile.isDeclarationFile) continue;
+      if (this.syntax.hasFact(sourceFile, 'isDeclarationFile')) continue;
 
       const fileConfigs = new Map<string, ConfigGraph>();
       this.visitNode(sourceFile, sourceFile, configs, fileConfigs, rejected, discovery);
 
       if (fileConfigs.size > 0) {
-        containerIdsByFile.set(sourceFile.fileName, fileConfigs);
+        containerIdsByFile.set(this.syntax.fileNameOf(sourceFile), fileConfigs);
       }
     }
 
@@ -139,13 +143,13 @@ export class ConfigCollector implements IConfigCollector {
   private finalizeOptimization(configs: Map<string, ConfigGraph>): void {
     for (const config of configs.values()) {
       if (config.type !== 'builder') continue;
-      const configArg = config.node.arguments[0];
-      if (!configArg || !TSContext.ts.isObjectLiteralExpression(configArg)) continue;
+      const configArg = this.configObjectOf(config.node);
+      if (!configArg) continue;
       const known = new Set<TokenId>();
       const opaque: OpaqueNames = { single: [], multi: [] };
       this.addKnownTokens(config, configs, known, new Set(), opaque);
       const optimization: OptimizationTarget = {};
-      readOptimization(configArg, optimization, known, (expr) => this.tokenResolverService.resolveTokenId(expr), this.aliasTokensOf(config, configs));
+      readOptimization(this.syntax, configArg, optimization, { known, aliases: this.aliasTokensOf(config, configs) }, (expr) => this.tokenResolverService.resolveTokenId(expr));
       this.readRuntimeAndInputs(config, configArg, optimization, configs);
       // Same order as the built graph: every single registration (partials first), then the multi ones.
       const opaqueNames = [...opaque.single, ...opaque.multi];
@@ -205,9 +209,9 @@ export class ConfigCollector implements IConfigCollector {
         const existing = seenIds.get(config.containerId);
         if (existing) {
           const existingLine =
-            config.sourceFile.getLineAndCharacterOfPosition(existing.node.getStart()).line + 1;
+            this.syntax.positionOf(config.sourceFile, this.syntax.spanOf(existing.node).start).line + 1;
           const duplicateLine =
-            config.sourceFile.getLineAndCharacterOfPosition(config.node.getStart()).line + 1;
+            this.syntax.positionOf(config.sourceFile, this.syntax.spanOf(config.node).start).line + 1;
           const error: AnalysisError = {
             type: 'duplicate',
             message:
@@ -245,7 +249,7 @@ export class ConfigCollector implements IConfigCollector {
     rejected: RejectedBuilder[],
     discovery: Array<ConfigGraph | RejectedBuilder>,
   ): void {
-    if (TSContext.ts.isCallExpression(node)) {
+    if (isKind<ts.CallExpression>(this.syntax, node, 'CallExpression')) {
       const parsed = this.tryParseConfig(node, sourceFile);
       if (parsed && 'reason' in parsed) {
         rejected.push(parsed);
@@ -254,18 +258,18 @@ export class ConfigCollector implements IConfigCollector {
         const config = parsed;
         // Identity is the container key (relative path + position + text), not the name.
         // Per-file key uses name:position so the same name in another file is not a duplicate.
-        const uniqueKey = config.containerKey ?? `${sourceFile.fileName}:${config.name}`;
+        const uniqueKey = config.containerKey ?? `${this.syntax.fileNameOf(sourceFile)}:${config.name}`;
         configs.set(uniqueKey, config);
         discovery.push(config);
         if (fileConfigs) {
-          const fileUniqueKey = `${config.name}:${node.getStart()}`;
+          const fileUniqueKey = `${config.name}:${this.syntax.spanOf(node).start}`;
           fileConfigs.set(fileUniqueKey, config);
         }
       }
     }
 
-    TSContext.ts.forEachChild(node, (child) =>
-      this.visitNode(child, sourceFile, configs, fileConfigs, rejected, discovery));
+    this.syntax.forEachChild(node, (next) =>
+      this.visitNode(next as ts.Node, sourceFile, configs, fileConfigs, rejected, discovery));
   }
 
   /**
@@ -309,12 +313,12 @@ export class ConfigCollector implements IConfigCollector {
     if (!name) return type === 'builder' ? { node, reason: 'shape' } : null;
 
     // Parse the config object
-    const configArg = node.arguments[0];
-    if (!configArg || !TSContext.ts.isObjectLiteralExpression(configArg)) {
-      const fileName = basename(sourceFile.fileName, '.ts');
+    const configArg = children<ts.Expression>(this.syntax, node, 'arguments')[0];
+    if (!isKind<ts.ObjectLiteralExpression>(this.syntax, configArg, 'ObjectLiteralExpression')) {
+      const fileName = basename(this.syntax.fileNameOf(sourceFile), '.ts');
       return {
-        containerId: HashUtils.generateContainerId(fileName, node.getStart(), node.getText()),
-        containerKey: containerKeyFor(node, this.context.root),
+        containerId: HashUtils.generateContainerId(fileName, this.syntax.spanOf(node).start, this.syntax.textOf(node)),
+        containerKey: containerKeyFor(this.syntax, node, this.context.root),
         name,
         type,
         sourceFile,
@@ -329,8 +333,8 @@ export class ConfigCollector implements IConfigCollector {
     }
 
     // Generate unique container ID from 'name' field or hash
-    const containerId = this.generateContainerId(configArg, sourceFile, node.getStart());
-    const containerKey = containerKeyFor(node, this.context.root);
+    const containerId = this.generateContainerId(configArg, sourceFile, this.syntax.spanOf(node).start);
+    const containerKey = containerKeyFor(this.syntax, node, this.context.root);
 
     // Collect injections and detect internal duplicates
     const { injections: localInjections, duplicates, valueErrors, rejected, conflicts, multiInjections } = this.collectInjections(
@@ -387,15 +391,17 @@ export class ConfigCollector implements IConfigCollector {
   }
 
   private getConfigName(node: ts.CallExpression): string | null {
-    const parent = node.parent;
+    const parent = parentOf<ts.Node>(this.syntax, node);
+    if (parent === undefined) return null;
 
     // Case 1: const x = defineBuilderConfig(...)
-    if (TSContext.ts.isVariableDeclaration(parent) && TSContext.ts.isIdentifier(parent.name)) {
-      return parent.name.text;
+    const declared = this.syntax.is(parent, 'VariableDeclaration') ? child(this.syntax, parent, 'name') : undefined;
+    if (declared !== undefined && this.syntax.is(declared, 'Identifier')) {
+      return textOfName(this.syntax, declared);
     }
 
     // Case 2: export default defineBuilderConfig(...)
-    if (TSContext.ts.isExportAssignment(parent)) {
+    if (this.syntax.is(parent, 'ExportAssignment')) {
       return DEFAULT_EXPORT_CONTAINER_NAME;
     }
 
@@ -420,7 +426,7 @@ export class ConfigCollector implements IConfigCollector {
     if (!injectionsBinding) {
       return { injections, duplicates, valueErrors, rejected, conflicts };
     }
-    if (!TSContext.ts.isArrayLiteralExpression(injectionsBinding.value)) {
+    if (!this.syntax.is(injectionsBinding.value, 'ArrayLiteralExpression')) {
       const error = inlineShapeError(injectionsBinding.value, sourceFile, 'injections', marker);
       valueErrors.push(error);
       rejected.push(error);
@@ -428,7 +434,7 @@ export class ConfigCollector implements IConfigCollector {
     }
 
     if (isPartial) {
-      const spread = partialInjectionsSpreadError(injectionsBinding.value.elements);
+      const spread = partialInjectionsSpreadError(this.syntax, children<ts.Expression>(this.syntax, injectionsBinding.value, 'elements'));
       if (spread) {
         const error: AnalysisError = {
           type: 'unsupported',
@@ -444,20 +450,17 @@ export class ConfigCollector implements IConfigCollector {
     }
 
     // Parse each injection. A spread, a variable or any other non-object element is an error at that element.
-    for (let index = 0; index < injectionsBinding.value.elements.length; index++) {
-      const element = injectionsBinding.value.elements[index];
-      if (!element || !TSContext.ts.isObjectLiteralExpression(element)) {
-        if (element) {
-          const error = inlineShapeError(element, sourceFile, 'an injections element', marker);
-          valueErrors.push(error);
-          rejected.push(error);
-        }
+    for (const [index, element] of children<ts.Expression>(this.syntax, injectionsBinding.value, 'elements').entries()) {
+      if (!isKind<ts.ObjectLiteralExpression>(this.syntax, element, 'ObjectLiteralExpression')) {
+        const error = inlineShapeError(element, sourceFile, 'an injections element', marker);
+        valueErrors.push(error);
+        rejected.push(error);
         continue;
       }
 
       const info = this.parseInjection(element, sourceFile, containerKey, index, isPartial);
       // An unknown key is reported at the key, after the refusal of the registration if it has one, whatever the registration reads.
-      const keyErrors = unknownKeyErrors(element, sourceFile);
+      const keyErrors = unknownKeyErrors(this.syntax, element, sourceFile);
       if (info && !('__kind' in info)) {
         // An AnalysisError (InjectionInfo has __kind: 'info')
         valueErrors.push(info);
@@ -518,7 +521,7 @@ export class ConfigCollector implements IConfigCollector {
     containerKey: string,
   ): void {
     const stamp = (info: InjectionInfo) => {
-      stampRegistration(info.definition, info.node, containerKey, this.context.root);
+      stampRegistration(this.syntax, info.definition, info.node, containerKey, this.context.root);
     };
     for (const info of localInjections.values()) stamp(info);
     if (multiInjections) {
@@ -545,7 +548,7 @@ export class ConfigCollector implements IConfigCollector {
     known: Set<TokenId>,
     multi: Set<TokenId>,
   ): void {
-    const view = buildContainerTokenView(config, allConfigs, { checker: this.checker, root: this.context.root });
+    const view = buildContainerTokenView(this.syntax, config, allConfigs, { checker: this.checker, root: this.context.root });
     for (const tokenId of view.single) known.add(tokenId);
     for (const tokenId of view.multi) {
       known.add(tokenId);
@@ -677,15 +680,13 @@ export class ConfigCollector implements IConfigCollector {
   }
 
   private bindExtendsOf(config: ConfigGraph, configs: Map<string, ConfigGraph>, seen: Set<string>): void {
-    const arg = config.node.arguments[0];
-    if (!arg || !TSContext.ts.isObjectLiteralExpression(arg)) return;
-    const extendsProp = this.findProperty(arg, 'extends');
-    if (!extendsProp || !TSContext.ts.isArrayLiteralExpression(extendsProp.initializer)) return;
-    for (const element of extendsProp.initializer.elements) {
-      if (!element) continue;
-      const binding = extendsCaptureText(element);
+    const arg = this.configObjectOf(config.node);
+    const elements = arg ? this.arrayElements(arg, 'extends') : undefined;
+    if (!elements) return;
+    for (const element of elements) {
+      const binding = extendsCaptureText(this.syntax, element);
       const call = binding ? this.partialCallFor(element) : undefined;
-      const partial = call ? configs.get(containerKeyFor(call, this.context.root)) : undefined;
+      const partial = call ? configs.get(containerKeyFor(this.syntax, call, this.context.root)) : undefined;
       if (!binding || !partial?.containerKey || seen.has(partial.containerKey)) continue;
       seen.add(partial.containerKey);
       this.writePartialCaptures(partial, binding);
@@ -709,62 +710,51 @@ export class ConfigCollector implements IConfigCollector {
   }
 
   private injectionIndex(partial: ConfigGraph, node: ts.Node): number | undefined {
-    const arg = partial.node.arguments[0];
-    if (!arg || !TSContext.ts.isObjectLiteralExpression(arg)) return undefined;
-    const prop = this.findProperty(arg, 'injections');
-    if (!prop || !TSContext.ts.isArrayLiteralExpression(prop.initializer)) return undefined;
-    const index = prop.initializer.elements.findIndex((element) => element === node);
+    const arg = this.configObjectOf(partial.node);
+    const elements = arg ? this.arrayElements(arg, 'injections') : undefined;
+    if (!elements) return undefined;
+    const index = elements.findIndex((element) => element === node);
     return index >= 0 ? index : undefined;
   }
 
   private partialCallFor(element: ts.Expression): ts.CallExpression | undefined {
-    if (!TSContext.ts.isIdentifier(element) && !TSContext.ts.isPropertyAccessExpression(element)) return undefined;
-    const located = TSContext.ts.isPropertyAccessExpression(element) ? element.name : element;
+    if (!this.syntax.is(element, 'Identifier') && !this.syntax.is(element, 'PropertyAccessExpression')) return undefined;
+    const located = this.syntax.is(element, 'PropertyAccessExpression') ? child<ts.Node>(this.syntax, element, 'name') : element;
+    if (located === undefined) return undefined;
     const symbol = this.checker.getSymbolAtLocation(located);
     if (!symbol) return undefined;
     const resolved = this.tokenResolverService.resolveSymbol(symbol);
-    const declaration = resolved.valueDeclaration ?? resolved.declarations?.[0];
-    if (
-      !declaration
-      || !TSContext.ts.isVariableDeclaration(declaration)
-      || !declaration.initializer
-      || !TSContext.ts.isCallExpression(declaration.initializer)
-    ) {
-      return undefined;
-    }
-    const call = declaration.initializer;
+    const call = this.initializerCallOf(resolved.valueDeclaration ?? resolved.declarations?.[0]);
+    if (!call) return undefined;
     return resolveNeoMarker(this.checker, call) === 'definePartialConfig' ? call : undefined;
   }
 
   private getExtendsRefs(configObj: ts.ObjectLiteralExpression): string[] {
     const refs: string[] = [];
-    const extendsProp = this.findProperty(configObj, 'extends');
 
-    if (extendsProp && TSContext.ts.isArrayLiteralExpression(extendsProp.initializer)) {
-      for (const element of extendsProp.initializer.elements) {
-        const name = extendsReferenceName(this.checker, element);
-        if (name) refs.push(name);
-      }
+    for (const element of this.arrayElements(configObj, 'extends') ?? []) {
+      const name = extendsReferenceName(this.syntax, this.checker, element);
+      if (name) refs.push(name);
     }
 
     return refs;
   }
 
   private getUseContainerRef(configObj: ts.ObjectLiteralExpression): string | null {
-    const useContainerProp = this.findProperty(configObj, 'useContainer');
+    const useContainer = this.propertyInitializer(configObj, 'useContainer');
 
-    if (useContainerProp && TSContext.ts.isIdentifier(useContainerProp.initializer)) {
-      return useContainerProp.initializer.text;
+    if (useContainer && this.syntax.is(useContainer, 'Identifier')) {
+      return textOfName(this.syntax, useContainer);
     }
 
     return null;
   }
 
   private getContainerName(configObj: ts.ObjectLiteralExpression): string | undefined {
-    const nameProp = this.findProperty(configObj, 'name');
+    const nameValue = this.propertyInitializer(configObj, 'name');
 
-    if (nameProp && TSContext.ts.isStringLiteral(nameProp.initializer)) {
-      return nameProp.initializer.text;
+    if (nameValue && this.syntax.is(nameValue, 'StringLiteral')) {
+      return textOfName(this.syntax, nameValue);
     }
 
     return undefined;
@@ -778,24 +768,16 @@ export class ConfigCollector implements IConfigCollector {
   private resolveUseContainer(
     configObj: ts.ObjectLiteralExpression,
   ): { kind: 'config'; key: string } | { kind: 'declared'; tokens: Set<string> | undefined } | undefined {
-    const useContainerProp = this.findProperty(configObj, 'useContainer');
-    if (!useContainerProp || !TSContext.ts.isIdentifier(useContainerProp.initializer)) return undefined;
-    const symbol = this.checker.getSymbolAtLocation(useContainerProp.initializer);
+    const useContainer = this.propertyInitializer(configObj, 'useContainer');
+    if (!useContainer || !this.syntax.is(useContainer, 'Identifier')) return undefined;
+    const symbol = this.checker.getSymbolAtLocation(useContainer);
     if (!symbol) return undefined;
     const resolved = this.tokenResolverService.resolveSymbol(symbol);
-    const declaration = resolved.valueDeclaration ?? resolved.declarations?.[0];
-    if (
-      !declaration
-      || !TSContext.ts.isVariableDeclaration(declaration)
-      || !declaration.initializer
-      || !TSContext.ts.isCallExpression(declaration.initializer)
-    ) {
-      return undefined;
-    }
-    const call = declaration.initializer;
+    const call = this.initializerCallOf(resolved.valueDeclaration ?? resolved.declarations?.[0]);
+    if (!call) return undefined;
     const marker = resolveNeoMarker(this.checker, call);
     if (marker === 'defineBuilderConfig' || marker === 'definePartialConfig') {
-      return { kind: 'config', key: containerKeyFor(call, this.context.root) };
+      return { kind: 'config', key: containerKeyFor(this.syntax, call, this.context.root) };
     }
     if (marker === 'declareContainerTokens') {
       return { kind: 'declared', tokens: this.extractDeclaredTokens(call) };
@@ -814,21 +796,21 @@ export class ConfigCollector implements IConfigCollector {
     const marker = markerOf(type);
     const extendsBinding = this.namedValue(configObj, 'extends');
     if (!extendsBinding) return { links, errors };
-    if (!TSContext.ts.isArrayLiteralExpression(extendsBinding.value)) {
+    if (!this.syntax.is(extendsBinding.value, 'ArrayLiteralExpression')) {
       errors.push(inlineShapeError(extendsBinding.value, sourceFile, 'extends', marker));
       return { links, errors };
     }
-    for (const element of extendsBinding.value.elements) {
-      if (TSContext.ts.isSpreadElement(element)) {
+    for (const element of children<ts.Expression>(this.syntax, extendsBinding.value, 'elements')) {
+      if (this.syntax.is(element, 'SpreadElement')) {
         errors.push(inlineShapeError(element, sourceFile, 'an extends element', marker));
         continue;
       }
-      const binding = extendsCaptureText(element);
+      const binding = extendsCaptureText(this.syntax, element);
       const call = binding ? this.partialCallFor(element) : undefined;
       // A definePartialConfig(...) call written in extends is not read: its registrations would be lost.
       if (
         !binding
-        && TSContext.ts.isCallExpression(element)
+        && isKind<ts.CallExpression>(this.syntax, element, 'CallExpression')
         && resolveNeoMarker(this.checker, element) === 'definePartialConfig'
       ) {
         errors.push({
@@ -846,7 +828,7 @@ export class ConfigCollector implements IConfigCollector {
         errors.push(inlineShapeError(element, sourceFile, 'an extends element', marker));
         continue;
       }
-      links.push({ key: containerKeyFor(call, this.context.root), binding });
+      links.push({ key: containerKeyFor(this.syntax, call, this.context.root), binding });
     }
     return { links, errors };
   }
@@ -859,7 +841,7 @@ export class ConfigCollector implements IConfigCollector {
   ): AnalysisError[] {
     const errors: AnalysisError[] = [];
     const remedy = 'Write it as `key: value` with an identifier key.';
-    for (const prop of configObj.properties) {
+    for (const prop of children<ts.ObjectLiteralElementLike>(this.syntax, configObj, 'properties')) {
       if (this.isRefusedConfigProperty(prop)) {
         errors.push(inlineShapeError(prop, sourceFile, 'a configuration property', marker, remedy));
       }
@@ -868,23 +850,23 @@ export class ConfigCollector implements IConfigCollector {
   }
 
   private isRefusedConfigProperty(prop: ts.ObjectLiteralElement): boolean {
-    if (TSContext.ts.isSpreadAssignment(prop)) return true;
-    if (!TSContext.ts.isPropertyAssignment(prop)) return false;
-    return TSContext.ts.isStringLiteral(prop.name) || TSContext.ts.isComputedPropertyName(prop.name);
+    if (this.syntax.is(prop, 'SpreadAssignment')) return true;
+    if (!this.syntax.is(prop, 'PropertyAssignment')) return false;
+    const name = child(this.syntax, prop, 'name');
+    return name !== undefined && (this.syntax.is(name, 'StringLiteral') || this.syntax.is(name, 'ComputedPropertyName'));
   }
 
   /** A property written `name: value`, or the shorthand `name`. */
   private namedValue(obj: ts.ObjectLiteralExpression, name: string): { value: ts.Expression } | undefined {
-    for (const prop of obj.properties) {
-      if (
-        TSContext.ts.isPropertyAssignment(prop)
-        && TSContext.ts.isIdentifier(prop.name)
-        && prop.name.text === name
-      ) {
-        return { value: prop.initializer };
+    for (const prop of children<ts.ObjectLiteralElementLike>(this.syntax, obj, 'properties')) {
+      const propName = child<ts.Identifier>(this.syntax, prop, 'name');
+      if (propName === undefined) continue;
+      if (this.syntax.is(prop, 'PropertyAssignment') && this.syntax.is(propName, 'Identifier') && this.syntax.literalTextOf(propName) === name) {
+        const value = child<ts.Expression>(this.syntax, prop, 'initializer');
+        if (value) return { value };
       }
-      if (TSContext.ts.isShorthandPropertyAssignment(prop) && prop.name.text === name) {
-        return { value: prop.name };
+      if (this.syntax.is(prop, 'ShorthandPropertyAssignment') && this.syntax.literalTextOf(propName) === name) {
+        return { value: propName };
       }
     }
     return undefined;
@@ -897,11 +879,12 @@ export class ConfigCollector implements IConfigCollector {
    * @returns Set of token IDs or undefined if empty
    */
   private extractDeclaredTokens(node: ts.CallExpression): Set<string> | undefined {
-    if (!node.typeArguments || node.typeArguments.length === 0) {
+    const typeArguments = children<ts.TypeNode>(this.syntax, node, 'typeArguments');
+    if (typeArguments.length === 0) {
       return undefined;
     }
 
-    const typeArg = node.typeArguments[0];
+    const typeArg = typeArguments[0];
     const type = this.checker.getTypeFromTypeNode(typeArg);
 
     const tokens = new Set<string>();
@@ -922,16 +905,43 @@ export class ConfigCollector implements IConfigCollector {
     obj: ts.ObjectLiteralExpression,
     name: string
   ): ts.PropertyAssignment | undefined {
-    for (const prop of obj.properties) {
+    for (const prop of children<ts.ObjectLiteralElementLike>(this.syntax, obj, 'properties')) {
+      const propName = child(this.syntax, prop, 'name');
       if (
-        TSContext.ts.isPropertyAssignment(prop) &&
-        TSContext.ts.isIdentifier(prop.name) &&
-        prop.name.text === name
+        isKind<ts.PropertyAssignment>(this.syntax, prop, 'PropertyAssignment') &&
+        propName !== undefined &&
+        this.syntax.is(propName, 'Identifier') &&
+        this.syntax.literalTextOf(propName) === name
       ) {
         return prop;
       }
     }
     return undefined;
+  }
+
+  /** The value of the property `name` written `name: value`. */
+  private propertyInitializer(obj: ts.ObjectLiteralExpression, name: string): ts.Expression | undefined {
+    const prop = this.findProperty(obj, name);
+    return prop ? child<ts.Expression>(this.syntax, prop, 'initializer') : undefined;
+  }
+
+  /** The elements of the property `name` when its value is an array literal. */
+  private arrayElements(obj: ts.ObjectLiteralExpression, name: string): readonly ts.Expression[] | undefined {
+    const value = this.propertyInitializer(obj, name);
+    return value && this.syntax.is(value, 'ArrayLiteralExpression') ? children<ts.Expression>(this.syntax, value, 'elements') : undefined;
+  }
+
+  /** The first argument of a config call, when it is an object literal. */
+  private configObjectOf(call: ts.CallExpression): ts.ObjectLiteralExpression | undefined {
+    const arg = children<ts.Expression>(this.syntax, call, 'arguments')[0];
+    return isKind<ts.ObjectLiteralExpression>(this.syntax, arg, 'ObjectLiteralExpression') ? arg : undefined;
+  }
+
+  /** The call a variable declaration is initialized with, `undefined` for any other declaration. */
+  private initializerCallOf(declaration: ts.Declaration | undefined): ts.CallExpression | undefined {
+    if (!declaration || !this.syntax.is(declaration, 'VariableDeclaration')) return undefined;
+    const initializer = child<ts.Expression>(this.syntax, declaration, 'initializer');
+    return isKind<ts.CallExpression>(this.syntax, initializer, 'CallExpression') ? initializer : undefined;
   }
 
   /**
@@ -956,8 +966,8 @@ export class ConfigCollector implements IConfigCollector {
     }
 
     // Priority 2: Generate a hash using HashUtils
-    const fileName = basename(sourceFile.fileName, '.ts');
-    const configText = configObject.getText();
+    const fileName = basename(this.syntax.fileNameOf(sourceFile), '.ts');
+    const configText = this.syntax.textOf(configObject);
 
     return HashUtils.generateContainerId(fileName, position, configText);
   }
@@ -969,16 +979,11 @@ export class ConfigCollector implements IConfigCollector {
    * @returns The name string or undefined if not present
    */
   private extractConfigName(configObject: ts.ObjectLiteralExpression): string | undefined {
-    for (const prop of configObject.properties) {
-      if (TSContext.ts.isPropertyAssignment(prop) &&
-          TSContext.ts.isIdentifier(prop.name) &&
-          prop.name.text === 'name') {
+    const nameValue = this.propertyInitializer(configObject, 'name');
 
-        // The value should be a string literal
-        if (TSContext.ts.isStringLiteral(prop.initializer)) {
-          return prop.initializer.text;
-        }
-      }
+    // The value should be a string literal
+    if (nameValue && this.syntax.is(nameValue, 'StringLiteral')) {
+      return textOfName(this.syntax, nameValue);
     }
 
     return undefined;
@@ -992,15 +997,15 @@ export class ConfigCollector implements IConfigCollector {
     configObj: ts.ObjectLiteralExpression,
     sourceFile: ts.SourceFile
   ): { tokens: Set<string> | undefined; errors: import('../types').AnalysisError[] } {
-    const expectsProp = this.findProperty(configObj, 'expects');
-    if (!expectsProp || !TSContext.ts.isArrayLiteralExpression(expectsProp.initializer)) {
+    const expects = this.arrayElements(configObj, 'expects');
+    if (!expects) {
       return { tokens: undefined, errors: [] };
     }
 
     const tokenIds = new Set<string>();
     const errors: import('../types').AnalysisError[] = [];
 
-    for (const element of expectsProp.initializer.elements) {
+    for (const element of expects) {
       try {
         const tokenId = this.resolveExpectedTokenId(element);
         if (tokenId) tokenIds.add(tokenId);
@@ -1034,9 +1039,9 @@ export class ConfigCollector implements IConfigCollector {
     optimization: OptimizationTarget,
     configs: Map<string, ConfigGraph>,
   ): void {
-    readRuntimeProfile(configArg, optimization);
-    readInitialization(configArg, optimization);
-    readScopeInputs(configArg, optimization, (expr) => this.scopeInputTokenId(expr), this.registrationSites(config, configs, new Set()));
+    readRuntimeProfile(this.syntax, configArg, optimization);
+    readInitialization(this.syntax, configArg, optimization);
+    readScopeInputs(this.syntax, configArg, optimization, (expr) => this.scopeInputTokenId(expr), this.registrationSites(config, configs, new Set()));
     config.scopeInputs = optimization.scopeInputs;
   }
 

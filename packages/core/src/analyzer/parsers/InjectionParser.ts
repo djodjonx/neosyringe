@@ -1,28 +1,45 @@
 import type * as ts from 'typescript';
 import { TSContext } from '../../TSContext';
+import type { Syntax } from '../../compiler';
 import type { AliasTarget, AnalysisContext, TokenId, AnalysisError, CopiedBinding, FactoryDependency, SourceOrigin, TypeReference } from '../types';
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { TokenResolverService } from '../shared/TokenResolverService';
 import { containerKeyFor } from '../shared/registrationGraph';
-import { resolveNeoMarker } from '../shared/markerProvenance';
+import { resolveNeoMarkerWith } from '../shared/markerProvenance';
 import { ALIAS_FORBIDDEN } from '../shared/registrationKeys';
+import { child, children, isKind, parent as optionalParent } from '../shared/syntaxReads';
 
 export type ParsedRegistrationType = 'explicit' | 'autowire' | 'factory' | 'value' | 'alias';
 
 /** File, start and length of the exact text `node.getText(sourceFile)` returns. */
-function originOf(node: ts.Node, sourceFile: ts.SourceFile): SourceOrigin {
-  const start = node.getStart(sourceFile);
-  return { file: sourceFile.fileName, start, length: node.getEnd() - start };
+function originOf(syntax: Syntax, node: ts.Node, sourceFile: ts.SourceFile): SourceOrigin {
+  const { start, end } = syntax.spanOf(node);
+  return { file: syntax.fileNameOf(sourceFile), start, length: end - start };
 }
 
 /** The text of a plain identifier expression: the name the file binds. Anything else has no single binding. */
-function identifierText(node: ts.Expression | undefined): string | undefined {
-  return node !== undefined && TSContext.ts.isIdentifier(node) ? node.text : undefined;
+function identifierText(syntax: Syntax, node: ts.Expression | undefined): string | undefined {
+  return node !== undefined && syntax.is(node, 'Identifier') ? syntax.literalTextOf(node) : undefined;
 }
 
 /** A class token written as a name (`Db`) or as a member of a namespace import (`t.Db`). */
-function isNamedToken(node: ts.Expression): node is ts.Identifier | ts.PropertyAccessExpression {
-  return TSContext.ts.isIdentifier(node) || TSContext.ts.isPropertyAccessExpression(node);
+function isNamedToken(syntax: Syntax, node: ts.Expression): node is ts.Identifier | ts.PropertyAccessExpression {
+  return syntax.is(node, 'Identifier') || syntax.is(node, 'PropertyAccessExpression');
+}
+
+/** The parent of a node that is not a source file: it always has one. */
+function parentOf(syntax: Syntax, node: ts.Node): ts.Node {
+  return optionalParent<ts.Node>(syntax, node) as ts.Node;
+}
+
+/** The `expression` of a node that always has one (a call, a parenthesised or cast expression, a computed name). */
+function expressionOf(syntax: Syntax, node: ts.Node): ts.Expression {
+  return child<ts.Expression>(syntax, node, 'expression') as ts.Expression;
+}
+
+/** The source file a node sits in. */
+function sourceFileOf(syntax: Syntax, node: ts.Node): ts.SourceFile {
+  return syntax.sourceFileOf(node) as ts.SourceFile;
 }
 
 type ConfigMarker = 'defineBuilderConfig' | 'definePartialConfig';
@@ -119,6 +136,7 @@ function namedToken(resolve: () => TokenId | null): TokenId | null {
  */
 export class InjectionParser {
   constructor(
+    private readonly syntax: Syntax,
     private readonly checker: ts.TypeChecker,
     private readonly tokenResolverService: TokenResolverService,
     private readonly program: ts.Program,
@@ -143,52 +161,51 @@ export class InjectionParser {
     let aliasNode: ts.Expression | undefined;
     const declared = new Set<string>();
 
-    for (const prop of obj.properties) {
-      if (!TSContext.ts.isPropertyAssignment(prop) || !TSContext.ts.isIdentifier(prop.name)) {
-        return this.propertyShapeError(prop, sourceFile, marker);
-      }
-      declared.add(prop.name.text);
+    for (const prop of children<ts.ObjectLiteralElementLike>(this.syntax, obj, 'properties')) {
+      const entry = this.plainAssignment(prop);
+      if (entry === undefined) return this.propertyShapeError(prop, sourceFile, marker);
+      declared.add(entry.name);
 
-      switch (prop.name.text) {
-        case 'useExisting': aliasNode = prop.initializer; break;
-        case 'token': tokenNode = prop.initializer; break;
-        case 'provider': providerNode = prop.initializer; break;
+      switch (entry.name) {
+        case 'useExisting': aliasNode = entry.initializer; break;
+        case 'token': tokenNode = entry.initializer; break;
+        case 'provider': providerNode = entry.initializer; break;
         case 'lifecycle': {
-          const value = this.staticLiteral(prop.initializer);
+          const value = this.staticLiteral(entry.initializer);
           if (value !== 'singleton' && value !== 'transient') {
-            return this.scalarError(prop.initializer, sourceFile, "lifecycle must be a static 'singleton' or 'transient' literal.");
+            return this.scalarError(entry.initializer, sourceFile, "lifecycle must be a static 'singleton' or 'transient' literal.");
           }
           lifecycle = value;
           break;
         }
         case 'useFactory': {
-          const value = this.staticLiteral(prop.initializer);
+          const value = this.staticLiteral(entry.initializer);
           if (value !== true && value !== false) {
-            return this.scalarError(prop.initializer, sourceFile, 'useFactory must be a static true or false literal.');
+            return this.scalarError(entry.initializer, sourceFile, 'useFactory must be a static true or false literal.');
           }
           useFactory = value;
           break;
         }
         case 'scoped': {
-          const value = this.staticLiteral(prop.initializer);
+          const value = this.staticLiteral(entry.initializer);
           if (value !== true && value !== false) {
-            return this.scalarError(prop.initializer, sourceFile, 'scoped must be a static true or false literal.');
+            return this.scalarError(entry.initializer, sourceFile, 'scoped must be a static true or false literal.');
           }
           isScoped = value;
           break;
         }
-        case 'useValue': valueNode = prop.initializer; break;
+        case 'useValue': valueNode = entry.initializer; break;
         case 'multi': {
-          const value = this.staticLiteral(prop.initializer);
+          const value = this.staticLiteral(entry.initializer);
           if (value !== true && value !== false) {
-            return this.scalarError(prop.initializer, sourceFile, 'multi must be a static true or false literal.');
+            return this.scalarError(entry.initializer, sourceFile, 'multi must be a static true or false literal.');
           }
           isMulti = value;
           break;
         }
         case 'ownership': {
           ownershipSeen = true;
-          const value = this.staticLiteral(prop.initializer);
+          const value = this.staticLiteral(entry.initializer);
           ownershipText = value === 'owned' || value === 'borrowed' ? value : undefined;
           break;
         }
@@ -213,7 +230,7 @@ export class InjectionParser {
     // 2. Auto-detect factory if provider is a function literal
     if (
       providerNode &&
-      (TSContext.ts.isArrowFunction(providerNode) || TSContext.ts.isFunctionExpression(providerNode))
+      this.isFunctionLiteral(providerNode)
     ) {
       useFactory = true;
     }
@@ -251,14 +268,14 @@ export class InjectionParser {
     } else {
       const tokenType = this.checker.getTypeAtLocation(tokenNode);
       tokenId = this.tokenResolverService.getTypeIdFromConstructor(tokenType, tokenNode);
-      if (isNamedToken(tokenNode)) {
+      if (isNamedToken(this.syntax, tokenNode)) {
         tokenSymbol = this.checker.getSymbolAtLocation(tokenNode) ?? undefined;
       }
     }
 
     if (!tokenId) return null;
 
-    const tokenText = tokenNode.getText(sourceFile);
+    const tokenText = this.syntax.textOf(tokenNode);
 
     // 4. useValue path
     if (valueNode) {
@@ -299,8 +316,8 @@ export class InjectionParser {
         isMulti,
         isScoped,
         lifecycle: 'singleton',
-        valueSource: valueNode.getText(sourceFile),
-        valueOrigin: originOf(valueNode, sourceFile),
+        valueSource: this.syntax.textOf(valueNode),
+        valueOrigin: originOf(this.syntax, valueNode, sourceFile),
         tokenType: this.interfaceTokenType(resolvedTokenNode),
         useFactory: false,
         isAsync: false,
@@ -359,7 +376,7 @@ export class InjectionParser {
             `provider must be a class name or a namespace member; ${this.unreadableProviderShape(providerNode)} is not read.`,
           );
         }
-      } else if (isNamedToken(tokenNode)) {
+      } else if (isNamedToken(this.syntax, tokenNode)) {
         implementationSymbol = this.checker.getSymbolAtLocation(tokenNode) ?? undefined;
       }
     }
@@ -374,9 +391,9 @@ export class InjectionParser {
     );
 
     const factorySource =
-      registrationType === 'factory' && providerNode ? providerNode.getText(sourceFile) : undefined;
+      registrationType === 'factory' && providerNode ? this.syntax.textOf(providerNode) : undefined;
     const factoryOrigin =
-      registrationType === 'factory' && providerNode ? originOf(providerNode, sourceFile) : undefined;
+      registrationType === 'factory' && providerNode ? originOf(this.syntax, providerNode, sourceFile) : undefined;
 
     // 9. Capture local identifier names for default exports.
     // When `import Auth from './AuthService'` is used, getSymbolAtLocation returns an alias
@@ -385,11 +402,11 @@ export class InjectionParser {
     // the local binding name. We capture it here while we still have the original AST nodes.
     const implementationLocalName = this.resolveDefaultLocalName(
       implementationSymbol,
-      providerNode ?? (isNamedToken(tokenNode) ? tokenNode : undefined)
+      providerNode ?? (isNamedToken(this.syntax, tokenNode) ? tokenNode : undefined)
     );
     const tokenLocalName = this.resolveDefaultLocalName(
       tokenSymbol,
-      isNamedToken(tokenNode) ? tokenNode : undefined
+      isNamedToken(this.syntax, tokenNode) ? tokenNode : undefined
     );
 
     return {
@@ -418,8 +435,8 @@ export class InjectionParser {
       symbolDisposer,
       implementationLocalName,
       tokenLocalName,
-      implementationBinding: identifierText(providerNode ?? tokenNode),
-      tokenBinding: tokenSymbol ? identifierText(tokenNode) : undefined,
+      implementationBinding: identifierText(this.syntax, providerNode ?? tokenNode),
+      tokenBinding: tokenSymbol ? identifierText(this.syntax, tokenNode) : undefined,
       tokenType: isInterfaceToken ? this.interfaceTokenType(resolvedTokenNode) : undefined,
       factoryDependencies,
       opaque,
@@ -470,14 +487,14 @@ export class InjectionParser {
       isInterfaceToken = true;
     } else {
       tokenId = namedToken(() => this.tokenResolverService.getTypeIdFromConstructor(this.checker.getTypeAtLocation(tokenNode), tokenNode));
-      if (isNamedToken(tokenNode)) tokenSymbol = this.checker.getSymbolAtLocation(tokenNode) ?? undefined;
+      if (isNamedToken(this.syntax, tokenNode)) tokenSymbol = this.checker.getSymbolAtLocation(tokenNode) ?? undefined;
     }
     const targetId = namedToken(() => this.tokenResolverService.resolveTokenId(aliasNode));
     if (!tokenId || !targetId) {
       return unsupported('useExisting must name a token: a class, useInterface<T>() or a variable that holds one.');
     }
     const resolvedTarget = this.tokenResolverService.resolveToInitializer(aliasNode) ?? aliasNode;
-    const tokenText = tokenNode.getText(sourceFile);
+    const tokenText = this.syntax.textOf(tokenNode);
     return {
       __kind: 'parsed',
       tokenNode,
@@ -496,8 +513,8 @@ export class InjectionParser {
       registrationType: 'alias',
       isDisposable: false,
       isAsyncDisposable: false,
-      tokenLocalName: this.resolveDefaultLocalName(tokenSymbol, isNamedToken(tokenNode) ? tokenNode : undefined),
-      tokenBinding: tokenSymbol ? identifierText(tokenNode) : undefined,
+      tokenLocalName: this.resolveDefaultLocalName(tokenSymbol, isNamedToken(this.syntax, tokenNode) ? tokenNode : undefined),
+      tokenBinding: tokenSymbol ? identifierText(this.syntax, tokenNode) : undefined,
       tokenType: isInterfaceToken ? this.interfaceTokenType(resolvedTokenNode) : undefined,
       aliasTarget: {
         tokenId: targetId,
@@ -510,15 +527,15 @@ export class InjectionParser {
   private staticLiteral(expr: ts.Expression): string | boolean | undefined {
     let current = expr;
     while (
-      TSContext.ts.isParenthesizedExpression(current)
-      || TSContext.ts.isAsExpression(current)
-      || TSContext.ts.isSatisfiesExpression(current)
+      this.syntax.is(current, 'ParenthesizedExpression')
+      || this.syntax.is(current, 'AsExpression')
+      || this.syntax.is(current, 'SatisfiesExpression')
     ) {
-      current = current.expression;
+      current = expressionOf(this.syntax, current);
     }
-    if (TSContext.ts.isStringLiteralLike(current)) return current.text;
-    if (current.kind === TSContext.ts.SyntaxKind.TrueKeyword) return true;
-    if (current.kind === TSContext.ts.SyntaxKind.FalseKeyword) return false;
+    if (this.syntax.isIn(current, 'StringLiteralLike')) return this.syntax.literalTextOf(current);
+    if (this.syntax.is(current, 'TrueKeyword')) return true;
+    if (this.syntax.is(current, 'FalseKeyword')) return false;
     // Flow type at the use. `const L: Lifecycle = 'transient'` and
     // `const O: 'owned' | 'borrowed' = 'borrowed'` are that literal here.
     // `declare const flag: boolean` and `declare const life: string` are not.
@@ -545,11 +562,10 @@ export class InjectionParser {
 
   /** What the provider is, for the sentence of the error: the shapes people write, else `this expression`. */
   private unreadableProviderShape(node: ts.Expression): string {
-    const ts = TSContext.ts;
-    if (ts.isConditionalExpression(node)) return 'a conditional expression';
-    if (ts.isParenthesizedExpression(node)) return 'a parenthesised expression';
-    if (ts.isAsExpression(node)) return 'an as cast';
-    if (ts.isNonNullExpression(node)) return 'a non-null assertion';
+    if (this.syntax.is(node, 'ConditionalExpression')) return 'a conditional expression';
+    if (this.syntax.is(node, 'ParenthesizedExpression')) return 'a parenthesised expression';
+    if (this.syntax.is(node, 'AsExpression')) return 'an as cast';
+    if (this.syntax.is(node, 'NonNullExpression')) return 'a non-null assertion';
     return 'this expression';
   }
 
@@ -569,10 +585,11 @@ export class InjectionParser {
     registrationNode: ts.ObjectLiteralExpression,
     sourceFile: ts.SourceFile
   ): AnalysisError | null {
-    if (!TSContext.ts.isCallExpression(tokenNode)) return null;
-    if (!tokenNode.typeArguments || tokenNode.typeArguments.length === 0) return null;
+    if (!this.syntax.is(tokenNode, 'CallExpression')) return null;
+    const typeArguments = children<ts.TypeNode>(this.syntax, tokenNode, 'typeArguments');
+    if (typeArguments.length === 0) return null;
 
-    const typeArg = tokenNode.typeArguments[0];
+    const typeArg = typeArguments[0];
     const type = this.checker.getTypeFromTypeNode(typeArg);
     const typeName = this.checker.typeToString(type);
 
@@ -714,8 +731,8 @@ export class InjectionParser {
   /** The type of the computed key of a member (`[Symbol.dispose]`), `undefined` for a member with a plain name. */
   private symbolKeyOf(property: ts.Symbol): ts.Type | undefined {
     for (const declaration of property.declarations ?? []) {
-      const name = TSContext.ts.getNameOfDeclaration(declaration);
-      if (name && TSContext.ts.isComputedPropertyName(name)) return this.checker.getTypeAtLocation(name.expression);
+      const name = this.syntax.nameOfDeclaration(declaration);
+      if (name && this.syntax.is(name, 'ComputedPropertyName')) return this.checker.getTypeAtLocation(expressionOf(this.syntax, name as ts.Node));
     }
     return undefined;
   }
@@ -732,7 +749,7 @@ export class InjectionParser {
   private readDisposalKeys(location: ts.Node): DisposalKeys | null {
     const constructor = this.checker
       .getSymbolsInScope(location, TSContext.ts.SymbolFlags.Value)
-      .find((candidate) => candidate.name === 'Symbol' && (candidate.declarations ?? []).some((declaration) => this.program.isSourceFileDefaultLibrary(declaration.getSourceFile())));
+      .find((candidate) => candidate.name === 'Symbol' && (candidate.declarations ?? []).some((declaration) => this.program.isSourceFileDefaultLibrary(sourceFileOf(this.syntax, declaration))));
     if (!constructor) return null;
     const type = this.checker.getTypeOfSymbolAtLocation(constructor, location);
     const read = (name: string): ts.Type | undefined => {
@@ -753,11 +770,12 @@ export class InjectionParser {
     registrationNode: ts.ObjectLiteralExpression,
     sourceFile: ts.SourceFile
   ): AnalysisError | null {
-    if (!tokenCall.typeArguments || tokenCall.typeArguments.length === 0) return null;
+    const typeArguments = children<ts.TypeNode>(this.syntax, tokenCall, 'typeArguments');
+    if (typeArguments.length === 0) return null;
 
     let expectedType: ts.Type;
     try {
-      expectedType = this.checker.getTypeFromTypeNode(tokenCall.typeArguments[0]);
+      expectedType = this.checker.getTypeFromTypeNode(typeArguments[0]);
     } catch {
       return null;
     }
@@ -807,8 +825,8 @@ export class InjectionParser {
   private isAsyncFunction(node: ts.Expression): boolean {
     const fn = node;
     if (
-      (TSContext.ts.isArrowFunction(fn) || TSContext.ts.isFunctionExpression(fn)) &&
-      fn.modifiers?.some(m => m.kind === TSContext.ts.SyntaxKind.AsyncKeyword)
+      this.isFunctionLiteral(fn) &&
+      this.syntax.hasModifier(fn, 'async')
     ) return true;
     return this.returnsPromiseLike(fn);
   }
@@ -831,9 +849,9 @@ export class InjectionParser {
     sourceFile: ts.SourceFile,
   ): AnalysisError | FactoryContract {
     let dependenciesNode: ts.Expression | undefined;
-    for (const prop of obj.properties) {
-      if (!TSContext.ts.isPropertyAssignment(prop) || !TSContext.ts.isIdentifier(prop.name)) continue;
-      if (prop.name.text === 'dependencies') dependenciesNode = prop.initializer;
+    for (const prop of children<ts.ObjectLiteralElementLike>(this.syntax, obj, 'properties')) {
+      const entry = this.plainAssignment(prop);
+      if (entry?.name === 'dependencies') dependenciesNode = entry.initializer;
     }
 
     const dependenciesMissing = !dependenciesNode;
@@ -861,7 +879,7 @@ export class InjectionParser {
         },
       };
     }
-    if (!dependenciesNode || !TSContext.ts.isArrayLiteralExpression(dependenciesNode)) {
+    if (!dependenciesNode || !isKind<ts.ArrayLiteralExpression>(this.syntax, dependenciesNode, 'ArrayLiteralExpression')) {
       return {
         type: 'unsupported',
         code: 'NEO_CONFIG_UNSUPPORTED',
@@ -890,29 +908,29 @@ export class InjectionParser {
   ): AnalysisError | { __deps: true; deps: FactoryDependency[] } {
     const containerId = this.enclosingContainerId(obj);
     const deps: FactoryDependency[] = [];
-    for (const element of array.elements) {
-      if (TSContext.ts.isSpreadElement(element)) {
+    for (const element of children<ts.Expression>(this.syntax, array, 'elements')) {
+      if (this.syntax.is(element, 'SpreadElement')) {
         return this.unsupportedDependencies(tokenText, obj, sourceFile);
       }
-      if (TSContext.ts.isObjectLiteralExpression(element)) {
+      if (isKind<ts.ObjectLiteralExpression>(this.syntax, element, 'ObjectLiteralExpression')) {
         const tokenExpr = this.allTokenExpression(element);
         if (!tokenExpr) return this.unsupportedDependencies(tokenText, obj, sourceFile);
         const tokenId = this.tokenResolverService.resolveTokenId(tokenExpr);
         if (!tokenId) return this.unsupportedDependencies(tokenText, obj, sourceFile);
-        deps.push({ tokenId, all: true, source: tokenExpr.getText(sourceFile), containerId });
+        deps.push({ tokenId, all: true, source: this.syntax.textOf(tokenExpr), containerId });
         continue;
       }
       const tokenId = this.tokenResolverService.resolveTokenId(element);
       if (!tokenId) return this.unsupportedDependencies(tokenText, obj, sourceFile);
-      deps.push({ tokenId, all: false, source: element.getText(sourceFile), containerId });
+      deps.push({ tokenId, all: false, source: this.syntax.textOf(element), containerId });
     }
     return { __deps: true, deps };
   }
 
   private allTokenExpression(element: ts.ObjectLiteralExpression): ts.Expression | undefined {
-    for (const prop of element.properties) {
-      if (!TSContext.ts.isPropertyAssignment(prop) || !TSContext.ts.isIdentifier(prop.name)) continue;
-      if (prop.name.text === 'all') return prop.initializer;
+    for (const prop of children<ts.ObjectLiteralElementLike>(this.syntax, element, 'properties')) {
+      const entry = this.plainAssignment(prop);
+      if (entry?.name === 'all') return entry.initializer;
     }
     return undefined;
   }
@@ -934,25 +952,27 @@ export class InjectionParser {
   private enclosingContainerId(node: ts.Node): string {
     let current: ts.Node | undefined = node;
     while (current) {
-      if (TSContext.ts.isCallExpression(current) && this.isConfigCallee(current)) {
-        return containerKeyFor(current, this.context.root);
+      if (isKind<ts.CallExpression>(this.syntax, current, 'CallExpression') && this.isConfigCallee(current)) {
+        return containerKeyFor(this.syntax, current, this.context.root);
       }
-      current = current.parent;
+      current = optionalParent<ts.Node>(this.syntax, current);
     }
-    return containerKeyFor(node, this.context.root);
+    return containerKeyFor(this.syntax, node, this.context.root);
   }
 
   private isConfigCallee(call: ts.CallExpression): boolean {
-    const marker = resolveNeoMarker(this.checker, call);
+    const marker = resolveNeoMarkerWith(this.syntax, this.checker, call);
     if (marker === 'defineBuilderConfig' || marker === 'definePartialConfig') return true;
-    const expr = call.expression;
-    if (TSContext.ts.isIdentifier(expr)) {
-      if (expr.text === 'defineBuilderConfig' || expr.text === 'definePartialConfig') return true;
+    const expr = expressionOf(this.syntax, call);
+    if (this.syntax.is(expr, 'Identifier')) {
+      const text = this.syntax.literalTextOf(expr);
+      if (text === 'defineBuilderConfig' || text === 'definePartialConfig') return true;
       const name = this.checker.getSymbolAtLocation(expr)?.getName();
       return name === 'defineBuilderConfig' || name === 'definePartialConfig';
     }
-    if (TSContext.ts.isPropertyAccessExpression(expr)) {
-      return expr.name.text === 'defineBuilderConfig' || expr.name.text === 'definePartialConfig';
+    if (this.syntax.is(expr, 'PropertyAccessExpression')) {
+      const member = this.memberName(expr);
+      return member === 'defineBuilderConfig' || member === 'definePartialConfig';
     }
     return false;
   }
@@ -963,23 +983,24 @@ export class InjectionParser {
     obj: ts.ObjectLiteralExpression,
     sourceFile: ts.SourceFile,
   ): AnalysisError | undefined {
-    if (!TSContext.ts.isArrowFunction(providerNode) && !TSContext.ts.isFunctionExpression(providerNode)) {
+    if (!this.isFunctionLiteral(providerNode)) {
       return undefined;
     }
     const paramSymbol = this.factoryParameterSymbol(providerNode);
     let found = false;
     const visit = (node: ts.Node): void => {
       if (found) return;
-      if (TSContext.ts.isCallExpression(node) && TSContext.ts.isPropertyAccessExpression(node.expression)) {
-        const name = node.expression.name.text;
-        if ((name === 'resolve' || name === 'resolveAll' || name === 'resolveMany') && this.isOtherContainerReceiver(node.expression.expression, paramSymbol)) {
+      const call = this.memberCall(node);
+      if (call !== undefined) {
+        const name = call.method;
+        if ((name === 'resolve' || name === 'resolveAll' || name === 'resolveMany') && this.isOtherContainerReceiver(call.receiver, paramSymbol)) {
           found = true;
           return;
         }
       }
-      TSContext.ts.forEachChild(node, visit);
+      this.eachChild(node, visit);
     };
-    visit(providerNode.body);
+    visit(this.bodyOf(providerNode));
     if (!found) return undefined;
     return {
       type: 'unsupported',
@@ -1003,7 +1024,7 @@ export class InjectionParser {
     tokenText: string,
     sourceFile: ts.SourceFile,
   ): AnalysisError[] {
-    if (!TSContext.ts.isArrowFunction(providerNode) && !TSContext.ts.isFunctionExpression(providerNode)) return [];
+    if (!this.isFunctionLiteral(providerNode)) return [];
     const paramSymbol = this.factoryParameterSymbol(providerNode);
     if (!paramSymbol) return [];
     const errors: AnalysisError[] = [];
@@ -1020,7 +1041,7 @@ export class InjectionParser {
       const entries = deps.filter((dep) => dep.tokenId === tokenId);
       const declaredAll = entries.some((entry) => entry.all);
       if (method === 'resolve' ? entries.length > 0 : declaredAll) return;
-      const tokenSource = token.getText(sourceFile);
+      const tokenSource = this.syntax.textOf(token);
       const message = entries.length === 0
         ? `NEO_UNDECLARED_FACTORY_DEP: factory '${tokenText}' resolves '${tokenSource}', which is not in its dependencies.`
         : `NEO_UNDECLARED_FACTORY_DEP: factory '${tokenText}' calls resolveAll on '${tokenSource}', which dependencies lists without { all }.`;
@@ -1034,25 +1055,25 @@ export class InjectionParser {
       });
     };
     const visit = (node: ts.Node): void => {
+      const call = this.memberCall(node);
       if (
-        TSContext.ts.isCallExpression(node)
-        && TSContext.ts.isPropertyAccessExpression(node.expression)
-        && TSContext.ts.isIdentifier(node.expression.expression)
-        && this.checker.getSymbolAtLocation(node.expression.expression) === paramSymbol
+        call !== undefined
+        && this.syntax.is(call.receiver, 'Identifier')
+        && this.checker.getSymbolAtLocation(call.receiver) === paramSymbol
       ) {
-        const method = node.expression.name.text;
-        const first = node.arguments[0];
+        const method = call.method;
+        const first = children<ts.Expression>(this.syntax, node, 'arguments')[0];
         if ((method === 'resolve' || method === 'resolveAll') && first) {
           check(first, node, method);
-        } else if (method === 'resolveMany' && first && TSContext.ts.isArrayLiteralExpression(first)) {
-          for (const element of first.elements) {
-            if (!TSContext.ts.isSpreadElement(element) && !TSContext.ts.isOmittedExpression(element)) check(element, element, 'resolve');
+        } else if (method === 'resolveMany' && first && this.syntax.is(first, 'ArrayLiteralExpression')) {
+          for (const element of children<ts.Expression>(this.syntax, first, 'elements')) {
+            if (!this.syntax.is(element, 'SpreadElement') && !this.syntax.is(element, 'OmittedExpression')) check(element, element, 'resolve');
           }
         }
       }
-      TSContext.ts.forEachChild(node, visit);
+      this.eachChild(node, visit);
     };
-    visit(providerNode.body);
+    visit(this.bodyOf(providerNode));
     return errors;
   }
 
@@ -1062,9 +1083,9 @@ export class InjectionParser {
    */
   private factoryParameterless(provider: ts.Expression | undefined): true | undefined {
     if (!provider) return undefined;
-    if (!TSContext.ts.isArrowFunction(provider) && !TSContext.ts.isFunctionExpression(provider)) return undefined;
-    if (provider.parameters.length !== 0) return undefined;
-    return this.mentionsArguments(provider.body) ? undefined : true;
+    if (!this.isFunctionLiteral(provider)) return undefined;
+    if (children(this.syntax, provider, 'parameters').length !== 0) return undefined;
+    return this.mentionsArguments(this.bodyOf(provider)) ? undefined : true;
   }
 
   /** `arguments` anywhere in the body, including a nested function, keeps the lease. */
@@ -1072,24 +1093,25 @@ export class InjectionParser {
     let found = false;
     const visit = (node: ts.Node): void => {
       if (found) return;
-      if (TSContext.ts.isIdentifier(node) && node.text === 'arguments') {
+      if (this.syntax.is(node, 'Identifier') && this.syntax.literalTextOf(node) === 'arguments') {
         found = true;
         return;
       }
-      TSContext.ts.forEachChild(node, visit);
+      this.eachChild(node, visit);
     };
     visit(body);
     return found;
   }
 
   private factoryParameterSymbol(provider: ts.ArrowFunction | ts.FunctionExpression): ts.Symbol | undefined {
-    const param = provider.parameters[0];
-    if (!param || !TSContext.ts.isIdentifier(param.name)) return undefined;
-    return this.checker.getSymbolAtLocation(param.name);
+    const param = children<ts.ParameterDeclaration>(this.syntax, provider, 'parameters')[0];
+    const name = param && child<ts.BindingName>(this.syntax, param, 'name');
+    if (!isKind<ts.Identifier>(this.syntax, name, 'Identifier')) return undefined;
+    return this.checker.getSymbolAtLocation(name);
   }
 
   private isOtherContainerReceiver(receiver: ts.Expression, paramSymbol: ts.Symbol | undefined): boolean {
-    if (!TSContext.ts.isIdentifier(receiver)) return false;
+    if (!this.syntax.is(receiver, 'Identifier')) return false;
     const symbol = this.checker.getSymbolAtLocation(receiver);
     if (paramSymbol && symbol === paramSymbol) return false;
     return this.initializerIsConfigCall(receiver, 0);
@@ -1099,19 +1121,20 @@ export class InjectionParser {
     if (depth > 20) return false;
     let current = expr;
     while (
-      TSContext.ts.isParenthesizedExpression(current) ||
-      TSContext.ts.isAsExpression(current) ||
-      TSContext.ts.isTypeAssertionExpression(current) ||
-      (TSContext.ts.isSatisfiesExpression && TSContext.ts.isSatisfiesExpression(current))
+      this.syntax.is(current, 'ParenthesizedExpression') ||
+      this.syntax.is(current, 'AsExpression') ||
+      this.syntax.is(current, 'TypeAssertionExpression') ||
+      this.syntax.is(current, 'SatisfiesExpression')
     ) {
-      current = current.expression;
+      current = expressionOf(this.syntax, current);
     }
-    if (TSContext.ts.isCallExpression(current)) return this.isConfigCallee(current);
-    if (!TSContext.ts.isIdentifier(current)) return false;
+    if (isKind<ts.CallExpression>(this.syntax, current, 'CallExpression')) return this.isConfigCallee(current);
+    if (!this.syntax.is(current, 'Identifier')) return false;
     const symbol = this.checker.getSymbolAtLocation(current);
     const decl = symbol?.getDeclarations()?.[0];
-    if (!decl || !TSContext.ts.isVariableDeclaration(decl) || !decl.initializer) return false;
-    return this.initializerIsConfigCall(decl.initializer, depth + 1);
+    const initializer = decl && this.syntax.is(decl, 'VariableDeclaration') ? child<ts.Expression>(this.syntax, decl, 'initializer') : undefined;
+    if (!initializer) return false;
+    return this.initializerIsConfigCall(initializer, depth + 1);
   }
 
   /**
@@ -1128,9 +1151,9 @@ export class InjectionParser {
    */
   private copiedBindings(expression: ts.Expression): CopiedBinding[] | undefined {
     const api = TSContext.ts;
-    const sourceFile = expression.getSourceFile();
-    const start = expression.getStart(sourceFile);
-    const end = expression.getEnd();
+    const syntax = this.syntax;
+    const sourceFile = sourceFileOf(syntax, expression);
+    const { start, end } = syntax.spanOf(expression);
     const found = new Map<string, {
       file: string;
       exportName?: string;
@@ -1140,35 +1163,35 @@ export class InjectionParser {
     /** A read in a position TypeScript erases: a type reference, a `typeof` query, an `implements` or interface `extends` clause. */
     const inTypePosition = (node: ts.Identifier): boolean => {
       let current: ts.Node = node;
-      while (api.isQualifiedName(current.parent) && current.parent.left === current) current = current.parent;
-      const parent = current.parent;
-      if (api.isTypeReferenceNode(parent)) return parent.typeName === current;
-      if (api.isTypeQueryNode(parent)) return parent.exprName === current;
-      if (api.isExpressionWithTypeArguments(parent)) {
-        const clause = parent.parent;
-        return api.isHeritageClause(clause)
-          && (clause.token === api.SyntaxKind.ImplementsKeyword || api.isInterfaceDeclaration(clause.parent));
+      while (syntax.is(parentOf(syntax, current), 'QualifiedName') && child(syntax, parentOf(syntax, current), 'left') === current) current = parentOf(syntax, current);
+      const parent = parentOf(syntax, current);
+      if (syntax.is(parent, 'TypeReference')) return child(syntax, parent, 'typeName') === current;
+      if (syntax.is(parent, 'TypeQuery')) return child(syntax, parent, 'exprName') === current;
+      if (syntax.is(parent, 'ExpressionWithTypeArguments')) {
+        const clause = parentOf(syntax, parent);
+        return syntax.is(clause, 'HeritageClause')
+          && (syntax.tokenOf(clause) === 'ImplementsKeyword' || syntax.is(parentOf(syntax, clause), 'InterfaceDeclaration'));
       }
       return false;
     };
     const isNameOnly = (node: ts.Identifier): boolean => {
-      const parent = node.parent;
-      if (api.isPropertyAccessExpression(parent)) return parent.name === node;
-      if (api.isQualifiedName(parent)) return parent.right === node;
-      if (api.isBindingElement(parent)) return parent.propertyName === node;
-      if (api.isPropertyAssignment(parent) || api.isMethodDeclaration(parent) || api.isPropertyDeclaration(parent)
-        || api.isPropertySignature(parent) || api.isMethodSignature(parent) || api.isGetAccessorDeclaration(parent)
-        || api.isSetAccessorDeclaration(parent) || api.isEnumMember(parent) || api.isNamedTupleMember(parent)) {
-        return parent.name === node;
+      const parent = parentOf(syntax, node);
+      if (syntax.is(parent, 'PropertyAccessExpression')) return child(syntax, parent, 'name') === node;
+      if (syntax.is(parent, 'QualifiedName')) return child(syntax, parent, 'right') === node;
+      if (syntax.is(parent, 'BindingElement')) return child(syntax, parent, 'propertyName') === node;
+      if (syntax.is(parent, 'PropertyAssignment') || syntax.is(parent, 'MethodDeclaration') || syntax.is(parent, 'PropertyDeclaration')
+        || syntax.is(parent, 'PropertySignature') || syntax.is(parent, 'MethodSignature') || syntax.is(parent, 'GetAccessor')
+        || syntax.is(parent, 'SetAccessor') || syntax.is(parent, 'EnumMember') || syntax.is(parent, 'NamedTupleMember')) {
+        return child(syntax, parent, 'name') === node;
       }
-      return api.isLabeledStatement(parent) || api.isBreakOrContinueStatement(parent) || api.isJsxAttribute(parent);
+      return syntax.is(parent, 'LabeledStatement') || syntax.isIn(parent, 'BreakOrContinueStatement') || syntax.is(parent, 'JsxAttribute');
     };
     const topLevel = (declaration: ts.Declaration): boolean => {
-      const parent = declaration.parent;
-      if (parent === declaration.getSourceFile()) return true;
-      return api.isVariableDeclaration(declaration)
-        && api.isVariableDeclarationList(parent)
-        && parent.parent.parent === declaration.getSourceFile();
+      const parent = parentOf(syntax, declaration);
+      if (parent === sourceFileOf(syntax, declaration)) return true;
+      return syntax.is(declaration, 'VariableDeclaration')
+        && syntax.is(parent, 'VariableDeclarationList')
+        && parentOf(syntax, parentOf(syntax, parent)) === sourceFileOf(syntax, declaration);
     };
     const exportNameOf = (file: ts.SourceFile, target: ts.Symbol): string | undefined => {
       const moduleSymbol = this.checker.getSymbolAtLocation(file);
@@ -1180,35 +1203,35 @@ export class InjectionParser {
       return undefined;
     };
     const visit = (node: ts.Node): void => {
-      if (api.isIdentifier(node) && !isNameOnly(node)) {
-        const shorthand = api.isShorthandPropertyAssignment(node.parent) && node.parent.name === node;
+      if (isKind<ts.Identifier>(syntax, node, 'Identifier') && !isNameOnly(node)) {
+        const shorthand = syntax.is(parentOf(syntax, node), 'ShorthandPropertyAssignment') && child(syntax, parentOf(syntax, node), 'name') === node;
         const symbol = shorthand
-          ? this.checker.getShorthandAssignmentValueSymbol(node.parent)
+          ? this.checker.getShorthandAssignmentValueSymbol(parentOf(syntax, node))
           : this.checker.getSymbolAtLocation(node);
         const declaredInside = symbol?.declarations?.some((declaration) =>
-          declaration.getSourceFile() === sourceFile && declaration.getStart(sourceFile) >= start && declaration.getEnd() <= end);
+          sourceFileOf(syntax, declaration) === sourceFile && syntax.spanOf(declaration).start >= start && syntax.spanOf(declaration).end <= end);
         if (symbol && !declaredInside) {
           const alias = (symbol.flags & api.SymbolFlags.Alias) !== 0;
           const target = alias ? this.checker.getAliasedSymbol(symbol) : symbol;
           const declaration = target.declarations?.[0];
-          const declaringFile = declaration && api.isSourceFile(declaration) ? declaration : declaration?.getSourceFile();
+          const declaringFile = declaration && isKind<ts.SourceFile>(syntax, declaration, 'SourceFile') ? declaration : declaration && sourceFileOf(syntax, declaration);
           const usable = declaration !== undefined && declaringFile !== undefined
-            && !declaringFile.isDeclarationFile
-            && !declaringFile.fileName.includes('/node_modules/')
-            && api.isExternalModule(declaringFile);
+            && !syntax.hasFact(declaringFile, 'isDeclarationFile')
+            && !syntax.fileNameOf(declaringFile).includes('/node_modules/')
+            && syntax.hasFact(declaringFile, 'isExternalModule');
           if (usable && declaration && declaringFile) {
-            const wholeModule = api.isSourceFile(declaration);
+            const wholeModule = syntax.is(declaration, 'SourceFile');
             const exportName = wholeModule ? undefined : (topLevel(declaration) ? exportNameOf(declaringFile, target) : undefined);
             if (wholeModule || exportName !== undefined) {
-              const key = `${declaringFile.fileName}\0${exportName ?? ''}`;
-              const declared = wholeModule ? undefined : api.getNameOfDeclaration(declaration);
-              const localName = declared !== undefined && api.isIdentifier(declared) ? declared.text : undefined;
-              const entry = found.get(key) ?? { file: declaringFile.fileName, exportName, ...(localName === undefined ? {} : { localName }), ranges: [] };
+              const key = `${syntax.fileNameOf(declaringFile)}\0${exportName ?? ''}`;
+              const declared = wholeModule ? undefined : syntax.nameOfDeclaration(declaration);
+              const localName = declared !== undefined && syntax.is(declared, 'Identifier') ? syntax.literalTextOf(declared) : undefined;
+              const entry = found.get(key) ?? { file: syntax.fileNameOf(declaringFile), exportName, ...(localName === undefined ? {} : { localName }), ranges: [] };
               const range: { start: number; end: number; shorthand?: string; type?: true } = {
-                start: node.getStart(sourceFile),
-                end: node.getEnd(),
+                start: syntax.spanOf(node).start,
+                end: syntax.spanOf(node).end,
               };
-              if (shorthand) range.shorthand = node.text;
+              if (shorthand) range.shorthand = syntax.literalTextOf(node);
               if (inTypePosition(node)) range.type = true;
               entry.ranges.push(range);
               found.set(key, entry);
@@ -1216,7 +1239,7 @@ export class InjectionParser {
           }
         }
       }
-      api.forEachChild(node, visit);
+      this.eachChild(node, visit);
     };
     visit(expression);
     return found.size === 0 ? undefined : [...found.values()];
@@ -1230,42 +1253,81 @@ export class InjectionParser {
    */
   private interfaceTokenType(tokenNode: ts.Expression): TypeReference | undefined {
     const ts = TSContext.ts;
-    if (!ts.isCallExpression(tokenNode)) return undefined;
-    const typeNode = tokenNode.typeArguments?.[0];
-    if (!typeNode || !ts.isTypeReferenceNode(typeNode)) return undefined;
-    if ((typeNode.typeArguments?.length ?? 0) > 0 || !ts.isIdentifier(typeNode.typeName)) return undefined;
-    let symbol = this.checker.getSymbolAtLocation(typeNode.typeName);
+    const syntax = this.syntax;
+    if (!syntax.is(tokenNode, 'CallExpression')) return undefined;
+    const typeNode = children<ts.TypeNode>(syntax, tokenNode, 'typeArguments')[0];
+    if (!typeNode || !syntax.is(typeNode, 'TypeReference')) return undefined;
+    const typeName = child<ts.EntityName>(syntax, typeNode, 'typeName');
+    if (children(syntax, typeNode, 'typeArguments').length > 0 || !isKind<ts.Identifier>(syntax, typeName, 'Identifier')) return undefined;
+    let symbol = this.checker.getSymbolAtLocation(typeName);
     if (symbol && (symbol.flags & ts.SymbolFlags.Alias) !== 0) symbol = this.checker.getAliasedSymbol(symbol);
     const declaration = symbol?.declarations?.[0];
     if (!symbol || !declaration) return undefined;
-    const named = ts.isInterfaceDeclaration(declaration)
-      || ts.isTypeAliasDeclaration(declaration)
-      || ts.isClassDeclaration(declaration)
-      || ts.isEnumDeclaration(declaration);
-    if (!named || declaration.parent !== declaration.getSourceFile()) return undefined;
-    if (!ts.isEnumDeclaration(declaration) && (declaration.typeParameters?.length ?? 0) > 0) return undefined;
-    const file = declaration.getSourceFile();
+    const named = syntax.is(declaration, 'InterfaceDeclaration')
+      || syntax.is(declaration, 'TypeAliasDeclaration')
+      || syntax.is(declaration, 'ClassDeclaration')
+      || syntax.is(declaration, 'EnumDeclaration');
+    if (!named || parentOf(syntax, declaration) !== sourceFileOf(syntax, declaration)) return undefined;
+    if (!syntax.is(declaration, 'EnumDeclaration') && children(syntax, declaration, 'typeParameters').length > 0) return undefined;
+    const file = sourceFileOf(syntax, declaration);
+    const fileName = syntax.fileNameOf(file);
     const name = symbol.getName();
-    if (!ts.isExternalModule(file)) return { name, file: file.fileName, global: true };
+    if (!syntax.hasFact(file, 'isExternalModule')) return { name, file: fileName, global: true };
     const moduleSymbol = this.checker.getSymbolAtLocation(file);
-    if (!moduleSymbol) return { name, file: file.fileName };
+    if (!moduleSymbol) return { name, file: fileName };
     for (const exported of this.checker.getExportsOfModule(moduleSymbol)) {
       const target = (exported.flags & ts.SymbolFlags.Alias) !== 0 ? this.checker.getAliasedSymbol(exported) : exported;
-      if (target === symbol) return { name, file: file.fileName, exportName: exported.getName() };
+      if (target === symbol) return { name, file: fileName, exportName: exported.getName() };
     }
-    return { name, file: file.fileName };
+    return { name, file: fileName };
+  }
+
+  /** `key: value` with an identifier key: its name and its initializer. `undefined` for any other property shape. */
+  private plainAssignment(prop: ts.ObjectLiteralElementLike): { name: string; initializer: ts.Expression } | undefined {
+    if (!this.syntax.is(prop, 'PropertyAssignment')) return undefined;
+    const key = child(this.syntax, prop, 'name');
+    const initializer = child<ts.Expression>(this.syntax, prop, 'initializer');
+    if (key === undefined || !this.syntax.is(key, 'Identifier') || initializer === undefined) return undefined;
+    return { name: this.syntax.literalTextOf(key) ?? '', initializer };
+  }
+
+  private isFunctionLiteral(node: ts.Node): node is ts.ArrowFunction | ts.FunctionExpression {
+    return this.syntax.is(node, 'ArrowFunction') || this.syntax.is(node, 'FunctionExpression');
+  }
+
+  private bodyOf(fn: ts.ArrowFunction | ts.FunctionExpression): ts.Node {
+    return child<ts.Node>(this.syntax, fn, 'body') as ts.Node;
+  }
+
+  /** The name a property access reads (`a.name`). */
+  private memberName(access: ts.Node): string | undefined {
+    const name = child(this.syntax, access, 'name');
+    return name === undefined ? undefined : this.syntax.literalTextOf(name);
+  }
+
+  /** `receiver.method(...)`: the receiver, the method name and the call, or `undefined` for any other node. */
+  private memberCall(node: ts.Node): { receiver: ts.Expression; method: string } | undefined {
+    if (!this.syntax.is(node, 'CallExpression')) return undefined;
+    const callee = expressionOf(this.syntax, node);
+    if (!this.syntax.is(callee, 'PropertyAccessExpression')) return undefined;
+    return { receiver: expressionOf(this.syntax, callee), method: this.memberName(callee) ?? '' };
+  }
+
+  /** `ts.forEachChild` through the port; the visit result is ignored by both. */
+  private eachChild(node: ts.Node, visit: (node: ts.Node) => void): void {
+    this.syntax.forEachChild(node, (next) => visit(next as ts.Node));
   }
 
   private resolveDefaultLocalName(
     symbol: ts.Symbol | undefined,
     identifierNode: ts.Expression | undefined
   ): string | undefined {
-    if (!symbol || !identifierNode || !TSContext.ts.isIdentifier(identifierNode)) return undefined;
+    if (!symbol || !identifierNode || !this.syntax.is(identifierNode, 'Identifier')) return undefined;
     if (!(symbol.flags & TSContext.ts.SymbolFlags.Alias)) return undefined;
 
     const aliased = this.checker.getAliasedSymbol(symbol);
     if (aliased.getName() !== 'default') return undefined;
 
-    return (identifierNode as ts.Identifier).text;
+    return this.syntax.literalTextOf(identifierNode);
   }
 }

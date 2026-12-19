@@ -1,6 +1,7 @@
 import type * as ts from 'typescript';
-import { TSContext } from '../../TSContext';
+import type { Syntax } from '../../compiler';
 import type { AnalysisError } from '../types';
+import { child, children, parent as parentOf } from './syntaxReads';
 
 /**
  * The keys an alias (`useExisting`) cannot carry, in the order the message lists them. An alias owns nothing: the
@@ -44,11 +45,17 @@ export function closestRegistrationKey(name: string): string | undefined {
 }
 
 /** One `NEO_CONFIG_UNSUPPORTED` per identifier key of the registration `obj` that is not a registration key, at the key. */
-export function unknownKeyErrors(obj: ts.ObjectLiteralExpression, sourceFile: ts.SourceFile): AnalysisError[] {
+export function unknownKeyErrors(
+  syntax: Syntax,
+  obj: ts.ObjectLiteralExpression,
+  sourceFile: ts.SourceFile,
+): AnalysisError[] {
   const errors: AnalysisError[] = [];
-  for (const prop of obj.properties) {
-    if (!TSContext.ts.isPropertyAssignment(prop) || !TSContext.ts.isIdentifier(prop.name)) continue;
-    const name = prop.name.text;
+  for (const prop of children(syntax, obj, 'properties')) {
+    if (!syntax.is(prop, 'PropertyAssignment')) continue;
+    const key = child<ts.Identifier>(syntax, prop, 'name');
+    if (key === undefined || !syntax.is(key, 'Identifier')) continue;
+    const name = syntax.literalTextOf(key) ?? '';
     if (REGISTRATION_KEYS.includes(name)) continue;
     const close = closestRegistrationKey(name);
     const suggestion = close === undefined ? '' : ` Did you mean '${close}'?`;
@@ -56,7 +63,7 @@ export function unknownKeyErrors(obj: ts.ObjectLiteralExpression, sourceFile: ts
       type: 'unsupported',
       code: 'NEO_CONFIG_UNSUPPORTED',
       message: `NEO_CONFIG_UNSUPPORTED: unknown registration key '${name}'.${suggestion} Known keys: ${REGISTRATION_KEYS.join(', ')}.`,
-      node: prop.name,
+      node: key,
       sourceFile,
     });
   }
@@ -64,11 +71,11 @@ export function unknownKeyErrors(obj: ts.ObjectLiteralExpression, sourceFile: ts
 }
 
 /** True when `node` is the name of a property of the registration `obj`: where `unknownKeyErrors` reports. */
-export function isRegistrationKeyNode(node: ts.Node, obj: ts.Node): boolean {
-  const parent = node.parent;
-  return TSContext.ts.isIdentifier(node)
+export function isRegistrationKeyNode(syntax: Syntax, node: ts.Node, obj: ts.Node): boolean {
+  const parent = parentOf(syntax, node);
+  return syntax.is(node, 'Identifier')
     && parent !== undefined
-    && TSContext.ts.isPropertyAssignment(parent)
-    && parent.name === node
-    && parent.parent === obj;
+    && syntax.is(parent, 'PropertyAssignment')
+    && child(syntax, parent, 'name') === node
+    && parentOf(syntax, parent) === obj;
 }

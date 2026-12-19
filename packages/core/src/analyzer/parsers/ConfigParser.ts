@@ -1,7 +1,8 @@
 import type * as ts from 'typescript';
-import { TSContext } from '../../TSContext';
+import type { Syntax } from '../../compiler';
 import { NeoTokenError } from '../errors/NeoTokenError';
 import type { AnalysisError, DependencyGraph, DependencyNode, DiagnosticReason, RetentionReason, ScopeInput, TokenId, ValidationMode } from '../types';
+import { child, children, isKind } from '../shared/syntaxReads';
 import { getSimpleName } from '../utils/TokenUtils';
 
 /*
@@ -30,25 +31,38 @@ export interface OptimizationTarget {
   errors?: AnalysisError[];
 }
 
-function unwrapExpression(expr: ts.Expression): ts.Expression {
+function unwrapExpression(syntax: Syntax, expr: ts.Expression): ts.Expression {
   let current = expr;
   while (
-    TSContext.ts.isAsExpression(current)
-    || TSContext.ts.isParenthesizedExpression(current)
-    || TSContext.ts.isSatisfiesExpression(current)
+    syntax.is(current, 'AsExpression')
+    || syntax.is(current, 'ParenthesizedExpression')
+    || syntax.is(current, 'SatisfiesExpression')
   ) {
-    current = current.expression;
+    const inner = child<ts.Expression>(syntax, current, 'expression');
+    if (inner === undefined) break;
+    current = inner;
   }
   return current;
 }
 
-function namedInitializer(obj: ts.ObjectLiteralExpression, name: string): ts.Expression | undefined {
-  for (const prop of obj.properties) {
-    if (!prop.name || !TSContext.ts.isIdentifier(prop.name) || prop.name.text !== name) continue;
-    if (TSContext.ts.isPropertyAssignment(prop)) return prop.initializer;
-    if (TSContext.ts.isShorthandPropertyAssignment(prop)) return prop.name;
+function isUndefinedIdentifier(syntax: Syntax, node: ts.Node): boolean {
+  return syntax.is(node, 'Identifier') && syntax.literalTextOf(node) === 'undefined';
+}
+
+function namedInitializer(syntax: Syntax, obj: ts.ObjectLiteralExpression, name: string): ts.Expression | undefined {
+  for (const prop of children<ts.ObjectLiteralElementLike>(syntax, obj, 'properties')) {
+    const propName = child<ts.PropertyName>(syntax, prop, 'name');
+    if (!propName || !syntax.is(propName, 'Identifier') || syntax.literalTextOf(propName) !== name) continue;
+    if (syntax.is(prop, 'PropertyAssignment')) return child<ts.Expression>(syntax, prop, 'initializer');
+    if (syntax.is(prop, 'ShorthandPropertyAssignment')) return propName as ts.Identifier;
   }
   return undefined;
+}
+
+/** Tokens a root list is checked against: those registered, and for `eager` those that are aliases. */
+export interface RootScope {
+  known: ReadonlySet<TokenId>;
+  aliases?: ReadonlySet<TokenId>;
 }
 
 function pushConfigError(target: OptimizationTarget, error: AnalysisError): void {
@@ -61,17 +75,17 @@ function pushConfigError(target: OptimizationTarget, error: AnalysisError): void
  * ADR006 lines 9-14. 04-api-et-diagnostics.md line 202.
  */
 export function readOptimization(
+  syntax: Syntax,
   configObj: ts.ObjectLiteralExpression,
   target: OptimizationTarget,
-  known: ReadonlySet<TokenId>,
+  scope: RootScope,
   resolve: (expr: ts.Expression) => TokenId | null,
-  aliases: ReadonlySet<TokenId> = new Set(),
 ): void {
-  const optimization = namedInitializer(configObj, 'optimization');
+  const optimization = namedInitializer(syntax, configObj, 'optimization');
   if (!optimization) return;
-  const sourceFile = configObj.getSourceFile();
-  const body = unwrapExpression(optimization);
-  if (!TSContext.ts.isObjectLiteralExpression(body)) {
+  const sourceFile = syntax.sourceFileOf(configObj) as ts.SourceFile;
+  const body = unwrapExpression(syntax, optimization);
+  if (!isKind<ts.ObjectLiteralExpression>(syntax, body, 'ObjectLiteralExpression')) {
     pushConfigError(target, {
       type: 'unsupported',
       code: 'NEO_CONFIG_UNSUPPORTED',
@@ -81,9 +95,9 @@ export function readOptimization(
     });
     return;
   }
-  const modeNode = namedInitializer(body, 'mode');
-  const modeExpr = modeNode ? unwrapExpression(modeNode) : undefined;
-  if (modeNode && !(modeExpr && TSContext.ts.isStringLiteral(modeExpr))) {
+  const modeNode = namedInitializer(syntax, body, 'mode');
+  const modeExpr = modeNode ? unwrapExpression(syntax, modeNode) : undefined;
+  if (modeNode && !(modeExpr && syntax.is(modeExpr, 'StringLiteral'))) {
     pushConfigError(target, {
       type: 'unsupported',
       code: 'NEO_CONFIG_UNSUPPORTED',
@@ -93,7 +107,7 @@ export function readOptimization(
     });
     return;
   }
-  const modeText = modeExpr && TSContext.ts.isStringLiteral(modeExpr) ? modeExpr.text : undefined;
+  const modeText = modeExpr && syntax.is(modeExpr, 'StringLiteral') ? syntax.literalTextOf(modeExpr) : undefined;
   if (modeText !== undefined && modeText !== 'open' && modeText !== 'closed') {
     pushConfigError(target, {
       type: 'unsupported',
@@ -106,8 +120,8 @@ export function readOptimization(
     return;
   }
   const mode = modeText === 'closed' ? 'closed' : 'open';
-  const rootsNode = namedInitializer(body, 'roots');
-  const eagerNode = namedInitializer(body, 'eager');
+  const rootsNode = namedInitializer(syntax, body, 'roots');
+  const eagerNode = namedInitializer(syntax, body, 'eager');
   if (mode === 'open' && (rootsNode || eagerNode)) {
     pushConfigError(target, {
       type: 'unsupported',
@@ -123,8 +137,8 @@ export function readOptimization(
     target.optimizationMode = 'open';
     return;
   }
-  const roots = readRootList(rootsNode, known, resolve, sourceFile, target);
-  const eager = readRootList(eagerNode, known, resolve, sourceFile, target, aliases);
+  const roots = readRootList(syntax, rootsNode, { known: scope.known }, resolve, sourceFile, target);
+  const eager = readRootList(syntax, eagerNode, scope, resolve, sourceFile, target);
   if (!roots) return;
   target.optimizationMode = 'closed';
   target.publicRoots = roots.filter((item) => !item.all).map((item) => item.id);
@@ -133,8 +147,8 @@ export function readOptimization(
 }
 
 /** `name` and `'name'` are the same property. Anything else is not a literal name. */
-function literalPropertyName(name: ts.PropertyName): string | undefined {
-  if (TSContext.ts.isIdentifier(name) || TSContext.ts.isStringLiteral(name)) return name.text;
+function literalPropertyName(syntax: Syntax, name: ts.PropertyName): string | undefined {
+  if (syntax.is(name, 'Identifier') || syntax.is(name, 'StringLiteral')) return syntax.literalTextOf(name);
   return undefined;
 }
 
@@ -143,17 +157,19 @@ function literalPropertyName(name: ts.PropertyName): string | undefined {
  * property, so it is reported as `opaque` instead of being skipped.
  */
 function literalMember(
+  syntax: Syntax,
   obj: ts.ObjectLiteralExpression,
   name: string,
 ): { initializer?: ts.Expression; opaque?: ts.Node } {
   let initializer: ts.Expression | undefined;
-  for (const prop of obj.properties) {
-    if (TSContext.ts.isSpreadAssignment(prop)) return { opaque: prop };
-    if (!prop.name) continue;
-    if (TSContext.ts.isComputedPropertyName(prop.name)) return { opaque: prop };
-    if (literalPropertyName(prop.name) !== name) continue;
-    if (TSContext.ts.isPropertyAssignment(prop)) initializer = prop.initializer;
-    else if (TSContext.ts.isShorthandPropertyAssignment(prop)) initializer = prop.name;
+  for (const prop of children<ts.ObjectLiteralElementLike>(syntax, obj, 'properties')) {
+    if (syntax.is(prop, 'SpreadAssignment')) return { opaque: prop };
+    const propName = child<ts.PropertyName>(syntax, prop, 'name');
+    if (!propName) continue;
+    if (syntax.is(propName, 'ComputedPropertyName')) return { opaque: prop };
+    if (literalPropertyName(syntax, propName) !== name) continue;
+    if (syntax.is(prop, 'PropertyAssignment')) initializer = child<ts.Expression>(syntax, prop, 'initializer');
+    else if (syntax.is(prop, 'ShorthandPropertyAssignment')) initializer = propName as ts.Identifier;
     else return { opaque: prop };
   }
   return { initializer };
@@ -164,13 +180,14 @@ function literalMember(
  * full profile. 04-api-et-diagnostics.md "BuilderConfig et profils".
  */
 export function readRuntimeProfile(
+  syntax: Syntax,
   configObj: ts.ObjectLiteralExpression,
   target: OptimizationTarget,
 ): void {
-  const runtime = literalMember(configObj, 'runtime').initializer;
+  const runtime = literalMember(syntax, configObj, 'runtime').initializer;
   if (!runtime) return;
-  const sourceFile = configObj.getSourceFile();
-  const body = unwrapExpression(runtime);
+  const sourceFile = syntax.sourceFileOf(configObj) as ts.SourceFile;
+  const body = unwrapExpression(syntax, runtime);
   const unsupported = (node: ts.Node, message: string): void => {
     pushConfigError(target, {
       type: 'unsupported',
@@ -181,25 +198,26 @@ export function readRuntimeProfile(
     });
   };
   const profileMessage = "NEO_CONFIG_UNSUPPORTED: runtime.profile must be the string literal 'full' or 'minimal'.";
-  if (TSContext.ts.isIdentifier(body) && body.text === 'undefined') return;
-  if (!TSContext.ts.isObjectLiteralExpression(body)) {
+  if (isUndefinedIdentifier(syntax, body)) return;
+  if (!isKind<ts.ObjectLiteralExpression>(syntax, body, 'ObjectLiteralExpression')) {
     unsupported(runtime, profileMessage);
     return;
   }
-  const member = literalMember(body, 'profile');
+  const member = literalMember(syntax, body, 'profile');
   if (member.opaque) {
     unsupported(member.opaque, 'NEO_CONFIG_UNSUPPORTED: runtime must be an object literal without spread or computed members.');
     return;
   }
   const profileNode = member.initializer;
   if (!profileNode) return;
-  const profile = unwrapExpression(profileNode);
-  if (TSContext.ts.isIdentifier(profile) && profile.text === 'undefined') return;
-  if (!TSContext.ts.isStringLiteral(profile) || (profile.text !== 'full' && profile.text !== 'minimal')) {
+  const profile = unwrapExpression(syntax, profileNode);
+  if (isUndefinedIdentifier(syntax, profile)) return;
+  const profileText = syntax.is(profile, 'StringLiteral') ? syntax.literalTextOf(profile) : undefined;
+  if (profileText !== 'full' && profileText !== 'minimal') {
     unsupported(profileNode, profileMessage);
     return;
   }
-  target.runtimeProfile = profile.text;
+  target.runtimeProfile = profileText;
 }
 
 const INITIALIZATION_MESSAGE = 'NEO_CONFIG_UNSUPPORTED: initialization.concurrency must be a positive integer literal';
@@ -216,12 +234,13 @@ export const PARTIAL_INITIALIZATION_MESSAGE =
  * is not an object literal. The value is read at build time: it is never an argument of `initialize()`.
  */
 export function readInitialization(
+  syntax: Syntax,
   configObj: ts.ObjectLiteralExpression,
   target: OptimizationTarget,
 ): void {
-  const initialization = literalMember(configObj, 'initialization').initializer;
+  const initialization = literalMember(syntax, configObj, 'initialization').initializer;
   if (!initialization) return;
-  const sourceFile = configObj.getSourceFile();
+  const sourceFile = syntax.sourceFileOf(configObj) as ts.SourceFile;
   const unsupported = (node: ts.Node, reason: string): void => {
     pushConfigError(target, {
       type: 'unsupported',
@@ -231,26 +250,26 @@ export function readInitialization(
       sourceFile,
     });
   };
-  const body = unwrapExpression(initialization);
-  if (TSContext.ts.isIdentifier(body) && body.text === 'undefined') return;
-  if (!TSContext.ts.isObjectLiteralExpression(body)) {
+  const body = unwrapExpression(syntax, initialization);
+  if (isUndefinedIdentifier(syntax, body)) return;
+  if (!isKind<ts.ObjectLiteralExpression>(syntax, body, 'ObjectLiteralExpression')) {
     unsupported(initialization, 'initialization must be an object literal');
     return;
   }
-  const member = literalMember(body, 'concurrency');
+  const member = literalMember(syntax, body, 'concurrency');
   if (member.opaque) {
     unsupported(member.opaque, 'initialization must be an object literal without spread or computed members');
     return;
   }
   const valueNode = member.initializer;
   if (!valueNode) return;
-  const value = unwrapExpression(valueNode);
-  if (TSContext.ts.isIdentifier(value) && value.text === 'undefined') return;
-  if (!TSContext.ts.isNumericLiteral(value)) {
+  const value = unwrapExpression(syntax, valueNode);
+  if (isUndefinedIdentifier(syntax, value)) return;
+  if (!syntax.is(value, 'NumericLiteral')) {
     unsupported(valueNode, 'a number literal is required');
     return;
   }
-  const count = Number(value.text);
+  const count = Number(syntax.literalTextOf(value));
   if (!Number.isSafeInteger(count) || count < 1) {
     unsupported(valueNode, 'the number must be an integer of at least 1');
     return;
@@ -278,16 +297,18 @@ export const PARTIAL_SCOPE_INPUTS_MESSAGE =
  * for anything else. `registered` maps each token a registration provides to the registration.
  */
 export function readScopeInputs(
+  syntax: Syntax,
   configObj: ts.ObjectLiteralExpression,
   target: OptimizationTarget,
   classify: (expr: ts.Expression) => TokenId | undefined,
   registered: ReadonlyMap<TokenId, ts.Node>,
 ): void {
-  const initializer = literalMember(configObj, 'scopeInputs').initializer;
+  const initializer = literalMember(syntax, configObj, 'scopeInputs').initializer;
   if (!initializer) return;
-  const sourceFile = configObj.getSourceFile();
-  const list = unwrapExpression(initializer);
-  if (!TSContext.ts.isArrayLiteralExpression(list) || list.elements.some((element) => TSContext.ts.isSpreadElement(element))) {
+  const sourceFile = syntax.sourceFileOf(configObj) as ts.SourceFile;
+  const list = unwrapExpression(syntax, initializer);
+  const items = syntax.is(list, 'ArrayLiteralExpression') ? children<ts.Expression>(syntax, list, 'elements') : undefined;
+  if (!items || items.some((element) => syntax.is(element, 'SpreadElement'))) {
     pushConfigError(target, {
       type: 'unsupported',
       code: 'NEO_CONFIG_UNSUPPORTED',
@@ -299,14 +320,14 @@ export function readScopeInputs(
   }
   const inputs: ScopeInput[] = [];
   const seen = new Set<TokenId>();
-  for (const element of list.elements) {
-    const expr = unwrapExpression(element);
+  for (const element of items) {
+    const expr = unwrapExpression(syntax, element);
     const tokenId = classify(expr);
     if (tokenId === undefined) {
       pushConfigError(target, {
         type: 'unsupported',
         code: 'NEO_CONFIG_UNSUPPORTED',
-        message: TSContext.ts.isObjectLiteralExpression(expr) ? SCOPE_INPUT_OBJECT_MESSAGE : SCOPE_INPUTS_MESSAGE,
+        message: syntax.is(expr, 'ObjectLiteralExpression') ? SCOPE_INPUT_OBJECT_MESSAGE : SCOPE_INPUTS_MESSAGE,
         node: element,
         sourceFile,
       });
@@ -330,7 +351,7 @@ export function readScopeInputs(
         code: 'NEO_DUPLICATE_PROVIDER',
         message: `Duplicate registration: '${getSimpleName(tokenId)}' is a scope input, and this registration provides it too.`,
         node: registration,
-        sourceFile: registration.getSourceFile(),
+        sourceFile: syntax.sourceFileOf(registration) as ts.SourceFile,
       });
       continue;
     }
@@ -340,16 +361,16 @@ export function readScopeInputs(
 }
 
 function readRootList(
+  syntax: Syntax,
   node: ts.Expression | undefined,
-  known: ReadonlySet<TokenId>,
+  scope: RootScope,
   resolve: (expr: ts.Expression) => TokenId | null,
   sourceFile: ts.SourceFile,
   target: OptimizationTarget,
-  aliases: ReadonlySet<TokenId> = new Set(),
 ): Array<{ id: TokenId; all: boolean }> | undefined {
   if (!node) return undefined;
-  const list = unwrapExpression(node);
-  if (!TSContext.ts.isArrayLiteralExpression(list)) {
+  const list = unwrapExpression(syntax, node);
+  if (!syntax.is(list, 'ArrayLiteralExpression')) {
     pushConfigError(target, {
       type: 'unsupported',
       code: 'NEO_CONFIG_UNSUPPORTED',
@@ -360,8 +381,8 @@ function readRootList(
     return undefined;
   }
   const refs: Array<{ id: TokenId; all: boolean }> = [];
-  for (const element of list.elements) {
-    if (TSContext.ts.isSpreadElement(element)) {
+  for (const element of children<ts.Expression>(syntax, list, 'elements')) {
+    if (syntax.is(element, 'SpreadElement')) {
       pushConfigError(target, {
         type: 'unsupported',
         code: 'NEO_CONFIG_UNSUPPORTED',
@@ -373,7 +394,7 @@ function readRootList(
     }
     let ref: ReturnType<typeof readOneRoot>;
     try {
-      ref = readOneRoot(element, resolve);
+      ref = readOneRoot(syntax, element, resolve);
     } catch (error) {
       // An interface token the build cannot follow is refused at the token, like every other read site.
       if (!(error instanceof NeoTokenError) || error.reason === undefined) throw error;
@@ -397,7 +418,7 @@ function readRootList(
       });
       return undefined;
     }
-    if (!known.has(ref.id)) {
+    if (!scope.known.has(ref.id)) {
       pushConfigError(target, {
         type: 'missing',
         code: 'NEO_MISSING_PROVIDER',
@@ -408,7 +429,7 @@ function readRootList(
       continue;
     }
     // An alias is not built by the container: it has no provider an eager root could construct. List its target.
-    if (!ref.all && aliases.has(ref.id)) {
+    if (!ref.all && scope.aliases?.has(ref.id)) {
       pushConfigError(target, {
         type: 'unsupported',
         code: 'NEO_CONFIG_UNSUPPORTED',
@@ -425,14 +446,15 @@ function readRootList(
 }
 
 function readOneRoot(
+  syntax: Syntax,
   element: ts.Expression,
   resolve: (expr: ts.Expression) => TokenId | null,
 ): { id: TokenId; all: boolean } | undefined {
-  const expr = unwrapExpression(element);
-  if (TSContext.ts.isObjectLiteralExpression(expr)) {
-    const allNode = namedInitializer(expr, 'all');
-    if (!allNode || expr.properties.length !== 1) return undefined;
-    const id = resolve(unwrapExpression(allNode));
+  const expr = unwrapExpression(syntax, element);
+  if (isKind<ts.ObjectLiteralExpression>(syntax, expr, 'ObjectLiteralExpression')) {
+    const allNode = namedInitializer(syntax, expr, 'all');
+    if (!allNode || children(syntax, expr, 'properties').length !== 1) return undefined;
+    const id = resolve(unwrapExpression(syntax, allNode));
     return id ? { id, all: true } : undefined;
   }
   const id = resolve(expr);

@@ -1,4 +1,5 @@
 import type * as ts from 'typescript';
+import type { Syntax } from '../../compiler';
 import type { AnalysisError, ConfigGraph, DependencyGraph, DependencyNode, ServiceDefinition, TokenId } from '../types';
 import type { IValidator, ValidationContext } from './Validator';
 import { getSimpleName } from '../utils/TokenUtils';
@@ -94,7 +95,10 @@ export class DisposableTransientCaptureValidator implements IValidator {
   private siteGraph: DependencyGraph | undefined;
   private container: CaptureSite = { label: 'container' };
 
-  constructor(private readonly validation: 'strict' | 'compatible') {}
+  constructor(
+    private readonly syntax: Syntax,
+    private readonly validation: 'strict' | 'compatible',
+  ) {}
 
   validate(config: ConfigGraph, context: ValidationContext): AnalysisError[] {
     this.parentTokens = undefined;
@@ -172,7 +176,7 @@ export class DisposableTransientCaptureValidator implements IValidator {
       ownership: service.ownership,
       edges: captureEdgesOf(service),
       node: service.registrationNode,
-      sourceFile: service.registrationNode.getSourceFile(),
+      sourceFile: this.syntax.sourceFileOf(service.registrationNode) as ts.SourceFile,
       fromParent,
     };
   }
@@ -290,7 +294,7 @@ export class DisposableTransientCaptureValidator implements IValidator {
     errors: AnalysisError[],
     reported: Set<string>,
   ): void {
-    const key = `${captor.node.getStart()}\0${captured.tokenId}`;
+    const key = `${this.syntax.spanOf(captor.node).start}\0${captured.tokenId}`;
     if (reported.has(key)) return;
     reported.add(key);
     errors.push(this.makeError(captor, captured, chain));

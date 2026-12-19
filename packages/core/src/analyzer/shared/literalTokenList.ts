@@ -1,5 +1,6 @@
 import type * as ts from 'typescript';
-import { TSContext } from '../../TSContext';
+import type { Syntax } from '../../compiler';
+import { child, children } from './syntaxReads';
 
 /**
  * The tokens of a `resolveMany` call, when the call states them.
@@ -10,17 +11,18 @@ export type LiteralTokenList =
   | { readonly kind: 'literal'; readonly elements: readonly ts.Expression[] }
   | { readonly kind: 'dynamic'; readonly node: ts.Expression };
 
-function unwrap(expression: ts.Expression): ts.Expression {
-  const api = TSContext.ts;
+function unwrap(syntax: Syntax, expression: ts.Expression): ts.Expression {
   let current = expression;
   while (
-    api.isAsExpression(current)
-    || api.isSatisfiesExpression(current)
-    || api.isParenthesizedExpression(current)
-    || api.isTypeAssertionExpression(current)
-    || api.isNonNullExpression(current)
+    syntax.is(current, 'AsExpression')
+    || syntax.is(current, 'SatisfiesExpression')
+    || syntax.is(current, 'ParenthesizedExpression')
+    || syntax.is(current, 'TypeAssertionExpression')
+    || syntax.is(current, 'NonNullExpression')
   ) {
-    current = current.expression;
+    const inner = child<ts.Expression>(syntax, current, 'expression');
+    if (inner === undefined) break;
+    current = inner;
   }
   return current;
 }
@@ -29,22 +31,24 @@ function unwrap(expression: ts.Expression): ts.Expression {
  * Does not follow variables: a `const` array can still be mutated before the call, so its text says nothing about
  * what the call resolves.
  */
-export function literalTokenList(expression: ts.Expression): LiteralTokenList {
-  const api = TSContext.ts;
-  const array = unwrap(expression);
-  if (!api.isArrayLiteralExpression(array)) return { kind: 'dynamic', node: array };
-  const pending: ts.Expression[] = [...array.elements].reverse();
+export function literalTokenList(syntax: Syntax, expression: ts.Expression): LiteralTokenList {
+  const array = unwrap(syntax, expression);
+  if (!syntax.is(array, 'ArrayLiteralExpression')) return { kind: 'dynamic', node: array };
+  const pending: ts.Expression[] = [...children<ts.Expression>(syntax, array, 'elements')].reverse();
   const elements: ts.Expression[] = [];
   for (let current = pending.pop(); current !== undefined; current = pending.pop()) {
-    if (api.isOmittedExpression(current)) return { kind: 'dynamic', node: current };
-    if (!api.isSpreadElement(current)) {
+    if (syntax.is(current, 'OmittedExpression')) return { kind: 'dynamic', node: current };
+    if (!syntax.is(current, 'SpreadElement')) {
       elements.push(current);
       continue;
     }
-    const value = unwrap(current.expression);
-    if (!api.isArrayLiteralExpression(value)) return { kind: 'dynamic', node: value };
-    for (let index = value.elements.length - 1; index >= 0; index -= 1) {
-      const inner = value.elements[index];
+    const spread = child<ts.Expression>(syntax, current, 'expression');
+    if (spread === undefined) continue;
+    const value = unwrap(syntax, spread);
+    if (!syntax.is(value, 'ArrayLiteralExpression')) return { kind: 'dynamic', node: value };
+    const innerElements = children<ts.Expression>(syntax, value, 'elements');
+    for (let index = innerElements.length - 1; index >= 0; index -= 1) {
+      const inner = innerElements[index];
       if (inner !== undefined) pending.push(inner);
     }
   }

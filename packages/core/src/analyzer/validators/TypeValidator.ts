@@ -1,11 +1,12 @@
 import type * as ts from 'typescript';
-import { TSContext } from '../../TSContext';
+import type { Syntax } from '../../compiler';
 import type { AnalysisError, ConfigGraph, InjectionInfo } from '../types';
 import type { IValidator, ValidationContext } from './Validator';
 import type { IErrorFormatter } from '../errors/ErrorFormatter';
 import { findProperty, findTokenAssignment } from '../utils/PropertyFinder';
 import { aliasTargetNode, aliasTypeMismatch } from '../shared/aliasLinks';
 import type { TokenResolverService } from '../shared/TokenResolverService';
+import { child, children, isKind } from '../shared/syntaxReads';
 
 /**
  * Validates type compatibility between tokens and providers.
@@ -15,6 +16,7 @@ export class TypeValidator implements IValidator {
   readonly name = 'TypeValidator';
 
   constructor(
+    private readonly syntax: Syntax,
     private checker: ts.TypeChecker,
     private errorFormatter: IErrorFormatter,
     private tokens?: TokenResolverService,
@@ -74,14 +76,15 @@ export class TypeValidator implements IValidator {
     if (
       !symbol
       || !declaration
-      || !TSContext.ts.isClassDeclaration(declaration)
-      || (TSContext.ts.getCombinedModifierFlags(declaration) & TSContext.ts.ModifierFlags.Abstract) === 0
+      || !this.syntax.is(declaration, 'ClassDeclaration')
+      || !this.syntax.hasModifier(declaration, 'abstract')
     ) {
       return null;
     }
+    const className = child(this.syntax, declaration, 'name');
     return this.errorFormatter.formatAbstractProviderError(
       info,
-      declaration.name?.text ?? symbol.getName(),
+      (className === undefined ? undefined : this.syntax.literalTextOf(className)) ?? symbol.getName(),
     );
   }
 
@@ -94,15 +97,16 @@ export class TypeValidator implements IValidator {
    * The injection object is { token: useInterface<T>(), provider: Impl }.
    */
   private getTokenType(info: InjectionInfo): ts.Type | null {
-    const tokenProp = findTokenAssignment(info.node);
+    const tokenProp = findTokenAssignment(this.syntax, info.node);
     if (!tokenProp) return null;
 
-    const tokenExpr = tokenProp.initializer;
-    if (!TSContext.ts.isCallExpression(tokenExpr)) return null;
-    if (!tokenExpr.typeArguments || tokenExpr.typeArguments.length === 0) return null;
+    const tokenExpr = child<ts.Expression>(this.syntax, tokenProp, 'initializer');
+    if (tokenExpr === undefined || !this.syntax.is(tokenExpr, 'CallExpression')) return null;
+    const typeArguments = children<ts.TypeNode>(this.syntax, tokenExpr, 'typeArguments');
+    if (typeArguments.length === 0) return null;
 
     try {
-      return this.checker.getTypeFromTypeNode(tokenExpr.typeArguments[0]);
+      return this.checker.getTypeFromTypeNode(typeArguments[0]);
     } catch {
       return null;
     }
@@ -120,21 +124,23 @@ export class TypeValidator implements IValidator {
 
   /** The value of the target of an alias must be the value of its token: an instance of the class, the `T` of the interface. */
   private checkAlias(info: InjectionInfo): AnalysisError | null {
-    if (!this.tokens || !TSContext.ts.isObjectLiteralExpression(info.node)) return null;
-    const token = findTokenAssignment(info.node);
-    const target = aliasTargetNode(info.node);
-    if (!token || !target) return null;
-    const mismatch = aliasTypeMismatch(this.checker, this.tokens, token.initializer, target);
+    if (!this.tokens || !isKind<ts.ObjectLiteralExpression>(this.syntax, info.node, 'ObjectLiteralExpression')) return null;
+    const token = findTokenAssignment(this.syntax, info.node);
+    const target = aliasTargetNode(this.syntax, info.node);
+    const tokenValue = token && child<ts.Expression>(this.syntax, token, 'initializer');
+    if (!tokenValue || !target) return null;
+    const mismatch = aliasTypeMismatch(this.syntax, this.checker, this.tokens, tokenValue, target);
     return mismatch ? this.errorFormatter.formatTypeMismatchError(info, mismatch.expected, mismatch.actual) : null;
   }
 
   private checkFactoryReturn(info: InjectionInfo): AnalysisError | null {
     const tokenType = this.getTokenType(info);
     if (!tokenType) return null;
-    if (!TSContext.ts.isObjectLiteralExpression(info.node)) return null;
-    const providerProp = findProperty(info.node, 'provider');
-    if (!providerProp) return null;
-    const signatures = this.checker.getTypeAtLocation(providerProp.initializer).getCallSignatures();
+    if (!isKind<ts.ObjectLiteralExpression>(this.syntax, info.node, 'ObjectLiteralExpression')) return null;
+    const providerProp = findProperty(this.syntax, info.node, 'provider');
+    const provider = providerProp && child<ts.Expression>(this.syntax, providerProp, 'initializer');
+    if (!provider) return null;
+    const signatures = this.checker.getTypeAtLocation(provider).getCallSignatures();
     if (signatures.length === 0) return null;
     const rawReturn = this.checker.getReturnTypeOfSignature(signatures[0]);
     if (this.factoryReturnAssignable(rawReturn, tokenType)) return null;

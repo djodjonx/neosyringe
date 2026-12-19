@@ -5,11 +5,12 @@ import { CORPUS, fixtureFiles } from '../helpers/t03c1-corpus';
 import { DUMP_ROOT } from '../helpers/t03c1-dump';
 import { captureRoot, memoryProgram } from '../helpers/memoryModules';
 import { analysisContext } from '../helpers/analysisContext';
+import { TSContext } from '../../src/TSContext';
 
 function irOf(files: ReadonlyMap<string, string>, containerName: string): ContainerIR {
   const graph = new Analyzer(memoryProgram(files), analysisContext({ root: DUMP_ROOT })).extractAll().find((item) => item.containerName === containerName);
   if (!graph) throw new Error(`missing graph ${containerName}`);
-  return containerIROf(graph, DUMP_ROOT);
+  return containerIROf(TSContext.syntax(), graph, DUMP_ROOT);
 }
 
 function corpusFiles(name: string): ReadonlyMap<string, string> {

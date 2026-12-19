@@ -6,6 +6,7 @@ import {
   stableSeverityOf,
   toActionableDiagnostic,
 } from './errors';
+import { TSContext } from '../TSContext';
 import type { AnalysisError, AnalysisErrorType } from './types';
 
 const NeoSyringeErrorCode = {
@@ -48,8 +49,8 @@ export function toTsDiagnostic(
   error: AnalysisError,
   sourceFile: ts.SourceFile,
 ): ts.Diagnostic {
-  const start = error.node.getStart(sourceFile);
-  const length = error.node.getEnd() - start;
+  const { start, end } = TSContext.syntax().spanOf(error.node);
+  const length = end - start;
   const code = getErrorCode(error.type);
   const actionable = toActionableDiagnostic(error);
   const relatedInformation = [chainLineOf(actionable), fixLineOf(actionable)].flatMap((line) => (

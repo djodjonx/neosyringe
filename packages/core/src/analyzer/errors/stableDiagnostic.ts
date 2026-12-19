@@ -1,3 +1,5 @@
+import { TSContext } from '../../TSContext';
+import type { Syntax } from '../../compiler';
 import type { AnalysisError, AnalysisErrorType, DependencyGraph, DiagnosticCode } from '../types';
 import { getSimpleName } from '../utils/TokenUtils';
 
@@ -48,9 +50,9 @@ function ownerOf(graph: DependencyGraph): ContainerOwner {
 }
 
 /** Graphs of the error's source file whose config range (`defineBuilderConfigStart..End`) holds the error's node. */
-function graphsWithNodeInRange(graphs: readonly DependencyGraph[], error: AnalysisError): DependencyGraph[] {
-  const fileName = error.sourceFile.fileName.replace(/\\/g, '/');
-  const position = error.node.getStart(error.sourceFile);
+function graphsWithNodeInRange(syntax: Syntax, graphs: readonly DependencyGraph[], error: AnalysisError): DependencyGraph[] {
+  const fileName = syntax.fileNameOf(error.sourceFile).replace(/\\/g, '/');
+  const position = syntax.spanOf(error.node).start;
   return graphs.filter((graph) =>
     graph.sourceFileName === fileName
     && graph.defineBuilderConfigStart !== undefined
@@ -65,22 +67,22 @@ function graphsWithNodeInRange(graphs: readonly DependencyGraph[], error: Analys
  * 2. Else the graphs of the error's source file whose config range contains the error's node.
  * Empty when neither rule matches (a resolve call site, a partial config): the error is unowned.
  */
-function owningGraphs(graphs: readonly DependencyGraph[], error: AnalysisError): DependencyGraph[] {
+function owningGraphs(syntax: Syntax, graphs: readonly DependencyGraph[], error: AnalysisError): DependencyGraph[] {
   if (error.containerId !== undefined) {
     const owner = graphs.find((graph) => containerKeyOf(graph) === error.containerId);
     if (owner) return [owner];
   }
-  return graphsWithNodeInRange(graphs, error);
+  return graphsWithNodeInRange(syntax, graphs, error);
 }
 
 /**
  * The graphs an error is listed under: its owners, else every graph of its source file
  * (still visible, owned by none). Empty when no graph has the error's source file.
  */
-function candidateGraphs(graphs: readonly DependencyGraph[], error: AnalysisError): DependencyGraph[] {
-  const owners = owningGraphs(graphs, error);
+function candidateGraphs(syntax: Syntax, graphs: readonly DependencyGraph[], error: AnalysisError): DependencyGraph[] {
+  const owners = owningGraphs(syntax, graphs, error);
   if (owners.length > 0) return owners;
-  const fileName = error.sourceFile.fileName.replace(/\\/g, '/');
+  const fileName = syntax.fileNameOf(error.sourceFile).replace(/\\/g, '/');
   return graphs.filter((graph) => graph.sourceFileName === fileName);
 }
 
@@ -92,9 +94,10 @@ export function attributeErrors(
   graphs: readonly DependencyGraph[],
   errors: readonly AnalysisError[],
 ): Map<DependencyGraph, AnalysisError[]> {
+  const syntax = TSContext.syntax();
   const attributed = new Map<DependencyGraph, AnalysisError[]>(graphs.map((graph) => [graph, []]));
   for (const error of errors) {
-    for (const graph of candidateGraphs(graphs, error)) attributed.get(graph)?.push(error);
+    for (const graph of candidateGraphs(syntax, graphs, error)) attributed.get(graph)?.push(error);
   }
   return attributed;
 }
@@ -106,8 +109,9 @@ export function attributeErrors(
  * in a CI report is worse than none.
  */
 export function containerLookupOf(graphs: readonly DependencyGraph[]): ContainerLookup {
+  const syntax = TSContext.syntax();
   return (error) => {
-    const owners = owningGraphs(graphs, error);
+    const owners = owningGraphs(syntax, graphs, error);
     return owners.length === 1 && owners[0] ? ownerOf(owners[0]) : undefined;
   };
 }
@@ -149,11 +153,12 @@ export interface NormalizedDiagnostic {
 
 /** The comparable core of a diagnostic. CLI, IDE, build and transformer report the same set of these. */
 export function normalizeDiagnostic(error: AnalysisError): NormalizedDiagnostic {
+  const syntax = TSContext.syntax();
   return {
     code: stableCodeOf(error) ?? error.type,
     severity: stableSeverityOf(error),
-    file: error.sourceFile.fileName.replace(/\\/g, '/'),
-    start: error.node.getStart(error.sourceFile),
+    file: syntax.fileNameOf(error.sourceFile).replace(/\\/g, '/'),
+    start: syntax.spanOf(error.node).start,
   };
 }
 
@@ -164,7 +169,12 @@ export function normalizeDiagnostic(error: AnalysisError): NormalizedDiagnostic 
  * is filled when the analyzer left it out (constructor-level misses leave it out on purpose).
  */
 export function toStableDiagnostic(error: AnalysisError, lookup?: ContainerLookup): StableDiagnostic {
-  const { line, character } = error.sourceFile.getLineAndCharacterOfPosition(error.node.getStart(error.sourceFile));
+  return toStableDiagnosticWith(TSContext.syntax(), error, lookup);
+}
+
+/** `toStableDiagnostic` over a `Syntax` the caller already holds. */
+export function toStableDiagnosticWith(syntax: Syntax, error: AnalysisError, lookup?: ContainerLookup): StableDiagnostic {
+  const { line, character } = syntax.positionOf(error.sourceFile, syntax.spanOf(error.node).start);
   const code = stableCodeOf(error);
   const tokenText = error.context?.tokenText;
   const chain = error.context?.chain;
@@ -174,7 +184,7 @@ export function toStableDiagnostic(error: AnalysisError, lookup?: ContainerLooku
     ...(code !== undefined ? { code } : {}),
     severity: stableSeverityOf(error),
     message: error.message,
-    file: error.sourceFile.fileName,
+    file: syntax.fileNameOf(error.sourceFile),
     line: line + 1,
     column: character + 1,
     type: error.type,
