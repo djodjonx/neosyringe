@@ -190,6 +190,23 @@ describe('compiler contract', () => {
     });
   });
 
+  it('both bindings name static members, decorators, static blocks and named exports', async () => {
+    await withViews((views) => {
+      for (const binding of BINDINGS) {
+        const { syntax } = views[binding].view;
+        const nodes = walk(views[binding].view, fileNamed(views[binding].view, FIXTURE_ROOT, 'syntax'));
+        const tagged = nodes.find((node) => syntax.is(node, 'ClassDeclaration') && syntax.literalTextOf(syntax.childOf(node, 'name') ?? node) === 'Tagged');
+        expect(tagged, `${binding} finds the class Tagged`).toBeDefined();
+        const members = syntax.childrenOf(tagged as NodeRef, 'members');
+        expect(members.map((member) => syntax.kindOf(member)), binding).toEqual(['PropertyDeclaration', 'ClassStaticBlockDeclaration', 'PropertyDeclaration']);
+        expect(() => members.map((member) => syntax.hasModifier(member, 'static')), binding).not.toThrow();
+        expect(members.map((member) => syntax.hasModifier(member, 'static')), binding).toEqual([true, false, false]);
+        expect(members.map((member) => syntax.hasModifier(member, 'decorator')), binding).toEqual([false, false, true]);
+        expect(nodes.filter((node) => syntax.is(node, 'NamedExports')), binding).toHaveLength(1);
+      }
+    });
+  });
+
   it('a missing operation is named', async () => {
     const native = await openNative();
     try {

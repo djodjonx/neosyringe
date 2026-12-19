@@ -28,3 +28,15 @@ export default async function main(flag: boolean, ...rest: string[]): Promise<vo
 
 export { settingsOf };
 const settingsOf = (value: number) => ({ value });
+
+function tag(_target: unknown, _context: unknown): void {}
+
+export class Tagged {
+  static count = 0;
+  static {
+    Tagged.count = 1;
+  }
+
+  @tag
+  label = 'tagged';
+}
