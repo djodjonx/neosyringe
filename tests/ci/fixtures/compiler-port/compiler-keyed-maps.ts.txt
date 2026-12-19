@@ -1,0 +1,15 @@
+// An analyzer file that keys a collection by a compiler object. A line that ends in `// hit <form>` must be reported; no other line.
+import type * as ts from 'typescript';
+import type { CompilerSymbol } from './shared/plainFacts';
+
+const a = new Map<ts.Type, boolean>(); // hit new
+const b = new WeakMap<CompilerSymbol, string>(); // hit alias
+const c: Map<ts.Symbol, string> = new Map(); // hit annotation
+const d = new Set<TypeChecker>(); // hit bare
+const e = new WeakSet<ts.Signature>(); // hit weakset
+const f = new Map<string, ts.Node[]>();
+const g = new WeakMap<SymbolRef, string>();
+const h = new WeakMap<Semantics, number>();
+const i = new Set<string>();
+const j = new Map<ProgramView, Map<string, number>>();
+void [a, b, c, d, e, f, g, h, i, j];
