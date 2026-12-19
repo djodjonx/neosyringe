@@ -1,5 +1,33 @@
 # @djodjonx/neosyringe-lsp
 
+## [0.6.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-lsp-v0.5.0...neosyringe-lsp-v0.6.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** analysis errors carry plain origin, line and character
+* **core:** the analysis takes its root and validation from an AnalysisContext
+* **core:** import from @djodjonx/neosyringe-core/analyzer, /generator and /context only the names listed in scripts/ci/lib/core-exports.json. The six names ConfigCollector, HashUtils, NormalizedDiagnostic, analysisCounters, memberKindOf and normalizeDiagnostic come from @djodjonx/neosyringe-core/testing.
+
+### Features
+
+* **core:** open a project through CompilerSession and key the plugin caches on its revision ([a02748b](https://github.com/djodjonx/neosyringe/commit/a02748b111531ed4b284279785ccc36e67c3bc6a))
+* **core:** read configs, modules and files through the compiler binding ([8f0f74e](https://github.com/djodjonx/neosyringe/commit/8f0f74e3befdc4fbebb2e15af2c27bfd9190f436))
+
+
+### Code Refactoring
+
+* **core:** analysis errors carry plain origin, line and character ([2c1e110](https://github.com/djodjonx/neosyringe/commit/2c1e1100f6c2b34e146c617f3e17a3e911302085))
+* **core:** export an explicit list of names ([97a85f7](https://github.com/djodjonx/neosyringe/commit/97a85f7d2a64321f861446a427288352dd2832ca))
+* **core:** the analysis takes its root and validation from an AnalysisContext ([7eb844b](https://github.com/djodjonx/neosyringe/commit/7eb844b5afdecb107fb205a864319ca0f4ea87d9))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 5.0.0
+
 ## [0.5.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-lsp-v0.4.6...neosyringe-lsp-v0.5.0) (2026-12-17)
 
 

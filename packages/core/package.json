@@ -1,6 +1,6 @@
 {
   "name": "@djodjonx/neosyringe-core",
-  "version": "4.0.0",
+  "version": "5.0.0",
   "description": "Core analysis and generation logic for NeoSyringe",
   "type": "module",
   "license": "MIT",

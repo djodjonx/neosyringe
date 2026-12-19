@@ -1,5 +1,48 @@
 # @djodjonx/neosyringe-core
 
+## [5.0.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-core-v4.0.0...neosyringe-core-v5.0.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** analysis errors carry plain origin, line and character
+* **core:** pass one options object to the generator
+* **core:** the generator reads plain data and imports no compiler
+* **core:** the analysis takes its root and validation from an AnalysisContext
+* **core:** import from @djodjonx/neosyringe-core/analyzer, /generator and /context only the names listed in scripts/ci/lib/core-exports.json. The six names ConfigCollector, HashUtils, NormalizedDiagnostic, analysisCounters, memberKindOf and normalizeDiagnostic come from @djodjonx/neosyringe-core/testing.
+
+### Features
+
+* **core:** add the compiler port with a classic and a native binding ([7b63b22](https://github.com/djodjonx/neosyringe/commit/7b63b2212cdf60478b8c035a2895c93a2ac4fbe4))
+* **core:** add typed reads of Syntax for the analyzer ([8a49f2a](https://github.com/djodjonx/neosyringe/commit/8a49f2a85daa4104be4eb46758f4f53e71950cc2))
+* **core:** make TSContext.syntax follow the module set and report decorators ([f52eefd](https://github.com/djodjonx/neosyringe/commit/f52eefd210362ed6df8fb0cbb64f2b817737c37a))
+* **core:** open a project through CompilerSession and key the plugin caches on its revision ([a02748b](https://github.com/djodjonx/neosyringe/commit/a02748b111531ed4b284279785ccc36e67c3bc6a))
+* **core:** read configs, modules and files through the compiler binding ([8f0f74e](https://github.com/djodjonx/neosyringe/commit/8f0f74e3befdc4fbebb2e15af2c27bfd9190f436))
+* **core:** record the plain facts of each class, origin and error in the graph model ([0d07cfb](https://github.com/djodjonx/neosyringe/commit/0d07cfbb7cc29a86d78c726d1a209d1ca18d031e))
+
+
+### Bug Fixes
+
+* **core:** resolveNeoMarker refuses a value without getSymbolAtLocation again ([3fe98cb](https://github.com/djodjonx/neosyringe/commit/3fe98cb06cb9b1f951c02d9d5787413db2d89ff4))
+* **core:** the native binding answers nameOfDeclaration and substitutionBaseOf like the classic one ([37e84fe](https://github.com/djodjonx/neosyringe/commit/37e84fe0a6e54c9d89a0a1fa7b120aa9fd3b0b31))
+* **generator:** a class built in place reads the cache once, an empty listener set is not iterated ([fd5123a](https://github.com/djodjonx/neosyringe/commit/fd5123a8e9f9c6ff972e2a64af04b2bce2e1cba4))
+* **generator:** a numbered row reads a lazy cache over instances, budget to 305.79 ([a100e21](https://github.com/djodjonx/neosyringe/commit/a100e212f2d5d6b8ea9127e7b67970fd1f5f51ed))
+* **generator:** a sync class singleton above 128 rows is a numbered slot, budget to 363.33 ([bdf72aa](https://github.com/djodjonx/neosyringe/commit/bdf72aad7d252e1b15ccbc197c6bf15f394a3ff7))
+* **generator:** fill bodies read the prototype once, size budget to 385.15 and 390.15 ([f6886be](https://github.com/djodjonx/neosyringe/commit/f6886be9ecf6db7a713adba81c857b03012882d8))
+* **generator:** fill tables and root sets by statements, split the destroy of more than 128 slots ([e59fac9](https://github.com/djodjonx/neosyringe/commit/e59fac94da721831ab75fe512c5e0182e227ee95))
+* **generator:** fill tables and root sets in members of 128 statements, count disposal members ([8f7d98f](https://github.com/djodjonx/neosyringe/commit/8f7d98ffe4d0d84462ac4666c9e0ab9d6a6477a3))
+* **generator:** minimal builds a sync class in its _direct_, no create_, size budget to 366.15 ([b08caa2](https://github.com/djodjonx/neosyringe/commit/b08caa2d084d15bb7b44f4577c865fe39b86c620))
+* **generator:** short per-service member names with the debug flag off ([87e11fc](https://github.com/djodjonx/neosyringe/commit/87e11fc5b339123083822e5bacf5f9613448bd4c))
+
+
+### Code Refactoring
+
+* **core:** analysis errors carry plain origin, line and character ([2c1e110](https://github.com/djodjonx/neosyringe/commit/2c1e1100f6c2b34e146c617f3e17a3e911302085))
+* **core:** export an explicit list of names ([97a85f7](https://github.com/djodjonx/neosyringe/commit/97a85f7d2a64321f861446a427288352dd2832ca))
+* **core:** pass one options object to the generator ([d19b70c](https://github.com/djodjonx/neosyringe/commit/d19b70c8bd4fac2305b9862e086a3ad91af3efd1))
+* **core:** the analysis takes its root and validation from an AnalysisContext ([7eb844b](https://github.com/djodjonx/neosyringe/commit/7eb844b5afdecb107fb205a864319ca0f4ea87d9))
+* **core:** the generator reads plain data and imports no compiler ([efc3338](https://github.com/djodjonx/neosyringe/commit/efc333810dd20ad88721507bebc740a2887e92b2))
+
 ## [4.0.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-core-v3.2.0...neosyringe-core-v4.0.0) (2026-12-17)
 
 
