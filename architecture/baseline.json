@@ -76,11 +76,6 @@
       "lines": 115
     },
     {
-      "file": "packages/core/src/generator/ResolveEmitter.ts",
-      "name": "generateDirectAccessors",
-      "lines": 104
-    },
-    {
       "file": "packages/ui/src/html.ts",
       "name": "buildMainJs",
       "lines": 254
