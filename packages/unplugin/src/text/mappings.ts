@@ -1,5 +1,4 @@
 import * as path from 'node:path';
-import type { CopyMapping } from '@djodjonx/neosyringe-core/generator';
 import { normalizeModuleId } from '../moduleId';
 
 const VLQ_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -26,19 +25,7 @@ export interface MappedCopy {
   source?: number;
 }
 
-/**
- * Turns the copies a Generator rendered into the copies of an edit. `files` is the list of source
- * files of the map, the transformed file first; a file not in it yet is appended, so the order of
- * `files` is the order of first use. Positions stay UTF-16 offsets: the line and the column are
- * computed once the text of each source is known (`applyMappedEdits`).
- */
-export function copiesToSegments(copies: readonly CopyMapping[], files: string[]): MappedCopy[] {
-  return copies.map((copy) => {
-    let source = files.indexOf(copy.sourceFile);
-    if (source < 0) source = files.push(copy.sourceFile) - 1;
-    return { gen: copy.generatedStart, orig: copy.sourceStart, length: copy.length, source };
-  });
-}
+export { copiesToSegments } from '@djodjonx/neosyringe-core/app';
 
 /**
  * The name of `file` in a map that names the transformed file `primaryName`, in the same path style:

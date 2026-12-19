@@ -34,15 +34,15 @@ const MOVED_VALUES = [
 const MOVED_TYPES = ['SessionSourceMap', 'MappedCopy', 'MappedEdit', 'MapSource', 'SessionFileMap', 'EmittedSourceMap'];
 const MOVED = new Set([...MOVED_VALUES, ...MOVED_TYPES]);
 
-// Every name `session.ts` exported on 2c1e1100f, read from its source.
+// Every name `session.ts` exported on 2c1e1100f, read from its source, but `rewritesIn`, `attachRewrites` and `analysisSnapshot`:
+// the file transform plan moved them to `@djodjonx/neosyringe-core/app` (tests/ci/file-transform-plan.test.ts).
 const BASE_EXPORTS = [
   'SessionSourceMap', 'ResolvedSessionConfig', 'DeclarationStore', 'SessionFileMap', 'SessionState', 'ProjectSlot',
   'sessionStateKey', 'SessionInput', 'SessionOutput', 'MappedCopy', 'MapSource', 'copiesToSegments', 'siblingSourceName',
   'normalizeModuleId', 'isContentQuery', 'programFileName', 'moduleExtension', 'plainJavaScriptExtension',
   'refusedScriptExtension', 'shouldTransformId', 'applyMappedEdits', 'blockingConfigMessage', 'openProjectSession',
   'closeSession', 'liveSession', 'revalidateSessions', 'trackSourceText', 'applyWatchChange', 'closeProjectSession',
-  'sessionRoot', 'rewritesIn', 'attachRewrites', 'analysisSnapshot', 'assertNoOverlappingContainerEdits',
-  'runCompilationSession', 'rewriteEmittedOutput',
+  'sessionRoot', 'assertNoOverlappingContainerEdits', 'runCompilationSession', 'rewriteEmittedOutput',
 ];
 
 const parse = (file: string): ts.SourceFile =>
@@ -128,7 +128,9 @@ describe('session-text-split', () => {
       return typeof from === 'string' && NEW_MODULES.some((module) => resolvesTo(SESSION, from, module));
     };
     expect(BASE_EXPORTS.filter((name) => MOVED.has(name) && !fromNew(name))).toEqual([]);
-    expect(BASE_EXPORTS.filter((name) => !MOVED.has(name) && exported.get(name) !== null)).toEqual([]);
+    // `blockingConfigMessage` left for configMessage.ts: session.ts cannot name the compiler any more.
+    const stays = (name: string): boolean => exported.get(name) === null || (name === 'blockingConfigMessage' && exported.get(name) === './configMessage');
+    expect(BASE_EXPORTS.filter((name) => !MOVED.has(name) && !stays(name))).toEqual([]);
   });
 
   it('the four modules exist and import no compiler, bundler, core value or session', () => {
@@ -139,7 +141,8 @@ describe('session-text-split', () => {
       for (const { specifier, value } of importsOf(parse(file))) {
         if (forbidden.test(specifier)) offences.push(`${file} imports ${specifier}`);
         if (resolvesTo(file, specifier, SESSION)) offences.push(`${file} imports session`);
-        if (file.startsWith(`${src}/text/`) && specifier.startsWith('@djodjonx/neosyringe-core') && value) {
+        // `core/app` holds no compiler import: the text modules may take `copiesToSegments` and the overlap check from it.
+        if (file.startsWith(`${src}/text/`) && specifier.startsWith('@djodjonx/neosyringe-core') && specifier !== '@djodjonx/neosyringe-core/app' && value) {
           offences.push(`${file} imports a value of ${specifier}`);
         }
       }

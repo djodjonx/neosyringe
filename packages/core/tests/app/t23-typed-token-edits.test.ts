@@ -3,8 +3,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import ts from 'typescript';
-import { TSContext } from '@djodjonx/neosyringe-core/context';
-import { collectUseSiteEdits, type SourceEdit } from '../src/useInterfaceTransform';
+import { collectUseSiteEdits } from '../../src/app/useSiteEdits';
+import type { SourceEdit } from '../../src/model/sourceEdit';
+import { TSContext } from '../../src/TSContext';
 
 /**
  * E17-P19. The typed rewrite of the ts-patch Program (`"id" as string & {...}`) is a cast: tsc erases it, so the JavaScript
@@ -65,8 +66,8 @@ describe('E17-P19 the typed rewrite emits the same JavaScript', () => {
     });
     const file = program.getSourceFile(path.join(dir, 'app.ts'));
     if (!file) throw new Error('app.ts is missing from the program');
-    plain = collectUseSiteEdits(file, program.getTypeChecker(), dir);
-    typed = collectUseSiteEdits(file, program.getTypeChecker(), dir, undefined, { typed: true });
+    plain = collectUseSiteEdits(TSContext.view(program), file, dir);
+    typed = collectUseSiteEdits(TSContext.view(program), file, dir, undefined, { typed: true });
   });
 
   afterAll(() => {
@@ -114,7 +115,7 @@ describe('E17-P19 the typed rewrite emits the same JavaScript', () => {
     });
     const file = program.getSourceFile(path.join(dir, 'classes.ts'));
     if (!file) throw new Error('classes.ts is missing from the program');
-    const text = applyEdits(source, collectUseSiteEdits(file, program.getTypeChecker(), dir, undefined, { typed: true }));
+    const text = applyEdits(source, collectUseSiteEdits(TSContext.view(program), file, dir, undefined, { typed: true }));
     expect(text).toContain("export const defaulted = \"");
     expect(text).toMatch(/__type: string; __class: unknown; __name: "secret" \};\nexport const explicit/);
     // The type argument of an explicit C stays where the user wrote it, so a copied factory rebinds its names.

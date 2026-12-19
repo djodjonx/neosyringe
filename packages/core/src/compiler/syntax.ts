@@ -12,6 +12,8 @@ export interface Syntax {
   forEachChild(node: NodeRef, visit: (child: NodeRef) => void): void;
   /** `start` is the start without leading trivia. */
   spanOf(node: NodeRef): Span;
+  /** The start of a node when its leading doc comment counts as part of it (`getStart(file, true)`). */
+  startWithDocOf(node: NodeRef): number;
   textOf(node: NodeRef): string;
   /** The `text` of an identifier or a literal: the value without quotes. */
   literalTextOf(node: NodeRef): string | undefined;

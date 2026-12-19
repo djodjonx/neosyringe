@@ -3,9 +3,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import ts from 'typescript';
-import { Analyzer, NeoTokenError } from '@djodjonx/neosyringe-core/analyzer';
-import { TSContext } from '@djodjonx/neosyringe-core/context';
-import { collectUseSiteEdits, type SourceEdit, type UsedTokenEntry } from '../src/useInterfaceTransform';
+import { Analyzer, NeoTokenError } from '../../src/analyzer';
+import { collectUseSiteEdits } from '../../src/app/useSiteEdits';
+import type { SourceEdit, UsedTokenEntry } from '../../src/model/sourceEdit';
+import { TSContext } from '../../src/TSContext';
 
 const FILES: Record<string, string> = {
   'types.ts': `
@@ -137,7 +138,7 @@ function editsOf(
   const program = programFor([fileName], options);
   const sourceFile = program.getSourceFile(fileName);
   if (!sourceFile) throw new Error(`fichier absent du programme: ${fileName}`);
-  return collectUseSiteEdits(sourceFile, program.getTypeChecker(), path.dirname(fileName), usedTokens, hash ? { hash } : undefined);
+  return collectUseSiteEdits(TSContext.view(program), sourceFile, path.dirname(fileName), usedTokens, hash ? { hash } : undefined);
 }
 
 describe('T02 parité du transform', () => {
@@ -174,7 +175,7 @@ describe('T02 parité du transform', () => {
     const appName = path.join(dir, 'app.ts');
     const appFile = program.getSourceFile(appName);
     transformed = appFile
-      ? applyEdits(FILES['app.ts'], collectUseSiteEdits(appFile, program.getTypeChecker(), dir))
+      ? applyEdits(FILES['app.ts'], collectUseSiteEdits(TSContext.view(program), appFile, dir))
       : FILES['app.ts'];
   });
 

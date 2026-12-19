@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@djodjonx/neosyringe-core/generator', () => import('../../core/src/generator/index'));
 vi.mock('@djodjonx/neosyringe-core/analyzer', () => import('../../core/src/analyzer/index'));
+vi.mock('@djodjonx/neosyringe-core/app', () => import('../../core/src/app/index'));
 vi.mock('@djodjonx/neosyringe-core/context', () => import('../../core/src/TSContext'));
 
 import * as ts from 'typescript';

@@ -37,6 +37,11 @@ export interface Semantics {
   declaredTypeOf(symbol: SymbolRef): TypeRef;
   /** The text `typeToString` prints with no node and no flag. */
   typeText(type: TypeRef): string;
+  /**
+   * The text `typeToString` prints for `type` at `at`: no truncation, and an alias written in full where it is declared
+   * outside the scope of `at`.
+   */
+  typeTextAt(type: TypeRef, at: NodeRef): string;
   isAssignable(source: TypeRef, target: TypeRef): boolean;
   nonNullable(type: TypeRef): TypeRef;
   typeIs(type: TypeRef, fact: TypeFact): boolean;

@@ -1,8 +1,18 @@
-import type { AnalysisError, DependencyGraph } from '../analyzer/types';
-import type { CollisionRegistry } from '../analyzer/shared/artifactIdentity';
-import type { ProgramView } from '../compiler';
+import { Analyzer } from '../analyzer/Analyzer';
+import { UnsupportedContainerShapeError } from '../analyzer/errors/registrationErrors';
+import { CollisionRegistry } from '../analyzer/shared/artifactIdentity';
+import { formatUnsupportedMarker, resolveNeoMarkerOf, unresolvedMarkerText } from '../analyzer/shared/markerProvenance';
+import { reservedNamesWith } from '../analyzer/reservedNames';
+import type { AnalysisError, DependencyGraph, SourceOrigin } from '../analyzer/types';
+import type { ProgramView, SourceFileRef } from '../compiler';
+import { Generator, GraphValidator, ModuleHelpers, NamePool, type GraphValidationError } from '../generator';
 import type { AnalysisContext } from '../model/analysisContext';
-import type { PlannedEdit, UsedTokenEntry } from '../model/sourceEdit';
+import type { PlannedCopy, PlannedEdit, SourceEdit, UsedTokenEntry } from '../model/sourceEdit';
+import { blockingErrors } from './blockingErrors';
+import { cloneGraph } from './cloneGraph';
+import { assertNoOverlappingContainerEdits, copiesToSegments } from './copies';
+import { analysisSnapshot, attachRewrites } from './rewrites';
+import { collectDefinePartialConfigPureEdits, collectUseSiteEdits } from './useSiteEdits';
 
 /** What a build remembers between two files: the host reads and writes it, the plan reads and writes it too. */
 export interface TransformState {
@@ -56,6 +66,8 @@ export type FilePlan =
   | { kind: 'skip' }
   | {
       kind: 'transform';
+      /** The name of the transformed file: source 0 of the map. */
+      file: string;
       edits: PlannedEdit[];
       /** The other files a copy comes from. */
       copies: PlannedSource[];
@@ -68,7 +80,274 @@ export type FilePlan =
       graphs: DependencyGraph[];
     };
 
-/** The plan of one file: what to write into it, or nothing. */
-export function planFileTransform(_input: PlanInput): FilePlan {
-  return { kind: 'skip' };
+type Transform = Extract<FilePlan, { kind: 'transform' }>;
+
+/** What one plan reads, held together: the input, the file in the view and its text. */
+interface Plan {
+  view: ProgramView;
+  key: string;
+  source: SourceFileRef | undefined;
+  text: string;
+  context: AnalysisContext;
+  options: PlanOptions;
+}
+
+/** One walk: a marker call, a container or partial declaration, and the first non-analysable call. */
+function markerFacts(view: ProgramView, file: SourceFileRef): { usesMarker: boolean; declaresContainer: boolean } {
+  let usesMarker = false;
+  let declaresContainer = false;
+  const visit = (node: SourceFileRef | ReturnType<ProgramView['rootOf']>): void => {
+    if (view.syntax.is(node, 'CallExpression')) {
+      const marker = resolveNeoMarkerOf(view.syntax, view.semantics, node);
+      if (marker && typeof marker === 'object') throw new Error(formatUnsupportedMarker(node));
+      if (typeof marker === 'string') {
+        usesMarker = true;
+        if (marker === 'defineBuilderConfig' || marker === 'definePartialConfig') declaresContainer = true;
+      }
+    }
+    view.syntax.forEachChild(node, visit);
+  };
+  visit(view.rootOf(file));
+  return { usesMarker, declaresContainer };
+}
+
+/** What the snapshot reports for a file whose graphs could not be extracted. Empty when the snapshot cannot say either. */
+function snapshotFailure(plan: Plan, file: SourceFileRef): AnalysisError[] {
+  try {
+    return blockingErrors(new Analyzer(plan.view, plan.context).extractForFile(plan.view.syntax.fileNameOf(file)).errors);
+  } catch {
+    return [];
+  }
+}
+
+/** The graphs of the host program kept on the state, for the other files of that same view. */
+function keptGraphs(state: TransformState, view: ProgramView): (build: () => DependencyGraph[]) => DependencyGraph[] {
+  return (build) => {
+    if (state.graphs && state.graphRevision === view.revision) return state.graphs.map(cloneGraph);
+    const clean = build().map(cloneGraph);
+    state.graphs = clean;
+    state.graphRevision = view.revision;
+    return clean.map(cloneGraph);
+  };
+}
+
+/** The graphs of the whole analysis, or the errors of a file whose analysis threw. */
+function extractGraphs(plan: Plan, declaresContainer: boolean): { graphs: DependencyGraph[] } | { diagnostics: AnalysisError[] } {
+  // A file that declares no container keeps none of the graphs: its resolve errors are checked at the end of the build.
+  if (!declaresContainer) return { graphs: [] };
+  const graphsOf = plan.options.graphsOf ?? keptGraphs(plan.options.state, plan.view);
+  try {
+    return { graphs: graphsOf(() => new Analyzer(plan.view, plan.context).extractAll()) };
+  } catch (error) {
+    // A container shape the build cannot read keeps its own error: the transformer reports it once per shape.
+    if (error instanceof UnsupportedContainerShapeError) throw error;
+    // An analysis that throws is a diagnostic of the snapshot (NEO_CONFIG_UNSUPPORTED "analysis failed"), as the CLI reports it.
+    const reported = plan.source ? snapshotFailure(plan, plan.source) : [];
+    if (reported.length === 0) throw error;
+    return { diagnostics: reported };
+  }
+}
+
+/**
+ * The plain position of a validation error: its origin in the file the view holds under that name, and the line and
+ * character of its start. An error with no origin sits at the whole file being built.
+ */
+function positionOfValidation(plan: Plan, error: GraphValidationError): Pick<AnalysisError, 'origin' | 'line' | 'character'> {
+  const { syntax } = plan.view;
+  const file = error.origin ? plan.view.sourceFile(error.origin.file) : plan.source;
+  if (!file) throw new Error(`${error.message} (no source file for the error)`);
+  const name = syntax.fileNameOf(file);
+  const whole = syntax.spanOf(plan.view.rootOf(file));
+  const origin: SourceOrigin = error.origin
+    ? { ...error.origin, file: name }
+    : { file: name, start: whole.start, length: whole.end - whole.start };
+  const { line, character } = syntax.positionOf(file, origin.start);
+  return { origin, line, character };
+}
+
+/** What the GraphValidator throw carries as analysis errors: the same fields, the code of a missing provider and of a cycle. */
+function analysisErrorsOfValidation(plan: Plan, errors: readonly GraphValidationError[]): AnalysisError[] {
+  return errors.map((error) => ({
+    type: error.type,
+    ...(error.code !== undefined ? { code: error.code } : {}),
+    message: error.message,
+    ...positionOfValidation(plan, error),
+    ...(error.dependencyId !== undefined
+      ? {
+          context: {
+            tokenText: error.dependencyId,
+            ...(error.chain !== undefined ? { chain: error.chain } : {}),
+            ...(error.reason !== undefined ? { reason: error.reason } : {}),
+          },
+        }
+      : {}),
+  }));
+}
+
+function registerTokens(state: TransformState, graphs: readonly DependencyGraph[]): void {
+  for (const graph of graphs) {
+    for (const tokenId of graph.nodes.keys()) state.registeredTokens.add(tokenId);
+    if (graph.multiNodes) {
+      for (const tokenId of graph.multiNodes.keys()) state.registeredTokens.add(tokenId);
+    }
+    if (graph.parentProvidedTokens) {
+      for (const tokenId of graph.parentProvidedTokens) state.registeredTokens.add(tokenId);
+    }
+  }
+}
+
+/**
+ * Where the first top-level statement of the file that is neither an import declaration nor a prologue directive starts:
+ * from there on a statement can run code. Imports are bound before the module body runs, and a statement that is only a string
+ * literal (a prologue directive) runs nothing and must stay at the head of the file. A file with no other statement ends where
+ * its text ends.
+ */
+function firstRuntimeStatementStart(view: ProgramView, file: SourceFileRef): number {
+  const { syntax } = view;
+  const root = view.rootOf(file);
+  const first = syntax.childrenOf(root, 'statements').find((statement) => {
+    if (syntax.is(statement, 'ImportDeclaration')) return false;
+    const expression = syntax.childOf(statement, 'expression');
+    return !(syntax.is(statement, 'ExpressionStatement') && expression !== undefined && syntax.is(expression, 'StringLiteral'));
+  });
+  // The doc comment of that statement stays with it: the block goes in front of the comment.
+  return first === undefined ? syntax.spanOf(root).end : syntax.startWithDocOf(first);
+}
+
+/** The result of the rendering of every container of the file. */
+interface Rendered {
+  edits: PlannedEdit[];
+  copies: PlannedSource[];
+}
+
+/** One container: its class, its variable declaration and the instantiation, as one edit of the file. */
+function renderContainer(plan: Plan, graph: DependencyGraph, generator: Generator, mapFiles: string[]): PlannedEdit {
+  const rendered = generator.generateRendered();
+  const containerClass = rendered.code;
+  const start = graph.variableStatementStart!;
+  const varDecl = plan.text.slice(start, graph.defineBuilderConfigStart!);
+  // The generator says where each user expression was copied from; the class text starts the edit text.
+  const copies: PlannedCopy[] = copiesToSegments(rendered.copies, mapFiles);
+  if (varDecl.length > 0) copies.push({ gen: containerClass.length + 1, orig: start, length: varDecl.length });
+  return { start, end: graph.defineBuilderConfigEnd!, text: `${containerClass}\n${varDecl}${generator.generateInstantiation()}`, copies };
+}
+
+/** The edits of the file: its containers, the shared helpers, and the use-site and PURE edits that sit outside them. */
+function renderEdits(plan: Plan, graphs: readonly DependencyGraph[], found: { pure: SourceEdit[]; use: SourceEdit[] }): Rendered {
+  const { view, source, key, options } = plan;
+  const { state } = options;
+  const edits: PlannedEdit[] = [];
+  if (graphs.length > 0) {
+    if (!state.collisions) state.collisions = new CollisionRegistry();
+    state.collisions.bind(key);
+  }
+  // One pool per source file and per call: the containers of this file are written into the same
+  // scope, so their generated names must not collide with each other or with a name the file declares.
+  // The helpers of the block are read from inside the class a container writes, which can sit in a nested scope: the names
+  // declared in the scopes around each container are reserved too, so a local cannot shadow a helper.
+  const names = new NamePool(source ? reservedNamesWith(view.syntax, view.semantics, source, graphs.map((graph) => graph.variableStatementStart ?? 0)) : []);
+  // The helpers every container of this file calls are written once, in front of the first top-level statement that is neither
+  // an import nor a prologue directive. Without the file's own statements there is no such place: every container carries its own.
+  const shared = source ? new ModuleHelpers(names) : undefined;
+  // The texts every container of this file copies from. The first source of the map is this file.
+  const snapshot = analysisSnapshot(graphs, view);
+  const mapFiles: string[] = [source ? view.syntax.fileNameOf(source) : key];
+  const foreign = new Map<SourceFileRef, readonly SourceEdit[]>();
+  for (const graph of graphs) {
+    if (source) attachRewrites(graph, { view, file: source, edits: found.use, root: plan.context.root, typed: options.typed, usedTokens: state.usedTokens, foreign });
+    const generator = new Generator(graph, {
+      directSymbolNames: true,
+      debugHelpers: options.debugHelpers,
+      testOverrides: options.testOverrides,
+      identity: { collisions: state.collisions, hash: state.artifactHash, root: options.unrooted ? undefined : plan.context.root },
+      provenance: { names, snapshot, shared },
+      observation: options.observation === true,
+    });
+    edits.push(renderContainer(plan, graph, generator, mapFiles));
+    if (graph.exportedVariableName) state.generatedContainerVars.add(graph.exportedVariableName);
+  }
+  assertNoOverlappingContainerEdits(edits, mapFiles[0]);
+  if (source && shared?.used) {
+    // Before any statement that can run: a hoisted function that holds a container can be called by the first of them, and a
+    // container in a nested scope reads the block too.
+    const at = firstRuntimeStatementStart(view, source);
+    edits.push({ start: at, end: at, text: `${shared.render()}\n`, copies: [] });
+  }
+  if (source) {
+    const ranges = edits.map((edit) => ({ start: edit.start, end: edit.end }));
+    const outside = (offset: number): boolean => !ranges.some((range) => offset >= range.start && offset < range.end);
+    for (const edit of [...found.pure, ...found.use]) {
+      if (outside(edit.start)) edits.push(edit);
+    }
+  }
+  return { edits, copies: mapFiles.slice(1).map((file) => ({ file, text: snapshot.files.get(file) ?? '' })) };
+}
+
+function blocked(plan: Plan, diagnostics: AnalysisError[], failureName?: string): Transform {
+  const file = plan.source ? plan.view.syntax.fileNameOf(plan.source) : plan.key;
+  return {
+    kind: 'transform',
+    file,
+    edits: [],
+    copies: [],
+    diagnostics,
+    ...(failureName !== undefined ? { failureName } : {}),
+    dependencies: [...plan.options.dependenciesOf(plan.key)],
+    graphs: [],
+  };
+}
+
+/**
+ * The plan of one file: what to write into it, or nothing.
+ *
+ * `skip`: the file uses no marker. A `transform` holds the edits to apply to the text, the other files a copy comes from, the
+ * files the plan was computed from, and the blocking errors of the file, in which case `edits` is empty. A marker the build
+ * cannot read, or cannot resolve, throws with the text the build prints.
+ */
+export function planFileTransform(input: PlanInput): FilePlan {
+  const { view, file: key, context, options } = input;
+  const source = view.sourceFile(key);
+  const plan: Plan = { view, key, source, text: source ? view.syntax.fullTextOf(source) : (options.text ?? ''), context, options };
+  let declaresContainer = true;
+  if (source) {
+    const unresolved = unresolvedMarkerText(view, source, options.tsconfig);
+    if (unresolved) throw new Error(unresolved);
+    const facts = markerFacts(view, source);
+    if (!facts.usesMarker) return { kind: 'skip' };
+    declaresContainer = facts.declaresContainer;
+  }
+  // Same host program object: the files cannot have changed inside this call.
+  const analysed = extractGraphs(plan, declaresContainer);
+  if ('diagnostics' in analysed) return blocked(plan, analysed.diagnostics);
+  const thisFileGraphs = analysed.graphs
+    .filter((graph) => (graph.sourceFileName ?? key).replace(/\\/g, '/') === key)
+    .filter((graph) => graph.defineBuilderConfigStart !== undefined && graph.defineBuilderConfigEnd !== undefined && graph.variableStatementStart !== undefined);
+  // The diagnostics of this file come from the same snapshot as the graphs, so the build reports what the CLI and the IDE report.
+  // A resolve call is checked once every file is known (buildEnd).
+  const fileErrors = declaresContainer && source
+    ? blockingErrors(new Analyzer(view, context).extractForFile(view.syntax.fileNameOf(source)).errors)
+    : [];
+  if (fileErrors.length > 0) return blocked(plan, fileErrors);
+  registerTokens(options.state, analysed.graphs);
+  const validator = new GraphValidator();
+  for (const graph of thisFileGraphs) {
+    const result = validator.validateAll(graph);
+    if (!result.valid) return blocked(plan, analysisErrorsOfValidation(plan, result.errors), 'Error');
+  }
+  const found = source
+    ? {
+        pure: collectDefinePartialConfigPureEdits(view, source),
+        use: collectUseSiteEdits(view, source, context.root, options.state.usedTokens, { typed: options.typed }),
+      }
+    : { pure: [], use: [] };
+  const rendered = renderEdits(plan, thisFileGraphs, found);
+  return {
+    kind: 'transform',
+    file: source ? view.syntax.fileNameOf(source) : key,
+    edits: rendered.edits,
+    copies: rendered.copies,
+    diagnostics: [],
+    dependencies: [...options.dependenciesOf(key)],
+    graphs: thisFileGraphs,
+  };
 }
