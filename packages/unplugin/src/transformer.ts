@@ -169,7 +169,7 @@ export default function neoSyringeTransformer(
     return program;
   }
 
-  return programWithTransformedTexts(program, host, tsInstance, transformedSources, sessionMaps);
+  return programWithTransformedTexts({ program, compilerOptions, host }, tsInstance, transformedSources, sessionMaps);
 }
 
 /**
@@ -177,16 +177,16 @@ export default function neoSyringeTransformer(
  * The base host (which may be an incremental host) serves the files that are not transformed: they keep its versions.
  * The files this function serves carry the version of their transformed text, so a builder program that reuses the previous
  * program sees which of them changed.
- * The root files and the options of the new program are those of `program`; its host is the custom host built here.
+ * The root files of the new program are those of `program`, and its options are `compilerOptions`, the ones the caller already holds:
+ * the program is not asked for them again: the transformer reads them once, from the program it was given.
+ * Its host is the custom host built here, over `host` when there is one.
  */
 function programWithTransformedTexts(
-  program: ts.Program,
-  host: ts.CompilerHost | undefined,
+  { program, compilerOptions, host }: { program: ts.Program; compilerOptions: ts.CompilerOptions; host: ts.CompilerHost | undefined },
   tsInstance: typeof ts,
   transformedSources: ReadonlyMap<string, string>,
   sessionMaps: ReadonlyMap<string, SessionFileMap>,
 ): ts.Program {
-  const compilerOptions = program.getCompilerOptions();
   const baseHost = host ?? tsInstance.createCompilerHost(compilerOptions);
   const originalGetSourceFile = baseHost.getSourceFile.bind(baseHost);
 

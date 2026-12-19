@@ -370,7 +370,7 @@
         "getSourceFiles": 4
       },
       "ScriptReferenceHost": {
-        "getCompilerOptions": 4,
+        "getCompilerOptions": 3,
         "getSourceFile": 2
       },
       "SourceFile": {
