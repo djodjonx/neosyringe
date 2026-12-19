@@ -517,4 +517,21 @@ describe('architecture ratchet of the generator options', () => {
     ].join('\n');
     expect(positionalGeneratorCalls('x.ts', calls).map((line) => line.split(':')[1])).toEqual(['1', '2', '3', '9']);
   });
+
+  it('hosts not in typescriptImports', { timeout: SLOW }, () => {
+    // #324: the CLI, the VS Code analysis and the marker filter read the compiler through the binding, type imports included.
+    const hosts = [
+      'packages/cli/src/index.ts',
+      'packages/cli/src/tokensManifest.ts',
+      'packages/core/src/TSContext.ts',
+      'packages/core/src/resolveProjectConfig.ts',
+      'packages/unplugin/src/index.ts',
+      'packages/unplugin/src/markerUtils.ts',
+      'packages/vscode-extension/src/analysis.ts',
+    ];
+    const measured = measure(repo).typescriptImports;
+    expect(measured.filter((file) => hosts.includes(file))).toEqual([]);
+    // The session and transform files of the plugin are #325 and #328: they keep their import.
+    expect(measured).toContain('packages/unplugin/src/session.ts');
+  });
 });
