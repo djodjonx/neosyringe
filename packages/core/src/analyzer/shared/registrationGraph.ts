@@ -226,16 +226,13 @@ export function resolveConstructorSignature(
   const ownCtor = implementationConstructor(syntax, classDecl);
   const reading: Reading = { syntax, semantics, tokens };
   if (!ownCtor) {
-    return inheritedConstructorSignature(reading, classDecl, knownTokenIds, className, instanceType);
+    return inheritedConstructorSignature(reading, classDecl, { className, instanceType, knownTokenIds });
   }
-  return signatureFromSlots(
-    reading,
-    slotsFromConstructor(syntax, semantics, ownCtor),
-    'declared',
+  return signatureFromSlots(reading, slotsFromConstructor(syntax, semantics, ownCtor), 'declared', {
     className,
     instanceType,
     knownTokenIds,
-  );
+  });
 }
 
 function implementationConstructor(syntax: Syntax, classDecl: ClassLike): ts.ConstructorDeclaration | undefined {
@@ -246,28 +243,30 @@ function implementationConstructor(syntax: Syntax, classDecl: ClassLike): ts.Con
   return constructors.find((constructor) => child(syntax, constructor, 'body') !== undefined) ?? constructors[constructors.length - 1];
 }
 
-function inheritedConstructorSignature(
-  reading: Reading,
-  classDecl: ClassLike,
-  knownTokenIds: Set<TokenId> | undefined,
-  className: string,
-  instanceType: TypeRef | undefined,
-): ConstructorSignature {
+/** The class whose constructor is read: its name, its instance type, and the tokens a property may stand for. */
+interface ClassReading {
+  className: string;
+  instanceType: TypeRef | undefined;
+  knownTokenIds: Set<TokenId> | undefined;
+}
+
+/** What the walk over the slots of one constructor fills: where the slots come from, the class, the edges and the diagnostics. */
+interface SlotWalk extends ClassReading {
+  origin: DependencyEdge['origin'];
+  edges: DependencyEdge[];
+  diagnostics: ConstructorDiagnostic[];
+}
+
+function inheritedConstructorSignature(reading: Reading, classDecl: ClassLike, facts: ClassReading): ConstructorSignature {
   const { syntax, semantics } = reading;
+  const { className } = facts;
   const nameNode = classNameNode(syntax, classDecl);
   const classSymbol = nameNode ? semantics.symbolAt(nameNode) : undefined;
   const staticType = classSymbol ? semantics.typeOfSymbol(classSymbol, classDecl) : undefined;
   const signature = widestSignature(semantics, staticType === undefined ? [] : semantics.signaturesOf(staticType, 'construct'));
   const declaration = signature === undefined ? undefined : semantics.declarationOfSignature(signature)?.node;
   if (signature && declaration && syntax.is(declaration, 'Constructor')) {
-    return signatureFromSlots(
-      reading,
-      slotsFromSignature(syntax, semantics, signature),
-      'inherited',
-      className,
-      instanceType,
-      knownTokenIds,
-    );
+    return signatureFromSlots(reading, slotsFromSignature(syntax, semantics, signature), 'inherited', facts);
   }
   if (isUnresolvedMixin(syntax, semantics, classDecl)) {
     return {
@@ -338,28 +337,15 @@ function signatureFromSlots(
   reading: Reading,
   slots: readonly ParameterSlot[],
   origin: DependencyEdge['origin'],
-  className: string,
-  instanceType: TypeRef | undefined,
-  knownTokenIds: Set<TokenId> | undefined,
+  facts: ClassReading,
 ): ConstructorSignature {
-  const edges: DependencyEdge[] = [];
-  const diagnostics: ConstructorDiagnostic[] = [];
-  for (const slot of slots) {
-    pushSlot(reading, slot, origin, className, instanceType, knownTokenIds, edges, diagnostics);
-  }
-  return { edges, diagnostics };
+  const walk: SlotWalk = { ...facts, origin, edges: [], diagnostics: [] };
+  for (const slot of slots) pushSlot(reading, slot, walk);
+  return { edges: walk.edges, diagnostics: walk.diagnostics };
 }
 
-function pushSlot(
-  reading: Reading,
-  slot: ParameterSlot,
-  origin: DependencyEdge['origin'],
-  className: string,
-  instanceType: TypeRef | undefined,
-  knownTokenIds: Set<TokenId> | undefined,
-  edges: DependencyEdge[],
-  diagnostics: ConstructorDiagnostic[],
-): void {
+function pushSlot(reading: Reading, slot: ParameterSlot, walk: SlotWalk): void {
+  const { origin, className, edges, diagnostics } = walk;
   const { syntax, semantics, tokens } = reading;
   const { name, declaration, type, index } = slot;
   if (declaration && child(syntax, declaration, 'dotDotDotToken')) {
@@ -371,7 +357,7 @@ function pushSlot(
     return;
   }
   const optional = parameterIsOptional(syntax, semantics, declaration, type);
-  if (takePropertyToken(tokens, name, index, optional, origin, instanceType, knownTokenIds, edges)) return;
+  if (takePropertyToken(tokens, slot, optional, walk)) return;
   if (!(declaration && child(syntax, declaration, 'type')) && !optional) {
     reportMissingType(diagnostics, className, name);
     return;
@@ -406,16 +392,9 @@ function pushSlot(
   }
 }
 
-function takePropertyToken(
-  tokens: TokenResolverService,
-  name: string,
-  index: number,
-  optional: boolean,
-  origin: DependencyEdge['origin'],
-  instanceType: TypeRef | undefined,
-  knownTokenIds: Set<TokenId> | undefined,
-  edges: DependencyEdge[],
-): boolean {
+function takePropertyToken(tokens: TokenResolverService, slot: ParameterSlot, optional: boolean, walk: SlotWalk): boolean {
+  const { name, index } = slot;
+  const { origin, instanceType, knownTokenIds, edges } = walk;
   if (!knownTokenIds || !instanceType) return false;
   const propertyTokenId = tokens.getPropertyTokenId(instanceType, name);
   if (!knownTokenIds.has(propertyTokenId)) return false;
