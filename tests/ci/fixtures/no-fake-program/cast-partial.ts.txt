@@ -1,0 +1,4 @@
+import type * as ts from 'typescript';
+
+export const first = { getSymbolsInScope: () => [] } as Partial<ts.TypeChecker> as ts.TypeChecker;
+export const second: Partial<ts.TypeChecker> = {};

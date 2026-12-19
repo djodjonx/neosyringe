@@ -1,0 +1,7 @@
+export const first = { getProgram: () => ({ getSourceFile: () => undefined }) };
+export const second = {
+  getProgram() {
+    return { getTypeChecker: () => ({}) };
+  },
+};
+export const third = { getProgram: () => { return { getSourceFile: () => undefined }; } };

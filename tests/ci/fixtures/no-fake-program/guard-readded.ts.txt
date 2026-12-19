@@ -1,0 +1,9 @@
+declare const program: { getSourceFile?: (name: string) => unknown };
+declare const checker: { getSymbolAtLocation?: (node: unknown) => unknown };
+declare const semantics: { symbolAt?: (node: unknown) => unknown };
+
+export const source = typeof program.getSourceFile === 'function' ? program.getSourceFile('a.ts') : undefined;
+export function symbol(node: unknown) {
+  if (typeof checker.getSymbolAtLocation === 'function') return checker.getSymbolAtLocation(node);
+  return typeof semantics.symbolAt === 'function' ? semantics.symbolAt(node) : undefined;
+}

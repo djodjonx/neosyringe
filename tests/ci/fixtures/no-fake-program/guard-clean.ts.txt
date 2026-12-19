@@ -1,0 +1,7 @@
+declare const program: { getSourceFile(name: string): unknown };
+declare const checker: { getSymbolAtLocation(node: unknown): unknown };
+
+// The documented refusal reads the member with Reflect.get, not with typeof on a member access.
+export const refuses = typeof Reflect.get(Object(checker), 'getSymbolAtLocation') !== 'function';
+export const label = typeof program === 'object' ? 'typeof program.getSourceFile in a string' : '';
+export const source = program.getSourceFile('a.ts');

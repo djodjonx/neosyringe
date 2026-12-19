@@ -1,0 +1,14 @@
+import * as ts from 'typescript';
+import { vi } from 'vitest';
+
+declare const real: ts.Program;
+declare const service: ts.LanguageService;
+
+// An error expected on something else is fine.
+// @ts-expect-error - a readonly field
+real.getCompilerOptions().strict = true;
+vi.spyOn(real, 'getTypeChecker').mockImplementation(() => {
+  throw new Error('boom');
+});
+export const wrapped: ts.LanguageService = { ...service, getProgram: () => real };
+export const label = 'as unknown as ts.Program and Partial<ts.TypeChecker> in a string';

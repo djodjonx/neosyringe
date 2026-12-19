@@ -1,0 +1,9 @@
+import * as ts from 'typescript';
+import { vi } from 'vitest';
+
+// @ts-expect-error - partial mock
+vi.mocked(ts.createProgram).mockReturnValue({ getSourceFiles: () => [] });
+vi.mocked(ts.createProgram).mockReturnValue(
+  // @ts-expect-error - partial mock
+  { getSourceFiles: () => [] },
+);

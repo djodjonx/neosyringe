@@ -1,0 +1,5 @@
+import type * as ts from 'typescript';
+
+export const program = { getSourceFile: () => undefined } as unknown as ts.Program;
+export const checker = {} as unknown as ts.TypeChecker;
+export const service = { getProgram: () => program } as unknown as ts.LanguageService;
