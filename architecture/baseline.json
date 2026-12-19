@@ -61,16 +61,6 @@
       "lines": 422
     },
     {
-      "file": "packages/core/src/generator/LifecycleEmitter.ts",
-      "name": "generateInitializeMethod",
-      "lines": 203
-    },
-    {
-      "file": "packages/core/src/generator/LifecycleEmitter.ts",
-      "name": "initializeHead",
-      "lines": 115
-    },
-    {
       "file": "packages/ui/src/html.ts",
       "name": "buildMainJs",
       "lines": 254

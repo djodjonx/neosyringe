@@ -619,8 +619,74 @@ export function generateInitializeMethod(
 
   // Joining the in-flight promise from a sync factory still on the stack deadlocks. Only the busy states refuse.
   // `initialize` is not `async`: a join answers the very promise the first call answered (`_initObserved`).
-  const initializeOutput = `public initialize(options?: { readonly signal?: ${signal} }): Promise<void> {
-    ${boundInitializeGuard(graph)}if ((this._state === 'initializing' || this._state === 'cancelling') && this._syncInit > 0) return ${realm('Promise')}.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
+  const initializeOutput = `${initializeEntry(signal, boundInitializeGuard(graph), reconfigurable)}
+
+  ${startInitialize(signal, observation)}
+
+  ${runInitialize(lines, observation, 'private')}
+
+  ${initializeGuards('private', reconfigurable, initFailedDetail(formatToken))}`;
+  return observation ? `${initializeOutput}\n\n  ${registrationMember(graph, getImport)}` : initializeOutput;
+}
+
+/** The graph half of `initialize`. The shell that calls it lives on {@link asyncLifeClass}. */
+function runInitialize(lines: readonly string[], observation: boolean, visibility: 'private' | 'protected' = 'protected'): string {
+  return `${visibility} async _runInitialize(): Promise<void> {
+    this._initRunning = true;
+    ${resetFailedAt}
+    try {
+      ${lines.join('\n      ')}
+      if (this._state === 'initializing') this._state = 'ready';
+    } catch (__neoInitError) {
+      this._failure = __neoInitError;
+      if (this._state === 'destroying') throw __neoInitError;
+      const __neoCleanup: unknown[] = [];
+      const __neoSeen = new ${realm('Set')}();
+      for (const __neoKey of [...this._initJournal].reverse()) {
+        const __neoInst = this.instances.get(__neoKey) as ${MAYBE_DISPOSABLE};
+        this.instances.delete(__neoKey);
+        if (__neoInst == null || this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) continue;
+        __neoSeen.add(__neoInst);
+        try {
+          const __neoRun = this._neoDisposer(__neoInst);
+          if (__neoRun) {
+            ${observation ? observedDisposal(`this._neoRegistration(__neoKey)`, '__neoRun()') : 'const __neoResult = __neoRun();'}
+            if (__neoResult && typeof (__neoResult as { then?: unknown }).then === 'function') await __neoResult;
+          }
+        } catch (__neoDisposeError) {
+          __neoCleanup.push(__neoDisposeError);
+        }
+      }
+      if (__neoCleanup.length === 0) {
+        if ((this._state as string) !== 'destroying') this._state = 'failed';
+        ${rethrowFactoryError}
+      }
+      const __neoWrapped = new ${realm('Error')}(__neoInitError instanceof ${realm('Error')} ? __neoInitError.message : ${realm('String')}(__neoInitError)) as Error & { cause?: unknown; cleanupErrors?: unknown[] };
+      __neoWrapped.cause = __neoInitError;
+      __neoWrapped.cleanupErrors = __neoCleanup;
+      this._failure = __neoWrapped;
+      if ((this._state as string) !== 'destroying') this._state = 'failed';
+      throw __neoWrapped;
+    } finally {
+      this._initRunning = false;
+      if (this._ic !== undefined) this._ic.controller = undefined;
+    }
+  }`;
+}
+
+/** `initialize` and the guards, with no graph and no reconfiguration. One copy for every container that extends the life base. */
+function initializeHead(signal: string, lifeFormat: string): string {
+  return `${initializeEntry(signal, '', false)}
+
+  ${startInitialize(signal, false)}
+
+  ${initializeGuards('protected', false, initFailedDetail(lifeFormat))}`;
+}
+
+/** `initialize()` itself: the refusals of every state, then the start. `guard` is the bound-chain check a graph writes first. */
+function initializeEntry(signal: string, guard: string, reconfigurable: boolean): string {
+  return `public initialize(options?: { readonly signal?: ${signal} }): Promise<void> {
+    ${guard}if ((this._state === 'initializing' || this._state === 'cancelling') && this._syncInit > 0) return ${realm('Promise')}.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     const __neoUser = options?.signal;
     if (this._state === 'initializing' || this._state === 'cancelling') {
       if (__neoUser !== undefined && __neoUser !== this._ic?.signal) return ${realm('Promise')}.reject(this._neoFail('NEO_INIT_OPTIONS_CONFLICT', 'initialize() is running with another signal'));
@@ -633,9 +699,12 @@ export function generateInitializeMethod(
     }
 ${reconfigurable ? `    if (this._state === 'reconfiguring') return ${realm('Promise')}.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));\n` : ''}    if (__neoUser !== undefined && (__neoUser === null || typeof __neoUser.addEventListener !== 'function' || typeof __neoUser.removeEventListener !== 'function')) return ${realm('Promise')}.reject(new ${realm('TypeError')}('initialize() needs an AbortSignal in options.signal'));
     return this._startInitialize(__neoUser);
-  }
+  }`;
+}
 
-  private _startInitialize(__neoUser: ${signal} | undefined): Promise<void> {
+/** `_startInitialize` and `_neoEarlyJoin`: the signal slot, the join and the relay of the caller's abort. */
+function startInitialize(signal: string, observation: boolean): string {
+  return `private _startInitialize(__neoUser: ${signal} | undefined): Promise<void> {
     this._state = 'initializing';
     if (__neoUser !== undefined) {
       const __neoSlot = this._ic ??= {};
@@ -708,51 +777,12 @@ ${reconfigurable ? `    if (this._state === 'reconfiguring') return ${realm('Pro
       __neoSlot.early = __neoEarly;
     }
     return __neoEarly.promise;
-  }
+  }`;
+}
 
-  private async _runInitialize(): Promise<void> {
-    this._initRunning = true;
-    ${resetFailedAt}
-    try {
-      ${lines.join('\n      ')}
-      if (this._state === 'initializing') this._state = 'ready';
-    } catch (__neoInitError) {
-      this._failure = __neoInitError;
-      if (this._state === 'destroying') throw __neoInitError;
-      const __neoCleanup: unknown[] = [];
-      const __neoSeen = new ${realm('Set')}();
-      for (const __neoKey of [...this._initJournal].reverse()) {
-        const __neoInst = this.instances.get(__neoKey) as ${MAYBE_DISPOSABLE};
-        this.instances.delete(__neoKey);
-        if (__neoInst == null || this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) continue;
-        __neoSeen.add(__neoInst);
-        try {
-          const __neoRun = this._neoDisposer(__neoInst);
-          if (__neoRun) {
-            ${observation ? observedDisposal(`this._neoRegistration(__neoKey)`, '__neoRun()') : 'const __neoResult = __neoRun();'}
-            if (__neoResult && typeof (__neoResult as { then?: unknown }).then === 'function') await __neoResult;
-          }
-        } catch (__neoDisposeError) {
-          __neoCleanup.push(__neoDisposeError);
-        }
-      }
-      if (__neoCleanup.length === 0) {
-        if ((this._state as string) !== 'destroying') this._state = 'failed';
-        ${rethrowFactoryError}
-      }
-      const __neoWrapped = new ${realm('Error')}(__neoInitError instanceof ${realm('Error')} ? __neoInitError.message : ${realm('String')}(__neoInitError)) as Error & { cause?: unknown; cleanupErrors?: unknown[] };
-      __neoWrapped.cause = __neoInitError;
-      __neoWrapped.cleanupErrors = __neoCleanup;
-      this._failure = __neoWrapped;
-      if ((this._state as string) !== 'destroying') this._state = 'failed';
-      throw __neoWrapped;
-    } finally {
-      this._initRunning = false;
-      if (this._ic !== undefined) this._ic.controller = undefined;
-    }
-  }
-
-  private _guardPublic(op: string = 'resolve()'): void {
+/** `_guardPublic`, `_neoRefuse` and `_neoFail`: what a public call answers outside the ready state. */
+function initializeGuards(visibility: 'private' | 'protected', reconfigurable: boolean, failedDetail: string): string {
+  return `${visibility} _guardPublic(op: string = 'resolve()'): void {
     if (this._state !== 'ready') this._neoRefuse(op);
   }
 
@@ -764,177 +794,14 @@ ${reconfigurable ? `    if (this._state === 'reconfiguring') return ${realm('Pro
       throw this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning');
     }
     ` : ''}if (this._state === 'failed') {
-      throw this._neoFail('NEO_CONTAINER_FAILED', ${initFailedDetail(formatToken)}, this._failure);
+      throw this._neoFail('NEO_CONTAINER_FAILED', ${failedDetail}, this._failure);
     }
     if (this._state === 'destroying' || this._state === 'destroyed') {
       throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     }
   }
 
-  private _neoFail(code: string, detail: string, cause?: unknown): Error {
-    const error = new ${realm('Error')}(code + ': [' + this.name + '] ' + detail) as Error & { code: string; cause?: unknown };
-    error.code = code;
-    if (arguments.length >= 3) error.cause = cause;
-    return error;
-  }`;
-  return observation ? `${initializeOutput}\n\n  ${registrationMember(graph, getImport)}` : initializeOutput;
-}
-
-/** The graph half of `initialize`. The shell that calls it lives on {@link asyncLifeClass}. */
-function runInitialize(lines: readonly string[], observation: boolean): string {
-  return `protected async _runInitialize(): Promise<void> {
-    this._initRunning = true;
-    ${resetFailedAt}
-    try {
-      ${lines.join('\n      ')}
-      if (this._state === 'initializing') this._state = 'ready';
-    } catch (__neoInitError) {
-      this._failure = __neoInitError;
-      if (this._state === 'destroying') throw __neoInitError;
-      const __neoCleanup: unknown[] = [];
-      const __neoSeen = new ${realm('Set')}();
-      for (const __neoKey of [...this._initJournal].reverse()) {
-        const __neoInst = this.instances.get(__neoKey) as ${MAYBE_DISPOSABLE};
-        this.instances.delete(__neoKey);
-        if (__neoInst == null || this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) continue;
-        __neoSeen.add(__neoInst);
-        try {
-          const __neoRun = this._neoDisposer(__neoInst);
-          if (__neoRun) {
-            ${observation ? observedDisposal(`this._neoRegistration(__neoKey)`, '__neoRun()') : 'const __neoResult = __neoRun();'}
-            if (__neoResult && typeof (__neoResult as { then?: unknown }).then === 'function') await __neoResult;
-          }
-        } catch (__neoDisposeError) {
-          __neoCleanup.push(__neoDisposeError);
-        }
-      }
-      if (__neoCleanup.length === 0) {
-        if ((this._state as string) !== 'destroying') this._state = 'failed';
-        ${rethrowFactoryError}
-      }
-      const __neoWrapped = new ${realm('Error')}(__neoInitError instanceof ${realm('Error')} ? __neoInitError.message : ${realm('String')}(__neoInitError)) as Error & { cause?: unknown; cleanupErrors?: unknown[] };
-      __neoWrapped.cause = __neoInitError;
-      __neoWrapped.cleanupErrors = __neoCleanup;
-      this._failure = __neoWrapped;
-      if ((this._state as string) !== 'destroying') this._state = 'failed';
-      throw __neoWrapped;
-    } finally {
-      this._initRunning = false;
-      if (this._ic !== undefined) this._ic.controller = undefined;
-    }
-  }`;
-}
-
-/** `initialize` and the guards, with no graph and no reconfiguration. One copy for every container that extends the life base. */
-function initializeHead(signal: string, lifeFormat: string): string {
-  return `public initialize(options?: { readonly signal?: ${signal} }): Promise<void> {
-    if ((this._state === 'initializing' || this._state === 'cancelling') && this._syncInit > 0) return ${realm('Promise')}.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
-    const __neoUser = options?.signal;
-    if (this._state === 'initializing' || this._state === 'cancelling') {
-      if (__neoUser !== undefined && __neoUser !== this._ic?.signal) return ${realm('Promise')}.reject(this._neoFail('NEO_INIT_OPTIONS_CONFLICT', 'initialize() is running with another signal'));
-      return this._initObserved ?? this._neoEarlyJoin();
-    }
-    if (this._state === 'ready') return ${realm('Promise')}.resolve();
-    if (this._state === 'failed') return ${realm('Promise')}.reject(this._failure);
-    if (this._state === 'destroying' || this._state === 'destroyed') {
-      return ${realm('Promise')}.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
-    }
-    if (__neoUser !== undefined && (__neoUser === null || typeof __neoUser.addEventListener !== 'function' || typeof __neoUser.removeEventListener !== 'function')) return ${realm('Promise')}.reject(new ${realm('TypeError')}('initialize() needs an AbortSignal in options.signal'));
-    return this._startInitialize(__neoUser);
-  }
-
-  private _startInitialize(__neoUser: ${signal} | undefined): Promise<void> {
-    this._state = 'initializing';
-    if (__neoUser !== undefined) {
-      const __neoSlot = this._ic ??= {};
-      __neoSlot.signal = __neoUser;
-      __neoSlot.cancel = undefined;
-      __neoSlot.aborted = undefined;
-      __neoSlot.early = undefined;
-    } else if (this._ic !== undefined) {
-      this._ic.signal = undefined;
-      this._ic.cancel = undefined;
-      this._ic.aborted = undefined;
-      this._ic.early = undefined;
-    }
-    if (__neoUser === undefined) {
-      this._initObserved = undefined; const __neoRun = this._runInitialize();
-      this._initWork = __neoRun;
-      const __neoEarly = this._ic?.early;
-      if (__neoEarly === undefined) {
-        this._initObserved = __neoRun;
-        return __neoRun;
-      }
-      if (this._ic !== undefined) this._ic.early = undefined;
-      void __neoRun.then(__neoEarly.resolve, __neoEarly.reject);
-      this._initObserved = __neoEarly.promise;
-      return __neoEarly.promise;
-    }
-    let __neoResolve: () => void = () => {};
-    let __neoReject: (reason: unknown) => void = () => {};
-    const __neoObserved = new ${realm('Promise')}<void>((resolve, reject) => {
-      __neoResolve = resolve;
-      __neoReject = reject;
-    });
-    this._initObserved = __neoObserved;
-    const __neoRelay = (): void => {
-      if (!this._initRunning && this._state !== 'initializing') return;
-      const __neoReason: unknown = __neoUser?.reason;
-      const __neoSlot = this._ic ??= {};
-      __neoSlot.cancel = { reason: __neoReason };
-      if (this._state === 'initializing') this._state = 'cancelling';
-      __neoReject(__neoReason);
-      this._neoAbort(__neoReason);
-    };
-    if (__neoUser.aborted) __neoRelay();
-    else __neoUser.addEventListener('abort', __neoRelay, { once: true });
-    const __neoWork = this._runInitialize();
-    this._initWork = __neoWork;
-    const __neoSettle = (): void => {
-      __neoUser?.removeEventListener('abort', __neoRelay);
-      const __neoSlot = this._ic;
-      if (__neoSlot !== undefined && __neoSlot.signal === __neoUser) __neoSlot.signal = undefined;
-    };
-    void __neoWork.then(
-      () => { __neoSettle(); __neoResolve(); },
-      (__neoError: unknown) => { __neoSettle(); __neoReject(__neoError); },
-    );
-    return __neoObserved;
-  }
-
-  private _neoEarlyJoin(): Promise<void> {
-    const __neoSlot = this._ic ??= {};
-    let __neoEarly = __neoSlot.early;
-    if (__neoEarly === undefined) {
-      let __neoResolve: () => void = () => {};
-      let __neoReject: (reason: unknown) => void = () => {};
-      const __neoPromise = new ${realm('Promise')}<void>((resolve, reject) => {
-        __neoResolve = resolve;
-        __neoReject = reject;
-      });
-      __neoEarly = { promise: __neoPromise, resolve: __neoResolve, reject: __neoReject };
-      __neoSlot.early = __neoEarly;
-    }
-    return __neoEarly.promise;
-  }
-
-  protected _guardPublic(op: string = 'resolve()'): void {
-    if (this._state !== 'ready') this._neoRefuse(op);
-  }
-
-  private _neoRefuse(op: string): void {
-    if (this._state === 'created' || this._state === 'initializing' || this._state === 'cancelling') {
-      throw this._neoFail('NEO_NOT_INITIALIZED', 'call await container.initialize() before ' + op);
-    }
-    if (this._state === 'failed') {
-      throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed' + (this._neoFailedAt === undefined ? '' : ' at ' + ${lifeFormat}(this._neoFailedAt)), this._failure);
-    }
-    if (this._state === 'destroying' || this._state === 'destroyed') {
-      throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
-    }
-  }
-
-  protected _neoFail(code: string, detail: string, cause?: unknown): Error {
+  ${visibility} _neoFail(code: string, detail: string, cause?: unknown): Error {
     const error = new ${realm('Error')}(code + ': [' + this.name + '] ' + detail) as Error & { code: string; cause?: unknown };
     error.code = code;
     if (arguments.length >= 3) error.cause = cause;
