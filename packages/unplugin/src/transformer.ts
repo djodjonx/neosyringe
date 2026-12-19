@@ -117,16 +117,7 @@ export default function neoSyringeTransformer(
 
   const transformedSources = new Map<string, string>();
   const sessionMaps = new Map<string, SessionFileMap>();
-  const state: SessionState = {
-    registeredTokens: new Set(),
-    usedTokens: new Map(),
-    generatedContainerVars: new Set(),
-    devtoolsGraphs: new Map(),
-    cachedSources: new Map(),
-    filesParsed: 0,
-    graphsBuilt: 0,
-    declarationSources: new Map(),
-  };
+  const state = newSessionState();
 
   // A program in which no file has a marker or a resolve call has nothing to analyse: it is returned as it came.
   const diagnostics: ts.Diagnostic[] = [];
@@ -150,7 +141,6 @@ export default function neoSyringeTransformer(
         state,
         errorPrefix: '[neosyringe-transformer]',
         hostProgram: analysisProgram,
-        hostSource: sourceFile,
         typedTokens: true,
       });
     } catch (error: unknown) {
@@ -179,32 +169,42 @@ export default function neoSyringeTransformer(
     return program;
   }
 
-  // Build a custom compiler host that serves transformed source texts.
-  // We wrap the original host (which may be an incremental host): the files it does not serve itself keep its versions,
-  // the files we serve carry the version of their transformed text.
-  const originalGetSourceFile = host
-    ? host.getSourceFile.bind(host)
-    : tsInstance.createCompilerHost(compilerOptions).getSourceFile;
+  return programWithTransformedTexts(program, host, tsInstance, transformedSources, sessionMaps);
+}
 
+/**
+ * The program whose files named in `transformedSources` carry the transformed text, with an emit that composes the session maps.
+ * The base host (which may be an incremental host) serves the files that are not transformed: they keep its versions.
+ * The files this function serves carry the version of their transformed text, so a builder program that reuses the previous
+ * program sees which of them changed.
+ * The root files and the options of the new program are those of `program`; its host is the custom host built here.
+ */
+function programWithTransformedTexts(
+  program: ts.Program,
+  host: ts.CompilerHost | undefined,
+  tsInstance: typeof ts,
+  transformedSources: ReadonlyMap<string, string>,
+  sessionMaps: ReadonlyMap<string, SessionFileMap>,
+): ts.Program {
+  const compilerOptions = program.getCompilerOptions();
   const baseHost = host ?? tsInstance.createCompilerHost(compilerOptions);
+  const originalGetSourceFile = baseHost.getSourceFile.bind(baseHost);
 
   const customHost: ts.CompilerHost = {
     ...baseHost,
     getSourceFile(fileName, languageVersion, onError, shouldCreateNewSourceFile) {
-      if (transformedSources.has(fileName)) {
+      const transformedText = transformedSources.get(fileName);
+      if (transformedText !== undefined) {
         // The version is the hash of the transformed text: the base host's own wrapper only sets it on the
         // files it read, and a builder program refuses a source file with none.
-        const transformedText = transformedSources.get(fileName)!;
         return withVersion(tsInstance.createSourceFile(fileName, transformedText, languageVersion, true), baseHost, tsInstance);
       }
       return originalGetSourceFile(fileName, languageVersion, onError, shouldCreateNewSourceFile);
     },
   };
 
-  // Create a new program with the transformed sources; the type checker will
-  // bind symbols against the transformed text.
-  const rootFileNames = program.getRootFileNames();
-  const created = tsInstance.createProgram(rootFileNames, compilerOptions, customHost);
+  // The type checker binds symbols against the transformed text.
+  const created = tsInstance.createProgram(program.getRootFileNames(), compilerOptions, customHost);
   return withComposedEmit(created, sessionMaps, customHost);
 }
 
@@ -311,4 +311,18 @@ function fileNamed(program: ts.Program | undefined, name: string): ts.SourceFile
   const file = program?.getSourceFile(name);
   if (file === undefined) throw new Error(`no source file ${name} for the error`);
   return file;
+}
+
+/** The state of one program: no token is registered or used, nothing is cached. */
+function newSessionState(): SessionState {
+  return {
+    registeredTokens: new Set(),
+    usedTokens: new Map(),
+    generatedContainerVars: new Set(),
+    devtoolsGraphs: new Map(),
+    cachedSources: new Map(),
+    filesParsed: 0,
+    graphsBuilt: 0,
+    declarationSources: new Map(),
+  };
 }

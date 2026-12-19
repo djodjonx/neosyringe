@@ -6,8 +6,10 @@
  */
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
-import { HashUtils } from '../../core/src/analyzer/shared/HashUtils.js';
-import { collectUseSiteEdits, type UsedTokenEntry } from '../src/useInterfaceTransform.js';
+import { HashUtils } from '../../src/analyzer/shared/HashUtils';
+import { collectUseSiteEdits } from '../../src/app/useSiteEdits';
+import type { UsedTokenEntry } from '../../src/model/sourceEdit';
+import { TSContext } from '../../src/TSContext';
 
 // Import the transform function (we need to extract it or test the plugin directly)
 
@@ -157,7 +159,7 @@ describe('useInterface Transformation', () => {
       return original(name, languageVersion, onError, shouldCreate);
     };
     const program = ts.createProgram(['test-service.ts'], compilerOptions, host);
-    const edits = collectUseSiteEdits(sourceFile, program.getTypeChecker(), process.cwd(), usedTokens);
+    const edits = collectUseSiteEdits(TSContext.view(program), sourceFile, process.cwd(), usedTokens);
     let output = input;
     for (const edit of [...edits].sort((a, b) => b.start - a.start)) {
       output = output.slice(0, edit.start) + edit.text + output.slice(edit.end);

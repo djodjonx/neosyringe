@@ -140,16 +140,4 @@ export function applyMappedEdits(
   };
 }
 
-export function assertNoOverlappingContainerEdits(edits: readonly MappedEdit[], fileName: string): void {
-  const ordered = [...edits].sort((a, b) => a.start - b.start);
-  for (let index = 1; index < ordered.length; index += 1) {
-    const prev = ordered[index - 1];
-    const next = ordered[index];
-    if (prev === undefined || next === undefined) continue;
-    if (next.start < prev.end) {
-      throw new Error(
-        `[NeoSyringe] two container edits overlap in ${fileName}; a container would be left untransformed.`,
-      );
-    }
-  }
-}
+export { assertNoOverlappingContainerEdits } from '@djodjonx/neosyringe-core/app';

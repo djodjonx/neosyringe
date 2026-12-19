@@ -541,7 +541,7 @@ describe('architecture ratchet of the generator options', () => {
     ];
     const measured = measure(repo).typescriptImports;
     expect(measured.filter((file) => hosts.includes(file))).toEqual([]);
-    // The session and transform files of the plugin are #325 and #328: they keep their import.
-    expect(measured).toContain('packages/unplugin/src/session.ts');
+    // The session leaves the list with the file transform plan: it reads no compiler type any more. The transform file keeps its import (#328).
+    expect(measured).not.toContain('packages/unplugin/src/session.ts');
   });
 });

@@ -64,10 +64,12 @@ describe('typesVersions', () => {
     expect(imported?.types, 'exports["./app"].import.types').toBe('./dist/app/index.d.mts');
     expect(imported?.default, 'exports["./app"].import.default').toBe('./dist/app/index.mjs');
     expect(readFileSync(path.join(root, 'packages/core/tsdown.config.ts'), 'utf8')).toContain("'src/app/index.ts'");
-    const paths = recordOf(readFileSync(path.join(root, 'tsconfig.json'), 'utf8'), 'tsconfig.json');
-    const compiler = isRecord(paths.compilerOptions) ? paths.compilerOptions : {};
-    const map = isRecord(compiler.paths) ? compiler.paths : {};
-    expect(JSON.stringify(map['@djodjonx/neosyringe-core/app']), 'tsconfig.json maps the app entry').toMatch(/packages\/core\/src\/app\/index\.ts/);
+    for (const file of ['tsconfig.json', 'tests/e2e/fixtures/tsconfig.harness.json']) {
+      const paths = recordOf(readFileSync(path.join(root, file), 'utf8'), file);
+      const compiler = isRecord(paths.compilerOptions) ? paths.compilerOptions : {};
+      const map = isRecord(compiler.paths) ? compiler.paths : {};
+      expect(JSON.stringify(map['@djodjonx/neosyringe-core/app']), `${file} maps the app entry`).toMatch(/packages\/core\/src\/app\/index\.ts/);
+    }
   });
 
   it('typesVersions maps testing to the require types of the testing entry', () => {

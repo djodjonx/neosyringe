@@ -91,7 +91,7 @@ function typeReads(
   checker: ts.TypeChecker,
 ): Pick<
   Semantics,
-  'typeAt' | 'typeFromTypeNode' | 'typeOfSymbol' | 'declaredTypeOf' | 'typeText' | 'isAssignable' | 'nonNullable' | 'typeIs' | 'literalValueOf' | 'substitutionBaseOf'
+  'typeAt' | 'typeFromTypeNode' | 'typeOfSymbol' | 'declaredTypeOf' | 'typeText' | 'typeTextAt' | 'isAssignable' | 'nonNullable' | 'typeIs' | 'literalValueOf' | 'substitutionBaseOf'
 > {
   const flags = (name: string): number => enumMember('typescript TypeFlags', compiler.TypeFlags, name);
   return {
@@ -101,6 +101,13 @@ function typeReads(
       at === undefined ? checker.getTypeOfSymbol(asSymbol(symbol)) : checker.getTypeOfSymbolAtLocation(asSymbol(symbol), asNode(at)),
     declaredTypeOf: (symbol) => checker.getDeclaredTypeOfSymbol(asSymbol(symbol)),
     typeText: (type) => checker.typeToString(asType(type)),
+    typeTextAt: (type, at) =>
+      checker.typeToString(
+        asType(type),
+        asNode(at),
+        enumMember('typescript TypeFormatFlags', compiler.TypeFormatFlags, 'NoTruncation')
+          | enumMember('typescript TypeFormatFlags', compiler.TypeFormatFlags, 'UseAliasDefinedOutsideCurrentScope'),
+      ),
     isAssignable: (source, target) => checker.isTypeAssignableTo(asType(source), asType(target)),
     nonNullable: (type) => checker.getNonNullableType(asType(type)),
     typeIs: (type, fact) => {

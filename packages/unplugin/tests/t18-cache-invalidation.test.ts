@@ -169,7 +169,6 @@ function storeHostGraphs(dir: string, file: string, state: SessionState): ts.Pro
     state,
     errorPrefix: '[neosyringe-transformer]',
     hostProgram: program,
-    hostSource: program.getSourceFile(file),
   });
   return program;
 }
@@ -281,7 +280,6 @@ describe('T18 cache invalidation', () => {
       state,
       errorPrefix: '[neosyringe-transformer]',
       hostProgram: program,
-      hostSource: program.getSourceFile(file),
     };
     const first = runCompilationSession(input);
     const second = runCompilationSession(input);
@@ -565,7 +563,6 @@ describe('T18 cache invalidation', () => {
       state,
       errorPrefix: '[neosyringe-transformer]',
       hostProgram: program,
-      hostSource: program.getSourceFile(file),
     });
     const first = run(left);
     const built = readAnalysisCounters(state).graphsBuilt;

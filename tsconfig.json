@@ -14,6 +14,7 @@
       "@djodjonx/neosyringe": ["./packages/neosyringe/src"],
       "@djodjonx/neosyringe-core/analyzer": ["./packages/core/src/analyzer/index.ts"],
       "@djodjonx/neosyringe-core/generator": ["./packages/core/src/generator/index.ts"],
+      "@djodjonx/neosyringe-core/app": ["./packages/core/src/app/index.ts"],
       "@djodjonx/neosyringe-core/testing": ["./packages/core/src/app/testing.ts"],
       "@djodjonx/neosyringe-plugin": ["./packages/unplugin/src"],
       "@djodjonx/neosyringe-lsp": ["./packages/lsp/src"],

@@ -50,12 +50,16 @@ function treeReads(
   };
 }
 
-function textReads(): Pick<Syntax, 'spanOf' | 'textOf' | 'literalTextOf' | 'fileNameOf' | 'fullTextOf' | 'positionOf'> {
+function textReads(): Pick<Syntax, 'spanOf' | 'startWithDocOf' | 'textOf' | 'literalTextOf' | 'fileNameOf' | 'fullTextOf' | 'positionOf'> {
   return {
     spanOf: (node): Span => {
       const target = asNode(node);
       const file = target.getSourceFile();
       return { file: file.fileName, start: target.getStart(file), end: target.getEnd() };
+    },
+    startWithDocOf: (node) => {
+      const target = asNode(node);
+      return target.getStart(target.getSourceFile(), true);
     },
     textOf: (node) => asNode(node).getText(),
     literalTextOf: (node) => {

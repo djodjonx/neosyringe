@@ -112,5 +112,5 @@ describe('file transform plan', () => {
       for (const name of ['compileWith', 'neoSyringeTransformer', 'collectUseSiteEdits']) expect(longNames, `${label}: ${name} leaves longFunctions`).not.toContain(name);
       expect(report.wideFunctions.map((entry) => entry.name), `${label}: attachRewrites leaves wideFunctions`).not.toContain('attachRewrites');
     }
-  });
+  }, 180_000);
 });

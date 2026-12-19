@@ -13,7 +13,7 @@ export interface NativeNode extends NodeRef {
   readonly flags: number;
   readonly parent?: NativeNode;
   readonly modifiers?: Iterable<NativeNode>;
-  getStart(): number;
+  getStart(sourceFile?: NativeFile, includeJsDocComment?: boolean): number;
   getEnd(): number;
   getText(): string;
   getSourceFile(): NativeFile;
@@ -68,7 +68,7 @@ export interface NativeChecker {
   getTypeOfSymbol(symbol: NativeSymbol): NativeType;
   getTypeOfSymbolAtLocation(symbol: NativeSymbol, node: NativeNode): NativeType;
   getDeclaredTypeOfSymbol(symbol: NativeSymbol): NativeType;
-  typeToString(type: NativeType): string;
+  typeToString(type: NativeType, enclosingDeclaration?: NativeNode, flags?: number): string;
   isTypeAssignableTo(source: NativeType, target: NativeType): boolean;
   getNonNullableType(type: NativeType): NativeType;
   getPropertiesOfType(type: NativeType): readonly NativeSymbol[];
@@ -91,7 +91,7 @@ export interface NativeProgram {
 
 /** The three modules the binding is given. The enums are read by name, so no number is ever written in core. */
 export interface NativeCompiler {
-  readonly sync: { readonly SymbolFlags: object; readonly TypeFlags: object; readonly ElementFlags: object; readonly ModifierFlags: object };
+  readonly sync: { readonly SymbolFlags: object; readonly TypeFlags: object; readonly ElementFlags: object; readonly ModifierFlags: object; readonly TypeFormatFlags: object };
   readonly ast: { readonly SyntaxKind: object; readonly NodeFlags: object; readonly getNameOfDeclaration: (node: never) => unknown };
   readonly is: { readonly isExpression: (node: never) => boolean };
 }

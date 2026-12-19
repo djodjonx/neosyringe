@@ -51,7 +51,7 @@
       "Other",
       "Other",
       "Block",
-      "Other",
+      "ExpressionStatement",
       "Other",
       "Identifier",
       "VariableStatement",
@@ -116,7 +116,7 @@
       "Other",
       "Other",
       "Identifier",
-      "Other",
+      "ExpressionStatement",
       "CallExpression",
       "PropertyAccessExpression",
       "Identifier",
@@ -140,7 +140,7 @@
       "Other",
       "StringLiteral",
       "Identifier",
-      "Other",
+      "ExpressionStatement",
       "BinaryExpression",
       "PropertyAccessExpression",
       "Identifier",
@@ -157,7 +157,7 @@
       "StringLiteral",
       "Other",
       "StringLiteral",
-      "Other",
+      "ExpressionStatement",
       "Other",
       "ArrayLiteralExpression",
       "Identifier",
@@ -202,7 +202,7 @@
       "NumericLiteral",
       "ClassStaticBlockDeclaration",
       "Block",
-      "Other",
+      "ExpressionStatement",
       "BinaryExpression",
       "PropertyAccessExpression",
       "Identifier",
@@ -232,6 +232,7 @@
       "ExportDeclaration": 1,
       "ExportKeyword": 4,
       "ExportSpecifier": 1,
+      "ExpressionStatement": 5,
       "ExpressionWithTypeArguments": 2,
       "FunctionDeclaration": 2,
       "HeritageClause": 2,
@@ -245,7 +246,7 @@
       "NamespaceImport": 1,
       "NumericLiteral": 5,
       "ObjectLiteralExpression": 4,
-      "Other": 41,
+      "Other": 36,
       "Parameter": 7,
       "ParenthesizedExpression": 1,
       "PrefixUnaryExpression": 2,
@@ -284,7 +285,8 @@
           "file": "src/syntax.ts",
           "start": 151,
           "end": 205
-        }
+        },
+        "startWithDoc": 151
       },
       {
         "name": "Derived",
@@ -299,7 +301,8 @@
           "file": "src/syntax.ts",
           "start": 207,
           "end": 334
-        }
+        },
+        "startWithDoc": 207
       },
       {
         "name": "Tagged",
@@ -311,7 +314,8 @@
           "file": "src/syntax.ts",
           "start": 928,
           "end": 1036
-        }
+        },
+        "startWithDoc": 928
       }
     ],
     "mainFunction": [
@@ -511,6 +515,7 @@
       ]
     },
     "typeOfRepoSymbol": "typeof Repo",
+    "typeTextAtMain": "typeof Repo",
     "typeOfRepoAtMain": "typeof Repo"
   },
   "types": {
@@ -1272,9 +1277,6 @@
       "registry",
       "sharedGlobal"
     ],
-    "hidesDefaultLib": true,
-    "libSymbol": true,
-    "localSymbol": false,
     "scopeSymbols": {
       "declared": [
         "ILogger",
@@ -1325,7 +1327,10 @@
         "value": true,
         "file": "src/main.ts"
       }
-    }
+    },
+    "hidesDefaultLib": true,
+    "libSymbol": true,
+    "localSymbol": false
   },
   "names": {
     "exportAssignment": [

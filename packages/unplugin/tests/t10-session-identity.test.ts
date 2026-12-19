@@ -299,7 +299,6 @@ describe('T10 session identity', () => {
         state: blankState(),
         errorPrefix: '[neosyringe-plugin]',
         hostProgram: host,
-        hostSource: host.getSourceFile(file),
       }).code;
     } catch (error) {
       hostCode = error instanceof Error ? error.message : String(error);
@@ -340,7 +339,6 @@ describe('T10 session identity', () => {
         state: blankState(),
         errorPrefix: '[neosyringe-plugin]',
         hostProgram: host,
-        hostSource: host.getSourceFile(file),
       }).code;
     } catch (error) {
       hostCode = error instanceof Error ? error.message : String(error);
@@ -378,7 +376,6 @@ describe('T10 session identity', () => {
       state: blankState(),
       errorPrefix: '[neosyringe-plugin]',
       hostProgram: host,
-      hostSource: host.getSourceFile(file),
     }).code;
     const suffix = (text: string): string | undefined => text.match(/class NeoContainer_([0-9a-f]{24})/)?.[1];
     expect(suffix(withProject)).toMatch(/^[0-9a-f]{24}$/);

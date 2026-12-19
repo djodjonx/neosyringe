@@ -35,6 +35,16 @@
         "default": "./dist/TSContext.cjs"
       }
     },
+    "./app": {
+      "import": {
+        "types": "./dist/app/index.d.mts",
+        "default": "./dist/app/index.mjs"
+      },
+      "require": {
+        "types": "./dist/app/index.d.cts",
+        "default": "./dist/app/index.cjs"
+      }
+    },
     "./testing": {
       "import": {
         "types": "./dist/app/testing.d.mts",
@@ -56,6 +66,9 @@
       ],
       "context": [
         "./dist/TSContext.d.cts"
+      ],
+      "app": [
+        "./dist/app/index.d.cts"
       ],
       "testing": [
         "./dist/app/testing.d.cts"
