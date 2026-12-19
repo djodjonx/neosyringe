@@ -11,14 +11,17 @@ import { recordOf, stringsOf } from './helpers/json';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
-/** entry name -> its source file. The three production entries come first, then the one only tests read. */
+/** entry name -> its source file. The four production entries come first, then the one only tests read. */
 const ENTRIES: Readonly<Record<string, string>> = {
   analyzer: 'packages/core/src/analyzer/index.ts',
   generator: 'packages/core/src/generator/index.ts',
   context: 'packages/core/src/TSContext.ts',
+  app: 'packages/core/src/app/index.ts',
   testing: 'packages/core/src/app/testing.ts',
 };
-const PRODUCTION = ['analyzer', 'generator', 'context'];
+const PRODUCTION = ['analyzer', 'generator', 'context', 'app'];
+/** The four lists of the base of #328, before `app` existed. */
+const BASE_ENTRIES = ['analyzer', 'generator', 'context', 'testing'];
 const TEST_ONLY = ['ConfigCollector', 'HashUtils', 'NormalizedDiagnostic', 'analysisCounters', 'memberKindOf', 'normalizeDiagnostic'];
 
 const stored = recordOf(readFileSync(path.join(root, 'scripts/ci/lib/core-exports.json'), 'utf8'), 'core-exports.json');
@@ -41,13 +44,24 @@ function tempEntry(source: string): string {
 }
 
 describe('core entry export lists', () => {
-  it('the four entries match the stored lists', () => {
+  it('the five entries match the stored lists', () => {
     const messages: string[] = [];
     for (const entry of Object.keys(ENTRIES)) {
       expect(existsSync(entryFile(entry)), `${ENTRIES[entry]} exists`).toBe(true);
       messages.push(...compareExports(entry, exportsOf(entryFile(entry)), storedList(entry)));
     }
     expect(messages).toEqual([]);
+  });
+
+  it('four base lists unchanged', () => {
+    const base = recordOf(readFileSync(path.join(root, 'tests/ci/fixtures/ftp/base-core-exports.json'), 'utf8'), 'base-core-exports.json');
+    // The stored file holds the four lists of the base, name for name, and the new `app` list beside them.
+    expect(Object.keys(stored).sort()).toEqual([...BASE_ENTRIES, 'app'].sort());
+    for (const entry of BASE_ENTRIES) {
+      expect(storedList(entry), `${entry} stored list`).toEqual(stringsOf(base[entry]));
+      expect(exportsOf(entryFile(entry)), `${entry} exports`).toEqual(stringsOf(base[entry]));
+    }
+    expect(storedList('app')).toEqual(expect.arrayContaining(['planFileTransform', 'SourceEdit', 'NEO_MARKER_NAMES']));
   });
 
   it('the generator entry exports GeneratorOptions', () => {
