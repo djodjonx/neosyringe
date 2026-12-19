@@ -30,6 +30,20 @@ export interface ITokenResolver {
   ): Set<TokenId>;
 }
 
+/** Where configs are found: by identity, and by variable name. */
+interface ConfigLookup {
+  allConfigs: Map<string, ConfigGraph>;
+  nameIndex: Map<string, ConfigGraph>;
+}
+
+/** How the tokens of a config are inherited: through which link, down which chain, which of them, under which name. */
+interface TokenOrigin {
+  type: 'parent' | 'extends';
+  chain: string[];
+  only?: ReadonlySet<TokenId>;
+  sourceName?: string;
+}
+
 /**
  * Resolves inherited tokens from useContainer and extends.
  *
@@ -43,12 +57,12 @@ export class TokenResolver implements ITokenResolver {
     allConfigs: Map<string, ConfigGraph>
   ): Map<TokenId, InheritedToken> {
     // Build name index once for O(1) lookups in findConfigByName
-    const nameIndex = this.buildNameIndex(allConfigs);
-    
+    const lookup = this.lookupOf(allConfigs);
+
     const inherited = new Map<TokenId, InheritedToken>();
     const visited = new Set<string>();
 
-    this.resolveRecursive(config, allConfigs, nameIndex, inherited, visited, []);
+    this.resolveRecursive(config, lookup, inherited, visited, []);
 
     return inherited;
   }
@@ -58,7 +72,7 @@ export class TokenResolver implements ITokenResolver {
     allConfigs: Map<string, ConfigGraph>
   ): Set<TokenId> {
     const found = new Set<TokenId>();
-    this.collectMulti(config, allConfigs, this.buildNameIndex(allConfigs), found, new Set(), false);
+    this.collectMulti(config, this.lookupOf(allConfigs), found, new Set(), false);
     return found;
   }
 
@@ -68,9 +82,9 @@ export class TokenResolver implements ITokenResolver {
   ): Set<TokenId> {
     const found = new Set<TokenId>();
     if (!config.useContainerRef) return found;
-    const nameIndex = this.buildNameIndex(allConfigs);
-    const parent = this.parentOf(config, allConfigs, nameIndex);
-    if (parent) this.collectMulti(parent, allConfigs, nameIndex, found, new Set([config.containerKey ?? config.name]), true);
+    const lookup = this.lookupOf(allConfigs);
+    const parent = this.parentOf(config, lookup);
+    if (parent) this.collectMulti(parent, lookup, found, new Set([config.containerKey ?? config.name]), true);
     return found;
   }
 
@@ -80,8 +94,7 @@ export class TokenResolver implements ITokenResolver {
    */
   private collectMulti(
     config: ConfigGraph,
-    allConfigs: Map<string, ConfigGraph>,
-    nameIndex: Map<string, ConfigGraph>,
+    lookup: ConfigLookup,
     found: Set<TokenId>,
     visited: Set<string>,
     asParent: boolean
@@ -98,16 +111,15 @@ export class TokenResolver implements ITokenResolver {
       }
     };
     take(config);
-    for (const partial of this.partialsOf(config, allConfigs, nameIndex)) take(partial);
+    for (const partial of this.partialsOf(config, lookup)) take(partial);
     if (closed || !config.useContainerRef) return;
-    const parent = this.parentOf(config, allConfigs, nameIndex);
-    if (parent) this.collectMulti(parent, allConfigs, nameIndex, found, visited, true);
+    const parent = this.parentOf(config, lookup);
+    if (parent) this.collectMulti(parent, lookup, found, visited, true);
   }
 
   private resolveRecursive(
     config: ConfigGraph,
-    allConfigs: Map<string, ConfigGraph>,
-    nameIndex: Map<string, ConfigGraph>,
+    lookup: ConfigLookup,
     inherited: Map<TokenId, InheritedToken>,
     visited: Set<string>,
     chain: string[]
@@ -121,31 +133,30 @@ export class TokenResolver implements ITokenResolver {
 
     // 1. useContainer (highest priority) - resolve recursively first
     if (config.useContainerRef) {
-      const parent = this.parentOf(config, allConfigs, nameIndex);
+      const parent = this.parentOf(config, lookup);
       if (parent && parent.optimizationMode === 'closed') {
         // A closed parent copies its exported roots and nothing else: its own parent is not followed
         // (ParentContainerResolver.copyClosedParent).
-        this.addClosedParentTokens(parent, allConfigs, nameIndex, inherited, chain);
+        this.addClosedParentTokens(parent, lookup, inherited, chain);
       } else if (parent) {
         // Resolve parent's inheritance chain first
         this.resolveRecursive(
           parent,
-          allConfigs,
-          nameIndex,
+          lookup,
           inherited,
           new Set(visited), // Clone to allow different branches
           [...chain, config.name]
         );
 
         // Then add parent's local tokens
-        this.addTokensFromConfig(parent, inherited, 'parent', chain);
+        this.addTokensFromConfig(parent, inherited, { type: 'parent', chain });
       }
     }
 
     // 2. extends (in array order)
-    for (const partial of this.partialsOf(config, allConfigs, nameIndex)) {
+    for (const partial of this.partialsOf(config, lookup)) {
       // Partials don't have extends/useContainer, so just add their tokens
-      this.addTokensFromConfig(partial, inherited, 'extends', chain);
+      this.addTokensFromConfig(partial, inherited, { type: 'extends', chain });
     }
   }
 
@@ -153,34 +164,26 @@ export class TokenResolver implements ITokenResolver {
    * The parent named by `useContainer`. The collector resolved it to a configuration identity,
    * through aliases and re-exports; only a config that carries no link falls back to its name.
    */
-  private parentOf(
-    config: ConfigGraph,
-    allConfigs: Map<string, ConfigGraph>,
-    nameIndex: Map<string, ConfigGraph>,
-  ): ConfigGraph | undefined {
+  private parentOf(config: ConfigGraph, lookup: ConfigLookup): ConfigGraph | undefined {
     if (config.useContainerKind === 'config' && config.useContainerKey !== undefined) {
-      return allConfigs.get(config.useContainerKey);
+      return lookup.allConfigs.get(config.useContainerKey);
     }
     if (config.useContainerKind === 'declared') return undefined;
-    return config.useContainerRef ? this.findConfigByName(nameIndex, config.useContainerRef) : undefined;
+    return config.useContainerRef ? this.findConfigByName(lookup.nameIndex, config.useContainerRef) : undefined;
   }
 
   /** The partials in `extends`, in array order, by identity. Names are only used when no element has a link. */
-  private partialsOf(
-    config: ConfigGraph,
-    allConfigs: Map<string, ConfigGraph>,
-    nameIndex: Map<string, ConfigGraph>,
-  ): ConfigGraph[] {
+  private partialsOf(config: ConfigGraph, lookup: ConfigLookup): ConfigGraph[] {
     const partials: ConfigGraph[] = [];
     if (config.extendsLinks) {
       for (const link of config.extendsLinks) {
-        const partial = allConfigs.get(link.key);
+        const partial = lookup.allConfigs.get(link.key);
         if (partial) partials.push(partial);
       }
       return partials;
     }
     for (const partialName of config.extendsRefs) {
-      const partial = this.findConfigByName(nameIndex, partialName);
+      const partial = this.findConfigByName(lookup.nameIndex, partialName);
       if (partial) partials.push(partial);
     }
     return partials;
@@ -195,6 +198,10 @@ export class TokenResolver implements ITokenResolver {
     variableName: string
   ): ConfigGraph | undefined {
     return nameIndex.get(variableName);
+  }
+
+  private lookupOf(allConfigs: Map<string, ConfigGraph>): ConfigLookup {
+    return { allConfigs, nameIndex: this.buildNameIndex(allConfigs) };
   }
 
   /**
@@ -217,26 +224,19 @@ export class TokenResolver implements ITokenResolver {
   /** The exported roots of a closed parent, from its own injections and from its partials. */
   private addClosedParentTokens(
     parent: ConfigGraph,
-    allConfigs: Map<string, ConfigGraph>,
-    nameIndex: Map<string, ConfigGraph>,
+    lookup: ConfigLookup,
     inherited: Map<TokenId, InheritedToken>,
     chain: string[]
   ): void {
     const exported = new Set<TokenId>([...(parent.publicRoots ?? []), ...(parent.publicMultiRoots ?? [])]);
-    this.addTokensFromConfig(parent, inherited, 'parent', chain, exported);
-    for (const partial of this.partialsOf(parent, allConfigs, nameIndex)) {
-      this.addTokensFromConfig(partial, inherited, 'parent', chain, exported, parent.name);
+    this.addTokensFromConfig(parent, inherited, { type: 'parent', chain, only: exported });
+    for (const partial of this.partialsOf(parent, lookup)) {
+      this.addTokensFromConfig(partial, inherited, { type: 'parent', chain, only: exported, sourceName: parent.name });
     }
   }
 
-  private addTokensFromConfig(
-    config: ConfigGraph,
-    inherited: Map<TokenId, InheritedToken>,
-    type: 'parent' | 'extends',
-    chain: string[],
-    only?: ReadonlySet<TokenId>,
-    sourceName: string = config.name
-  ): void {
+  private addTokensFromConfig(config: ConfigGraph, inherited: Map<TokenId, InheritedToken>, from: TokenOrigin): void {
+    const { type, chain, only, sourceName = config.name } = from;
     for (const [tokenId, info] of config.localInjections) {
       if (only && !only.has(tokenId)) continue;
       // First occurrence wins (priority already established by order)
