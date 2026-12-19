@@ -34,6 +34,8 @@ vi.mock('typescript', async () => {
   };
 });
 
+// Two real TypeScript programs under coverage: the 5 s default is not enough (CI run 50550996374).
+const TEST_TIMEOUT = 30_000;
 const NEO = "import { defineBuilderConfig } from '@djodjonx/neosyringe';";
 const PRE_RELEASE = '6.1.0-beta';
 const roots: string[] = [];
@@ -126,7 +128,7 @@ describe('host function state', () => {
     expect(outputTwo).not.toContain('Alpha');
   });
 
-  it('two parallel builds on two golden sources equal their golden files', () => {
+  it('two parallel builds on two golden sources equal their golden files', { timeout: TEST_TIMEOUT }, () => {
     const cases = ['getting-started-container', 'new-api-class'].map((name) => {
       const golden = goldenCases().find((candidate) => candidate.name === name);
       if (golden === undefined) throw new Error(`golden case ${name} is missing`);
