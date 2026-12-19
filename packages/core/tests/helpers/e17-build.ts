@@ -159,18 +159,14 @@ export function build(source: string, options: BuildOptions = {}): Built {
     const end = graph.defineBuilderConfigEnd;
     if (name === undefined || start === undefined || end === undefined) throw new Error('missing container position');
     named(graphs, name);
-    const generator = new Generator(
-      graph,
-      options.inline !== false,
-      undefined,
-      false,
-      options.testOverrides === true,
-      options.emitter,
-      undefined,
-      { names, shared },
-      undefined,
-      options.observation === true ? { observation: true } : undefined,
-    );
+    const generator = new Generator(graph, {
+      directSymbolNames: options.inline !== false,
+      debugHelpers: false,
+      testOverrides: options.testOverrides === true,
+      emitter: options.emitter,
+      provenance: { names, shared },
+      observation: options.observation === true,
+    });
     const text = generator.generate();
     generated.push(text);
     code = `${code.slice(0, start)}${text}\nexport const ${name} = ${generator.generateInstantiation()};${code.slice(end)}`;

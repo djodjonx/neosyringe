@@ -453,18 +453,29 @@ const GENERATOR_DIR = `${CORE}/generator/`;
 
 /** The files that may hold a call of `Generator` and are scanned: git-tracked sources of these folders. */
 const GENERATOR_CALL_ROOTS = ['packages', 'tests', 'scripts'];
-/** Not scanned: this file (it writes the calls it looks for as text and as fixtures). */
+/**
+ * Not scanned: this file, which writes the calls it looks for as text and as fixtures. A call is skipped when the line above it is
+ * a `@ts-expect-error` directive: `pnpm typecheck` fails (TS2578) if that call compiles, so it is a proof that the compiler refuses it.
+ */
 const GENERATOR_CALL_SKIPPED = ['tests/ci/architecture.test.ts'];
+
+/** `Generator`, or `<namespace>.Generator`. */
+function isGeneratorName(expression: ts.Expression): boolean {
+  return (ts.isIdentifier(expression) && expression.text === 'Generator')
+    || (ts.isPropertyAccessExpression(expression) && expression.name.text === 'Generator');
+}
 
 /** Every `new Generator(` of a source text whose second argument is present and is not an object literal, as `line: text`. */
 function positionalGeneratorCalls(file: string, text: string): string[] {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('.ts') ? ts.ScriptKind.TS : ts.ScriptKind.JS);
   const found: string[] = [];
   const visit = (node: ts.Node): void => {
-    if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'Generator') {
+    // `new Generator(` and `new module.Generator(`: the constructor of a namespace import is the same class.
+    if (ts.isNewExpression(node) && isGeneratorName(node.expression)) {
       const second = node.arguments?.[1];
-      if (second !== undefined && !ts.isObjectLiteralExpression(second)) {
-        const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+      const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+      const refusedByTheCompiler = (text.split('\n')[line - 2] ?? '').trim().startsWith('// @ts-expect-error');
+      if (second !== undefined && !ts.isObjectLiteralExpression(second) && !refusedByTheCompiler) {
         found.push(`${file}:${line}: ${node.getText(source).split('\n')[0]}`);
       }
     }
@@ -500,7 +511,10 @@ describe('architecture ratchet of the generator options', () => {
       'new Generator(\n  graph,\n  pick(a, b),\n);',
       'new Generator(graph, { debugHelpers: false });',
       'new Generator(graph);',
+      'new core.Generator(graph, true);',
+      '// @ts-expect-error a flag is refused',
+      'new Generator(graph, false);',
     ].join('\n');
-    expect(positionalGeneratorCalls('x.ts', calls).map((line) => line.split(':')[1])).toEqual(['1', '2', '3']);
+    expect(positionalGeneratorCalls('x.ts', calls).map((line) => line.split(':')[1])).toEqual(['1', '2', '3', '9']);
   });
 });

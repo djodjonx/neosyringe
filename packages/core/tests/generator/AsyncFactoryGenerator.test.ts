@@ -124,7 +124,7 @@ describe('Generator - async factories', () => {
       roots: [],
     };
 
-    const code = new Generator(graph, true).generate();
+    const code = new Generator(graph, { directSymbolNames: true }).generate();
 
     const initMethod = code.split('public initialize(')[1]?.split('public resolve')[0] ?? '';
     expect(initMethod).toContain('IDatabase_abc');

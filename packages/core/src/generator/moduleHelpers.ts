@@ -1,4 +1,5 @@
 import { realm, withRealm, type HelperId, type NamePool } from './fragments';
+import type { HelperRefs, SharedHelperId, SharedHelpers } from './helperRefs';
 import { emitFactoryContextAlias, leaseFunction, contextClassDeclaration, policyFunction, policyAlias, type LeaseForm } from './factoryLeaseEmitter';
 import { asyncDisposalBase, asyncLifeClass } from './LifecycleEmitter';
 import { emitManyAliases, type ManyNames } from './manyEmitter';
@@ -20,46 +21,9 @@ import { controllerFunction, signalAliases } from './signalEmitter';
  * import or a prologue directive, so a container in a nested scope, or in a hoisted function that runs early, sees it too.
  */
 
-/** The helpers a registry can hold. The three `factory*` ids are the ones of the catalog of `factoryLeaseHelpers`. */
-export type SharedHelperId = 'controller' | 'formatToken' | 'asyncDisposalBase' | Extract<HelperId, 'factoryPolicy' | 'factoryLease' | 'factoryContext'>;
-
 /** True for the ids of the factory helpers a registry holds (the policy builder, the lease and the context class). */
 export function isFactoryHelper(id: HelperId): id is Extract<HelperId, 'factoryPolicy' | 'factoryLease' | 'factoryContext'> {
   return id === 'factoryPolicy' || id === 'factoryLease' || id === 'factoryContext';
-}
-
-/**
- * What the text of a container calls: the expression that names each helper. Inline, a member of the class; shared, a name
- * of the module.
- */
-export interface HelperRefs {
-  readonly controller: string;
-  readonly lease: string;
-  /** The class a factory context is made with: `new ${contextClass}(...)`. */
-  readonly contextClass: string;
-  readonly policyOf: string;
-  /** The type of a policy, as the fields of a declaration name it. */
-  readonly policyType: string;
-  readonly formatToken: string;
-  /**
-   * What follows the `read` argument of a lease call: nothing for the lease of the class, which reads the signal of its host
-   * itself; for the lease of the module, the member `this._neoSignal`, written where the private member is reachable. It is
-   * the method, not a function that calls it: a call makes no closure.
-   */
-  readonly leaseSignal: string;
-}
-
-/** The refs of a class that carries its helpers. */
-export function inlineRefs(className: string): HelperRefs {
-  return {
-    controller: `${className}.__neoController`,
-    lease: `${className}.__neoLease`,
-    contextClass: `${className}.__neoContext`,
-    policyOf: `${className}.__neoPolicyOf`,
-    policyType: `ReturnType<typeof ${className}.__neoPolicyOf>`,
-    formatToken: `${className}.formatToken`,
-    leaseSignal: '',
-  };
 }
 
 const PREFERRED: Readonly<Record<SharedHelperId | 'signal' | 'controllerType' | 'context' | 'policy', string>> = {
@@ -85,7 +49,7 @@ export function formatTokenText(head: string): string {
 }
 
 /** The helpers shared by the containers of one source file, and the names the pool of that file gave them. */
-export class ModuleHelpers {
+export class ModuleHelpers implements SharedHelpers {
   private readonly claimed = new Set<SharedHelperId>();
   private lifeName: string | undefined;
   private readonly many: ManyNames;

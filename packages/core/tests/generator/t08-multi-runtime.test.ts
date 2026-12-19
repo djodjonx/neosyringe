@@ -966,7 +966,7 @@ function execute(
   bindings: Record<string, string> = {},
   options: { prelude?: string; direct?: boolean } = {},
 ): RuntimeContainer {
-  const generator = new Generator(graph, options.direct === true);
+  const generator = new Generator(graph, { directSymbolNames: options.direct === true });
   const name = graph.exportedVariableName ?? 'container';
   const prelude = [
     options.prelude ?? '',
@@ -993,7 +993,7 @@ function execute(
 }
 
 function executeChild(graph: DependencyGraph, parent: object): RuntimeContainer {
-  const tsCode = new Generator(graph, false).generate();
+  const tsCode = new Generator(graph, { directSymbolNames: false }).generate();
   const jsCode = ts.transpileModule(tsCode, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText;

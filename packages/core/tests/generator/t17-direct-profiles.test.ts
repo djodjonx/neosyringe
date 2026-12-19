@@ -341,17 +341,13 @@ function open(graph: DependencyGraph, emitter: Emitter | undefined, options: Ope
   let sequence = 0;
   const log = (message: string): void => { trace.push(message); };
   const seq = (): number => { sequence += 1; return sequence; };
-  const generated = new Generator(
-    graph,
-    false,
-    undefined,
-    options.debug ?? false,
-    options.testOverrides ?? false,
+  const generated = new Generator(graph, {
+    directSymbolNames: false,
+    debugHelpers: options.debug ?? false,
+    testOverrides: options.testOverrides ?? false,
     emitter,
-    undefined,
-    undefined,
-    options.linearMax === undefined ? undefined : { linearMax: options.linearMax },
-  ).generate();
+    dispatch: options.linearMax === undefined ? undefined : { linearMax: options.linearMax },
+  }).generate();
   const code = `${generated}\n${options.suffix ?? ''}`;
   const js = ts.transpileModule(code, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },

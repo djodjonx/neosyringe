@@ -207,7 +207,7 @@ function buildModule(core, spec) {
   const validation = new core.GraphValidator().validateAll(graph);
   if (!validation.valid) messages.push(...validation.errors.map((error) => error.message));
   if (messages.length > 0) throw new Error(messages.join('\n'));
-  const generator = new core.Generator(graph, true, undefined, false, false);
+  const generator = new core.Generator(graph, { directSymbolNames: true, debugHelpers: false, testOverrides: false });
   const start = graph.variableStatementStart;
   const end = graph.defineBuilderConfigEnd;
   if (start === undefined || end === undefined) throw new Error('missing container position');

@@ -90,7 +90,7 @@ function manifestKeyInGeneratedCode(layout: CompiledLayout): string {
   const graphs = new Analyzer(layout.program, analysisContext({ root: layout.configRoot })).extractAll();
   const graph = graphs.find((item) => item.nodes.has(layout.key));
   const code = graph
-    ? new Generator(graph, true, undefined, true, false, undefined, { root: layout.configRoot }).generate()
+    ? new Generator(graph, { directSymbolNames: true, debugHelpers: true, testOverrides: false, identity: { root: layout.configRoot } }).generate()
     : graphs.map((item) => [...item.nodes.keys()].join(',')).join('|');
   return code.includes(`"${layout.key}"`) ? layout.key : `${layout.key} missing from ${code}`;
 }

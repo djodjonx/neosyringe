@@ -34,7 +34,13 @@ describe('Generator', () => {
       roots: ['UserService'],
     };
 
-    const generator = new Generator(graph, false, '/src', true, false, 'reference');
+    const generator = new Generator(graph, {
+      directSymbolNames: false,
+      outputDir: '/src',
+      debugHelpers: true,
+      testOverrides: false,
+      emitter: 'reference',
+    });
     const code = generator.generate();
 
     // Verify Imports — paths are relative to outputDir ('/src')
@@ -70,7 +76,7 @@ describe('Generator', () => {
       roots: ['UserService'],
     };
 
-    const code = new Generator(graph, false, '/src').generate();
+    const code = new Generator(graph, { directSymbolNames: false, outputDir: '/src' }).generate();
 
     expect(code).toContain('public get _dependencyGraph() {');
     expect(code).toContain(JSON.stringify([
@@ -98,7 +104,7 @@ describe('Generator', () => {
       roots: ['UserService'],
     };
 
-    const code = new Generator(graph, false, '/src', false).generate();
+    const code = new Generator(graph, { directSymbolNames: false, outputDir: '/src', debugHelpers: false }).generate();
 
     expect(code).toContain('public get _graph() { return []; }');
     expect(code).toContain('public get _dependencyGraph() { return []; }');
@@ -119,7 +125,7 @@ describe('Generator', () => {
       roots: [],
     };
 
-    const generator = new Generator(graph, false, undefined, true, false, 'reference');
+    const generator = new Generator(graph, { directSymbolNames: false, debugHelpers: true, testOverrides: false, emitter: 'reference' });
     const code = generator.generate();
 
     // Singleton Logic: Check cache
@@ -335,8 +341,8 @@ describe('Generator', () => {
     }
 
     it('gives two call sites in the same file distinct class names', () => {
-      const codeA = new Generator(makeGraph('/src/container.ts', 100), true).generate();
-      const codeB = new Generator(makeGraph('/src/container.ts', 250), true).generate();
+      const codeA = new Generator(makeGraph('/src/container.ts', 100), { directSymbolNames: true }).generate();
+      const codeB = new Generator(makeGraph('/src/container.ts', 250), { directSymbolNames: true }).generate();
 
       const classNameA = codeA.match(/class (NeoContainer\w*) \{/)?.[1];
       const classNameB = codeB.match(/class (NeoContainer\w*) \{/)?.[1];
@@ -350,19 +356,19 @@ describe('Generator', () => {
       expect(errNameA).not.toBe(errNameB);
 
       // Instantiation and class declaration must agree on the same name.
-      const instantiationA = new Generator(makeGraph('/src/container.ts', 100), true).generateInstantiation();
+      const instantiationA = new Generator(makeGraph('/src/container.ts', 100), { directSymbolNames: true }).generateInstantiation();
       expect(instantiationA).toContain(`(${classNameA})`);
     });
 
     it('is deterministic for the same call site (stable across separate builds)', () => {
-      const codeA1 = new Generator(makeGraph('/src/container.ts', 100), true).generate();
-      const codeA2 = new Generator(makeGraph('/src/container.ts', 100), true).generate();
+      const codeA1 = new Generator(makeGraph('/src/container.ts', 100), { directSymbolNames: true }).generate();
+      const codeA2 = new Generator(makeGraph('/src/container.ts', 100), { directSymbolNames: true }).generate();
       expect(codeA1).toBe(codeA2);
     });
 
     it('does not suffix class names in useDirectSymbolNames=false (separate-file) mode', () => {
       const graph = makeGraph('/src/container.ts', 100);
-      const code = new Generator(graph, false, '/src').generate();
+      const code = new Generator(graph, { directSymbolNames: false, outputDir: '/src' }).generate();
       // S5a installs asyncDispose from the pure new, so the class does not extend a base.
       expect(code).toContain('class NeoContainer {');
       expect(code).toContain('function NeoContainerInstallAsyncDispose');
@@ -407,7 +413,7 @@ describe('Generator', () => {
       // Prefixed alias avoids collision with existing user identifiers (code is injected inline).
       // Extension-stripped path avoids duplicate module specifiers vs. the user's own import.
       const graph = makeDefaultExportGraph('IRepo', 'Repo', 'Auth');
-      const code = new Generator(graph, true).generate();
+      const code = new Generator(graph, { directSymbolNames: true }).generate();
 
       expect(code).not.toContain('new default(');
       expect(code).not.toContain('new AuthService(');
@@ -422,7 +428,7 @@ describe('Generator', () => {
       // When implementationLocalName is absent (e.g. class name === import alias),
       // fall back to the class declaration name from the symbol.
       const graph = makeDefaultExportGraph('IRepo', 'Repo', undefined);
-      const code = new Generator(graph, true).generate();
+      const code = new Generator(graph, { directSymbolNames: true }).generate();
 
       expect(code).not.toContain('new default(');
       // Falls back to decl.name.text = "AuthService"
@@ -431,7 +437,7 @@ describe('Generator', () => {
 
     it('useDirectSymbolNames=false: generates valid Import_N.default accessor', () => {
       const graph = makeDefaultExportGraph('IRepo', 'Repo', 'Auth');
-      const code = new Generator(graph, false, '/src').generate();
+      const code = new Generator(graph, { directSymbolNames: false, outputDir: '/src' }).generate();
 
       // namespace import path: new Import_N.default() is valid JS (property access, not identifier)
       expect(code).toContain('Import_');
@@ -459,7 +465,7 @@ describe('Generator', () => {
       };
 
       // Should not throw — anonymous default exports are an edge case
-      expect(() => new Generator(graph, true).generate()).not.toThrow();
+      expect(() => new Generator(graph, { directSymbolNames: true }).generate()).not.toThrow();
     });
 
     it('tokenLocalName: used for this.resolve() when token is a default export', () => {
@@ -485,7 +491,7 @@ describe('Generator', () => {
         roots: ['AuthService'],
       };
 
-      const code = new Generator(graph, true).generate();
+      const code = new Generator(graph, { directSymbolNames: true }).generate();
 
       expect(code).not.toContain('new default(');
       expect(code).not.toContain('import * as Import_'); // CLI prefix not used inline

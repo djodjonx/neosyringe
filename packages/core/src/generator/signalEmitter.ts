@@ -1,6 +1,6 @@
 import type { DependencyGraph } from '../model/graph';
 import { factoryContextType, type ManyNames } from './manyEmitter';
-import type { ModuleHelpers } from './moduleHelpers';
+import type { SharedHelpers } from './helperRefs';
 import { realm } from './fragments';
 
 /**
@@ -131,7 +131,7 @@ export function controllerFunction(name: string, controller: string): string {
  *   after the last step and after the join of the scheduler, and returns instead of starting what follows (a step, an eager root). It is a method and not a comparison written in the output, because after an earlier
  *   `return` on that state the compiler would narrow the property and refuse the next comparison (TS2367).
  */
-export function signalMembers(className: string, hasAsync: boolean, shared?: ModuleHelpers): string {
+export function signalMembers(className: string, hasAsync: boolean, shared?: SharedHelpers): string {
   const signal = signalTypeName(className);
   if (!hasAsync) {
     return `private static __neoIdleSignal?: ${signal};

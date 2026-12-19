@@ -105,7 +105,13 @@ function expectStrict(name: string, text: string, tables: readonly string[], lin
   const userPath = `${dir}/${userFile}`;
   const graphs = new Analyzer(programOf(userPath, text), analysisContext()).extractAll();
   const render = (graph: string): string =>
-    new Generator(named(graphs, graph), false, dirname(userPath), true, false, undefined, undefined, undefined, { linearMax }).generate();
+    new Generator(named(graphs, graph), {
+      directSymbolNames: false,
+      outputDir: dirname(userPath),
+      debugHelpers: true,
+      testOverrides: false,
+      dispatch: { linearMax },
+    }).generate();
   const outputs: EmittedModule[] = [
     { file: 'box.out.ts', code: render('box') },
     { file: 'parent.out.ts', code: render('parent') },

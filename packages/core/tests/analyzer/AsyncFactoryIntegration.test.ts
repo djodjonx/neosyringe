@@ -45,7 +45,7 @@ describe('Async factories — Analyzer to Generator integration', () => {
     const userNode = [...graph.nodes.values()].find(n => n.service.tokenId.includes('UserService'));
     expect(userNode!.service.isAsync).toBeFalsy();
 
-    const code = new Generator(graph, true).generate();
+    const code = new Generator(graph, { directSymbolNames: true }).generate();
 
     expect(code).toMatch(/public initialize\(options\?: \{ readonly signal\?: \w+Signal \}\): Promise<void>/);
     expect(code).toContain('await this.create_');
@@ -92,7 +92,7 @@ describe('Async factories — Analyzer to Generator integration', () => {
     expect(graph.errors ?? []).toHaveLength(0);
     expect(graph.parentHasAsyncInitialize).toBe(true);
 
-    const code = new Generator(graph, true).generate();
+    const code = new Generator(graph, { directSymbolNames: true }).generate();
 
     // This container has NO async factories of its own — the only reason it
     // needs initialize() at all is to cascade into the async parent.
@@ -119,7 +119,7 @@ describe('Async factories — Analyzer to Generator integration', () => {
     `);
 
     const graph = new Analyzer(program, analysisContext()).extract();
-    const code = new Generator(graph, true).generate();
+    const code = new Generator(graph, { directSymbolNames: true }).generate();
 
     expect(code).not.toContain('async initialize()');
     expect(code).not.toContain('_initialized');
@@ -172,7 +172,7 @@ describe('Async factories — Analyzer to Generator integration', () => {
     `);
 
     const graph = new Analyzer(program, analysisContext()).extract();
-    const code = new Generator(graph, true).generate();
+    const code = new Generator(graph, { directSymbolNames: true }).generate();
 
     expect(code).toContain('destroy()');
     expect(code).not.toContain('_initialized');

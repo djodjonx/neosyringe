@@ -126,18 +126,14 @@ describe('F22 registrationId and the tokens manifest', () => {
       const graphs = new Analyzer(program, analysisContext({ root })).extractAll();
       const graph = graphs.find((item) => item.exportedVariableName === 'box');
       if (graph === undefined) throw new Error('missing container box');
-      const source = new Generator(
-        graph,
-        false,
-        undefined,
-        false,
-        false,
+      const source = new Generator(graph, {
+        directSymbolNames: false,
+        debugHelpers: false,
+        testOverrides: false,
         emitter,
-        { root },
-        undefined,
-        undefined,
-        { observation: true },
-      ).generate();
+        identity: { root },
+        observation: true,
+      }).generate();
       const { box } = run(emitter, source, 'box');
       const seen: unknown[] = [];
       const stop = call(box, 'observe', (event: unknown) => {

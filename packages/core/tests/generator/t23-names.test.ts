@@ -75,7 +75,7 @@ function twoGraphs(): DependencyGraph[] {
 }
 
 function direct(graph: DependencyGraph, names?: NamePool): Generator {
-  return new Generator(graph, true, undefined, false, false, undefined, undefined, { names });
+  return new Generator(graph, { directSymbolNames: true, debugHelpers: false, testOverrides: false, provenance: { names } });
 }
 
 /** What the plugin does to a file: each generated class, then the variable that holds it. */
@@ -115,7 +115,7 @@ describe('T23 generated names come from one pool per source file (B4)', () => {
     const code = direct(graph, new NamePool([])).generate();
     expect(declared(code, /import \* as (\w+) from/g)).toEqual(['__neo_Import_0']);
     expect(declared(code, /^class (NeoContainer_\w+)/gm)).toHaveLength(1);
-    const alone = new Generator(graph, false, '/out').generate();
+    const alone = new Generator(graph, { directSymbolNames: false, outputDir: '/out' }).generate();
     // S5a: the class does not extend. The installer is named after the class and called from the pure new.
     expect(alone).toContain('class NeoContainer {');
     expect(alone).toContain('function NeoContainerInstallAsyncDispose');
@@ -175,8 +175,13 @@ describe('T23 generated names come from one pool per source file (B4)', () => {
       exportedVariableName: 'container',
       variableExportModifier: 'export',
     };
-    const generator = new Generator(graph, false, undefined, false, false, undefined, undefined, {
+    const generator = new Generator(graph, {
+      directSymbolNames: false,
+      debugHelpers: false,
+      testOverrides: false,
+      provenance: {
       names: new NamePool(['__neoCapture_hand_0']),
+    },
     });
     const code = `const __neoCapture_hand_0 = "user binding";\n${generator.generate()}`;
     expect(code.match(/const __neoCapture_hand_0 =/g)).toHaveLength(1);
@@ -200,8 +205,13 @@ describe('T23 generated names come from one pool per source file (B4)', () => {
       exportedVariableName: 'container',
       variableExportModifier: 'export',
     };
-    const generator = new Generator(graph, false, undefined, false, false, undefined, undefined, {
+    const generator = new Generator(graph, {
+      directSymbolNames: false,
+      debugHelpers: false,
+      testOverrides: false,
+      provenance: {
       names: new NamePool(['userBinding']),
+    },
     });
     const code = `const userBinding = "from the file";\n${generator.generate()}`;
     expect(run(code, ['container']).container.resolve('Port_1')).toBe('from the file');
@@ -295,7 +305,14 @@ describe('E17-P16 the resolveMany type aliases come from the pool of the file', 
   const EMITTERS: ReadonlyArray<'reference' | 'optimized'> = ['reference', 'optimized'];
 
   function generator(graph: DependencyGraph, emitter: 'reference' | 'optimized', names: NamePool, inline: boolean): Generator {
-    return new Generator(graph, inline, inline ? undefined : '/out', false, false, emitter, undefined, { names });
+    return new Generator(graph, {
+      directSymbolNames: inline,
+      outputDir: inline ? undefined : '/out',
+      debugHelpers: false,
+      testOverrides: false,
+      emitter,
+      provenance: { names },
+    });
   }
 
   /** Top-level `type` aliases of generated text, by name. */

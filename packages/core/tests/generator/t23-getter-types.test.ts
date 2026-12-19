@@ -66,7 +66,13 @@ function emitOptimized(corpus: Corpus, options: { emitter?: ProductEmitter } = {
   host.readFile = (name) => sources.get(name) ?? ts.sys.readFile(name);
   const program = createFastProgram([...sources.keys()], compilerOptions, host);
   const graphs = new Analyzer(program, analysisContext()).extractAll();
-  const code = new Generator(named(graphs, 'box'), false, dirname(userPath), true, false, options.emitter ?? 'optimized').generate();
+  const code = new Generator(named(graphs, 'box'), {
+    directSymbolNames: false,
+    outputDir: dirname(userPath),
+    debugHelpers: true,
+    testOverrides: false,
+    emitter: options.emitter ?? 'optimized',
+  }).generate();
   const extraFiles = Object.entries(corpus.files)
     .filter(([name]) => name !== 'main.ts')
     .map(([file, text]) => ({ file, text }));

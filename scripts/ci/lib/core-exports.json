@@ -9,7 +9,7 @@
     "textCallsResolve", "toActionableDiagnostic", "toStableDiagnostic", "toTsDiagnostic", "unresolvedMarkerCall"
   ],
   "generator": [
-    "CopyMapping", "Generator", "GraphValidationError", "GraphValidator", "ModuleHelpers", "NamePool", "Snapshot",
+    "CopyMapping", "Generator", "GeneratorOptions", "GraphValidationError", "GraphValidator", "ModuleHelpers", "NamePool", "Snapshot",
     "resolveDebugFlag", "resolveTestOverridesFlag", "snapshotOfFiles", "writeTokensManifest"
   ],
   "context": [

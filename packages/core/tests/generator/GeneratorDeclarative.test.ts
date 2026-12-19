@@ -40,7 +40,13 @@ describe('Generator - Declarative Config', () => {
       containerName: 'TestContainer'
     };
 
-    const generator = new Generator(graph, false, '/src', true, false, 'reference');
+    const generator = new Generator(graph, {
+      directSymbolNames: false,
+      outputDir: '/src',
+      debugHelpers: true,
+      testOverrides: false,
+      emitter: 'reference',
+    });
     const code = generator.generate();
 
     // 1. Check Imports — paths are relative to outputDir ('/src')

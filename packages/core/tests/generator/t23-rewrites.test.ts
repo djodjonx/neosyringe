@@ -63,7 +63,7 @@ const SOURCE = `
 const HELD: Snapshot = { id: 'plugin', files: new Map([['container.ts', SOURCE]]) };
 
 function generatorOf(graph: DependencyGraph): Generator {
-  return new Generator(graph, false, undefined, true, false, undefined, undefined, { snapshot: HELD });
+  return new Generator(graph, { directSymbolNames: false, debugHelpers: true, testOverrides: false, provenance: { snapshot: HELD } });
 }
 
 function analysed(): DependencyGraph {
@@ -154,7 +154,7 @@ describe('T23-S2 a rewrite is data on the graph: the text around it is still a c
       exportedVariableName: 'container',
       variableExportModifier: 'export',
     };
-    const rendered = new Generator(graph, false).generateRendered();
+    const rendered = new Generator(graph, { directSymbolNames: false }).generateRendered();
     expect(rendered.code).toContain(`const userFactory: ${FACTORY_TYPE} = () => ({ n:5});`);
     expect(rendered.copies).toEqual([]);
   });
@@ -180,7 +180,7 @@ describe('T23-S2 a useValue read without a capture applies its rewrite too', () 
       exportedVariableName: 'container',
       variableExportModifier: 'export',
     };
-    const rendered = new Generator(graph, false).generateRendered();
+    const rendered = new Generator(graph, { directSymbolNames: false }).generateRendered();
     expect(rendered.code).toContain('{ a: 5 }');
     expect(rendered.code).not.toContain('{ a: 1 }');
     expect(rendered.copies).toEqual([]);
@@ -266,10 +266,15 @@ describe('T23-S2 the snapshot a caller passes is the one the parts are cut from 
         }
         : node])),
     };
-    const alone = new Generator(moved, false).generateRendered();
+    const alone = new Generator(moved, { directSymbolNames: false }).generateRendered();
     expect(copiedTexts(alone.copies)).not.toContain('() => ({ n: 1 })');
     const held = snapshotOfFiles(new Map([['elsewhere.ts', SOURCE]]));
-    const passed = new Generator(moved, false, undefined, true, false, undefined, undefined, { snapshot: held })
+    const passed = new Generator(moved, {
+      directSymbolNames: false,
+      debugHelpers: true,
+      testOverrides: false,
+      provenance: { snapshot: held },
+    })
       .generateRendered();
     expect(passed.copies.filter((copy) => copy.sourceFile === 'elsewhere.ts').map((copy) => copy.length))
       .toEqual(['() => ({ n: 1 })'.length]);
@@ -288,9 +293,14 @@ describe('T23-S2 the snapshot a caller passes is the one the parts are cut from 
   it('T23-S2-R5 a passed snapshot whose text moved copies nothing, and the code is unchanged', () => {
     const graph = analysed();
     const moved = snapshotOfFiles(new Map([['container.ts', `// moved\n${SOURCE}`]]));
-    const rendered = new Generator(graph, false, undefined, true, false, undefined, undefined, { snapshot: moved })
+    const rendered = new Generator(graph, {
+      directSymbolNames: false,
+      debugHelpers: true,
+      testOverrides: false,
+      provenance: { snapshot: moved },
+    })
       .generateRendered();
     expect(rendered.copies).toEqual([]);
-    expect(rendered.code).toBe(new Generator(graph, false).generate());
+    expect(rendered.code).toBe(new Generator(graph, { directSymbolNames: false }).generate());
   });
 });

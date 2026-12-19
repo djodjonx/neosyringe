@@ -1,5 +1,6 @@
 import type { DependencyGraph, DependencyNode, ServiceDefinition, TokenId } from '../model/graph';
-import { getFactoryName, multiRegistrationKey, parentTokenKey, resolveTokenKey, type GetImport } from './FactoryEmitter';
+import { getFactoryName, multiRegistrationKey, parentTokenKey, resolveTokenKey } from './FactoryEmitter';
+import type { EmitContext, GetImport } from './emitContext';
 import { dispatchIsLinear, emitDispatchRead, emitLinearRead, type DispatchEntry } from './dispatchEmitter';
 import { boundGuard } from './inputEmitter';
 import { noProviderTypes, type GetProviderTypes } from './providerTypes';
@@ -301,19 +302,13 @@ function legacyResolveAll(notify = true, parents = true): string {
 }
 
 /** Generates the resolveAll() method with one branch per multi-token. */
-export function generateResolveAllMethod(
-  graph: DependencyGraph,
-  getImport: GetImport,
-  hasAsync: boolean,
-  closed = false,
-  tokenType?: string,
-  reconfigurable = true,
-  parents = true,
-): string {
+export function generateResolveAllMethod(context: EmitContext): string {
+  const { graph, getImport, hasAsync, closed, reconfigurable, parents } = context;
+  const tokenType = context.manyNames.token;
   const tail = legacyResolveAll(true, parents);
   const open = parentOpenCheck(hasAsync, false, reconfigurable, parents);
   const bound = boundGuard(graph, 'resolveAll()');
-  if (closed) return closedResolveAll(graph, getImport, hasAsync, open, tail, tokenType);
+  if (closed) return closedResolveAll(context, open, tail);
   if (!graph.multiNodes || graph.multiNodes.size === 0) {
     if (!hasAsync) {
       return `${listOverload('public', 'resolveAll', tokenType)}
@@ -364,14 +359,9 @@ export function generateResolveAllMethod(
 }
 
 /** Public resolveAll checks the exported multi roots, then the internal list. ADR006 lines 29-33. */
-function closedResolveAll(
-  graph: DependencyGraph,
-  getImport: GetImport,
-  hasAsync: boolean,
-  open: string,
-  tail: string,
-  tokenType?: string,
-): string {
+function closedResolveAll(context: EmitContext, open: string, tail: string): string {
+  const { graph, getImport, hasAsync } = context;
+  const tokenType = context.manyNames.token;
   const cases: string[] = [];
   if (graph.multiNodes) {
     for (const [tokenId, nodes] of graph.multiNodes) {
@@ -481,19 +471,14 @@ function singleAccessor(a: SingleAccessor): string {
  * Test: packages/core/tests/generator/t23-getter-types.test.ts.
  */
 export function generateDirectAccessors(
-  graph: DependencyGraph,
-  sorted: TokenId[],
-  getImport: GetImport,
-  hasAsync: boolean,
+  context: EmitContext,
   profile: DirectProfile,
-  formatToken: string,
-  providerTypes: GetProviderTypes = noProviderTypes,
   inlined: ReadonlyMap<TokenId, string> = new Map(),
   aliasReads: ReadonlyMap<TokenId, string> = new Map(),
-  members: MemberNames = READABLE_NAMES,
   slots: ReadonlyMap<TokenId, number> = new Map(),
-  className = 'NeoContainer',
 ): string[] {
+  const { graph, sorted, getImport, hasAsync, providerTypes, members, className } = context;
+  const formatToken = context.refs.formatToken;
   const accessors: string[] = [];
   const plan = aliasPlanOf(graph);
   for (const tokenId of sorted) {
@@ -692,19 +677,12 @@ function listReader(
  * as linear cases, the body of each reader inline, and the caller declares no table for it.
  */
 export function generateDirectResolveAll(
-  graph: DependencyGraph,
-  getImport: GetImport,
-  hasAsync: boolean,
-  closed: boolean,
-  minimal: boolean,
-  className: string,
+  context: EmitContext,
   linearMax: number,
-  internalIds: Iterable<TokenId> = graph.multiNodes?.keys() ?? [],
-  tokenType?: string,
-  reconfigurable = !minimal,
-  parents = true,
-  members: MemberNames = READABLE_NAMES,
+  internalIds: Iterable<TokenId> = context.graph.multiNodes?.keys() ?? [],
 ): { publicMethod: string; internalMethod: string; publicLists: ListReader[]; internalLists: ListReader[] } {
+  const { graph, getImport, hasAsync, closed, minimal, className, reconfigurable, parents, members } = context;
+  const tokenType = context.manyNames.token;
   const tail = legacyResolveAll(!minimal, parents);
   const open = parentOpenCheck(hasAsync, minimal, reconfigurable, parents);
   const guard = `${boundGuard(graph, 'resolveAll()')}${hasAsync ? `this._guardPublic('resolveAll()');\n    ` : ''}`;
@@ -785,18 +763,13 @@ export function parentReadMethod(notFoundErrorClassName: string, className: stri
  * guard, and only when the argument used to call it.
  */
 export function ctorArgReadMethod(
-  graph: DependencyGraph,
-  getImport: GetImport,
-  notFoundErrorClassName: string,
-  formatToken: string,
-  hasAsync: boolean,
-  minimal: boolean,
-  reconfigurable: boolean,
-  parents: boolean,
+  context: EmitContext,
   notify: boolean,
   overrides: 'mock' | 'inline' | 'none',
   bound: string,
 ): string {
+  const { graph, getImport, notFoundErrorClassName, hasAsync, minimal, reconfigurable, parents } = context;
+  const formatToken = context.refs.formatToken;
   const noted = notify ? '\n      this.notifyResolve(token, overridden);' : '';
   const override = overrides === 'mock'
     ? `if (this.overrides.has(token)) {
@@ -857,14 +830,9 @@ export function readsParentForAlias(graph: DependencyGraph): boolean {
  * honours an override of the target first, whether the target is local or a parent's (an alias is never overridden itself). The generic resolver looks a token up
  * in the table before it reads its own cases, so a chain of any length is one lookup.
  */
-export function generateAliasMembers(
-  graph: DependencyGraph,
-  getImport: GetImport,
-  getForeignImport: GetImport,
-  className: string,
-  notFoundErrorClassName: string,
-  formatToken = `${className}.formatToken`,
-): { members: string; step: string } | undefined {
+export function generateAliasMembers(context: EmitContext): { members: string; step: string } | undefined {
+  const { graph, getImport, getForeignImport, className, notFoundErrorClassName } = context;
+  const formatToken = context.refs.formatToken;
   const plan = aliasPlanOf(graph);
   if (plan === undefined) return undefined;
   const rows: string[] = [];

@@ -72,7 +72,7 @@ function analyze(source: string): { fileName: string; graphs: DependencyGraph[] 
 
 function generatorFor(graph: DependencyGraph, variant: Variant, inline: boolean, testOverrides: boolean): Generator {
   const dispatch = variant.linearMax === undefined ? undefined : { linearMax: variant.linearMax };
-  return new Generator(graph, inline, undefined, false, testOverrides, undefined, undefined, undefined, dispatch);
+  return new Generator(graph, { directSymbolNames: inline, debugHelpers: false, testOverrides, dispatch });
 }
 
 /** The output of the container `box`, written to a file of its own. */
@@ -397,7 +397,13 @@ describe('T01 slots', () => {
     const userPath = `${dir}/${userFile}`;
     const graphs = new Analyzer(programOf(userPath, BASIC), analysisContext()).extractAll();
     const diagnostics = (testOverrides: boolean): string[] => {
-      const generator = new Generator(named(graphs, 'box'), false, dirname(userPath), true, testOverrides, undefined, undefined, undefined, { linearMax: 0 });
+      const generator = new Generator(named(graphs, 'box'), {
+        directSymbolNames: false,
+        outputDir: dirname(userPath),
+        debugHelpers: true,
+        testOverrides,
+        dispatch: { linearMax: 0 },
+      });
       return checkStrict({
         dir,
         userSource: { file: userFile, text: BASIC },

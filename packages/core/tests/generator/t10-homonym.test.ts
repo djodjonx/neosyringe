@@ -98,7 +98,14 @@ interface Box {
 }
 
 function execute(graph: DependencyGraph, outputDir: string, root: string): { box: Box; left: new () => Side; right: new () => Side } {
-  const code = new Generator(graph, false, outputDir, false, false, 'reference', { root }).generate();
+  const code = new Generator(graph, {
+    directSymbolNames: false,
+    outputDir,
+    debugHelpers: false,
+    testOverrides: false,
+    emitter: 'reference',
+    identity: { root },
+  }).generate();
   expect(code).toContain('from \'./left.ts\'');
   expect(code).toContain('from \'./right.ts\'');
   class LeftService implements Side { readonly side = 'left'; }

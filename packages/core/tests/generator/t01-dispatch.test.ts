@@ -194,8 +194,14 @@ function build(source: string, emitter: Emitter, options: BuildOptions = {}): Bu
     const end = graph.defineBuilderConfigEnd;
     if (name === undefined || start === undefined || end === undefined) throw new Error('missing container position');
     named(graphs, name);
-    const generator = new Generator(graph, true, undefined, false, options.testOverrides ?? false, emitter, undefined, undefined, {
+    const generator = new Generator(graph, {
+      directSymbolNames: true,
+      debugHelpers: false,
+      testOverrides: options.testOverrides ?? false,
+      emitter,
+      dispatch: {
       linearMax: options.linearMax ?? 0,
+    },
     });
     code = `${code.slice(0, start)}${generator.generate()}\nexport const ${name} = ${generator.generateInstantiation()};${code.slice(end)}`;
   }
@@ -304,7 +310,14 @@ export const box = defineBuilderConfig({ name: 'Box', injections: [{ token: Left
     const graphs = new Analyzer(programFor(files), analysisContext()).extractAll();
     const graph = named(graphs, 'box');
     const run = async (emitter: Emitter): Promise<{ code: string; seen: unknown }> => {
-      const code = new Generator(graph, false, '/virtual/t01h', false, false, emitter, undefined, undefined, { linearMax: 0 }).generate();
+      const code = new Generator(graph, {
+        directSymbolNames: false,
+        outputDir: '/virtual/t01h',
+        debugHelpers: false,
+        testOverrides: false,
+        emitter,
+        dispatch: { linearMax: 0 },
+      }).generate();
       const modules: Record<string, unknown> = {
         './left.ts': { Service: LeftService },
         './right.ts': { Service: RightService },
@@ -656,10 +669,15 @@ export const box = defineBuilderConfig({ name: 'Box', injections: [{ token: Svc 
     fileCounter += 1;
     const graphs = new Analyzer(programFor(new Map([[`/virtual/t01/default-${fileCounter}.ts`, source]])), analysisContext()).extractAll();
     const graph = named(graphs, 'box');
-    const byDefault = new Generator(graph, false, undefined, true, false, undefined, undefined, undefined, { linearMax: 0 }).generate();
+    const byDefault = new Generator(graph, {
+      directSymbolNames: false,
+      debugHelpers: true,
+      testOverrides: false,
+      dispatch: { linearMax: 0 },
+    }).generate();
     expect(byDefault).toMatch(/private static __neoDispatch\b/);
     expect(byDefault).not.toContain('resolveLocal');
-    const reference = new Generator(graph, false, undefined, true, false, 'reference').generate();
+    const reference = new Generator(graph, { directSymbolNames: false, debugHelpers: true, testOverrides: false, emitter: 'reference' }).generate();
     expect(reference).toContain('resolveLocal');
     expect(reference).not.toMatch(/__neoDispatch\b/);
   });
@@ -694,7 +712,12 @@ export const box = defineBuilderConfig({
     return variants.map((variant) => {
       fileCounter += 1;
       const graphs = new Analyzer(programFor(new Map([[`/virtual/t01/linear-${fileCounter}.ts`, variant]])), analysisContext()).extractAll();
-      const code = new Generator(named(graphs, 'box'), false, undefined, false, false, undefined, undefined, undefined, { linearMax }).generate();
+      const code = new Generator(named(graphs, 'box'), {
+        directSymbolNames: false,
+        debugHelpers: false,
+        testOverrides: false,
+        dispatch: { linearMax },
+      }).generate();
       const comparisons = code.split('\n').filter((line) => line.includes('if (token ==='));
       return comparisons.filter((line) => !guards.some((guard) => line.includes(guard)));
     });

@@ -1,7 +1,7 @@
 import { generatedText, realm, selectHelpers, type Fragment, type Helper } from './fragments';
 import { DEFAULT_MANY_NAMES, factoryContextType, manyContextFunction, type ManyNames } from './manyEmitter';
 import { contextTypeName, signalTypeName } from './signalEmitter';
-import { inlineRefs, type HelperRefs } from './moduleHelpers';
+import { inlineRefs, type HelperRefs } from './helperRefs';
 import { staticNames } from './memberNames';
 
 /**

@@ -75,7 +75,7 @@ export const box = defineBuilderConfig({
 function flagOn(built: Built, cell: Pick<Cell, 'testOverrides' | 'observation'>): string {
   const graph = built.graphs[0];
   if (graph === undefined) throw new Error('no graph');
-  return new Generator(graph, true, undefined, true, cell.testOverrides, 'optimized', undefined, { names: new NamePool([]) }, undefined, cell.observation ? { observation: true } : undefined).generate();
+  return new Generator(graph, { directSymbolNames: true, debugHelpers: true, testOverrides: cell.testOverrides, emitter: 'optimized', provenance: { names: new NamePool([]) }, observation: cell.observation === true }).generate();
 }
 
 /** The members the flag-off text writes that no fixed member of the flag-on text or of the known list accounts for. */
@@ -138,7 +138,13 @@ describe('T25 short member names', () => {
     const built = build(source, { emitter: 'optimized' });
     const graph = built.graphs[0];
     if (graph === undefined) throw new Error('no graph');
-    const on = memberNames(new Generator(graph, true, undefined, true, false, 'optimized', undefined, { names: new NamePool([]) }).generate());
+    const on = memberNames(new Generator(graph, {
+      directSymbolNames: true,
+      debugHelpers: true,
+      testOverrides: false,
+      emitter: 'optimized',
+      provenance: { names: new NamePool([]) },
+    }).generate());
     const off = memberNames(built.generated[0] ?? '');
     const perService = perServiceOf(off, on);
     expect(on.filter((name) => READABLE.test(name)).length, 'readable members').toBeGreaterThanOrEqual(700);
@@ -162,7 +168,13 @@ describe('T25 short member names', () => {
     expect(off.some((name) => READABLE.test(name)), 'flag off writes no readable member').toBe(false);
     const graph = built.graphs[0];
     if (graph === undefined) throw new Error('no graph');
-    const debugOn = new Generator(graph, true, undefined, true, false, 'optimized', undefined, { names: new NamePool([]) }).generate();
+    const debugOn = new Generator(graph, {
+      directSymbolNames: true,
+      debugHelpers: true,
+      testOverrides: false,
+      emitter: 'optimized',
+      provenance: { names: new NamePool([]) },
+    }).generate();
     expect(debugOn).toMatch(/\b_get_Svc_[0-9a-f]{8}\b/);
     expect(debugOn).toContain('public get _graph()');
     expect(debugOn).not.toContain('public get _graph() { return []; }');
@@ -177,7 +189,13 @@ describe('T25 short member names', () => {
     expect(first.generated[0]?.length, 'a text was generated').toBeGreaterThan(500);
     const graph = first.graphs[0];
     if (graph === undefined) throw new Error('no graph');
-    const render = (): string => new Generator(graph, true, undefined, false, false, 'optimized', undefined, { names: new NamePool([]) }).generate();
+    const render = (): string => new Generator(graph, {
+      directSymbolNames: true,
+      debugHelpers: false,
+      testOverrides: false,
+      emitter: 'optimized',
+      provenance: { names: new NamePool([]) },
+    }).generate();
     expect(render()).toBe(render());
   });
 

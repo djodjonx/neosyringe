@@ -150,7 +150,7 @@ describe('DefaultExport integration (InjectionParser → Analyzer → Generator)
 
       const analyzer = new Analyzer(createMultiFileProgram(files), analysisContext());
       const graph = analyzer.extract();
-      const code = new Generator(graph, true).generate();
+      const code = new Generator(graph, { directSymbolNames: true }).generate();
 
       expect(code).not.toContain('new default(');
       expect(code).not.toContain('new Login(');
@@ -175,7 +175,7 @@ describe('DefaultExport integration (InjectionParser → Analyzer → Generator)
 
       const analyzer = new Analyzer(createMultiFileProgram(files), analysisContext());
       const graph = analyzer.extract();
-      const code = new Generator(graph, true).generate();
+      const code = new Generator(graph, { directSymbolNames: true }).generate();
 
       expect(code).not.toContain('new AuthService(');
       expect(code).not.toContain('new Login(');
@@ -200,7 +200,7 @@ describe('DefaultExport integration (InjectionParser → Analyzer → Generator)
 
       const analyzer = new Analyzer(createMultiFileProgram(files), analysisContext());
       const graph = analyzer.extract();
-      const code = new Generator(graph, true).generate();
+      const code = new Generator(graph, { directSymbolNames: true }).generate();
 
       expect(code).toContain('__neo_Import_0.default');
       expect(code).not.toContain('token === Login');
@@ -225,7 +225,7 @@ describe('DefaultExport integration (InjectionParser → Analyzer → Generator)
 
       const analyzer = new Analyzer(createMultiFileProgram(files), analysisContext());
       const graph = analyzer.extract();
-      const code = new Generator(graph, true).generate();
+      const code = new Generator(graph, { directSymbolNames: true }).generate();
 
       expect(code).not.toContain('__neo_Import_');
       expect(code).not.toContain('Import_');

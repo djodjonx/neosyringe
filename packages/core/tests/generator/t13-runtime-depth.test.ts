@@ -84,7 +84,12 @@ function resolveChain(depth: number, emitter: 'reference' | 'optimized' | 'defau
   if (!graph) throw new Error('missing graph');
   const cycles = new GraphValidator().validateAll(graph).errors.filter((error) => error.code === 'NEO_CYCLE');
   if (cycles.length > 0) throw new Error(cycles[0]?.message ?? 'cycle');
-  const generator = new Generator(graph, true, undefined, false, false, emitter === 'default' ? undefined : emitter);
+  const generator = new Generator(graph, {
+    directSymbolNames: true,
+    debugHelpers: false,
+    testOverrides: false,
+    emitter: emitter === 'default' ? undefined : emitter,
+  });
   const code = generator.generate()
     .replace(/import \* as __neo_Import_\d+ from '[^']+';\s*/g, '')
     .replace(/__neo_Import_\d+\./g, '');

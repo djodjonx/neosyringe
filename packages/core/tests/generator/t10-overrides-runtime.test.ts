@@ -100,7 +100,7 @@ function graphOf(
 }
 
 function compile(graph: DependencyGraph, testOverrides: boolean, prelude = ''): string {
-  const tsCode = `${prelude}\n${new Generator(graph, false, undefined, false, testOverrides).generate()}`;
+  const tsCode = `${prelude}\n${new Generator(graph, { directSymbolNames: false, debugHelpers: false, testOverrides }).generate()}`;
   return ts.transpileModule(tsCode, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText;

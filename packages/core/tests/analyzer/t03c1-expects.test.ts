@@ -98,8 +98,8 @@ describe('T03 C1 the graph of a host carries what its partials expect', () => {
     const host = graphs[0];
     if (!host) throw new Error('missing graph');
     expect(host.expectedExternalTokens?.size).toBe(1);
-    const withField = new Generator(host, true).generate();
-    const without = new Generator({ ...host, expectedExternalTokens: undefined }, true).generate();
+    const withField = new Generator(host, { directSymbolNames: true }).generate();
+    const without = new Generator({ ...host, expectedExternalTokens: undefined }, { directSymbolNames: true }).generate();
     expect(withField).toBe(without);
   });
 });

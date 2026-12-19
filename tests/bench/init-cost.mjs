@@ -116,7 +116,7 @@ function moduleOf(concurrency) {
   if (graph.initializationConcurrency !== undefined && graph.initializationConcurrency !== concurrency) {
     throw new Error(`the analyzer read concurrency ${graph.initializationConcurrency}, not ${concurrency}`);
   }
-  const generator = new Generator(graph, true, undefined, false, false);
+  const generator = new Generator(graph, { directSymbolNames: true, debugHelpers: false, testOverrides: false });
   const code = generator.generate().replace(/import \* as __neo_Import_\d+ from '\.\/neosyringe-init-bench';\s*/g, '').replace(/__neo_Import_\d+\./g, '');
   const body = source
     .slice(0, graph.variableStatementStart).concat(source.slice(graph.defineBuilderConfigEnd))

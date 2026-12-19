@@ -75,7 +75,7 @@ describe('Generator - useValue', () => {
       roots: [],
     };
 
-    const code = new Generator(graph, false, undefined, true, false, 'reference').generate();
+    const code = new Generator(graph, { directSymbolNames: false, debugHelpers: true, testOverrides: false, emitter: 'reference' }).generate();
 
     expect(code).toContain('return new Import_0.UserService(this.resolve("AppConfig_abc") as ConstructorParameters<typeof Import_0.UserService>[0])');
   });

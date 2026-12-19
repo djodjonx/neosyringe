@@ -38,7 +38,7 @@ function emit(source: string): Emitted {
   warmLibCache();
   fileSeq += 1;
   const graphs = new Analyzer(programOf(`/virtual/minimal-one-member/${fileSeq}.ts`, source), analysisContext()).extractAll();
-  const generator = new Generator(named(graphs, 'box'), false, undefined, false, false);
+  const generator = new Generator(named(graphs, 'box'), { directSymbolNames: false, debugHelpers: false, testOverrides: false });
   return { code: generator.generate(), instantiation: generator.generateInstantiation() };
 }
 

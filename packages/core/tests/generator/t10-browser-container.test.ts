@@ -100,7 +100,7 @@ function generated(
     runtimeProfile: profile,
     optimizationMode: mode,
   };
-  return new Generator(varied, true, undefined, false, false, emitter).generate();
+  return new Generator(varied, { directSymbolNames: true, debugHelpers: false, testOverrides: false, emitter }).generate();
 }
 
 describe('T10 browser container', () => {

@@ -153,7 +153,7 @@ function unreachableIn(graph: DependencyGraph, fileName: string): number {
 }
 
 function execute(graph: DependencyGraph, loads: Loads): { container: RuntimeContainer; code: string } {
-  const generator = new Generator(graph, true);
+  const generator = new Generator(graph, { directSymbolNames: true });
   const tsCode = `${generator.generate()}\nexport const container = ${generator.generateInstantiation()};`;
   const jsCode = ts.transpileModule(tsCode, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },

@@ -46,7 +46,7 @@ describe('Optional dependencies (build path — Analyzer.extract()/GraphValidato
     const graph = new Analyzer(createProgram(fileName, fileContent), analysisContext()).extract();
     expect(() => new GraphValidator().validate(graph)).not.toThrow();
 
-    const code = new Generator(graph, true).generate();
+    const code = new Generator(graph, { directSymbolNames: true }).generate();
     expect(code).toContain('new UserService(undefined)');
   });
 
@@ -116,7 +116,7 @@ describe('Optional dependencies (build path — Analyzer.extract()/GraphValidato
     const graph = new Analyzer(createProgram(fileName, fileContent), analysisContext()).extract();
     expect(() => new GraphValidator().validate(graph)).not.toThrow();
 
-    const code = new Generator(graph, true, undefined, true, false, 'reference').generate();
+    const code = new Generator(graph, { directSymbolNames: true, debugHelpers: true, testOverrides: false, emitter: 'reference' }).generate();
     expect(code).toMatch(/new UserService\(this\.resolve\("ITelemetry_[a-f0-9]+"\) as ConstructorParameters<typeof UserService>\[0\]\)/);
   });
 
@@ -160,7 +160,7 @@ describe('Optional dependencies (build path — Analyzer.extract()/GraphValidato
     const graph = new Analyzer(createProgram('multi-optional-only.ts', alone), analysisContext()).extract();
     expect(new GraphValidator().validateAll(graph).errors).toEqual([]);
     for (const emitter of ['reference', 'optimized'] as const) {
-      const generator = new Generator(graph, true, undefined, true, false, emitter);
+      const generator = new Generator(graph, { directSymbolNames: true, debugHelpers: true, testOverrides: false, emitter });
       const source = `${classes}\n${generator.generate()}\nexport const container = ${generator.generateInstantiation()};\nexport { One };`;
       const js = ts.transpileModule(source, {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },

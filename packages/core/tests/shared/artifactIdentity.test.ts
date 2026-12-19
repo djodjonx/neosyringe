@@ -185,7 +185,13 @@ describe('artifact identity', () => {
     const registry = new CollisionRegistry();
     const options = { collisions: registry, hash: () => 'same-key', root };
     const generate = (file: string, containerId: string) => {
-      new Generator(graphAt(path.join(root, file), containerId), true, undefined, false, false, 'reference', options).generate();
+      new Generator(graphAt(path.join(root, file), containerId), {
+        directSymbolNames: true,
+        debugHelpers: false,
+        testOverrides: false,
+        emitter: 'reference',
+        identity: options,
+      }).generate();
     };
     generate('src/a.ts', 'A');
     generate('src/a.ts', 'A');
@@ -209,7 +215,13 @@ describe('artifact identity', () => {
     const registry = new CollisionRegistry();
     const options = { collisions: registry, root: project };
     const emit = (file: string): string => {
-      return new Generator(graphAt(file, 'App'), true, undefined, false, false, 'reference', options).generate();
+      return new Generator(graphAt(file, 'App'), {
+        directSymbolNames: true,
+        debugHelpers: false,
+        testOverrides: false,
+        emitter: 'reference',
+        identity: options,
+      }).generate();
     };
     const leftCode = emit(left);
     const rightCode = emit(right);

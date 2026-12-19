@@ -797,7 +797,7 @@ function cycleGraph(concurrency: number | undefined): DependencyGraph {
 describe('F11 a cycle between steps is refused before any effect', () => {
   for (const emitter of EMITTERS) {
     it(`P10 cycle in a hand-built async graph refused at generation (${emitter})`, () => {
-      expect(() => new Generator(cycleGraph(3), false, undefined, false, false, emitter).generate()).toThrow(/cycle/i);
+      expect(() => new Generator(cycleGraph(3), { directSymbolNames: false, debugHelpers: false, testOverrides: false, emitter }).generate()).toThrow(/cycle/i);
     });
   }
 });

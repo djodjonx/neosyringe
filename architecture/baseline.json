@@ -55,32 +55,27 @@
     {
       "file": "packages/core/src/generator/DirectEmitter.ts",
       "name": "emitOptimizedContainer",
-      "lines": 189
-    },
-    {
-      "file": "packages/core/src/generator/FactoryEmitter.ts",
-      "name": "constructorArguments",
-      "lines": 102
+      "lines": 158
     },
     {
       "file": "packages/core/src/generator/FactoryEmitter.ts",
       "name": "emitFactoryBody",
-      "lines": 130
+      "lines": 121
     },
     {
       "file": "packages/core/src/generator/Generator.ts",
       "name": "buildBody",
-      "lines": 454
+      "lines": 422
     },
     {
       "file": "packages/core/src/generator/LifecycleEmitter.ts",
       "name": "generateInitializeMethod",
-      "lines": 211
+      "lines": 203
     },
     {
       "file": "packages/core/src/generator/LifecycleEmitter.ts",
       "name": "generateOverrideMethods",
-      "lines": 112
+      "lines": 104
     },
     {
       "file": "packages/core/src/generator/LifecycleEmitter.ts",
@@ -90,7 +85,7 @@
     {
       "file": "packages/core/src/generator/ResolveEmitter.ts",
       "name": "generateDirectAccessors",
-      "lines": 109
+      "lines": 104
     },
     {
       "file": "packages/core/src/generator/observationEmitter.ts",
@@ -120,7 +115,7 @@
     {
       "file": "packages/unplugin/src/session.ts",
       "name": "compileWith",
-      "lines": 201
+      "lines": 197
     },
     {
       "file": "packages/unplugin/src/session.ts",
@@ -220,156 +215,6 @@
       "parameters": 6
     },
     {
-      "file": "packages/core/src/generator/FactoryEmitter.ts",
-      "name": "aliasReadExpressions",
-      "parameters": 6
-    },
-    {
-      "file": "packages/core/src/generator/FactoryEmitter.ts",
-      "name": "construction",
-      "parameters": 9
-    },
-    {
-      "file": "packages/core/src/generator/FactoryEmitter.ts",
-      "name": "constructionExpression",
-      "parameters": 9
-    },
-    {
-      "file": "packages/core/src/generator/FactoryEmitter.ts",
-      "name": "constructorArguments",
-      "parameters": 9
-    },
-    {
-      "file": "packages/core/src/generator/FactoryEmitter.ts",
-      "name": "creator",
-      "parameters": 6
-    },
-    {
-      "file": "packages/core/src/generator/FactoryEmitter.ts",
-      "name": "emitFactoryBody",
-      "parameters": 14
-    },
-    {
-      "file": "packages/core/src/generator/FactoryEmitter.ts",
-      "name": "emitInvocation",
-      "parameters": 6
-    },
-    {
-      "file": "packages/core/src/generator/FactoryEmitter.ts",
-      "name": "generateFactories",
-      "parameters": 15
-    },
-    {
-      "file": "packages/core/src/generator/FactoryEmitter.ts",
-      "name": "generateMultiFactories",
-      "parameters": 13
-    },
-    {
-      "file": "packages/core/src/generator/FactoryEmitter.ts",
-      "name": "resolveConstructorArgs",
-      "parameters": 9
-    },
-    {
-      "file": "packages/core/src/generator/Generator.ts",
-      "name": "constructor",
-      "parameters": 10
-    },
-    {
-      "file": "packages/core/src/generator/Generator.ts",
-      "name": "containerState",
-      "parameters": 7
-    },
-    {
-      "file": "packages/core/src/generator/Generator.ts",
-      "name": "runtimeHelpers",
-      "parameters": 8
-    },
-    {
-      "file": "packages/core/src/generator/LifecycleEmitter.ts",
-      "name": "asyncSteps",
-      "parameters": 6
-    },
-    {
-      "file": "packages/core/src/generator/LifecycleEmitter.ts",
-      "name": "collectMultiAsyncLines",
-      "parameters": 6
-    },
-    {
-      "file": "packages/core/src/generator/LifecycleEmitter.ts",
-      "name": "destroyMembers",
-      "parameters": 8
-    },
-    {
-      "file": "packages/core/src/generator/LifecycleEmitter.ts",
-      "name": "disposalLines",
-      "parameters": 6
-    },
-    {
-      "file": "packages/core/src/generator/LifecycleEmitter.ts",
-      "name": "generateCreateScopeMethod",
-      "parameters": 7
-    },
-    {
-      "file": "packages/core/src/generator/LifecycleEmitter.ts",
-      "name": "generateDestroyMethod",
-      "parameters": 9
-    },
-    {
-      "file": "packages/core/src/generator/LifecycleEmitter.ts",
-      "name": "generateInitializeMethod",
-      "parameters": 13
-    },
-    {
-      "file": "packages/core/src/generator/LifecycleEmitter.ts",
-      "name": "generateOverrideMethods",
-      "parameters": 9
-    },
-    {
-      "file": "packages/core/src/generator/LifecycleEmitter.ts",
-      "name": "generateScopeMethod",
-      "parameters": 8
-    },
-    {
-      "file": "packages/core/src/generator/LifecycleEmitter.ts",
-      "name": "initializationJobs",
-      "parameters": 6
-    },
-    {
-      "file": "packages/core/src/generator/LifecycleEmitter.ts",
-      "name": "orderedAsyncLines",
-      "parameters": 6
-    },
-    {
-      "file": "packages/core/src/generator/ResolveEmitter.ts",
-      "name": "closedResolveAll",
-      "parameters": 6
-    },
-    {
-      "file": "packages/core/src/generator/ResolveEmitter.ts",
-      "name": "ctorArgReadMethod",
-      "parameters": 11
-    },
-    {
-      "file": "packages/core/src/generator/ResolveEmitter.ts",
-      "name": "generateAliasMembers",
-      "parameters": 6
-    },
-    {
-      "file": "packages/core/src/generator/ResolveEmitter.ts",
-      "name": "generateDirectAccessors",
-      "parameters": 12
-    },
-    {
-      "file": "packages/core/src/generator/ResolveEmitter.ts",
-      "name": "generateDirectResolveAll",
-      "parameters": 12
-    },
-    {
-      "file": "packages/core/src/generator/ResolveEmitter.ts",
-      "name": "generateResolveAllMethod",
-      "parameters": 7
-    },
-    {
       "file": "packages/unplugin/src/markerUtils.ts",
       "name": "namedReaches",
       "parameters": 7
@@ -396,14 +241,6 @@
     }
   ],
   "importCycles": [
-    [
-      "packages/core/src/generator/FactoryEmitter.ts",
-      "packages/core/src/generator/LifecycleEmitter.ts",
-      "packages/core/src/generator/ResolveEmitter.ts",
-      "packages/core/src/generator/factoryLeaseEmitter.ts",
-      "packages/core/src/generator/moduleHelpers.ts",
-      "packages/core/src/generator/signalEmitter.ts"
-    ],
     [
       "packages/unplugin/src/analysisCache.ts",
       "packages/unplugin/src/buildEndUsages.ts",

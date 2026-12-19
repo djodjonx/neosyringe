@@ -115,7 +115,7 @@ function buildModule(core, name) {
   if (messages.length > 0) throw new Error(messages.join('\n'));
   const held = [...graph.nodes.values()].find((node) => String(node.service.tokenId).startsWith('Held'));
   if (!held) throw new Error(`${name}: missing Held`);
-  const generator = new core.Generator(graph, true, undefined, false, false);
+  const generator = new core.Generator(graph, { directSymbolNames: true, debugHelpers: false, testOverrides: false });
   const start = graph.variableStatementStart;
   const end = graph.defineBuilderConfigEnd;
   if (start === undefined || end === undefined) throw new Error(`${name}: missing container position`);

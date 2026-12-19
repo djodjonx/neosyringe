@@ -34,7 +34,7 @@ describe('Generator - disposable', () => {
       roots: [],
     };
 
-    const code = new Generator(graph, true).generate();
+    const code = new Generator(graph, { directSymbolNames: true }).generate();
 
     expect(code).toContain('destroy()');
     expect(code).toContain('.dispose()');
@@ -52,7 +52,7 @@ describe('Generator - disposable', () => {
       roots: [],
     };
 
-    const code = new Generator(graph, true).generate();
+    const code = new Generator(graph, { directSymbolNames: true }).generate();
 
     expect(code).toContain('async destroy()');
     expect(code).toContain('await');
@@ -68,7 +68,7 @@ describe('Generator - disposable', () => {
       roots: [],
     };
 
-    const code = new Generator(graph, true).generate();
+    const code = new Generator(graph, { directSymbolNames: true }).generate();
 
     // destroy() should not mention dispose for transients
     const destroySection = code.slice(code.indexOf('// -- Container --')).split('destroy()')[1]?.split('this.instances.clear()')[0] ?? '';
@@ -101,7 +101,7 @@ describe('Generator - disposable', () => {
       roots: [],
     };
 
-    const code = new Generator(graph, true).generate();
+    const code = new Generator(graph, { directSymbolNames: true }).generate();
 
     const destroySection = code.slice(code.indexOf('// -- Container --')).split('destroy()')[1]?.split('this.instances.clear()')[0] ?? '';
     const posA = destroySection.indexOf('ServiceA');
@@ -119,7 +119,7 @@ describe('Generator - disposable', () => {
       roots: [],
     };
 
-    const code = new Generator(graph, true).generate();
+    const code = new Generator(graph, { directSymbolNames: true }).generate();
 
     expect(code).not.toContain('.dispose()');
     expect(code).not.toContain('async destroy()');
@@ -144,7 +144,7 @@ describe('Generator - disposable', () => {
       roots: [],
     };
 
-    const code = new Generator(graph, true).generate();
+    const code = new Generator(graph, { directSymbolNames: true }).generate();
 
     expect(code).not.toContain('async destroy()');
     expect(code).not.toContain('_initialized');

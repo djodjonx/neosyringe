@@ -121,7 +121,7 @@ function compile(source) {
   const graphs = new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAll().filter((graph) => graph.sourceFileName === fileName);
   const graph = graphs[0];
   if (!graph) throw new Error('missing graph');
-  const generator = new Generator(graph, true, undefined, false, false);
+  const generator = new Generator(graph, { directSymbolNames: true, debugHelpers: false, testOverrides: false });
   const generated = generator.generate();
   const start = graph.variableStatementStart;
   const end = graph.defineBuilderConfigEnd;

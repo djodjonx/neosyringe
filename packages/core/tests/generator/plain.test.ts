@@ -88,7 +88,14 @@ function plainGraph(): DependencyGraph {
 /** The text of the output, or the first line of the refusal, as the golden corpus stores a refusal. */
 function outputOf(emitter: 'reference' | 'optimized'): string {
   try {
-    return new Generator(plainGraph(), false, OUTPUT_DIR, false, false, emitter, { root: GOLDEN }).generate();
+    return new Generator(plainGraph(), {
+      directSymbolNames: false,
+      outputDir: OUTPUT_DIR,
+      debugHelpers: false,
+      testOverrides: false,
+      emitter,
+      identity: { root: GOLDEN },
+    }).generate();
   } catch (error) {
     return `// refused: ${(error instanceof Error ? error.message : String(error)).split('\n')[0]}\n`;
   }

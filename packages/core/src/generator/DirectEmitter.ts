@@ -1,26 +1,22 @@
-import type { DependencyGraph, TokenId } from '../model/graph';
+import type { TokenId } from '../model/graph';
 import {
   concat,
   fragment,
-  generatedCopy,
   generatedText,
   selectHelpers,
   withNeeds,
   type Fragment,
   type Helper,
   type HelperId,
-  type NamePool,
   type Piece,
-  type UserCopy,
   realm,
 } from './fragments';
 import { dispatchIsLinear, emitDispatchField, emitDispatchRead, emitLinearRead, emitSlotAccessors, slotLayout, type DispatchEntry } from './dispatchEmitter';
 import { factoryLeaseHelpers } from './factoryLeaseEmitter';
-import { READABLE_NAMES, type MemberNames } from './memberNames';
-import { formatTokenText, inlineRefs, type HelperRefs, type ModuleHelpers } from './moduleHelpers';
+import { formatTokenText } from './moduleHelpers';
+import type { EmitContext } from './emitContext';
 import { boundGuard, boundInitializeGuard, hasScopeInputs, inputConstructor, inputMembers } from './inputEmitter';
-import { DEFAULT_MANY_NAMES, emitManyAliases, emitOverrideAliases, emitResolveMany, type ManyNames } from './manyEmitter';
-import { noProviderTypes, type GetProviderTypes } from './providerTypes';
+import { emitManyAliases, emitOverrideAliases, emitResolveMany } from './manyEmitter';
 import { aliasPlanOf } from '../model/aliasPlan';
 import {
   aliasReadExpressions,
@@ -31,14 +27,12 @@ import {
   factoryContextNeeds,
   resolveTokenKey,
   type DirectReads,
-  type GetImport,
 } from './FactoryEmitter';
 import {
   generateDirectAccessors,
   generateDirectContributions,
   generateDirectResolveAll,
   generateMultiResolveGuard,
-  containerHasParent,
   legacyParentInterface,
   type ListReader,
   manyEntryGuard,
@@ -62,60 +56,24 @@ import {
 } from './LifecycleEmitter';
 
 /**
- * Everything the optimized emitter needs from {@link Generator}. The strings are the
- * members both emitters share (state fields, helpers, debug getters), rendered once there.
+ * Everything the optimized emitter needs from {@link Generator}: the context every emitter reads, and the members both emitters
+ * share (state fields, helpers, debug getters), rendered once there.
  */
-export interface OptimizedContainerInput {
-  /** The retained graph. Pruned providers must not appear in any member below. */
-  graph: DependencyGraph;
-  sorted: TokenId[];
-  getImport: GetImport;
-  getForeignImport: GetImport;
-  hasAsync: boolean;
-  closed: boolean;
-  /** Runtime profile. Minimal drops on(), override(), clearOverrides() and their state. */
-  minimal: boolean;
-  /** Full profile with test overrides: the generated class has the reconfiguration state. */
-  reconfigurable: boolean;
-  testOverrides: boolean;
-  className: string;
-  notFoundErrorClassName: string;
+export interface OptimizedContainerInput extends EmitContext {
+  /** Name of the generated interface that types the `useContainer` parents. Absent: `NeoLegacyParent`. */
+  legacyParentName?: string;
   eagerLines: string[];
   stateFields: string;
   rootFields: string;
   runtimeHelpers: string;
   assertRootMethod: string;
   debugGetters: string;
-  /** How a user expression enters the output. Absent: generated text, no copy. */
-  copy?: UserCopy;
-  /** Name of the generated interface that types the `useContainer` parents. Absent: `NeoLegacyParent`. */
-  legacyParentName?: string;
-  /** Names of the type aliases `resolveMany` and the factory contexts are written with. Absent: the plain names. */
-  manyNames?: ManyNames;
-  /** The names of the per-service members. Absent: the readable names. */
-  members?: MemberNames;
-  /** The pool of the file: a local of a creator takes another name when the user's factory text reads it and the file declares it. Absent: the literal names. */
-  names?: NamePool;
-  /** The type of each getter, from the provider. Absent: every getter answers `unknown`. */
-  providerTypes?: GetProviderTypes;
   /** Rows up to which a dispatch table is the linear cases and not the shared table. Each table is counted on its own rows. */
   dispatchLinearMax: number;
-  /** The build asked for the observation (topic 22): the creators, the steps and the disposals are observed. Absent: off. */
-  observation?: boolean;
-  /**
-   * The helpers of the module this class is written into (`ModuleHelpers`). Given, the class calls the module's controller factory, lease,
-   * context class, policy builder and `formatToken`, and does not carry them. Absent: the class carries them, as a unit's `generate()` does.
-   */
-  shared?: ModuleHelpers;
   /** The installer the pure new calls (`asyncDisposalBase`). The module holds it when `shared` is set, the container writes it otherwise. */
   asyncDisposalBaseName: string;
   /** The shared async life class this container extends. Absent: the class carries its own life. */
   lifeBase?: string;
-}
-
-/** What the text of `input` calls for the helpers: the names of the module, or the members of its class. */
-function refsOf(input: OptimizedContainerInput): HelperRefs {
-  return input.shared === undefined ? inlineRefs(input.className) : input.shared.refs();
 }
 
 /**
@@ -213,7 +171,7 @@ function formatTokenMember(): string {
 
 /** Delegation to a useContainer parent, then the not-found error. Shared by both resolvers. */
 function legacyAndNotFound(input: OptimizedContainerInput, parents: boolean): string {
-  const missing = `throw new ${input.notFoundErrorClassName}(\`[\${this.name}] Service not found or token not registered: \${${refsOf(input).formatToken}(token)}\`);`;
+  const missing = `throw new ${input.notFoundErrorClassName}(\`[\${this.name}] Service not found or token not registered: \${${input.refs.formatToken}(token)}\`);`;
   if (!parents) return missing;
   const notify = input.minimal ? '' : '\n                    this.notifyResolve(token, legacyResult);';
   return `if (this.legacy) {
@@ -239,7 +197,7 @@ function legacyAndNotFound(input: OptimizedContainerInput, parents: boolean): st
  */
 function dispatchEntries(input: OptimizedContainerInput, ids: Iterable<TokenId>, slots: ReadonlyMap<TokenId, number> = new Map()): DispatchEntry[] {
   const entries: DispatchEntry[] = [];
-  const members = input.members ?? READABLE_NAMES;
+  const members = input.members;
   for (const tokenId of ids) {
     const node = input.graph.nodes.get(tokenId);
     if (!node || node.service.type === 'parent') continue;
@@ -405,23 +363,17 @@ function lifeConstructorBody(): string {
 }
 
 export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment {
-  const { graph, sorted, getImport, getForeignImport, hasAsync, closed, minimal } = input;
-  const copy = input.copy ?? generatedCopy;
+  const { graph, sorted, hasAsync, closed, minimal, parents, manyNames, observation, refs } = input;
   const parentName = input.legacyParentName ?? 'NeoLegacyParent';
-  const parents = containerHasParent(graph);
-  const manyNames = input.manyNames ?? DEFAULT_MANY_NAMES;
-  const providerTypes = input.providerTypes ?? noProviderTypes;
-  const memberNames = input.members ?? READABLE_NAMES;
+  const memberNames = input.members;
   const direct: DirectReads = { notify: !minimal, members: memberNames };
   const honourOverrides = !minimal && input.testOverrides;
   // Full profile, open mode: one `_get_` accessor per registration. A sync class provider has no other reader, so its
   // accessor builds it in place and its creator is not emitted. Closed mode keeps its creators (an eager root calls
   // one) and its `_direct_` accessors; the minimal profile has no `_get_`.
   const unified = !minimal && !closed;
-  const observation = input.observation === true;
   // Above the table threshold, a sync class singleton of an open container has a numbered row: a read of it is answered from the cache `_s`.
   const slots = slotsOf(input);
-  const refs = refsOf(input);
   const inlined = new Map<TokenId, string>();
   const inlinedNeeds: HelperId[] = [];
   // The target of an alias is read by `_direct_`, which the unified form does not have: it keeps its creator and its two accessors.
@@ -434,7 +386,7 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
       const reference = node?.service.implementationClass;
       if (!node || !reference) continue;
       if (aliases?.localTargets.has(tokenId)) continue;
-      inlined.set(tokenId, constructionExpression(node, reference, graph, getImport, getForeignImport, hasAsync, closed, direct, providerTypes).expression);
+      inlined.set(tokenId, constructionExpression(input, node, reference, direct).expression);
     }
   }
   // Minimal profile: the `_direct_` accessor is the one reader of a sync class creator, so it builds the class in place
@@ -447,36 +399,23 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
       const node = graph.nodes.get(tokenId);
       const reference = node?.service.implementationClass;
       if (!node || !reference || node.service.isAsync || node.service.inputSlot !== undefined || eager.has(tokenId)) continue;
-      const built = constructionExpression(node, reference, graph, getImport, getForeignImport, hasAsync, closed, direct, providerTypes);
+      const built = constructionExpression(input, node, reference, direct);
       inlined.set(tokenId, built.expression);
       inlinedNeeds.push(...built.needs);
     }
   }
   const creators = [
-    ...generateFactories(graph, sorted, getImport, getForeignImport, hasAsync, closed, direct, copy, providerTypes, input.className, new Set(inlined.keys()), manyNames, observation, refs, input.names),
-    ...generateMultiFactories(graph, getImport, getForeignImport, hasAsync, closed, direct, copy, providerTypes, input.className, manyNames, observation, refs, input.names),
+    ...generateFactories(input, direct, new Set(inlined.keys())),
+    ...generateMultiFactories(input, direct),
   ];
   const accessors = [
-    ...generateDirectAccessors(graph, sorted, getImport, hasAsync, { minimal, honourOverrides, single: unified }, refs.formatToken, providerTypes, inlined, aliasReadExpressions(graph, getImport, getForeignImport, providerTypes, honourOverrides, memberNames), memberNames, slots, input.className),
-    ...generateDirectContributions(graph, hasAsync, providerTypes, memberNames),
+    ...generateDirectAccessors(input, { minimal, honourOverrides, single: unified }, inlined, aliasReadExpressions(input), slots),
+    ...generateDirectContributions(graph, hasAsync, input.providerTypes, memberNames),
   ];
   const needs = factoryContextNeeds(graph);
   const listLocals = !closed || needs.opaque;
   const resolve = resolveMethods(input, listLocals, manyNames.token, parents, slots);
-  const resolveAll = generateDirectResolveAll(
-    graph,
-    getImport,
-    hasAsync,
-    closed,
-    minimal,
-    input.className,
-    input.dispatchLinearMax,
-    listLocals ? undefined : needs.multiAll,
-    manyNames.token,
-    input.reconfigurable,
-    parents,
-    memberNames,
-  );
+  const resolveAll = generateDirectResolveAll(input, input.dispatchLinearMax, listLocals ? undefined : needs.multiAll);
   const resolveAllPublic = withNeeds(fragment`${resolveAll.publicMethod}`, closed ? [] : ['resolveAll']);
 
   // Each generic resolver is declared only when a fragment asks for it. Open: the public methods
@@ -495,17 +434,17 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   );
 
   const initialize = hasAsync
-    ? generateInitializeMethod(graph, sorted, getImport, hasAsync, refs.formatToken, input.eagerLines, minimal, input.className, observation, input.reconfigurable, parents, input.lifeBase === undefined ? 'inline' : 'run', memberNames)
+    ? generateInitializeMethod(input, input.eagerLines, input.lifeBase === undefined ? 'inline' : 'run')
     : input.eagerLines.length > 0
       ? generateEagerSyncInitialize(input.eagerLines, minimal, boundInitializeGuard(graph), input.reconfigurable)
       : generateSyncInitializeMethod(minimal, boundInitializeGuard(graph), input.reconfigurable);
-  const destroy = generateDestroyMethod(graph, sorted, getImport, refs.formatToken, hasAsync, minimal, observation, input.reconfigurable, slots.size > 0);
+  const destroy = generateDestroyMethod(input, slots.size > 0);
   const tableFields = minimal ? '' : tableFieldsOf(input.className, unified, input.testOverrides);
   const lifeHead = input.runtimeHelpers + input.assertRootMethod;
   const members: Piece[] = [
     ...(lifeHead.trim() === '' ? [] : [lifeHead]),
     initialize,
-    generateScopeMethod(graph, input.className, hasAsync, refs.formatToken, minimal, observation, input.reconfigurable, parents),
+    generateScopeMethod(input),
   ];
   // The policy and the lease of the declared factories, and the context class every factory shares: only the helpers a creator asks for.
   // Shared, they are written once for the module, and the class only calls them.
@@ -516,7 +455,7 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
     else input.shared.claim(id);
   }
   if (!minimal) {
-    members.push(generateOverrideMethods(graph, sorted, getImport, hasAsync, input.testOverrides, manyNames, refs.formatToken, observation, slots.size > 0));
+    members.push(generateOverrideMethods(input, manyNames, slots.size > 0));
     members.push(eventMembers(input.className, unified));
   }
   if (honourOverrides) members.push(mockMethod());
@@ -530,19 +469,7 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
   members.push(destroy, resolveAllPublic);
   if (readsParentForAlias(graph)) members.push(parentReadMethod(input.notFoundErrorClassName, input.className, refs.formatToken));
   if (readsParentConstructorArg(graph, sorted)) {
-    members.push(ctorArgReadMethod(
-      graph,
-      getImport,
-      input.notFoundErrorClassName,
-      refs.formatToken,
-      hasAsync,
-      minimal,
-      input.reconfigurable,
-      parents,
-      !minimal,
-      honourOverrides ? 'mock' : 'none',
-      '',
-    ));
+    members.push(ctorArgReadMethod(input, !minimal, honourOverrides ? 'mock' : 'none', ''));
   }
   // A public member: it loops over the public `resolve`, so a token has the guard, the closed-root check and the events of a single call.
   members.push(emitResolveMany(`${boundGuard(graph, 'resolveMany()')}${manyEntryGuard(hasAsync, minimal, input.reconfigurable, parents)}`, manyNames));

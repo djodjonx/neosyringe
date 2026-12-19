@@ -191,7 +191,7 @@ function build(source: string, options: BuildOptions = {}): Built {
     const end = graph.defineBuilderConfigEnd;
     if (name === undefined || start === undefined || end === undefined) throw new Error('missing container position');
     named(graphs, name);
-    const generator = new Generator(graph, true, undefined, false, false, options.emitter);
+    const generator = new Generator(graph, { directSymbolNames: true, debugHelpers: false, testOverrides: false, emitter: options.emitter });
     code = `${code.slice(0, start)}${generator.generate()}\nexport const ${name} = ${generator.generateInstantiation()};${code.slice(end)}`;
   }
   const js = ts.transpileModule(code.replace(IMPORT_FROM_NEOSYRINGE, ''), {

@@ -32,7 +32,7 @@ describe('useValue — Analyzer to Generator integration', () => {
     const graph = new Analyzer(program, analysisContext()).extract();
     expect(graph.errors ?? []).toHaveLength(0);
 
-    const code = new Generator(graph, true).generate();
+    const code = new Generator(graph, { directSymbolNames: true }).generate();
 
     // The useValue object is evaluated once, before the class. The factory returns that capture.
     expect(code).toContain("const __neoCapture_");

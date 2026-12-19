@@ -557,7 +557,12 @@ function execute(
   bindings: Record<string, string> = {},
   options: { prelude?: string; direct?: boolean; emitter?: 'reference' | 'optimized' } = {},
 ): RuntimeContainer {
-  const generator = new Generator(graph, options.direct === true, undefined, true, false, options.emitter);
+  const generator = new Generator(graph, {
+    directSymbolNames: options.direct === true,
+    debugHelpers: true,
+    testOverrides: false,
+    emitter: options.emitter,
+  });
   const name = graph.exportedVariableName ?? 'container';
   const prelude = [
     options.prelude ?? '',
@@ -584,7 +589,7 @@ function execute(
 }
 
 function executeChild(graph: DependencyGraph, parent: RuntimeContainer): RuntimeContainer {
-  const tsCode = new Generator(graph, false).generate();
+  const tsCode = new Generator(graph, { directSymbolNames: false }).generate();
   const jsCode = ts.transpileModule(tsCode, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText;
@@ -918,7 +923,7 @@ describe('T07 initialisation runtime', () => {
     const graph = graphs.get('T07First');
     if (!graph) throw new Error('missing T07First');
     for (const emitter of ['reference', 'optimized'] as const) {
-      const code = new Generator(graph, false, undefined, true, true, emitter).generate();
+      const code = new Generator(graph, { directSymbolNames: false, debugHelpers: true, testOverrides: true, emitter }).generate();
       expect(code, emitter).toContain('this._initRunning = true;\n    this._neoFailedAt = undefined;');
       expect(code, emitter).toContain("this._failure = undefined; this._neoFailedAt = undefined; this._initRunning = false; this._state = 'created';");
     }

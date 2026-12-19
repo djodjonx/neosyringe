@@ -221,7 +221,7 @@ function instantiate(
   modules: { T00Single: SingleCtor; T00ChildView: ChildCtor },
   emitter: ProductEmitter | undefined,
 ): { container: Runtime; source: string } {
-  const generated = new Generator(graph, false, undefined, true, false, emitter).generate();
+  const generated = new Generator(graph, { directSymbolNames: false, debugHelpers: true, testOverrides: false, emitter }).generate();
   const js = ts.transpileModule(generated, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,

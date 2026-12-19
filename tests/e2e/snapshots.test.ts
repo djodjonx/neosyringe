@@ -36,7 +36,7 @@ describe('Generated Code Snapshots', () => {
     const validator = new GraphValidator();
     validator.validate(graph);
 
-    const generator = new Generator(graph, false, undefined, true, false, emitter);
+    const generator = new Generator(graph, { directSymbolNames: false, debugHelpers: true, testOverrides: false, emitter });
     return generator.generate();
   };
 

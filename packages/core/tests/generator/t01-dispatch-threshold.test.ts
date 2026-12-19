@@ -96,7 +96,7 @@ interface RenderOptions {
 
 function generatorFor(graph: DependencyGraph, variant: Variant, inline: boolean, testOverrides: boolean): Generator {
   const dispatch = variant.linearMax === undefined ? undefined : { linearMax: variant.linearMax };
-  return new Generator(graph, inline, undefined, false, testOverrides, variant.emitter, undefined, undefined, dispatch);
+  return new Generator(graph, { directSymbolNames: inline, debugHelpers: false, testOverrides, emitter: variant.emitter, dispatch });
 }
 
 /** The output of the container `box`, written to a file of its own. */
@@ -207,7 +207,12 @@ function strictDiagnostics(source: string, label: string): string[] {
   const userFile = `${label}.ts`;
   const userPath = `${dir}/${userFile}`;
   const graphs = new Analyzer(programOf(userPath, source), analysisContext()).extractAll();
-  const code = new Generator(named(graphs, 'box'), false, dirname(userPath), true, false).generate();
+  const code = new Generator(named(graphs, 'box'), {
+    directSymbolNames: false,
+    outputDir: dirname(userPath),
+    debugHelpers: true,
+    testOverrides: false,
+  }).generate();
   return checkStrict({
     dir,
     userSource: { file: userFile, text: source },
