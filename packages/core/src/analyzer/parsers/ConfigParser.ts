@@ -138,8 +138,9 @@ export function readOptimization(
     target.optimizationMode = 'open';
     return;
   }
-  const roots = readRootList(syntax, rootsNode, { known: scope.known }, resolve, sourceFile, target);
-  const eager = readRootList(syntax, eagerNode, scope, resolve, sourceFile, target);
+  const site: RootSite = { resolve, sourceFile, target };
+  const roots = readRootList(syntax, rootsNode, { known: scope.known }, site);
+  const eager = readRootList(syntax, eagerNode, scope, site);
   if (!roots) return;
   target.optimizationMode = 'closed';
   target.publicRoots = roots.filter((item) => !item.all).map((item) => item.id);
@@ -368,14 +369,20 @@ export function readScopeInputs(
   if (inputs.length > 0) target.scopeInputs = inputs;
 }
 
+/** Where the roots of one builder are read: how a token is resolved, the file, and the target the errors go to. */
+interface RootSite {
+  resolve: (expr: ts.Expression) => TokenId | null;
+  sourceFile: ts.SourceFile;
+  target: OptimizationTarget;
+}
+
 function readRootList(
   syntax: Syntax,
   node: ts.Expression | undefined,
   scope: RootScope,
-  resolve: (expr: ts.Expression) => TokenId | null,
-  sourceFile: ts.SourceFile,
-  target: OptimizationTarget,
+  site: RootSite,
 ): Array<{ id: TokenId; all: boolean }> | undefined {
+  const { resolve, sourceFile, target } = site;
   if (!node) return undefined;
   const list = unwrapExpression(syntax, node);
   if (!syntax.is(list, 'ArrayLiteralExpression')) {
@@ -555,6 +562,7 @@ function seedClosed(graph: DependencyGraph, reasons: Map<string, RetentionReason
       }
     }
   }
+  const retention: Retention = { graph, reasons, pending };
   const seen = new Set<string>();
   while (pending.length > 0) {
     const current = pending.shift();
@@ -562,7 +570,7 @@ function seedClosed(graph: DependencyGraph, reasons: Map<string, RetentionReason
     const mark = registrationKey(current.node, current.tokenId);
     if (seen.has(mark)) continue;
     seen.add(mark);
-    followOne(graph, reasons, pending, current.node);
+    followOne(retention, current.node);
   }
   for (const [tokenId, node] of graph.nodes) {
     const key = registrationKey(node, tokenId);
@@ -590,32 +598,28 @@ function markEager(graph: DependencyGraph, reasons: Map<string, RetentionReason>
   for (const item of nodes) remember(reasons, registrationKey(item, id), { kind: 'eager' });
 }
 
-function followOne(
-  graph: DependencyGraph,
-  reasons: Map<string, RetentionReason>,
-  pending: Array<{ tokenId: TokenId; node: DependencyNode }>,
-  node: DependencyNode,
-): void {
+/** What the walk of a closed graph carries: the graph, one reason per registration, and the registrations still to follow. */
+interface Retention {
+  graph: DependencyGraph;
+  reasons: Map<string, RetentionReason>;
+  pending: Array<{ tokenId: TokenId; node: DependencyNode }>;
+}
+
+function followOne(retention: Retention, node: DependencyNode): void {
   const requester = node.service.tokenId;
   const seenDeps = new Set<TokenId>();
   for (const dep of node.service.factoryDependencies ?? []) {
     seenDeps.add(dep.tokenId);
-    retainDependency(graph, reasons, pending, requester, dep.tokenId, dep.all);
+    retainDependency(retention, requester, dep.tokenId, dep.all);
   }
   for (const depId of node.dependencies) {
     if (seenDeps.has(depId)) continue;
-    retainDependency(graph, reasons, pending, requester, depId, false);
+    retainDependency(retention, requester, depId, false);
   }
 }
 
-function retainDependency(
-  graph: DependencyGraph,
-  reasons: Map<string, RetentionReason>,
-  pending: Array<{ tokenId: TokenId; node: DependencyNode }>,
-  requester: TokenId,
-  depId: TokenId,
-  all: boolean,
-): void {
+function retainDependency(retention: Retention, requester: TokenId, depId: TokenId, all: boolean): void {
+  const { graph, reasons, pending } = retention;
   const multi = graph.multiNodes?.get(depId);
   if (all || multi) {
     for (const contribution of multi ?? []) {
