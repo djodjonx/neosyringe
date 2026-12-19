@@ -384,4 +384,16 @@ export const local = defineBuilderConfig({ ok: 1 });
     }, false);
     expect(sourceFileUsesMarker(homonym.checker, homonym.source('/virtual/homonym-file.ts'))).toBe(false);
   });
+
+  it('resolveNeoMarker refuses a value that is not a checker, for a call and for any other node', () => {
+    const message = 'resolveNeoMarker requires a TypeChecker.getSymbolAtLocation';
+    const { source } = compile({ '/virtual/guard.ts': 'export const label = 1;\nexport const run = String(label);\n' }, false);
+    const file = source('/virtual/guard.ts');
+    const call = callIncluding(file, 'String(label)');
+    // A node that is not a call used to be refused too: the guard comes before the node is read.
+    for (const notChecker of [{}, { getSymbolAtLocation: 1 }, null, undefined, 5]) {
+      expect(() => resolveNeoMarker(notChecker as unknown as ts.TypeChecker, file), String(notChecker)).toThrow(new TypeError(message));
+      expect(() => resolveNeoMarker(notChecker as unknown as ts.TypeChecker, call), String(notChecker)).toThrow(new TypeError(message));
+    }
+  });
 });
