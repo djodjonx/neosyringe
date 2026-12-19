@@ -1533,6 +1533,23 @@ function asThrow(gate: Gate): string {
   return `if (${gate.when('__neoState')}) throw this._neoFail('${gate.code}', '${gate.detail}'${cause});`;
 }
 
+/** The members of a build without test overrides: each one refuses at run time, the signatures stay for the compiler. */
+function refusedOverrideMethods(names: ManyNames | undefined): string {
+  const refused = `return ${realm('Promise')}.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));`;
+  return `${names === undefined ? '' : `${overrideSignatures(names)}\n  `}public override(_token: unknown, _factory: () => unknown): Promise<void> {
+    ${refused}
+  }
+
+  ${names === undefined ? '' : `${overrideManySignatures(names)}
+  public overrideMany(_entries: unknown): Promise<void> {
+    ${refused}
+  }
+
+  `}public clearOverrides(): Promise<void> {
+    ${refused}
+  }`;
+}
+
 /**
  * override(), overrideMany() and clearOverrides(). The gate is synchronous.
  * Cleanup finishes before the new override table is applied.
@@ -1548,23 +1565,9 @@ function asThrow(gate: Gate): string {
 export function generateOverrideMethods(context: EmitContext, names: ManyNames | undefined, slotted = false): string {
   const { graph, sorted, getImport, hasAsync, testOverrides, observation } = context;
   const formatToken = context.refs.formatToken;
-  const refused = `return ${realm('Promise')}.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));`;
   // Disabled: the members refuse and no reconfiguration, disposal of the cache or AggregateError is emitted. The full
   // container keeps the signatures (type-only text), so the refusal at run time does not hide a wrong factory at compile time.
-  if (!testOverrides) {
-    return `${names === undefined ? '' : `${overrideSignatures(names)}\n  `}public override(_token: unknown, _factory: () => unknown): Promise<void> {
-    ${refused}
-  }
-
-  ${names === undefined ? '' : `${overrideManySignatures(names)}
-  public overrideMany(_entries: unknown): Promise<void> {
-    ${refused}
-  }
-
-  `}public clearOverrides(): Promise<void> {
-    ${refused}
-  }`;
-  }
+  if (!testOverrides) return refusedOverrideMethods(names);
   const collected = combinedDisposals(graph, sorted, getImport);
   const disposalBody = sharedDisposalLines(collected.slots, collected.awaitClose, observation, slotted).join('\n    ');
   // The refusals of the state, in the order the three methods test them: busy, destroyed, failed.
