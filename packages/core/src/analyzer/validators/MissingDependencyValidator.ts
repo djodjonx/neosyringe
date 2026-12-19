@@ -4,7 +4,7 @@ import type { AnalysisError, ConfigGraph, TokenId } from '../types';
 import type { AnalysisContext } from '../../model/analysisContext';
 import type { IValidator, ValidationContext } from './Validator';
 import type { IErrorFormatter } from '../errors/ErrorFormatter';
-import { buildContainerTokenView, collectResolutionUsagesWith, type ContainerTokenView } from '../collectors/resolutionUsages';
+import { buildContainerTokenView, collectResolutionUsagesWith, type ContainerTokenView, type ResolutionUsage } from '../collectors/resolutionUsages';
 import { DependencyAnalyzer } from './DependencyAnalyzer';
 import { INTERFACE_TOKEN_UNFOLLOWED } from '../errors/NeoTokenError';
 import { findTokenAssignment } from '../utils/PropertyFinder';
@@ -84,7 +84,7 @@ export class MissingDependencyValidator implements IValidator {
       if (allowed.has(usage.tokenId)) {
         // The token exists. A closed container still refuses it outside its roots.
         // ADR006 lines 29-31. Factory context is not this path.
-        const denied = this.privateRoot(allConfigs.get(usage.containerKey), usage.kind, usage.tokenId, usage.at, sourceFile, usage.containerKey);
+        const denied = this.privateRoot(allConfigs.get(usage.containerKey), usage, usage.tokenId, sourceFile);
         if (denied) errors.push(denied);
         continue;
       }
@@ -134,12 +134,11 @@ export class MissingDependencyValidator implements IValidator {
   /** resolve of a retained private token. ADR006 lines 29-31. */
   private privateRoot(
     config: ConfigGraph | undefined,
-    kind: 'resolve' | 'resolveAll',
+    usage: ResolutionUsage,
     tokenId: TokenId,
-    node: ts.Node,
     sourceFile: ts.SourceFile,
-    containerId: string | undefined,
   ): AnalysisError | undefined {
+    const { kind, at: node, containerKey: containerId } = usage;
     if (!config || config.optimizationMode !== 'closed') return undefined;
     const roots = kind === 'resolveAll' ? config.publicMultiRoots : config.publicRoots;
     if (roots?.includes(tokenId)) return undefined;
