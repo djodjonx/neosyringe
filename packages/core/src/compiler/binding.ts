@@ -2,6 +2,7 @@
 import type { NodeRef } from './handles';
 import type { ProgramView } from './view';
 import type { Syntax } from './syntax';
+import type { CompilerSession, SessionOptions } from './session';
 
 /** A source-file port: the disk by default (`diskFiles`). A caller may serve texts that are not on the disk. */
 export interface SourceFiles {
@@ -53,6 +54,17 @@ export interface CompilerBinding {
   resolveModule(specifier: string, fromFile: string, project: Pick<ResolvedProject, 'options'>, files?: SourceFiles): string | undefined;
   /** One program, one view. The caller closes it. */
   openView(project: Pick<ResolvedProject, 'options' | 'fileNames'>, files?: SourceFiles): ProgramView;
+  /**
+   * One project kept open: `files` serves the reads (the disk when absent), the session holds the overlays on top. The caller
+   * closes it. `project.root` is where relative names are read from, unless `extra.cwd` says otherwise.
+   */
+  openSession(project: { options: unknown; fileNames: readonly string[]; root: string }, files?: SourceFiles, extra?: SessionOptions): CompilerSession;
+  /** The tsconfig the compiler finds from `cwd` (`tsconfig.json`, in `cwd` or above), or `undefined`. */
+  findProject(cwd: string): string | undefined;
+  /** Options that read a lone file: what a project with no tsconfig is read with. The compiler's own object. */
+  defaultOptions(): unknown;
+  /** The tsconfig and every file its `extends` makes the compiler read, in the order of the reads. A text the disk does not have is `''`. */
+  configChain(configPath: string): { file: string; text: string }[];
 }
 
 /** A binding, or the text of the refusal. `unknown` is a version this cannot compare (a pre-release): the binding is given and the host warns. */

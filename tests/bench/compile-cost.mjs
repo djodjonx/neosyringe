@@ -16,6 +16,8 @@
  * A chain of N containers is not used: each program would include the whole
  * prefix, and size 1000 does not finish within 10 minutes.
  *
+ * `watch_ms` (plugin only): the time to transform every file again after a watcher event on the shared file.
+ *
  * Env: NEOSYRINGE_BENCH_SIZES (default 10), NEOSYRINGE_BENCH_REPS (default 5),
  * NEOSYRINGE_BENCH_TOOLS (default unplugin,transformer). Optional:
  * NEOSYRINGE_BENCH_SHAPES, NEOSYRINGE_BENCH_PROFILES, NEOSYRINGE_BENCH_MODES.
@@ -359,9 +361,13 @@ function measureRound(api, spec, dir) {
       const leafBuilt = timed((sample) => run(sample, false));
       bump(fixture.contract, 'tag = 1', 'tag = 2');
       const sharedBuilt = timed((sample) => run(sample, false));
+      // The watch path: the watcher names the file that changed, and the session reads it again.
+      bump(fixture.contract, 'tag = 2', 'tag = 3');
+      plugin.watchChange.call({}, fixture.contract, { event: 'update' });
+      const watchBuilt = timed((sample) => run(sample, false));
       const size = codeSize(firstTexts);
       const resolved = timeResolve(firstTexts[firstTexts.length - 1], fixture.leafClass);
-      return { built, leafBuilt, sharedBuilt, size, resolved };
+      return { built, leafBuilt, sharedBuilt, watchBuilt, size, resolved };
     } finally {
       process.chdir(cwd);
     }
@@ -383,6 +389,7 @@ function measureCell(api, spec) {
   const first = [];
   const leaf = [];
   const shared = [];
+  const watch = [];
   const rss = [];
   const codeBytes = [];
   const gzipBytes = [];
@@ -397,6 +404,7 @@ function measureCell(api, spec) {
       first.push(measured.built.ms);
       leaf.push(measured.leafBuilt.ms);
       shared.push(measured.sharedBuilt.ms);
+      if (measured.watchBuilt) watch.push(measured.watchBuilt.ms);
       rss.push(Math.max(measured.built.rss, measured.leafBuilt.rss, measured.sharedBuilt.rss));
       codeBytes.push(measured.size.raw);
       gzipBytes.push(measured.size.gzip);
@@ -406,7 +414,7 @@ function measureCell(api, spec) {
       rmSync(dir, { recursive: true, force: true });
     }
   }
-  return { first, leaf, shared, rss, codeBytes, gzipBytes, resolveFirst, resolveLater };
+  return { first, leaf, shared, watch, rss, codeBytes, gzipBytes, resolveFirst, resolveLater };
 }
 
 function row(spec, metric, values) {
@@ -462,6 +470,8 @@ try {
             console.log(row(spec, 'first_ms', measured.first));
             console.log(row(spec, 'leaf_ms', measured.leaf));
             console.log(row(spec, 'shared_ms', measured.shared));
+            // Reported, not gated: only the plugin has a watch path.
+            if (measured.watch.length > 0) console.log(row(spec, 'watch_ms', measured.watch));
             console.log(row(spec, 'rss_bytes', measured.rss));
             console.log(row(spec, 'code_bytes', measured.codeBytes));
             console.log(row(spec, 'code_gzip_bytes', measured.gzipBytes));

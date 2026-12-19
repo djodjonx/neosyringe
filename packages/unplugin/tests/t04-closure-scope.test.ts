@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { liveSession } from '../src/session';
-import { Hooks, NEO, Workspace, captured } from './helpers/session-harness';
+import { Hooks, NEO, Workspace, captured, programOfState } from './helpers/session-harness';
 
 /**
  * Topic 04, large tsconfig. The Program holds every root of the tsconfig (guide 04, step 1); what a transform
@@ -43,7 +43,7 @@ describe('T04 closure scope on a large tsconfig', () => {
     expect(hooks.transform(path.join(dir, 'app.ts'))).toContain('new Aliased()');
     // ten other containers sit in roots the closure of app.ts does not reach
     expect(hooks.state.containersAnalysed).toBe(1);
-    const held = new Set((hooks.state.previousProgram?.getSourceFiles() ?? []).map((source) => path.basename(source.fileName)));
+    const held = new Set((programOfState(hooks.state)?.getSourceFiles() ?? []).map((source) => path.basename(source.fileName)));
     expect(held.has('r385.ts')).toBe(true);
     expect(held.has('r5.ts')).toBe(true);
     expect(hooks.state.filesParsed).toBeGreaterThanOrEqual(ROOTS + 2);
@@ -82,7 +82,7 @@ describe('T04 closure scope on a large tsconfig', () => {
     expect(hooks.transform(path.join(dir, 'app.ts'))).toContain('new Ambient()');
   });
 
-  it('T04-L5 an edit of a root outside the closure parses that root once and analyses one container', () => {
+  it('T04-L5 an edit of a root outside the closure parses that root once and analyses nothing again', () => {
     const { dir, hooks } = bigProject('t04-l5-', ROOTS);
     hooks.buildStart(true);
     const app = path.join(dir, 'app.ts');
@@ -93,6 +93,7 @@ describe('T04 closure scope on a large tsconfig', () => {
     hooks.watchChange(path.join(dir, 'r200.ts'), 'update');
     expect(captured(() => hooks.transform(app))).toBe('');
     expect(hooks.state.filesParsed - parsed).toBe(1);
-    expect((hooks.state.containersAnalysed ?? 0) - analysed).toBe(1);
+    // app.ts does not import r200.ts: its revision holds, and so does its analysis.
+    expect((hooks.state.containersAnalysed ?? 0) - analysed).toBe(0);
   });
 });

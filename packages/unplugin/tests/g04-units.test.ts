@@ -4,23 +4,51 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { Analyzer } from '@djodjonx/neosyringe-core/analyzer';
-import { TSContext } from '@djodjonx/neosyringe-core/context';
+import { TSContext, diskFiles, optionsFingerprint, programOf, type CompilerSession } from '@djodjonx/neosyringe-core/context';
 import { graphsForProgram, noteAnalysisBuilt, noteContainersAnalysed, readAnalysisCounters, releaseGraphCache } from '../src/analysisCache';
 import { usageErrorsAtBuildEnd } from '../src/buildEndUsages';
 import { neoSyringePlugin } from '../src/index';
-import { SnapshotCache, classifyWatchChange, isEnvironmentFile } from '../src/invalidation';
-import { ProjectSession, optionsFingerprint, type DeclarationStore } from '../src/projectSession';
-import { applyWatchChange, closeProjectSession, revalidateSessions, sessionStateKey, trackSourceText, type ProjectSlot, type SessionState } from '../src/session';
+import { programOfState } from './helpers/session-harness';
+import { RevisionCache, classifyWatchChange, isEnvironmentFile } from '../src/invalidation';
+import { bindingOf } from '../src/compilerBinding';
+import { applyWatchChange, closeProjectSession, revalidateSessions, sessionStateKey, trackSourceText, type DeclarationStore, type ProjectSlot, type SessionState } from '../src/session';
 
 /**
- * One named test per export the session work added: ProjectSession and its options, optionsFingerprint,
- * SnapshotCache, classifyWatchChange, isEnvironmentFile, trackSourceText, applyWatchChange,
- * closeProjectSession, revalidateSessions, the session slots of the environments, noteAnalysisBuilt, noteContainersAnalysed, `ProjectSession.scoped` and the `scope` of graphsForProgram. The behaviour seen through
+ * One named test per export the session work added: the project session of the compiler binding, optionsFingerprint,
+ * RevisionCache, classifyWatchChange, isEnvironmentFile, trackSourceText, applyWatchChange,
+ * closeProjectSession, revalidateSessions, the session slots of the environments, noteAnalysisBuilt, noteContainersAnalysed, the scoped view and the `scope` of graphsForProgram. The behaviour seen through
  * the plugin hooks is in g04-session.test.ts.
  */
 
 const ROOT = repoRoot();
 const dirs: string[] = [];
+/** The session of the binding, with the three reads the older tests of this file made on a program. */
+type ProjectSession = CompilerSession & {
+  snapshot(): ts.Program;
+  scoped(entry: string): ts.Program;
+  dropOverlay(file: string): void;
+};
+
+interface ProjectSessionOptions {
+  declarationStore?: DeclarationStore;
+  sourceStore?: DeclarationStore;
+  onParse?: (file: string) => void;
+}
+
+function openProjectSession(cwd: string, roots: string[], options: ts.CompilerOptions, extra: ProjectSessionOptions = {}): ProjectSession {
+  const session = bindingOf().openSession({ root: cwd, options, fileNames: roots }, diskFiles, {
+    cwd,
+    declarations: extra.declarationStore,
+    sources: extra.sourceStore,
+    onParse: extra.onParse,
+  });
+  return Object.assign(session, {
+    snapshot: () => programOf<ts.Program>(session.view()),
+    scoped: (entry: string) => programOf<ts.Program>(session.view({ entry })),
+    dropOverlay: (file: string) => session.forget(file),
+  });
+}
+
 const opened: ProjectSession[] = [];
 let cwdToRestore: string | undefined;
 
@@ -77,8 +105,8 @@ const OPTIONS: ts.CompilerOptions = {
   skipLibCheck: true,
 };
 
-function open(dir: string, roots: string[], extra: ConstructorParameters<typeof ProjectSession>[3] = {}): ProjectSession {
-  const session = new ProjectSession(dir, roots.map((name) => path.join(dir, name)), OPTIONS, extra);
+function open(dir: string, roots: string[], extra: ProjectSessionOptions = {}): ProjectSession {
+  const session = openProjectSession(dir, roots.map((name) => path.join(dir, name)), OPTIONS, extra);
   opened.push(session);
   return session;
 }
@@ -398,8 +426,8 @@ describe('G04 units: ProjectSession', () => {
     const two = tempDir('g04-u17b-');
     writeFiles(one, { 'a.ts': 'export const a = 1;\n' });
     writeFiles(two, { 'a.ts': 'export const a = 2;\n' });
-    const first = new ProjectSession(one, ['a.ts'], OPTIONS);
-    const second = new ProjectSession(two, ['a.ts'], OPTIONS);
+    const first = openProjectSession(one, ['a.ts'], OPTIONS);
+    const second = openProjectSession(two, ['a.ts'], OPTIONS);
     opened.push(first, second);
     first.update('a.ts', 'export const a = 3;\n');
     expect(first.snapshot().getSourceFile(path.join(one, 'a.ts'))?.text).toBe('export const a = 3;\n');
@@ -441,21 +469,19 @@ describe('G04 units: fingerprint, invalidation, watcher classification', () => {
     expect(optionsFingerprint({ ...base, paths: { a: ['./other'], b: ['./b'] } })).not.toBe(optionsFingerprint(base));
   });
 
-  it('G04-U21 SnapshotCache keeps an entry for one object and drops them for another', () => {
-    const cache = new SnapshotCache<number>();
-    expect(() => cache.getOrCompute('k', () => 1)).toThrow(/begin/);
-    const first = {};
-    cache.begin(first);
+  it('G04-U21 RevisionCache keeps an entry while its revision holds and computes it again when it moves', () => {
+    const cache = new RevisionCache<number>();
     let computed = 0;
     const compute = () => { computed += 1; return computed; };
-    expect(cache.getOrCompute('k', compute)).toBe(1);
-    expect(cache.getOrCompute('k', compute)).toBe(1);
-    cache.begin(first);
-    expect(cache.getOrCompute('k', compute)).toBe(1);
-    cache.begin({});
-    expect(cache.getOrCompute('k', compute)).toBe(2);
+    expect(cache.getOrCompute('k', 'r1', compute)).toBe(1);
+    expect(cache.getOrCompute('k', 'r1', compute)).toBe(1);
+    // Another key has its own entry, and an entry whose revision did not move survives the others.
+    expect(cache.getOrCompute('other', 'r1', compute)).toBe(2);
+    expect(cache.getOrCompute('k', 'r1', compute)).toBe(1);
+    expect(cache.getOrCompute('k', 'r2', compute)).toBe(3);
+    expect(cache.getOrCompute('other', 'r1', compute)).toBe(2);
     cache.clear();
-    expect(() => cache.getOrCompute('k', compute)).toThrow(/begin/);
+    expect(cache.getOrCompute('k', 'r2', compute)).toBe(4);
   });
 
   it('G04-U22 isEnvironmentFile names package.json and the tsconfig family only', () => {
@@ -535,15 +561,13 @@ describe('G04 units: plugin state, watcher, close, analysis cache', () => {
     const session = open(dir, ['a.ts']);
     state.project = session;
     state.projectKey = 'key';
-    state.previousProgram = session.snapshot();
-    state.pendingOverlays = new Map([['x', 'y']]);
+        state.pendingOverlays = new Map([['x', 'y']]);
     state.declarationSources.set('lib.d.ts', { stamp: '', source: ts.createSourceFile('lib.d.ts', '', ts.ScriptTarget.ES2022) });
     state.graphs = [];
     closeProjectSession(state, 'keep');
     expect(session.closed).toBe(true);
     expect(state.project).toBeUndefined();
     expect(state.projectKey).toBeUndefined();
-    expect(state.previousProgram).toBeUndefined();
     expect(state.pendingOverlays.size).toBe(0);
     expect(state.graphs).toBeUndefined();
     expect(state.declarationSources.size).toBe(1);
@@ -569,7 +593,7 @@ describe('G04 units: plugin state, watcher, close, analysis cache', () => {
     expect(state.project).not.toBe(before);
     expect(before?.closed).toBe(true);
     expect(state.project?.closed).toBe(false);
-    expect(state.previousProgram?.getCompilerOptions().target).toBe(ts.ScriptTarget.ES2020);
+    expect(programOfState(state)?.getCompilerOptions().target).toBe(ts.ScriptTarget.ES2020);
     callHook(plugin, 'closeWatcher', { meta: { watchMode: true } }, []);
     expect(state.project).toBeUndefined();
   });
@@ -589,14 +613,14 @@ describe('G04 units: plugin state, watcher, close, analysis cache', () => {
     expect(built).toBe(1);
     callHook(plugin, 'transform', {}, [CONTAINER, path.join(dir, 'c.ts')]);
     expect(state.project?.stats().programsBuilt).toBe(1);
-    const program = state.previousProgram;
+    const program = programOfState(state);
     try {
       callHook(plugin, 'buildEnd', {}, []);
     } catch {
       // the usage `c.resolve(Object)` is reported; this test is about the Program
     }
     expect(state.project?.stats().programsBuilt).toBe(1);
-    expect(state.project?.snapshot()).toBe(program);
+    expect(programOfState(state)).toBe(program);
   });
 
   it.each(['native', 'backslash'] as const)('G04-U36 usageErrorsAtBuildEnd reads buffered texts with %s paths', (pathForm) => {
@@ -619,7 +643,7 @@ describe('G04 units: plugin state, watcher, close, analysis cache', () => {
     expect(state.project).toBeUndefined();
   });
 
-  it('G04-U37 graphsForProgram with a scope analyses a Program once and counts the graphs of the file', () => {
+  it('G04-U37 graphsForProgram with a scope analyses an entry once per revision and counts the graphs of the file', () => {
     const dir = tempDir('g04-u37-');
     chdir(dir);
     writeFiles(dir, {
@@ -628,7 +652,7 @@ describe('G04 units: plugin state, watcher, close, analysis cache', () => {
       'b.ts': CONTAINER.replace(/Alpha/g, 'Beta'),
     });
     const paths = { '@djodjonx/neosyringe': [path.join(ROOT, 'packages/neosyringe/src/index.ts')] };
-    const session = new ProjectSession(dir, [path.join(dir, 'a.ts'), path.join(dir, 'b.ts')], { ...OPTIONS, baseUrl: dir, paths });
+    const session = openProjectSession(dir, [path.join(dir, 'a.ts'), path.join(dir, 'b.ts')], { ...OPTIONS, baseUrl: dir, paths });
     opened.push(session);
     const state = blankState();
     const a = path.join(dir, 'a.ts').replace(/\\/g, '/');
@@ -636,27 +660,28 @@ describe('G04 units: plugin state, watcher, close, analysis cache', () => {
     {
       const program = session.snapshot();
       const build = () => new Analyzer(program, { root: dir, validation: 'strict' }).extractAll();
-      const first = graphsForProgram(state, build, undefined, { program, file: a });
+      const first = graphsForProgram(state, build, undefined, { revision: session.view().revision, file: a });
       expect(first).toHaveLength(1);
       expect(first[0]?.sourceFileName?.replace(/\\/g, '/')).toBe(a);
       expect(state.analysesBuilt).toBe(1);
       // The analysis collected the two containers of this Program, and the file got its own.
       expect(state.containersAnalysed).toBe(2);
       expect(readAnalysisCounters(state).graphsBuilt).toBe(1);
-      const again = graphsForProgram(state, build, undefined, { program, file: a });
+      const again = graphsForProgram(state, build, undefined, { revision: session.view().revision, file: a });
       expect(again[0]).not.toBe(first[0]);
       expect(state.analysesBuilt).toBe(1);
       expect(state.containersAnalysed).toBe(2);
       expect(readAnalysisCounters(state).graphsBuilt).toBe(2);
-      expect(graphsForProgram(state, build, undefined, { program, file: b })[0]?.sourceFileName?.replace(/\\/g, '/')).toBe(b);
-      expect(state.analysesBuilt).toBe(1);
+      // Another entry has its own analysis, even at the same revision.
+      expect(graphsForProgram(state, build, undefined, { revision: session.view().revision, file: b })[0]?.sourceFileName?.replace(/\\/g, '/')).toBe(b);
+      expect(state.analysesBuilt).toBe(2);
       session.update(a, `${CONTAINER}\n`);
       const next = session.snapshot();
-      graphsForProgram(state, () => new Analyzer(next, { root: dir, validation: 'strict' }).extractAll(), undefined, { program: next, file: a });
-      expect(state.analysesBuilt).toBe(2);
-      releaseGraphCache(state);
-      graphsForProgram(state, () => new Analyzer(next, { root: dir, validation: 'strict' }).extractAll(), undefined, { program: next, file: a });
+      graphsForProgram(state, () => new Analyzer(next, { root: dir, validation: 'strict' }).extractAll(), undefined, { revision: session.view().revision, file: a });
       expect(state.analysesBuilt).toBe(3);
+      releaseGraphCache(state);
+      graphsForProgram(state, () => new Analyzer(next, { root: dir, validation: 'strict' }).extractAll(), undefined, { revision: session.view().revision, file: a });
+      expect(state.analysesBuilt).toBe(4);
     }
   });
 
@@ -698,7 +723,7 @@ describe('G04 units: plugin state, watcher, close, analysis cache', () => {
     expect(state.containersAnalysed).toBe(7);
   });
 
-  it('G04-U41 graphsForProgram keeps the analysis of the last scope Program only', () => {
+  it('G04-U41 graphsForProgram keeps one analysis per entry while its revision holds', () => {
     const dir = tempDir('g04-u41-');
     chdir(dir);
     writeFiles(dir, {
@@ -706,7 +731,7 @@ describe('G04 units: plugin state, watcher, close, analysis cache', () => {
       'b.ts': CONTAINER.replace(/Alpha/g, 'Beta'),
     });
     const paths = { '@djodjonx/neosyringe': [path.join(ROOT, 'packages/neosyringe/src/index.ts')] };
-    const session = new ProjectSession(dir, [path.join(dir, 'a.ts'), path.join(dir, 'b.ts')], { ...OPTIONS, baseUrl: dir, paths });
+    const session = openProjectSession(dir, [path.join(dir, 'a.ts'), path.join(dir, 'b.ts')], { ...OPTIONS, baseUrl: dir, paths });
     opened.push(session);
     const state = blankState();
     const a = path.join(dir, 'a.ts').replace(/\\/g, '/');
@@ -715,7 +740,7 @@ describe('G04 units: plugin state, watcher, close, analysis cache', () => {
       const viewA = session.scoped(a);
       const viewB = session.scoped(b);
       const run = (view: ts.Program, file: string) =>
-        graphsForProgram(state, () => new Analyzer(view, { root: dir, validation: 'strict' }).extractAll(), undefined, { program: view, file });
+        graphsForProgram(state, () => new Analyzer(view, { root: dir, validation: 'strict' }).extractAll(), undefined, { revision: session.view({ entry: file }).revision, file });
       // Each view lists one container: an analysis collects one.
       expect(run(viewA, a)).toHaveLength(1);
       expect(state.analysesBuilt).toBe(1);
@@ -723,8 +748,14 @@ describe('G04 units: plugin state, watcher, close, analysis cache', () => {
       expect(run(viewB, b)).toHaveLength(1);
       expect(state.analysesBuilt).toBe(2);
       expect(state.containersAnalysed).toBe(2);
-      // A is analysed again: B's analysis replaced it, nothing keeps the analyses of every file.
+      // A is not analysed again: its revision did not move.
       run(viewA, a);
+      expect(state.analysesBuilt).toBe(2);
+      // A file that A does not import changes: A keeps its analysis.
+      session.update(b, `${CONTAINER.replace(/Alpha/g, 'Beta')}\n`);
+      run(session.scoped(a), a);
+      expect(state.analysesBuilt).toBe(2);
+      run(session.scoped(b), b);
       expect(state.analysesBuilt).toBe(3);
     }
   });
@@ -736,7 +767,7 @@ describe('G04 units: plugin state, watcher, close, analysis cache', () => {
       'b.ts': CONTAINER.replace(/Alpha/g, 'Beta'),
     });
     const paths = { '@djodjonx/neosyringe': [path.join(ROOT, 'packages/neosyringe/src/index.ts')] };
-    const session = new ProjectSession(dir, [path.join(dir, 'a.ts'), path.join(dir, 'b.ts')], { ...OPTIONS, baseUrl: dir, paths });
+    const session = openProjectSession(dir, [path.join(dir, 'a.ts'), path.join(dir, 'b.ts')], { ...OPTIONS, baseUrl: dir, paths });
     opened.push(session);
     const state = blankState();
     {

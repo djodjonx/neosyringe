@@ -4,7 +4,7 @@ import { createUnplugin, type UnpluginOptions } from 'unplugin';
 import { textCallsResolve, type AnalysisError, type ValidationMode } from '@djodjonx/neosyringe-core/analyzer';
 import { diskFiles, SUPPORTED_TYPESCRIPT } from '@djodjonx/neosyringe-core/context';
 import { resolveDebugFlag, resolveTestOverridesFlag } from '@djodjonx/neosyringe-core/generator';
-import { canonicalPath, releaseGraphCache } from './analysisCache';
+import { canonicalPath, configChainOf as readChainOf, releaseGraphCache } from './analysisCache';
 import { usageErrorsAtBuildEnd, type BuildEndUsageReport } from './buildEndUsages';
 import { unsupportedRollupPlugin } from './bundlerSupport';
 import { firstLocation, formatBuildErrors, isNeoBuildError, type BuildLocation } from './buildErrors';
@@ -341,7 +341,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
       dependents.set(environment ?? '', byFile);
       for (const ids of byFile.values()) ids.delete(id);
       const configPath = state.resolved?.configPath;
-      for (const name of session.dependenciesOf(programFileName(id), configPath === '' ? undefined : configPath)) {
+      for (const name of new Set([...session.dependenciesOf(programFileName(id)), ...readChainOf(configPath)])) {
         const absolute = canonicalPath(name);
         this?.addWatchFile?.(absolute);
         const ids = byFile.get(absolute) ?? new Set<string>();

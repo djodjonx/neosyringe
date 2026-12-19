@@ -63,7 +63,6 @@ function analysisFailedDiagnostic(
 function init(modules: { typescript: typeof import('typescript') }) {
   const ts = modules.typescript;
   const selected = selectBinding({ version: ts.version, module: ts });
-  if (!('unsupported' in selected)) TSContext.ts = ts;
   let loggedUnsupportedTypeScript = false;
 
   function create(info: PluginInfo) {
@@ -80,19 +79,6 @@ function init(modules: { typescript: typeof import('typescript') }) {
     const projectRoot = info.project?.getCurrentDirectory?.();
     const logger = new LSPLogger(info.project?.projectService?.logger);
 
-    // Cache the Analyzer per program instance — programs change when files are modified,
-    // so this avoids rebuilding the full analyzer on every keystroke.
-    let cachedProgram: ts.Program | undefined;
-    let cachedAnalyzer: Analyzer | undefined;
-
-    function getAnalyzer(program: ts.Program, root: string): Analyzer {
-      if (program !== cachedProgram) {
-        cachedProgram = program;
-        cachedAnalyzer = new Analyzer(program, { root, validation: 'strict' });
-      }
-      return cachedAnalyzer!;
-    }
-
     const proxy: ts.LanguageService = Object.create(null);
     for (const k of Object.keys(info.languageService) as Array<keyof ts.LanguageService>) {
       const x = info.languageService[k];
@@ -105,7 +91,13 @@ function init(modules: { typescript: typeof import('typescript') }) {
       return projectRoot ? analyse(fileName, prior, projectRoot) : prior;
     };
 
+    // The analysis reads the compiler of this language service, and only while it runs: the module the rest of the process reads is
+    // not changed. The analysis of a program is shared by every analyzer on it (its view is the same object for the same program).
     function analyse(fileName: string, prior: ts.Diagnostic[], root: string): ts.Diagnostic[] {
+      return TSContext.using(ts, () => analyseWith(fileName, prior, root));
+    }
+
+    function analyseWith(fileName: string, prior: ts.Diagnostic[], root: string): ts.Diagnostic[] {
       const program = info.languageService.getProgram();
       if (!program) return prior;
 
@@ -124,7 +116,7 @@ function init(modules: { typescript: typeof import('typescript') }) {
           if (usages.length === 0) return prior;
         }
 
-        const analyzer = getAnalyzer(program, root);
+        const analyzer = new Analyzer(program, { root, validation: 'strict' });
 
         // Modular validation: duplicates, type mismatches, missing dependencies, cycles
         const result = analyzer.extractForFile(fileName);

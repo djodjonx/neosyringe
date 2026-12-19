@@ -1,7 +1,7 @@
-import * as ts from 'typescript';
 import { Analyzer, type AnalysisContext, type AnalysisError, type ValidationMode } from '@djodjonx/neosyringe-core/analyzer';
-import { ProjectSession } from './projectSession';
-import { liveSession, sessionRoot, type SessionState } from './session';
+import { programOf, type ClassicProgram, type CompilerSession } from '@djodjonx/neosyringe-core/context';
+import { bindingOf } from './compilerBinding';
+import { closeSession, liveSession, openProjectSession, sessionRoot, type SessionState } from './session';
 
 export interface BuildEndUsageReport {
   errors: string[];
@@ -42,11 +42,11 @@ export function usageErrorsAtBuildEnd(
   try {
     return usageReport(used.program, sourceTexts, { root: sessionRoot(state, used.program, environment), validation });
   } finally {
-    used.transient?.close();
+    if (used.transient) closeSession(state, used.transient);
   }
 }
 
-function usageReport(program: ts.Program, sourceTexts: Map<string, string>, context: AnalysisContext): BuildEndUsageReport {
+function usageReport(program: ClassicProgram, sourceTexts: Map<string, string>, context: AnalysisContext): BuildEndUsageReport {
   const analyzer = new Analyzer(program, context);
   const errors: LocatedUsage[] = [];
   const warnings: LocatedUsage[] = [];
@@ -119,24 +119,25 @@ function usageProgram(
   sourceTexts: Map<string, string>,
   state: SessionState,
   environment: string | undefined,
-): { program: ts.Program; transient: ProjectSession | undefined } | undefined {
+): { program: ClassicProgram; transient: CompilerSession | undefined } | undefined {
   if (sourceTexts.size === 0) return undefined;
   const session = liveSession(state, environment);
   if (session) {
     for (const file of sourceTexts.keys()) session.addRoot(file);
-    return { program: session.snapshot(), transient: undefined };
+    return { program: programOf<ClassicProgram>(session.view()), transient: undefined };
   }
-  const options = {
-    ...(state.resolved?.options ?? state.previousProgram?.getCompilerOptions() ?? {
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      target: ts.ScriptTarget.ES2020,
-    }),
-  };
-  const transient = new ProjectSession(ts.sys.getCurrentDirectory(), [], options, { declarationStore: state.declarationSources });
-  for (const [file, text] of sourceTexts) {
-    transient.update(file, text);
-    transient.addRoot(file);
+  const cwd = process.cwd();
+  const transient = openProjectSession(state, { root: cwd, options: state.resolved?.options ?? bindingOf().defaultOptions(), fileNames: [] }, {
+    declarations: state.declarationSources,
+  });
+  try {
+    for (const [file, text] of sourceTexts) {
+      transient.update(file, text);
+      transient.addRoot(file);
+    }
+    return { program: programOf<ClassicProgram>(transient.view()), transient };
+  } catch (error) {
+    closeSession(state, transient);
+    throw error;
   }
-  return { program: transient.snapshot(), transient };
 }

@@ -604,10 +604,10 @@ describe('T18 cache invalidation', () => {
     expect(state.graphs).toBeUndefined();
     const program = storeHostGraphs(dir, app, state);
     expect(state.graphs).toBeDefined();
-    expect(state.graphProgram).toBe(program);
+    expect(state.graphRevision).toBe(TSContext.view(program).revision);
     plugin.buildEnd();
     expect(state.graphs).toBeUndefined();
-    expect(state.graphProgram).toBeUndefined();
+    expect(state.graphRevision).toBeUndefined();
     expect(transformFile(plugin, app)).toBe(code);
   });
 
@@ -625,7 +625,7 @@ describe('T18 cache invalidation', () => {
     expect(state.graphs).toBeDefined();
     plugin.watchChange(app, { event: 'delete' });
     expect(state.graphs).toBeUndefined();
-    expect(state.graphProgram).toBeUndefined();
+    expect(state.graphRevision).toBeUndefined();
   });
 
   it('T18-A04c each edit builds another graph', () => {
