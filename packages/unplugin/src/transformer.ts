@@ -234,25 +234,21 @@ function diagnosticsOfFailure(error: unknown, sourceFile: ts.SourceFile, tsInsta
     const owner = shapeProgram?.getSourceFile(error.fileName) ?? sourceFile;
     const start = owner.getPositionOfLineAndCharacter(error.line, error.character);
     const length = Math.max(0, error.endOffset - start);
-    return [positionedDiagnostic(tsInstance, owner, error.message, 9994, start, length)];
+    return [positionedDiagnostic(tsInstance, { file: owner, message: error.message, code: 9994, start, length })];
   }
   const carried = (error as CarriedFailure).analysisErrors;
   if (carried && carried.length > 0 && carried.every((item) => item.origin !== undefined)) {
     return carried.map((item) => toTsDiagnostic(tsInstance, item, item.origin.file === sourceFile.fileName ? sourceFile : fileNamed(shapeProgram, item.origin.file)));
   }
-  return [positionedDiagnostic(tsInstance, sourceFile, error.message, 9999, 0, 0)];
+  return [positionedDiagnostic(tsInstance, { file: sourceFile, message: error.message, code: 9999, start: 0, length: 0 })];
 }
 
 function positionedDiagnostic(
   tsInstance: typeof ts,
-  sourceFile: ts.SourceFile,
-  message: string,
-  code: number,
-  start: number,
-  length: number,
+  { file, message, code, start, length }: { file: ts.SourceFile; message: string; code: number; start: number; length: number },
 ): ts.Diagnostic {
   return {
-    file: sourceFile,
+    file,
     start,
     length,
     messageText: message.startsWith('[NeoSyringe] ') ? message : `[NeoSyringe] ${message}`,
@@ -274,6 +270,17 @@ function withNeoDiagnostics(program: ts.Program, list: readonly ts.Diagnostic[])
   return program;
 }
 
+/**
+ * The write callback of an emit: `sink` gets what TypeScript passes, the text of an inline map composed with the session maps.
+ * TypeScript fixes the six parameters of `ts.WriteFileCallback`, so they are read from the rest of the arguments.
+ */
+function rewritingWriter(sink: ts.WriteFileCallback, sessions: ReadonlyMap<string, SessionFileMap>): ts.WriteFileCallback {
+  return (...args) => {
+    const [fileName, text, writeByteOrderMark, onError, sourceFiles, data] = args;
+    sink(fileName, rewriteEmittedOutput(fileName, text, sourceFiles, sessions), writeByteOrderMark, onError, sourceFiles, data);
+  };
+}
+
 function withComposedEmit(
   program: ts.Program,
   sessions: ReadonlyMap<string, SessionFileMap>,
@@ -286,16 +293,7 @@ function withComposedEmit(
     });
     return emit(
       targetSourceFile,
-      (fileName, text, writeByteOrderMark, onError, sourceFiles, data) => {
-        sink(
-          fileName,
-          rewriteEmittedOutput(fileName, text, sourceFiles, sessions),
-          writeByteOrderMark,
-          onError,
-          sourceFiles,
-          data,
-        );
-      },
+      rewritingWriter(sink, sessions),
       cancellationToken,
       emitOnlyDtsFiles,
       customTransformers,

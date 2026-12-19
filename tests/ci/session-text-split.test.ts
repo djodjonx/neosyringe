@@ -148,11 +148,11 @@ describe('session-text-split', () => {
       }
     }
     expect(offences).toEqual([]);
-    // The architecture scan reaches the files, in a folder and at the root: their long functions are measured there.
+    // The architecture scan reaches the files, in a folder and at the root. Their two long functions were split (#330): none is long now.
     const report = measure(repo);
     const measured = (file: string, name: string): boolean => report.longFunctions.some((entry: { file: string; name: string }) => entry.file === file && entry.name === name);
-    expect(measured(EDITS, 'applyMappedEdits')).toBe(true);
-    expect(measured(EMITTED_MAP, 'composeMapText')).toBe(true);
+    expect(measured(EDITS, 'applyMappedEdits')).toBe(false);
+    expect(measured(EMITTED_MAP, 'composeMapText')).toBe(false);
     expect(report.typescriptImports.filter((file: string) => NEW_MODULES.includes(file))).toEqual([]);
   }, 180_000);
 

@@ -19,16 +19,6 @@
   "ambientRootReads": 0,
   "longFunctions": [
     {
-      "file": "packages/cli/src/doctor.ts",
-      "name": "probeMarkerBuild",
-      "lines": 105
-    },
-    {
-      "file": "packages/cli/src/index.ts",
-      "name": "run",
-      "lines": 210
-    },
-    {
       "file": "packages/ui/src/html.ts",
       "name": "buildMainJs",
       "lines": 254
@@ -37,35 +27,9 @@
       "file": "packages/ui/src/html.ts",
       "name": "buildProjectHtml",
       "lines": 185
-    },
-    {
-      "file": "packages/unplugin/src/emittedMap.ts",
-      "name": "composeMapText",
-      "lines": 115
-    },
-    {
-      "file": "packages/unplugin/src/index.ts",
-      "name": "<anonymous>:172",
-      "lines": 411
-    },
-    {
-      "file": "packages/unplugin/src/text/edits.ts",
-      "name": "applyMappedEdits",
-      "lines": 105
     }
   ],
-  "wideFunctions": [
-    {
-      "file": "packages/unplugin/src/transformer.ts",
-      "name": "<anonymous>:289",
-      "parameters": 6
-    },
-    {
-      "file": "packages/unplugin/src/transformer.ts",
-      "name": "positionedDiagnostic",
-      "parameters": 6
-    }
-  ],
+  "wideFunctions": [],
   "importCycles": [
     [
       "packages/vscode-extension/src/GraphPanel.ts",

@@ -80,13 +80,7 @@ function composeMapText(
     return created;
   };
 
-  const nextContent = emitted.sourcesContent ? emitted.sourcesContent.slice() : undefined;
-  if (nextContent) {
-    for (let index = 0; index < nextContent.length; index += 1) {
-      const record = bound[index];
-      if (record && nextContent[index] != null) nextContent[index] = record.originalText;
-    }
-  }
+  const nextContent = originalContents(emitted.sourcesContent, bound);
 
   // A copy from another file adds a source to the emitted map, once per file, named like the
   // transformed file is (same directory style as its entry in `sources`).
@@ -116,7 +110,54 @@ function composeMapText(
     sourcesContent: emitted.sourcesContent,
     mappings: emitted.mappings,
   }));
-  const mappings: SourceMapSegment[][] = decoded.map((row) => {
+  const mappings = composeRows(decoded, bound, tracerFor, extraIndexOf);
+
+  const encoded = encodedMappings(new TraceMap({
+    version: 3,
+    file: emitted.file,
+    names: emitted.names ?? [],
+    sources: outSources,
+    sourcesContent: nextContent,
+    mappings,
+  }));
+  const output: EmittedSourceMap = {
+    version: 3,
+    file: emitted.file,
+    sources: outSources,
+    names: emitted.names ?? [],
+    mappings: encoded,
+  };
+  if (emitted.sourceRoot !== undefined) output.sourceRoot = emitted.sourceRoot;
+  if (nextContent) output.sourcesContent = nextContent;
+  return JSON.stringify(output);
+}
+
+/** The sources content of the emitted map, with the original text of each file a session map belongs to. */
+function originalContents(
+  contents: readonly (string | null)[] | undefined,
+  bound: readonly (SessionFileMap | undefined)[],
+): (string | null)[] | undefined {
+  const next = contents ? contents.slice() : undefined;
+  if (next) {
+    for (let index = 0; index < next.length; index += 1) {
+      const record = bound[index];
+      if (record && next[index] != null) next[index] = record.originalText;
+    }
+  }
+  return next;
+}
+
+/**
+ * The rows of the emitted map, each segment of a file with a session map traced back through that map.
+ * A segment the session map does not know is dropped. A copy from another file takes the source `extraIndexOf` gives it.
+ */
+function composeRows(
+  decoded: readonly (readonly SourceMapSegment[])[],
+  bound: readonly (SessionFileMap | undefined)[],
+  tracerFor: (record: SessionFileMap) => TraceMap,
+  extraIndexOf: (record: SessionFileMap, sessionIndex: number, primaryIndex: number) => number,
+): SourceMapSegment[][] {
+  return decoded.map((row) => {
     const next: SourceMapSegment[] = [];
     for (const segment of row) {
       const generatedColumn = segment[0];
@@ -150,25 +191,6 @@ function composeMapText(
     }
     return next;
   });
-
-  const encoded = encodedMappings(new TraceMap({
-    version: 3,
-    file: emitted.file,
-    names: emitted.names ?? [],
-    sources: outSources,
-    sourcesContent: nextContent,
-    mappings,
-  }));
-  const output: EmittedSourceMap = {
-    version: 3,
-    file: emitted.file,
-    sources: outSources,
-    names: emitted.names ?? [],
-    mappings: encoded,
-  };
-  if (emitted.sourceRoot !== undefined) output.sourceRoot = emitted.sourceRoot;
-  if (nextContent) output.sourcesContent = nextContent;
-  return JSON.stringify(output);
 }
 
 function bindSessions(

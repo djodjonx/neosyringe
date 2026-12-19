@@ -1,0 +1,178 @@
+import type { ValidationMode } from '@djodjonx/neosyringe-core/analyzer';
+import { resolveDebugFlag, resolveTestOverridesFlag } from '@djodjonx/neosyringe-core/generator';
+import { canonicalPath } from './analysisCache';
+import type { FoldedModule } from './foldedMap';
+import type { FilterMemo } from './markerUtils';
+import { closeProjectSession, programFileName, type SessionState } from './session';
+
+/** What the host reads of the options of the plugin. `NeoSyringePluginOptions` has every one of these members. */
+export interface HostOptions {
+  debug?: boolean;
+  devtools?: boolean;
+  project?: string;
+  validation?: ValidationMode;
+  testOverrides?: boolean;
+  observation?: boolean;
+}
+
+/** The per-build flags of one plugin instance. Two instances never share this object. */
+export interface BuildFlags {
+  /** Set by the bundler hook. Rollup never sets it, so each call reads the working directory then. */
+  bundlerRoot: string | undefined;
+  /** A Vite dev server serves the devtools: the graphs of the transformed files are kept for it. */
+  serving: boolean;
+  /**
+   * A Rollup build, and a Vite build, keep ONE source of a transform map: the sources of the other files a copied factory
+   * comes from are folded into it, and `generateBundle` gives them a source of their own again (foldedMap.ts). The Vite dev
+   * transform chains several sources itself, so it is not folded.
+   */
+  foldSources: boolean;
+  /** A Vite dev server runs no `closeWatcher`: its `closeBundle` is the end of the instance. */
+  devServer: boolean;
+  /** A watch build keeps the usage files between builds: a changed dependency can break a file nobody touched. */
+  watching: boolean;
+  /** A transform threw during this build: buildEnd must not add usage errors about the file that failed. */
+  transformFailed: boolean;
+  /** The pre-release warning of the TypeScript in use is given once per instance. */
+  warnedTypeScript: boolean;
+}
+
+/** Everything one plugin instance holds: its settings, its session state and its flags. Per-build registries, safe for parallel builds. */
+export interface PluginHost {
+  readonly options: HostOptions;
+  readonly framework: string;
+  readonly project: string | undefined;
+  readonly emitDebugHelpers: boolean;
+  readonly testOverrides: boolean;
+  readonly observation: boolean;
+  readonly state: SessionState;
+  readonly flags: BuildFlags;
+  readonly foldedModules: Map<string, FoldedModule>;
+  /**
+   * The files that carry a marker or a resolve call, with their text, per bundler environment: buildEnd checks
+   * these. The text of every transformed file is kept by the project session of its environment (session.ts).
+   */
+  readonly sourceTexts: Map<string, Map<string, string>>;
+  /** dependency file -> module ids, per environment. Vite hard-invalidates these when the file changes. */
+  readonly dependents: Map<string, Map<string, Set<string>>>;
+}
+
+export function createHost(options: HostOptions, framework: string): PluginHost {
+  const emitDebugHelpers = resolveDebugFlag(options.debug);
+  const testOverrides = resolveTestOverridesFlag(options.testOverrides);
+  return {
+    options,
+    framework,
+    project: options.project || undefined,
+    emitDebugHelpers,
+    testOverrides,
+    observation: options.observation === true,
+    state: {
+      registeredTokens: new Set(),
+      usedTokens: new Map(),
+      generatedContainerVars: new Set(),
+      devtoolsGraphs: new Map(),
+      cachedSources: new Map(),
+      filesParsed: 0,
+      graphsBuilt: 0,
+      filterParses: 0,
+      declarationSources: new Map(),
+      // esbuild rebuilds on one instance with no hook that ends a build for good: its sources outlive each session.
+      projectSources: framework === 'esbuild' ? new Map() : undefined,
+    },
+    flags: {
+      bundlerRoot: undefined,
+      serving: false,
+      foldSources: framework === 'rollup',
+      devServer: false,
+      watching: false,
+      transformFailed: false,
+      warnedTypeScript: false,
+    },
+    foldedModules: new Map(),
+    sourceTexts: new Map(),
+    dependents: new Map(),
+  };
+}
+
+export function rootDir(host: PluginHost): string {
+  return host.flags.bundlerRoot ?? process.cwd();
+}
+
+export function devtoolsActive(host: PluginHost): boolean {
+  return host.flags.serving && host.options.devtools === true && process.env.NODE_ENV !== 'production';
+}
+
+export function ensureFilterMemo(state: SessionState): FilterMemo {
+  const existing = state.filterMemo;
+  if (existing) return existing;
+  const created: FilterMemo = {
+    entries: new Map(),
+    onParse() {
+      state.filterParses = (state.filterParses ?? 0) + 1;
+    },
+  };
+  state.filterMemo = created;
+  return created;
+}
+
+/** The Vite 6+ environment name of a hook context, when there is one. */
+export function environmentName(context: object | undefined): string | undefined {
+  if (typeof context !== 'object' || context === null || !('environment' in context)) return undefined;
+  const environment = context.environment;
+  return typeof environment === 'object' && environment !== null && 'name' in environment && typeof environment.name === 'string'
+    ? environment.name
+    : undefined;
+}
+
+export function forgetDevtoolsFile(host: PluginHost, id: string): void {
+  const key = programFileName(id);
+  for (const [graphKey, graph] of host.state.devtoolsGraphs) {
+    if ((graph.sourceFileName ?? '').replace(/\\/g, '/') === key) host.state.devtoolsGraphs.delete(graphKey);
+  }
+}
+
+/** The texts of the usage files of one bundler environment. */
+export function textsOf(host: PluginHost, environment: string | undefined): Map<string, string> {
+  const name = environment ?? '';
+  const known = host.sourceTexts.get(name);
+  if (known) return known;
+  const created = new Map<string, string>();
+  host.sourceTexts.set(name, created);
+  return created;
+}
+
+export function closeSession(host: PluginHost, declarations: 'keep' | 'free'): void {
+  closeProjectSession(host.state, declarations);
+  host.state.filterMemo = undefined;
+  host.sourceTexts.clear();
+  host.dependents.clear();
+}
+
+/** The end of a build or of an instance: no collision, no session, no folded module is kept. Rollup and Vite both call this. */
+export function closeInstance(host: PluginHost, declarations: 'keep' | 'free'): void {
+  host.state.collisions?.clear();
+  closeSession(host, declarations);
+  host.foldedModules.clear();
+}
+
+/** Vite: the modules that depend on `file` are hard-invalidated in the module graph of the environment of `context`. */
+export function hardInvalidateDependents(host: PluginHost, context: object, file: string, timestamp: number): void {
+  if (!('environment' in context)) return;
+  const environment = context.environment;
+  if (typeof environment !== 'object' || environment === null || !('moduleGraph' in environment)) return;
+  const moduleGraph = environment.moduleGraph;
+  if (typeof moduleGraph !== 'object' || moduleGraph === null || !('getModuleById' in moduleGraph) || !('invalidateModule' in moduleGraph)) return;
+  const getModuleById = moduleGraph.getModuleById;
+  const invalidateModule = moduleGraph.invalidateModule;
+  if (typeof getModuleById !== 'function' || typeof invalidateModule !== 'function') return;
+  const ids = host.dependents.get(environmentName(context) ?? '')?.get(canonicalPath(file));
+  if (ids === undefined) return;
+  const seen = new Set<object>();
+  // 4th argument is isHmr, 5th is softInvalidate (packages/unplugin/node_modules/vite/dist/node/chunks/node.js:36709).
+  const softInvalidate = false;
+  for (const moduleId of ids) {
+    const mod: unknown = getModuleById.call(moduleGraph, moduleId);
+    if (typeof mod === 'object' && mod !== null) invalidateModule.call(moduleGraph, mod, seen, timestamp, true, softInvalidate);
+  }
+}

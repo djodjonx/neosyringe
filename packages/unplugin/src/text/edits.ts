@@ -27,6 +27,58 @@ function zeroLengthFirst(a: MappedEdit, b: MappedEdit): number {
   return Number(b.end === b.start) - Number(a.end === a.start);
 }
 
+/** The edits that apply, in text order: out-of-range ones dropped, an edit inside the one before it dropped. */
+function chooseEdits(code: string, edits: readonly MappedEdit[]): MappedEdit[] {
+  const sorted = edits
+    .filter((edit) => edit.start >= 0 && edit.end >= edit.start && edit.start <= code.length)
+    .map((edit) => ({ ...edit, end: Math.min(edit.end, code.length) }))
+    .sort((a, b) => a.start - b.start || zeroLengthFirst(a, b) || b.end - a.end);
+  const chosen: MappedEdit[] = [];
+  let cursor = 0;
+  for (const edit of sorted) {
+    if (edit.start < cursor) continue;
+    chosen.push(edit);
+    cursor = edit.end;
+  }
+  return chosen;
+}
+
+interface MapSegment {
+  genLine: number;
+  genCol: number;
+  orig: number;
+  source: number;
+}
+
+/** The map of the edited text: one source per extra, or, when `fold` is set and there are extras, one folded source. */
+function mapOfEdit(
+  code: string,
+  segments: readonly MapSegment[],
+  sourceName: string,
+  extras: readonly MapSource[],
+  fold: boolean,
+): { map: SessionSourceMap; folded?: FoldedLayout } {
+  if (fold && extras.length > 0) {
+    const virtual = foldExtraSources(code, extras);
+    const moved = segments.map((segment) => (segment.source === 0
+      ? segment
+      : { ...segment, source: 0, orig: (virtual.bases[segment.source - 1] ?? 0) + segment.orig }));
+    return {
+      map: { version: 3, sources: [sourceName], names: [], mappings: encodeMappings(moved, [virtual.text]), sourcesContent: [code] },
+      folded: virtual.layout,
+    };
+  }
+  return {
+    map: {
+      version: 3,
+      sources: [sourceName, ...extras.map((extra) => extra.name)],
+      names: [],
+      mappings: encodeMappings(segments, [code, ...extras.map((extra) => extra.text)]),
+      sourcesContent: [code, ...extras.map((extra) => extra.text)],
+    },
+  };
+}
+
 /**
  * Applies edits on the original text and emits one v3 map.
  * Segments sit on line starts, copy boundaries and word starts.
@@ -41,20 +93,9 @@ export function applyMappedEdits(
   extras: readonly MapSource[] = [],
   options: { fold?: boolean } = {},
 ): { code: string; map: SessionSourceMap; folded?: FoldedLayout } {
-  const sorted = edits
-    .filter((edit) => edit.start >= 0 && edit.end >= edit.start && edit.start <= code.length)
-    .map((edit) => ({ ...edit, end: Math.min(edit.end, code.length) }))
-    .sort((a, b) => a.start - b.start || zeroLengthFirst(a, b) || b.end - a.end);
-  const chosen: MappedEdit[] = [];
-  let cursor = 0;
-  for (const edit of sorted) {
-    if (edit.start < cursor) continue;
-    chosen.push(edit);
-    cursor = edit.end;
-  }
-
+  const chosen = chooseEdits(code, edits);
   const parts: string[] = [];
-  const segments: { genLine: number; genCol: number; orig: number; source: number }[] = [];
+  const segments: MapSegment[] = [];
   let genLine = 0;
   let genCol = 0;
   let mappedBefore = false;
@@ -117,27 +158,7 @@ export function applyMappedEdits(
   const tail = from;
   emit(code.slice(tail), { source: 0, at: (index) => copiedOrigin(tail, index) });
   const edited = parts.join('');
-  if (options.fold === true && extras.length > 0) {
-    const virtual = foldExtraSources(code, extras);
-    const moved = segments.map((segment) => (segment.source === 0
-      ? segment
-      : { ...segment, source: 0, orig: (virtual.bases[segment.source - 1] ?? 0) + segment.orig }));
-    return {
-      code: edited,
-      map: { version: 3, sources: [sourceName], names: [], mappings: encodeMappings(moved, [virtual.text]), sourcesContent: [code] },
-      folded: virtual.layout,
-    };
-  }
-  return {
-    code: edited,
-    map: {
-      version: 3,
-      sources: [sourceName, ...extras.map((extra) => extra.name)],
-      names: [],
-      mappings: encodeMappings(segments, [code, ...extras.map((extra) => extra.text)]),
-      sourcesContent: [code, ...extras.map((extra) => extra.text)],
-    },
-  };
+  return { code: edited, ...mapOfEdit(code, segments, sourceName, extras, options.fold === true) };
 }
 
 export { assertNoOverlappingContainerEdits } from '@djodjonx/neosyringe-core/app';
