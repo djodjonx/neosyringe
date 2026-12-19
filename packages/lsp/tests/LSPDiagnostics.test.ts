@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { TSContext } from '@djodjonx/neosyringe-core/context';
 import init from '../src/index';
 import * as ts from 'typescript';
@@ -359,7 +359,7 @@ describe('LSP Diagnostics Integration', () => {
 
   it('catches errors thrown by extractForFile and logs them without propagating', () => {
     // Covers index.ts:98 — the catch block when analysis throws unexpectedly.
-    // A broken TypeChecker (mock returning {}) causes the real Analyzer to throw.
+    // The program is a real one; its checker is the part that fails.
     const fileName = path.resolve('/tmp/catch-block-test.ts').replace(/\\/g, '/');
     const fileContent = 'function defineBuilderConfig(c) { return c; }\nexport const app = defineBuilderConfig({ injections: [] });';
 
@@ -371,16 +371,29 @@ describe('LSP Diagnostics Integration', () => {
       endGroup: () => {},
     };
 
-    const sourceFile = ts.createSourceFile(fileName, fileContent, ts.ScriptTarget.Latest);
-    // A mock program with an empty TypeChecker causes Analyzer.extractForFile to throw.
-    const mockProgram = {
-      getSourceFile: (name: string) => name === fileName ? sourceFile : undefined,
-      getSourceFiles: () => [sourceFile],
-      getTypeChecker: () => ({}),
-    };
+    const program = ts.createProgram({
+      rootNames: [fileName],
+      options: {},
+      host: {
+        ...ts.createCompilerHost({}),
+        getSourceFile: (name) => name === fileName ? ts.createSourceFile(fileName, fileContent, ts.ScriptTarget.Latest, true) : undefined,
+        writeFile: () => {},
+        getDefaultLibFileName: () => 'lib.d.ts',
+        getCurrentDirectory: () => '/',
+        getCanonicalFileName: (f) => f,
+        useCaseSensitiveFileNames: () => true,
+        getNewLine: () => '\n',
+        fileExists: (f) => f === fileName,
+        readFile: (f) => f === fileName ? fileContent : undefined,
+      },
+    });
+    expect(program.getSourceFile(fileName)).toBeDefined();
+    vi.spyOn(program, 'getTypeChecker').mockImplementation(() => {
+      throw new Error('checker unavailable');
+    });
     const languageService = {
       getSemanticDiagnostics: () => [],
-      getProgram: () => mockProgram,
+      getProgram: () => program,
     };
 
     const proxy = pluginFactory.create({
@@ -389,7 +402,7 @@ describe('LSP Diagnostics Integration', () => {
     } as any);
 
     expect(() => proxy.getSemanticDiagnostics(fileName)).not.toThrow();
-    expect(loggedMessages.some(m => m.includes('NeoSyringe analysis failed'))).toBe(true);
+    expect(loggedMessages.some(m => m.includes('NeoSyringe analysis failed: checker unavailable'))).toBe(true);
   });
 });
 

@@ -1,117 +1,110 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import init from '../src/index';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import * as ts from 'typescript';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import init from '../src/index';
 
-// Partial mocks
-vi.mock('../../core/src/analyzer/index.ts', () => {
-  class DuplicateRegistrationError extends Error {
-    fileName: string;
-    line: number;
-    character: number;
-    endOffset: number;
-    constructor(message: string, node: any, sourceFile: any) {
-      super(message);
-      this.name = 'DuplicateRegistrationError';
-      this.fileName = sourceFile?.fileName ?? '';
-      this.line = 0;
-      this.character = 0;
-      this.endOffset = node?.getEnd?.() ?? 0;
-    }
-  }
+// The plugin runs on a real language service over files on disk: the real program, checker and analyzer.
 
-  class TypeMismatchError extends Error {
-    fileName: string;
-    line: number;
-    character: number;
-    endOffset: number;
-    constructor(message: string, node: any, sourceFile: any) {
-      super(message);
-      this.name = 'TypeMismatchError';
-      this.fileName = sourceFile?.fileName ?? '';
-      this.line = 0;
-      this.character = 0;
-      this.endOffset = node?.getEnd?.() ?? 0;
-    }
-  }
+const neosyringeSource = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../neosyringe/src/index.ts');
+const scratch: string[] = [];
+const opened: ts.LanguageService[] = [];
 
-  return {
-    Analyzer: vi.fn().mockImplementation(() => ({
-      extract: vi.fn().mockReturnValue({ nodes: new Map(), roots: [] })
-    })),
-    DuplicateRegistrationError,
-    TypeMismatchError
-  };
+afterEach(() => {
+  for (const languageService of opened.splice(0)) languageService.dispose();
+  for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
+const IMPORT = "import { defineBuilderConfig } from '@djodjonx/neosyringe';\n";
+const FAULTY = `${IMPORT}export class Missing {}\nexport class Service { constructor(public dep: Missing) {} }\nexport const container = defineBuilderConfig({ injections: [{ token: Service }] });\n`;
+const SOUND = `${IMPORT}export class Service {}\nexport const container = defineBuilderConfig({ injections: [{ token: Service }] });\n`;
+
+function service(content: string): { file: string; root: string; service: ts.LanguageService } {
+  const root = mkdtempSync(path.join(tmpdir(), 'neosyringe-lsp-'));
+  scratch.push(root);
+  const file = path.join(root, 'file.ts').replace(/\\/g, '/');
+  writeFileSync(file, content);
+  const options: ts.CompilerOptions = {
+    strict: true,
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    noLib: true,
+    types: [],
+    skipLibCheck: true,
+    baseUrl: root,
+    paths: { '@djodjonx/neosyringe': [neosyringeSource] },
+  };
+  const host: ts.LanguageServiceHost = {
+    getScriptFileNames: () => [file],
+    getScriptVersion: () => '0',
+    getScriptSnapshot: (name) => {
+      const text = ts.sys.readFile(name);
+      return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
+    },
+    getCurrentDirectory: () => root,
+    getCompilationSettings: () => options,
+    getDefaultLibFileName: () => 'lib.d.ts',
+    fileExists: (name) => ts.sys.fileExists(name),
+    readFile: (name) => ts.sys.readFile(name),
+    readDirectory: (dir, extensions, exclude, include, depth) => ts.sys.readDirectory(dir, extensions, exclude, include, depth),
+    directoryExists: (dir) => ts.sys.directoryExists(dir),
+  };
+  const languageService = ts.createLanguageService(host, ts.createDocumentRegistry());
+  opened.push(languageService);
+  return { file, root, service: languageService };
+}
+
+function proxyOf(languageService: ts.LanguageService, root: string): ts.LanguageService {
+  return init({ typescript: ts }).create({ languageService, project: { getCurrentDirectory: () => root } });
+}
+
+function neoMessages(diagnostics: readonly ts.Diagnostic[]): string[] {
+  return diagnostics
+    .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))
+    .filter((text) => text.includes('[NeoSyringe]'));
+}
+
 describe('LSP Plugin', () => {
-  let languageServiceMock: any;
-  let pluginFactory: any;
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-
-    languageServiceMock = {
-      getSemanticDiagnostics: vi.fn().mockReturnValue([]),
-      getProgram: vi.fn(),
-    };
-
-    const modules = { typescript: ts };
-    pluginFactory = init(modules);
-  });
-
   it('should create a proxy language service', () => {
-    const proxy = pluginFactory.create({ languageService: languageServiceMock } as any);
+    const { root, service: real } = service('export const x = 1;\n');
+    const proxy = proxyOf(real, root);
     expect(proxy).toBeDefined();
     expect(proxy.getSemanticDiagnostics).toBeDefined();
   });
 
   it('should pass through diagnostics if no program', () => {
-    languageServiceMock.getProgram.mockReturnValue(undefined);
+    const { file, root, service: real } = service('export const x = 1;\n');
+    const getSemanticDiagnostics = vi.fn(() => []);
+    const proxy = proxyOf({ ...real, getSemanticDiagnostics, getProgram: () => undefined }, root);
 
-    const proxy = pluginFactory.create({ languageService: languageServiceMock } as any);
-    const diags = proxy.getSemanticDiagnostics('file.ts');
-
-    expect(diags).toEqual([]);
-    expect(languageServiceMock.getSemanticDiagnostics).toHaveBeenCalledWith('file.ts');
+    expect(proxy.getSemanticDiagnostics(file)).toEqual([]);
+    expect(getSemanticDiagnostics).toHaveBeenCalledWith(file);
   });
 
   it('should analyze file if it contains defineBuilderConfig', () => {
-    const mockSourceFile = {
-      getText: () => 'defineBuilderConfig({})',
-      fileName: 'file.ts',
-      isDeclarationFile: false,
-    };
+    const faulty = service(FAULTY);
+    const sound = service(SOUND);
 
-    const mockProgram = {
-      getSourceFile: () => mockSourceFile,
-      getSourceFiles: () => [mockSourceFile],
-      getTypeChecker: () => ({}),
-    };
+    const faultyMessages = neoMessages(proxyOf(faulty.service, faulty.root).getSemanticDiagnostics(faulty.file));
+    const soundMessages = neoMessages(proxyOf(sound.service, sound.root).getSemanticDiagnostics(sound.file));
 
-    languageServiceMock.getProgram.mockReturnValue(mockProgram);
-
-    const proxy = pluginFactory.create({ languageService: languageServiceMock } as any);
-    proxy.getSemanticDiagnostics('file.ts');
-
-    expect(languageServiceMock.getSemanticDiagnostics).toHaveBeenCalled();
+    // A faulty container (a dependency nobody registers) is reported; a sound one is not.
+    expect(faultyMessages.length).toBeGreaterThan(0);
+    expect(faultyMessages[0]).toMatch(/\[NeoSyringe\] NEO_[A-Z_]+: /);
+    expect(soundMessages).toEqual([]);
   });
 
   it('should skip analysis if defineBuilderConfig is missing', () => {
-      const mockSourceFile = {
-        getText: () => 'const x = 1;',
-        fileName: 'file.ts',
-      };
+    const { file, root, service: real } = service('export const x = 1;\n');
+    const getSemanticDiagnostics = vi.spyOn(real, 'getSemanticDiagnostics');
 
-      const mockProgram = {
-        getSourceFile: () => mockSourceFile,
-      };
+    const diagnostics = proxyOf(real, root).getSemanticDiagnostics(file);
 
-      languageServiceMock.getProgram.mockReturnValue(mockProgram);
-
-      const proxy = pluginFactory.create({ languageService: languageServiceMock } as any);
-      proxy.getSemanticDiagnostics('file.ts');
-
-      // Should exit early
-      expect(languageServiceMock.getSemanticDiagnostics).toHaveBeenCalled();
+    // Should exit early
+    expect(getSemanticDiagnostics).toHaveBeenCalled();
+    expect(neoMessages(diagnostics)).toEqual([]);
   });
 });

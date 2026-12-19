@@ -1,30 +1,15 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
 import { neoSyringePlugin } from '../src/index';
-import * as ts from 'typescript';
+import { Hooks, NEO, Workspace } from './helpers/session-harness';
 
-// Mock dependencies
-vi.mock('typescript', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('typescript')>();
-  return {
-    ...actual,
-    findConfigFile: vi.fn(),
-    readConfigFile: vi.fn(),
-    parseJsonConfigFileContent: vi.fn(),
-    createProgram: vi.fn(),
-    sys: {
-      ...actual.sys,
-      readFile: vi.fn(),
-      fileExists: vi.fn(),
-    },
-  };
-});
+// The plugin runs on a real project: a tsconfig on disk, a real program, the real analyzer and generator.
+
+const workspace = new Workspace();
+afterEach(() => workspace.release());
 
 describe('neoSyringePlugin', () => {
   const plugin = neoSyringePlugin.vite(); // Using vite flavor for testing
-
-  beforeEach(() => {
-    vi.resetAllMocks();
-  });
 
   it('should ignore files that do not contain defineBuilderConfig', () => {
     // @ts-expect-error - testing specific method
@@ -35,36 +20,30 @@ describe('neoSyringePlugin', () => {
   });
 
   it('should throw if tsconfig is not found', () => {
-    vi.mocked(ts.findConfigFile).mockReturnValue(undefined);
+    // A directory with no tsconfig.json above it: the temporary directory of the system.
+    workspace.chdir(workspace.tempDir('neosyringe-no-tsconfig-'));
+    const hooks = new Hooks(neoSyringePlugin.vite());
 
-    // @ts-expect-error - testing specific method
-    const transform = plugin.transform as (code: string, id: string) => string | undefined;
-
-    expect(() => transform('defineBuilderConfig({})', 'file.ts')).toThrow(
-      '[NeoSyringe] Could not find tsconfig.json'
-    );
+    expect(() => hooks.transform('file.ts', 'defineBuilderConfig({})')).toThrow('[NeoSyringe] Could not find tsconfig.json');
   });
 
   it('should process files with defineBuilderConfig and valid tsconfig', () => {
-    vi.mocked(ts.findConfigFile).mockReturnValue('tsconfig.json');
-    vi.mocked(ts.readConfigFile).mockReturnValue({ config: {} });
-    vi.mocked(ts.parseJsonConfigFileContent).mockReturnValue({ options: {}, fileNames: [], errors: [] });
+    const dir = workspace.tempDir('neosyringe-plugin-valid-');
+    workspace.chdir(dir);
+    workspace.writeTsconfig(dir);
+    workspace.writeFiles(dir, {
+      'file.ts': `${NEO}\nclass Service {}\nexport const container = defineBuilderConfig({ injections: [{ token: Service }] });\n`,
+      'other.ts': 'export const other = 1;\n',
+    });
+    const hooks = workspace.vite(path.join(dir, 'tsconfig.json'));
 
-    const mockProgram = {
-      getSourceFiles: () => [],
-      getTypeChecker: () => ({
-        getTypeAtLocation: () => ({}),
-      }),
-    };
-    // @ts-expect-error - partial mock
-    vi.mocked(ts.createProgram).mockReturnValue(mockProgram);
+    const output = hooks.transform(path.join(dir, 'file.ts'));
 
-    // @ts-expect-error - testing specific method
-    const transform = plugin.transform as (code: string, id: string) => string | undefined;
-
-    transform('defineBuilderConfig({})', 'file.ts');
-
-    expect(ts.createProgram).toHaveBeenCalled();
+    // The marker call is replaced by the generated container, and a file with no marker stays as it was.
+    expect(output).not.toContain('defineBuilderConfig({');
+    expect(output).toContain('class NeoContainer');
+    expect(output).toContain('new Service()');
+    expect(hooks.transform(path.join(dir, 'other.ts'))).toBe('export const other = 1;\n');
   });
 
   it('should include .ts, .tsx and JavaScript files, and nothing else', () => {
@@ -78,4 +57,3 @@ describe('neoSyringePlugin', () => {
       expect(include('test.css')).toBe(false);
   });
 });
-
