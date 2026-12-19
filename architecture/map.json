@@ -21,6 +21,7 @@
     "corePackage": "@djodjonx/neosyringe-core",
     "corePublic": {
       "analyzer": "packages/core/src/analyzer/index.ts",
+      "app": "packages/core/src/app/index.ts",
       "context": "packages/core/src/TSContext.ts",
       "generator": "packages/core/src/generator/index.ts"
     }

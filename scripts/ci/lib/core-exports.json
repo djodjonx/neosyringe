@@ -17,6 +17,11 @@
     "SessionOptions", "SessionScope", "SessionStats", "SourceFiles", "SourceStore", "TSContext", "ViewHooks", "checkTypeScript", "diskFiles",
     "installedCompiler", "isPrerelease", "optionsFingerprint", "parseVersion", "programOf", "satisfies", "selectBinding", "unsupportedTypeScriptMessage"
   ],
+  "app": [
+    "FilePlan", "NEO_MARKER_NAMES", "PlanInput", "PlanOptions", "PlannedCopy", "PlannedEdit", "PlannedSource", "SourceEdit",
+    "TransformState", "UsedTokenEntry", "assertNoOverlappingContainerEdits", "blockingErrors", "cloneGraph", "copiesToSegments",
+    "isResolutionUsageError", "planFileTransform"
+  ],
   "testing": [
     "ConfigCollector", "HashUtils", "NormalizedDiagnostic", "analysisCounters", "memberKindOf", "normalizeDiagnostic"
   ]

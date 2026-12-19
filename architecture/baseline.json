@@ -8,16 +8,14 @@
     "packages/core/src/analyzer/shared/TokenResolverService.ts",
     "packages/core/src/analyzer/shared/markerProvenance.ts",
     "packages/core/src/analyzer/shared/plainFacts.ts",
-    "packages/core/src/analyzer/snapshot.ts",
-    "packages/unplugin/src/session.ts",
-    "packages/unplugin/src/useInterfaceTransform.ts"
+    "packages/core/src/analyzer/snapshot.ts"
   ],
   "unlayeredFiles": [
     "packages/core/src/TSContext.ts",
     "packages/core/src/resolveProjectConfig.ts",
     "packages/core/src/typescriptSupport.ts"
   ],
-  "globalCompilerReads": 3,
+  "globalCompilerReads": 2,
   "ambientRootReads": 0,
   "longFunctions": [
     {
@@ -51,32 +49,12 @@
       "lines": 411
     },
     {
-      "file": "packages/unplugin/src/session.ts",
-      "name": "compileWith",
-      "lines": 180
-    },
-    {
       "file": "packages/unplugin/src/text/edits.ts",
       "name": "applyMappedEdits",
       "lines": 105
-    },
-    {
-      "file": "packages/unplugin/src/transformer.ts",
-      "name": "neoSyringeTransformer",
-      "lines": 129
-    },
-    {
-      "file": "packages/unplugin/src/useInterfaceTransform.ts",
-      "name": "collectUseSiteEdits",
-      "lines": 133
     }
   ],
   "wideFunctions": [
-    {
-      "file": "packages/unplugin/src/session.ts",
-      "name": "attachRewrites",
-      "parameters": 7
-    },
     {
       "file": "packages/unplugin/src/transformer.ts",
       "name": "<anonymous>:289",
@@ -89,12 +67,6 @@
     }
   ],
   "importCycles": [
-    [
-      "packages/unplugin/src/analysisCache.ts",
-      "packages/unplugin/src/buildEndUsages.ts",
-      "packages/unplugin/src/buildErrors.ts",
-      "packages/unplugin/src/session.ts"
-    ],
     [
       "packages/vscode-extension/src/GraphPanel.ts",
       "packages/vscode-extension/src/extension.ts"
@@ -177,8 +149,8 @@
       "Node": {
         "flags": 1,
         "getEnd": 2,
-        "getSourceFile": 5,
-        "getStart": 2,
+        "getSourceFile": 6,
+        "getStart": 3,
         "getText": 1,
         "kind": 5,
         "parent": 1
@@ -291,7 +263,7 @@
         "isArrayType": 1,
         "isTupleType": 2,
         "isTypeAssignableTo": 1,
-        "typeToString": 1
+        "typeToString": 2
       },
       "TypeReference": {
         "target": 2
@@ -310,6 +282,7 @@
         "SymbolFlags": 1,
         "SyntaxKind": 4,
         "TypeFlags": 2,
+        "TypeFormatFlags": 2,
         "canHaveDecorators": 1,
         "canHaveModifiers": 1,
         "config": 2,
@@ -374,14 +347,9 @@
       }
     },
     "unplugin": {
-      "CallExpression": {
-        "arguments": 2,
-        "expression": 1,
-        "typeArguments": 4
-      },
       "CompilerHost": {
         "createHash": 1,
-        "getSourceFile": 4,
+        "getSourceFile": 3,
         "writeFile": 1
       },
       "CompilerOptions": {
@@ -390,99 +358,32 @@
       "DiagnosticCategory": {
         "Error": 1
       },
-      "DiagnosticRelatedInformation": {
-        "code": 1,
-        "messageText": 1
-      },
-      "ExpressionStatement": {
-        "expression": 1
-      },
-      "LineAndCharacter": {
-        "character": 1,
-        "line": 1
-      },
-      "LiteralLikeNode": {
-        "text": 3
-      },
       "ModuleResolutionHost": {
         "fileExists": 2,
         "readFile": 2
       },
-      "Node": {
-        "getEnd": 11,
-        "getSourceFile": 1,
-        "getStart": 14,
-        "parent": 1
-      },
-      "ParenthesizedExpression": {
-        "expression": 1
-      },
       "Program": {
         "emit": 1,
-        "getCurrentDirectory": 2,
+        "getCurrentDirectory": 1,
         "getGlobalDiagnostics": 1,
         "getRootFileNames": 2,
-        "getSourceFiles": 4,
-        "getTypeChecker": 1
-      },
-      "PropertyAccessExpression": {
-        "expression": 1
-      },
-      "ReadonlyTextRange": {
-        "end": 1
+        "getSourceFiles": 4
       },
       "ScriptReferenceHost": {
         "getCompilerOptions": 3,
-        "getSourceFile": 7
+        "getSourceFile": 2
       },
       "SourceFile": {
-        "fileName": 21,
-        "getLineAndCharacterOfPosition": 4,
+        "fileName": 11,
         "getPositionOfLineAndCharacter": 1,
         "isDeclarationFile": 4,
-        "statements": 1,
-        "text": 8
-      },
-      "Symbol": {
-        "getName": 1
-      },
-      "TaggedTemplateExpression": {
-        "tag": 1
-      },
-      "Type": {
-        "aliasTypeArguments": 1,
-        "getSymbol": 1
-      },
-      "TypeChecker": {
-        "getTypeAtLocation": 2,
-        "getTypeFromTypeNode": 1,
-        "typeToString": 1
-      },
-      "TypeFormatFlags": {
-        "NoTruncation": 1,
-        "UseAliasDefinedOutsideCurrentScope": 1
+        "text": 7
       },
       "ts": {
         "DiagnosticCategory": 1,
-        "TypeFormatFlags": 2,
-        "createCompilerHost": 3,
+        "createCompilerHost": 2,
         "createProgram": 2,
         "createSourceFile": 2,
-        "flattenDiagnosticMessageText": 1,
-        "forEachChild": 3,
-        "isAsExpression": 1,
-        "isCallExpression": 4,
-        "isElementAccessExpression": 1,
-        "isExpressionStatement": 1,
-        "isIdentifier": 1,
-        "isImportDeclaration": 1,
-        "isNonNullExpression": 1,
-        "isParenthesizedExpression": 1,
-        "isPropertyAccessExpression": 1,
-        "isSatisfiesExpression": 1,
-        "isStringLiteral": 2,
-        "isTaggedTemplateExpression": 1,
-        "isTypeAssertionExpression": 1,
         "version": 1
       }
     }

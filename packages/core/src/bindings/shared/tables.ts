@@ -17,7 +17,7 @@ export const SYNTAX_KIND_NAMES: Readonly<Record<SyntaxKindName, true>> = {
   ClassExpression: true, ClassStaticBlockDeclaration: true, ComputedPropertyName: true, ConditionalExpression: true, Constructor: true,
   ContinueStatement: true, DefaultKeyword: true, ElementAccessExpression: true, EndOfFileToken: true,
   EnumDeclaration: true, EnumMember: true, ExportAssignment: true, ExportDeclaration: true, ExportKeyword: true,
-  ExportSpecifier: true, ExpressionWithTypeArguments: true, ExtendsKeyword: true, FalseKeyword: true,
+  ExportSpecifier: true, ExpressionStatement: true, ExpressionWithTypeArguments: true, ExtendsKeyword: true, FalseKeyword: true,
   FunctionDeclaration: true, FunctionExpression: true, GetAccessor: true, HeritageClause: true, Identifier: true,
   ImplementsKeyword: true, ImportClause: true, ImportDeclaration: true, ImportEqualsDeclaration: true,
   ImportSpecifier: true, InterfaceDeclaration: true, JsxAttribute: true, LabeledStatement: true,
@@ -28,7 +28,7 @@ export const SYNTAX_KIND_NAMES: Readonly<Record<SyntaxKindName, true>> = {
   PostfixUnaryExpression: true, PrefixUnaryExpression: true, PropertyAccessExpression: true,
   PropertyAssignment: true, PropertyDeclaration: true, PropertySignature: true, QualifiedName: true,
   SatisfiesExpression: true, SetAccessor: true, ShorthandPropertyAssignment: true, SourceFile: true,
-  SpreadAssignment: true, SpreadElement: true, StringLiteral: true, TrueKeyword: true, TypeAliasDeclaration: true,
+  SpreadAssignment: true, SpreadElement: true, StringLiteral: true, TaggedTemplateExpression: true, TrueKeyword: true, TypeAliasDeclaration: true,
   TypeAssertionExpression: true, TypeLiteral: true, TypeQuery: true, TypeReference: true, VariableDeclaration: true,
   VariableDeclarationList: true, VariableStatement: true,
 };

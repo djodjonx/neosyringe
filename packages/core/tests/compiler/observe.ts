@@ -3,13 +3,13 @@ import type { NodeRef, ProgramView, SymbolFact, SymbolRef, TypeFact, TypeRef } f
 /** Every operation of the port, `syntax.x` and `semantics.x`, with the view operations. The suite names one that a binding lacks. */
 export const OPERATIONS: readonly string[] = [
   ...[
-    'kindOf', 'is', 'isIn', 'parentOf', 'forEachChild', 'spanOf', 'textOf', 'literalTextOf', 'sourceFileOf', 'fileNameOf',
+    'kindOf', 'is', 'isIn', 'parentOf', 'forEachChild', 'spanOf', 'startWithDocOf', 'textOf', 'literalTextOf', 'sourceFileOf', 'fileNameOf',
     'fullTextOf', 'positionOf', 'hasModifier', 'hasFact', 'tokenOf', 'nameOfDeclaration', 'childOf', 'childrenOf',
   ].map((name) => `syntax.${name}`),
   ...[
     'symbolAt', 'aliasedSymbol', 'immediateAliasOf', 'shorthandValueSymbol', 'exportsOf', 'namesInScope', 'scopeSymbols', 'isDefaultLibSymbol',
     'nameOf', 'symbolIs', 'declarationsOf', 'valueDeclarationOf', 'declarationOfSignature', 'typeAt', 'typeFromTypeNode',
-    'typeOfSymbol', 'declaredTypeOf', 'typeText', 'isAssignable', 'nonNullable', 'typeIs', 'partsOf', 'typeArgumentsOf', 'targetOf',
+    'typeOfSymbol', 'declaredTypeOf', 'typeText', 'typeTextAt', 'isAssignable', 'nonNullable', 'typeIs', 'partsOf', 'typeArgumentsOf', 'targetOf',
     'aliasOf', 'symbolOfType', 'propertiesOf', 'propertyOf', 'baseTypesOf', 'signaturesOf', 'returnTypeOf', 'parametersOf',
     'literalValueOf', 'substitutionBaseOf', 'tupleOf',
   ].map((name) => `semantics.${name}`),
@@ -118,6 +118,7 @@ function syntaxAnswers(view: ProgramView, root: string): Record<string, unknown>
       heritage: syntax.childrenOf(node, 'heritageClauses').map((clause) => syntax.tokenOf(clause)),
       members: syntax.childrenOf(node, 'members').length,
       span: { ...syntax.spanOf(node), file: relative(root, syntax.spanOf(node).file) },
+      startWithDoc: syntax.startWithDocOf(node),
     })),
     mainFunction: named('FunctionDeclaration').map((node) => ({
       name: nameOf(node),
@@ -189,6 +190,7 @@ function symbolAnswers(view: ProgramView, root: string): Record<string, unknown>
     reexportExports: reexportSymbol === undefined ? [] : semantics.exportsOf(reexportSymbol).map((symbol) => semantics.nameOf(symbol)).sort(),
     shorthand: describe(shorthandSymbol(view, root)),
     typeOfRepoSymbol: repo === undefined ? null : semantics.typeText(semantics.typeOfSymbol(semantics.aliasedSymbol(repo))),
+    typeTextAtMain: repo === undefined ? null : semantics.typeTextAt(semantics.typeOfSymbol(semantics.aliasedSymbol(repo)), identifiersNamed(view, main, 'registry')[0] ?? main),
     typeOfRepoAtMain: repo === undefined ? null : semantics.typeText(semantics.typeOfSymbol(semantics.aliasedSymbol(repo), identifiersNamed(view, main, 'registry')[0])),
   };
 }

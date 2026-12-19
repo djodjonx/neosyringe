@@ -1,4 +1,5 @@
 import { TSContext } from '../TSContext';
+import type { Semantics, SourceFileRef, Syntax } from '../compiler';
 import type { ts } from './shared/plainFacts';
 import type { CompilerNode, CompilerSourceFile } from './shared/plainFacts';
 import { declarationNodes } from './shared/plainFacts';
@@ -17,8 +18,12 @@ import { declarationNodes } from './shared/plainFacts';
  * truth, there is no syntax fallback. `sourceFile` must belong to the checker's program.
  */
 export function reservedNamesOf(sourceFile: CompilerSourceFile, checker: ts.TypeChecker, around: readonly number[] = []): Set<string> {
-  const syntax = TSContext.syntax();
-  const semantics = TSContext.semantics(checker);
+  return reservedNamesWith(TSContext.syntax(), TSContext.semantics(checker), sourceFile, around);
+}
+
+/** `reservedNamesOf` for a caller that holds the reads of its view: the file is one of that view's. */
+export function reservedNamesWith(syntax: Syntax, semantics: Semantics, file: SourceFileRef, around: readonly number[] = []): Set<string> {
+  const sourceFile = file as CompilerSourceFile;
   const names = new Set<string>();
   const innermostAt = (position: number): CompilerNode => {
     let found: CompilerNode = sourceFile;

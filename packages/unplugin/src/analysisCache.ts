@@ -1,12 +1,27 @@
 import { realpathSync } from 'node:fs';
 import * as path from 'node:path';
-import type { DependencyGraph, DependencyNode } from '@djodjonx/neosyringe-core/analyzer';
+import { cloneGraph } from '@djodjonx/neosyringe-core/app';
+import type { DependencyGraph } from '@djodjonx/neosyringe-core/analyzer';
 import { TSContext, type ClassicProgram } from '@djodjonx/neosyringe-core/context';
 import { bindingOf } from './compilerBinding';
 import { RevisionCache } from './invalidation';
-import type { SessionState } from './session';
 
-export function readAnalysisCounters(state: SessionState): {
+/**
+ * The part of the session state the analysis counters and the graph cache read and write. `SessionState` has all of it:
+ * this module names what it needs so that it imports nothing from the session.
+ */
+export interface AnalysisCacheState {
+  filesParsed: number;
+  graphsBuilt: number;
+  analysesBuilt?: number;
+  containersAnalysed?: number;
+  analysedEntries?: string[];
+  snapshotCache?: RevisionCache<DependencyGraph[]>;
+  graphs?: DependencyGraph[];
+  graphRevision?: string;
+}
+
+export function readAnalysisCounters(state: AnalysisCacheState): {
   filesParsed: number;
   graphsBuilt: number;
 } {
@@ -16,20 +31,20 @@ export function readAnalysisCounters(state: SessionState): {
   };
 }
 
-export function noteFileParsed(state: SessionState): void {
+export function noteFileParsed(state: AnalysisCacheState): void {
   state.filesParsed += 1;
 }
 
-export function noteGraphsBuilt(state: SessionState, count: number): void {
+export function noteGraphsBuilt(state: AnalysisCacheState, count: number): void {
   state.graphsBuilt += count;
 }
 
-export function noteAnalysisBuilt(state: SessionState): void {
+export function noteAnalysisBuilt(state: AnalysisCacheState): void {
   state.analysesBuilt = (state.analysesBuilt ?? 0) + 1;
 }
 
 /** Containers an analysis collected. A transform pays for the containers its file imports, not for the project. */
-export function noteContainersAnalysed(state: SessionState, count: number): void {
+export function noteContainersAnalysed(state: AnalysisCacheState, count: number): void {
   state.containersAnalysed = (state.containersAnalysed ?? 0) + count;
 }
 
@@ -90,39 +105,6 @@ export function configChainOf(configPath: string | undefined): string[] {
   return configPath === undefined || configPath === '' ? [] : configChainFiles(configPath).map((file) => file.replace(/\\/g, '/'));
 }
 
-function cloneNode(node: DependencyNode): DependencyNode {
-  return {
-    ...node,
-    service: { ...node.service },
-    dependencies: [...(node.dependencies ?? [])],
-    optionalDependencies: node.optionalDependencies ? new Set(node.optionalDependencies) : undefined,
-  };
-}
-
-/** Copy a graph before attachRewrites writes the rewrites of a provider or a useValue into it. */
-export function cloneGraph(graph: DependencyGraph): DependencyGraph {
-  const nodes = new Map<string, DependencyNode>();
-  for (const [id, node] of graph.nodes) nodes.set(id, cloneNode(node));
-  let multiNodes: Map<string, DependencyNode[]> | undefined;
-  if (graph.multiNodes) {
-    multiNodes = new Map();
-    for (const [id, list] of graph.multiNodes) multiNodes.set(id, list.map(cloneNode));
-  }
-  return {
-    ...graph,
-    nodes,
-    multiNodes,
-    roots: [...(graph.roots ?? [])],
-    publicRoots: graph.publicRoots ? [...graph.publicRoots] : undefined,
-    publicMultiRoots: graph.publicMultiRoots ? [...graph.publicMultiRoots] : undefined,
-    eagerRoots: graph.eagerRoots ? [...graph.eagerRoots] : undefined,
-    expectedExternalTokens: graph.expectedExternalTokens ? new Set(graph.expectedExternalTokens) : undefined,
-    parentProvidedTokens: graph.parentProvidedTokens ? new Set(graph.parentProvidedTokens) : undefined,
-    parentResolvableTokens: graph.parentResolvableTokens ? new Set(graph.parentResolvableTokens) : undefined,
-    borrowedRegistrations: graph.borrowedRegistrations?.map((item) => ({ ...item })),
-  };
-}
-
 /**
  * A content graph cache was slower on the first build than the same work without it, so no graph
  * is kept by text. A host program keeps one clean copy for the other files of that same program (`graphRevision`).
@@ -135,7 +117,7 @@ export function cloneGraph(graph: DependencyGraph): DependencyGraph {
  * so every path returns copies and never the snapshot's own objects.
  */
 export function graphsForProgram(
-  state: SessionState,
+  state: AnalysisCacheState,
   build: () => DependencyGraph[],
   hostProgram: ClassicProgram | undefined,
   scope?: { revision: string; file: string },
@@ -170,7 +152,7 @@ export function graphsForProgram(
 }
 
 /** Drops the last graphs. */
-export function releaseGraphCache(state: SessionState): void {
+export function releaseGraphCache(state: AnalysisCacheState): void {
   state.graphs = undefined;
   state.graphRevision = undefined;
   state.snapshotCache?.clear();

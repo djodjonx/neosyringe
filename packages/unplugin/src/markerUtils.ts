@@ -1,16 +1,11 @@
+import { NEO_MARKER_NAMES } from '@djodjonx/neosyringe-core/app';
 import type { CompilerBinding, ParsedFile, ResolvedProject, SourceFiles } from '@djodjonx/neosyringe-core/context';
 import { bindingOf } from './compilerBinding';
 
 type Syntax = ParsedFile['syntax'];
 type Node = ParsedFile['root'];
 
-const MARKER_NAMES: ReadonlySet<string> = new Set([
-  'defineBuilderConfig',
-  'definePartialConfig',
-  'declareContainerTokens',
-  'useInterface',
-  'useProperty',
-]);
+const MARKER_NAMES: ReadonlySet<string> = new Set(NEO_MARKER_NAMES);
 
 const NEO_SYRINGE_SPECIFIER = '@djodjonx/neosyringe';
 

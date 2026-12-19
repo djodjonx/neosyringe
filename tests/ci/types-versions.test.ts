@@ -11,7 +11,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
 /** folder of packages/ -> the subpaths of `exports` that need a `typesVersions` key (the root `.` is not one). */
 const SUBPATHS: Readonly<Record<string, readonly string[]>> = {
-  core: ['analyzer', 'generator', 'context', 'testing'],
+  core: ['analyzer', 'generator', 'context', 'app', 'testing'],
   ui: ['serialize'],
   unplugin: ['transformer'],
 };
@@ -51,6 +51,25 @@ describe('typesVersions', () => {
       if ('*' in star) expect(star['*'], `${folder} catch-all`).toEqual([rootTypes]);
     }
     expect(Object.keys(found).sort()).toEqual(['core', 'ui', 'unplugin']);
+  });
+
+  it('typesVersions maps app to the require types of the app entry', () => {
+    const pkg = manifest('core');
+    const star = isRecord(pkg.typesVersions) ? pkg.typesVersions['*'] : undefined;
+    const require = requireTypes(pkg, './app');
+    expect(require, 'exports["./app"].require.types').toBe('./dist/app/index.d.cts');
+    expect(isRecord(star) ? star.app : undefined, 'typesVersions["*"].app').toEqual([require]);
+    const exported = isRecord(pkg.exports) ? pkg.exports['./app'] : undefined;
+    const imported = isRecord(exported) && isRecord(exported.import) ? exported.import : undefined;
+    expect(imported?.types, 'exports["./app"].import.types').toBe('./dist/app/index.d.mts');
+    expect(imported?.default, 'exports["./app"].import.default').toBe('./dist/app/index.mjs');
+    expect(readFileSync(path.join(root, 'packages/core/tsdown.config.ts'), 'utf8')).toContain("'src/app/index.ts'");
+    for (const file of ['tsconfig.json', 'tests/e2e/fixtures/tsconfig.harness.json']) {
+      const paths = recordOf(readFileSync(path.join(root, file), 'utf8'), file);
+      const compiler = isRecord(paths.compilerOptions) ? paths.compilerOptions : {};
+      const map = isRecord(compiler.paths) ? compiler.paths : {};
+      expect(JSON.stringify(map['@djodjonx/neosyringe-core/app']), `${file} maps the app entry`).toMatch(/packages\/core\/src\/app\/index\.ts/);
+    }
   });
 
   it('typesVersions maps testing to the require types of the testing entry', () => {

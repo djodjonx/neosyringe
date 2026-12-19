@@ -6,7 +6,7 @@ export type SyntaxKindName =
   | 'Block' | 'BreakStatement' | 'CallExpression' | 'ClassDeclaration' | 'ClassExpression' | 'ClassStaticBlockDeclaration' | 'ComputedPropertyName'
   | 'ConditionalExpression' | 'Constructor' | 'ContinueStatement' | 'DefaultKeyword' | 'ElementAccessExpression'
   | 'EndOfFileToken' | 'EnumDeclaration' | 'EnumMember' | 'ExportAssignment' | 'ExportDeclaration' | 'ExportKeyword'
-  | 'ExportSpecifier' | 'ExpressionWithTypeArguments' | 'ExtendsKeyword' | 'FalseKeyword' | 'FunctionDeclaration'
+  | 'ExportSpecifier' | 'ExpressionStatement' | 'ExpressionWithTypeArguments' | 'ExtendsKeyword' | 'FalseKeyword' | 'FunctionDeclaration'
   | 'FunctionExpression' | 'GetAccessor' | 'HeritageClause' | 'Identifier' | 'ImplementsKeyword' | 'ImportClause'
   | 'ImportDeclaration' | 'ImportEqualsDeclaration' | 'ImportSpecifier' | 'InterfaceDeclaration' | 'JsxAttribute'
   | 'LabeledStatement' | 'MethodDeclaration' | 'MethodSignature' | 'MinusMinusToken' | 'ModuleBlock' | 'ModuleDeclaration'
@@ -15,7 +15,7 @@ export type SyntaxKindName =
   | 'ParenthesizedExpression' | 'PlusPlusToken' | 'PostfixUnaryExpression' | 'PrefixUnaryExpression'
   | 'PropertyAccessExpression' | 'PropertyAssignment' | 'PropertyDeclaration' | 'PropertySignature' | 'QualifiedName'
   | 'SatisfiesExpression' | 'SetAccessor' | 'ShorthandPropertyAssignment' | 'SourceFile' | 'SpreadAssignment'
-  | 'SpreadElement' | 'StringLiteral' | 'TrueKeyword' | 'TypeAliasDeclaration' | 'TypeAssertionExpression'
+  | 'SpreadElement' | 'StringLiteral' | 'TaggedTemplateExpression' | 'TrueKeyword' | 'TypeAliasDeclaration' | 'TypeAssertionExpression'
   | 'TypeLiteral' | 'TypeQuery' | 'TypeReference' | 'VariableDeclaration' | 'VariableDeclarationList' | 'VariableStatement';
 
 /** A set of kinds that is not one kind. */
@@ -28,7 +28,7 @@ export type ModifierName = 'abstract' | 'async' | 'decorator' | 'default' | 'exp
 export type NodeRole =
   | 'argumentExpression' | 'body' | 'dotDotDotToken' | 'exportClause' | 'exprName' | 'expression' | 'importClause'
   | 'initializer' | 'left' | 'moduleSpecifier' | 'name' | 'namedBindings' | 'operand' | 'operatorToken' | 'propertyName'
-  | 'questionToken' | 'right' | 'type' | 'typeName' | 'whenFalse' | 'whenTrue';
+  | 'questionToken' | 'right' | 'tag' | 'type' | 'typeName' | 'whenFalse' | 'whenTrue';
 
 /** A child that is a list of nodes. Absent gives an empty list. */
 export type NodeListRole =

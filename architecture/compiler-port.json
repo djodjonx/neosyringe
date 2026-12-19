@@ -1,6 +1,6 @@
 {
   "record": "#320",
-  "note": "One row per member of compilerSurface.analyzer of architecture/baseline.json. The value is the port operation that answers it, as `<owner>.<member>` of the port types in packages/core/src/compiler. `deferred:#324` is a read of the project configuration or the module resolution, which the port leaves to CompilerBinding.",
+  "note": "One row per member of compilerSurface.analyzer of architecture/baseline.json. The value is the port operation that answers it, as `<owner>.<member>` of the port types in packages/core/src/compiler. `deferred:#324` is a read of the project configuration or the module resolution, which the port leaves to CompilerBinding. `added` names the two operations the file transform plan added to the port, with the compiler read each one answers: the reads of `Node.getStart` and `TypeChecker.typeToString` they make are the ones the rows above already map, with an argument the older operations do not take.",
   "rows": {
     "ArrayLiteralExpression.elements": "syntax.childrenOf",
     "BigIntLiteralType.value": "semantics.literalValueOf",
@@ -34,6 +34,7 @@
     "ExportDeclaration.isTypeOnly": "syntax.hasFact",
     "ExportDeclaration.moduleSpecifier": "syntax.childOf",
     "ExportSpecifier.isTypeOnly": "syntax.hasFact",
+    "ExpressionStatement.expression": "syntax.childOf",
     "ExpressionWithTypeArguments.expression": "syntax.childOf",
     "FunctionDeclaration.name": "syntax.childOf",
     "FunctionExpression.body": "syntax.childOf",
@@ -144,6 +145,7 @@
     "SyntaxKind.MinusMinusToken": "syntax.tokenOf",
     "SyntaxKind.PlusPlusToken": "syntax.tokenOf",
     "SyntaxKind.TrueKeyword": "syntax.is",
+    "TaggedTemplateExpression.tag": "syntax.childOf",
     "Token.kind": "syntax.kindOf",
     "TupleType.elementFlags": "semantics.tupleOf",
     "TupleType.readonly": "semantics.tupleOf",
@@ -223,6 +225,7 @@
     "ts.SymbolFlags": "semantics.symbolIs",
     "ts.SyntaxKind": "syntax.is",
     "ts.TypeFlags": "semantics.typeIs",
+    "ts.TypeFormatFlags": "semantics.typeTextAt",
     "ts.canHaveDecorators": "syntax.hasModifier",
     "ts.canHaveModifiers": "syntax.hasModifier",
     "ts.createSourceFile": "deferred:#324",
@@ -253,6 +256,7 @@
     "ts.isExportDeclaration": "syntax.is",
     "ts.isExportSpecifier": "syntax.is",
     "ts.isExpression": "syntax.isIn",
+    "ts.isExpressionStatement": "syntax.is",
     "ts.isExpressionWithTypeArguments": "syntax.is",
     "ts.isExternalModule": "syntax.hasFact",
     "ts.isFunctionDeclaration": "syntax.is",
@@ -298,6 +302,7 @@
     "ts.isSpreadElement": "syntax.is",
     "ts.isStringLiteral": "syntax.is",
     "ts.isStringLiteralLike": "syntax.isIn",
+    "ts.isTaggedTemplateExpression": "syntax.is",
     "ts.isTypeAliasDeclaration": "syntax.is",
     "ts.isTypeAssertionExpression": "syntax.is",
     "ts.isTypeLiteralNode": "syntax.is",
@@ -308,5 +313,9 @@
     "ts.isVariableStatement": "syntax.is",
     "ts.resolveModuleName": "deferred:#324",
     "ts.sys": "deferred:#324"
+  },
+  "added": {
+    "syntax.startWithDocOf": "Node.getStart(sourceFile, true)",
+    "semantics.typeTextAt": "TypeChecker.typeToString(type, node, flags)"
   }
 }

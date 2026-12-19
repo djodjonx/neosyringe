@@ -1,13 +1,14 @@
 import type * as ts from 'typescript';
 import { TSContext } from '../../TSContext';
-import type { NodeRef, Semantics, SymbolRef, Syntax } from '../../compiler';
+import { programOf, type NodeRef, type ProgramView, type Semantics, type SourceFileRef, type SymbolRef, type Syntax } from '../../compiler';
 import { child, children, isKind, parent, textOfName } from './syntaxReads';
 import { declarationNodes } from './plainFacts';
 
 /** Public package whose exports are the NeoSyringe markers. */
 export const NEO_SYRINGE_SPECIFIER = '@djodjonx/neosyringe';
 
-const MARKER_NAMES = [
+/** The five markers of the package: the one declaration of their names. */
+export const NEO_MARKER_NAMES = [
   'defineBuilderConfig',
   'definePartialConfig',
   'declareContainerTokens',
@@ -15,11 +16,11 @@ const MARKER_NAMES = [
   'useProperty',
 ] as const;
 
-export type NeoMarkerName = (typeof MARKER_NAMES)[number];
+export type NeoMarkerName = (typeof NEO_MARKER_NAMES)[number];
 
 export type NeoMarkerResolution = NeoMarkerName | { code: 'NEO_CONFIG_UNSUPPORTED' } | null;
 
-const MARKER_SET: ReadonlySet<string> = new Set(MARKER_NAMES);
+const MARKER_SET: ReadonlySet<string> = new Set(NEO_MARKER_NAMES);
 
 function asMarker(name: string): NeoMarkerName | null {
   return MARKER_SET.has(name) ? (name as NeoMarkerName) : null;
@@ -214,7 +215,7 @@ function semanticsOf(checker: ts.TypeChecker): Semantics {
 }
 
 /** `resolveNeoMarker` for a caller that holds the reads of its checker. */
-export function resolveNeoMarkerOf(syntax: Syntax, semantics: Semantics, node: ts.Node): NeoMarkerResolution {
+export function resolveNeoMarkerOf(syntax: Syntax, semantics: Semantics, node: NodeRef): NeoMarkerResolution {
   if (!syntax.is(node, 'CallExpression')) return null;
 
   const expr = child<ts.Expression>(syntax, node, 'expression');
@@ -282,11 +283,12 @@ function specifierResolvesToNoFile(syntax: Syntax, program: ts.Program, spec: ts
   const mode = program.getModeForUsageLocation(sourceFile, spec);
   const recorded = recordedResolution(program, sourceFile, specText, mode);
   if (recorded !== undefined) return recorded.resolvedModule === undefined;
-  return TSContext.ts.resolveModuleName(
+  const compiler = TSContext.ts;
+  return compiler.resolveModuleName(
     specText,
     syntax.fileNameOf(sourceFile),
     program.getCompilerOptions(),
-    TSContext.ts.sys,
+    compiler.sys,
     undefined,
     undefined,
     mode,
@@ -387,7 +389,7 @@ export function sourceFileUsesMarker(checker: ts.TypeChecker, sourceFile: ts.Sou
 }
 
 /** Stable text for a non-analysable marker call. Includes file and line. */
-export function formatUnsupportedMarker(node: ts.Node): string {
+export function formatUnsupportedMarker(node: NodeRef): string {
   const syntax = TSContext.syntax();
   const sourceFile = syntax.sourceFileOf(node);
   const position = syntax.spanOf(node).start;
@@ -395,5 +397,26 @@ export function formatUnsupportedMarker(node: ts.Node): string {
   return (
     `NEO_CONFIG_UNSUPPORTED: non-analysable config form at ${syntax.fileNameOf(sourceFile)}:${line + 1}:${character + 1}. ` +
     'Supported alternative: a direct call, an import alias, or a property access such as neo.defineBuilderConfig({ ... }).'
+  );
+}
+
+/**
+ * The text of the error for the first call whose marker is imported from a module that resolution does not find, or `undefined`.
+ * `tsconfig` names the project in the text. The view is the one of a classic program: a view of another binding has none to ask.
+ */
+export function unresolvedMarkerText(view: ProgramView, file: SourceFileRef, tsconfig: string): string | undefined {
+  const program = programOf<ts.Program>(view);
+  const checkerOf: unknown = Reflect.get(program, 'getTypeChecker');
+  if (typeof checkerOf !== 'function') return undefined;
+  const hit = unresolvedMarkerCall(checkerOf.call(program) as ts.TypeChecker, file as ts.SourceFile, program);
+  if (!hit) return undefined;
+  const { syntax } = view;
+  const specifierFile = syntax.sourceFileOf(hit.specifier);
+  const { line, character } = syntax.positionOf(specifierFile, syntax.spanOf(hit.specifier).start);
+  return (
+    `NEO_CONFIG_UNSUPPORTED: cannot resolve '${syntax.literalTextOf(hit.specifier)}' imported at ` +
+    `${syntax.fileNameOf(specifierFile)}:${line + 1}:${character + 1} with ${tsconfig}; ` +
+    `${hit.marker}() would be left untransformed. ` +
+    'Declare the alias in that tsconfig "paths", or pass the plugin option project.'
   );
 }

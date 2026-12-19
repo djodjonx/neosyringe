@@ -45,11 +45,15 @@ export function createSyntax(compiler: NativeCompiler): Syntax {
   };
 }
 
-function textReads(): Pick<Syntax, 'spanOf' | 'textOf' | 'literalTextOf' | 'sourceFileOf' | 'fileNameOf' | 'fullTextOf' | 'positionOf'> {
+function textReads(): Pick<Syntax, 'spanOf' | 'startWithDocOf' | 'textOf' | 'literalTextOf' | 'sourceFileOf' | 'fileNameOf' | 'fullTextOf' | 'positionOf'> {
   return {
     spanOf: (node): Span => {
       const target = asNode(node);
       return { file: target.getSourceFile().fileName, start: target.getStart(), end: target.getEnd() };
+    },
+    startWithDocOf: (node) => {
+      const target = asNode(node);
+      return target.getStart(target.getSourceFile(), true);
     },
     textOf: (node) => asNode(node).getText(),
     literalTextOf: (node) => {
