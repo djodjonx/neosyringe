@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as ts from 'typescript';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { TSContext } from '@djodjonx/neosyringe-core/context';
 import init from '../src/index';
 
 // The plugin runs on a real language service over files on disk: the real program, checker and analyzer.
@@ -106,5 +107,20 @@ describe('LSP Plugin', () => {
     // Should exit early
     expect(getSemanticDiagnostics).toHaveBeenCalled();
     expect(neoMessages(diagnostics)).toEqual([]);
+  });
+
+  it('create leaves a sentinel TSContext.ts', () => {
+    const sentinel = { ...ts } as typeof ts;
+    TSContext.ts = sentinel;
+    try {
+      const { file, root, service: real } = service(FAULTY);
+      const proxy = proxyOf(real, root);
+      const messages = neoMessages(proxy.getSemanticDiagnostics(file));
+      // The diagnostics are still produced, and the process-wide compiler is not the one of the language service.
+      expect(messages.length).toBeGreaterThan(0);
+      expect(TSContext.ts).toBe(sentinel);
+    } finally {
+      TSContext.reset();
+    }
   });
 });
