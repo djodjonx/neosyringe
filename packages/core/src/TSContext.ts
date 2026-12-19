@@ -42,8 +42,12 @@ export class TSContext {
     this._ts = instance;
   }
 
+  /**
+   * The reads on the syntax tree, over the active TypeScript module. It follows `TSContext.ts` on each call and holds nothing:
+   * a caller keeps the result in a local or a field, never at module scope.
+   */
   static syntax(): Syntax {
-    return createSyntax(defaultTs);
+    return createSyntax(this.ts);
   }
 
   /**
