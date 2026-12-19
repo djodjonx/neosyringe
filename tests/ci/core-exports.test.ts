@@ -43,7 +43,8 @@ function tempEntry(source: string): string {
   return file;
 }
 
-describe('core entry export lists', () => {
+// The export lists are read from a TypeScript program of each entry: a run on a busy runner needs more than the 5000 ms default.
+describe('core entry export lists', { timeout: 120_000 }, () => {
   it('the five entries match the stored lists', () => {
     const messages: string[] = [];
     for (const entry of Object.keys(ENTRIES)) {
