@@ -136,6 +136,14 @@ function syntaxAnswers(view: ProgramView, root: string): Record<string, unknown>
     },
     construction: construction === undefined ? null : syntax.childrenOf(construction, 'typeArguments').map((argument) => syntax.textOf(argument)),
     assignment: assignment === undefined ? null : syntax.textOf(assignment),
+    members: named('ClassDeclaration').flatMap((node) =>
+      syntax.childrenOf(node, 'members').map((member) => ({
+        kind: syntax.kindOf(member),
+        static: syntax.hasModifier(member, 'static'),
+        decorated: syntax.hasModifier(member, 'decorator'),
+      })),
+    ),
+    namedExports: named('NamedExports').length,
     constLists: named('VariableDeclarationList').map((node) => syntax.hasFact(node, 'isConst')),
     literals: named('StringLiteral').map((node) => syntax.literalTextOf(node)),
     stringLike: nodes.filter((node) => syntax.isIn(node, 'StringLiteralLike')).length,

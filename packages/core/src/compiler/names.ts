@@ -3,14 +3,14 @@
 /** The syntax kinds the analyzer tests today, spelled as the classic `ts.SyntaxKind` names them. */
 export type SyntaxKindName =
   | 'ArrayLiteralExpression' | 'ArrowFunction' | 'AsExpression' | 'AsyncKeyword' | 'BinaryExpression' | 'BindingElement'
-  | 'Block' | 'BreakStatement' | 'CallExpression' | 'ClassDeclaration' | 'ClassExpression' | 'ComputedPropertyName'
+  | 'Block' | 'BreakStatement' | 'CallExpression' | 'ClassDeclaration' | 'ClassExpression' | 'ClassStaticBlockDeclaration' | 'ComputedPropertyName'
   | 'ConditionalExpression' | 'Constructor' | 'ContinueStatement' | 'DefaultKeyword' | 'ElementAccessExpression'
   | 'EndOfFileToken' | 'EnumDeclaration' | 'EnumMember' | 'ExportAssignment' | 'ExportDeclaration' | 'ExportKeyword'
   | 'ExportSpecifier' | 'ExpressionWithTypeArguments' | 'ExtendsKeyword' | 'FalseKeyword' | 'FunctionDeclaration'
   | 'FunctionExpression' | 'GetAccessor' | 'HeritageClause' | 'Identifier' | 'ImplementsKeyword' | 'ImportClause'
   | 'ImportDeclaration' | 'ImportEqualsDeclaration' | 'ImportSpecifier' | 'InterfaceDeclaration' | 'JsxAttribute'
   | 'LabeledStatement' | 'MethodDeclaration' | 'MethodSignature' | 'MinusMinusToken' | 'ModuleBlock' | 'ModuleDeclaration'
-  | 'NamedImports' | 'NamedTupleMember' | 'NamespaceExport' | 'NamespaceImport' | 'NoSubstitutionTemplateLiteral'
+  | 'NamedExports' | 'NamedImports' | 'NamedTupleMember' | 'NamespaceExport' | 'NamespaceImport' | 'NoSubstitutionTemplateLiteral'
   | 'NonNullExpression' | 'NumericLiteral' | 'ObjectLiteralExpression' | 'OmittedExpression' | 'Parameter'
   | 'ParenthesizedExpression' | 'PlusPlusToken' | 'PostfixUnaryExpression' | 'PrefixUnaryExpression'
   | 'PropertyAccessExpression' | 'PropertyAssignment' | 'PropertyDeclaration' | 'PropertySignature' | 'QualifiedName'
@@ -21,7 +21,8 @@ export type SyntaxKindName =
 /** A set of kinds that is not one kind. */
 export type NodeGroupName = 'BreakOrContinueStatement' | 'Expression' | 'StringLiteralLike';
 
-export type ModifierName = 'abstract' | 'async' | 'default' | 'export';
+/** `decorator` is true when the node has a decorator: the classic API keeps decorators out of its modifiers, the native one does not. */
+export type ModifierName = 'abstract' | 'async' | 'decorator' | 'default' | 'export' | 'static';
 
 /** A child that is one node. The name is the property the classic API reads. */
 export type NodeRole =

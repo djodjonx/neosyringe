@@ -167,7 +167,7 @@
       "PrefixUnaryExpression",
       "Identifier",
       "ExportDeclaration",
-      "Other",
+      "NamedExports",
       "ExportSpecifier",
       "Identifier",
       "VariableStatement",
@@ -183,45 +183,79 @@
       "ObjectLiteralExpression",
       "ShorthandPropertyAssignment",
       "Identifier",
+      "FunctionDeclaration",
+      "Identifier",
+      "Parameter",
+      "Identifier",
+      "Other",
+      "Parameter",
+      "Identifier",
+      "Other",
+      "Other",
+      "Block",
+      "ClassDeclaration",
+      "ExportKeyword",
+      "Identifier",
+      "PropertyDeclaration",
+      "Other",
+      "Identifier",
+      "NumericLiteral",
+      "ClassStaticBlockDeclaration",
+      "Block",
+      "Other",
+      "BinaryExpression",
+      "PropertyAccessExpression",
+      "Identifier",
+      "Identifier",
+      "Other",
+      "NumericLiteral",
+      "PropertyDeclaration",
+      "Other",
+      "Identifier",
+      "Identifier",
+      "StringLiteral",
       "EndOfFileToken"
     ],
     "kindCounts": {
       "ArrayLiteralExpression": 1,
       "ArrowFunction": 2,
       "AsyncKeyword": 1,
-      "BinaryExpression": 2,
+      "BinaryExpression": 3,
       "BindingElement": 1,
-      "Block": 3,
+      "Block": 5,
       "CallExpression": 1,
-      "ClassDeclaration": 2,
+      "ClassDeclaration": 3,
+      "ClassStaticBlockDeclaration": 1,
       "ConditionalExpression": 1,
       "DefaultKeyword": 1,
       "EndOfFileToken": 1,
       "ExportDeclaration": 1,
-      "ExportKeyword": 3,
+      "ExportKeyword": 4,
       "ExportSpecifier": 1,
       "ExpressionWithTypeArguments": 2,
-      "FunctionDeclaration": 1,
+      "FunctionDeclaration": 2,
       "HeritageClause": 2,
-      "Identifier": 52,
+      "Identifier": 61,
       "ImportClause": 3,
       "ImportDeclaration": 3,
       "ImportSpecifier": 3,
       "MethodDeclaration": 3,
+      "NamedExports": 1,
       "NamedImports": 2,
       "NamespaceImport": 1,
-      "NumericLiteral": 3,
+      "NumericLiteral": 5,
       "ObjectLiteralExpression": 4,
-      "Other": 35,
-      "Parameter": 5,
+      "Other": 41,
+      "Parameter": 7,
       "ParenthesizedExpression": 1,
       "PrefixUnaryExpression": 2,
-      "PropertyAccessExpression": 4,
+      "PropertyAccessExpression": 5,
       "PropertyAssignment": 4,
+      "PropertyDeclaration": 2,
       "ShorthandPropertyAssignment": 2,
       "SourceFile": 1,
       "SpreadAssignment": 1,
-      "StringLiteral": 7,
+      "StringLiteral": 8,
       "TrueKeyword": 1,
       "TypeReference": 2,
       "VariableDeclaration": 6,
@@ -233,7 +267,7 @@
       "isExternalModule": true,
       "isDeclarationFile": false,
       "fileName": "src/syntax.ts",
-      "statements": 9,
+      "statements": 11,
       "position": {
         "line": 1,
         "character": 34
@@ -266,6 +300,18 @@
           "start": 207,
           "end": 334
         }
+      },
+      {
+        "name": "Tagged",
+        "abstract": false,
+        "export": true,
+        "heritage": [],
+        "members": 3,
+        "span": {
+          "file": "src/syntax.ts",
+          "start": 928,
+          "end": 1036
+        }
       }
     ],
     "mainFunction": [
@@ -287,6 +333,21 @@
           }
         ],
         "text": "export default async function main(flag:"
+      },
+      {
+        "name": "tag",
+        "modifiers": [],
+        "parameters": [
+          {
+            "name": "_target",
+            "rest": false
+          },
+          {
+            "name": "_context",
+            "rest": false
+          }
+        ],
+        "text": "function tag(_target: unknown, _context:"
       }
     ],
     "imports": [
@@ -314,6 +375,39 @@
       "string"
     ],
     "assignment": "made.item = lib.answer > 1 ? 'a' : 'b'",
+    "members": [
+      {
+        "kind": "MethodDeclaration",
+        "static": false,
+        "decorated": false
+      },
+      {
+        "kind": "MethodDeclaration",
+        "static": false,
+        "decorated": false
+      },
+      {
+        "kind": "MethodDeclaration",
+        "static": false,
+        "decorated": false
+      },
+      {
+        "kind": "PropertyDeclaration",
+        "static": true,
+        "decorated": false
+      },
+      {
+        "kind": "ClassStaticBlockDeclaration",
+        "static": false,
+        "decorated": false
+      },
+      {
+        "kind": "PropertyDeclaration",
+        "static": false,
+        "decorated": true
+      }
+    ],
+    "namedExports": 1,
     "constLists": [
       true,
       true,
@@ -329,10 +423,11 @@
       "syntax",
       "x",
       "a",
-      "b"
+      "b",
+      "tagged"
     ],
-    "stringLike": 7,
-    "expressions": 88,
+    "stringLike": 8,
+    "expressions": 102,
     "parentOfFile": true,
     "parents": true
   },

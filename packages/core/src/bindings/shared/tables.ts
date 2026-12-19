@@ -14,7 +14,7 @@ import type {
 export const SYNTAX_KIND_NAMES: Readonly<Record<SyntaxKindName, true>> = {
   ArrayLiteralExpression: true, ArrowFunction: true, AsExpression: true, AsyncKeyword: true, BinaryExpression: true,
   BindingElement: true, Block: true, BreakStatement: true, CallExpression: true, ClassDeclaration: true,
-  ClassExpression: true, ComputedPropertyName: true, ConditionalExpression: true, Constructor: true,
+  ClassExpression: true, ClassStaticBlockDeclaration: true, ComputedPropertyName: true, ConditionalExpression: true, Constructor: true,
   ContinueStatement: true, DefaultKeyword: true, ElementAccessExpression: true, EndOfFileToken: true,
   EnumDeclaration: true, EnumMember: true, ExportAssignment: true, ExportDeclaration: true, ExportKeyword: true,
   ExportSpecifier: true, ExpressionWithTypeArguments: true, ExtendsKeyword: true, FalseKeyword: true,
@@ -22,7 +22,7 @@ export const SYNTAX_KIND_NAMES: Readonly<Record<SyntaxKindName, true>> = {
   ImplementsKeyword: true, ImportClause: true, ImportDeclaration: true, ImportEqualsDeclaration: true,
   ImportSpecifier: true, InterfaceDeclaration: true, JsxAttribute: true, LabeledStatement: true,
   MethodDeclaration: true, MethodSignature: true, MinusMinusToken: true, ModuleBlock: true, ModuleDeclaration: true,
-  NamedImports: true, NamedTupleMember: true, NamespaceExport: true, NamespaceImport: true,
+  NamedExports: true, NamedImports: true, NamedTupleMember: true, NamespaceExport: true, NamespaceImport: true,
   NoSubstitutionTemplateLiteral: true, NonNullExpression: true, NumericLiteral: true, ObjectLiteralExpression: true,
   OmittedExpression: true, Parameter: true, ParenthesizedExpression: true, PlusPlusToken: true,
   PostfixUnaryExpression: true, PrefixUnaryExpression: true, PropertyAccessExpression: true,
@@ -96,6 +96,8 @@ export const NODE_FACT_FLAGS: Readonly<Partial<Record<NodeFact, string>>> = { is
 export const MODIFIER_KINDS = {
   abstract: 'AbstractKeyword',
   async: 'AsyncKeyword',
+  decorator: 'Decorator',
   default: 'DefaultKeyword',
   export: 'ExportKeyword',
+  static: 'StaticKeyword',
 } as const;
