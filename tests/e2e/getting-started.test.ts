@@ -117,11 +117,11 @@ function build(): Promise<BundlerBuild> {
   return built;
 }
 
-/** The error the plugin throws without a tsconfig, read from packages/core/src/resolveProjectConfig.ts. */
+/** The error the plugin throws without a tsconfig, read from the classic binding, which holds the tsconfig resolver. */
 function missingTsconfigMessage(): string {
-  const source = textOf(path.join(repoRoot, 'packages/core/src/resolveProjectConfig.ts'));
+  const source = textOf(path.join(repoRoot, 'packages/core/src/bindings/typescript-classic/project.ts'));
   const match = /`(\[NeoSyringe\] Could not find tsconfig\.json in )\$\{cwd\}(\. )\$\{hint \?\? '([^']+)'\}`/.exec(source);
-  expect(match, 'the message of resolveProjectConfig.ts changed').not.toBeNull();
+  expect(match, 'the message of the tsconfig resolver (bindings/typescript-classic/project.ts) changed').not.toBeNull();
   return match ? `${match[1]}<project root>${match[2]}${match[3]}` : '';
 }
 
