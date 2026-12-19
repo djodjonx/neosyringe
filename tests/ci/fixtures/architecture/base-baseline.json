@@ -161,14 +161,14 @@
       "lines": 185
     },
     {
+      "file": "packages/unplugin/src/emittedMap.ts",
+      "name": "composeMapText",
+      "lines": 115
+    },
+    {
       "file": "packages/unplugin/src/index.ts",
       "name": "<anonymous>:172",
       "lines": 416
-    },
-    {
-      "file": "packages/unplugin/src/session.ts",
-      "name": "applyMappedEdits",
-      "lines": 105
     },
     {
       "file": "packages/unplugin/src/session.ts",
@@ -176,9 +176,9 @@
       "lines": 201
     },
     {
-      "file": "packages/unplugin/src/session.ts",
-      "name": "composeMapText",
-      "lines": 115
+      "file": "packages/unplugin/src/text/edits.ts",
+      "name": "applyMappedEdits",
+      "lines": 105
     },
     {
       "file": "packages/unplugin/src/transformer.ts",

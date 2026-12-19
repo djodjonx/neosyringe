@@ -1,10 +1,9 @@
 import * as path from 'node:path';
-import { TraceMap, decodedMappings, encodedMappings, originalPositionFor, type SourceMapSegment } from '@jridgewell/trace-mapping';
 import * as ts from 'typescript';
 import { Analyzer, CollisionRegistry, UnsupportedContainerShapeError, formatUnsupportedMarker, projectReferencesMessage, referenceListing, reservedNamesOf, resolveNeoMarker, resolveProjectConfig, stableSeverityOf, unresolvedMarkerCall } from '@djodjonx/neosyringe-core/analyzer';
 import type { AnalysisContext, AnalysisError, DependencyGraph, DependencyNode, SourceOrigin, SourceRewrite } from '@djodjonx/neosyringe-core/analyzer';
 import { TSContext, diskFiles, optionsFingerprint, programOf, type CompilerSession, type ParsedFile, type ProgramView, type SessionOptions } from '@djodjonx/neosyringe-core/context';
-import { Generator, GraphValidator, ModuleHelpers, NamePool, snapshotOfFiles, type CopyMapping, type GraphValidationError, type Snapshot } from '@djodjonx/neosyringe-core/generator';
+import { Generator, GraphValidator, ModuleHelpers, NamePool, snapshotOfFiles, type GraphValidationError, type Snapshot } from '@djodjonx/neosyringe-core/generator';
 import { serializeGraph } from '@djodjonx/neosyringe-ui/serialize';
 import type { SerializableGraph } from '@djodjonx/neosyringe-ui/serialize';
 import {
@@ -17,23 +16,31 @@ import {
 } from './analysisCache';
 import { classifyWatchChange, isEnvironmentFile, type RevisionCache, type WatchEvent } from './invalidation';
 import { collectDefinePartialConfigPureEdits, collectUseSiteEdits, type SourceEdit, type UsedTokenEntry } from './useInterfaceTransform';
-import { foldExtraSources, type FoldedLayout } from './foldedMap';
+import type { FoldedLayout } from './foldedMap';
+import { applyMappedEdits, assertNoOverlappingContainerEdits, type MappedEdit, type MapSource } from './text/edits';
+import { copiesToSegments, siblingSourceName, type MappedCopy, type SessionSourceMap } from './text/mappings';
+import { programFileName } from './moduleId';
 import { bindingOf } from './compilerBinding';
 import { callsCanReachNeoSyringe, type FilterMemo } from './markerUtils';
 import { isResolutionUsageError } from './buildEndUsages';
 import { buildErrorOf } from './buildErrors';
 
-const VLQ_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-
-export interface SessionSourceMap {
-  version: 3;
-  /** The transformed file first, then every other file a copy comes from. */
-  sources: string[];
-  names: string[];
-  mappings: string;
-  /** The text of each source, in the order of `sources`. */
-  sourcesContent?: string[];
-}
+// The text, module id and emitted map helpers live in their own modules; this file keeps every name it exported.
+export { applyMappedEdits, assertNoOverlappingContainerEdits } from './text/edits';
+export type { MapSource } from './text/edits';
+export { copiesToSegments, siblingSourceName } from './text/mappings';
+export type { MappedCopy, SessionSourceMap } from './text/mappings';
+export {
+  isContentQuery,
+  moduleExtension,
+  normalizeModuleId,
+  plainJavaScriptExtension,
+  programFileName,
+  refusedScriptExtension,
+  shouldTransformId,
+} from './moduleId';
+export { rewriteEmittedOutput } from './emittedMap';
+export type { SessionFileMap } from './emittedMap';
 
 export interface ResolvedSessionConfig {
   root: string;
@@ -51,12 +58,6 @@ export interface ResolvedSessionConfig {
 
 /** A lib or declaration SourceFile kept by a plugin instance. The stamp is the file text it was parsed from. */
 export type DeclarationStore = Map<string, { stamp: string; source: ts.SourceFile }>;
-
-/** Session map for one transformed file, plus the user's original text. */
-export interface SessionFileMap {
-  map: SessionSourceMap;
-  originalText: string;
-}
 
 export interface SessionState {
   /** Part of the state handle that tests read. The plugin branch parses through the project session, not through this map. */
@@ -171,346 +172,6 @@ export interface SessionOutput {
   map: SessionSourceMap | null;
   /** Set when the sources of a copied factory were folded into the map: where each one sits, to restore it in the chunk map. */
   folded?: FoldedLayout;
-}
-
-/**
- * A range of an edit's text copied from one source. `gen` is where it starts in the edit text,
- * `orig` where it starts in the source, both in UTF-16 units. `source` is an index into the
- * `sources` of the map: 0 is the transformed file, the default.
- */
-export interface MappedCopy {
-  gen: number;
-  orig: number;
-  length: number;
-  source?: number;
-}
-
-interface MappedEdit {
-  start: number;
-  end: number;
-  text: string;
-  copies?: MappedCopy[];
-}
-
-/** A source of a map other than the transformed file. */
-export interface MapSource {
-  name: string;
-  text: string;
-}
-
-/**
- * Turns the copies a Generator rendered into the copies of an edit. `files` is the list of source
- * files of the map, the transformed file first; a file not in it yet is appended, so the order of
- * `files` is the order of first use. Positions stay UTF-16 offsets: the line and the column are
- * computed once the text of each source is known (`applyMappedEdits`).
- */
-export function copiesToSegments(copies: readonly CopyMapping[], files: string[]): MappedCopy[] {
-  return copies.map((copy) => {
-    let source = files.indexOf(copy.sourceFile);
-    if (source < 0) source = files.push(copy.sourceFile) - 1;
-    return { gen: copy.generatedStart, orig: copy.sourceStart, length: copy.length, source };
-  });
-}
-
-/**
- * The name of `file` in a map that names the transformed file `primaryName`, in the same path style:
- * the path from the directory of `primaryFile` to `file`, joined to the directory of `primaryName`.
- * An absolute name gives an absolute name, a name relative to a map gives a name relative to it.
- * A name written with backslashes only is answered with backslashes.
- */
-export function siblingSourceName(primaryName: string, primaryFile: string, file: string): string {
-  const posix = path.posix;
-  const from = posix.dirname(normalizeModuleId(primaryFile));
-  const name = posix.join(posix.dirname(normalizeModuleId(primaryName)), posix.relative(from, file.replace(/\\/g, '/')));
-  return primaryName.includes('\\') && !primaryName.includes('/') ? name.replace(/\//g, '\\') : name;
-}
-
-/** `\` → `/`, then drop `?query` and `#hash`. */
-export function normalizeModuleId(id: string): string {
-  const hash = id.indexOf('#');
-  const noHash = hash === -1 ? id : id.slice(0, hash);
-  const query = noHash.indexOf('?');
-  const noQuery = query === -1 ? noHash : noHash.slice(0, query);
-  return noQuery.replace(/\\/g, '/');
-}
-
-/** Query parameter names for which the module is a wrapper, not the file. */
-const CONTENT_QUERY_NAMES = new Set(['raw', 'url', 'worker', 'sharedworker']);
-
-/**
- * True when a query parameter is exactly `raw`, `url`, `worker` or `sharedworker`.
- * The query is the text between the first `?` and a `#`. No query, or an empty one, is false.
- */
-export function isContentQuery(id: string): boolean {
-  const hash = id.indexOf('#');
-  const noHash = hash === -1 ? id : id.slice(0, hash);
-  const queryAt = noHash.indexOf('?');
-  if (queryAt === -1) return false;
-  const query = noHash.slice(queryAt + 1);
-  if (query.length === 0) return false;
-  for (const part of query.split('&')) {
-    const eq = part.indexOf('=');
-    const name = eq === -1 ? part : part.slice(0, eq);
-    if (CONTENT_QUERY_NAMES.has(name)) return true;
-  }
-  return false;
-}
-
-/** Extension of `id` before a query is removed. `.ts?v=1` is not `.ts`. */
-function rawExtension(id: string): string {
-  const hash = id.indexOf('#');
-  const noHash = hash === -1 ? id : id.slice(0, hash);
-  const slash = Math.max(noHash.lastIndexOf('/'), noHash.lastIndexOf('\\'));
-  const dot = noHash.lastIndexOf('.');
-  if (dot <= slash) return '';
-  return noHash.slice(dot).toLowerCase();
-}
-
-/**
- * Name stored on the SourceFile.
- * An id whose own text ends in `.ts` or `.tsx` keeps its query (`App.vue?lang.ts`).
- * A query that merely follows a `.ts` path (`a.ts?v=1`) is removed.
- */
-export function programFileName(id: string): string {
-  const hash = id.indexOf('#');
-  const noHash = hash === -1 ? id : id.slice(0, hash);
-  const ext = rawExtension(noHash);
-  if (ext === '.ts' || ext === '.tsx') return noHash.replace(/\\/g, '/');
-  return normalizeModuleId(id);
-}
-
-export function moduleExtension(id: string): string {
-  const ext = rawExtension(id);
-  if (ext === '.ts' || ext === '.tsx' || ext === '.mts' || ext === '.cts') return ext;
-  const base = normalizeModuleId(id);
-  const slash = base.lastIndexOf('/');
-  const dot = base.lastIndexOf('.');
-  if (dot <= slash) return '';
-  return base.slice(dot).toLowerCase();
-}
-
-const PLAIN_JS_EXTENSIONS = ['.js', '.jsx', '.mjs', '.cjs'];
-const MODULE_SCRIPT_EXTENSIONS = ['.mts', '.cts'];
-
-export function plainJavaScriptExtension(extension: string): boolean {
-  return PLAIN_JS_EXTENSIONS.includes(extension);
-}
-
-export function refusedScriptExtension(extension: string): boolean {
-  return PLAIN_JS_EXTENSIONS.includes(extension) || MODULE_SCRIPT_EXTENSIONS.includes(extension);
-}
-
-export function shouldTransformId(id: string): boolean {
-  if (isContentQuery(id)) return false;
-  const ext = moduleExtension(id);
-  return ext === '.ts' || ext === '.tsx' || refusedScriptExtension(ext);
-}
-
-function vlq(value: number): string {
-  let n = value < 0 ? ((-value) << 1) + 1 : value << 1;
-  let encoded = '';
-  for (;;) {
-    let digit = n & 31;
-    n >>>= 5;
-    if (n > 0) digit |= 32;
-    encoded += VLQ_CHARS[digit];
-    if (n === 0) return encoded;
-  }
-}
-
-/** LF, CR, U+2028 and U+2029 end a line; CR LF is one line end (the LF ends it). */
-function isLineEnd(code: number): boolean {
-  return code === 10 || code === 13 || code === 0x2028 || code === 0x2029;
-}
-
-function lineStartsOf(code: string): number[] {
-  const starts = [0];
-  for (let i = 0; i < code.length; i += 1) {
-    const char = code.charCodeAt(i);
-    if (!isLineEnd(char)) continue;
-    if (char === 13 && code.charCodeAt(i + 1) === 10) continue;
-    starts.push(i + 1);
-  }
-  return starts;
-}
-
-function positionAt(starts: number[], offset: number): { line: number; column: number } {
-  let low = 0;
-  let high = starts.length - 1;
-  while (low < high) {
-    const mid = (low + high + 1) >> 1;
-    if (starts[mid] <= offset) low = mid;
-    else high = mid - 1;
-  }
-  return { line: low, column: offset - starts[low] };
-}
-
-function isWordChar(code: number): boolean {
-  return (code >= 48 && code <= 57)
-    || (code >= 65 && code <= 90)
-    || (code >= 97 && code <= 122)
-    || code === 36
-    || code === 95;
-}
-
-/** Line start, copy/generated boundary, or the first character of a word. */
-function mappedSegment(lineStart: boolean, boundary: boolean, wordChar: boolean, prevWord: boolean): boolean {
-  if (lineStart || boundary) return true;
-  return wordChar && !prevWord;
-}
-
-function copiedOrigin(from: number, index: number): number {
-  return from + index;
-}
-
-function encodeMappings(
-  segments: readonly { genLine: number; genCol: number; orig: number; source: number }[],
-  texts: readonly string[],
-): string {
-  const starts = texts.map(lineStartsOf);
-  let prevGenCol = 0;
-  let prevSource = 0;
-  let prevSrcLine = 0;
-  let prevSrcCol = 0;
-  let line = 0;
-  const groups: string[][] = [[]];
-  for (const segment of segments) {
-    while (line < segment.genLine) {
-      line += 1;
-      groups.push([]);
-      prevGenCol = 0;
-    }
-    const pos = positionAt(starts[segment.source], segment.orig);
-    groups[line].push(
-      vlq(segment.genCol - prevGenCol) +
-      vlq(segment.source - prevSource) +
-      vlq(pos.line - prevSrcLine) +
-      vlq(pos.column - prevSrcCol),
-    );
-    prevGenCol = segment.genCol;
-    prevSource = segment.source;
-    prevSrcLine = pos.line;
-    prevSrcCol = pos.column;
-  }
-  return groups.map((group) => group.join(',')).join(';');
-}
-
-/** An insertion (`start === end`) comes before a replacement that starts at the same place, so neither hides the other. */
-function zeroLengthFirst(a: MappedEdit, b: MappedEdit): number {
-  return Number(b.end === b.start) - Number(a.end === a.start);
-}
-
-/**
- * Applies edits on the original text and emits one v3 map.
- * Segments sit on line starts, copy boundaries and word starts.
- * trace-mapping does not interpolate columns, so a word start keeps its column.
- * A copy may come from another file: `extras` are the sources 1, 2, ... of the map. A copy that
- * names a source the map does not have is not mapped.
- */
-export function applyMappedEdits(
-  code: string,
-  edits: readonly MappedEdit[],
-  sourceName: string,
-  extras: readonly MapSource[] = [],
-  options: { fold?: boolean } = {},
-): { code: string; map: SessionSourceMap; folded?: FoldedLayout } {
-  const sorted = edits
-    .filter((edit) => edit.start >= 0 && edit.end >= edit.start && edit.start <= code.length)
-    .map((edit) => ({ ...edit, end: Math.min(edit.end, code.length) }))
-    .sort((a, b) => a.start - b.start || zeroLengthFirst(a, b) || b.end - a.end);
-  const chosen: MappedEdit[] = [];
-  let cursor = 0;
-  for (const edit of sorted) {
-    if (edit.start < cursor) continue;
-    chosen.push(edit);
-    cursor = edit.end;
-  }
-
-  const parts: string[] = [];
-  const segments: { genLine: number; genCol: number; orig: number; source: number }[] = [];
-  let genLine = 0;
-  let genCol = 0;
-  let mappedBefore = false;
-  let prevWord = false;
-  // A CR already ended its line: the LF right after it, even in the next piece, ends nothing more.
-  let afterCr = false;
-  const emit = (text: string, from: { source: number; at: (index: number) => number } | null): void => {
-    // Reset before the empty check: an empty generated text between two copies still ends the first one.
-    if (from === null) mappedBefore = false;
-    if (text.length === 0) return;
-    for (let index = 0; index < text.length; index += 1) {
-      const codePoint = text.charCodeAt(index);
-      if (isLineEnd(codePoint)) {
-        if (codePoint === 10 && afterCr) {
-          afterCr = false;
-          continue;
-        }
-        afterCr = codePoint === 13;
-        genLine += 1;
-        genCol = 0;
-        mappedBefore = false;
-        prevWord = false;
-        continue;
-      }
-      afterCr = false;
-      const origin = from === null ? -1 : from.at(index);
-      const mapped = origin >= 0;
-      // The first character of a copy starts a segment, whatever the copy before it was (same place, other
-      // place, other source): every copy is preceded by an `emit(..., null)` that cleared `mappedBefore`.
-      if (from !== null && mapped && mappedSegment(genCol === 0, !mappedBefore, isWordChar(codePoint), prevWord)) {
-        segments.push({ genLine, genCol, orig: origin, source: from.source });
-      }
-      mappedBefore = mapped;
-      prevWord = isWordChar(codePoint);
-      genCol += 1;
-    }
-    parts.push(text);
-  };
-  const emitReplacement = (edit: MappedEdit): void => {
-    const copies = [...(edit.copies ?? [])].sort((a, b) => a.gen - b.gen);
-    let at = 0;
-    for (const copy of copies) {
-      const source = copy.source ?? 0;
-      if (copy.gen < at || copy.length <= 0 || source < 0 || source > extras.length) continue;
-      emit(edit.text.slice(at, copy.gen), null);
-      const length = Math.min(copy.length, edit.text.length - copy.gen);
-      emit(edit.text.slice(copy.gen, copy.gen + length), { source, at: (index) => copiedOrigin(copy.orig, index) });
-      at = copy.gen + length;
-    }
-    emit(edit.text.slice(at), null);
-  };
-
-  let from = 0;
-  for (const edit of chosen) {
-    const kept = from;
-    emit(code.slice(kept, edit.start), { source: 0, at: (index) => copiedOrigin(kept, index) });
-    emitReplacement(edit);
-    from = edit.end;
-  }
-  const tail = from;
-  emit(code.slice(tail), { source: 0, at: (index) => copiedOrigin(tail, index) });
-  const edited = parts.join('');
-  if (options.fold === true && extras.length > 0) {
-    const virtual = foldExtraSources(code, extras);
-    const moved = segments.map((segment) => (segment.source === 0
-      ? segment
-      : { ...segment, source: 0, orig: (virtual.bases[segment.source - 1] ?? 0) + segment.orig }));
-    return {
-      code: edited,
-      map: { version: 3, sources: [sourceName], names: [], mappings: encodeMappings(moved, [virtual.text]), sourcesContent: [code] },
-      folded: virtual.layout,
-    };
-  }
-  return {
-    code: edited,
-    map: {
-      version: 3,
-      sources: [sourceName, ...extras.map((extra) => extra.name)],
-      names: [],
-      mappings: encodeMappings(segments, [code, ...extras.map((extra) => extra.text)]),
-      sourcesContent: [code, ...extras.map((extra) => extra.text)],
-    },
-  };
 }
 
 /** Excludes TS18003 (no input files). Joins the remaining diagnostic messages. */
@@ -1152,20 +813,6 @@ function firstRuntimeStatementStart(sourceFile: ts.SourceFile): number {
   return first === undefined ? sourceFile.end : first.getStart(sourceFile, true);
 }
 
-export function assertNoOverlappingContainerEdits(edits: readonly MappedEdit[], fileName: string): void {
-  const ordered = [...edits].sort((a, b) => a.start - b.start);
-  for (let index = 1; index < ordered.length; index += 1) {
-    const prev = ordered[index - 1];
-    const next = ordered[index];
-    if (prev === undefined || next === undefined) continue;
-    if (next.start < prev.end) {
-      throw new Error(
-        `[NeoSyringe] two container edits overlap in ${fileName}; a container would be left untransformed.`,
-      );
-    }
-  }
-}
-
 function formatUnresolvedMarker(
   hit: { specifier: ts.StringLiteral; marker: string },
   tsconfig: string,
@@ -1215,179 +862,4 @@ export function runCompilationSession(input: SessionInput): SessionOutput {
     else console.warn(REFERENCES_NOTICE);
   }
   return compileWith(input, resolved, { root: resolved.root, validation: 'strict' });
-}
-
-interface EmittedSourceMap {
-  version: 3;
-  file?: string;
-  sourceRoot?: string;
-  sources?: (string | null)[];
-  sourcesContent?: (string | null)[];
-  names?: string[];
-  mappings?: string;
-}
-
-/**
- * Composes an emitted `.js` or `.js.map` with the session map
- * (generated JS → transformed TS → original TS).
- * `.d.ts` and `.d.ts.map` are left untouched, so `declarationMap` still points
- * at the transformed text. `.tsbuildinfo` is not rewritten either: an
- * incremental host keeps the transformed text.
- */
-export function rewriteEmittedOutput(
-  fileName: string,
-  text: string,
-  sourceFiles: readonly { fileName: string }[] | undefined,
-  sessions: ReadonlyMap<string, SessionFileMap>,
-): string {
-  if (fileName.endsWith('.d.ts') || fileName.endsWith('.d.ts.map')) return text;
-  if (fileName.endsWith('.js.map')) return composeMapText(text, sourceFiles, sessions);
-  if (fileName.endsWith('.js')) return composeInlineMap(text, sourceFiles, sessions);
-  return text;
-}
-
-function composeInlineMap(
-  text: string,
-  sourceFiles: readonly { fileName: string }[] | undefined,
-  sessions: ReadonlyMap<string, SessionFileMap>,
-): string {
-  const match = text.match(/((?:\/\/[#@]|\/\*#)[ \t]*sourceMappingURL=data:application\/json(?:;charset=utf-8)?;base64,)([A-Za-z0-9+/=]+)/);
-  if (!match || match.index === undefined) return text;
-  let json: string;
-  try {
-    json = Buffer.from(match[2], 'base64').toString('utf8');
-  } catch {
-    return text;
-  }
-  const composed = composeMapText(json, sourceFiles, sessions);
-  if (composed === json) return text;
-  const encoded = Buffer.from(composed, 'utf8').toString('base64');
-  return text.slice(0, match.index) + match[1] + encoded + text.slice(match.index + match[0].length);
-}
-
-function composeMapText(
-  text: string,
-  sourceFiles: readonly { fileName: string }[] | undefined,
-  sessions: ReadonlyMap<string, SessionFileMap>,
-): string {
-  let emitted: EmittedSourceMap;
-  try {
-    emitted = JSON.parse(text) as EmittedSourceMap;
-  } catch {
-    return text;
-  }
-  if (emitted.version !== 3 || typeof emitted.mappings !== 'string') return text;
-  const sources = emitted.sources ?? [];
-  const bound = bindSessions(sources, sourceFiles, sessions);
-  if (!bound.some((record) => record)) return text;
-
-  const tracers = new Map<SessionFileMap, TraceMap>();
-  const tracerFor = (record: SessionFileMap): TraceMap => {
-    const cached = tracers.get(record);
-    if (cached) return cached;
-    const created = new TraceMap(record.map);
-    tracers.set(record, created);
-    return created;
-  };
-
-  const nextContent = emitted.sourcesContent ? emitted.sourcesContent.slice() : undefined;
-  if (nextContent) {
-    for (let index = 0; index < nextContent.length; index += 1) {
-      const record = bound[index];
-      if (record && nextContent[index] != null) nextContent[index] = record.originalText;
-    }
-  }
-
-  // A copy from another file adds a source to the emitted map, once per file, named like the
-  // transformed file is (same directory style as its entry in `sources`).
-  const outSources: (string | null)[] = [...sources];
-  const extraSources = new Map<SessionFileMap, Map<number, number>>();
-  const extraIndexOf = (record: SessionFileMap, sessionIndex: number, primaryIndex: number): number => {
-    const known = extraSources.get(record) ?? new Map<number, number>();
-    extraSources.set(record, known);
-    const existing = known.get(sessionIndex);
-    if (existing !== undefined) return existing;
-    const primaryName = sources[primaryIndex];
-    const file = record.map.sources[sessionIndex];
-    const created = outSources.length;
-    outSources.push(primaryName == null
-      ? file
-      : siblingSourceName(primaryName, record.map.sources[0], file));
-    if (nextContent) nextContent.push(record.map.sourcesContent?.[sessionIndex] ?? null);
-    known.set(sessionIndex, created);
-    return created;
-  };
-
-  const decoded = decodedMappings(new TraceMap({
-    version: 3,
-    file: emitted.file,
-    names: emitted.names ?? [],
-    sources,
-    sourcesContent: emitted.sourcesContent,
-    mappings: emitted.mappings,
-  }));
-  const mappings: SourceMapSegment[][] = decoded.map((row) => {
-    const next: SourceMapSegment[] = [];
-    for (const segment of row) {
-      const generatedColumn = segment[0];
-      const sourceIndex = segment[1];
-      const sourceLine = segment[2];
-      const sourceColumn = segment[3];
-      const nameIndex = segment[4];
-      if (sourceIndex === undefined || sourceLine === undefined || sourceColumn === undefined) {
-        next.push([generatedColumn]);
-        continue;
-      }
-      const record = bound[sourceIndex];
-      if (!record) {
-        next.push(nameIndex === undefined
-          ? [generatedColumn, sourceIndex, sourceLine, sourceColumn]
-          : [generatedColumn, sourceIndex, sourceLine, sourceColumn, nameIndex]);
-        continue;
-      }
-      // Copied columns outside the container are word-start granular.
-      // The session map records word starts, and trace-mapping does not fill the gap.
-      const tracer = tracerFor(record);
-      const pos = originalPositionFor(tracer, { line: sourceLine + 1, column: sourceColumn });
-      if (pos.line == null || pos.column == null) continue;
-      const composedLine = pos.line - 1;
-      const composedColumn = pos.column;
-      const sessionIndex = pos.source == null ? 0 : Math.max(0, tracer.resolvedSources.indexOf(pos.source));
-      const composedSource = sessionIndex === 0 ? sourceIndex : extraIndexOf(record, sessionIndex, sourceIndex);
-      next.push(nameIndex === undefined
-        ? [generatedColumn, composedSource, composedLine, composedColumn]
-        : [generatedColumn, composedSource, composedLine, composedColumn, nameIndex]);
-    }
-    return next;
-  });
-
-  const encoded = encodedMappings(new TraceMap({
-    version: 3,
-    file: emitted.file,
-    names: emitted.names ?? [],
-    sources: outSources,
-    sourcesContent: nextContent,
-    mappings,
-  }));
-  const output: EmittedSourceMap = {
-    version: 3,
-    file: emitted.file,
-    sources: outSources,
-    names: emitted.names ?? [],
-    mappings: encoded,
-  };
-  if (emitted.sourceRoot !== undefined) output.sourceRoot = emitted.sourceRoot;
-  if (nextContent) output.sourcesContent = nextContent;
-  return JSON.stringify(output);
-}
-
-function bindSessions(
-  sources: readonly (string | null)[],
-  sourceFiles: readonly { fileName: string }[] | undefined,
-  sessions: ReadonlyMap<string, SessionFileMap>,
-): (SessionFileMap | undefined)[] {
-  if (sourceFiles && sourceFiles.length === sources.length) {
-    return sourceFiles.map((file) => sessions.get(file.fileName));
-  }
-  return sources.map((): SessionFileMap | undefined => undefined);
 }
