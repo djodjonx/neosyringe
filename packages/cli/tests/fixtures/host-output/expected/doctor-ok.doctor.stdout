@@ -1,0 +1,9 @@
+NeoSyringe doctor
+ok       typescript: typescript <semver> (node_modules/typescript) satisfies ~<semver> || ~<semver> by @djodjonx/neosyringe-cli.
+ok       neosyringe-packages: @djodjonx/neosyringe-core@<semver>, @djodjonx/neosyringe-ui@<semver>. No installed package declares a NeoSyringe dependency to match.
+ok       package-exports: all 2 export targets of 2 package(s) are on disk.
+ok       tsconfig: tsconfig.json is read (1 file(s) included).
+unknown  integration: no vite, rollup, webpack, rspack or nuxt config file in the working directory. An esbuild script or a ts-patch setup is not inspected.
+  Fix: Run neosyringe-check to validate the graph; doctor cannot tell how this project builds.
+
+Result: 0 error, 0 warning, 1 unknown. Exit code 0. Unknown means doctor could not prove it: it is not a success.

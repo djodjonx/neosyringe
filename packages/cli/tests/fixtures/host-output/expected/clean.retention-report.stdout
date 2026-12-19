@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "containers": [
+    {
+      "containerKey": "Container_6f01806a",
+      "sourceFile": "src/app.ts",
+      "entries": [
+        {
+          "registrationId": "src/app.ts:291",
+          "token": "Service",
+          "cause": "open-parent",
+          "path": [
+            "Service"
+          ]
+        },
+        {
+          "registrationId": "src/app.ts:311",
+          "token": "Repository",
+          "cause": "open-parent",
+          "path": [
+            "Repository"
+          ]
+        }
+      ]
+    }
+  ]
+}
