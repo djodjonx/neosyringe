@@ -68,6 +68,7 @@ function textReads(): Pick<Syntax, 'spanOf' | 'textOf' | 'literalTextOf' | 'file
 }
 
 function hasModifier(compiler: Compiler, node: ts.Node, modifier: ModifierName): boolean {
+  if (modifier === 'decorator') return compiler.canHaveDecorators(node) && (compiler.getDecorators(node)?.length ?? 0) > 0;
   if (!compiler.canHaveModifiers(node)) return false;
   const wanted = enumMember('typescript SyntaxKind', compiler.SyntaxKind, MODIFIER_KINDS[modifier]);
   return (compiler.getModifiers(node) ?? []).some((candidate) => candidate.kind === wanted);
