@@ -7,6 +7,11 @@ export type LiteralValue = string | number | { readonly base10Value: string; rea
 /** The reads on symbols and types. Asking twice for the same symbol or type gives `===` handles. */
 export interface Semantics {
   symbolAt(node: NodeRef): SymbolRef | undefined;
+  /**
+   * `symbolAt` of each node, in order: the same handles, `[]` for `[]`. A native view sends one request for the whole list, where
+   * a loop of `symbolAt` sends one per node.
+   */
+  symbolsAt(nodes: readonly NodeRef[]): readonly (SymbolRef | undefined)[];
   /** The symbol an alias stands for; the symbol itself when it is not an alias. */
   aliasedSymbol(symbol: SymbolRef): SymbolRef;
   /** One step of an alias chain, or `undefined` when the symbol is not an alias. */
@@ -32,8 +37,12 @@ export interface Semantics {
   declarationOfSignature(signature: SignatureRef): Declaration | undefined;
 
   typeAt(node: NodeRef): TypeRef;
+  /** `typeAt` of each node, in order, on the terms of `symbolsAt`. */
+  typesAt(nodes: readonly NodeRef[]): readonly TypeRef[];
   typeFromTypeNode(node: NodeRef): TypeRef;
   typeOfSymbol(symbol: SymbolRef, at?: NodeRef): TypeRef;
+  /** `typeOfSymbol(symbol)` of each symbol, in order, on the terms of `symbolsAt`. It has no `at`: a read at a node stays single. */
+  typesOfSymbols(symbols: readonly SymbolRef[]): readonly TypeRef[];
   declaredTypeOf(symbol: SymbolRef): TypeRef;
   /** The text `typeToString` prints with no node and no flag. */
   typeText(type: TypeRef): string;

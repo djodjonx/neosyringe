@@ -1,10 +1,10 @@
 import { Analyzer } from '../analyzer/Analyzer';
 import { UnsupportedContainerShapeError } from '../analyzer/errors/registrationErrors';
 import { CollisionRegistry } from '../analyzer/shared/artifactIdentity';
-import { formatUnsupportedMarker, resolveNeoMarkerOf, unresolvedMarkerText } from '../analyzer/shared/markerProvenance';
+import { formatUnsupportedMarker, readCalleesAhead, resolveNeoMarkerOf, unresolvedMarkerText } from '../analyzer/shared/markerProvenance';
 import { reservedNamesWith } from '../analyzer/reservedNames';
 import type { AnalysisError, DependencyGraph, SourceOrigin } from '../analyzer/types';
-import type { ProgramView, SourceFileRef } from '../compiler';
+import type { NodeRef, ProgramView, SourceFileRef } from '../compiler';
 import { Generator, GraphValidator, ModuleHelpers, NamePool, type GraphValidationError } from '../generator';
 import type { AnalysisContext } from '../model/analysisContext';
 import type { PlannedCopy, PlannedEdit, SourceEdit, UsedTokenEntry } from '../model/sourceEdit';
@@ -94,20 +94,24 @@ interface Plan {
 
 /** One walk: a marker call, a container or partial declaration, and the first non-analysable call. */
 function markerFacts(view: ProgramView, file: SourceFileRef): { usesMarker: boolean; declaresContainer: boolean } {
-  let usesMarker = false;
-  let declaresContainer = false;
-  const visit = (node: SourceFileRef | ReturnType<ProgramView['rootOf']>): void => {
-    if (view.syntax.is(node, 'CallExpression')) {
-      const marker = resolveNeoMarkerOf(view.syntax, view.semantics, node);
-      if (marker && typeof marker === 'object') throw new Error(formatUnsupportedMarker(node));
-      if (typeof marker === 'string') {
-        usesMarker = true;
-        if (marker === 'defineBuilderConfig' || marker === 'definePartialConfig') declaresContainer = true;
-      }
-    }
+  const calls: NodeRef[] = [];
+  const visit = (node: NodeRef): void => {
+    if (view.syntax.is(node, 'CallExpression')) calls.push(node);
     view.syntax.forEachChild(node, visit);
   };
   visit(view.rootOf(file));
+  // One request for the callees of every call, then the calls are read in walk order: the first one that cannot be analysed throws.
+  readCalleesAhead(view.syntax, view.semantics, calls);
+  let usesMarker = false;
+  let declaresContainer = false;
+  for (const call of calls) {
+    const marker = resolveNeoMarkerOf(view.syntax, view.semantics, call);
+    if (marker && typeof marker === 'object') throw new Error(formatUnsupportedMarker(call));
+    if (typeof marker === 'string') {
+      usesMarker = true;
+      if (marker === 'defineBuilderConfig' || marker === 'definePartialConfig') declaresContainer = true;
+    }
+  }
   return { usesMarker, declaresContainer };
 }
 

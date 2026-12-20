@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { NodeRef, ProgramView, Semantics, SymbolRef, TypeRef } from '../../src/compiler';
+import type { NodeRef, ProgramView } from '../../src/compiler';
 import { FIXTURE_ROOT, loadClosedError, openClassic, openNative, type OpenView } from './open';
 import { assertEveryOperation, fileNamed, identifiersNamed, observe, walk } from './observe';
 
@@ -24,14 +24,6 @@ function factsOf(name: 'SymbolFact' | 'TypeFact'): string[] {
 // One expected-answers file for every binding. It was written from the classic binding, read by hand, and the native binding
 // has to give the same answers on every line.
 const expected: Expected = JSON.parse(readFileSync(path.join(import.meta.dirname, 'expected.json'), 'utf8'));
-
-/** The grouped reads, named here until the port declares them: a binding that lacks one fails the `typeof` check, not a call. */
-interface GroupedReads {
-  symbolsAt(nodes: readonly NodeRef[]): readonly (SymbolRef | undefined)[];
-  typesAt(nodes: readonly NodeRef[]): readonly TypeRef[];
-  typesOfSymbols(symbols: readonly SymbolRef[]): readonly TypeRef[];
-}
-const groupedOf = (semantics: Semantics): Semantics & GroupedReads => semantics as Semantics & GroupedReads;
 
 type Binding = 'classic' | 'native';
 const BINDINGS: readonly Binding[] = ['classic', 'native'];
@@ -136,9 +128,11 @@ describe('compiler contract', () => {
     await withViews((views) => {
       for (const binding of BINDINGS) {
         const { view } = views[binding];
-        const semantics = groupedOf(view.semantics);
+        const { semantics } = view;
         expect(typeof semantics.symbolsAt, `${binding} has symbolsAt`).toBe('function');
-        const nodes = identifiersOf(view);
+        // The calls of `main` name no symbol: they sit between the identifiers that do.
+        const silent = walk(view, fileNamed(view, FIXTURE_ROOT, 'main')).filter((node) => view.syntax.is(node, 'CallExpression'));
+        const nodes = [...identifiersOf(view), ...silent];
         const grouped = semantics.symbolsAt(nodes);
         expect(grouped, binding).toHaveLength(nodes.length);
         expect(grouped.filter((symbol) => symbol !== undefined).length, `${binding} names some symbols`).toBeGreaterThan(0);
@@ -153,7 +147,7 @@ describe('compiler contract', () => {
     await withViews((views) => {
       for (const binding of BINDINGS) {
         const { view } = views[binding];
-        const semantics = groupedOf(view.semantics);
+        const { semantics } = view;
         expect(typeof semantics.typesAt, `${binding} has typesAt`).toBe('function');
         const nodes = identifiersOf(view);
         const grouped = semantics.typesAt(nodes);
@@ -168,7 +162,7 @@ describe('compiler contract', () => {
     await withViews((views) => {
       for (const binding of BINDINGS) {
         const { view } = views[binding];
-        const semantics = groupedOf(view.semantics);
+        const { semantics } = view;
         expect(typeof semantics.typesOfSymbols, `${binding} has typesOfSymbols`).toBe('function');
         const symbols = identifiersOf(view).flatMap((node) => semantics.symbolAt(node) ?? []);
         expect(symbols.length, `${binding} names some symbols`).toBeGreaterThan(0);

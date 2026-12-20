@@ -221,6 +221,26 @@ export class InjectionParser {
     return this.parseProvided(obj, sourceFile, props, { read, useFactory });
   }
 
+  /**
+   * Asks the checker once for what the registrations will read: the symbol and the type of each named `token`, the symbol of each
+   * named `provider`. The reads that follow find the answers on the view, so a list of registrations costs a request, not one per entry.
+   */
+  readAhead(registrations: readonly ts.ObjectLiteralExpression[]): void {
+    const named = (node: ts.Expression): boolean => this.syntax.is(node, 'Identifier') || this.syntax.is(node, 'PropertyAccessExpression');
+    const tokens: ts.Expression[] = [];
+    const providers: ts.Expression[] = [];
+    for (const registration of registrations) {
+      for (const property of children<ts.ObjectLiteralElementLike>(this.syntax, registration, 'properties')) {
+        const entry = this.plainAssignment(property);
+        if (entry === undefined || !named(entry.initializer)) continue;
+        if (entry.name === 'token') tokens.push(entry.initializer);
+        else if (entry.name === 'provider') providers.push(entry.initializer);
+      }
+    }
+    if (tokens.length + providers.length > 0) this.semantics.symbolsAt([...tokens, ...providers]);
+    if (tokens.length > 0) this.semantics.typesAt(tokens);
+  }
+
   /** The properties of a registration, in the order they are written. The first one that is not read is the error. */
   private readProperties(obj: ts.ObjectLiteralExpression, sourceFile: ts.SourceFile, marker: ConfigMarker): RegistrationProps | LocatedError {
     const props: RegistrationProps = {
