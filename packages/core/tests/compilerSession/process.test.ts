@@ -1,12 +1,14 @@
 import { afterEach, expect, it } from 'vitest';
 import { Analyzer } from '../../src/analyzer/Analyzer';
+import { createNativeBinding } from '../../src/bindings/typescript-native';
 import { CompilerSessionClosedError, CompilerViewClosedError } from '../../src/compiler';
-import { aliveNow, container, exited, openProject, pidOf, releaseProjects } from './open';
+import { analyse, aliveNow, container, exited, mkdtempProject, openProject, pidOf, registered, releaseProjects } from './open';
 
 // Acceptance line -> test:
 // A3 native session ends its process after a build
 // A3 native session ends its process after a failed analysis
 // A3 native session keeps one pid over three updates then ends it
+// A3 native session ends its process when the client does not name it
 // A4 native view after close is not a snapshot error
 
 afterEach(releaseProjects);
@@ -38,16 +40,36 @@ it('native session ends its process after a failed analysis', async () => {
 it('native session keeps one pid over three updates then ends it', async () => {
   const project = await openProject('typescript-native', { 'a.ts': container('A') });
   const pid = pidOf(project.session);
-  const revisions = new Set<string>();
   for (const name of ['A1', 'A2', 'A3']) {
+    const built = project.session.stats().programsBuilt;
     project.session.update(project.file('a.ts'), container(name));
-    revisions.add(project.session.view().revision);
+    expect(registered(analyse(project)), `the analysis reads the text of ${name}`).toEqual([name]);
+    expect(project.session.stats().programsBuilt, `the update of ${name} built one program`).toBe(built + 1);
     expect(pidOf(project.session), `the pid after the update of ${name}`).toBe(pid);
     expect(aliveNow(pid), `the process after the update of ${name}`).toBe(true);
   }
-  expect(revisions.size, 'each update forced a rebuild').toBe(3);
   project.session.close();
   expect(await exited(pid), 'the process is gone after three updates').toBe(true);
+});
+
+it('native session ends its process when the client does not name it', async () => {
+  const sync = await import('typescript-native/sync');
+  const ast = await import('typescript-native/ast');
+  const is = await import('typescript-native/ast/is');
+  const fs = await import('typescript-native/fs');
+  // A client of another shape: no `client.channel.child`. The session cannot name its process, and must not leave it running.
+  let closes = 0;
+  class UnnamedProcess {
+    close(): void {
+      closes += 1;
+    }
+  }
+  const binding = createNativeBinding({ sync: { ...sync, API: UnnamedProcess }, ast, is, fs });
+  const dir = mkdtempProject();
+  expect(() => binding.openSession({ options: {}, fileNames: [], root: dir }), 'openSession refuses a client it cannot name').toThrow(
+    /does not name its compiler process/,
+  );
+  expect(closes, 'the client was closed before the throw').toBe(1);
 });
 
 it('native view after close is not a snapshot error', async () => {
