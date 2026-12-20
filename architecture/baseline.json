@@ -275,9 +275,6 @@
       }
     },
     "cli": {
-      "DiagnosticRelatedInformation": {
-        "code": 1
-      },
       "ts": {
         "version": 2
       }

@@ -20,10 +20,10 @@ import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Analyzer, containerLookupOf, snapshotFor } from '@djodjonx/neosyringe-core/analyzer';
-import { SUPPORTED_TYPESCRIPT, installedCompiler, selectBinding, type CompilerBinding, type ProgramView, type ResolvedProject, type ViewHooks } from '@djodjonx/neosyringe-core/context';
+import { SUPPORTED_TYPESCRIPT, type CompilerBinding, type ProgramView, type ResolvedProject, type ViewHooks } from '@djodjonx/neosyringe-core/context';
 import { parseArgs, buildJsonReport, buildFatalReport, findUsageError, findDoctorUsageError, isDoctorCommand, CLI_USAGE, type CliArgs, type ReportCounts } from './report';
 import { renderTextReport } from './diagnostics';
-import { buildDoctorReport, doctorResult, probeMarkerBuild, renderDoctorText, runDoctor } from './doctor';
+import { buildDoctorReport, doctorResult, probeMarkerBuild, renderDoctorText, runDoctor, selectedBinding } from './doctor';
 import type { AnalysisError, ContainerLookup, DependencyGraph } from '@djodjonx/neosyringe-core/analyzer';
 import { renderRetentionReport, runExplain, writeRetentionReport } from './explain';
 import { exportGraphHtml, exportMermaid } from './graphExport';
@@ -122,8 +122,7 @@ function usageOutcome(argv: string[], args: CliArgs): number | undefined {
 
 /** The binding of the TypeScript installed beside this tool, which is not always the one beside core. 1 when it is unsupported. */
 function selectCompiler(args: CliArgs): CompilerBinding | number {
-  const compiler = installedCompiler(import.meta.url);
-  const selected = selectBinding({ version: compiler.version, module: compiler });
+  const selected = selectedBinding();
   if ('unsupported' in selected) {
     reportFailure(args, selected.unsupported);
     return 1;
