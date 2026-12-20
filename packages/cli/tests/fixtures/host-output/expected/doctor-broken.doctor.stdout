@@ -1,6 +1,7 @@
 NeoSyringe doctor
 ERROR    typescript: typescript is not installed in this project or above it.
   Fix: Install it: npm install -D typescript
+ok       binding: the compiler binding in use is typescript-classic.
 ERROR    neosyringe-packages: no NeoSyringe package is installed in this project or above it.
   Fix: Install the runtime and the build plugin: npm install @djodjonx/neosyringe && npm install -D @djodjonx/neosyringe-plugin
 unknown  package-exports: no NeoSyringe package was resolved, so there is no export to check.

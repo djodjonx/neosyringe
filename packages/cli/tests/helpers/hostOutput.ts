@@ -53,7 +53,7 @@ export function normalize(text: string, temporary?: string): string {
   return result.replace(/\b\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\b/g, '<semver>');
 }
 
-function treeOf(directory: string): Set<string> {
+export function treeOf(directory: string): Set<string> {
   const found = new Set<string>();
   const walk = (current: string): void => {
     for (const entry of readdirSync(current, { withFileTypes: true })) {
