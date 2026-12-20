@@ -22,8 +22,10 @@ export function startProcess(compiler: NativeCompiler, options: { cwd: string; f
 
 /** The id of the process behind a client of `typescript/sync`: the way to it is the channel its client holds. */
 export function processIdOf(api: NativeApi): number {
-  const channel: unknown = Reflect.get(Reflect.get(api, 'client') as object, 'channel');
-  const pid: unknown = Reflect.get(Reflect.get(channel as object, 'child') as object, 'pid');
+  const pid: unknown = ['client', 'channel', 'child', 'pid'].reduce<unknown>(
+    (holder, name) => (typeof holder === 'object' && holder !== null ? Reflect.get(holder, name) : undefined),
+    api,
+  );
   if (typeof pid !== 'number') throw new Error('The 7.1 client does not name its compiler process.');
   return pid;
 }

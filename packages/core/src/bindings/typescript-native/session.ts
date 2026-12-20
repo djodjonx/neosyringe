@@ -33,7 +33,6 @@ function isInstalledPath(file: string): boolean {
  */
 class NativeSession implements CompilerSession {
   closed = false;
-  readonly pid: number;
   readonly #compiler: NativeCompiler;
   readonly #cwd: string;
   readonly #options: object;
@@ -91,13 +90,19 @@ class NativeSession implements CompilerSession {
         removeFile: noop,
       },
     });
-    this.pid = processIdOf(this.#api);
     try {
+      // A client that cannot name its process is refused here, with the process closed.
+      processIdOf(this.#api);
       this.#refuseOptions(this.#build());
     } catch (error) {
       this.close();
       throw error;
     }
+  }
+
+  /** The id of the process, read from the client each time: a session that ever started a second one would show it. */
+  get pid(): number {
+    return processIdOf(this.#api);
   }
 
   #key(file: string): string {
