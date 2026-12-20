@@ -21,9 +21,10 @@ function translate(error: unknown, operation: string): unknown {
 
 /**
  * A view of one native program. `close()` makes every later call throw. It does not dispose the snapshot: the opener does,
- * and a call after that throws the same error.
+ * and a call after that throws the same error. `owned` is the revision the owner of the view keeps (a session counts its own
+ * changes); without it, a hash of every file name and content hash.
  */
-export function createView(compiler: NativeCompiler, program: NativeProgram): ProgramView {
+export function createView(compiler: NativeCompiler, program: NativeProgram, owned?: string): ProgramView {
   let closed = false;
   const before = (): void => {
     if (closed) throw new CompilerViewClosedError();
@@ -43,7 +44,7 @@ export function createView(compiler: NativeCompiler, program: NativeProgram): Pr
   const view: ProgramView = {
     get revision() {
       before();
-      return revisionOf(sourceFiles().flatMap((file) => [file.fileName, Reflect.get(file, 'contentHash') as string]));
+      return owned ?? revisionOf(sourceFiles().flatMap((file) => [file.fileName, Reflect.get(file, 'contentHash') as string]));
     },
     syntax: guarded(createSyntax(compiler), before, translate, 'syntax'),
     semantics: guarded(createSemantics(compiler, program), before, translate, 'semantics'),
