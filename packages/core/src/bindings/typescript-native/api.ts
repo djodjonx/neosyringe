@@ -89,9 +89,67 @@ export interface NativeProgram {
   isSourceFileDefaultLibrary(file: NativeFile): boolean;
 }
 
+/** A diagnostic of the compiler process: the part a session reads. */
+export interface NativeDiagnostic {
+  readonly fileName?: string;
+  readonly code: number;
+  readonly category: number;
+  readonly text: string;
+}
+
+/** What `parseConfigFile` gives: the options as the compiler's own numeric object, the files the tsconfig lists. */
+export interface NativeConfig {
+  readonly fileNames: readonly string[];
+  readonly options: object;
+  readonly errors: readonly NativeDiagnostic[];
+}
+
+/** A program the session built from its own roots and options (`createPrograms`), not opened from a tsconfig. */
+export interface NativeSessionProgram extends NativeProgram {
+  getProgramDiagnostics(): readonly NativeDiagnostic[];
+  getResolvedModuleFromModuleSpecifier(specifier: NativeNode, fileName: string): { readonly resolvedFileName?: string } | undefined;
+}
+
+export interface NativeSnapshot {
+  readonly operation: { readonly createdPrograms: readonly NativeSessionProgram[] };
+  dispose(): void;
+}
+
+/** The host filesystem callbacks the process calls back. The 7.1 client wants all eight; `serverFS` names what stays with the process. */
+export interface NativeFileSystem {
+  readFile(fileName: string): string | undefined;
+  fileExists(fileName: string): boolean;
+  directoryExists: unknown;
+  getAccessibleEntries: unknown;
+  realpath: unknown;
+  stat: unknown;
+  writeFile: unknown;
+  removeFile: unknown;
+}
+
+/** One compiler process, spoken to through `typescript/sync`. */
+export interface NativeApi {
+  parseConfigFile(file: string): NativeConfig;
+  createSnapshot(params: {
+    createPrograms: readonly { rootFiles: readonly string[]; compilerOptions: object }[];
+  }): NativeSnapshot;
+  close(): void;
+}
+
 /** The three modules the binding is given. The enums are read by name, so no number is ever written in core. */
 export interface NativeCompiler {
-  readonly sync: { readonly SymbolFlags: object; readonly TypeFlags: object; readonly ElementFlags: object; readonly ModifierFlags: object; readonly TypeFormatFlags: object };
+  readonly sync: {
+    readonly SymbolFlags: object;
+    readonly TypeFlags: object;
+    readonly ElementFlags: object;
+    readonly ModifierFlags: object;
+    readonly TypeFormatFlags: object;
+    readonly DiagnosticCategory: object;
+    /** The client of a compiler process. Only a session and `readProject` start one, through `startProcess`. */
+    readonly API: new (options: never) => object;
+  };
   readonly ast: { readonly SyntaxKind: object; readonly NodeFlags: object; readonly getNameOfDeclaration: (node: never) => unknown };
   readonly is: { readonly isExpression: (node: never) => boolean };
+  /** `typescript/fs`: the names a session gives the process for the callbacks it serves itself. Only `openSession` reads it. */
+  readonly fs: { readonly serverFS: { readonly useOS: symbol; readonly noop: symbol } };
 }

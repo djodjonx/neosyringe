@@ -68,6 +68,7 @@ export async function openNative(): Promise<OpenNative> {
   const sync = await import('typescript-native/sync');
   const ast = await import('typescript-native/ast');
   const is = await import('typescript-native/ast/is');
+  const fs = await import('typescript-native/fs');
   const api = new sync.API({ cwd: FIXTURE_ROOT });
   const config = `${FIXTURE_ROOT}/tsconfig.json`;
   let snapshotOpen = true;
@@ -99,7 +100,7 @@ export async function openNative(): Promise<OpenNative> {
   try {
     const project = snapshot.getProjects()[0];
     if (project === undefined) throw new Error('the native fixture project did not open');
-    const view = createNative({ sync, ast, is }).viewOf(project.program as unknown as NativeProgram);
+    const view = createNative({ sync, ast, is, fs }).viewOf(project.program as unknown as NativeProgram);
     return {
       view,
       disposeSnapshot,

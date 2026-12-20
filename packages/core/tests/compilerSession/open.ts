@@ -38,8 +38,7 @@ export async function loadNative(): Promise<NativeSessionBinding> {
   const ast = await import('typescript-native/ast');
   const is = await import('typescript-native/ast/is');
   const fs = await import('typescript-native/fs');
-  // The fourth module is what a session needs to serve its own files; a binding that does not take it ignores it.
-  return createNativeBinding({ sync, ast, is, fs } as Parameters<typeof createNativeBinding>[0]) as unknown as NativeSessionBinding;
+  return createNativeBinding({ sync, ast, is, fs });
 }
 
 const sessions: CompilerSession[] = [];

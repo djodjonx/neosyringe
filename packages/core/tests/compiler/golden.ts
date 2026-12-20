@@ -130,6 +130,7 @@ export async function runCorpus(): Promise<CaseResult[]> {
   const sync = await import('typescript-native/sync');
   const ast = await import('typescript-native/ast');
   const is = await import('typescript-native/ast/is');
+  const fs = await import('typescript-native/fs');
   const scratch = mkdtempSync(path.join(tmpdir(), 'neosyringe-binding-'));
   const api = new sync.API({ cwd: GOLDEN_ROOT });
   try {
@@ -150,7 +151,7 @@ export async function runCorpus(): Promise<CaseResult[]> {
         if (project === undefined) throw new Error(`${golden.name}: the native project did not open`);
         const program = project.program as unknown as NativeProgram;
         const roots = project.program.getRootFileNames().map(storedPath);
-        const view = createNative({ sync, ast, is }).viewOf(program);
+        const view = createNative({ sync, ast, is, fs }).viewOf(program);
         try {
           results.push({ name: golden.name, classic, native: outcomeOf(view, golden, roots) });
         } finally {
