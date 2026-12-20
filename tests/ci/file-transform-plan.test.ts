@@ -121,11 +121,16 @@ describe('file transform plan', () => {
     const measured = measure(root).compilerSurface as Surface;
     // `Syntax.startWithDocOf` reads `Node.getStart(file, true)` and `Semantics.typeTextAt` reads `typeToString(type, node, flags)`: both
     // reads left the analyzer for the bindings, one read each in the classic binding and one in the native binding. Nothing else may grow.
+    // `getSymbolAtLocation`, `getTypeAtLocation` and `getTypeOfSymbol` are the three native array reads behind `symbolsAt`, `typesAt` and
+    // `typesOfSymbols`: one new call site each in the native binding, beside the single read.
     const allowed: Record<string, number> = {
       'bindings Node.getSourceFile': 6,
       'bindings Node.getStart': 3,
       'bindings TypeChecker.typeToString': 2,
       'bindings ts.TypeFormatFlags': 2,
+      'bindings TypeChecker.getSymbolAtLocation': 2,
+      'bindings TypeChecker.getTypeAtLocation': 2,
+      'bindings TypeChecker.getTypeOfSymbol': 2,
     };
     expect(stored, 'the stored surface is the measured one').toEqual(measured);
     for (const [label, surface] of [['baseline.json', stored], ['measure()', measured]] as const) {
