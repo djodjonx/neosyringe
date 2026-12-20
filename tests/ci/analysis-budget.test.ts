@@ -104,7 +104,7 @@ describe('analysis budget', () => {
 
   it('a report at factor passes and at factor + 0.01 fails', async () => {
     const { checkAnalysis, factorOf, LARGE_PROJECT } = await lib();
-    const budget = budgetOf([1.8, 2.0, 2.1, 1.9, 2.05], null);
+    const budget = budgetOf([1.8, 2.0, 2.1, 1.9, 2.05, 1.5, 1.6, 1.7], null);
     const factor = factorOf(budget.runs);
     expect(factor).toBe(2.1);
     const sound: Budget = { ...budget, factor };
@@ -122,22 +122,22 @@ describe('analysis budget', () => {
     expect(typed.lines.join('\n')).toMatch(/factor/);
   });
 
-  it('a budget with fewer than five runs fails', async () => {
+  it('a budget with fewer than eight runs fails', async () => {
     const { checkAnalysis, LARGE_PROJECT, MIN_RUNS } = await lib();
-    expect(MIN_RUNS).toBe(5);
-    const four = budgetOf([1.8, 2.0, 2.1, 1.9], 2.1);
-    const verdict = checkAnalysis(reportAt(LARGE_PROJECT, 1.0), four);
+    expect(MIN_RUNS).toBe(8);
+    const seven = budgetOf([1.8, 2.0, 2.1, 1.9, 2.05, 1.5, 1.6], 2.1);
+    const verdict = checkAnalysis(reportAt(LARGE_PROJECT, 1.0), seven);
     expect(verdict.failed).toBe(true);
-    expect(verdict.lines.join('\n')).toMatch(/at least 5 runs/);
+    expect(verdict.lines.join('\n')).toMatch(/at least 8 runs/);
     const none = checkAnalysis(reportAt(LARGE_PROJECT, 1.0), { runs: [], factor: null });
     expect(none.failed).toBe(true);
-    const five = checkAnalysis(reportAt(LARGE_PROJECT, 1.0), budgetOf([1.8, 2.0, 2.1, 1.9, 2.05], 2.1));
-    expect(five.failed, five.lines.join('\n')).toBe(false);
+    const eight = checkAnalysis(reportAt(LARGE_PROJECT, 1.0), budgetOf([1.8, 2.0, 2.1, 1.9, 2.05, 1.5, 1.6, 1.7], 2.1));
+    expect(eight.failed, eight.lines.join('\n')).toBe(false);
   });
 
   it('a missing or invalid row fails with a message', async () => {
     const { checkAnalysis, LARGE_PROJECT } = await lib();
-    const budget = budgetOf([1.8, 2.0, 2.1, 1.9, 2.05], 2.1);
+    const budget = budgetOf([1.8, 2.0, 2.1, 1.9, 2.05, 1.5, 1.6, 1.7], 2.1);
     const failure = (report: unknown): string => {
       const verdict = checkAnalysis(report, budget);
       expect(verdict.failed, JSON.stringify(report)).toBe(true);
@@ -173,12 +173,14 @@ describe('analysis budget', () => {
     expect(failure({ rows: [] })).toMatch(/ANALYSIS_REPORT_INVALID/);
   });
 
-  it('the stored budget holds five runs and gates the real ratio', async () => {
+  it('the stored budget holds eight runs and gates the real ratio', async () => {
     const { ANALYSIS_BUDGET, LARGE_PROJECT, MIN_RUNS, checkAnalysis } = await lib();
     // A budget with fewer runs turns the job into a report: the pull request must not merge in that state.
     expect(ANALYSIS_BUDGET.runs.length, 'runs stored in scripts/ci/lib/analysis-budget.mjs').toBeGreaterThanOrEqual(MIN_RUNS);
     const factor = ANALYSIS_BUDGET.factor;
     if (factor === null) throw new Error('the stored budget has no factor');
+    // The user does not accept a native analysis five times the classic one.
+    expect(factor).toBeLessThanOrEqual(5);
     const at = checkAnalysis(reportAt(LARGE_PROJECT, factor), ANALYSIS_BUDGET);
     expect(at.failed, at.lines.join('\n')).toBe(false);
     expect(checkAnalysis(reportAt(LARGE_PROJECT, factor + 0.01), ANALYSIS_BUDGET).failed).toBe(true);
@@ -213,8 +215,8 @@ describe('analysis budget', () => {
     // The job runs on a pull request.
     const triggers = isRecord(workflow.on) ? workflow.on : {};
     expect(Object.keys(triggers)).toContain('pull_request');
-    // Report-only while the budget holds fewer than five runs; failing over the budget once it holds them.
-    expect(check.run.includes('--report-only'), 'report-only exactly while the budget holds fewer than five runs').toBe(ANALYSIS_BUDGET.runs.length < MIN_RUNS);
+    // Report-only while the budget holds fewer than eight runs; failing over the budget once it holds them.
+    expect(check.run.includes('--report-only'), 'report-only exactly while the budget holds fewer than eight runs').toBe(ANALYSIS_BUDGET.runs.length < MIN_RUNS);
     const manifest: unknown = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
     const scripts = isRecord(manifest) && isRecord(manifest.scripts) ? manifest.scripts : {};
     expect(scripts['bench:analysis']).toBe('node tests/bench/analysis-cost.mjs');
