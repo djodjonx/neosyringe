@@ -173,6 +173,17 @@ describe('analysis budget', () => {
     expect(failure({ rows: [] })).toMatch(/ANALYSIS_REPORT_INVALID/);
   });
 
+  it('the stored budget holds five runs and gates the real ratio', async () => {
+    const { ANALYSIS_BUDGET, LARGE_PROJECT, MIN_RUNS, checkAnalysis } = await lib();
+    // A budget with fewer runs turns the job into a report: the pull request must not merge in that state.
+    expect(ANALYSIS_BUDGET.runs.length, 'runs stored in scripts/ci/lib/analysis-budget.mjs').toBeGreaterThanOrEqual(MIN_RUNS);
+    const factor = ANALYSIS_BUDGET.factor;
+    if (factor === null) throw new Error('the stored budget has no factor');
+    const at = checkAnalysis(reportAt(LARGE_PROJECT, factor), ANALYSIS_BUDGET);
+    expect(at.failed, at.lines.join('\n')).toBe(false);
+    expect(checkAnalysis(reportAt(LARGE_PROJECT, factor + 0.01), ANALYSIS_BUDGET).failed).toBe(true);
+  });
+
   it('the document lists every run id of the budget', async () => {
     const { ANALYSIS_BUDGET, documentProblems } = await lib();
     expect(existsSync(docFile), 'contributing/benchmarks/analysis-budget.md exists').toBe(true);
