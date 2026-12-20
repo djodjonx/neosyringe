@@ -567,7 +567,7 @@ describe('G07 checkIntegration', () => {
 });
 
 describe('G07 runDoctor', () => {
-  it('G07-P5 runs the five checks in order, read-only, on a project with a typescript and a tsconfig', () => {
+  it('G07-P5 runs the six checks in order, read-only, on a project with a typescript and a tsconfig', () => {
     const dir = temp();
     write(dir, 'tsconfig.json', JSON.stringify({ compilerOptions: { strict: true }, include: ['src'] }));
     write(dir, 'src/a.ts', 'export const a = 1;');
@@ -575,7 +575,7 @@ describe('G07 runDoctor', () => {
     symlinkSync(path.resolve(__dirname, '../../../node_modules/typescript'), path.join(dir, 'node_modules/typescript'), 'junction');
     const result = runDoctor({ cwd: dir });
 
-    expect(result.checks.map((item) => item.id)).toEqual(['typescript', 'neosyringe-packages', 'package-exports', 'tsconfig', 'integration']);
+    expect(result.checks.map((item) => item.id)).toEqual(['typescript', 'binding', 'neosyringe-packages', 'package-exports', 'tsconfig', 'integration']);
     expect(result.checks.find((item) => item.id === 'typescript')?.status).toBe('ok');
     expect(result.checks.find((item) => item.id === 'tsconfig')?.status).toBe('ok');
     expect(result.checks.find((item) => item.id === 'neosyringe-packages')?.status).toBe('error');
@@ -609,7 +609,7 @@ describe('empty tsconfig', () => {
 });
 
 describe('G102 typescript outside the range', () => {
-  const ids = ['typescript', 'neosyringe-packages', 'package-exports', 'tsconfig', 'integration'];
+  const ids = ['typescript', 'binding', 'neosyringe-packages', 'package-exports', 'tsconfig', 'integration'];
 
   function unsupportedProject(): string {
     const dir = temp();

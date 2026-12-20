@@ -571,6 +571,21 @@ describe('CI workflows', () => {
     }
   });
 
+  it('TypeScript 7.1 job runs the CLI suite on 7.1.2 after the build', () => {
+    const job = loadJobs('.github/workflows/ci.yml')['typescript-7-1'];
+    expect(job?.name).toBe('TypeScript 7.1');
+    if (!job) return;
+    const commands = runs(job);
+    const suite = 'pnpm --filter @djodjonx/neosyringe-cli exec vitest run tests/cli-on-ts71.test.ts';
+    const buildAt = commands.indexOf('pnpm build');
+    const suiteAt = commands.indexOf(suite);
+    expect(buildAt).toBeGreaterThanOrEqual(0);
+    expect(suiteAt, suite).toBeGreaterThan(buildAt);
+    const step = job.steps.find((one) => one.run === suite);
+    expect(step?.if, suite).toBeUndefined();
+    expect(step?.continueOnError, suite).toBe(false);
+  });
+
   it('consumer-types and typescript-6 jobs run the distinct scale commands', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     const consumer = runs(jobs['consumer-types']!);
