@@ -248,7 +248,8 @@ describe('grouped reads on the native binding', { timeout: 120_000 }, () => {
       'export class Base {}',
       'export namespace NS { export class Thing {} }',
       'import Alias = NS.Thing;',
-      'export const list: Array<Base> = [];',
+      'export class Box<T> { constructor(readonly value: T) {} }',
+      'export const box: Box<Base> = new Box(new Base());',
       'export const alias: Alias = new Alias();',
       '',
     ].join('\n');
@@ -259,7 +260,7 @@ describe('grouped reads on the native binding', { timeout: 120_000 }, () => {
       if (file === undefined) throw new Error('the project has no main.ts');
       const nodes = walk(view, view.rootOf(file));
       const aliasName = nodes.find((node) => view.syntax.is(node, 'ImportEqualsDeclaration'));
-      const arrayNode = nodes.find((node) => view.syntax.is(node, 'TypeReference') && view.syntax.textOf(node).startsWith('Array'));
+      const arrayNode = nodes.find((node) => view.syntax.is(node, 'TypeReference') && view.syntax.textOf(node).startsWith('Box'));
       if (aliasName === undefined || arrayNode === undefined) throw new Error('the project lacks the nodes of the case');
       const alias = view.semantics.symbolAt(view.syntax.nameOfDeclaration(aliasName) as NodeRef);
       expect(alias, 'the import alias has a symbol').toBeDefined();
@@ -272,7 +273,7 @@ describe('grouped reads on the native binding', { timeout: 120_000 }, () => {
       expect(opened.handles.getAliasedSymbol, 'the second aliasedSymbol sends no request').toHaveLength(1);
 
       const type = view.semantics.typeFromTypeNode(arrayNode);
-      expect(view.semantics.typeText(type)).toBe('Array<Base>');
+      expect(view.semantics.typeText(type)).toBe('Box<Base>');
       expect(opened.handles.getTypeFromTypeNode, 'the first typeFromTypeNode sends one request').toHaveLength(1);
       expect(view.semantics.typeFromTypeNode(arrayNode), 'the second answer is the first').toBe(type);
       expect(opened.handles.getTypeFromTypeNode, 'the second typeFromTypeNode sends no request').toHaveLength(1);
