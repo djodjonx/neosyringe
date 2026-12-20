@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { NodeRef, ProgramView } from '../../src/compiler';
+import type { NodeRef, ProgramView, Semantics, SymbolRef, TypeRef } from '../../src/compiler';
 import { FIXTURE_ROOT, loadClosedError, openClassic, openNative, type OpenView } from './open';
 import { assertEveryOperation, fileNamed, identifiersNamed, observe, walk } from './observe';
 
@@ -24,6 +24,14 @@ function factsOf(name: 'SymbolFact' | 'TypeFact'): string[] {
 // One expected-answers file for every binding. It was written from the classic binding, read by hand, and the native binding
 // has to give the same answers on every line.
 const expected: Expected = JSON.parse(readFileSync(path.join(import.meta.dirname, 'expected.json'), 'utf8'));
+
+/** The grouped reads, named here until the port declares them: a binding that lacks one fails the `typeof` check, not a call. */
+interface GroupedReads {
+  symbolsAt(nodes: readonly NodeRef[]): readonly (SymbolRef | undefined)[];
+  typesAt(nodes: readonly NodeRef[]): readonly TypeRef[];
+  typesOfSymbols(symbols: readonly SymbolRef[]): readonly TypeRef[];
+}
+const groupedOf = (semantics: Semantics): Semantics & GroupedReads => semantics as Semantics & GroupedReads;
 
 type Binding = 'classic' | 'native';
 const BINDINGS: readonly Binding[] = ['classic', 'native'];
@@ -116,6 +124,58 @@ describe('compiler contract', () => {
         expect(renamed).not.toBe(direct);
         expect(semantics.aliasedSymbol(renamed as NonNullable<typeof renamed>)).toBe(semantics.aliasedSymbol(direct as NonNullable<typeof direct>));
         expect(view.sourceFile(`${FIXTURE_ROOT}/src/main.ts`)).toBe(view.sourceFile(`${FIXTURE_ROOT}/src/main.ts`));
+      }
+    });
+  });
+
+  /** Every identifier of the `main`, `types` and `lib` files of the fixture, in walk order: some name a symbol, some do not. */
+  const identifiersOf = (view: ProgramView): NodeRef[] =>
+    ['main', 'types', 'lib'].flatMap((name) => walk(view, fileNamed(view, FIXTURE_ROOT, name)).filter((node) => view.syntax.is(node, 'Identifier')));
+
+  it('grouped symbolsAt answers like symbolAt on both bindings', async () => {
+    await withViews((views) => {
+      for (const binding of BINDINGS) {
+        const { view } = views[binding];
+        const semantics = groupedOf(view.semantics);
+        expect(typeof semantics.symbolsAt, `${binding} has symbolsAt`).toBe('function');
+        const nodes = identifiersOf(view);
+        const grouped = semantics.symbolsAt(nodes);
+        expect(grouped, binding).toHaveLength(nodes.length);
+        expect(grouped.filter((symbol) => symbol !== undefined).length, `${binding} names some symbols`).toBeGreaterThan(0);
+        expect(grouped.some((symbol) => symbol === undefined), `${binding} leaves some nodes with no symbol`).toBe(true);
+        nodes.forEach((node, index) => expect(grouped[index], `${binding} node ${index}`).toBe(semantics.symbolAt(node)));
+        expect(semantics.symbolsAt([]), binding).toEqual([]);
+      }
+    });
+  });
+
+  it('grouped typesAt answers like typeAt on both bindings', async () => {
+    await withViews((views) => {
+      for (const binding of BINDINGS) {
+        const { view } = views[binding];
+        const semantics = groupedOf(view.semantics);
+        expect(typeof semantics.typesAt, `${binding} has typesAt`).toBe('function');
+        const nodes = identifiersOf(view);
+        const grouped = semantics.typesAt(nodes);
+        expect(grouped, binding).toHaveLength(nodes.length);
+        nodes.forEach((node, index) => expect(grouped[index], `${binding} node ${index}`).toBe(semantics.typeAt(node)));
+        expect(semantics.typesAt([]), binding).toEqual([]);
+      }
+    });
+  });
+
+  it('grouped typesOfSymbols answers like typeOfSymbol on both bindings', async () => {
+    await withViews((views) => {
+      for (const binding of BINDINGS) {
+        const { view } = views[binding];
+        const semantics = groupedOf(view.semantics);
+        expect(typeof semantics.typesOfSymbols, `${binding} has typesOfSymbols`).toBe('function');
+        const symbols = identifiersOf(view).flatMap((node) => semantics.symbolAt(node) ?? []);
+        expect(symbols.length, `${binding} names some symbols`).toBeGreaterThan(0);
+        const grouped = semantics.typesOfSymbols(symbols);
+        expect(grouped, binding).toHaveLength(symbols.length);
+        symbols.forEach((symbol, index) => expect(grouped[index], `${binding} symbol ${index}`).toBe(semantics.typeOfSymbol(symbol)));
+        expect(semantics.typesOfSymbols([]), binding).toEqual([]);
       }
     });
   });
