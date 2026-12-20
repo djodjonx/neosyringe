@@ -378,4 +378,144 @@ describe('grouped reads on the native binding', { timeout: 120_000 }, () => {
     const third = await planCounts(after.join('\n'));
     expect(third.error).toMatch(/at .*main\.ts:6:18\. /);
   });
+
+  describe('native view keeps the single reads that still sent a request', () => {
+    const SOURCE = [
+      'export class Base {}',
+      'export namespace NS { export class Thing {} }',
+      'import Alias = NS.Thing;',
+      'declare global { interface Array<T> { length: number } }',
+      'export const list: Array<Base> = new Array<Base>();',
+      'export const one: Base = new Base();',
+      '',
+    ].join('\n');
+
+    /** Opens `SOURCE`, and gives the request count of `method` and the nodes of the case. */
+    async function openCase(): Promise<{ opened: Opened; sent: (method: string) => number; nodes: NodeRef[] }> {
+      const opened = await openCounted(SOURCE);
+      const file = opened.view.sourceFile(opened.file);
+      if (file === undefined) {
+        opened.close();
+        throw new Error('the project has no main.ts');
+      }
+      return { opened, sent: (method) => opened.requests[method] ?? 0, nodes: walk(opened.view, opened.view.rootOf(file)) };
+    }
+
+    it('native typeIs array keeps its answer per type', async () => {
+      const { opened, sent, nodes } = await openCase();
+      try {
+        const { view } = opened;
+        const reference = (text: string): NodeRef | undefined => nodes.find((node) => view.syntax.is(node, 'TypeReference') && view.syntax.textOf(node) === text);
+        const arrayNode = reference('Array<Base>');
+        const plainNode = reference('Base');
+        if (arrayNode === undefined || plainNode === undefined) throw new Error('the project lacks the type references of the case');
+        const array = view.semantics.typeFromTypeNode(arrayNode);
+        const plain = view.semantics.typeFromTypeNode(plainNode);
+        expect(view.semantics.typeIs(array, 'array'), 'the array type is an array').toBe(true);
+        expect(sent('isArrayType'), 'the first read of an array type sends one request').toBe(1);
+        expect(view.semantics.typeIs(array, 'array'), 'the array type is still an array').toBe(true);
+        expect(sent('isArrayType'), 'the second read of an array type sends no request').toBe(1);
+        expect(view.semantics.typeIs(plain, 'array'), 'a class type is no array').toBe(false);
+        expect(sent('isArrayType'), 'the first read of a non-array type sends one request').toBe(2);
+        expect(view.semantics.typeIs(plain, 'array'), 'a class type is still no array').toBe(false);
+        expect(sent('isArrayType'), 'the second read of a non-array type sends no request, a false answer is kept').toBe(2);
+      } finally {
+        opened.close();
+      }
+    });
+
+    it('native typeOfSymbol at a location keeps its answer per symbol and location', async () => {
+      const { opened, sent, nodes } = await openCase();
+      try {
+        const { view } = opened;
+        const names = nodes.filter((node) => view.syntax.is(node, 'Identifier') && view.syntax.literalTextOf(node) === 'Base');
+        const [name, other] = names;
+        if (name === undefined || other === undefined) throw new Error('the project lacks the nodes of the case');
+        const symbol = view.semantics.symbolAt(name);
+        if (symbol === undefined) throw new Error('the class name has no symbol');
+        const type = view.semantics.typeOfSymbol(symbol, name);
+        expect(sent('getTypeOfSymbolAtLocation'), 'the first read sends one request').toBe(1);
+        expect(view.semantics.typeOfSymbol(symbol, name), 'the second answer is the first').toBe(type);
+        expect(sent('getTypeOfSymbolAtLocation'), 'the second read of one symbol and location sends no request').toBe(1);
+        view.semantics.typeOfSymbol(symbol, other);
+        expect(sent('getTypeOfSymbolAtLocation'), 'another location sends its own request').toBe(2);
+      } finally {
+        opened.close();
+      }
+    });
+
+    it('native immediateAliasOf keeps its answer per alias', async () => {
+      const { opened, sent, nodes } = await openCase();
+      try {
+        const { view } = opened;
+        const declaration = nodes.find((node) => view.syntax.is(node, 'ImportEqualsDeclaration'));
+        if (declaration === undefined) throw new Error('the project lacks the import alias');
+        const alias = view.semantics.symbolAt(view.syntax.nameOfDeclaration(declaration) as NodeRef);
+        if (alias === undefined) throw new Error('the import alias has no symbol');
+        const target = view.semantics.immediateAliasOf(alias);
+        expect(target === undefined ? undefined : view.semantics.nameOf(target), 'the alias points at NS.Thing').toBeDefined();
+        expect(sent('getImmediateAliasedSymbol'), 'the first read sends one request').toBe(1);
+        expect(view.semantics.immediateAliasOf(alias), 'the second answer is the first').toBe(target);
+        expect(sent('getImmediateAliasedSymbol'), 'the second read sends no request').toBe(1);
+      } finally {
+        opened.close();
+      }
+    });
+
+    it('native exportsOf keeps its answer per module symbol', async () => {
+      const { opened, sent, nodes } = await openCase();
+      try {
+        const { view } = opened;
+        const declaration = nodes.find((node) => view.syntax.is(node, 'ModuleDeclaration'));
+        if (declaration === undefined) throw new Error('the project lacks the namespace');
+        const namespace = view.semantics.symbolAt(view.syntax.nameOfDeclaration(declaration) as NodeRef);
+        if (namespace === undefined) throw new Error('the namespace has no symbol');
+        const exported = view.semantics.exportsOf(namespace);
+        expect(exported.map((symbol) => view.semantics.nameOf(symbol)), 'the namespace exports Thing').toEqual(['Thing']);
+        expect(sent('getExportsOfModule'), 'the first read sends one request').toBe(1);
+        const again = view.semantics.exportsOf(namespace);
+        expect(sent('getExportsOfModule'), 'the second read sends no request').toBe(1);
+        expect(again, 'the second answer is the first').toBe(exported);
+      } finally {
+        opened.close();
+      }
+    });
+
+    it('native typeText keeps its answer per type', async () => {
+      const { opened, sent, nodes } = await openCase();
+      try {
+        const { view } = opened;
+        const node = nodes.find((candidate) => view.syntax.is(candidate, 'TypeReference') && view.syntax.textOf(candidate) === 'Array<Base>');
+        if (node === undefined) throw new Error('the project lacks the array type reference');
+        const type = view.semantics.typeFromTypeNode(node);
+        const text = view.semantics.typeText(type);
+        expect(text, 'the array type prints as Base[]').toBe('Base[]');
+        expect(sent('typeToString'), 'the first read sends one request').toBe(1);
+        expect(view.semantics.typeText(type), 'the second text is the first').toBe(text);
+        expect(sent('typeToString'), 'the second read sends no request').toBe(1);
+        expect(view.semantics.typeTextAt(type, node), 'typeTextAt still prints the type').toBe('Base[]');
+        expect(view.semantics.typeTextAt(type, node), 'typeTextAt is not kept').toBe('Base[]');
+        expect(sent('typeToString'), 'each typeTextAt sends its own request').toBe(3);
+      } finally {
+        opened.close();
+      }
+    });
+
+    it('native declaredTypeOf keeps its answer per symbol', async () => {
+      const { opened, sent, nodes } = await openCase();
+      try {
+        const { view } = opened;
+        const name = nodes.find((node) => view.syntax.is(node, 'Identifier') && view.syntax.literalTextOf(node) === 'Base');
+        if (name === undefined) throw new Error('the project lacks the class name');
+        const symbol = view.semantics.symbolAt(name);
+        if (symbol === undefined) throw new Error('the class name has no symbol');
+        const type = view.semantics.declaredTypeOf(symbol);
+        expect(sent('getDeclaredTypeOfSymbol'), 'the first read sends one request').toBe(1);
+        expect(view.semantics.declaredTypeOf(symbol), 'the second answer is the first').toBe(type);
+        expect(sent('getDeclaredTypeOfSymbol'), 'the second read sends no request').toBe(1);
+      } finally {
+        opened.close();
+      }
+    });
+  });
 });
