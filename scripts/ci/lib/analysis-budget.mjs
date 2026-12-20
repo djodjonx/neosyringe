@@ -19,9 +19,21 @@ export const MIN_RUNS = 8;
 // The attempts of one workflow run share its id (the `ANALYSIS_RUN` line prints it as runId), so `runId` here is the id of the job of each attempt,
 // the `<id>` of `gh run rerun --job`: it is the one id that tells the runs apart.
 // `factor` = the max ratio, rounded to hundredths then UP to 0.05 (`factorOf`). It is derived: a test refuses a factor that the runs do not give.
-// Empty until the job has run eight times on the rebased head (the runs measured before the grouped reads were discarded).
+// Eight runs of the Benchmark run 50647899152 (head aa86eeeb, on main f662a2a8); the runs measured before the grouped reads were discarded.
 // Do not raise it. A change that lowers the ratio records new runs here and in the document.
-export const ANALYSIS_BUDGET = Object.freeze({ runs: Object.freeze([]), factor: null });
+export const ANALYSIS_BUDGET = Object.freeze({
+  runs: Object.freeze([
+    { runId: 156282557484, nativeMs: 645.781, classicMs: 146.546, ratio: 4.4067 },
+    { runId: 156283856993, nativeMs: 523.766, classicMs: 133.827, ratio: 3.9138 },
+    { runId: 156285198612, nativeMs: 440.368, classicMs: 113.996, ratio: 3.8631 },
+    { runId: 156286356506, nativeMs: 348.712, classicMs: 83.67, ratio: 4.1678 },
+    { runId: 156287340039, nativeMs: 465.144, classicMs: 130.702, ratio: 3.5589 },
+    { runId: 156288457503, nativeMs: 342.631, classicMs: 99.951, ratio: 3.428 },
+    { runId: 156289473621, nativeMs: 513.278, classicMs: 127.636, ratio: 4.0215 },
+    { runId: 156290689071, nativeMs: 606.646, classicMs: 157.009, ratio: 3.8638 },
+  ]),
+  factor: 4.45,
+});
 
 /** The factor the runs give: the max ratio, rounded to hundredths then UP to 0.05 (2.10 -> 2.10, 2.101 -> 2.15). `null` for no run. */
 export function factorOf(runs) {
