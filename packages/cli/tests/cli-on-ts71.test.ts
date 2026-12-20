@@ -248,11 +248,15 @@ it('doctor names typescript-native on 7.1.2 and typescript-classic in-process', 
         const at = checks.findIndex((check) => check.id === 'typescript');
         expect(checks[at + 1], `${kind} ${where}: the check after typescript`).toEqual({ id: 'binding', status: 'ok', message: sentence(id) });
       }
-      const text = onSeven(directory, ['doctor']).stdout.split('\n');
-      const at = text.findIndex((line) => line.includes(' typescript: '));
-      expect(text[at + 1], `${kind}: text`).toBe(`ok       binding: ${sentence('typescript-native')}`);
-      const inProcess = (await capture(directory, ['doctor'])).stdout.split('\n');
-      expect(inProcess[inProcess.findIndex((line) => line.includes(' typescript: ')) + 1], `${kind}: in-process text`)
+      // The line follows the `typescript` check, and the `Fix:` line of that check when it has one.
+      const bindingLine = (output: string): string | undefined => {
+        const lines = output.split('\n');
+        let at = lines.findIndex((line) => line.includes(' typescript: ')) + 1;
+        while (lines[at]?.startsWith('  Fix:')) at += 1;
+        return lines[at];
+      };
+      expect(bindingLine(onSeven(directory, ['doctor']).stdout), `${kind}: text`).toBe(`ok       binding: ${sentence('typescript-native')}`);
+      expect(bindingLine((await capture(directory, ['doctor'])).stdout), `${kind}: in-process text`)
         .toBe(`ok       binding: ${sentence('typescript-classic')}`);
     } finally {
       rmSync(directory, { recursive: true, force: true });
