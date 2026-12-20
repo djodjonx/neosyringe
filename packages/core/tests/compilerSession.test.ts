@@ -1,91 +1,26 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import * as ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
-import { Analyzer } from '../src/analyzer/Analyzer';
 import { analysisCounters } from '../src/app/testing';
-import { diskFiles } from '../src/app/diskFiles';
-import { createClassicBinding } from '../src/bindings/typescript-classic';
-import { CompilerSessionClosedError, type CompilerSession } from '../src/compiler';
+import { CompilerSessionClosedError } from '../src/compiler';
+import { analyse, BINDINGS, container, importing, openProject, registered, releaseProjects } from './compilerSession/open';
 
-// Acceptance line -> test (`describe::test`):
-// A2 CompilerSession::revision per call
-// A3 CompilerSession::scoped revision and one analysis
-// A5 CompilerSession::overlay wins until forget
-// A6 CompilerSession::closed session throws
-// A7 CompilerSession::two sessions stay apart
-// A8 CompilerSession::view entry scope
+// Acceptance line -> test (`describe::test`), once per binding (`CompilerSession [typescript-classic]`, `CompilerSession [typescript-native]`):
+// A1 CompilerSession::revision per call
+// A1 CompilerSession::scoped revision and one analysis
+// A2 CompilerSession::overlay wins until forget
+// A4 CompilerSession::closed session throws
+// A1 CompilerSession::two sessions stay apart
+// A1 CompilerSession::view entry scope
+// The opener is the only difference between the two: each binding reads the `tsconfig.json` written in the temp project.
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const neosyringeEntry = path.join(repoRoot, 'packages/neosyringe/src/index.ts');
-const binding = createClassicBinding(ts);
+afterEach(releaseProjects);
 
-const NEO = "import { defineBuilderConfig } from '@djodjonx/neosyringe';";
-const container = (name: string): string =>
-  `${NEO}\nexport class ${name} {}\nexport const c = defineBuilderConfig({ injections: [{ token: ${name} }] });\n`;
-const importing = (name: string, from: string, imported: string): string =>
-  `${NEO}\nimport { ${imported} } from './${from}';\nexport class ${name} { constructor(public dep: ${imported}) {} }\n`
-  + `export const c = defineBuilderConfig({ injections: [{ token: ${imported} }, { token: ${name} }] });\n`;
+describe.each(BINDINGS)('CompilerSession [%s]', (id) => {
+  const open = (files: Record<string, string>, dir?: string) => openProject(id, files, dir);
 
-const sessions: CompilerSession[] = [];
-const directories: string[] = [];
-
-afterEach(() => {
-  for (const session of sessions.splice(0)) session.close();
-  for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
-});
-
-interface Project {
-  dir: string;
-  file(name: string): string;
-  session: CompilerSession;
-}
-
-const options: ts.CompilerOptions = {
-  target: ts.ScriptTarget.ES2022,
-  module: ts.ModuleKind.ESNext,
-  moduleResolution: ts.ModuleResolutionKind.Bundler,
-  strict: true,
-  noLib: true,
-  types: [],
-  skipLibCheck: true,
-  paths: { '@djodjonx/neosyringe': [neosyringeEntry] },
-};
-
-/** A project on the disk, every file a root, one session opened on it through the binding. */
-function open(files: Record<string, string>, dir = mkdtempProject()): Project {
-  for (const [name, text] of Object.entries(files)) {
-    mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
-    writeFileSync(path.join(dir, name), text);
-  }
-  const file = (name: string): string => path.join(dir, name).replace(/\\/g, '/');
-  expect(typeof binding.openSession, 'the classic binding opens a session').toBe('function');
-  const session = binding.openSession({ root: dir, options, fileNames: Object.keys(files).map(file) }, diskFiles);
-  sessions.push(session);
-  return { dir, file, session };
-}
-
-function mkdtempProject(): string {
-  const dir = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'neosyringe-session-')));
-  directories.push(dir);
-  return dir;
-}
-
-function analyse(project: Project, scope?: { entry: string }) {
-  const view = project.session.view(scope);
-  return new Analyzer(view, { root: project.dir, validation: 'strict' }).extractAll();
-}
-
-/** The classes the registrations of these graphs name. */
-function registered(graphs: ReturnType<typeof analyse>): string[] {
-  return graphs.flatMap((graph) => [...graph.nodes.values()].map((node) => node.service.tokenClass?.name ?? '')).sort();
-}
-
-describe('CompilerSession', () => {
-  it('revision per call', () => {
-    const project = open({ 'a.ts': container('A'), 'b.ts': container('B') });
+  it('revision per call', async () => {
+    const project = await open({ 'a.ts': container('A'), 'b.ts': container('B') });
     const a = project.file('a.ts');
     const revision = (): string => project.session.view().revision;
     const first = revision();
@@ -120,8 +55,8 @@ describe('CompilerSession', () => {
     expect(revision(), 'a new root').not.toBe(fourth);
   });
 
-  it('scoped revision and one analysis', () => {
-    const project = open({
+  it('scoped revision and one analysis', async () => {
+    const project = await open({
       'a.ts': container('A'),
       'b.ts': importing('B', 'a', 'A'),
       'c.ts': container('C'),
@@ -154,8 +89,8 @@ describe('CompilerSession', () => {
     expect(registered(ofA)).toEqual(['A3']);
   });
 
-  it('overlay wins until forget', () => {
-    const project = open({ 'a.ts': container('OnDisk') });
+  it('overlay wins until forget', async () => {
+    const project = await open({ 'a.ts': container('OnDisk') });
     const a = project.file('a.ts');
     expect(registered(analyse(project))).toEqual(['OnDisk']);
     project.session.update(a, container('Overlay'));
@@ -164,8 +99,8 @@ describe('CompilerSession', () => {
     expect(registered(analyse(project))).toEqual(['OnDisk']);
   });
 
-  it('closed session throws', () => {
-    const project = open({ 'a.ts': container('A') });
+  it('closed session throws', async () => {
+    const project = await open({ 'a.ts': container('A') });
     project.session.close();
     expect(() => project.session.view()).toThrow(CompilerSessionClosedError);
     expect(() => project.session.view()).toThrow(/closed/);
@@ -174,25 +109,25 @@ describe('CompilerSession', () => {
     expect(() => project.session.view(), 'a second close() leaves the session closed').toThrow(CompilerSessionClosedError);
   });
 
-  it('two sessions stay apart', () => {
-    const left = open({ 'a.ts': container('A') });
-    const right = open({ 'a.ts': container('A') });
+  it('two sessions stay apart', async () => {
+    const left = await open({ 'a.ts': container('A') });
+    const right = await open({ 'a.ts': container('A') });
     const seen = right.session.view().revision;
     left.session.update(left.file('a.ts'), container('Changed'));
     expect(right.session.view().revision, 'an update in one session').toBe(seen);
     expect(left.session.view().revision).not.toBe(right.session.view().revision);
 
     // One root, two sessions, two overlays: each analysis holds the text of its own session.
-    const shared = open({ 'a.ts': container('OnDisk') });
-    const other = open({ 'a.ts': container('OnDisk') }, shared.dir);
+    const shared = await open({ 'a.ts': container('OnDisk') });
+    const other = await open({ 'a.ts': container('OnDisk') }, shared.dir);
     shared.session.update(shared.file('a.ts'), container('First'));
     other.session.update(other.file('a.ts'), container('Second'));
     expect(registered(analyse(shared))).toEqual(['First']);
     expect(registered(analyse(other))).toEqual(['Second']);
   });
 
-  it('view entry scope', () => {
-    const project = open({
+  it('view entry scope', async () => {
+    const project = await open({
       'a.ts': container('A'),
       'b.ts': importing('B', 'a', 'A'),
       'c.ts': container('C'),
