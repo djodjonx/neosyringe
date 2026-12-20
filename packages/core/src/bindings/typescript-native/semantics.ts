@@ -10,23 +10,17 @@ const asSignature = (signature: SignatureRef): NativeSignature => signature as N
 
 /**
  * A read the view keeps by its key. `readAll` asks `many` once for the keys it lacks, so a list is one request, and the single
- * read of a key that a list already answered is no request at all. A view holds one program: the same key has one answer.
+ * read of a key that a list already answered is no request at all. The single read of a key is the list of that one key, so `many`
+ * is the one call site of the checker read. A view holds one program: the same key has one answer.
  */
-function kept<K extends object, V>(one: (key: K) => V, many: (keys: K[]) => V[]): { read(key: K): V; readAll(keys: readonly K[]): V[] } {
+function kept<K extends object, V>(many: (keys: K[]) => V[]): { read(key: K): V; readAll(keys: readonly K[]): V[] } {
   const answers = new WeakMap<K, V>();
-  return {
-    read: (key) => {
-      if (answers.has(key)) return answers.get(key) as V;
-      const answer = one(key);
-      answers.set(key, answer);
-      return answer;
-    },
-    readAll: (keys) => {
-      const lacking = [...new Set(keys)].filter((key) => !answers.has(key));
-      if (lacking.length > 0) many(lacking).forEach((answer, index) => answers.set(lacking[index] as K, answer));
-      return keys.map((key) => answers.get(key) as V);
-    },
+  const readAll = (keys: readonly K[]): V[] => {
+    const lacking = [...new Set(keys)].filter((key) => !answers.has(key));
+    if (lacking.length > 0) many(lacking).forEach((answer, index) => answers.set(lacking[index] as K, answer));
+    return keys.map((key) => answers.get(key) as V);
   };
+  return { read: (key) => readAll([key])[0] as V, readAll };
 }
 
 /** The reads on symbols and types, over TypeScript 7.1. A declaration is resolved to the node of the file walk. */
@@ -57,10 +51,7 @@ function symbolReads(
   const isAlias = (symbol: NativeSymbol): boolean => (symbol.flags & flags('Alias')) !== 0;
   const inDefaultLib = (handle: NativeHandle): boolean => program.isSourceFileDefaultLibrary(handle.resolve().getSourceFile());
   const everywhere = flags('Value') | flags('Type') | flags('Namespace') | flags('Alias');
-  const symbols = kept<NativeNode, NativeSymbol | undefined>(
-    (node) => checker.getSymbolAtLocation(node),
-    (nodes) => checker.getSymbolAtLocation(nodes),
-  );
+  const symbols = kept<NativeNode, NativeSymbol | undefined>((nodes) => checker.getSymbolAtLocation(nodes));
   return {
     symbolAt: (node) => symbols.read(asNode(node)),
     symbolsAt: (nodes) => symbols.readAll(nodes.map(asNode)),
@@ -106,14 +97,8 @@ function typeReads(
   'typeAt' | 'typesAt' | 'typeFromTypeNode' | 'typeOfSymbol' | 'typesOfSymbols' | 'declaredTypeOf' | 'typeText' | 'typeTextAt' | 'isAssignable' | 'nonNullable' | 'typeIs' | 'literalValueOf' | 'substitutionBaseOf'
 > {
   const flags = (name: string): number => enumMember('typescript/sync TypeFlags', compiler.sync.TypeFlags, name);
-  const typesAtNodes = kept<NativeNode, NativeType>(
-    (node) => checker.getTypeAtLocation(node),
-    (nodes) => checker.getTypeAtLocation(nodes),
-  );
-  const typesOfSymbols = kept<NativeSymbol, NativeType>(
-    (symbol) => checker.getTypeOfSymbol(symbol),
-    (symbols) => checker.getTypeOfSymbol(symbols),
-  );
+  const typesAtNodes = kept<NativeNode, NativeType>((nodes) => checker.getTypeAtLocation(nodes));
+  const typesOfSymbols = kept<NativeSymbol, NativeType>((symbols) => checker.getTypeOfSymbol(symbols));
   return {
     typeAt: (node) => typesAtNodes.read(asNode(node)),
     typesAt: (nodes) => typesAtNodes.readAll(nodes.map(asNode)),
