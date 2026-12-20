@@ -65,6 +65,11 @@ export interface CompilerBinding {
   defaultOptions(): unknown;
   /** The tsconfig and every file its `extends` makes the compiler read, in the order of the reads. A text the disk does not have is `''`. */
   configChain(configPath: string): { file: string; text: string }[];
+  /**
+   * Ends what the binding holds open: the compiler process of the native one. Idempotent; a read after it starts the process again.
+   * The classic binding holds nothing, so it has none.
+   */
+  close?(): void;
 }
 
 /** A binding, or the text of the refusal. `unknown` is a version this cannot compare (a pre-release): the binding is given and the host warns. */

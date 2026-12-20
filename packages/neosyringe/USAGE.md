@@ -27,7 +27,7 @@ export default {
 };
 ```
 
-TypeScript `~5.9.3 || ~6.0.3` is supported. Every route needs a `tsconfig.json`: the plugin reads your compiler options from it, and the build of a container file stops without one.
+TypeScript `~5.9.3 || ~6.0.3 || ~7.1.2` is supported. Every route needs a `tsconfig.json`: the plugin reads your compiler options from it, and the build of a container file stops without one.
 
 No bundler? Use ts-patch instead — see `tsconfig.json` snippet below.
 

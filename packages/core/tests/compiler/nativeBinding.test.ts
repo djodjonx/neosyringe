@@ -4,7 +4,7 @@ import path from 'node:path';
 import * as ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createClassicBinding } from '../../src/bindings/typescript-classic';
-import { createNativeBinding, type NativeCompiler } from '../../src/bindings/typescript-native';
+import { createNativeBinding, type NativeBinding, type NativeCompiler } from '../../src/bindings/typescript-native';
 import type { CompilerBinding, NodeRef, ParsedFile } from '../../src/compiler';
 import { aliveNow, exited } from '../compilerSession/open';
 import { FIXTURE_ROOT } from './open';
@@ -41,15 +41,13 @@ function project(files: Record<string, string>): string {
   return dir.split(path.sep).join('/');
 }
 
-type NativeUnderTest = CompilerBinding & { close?(): void; readonly pid?: number };
-
 /** The compiler modules with the version of the package they came from. */
 async function nativeCompilerAt(version: string): Promise<NativeCompiler> {
-  return { ...(await nativeCompiler()), version } as NativeCompiler;
+  return { ...(await nativeCompiler()), version };
 }
 
-async function openNative(): Promise<NativeUnderTest> {
-  return createNativeBinding(await nativeCompilerAt('7.1.2')) as unknown as NativeUnderTest;
+async function openNative(): Promise<NativeBinding> {
+  return createNativeBinding(await nativeCompilerAt('7.1.2'));
 }
 
 /** Kinds of every node of a parsed file, in `forEachChild` order. */
@@ -66,7 +64,7 @@ function kindsOf(parsed: ParsedFile): string[] {
 describe('the native binding', () => {
   it('every member answers on native', async () => {
     const compiler = await nativeCompiler();
-    const native = (await openNative());
+    const native = await openNative();
     try {
       expect(native.id).toBe('typescript-native');
       expect(native.version).toBe('7.1.2');
@@ -110,15 +108,15 @@ describe('the native binding', () => {
       const pid = native.pid;
       expect(typeof pid).toBe('number');
       expect(aliveNow(pid as number), 'the process lives while the binding is open').toBe(true);
-      native.close?.();
+      native.close();
       expect(await exited(pid as number), 'the process is gone after close()').toBe(true);
       expect(native.pid, 'a closed binding names no process').toBeUndefined();
-      native.close?.();
+      native.close();
       // A later read starts a new process.
       expect(native.parseFile('b.ts', 'export const b = 2;\n').syntax.kindOf(native.parseFile('b.ts', '').root)).toBe('SourceFile');
       expect(native.pid).not.toBe(pid);
     } finally {
-      native.close?.();
+      native.close();
     }
   });
 
@@ -196,7 +194,7 @@ describe('the native binding', () => {
         classicView.close();
       }
     } finally {
-      native.close?.();
+      native.close();
     }
   });
 });

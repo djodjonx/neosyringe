@@ -1,12 +1,7 @@
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import type { NativeCompiler } from '../src/bindings/typescript-native';
-import type { CompilerBinding } from '../src/compiler';
-import { selectBinding as selectInstalled } from '../src/TSContext';
-
-type Selected = { binding: CompilerBinding & { close?(): void }; unknown?: true } | { unsupported: string };
-/** `selectBinding` with the options of the 7.1 line: the version, a module, the loader of the 7.1 modules. */
-const selectBinding = selectInstalled as (installed?: { version: string; module?: typeof ts; native?: () => NativeCompiler }) => Selected;
+import { selectBinding } from '../src/TSContext';
 
 /** The 7.1 modules from the `typescript-native` alias: the root `typescript` of this package is 5.9. */
 async function nativeCompiler(): Promise<NativeCompiler> {

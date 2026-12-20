@@ -4,7 +4,7 @@ The versions and platforms NeoSyringe is tested on. A row is here only when a fi
 
 | Item | Supported | Packages, pages or platforms |
 |------|-----------|------------------------------|
-| TypeScript | `~5.9.3 \|\| ~6.0.3` | TypeScript 7 is not supported yet. On a TypeScript 7 template, install a supported version first. |
+| TypeScript | `~5.9.3 \|\| ~6.0.3 \|\| ~7.1.2` | Other TypeScript 7 versions are not supported. On a TypeScript 7.0 template, install a supported version first. |
 | Node.js | `>=22` | `@djodjonx/neosyringe`, `@djodjonx/neosyringe-core`, `@djodjonx/neosyringe-cli`, `@djodjonx/neosyringe-lsp`, `@djodjonx/neosyringe-ui` |
 | Node.js | `>=22.12.0` | `@djodjonx/neosyringe-plugin` |
 | Toolchains | Set up with one of these | [Vite](/guide/setup/vite), [Rollup](/guide/setup/rollup) and Rolldown, [webpack](/guide/setup/webpack) and Rspack, [esbuild](/guide/setup/esbuild), [tsc with ts-patch](/guide/setup/tsc) |

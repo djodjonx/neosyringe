@@ -86,7 +86,7 @@
     "test": "vitest run"
   },
   "peerDependencies": {
-    "typescript": "~5.9.3 || ~6.0.3"
+    "typescript": "~5.9.3 || ~6.0.3 || ~7.1.2"
   },
   "devDependencies": {
     "tsdown": "0.23.8",

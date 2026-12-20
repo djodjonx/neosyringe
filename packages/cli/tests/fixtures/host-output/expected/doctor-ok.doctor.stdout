@@ -1,5 +1,5 @@
 NeoSyringe doctor
-ok       typescript: typescript <semver> (node_modules/typescript) satisfies ~<semver> || ~<semver> by @djodjonx/neosyringe-cli.
+ok       typescript: typescript <semver> (node_modules/typescript) satisfies ~<semver> || ~<semver> || ~<semver> by @djodjonx/neosyringe-cli.
 ok       neosyringe-packages: @djodjonx/neosyringe-core@<semver>, @djodjonx/neosyringe-ui@<semver>. No installed package declares a NeoSyringe dependency to match.
 ok       package-exports: all 2 export targets of 2 package(s) are on disk.
 ok       tsconfig: tsconfig.json is read (1 file(s) included).

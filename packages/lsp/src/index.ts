@@ -62,7 +62,7 @@ function analysisFailedDiagnostic(
 
 function init(modules: { typescript: typeof import('typescript') }) {
   const ts = modules.typescript;
-  const selected = selectBinding({ version: ts.version, module: ts });
+  const selected = selectBinding({ version: ts.version, module: ts, nativeOnly: 'vscode-extension' });
   let loggedUnsupportedTypeScript = false;
 
   function create(info: PluginInfo) {
