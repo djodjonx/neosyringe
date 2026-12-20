@@ -21,7 +21,11 @@ it('native session opens a files tsconfig and lists its files', async () => {
 
   const session = trackSession(native.openSession(project, diskFiles));
   const view = session.view();
-  const listed = view.sourceFiles().map((file) => path.relative(dir, view.syntax.fileNameOf(file))).filter((name) => !name.startsWith('..'));
+  // Only the files under `dir`: on another drive `path.relative` gives an absolute path, which does not start with `..`.
+  const listed = view
+    .sourceFiles()
+    .map((file) => path.relative(dir, view.syntax.fileNameOf(file)))
+    .filter((name) => !name.startsWith('..') && !path.isAbsolute(name));
   expect(listed.sort(), 'the view lists the files of the tsconfig').toEqual(['a.ts', path.join('sub', 'b.ts')]);
 });
 
