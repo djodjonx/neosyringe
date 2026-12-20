@@ -124,19 +124,40 @@ describe('compiler contract', () => {
   const identifiersOf = (view: ProgramView): NodeRef[] =>
     ['main', 'types', 'lib'].flatMap((name) => walk(view, fileNamed(view, FIXTURE_ROOT, name)).filter((node) => view.syntax.is(node, 'Identifier')));
 
+  /**
+   * Runs `body` with two views of each binding: `list` takes the list read, `singles` the one-by-one reads. A native view keeps what
+   * it answered, so a single read on the view that took the list would hand back the list's own answer: the reference comes from
+   * a view that never saw the list. The two views hold the same program, so the nodes of a walk have the same order.
+   */
+  async function withTwoViews(body: (list: Record<Binding, OpenView>, singles: Record<Binding, OpenView>) => void): Promise<void> {
+    await withViews((list) => withViews((singles) => body(list, singles)));
+  }
+
+  /** What a symbol is, in text the two views share: its name and where it is declared. */
+  const symbolText = (view: ProgramView, symbol: Parameters<ProgramView['semantics']['nameOf']>[0] | undefined): string => {
+    if (symbol === undefined) return 'none';
+    const where = view.semantics.declarationsOf(symbol).map(({ span }) => `${span.file}:${span.start}-${span.end}`);
+    return `${view.semantics.nameOf(symbol)}@${where.join(',')}`;
+  };
+
   it('grouped symbolsAt answers like symbolAt on both bindings', async () => {
-    await withViews((views) => {
+    await withTwoViews((lists, singles) => {
       for (const binding of BINDINGS) {
-        const { view } = views[binding];
+        const { view } = lists[binding];
         const { semantics } = view;
         expect(typeof semantics.symbolsAt, `${binding} has symbolsAt`).toBe('function');
         // The calls of `main` name no symbol: they sit between the identifiers that do.
-        const silent = walk(view, fileNamed(view, FIXTURE_ROOT, 'main')).filter((node) => view.syntax.is(node, 'CallExpression'));
-        const nodes = [...identifiersOf(view), ...silent];
+        const silent = (of: ProgramView): NodeRef[] => walk(of, fileNamed(of, FIXTURE_ROOT, 'main')).filter((node) => of.syntax.is(node, 'CallExpression'));
+        const nodes = [...identifiersOf(view), ...silent(view)];
         const grouped = semantics.symbolsAt(nodes);
         expect(grouped, binding).toHaveLength(nodes.length);
         expect(grouped.filter((symbol) => symbol !== undefined).length, `${binding} names some symbols`).toBeGreaterThan(0);
         expect(grouped.some((symbol) => symbol === undefined), `${binding} leaves some nodes with no symbol`).toBe(true);
+        // The reference: the single reads of the other view, node by node.
+        const other = singles[binding].view;
+        const reference = [...identifiersOf(other), ...silent(other)].map((node) => other.semantics.symbolAt(node));
+        expect(grouped.map((symbol) => symbolText(view, symbol)), binding).toEqual(reference.map((symbol) => symbolText(other, symbol)));
+        // On the view that took the list, the single read of a node gives the handle of the list.
         nodes.forEach((node, index) => expect(grouped[index], `${binding} node ${index}`).toBe(semantics.symbolAt(node)));
         expect(semantics.symbolsAt([]), binding).toEqual([]);
       }
@@ -144,14 +165,19 @@ describe('compiler contract', () => {
   });
 
   it('grouped typesAt answers like typeAt on both bindings', async () => {
-    await withViews((views) => {
+    await withTwoViews((lists, singles) => {
       for (const binding of BINDINGS) {
-        const { view } = views[binding];
+        const { view } = lists[binding];
         const { semantics } = view;
         expect(typeof semantics.typesAt, `${binding} has typesAt`).toBe('function');
         const nodes = identifiersOf(view);
         const grouped = semantics.typesAt(nodes);
         expect(grouped, binding).toHaveLength(nodes.length);
+        const other = singles[binding].view;
+        const reference = identifiersOf(other).map((node) => other.semantics.typeAt(node));
+        expect(grouped.map((type) => semantics.typeText(type)), binding).toEqual(reference.map((type) => other.semantics.typeText(type)));
+        // The identifiers have several types: an answer out of order differs from the reference.
+        expect(new Set(grouped.map((type) => semantics.typeText(type))).size, `${binding} reads several types`).toBeGreaterThan(3);
         nodes.forEach((node, index) => expect(grouped[index], `${binding} node ${index}`).toBe(semantics.typeAt(node)));
         expect(semantics.typesAt([]), binding).toEqual([]);
       }
@@ -159,15 +185,21 @@ describe('compiler contract', () => {
   });
 
   it('grouped typesOfSymbols answers like typeOfSymbol on both bindings', async () => {
-    await withViews((views) => {
+    await withTwoViews((lists, singles) => {
       for (const binding of BINDINGS) {
-        const { view } = views[binding];
+        const { view } = lists[binding];
         const { semantics } = view;
         expect(typeof semantics.typesOfSymbols, `${binding} has typesOfSymbols`).toBe('function');
         const symbols = identifiersOf(view).flatMap((node) => semantics.symbolAt(node) ?? []);
         expect(symbols.length, `${binding} names some symbols`).toBeGreaterThan(0);
         const grouped = semantics.typesOfSymbols(symbols);
         expect(grouped, binding).toHaveLength(symbols.length);
+        const other = singles[binding].view;
+        const reference = identifiersOf(other)
+          .flatMap((node) => other.semantics.symbolAt(node) ?? [])
+          .map((symbol) => other.semantics.typeOfSymbol(symbol));
+        expect(grouped.map((type) => semantics.typeText(type)), binding).toEqual(reference.map((type) => other.semantics.typeText(type)));
+        expect(new Set(grouped.map((type) => semantics.typeText(type))).size, `${binding} reads several types`).toBeGreaterThan(3);
         symbols.forEach((symbol, index) => expect(grouped[index], `${binding} symbol ${index}`).toBe(semantics.typeOfSymbol(symbol)));
         expect(semantics.typesOfSymbols([]), binding).toEqual([]);
       }
