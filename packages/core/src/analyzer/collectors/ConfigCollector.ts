@@ -154,7 +154,7 @@ export class ConfigCollector implements IConfigCollector {
   ) {
     this.syntax = view.syntax;
     this.semantics = view.semantics;
-    this.tokenResolverService = tokenResolverService ?? TokenResolverService.of(view.semantics, context.root);
+    this.tokenResolverService = tokenResolverService ?? TokenResolverService.of(view.semantics, context.root, undefined, { syntax: view.syntax });
     this.injectionParser = new InjectionParser(view, this.tokenResolverService, context);
     this.dependencyAnalyzer = new DependencyAnalyzer(this.syntax, this.semantics, this.tokenResolverService, this.table);
   }

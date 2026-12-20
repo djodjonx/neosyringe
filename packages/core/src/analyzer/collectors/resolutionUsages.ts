@@ -77,12 +77,14 @@ export function collectResolutionUsagesWith(
   sourceFile: ts.SourceFile,
   semantics: Semantics,
   context: AnalysisContext,
+  /** The syntax of the view the file comes from. Without it, the one of the active compiler module. */
+  readSyntax: Syntax = TSContext.syntax(),
 ): ResolutionUsage[] {
   assertAnalysisContext(context);
   const { root } = context;
-  const syntax = TSContext.syntax();
+  const syntax = readSyntax;
   const found: ResolutionUsage[] = [];
-  const tokens = TokenResolverService.of(semantics, root);
+  const tokens = TokenResolverService.of(semantics, root, undefined, { syntax });
 
   const visit = (node: ts.Node): void => {
     if (isKind<ts.CallExpression>(syntax, node, 'CallExpression')) {

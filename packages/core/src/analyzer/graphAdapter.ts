@@ -59,7 +59,7 @@ function shapeError(
   node: ts.CallExpression,
   message = UNSUPPORTED_SHAPE_MESSAGE,
 ): UnsupportedContainerShapeError {
-  return new UnsupportedContainerShapeError(message, node, syntax.sourceFileOf(node) as ts.SourceFile);
+  return new UnsupportedContainerShapeError(message, node, syntax.sourceFileOf(node) as ts.SourceFile, syntax);
 }
 
 /**

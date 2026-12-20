@@ -41,7 +41,7 @@ export class MissingDependencyValidator implements IValidator {
    */
   validateResolutionUsages(sourceFile: ts.SourceFile, allConfigs: Map<string, ConfigGraph>): LocatedError[] {
     const errors: LocatedError[] = [];
-    const usages = collectResolutionUsagesWith(sourceFile, this.semantics, this.context);
+    const usages = collectResolutionUsagesWith(sourceFile, this.semantics, this.context, this.syntax);
     const views = new Map<string, ContainerTokenView>();
     for (const usage of usages) {
       if (!usage.containerKey) {
