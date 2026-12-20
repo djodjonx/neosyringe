@@ -7,11 +7,11 @@ export interface TypeScriptGuardResult {
 
 /**
  * The verdict of `neosyringe-tsc-guard` on an installed TypeScript version. `tsc` 7 is a native executable and never loads
- * the ts-patch transformer, so this check runs before it, in the documented build script. A pre-release warns and continues,
- * as `neosyringe-check` does.
+ * the ts-patch transformer, so this check runs before it, in the documented build script: on 7.1 it names the bundler plugin, the
+ * way the build runs there. A pre-release of 7.1 stops too; any other pre-release warns and continues, as `neosyringe-check` does.
  */
 export function typescriptGuard(version: string): TypeScriptGuardResult {
-  const selected = selectBinding({ version });
+  const selected = selectBinding({ version, nativeOnly: 'bundler-plugin' });
   if ('unsupported' in selected) return { exitCode: 1, stderr: selected.unsupported };
   if (selected.unknown) {
     return {

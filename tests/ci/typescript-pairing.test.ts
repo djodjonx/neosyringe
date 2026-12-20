@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SUPPORTED_TYPESCRIPT } from '../../packages/core/src/typescriptSupport';
-import * as pairing from '../../scripts/ci/lib/typescript-pairing.mjs';
-import { PAIRINGS, tsPatchMajorFor } from '../../scripts/ci/lib/typescript-pairing.mjs';
-
-/** The line of the pairing table that holds an exact version, or `undefined`. */
-const supportedLine = Reflect.get(pairing, 'supportedLine') as (version: string) => string | undefined;
+import { PAIRINGS, supportedLine, tsPatchMajorFor } from '../../scripts/ci/lib/typescript-pairing.mjs';
 
 describe('typescript and ts-patch pairing', () => {
   it('ts-patch 3 pairs with 5.9.3, ts-patch 4 with 6.0.3, none outside the range', () => {

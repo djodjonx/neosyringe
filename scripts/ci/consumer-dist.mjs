@@ -35,13 +35,13 @@ import { isDeepStrictEqual } from 'node:util';
 import { assertPackedClean } from './lib/archive-audit.mjs';
 import { readCandidate, verifyCandidate } from './lib/candidate.mjs';
 import { assertDistNewerThanSrc, assertTarballFromBuild, declaredEntries } from './lib/tarball-proof.mjs';
-import { tsPatchMajorFor } from './lib/typescript-pairing.mjs';
+import { supportedLine, tsPatchMajorFor } from './lib/typescript-pairing.mjs';
 
-/** Thrown after the above-range proof, so the in-range consumer does not also run. */
-class AboveRange extends Error {
+/** Thrown after the proof of a TypeScript the ts-patch consumer does not run on (outside the range, or 7.1), so that consumer does not also run. */
+class ProofOnly extends Error {
   constructor() {
-    super('above the typescript range');
-    this.name = 'AboveRange';
+    super('only the proof of this typescript ran');
+    this.name = 'ProofOnly';
   }
 }
 
@@ -281,8 +281,10 @@ try {
   step(`packed ${packed.length} tarballs`);
 
   if (tsPatchMajor === undefined) {
-    proveUnsupportedTypeScript(packed, [versions.typescript]);
-    throw new AboveRange();
+    // 7.1 is in the range and takes no ts-patch: its consumer proves the bundler-plugin refusals of the tsc paths, on a real install.
+    if (supportedLine(versions.typescript) === undefined) proveUnsupportedTypeScript(packed, [versions.typescript]);
+    else proveNativeTypeScript(packed, versions.typescript);
+    throw new ProofOnly();
   }
 
   const dependencies = {};
@@ -1025,14 +1027,74 @@ console.log(userKey);
   if (requestedTypeScript === undefined) proveUnsupportedTypeScript(packed, ['7.0.2']);
   proveTsPatch(moved, tsPatchMajor, versions.typescript);
 } catch (error) {
-  if (error instanceof AboveRange) {
-    // the version is outside the range: only the unsupported proof ran
+  if (error instanceof ProofOnly) {
+    // only the proof of that TypeScript ran
   } else if (!failed) {
     console.error(error instanceof Error ? error.stack ?? error.message : error);
     failed = true;
   }
 } finally {
   await stopEsbuild?.();
+}
+
+/**
+ * TypeScript 7.1, a real install: the tsc paths do not run on it, and each says so with the text that names the bundler plugin.
+ * `neosyringe-tsc-guard` exits 1 alone and in the documented build (`neosyringe-tsc-guard && tsc`), which emits nothing, and the
+ * ts-patch transformer throws the same text. No ts-patch is installed: `tsc` 7 is native and loads no transformer.
+ */
+function proveNativeTypeScript(packed, version) {
+  const dir = path.join(tmp, `typescript-${version}`);
+  try {
+    mkdirSync(dir, { recursive: true });
+    const dependencies = { typescript: version, esbuild: registryDeps().esbuild };
+    for (const item of packed) dependencies[item.name] = fileSpec(item.tarball);
+    writeFileSync(path.join(dir, 'package.json'), `${JSON.stringify({ name: `typescript-${version}`, private: true, type: 'module', dependencies }, null, 2)}\n`);
+    const installed = npmInstall(dir, []);
+    if (installed.status !== 0 || installed.output.includes('ERESOLVE')) fail(`npm install typescript@${version} failed\n${installed.output}`);
+    const found = readJson(path.join(dir, 'node_modules', 'typescript', 'package.json')).version;
+    if (found !== version) fail(`typescript ${version} was requested and ${found} is installed`);
+    const expected = `NEO_TYPESCRIPT_UNSUPPORTED: typescript ${version} runs through the NeoSyringe bundler plugin only: use @djodjonx/neosyringe-plugin with Vite, Rollup, webpack or esbuild.`;
+    const binName = process.platform === 'win32' ? 'neosyringe-tsc-guard.cmd' : 'neosyringe-tsc-guard';
+    const guard = run(path.join(dir, 'node_modules/.bin', binName), [], dir);
+    if (guard.status !== 1 || !guard.output.includes(expected) || guard.output.includes('TypeError')) {
+      fail(`neosyringe-tsc-guard on typescript ${version} did not exit 1 with the message\n${guard.output}`);
+    }
+    step(`typescript ${version}: neosyringe-tsc-guard exits 1 with the bundler plugin text`);
+    const project = path.join(dir, 'no-bundler');
+    mkdirSync(path.join(project, 'src'), { recursive: true });
+    writeFileSync(path.join(project, 'src', 'main.ts'), 'export const ready = 1;\n');
+    writeFileSync(path.join(project, 'tsconfig.json'), `${JSON.stringify({
+      compilerOptions: { rootDir: 'src', outDir: 'dist', module: 'nodenext', target: 'es2022', strict: true, skipLibCheck: true },
+      include: ['src'],
+    }, null, 2)}\n`);
+    const script = run('npm', ['pkg', 'set', 'scripts.build=neosyringe-tsc-guard && tsc -p no-bundler/tsconfig.json'], dir);
+    if (script.status !== 0) fail(`npm pkg set scripts.build failed\n${script.output}`);
+    const built = run('npm', ['run', 'build'], dir);
+    if (built.status === 0 || !built.output.includes(expected) || existsSync(path.join(project, 'dist', 'main.js'))) {
+      fail(`the documented build on typescript ${version} did not stop with the message\n${built.output}`);
+    }
+    step(`typescript ${version}: the documented no-bundler build stops with the bundler plugin text`);
+    writeFileSync(path.join(dir, 'transformer.mjs'), [
+      "import * as module from '@djodjonx/neosyringe-plugin/transformer';",
+      'const transformer = module.default?.default ?? module.default;',
+      'try {',
+      `  transformer({}, undefined, {}, { ts: { version: ${JSON.stringify(version)} } });`,
+      '} catch (error) {',
+      '  console.log(error.message);',
+      '  process.exit(0);',
+      '}',
+      "console.error('the transformer did not stop');",
+      'process.exit(2);',
+      '',
+    ].join('\n'));
+    const transformed = run(process.execPath, ['transformer.mjs'], dir);
+    if (transformed.status !== 0 || !transformed.stdout.includes(expected)) {
+      fail(`the transformer on typescript ${version} did not throw the message\n${transformed.output}`);
+    }
+    step(`typescript ${version}: the transformer throws the bundler plugin text`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /** One consumer per TypeScript version outside the range. Each directory is removed here. */

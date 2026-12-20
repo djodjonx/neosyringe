@@ -3,7 +3,7 @@
  * No import of `typescript`: this module loads when the installed compiler does not.
  */
 
-export const SUPPORTED_TYPESCRIPT = '~5.9.3 || ~6.0.3';
+export const SUPPORTED_TYPESCRIPT = '~5.9.3 || ~6.0.3 || ~7.1.2';
 
 export type TypeScriptSupport = 'ok' | 'unsupported' | 'unknown';
 
@@ -106,4 +106,18 @@ export function checkTypeScript(version: string): TypeScriptSupport {
 
 export function unsupportedTypeScriptMessage(version: string): string {
   return `NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ${SUPPORTED_TYPESCRIPT}; found ${version}. Install a supported version: npm install -D "typescript@${SUPPORTED_TYPESCRIPT}".`;
+}
+
+/** The hosts that read TypeScript 7.1 through a compiler binding of their own, and say so when they cannot. */
+export type NativeOnlyHost = 'bundler-plugin' | 'vscode-extension';
+
+const NATIVE_ONLY: Record<NativeOnlyHost, { name: string; use: string }> = {
+  'bundler-plugin': { name: 'bundler plugin', use: 'use @djodjonx/neosyringe-plugin with Vite, Rollup, webpack or esbuild.' },
+  'vscode-extension': { name: 'VS Code extension', use: 'install "NeoSyringe" (djodjonx.neosyringe-vscode).' },
+};
+
+/** The refusal of a host that cannot run on TypeScript 7.1 (the tsc guard, the ts-patch transformer, tsserver) and names the one that can. */
+export function nativeOnlyMessage(host: NativeOnlyHost, version: string): string {
+  const { name, use } = NATIVE_ONLY[host];
+  return `NEO_TYPESCRIPT_UNSUPPORTED: typescript ${version} runs through the NeoSyringe ${name} only: ${use}`;
 }

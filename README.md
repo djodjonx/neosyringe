@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://www.npmjs.com/package/@djodjonx/neosyringe"><img src="https://img.shields.io/npm/v/@djodjonx/neosyringe.svg?style=flat-square" alt="npm version"></a>
   <a href="https://github.com/djodjonx/neosyringe/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/djodjonx/neosyringe/ci.yml?style=flat-square&label=tests" alt="Tests"></a>
-  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-5.9%20%7C%206.0-blue.svg?style=flat-square" alt="TypeScript"></a>
+  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-5.9%20%7C%206.0%20%7C%207.1-blue.svg?style=flat-square" alt="TypeScript"></a>
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square" alt="License: MIT"></a>
   <a href="https://djodjonx.github.io/neosyringe/"><img src="https://img.shields.io/badge/docs-VitePress-0d9488.svg?style=flat-square" alt="Documentation"></a>
 </p>
@@ -46,7 +46,7 @@ See [production support boundaries](https://djodjonx.github.io/neosyringe/recipe
 
 ## 📦 Installation
 
-Requires TypeScript `~5.9.3 || ~6.0.3`. TypeScript 7 is not supported yet ([status](https://github.com/djodjonx/neosyringe/blob/main/contributing/release/typescript-7.md)): on a TypeScript 7 template, run `npm install -D typescript@~6.0.3` first.
+Requires TypeScript `~5.9.3 || ~6.0.3 || ~7.1.2`. Other TypeScript 7 versions are not supported ([status](https://github.com/djodjonx/neosyringe/blob/main/contributing/release/typescript-7.md)): on a TypeScript 7.0 template, run `npm install -D typescript@~6.0.3` first.
 
 ```bash
 # npm
@@ -258,7 +258,7 @@ Add to `package.json` scripts so ts-patch patches TypeScript on install, and so 
 }
 ```
 
-`tsc` (and any CLI that uses it, like `nest build`) will then run the NeoSyringe transformer automatically. Run `npm run build`, not a bare `tsc`: on TypeScript 7, `tsc` is native and loads no transformer, so only the guard stops the build with `NEO_TYPESCRIPT_UNSUPPORTED`.
+`tsc` (and any CLI that uses it, like `nest build`) will then run the NeoSyringe transformer automatically. Run `npm run build`, not a bare `tsc`: on TypeScript 7, `tsc` is native and loads no transformer, so only the guard stops the build with `NEO_TYPESCRIPT_UNSUPPORTED`; on 7.1 the guard names the bundler plugin.
 </details>
 
 ## 🛡️ IDE Support

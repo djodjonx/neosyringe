@@ -105,6 +105,8 @@ export interface NativeConfig {
   readonly fileNames: readonly string[];
   readonly options: object;
   readonly errors: readonly NativeDiagnostic[];
+  /** The JSON of the tsconfig as written: `references` is read from it. */
+  readonly raw?: unknown;
 }
 
 /** A program the session built from its own roots and options (`createPrograms`), not opened from a tsconfig. */
@@ -141,6 +143,8 @@ export interface NativeApi {
 
 /** The three modules the binding is given. The enums are read by name, so no number is ever written in core. */
 export interface NativeCompiler {
+  /** The version of the package the modules came from. The binding is the one of the 7.1 line when it is not given. */
+  readonly version?: string;
   readonly sync: {
     readonly SymbolFlags: object;
     readonly TypeFlags: object;
@@ -148,6 +152,10 @@ export interface NativeCompiler {
     readonly ModifierFlags: object;
     readonly TypeFormatFlags: object;
     readonly DiagnosticCategory: object;
+    /** The enums of the options a project with no tsconfig is read with. */
+    readonly ModuleKind: object;
+    readonly ModuleResolutionKind: object;
+    readonly ScriptTarget: object;
     /** The client of a compiler process. Only a session and `readProject` start one, through `startProcess`. */
     readonly API: new (options: never) => object;
   };

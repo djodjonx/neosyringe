@@ -85,7 +85,7 @@ export default function neoSyringeTransformer(
   { ts: tsInstance }: ProgramTransformerExtras,
 ): ts.Program {
   // The compiler that runs this transformer is the one whose version is checked.
-  const selected = selectBinding({ version: tsInstance.version, module: tsInstance });
+  const selected = selectBinding({ version: tsInstance.version, module: tsInstance, nativeOnly: 'bundler-plugin' });
   if ('unsupported' in selected) throw new Error(selected.unsupported);
   const compilerOptions = program.getCompilerOptions();
   // Reads a `debug` key from the plugin's own tsconfig.json entry, e.g.

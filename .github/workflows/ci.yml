@@ -166,7 +166,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        typescript: [5.9.3, 6.0.3]
+        typescript: [5.9.3, 6.0.3, 7.1.2]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -272,7 +272,7 @@ jobs:
     name: Required checks
     runs-on: ubuntu-latest
     if: always()
-    needs: [test, security, e2e, consumer-types, distribution, typescript-6, workflow-lint, pr-title, windows, docs]
+    needs: [test, security, e2e, consumer-types, distribution, typescript-6, typescript-7-1, workflow-lint, pr-title, windows, docs]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -360,6 +360,38 @@ jobs:
           path: docs-visual
 
   # Not in `required.needs`: it needs the registry and takes minutes. A red example shows red, so no continue-on-error.
+  typescript-7-1:
+    name: TypeScript 7.1
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: 22
+
+      - name: Use TypeScript 6.0.3 for the workspace
+        run: |
+          printf 'overrides:\n  typescript: 6.0.3\n' >> pnpm-workspace.yaml && pnpm install --no-frozen-lockfile --ignore-scripts && test "$(node -p "require('typescript').version")" = 6.0.3
+
+      - name: Assert the TypeScript 7.1.2 alias
+        run: test "$(pnpm --filter @djodjonx/neosyringe-core exec node -p "require('typescript-native/package.json').version")" = 7.1.2
+
+      - name: Build packages
+        run: pnpm build
+
+      - name: Compiler contract
+        run: pnpm --filter @djodjonx/neosyringe-core exec vitest run tests/compiler
+
+      - name: Binding selection
+        run: pnpm --filter @djodjonx/neosyringe-core exec vitest run tests/selectBinding.test.ts tests/typescriptSupport.test.ts
+
+      - name: Guard and transformer
+        run: pnpm --filter @djodjonx/neosyringe-plugin exec vitest run tests/tscGuard.test.ts tests/transformer7.test.ts
+
+      - name: Consumer distribution on TypeScript 7.1.2
+        run: node scripts/ci/consumer-dist.mjs --typescript 7.1.2
+
   examples:
     name: Framework examples
     runs-on: ubuntu-latest

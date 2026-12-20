@@ -61,7 +61,7 @@ neosyringe-check doctor
 
 ```text
 NeoSyringe doctor
-ok       typescript: typescript 5.9.3 (node_modules/typescript) satisfies ~5.9.3 || ~6.0.3 by @djodjonx/neosyringe-plugin, ~5.9.3 || ~6.0.3 by @djodjonx/neosyringe-cli.
+ok       typescript: typescript 5.9.3 (node_modules/typescript) satisfies ~5.9.3 || ~6.0.3 || ~7.1.2 by @djodjonx/neosyringe-plugin, ~5.9.3 || ~6.0.3 || ~7.1.2 by @djodjonx/neosyringe-cli.
 ok       tsconfig: tsconfig.json is read (14 file(s) included).
 unknown  integration: vite.config.ts does not show a literal neoSyringePlugin.<bundler>() call (...): whether the plugin is declared is not proven.
   Fix: Write the call literally in the plugins of the config, or check a build.
