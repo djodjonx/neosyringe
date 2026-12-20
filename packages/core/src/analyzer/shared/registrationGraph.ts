@@ -303,39 +303,42 @@ function slotsFromConstructor(syntax: Syntax, semantics: Semantics, constructor:
   return parameters.map((parameter, index) => ({
     name: parameterName(syntax, parameter),
     declaration: parameter,
-    type: slotType(syntax, semantics, parameter, unannotated),
+    type: slotType(syntax, semantics, parameter, unannotated[index]),
     index,
   }));
 }
 
 /** Annotation first: `flag?: boolean` stays `boolean`, and `{ a }: Logger` still has a type. */
-function slotType(
-  syntax: Syntax,
-  semantics: Semantics,
-  parameter: ts.ParameterDeclaration,
-  unannotated: ReadonlyMap<ts.ParameterDeclaration, TypeRef>,
-): TypeRef | undefined {
+function slotType(syntax: Syntax, semantics: Semantics, parameter: ts.ParameterDeclaration, unannotated: TypeRef | undefined): TypeRef | undefined {
   const annotation = child<ts.TypeNode>(syntax, parameter, 'type');
-  return annotation ? semantics.typeFromTypeNode(annotation) : unannotated.get(parameter);
+  return annotation ? semantics.typeFromTypeNode(annotation) : unannotated;
 }
 
 /**
- * The type of each parameter that has no annotation, read as a list: the symbol of a named parameter and its type, the type at the
- * parameter for any other. Three requests at most, whatever the number of parameters.
+ * The type of each parameter that has no annotation, in the order of `parameters` (`undefined` for an annotated one), read as a
+ * list: the symbol of a named parameter and its type, the type at the parameter for any other. Three requests at most, whatever the
+ * number of parameters.
  */
-function unannotatedTypes(syntax: Syntax, semantics: Semantics, parameters: readonly ts.ParameterDeclaration[]): Map<ts.ParameterDeclaration, TypeRef> {
-  const bare = parameters.filter((parameter) => child<ts.TypeNode>(syntax, parameter, 'type') === undefined);
-  const names = bare.map((parameter) => child<ts.Node>(syntax, parameter, 'name'));
-  const named = bare.filter((_, index) => names[index] !== undefined && syntax.is(names[index] as ts.Node, 'Identifier'));
-  const symbols = semantics.symbolsAt(named.map((parameter) => child<ts.Node>(syntax, parameter, 'name') as ts.Node));
-  const symbolic = named.filter((_, index) => symbols[index] !== undefined);
-  const byParameter = new Map<ts.ParameterDeclaration, TypeRef>();
+function unannotatedTypes(syntax: Syntax, semantics: Semantics, parameters: readonly ts.ParameterDeclaration[]): (TypeRef | undefined)[] {
+  const types: (TypeRef | undefined)[] = parameters.map(() => undefined);
+  const bare = parameters.flatMap((parameter, index) => (child<ts.TypeNode>(syntax, parameter, 'type') === undefined ? [index] : []));
+  const nameOf = (index: number): ts.Node | undefined => child<ts.Node>(syntax, parameters[index] as ts.ParameterDeclaration, 'name');
+  const named = bare.filter((index) => {
+    const name = nameOf(index);
+    return name !== undefined && syntax.is(name, 'Identifier');
+  });
+  const symbols = semantics.symbolsAt(named.map((index) => nameOf(index) as ts.Node));
+  const symbolic = named.filter((_, position) => symbols[position] !== undefined);
   const ofSymbols = semantics.typesOfSymbols(symbols.flatMap((symbol) => symbol ?? []));
-  symbolic.forEach((parameter, index) => byParameter.set(parameter, ofSymbols[index] as TypeRef));
-  const rest = bare.filter((parameter) => !byParameter.has(parameter));
-  const atParameters = semantics.typesAt(rest);
-  rest.forEach((parameter, index) => byParameter.set(parameter, atParameters[index] as TypeRef));
-  return byParameter;
+  symbolic.forEach((index, position) => {
+    types[index] = ofSymbols[position];
+  });
+  const rest = bare.filter((index) => types[index] === undefined);
+  const atParameters = semantics.typesAt(rest.map((index) => parameters[index] as ts.ParameterDeclaration));
+  rest.forEach((index, position) => {
+    types[index] = atParameters[position];
+  });
+  return types;
 }
 
 /**
