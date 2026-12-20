@@ -389,6 +389,9 @@ jobs:
       - name: Guard and transformer
         run: pnpm --filter @djodjonx/neosyringe-plugin exec vitest run tests/tscGuard.test.ts tests/transformer7.test.ts
 
+      - name: CLI on TypeScript 7.1.2
+        run: pnpm --filter @djodjonx/neosyringe-cli exec vitest run tests/cli-on-ts71.test.ts
+
       - name: Consumer distribution on TypeScript 7.1.2
         run: node scripts/ci/consumer-dist.mjs --typescript 7.1.2
 

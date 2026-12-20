@@ -13,8 +13,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveProjectConfig } from '@djodjonx/neosyringe-core/analyzer';
-import { isPrerelease, parseVersion, satisfies } from '@djodjonx/neosyringe-core/context';
+import { installedCompiler, isPrerelease, parseVersion, satisfies, selectBinding, type SelectedBinding } from '@djodjonx/neosyringe-core/context';
 
 export { isPrerelease, parseVersion, satisfies };
 
@@ -311,13 +310,33 @@ export function checkPackageExports(installed: readonly InstalledPackage[]): Doc
   return { id: 'package-exports', status: 'ok', message: `all ${checked} export targets of ${installed.length} package(s) are on disk.` };
 }
 
+/** The binding of the TypeScript installed beside this tool, as `neosyringe-check` selects it. */
+function selectedBinding(): SelectedBinding {
+  const compiler = installedCompiler(import.meta.url);
+  return selectBinding({ version: compiler.version, module: compiler });
+}
+
+/** The compiler binding in use: the one `neosyringe-check` reads with, which is not always the one of the project. */
+export function checkBinding(): DoctorCheck {
+  const selected = selectedBinding();
+  if ('unsupported' in selected) {
+    return { id: 'binding', status: 'unknown', message: `no compiler binding is selected: ${selected.unsupported}` };
+  }
+  return { id: 'binding', status: 'ok', message: `the compiler binding in use is ${selected.binding.id}.` };
+}
+
 export function checkTsconfig(cwd: string, project: string | undefined): DoctorCheck {
   const remedy = 'Run from the project folder, or pass --project <path>.';
   if (project !== undefined && !existsSync(path.resolve(cwd, project))) {
     return { id: 'tsconfig', status: 'error', message: `${project} does not exist.`, remedy };
   }
+  const selected = selectedBinding();
+  if ('unsupported' in selected) {
+    return { id: 'tsconfig', status: 'unknown', message: 'the compiler beside this tool is not supported, so the tsconfig was not read.' };
+  }
+  const { binding } = selected;
   try {
-    const resolved = resolveProjectConfig(cwd, project, 'Use --project <path>.');
+    const resolved = binding.resolveProject({ cwd, project, hint: 'Use --project <path>.' });
     const where = shown(cwd, resolved.configPath);
     if (resolved.parseErrors.length > 0) {
       const codes = [...new Set(resolved.parseErrors.map((error) => `TS${error.code}`))].join(', ');
@@ -345,6 +364,8 @@ export function checkTsconfig(cwd: string, project: string | undefined): DoctorC
       message: project === undefined ? 'no tsconfig.json was found from the working directory.' : `${project} cannot be read as a tsconfig.`,
       remedy,
     };
+  } finally {
+    binding.close?.();
   }
 }
 
@@ -418,6 +439,7 @@ export function runDoctor(options: DoctorOptions): DoctorResult {
   const typescript = checkTypescript(options.cwd, ranges);
   const checks: DoctorCheck[] = [
     typescript,
+    checkBinding(),
     checkPackages(installed, options.cwd),
     checkPackageExports(installed),
   ];
