@@ -6,7 +6,7 @@ import { SUPPORTED_TYPESCRIPT, unsupportedTypeScriptMessage } from '@djodjonx/ne
 import { typescriptGuard } from '../src/tscGuard';
 
 describe('typescriptGuard', () => {
-  it('stops TypeScript 7 with the NEO_TYPESCRIPT_UNSUPPORTED message', () => {
+  it('stops TypeScript 7.0 with the NEO_TYPESCRIPT_UNSUPPORTED message', () => {
     const result = typescriptGuard('7.0.2');
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toBe(unsupportedTypeScriptMessage('7.0.2'));
@@ -24,10 +24,19 @@ describe('typescriptGuard', () => {
   });
 
   it('warns on a pre-release and a version it cannot read, and continues', () => {
-    for (const version of ['7.1.0-beta', '']) {
+    for (const version of ['6.1.0-beta', '']) {
       expect(typescriptGuard(version), version).toEqual({
         exitCode: 0,
         stderr: `[neosyringe-tsc-guard] typescript ${version} is a pre-release: NeoSyringe cannot compare it with the supported range ${SUPPORTED_TYPESCRIPT}.`,
+      });
+    }
+  });
+
+  it('stops 7.1.2 and 7.1.0-beta', () => {
+    for (const version of ['7.1.2', '7.1.3', '7.1.0-beta']) {
+      expect(typescriptGuard(version), version).toEqual({
+        exitCode: 1,
+        stderr: `NEO_TYPESCRIPT_UNSUPPORTED: typescript ${version} runs through the NeoSyringe bundler plugin only: use @djodjonx/neosyringe-plugin with Vite, Rollup, webpack or esbuild.`,
       });
     }
   });

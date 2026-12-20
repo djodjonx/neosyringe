@@ -6,7 +6,7 @@ import * as ts from 'typescript';
 import { TSContext } from '@djodjonx/neosyringe-core/context';
 import init from '../src/index';
 
-const MESSAGE = 'NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3 || ~6.0.3; found 7.0.2. Install a supported version: npm install -D "typescript@~5.9.3 || ~6.0.3".';
+const MESSAGE = 'NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3 || ~6.0.3 || ~7.1.2; found 7.0.2. Install a supported version: npm install -D "typescript@~5.9.3 || ~6.0.3 || ~7.1.2".';
 const scratch: string[] = [];
 const services: ts.LanguageService[] = [];
 
@@ -104,6 +104,41 @@ describe('editor typescript range', () => {
     expect(quickInfo).toBeDefined();
     expect(quickInfo).toEqual(bareQuickInfo);
     expect(syntax).toEqual(bareSyntax);
+  });
+
+  it('tsserver on 7.1.2 stops', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'neo-lsp-ts71-'));
+    scratch.push(root);
+    const container = path.join(root, 'container.ts');
+    mkdirSync(root, { recursive: true });
+    writeFileSync(container, 'export const container = defineBuilderConfig({ injections: [] });\n');
+    const options: ts.CompilerOptions = { strict: true, noLib: true, types: [], noEmit: true };
+    const host: ts.LanguageServiceHost = {
+      getScriptFileNames: () => [container],
+      getScriptVersion: () => '1',
+      getScriptSnapshot: (name) => {
+        const content = ts.sys.readFile(name);
+        return content === undefined ? undefined : ts.ScriptSnapshot.fromString(content);
+      },
+      getCurrentDirectory: () => root,
+      getCompilationSettings: () => options,
+      getDefaultLibFileName: () => 'lib.d.ts',
+      fileExists: (name) => ts.sys.fileExists(name),
+      readFile: (name) => ts.sys.readFile(name),
+      readDirectory: (dir, extensions, exclude, include, depth) => ts.sys.readDirectory(dir, extensions, exclude, include, depth),
+      directoryExists: (dir) => ts.sys.directoryExists(dir),
+    };
+    const service = ts.createLanguageService(host, ts.createDocumentRegistry());
+    services.push(service);
+    for (const version of ['7.1.2', '7.1.0-beta']) {
+      const editorTs = { ...ts, version } as typeof ts;
+      const proxy = init({ typescript: editorTs }).create({ languageService: service });
+      const added = proxy.getSemanticDiagnostics(container).filter((diagnostic) => diagnostic.code === 9994);
+      expect(added, version).toHaveLength(1);
+      expect(textOf(added[0] ?? { messageText: '' }), version).toBe(
+        `NEO_TYPESCRIPT_UNSUPPORTED: typescript ${version} runs through the NeoSyringe VS Code extension only: install "NeoSyringe" (djodjonx.neosyringe-vscode).`,
+      );
+    }
   });
 
   it('definePartialConfig file gets exactly one 9994', () => {

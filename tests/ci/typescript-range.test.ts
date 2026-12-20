@@ -15,7 +15,7 @@ function peerTypeScript(file: string): string {
   return json.peerDependencies?.typescript ?? '';
 }
 
-/** `~5.9.3 || ~6.0.3` becomes the shields label `TypeScript-5.9%20%7C%206.0-blue`. */
+/** `~5.9.3 || ~6.0.3 || ~7.1.2` becomes the shields label `TypeScript-5.9%20%7C%206.0%20%7C%207.1-blue`. */
 function badgeFor(range: string): string {
   const parts = range.split('||').map((part) => part.trim().replace(/^[^\d]*/, '').split('.').slice(0, 2).join('.'));
   return `TypeScript-${parts.join('%20%7C%20')}-blue`;
@@ -53,7 +53,7 @@ function checkReadmeRange(file: string, text: string, heading: string): string[]
 }
 
 const NOTICE = (range: string, ts6: string): string =>
-  `Requires TypeScript \`${range}\`. TypeScript 7 is not supported yet ([status](${STATUS_PAGE})): on a TypeScript 7 template, run \`npm install -D typescript@${ts6}\` first.`;
+  `Requires TypeScript \`${range}\`. Other TypeScript 7 versions are not supported ([status](${STATUS_PAGE})): on a TypeScript 7.0 template, run \`npm install -D typescript@${ts6}\` first.`;
 const INSTALL_BLOCK = '```bash\nnpm install @djodjonx/neosyringe\n```';
 
 describe('typescript range claims', () => {
@@ -66,7 +66,8 @@ describe('typescript range claims', () => {
       'packages/lsp/package.json',
     ].map(peerTypeScript);
 
-    expect(range).toBe('~5.9.3 || ~6.0.3');
+    expect(range).toBe('~5.9.3 || ~6.0.3 || ~7.1.2');
+    expect(badgeFor(range)).toBe('TypeScript-5.9%20%7C%206.0%20%7C%207.1-blue');
     expect(read('README.md')).toContain(badgeFor(range));
     expect(read('docs/guide/installation.md')).toContain(`typescript\` \`${range}\``);
     expect(read('docs/guide/installation.md')).toContain('NEO_TYPESCRIPT_UNSUPPORTED');
@@ -100,7 +101,7 @@ describe('typescript range claims', () => {
     expect(page).toContain('Node 22.15');
   });
 
-  it('the compatibility page lists each version of SUPPORTED_TYPESCRIPT under Tested with jobs distribution and typescript-6', () => {
+  it('the compatibility page lists each version of SUPPORTED_TYPESCRIPT under Tested with jobs distribution, typescript-6 and typescript-7-1', () => {
     const page = read('contributing/release/compatibility.md');
     const start = page.indexOf('## Tested');
     const next = page.indexOf('\n## ', start + 1);
@@ -110,6 +111,7 @@ describe('typescript range claims', () => {
     }
     expect(tested).toContain('distribution');
     expect(tested).toContain('typescript-6');
+    expect(tested).toContain('typescript-7-1');
   });
 
   function assertReadmeRange(file: string, heading: string): void {
@@ -121,7 +123,7 @@ describe('typescript range claims', () => {
     const good = `# Title\n\n${heading}\n\n${NOTICE(SUPPORTED_TYPESCRIPT, ts6)}\n\n${INSTALL_BLOCK}\n`;
     expect(checkReadmeRange(file, good, heading)).toEqual([]);
 
-    const wrongRange = `# Title\n\n${heading}\n\n${NOTICE('~5.9.3 || ~6.0.2', ts6)}\n\n${INSTALL_BLOCK}\n`;
+    const wrongRange = `# Title\n\n${heading}\n\n${NOTICE('~5.9.3 || ~6.0.3 || ~7.1.1', ts6)}\n\n${INSTALL_BLOCK}\n`;
     const afterInstall = `# Title\n\n${heading}\n\n${INSTALL_BLOCK}\n\n${NOTICE(SUPPORTED_TYPESCRIPT, ts6)}\n`;
     const beforeHeading = `# Title\n\n${NOTICE(SUPPORTED_TYPESCRIPT, ts6)}\n\n${heading}\n\n${INSTALL_BLOCK}\n`;
     const noInstall = `# Title\n\n${heading}\n\n${NOTICE(SUPPORTED_TYPESCRIPT, ts6)}\n`;

@@ -20,7 +20,7 @@ vi.mock('typescript', async () => {
 });
 
 const MESSAGE = (version: string): string =>
-  `NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3 || ~6.0.3; found ${version}. Install a supported version: npm install -D "typescript@~5.9.3 || ~6.0.3".`;
+  `NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3 || ~6.0.3 || ~7.1.2; found ${version}. Install a supported version: npm install -D "typescript@~5.9.3 || ~6.0.3 || ~7.1.2".`;
 
 function buildStart(warn: (message: string) => void): void {
   const hook: unknown = Reflect.get(neoSyringePlugin.vite(), 'buildStart');
@@ -51,7 +51,7 @@ describe('plugin binding memo', () => {
     const warnings: string[] = [];
     buildStart((message) => warnings.push(message));
     expect(warnings).toEqual([
-      '[neosyringe-plugin] typescript 6.1.0-beta is a pre-release: NeoSyringe cannot compare it with the supported range ~5.9.3 || ~6.0.3.',
+      '[neosyringe-plugin] typescript 6.1.0-beta is a pre-release: NeoSyringe cannot compare it with the supported range ~5.9.3 || ~6.0.3 || ~7.1.2.',
     ]);
     expect(selectedBinding()).toMatchObject({ unknown: true });
   });

@@ -6,7 +6,7 @@ import * as ts from 'typescript';
 import type { ProgramTransformerExtras } from 'ts-patch';
 import transformer from '../src/transformer';
 
-const MESSAGE = 'NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3 || ~6.0.3; found 7.0.2. Install a supported version: npm install -D "typescript@~5.9.3 || ~6.0.3".';
+const MESSAGE = 'NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3 || ~6.0.3 || ~7.1.2; found 7.0.2. Install a supported version: npm install -D "typescript@~5.9.3 || ~6.0.3 || ~7.1.2".';
 const scratch: string[] = [];
 
 afterEach(() => {
