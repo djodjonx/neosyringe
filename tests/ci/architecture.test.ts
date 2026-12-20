@@ -30,6 +30,8 @@ import { type ArchitectureReport, check, checkRecord, measure } from '../../scri
 // A9 architecture ratchet::--surface prints a known compiler member row
 // B1 architecture ratchet::the analyzer surface has no read of a syntax member
 // B2 architecture ratchet::the ratchet gains no entry against the base
+// grouped-reads A2 architecture ratchet of the bindings::the measured bindings surface holds one call site per array read
+// grouped-reads A3 architecture ratchet of the bindings::the stored bindings surface equals the measured one with one site per array read
 //
 // A temp root holds `architecture/map.json` (a copy of the real one) and the sources a test writes. `measure(root)`
 // reads `<root>/architecture/map.json` and scans `<root>/packages/*/src/**/*.ts`.
@@ -543,5 +545,23 @@ describe('architecture ratchet of the generator options', () => {
     expect(measured.filter((file) => hosts.includes(file))).toEqual([]);
     // The session leaves the list with the file transform plan: it reads no compiler type any more. The transform file keeps its import (#328).
     expect(measured).not.toContain('packages/unplugin/src/session.ts');
+  });
+});
+
+describe('architecture ratchet of the bindings', () => {
+  const ARRAY_READS = ['getSymbolAtLocation', 'getTypeAtLocation', 'getTypeOfSymbol'] as const;
+  type Surface = Record<string, Record<string, Record<string, number>>>;
+  const rowsOf = (surface: Surface): Record<string, number | undefined> =>
+    Object.fromEntries(ARRAY_READS.map((member) => [member, surface.bindings?.TypeChecker?.[member]]));
+
+  it('the measured bindings surface holds one call site per array read', { timeout: SLOW }, () => {
+    const measured = measure(repo).compilerSurface as Surface;
+    expect(rowsOf(measured)).toEqual({ getSymbolAtLocation: 1, getTypeAtLocation: 1, getTypeOfSymbol: 1 });
+  });
+
+  it('the stored bindings surface equals the measured one with one site per array read', { timeout: SLOW }, () => {
+    const stored = (JSON.parse(readFileSync(path.join(repo, 'architecture/baseline.json'), 'utf8')) as { compilerSurface: Surface }).compilerSurface;
+    expect(rowsOf(stored)).toEqual({ getSymbolAtLocation: 1, getTypeAtLocation: 1, getTypeOfSymbol: 1 });
+    expect(stored).toEqual(measure(repo).compilerSurface);
   });
 });

@@ -1,12 +1,15 @@
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { NodeRef, ProgramView } from '../../src/compiler';
 import { Analyzer } from '../../src/analyzer/Analyzer';
 import { planFileTransform, type FilePlan } from '../../src/app/planFileTransform';
 import type { NativeProgram } from '../../src/bindings/typescript-native';
 import { createNativeBinding } from '../../src/bindings/typescript-native';
 import { loadNative, mkdtempProject, releaseProjects, writeProject } from '../compilerSession/open';
+import { walk } from './observe';
 
 // Acceptance line -> test:
+// A1 native single reads send a list of one element and answer like the list
 // A4 native analysis requests do not grow with the registrations
 // A5 markerFacts requests do not grow with the calls of a file; two unsupported markers throw for the first; a file with no call
 
@@ -21,6 +24,8 @@ const NEO = "import { defineBuilderConfig } from '@djodjonx/neosyringe';";
 interface Opened {
   readonly view: ReturnType<ReturnType<typeof createNativeBinding>['viewOf']>;
   readonly counts: Counts;
+  /** The arguments of each counted call, in call order. */
+  readonly sent: Record<Counted, unknown[][]>;
   readonly root: string;
   readonly file: string;
   close(): void;
@@ -42,6 +47,7 @@ async function openCounted(text: string): Promise<Opened> {
   const api = new sync.API({ cwd: root });
   const snapshot = api.createSnapshot({ openProjects: [`${root}/tsconfig.json`] });
   const counts: Counts = { getSymbolAtLocation: 0, getTypeAtLocation: 0, getTypeOfSymbol: 0 };
+  const sent: Record<Counted, unknown[][]> = { getSymbolAtLocation: [], getTypeAtLocation: [], getTypeOfSymbol: [] };
   try {
     const project = snapshot.getProjects()[0];
     if (project === undefined) throw new Error('the project did not open');
@@ -52,6 +58,7 @@ async function openCounted(text: string): Promise<Opened> {
         if (typeof member !== 'function' || !COUNTED.includes(name as Counted)) return member;
         return (...args: unknown[]) => {
           counts[name as Counted] += 1;
+          sent[name as Counted].push(args);
           return (member as (...rest: unknown[]) => unknown).apply(target, args);
         };
       },
@@ -68,6 +75,7 @@ async function openCounted(text: string): Promise<Opened> {
     return {
       view,
       counts,
+      sent,
       root,
       file: path.join(root, 'main.ts').replace(/\\/g, '/'),
       close: () => {
@@ -137,6 +145,67 @@ async function planCounts(text: string): Promise<{ symbols: number; plan?: FileP
 const calls = (n: number): string => `function f() {}\n${Array.from({ length: n }, () => 'f();').join('\n')}\n`;
 
 describe('grouped reads on the native binding', { timeout: 120_000 }, () => {
+  it('native single reads send a list of one element and answer like the list', async () => {
+    const text = 'export class Base {}\nexport const value: Base = new Base();\nexport const text = String(1);\n';
+    const single = await openCounted(text);
+    try {
+      const list = await openCounted(text);
+      try {
+        /** The class name `Base` (it has a symbol, a type and a type of symbol) and the call `String(1)` (it has no symbol). */
+        const nodesOf = (opened: Opened): { named: NodeRef; silent: NodeRef } => {
+          const { view } = opened;
+          const file = view.sourceFile(opened.file);
+          if (file === undefined) throw new Error('the project has no main.ts');
+          const nodes = walk(view, view.rootOf(file));
+          const named = nodes.find((node) => view.syntax.is(node, 'Identifier') && view.syntax.literalTextOf(node) === 'Base');
+          const silent = nodes.find((node) => view.syntax.is(node, 'CallExpression'));
+          if (named === undefined || silent === undefined) throw new Error('the project lacks the nodes of the case');
+          return { named, silent };
+        };
+        const alone = nodesOf(single);
+        const grouped = nodesOf(list);
+        const text1 = (opened: Opened, type: Parameters<ProgramView['semantics']['typeText']>[0]): string => opened.view.semantics.typeText(type);
+        /** The length of the one array a call received, or -1 when the call sent anything else. */
+        const asArrayOfOne = (call: unknown[] | undefined): number => (call !== undefined && call.length === 1 && Array.isArray(call[0]) ? call[0].length : -1);
+
+        // Each single read comes first on a fresh view, so the call is really sent. It sends a list of one element.
+        const symbol = single.view.semantics.symbolAt(alone.named);
+        expect(symbol, 'the class name has a symbol').toBeDefined();
+        expect(single.counts.getSymbolAtLocation, 'symbolAt sends one request').toBe(1);
+        expect(asArrayOfOne(single.sent.getSymbolAtLocation[0]), 'symbolAt sends an array of one node').toBe(1);
+        // A node with no symbol: the answer is undefined, through `[0]` of the array answer, not null and not missing.
+        expect(single.view.semantics.symbolAt(alone.silent)).toBeUndefined();
+        expect(single.counts.getSymbolAtLocation, 'the second symbolAt sends one request').toBe(2);
+        expect(asArrayOfOne(single.sent.getSymbolAtLocation[1]), 'the node with no symbol is sent as an array of one node').toBe(1);
+
+        const type = single.view.semantics.typeAt(alone.named);
+        expect(single.counts.getTypeAtLocation, 'typeAt sends one request').toBe(1);
+        expect(asArrayOfOne(single.sent.getTypeAtLocation[0]), 'typeAt sends an array of one node').toBe(1);
+
+        const ofSymbol = single.view.semantics.typeOfSymbol(symbol as NonNullable<typeof symbol>);
+        expect(single.counts.getTypeOfSymbol, 'typeOfSymbol sends one request').toBe(1);
+        expect(asArrayOfOne(single.sent.getTypeOfSymbol[0]), 'typeOfSymbol sends an array of one symbol').toBe(1);
+
+        // The list read of a node a single read answered is a cache hit: one request in all for that node.
+        expect(single.view.semantics.symbolsAt([alone.named, alone.silent])).toEqual([symbol, undefined]);
+        expect(single.counts.getSymbolAtLocation, 'a list over nodes already read sends nothing').toBe(2);
+
+        // The reference is a list answer of the second view, which never saw a single read.
+        const [listSymbol, listSilent] = list.view.semantics.symbolsAt([grouped.named, grouped.silent]);
+        const [listType] = list.view.semantics.typesAt([grouped.named]);
+        expect(listSilent, 'the list answers undefined for the node with no symbol').toBeUndefined();
+        expect(single.view.semantics.nameOf(symbol as NonNullable<typeof symbol>)).toBe(list.view.semantics.nameOf(listSymbol as NonNullable<typeof listSymbol>));
+        expect(text1(single, type)).toBe(text1(list, listType as NonNullable<typeof listType>));
+        const [listOfSymbol] = list.view.semantics.typesOfSymbols([listSymbol as NonNullable<typeof listSymbol>]);
+        expect(text1(single, ofSymbol)).toBe(text1(list, listOfSymbol as NonNullable<typeof listOfSymbol>));
+      } finally {
+        list.close();
+      }
+    } finally {
+      single.close();
+    }
+  });
+
   it('native analysis requests do not grow with the registrations', async () => {
     const one = await analysisCounts(1);
     const twenty = await analysisCounts(20);
