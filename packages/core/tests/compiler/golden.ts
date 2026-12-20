@@ -81,14 +81,30 @@ function outcomeOf(program: ConstructorParameters<typeof Analyzer>[0], golden: G
   };
 }
 
-/** The path of the first difference between two plain values, or `undefined` when they are equal. */
-export function firstDifference(left: unknown, right: unknown, at = '$'): string | undefined {
+/** The members of an object, a Map or a Set by the name a path gives them: `String(key)` for a Map, `String(value)` for a Set. */
+function membersOf(value: object): Map<string, unknown> {
+  if (value instanceof Map) return new Map([...value].map(([key, member]) => [String(key), member]));
+  if (value instanceof Set) return new Map([...value].map((member) => [String(member), true]));
+  return new Map(Object.keys(value).map((key) => [key, Reflect.get(value, key)]));
+}
+
+/** `Map`, `Set`, array or plain object: two values of different kinds differ. */
+function kindOf(value: object): string {
+  return value instanceof Map ? 'map' : value instanceof Set ? 'set' : Array.isArray(value) ? 'array' : 'object';
+}
+
+/** The path of the first difference between two values, or `undefined` when they are equal. A Map and a Set are compared by their members. */
+export function firstDifference(left: unknown, right: unknown, at = '$', path: readonly object[] = []): string | undefined {
   if (Object.is(left, right)) return undefined;
   if (typeof left !== 'object' || typeof right !== 'object' || left === null || right === null) return at;
-  if (Array.isArray(left) !== Array.isArray(right)) return at;
-  const keys = [...new Set([...Object.keys(left), ...Object.keys(right)])].sort();
-  for (const key of keys) {
-    const found = firstDifference(Reflect.get(left, key), Reflect.get(right, key), `${at}.${key}`);
+  if (kindOf(left) !== kindOf(right)) return at;
+  // A value that holds itself is read once on a path: the walk ends instead of looping.
+  if (path.includes(left)) return undefined;
+  const leftMembers = membersOf(left);
+  const rightMembers = membersOf(right);
+  const names = [...new Set([...leftMembers.keys(), ...rightMembers.keys()])].sort();
+  for (const name of names) {
+    const found = firstDifference(leftMembers.get(name), rightMembers.get(name), `${at}.${name}`, [...path, left]);
     if (found !== undefined) return found;
   }
   return undefined;
