@@ -16,7 +16,8 @@ describe('compiler process failure', () => {
     const native = await openNative();
     try {
       const type = genericType(native);
-      expect(native.view.semantics.typeText(type)).toBe('Repo<string>');
+      // A read of the live process works. `typeText` is not read before the kill: the view keeps its answer and a kept answer sends no request.
+      expect(native.view.semantics.typeIs(type, 'array')).toBe(false);
       // The exit event is awaited first: the failures below are the ones of a process the channel can tell is gone.
       await native.killProcess();
       const failures: unknown[] = [];
