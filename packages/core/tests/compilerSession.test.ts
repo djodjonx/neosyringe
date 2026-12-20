@@ -5,13 +5,14 @@ import { analysisCounters } from '../src/app/testing';
 import { CompilerSessionClosedError } from '../src/compiler';
 import { analyse, BINDINGS, container, importing, openProject, registered, releaseProjects } from './compilerSession/open';
 
-// Acceptance line -> test (`describe::test`), once per binding (`CompilerSession [typescript-classic]`, `CompilerSession [typescript-native]`):
-// A1 CompilerSession::revision per call
-// A1 CompilerSession::scoped revision and one analysis
-// A2 CompilerSession::overlay wins until forget
-// A4 CompilerSession::closed session throws
-// A1 CompilerSession::two sessions stay apart
-// A1 CompilerSession::view entry scope
+// Acceptance line -> test (`describe.each` names each one `CompilerSession [<binding id>]`; the native ones are):
+// A1 CompilerSession [typescript-native] revision per call
+// A1 CompilerSession [typescript-native] scoped revision and one analysis
+// A1 CompilerSession [typescript-native] two sessions stay apart
+// A1 CompilerSession [typescript-native] view entry scope
+// A2 CompilerSession [typescript-native] overlay wins until forget
+// A4 CompilerSession [typescript-native] closed session throws
+// The same six run under `CompilerSession [typescript-classic]`.
 // The opener is the only difference between the two: each binding reads the `tsconfig.json` written in the temp project.
 
 afterEach(releaseProjects);
