@@ -26,29 +26,21 @@ external (`loadCompilers`). The CLI and the unit tests use the same loader. It n
 
 The budget is `native.analysisMs / classic.analysisMs` on `generated-500`, at most `factor`.
 `factor` is the max ratio of the runs below, rounded to hundredths then UP to 0.05 (2.10 stays 2.10, 2.101 becomes 2.15).
-It is derived from the stored runs: a test refuses a factor the runs do not give, and a budget with fewer than five runs fails.
+It is derived from the stored runs: a test refuses a factor the runs do not give, and a budget with fewer than eight runs fails.
 Do not raise it. A change that lowers the ratio records new runs here and in the constant, with a lower factor.
 
-How the runs were collected: the job ran in report-only form (`--report-only` prints `ANALYSIS_RUN {runId, nativeMs, classicMs, ratio}`
-and checks nothing), then ran four more times with `gh run rerun --job <id>` (never `gh workflow run`, never a local run). The runs and the factor were
-written, and `--report-only` removed, in the same pull request.
+How the runs are collected: the job runs in report-only form (`--report-only` prints `ANALYSIS_RUN {runId, nativeMs, classicMs, ratio}`
+and checks nothing), then runs again with `gh run rerun --job <id>` (never `gh workflow run`, never a local run) until it holds eight runs.
+The runs and the factor are written, and `--report-only` removed, in the same pull request. A factor above 5 is not accepted.
 
 ## Runs
 
-Five runs of the job `Analysis budget` on pull request #365, all attempts of the workflow run 50593059152 (`Benchmark`, head `43f48774`),
-made with `gh run rerun --job <id>`. The `ANALYSIS_RUN` line of each job log prints the shared workflow run id, so the stored `runId` is the id of the job of each attempt
-(the `<id>` of `gh run rerun --job`). The numbers are copied from that line, not rounded by hand.
+No run is recorded yet. The five runs measured before the grouped port reads (PR #366) were discarded: the budget needs eight runs of the job
+`Analysis budget` on the head rebased onto them, each from `gh run rerun --job <id>`. The stored `runId` is the id of the job of each attempt
+(the attempts of one workflow run share its id), and the numbers are copied from the `ANALYSIS_RUN` line of the job log.
 
 | Run id (job) | attempt | native ms | classic ms | ratio |
 |---|---|---|---|---|
-| 156111003905 | 1 | 998.54 | 105.3 | 9.4829 |
-| 156111934210 | 2 | 1614.233 | 156.483 | 10.3158 |
-| 156113001449 | 3 | 1189.383 | 125.398 | 9.4849 |
-| 156113903557 | 4 | 712.34 | 84.366 | 8.4435 |
-| 156114790354 | 5 | 1670.549 | 160.438 | 10.4125 |
-
-`factor` = max ratio 10.4125, rounded to hundredths (10.42) then UP to 0.05 = **10.45**. The native analysis is about ten times the classic one on `generated-500`.
-The factor is a cap on today's cost, not a goal: lower it when the ratio drops.
 
 ## When it fails
 
