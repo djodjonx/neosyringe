@@ -9,7 +9,9 @@ import { loadNative, mkdtempProject, releaseProjects, writeProject } from '../co
 import { walk } from './observe';
 
 // Acceptance line -> test:
-// A1 native single reads send a list of one element and answer like the list
+// A1 native aliasedSymbol, typeFromTypeNode and typeArgumentsOf keep their answer per handle
+// A2 native propertyOf keeps its answer per type and name, a missing name included
+// A3 native analysis reads each type node and type reference once per distinct handle
 // A4 native analysis requests do not grow with the registrations
 // A5 markerFacts requests do not grow with the calls of a file; two unsupported markers throw for the first; a file with no call
 
@@ -19,6 +21,10 @@ const COUNTED = ['getSymbolAtLocation', 'getTypeAtLocation', 'getTypeOfSymbol'] 
 type Counted = (typeof COUNTED)[number];
 type Counts = Record<Counted, number>;
 
+/** The single reads the view keeps by handle: counted apart from `counts`, with the handle each call received. */
+const KEPT = ['getAliasedSymbol', 'getTypeFromTypeNode', 'getTypeArguments'] as const;
+type KeptRead = (typeof KEPT)[number];
+
 const NEO = "import { defineBuilderConfig } from '@djodjonx/neosyringe';";
 
 interface Opened {
@@ -26,6 +32,10 @@ interface Opened {
   readonly counts: Counts;
   /** The arguments of each counted call, in call order. */
   readonly sent: Record<Counted, unknown[][]>;
+  /** The handle each call of the kept single reads received, in call order. */
+  readonly handles: Record<KeptRead, unknown[]>;
+  /** The requests of the client to the compiler process, by method name (`getPropertyOfType` is one). */
+  readonly requests: Record<string, number>;
   readonly root: string;
   readonly file: string;
   close(): void;
@@ -48,6 +58,14 @@ async function openCounted(text: string): Promise<Opened> {
   const snapshot = api.createSnapshot({ openProjects: [`${root}/tsconfig.json`] });
   const counts: Counts = { getSymbolAtLocation: 0, getTypeAtLocation: 0, getTypeOfSymbol: 0 };
   const sent: Record<Counted, unknown[][]> = { getSymbolAtLocation: [], getTypeAtLocation: [], getTypeOfSymbol: [] };
+  const handles: Record<KeptRead, unknown[]> = { getAliasedSymbol: [], getTypeFromTypeNode: [], getTypeArguments: [] };
+  const requests: Record<string, number> = {};
+  const client = (api as unknown as { client: { apiRequest: (method: string, params: unknown) => unknown } }).client;
+  const apiRequest = client.apiRequest;
+  client.apiRequest = function (this: unknown, method: string, params: unknown) {
+    requests[method] = (requests[method] ?? 0) + 1;
+    return apiRequest.call(client, method, params);
+  };
   try {
     const project = snapshot.getProjects()[0];
     if (project === undefined) throw new Error('the project did not open');
@@ -55,6 +73,12 @@ async function openCounted(text: string): Promise<Opened> {
     const checker = new Proxy(program.getProject().checker, {
       get(target, name, receiver) {
         const member: unknown = Reflect.get(target, name, receiver);
+        if (typeof member === 'function' && KEPT.includes(name as KeptRead)) {
+          return (...args: unknown[]) => {
+            handles[name as KeptRead].push(args[0]);
+            return (member as (...rest: unknown[]) => unknown).apply(target, args);
+          };
+        }
         if (typeof member !== 'function' || !COUNTED.includes(name as Counted)) return member;
         return (...args: unknown[]) => {
           counts[name as Counted] += 1;
@@ -76,11 +100,14 @@ async function openCounted(text: string): Promise<Opened> {
       view,
       counts,
       sent,
+      handles,
+      requests,
       root,
       file: path.join(root, 'main.ts').replace(/\\/g, '/'),
       close: () => {
         if (closed) return;
         closed = true;
+        client.apiRequest = apiRequest;
         try {
           view.close();
         } finally {
@@ -214,6 +241,96 @@ describe('grouped reads on the native binding', { timeout: 120_000 }, () => {
     const sum = (counts: Counts): number => counts.getSymbolAtLocation + counts.getTypeAtLocation + counts.getTypeOfSymbol;
     expect(sum(twenty)).toBe(sum(one));
     expect(sum(one), 'the analysis reads something').toBeGreaterThan(0);
+  });
+
+  it('native aliasedSymbol, typeFromTypeNode and typeArgumentsOf keep their answer per handle', async () => {
+    const text = [
+      'export class Base {}',
+      'export namespace NS { export class Thing {} }',
+      'import Alias = NS.Thing;',
+      'export const list: Array<Base> = [];',
+      'export const alias: Alias = new Alias();',
+      '',
+    ].join('\n');
+    const opened = await openCounted(text);
+    try {
+      const { view } = opened;
+      const file = view.sourceFile(opened.file);
+      if (file === undefined) throw new Error('the project has no main.ts');
+      const nodes = walk(view, view.rootOf(file));
+      const aliasName = nodes.find((node) => view.syntax.is(node, 'ImportEqualsDeclaration'));
+      const arrayNode = nodes.find((node) => view.syntax.is(node, 'TypeReference') && view.syntax.textOf(node).startsWith('Array'));
+      if (aliasName === undefined || arrayNode === undefined) throw new Error('the project lacks the nodes of the case');
+      const alias = view.semantics.symbolAt(view.syntax.nameOfDeclaration(aliasName) as NodeRef);
+      expect(alias, 'the import alias has a symbol').toBeDefined();
+      expect(view.semantics.symbolIs(alias as NonNullable<typeof alias>, 'alias'), 'it is an alias').toBe(true);
+
+      const target = view.semantics.aliasedSymbol(alias as NonNullable<typeof alias>);
+      expect(view.semantics.nameOf(target), 'the alias resolves to the class').toBe('Thing');
+      expect(opened.handles.getAliasedSymbol, 'the first aliasedSymbol sends one request').toHaveLength(1);
+      expect(view.semantics.aliasedSymbol(alias as NonNullable<typeof alias>), 'the second answer is the first').toBe(target);
+      expect(opened.handles.getAliasedSymbol, 'the second aliasedSymbol sends no request').toHaveLength(1);
+
+      const type = view.semantics.typeFromTypeNode(arrayNode);
+      expect(view.semantics.typeText(type)).toBe('Base[]');
+      expect(opened.handles.getTypeFromTypeNode, 'the first typeFromTypeNode sends one request').toHaveLength(1);
+      expect(view.semantics.typeFromTypeNode(arrayNode), 'the second answer is the first').toBe(type);
+      expect(opened.handles.getTypeFromTypeNode, 'the second typeFromTypeNode sends no request').toHaveLength(1);
+
+      const args = view.semantics.typeArgumentsOf(type);
+      expect(args.map((arg) => view.semantics.typeText(arg))).toEqual(['Base']);
+      expect(opened.handles.getTypeArguments, 'the first typeArgumentsOf sends one request').toHaveLength(1);
+      expect(view.semantics.typeArgumentsOf(type), 'the second answer is the first').toBe(args);
+      expect(opened.handles.getTypeArguments, 'the second typeArgumentsOf sends no request').toHaveLength(1);
+    } finally {
+      opened.close();
+    }
+  });
+
+  it('native propertyOf keeps its answer per type and name, a missing name included', async () => {
+    const text = 'export class Holder { readonly dep = 1; readonly other = 2; }\nexport const holder: Holder = new Holder();\n';
+    const opened = await openCounted(text);
+    try {
+      const { view } = opened;
+      const file = view.sourceFile(opened.file);
+      if (file === undefined) throw new Error('the project has no main.ts');
+      const node = walk(view, view.rootOf(file)).find((candidate) => view.syntax.is(candidate, 'TypeReference'));
+      if (node === undefined) throw new Error('the project lacks the type reference of the case');
+      const type = view.semantics.typeFromTypeNode(node);
+      const sent = (): number => opened.requests.getPropertyOfType ?? 0;
+
+      const dep = view.semantics.propertyOf(type, 'dep');
+      expect(dep === undefined ? undefined : view.semantics.nameOf(dep), 'the present property is found').toBe('dep');
+      expect(sent(), 'the first read of a present name sends one request').toBe(1);
+      expect(view.semantics.propertyOf(type, 'dep'), 'the second answer is the first').toBe(dep);
+      expect(sent(), 'the second read of a present name sends no request').toBe(1);
+
+      expect(view.semantics.propertyOf(type, 'missing'), 'a missing name answers undefined').toBeUndefined();
+      expect(sent(), 'the first read of a missing name sends one request').toBe(2);
+      expect(view.semantics.propertyOf(type, 'missing'), 'the missing name still answers undefined').toBeUndefined();
+      expect(sent(), 'the second read of a missing name sends no request').toBe(2);
+
+      const other = view.semantics.propertyOf(type, 'other');
+      expect(other === undefined ? undefined : view.semantics.nameOf(other), 'another name has its own answer').toBe('other');
+      expect(sent(), 'another name sends its own request').toBe(3);
+    } finally {
+      opened.close();
+    }
+  });
+
+  it('native analysis reads each type node and type reference once per distinct handle', async () => {
+    const opened = await openCounted(registrations(20));
+    try {
+      const result = new Analyzer(opened.view, { root: opened.root, validation: 'strict' }).extractForFile(opened.file);
+      expect(result.errors.filter((error) => error.message.includes('NEO_CONFIG_UNSUPPORTED')), 'the registrations are read').toEqual([]);
+      for (const read of ['getTypeFromTypeNode', 'getTypeArguments'] as const) {
+        const distinct = new Set(opened.handles[read]).size;
+        expect(distinct, `${read} reads something`).toBeGreaterThan(0);
+        expect(opened.handles[read], `${read} requests, one per distinct handle`).toHaveLength(distinct);
+      }
+    } finally {
+      opened.close();
+    }
   });
 
   it('markerFacts requests do not grow with the calls of a file', async () => {
