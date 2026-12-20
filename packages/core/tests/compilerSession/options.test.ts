@@ -15,7 +15,8 @@ it('native session opens a files tsconfig and lists its files', async () => {
   const native = await loadNative();
   expect(typeof native.readProject, 'the native binding reads a tsconfig').toBe('function');
   const project = native.readProject(path.join(dir, 'tsconfig.json'));
-  expect(project.root, 'the root is the directory of the tsconfig').toBe(dir);
+  // The compiler gives paths with `/` on every OS; `dir` is in the form of the OS.
+  expect(project.root, 'the root is the directory of the tsconfig').toBe(dir.replace(/\\/g, '/'));
   expect([...project.fileNames].map((name) => path.relative(dir, name)).sort()).toEqual(['a.ts', path.join('sub', 'b.ts')]);
 
   const session = trackSession(native.openSession(project, diskFiles));
