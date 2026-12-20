@@ -23,6 +23,17 @@ function kept<K extends object, V>(many: (keys: K[]) => V[]): { read(key: K): V;
   return { read: (key) => readAll([key])[0] as V, readAll };
 }
 
+/** A read the view keeps by a type and a name: a name that has no property keeps its `undefined` answer. */
+function keptByName<V>(read: (type: NativeType, name: string) => V): (type: NativeType, name: string) => V {
+  const answers = new WeakMap<NativeType, Map<string, V>>();
+  return (type, name) => {
+    const byName = answers.get(type) ?? new Map<string, V>();
+    answers.set(type, byName);
+    if (!byName.has(name)) byName.set(name, read(type, name));
+    return byName.get(name) as V;
+  };
+}
+
 /** The reads on symbols and types, over TypeScript 7.1. A declaration is resolved to the node of the file walk. */
 export function createSemantics(compiler: NativeCompiler, program: NativeProgram): Semantics {
   const checker = program.getProject().checker;
@@ -52,10 +63,11 @@ function symbolReads(
   const inDefaultLib = (handle: NativeHandle): boolean => program.isSourceFileDefaultLibrary(handle.resolve().getSourceFile());
   const everywhere = flags('Value') | flags('Type') | flags('Namespace') | flags('Alias');
   const symbols = kept<NativeNode, NativeSymbol | undefined>((nodes) => checker.getSymbolAtLocation(nodes));
+  const aliased = kept<NativeSymbol, NativeSymbol>((targets) => targets.map((target) => checker.getAliasedSymbol(target)));
   return {
     symbolAt: (node) => symbols.read(asNode(node)),
     symbolsAt: (nodes) => symbols.readAll(nodes.map(asNode)),
-    aliasedSymbol: (symbol) => (isAlias(asSymbol(symbol)) ? checker.getAliasedSymbol(asSymbol(symbol)) : symbol),
+    aliasedSymbol: (symbol) => (isAlias(asSymbol(symbol)) ? aliased.read(asSymbol(symbol)) : symbol),
     immediateAliasOf: (symbol) => (isAlias(asSymbol(symbol)) ? checker.getImmediateAliasedSymbol(asSymbol(symbol)) : undefined),
     shorthandValueSymbol: (node) => checker.getShorthandAssignmentValueSymbol(asNode(node)),
     exportsOf: (moduleSymbol) => checker.getExportsOfModule(asSymbol(moduleSymbol)),
@@ -99,10 +111,11 @@ function typeReads(
   const flags = (name: string): number => enumMember('typescript/sync TypeFlags', compiler.sync.TypeFlags, name);
   const typesAtNodes = kept<NativeNode, NativeType>((nodes) => checker.getTypeAtLocation(nodes));
   const typesOfSymbols = kept<NativeSymbol, NativeType>((symbols) => checker.getTypeOfSymbol(symbols));
+  const typesOfNodes = kept<NativeNode, NativeType>((nodes) => nodes.map((node) => checker.getTypeFromTypeNode(node)));
   return {
     typeAt: (node) => typesAtNodes.read(asNode(node)),
     typesAt: (nodes) => typesAtNodes.readAll(nodes.map(asNode)),
-    typeFromTypeNode: (node) => checker.getTypeFromTypeNode(asNode(node)),
+    typeFromTypeNode: (node) => typesOfNodes.read(asNode(node)),
     typeOfSymbol: (symbol, at) =>
       at === undefined ? typesOfSymbols.read(asSymbol(symbol)) : checker.getTypeOfSymbolAtLocation(asSymbol(symbol), asNode(at)),
     typesOfSymbols: (symbols) => typesOfSymbols.readAll(symbols.map(asSymbol)),
@@ -142,13 +155,15 @@ function structureReads(
   Semantics,
   'partsOf' | 'typeArgumentsOf' | 'targetOf' | 'aliasOf' | 'symbolOfType' | 'propertiesOf' | 'propertyOf' | 'baseTypesOf' | 'signaturesOf' | 'returnTypeOf' | 'parametersOf' | 'tupleOf'
 > {
+  const typeArguments = kept<NativeType, readonly NativeType[]>((types) => types.map((type) => checker.getTypeArguments(type)));
+  const properties = keptByName((type, name) => type.getProperty(name));
   return {
     partsOf: (type) => {
       const target = asType(type);
       return target.isUnionType() || target.isIntersectionType() ? target.getTypes() : [];
     },
     // `getTypeArguments` panics in the native checker on a type that is not a reference: the guard is the contract.
-    typeArgumentsOf: (type) => (asType(type).isTypeReference() ? checker.getTypeArguments(asType(type)) : []),
+    typeArgumentsOf: (type) => (asType(type).isTypeReference() ? typeArguments.read(asType(type)) : []),
     targetOf: (type) => (asType(type).isTypeReference() ? asType(type).getTarget() : undefined),
     aliasOf: (type) => {
       const symbol = asType(type).getAliasSymbol();
@@ -156,7 +171,7 @@ function structureReads(
     },
     symbolOfType: (type) => asType(type).getSymbol(),
     propertiesOf: (type) => checker.getPropertiesOfType(asType(type)),
-    propertyOf: (type, name) => asType(type).getProperty(name),
+    propertyOf: (type, name) => properties(asType(type), name),
     baseTypesOf: (type) => asType(type).getBaseTypes() ?? [],
     signaturesOf: (type, kind) => (kind === 'call' ? asType(type).getCallSignatures() : asType(type).getConstructSignatures()),
     returnTypeOf: (signature) => checker.getReturnTypeOfSignature(asSignature(signature)),
