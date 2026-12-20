@@ -32,7 +32,7 @@ const PACKAGES = [
   ['unplugin', 'neosyringe-plugin'],
 ] as const;
 
-const CHECK_IDS = ['typescript', 'neosyringe-packages', 'package-exports', 'tsconfig', 'integration'];
+const CHECK_IDS = ['typescript', 'binding', 'neosyringe-packages', 'package-exports', 'tsconfig', 'integration'];
 
 const SECRET_CONFIG = 'sk-live-TOPSECRET-123';
 const SECRET_ENV = 'env-secret-456';
@@ -215,7 +215,7 @@ describe('G07 doctor command', () => {
     expect(run.status).toBe(0);
     expect(json).toMatchObject({ schemaVersion: 1, ok: true, exitCode: 0 });
     expect(json.checks.map((check) => check.id)).toEqual(CHECK_IDS);
-    expect(json.checks.map((check) => check.status)).toEqual(['ok', 'ok', 'ok', 'ok', 'ok']);
+    expect(json.checks.map((check) => check.status)).toEqual(['ok', 'ok', 'ok', 'ok', 'ok', 'ok']);
     expect(checkOf(json, 'integration').message).toContain('declared in vite.config.ts');
     expect(checkOf(json, 'integration').message).toMatch(/not proven/i);
   });
