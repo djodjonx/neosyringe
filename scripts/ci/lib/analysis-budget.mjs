@@ -12,24 +12,16 @@ export { LARGE_PROJECT };
 export const NATIVE = 'typescript-native';
 export const CLASSIC = 'typescript-classic';
 /** A budget holds at least this many runs. */
-export const MIN_RUNS = 5;
+export const MIN_RUNS = 8;
 
 // The runs of the job `Analysis budget` on pull request #365, one per `gh run rerun --job <id>` (never `gh workflow run`, never a local run):
 // `{ runId, nativeMs, classicMs, ratio }` where ratio = nativeMs / classicMs on the row `LARGE_PROJECT`, copied from the `ANALYSIS_RUN` line of the job log.
-// The five attempts share the workflow run 50593059152 (the `ANALYSIS_RUN` line prints it as runId), so `runId` here is the id of the job of each attempt,
+// The attempts of one workflow run share its id (the `ANALYSIS_RUN` line prints it as runId), so `runId` here is the id of the job of each attempt,
 // the `<id>` of `gh run rerun --job`: it is the one id that tells the runs apart.
 // `factor` = the max ratio, rounded to hundredths then UP to 0.05 (`factorOf`). It is derived: a test refuses a factor that the runs do not give.
+// Empty until the job has run eight times on the rebased head (the runs measured before the grouped reads were discarded).
 // Do not raise it. A change that lowers the ratio records new runs here and in the document.
-export const ANALYSIS_BUDGET = Object.freeze({
-  runs: Object.freeze([
-    { runId: 156111003905, nativeMs: 998.54, classicMs: 105.3, ratio: 9.4829 },
-    { runId: 156111934210, nativeMs: 1614.233, classicMs: 156.483, ratio: 10.3158 },
-    { runId: 156113001449, nativeMs: 1189.383, classicMs: 125.398, ratio: 9.4849 },
-    { runId: 156113903557, nativeMs: 712.34, classicMs: 84.366, ratio: 8.4435 },
-    { runId: 156114790354, nativeMs: 1670.549, classicMs: 160.438, ratio: 10.4125 },
-  ]),
-  factor: 10.45,
-});
+export const ANALYSIS_BUDGET = Object.freeze({ runs: Object.freeze([]), factor: null });
 
 /** The factor the runs give: the max ratio, rounded to hundredths then UP to 0.05 (2.10 -> 2.10, 2.101 -> 2.15). `null` for no run. */
 export function factorOf(runs) {
@@ -92,7 +84,7 @@ function budgetProblems(budget) {
 }
 
 /**
- * The verdict of a report against a budget. It fails when the budget is not sound (fewer than five runs, a factor the runs do not give),
+ * The verdict of a report against a budget. It fails when the budget is not sound (fewer than eight runs, a factor the runs do not give),
  * when the report has no usable row of the large project, and when native / classic is above `factor`.
  * `lines` says why, or the measure when it passes.
  */
