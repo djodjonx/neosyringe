@@ -272,7 +272,7 @@ describe('grouped reads on the native binding', { timeout: 120_000 }, () => {
       expect(opened.handles.getAliasedSymbol, 'the second aliasedSymbol sends no request').toHaveLength(1);
 
       const type = view.semantics.typeFromTypeNode(arrayNode);
-      expect(view.semantics.typeText(type)).toBe('Base[]');
+      expect(view.semantics.typeText(type)).toBe('Array<Base>');
       expect(opened.handles.getTypeFromTypeNode, 'the first typeFromTypeNode sends one request').toHaveLength(1);
       expect(view.semantics.typeFromTypeNode(arrayNode), 'the second answer is the first').toBe(type);
       expect(opened.handles.getTypeFromTypeNode, 'the second typeFromTypeNode sends no request').toHaveLength(1);
