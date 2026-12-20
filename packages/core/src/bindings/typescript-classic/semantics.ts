@@ -50,9 +50,10 @@ function symbolReads(
   const flags = (name: string): number => enumMember('typescript SymbolFlags', compiler.SymbolFlags, name);
   const isAlias = (symbol: ts.Symbol): boolean => (symbol.flags & flags('Alias')) !== 0;
   const everywhere = flags('Value') | flags('Type') | flags('Namespace') | flags('Alias');
+  const symbolsAt = (nodes: readonly NodeRef[]): (ts.Symbol | undefined)[] => nodes.map((node) => checker.getSymbolAtLocation(asNode(node)));
   return {
-    symbolAt: (node) => checker.getSymbolAtLocation(asNode(node)),
-    symbolsAt: (nodes) => nodes.map((node) => checker.getSymbolAtLocation(asNode(node))),
+    symbolAt: (node) => symbolsAt([node])[0],
+    symbolsAt,
     aliasedSymbol: (symbol) => (isAlias(asSymbol(symbol)) ? checker.getAliasedSymbol(asSymbol(symbol)) : symbol),
     immediateAliasOf: (symbol) => (isAlias(asSymbol(symbol)) ? checker.getImmediateAliasedSymbol(asSymbol(symbol)) : undefined),
     shorthandValueSymbol: (node) => checker.getShorthandAssignmentValueSymbol(asNode(node)),
@@ -95,13 +96,15 @@ function typeReads(
   'typeAt' | 'typesAt' | 'typeFromTypeNode' | 'typeOfSymbol' | 'typesOfSymbols' | 'declaredTypeOf' | 'typeText' | 'typeTextAt' | 'isAssignable' | 'nonNullable' | 'typeIs' | 'literalValueOf' | 'substitutionBaseOf'
 > {
   const flags = (name: string): number => enumMember('typescript TypeFlags', compiler.TypeFlags, name);
+  const typesAt = (nodes: readonly NodeRef[]): ts.Type[] => nodes.map((node) => checker.getTypeAtLocation(asNode(node)));
+  const typesOfSymbols = (symbols: readonly SymbolRef[]): ts.Type[] => symbols.map((symbol) => checker.getTypeOfSymbol(asSymbol(symbol)));
   return {
-    typeAt: (node) => checker.getTypeAtLocation(asNode(node)),
-    typesAt: (nodes) => nodes.map((node) => checker.getTypeAtLocation(asNode(node))),
+    typeAt: (node) => typesAt([node])[0] as ts.Type,
+    typesAt,
     typeFromTypeNode: (node) => checker.getTypeFromTypeNode(asNode(node) as ts.TypeNode),
     typeOfSymbol: (symbol, at) =>
-      at === undefined ? checker.getTypeOfSymbol(asSymbol(symbol)) : checker.getTypeOfSymbolAtLocation(asSymbol(symbol), asNode(at)),
-    typesOfSymbols: (symbols) => symbols.map((symbol) => checker.getTypeOfSymbol(asSymbol(symbol))),
+      at === undefined ? (typesOfSymbols([symbol])[0] as ts.Type) : checker.getTypeOfSymbolAtLocation(asSymbol(symbol), asNode(at)),
+    typesOfSymbols,
     declaredTypeOf: (symbol) => checker.getDeclaredTypeOfSymbol(asSymbol(symbol)),
     typeText: (type) => checker.typeToString(asType(type)),
     typeTextAt: (type, at) =>
