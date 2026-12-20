@@ -498,6 +498,7 @@ export class ConfigCollector implements IConfigCollector {
 
     // Parse each injection. A spread, a variable or any other non-object element is an error at that element.
     const site: InjectionSite = { sourceFile, containerKey, isPartial };
+    this.injectionParser.readAhead(elements.filter((element): element is ts.ObjectLiteralExpression => this.syntax.is(element, 'ObjectLiteralExpression')));
     for (const [index, element] of elements.entries()) this.collectElement(collected, element, index, site);
     return collected;
   }
@@ -572,13 +573,9 @@ export class ConfigCollector implements IConfigCollector {
       for (const edge of edges) edge.multi = multi.has(edge.tokenId);
       info.definition.dependencyEdges = edges;
     };
-    for (const info of config.localInjections.values()) stamp(info);
-    if (config.multiInjections) {
-      for (const infos of config.multiInjections.values()) {
-        for (const info of infos) stamp(info);
-      }
-    }
-    for (const info of config.duplicates) stamp(info);
+    const infos = [...config.localInjections.values(), ...[...(config.multiInjections?.values() ?? [])].flat(), ...config.duplicates];
+    this.dependencyAnalyzer.readAhead(infos.map((info) => info.definition));
+    for (const info of infos) stamp(info);
   }
 
   private parseInjection(

@@ -214,6 +214,32 @@ function semanticsOf(checker: ts.TypeChecker): Semantics {
   return TSContext.semantics(checker);
 }
 
+/** The nodes `resolveNeoMarkerOf` asks the checker about for one call: the callee, or the target and the name of a property access. */
+function calleeNodesOf(syntax: Syntax, node: NodeRef): NodeRef[] {
+  const expr = child<ts.Expression>(syntax, node, 'expression');
+  if (expr === undefined) return [];
+  if (syntax.is(expr, 'Identifier')) return [expr];
+  if (syntax.is(expr, 'PropertyAccessExpression')) {
+    const target = child<ts.Expression>(syntax, expr, 'expression');
+    const name = child<ts.Node>(syntax, expr, 'name');
+    return target === undefined || name === undefined ? [] : [target, name];
+  }
+  if (syntax.is(expr, 'ElementAccessExpression')) {
+    const target = child<ts.Expression>(syntax, expr, 'expression');
+    return target === undefined ? [] : [target];
+  }
+  return [];
+}
+
+/**
+ * Asks the checker once for the symbols `resolveNeoMarkerOf` reads on these calls. The resolutions that follow find them on the view,
+ * so a file of many calls costs one request, and a file with no call costs none.
+ */
+export function readCalleesAhead(syntax: Syntax, semantics: Semantics, calls: readonly NodeRef[]): void {
+  const nodes = calls.flatMap((call) => calleeNodesOf(syntax, call));
+  if (nodes.length > 0) semantics.symbolsAt(nodes);
+}
+
 /** `resolveNeoMarker` for a caller that holds the reads of its checker. */
 export function resolveNeoMarkerOf(syntax: Syntax, semantics: Semantics, node: NodeRef): NeoMarkerResolution {
   if (!syntax.is(node, 'CallExpression')) return null;

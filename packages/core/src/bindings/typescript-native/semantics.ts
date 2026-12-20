@@ -8,6 +8,27 @@ const asSymbol = (symbol: SymbolRef): NativeSymbol => symbol as NativeSymbol;
 const asType = (type: TypeRef): NativeType => type as NativeType;
 const asSignature = (signature: SignatureRef): NativeSignature => signature as NativeSignature;
 
+/**
+ * A read the view keeps by its key. `readAll` asks `many` once for the keys it lacks, so a list is one request, and the single
+ * read of a key that a list already answered is no request at all. A view holds one program: the same key has one answer.
+ */
+function kept<K extends object, V>(one: (key: K) => V, many: (keys: K[]) => V[]): { read(key: K): V; readAll(keys: readonly K[]): V[] } {
+  const answers = new WeakMap<K, V>();
+  return {
+    read: (key) => {
+      if (answers.has(key)) return answers.get(key) as V;
+      const answer = one(key);
+      answers.set(key, answer);
+      return answer;
+    },
+    readAll: (keys) => {
+      const lacking = [...new Set(keys)].filter((key) => !answers.has(key));
+      if (lacking.length > 0) many(lacking).forEach((answer, index) => answers.set(lacking[index] as K, answer));
+      return keys.map((key) => answers.get(key) as V);
+    },
+  };
+}
+
 /** The reads on symbols and types, over TypeScript 7.1. A declaration is resolved to the node of the file walk. */
 export function createSemantics(compiler: NativeCompiler, program: NativeProgram): Semantics {
   const checker = program.getProject().checker;
@@ -30,14 +51,19 @@ function symbolReads(
   program: NativeProgram,
 ): Pick<
   Semantics,
-  'symbolAt' | 'aliasedSymbol' | 'immediateAliasOf' | 'shorthandValueSymbol' | 'exportsOf' | 'namesInScope' | 'scopeSymbols' | 'isDefaultLibSymbol' | 'nameOf' | 'symbolIs'
+  'symbolAt' | 'symbolsAt' | 'aliasedSymbol' | 'immediateAliasOf' | 'shorthandValueSymbol' | 'exportsOf' | 'namesInScope' | 'scopeSymbols' | 'isDefaultLibSymbol' | 'nameOf' | 'symbolIs'
 > {
   const flags = (name: string): number => enumMember('typescript/sync SymbolFlags', compiler.sync.SymbolFlags, name);
   const isAlias = (symbol: NativeSymbol): boolean => (symbol.flags & flags('Alias')) !== 0;
   const inDefaultLib = (handle: NativeHandle): boolean => program.isSourceFileDefaultLibrary(handle.resolve().getSourceFile());
   const everywhere = flags('Value') | flags('Type') | flags('Namespace') | flags('Alias');
+  const symbols = kept<NativeNode, NativeSymbol | undefined>(
+    (node) => checker.getSymbolAtLocation(node),
+    (nodes) => checker.getSymbolAtLocation(nodes),
+  );
   return {
-    symbolAt: (node) => checker.getSymbolAtLocation(asNode(node)),
+    symbolAt: (node) => symbols.read(asNode(node)),
+    symbolsAt: (nodes) => symbols.readAll(nodes.map(asNode)),
     aliasedSymbol: (symbol) => (isAlias(asSymbol(symbol)) ? checker.getAliasedSymbol(asSymbol(symbol)) : symbol),
     immediateAliasOf: (symbol) => (isAlias(asSymbol(symbol)) ? checker.getImmediateAliasedSymbol(asSymbol(symbol)) : undefined),
     shorthandValueSymbol: (node) => checker.getShorthandAssignmentValueSymbol(asNode(node)),
@@ -77,14 +103,24 @@ function typeReads(
   checker: NativeChecker,
 ): Pick<
   Semantics,
-  'typeAt' | 'typeFromTypeNode' | 'typeOfSymbol' | 'declaredTypeOf' | 'typeText' | 'typeTextAt' | 'isAssignable' | 'nonNullable' | 'typeIs' | 'literalValueOf' | 'substitutionBaseOf'
+  'typeAt' | 'typesAt' | 'typeFromTypeNode' | 'typeOfSymbol' | 'typesOfSymbols' | 'declaredTypeOf' | 'typeText' | 'typeTextAt' | 'isAssignable' | 'nonNullable' | 'typeIs' | 'literalValueOf' | 'substitutionBaseOf'
 > {
   const flags = (name: string): number => enumMember('typescript/sync TypeFlags', compiler.sync.TypeFlags, name);
+  const typesAtNodes = kept<NativeNode, NativeType>(
+    (node) => checker.getTypeAtLocation(node),
+    (nodes) => checker.getTypeAtLocation(nodes),
+  );
+  const typesOfSymbols = kept<NativeSymbol, NativeType>(
+    (symbol) => checker.getTypeOfSymbol(symbol),
+    (symbols) => checker.getTypeOfSymbol(symbols),
+  );
   return {
-    typeAt: (node) => checker.getTypeAtLocation(asNode(node)),
+    typeAt: (node) => typesAtNodes.read(asNode(node)),
+    typesAt: (nodes) => typesAtNodes.readAll(nodes.map(asNode)),
     typeFromTypeNode: (node) => checker.getTypeFromTypeNode(asNode(node)),
     typeOfSymbol: (symbol, at) =>
-      at === undefined ? checker.getTypeOfSymbol(asSymbol(symbol)) : checker.getTypeOfSymbolAtLocation(asSymbol(symbol), asNode(at)),
+      at === undefined ? typesOfSymbols.read(asSymbol(symbol)) : checker.getTypeOfSymbolAtLocation(asSymbol(symbol), asNode(at)),
+    typesOfSymbols: (symbols) => typesOfSymbols.readAll(symbols.map(asSymbol)),
     declaredTypeOf: (symbol) => checker.getDeclaredTypeOfSymbol(asSymbol(symbol)),
     typeText: (type) => checker.typeToString(asType(type)),
     typeTextAt: (type, at) =>

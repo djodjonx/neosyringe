@@ -298,28 +298,67 @@ function isUnresolvedMixin(syntax: Syntax, semantics: Semantics, classDecl: Clas
 }
 
 function slotsFromConstructor(syntax: Syntax, semantics: Semantics, constructor: ts.ConstructorDeclaration): ParameterSlot[] {
-  return children<ts.ParameterDeclaration>(syntax, constructor, 'parameters').map((parameter, index) => ({
+  const parameters = children<ts.ParameterDeclaration>(syntax, constructor, 'parameters');
+  const unannotated = unannotatedTypes(syntax, semantics, parameters);
+  return parameters.map((parameter, index) => ({
     name: parameterName(syntax, parameter),
     declaration: parameter,
-    type: slotType(syntax, semantics, parameter),
+    type: slotType(syntax, semantics, parameter, unannotated),
     index,
   }));
 }
 
 /** Annotation first: `flag?: boolean` stays `boolean`, and `{ a }: Logger` still has a type. */
-function slotType(syntax: Syntax, semantics: Semantics, parameter: ts.ParameterDeclaration): TypeRef | undefined {
+function slotType(
+  syntax: Syntax,
+  semantics: Semantics,
+  parameter: ts.ParameterDeclaration,
+  unannotated: ReadonlyMap<ts.ParameterDeclaration, TypeRef>,
+): TypeRef | undefined {
   const annotation = child<ts.TypeNode>(syntax, parameter, 'type');
-  if (annotation) return semantics.typeFromTypeNode(annotation);
-  const parameterNameNode = child<ts.Node>(syntax, parameter, 'name');
-  if (parameterNameNode && syntax.is(parameterNameNode, 'Identifier')) {
-    const named = semantics.symbolAt(parameterNameNode);
-    if (named) return semantics.typeOfSymbol(named);
-  }
-  return semantics.typeAt(parameter);
+  return annotation ? semantics.typeFromTypeNode(annotation) : unannotated.get(parameter);
+}
+
+/**
+ * The type of each parameter that has no annotation, read as a list: the symbol of a named parameter and its type, the type at the
+ * parameter for any other. Three requests at most, whatever the number of parameters.
+ */
+function unannotatedTypes(syntax: Syntax, semantics: Semantics, parameters: readonly ts.ParameterDeclaration[]): Map<ts.ParameterDeclaration, TypeRef> {
+  const bare = parameters.filter((parameter) => child<ts.TypeNode>(syntax, parameter, 'type') === undefined);
+  const names = bare.map((parameter) => child<ts.Node>(syntax, parameter, 'name'));
+  const named = bare.filter((_, index) => names[index] !== undefined && syntax.is(names[index] as ts.Node, 'Identifier'));
+  const symbols = semantics.symbolsAt(named.map((parameter) => child<ts.Node>(syntax, parameter, 'name') as ts.Node));
+  const symbolic = named.filter((_, index) => symbols[index] !== undefined);
+  const byParameter = new Map<ts.ParameterDeclaration, TypeRef>();
+  const ofSymbols = semantics.typesOfSymbols(symbols.flatMap((symbol) => symbol ?? []));
+  symbolic.forEach((parameter, index) => byParameter.set(parameter, ofSymbols[index] as TypeRef));
+  const rest = bare.filter((parameter) => !byParameter.has(parameter));
+  const atParameters = semantics.typesAt(rest);
+  rest.forEach((parameter, index) => byParameter.set(parameter, atParameters[index] as TypeRef));
+  return byParameter;
+}
+
+/**
+ * Asks the checker once for what reading the constructors of these classes will ask: the instance type of each class, and the type of
+ * each parameter that has no annotation. The reads that follow find the answers on the view.
+ */
+export function readConstructorsAhead(syntax: Syntax, semantics: Semantics, classes: readonly ClassLike[]): void {
+  const names = classes.flatMap((classDecl) => {
+    const name = syntax.is(classDecl, 'ClassExpression') ? undefined : child<ts.Node>(syntax, classDecl, 'name');
+    return name ? [name] : [];
+  });
+  if (names.length > 0) semantics.typesAt(names);
+  const parameters = classes.flatMap((classDecl) => {
+    const constructor = implementationConstructor(syntax, classDecl);
+    return constructor ? children<ts.ParameterDeclaration>(syntax, constructor, 'parameters') : [];
+  });
+  if (parameters.length > 0) unannotatedTypes(syntax, semantics, parameters);
 }
 
 function slotsFromSignature(syntax: Syntax, semantics: Semantics, signature: SignatureRef): ParameterSlot[] {
-  return semantics.parametersOf(signature).map((parameterSymbol, index) => {
+  const parameters = semantics.parametersOf(signature);
+  const types = semantics.typesOfSymbols(parameters);
+  return parameters.map((parameterSymbol, index) => {
     const valueDeclaration = valueDeclarationNode(semantics, parameterSymbol);
     const declaration = isKind<ts.ParameterDeclaration>(syntax, valueDeclaration, 'Parameter')
       ? valueDeclaration
@@ -327,7 +366,7 @@ function slotsFromSignature(syntax: Syntax, semantics: Semantics, signature: Sig
     return {
       name: semantics.nameOf(parameterSymbol),
       declaration,
-      type: semantics.typeOfSymbol(parameterSymbol),
+      type: types[index],
       index,
     };
   });

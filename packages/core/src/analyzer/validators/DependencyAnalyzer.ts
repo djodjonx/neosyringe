@@ -9,10 +9,12 @@ import type {
 import {
   declaredFactoryEdges,
   providerClassOf,
+  readConstructorsAhead,
   providerExpressionOf,
   resolveConstructorSignature,
   unreadableProviderDiagnostic,
 } from '../shared/registrationGraph';
+import { declarationNodes, type ts } from '../shared/plainFacts';
 import { TokenResolverService } from '../shared/TokenResolverService';
 import type { CompilerTable } from '../compilerTable';
 import type { Semantics } from '../../compiler';
@@ -61,6 +63,20 @@ export class DependencyAnalyzer {
   implementationNameOf(definition: ServiceDefinition): string | undefined {
     const symbol = this.table.implementationSymbol(definition);
     return symbol === undefined ? undefined : this.semantics.nameOf(symbol);
+  }
+
+  /**
+   * Asks the checker once for what the edges of these definitions will read: the constructors of the classes they provide.
+   * The edges asked after it find the answers on the view.
+   */
+  readAhead(definitions: readonly ServiceDefinition[]): void {
+    const classes = definitions.flatMap((definition) => {
+      if (definition.type === 'alias' || definition.type === 'factory' || definition.type === 'value') return [];
+      const symbol = this.table.implementationSymbol(definition);
+      const declaration = symbol && declarationNodes(this.semantics, symbol).find((candidate) => this.syntax.is(candidate, 'ClassDeclaration'));
+      return declaration ? [declaration as ts.ClassDeclaration] : [];
+    });
+    readConstructorsAhead(this.syntax, this.semantics, classes);
   }
 
   /** Constructor edges, including inherited parameters and kept positions. */

@@ -58,14 +58,17 @@ export interface NativeSignature extends SignatureRef {
 
 export interface NativeChecker {
   getSymbolAtLocation(node: NativeNode): NativeSymbol | undefined;
+  getSymbolAtLocation(nodes: readonly NativeNode[]): (NativeSymbol | undefined)[];
   getAliasedSymbol(symbol: NativeSymbol): NativeSymbol;
   getImmediateAliasedSymbol(symbol: NativeSymbol): NativeSymbol | undefined;
   getShorthandAssignmentValueSymbol(node: NativeNode): NativeSymbol | undefined;
   getExportsOfModule(symbol: NativeSymbol): readonly NativeSymbol[];
   getSymbolsInScope(location: NativeNode, meaning: number): readonly NativeSymbol[];
   getTypeAtLocation(node: NativeNode): NativeType;
+  getTypeAtLocation(nodes: readonly NativeNode[]): NativeType[];
   getTypeFromTypeNode(node: NativeNode): NativeType;
   getTypeOfSymbol(symbol: NativeSymbol): NativeType;
+  getTypeOfSymbol(symbols: readonly NativeSymbol[]): NativeType[];
   getTypeOfSymbolAtLocation(symbol: NativeSymbol, node: NativeNode): NativeType;
   getDeclaredTypeOfSymbol(symbol: NativeSymbol): NativeType;
   typeToString(type: NativeType, enclosingDeclaration?: NativeNode, flags?: number): string;
