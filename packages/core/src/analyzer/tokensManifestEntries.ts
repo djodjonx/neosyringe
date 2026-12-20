@@ -65,7 +65,7 @@ class Collection {
 
   entries(): TokenManifestEntry[] {
     const { syntax } = this;
-    const resolver = TokenResolverService.of(this.semantics, this.root);
+    const resolver = TokenResolverService.of(this.semantics, this.root, undefined, { syntax });
     const tokens: TokenManifestEntry[] = [];
     for (const sourceFile of sourceFileNodes(this.view)) {
       if (syntax.hasFact(sourceFile, 'isDeclarationFile')) continue;
@@ -274,9 +274,11 @@ function assertPerFileDeclarations(syntax: Syntax, packageRoot: string, tokens: 
  */
 export function collectTokenEntries(source: CompilerProgram | ProgramView, packageRoot: string, root: string): TokenManifestEntry[] {
   assertAnalysisContext({ root, validation: 'strict' });
-  const syntax = TSContext.syntax();
+  // A view a binding made reads with its own syntax; the active TypeScript module (classic) cannot read a native tree.
+  const recorded = isRecordedView(source);
+  const syntax = recorded ? source.syntax : TSContext.syntax();
   const program = programOf(source);
-  const view = isRecordedView(source) ? source : TSContext.view(program);
+  const view = recorded ? source : TSContext.view(program);
   const tokens = new Collection(syntax, program, view, packageRoot, root).entries();
   assertPerFileDeclarations(syntax, packageRoot, tokens);
   return tokens;
