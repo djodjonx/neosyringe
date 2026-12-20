@@ -157,7 +157,7 @@ export function analysisCounters(): { collections: number } {
 export function createSnapshot(syntax: Syntax, view: ProgramView, context: AnalysisContext): ProjectSnapshot {
   const { validation } = context;
   const checker = view.semantics;
-  const tokens = TokenResolverService.of(checker, context.root);
+  const tokens = TokenResolverService.of(checker, context.root, undefined, { syntax });
   const errorFormatter = new ErrorFormatter(syntax);
   const table = createCompilerTable();
   const dependencyAnalyzer = new DependencyAnalyzer(syntax, checker, tokens, table);

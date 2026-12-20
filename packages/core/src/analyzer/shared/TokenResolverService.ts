@@ -56,15 +56,16 @@ export class TokenResolverService {
     checker: ts.TypeChecker | Semantics,
     private readonly root: string,
     private readonly logger: ILogger = consoleLogger,
-    options?: { hash?: (value: string) => string },
+    options?: { hash?: (value: string) => string; syntax?: Syntax },
   ) {
-    this.syntax = TSContext.syntax();
+    // The tree is read through the syntax of the view the nodes come from: the one of the active compiler module is the classic one.
+    this.syntax = options?.syntax ?? TSContext.syntax();
     this.semantics = 'symbolAt' in checker ? checker : TSContext.semantics(checker);
     this.hashFn = options?.hash;
   }
 
   /** A service over reads the caller already holds. */
-  static of(semantics: Semantics, root: string, logger?: ILogger, options?: { hash?: (value: string) => string }): TokenResolverService {
+  static of(semantics: Semantics, root: string, logger?: ILogger, options?: { hash?: (value: string) => string; syntax?: Syntax }): TokenResolverService {
     return new TokenResolverService(semantics, root, logger, options);
   }
 

@@ -109,7 +109,8 @@ function syntaxAnswers(view: ProgramView, root: string): Record<string, unknown>
       isDeclarationFile: syntax.hasFact(file, 'isDeclarationFile'),
       fileName: relative(root, syntax.fileNameOf(syntax.sourceFileOf(file))),
       statements: syntax.childrenOf(file, 'statements').length,
-      position: syntax.positionOf(syntax.sourceFileOf(file), 100),
+      // The offset is read from the full text: it stays inside the file, and `fullTextOf` is called on every run.
+      position: syntax.positionOf(syntax.sourceFileOf(file), Math.min(100, syntax.fullTextOf(syntax.sourceFileOf(file)).length)),
     },
     classes: classes.map((node) => ({
       name: nameOf(node),

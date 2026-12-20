@@ -11,6 +11,21 @@ export class CompilerViewClosedError extends Error {
   }
 }
 
+/**
+ * Thrown by a call on a view when the compiler process behind it failed: it was killed, it exited, or its channel is closed.
+ * `operation` is the port operation (`semantics.typeText`), `cause` the error the compiler gave. A closed view is not this error.
+ */
+export class CompilerProcessError extends Error {
+  override readonly name = 'CompilerProcessError';
+
+  constructor(
+    readonly operation: string,
+    override readonly cause: Error,
+  ) {
+    super(`The compiler process failed in ${operation}: ${cause.message}`, { cause });
+  }
+}
+
 /** One program, read through the port. */
 export interface ProgramView {
   /** Changes when a file of the view changes. */

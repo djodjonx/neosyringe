@@ -1,6 +1,7 @@
-import { CompilerViewClosedError, type ProgramView, type SourceFileRef } from '../../compiler';
+import { CompilerViewClosedError, recordProgram, type ProgramView, type SourceFileRef } from '../../compiler';
 import { guarded } from '../shared/guard';
 import { revisionOf } from '../shared/reads';
+import { processOr } from './process';
 import type { NativeCompiler, NativeProgram } from './api';
 import { createSemantics } from './semantics';
 import { createSyntax } from './syntax';
@@ -10,6 +11,12 @@ const SNAPSHOT_GONE = /snapshot \d+ not found/;
 /** A call whose snapshot was disposed by its opener fails with `snapshot N not found`; the port says the view is closed. */
 function closedOr(error: unknown): unknown {
   return error instanceof Error && SNAPSHOT_GONE.test(error.message) ? new CompilerViewClosedError(error.message) : error;
+}
+
+/** A closed snapshot is a closed view; a dead compiler process is a process error that names the operation; the rest is as it came. */
+function translate(error: unknown, operation: string): unknown {
+  const closed = closedOr(error);
+  return closed === error ? processOr(error, operation) : closed;
 }
 
 /**
@@ -30,18 +37,22 @@ export function createView(compiler: NativeCompiler, program: NativeProgram): Pr
       rootOf: (file: SourceFileRef) => file,
     },
     before,
-    closedOr,
+    translate,
+    'view',
   );
-  return {
+  const view: ProgramView = {
     get revision() {
       before();
       return revisionOf(sourceFiles().flatMap((file) => [file.fileName, Reflect.get(file, 'contentHash') as string]));
     },
-    syntax: guarded(createSyntax(compiler), before, closedOr),
-    semantics: guarded(createSemantics(compiler, program), before, closedOr),
+    syntax: guarded(createSyntax(compiler), before, translate, 'syntax'),
+    semantics: guarded(createSemantics(compiler, program), before, translate, 'semantics'),
     ...files,
     close: () => {
       closed = true;
     },
   };
+  // The native program stays behind the view, as the classic one does: the analyzer takes a recorded view as it is.
+  recordProgram(view, program);
+  return view;
 }
