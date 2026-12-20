@@ -143,7 +143,7 @@ function isAlive(pid: number): boolean {
 }
 
 /** True once the process has exited. The exit is a signal and a reap, so it is waited for, up to `limitMs`. */
-export async function exited(pid: number, limitMs = 10_000): Promise<boolean> {
+export async function exited(pid: number, limitMs = 3_000): Promise<boolean> {
   const start = performance.now();
   while (isAlive(pid) && performance.now() - start < limitMs) await new Promise((resolve) => setTimeout(resolve, 10));
   return !isAlive(pid);
