@@ -89,7 +89,8 @@ describe('the native binding', () => {
       expect(native.resolveModule('./lib', `${FIXTURE_ROOT}/src/main.ts`, resolved)).toBe(`${FIXTURE_ROOT}/src/lib.ts`);
       expect(native.resolveModule('./nowhere', `${FIXTURE_ROOT}/src/main.ts`, resolved)).toBeUndefined();
 
-      expect(native.configChain(resolved.configPath).map((read) => read.file)).toEqual([resolved.configPath]);
+      // `configChain` gives platform paths, as the classic binding does (`path.resolve`); `resolveProject` gives `/`.
+      expect(native.configChain(resolved.configPath).map((read) => read.file.replaceAll('\\', '/'))).toEqual([resolved.configPath]);
 
       const view = native.openView(resolved);
       try {
