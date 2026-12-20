@@ -1,0 +1,47 @@
+# Analysis budget
+
+CI fails a pull request when the native binding analyses the large project more than `factor` times slower than the classic one.
+The check is `scripts/ci/analysis-budget.mjs`, the budget is `ANALYSIS_BUDGET` in `scripts/ci/lib/analysis-budget.mjs`.
+It runs in the job `Analysis budget` of `.github/workflows/benchmark.yml`. The job is not a required check and is not `continue-on-error`.
+
+## What it measures
+
+`node tests/bench/analysis-cost.mjs --json` (`pnpm bench:analysis`) prints one row per binding (`typescript-classic`, `typescript-native`)
+and per project, with `binding`, `project`, `files`, `analysisMs`, `compilerCalls`, `sessionOpenMs`.
+Each row is the median of 5 timed runs after 1 warm-up run. Every run opens a fresh program, because the analyzer keeps its snapshot per program.
+
+- `golden`: the whole golden corpus (`tests/e2e/helpers/golden-corpus.ts`, one view per case). `files` is the sum of the root files of the cases,
+  `analysisMs` and `sessionOpenMs` are the sums over the cases (one native process serves the corpus in a run).
+- `generated-500`: one project of `REGISTRATIONS_LARGE` = 500 registrations (`tests/bench/lib/analysis-cost.mjs`). The budget reads this row by its exact name.
+- `analysisMs`: `extractAll()` then `extractAllErrors()` of `new Analyzer(view, context)` on an open view, the path of `packages/core/tests/compiler/golden.ts`.
+- `sessionOpenMs`: classic, `ts.createProgram` and the view. Native, the compiler process, the snapshot and the view.
+- `compilerCalls`: every method call on `view.syntax` and `view.semantics`, counted by `tests/bench/lib/counting-view.mjs` in a run of its own.
+  Nothing under `packages/*/src` imports the wrapper. On a project with no default library both bindings give the same count; with the library
+  the native count is higher by a constant (the two compilers ship different library files).
+
+The bench bundles the bindings, the analyzer and the corpus helpers with esbuild into a temp directory, with `typescript` and `typescript-native`
+external (`loadCompilers`). The CLI and the unit tests use the same loader. It needs no `pnpm build`.
+
+## Budget
+
+The budget is `native.analysisMs / classic.analysisMs` on `generated-500`, at most `factor`.
+`factor` is the max ratio of the runs below, rounded to hundredths then UP to 0.05 (2.10 stays 2.10, 2.101 becomes 2.15).
+It is derived from the stored runs: a test refuses a factor the runs do not give, and a budget with fewer than five runs fails.
+Do not raise it. A change that lowers the ratio records new runs here and in the constant, with a lower factor.
+
+How the runs are collected: push the job in report-only form (`--report-only` prints `ANALYSIS_RUN {runId, nativeMs, classicMs, ratio}`
+and checks nothing), rerun that job on the pull request five times with `gh run rerun --job <id>` (never `gh workflow run`, never a local run),
+write the runs and the factor, and remove `--report-only` in the same pull request.
+
+## Runs
+
+No run is recorded yet.
+
+| Run id | native ms | classic ms | ratio |
+|---|---|---|---|
+
+## When it fails
+
+The output has the line `generated-500 native/classic ratio=<x> factor=<y> diff=<x-y>`. Over the factor, the job fails.
+`ANALYSIS_ROW_MISSING`, `ANALYSIS_VALUE_INVALID` and `ANALYSIS_REPORT_INVALID` name a row or a value of the report that cannot be read
+(a missing row, a classic `analysisMs` of 0, a value that is not finite). `ANALYSIS_BUDGET_RUNS` and `ANALYSIS_BUDGET_FACTOR` name a budget that is not sound.

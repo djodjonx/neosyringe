@@ -54,3 +54,19 @@ jobs:
           path: |
             runtime-report.json
             comparison.txt
+
+  # Native analysis cost over classic on the large project (contributing/benchmarks/analysis-budget.md). Not a required check.
+  # `--report-only` stays until the budget holds five runs; a test refuses the job with the flag once it does.
+  analysis-budget:
+    name: Analysis budget
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: 22
+
+      - name: Analysis budget
+        run: node scripts/ci/analysis-budget.mjs --report-only
