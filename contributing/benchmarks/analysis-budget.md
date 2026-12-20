@@ -29,16 +29,26 @@ The budget is `native.analysisMs / classic.analysisMs` on `generated-500`, at mo
 It is derived from the stored runs: a test refuses a factor the runs do not give, and a budget with fewer than five runs fails.
 Do not raise it. A change that lowers the ratio records new runs here and in the constant, with a lower factor.
 
-How the runs are collected: push the job in report-only form (`--report-only` prints `ANALYSIS_RUN {runId, nativeMs, classicMs, ratio}`
-and checks nothing), rerun that job on the pull request five times with `gh run rerun --job <id>` (never `gh workflow run`, never a local run),
-write the runs and the factor, and remove `--report-only` in the same pull request.
+How the runs were collected: the job ran in report-only form (`--report-only` prints `ANALYSIS_RUN {runId, nativeMs, classicMs, ratio}`
+and checks nothing), then ran four more times with `gh run rerun --job <id>` (never `gh workflow run`, never a local run). The runs and the factor were
+written, and `--report-only` removed, in the same pull request.
 
 ## Runs
 
-No run is recorded yet.
+Five runs of the job `Analysis budget` on pull request #365, all attempts of the workflow run 50593059152 (`Benchmark`, head `43f48774`),
+made with `gh run rerun --job <id>`. The `ANALYSIS_RUN` line of each job log prints the shared workflow run id, so the stored `runId` is the id of the job of each attempt
+(the `<id>` of `gh run rerun --job`). The numbers are copied from that line, not rounded by hand.
 
-| Run id | native ms | classic ms | ratio |
-|---|---|---|---|
+| Run id (job) | attempt | native ms | classic ms | ratio |
+|---|---|---|---|---|
+| 156111003905 | 1 | 998.54 | 105.3 | 9.4829 |
+| 156111934210 | 2 | 1614.233 | 156.483 | 10.3158 |
+| 156113001449 | 3 | 1189.383 | 125.398 | 9.4849 |
+| 156113903557 | 4 | 712.34 | 84.366 | 8.4435 |
+| 156114790354 | 5 | 1670.549 | 160.438 | 10.4125 |
+
+`factor` = max ratio 10.4125, rounded to hundredths (10.42) then UP to 0.05 = **10.45**. The native analysis is about ten times the classic one on `generated-500`.
+The factor is a cap on today's cost, not a goal: lower it when the ratio drops.
 
 ## When it fails
 
