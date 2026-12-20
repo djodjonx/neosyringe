@@ -23,6 +23,17 @@ function kept<K extends object, V>(many: (keys: K[]) => V[]): { read(key: K): V;
   return { read: (key) => readAll([key])[0] as V, readAll };
 }
 
+/** A read the view keeps by two handles: a read of another second handle sends its own request. */
+function keptByPair<A extends object, B extends object, V>(read: (first: A, second: B) => V): (first: A, second: B) => V {
+  const answers = new WeakMap<A, WeakMap<B, V>>();
+  return (first, second) => {
+    const bySecond = answers.get(first) ?? new WeakMap<B, V>();
+    answers.set(first, bySecond);
+    if (!bySecond.has(second)) bySecond.set(second, read(first, second));
+    return bySecond.get(second) as V;
+  };
+}
+
 /** A read the view keeps by a type and a name: a name that has no property keeps its `undefined` answer. */
 function keptByName<V>(read: (type: NativeType, name: string) => V): (type: NativeType, name: string) => V {
   const answers = new WeakMap<NativeType, Map<string, V>>();
@@ -64,13 +75,15 @@ function symbolReads(
   const everywhere = flags('Value') | flags('Type') | flags('Namespace') | flags('Alias');
   const symbols = kept<NativeNode, NativeSymbol | undefined>((nodes) => checker.getSymbolAtLocation(nodes));
   const aliased = kept<NativeSymbol, NativeSymbol>((targets) => targets.map((target) => checker.getAliasedSymbol(target)));
+  const immediateAliases = kept<NativeSymbol, NativeSymbol | undefined>((targets) => targets.map((target) => checker.getImmediateAliasedSymbol(target)));
+  const exported = kept<NativeSymbol, readonly NativeSymbol[]>((modules) => modules.map((module) => checker.getExportsOfModule(module)));
   return {
     symbolAt: (node) => symbols.read(asNode(node)),
     symbolsAt: (nodes) => symbols.readAll(nodes.map(asNode)),
     aliasedSymbol: (symbol) => (isAlias(asSymbol(symbol)) ? aliased.read(asSymbol(symbol)) : symbol),
-    immediateAliasOf: (symbol) => (isAlias(asSymbol(symbol)) ? checker.getImmediateAliasedSymbol(asSymbol(symbol)) : undefined),
+    immediateAliasOf: (symbol) => (isAlias(asSymbol(symbol)) ? immediateAliases.read(asSymbol(symbol)) : undefined),
     shorthandValueSymbol: (node) => checker.getShorthandAssignmentValueSymbol(asNode(node)),
-    exportsOf: (moduleSymbol) => checker.getExportsOfModule(asSymbol(moduleSymbol)),
+    exportsOf: (moduleSymbol) => exported.read(asSymbol(moduleSymbol)),
     scopeSymbols: (at) => checker.getSymbolsInScope(asNode(at), everywhere),
     namesInScope: (at) =>
       new Set(
@@ -112,15 +125,19 @@ function typeReads(
   const typesAtNodes = kept<NativeNode, NativeType>((nodes) => checker.getTypeAtLocation(nodes));
   const typesOfSymbols = kept<NativeSymbol, NativeType>((symbols) => checker.getTypeOfSymbol(symbols));
   const typesOfNodes = kept<NativeNode, NativeType>((nodes) => nodes.map((node) => checker.getTypeFromTypeNode(node)));
+  const typesAtLocations = keptByPair((symbol: NativeSymbol, at: NativeNode) => checker.getTypeOfSymbolAtLocation(symbol, at));
+  const declaredTypes = kept<NativeSymbol, NativeType>((symbols) => symbols.map((symbol) => checker.getDeclaredTypeOfSymbol(symbol)));
+  const texts = kept<NativeType, string>((types) => types.map((type) => checker.typeToString(type)));
+  const arrays = kept<NativeType, boolean>((types) => types.map((type) => checker.isArrayType(type)));
   return {
     typeAt: (node) => typesAtNodes.read(asNode(node)),
     typesAt: (nodes) => typesAtNodes.readAll(nodes.map(asNode)),
     typeFromTypeNode: (node) => typesOfNodes.read(asNode(node)),
     typeOfSymbol: (symbol, at) =>
-      at === undefined ? typesOfSymbols.read(asSymbol(symbol)) : checker.getTypeOfSymbolAtLocation(asSymbol(symbol), asNode(at)),
+      at === undefined ? typesOfSymbols.read(asSymbol(symbol)) : typesAtLocations(asSymbol(symbol), asNode(at)),
     typesOfSymbols: (symbols) => typesOfSymbols.readAll(symbols.map(asSymbol)),
-    declaredTypeOf: (symbol) => checker.getDeclaredTypeOfSymbol(asSymbol(symbol)),
-    typeText: (type) => checker.typeToString(asType(type)),
+    declaredTypeOf: (symbol) => declaredTypes.read(asSymbol(symbol)),
+    typeText: (type) => texts.read(asType(type)),
     typeTextAt: (type, at) =>
       checker.typeToString(
         asType(type),
@@ -131,7 +148,7 @@ function typeReads(
     isAssignable: (source, target) => checker.isTypeAssignableTo(asType(source), asType(target)),
     nonNullable: (type) => checker.getNonNullableType(asType(type)),
     typeIs: (type, fact) => {
-      if (fact === 'array') return checker.isArrayType(asType(type));
+      if (fact === 'array') return arrays.read(asType(type));
       if (fact === 'tuple') return checker.isTupleType(asType(type));
       return (asType(type).flags & flags(TYPE_FACT_FLAGS[fact])) !== 0;
     },
