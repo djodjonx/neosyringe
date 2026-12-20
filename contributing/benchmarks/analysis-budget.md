@@ -29,18 +29,29 @@ The budget is `native.analysisMs / classic.analysisMs` on `generated-500`, at mo
 It is derived from the stored runs: a test refuses a factor the runs do not give, and a budget with fewer than eight runs fails.
 Do not raise it. A change that lowers the ratio records new runs here and in the constant, with a lower factor.
 
-How the runs are collected: the job runs in report-only form (`--report-only` prints `ANALYSIS_RUN {runId, nativeMs, classicMs, ratio}`
-and checks nothing), then runs again with `gh run rerun --job <id>` (never `gh workflow run`, never a local run) until it holds eight runs.
-The runs and the factor are written, and `--report-only` removed, in the same pull request. A factor above 5 is not accepted.
+How the runs were collected: the job ran in report-only form (`--report-only` prints `ANALYSIS_RUN {runId, nativeMs, classicMs, ratio}`
+and checks nothing), then ran seven more times with `gh run rerun --job <id>` (never `gh workflow run`, never a local run).
+The runs and the factor were written, and `--report-only` removed, in the same pull request. A factor above 5 is not accepted.
 
 ## Runs
 
-No run is recorded yet. The five runs measured before the grouped port reads (PR #366) were discarded: the budget needs eight runs of the job
-`Analysis budget` on the head rebased onto them, each from `gh run rerun --job <id>`. The stored `runId` is the id of the job of each attempt
-(the attempts of one workflow run share its id), and the numbers are copied from the `ANALYSIS_RUN` line of the job log.
+Eight runs of the job `Analysis budget` on pull request #365, all attempts of the workflow run 50647899152 (`Benchmark`, head `aa86eeeb`, on main `f662a2a8`
+with the three rounds of grouped port reads), made with `gh run rerun --job <id>`. The `ANALYSIS_RUN` line of each job log prints the shared workflow run id,
+so the stored `runId` is the id of the job of each attempt (the `<id>` of `gh run rerun --job`). The numbers are copied from that line, not rounded by hand.
+The runs measured before the grouped reads (ratio 8.4 to 12.9) and after the first two rounds (4.4 to 9.0) were discarded.
 
 | Run id (job) | attempt | native ms | classic ms | ratio |
 |---|---|---|---|---|
+| 156282557484 | 1 | 645.781 | 146.546 | 4.4067 |
+| 156283856993 | 2 | 523.766 | 133.827 | 3.9138 |
+| 156285198612 | 3 | 440.368 | 113.996 | 3.8631 |
+| 156286356506 | 4 | 348.712 | 83.67 | 4.1678 |
+| 156287340039 | 5 | 465.144 | 130.702 | 3.5589 |
+| 156288457503 | 6 | 342.631 | 99.951 | 3.428 |
+| 156289473621 | 7 | 513.278 | 127.636 | 4.0215 |
+| 156290689071 | 8 | 606.646 | 157.009 | 3.8638 |
+
+`factor` = max ratio 4.4067, rounded to hundredths (4.41) then UP to 0.05 = **4.45**. The factor is a cap on today's cost, not a goal: lower it when the ratio drops.
 
 ## When it fails
 

@@ -69,4 +69,4 @@ jobs:
           node-version: 22
 
       - name: Analysis budget
-        run: node scripts/ci/analysis-budget.mjs --report-only
+        run: node scripts/ci/analysis-budget.mjs
