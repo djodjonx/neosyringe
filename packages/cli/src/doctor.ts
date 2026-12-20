@@ -310,8 +310,8 @@ export function checkPackageExports(installed: readonly InstalledPackage[]): Doc
   return { id: 'package-exports', status: 'ok', message: `all ${checked} export targets of ${installed.length} package(s) are on disk.` };
 }
 
-/** The binding of the TypeScript installed beside this tool, as `neosyringe-check` selects it. */
-function selectedBinding(): SelectedBinding {
+/** The binding of the TypeScript installed beside this tool, as `neosyringe-check` selects it. The one place of the CLI that reads its version. */
+export function selectedBinding(): SelectedBinding {
   const compiler = installedCompiler(import.meta.url);
   return selectBinding({ version: compiler.version, module: compiler });
 }
