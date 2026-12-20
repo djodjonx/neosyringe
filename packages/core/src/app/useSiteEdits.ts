@@ -224,7 +224,7 @@ export function collectUseSiteEdits(
 ): SourceEdit[] {
   const collector: Collector = {
     reads: { view, file },
-    resolver: TokenResolverService.of(view.semantics, root, undefined, { ...options, syntax: view.syntax }),
+    resolver: TokenResolverService.of(view.semantics, root, undefined, options),
     typed: options?.typed === true,
     edits: [],
     usedTokens,
