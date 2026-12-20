@@ -444,7 +444,7 @@ describe('CI workflows', () => {
     const job = parsed.jobs.distribution;
     const strategy = isRecord(job.strategy) ? job.strategy : {};
     const matrix = isRecord(strategy.matrix) ? strategy.matrix : {};
-    expect(matrix.typescript).toEqual(['5.9.3', '6.0.3']);
+    expect(matrix.typescript).toEqual(['5.9.3', '6.0.3', '7.1.2']);
     expect(strategy['fail-fast']).toBe(false);
     const commands = runs(loadJobs('.github/workflows/ci.yml').distribution!);
     const checkAt = commands.indexOf('node scripts/ci/check-dist.mjs');
@@ -454,11 +454,12 @@ describe('CI workflows', () => {
     expect(commands).toContain('node scripts/ci/consumer-dist.mjs --typescript 7.0.2');
   });
 
-  it('contract suite in three jobs', () => {
+  it('contract suite in four jobs', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     const command = 'pnpm --filter @djodjonx/neosyringe-core exec vitest run tests/compiler';
-    // `test` (Node 22, 24, 26), `typescript-6` (the workspace TypeScript is 6.0.3) and `distribution` (both legs of the matrix).
-    for (const name of ['test', 'typescript-6', 'distribution']) {
+    // `test` (Node 22, 24, 26), `typescript-6` (the workspace TypeScript is 6.0.3), `typescript-7-1` (the same, with the 7.1.2 alias asserted)
+    // and `distribution` (every leg of the matrix).
+    for (const name of ['test', 'typescript-6', 'typescript-7-1', 'distribution']) {
       const job = jobs[name]!;
       const steps = job.steps.filter((step) => step.name === 'Compiler contract');
       expect(steps.map((step) => step.run), `${name}: one step named Compiler contract`).toEqual([command]);
@@ -480,7 +481,7 @@ describe('CI workflows', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     const required = jobs.required;
     expect(required?.if).toBe('always()');
-    expect(required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'workflow-lint', 'pr-title', 'windows', 'docs']);
+    expect(required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'typescript-7-1', 'workflow-lint', 'pr-title', 'windows', 'docs']);
     expect(runs(required!)).toContain('node scripts/ci/required-results.mjs');
     expect(runs(jobs['workflow-lint']!)).toContain('go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes=');
     expect(runs(jobs.test!)).toContain('pnpm test:ci');
@@ -534,6 +535,40 @@ describe('CI workflows', () => {
     expect(typeAt).toBeGreaterThan(buildAt);
     expect(testAt).toBeGreaterThan(typeAt);
     expect(e2eAt).toBeGreaterThan(testAt);
+  });
+
+  it('TypeScript 7.1 job is required', () => {
+    const jobs = loadJobs('.github/workflows/ci.yml');
+    const job = jobs['typescript-7-1'];
+    expect(job?.name).toBe('TypeScript 7.1');
+    if (!job) return;
+    expect(jobs.required?.needs).toContain('typescript-7-1');
+    expect(job.runsOn).toBe('ubuntu-latest');
+    expect(job.steps.find((step) => step.uses === './.github/actions/setup-node-pnpm')?.with['node-version']).toBe(22);
+    const commands = runs(job);
+    const overrideAt = commands.findIndex((command) => command.includes('typescript: 6.0.3') && command.includes('pnpm install --no-frozen-lockfile'));
+    const assertAt = commands.findIndex((command) => command.includes('typescript-native/package.json') && command.includes('7.1.2'));
+    const buildAt = commands.indexOf('pnpm build');
+    expect(overrideAt, 'the root typescript is 6.0.3').toBeGreaterThanOrEqual(0);
+    expect(commands[overrideAt]).toContain('require(\'typescript\').version');
+    expect(assertAt, 'the 7.1.2 alias is asserted').toBeGreaterThan(overrideAt);
+    expect(buildAt).toBeGreaterThan(assertAt);
+    const suites = [
+      'pnpm --filter @djodjonx/neosyringe-core exec vitest run tests/compiler',
+      'pnpm --filter @djodjonx/neosyringe-core exec vitest run tests/selectBinding.test.ts tests/typescriptSupport.test.ts',
+      'pnpm --filter @djodjonx/neosyringe-plugin exec vitest run tests/tscGuard.test.ts tests/transformer7.test.ts',
+      'node scripts/ci/consumer-dist.mjs --typescript 7.1.2',
+    ];
+    let previous = buildAt;
+    for (const suite of suites) {
+      const at = commands.indexOf(suite);
+      expect(at, suite).toBeGreaterThan(previous);
+      previous = at;
+    }
+    for (const step of job.steps.filter((one) => one.run !== undefined && suites.includes(one.run))) {
+      expect(step.if, step.run).toBeUndefined();
+      expect(step.continueOnError, step.run).toBe(false);
+    }
   });
 
   it('consumer-types and typescript-6 jobs run the distinct scale commands', () => {
@@ -716,7 +751,7 @@ describe('CI workflows', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     expect(jobs.windows).toBeDefined();
     expect(jobs.required?.needs).toContain('windows');
-    expect(jobs.required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'workflow-lint', 'pr-title', 'windows', 'docs']);
+    expect(jobs.required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'typescript-7-1', 'workflow-lint', 'pr-title', 'windows', 'docs']);
   });
 
   it('pr-title job is required and runs on push and pull_request', () => {
