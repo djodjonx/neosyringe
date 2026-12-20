@@ -35,7 +35,7 @@ interface Lib {
   REGISTRATIONS_LARGE: number;
   loadCompilers(): Promise<Loaded>;
   measureAnalysisCost(loaded: Loaded, options: Options): Promise<Row[]>;
-  countCalls(loaded: Loaded, binding: Binding, registrations: number): Promise<number>;
+  countCalls(loaded: Loaded, binding: Binding, registrations: number, options?: { noLib?: boolean }): Promise<number>;
   countRegistrations(loaded: Loaded, binding: Binding, registrations: number): Promise<number>;
 }
 
@@ -118,12 +118,14 @@ describe('analysis cost bench', () => {
 
     const surface = await lib();
     const compilers = await loaded(surface);
-    const classic = await surface.countCalls(compilers, 'typescript-classic', 5);
-    const native = await surface.countCalls(compilers, 'typescript-native', 5);
+    // The fixed project reads no default library: the two compilers ship different library files, and the analyzer reads their declarations.
+    const fixed = { noLib: true };
+    const classic = await surface.countCalls(compilers, 'typescript-classic', 5, fixed);
+    const native = await surface.countCalls(compilers, 'typescript-native', 5, fixed);
     expect(classic).toBeGreaterThan(0);
     expect(native).toBe(classic);
     // A second project of another size counts another number: the count follows the work.
-    expect(await surface.countCalls(compilers, 'typescript-classic', 10)).toBeGreaterThan(classic);
+    expect(await surface.countCalls(compilers, 'typescript-classic', 10, fixed)).toBeGreaterThan(classic);
   }, TIMEOUT);
 
   it('no package source imports the counting wrapper', () => {
