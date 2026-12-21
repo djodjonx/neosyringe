@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { REPO, cleanUp, cliReport, containerWithMissing, descendantsRunning, endTest, loadExtension, makeWorkspace, offsetOf, prepareExtension, track, type PublishedDiagnostic } from './helpers/extensionHost';
 
 // Acceptance line -> test:
@@ -81,17 +81,51 @@ it.skipIf(process.platform === 'win32')('no compiler child after deactivate or f
   expect(opened).toHaveLength(1);
   expect(descendantsRunning(NATIVE), 'the analysis ended').toEqual([]);
   first.deactivate();
-  await new Promise((resolve) => setTimeout(resolve, 500));
-  expect(descendantsRunning(NATIVE), 'after deactivate').toEqual([]);
   await endTest();
 
   const second = loadExtension(workspace, true);
   await second.show();
   expect(second.diagnostics(), 'a re-open').toEqual(opened);
   second.removeFolder();
-  await new Promise((resolve) => setTimeout(resolve, 500));
-  expect(descendantsRunning(NATIVE), 'after the folder is removed').toEqual([]);
   expect(second.diagnostics(), 'the removed folder keeps no diagnostic').toEqual([]);
   await second.show();
   expect(second.diagnostics(), 'a re-open after the removal').toEqual(opened);
+});
+
+/** Opens the panel and returns once a 7.1.2 child runs: the analysis is in flight. */
+async function openAndWaitForChild(workspace: string) {
+  const host = loadExtension(workspace, true);
+  host.open();
+  await vi.waitFor(() => expect(descendantsRunning(NATIVE).length).toBeGreaterThan(0), { timeout: 60_000, interval: 5 });
+  return host;
+}
+
+/** About 30 000 small classes: the analysis runs for about half a second, long enough to end the extension in the middle of it. */
+function busyWorkspace(): string {
+  const workspace = makeWorkspace('seven-one', containerWithMissing(1));
+  for (let file = 0; file < 3000; file += 1) {
+    const classes: string[] = [];
+    for (let index = 0; index < 10; index += 1) {
+      const previous = index > 0 ? `User${file}_${index - 1}` : `Dep${file}_0`;
+      classes.push(`export class Dep${file}_${index} {}`, `export class User${file}_${index} { constructor(readonly dep: Dep${file}_${index}, readonly previous: ${previous}) {} }`);
+    }
+    writeFileSync(path.join(workspace, `src/file${file}.ts`), `${classes.join('\n')}\n`);
+  }
+  return workspace;
+}
+
+it.skipIf(process.platform === 'win32')('an analysis in flight ends with deactivate or a folder removal: no compiler child, no answer', { timeout: 300_000 }, async () => {
+  for (const ending of ['deactivate', 'removeFolder'] as const) {
+    const workspace = track(busyWorkspace());
+    const host = loadExtension(workspace, true);
+    host.open();
+    await vi.waitFor(() => expect(descendantsRunning(NATIVE).length, 'the analysis is in flight').toBeGreaterThan(0), { timeout: 60_000, interval: 5 });
+    host[ending]();
+    await vi.waitFor(() => expect(descendantsRunning(NATIVE), `after ${ending} in flight`).toEqual([]), { timeout: 10_000, interval: 50 });
+    // The analysis would end by itself in half a second: a worker that was not stopped answers, and the panel leaves 'Analyzing'.
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    expect(host.pages.at(-1), `${ending}: the page`).toContain('Analyzing');
+    expect(host.diagnostics(), `${ending}: the diagnostics`).toEqual([]);
+    await endTest();
+  }
 });

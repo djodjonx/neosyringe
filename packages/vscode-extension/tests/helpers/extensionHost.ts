@@ -150,6 +150,8 @@ export interface Host {
   /** The diagnostics the collection holds now, all files. */
   diagnostics(): PublishedDiagnostic[];
   show(): Promise<void>;
+  /** Runs the command that opens the panel and returns at once: the analysis is in flight. */
+  open(): void;
   save(file: string): void;
   grantTrust(): void;
   removeFolder(): void;
@@ -336,10 +338,13 @@ export function loadExtension(workspace: string, trusted: boolean): Host {
     outputLines,
     pages,
     diagnostics: () => [...published].flatMap(([file, entries]) => entries.map((entry) => ({ file, message: entry.message, code: entry.code, start: entry.range.start, end: entry.range.end }))),
-    async show() {
+    open() {
       const open = commands.get('neosyringe.showGraph');
       if (!open) throw new Error('showGraph is not registered');
       open();
+    },
+    async show() {
+      host.open();
       await vi.waitFor(() => expect(pages.at(-1)?.includes('Analyzing')).toBe(false), { timeout: 60_000, interval: 50 });
     },
     save(file) {
