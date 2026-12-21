@@ -164,7 +164,6 @@ function writeFixture(dir, size, shape, profile, mode) {
       noLib: true,
       types: [],
       skipLibCheck: true,
-      baseUrl: '.',
       paths: { '@djodjonx/neosyringe': [neosyringeSrc] },
     },
     include: ['**/*.ts'],
@@ -243,7 +242,6 @@ function compilerOptions() {
     noLib: true,
     types: [],
     skipLibCheck: true,
-    baseUrl: '.',
     paths: { '@djodjonx/neosyringe': [neosyringeSrc] },
   };
 }

@@ -23,6 +23,8 @@ import {
   type GoldenCase,
 } from './golden-corpus';
 import { assertDistFresh } from './execute-fixture';
+import { bindingOfRun, closeView, openProgramView, projectOf } from './program-view';
+import type { ProgramView } from '../../../packages/core/src/compiler';
 
 /**
  * What the tool produces for one corpus case. Every function returns the text that is stored, with no absolute path:
@@ -53,15 +55,36 @@ function sharedHost(options: ts.CompilerOptions): ts.CompilerHost {
   return host;
 }
 
+/**
+ * The classic program of a case, for the hosts that are classic by nature (tests/ci runs on the classic workspace): the language
+ * service plugin and the span checks. A test of tests/e2e hands core `viewOf`, never this.
+ */
 export function programOf(golden: GoldenCase): ts.Program {
   const options = corpusOptions();
   return ts.createProgram([entryOf(golden)], options, sharedHost(options));
 }
 
+/** The options of the corpus project in the form of the binding of this run. */
+function corpusViewOptions(): unknown {
+  return projectOf(TSCONFIG).options;
+}
+
+/**
+ * The program of a case as the binding of the run reads it, which is what core gets in every host: a view the caller closes with
+ * `closeView` when it is done (or the end of the file does).
+ */
+export function viewOf(golden: GoldenCase): ProgramView {
+  return openProgramView({ files: {}, roots: [entryOf(golden)], options: corpusViewOptions() });
+}
+
 export function diagnosticsOf(golden: GoldenCase): string {
-  const program = programOf(golden);
-  const errors = new Analyzer(program, { root: GOLDEN_ROOT, validation: validationOf(golden) }).extractAllErrors();
-  return `${JSON.stringify(errors.map(diagnosticRow), null, 2)}\n`;
+  const view = viewOf(golden);
+  try {
+    const errors = new Analyzer(view, { root: GOLDEN_ROOT, validation: validationOf(golden) }).extractAllErrors();
+    return `${JSON.stringify(errors.map(diagnosticRow), null, 2)}\n`;
+  } finally {
+    closeView(view);
+  }
 }
 
 /** One diagnostic as another compiler binding reported it, with the file as the compiler spelled it. */
@@ -100,13 +123,21 @@ interface Generated {
 
 /** The output of every container of the case, in the order the analyzer finds them. A refusal is stored as a comment. */
 export function generate(golden: GoldenCase, emitter: Emitter, debug: Debug): Generated {
-  const program = programOf(golden);
+  const view = viewOf(golden);
+  try {
+    return generateFrom(view, golden, emitter, debug);
+  } finally {
+    closeView(view);
+  }
+}
+
+function generateFrom(view: ProgramView, golden: GoldenCase, emitter: Emitter, debug: Debug): Generated {
   const outputDir = path.join(EXPECTED_DIR, golden.name);
-  const analyzer = new Analyzer(program, { root: GOLDEN_ROOT, validation: validationOf(golden) });
+  const analyzer = new Analyzer(view, { root: GOLDEN_ROOT, validation: validationOf(golden) });
   const parts: string[] = [];
   const copies: unknown[] = [];
   // What the plugin holds for the build: the text of every file of the program. A graph has no tree to copy from.
-  const snapshot = snapshotOfFiles(new Map(program.getSourceFiles().map((file) => [file.fileName, file.text])));
+  const snapshot = snapshotOfFiles(new Map(view.sourceFiles().map((file) => [view.syntax.fileNameOf(file), view.syntax.fullTextOf(file)])));
   let graphs: ReturnType<Analyzer['extractAll']> = [];
   try {
     graphs = analyzer.extractAll();
@@ -243,13 +274,16 @@ export async function transformerOutputOf(golden: GoldenCase): Promise<string> {
 
 /** `buildJsonReport` for the whole corpus project, as the CLI writes it. */
 export function cliReportOf(): string {
-  const options = corpusOptions();
-  const read = ts.getParsedCommandLineOfConfigFile(TSCONFIG, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => undefined });
-  const program = ts.createProgram(read?.fileNames ?? [], options, sharedHost(options));
-  const context = { root: GOLDEN_ROOT, validation: 'strict' } as const;
-  const errors = new Analyzer(program, context).extractAllErrors();
-  const report = buildJsonReport(errors, GOLDEN_ROOT, undefined, { filesAnalyzed: read?.fileNames.length ?? 0, containerCount: snapshotFor(program, context).collection().discovery.length });
-  return portable(`${JSON.stringify(report, null, 2)}\n`);
+  const project = projectOf(TSCONFIG);
+  const view = openProgramView({ files: {}, roots: project.fileNames, options: project.options });
+  try {
+    const context = { root: GOLDEN_ROOT, validation: 'strict' } as const;
+    const errors = new Analyzer(view, context).extractAllErrors();
+    const report = buildJsonReport(errors, GOLDEN_ROOT, undefined, { filesAnalyzed: project.fileNames.length, containerCount: snapshotFor(view, context).collection().discovery.length });
+    return portable(`${JSON.stringify(report, null, 2)}\n`);
+  } finally {
+    closeView(view);
+  }
 }
 
 /** True when `file` is `dir` or below it. `pathModule` is a parameter so a test can speak for Windows. */
@@ -267,19 +301,28 @@ export function tokensManifestOf(golden: GoldenCase): string {
   const scratch = mkdtempSync(path.join(tmpdir(), 'neosyringe-golden-'));
   try {
     const options = { ...corpusOptions(), outDir: path.join(scratch, 'dist'), rootDir: sourceDirOf(golden), emitDeclarationOnly: true, declaration: true };
-    const program = ts.createProgram(sourceFilesOf(golden), options, sharedHost(options));
-    program.emit(undefined, (fileName, text) => {
+    // The declarations come from the test's own compiler (the emit is not a port of core); core reads the program with the binding.
+    ts.createProgram(sourceFilesOf(golden), options, sharedHost(options)).emit(undefined, (fileName, text) => {
       // The packages the case imports through `paths` are outside rootDir: their declarations are not the case's.
       if (!isInside(scratch, fileName)) return;
       mkdirSync(path.dirname(fileName), { recursive: true });
       writeFileSync(fileName, text);
     }, undefined, true);
     writeFileSync(path.join(scratch, 'package.json'), readFileSync(path.join(GOLDEN_ROOT, 'package.json'), 'utf8'));
+    // The same options as the emit above, in the form of the binding: the declaration paths of the program follow outDir and rootDir.
+    const viewConfig = path.join(scratch, 'tsconfig.view.json');
+    writeFileSync(viewConfig, JSON.stringify({
+      extends: TSCONFIG.replace(/\\/g, '/'),
+      compilerOptions: { outDir: path.join(scratch, 'dist'), rootDir: sourceDirOf(golden), emitDeclarationOnly: true, declaration: true },
+    }));
+    const view = openProgramView({ files: {}, roots: sourceFilesOf(golden), options: projectOf(viewConfig).options });
     try {
-      const manifest = writeTokensManifest({ entries: collectTokenEntries(program, scratch, GOLDEN_ROOT), packageRoot: scratch, contractVersion: 'tokens-v1' });
+      const manifest = writeTokensManifest({ entries: collectTokenEntries(view, scratch, GOLDEN_ROOT, bindingOfRun().parseFile), packageRoot: scratch, contractVersion: 'tokens-v1' });
       return portable(`${JSON.stringify(manifest, null, 2)}\n`);
     } catch (error) {
       return `${JSON.stringify({ refused: portable(messageOf(error)).split('\n')[0] }, null, 2)}\n`;
+    } finally {
+      closeView(view);
     }
   } finally {
     rmSync(scratch, { recursive: true, force: true });

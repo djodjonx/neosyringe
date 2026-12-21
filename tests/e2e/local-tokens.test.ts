@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import * as ts from 'typescript';
 import { Analyzer } from '../../packages/core/src/analyzer/index';
 import { Generator } from '../../packages/core/src/generator/index';
 import { GraphValidator } from '../../packages/core/src/generator/index';
+import { openSingleFile } from './helpers/program-view';
 
 describe('E2E - Local Tokens Object', () => {
   const compileAndGenerate = (fileContent: string) => {
@@ -13,17 +13,7 @@ describe('E2E - Local Tokens Object', () => {
       ${fileContent}
     `;
 
-    const compilerHost = ts.createCompilerHost({});
-    const originalGetSourceFile = compilerHost.getSourceFile;
-
-    compilerHost.getSourceFile = (name, languageVersion) => {
-      if (name === fileName) {
-        return ts.createSourceFile(fileName, fullContent, languageVersion);
-      }
-      return originalGetSourceFile(name, languageVersion);
-    };
-
-    const program = ts.createProgram([fileName], {}, compilerHost);
+    const program = openSingleFile(fileName, fullContent);
     const analyzer = new Analyzer(program, { root: process.cwd(), validation: 'strict' });
     const graph = analyzer.extract();
 

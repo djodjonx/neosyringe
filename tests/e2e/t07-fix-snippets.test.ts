@@ -366,7 +366,6 @@ function inProject<T>(source: string, work: (dir: string) => T): T {
         strict: true,
         skipLibCheck: true,
         types: [],
-        baseUrl: '.',
         paths: { '@djodjonx/neosyringe': [path.join(repoRoot, 'packages/neosyringe').replace(/\\/g, '/')] },
       },
       include: ['**/*.ts'],

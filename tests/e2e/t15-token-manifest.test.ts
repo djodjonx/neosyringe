@@ -4,14 +4,15 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import * as ts from 'typescript';
+import type { Identifier } from 'typescript';
 import { Analyzer, NeoTokenError, TokenResolverService } from '../../packages/core/src/analyzer';
 import { readTokensManifest } from '../../packages/core/src/analyzer/shared/tokensManifest';
 import type { AnalysisError } from '../../packages/core/src/analyzer';
+import type { NodeRef, ProgramView, TypeRef } from '../../packages/core/src/compiler';
 import type { TokensManifest } from '../../packages/core/src/analyzer/shared/tokensManifest';
 import { emitTokensManifest } from '../../packages/cli/src/tokensManifest';
 import { TSContext } from '../../packages/core/src/TSContext';
-import { textAt } from '../../packages/core/tests/helpers/tsPath';
+import { closeView, openProgramView, optionsFrom, projectOf } from './helpers/program-view';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const fixtureSrc = path.join(repoRoot, 'tests/e2e/fixtures/t15-producer/src');
@@ -78,58 +79,56 @@ function consumerSource(imports: { binding: string; from: string }[], body: stri
   return `${lines.join('\n')}\n${body}\n`;
 }
 
-function programFrom(files: Record<string, string>): ts.Program {
-  const virtualFiles = new Map(Object.entries(files));
-  const names = Object.keys(files);
-  const host = ts.createCompilerHost({ strict: true, target: ts.ScriptTarget.ES2022 });
-  const original = host.getSourceFile.bind(host);
-  host.getSourceFile = (fileName, languageVersion, onError, create) => {
-    const text = textAt(virtualFiles, fileName);
-    if (text !== undefined) return ts.createSourceFile(fileName, text, languageVersion, true);
-    return original(fileName, languageVersion, onError, create);
-  };
-  return ts.createProgram(names, {
-    strict: true,
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-  }, host);
+/** A program over virtual files, read by the binding of the run: the service reads the view the way the Analyzer does. */
+function programFrom(files: Record<string, string>): ProgramView {
+  return openProgramView({ files, options: optionsFrom({ strict: true, target: 'ES2022', module: 'ESNext' }) });
 }
 
-function variableType(program: ts.Program, fileName: string, name: string): ts.Type {
-  const source = program.getSourceFile(fileName);
+/** The service of the analysis over the reads of a view. */
+function serviceOver(view: ProgramView, root: string = process.cwd()): TokenResolverService {
+  return TokenResolverService.of(view.semantics, root, undefined, { syntax: view.syntax });
+}
+
+function variableType(view: ProgramView, fileName: string, name: string): TypeRef {
+  const source = view.sourceFile(fileName);
   if (!source) throw new Error(`missing ${fileName}`);
-  const checker = program.getTypeChecker();
-  let found: ts.Type | undefined;
-  const visit = (node: ts.Node): void => {
+  const { syntax, semantics } = view;
+  let found: TypeRef | undefined;
+  const visit = (node: NodeRef): void => {
     if (found) return;
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === name && node.type) {
-      found = checker.getTypeFromTypeNode(node.type);
+    const declared = syntax.childOf(node, 'name');
+    const type = syntax.childOf(node, 'type');
+    if (syntax.is(node, 'VariableDeclaration') && declared !== undefined && syntax.is(declared, 'Identifier') && syntax.textOf(declared) === name && type !== undefined) {
+      found = semantics.typeFromTypeNode(type);
     }
-    ts.forEachChild(node, visit);
+    syntax.forEachChild(node, visit);
   };
-  visit(source);
+  visit(view.rootOf(source));
   if (!found) throw new Error(`missing type ${name}`);
   return found;
 }
 
-function identifier(program: ts.Program, fileName: string, name: string): ts.Identifier {
-  const source = program.getSourceFile(fileName);
+/** The handle of an identifier, in the type the service takes: the same object the view gave. */
+function identifier(view: ProgramView, fileName: string, name: string): Identifier {
+  const source = view.sourceFile(fileName);
   if (!source) throw new Error(`missing ${fileName}`);
-  let found: ts.Identifier | undefined;
-  const visit = (node: ts.Node): void => {
+  const { syntax } = view;
+  let found: NodeRef | undefined;
+  const visit = (node: NodeRef): void => {
     if (found) return;
+    const parent = syntax.parentOf(node);
     if (
-      ts.isIdentifier(node)
-      && node.text === name
-      && !(ts.isVariableDeclaration(node.parent) && node.parent.name === node)
+      syntax.is(node, 'Identifier')
+      && syntax.textOf(node) === name
+      && !(parent !== undefined && syntax.is(parent, 'VariableDeclaration') && syntax.childOf(parent, 'name') === node)
     ) {
       found = node;
     }
-    ts.forEachChild(node, visit);
+    syntax.forEachChild(node, visit);
   };
-  visit(source);
+  visit(view.rootOf(source));
   if (!found) throw new Error(`missing identifier ${name}`);
-  return found;
+  return found as unknown as Identifier;
 }
 
 const REMEDY = 'publish the token through a tokens manifest: neosyringe-check --tokens-manifest <file> --contract-version <v>, and reference it in package.json neosyringe.tokensManifest';
@@ -172,10 +171,9 @@ describe('T15 token manifest', () => {
       cwd: producerRoot,
     });
     manifest = readTokensManifest(readFileSync(manifestPath, 'utf8'));
-    const resolved = resolveProject(producerRoot);
-    const program = ts.createProgram(resolved.fileNames, resolved.options);
-    const checker = program.getTypeChecker();
-    const service = new TokenResolverService(checker, producerRoot);
+    const resolved = projectOf(path.join(producerRoot, 'tsconfig.json'));
+    const program = openProgramView({ files: {}, roots: resolved.fileNames, options: resolved.options });
+    const service = serviceOver(program, producerRoot);
     const userFile = resolved.fileNames.find((file) => path.basename(file) === 'types.ts');
     const tokenFile = resolved.fileNames.find((file) => path.basename(file) === 'tokens.ts');
     if (!userFile || !tokenFile) throw new Error('producer sources missing');
@@ -222,7 +220,7 @@ describe('T15 token manifest', () => {
       export const repoTokenProbe = UserRepoToken;
     `);
     const program = programFrom({ [file]: source });
-    const service = new TokenResolverService(program.getTypeChecker(), process.cwd());
+    const service = serviceOver(program);
     expect(service.getTypeId(variableType(program, file, 'userProbe'))).toBe(producerUserKey);
     expect(service.resolveTokenId(identifier(program, file, 'UserToken'))).toBe(producerUserKey);
     expect(service.resolveTokenId(identifier(program, file, 'UserRepoToken'))).toBe(producerRepoKey);
@@ -241,7 +239,7 @@ describe('T15 token manifest', () => {
           'export const userProbe: User = null!;\n',
         ),
       });
-      const key = new TokenResolverService(program.getTypeChecker(), process.cwd())
+      const key = serviceOver(program)
         .getTypeId(variableType(program, file, 'userProbe'));
       expect(key).not.toContain(root);
       expect(key).not.toContain('node_modules');
@@ -265,7 +263,6 @@ describe('T15 token manifest', () => {
       `,
     );
     const program = programFrom({ [file]: source });
-    const checker = program.getTypeChecker();
 
     const absentDir = keep(mkdtempSync(path.join(tmpdir(), 'neosyringe-t15-absent-')));
     const absentPkg = path.join(absentDir, 'node_modules/@acme/tokens');
@@ -284,7 +281,7 @@ describe('T15 token manifest', () => {
       ),
     });
     const absentError = boundary(() => {
-      new TokenResolverService(absentProgram.getTypeChecker(), process.cwd())
+      serviceOver(absentProgram)
         .getTypeId(variableType(absentProgram, absentFile, 'userProbe'));
     });
     expectBoundary(absentError, 'manifest-absent', '@acme/tokens');
@@ -296,7 +293,7 @@ describe('T15 token manifest', () => {
       badSchema.schemaVersion = 2;
       writeFileSync(manifestFile, JSON.stringify(badSchema));
       const schemaError = boundary(() => {
-        new TokenResolverService(checker, process.cwd()).getTypeId(variableType(program, file, 'userProbe'));
+        serviceOver(program).getTypeId(variableType(program, file, 'userProbe'));
       });
       expectBoundary(schemaError, 'schema-version', '@acme/tokens');
 
@@ -306,14 +303,14 @@ describe('T15 token manifest', () => {
       user.runtimeKey = 'User_deadbeef';
       writeFileSync(manifestFile, JSON.stringify(badKey));
       const keyError = boundary(() => {
-        new TokenResolverService(checker, process.cwd()).getTypeId(variableType(program, file, 'userProbe'));
+        serviceOver(program).getTypeId(variableType(program, file, 'userProbe'));
       });
       expectBoundary(keyError, 'runtime-key', '@acme/tokens');
     } finally {
       writeFileSync(manifestFile, original);
     }
 
-    const service = new TokenResolverService(checker, process.cwd());
+    const service = serviceOver(program);
     const unlisted = boundary(() => service.getTypeId(variableType(program, file, 'otherProbe')));
     expectBoundary(unlisted, 'token-not-listed', '@acme/tokens');
     expect(unlisted.message).toContain('Other');
@@ -340,7 +337,7 @@ describe('T15 token manifest', () => {
         export const otherProbe: UserC = null!;
       `),
     });
-    const service = new TokenResolverService(program.getTypeChecker(), process.cwd());
+    const service = serviceOver(program);
     const leftKey = service.getTypeId(variableType(program, file, 'leftProbe'));
     const rightKey = service.getTypeId(variableType(program, file, 'rightProbe'));
     expect(leftKey).toBe(producerUserKey);
@@ -416,9 +413,9 @@ describe('T15 token manifest', () => {
         'export const userProbe: User = null!;\n',
       ),
     });
-    const directKey = new TokenResolverService(directProgram.getTypeChecker(), process.cwd())
+    const directKey = serviceOver(directProgram)
       .getTypeId(variableType(directProgram, directFile, 'userProbe'));
-    const barrelKey = new TokenResolverService(barrelProgram.getTypeChecker(), process.cwd())
+    const barrelKey = serviceOver(barrelProgram)
       .getTypeId(variableType(barrelProgram, barrelConsumer, 'userProbe'));
     expect(directKey).toBe(producerUserKey);
     expect(barrelKey).toBe(directKey);
@@ -445,11 +442,31 @@ describe('T15 token manifest', () => {
     `);
     expect(result.thrown).toBeUndefined();
     expect(result.errors.map((error) => error.message)).toEqual([]);
-    const read = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile);
-    const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, root);
-    const program = ts.createProgram(parsed.fileNames, parsed.options);
+  });
+
+  it('describes the type of an optional package without a manifest', () => {
+    const root = keep(mkdtempSync(path.join(tmpdir(), 'neosyringe-t15-public-describe-')));
+    const plain = path.join(root, 'node_modules/@acme/plain/dist');
+    mkdirSync(plain, { recursive: true });
+    writeFileSync(path.join(root, 'node_modules/@acme/plain/package.json'), JSON.stringify({
+      name: '@acme/plain',
+      version: '1.0.0',
+      types: './dist/index.d.ts',
+    }));
+    writeFileSync(path.join(plain, 'index.d.ts'), 'export interface Plain { n: number }\n');
+    publicAnalysis(root, `
+      import { defineBuilderConfig } from '@djodjonx/neosyringe';
+      import type { Plain } from './node_modules/@acme/plain/dist/index';
+      class App { constructor(public plain?: Plain) {} }
+      export const plainProbe: Plain = null!;
+      export const container = defineBuilderConfig({
+        injections: [{ token: App }],
+      });
+    `);
+    const parsed = projectOf(path.join(root, 'tsconfig.json'));
+    const program = openProgramView({ files: {}, roots: parsed.fileNames, options: parsed.options });
     const app = path.join(root, 'app.ts');
-    const text = new TokenResolverService(program.getTypeChecker(), process.cwd()).describeType(variableType(program, app, 'plainProbe'));
+    const text = serviceOver(program).describeType(variableType(program, app, 'plainProbe'));
     expect(text).toContain('|pkg/@acme/plain/dist/index.d.ts|Plain|');
   });
 });
@@ -464,18 +481,19 @@ function publicAnalysis(dir: string, source: string): { errors: AnalysisError[];
       strict: true,
       skipLibCheck: true,
       noEmit: true,
-      baseUrl: repoRoot,
-      paths: { '@djodjonx/neosyringe': ['packages/neosyringe/src/index.ts'] },
+      paths: { '@djodjonx/neosyringe': [path.join(repoRoot, 'packages/neosyringe/src/index.ts')] },
     },
     files: ['app.ts'],
   }));
-  const read = ts.readConfigFile(path.join(dir, 'tsconfig.json'), ts.sys.readFile);
-  const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, dir);
-  const program = ts.createProgram(parsed.fileNames, parsed.options);
+  // The program is read by the binding of the run, as every host does.
+  const project = projectOf(path.join(dir, 'tsconfig.json'));
+  const view = openProgramView({ files: {}, roots: project.fileNames, options: project.options });
   try {
-    return { errors: new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAllErrors(), thrown: undefined };
+    return { errors: new Analyzer(view, { root: process.cwd(), validation: 'strict' }).extractAllErrors(), thrown: undefined };
   } catch (error) {
     return { errors: [], thrown: error };
+  } finally {
+    closeView(view);
   }
 }
 
@@ -483,11 +501,4 @@ function boundaryDiagnostic(errors: AnalysisError[]): AnalysisError | undefined 
   return errors.find((error) =>
     error.code === 'NEO_TOKEN_BOUNDARY_UNSUPPORTED'
     || error.message.includes('NEO_TOKEN_BOUNDARY_UNSUPPORTED'));
-}
-
-function resolveProject(cwd: string) {
-  const configPath = path.join(cwd, 'tsconfig.json');
-  const read = ts.readConfigFile(configPath, ts.sys.readFile);
-  const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, cwd);
-  return { fileNames: parsed.fileNames, options: parsed.options };
 }

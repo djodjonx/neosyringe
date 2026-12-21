@@ -57,7 +57,6 @@ export async function bundleApp(files: Record<string, string>): Promise<BundleRe
         module: 'ESNext',
         moduleResolution: 'bundler',
         strict: true,
-        baseUrl: '.',
         paths: { '@djodjonx/neosyringe': [syringe] },
       },
       include: ['**/*.ts'],

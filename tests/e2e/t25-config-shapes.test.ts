@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { skipOnNative } from './helpers/native-skip';
 import { afterEach, describe, expect, it } from 'vitest';
 import { bundleApp, runBundle } from './helpers/t21-bundle';
 
@@ -13,6 +14,9 @@ import { bundleApp, runBundle } from './helpers/t21-bundle';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const cli = path.join(repoRoot, 'packages/cli/dist/index.mjs');
+// Each of these four-tool agreements runs the tsc transformer and the language service plugin on a classic program, refused on 7.1.
+const CLASSIC_TOOLS = 'the tsc transformer and the language service plugin run on a classic program, refused on 7.1';
+
 const syringe = path.join(repoRoot, 'packages/neosyringe').replace(/\\/g, '/');
 const pluginRequire = createRequire(path.join(repoRoot, 'packages/unplugin/package.json'));
 const lspRequire = createRequire(path.join(repoRoot, 'packages/lsp/package.json'));
@@ -42,7 +46,6 @@ function project(files: Record<string, string>): { dir: string; app: string } {
       moduleResolution: 'Bundler',
       strict: true,
       noEmit: true,
-      baseUrl: '.',
       paths: { '@djodjonx/neosyringe': [syringe] },
       lib: ['ES2022'],
       types: [],
@@ -531,7 +534,7 @@ export async function run() {
     return { files: { 'app.ts': lines.join('\n') }, line: index + 1, column: text.indexOf(provider, text.indexOf('provider: ')) + 1 };
   }
 
-  it.each([
+  it.skipIf(skipOnNative(CLASSIC_TOOLS)).each([
     { label: 'a conditional', provider: 'prod ? L1 : L2' },
     { label: 'a parenthesised name', provider: '(L1)' },
     { label: 'an as cast', provider: 'L2 as any' },
@@ -626,11 +629,11 @@ export async function run() {
     expect(refused).toContain('NEO_CONFIG_UNSUPPORTED');
   });
 
-  it.each(REFUSED)('T25-P7 plugin, transformer, CLI and editor agree on $label', async ({ files }) => {
+  it.skipIf(skipOnNative(CLASSIC_TOOLS)).each(REFUSED)('T25-P7 plugin, transformer, CLI and editor agree on $label', async ({ files }) => {
     await expectAgreement(files);
   });
 
-  it('T25-P7 plugin, transformer, CLI and editor agree on unknown registration key', async () => {
+  it.skipIf(skipOnNative(CLASSIC_TOOLS))('T25-P7 plugin, transformer, CLI and editor agree on unknown registration key', async () => {
     const files = {
       'app.ts': `import { defineBuilderConfig } from '@djodjonx/neosyringe';
 class Db {}
@@ -645,7 +648,7 @@ export const container = defineBuilderConfig({ name: 'A', injections: [{ token: 
     expect(report.errors.map((error) => ({ line: error.line, column: error.column }))).toEqual([at]);
   });
 
-  it('T25-P7 plugin, transformer, CLI and editor agree on extends inline partial', async () => {
+  it.skipIf(skipOnNative(CLASSIC_TOOLS))('T25-P7 plugin, transformer, CLI and editor agree on extends inline partial', async () => {
     await expectAgreement(EXTENDS_INLINE_PARTIAL);
   });
 });

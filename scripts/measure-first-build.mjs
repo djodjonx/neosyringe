@@ -90,7 +90,6 @@ function writeProject() {
       strict: true,
       skipLibCheck: true,
       types: [],
-      baseUrl: '.',
       paths: { '@djodjonx/neosyringe': [path.join(root, 'packages/neosyringe/src/index.ts')] },
     },
     include: ['src'],

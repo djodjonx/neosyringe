@@ -129,7 +129,7 @@ describe('T27 rolldown', () => {
     expect(text).toContain("'@/di'");
     const built = await buildWithRolldown(files, {
       alias: { '@': 'src' },
-      paths: { '@/*': ['src/*'] },
+      paths: { '@/*': ['./src/*'] },
       entry: 'src/container.ts',
     });
     const record: { exports: { run?: () => unknown } } = { exports: {} };
@@ -175,40 +175,43 @@ describe('T27 rolldown', () => {
         wake?.();
       }
     });
-    const outcomeNumber = (count: number): Promise<{ code: string; text: string }> => new Promise((resolve) => {
-      const check = (): void => {
-        const found = outcomes[count - 1];
-        if (!found) return;
-        wake = undefined;
-        resolve(found);
-      };
-      wake = check;
-      check();
-    });
-    // The file watcher may not be ready when a build ends: write again until a new outcome arrives.
-    const edit = async (text: string, count: number): Promise<{ code: string; text: string }> => {
-      for (let attempt = 1; outcomes.length < count; attempt += 1) {
+    const settle = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+    const outcomeNumber = async (count: number): Promise<{ code: string; text: string }> => {
+      while (outcomes.length < count) await new Promise<void>((resolve) => { wake = resolve; });
+      wake = undefined;
+      return outcomes[count - 1] as { code: string; text: string };
+    };
+    // The file watcher may not be ready when a build ends: write again until a new outcome arrives. A build that is slower than the
+    // wait (the 7.1 compiler answers through a process) ends once more for each write. So an edit starts when the builds of the
+    // previous one have stopped, and its outcome is the first one after its write: a late end of the previous edit is never taken for it.
+    const edit = async (text: string): Promise<{ code: string; text: string }> => {
+      let seen: number;
+      do {
+        seen = outcomes.length;
+        await settle(1500);
+      } while (seen !== outcomes.length);
+      const before = outcomes.length;
+      for (let attempt = 1; outcomes.length === before; attempt += 1) {
         writeFileSync(path.join(dir, 'services.ts'), `${text}// edit ${attempt}\n`);
-        await new Promise((resolve) => setTimeout(resolve, 700));
+        await settle(700);
       }
-      return outcomeNumber(count);
+      return outcomes[before] as { code: string; text: string };
     };
     try {
       expect((await outcomeNumber(1)).code).toBe('END');
       expect(readFileSync(outFile, 'utf8')).toContain('new Service()');
-      const rewritten = await edit(services('constructor(public dep: Dep) {}'), 2);
+      const rewritten = await edit(services('constructor(public dep: Dep) {}'));
       expect(rewritten.code).toBe('END');
       const output = readFileSync(outFile, 'utf8');
       expect(output).not.toContain('new Service()');
       expect(output).toMatch(/new Service\(\s*\w[^)]*\)/);
       const broken = await edit(
         "export class Dep { value = 1; }\nexport class Unregistered {}\nexport class Service { constructor(public other: Unregistered) {} }\n",
-        3,
       );
       expect(broken.code).toBe('ERROR');
       expect(broken.text).toContain('NEO_MISSING_PROVIDER');
       // Restoring the text of the first edit: the call of that edit comes back in the unchanged container.
-      const restored = await edit(services('constructor(public dep: Dep) {}'), 4);
+      const restored = await edit(services('constructor(public dep: Dep) {}'));
       expect(restored.code).toBe('END');
       expect(readFileSync(outFile, 'utf8')).toMatch(/new Service\(\s*\w[^)]*\)/);
     } finally {

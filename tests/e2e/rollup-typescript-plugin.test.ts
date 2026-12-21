@@ -48,7 +48,7 @@ function project(): { dir: string; input: string; tsconfig: string } {
   writeFileSync(tsconfig, JSON.stringify({
     compilerOptions: {
       target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler', strict: true, skipLibCheck: true, types: [],
-      baseUrl: '.', paths: { '@djodjonx/neosyringe': [`${syringe}/src/index.ts`] },
+      paths: { '@djodjonx/neosyringe': [`${syringe}/src/index.ts`] },
     },
     include: ['src'],
   }));

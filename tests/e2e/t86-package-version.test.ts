@@ -87,7 +87,6 @@ function project(): { dir: string; project: string } {
       module: 'ESNext',
       moduleResolution: 'bundler',
       strict: true,
-      baseUrl: '.',
       paths: { '@djodjonx/neosyringe': [syringe] },
     },
     include: ['container.ts'],

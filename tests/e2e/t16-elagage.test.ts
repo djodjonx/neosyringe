@@ -3,11 +3,9 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import ts from 'typescript';
 import { Analyzer } from '../../packages/core/src/analyzer/Analyzer';
 import type { DependencyGraph } from '../../packages/core/src/analyzer/types';
-import { createFastProgram } from '../../packages/core/tests/fastProgram';
-import { hasText, textAt } from '../../packages/core/tests/helpers/tsPath';
+import { openProgramView, optionsFrom } from './helpers/program-view';
 
 const pluginRequire = createRequire(path.join(process.cwd(), 'packages/unplugin/package.json'));
 
@@ -85,7 +83,6 @@ function writeProject(dir: string, files: Record<string, string>): void {
       module: 'ESNext',
       moduleResolution: 'bundler',
       strict: true,
-      baseUrl: '.',
       paths: { '@djodjonx/neosyringe': [syringe] },
     },
     include: ['**/*.ts'],
@@ -194,21 +191,10 @@ function openGraphs(): DependencyGraph[] {
     [absent, `${STUB}\n${body('')}\n`],
     [explicit, `${STUB}\n${body("optimization: { mode: 'open' },")}\n`],
   ]);
-  const options: ts.CompilerOptions = {
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-    strict: true,
-    noImplicitAny: false,
-  };
-  const host = ts.createCompilerHost(options);
-  const read = host.getSourceFile.bind(host);
-  host.getSourceFile = (fileName, languageVersion, onError, shouldCreateNewSourceFile) => {
-    const text = textAt(sources, fileName);
-    if (text !== undefined) return ts.createSourceFile(fileName, text, languageVersion, true);
-    return read(fileName, languageVersion, onError, shouldCreateNewSourceFile);
-  };
-  host.fileExists = (fileName) => hasText(sources, fileName) || ts.sys.fileExists(fileName);
-  const program = createFastProgram([...sources.keys()], options, host);
+  const program = openProgramView({
+    files: Object.fromEntries(sources),
+    options: optionsFrom({ target: 'ES2022', module: 'ESNext', strict: true, noImplicitAny: false }),
+  });
   return new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAll();
 }
 
