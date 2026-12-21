@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, it } from 'vitest';
+import { selectBinding } from '@djodjonx/neosyringe-core/context';
 import { analyseProject, discoverTsconfigs } from '../src/analysis';
 
 /**
@@ -179,3 +180,51 @@ function isAnswer(value: unknown): value is WorkerAnswer {
   if (!('id' in value) || !('results' in value)) return false;
   return typeof value.id === 'number' && Array.isArray(value.results);
 }
+
+it('analyseProject lists the analyzer errors of a project and still returns its graphs', () => {
+  const root = temp('neo-missing-');
+  const source = [
+    "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+    'export class Missing {}',
+    'export class Service { constructor(public readonly dep: Missing) {} }',
+    'export const container = defineBuilderConfig({ injections: [{ token: Service }] });',
+    '',
+  ].join('\n');
+  const tsconfig = project(root, source);
+  const result = analyseProject(tsconfig, root);
+  expect('error' in result).toBe(false);
+  if ('error' in result) return;
+  expect(result.graphs).toHaveLength(1);
+  const start = source.indexOf('token: Service');
+  expect(result.errors).toEqual([{
+    code: 'NEO_MISSING_PROVIDER',
+    severity: 'error',
+    message: "Missing injection: 'Missing' required by 'Service' is not registered in this builder nor its parents/extends",
+    file: slash(path.join(root, 'src', 'container.ts')),
+    line: 4,
+    column: source.split('\n')[3]!.indexOf('token: Service') + 1,
+    start,
+    end: start + 'token: Service'.length,
+  }]);
+}, 20_000);
+
+it('analyseProject lists no error for a clean project', () => {
+  const root = temp('neo-clean-');
+  const tsconfig = project(root, DATE_CONTAINER);
+  const result = analyseProject(tsconfig, root);
+  expect('error' in result).toBe(false);
+  if ('error' in result) return;
+  expect(result.errors).toEqual([]);
+}, 20_000);
+
+it('analyseProject names why a TypeScript version is refused', () => {
+  const root = temp('neo-unsupported-');
+  const tsconfig = project(root, DATE_CONTAINER);
+  const refused = selectBinding({ version: '7.0.2' });
+  expect('unsupported' in refused).toBe(true);
+  if (!('unsupported' in refused)) return;
+  const result = analyseProject(tsconfig, root, undefined, refused);
+  expect('error' in result && result.error).toBe(refused.unsupported);
+  if (!('error' in result)) return;
+  expect(result.errors).toEqual([]);
+}, 20_000);
