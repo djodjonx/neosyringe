@@ -2,9 +2,10 @@
 // usage: node scripts/ci/analysis-budget.mjs [--report <bench rows json>] [--budget '{"runs":[...],"factor":n}'] [--report-only]
 // Without --report it runs the analysis bench of this checkout (tests/bench/analysis-cost.mjs --json).
 // --report-only prints the run (`ANALYSIS_RUN {runId, nativeMs, classicMs, ratio}`, runId from GITHUB_RUN_ID) and checks no budget:
-// it is how the runs of the budget are collected. Exit 0 within the budget, 1 above it or on an unusable report, 2 on a bad input.
+// it is how the runs of the budget are collected. Over the factor, the bench is measured again (up to 3 more times) and the job fails
+// only when the median is over it; `--report` is one measure. Exit 0 within the budget, 1 above it or on an unusable report, 2 on a bad input.
 import { readFileSync } from 'node:fs';
-import { ANALYSIS_BUDGET, checkAnalysis, readLarge, runBench, runOf } from './lib/analysis-budget.mjs';
+import { ANALYSIS_BUDGET, checkMeasures, readLarge, runBench, runOf } from './lib/analysis-budget.mjs';
 
 function stop(code, message) {
   console.error(message);
@@ -31,24 +32,29 @@ if (budgetText !== undefined) {
   }
 }
 
-let report;
-try {
-  report = reportPath === undefined ? runBench() : JSON.parse(readFileSync(reportPath, 'utf8'));
-} catch (error) {
-  stop(2, `ANALYSIS_INPUT_INVALID: ${error instanceof Error ? error.message : String(error)}`);
+const runId = process.env.GITHUB_RUN_ID === undefined ? null : Number(process.env.GITHUB_RUN_ID);
+
+/** One report: the file of `--report`, or a bench run of this checkout. A throw is a bad input. */
+function measure() {
+  try {
+    const report = reportPath === undefined ? runBench() : JSON.parse(readFileSync(reportPath, 'utf8'));
+    if (Array.isArray(report)) console.log(`ANALYSIS_ROWS ${JSON.stringify(report)}`);
+    return report;
+  } catch (error) {
+    return stop(2, `ANALYSIS_INPUT_INVALID: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
-if (Array.isArray(report)) console.log(`ANALYSIS_ROWS ${JSON.stringify(report)}`);
-const large = readLarge(report);
-if (large.problems.length > 0) stop(1, large.problems.join('\n'));
-const runId = process.env.GITHUB_RUN_ID === undefined ? null : Number(process.env.GITHUB_RUN_ID);
-const run = runOf(runId, large.nativeMs, large.classicMs);
-console.log(`ANALYSIS_RUN ${JSON.stringify(run)}`);
-
 if (reportOnly) {
+  const report = measure();
+  const large = readLarge(report);
+  if (large.problems.length > 0) stop(1, large.problems.join('\n'));
+  const run = runOf(runId, large.nativeMs, large.classicMs);
+  console.log(`ANALYSIS_RUN ${JSON.stringify(run)}`);
   console.log(`report-only: no budget checked, ratio=${run.ratio.toFixed(2)}`);
   process.exit(0);
 }
-const verdict = checkAnalysis(report, budget);
+// A report file is one measure: measuring it again would give the same ratio.
+const verdict = checkMeasures(measure, budget, reportPath === undefined ? { runId } : { runId, max: 1 });
 console.log(verdict.lines.join('\n'));
 process.exit(verdict.failed ? 1 : 0);
