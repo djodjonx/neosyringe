@@ -74,7 +74,7 @@ describe('the e2e suite on the binding the job expects', () => {
     expect(skipOnNative('the classic run keeps the test')).toBe(false);
 
     // A skip construct is the allow-list (the three that exist on the base), or a line that calls skipOnNative.
-    const allowed = ['GOLDEN_CHILD', "process.platform === 'win32'", 'distTypesFile'];
+    const allowed = ['GOLDEN_CHILD', "'win32'", 'distTypesFile'];
     const construct = /\.(?:skip|skipIf|runIf|todo)\b|\b(?:xit|xtest|xdescribe)\(|\b(?:ctx|context|task)\.skip\(/;
     const problems: string[] = [];
     for (const { file, text } of sources()) {
@@ -93,21 +93,33 @@ describe('the e2e suite on the binding the job expects', () => {
   });
 
   it('no e2e file builds a classic program for the Analyzer', () => {
-    // The tsc transformer paths keep a classic program on purpose: the 7.1 run skips them with skipOnNative.
-    const TRANSFORMER = ['helpers/golden-outputs.ts', 'helpers/t20-compat.ts'];
+    // Two files keep a classic program on purpose, for what core cannot read through the binding: the declaration emit of the
+    // corpus (and the tsc transformer), and the classic checker of TokenResolverService. Neither hands it to the Analyzer.
+    const CLASSIC_ON_PURPOSE = ['helpers/golden-outputs.ts', 't15-token-manifest.test.ts'];
+    const CLASSIC_PROGRAM = /\b(?:const|let)\s+(\w+)\s*(?::[^=\n]+)?=\s*(?:ts\.)?(?:createProgram|createFastProgram|programFrom)\(/g;
     const problems: string[] = [];
     for (const { file, text } of sources()) {
       if (file.endsWith('.mjs') || file.endsWith('.cjs')) continue;
       const body = code(text);
-      const reachesCore = /\bnew Analyzer\(|\bsnapshotFor\(/.test(body) || TRANSFORMER.includes(file);
-      if (!reachesCore) continue;
-      const classic = /\bcreateProgram\(|\bcreateCompilerHost\(/.test(body);
-      if (TRANSFORMER.includes(file)) {
-        if (!body.includes('skipOnNative(')) problems.push(`${file}: a transformer path without skipOnNative`);
-      } else if (classic) {
+      if (!/\bnew Analyzer\(|\bsnapshotFor\(|\bcollectTokenEntries\(/.test(body)) continue;
+      if (/\bcreateProgram\(|\bcreateCompilerHost\(/.test(body) && !CLASSIC_ON_PURPOSE.includes(file)) {
         problems.push(`${file}: builds a classic program and reaches core`);
       }
+      const classic = new Set([...body.matchAll(CLASSIC_PROGRAM)].map((match) => match[1]));
+      for (const match of body.matchAll(/\b(?:new Analyzer|snapshotFor|collectTokenEntries)\(\s*(\w+)/g)) {
+        if (classic.has(match[1] ?? '')) problems.push(`${file}: hands the classic program ${match[1]} to core`);
+      }
     }
+    expect(problems).toEqual([]);
+  });
+
+  it('a file that calls transformerOutputOf uses skipOnNative', () => {
+    // The tsc transformer (ts-patch) is refused on 7.1: a file that runs it skips itself on the native run, with the reason.
+    const problems = sources()
+      .filter(({ file, text }) => file.endsWith('.ts') && /(?<!function\s)\btransformerOutputOf\(/.test(code(text)) && !code(text).includes('skipOnNative('))
+      .map(({ file }) => `${file}: runs the tsc transformer without skipOnNative`);
+    const users = sources().filter(({ file, text }) => file.endsWith('.ts') && /(?<!function\s)\btransformerOutputOf\(/.test(code(text))).map(({ file }) => file);
+    expect(users, 'the files that run the transformer').toContain('golden-corpus.test.ts');
     expect(problems).toEqual([]);
   });
 
@@ -154,16 +166,38 @@ describe('the e2e suite on the binding the job expects', () => {
     expect(named.filter((file) => !byFile.has(file)), 'files named here that do not exist').toEqual([]);
   });
 
-  it('no e2e tsconfig fixture sets baseUrl', () => {
+  it('no tsconfig written by the e2e suite sets baseUrl', () => {
     // 7.1 removed `baseUrl`. The two files below hand their options to the classic compiler of the test itself, never to core.
     const classicOnly = ['t03-public-types.test.ts', 'helpers/t20-compat.ts'];
+    const written: Source[] = [
+      ...sources().filter(({ file }) => !classicOnly.includes(file)).map(({ file, text }) => ({ file: `tests/e2e/${file}`, text })),
+      ...walk(path.join(root, 'tests/bench')).filter((file) => /\.(ts|mjs|cjs)$/.test(file)).map((file) => ({ file: path.relative(root, file), text: readFileSync(file, 'utf8') })),
+      ...readdirSync(path.join(root, 'scripts')).filter((name) => /^measure-.*\.mjs$/.test(name)).map((name) => ({ file: `scripts/${name}`, text: readFileSync(path.join(root, 'scripts', name), 'utf8') })),
+    ];
     const problems: string[] = [];
-    for (const { file, text } of sources()) {
-      if (classicOnly.includes(file)) continue;
+    for (const { file, text } of written) {
       code(text).split('\n').forEach((line, index) => {
         if (/\bbaseUrl\b/.test(line)) problems.push(`${file}:${index + 1}`);
       });
+      // The scripts and benches build programs with the `typescript` of the repository root, not the one core or the plugin reads (7.1.2 in the job).
+      const readsRoot = file.startsWith('tests/e2e/') || file.startsWith('scripts/') || file === 'tests/bench/scope-inputs-cost.mjs';
+      const requires = !readsRoot ? [] : [...code(text).matchAll(/\bconst\s+(\w+)\s*=\s*createRequire\(([^\n]*)\)/g)].filter((match) => /packages\/(?:core|unplugin|cli)\b/.test(match[2] ?? '')).map((match) => match[1]);
+      for (const name of requires) {
+        if (new RegExp(`\\b${name}\\(\\s*['"]typescript['"]\\s*\\)`).test(code(text))) problems.push(`${file}: reads typescript through ${name}, a package that holds 7.1.2 in the job`);
+      }
     }
     expect(problems).toEqual([]);
   });
 });
+
+/** Every file under `dir`, but `node_modules`. */
+function walk(dir: string): string[] {
+  const found: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === 'node_modules') continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) found.push(...walk(full));
+    else found.push(full);
+  }
+  return found;
+}

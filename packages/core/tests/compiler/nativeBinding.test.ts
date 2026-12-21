@@ -3,9 +3,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import * as ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
+import { unresolvedMarkerText } from '../../src/analyzer/shared/markerProvenance';
+import { declarationEmitPath } from '../../src/analyzer/tokensManifestEntries';
 import { createClassicBinding } from '../../src/bindings/typescript-classic';
 import { createNativeBinding, type NativeBinding, type NativeCompiler } from '../../src/bindings/typescript-native';
-import type { CompilerBinding, NodeRef, ParsedFile } from '../../src/compiler';
+import { programOf, type CompilerBinding, type NodeRef, type ParsedFile } from '../../src/compiler';
 import { aliveNow, exited } from '../compilerSession/open';
 import { FIXTURE_ROOT } from './open';
 import { observe } from './observe';
@@ -13,6 +15,9 @@ import { observe } from './observe';
 // Acceptance line -> test:
 // A3 every member answers on native
 // A4 both bindings answer alike
+// A8 a native view gives the tokens manifest its project options
+// A8 a native session lists the token manifest of a package among its dependencies
+// A8 a native session view names a marker import that no file resolves
 
 /** The 7.1 modules come from the `typescript-native` alias: the root `typescript` of this package is 5.9. */
 async function nativeCompiler(): Promise<NativeCompiler> {
@@ -193,6 +198,84 @@ describe('the native binding', () => {
       } finally {
         nativeView.close();
         classicView.close();
+      }
+    } finally {
+      native.close();
+    }
+  });
+
+  it('a native view gives the tokens manifest its project options', async () => {
+    const native = await openNative();
+    try {
+      const dir = project({
+        'tsconfig.json': JSON.stringify({ compilerOptions: { rootDir: 'src', outDir: 'dist', declaration: true, strict: true }, include: ['src'] }),
+        'src/token.ts': 'export interface Audit { n: number }\n',
+      });
+      const view = native.openView(native.resolveProject({ cwd: dir }));
+      try {
+        const program = programOf<{ getCompilerOptions?: () => Record<string, unknown> }>(view);
+        const options = typeof program.getCompilerOptions === 'function' ? program.getCompilerOptions() : undefined;
+        // The options of the project, as the tokens manifest reads them to name the declaration file tsc emits.
+        expect(options).toMatchObject({ rootDir: `${dir}/src`, outDir: `${dir}/dist` });
+        // The same function the manifest uses, on the program the view records.
+        expect(declarationEmitPath(program as never, `${dir}/src/token.ts`, dir)).toBe('dist/token.d.ts');
+      } finally {
+        view.close();
+      }
+    } finally {
+      native.close();
+    }
+  });
+
+  it('a native session lists the token manifest of a package among its dependencies', async () => {
+    const native = await openNative();
+    try {
+      const dir = project({
+        'tsconfig.json': JSON.stringify({ compilerOptions: { module: 'ESNext', moduleResolution: 'bundler', strict: true, skipLibCheck: true, types: [] }, include: ['container.ts'] }),
+        'container.ts': "import type { Marker } from '@acme/tokens';\nexport type Kept = Marker;\n",
+        'node_modules/@acme/tokens/package.json': JSON.stringify({ name: '@acme/tokens', types: 'index.d.ts', neosyringe: { tokensManifest: './tokens.json' } }),
+        'node_modules/@acme/tokens/tokens.json': '{"schemaVersion":1}',
+        'node_modules/@acme/tokens/index.d.ts': 'export interface Marker { readonly id: string }\n',
+      });
+      const session = native.openSession(native.resolveProject({ cwd: dir }));
+      try {
+        session.view();
+        // The analysis reads the manifest with the file system, outside the program: the bundler must watch it, as for the classic session.
+        const dependencies = session.dependenciesOf(`${dir}/container.ts`);
+        expect(dependencies).toContain(`${dir}/node_modules/@acme/tokens/package.json`);
+        expect(dependencies).toContain(`${dir}/node_modules/@acme/tokens/tokens.json`);
+        expect(session.revalidate(`${dir}/container.ts`)).toBe(false);
+        writeFileSync(`${dir}/node_modules/@acme/tokens/tokens.json`, '{"schemaVersion":1,"tokens":[]}');
+        expect(session.revalidate(`${dir}/container.ts`), 'an edit of the manifest is seen').toBe(true);
+      } finally {
+        session.close();
+      }
+    } finally {
+      native.close();
+    }
+  });
+
+  it('a native session view names a marker import that no file resolves', async () => {
+    const native = await openNative();
+    try {
+      const dir = project({
+        'tsconfig.json': JSON.stringify({ compilerOptions: { module: 'ESNext', moduleResolution: 'bundler', strict: true, skipLibCheck: true, types: [] }, include: ['*.ts'] }),
+        'alias.ts': "import { defineBuilderConfig } from '@/di';\nexport const container = defineBuilderConfig({ name: 'A', injections: [] });\n",
+        'local.ts': "import { defineBuilderConfig } from './di';\nexport const container = defineBuilderConfig({ name: 'B', injections: [] });\n",
+        'di.ts': 'export function defineBuilderConfig<T>(config: T): T { return config; }\n',
+      });
+      const session = native.openSession(native.resolveProject({ cwd: dir }));
+      try {
+        const view = session.view();
+        const alias = view.sourceFile(`${dir}/alias.ts`);
+        const local = view.sourceFile(`${dir}/local.ts`);
+        if (alias === undefined || local === undefined) throw new Error('the files are not in the program');
+        // The import only a bundler alias resolves: the build must say so, not leave the marker untransformed.
+        expect(unresolvedMarkerText(view, alias, 'tsconfig.json')).toContain("NEO_CONFIG_UNSUPPORTED: cannot resolve '@/di' imported at");
+        // An import that resolves to a file is not a hit.
+        expect(unresolvedMarkerText(view, local, 'tsconfig.json')).toBeUndefined();
+      } finally {
+        session.close();
       }
     } finally {
       native.close();
