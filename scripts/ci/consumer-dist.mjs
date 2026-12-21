@@ -1053,7 +1053,7 @@ function proveNativeTypeScript(packed, version) {
     if (installed.status !== 0 || installed.output.includes('ERESOLVE')) fail(`npm install typescript@${version} failed\n${installed.output}`);
     const found = readJson(path.join(dir, 'node_modules', 'typescript', 'package.json')).version;
     if (found !== version) fail(`typescript ${version} was requested and ${found} is installed`);
-    const expected = `NEO_TYPESCRIPT_UNSUPPORTED: typescript ${version} runs through the NeoSyringe bundler plugin only: use @djodjonx/neosyringe-plugin with Vite, Rollup, webpack or esbuild.`;
+    const expected = `NEO_TYPESCRIPT_UNSUPPORTED: typescript ${version} runs through the NeoSyringe bundler plugin or \`neosyringe-check build\` only: use @djodjonx/neosyringe-plugin with Vite, Rollup, webpack or esbuild, or run \`neosyringe-check build\` in a project that builds with tsc only.`;
     const binName = process.platform === 'win32' ? 'neosyringe-tsc-guard.cmd' : 'neosyringe-tsc-guard';
     const guard = run(path.join(dir, 'node_modules/.bin', binName), [], dir);
     if (guard.status !== 1 || !guard.output.includes(expected) || guard.output.includes('TypeError')) {

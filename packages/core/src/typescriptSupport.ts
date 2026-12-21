@@ -112,7 +112,10 @@ export function unsupportedTypeScriptMessage(version: string): string {
 export type NativeOnlyHost = 'bundler-plugin' | 'vscode-extension';
 
 const NATIVE_ONLY: Record<NativeOnlyHost, { name: string; use: string }> = {
-  'bundler-plugin': { name: 'bundler plugin', use: 'use @djodjonx/neosyringe-plugin with Vite, Rollup, webpack or esbuild.' },
+  'bundler-plugin': {
+    name: 'bundler plugin or `neosyringe-check build`',
+    use: 'use @djodjonx/neosyringe-plugin with Vite, Rollup, webpack or esbuild, or run `neosyringe-check build` in a project that builds with tsc only.',
+  },
   'vscode-extension': { name: 'VS Code extension', use: 'install "NeoSyringe" (djodjonx.neosyringe-vscode).' },
 };
 

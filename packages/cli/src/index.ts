@@ -21,7 +21,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Analyzer, containerLookupOf, snapshotFor } from '@djodjonx/neosyringe-core/analyzer';
 import { SUPPORTED_TYPESCRIPT, type CompilerBinding, type ProgramView, type ResolvedProject, type ViewHooks } from '@djodjonx/neosyringe-core/context';
-import { parseArgs, buildJsonReport, buildFatalReport, findUsageError, findDoctorUsageError, isDoctorCommand, CLI_USAGE, type CliArgs, type ReportCounts } from './report';
+import { parseArgs, buildJsonReport, buildFatalReport, findBuildUsageError, findUsageError, findDoctorUsageError, isBuildCommand, isDoctorCommand, CLI_USAGE, type CliArgs, type ReportCounts } from './report';
+import { buildNeedsSevenMessage, buildProject, isEmittingSession } from './build';
 import { renderTextReport } from './diagnostics';
 import { buildDoctorReport, doctorResult, probeMarkerBuild, renderDoctorText, runDoctor, selectedBinding } from './doctor';
 import type { AnalysisError, ContainerLookup, DependencyGraph } from '@djodjonx/neosyringe-core/analyzer';
@@ -65,6 +66,49 @@ async function runDoctorCommand(argv: string[]): Promise<number> {
     : first;
   console.log(args.json ? JSON.stringify(buildDoctorReport(result)) : renderDoctorText(result));
   return result.exitCode;
+}
+
+/** `build`: compiles the project on TypeScript 7.1 with its containers generated. Exit 1 on 5.9 and 6.0, which keep ts-patch, and on any error. */
+async function runBuildCommand(argv: string[]): Promise<number> {
+  const args = parseArgs(argv);
+  if (args.help) {
+    console.log(CLI_USAGE);
+    return 0;
+  }
+  const usageError = findBuildUsageError(argv);
+  if (usageError) {
+    console.error(`❌ ${usageError}\n   Run with --help for the flags.`);
+    return 2;
+  }
+  const binding = selectCompiler(args);
+  if (typeof binding === 'number') return binding;
+  if (binding.id !== 'typescript-native') {
+    reportFailure(args, buildNeedsSevenMessage(binding.version));
+    return 1;
+  }
+  const cwd = process.cwd();
+  const context = { args, cwd, info: console.log };
+  const project = openProject(binding, context);
+  if (typeof project === 'number') return project;
+  const session = binding.openSession(project);
+  try {
+    if (!isEmittingSession(session)) {
+      reportFailure(args, buildNeedsSevenMessage(binding.version));
+      return 1;
+    }
+    const view = session.view();
+    const missing = project.fileNames.find((name) => view.sourceFile(name) === undefined);
+    if (missing !== undefined) {
+      reportFailure(args, `${project.configPath} lists a file that cannot be read: ${missing}.`, { filesAnalyzed: project.fileNames.length });
+      return 1;
+    }
+    // A project with no container still compiles: the check that none was found is for `neosyringe-check`, not for a build.
+    const checked = analyseView(view, project, { ...context, args: { ...args, allowEmpty: true } });
+    if (checked !== 0) return checked;
+    return await buildProject(session, view, project, context);
+  } finally {
+    session.close();
+  }
 }
 
 /**
@@ -312,6 +356,9 @@ function analyseView(view: ProgramView, project: ResolvedProject, { args, cwd, i
 export function run(argv: string[], hooks?: ViewHooks): number | Promise<number> {
   if (isDoctorCommand(argv)) {
     return runDoctorCommand(argv.slice(1));
+  }
+  if (isBuildCommand(argv)) {
+    return runBuildCommand(argv.slice(1));
   }
   const args = parseArgs(argv);
   const cwd = process.cwd();

@@ -41,6 +41,10 @@ Options:
   --help                        print this text
 
 Commands:
+  build [-p, --project <path>]  compile a tsc-only project on TypeScript 7.1: validates the containers, generates them
+                                in the JavaScript it writes under the tsconfig outDir, with source maps on the original
+                                sources. A container error prints the report of the check and writes no file. A type error
+                                follows noEmitOnError and exits 1. Exit 1 on TypeScript 5.9 and 6.0: build with ts-patch there.
   doctor [--json] [--probe-build] [-p, --project <path>]
                                 check the environment: typescript, NeoSyringe packages, package exports,
                                 the tsconfig and the integration declared in the bundler config.
@@ -156,6 +160,29 @@ export function findUsageError(argv: string[], args: CliArgs): string | undefine
 /** True when the first argument selects the `doctor` command. */
 export function isDoctorCommand(argv: string[]): boolean {
   return argv[0] === 'doctor';
+}
+
+/** True when the first argument selects the `build` command. */
+export function isBuildCommand(argv: string[]): boolean {
+  return argv[0] === 'build';
+}
+
+/**
+ * The first misuse of `build`, or undefined. `argv` is what follows `build`. Pure: the caller prints it and exits 2.
+ * `build` takes `--help` and `--project <path>` (or `-p`) and nothing else.
+ */
+export function findBuildUsageError(argv: string[]): string | undefined {
+  for (let i = 0; i < argv.length; i++) {
+    const argument = argv[i] ?? '';
+    if (argument === '--help') continue;
+    if (argument === '--project' || argument === '-p') {
+      if (!isValue(argv[i + 1])) return `build: ${argument} needs a tsconfig path.`;
+      i += 1;
+      continue;
+    }
+    return `build: unknown argument ${argument}. It takes --project <path>.`;
+  }
+  return undefined;
 }
 
 /**

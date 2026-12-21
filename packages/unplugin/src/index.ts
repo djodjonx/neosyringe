@@ -15,6 +15,10 @@ import { closeInstance, createHost, type PluginHost } from './hostState';
 import { lazyOnce } from './lazy';
 import { sessionStateKey, shouldTransformId } from './session';
 
+// What `neosyringe-check build` reads: the text edits of a plan and the composition of an emitted map with them.
+export { applyMappedEdits, rewriteEmittedOutput, siblingSourceName } from './session';
+export type { MapSource, SessionFileMap, SessionSourceMap } from './session';
+
 /** Options accepted by every bundler entry point (`.vite()`, `.rollup()`, `.webpack()`, `.esbuild()`). */
 export interface NeoSyringePluginOptions {
   /**

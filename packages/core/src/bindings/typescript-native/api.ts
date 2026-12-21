@@ -98,6 +98,15 @@ export interface NativeDiagnostic {
   readonly code: number;
   readonly category: number;
   readonly text: string;
+  /** Zero-based line and UTF-16 character of the start, when the diagnostic has a position. */
+  readonly startPosition?: { readonly line: number; readonly character: number };
+}
+
+/** What `emitToString` gives: every file the compiler would write, by its output path, and the source it came from. */
+export interface NativeEmitOutput {
+  readonly emitSkipped: boolean;
+  readonly diagnostics: readonly NativeDiagnostic[];
+  readonly outputFiles: ReadonlyMap<string, { readonly text: string; readonly sourceFileName?: string }>;
 }
 
 /** What `parseConfigFile` gives: the options as the compiler's own numeric object, the files the tsconfig lists. */
@@ -112,6 +121,11 @@ export interface NativeConfig {
 /** A program the session built from its own roots and options (`createPrograms`), not opened from a tsconfig. */
 export interface NativeSessionProgram extends NativeProgram {
   getProgramDiagnostics(): readonly NativeDiagnostic[];
+  getSyntacticDiagnostics(): readonly NativeDiagnostic[];
+  getGlobalDiagnostics(): readonly NativeDiagnostic[];
+  getSemanticDiagnostics(): readonly NativeDiagnostic[];
+  /** The files the project options say to emit, from the texts the process reads. Nothing is written. */
+  emitToString(): NativeEmitOutput;
   getResolvedModuleFromModuleSpecifier(specifier: NativeNode, fileName: string): { readonly resolvedFileName?: string } | undefined;
 }
 

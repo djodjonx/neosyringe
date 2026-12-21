@@ -42,7 +42,8 @@ it('build refuses on the workspace TypeScript', async () => {
 
   expect(refused.exitCode, 'exit code').toBe(1);
   expect(refused.stderr, 'the code').toContain('NEO_TYPESCRIPT_UNSUPPORTED');
-  expect(refused.stderr, 'the version found').toContain(`typescript ${installed}`);
+  // `capture` writes every version as <semver>, as the stored outputs do.
+  expect(refused.stderr, 'the version found').toContain('found typescript <semver>');
   expect(refused.stderr, 'the path that stays: ts-patch').toContain('ts-patch');
   expect(refused.stdout, 'stdout').not.toContain('✅');
   expect(existsSync(path.join(directory, 'dist')), 'no outDir').toBe(false);

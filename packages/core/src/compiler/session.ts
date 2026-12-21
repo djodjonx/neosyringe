@@ -86,6 +86,36 @@ export interface CompilerSession {
   close(): void;
 }
 
+/** Where a session hands what it emits. The session writes nothing itself. */
+export interface EmitSink {
+  /**
+   * One emitted file: a `.js`, a `.js.map`, a `.d.ts`, a `.d.ts.map`. `sourceFiles` names the source the compiler emitted it from
+   * (the name the session holds it under), when the compiler says so: a source map is bound to its source by it.
+   */
+  writeFile(fileName: string, text: string, sourceFiles?: readonly { fileName: string }[]): void;
+}
+
+/** An error the compiler reports while it emits: a syntax error, a type error, an option it refuses. Positions are zero-based, in the text the session holds. */
+export interface EmitDiagnostic {
+  fileName?: string;
+  line?: number;
+  character?: number;
+  code: number;
+  text: string;
+}
+
+/** What an emit did. `emitSkipped`: the compiler wrote no file (`noEmitOnError` with an error, or `noEmit`). `diagnostics`: the errors, in the order of the compiler. */
+export interface EmitOutcome {
+  emitSkipped: boolean;
+  diagnostics: EmitDiagnostic[];
+}
+
+/** A session that emits what its overlays say: the text a bundler or a build step transformed is what is compiled, not the file of the disk. */
+export interface EmittingSession extends CompilerSession {
+  /** Compiles the project as it stands (overlays included) and hands every file to `sink`. The options of the project decide what is emitted. */
+  emit(sink: EmitSink): EmitOutcome;
+}
+
 /** The compiler options as one stable string, keys sorted. Two sessions compile alike only when it is equal. */
 export function optionsFingerprint(options: unknown): string {
   return JSON.stringify(options, (_key, value: unknown) => {

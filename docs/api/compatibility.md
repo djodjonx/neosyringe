@@ -24,7 +24,7 @@ What runs on `7.1.2`. A path marked no stops with `NEO_TYPESCRIPT_UNSUPPORTED` a
 <tr><td>bundler plugin</td><td>yes</td><td>—</td></tr>
 <tr><td>CLI</td><td>yes</td><td>—</td></tr>
 <tr><td>VS Code extension</td><td>yes</td><td>—</td></tr>
-<tr><td>tsc transformer</td><td>no</td><td>bundler plugin</td></tr>
+<tr><td>tsc transformer</td><td>no</td><td>bundler plugin, or <code>neosyringe-check build</code></td></tr>
 <tr><td>tsserver plugin</td><td>no</td><td>VS Code extension</td></tr>
 </tbody>
 </table>
