@@ -3,13 +3,23 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { SUPPORTED_TYPESCRIPT } from '../../packages/core/src/typescriptSupport';
 
 // #104: the TypeScript 7 statement. The compatibility page and Installation publish it, contributing/release/typescript-7.md
 // holds the runs behind it. scripts/ci/consumer-dist.mjs checks the same report against a real typescript@7.
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const REPORT = 'contributing/release/typescript-7.md';
-const INTEGRATIONS = ['bundler plugin', 'CLI', 'editor plugin', 'no-bundler tsc path'];
+const PATHS = ['bundler plugin', 'CLI', 'VS Code extension', 'tsc transformer', 'tsserver plugin'];
+const STATEMENT_PAGES = [
+  'README.md',
+  'packages/unplugin/README.md',
+  'packages/neosyringe/USAGE.md',
+  'docs/guide/installation.md',
+  'docs/api/compatibility.md',
+  'docs/api/errors.md',
+  'contributing/release/compatibility.md',
+];
 const CAPABILITIES = [
   'Config reading',
   'Program creation',
@@ -50,6 +60,26 @@ function tableRows(markdown: string, heading: string): string[][] {
     .map((line) => line.slice(1, -1).split(/(?<!\\)\|/).map((cell) => cell.trim()));
 }
 
+/** The text of `markdown` from `heading` to the next H2, or '' when the heading is missing. */
+function section(markdown: string, heading: string): string {
+  const start = markdown.indexOf(`\n${heading}\n`);
+  if (start < 0) return '';
+  const next = markdown.indexOf('\n## ', start + 1);
+  return markdown.slice(start, next < 0 ? undefined : next);
+}
+
+/** The cells of each body row of the one HTML table of the `## TypeScript 7.1` section of the compatibility page. */
+function htmlTableRows(text: string): string[][] {
+  const body = text.match(/<tbody>([\s\S]*?)<\/tbody>/)?.[1] ?? '';
+  return [...body.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((row) => [...(row[1] ?? '').matchAll(/<td>([\s\S]*?)<\/td>/g)].map((cell) => (cell[1] ?? '').trim()));
+}
+
+/** The x.y.z of `range` that `text` lacks, compared on the list `/\d+\.\d+\.\d+/g` gives for both. */
+function missingVersions(text: string, range: string): string[] {
+  const present = new Set(text.match(/\d+\.\d+\.\d+/g) ?? []);
+  return (range.match(/\d+\.\d+\.\d+/g) ?? []).filter((version) => !present.has(version));
+}
+
 /** The names of the marker line `Calls absent by name on <version>: \`a\`, \`b\``, the line consumer-dist reads too. */
 function absentCalls(markdown: string): string[] {
   const line = markdown.split('\n').find((text) => text.startsWith('Calls absent by name on ')) ?? '';
@@ -57,12 +87,57 @@ function absentCalls(markdown: string): string[] {
 }
 
 describe('TypeScript 7 statement', () => {
-  it('compatibility page names the TypeScript 7 status of the four integrations', () => {
+  it('every statement page holds 5.9, 6.0 and 7.1 and says TypeScript 7.0 is not supported', () => {
+    const problems = STATEMENT_PAGES.flatMap((file) => {
+      const page = read(file);
+      return ['5.9', '6.0', '7.1', 'TypeScript 7.0 is not supported'].filter((needle) => !page.includes(needle)).map((needle) => `${file}: lacks ${needle}`);
+    });
+    expect(problems).toEqual([]);
+    expect(read('docs/guide/installation.md').split('TypeScript 7.0 is not supported').length - 1, 'installation.md, once').toBe(1);
+  });
+
+  it('the TypeScript 7.1 table of the compatibility page has five rows and tsc and tsserver say no with a replacement', () => {
+    const text = section(read('docs/api/compatibility.md'), '## TypeScript 7.1');
+    expect(text.split('<table>').length - 1, 'tables').toBe(1);
+    const rows = htmlTableRows(text);
+    expect(rows.map((cells) => [cells[0], cells[1]])).toEqual([
+      ['bundler plugin', 'yes'],
+      ['CLI', 'yes'],
+      ['VS Code extension', 'yes'],
+      ['tsc transformer', 'no'],
+      ['tsserver plugin', 'no'],
+    ]);
+    expect(rows[3]?.[2], 'tsc transformer replacement').toContain('bundler plugin');
+    expect(rows[4]?.[2], 'tsserver plugin replacement').toContain('VS Code extension');
+  });
+
+  it('the release compatibility page states the 7.1 paths and no 7.0.2 not-supported line', () => {
     const page = read('contributing/release/compatibility.md');
-    for (const label of INTEGRATIONS) {
-      const line = new RegExp(`^- TypeScript 7, ${escape(label)}: (not )?supported, checked on typescript 7\\.\\d+\\.\\d+ on \\d{4}-\\d{2}-\\d{2}`, 'm');
+    expect(page.match(/^- TypeScript 7, .*: not supported, checked on typescript 7\.0\.2/gm) ?? []).toEqual([]);
+    const expected = ['yes', 'yes', 'yes', 'no', 'no'];
+    PATHS.forEach((label, at) => {
+      const line = new RegExp(`^- TypeScript 7\\.1, ${escape(label)}: ${expected[at] === 'yes' ? 'supported' : 'not supported'}, checked on typescript 7\\.1\\.2 on \\d{4}-\\d{2}-\\d{2}`, 'm');
       expect(page, label).toMatch(line);
+    });
+  });
+
+  it('each 7.1.2 Decision row holds a command with its output or a run id and the job name', () => {
+    const decision = section(report(), '## TypeScript 7.1.2');
+    const rows = tableRows(decision, '### Decision');
+    expect(rows.map((cells) => cells[0])).toEqual(PATHS);
+    for (const cells of rows) {
+      const evidence = cells.slice(1).join(' ');
+      const command = /`(?:node|npx|npm|pnpm|ls|grep|cat) [^`]+`[^`]*`[^`]+`/.test(evidence);
+      const run = /run \d{8,}/.test(evidence) && evidence.includes('`TypeScript 7.1`');
+      expect(command || run, cells[0]).toBe(true);
     }
+  });
+
+  it('each statement page names every version of SUPPORTED_TYPESCRIPT', () => {
+    expect(STATEMENT_PAGES.filter((file) => missingVersions(read(file), SUPPORTED_TYPESCRIPT).length > 0)).toEqual([]);
+    const seventyOne = SUPPORTED_TYPESCRIPT.split('||').map((part) => part.trim()).pop() ?? '';
+    expect(missingVersions(section(read('docs/api/compatibility.md'), '## TypeScript 7.1'), seventyOne)).toEqual([]);
+    expect(missingVersions('5.9.3, 6.0.3 and 7.1.2', '~5.9.3 || ~6.0.3 || ~7.2.0')).toEqual(['7.2.0']);
   });
 
   it('Getting Started states the TypeScript requirement before the first install block', () => {
