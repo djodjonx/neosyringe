@@ -1,14 +1,14 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { TSContext } from '../TSContext';
-import { isRecordedView, programOf, type NodeRef, type ProgramView, type Semantics, type SymbolRef, type Syntax, type TypeRef } from '../compiler';
+import { isRecordedView, programOf, type NodeRef, type ParsedFile, type ProgramView, type Semantics, type SymbolRef, type Syntax, type TypeRef } from '../compiler';
 import { assertAnalysisContext } from '../model/analysisContext';
 import type { TokenManifestEntry, TokenManifestTypeExport } from '../model/tokensManifest';
 import { resolveNeoMarkerOf } from './shared/markerProvenance';
 import type { CompilerCall, CompilerNode, CompilerProgram, CompilerSourceFile } from './shared/plainFacts';
 import { declarationNodes, sourceFileNodes } from './shared/plainFacts';
 import { child, children, isKind, parent as parentOf, textOfName } from './shared/syntaxReads';
-import { canonicalParts } from './shared/tokenDescriptor';
+import { canonicalPartsWith } from './shared/tokenDescriptor';
 import { TokenResolverService } from './shared/TokenResolverService';
 
 const PER_FILE_DECLARATION =
@@ -93,7 +93,7 @@ class Collection {
     const typeNode = children<CompilerNode>(syntax, node, 'typeArguments')[0];
     if (!exportName || !typeNode) return undefined;
     const type = semantics.typeFromTypeNode(typeNode);
-    const parts = canonicalParts(semantics, type, { root: this.root });
+    const parts = canonicalPartsWith(syntax, semantics, type, { root: this.root });
     const entry: TokenManifestEntry = {
       exportPath: declarationEmitPath(this.program, syntax.fileNameOf(sourceFile), this.packageRoot),
       exportName,
@@ -220,10 +220,9 @@ class Collection {
 }
 
 /** `export { X }`, a variable or any named declaration of a `.d.ts` file: does it export `exportName`? */
-function declarationExportsName(syntax: Syntax, file: string, exportName: string): boolean {
+function declarationExportsName(parse: ParseFile, file: string, exportName: string): boolean {
   if (!existsSync(file)) return false;
-  const { ts } = TSContext;
-  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const { syntax, root: source } = parse(file, readFileSync(file, 'utf8'));
   for (const statement of children(syntax, source, 'statements')) {
     const clause = syntax.is(statement, 'ExportDeclaration') ? child(syntax, statement, 'exportClause') : undefined;
     if (clause && syntax.is(clause, 'NamedExports')) {
@@ -250,13 +249,22 @@ function variableNames(syntax: Syntax, statement: NodeRef): string[] {
   return names;
 }
 
-function assertPerFileDeclarations(syntax: Syntax, packageRoot: string, tokens: TokenManifestEntry[]): void {
+/** Reads a `.d.ts` file with the compiler in use: a native tree cannot be read by the classic module. */
+type ParseFile = (file: string, text: string) => ParsedFile;
+
+/** The classic parse: the active TypeScript module. */
+function classicParse(file: string, text: string): ParsedFile {
+  const { ts } = TSContext;
+  return { syntax: TSContext.syntax(), root: ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS) };
+}
+
+function assertPerFileDeclarations(parse: ParseFile, packageRoot: string, tokens: TokenManifestEntry[]): void {
   const seen = new Set<string>();
   const check = (exportPath: string, exportName: string): void => {
     const key = `${exportPath}\0${exportName}`;
     if (seen.has(key)) return;
     seen.add(key);
-    if (!declarationExportsName(syntax, path.join(packageRoot, exportPath), exportName)) {
+    if (!declarationExportsName(parse, path.join(packageRoot, exportPath), exportName)) {
       throw new Error(`${PER_FILE_DECLARATION} (${exportPath}#${exportName})`);
     }
   };
@@ -270,9 +278,15 @@ function assertPerFileDeclarations(syntax: Syntax, packageRoot: string, tokens: 
  * The entries of the tokens manifest: one per exported `useInterface` call of the program, sorted by path then name.
  * `root` is the descriptor origin: the build gives the tsconfig directory. A package whose declarations are not emitted
  * file by file is refused. `writeTokensManifest` (generator) writes the entries; it reads no program.
+ * `parse` reads the `.d.ts` files with the compiler binding in use (`CompilerBinding.parseFile`); absent, the classic parse.
  * @throws TypeError when `root` is missing or empty.
  */
-export function collectTokenEntries(source: CompilerProgram | ProgramView, packageRoot: string, root: string): TokenManifestEntry[] {
+export function collectTokenEntries(
+  source: CompilerProgram | ProgramView,
+  packageRoot: string,
+  root: string,
+  parse: ParseFile = classicParse,
+): TokenManifestEntry[] {
   assertAnalysisContext({ root, validation: 'strict' });
   // A view a binding made reads with its own syntax; the active TypeScript module (classic) cannot read a native tree.
   const recorded = isRecordedView(source);
@@ -280,6 +294,6 @@ export function collectTokenEntries(source: CompilerProgram | ProgramView, packa
   const program = programOf(source);
   const view = recorded ? source : TSContext.view(program);
   const tokens = new Collection(syntax, program, view, packageRoot, root).entries();
-  assertPerFileDeclarations(syntax, packageRoot, tokens);
+  assertPerFileDeclarations(parse, packageRoot, tokens);
   return tokens;
 }
