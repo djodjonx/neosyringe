@@ -605,6 +605,21 @@ describe('CI workflows', () => {
     }
   });
 
+  it('typescript-7-1 runs the extension suites on 7.1.2', () => {
+    const job = loadJobs('.github/workflows/ci.yml')['typescript-7-1'];
+    expect(job?.name).toBe('TypeScript 7.1');
+    if (!job) return;
+    const commands = runs(job);
+    const suites = 'pnpm --filter neosyringe-vscode exec vitest run tests/compilerChoice.test.ts tests/diagnostics-on-ts71.test.ts';
+    const examples = 'NEOSYRINGE_EXPECT_BINDING=typescript-native pnpm exec vitest run tests/ci/setup-examples.test.ts -t "each example"';
+    expect(commands.indexOf(suites), suites).toBeGreaterThan(commands.indexOf(examples));
+    expect(commands.indexOf(examples), examples).toBeGreaterThanOrEqual(0);
+    expect(commands.indexOf(suites), 'after the build').toBeGreaterThan(commands.indexOf('pnpm build'));
+    const step = job.steps.find((one) => one.run === suites);
+    expect(step?.if, suites).toBeUndefined();
+    expect(step?.continueOnError, suites).toBe(false);
+  });
+
   it('consumer-types and typescript-6 jobs run the distinct scale commands', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     const consumer = runs(jobs['consumer-types']!);

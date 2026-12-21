@@ -311,6 +311,10 @@ function load(workspace: string, ext = extDir): Loaded {
     ViewColumn: { Beside: -2 },
     RelativePattern: class RelativePattern {},
     Range: class Range {},
+    Diagnostic: class Diagnostic {
+      constructor(readonly range: unknown, readonly message: string, readonly severity: number) {}
+    },
+    DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
     CodeLens: class CodeLens {},
     window: {
       createOutputChannel() {
@@ -339,8 +343,18 @@ function load(workspace: string, ext = extDir): Loaded {
       registerCodeLensProvider() {
         return { dispose() {} };
       },
+      createDiagnosticCollection() {
+        return { set() {}, delete() {}, clear() {}, dispose() {} };
+      },
     },
     workspace: {
+      isTrusted: true,
+      onDidGrantWorkspaceTrust() {
+        return { dispose() {} };
+      },
+      onDidChangeWorkspaceFolders() {
+        return { dispose() {} };
+      },
       workspaceFolders: [{ uri: uri.file(workspace) }],
       findFiles() {
         return Promise.resolve([]);
