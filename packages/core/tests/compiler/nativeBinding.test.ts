@@ -37,7 +37,8 @@ afterEach(() => {
 
 /** A directory of files; the key is the relative name, the value the text. */
 function project(files: Record<string, string>): string {
-  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'neo-native-binding-')));
+  // `.native` expands the 8.3 short names of a Windows runner (`C:\Users\RUNNER~1`): the compiler names files by their long path.
+  const dir = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'neo-native-binding-')));
   directories.push(dir);
   for (const [name, text] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
