@@ -4,7 +4,7 @@ The versions and platforms NeoSyringe is tested on. A row is here only when a fi
 
 | Item | Supported | Packages, pages or platforms |
 |------|-----------|------------------------------|
-| TypeScript | `~5.9.3 \|\| ~6.0.3 \|\| ~7.1.2` | Other TypeScript 7 versions are not supported. On a TypeScript 7.0 template, install a supported version first. |
+| TypeScript | `~5.9.3 \|\| ~6.0.3 \|\| ~7.1.2` | TypeScript 7.0 is not supported, nor is any other TypeScript 7 version outside `~7.1.2`. On a TypeScript 7.0 template, install a supported version first. |
 | Node.js | `>=22` | `@djodjonx/neosyringe`, `@djodjonx/neosyringe-core`, `@djodjonx/neosyringe-cli`, `@djodjonx/neosyringe-lsp`, `@djodjonx/neosyringe-ui` |
 | Node.js | `>=22.12.0` | `@djodjonx/neosyringe-plugin` |
 | Toolchains | Set up with one of these | [Vite](/guide/setup/vite), [Rollup](/guide/setup/rollup) and Rolldown, [webpack](/guide/setup/webpack) and Rspack, [esbuild](/guide/setup/esbuild), [tsc with ts-patch](/guide/setup/tsc) |
@@ -13,3 +13,18 @@ The versions and platforms NeoSyringe is tested on. A row is here only when a fi
 The TypeScript range is the peer range of the core, the plugin, the CLI and the language server. A TypeScript outside it stops the build with `NEO_TYPESCRIPT_UNSUPPORTED`: see the [error reference](/api/errors).
 
 To install, see [Installation](/guide/installation).
+
+## TypeScript 7.1
+
+What runs on `7.1.2`. A path marked no stops with `NEO_TYPESCRIPT_UNSUPPORTED` and names its replacement. The [report](https://github.com/djodjonx/neosyringe/blob/main/contributing/release/typescript-7.md) holds the runs.
+
+<table>
+<thead><tr><th>Path</th><th>On 7.1.2</th><th>Use instead</th></tr></thead>
+<tbody>
+<tr><td>bundler plugin</td><td>yes</td><td>—</td></tr>
+<tr><td>CLI</td><td>yes</td><td>—</td></tr>
+<tr><td>VS Code extension</td><td>yes</td><td>—</td></tr>
+<tr><td>tsc transformer</td><td>no</td><td>bundler plugin</td></tr>
+<tr><td>tsserver plugin</td><td>no</td><td>VS Code extension</td></tr>
+</tbody>
+</table>

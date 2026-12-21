@@ -46,7 +46,7 @@ See [production support boundaries](https://djodjonx.github.io/neosyringe/recipe
 
 ## 📦 Installation
 
-Requires TypeScript `~5.9.3 || ~6.0.3 || ~7.1.2`. Other TypeScript 7 versions are not supported ([status](https://github.com/djodjonx/neosyringe/blob/main/contributing/release/typescript-7.md)): on a TypeScript 7.0 template, run `npm install -D typescript@~6.0.3` first.
+Requires TypeScript `~5.9.3 || ~6.0.3 || ~7.1.2`. TypeScript 7.0 is not supported, nor is any other TypeScript 7 version outside `~7.1.2` ([status](https://github.com/djodjonx/neosyringe/blob/main/contributing/release/typescript-7.md)): on a TypeScript 7.0 template, run `npm install -D typescript@~6.0.3` first.
 
 ```bash
 # npm

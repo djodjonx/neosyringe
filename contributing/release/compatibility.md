@@ -38,11 +38,12 @@ The generated container needs the global `AggregateError`. In TypeScript terms t
 ## Not qualified
 
 - A Node 24 run of the candidate. The matrix lists 24 (`.github/workflows/ci.yml:15`); no run of it is cited on this page, and the local checks named here used Node v22.23.2.
-- A TypeScript version outside the declared range. The peer range of core, the CLI, the language server and the plugin is `SUPPORTED_TYPESCRIPT`: the three versions listed under Tested and their later patches (`packages/core/src/typescriptSupport.ts:6`, `packages/core/package.json:35`, `packages/unplugin/package.json:40`). It used to be `>=5.0.0`, which announced versions nobody ran. A version above it, TypeScript 7 included, is outside the range. The `distribution` job installs 7.0.2 and expects `NEO_TYPESCRIPT_UNSUPPORTED` (`.github/workflows/ci.yml:171-173`, `scripts/ci/consumer-dist.mjs:283-285`, `scripts/ci/consumer-dist.mjs:997`).
-- TypeScript 7, bundler plugin: not supported, checked on typescript 7.0.2 on 2026-12-03 ([report](./typescript-7.md)).
-- TypeScript 7, CLI: not supported, checked on typescript 7.0.2 on 2026-12-03 ([report](./typescript-7.md)).
-- TypeScript 7, editor plugin: not supported, checked on typescript 7.0.2 on 2026-12-03 ([report](./typescript-7.md)).
-- TypeScript 7, no-bundler tsc path: not supported, checked on typescript 7.0.2 on 2026-12-03 ([report](./typescript-7.md)).
+- A TypeScript version outside the declared range. The peer range of core, the CLI, the language server and the plugin is `SUPPORTED_TYPESCRIPT`: the three versions listed under Tested and their later patches (`packages/core/src/typescriptSupport.ts:6`, `packages/core/package.json:35`, `packages/unplugin/package.json:40`). It used to be `>=5.0.0`, which announced versions nobody ran. A version above it, TypeScript 7 included, is outside the range, and TypeScript 7.0 is not supported. The `distribution` job installs 7.0.2 and expects `NEO_TYPESCRIPT_UNSUPPORTED` (`.github/workflows/ci.yml:171-173`, `scripts/ci/consumer-dist.mjs:283-285`, `scripts/ci/consumer-dist.mjs:997`).
+- TypeScript 7.1, bundler plugin: supported, checked on typescript 7.1.2 on 2026-12-21 ([report](./typescript-7.md)).
+- TypeScript 7.1, CLI: supported, checked on typescript 7.1.2 on 2026-12-21 ([report](./typescript-7.md)).
+- TypeScript 7.1, VS Code extension: supported, checked on typescript 7.1.2 on 2026-12-21 ([report](./typescript-7.md)).
+- TypeScript 7.1, tsc transformer: not supported, checked on typescript 7.1.2 on 2026-12-21 ([report](./typescript-7.md)). Use the bundler plugin.
+- TypeScript 7.1, tsserver plugin: not supported, checked on typescript 7.1.2 on 2026-12-21 ([report](./typescript-7.md)). Use the VS Code extension.
 - `.mts` and `.cts` as container entries. A marker file whose name ends in `.mts` throws (`packages/unplugin/tests/t11-pipeline.test.ts:463-465`). A plain `.mts` or `.cts` file is left unchanged (`packages/unplugin/tests/t11-pipeline.test.ts:468-469`).
 - Bundled `.d.ts`. The manifest step asks for per-file declaration emit and says bundled declarations are not supported (`packages/core/src/generator/tokensManifest.ts:23-24`).
 - Sourcemaps of a published package. `packages/unplugin/tests/t11-sourcemap.test.ts:110` checks a transform sourcemap. It does not check a map file shipped in a published tarball.
