@@ -1,4 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -35,18 +37,31 @@ interface Verdict {
   lines: string[];
 }
 
+interface Measured extends Verdict {
+  measures: number;
+  ratios: number[];
+  median: number | null;
+}
+
 interface Lib {
   ANALYSIS_BUDGET: Budget;
   LARGE_PROJECT: string;
   MIN_RUNS: number;
   factorOf(runs: readonly { ratio: number }[]): number | null;
   checkAnalysis(report: unknown, budget: Budget): Verdict;
+  checkMeasures(measure: () => unknown, budget: Budget, options?: { runId?: number | null; max?: number }): Measured;
   documentProblems(budget: Budget, markdown: string): string[];
 }
 
 async function lib(): Promise<Lib> {
   expect(existsSync(libFile), 'scripts/ci/lib/analysis-budget.mjs exists').toBe(true);
   return (await import(pathToFileURL(libFile).href)) as Lib;
+}
+
+async function libMeasures(): Promise<Lib> {
+  const loaded = await lib();
+  expect(typeof loaded.checkMeasures, 'scripts/ci/lib/analysis-budget.mjs exports checkMeasures').toBe('function');
+  return loaded;
 }
 
 function run(runId: number, ratio: number): Run {
@@ -72,6 +87,25 @@ function reportAt(large: string, ratio: number): Row[] {
     row('typescript-native', large, ratio * 100),
   ];
 }
+
+const scriptFile = path.join(root, 'scripts/ci/analysis-budget.mjs');
+
+/** A `measure` that gives the next report of `steps` (a ratio, or a ready report, or an error to throw) and counts its calls. */
+function sequence(large: string, steps: readonly (number | unknown[] | Error)[]): { measure: () => unknown; calls: () => number } {
+  let calls = 0;
+  return {
+    calls: () => calls,
+    measure: () => {
+      const step = steps[calls];
+      calls += 1;
+      if (step === undefined) throw new Error('measure called more often than the test planned');
+      if (step instanceof Error) throw step;
+      return typeof step === 'number' ? reportAt(large, step) : step;
+    },
+  };
+}
+
+const soundBudget = (): Budget => budgetOf([1.8, 2.0, 2.1, 1.9, 2.05, 1.5, 1.6, 1.7], 2.1);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -220,5 +254,187 @@ describe('analysis budget', () => {
     const manifest: unknown = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
     const scripts = isRecord(manifest) && isRecord(manifest.scripts) ? manifest.scripts : {};
     expect(scripts['bench:analysis']).toBe('node tests/bench/analysis-cost.mjs');
+  });
+
+  it('a first measure within the factor passes with one measure', async () => {
+    const { checkMeasures, LARGE_PROJECT } = await libMeasures();
+    for (const first of [1.0, 2.1]) {
+      const seq = sequence(LARGE_PROJECT, [first]);
+      const verdict = checkMeasures(seq.measure, soundBudget());
+      expect(verdict.failed, verdict.lines.join('\n')).toBe(false);
+      expect(seq.calls()).toBe(1);
+      expect(verdict.measures).toBe(1);
+      expect(verdict.ratios).toEqual([first]);
+      expect(verdict.median).toBe(first);
+    }
+  });
+
+  it('over then a median within the factor passes and stops early', async () => {
+    const { checkMeasures, LARGE_PROJECT } = await libMeasures();
+    // 2.5 is over 2.10; mean of 2.5 and 1.5 is 2.0, within: stop at two measures.
+    const seq = sequence(LARGE_PROJECT, [2.5, 1.5, 9, 9]);
+    const verdict = checkMeasures(seq.measure, soundBudget());
+    expect(verdict.failed, verdict.lines.join('\n')).toBe(false);
+    expect(seq.calls()).toBe(2);
+    expect(verdict.measures).toBe(2);
+    expect(verdict.ratios).toEqual([2.5, 1.5]);
+    expect(verdict.median).toBeCloseTo(2.0, 9);
+    // The median is the middle value of three: 2.5, 2.4, 1.5 -> 2.4 is over, so a third measure is taken; 2.5, 2.4, 1.0 -> 2.4 over.
+    const three = sequence(LARGE_PROJECT, [2.5, 2.4, 1.0, 9]);
+    const third = checkMeasures(three.measure, soundBudget());
+    expect(third.failed, third.lines.join('\n')).toBe(true);
+    expect(three.calls()).toBe(4);
+    // Two over then two within: the median of four (2.5, 2.4, 1.0, 1.0) is 1.7, within; the third measure alone (2.5, 2.4, 1.0) was over.
+    const four = sequence(LARGE_PROJECT, [2.5, 2.4, 1.0, 1.0, 9]);
+    const last = checkMeasures(four.measure, soundBudget());
+    expect(last.failed, last.lines.join('\n')).toBe(false);
+    expect(four.calls()).toBe(4);
+    expect(last.median).toBeCloseTo(1.7, 9);
+  });
+
+  it('four measures over with the median over fail and never take a fifth', async () => {
+    const { checkMeasures, LARGE_PROJECT } = await libMeasures();
+    const seq = sequence(LARGE_PROJECT, [2.5, 2.6, 2.7, 2.8, 1.0, 1.0, 1.0]);
+    const verdict = checkMeasures(seq.measure, soundBudget());
+    expect(verdict.failed).toBe(true);
+    expect(seq.calls()).toBe(4);
+    expect(verdict.measures).toBe(4);
+    expect(verdict.ratios).toEqual([2.5, 2.6, 2.7, 2.8]);
+    expect(verdict.median).toBeCloseTo(2.65, 9);
+    // A measure that is within in the first place is not repeated, whatever the cap.
+    const capped = sequence(LARGE_PROJECT, [2.5, 2.6, 2.7]);
+    const two = checkMeasures(capped.measure, soundBudget(), { max: 2 });
+    expect(two.failed).toBe(true);
+    expect(capped.calls()).toBe(2);
+  });
+
+  it('a median exactly at the factor passes and at factor + 0.01 fails', async () => {
+    const { checkMeasures, LARGE_PROJECT } = await libMeasures();
+    // factor 2.10: the mean of 2.0 and 2.2 is 2.1.
+    const at = sequence(LARGE_PROJECT, [2.2, 2.0, 9, 9]);
+    const passed = checkMeasures(at.measure, soundBudget());
+    expect(passed.failed, passed.lines.join('\n')).toBe(false);
+    expect(at.calls()).toBe(2);
+    expect(passed.median).toBeCloseTo(2.1, 9);
+    // The mean of 2.2 and 2.02 is 2.11 = factor + 0.01; the next two measures keep the median over.
+    const over = sequence(LARGE_PROJECT, [2.2, 2.02, 2.11, 2.11, 1]);
+    const failed = checkMeasures(over.measure, soundBudget());
+    expect(failed.failed).toBe(true);
+    expect(over.calls()).toBe(4);
+    expect(failed.median).toBeCloseTo(2.11, 9);
+    // A single measure at factor + 0.01 over the cap of one fails with that ratio.
+    const one = checkMeasures(sequence(LARGE_PROJECT, [2.11]).measure, soundBudget(), { max: 1 });
+    expect(one.failed).toBe(true);
+    expect(one.median).toBeCloseTo(2.11, 9);
+  });
+
+  it('an unusable report or an unsound budget fails with its code after one measure', async () => {
+    const { checkMeasures, LARGE_PROJECT } = await libMeasures();
+    const good = reportAt(LARGE_PROJECT, 1.0);
+    const cases: [string, unknown, Budget][] = [
+      ['ANALYSIS_ROW_MISSING', good.filter((item) => item.project !== LARGE_PROJECT), soundBudget()],
+      ['ANALYSIS_VALUE_INVALID', good.map((item) => (item.project === LARGE_PROJECT && item.binding === 'typescript-classic' ? { ...item, analysisMs: 0 } : item)), soundBudget()],
+      ['ANALYSIS_REPORT_INVALID', { rows: [] }, soundBudget()],
+      ['ANALYSIS_BUDGET_RUNS', reportAt(LARGE_PROJECT, 9), budgetOf([1.8, 2.0, 2.1], 2.1)],
+      ['ANALYSIS_BUDGET_INVALID', reportAt(LARGE_PROJECT, 9), { runs: [...soundBudget().runs.slice(1), { runId: 1, nativeMs: 1, classicMs: 0, ratio: 1 }], factor: 2.1 }],
+      ['ANALYSIS_BUDGET_FACTOR', reportAt(LARGE_PROJECT, 9), { ...soundBudget(), factor: 9 }],
+    ];
+    for (const [code, report, budget] of cases) {
+      let calls = 0;
+      const verdict = checkMeasures(() => {
+        calls += 1;
+        return report;
+      }, budget);
+      expect(verdict.failed, code).toBe(true);
+      expect(verdict.lines.join('\n'), code).toContain(code);
+      expect(calls, code).toBe(1);
+    }
+  });
+
+  it('a later unusable report fails with its code and a later throw is rethrown', async () => {
+    const { checkMeasures, LARGE_PROJECT } = await libMeasures();
+    const noLarge = reportAt(LARGE_PROJECT, 1.0).filter((item) => item.project !== LARGE_PROJECT);
+    const unusable = sequence(LARGE_PROJECT, [2.5, noLarge, 1.0]);
+    const verdict = checkMeasures(unusable.measure, soundBudget());
+    expect(verdict.failed).toBe(true);
+    expect(verdict.lines.join('\n')).toContain('ANALYSIS_ROW_MISSING');
+    expect(unusable.calls()).toBe(2);
+    expect(verdict.ratios).toEqual([2.5]);
+    const thrown = sequence(LARGE_PROJECT, [2.5, new Error('the bench died'), 1.0]);
+    expect(() => checkMeasures(thrown.measure, soundBudget())).toThrow('the bench died');
+    expect(thrown.calls()).toBe(2);
+  });
+
+  it('lines hold one ANALYSIS_RUN per measure and a verdict with every ratio and the median', async () => {
+    const { checkMeasures, LARGE_PROJECT } = await libMeasures();
+    const seq = sequence(LARGE_PROJECT, [2.5, 1.5]);
+    const verdict = checkMeasures(seq.measure, soundBudget(), { runId: 77 });
+    const runs = verdict.lines.filter((line) => line.startsWith('ANALYSIS_RUN '));
+    expect(runs).toEqual([
+      `ANALYSIS_RUN ${JSON.stringify({ runId: 77, nativeMs: 250, classicMs: 100, ratio: 2.5 })}`,
+      `ANALYSIS_RUN ${JSON.stringify({ runId: 77, nativeMs: 150, classicMs: 100, ratio: 1.5 })}`,
+    ]);
+    const text = verdict.lines.filter((line) => !line.startsWith('ANALYSIS_RUN ')).join('\n');
+    expect(text).toContain(LARGE_PROJECT);
+    expect(text).toContain('2.50');
+    expect(text).toContain('1.50');
+    expect(text).toMatch(/median=2\.00/);
+    expect(text).toMatch(/factor=2\.10/);
+    // Without a run id the line says null; one measure gives one run line and a median of one.
+    const single = checkMeasures(sequence(LARGE_PROJECT, [3.0]).measure, soundBudget(), { max: 1 });
+    expect(single.lines.filter((line) => line.startsWith('ANALYSIS_RUN ')).length).toBe(1);
+    expect(single.lines[0]).toContain('"runId":null');
+    expect(single.lines.join('\n')).toMatch(/median=3\.00 of 1/);
+  });
+
+  it('the script on a report file over the factor exits 1 with the verdict of one measure', async () => {
+    const { ANALYSIS_BUDGET, LARGE_PROJECT } = await lib();
+    const factor = ANALYSIS_BUDGET.factor;
+    if (factor === null) throw new Error('the stored budget has no factor');
+    const dir = mkdtempSync(path.join(tmpdir(), 'analysis-budget-'));
+    try {
+      const file = path.join(dir, 'report.json');
+      writeFileSync(file, JSON.stringify(reportAt(LARGE_PROJECT, factor + 1)));
+      const result = spawnSync(process.execPath, [scriptFile, '--report', file], { encoding: 'utf8', env: { ...process.env, GITHUB_RUN_ID: '4242' } });
+      expect(result.status, result.stdout + result.stderr).toBe(1);
+      expect(result.stdout.match(/^ANALYSIS_RUN /gm)?.length).toBe(1);
+      expect(result.stdout).toContain('"runId":4242');
+      expect(result.stdout).toMatch(new RegExp(`${LARGE_PROJECT} native/classic ratio=${(factor + 1).toFixed(2)} median=${(factor + 1).toFixed(2)} of 1`));
+      // A report within the factor passes, still on one measure.
+      writeFileSync(file, JSON.stringify(reportAt(LARGE_PROJECT, 1)));
+      const within = spawnSync(process.execPath, [scriptFile, '--report', file], { encoding: 'utf8' });
+      expect(within.status, within.stdout + within.stderr).toBe(0);
+      expect(within.stdout).toMatch(/median=1\.00 of 1/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('the factor is 4.45 and the eight stored run ids are unchanged', async () => {
+    const { ANALYSIS_BUDGET, LARGE_PROJECT, checkMeasures } = await libMeasures();
+    expect(ANALYSIS_BUDGET.factor).toBe(4.45);
+    expect(ANALYSIS_BUDGET.runs.map((stored) => stored.runId)).toEqual([
+      156282557484, 156283856993, 156285198612, 156286356506, 156287340039, 156288457503, 156289473621, 156290689071,
+    ]);
+    // The stored budget gates through the re-measure: a noisy first measure (4.94) with calmer ones after it passes, a steady 4.46 fails.
+    const noisy = sequence(LARGE_PROJECT, [4.94, 3.8, 9]);
+    const passed = checkMeasures(noisy.measure, ANALYSIS_BUDGET);
+    expect(passed.failed, passed.lines.join('\n')).toBe(false);
+    expect(noisy.calls()).toBe(2);
+    const steady = sequence(LARGE_PROJECT, [4.46, 4.46, 4.46, 4.46, 1]);
+    expect(checkMeasures(steady.measure, ANALYSIS_BUDGET).failed).toBe(true);
+    expect(steady.calls()).toBe(4);
+  });
+
+  it('the document states the re-measure rule and the sixteen runs verdict', () => {
+    const markdown = readFileSync(docFile, 'utf8');
+    const start = markdown.indexOf('## When it fails');
+    expect(start, 'the document has the section "When it fails"').toBeGreaterThanOrEqual(0);
+    const section = markdown.slice(start);
+    expect(section).toMatch(/median/i);
+    expect(section).toMatch(/early|as soon as/i);
+    expect(section).toMatch(/4 measures/);
+    expect(section).toMatch(/sixteen runs/i);
+    expect(section).toMatch(/noise/i);
   });
 });
