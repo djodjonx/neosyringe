@@ -321,9 +321,18 @@ function specifierResolvesToNoFile(syntax: Syntax, program: ts.Program, spec: ts
   ).resolvedModule === undefined;
 }
 
+/** True when the module the specifier names resolves to no file. */
+type ResolvesToNoFile = (specifier: ts.StringLiteral) => boolean;
+
+interface UnresolvedMarker {
+  call: ts.CallExpression;
+  specifier: ts.StringLiteral;
+  marker: NeoMarkerName;
+}
+
 function unresolvedSpecifier(
   syntax: Syntax,
-  program: ts.Program,
+  noFile: ResolvesToNoFile,
   call: ts.CallExpression,
   decl: ts.Node,
   marker: NeoMarkerName,
@@ -331,13 +340,13 @@ function unresolvedSpecifier(
   const spec = moduleSpecifierNode(syntax, decl);
   if (!isKind<ts.StringLiteral>(syntax, spec, 'StringLiteral')) return undefined;
   if (textOfName(syntax, spec) === NEO_SYRINGE_SPECIFIER) return undefined;
-  if (!specifierResolvesToNoFile(syntax, program, spec)) return undefined;
+  if (!noFile(spec)) return undefined;
   return { call, specifier: spec, marker };
 }
 
 function unresolvedOf(
   syntax: Syntax,
-  program: ts.Program,
+  noFile: ResolvesToNoFile,
   semantics: Semantics,
   call: ts.CallExpression,
 ): { call: ts.CallExpression; specifier: ts.StringLiteral; marker: NeoMarkerName } | undefined {
@@ -361,12 +370,12 @@ function unresolvedOf(
     if (syntax.is(decl, 'ImportSpecifier')) {
       const marker = asMarker(exportedName(syntax, decl));
       if (!marker) continue;
-      const hit = unresolvedSpecifier(syntax, program, call, decl, marker);
+      const hit = unresolvedSpecifier(syntax, noFile, call, decl, marker);
       if (hit) return hit;
     } else if (syntax.is(decl, 'NamespaceImport') && member !== undefined) {
       const marker = asMarker(member);
       if (!marker) continue;
-      const hit = unresolvedSpecifier(syntax, program, call, decl, marker);
+      const hit = unresolvedSpecifier(syntax, noFile, call, decl, marker);
       if (hit) return hit;
     }
   }
@@ -384,21 +393,24 @@ export function unresolvedMarkerCall(
   program: ts.Program,
 ): { call: ts.CallExpression; specifier: ts.StringLiteral; marker: NeoMarkerName } | undefined {
   const syntax = TSContext.syntax();
-  const semantics = semanticsOf(checker);
-  let unresolved: { call: ts.CallExpression; specifier: ts.StringLiteral; marker: NeoMarkerName } | undefined;
-  const visit = (node: NodeRef): void => {
-    if (unresolved) return;
-    if (isKind<ts.CallExpression>(syntax, node, 'CallExpression')) {
-      const hit = unresolvedOf(syntax, program, semantics, node);
-      if (hit) {
-        unresolved = hit;
-        return;
-      }
-    }
-    syntax.forEachChild(node, visit);
+  return unresolvedMarkerIn(syntax, semanticsOf(checker), sourceFile, (spec) => specifierResolvesToNoFile(syntax, program, spec));
+}
+
+/** `unresolvedMarkerCall` for a caller that holds the reads of its checker and says how a specifier resolves. */
+function unresolvedMarkerIn(syntax: Syntax, semantics: Semantics, sourceFile: NodeRef, noFile: ResolvesToNoFile): UnresolvedMarker | undefined {
+  const calls: NodeRef[] = [];
+  const collect = (node: NodeRef): void => {
+    if (isKind<ts.CallExpression>(syntax, node, 'CallExpression')) calls.push(node);
+    syntax.forEachChild(node, collect);
   };
-  visit(sourceFile);
-  return unresolved;
+  collect(sourceFile);
+  // One request for the callees of every call: the reads that follow, and the ones of `markerFacts`, find them on the view.
+  readCalleesAhead(syntax, semantics, calls);
+  for (const call of calls) {
+    const hit = unresolvedOf(syntax, noFile, semantics, call as ts.CallExpression);
+    if (hit) return hit;
+  }
+  return undefined;
 }
 
 /** True when any call in the file resolves to a NeoSyringe marker. */
@@ -428,13 +440,10 @@ export function formatUnsupportedMarker(node: NodeRef): string {
 
 /**
  * The text of the error for the first call whose marker is imported from a module that resolution does not find, or `undefined`.
- * `tsconfig` names the project in the text. The view is the one of a classic program: a view of another binding has none to ask.
+ * `tsconfig` names the project in the text. A classic view asks its program, a native view the session program it records.
  */
 export function unresolvedMarkerText(view: ProgramView, file: SourceFileRef, tsconfig: string): string | undefined {
-  const program = programOf<ts.Program>(view);
-  const checkerOf: unknown = Reflect.get(program, 'getTypeChecker');
-  if (typeof checkerOf !== 'function') return undefined;
-  const hit = unresolvedMarkerCall(checkerOf.call(program) as ts.TypeChecker, file as ts.SourceFile, program);
+  const hit = unresolvedMarkerOf(view, file);
   if (!hit) return undefined;
   const { syntax } = view;
   const specifierFile = syntax.sourceFileOf(hit.specifier);
@@ -445,4 +454,19 @@ export function unresolvedMarkerText(view: ProgramView, file: SourceFileRef, tsc
     `${hit.marker}() would be left untransformed. ` +
     'Declare the alias in that tsconfig "paths", or pass the plugin option project.'
   );
+}
+
+/** The first marker call of the file whose import resolves to no file, read from the program that the view records. */
+function unresolvedMarkerOf(view: ProgramView, file: SourceFileRef): UnresolvedMarker | undefined {
+  const program = programOf<ts.Program>(view);
+  const checkerOf: unknown = Reflect.get(program, 'getTypeChecker');
+  if (typeof checkerOf === 'function') return unresolvedMarkerCall(checkerOf.call(program) as ts.TypeChecker, file as ts.SourceFile, program);
+  // A native program: the compiler process resolves the specifier, from the node of the import.
+  const resolve: unknown = Reflect.get(program, 'getResolvedModuleFromModuleSpecifier');
+  if (typeof resolve !== 'function') return undefined;
+  const fileName = view.syntax.fileNameOf(file);
+  return unresolvedMarkerIn(view.syntax, view.semantics, file, (spec) => {
+    const resolved = resolve.call(program, spec, fileName) as { resolvedFileName?: string } | undefined;
+    return resolved?.resolvedFileName === undefined;
+  });
 }
