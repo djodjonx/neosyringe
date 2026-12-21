@@ -586,6 +586,25 @@ describe('CI workflows', () => {
     expect(step?.continueOnError, suite).toBe(false);
   });
 
+  it('typescript-7-1 runs the sandbox file, then the examples on 7.1.2 after its existing steps', () => {
+    const job = loadJobs('.github/workflows/ci.yml')['typescript-7-1'];
+    expect(job?.name).toBe('TypeScript 7.1');
+    if (!job) return;
+    const commands = runs(job);
+    const existing = 'node scripts/ci/consumer-dist.mjs --typescript 7.1.2';
+    const sandbox = 'pnpm exec vitest run tests/e2e/plugin-on-ts71.test.ts';
+    const examples = 'NEOSYRINGE_EXPECT_BINDING=typescript-native pnpm exec vitest run tests/ci/setup-examples.test.ts -t "each example"';
+    const existingAt = commands.indexOf(existing);
+    expect(existingAt, existing).toBeGreaterThanOrEqual(0);
+    expect(commands.indexOf(sandbox), sandbox).toBeGreaterThan(existingAt);
+    expect(commands.indexOf(examples), examples).toBeGreaterThan(commands.indexOf(sandbox));
+    for (const command of [sandbox, examples]) {
+      const step = job.steps.find((one) => one.run === command);
+      expect(step?.if, command).toBeUndefined();
+      expect(step?.continueOnError, command).toBe(false);
+    }
+  });
+
   it('consumer-types and typescript-6 jobs run the distinct scale commands', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     const consumer = runs(jobs['consumer-types']!);
