@@ -11,6 +11,7 @@ import {
   buildSandbox,
   projectIn,
   release,
+  windowsPsIn,
   runChild,
   watchContainer,
   watchImporting,
@@ -128,6 +129,19 @@ describe('the plugin on TypeScript 7.1.2', () => {
   it('a Vite watch runs the transform on the changed file and its two importers', () => {
     const ids = idsAfterChange('two-importers', { 'a.ts': watchContainer('A'), 'b.ts': watchImporting('B', 'a', 'A'), 'd.ts': watchImporting('D', 'a', 'A') }, 'a.ts');
     expect(ids).toEqual({ native: ['a.ts', 'b.ts', 'd.ts'], classic: ['a.ts', 'b.ts', 'd.ts'] });
+  }, SLOW);
+
+  // On Windows the `ps` of Git for Windows does not know `-A`: the child does not count processes there and still reports the files.
+  it.skipIf(process.platform === 'win32')('a child that runs on Windows reports the files seen without counting processes', () => {
+    const files = { 'a.ts': watchContainer('A'), 'b.ts': watchImporting('B', 'a', 'A'), 'c.ts': watchContainer('C') };
+    const seen = {} as Record<Compiler, unknown>;
+    for (const compiler of COMPILERS) {
+      const sandbox = sandboxOf(compiler);
+      const project = projectIn(sandbox, 'on-windows', files);
+      const env = { CHILD_PLATFORM: 'win32', PATH: `${windowsPsIn(sandbox)}${path.delimiter}${process.env.PATH ?? ''}` };
+      seen[compiler] = field(runChild(sandbox, 'watch', { project, files: Object.keys(files), changed: 'a.ts' }, { env }), 'ids', (ids) => ids);
+    }
+    expect(seen).toEqual({ native: ['a.ts', 'b.ts'], classic: ['a.ts', 'b.ts'] });
   }, SLOW);
 
   it.skipIf(process.platform === 'win32')('compiler processes live during and die after a build, a failed build and a watch close', () => {
