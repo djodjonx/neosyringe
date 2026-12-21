@@ -21,6 +21,21 @@ interface Invalidation {
 
 let opened = 0;
 
+/** The `neosyringe.tokensManifest` path of a package.json text, resolved from its directory. */
+function manifestPathOf(packageJson: string, text: string): string | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (typeof parsed !== 'object' || parsed === null || !('neosyringe' in parsed)) return undefined;
+  const section = parsed.neosyringe;
+  if (typeof section !== 'object' || section === null || !('tokensManifest' in section)) return undefined;
+  const relative = section.tokensManifest;
+  return typeof relative === 'string' ? path.posix.join(path.posix.dirname(packageJson), relative) : undefined;
+}
+
 function isInstalledPath(file: string): boolean {
   return file.includes('/node_modules/');
 }
@@ -57,6 +72,9 @@ class NativeSession implements CompilerSession {
   /** The views of the current program, one per scope (`''` for none): the same revision gives the same object. */
   readonly #views = new Map<string, { program: NativeSessionProgram; revision: string; view: ProgramView }>();
   #edges = new Map<string, readonly string[]>();
+  /** package.json and token manifests that carry a `neosyringe` key, with the text read at the last build. */
+  readonly #manifests = new Map<string, string | undefined>();
+  readonly #packageJsonOf = new Map<string, string | null>();
   #ambient: readonly string[] | undefined;
   #programsBuilt = 0;
 
@@ -181,6 +199,7 @@ class NativeSession implements CompilerSession {
     this.#ambient = undefined;
     this.#snapshot = snapshot;
     this.#program = program;
+    this.#readManifests(program);
     this.#dirty = false;
     this.#programsBuilt += 1;
     previous?.dispose();
@@ -284,6 +303,16 @@ class NativeSession implements CompilerSession {
       if (key.endsWith('.json')) this.#environmentAt = this.#clock;
       changed = true;
     }
+    // A manifest is read with the file system, outside the program: every analysis may hold its old text.
+    for (const [file, stamp] of this.#manifests) {
+      if (this.#files.read(file) === stamp) continue;
+      this.#clock += 1;
+      this.#allAt = this.#clock;
+      this.#dirty = true;
+      this.#invalidated('files', 'probe-manifest');
+      changed = true;
+      break;
+    }
     return changed;
   }
 
@@ -300,7 +329,43 @@ class NativeSession implements CompilerSession {
     this.#assertOpen();
     const start = this.#key(this.#absolute(fileName));
     const program = this.#build();
-    return [...new Set([...this.#closureOf(program, start), ...this.#ambientRoots(program)])].filter((key) => key !== start);
+    const files = [...new Set([...this.#closureOf(program, start), ...this.#ambientRoots(program)])].filter((key) => key !== start);
+    // The manifests the analysis reads with the file system: a change of one must reach the bundler.
+    for (const file of this.#manifests.keys()) files.push(path.resolve(file).replace(/\\/g, '/'));
+    return [...new Set(files)];
+  }
+
+  /** The package.json owning a directory, or null. Memoized until the next build. */
+  #owner(dir: string): string | null {
+    const known = this.#packageJsonOf.get(dir);
+    if (known !== undefined) return known;
+    const candidate = path.posix.join(dir, 'package.json');
+    const parent = path.posix.dirname(dir);
+    const owner = this.#files.exists(candidate) ? candidate : parent === dir ? null : this.#owner(parent);
+    this.#packageJsonOf.set(dir, owner);
+    return owner;
+  }
+
+  /**
+   * The analysis reads token manifests with the file system, outside the program. The text of a package.json that names one,
+   * and of the manifest, is kept so `revalidate` can see an edit that no event announced.
+   */
+  #readManifests(program: NativeSessionProgram): void {
+    this.#manifests.clear();
+    this.#packageJsonOf.clear();
+    const seen = new Set<string>();
+    for (const name of program.getSourceFileNames()) {
+      const key = this.#key(name);
+      if (!isInstalledPath(key)) continue;
+      const owner = this.#owner(path.posix.dirname(key));
+      if (owner === null || seen.has(owner)) continue;
+      seen.add(owner);
+      const text = this.#files.read(owner);
+      if (text === undefined || !text.includes('"neosyringe"')) continue;
+      this.#manifests.set(owner, text);
+      const manifest = manifestPathOf(owner, text);
+      if (manifest !== undefined) this.#manifests.set(manifest, this.#files.read(manifest));
+    }
   }
 
   /** The files a file imports, resolved by the program, and kept to the project: the ones under `node_modules` and the libs are left out. */
@@ -356,7 +421,7 @@ class NativeSession implements CompilerSession {
   }
 
   /** The program seen through the closure: the checker and every root stay, the list of files is the closure. */
-  #scopedProgram(program: NativeSessionProgram, closure: readonly string[]): NativeProgram {
+  #scopedProgram(program: NativeSessionProgram, closure: readonly string[]): NativeProgram & Pick<NativeSessionProgram, 'getResolvedModuleFromModuleSpecifier'> {
     const listed = new Set(closure);
     const names = program.getSourceFileNames().filter((name) => listed.has(this.#key(name)));
     return {
@@ -364,6 +429,8 @@ class NativeSession implements CompilerSession {
       getSourceFile: (name) => program.getSourceFile(name),
       getSourceFileNames: () => names,
       isSourceFileDefaultLibrary: (file) => program.isSourceFileDefaultLibrary(file),
+      // The build asks how an import resolves, from the node of the import: a scope does not change what resolves.
+      getResolvedModuleFromModuleSpecifier: (specifier, fileName) => program.getResolvedModuleFromModuleSpecifier(specifier, fileName),
     };
   }
 
