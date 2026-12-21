@@ -10,6 +10,7 @@ import { analyse, aliveNow, container, exited, mkdtempProject, openProject, pidO
 // A3 native session keeps one pid over three updates then ends it
 // A3 native session ends its process when the client does not name it
 // A4 native view after close is not a snapshot error
+// A5 the exit of the host does not throw when the shared compiler process is already gone
 
 afterEach(releaseProjects);
 
@@ -97,4 +98,28 @@ it('native view after close is not a snapshot error', async () => {
   expect(oldView, 'a view taken before close()').toBeInstanceOf(CompilerViewClosedError);
   expect(oldView.message).not.toMatch(/snapshot \d+ not found/);
   expect(() => project.session.close(), 'a second close() does nothing').not.toThrow();
+});
+
+it('the exit of the host does not throw when the shared compiler process is already gone', async () => {
+  const sync = await import('typescript-native/sync');
+  const ast = await import('typescript-native/ast');
+  const is = await import('typescript-native/ast/is');
+  const fs = await import('typescript-native/fs');
+  // A process that died before the host exits: its client throws what the 7.1 sync channel throws on a closed pipe.
+  class GoneProcess {
+    close(): void {
+      throw new Error('Unexpected EOF while reading from child process (unknown reason)');
+    }
+  }
+  const binding = createNativeBinding({ sync: { ...sync, API: GoneProcess }, ast, is, fs });
+  const before = new Set(process.listeners('exit'));
+  // The first read starts the shared process, which hooks the exit of the host; this client has no parser, so the read itself fails.
+  expect(() => binding.configChain('/nowhere/tsconfig.json')).toThrow();
+  const hooked = process.listeners('exit').filter((listener) => !before.has(listener));
+  try {
+    expect(hooked, 'the shared process hooks the exit of the host').toHaveLength(1);
+    expect(() => hooked[0]?.(0), 'the exit hook ends a process that is gone without throwing').not.toThrow();
+  } finally {
+    for (const listener of hooked) process.off('exit', listener);
+  }
 });
