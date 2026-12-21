@@ -88,18 +88,30 @@ export function projectIn(sandbox: Sandbox, name: string, files: Readonly<Record
  * Runs a scenario of the child in the sandbox. What goes wrong becomes `{ error }`: the test then fails on its assertion, with the
  * message in the diff, and not on a thrown error.
  */
-export function runChild(sandbox: Sandbox, scenario: string, args: unknown, options: { cwd?: string; timeout?: number } = {}): Record<string, unknown> {
+export function runChild(sandbox: Sandbox, scenario: string, args: unknown, options: { cwd?: string; timeout?: number; env?: Record<string, string> } = {}): Record<string, unknown> {
   const ran = spawnSync(process.execPath, [path.join(sandbox.root, 'child.mjs'), scenario, JSON.stringify(args)], {
     cwd: options.cwd ?? sandbox.root,
     encoding: 'utf8',
     timeout: options.timeout ?? 300_000,
     maxBuffer: 256 * 1024 * 1024,
+    env: { ...process.env, ...options.env },
   });
   const line = `${ran.stdout ?? ''}`.split('\n').reverse().find((text) => text.startsWith('RESULT '));
   if (line === undefined) {
     return { error: `the child printed no result (exit ${String(ran.status)}, signal ${String(ran.signal)})\n${ran.stderr ?? ''}`.slice(0, 4000) };
   }
   return JSON.parse(line.slice('RESULT '.length)) as Record<string, unknown>;
+}
+
+/**
+ * A folder with a `ps` that fails as the one of Git for Windows does (`unknown option -- A`), to put first in the `PATH` of a child
+ * that says it runs on Windows.
+ */
+export function windowsPsIn(sandbox: Sandbox): string {
+  const directory = path.join(sandbox.root, 'fakebin');
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(path.join(directory, 'ps'), '#!/bin/sh\necho "ps: unknown option -- A" >&2\nexit 1\n', { mode: 0o755 });
+  return directory;
 }
 
 export function release(sandbox: Sandbox | undefined): void {
