@@ -236,8 +236,12 @@ function write(file: string, text: string): void {
 
 let ws = '';
 
+/** The workspaces of the tests that need another `typescript` than the one of `ws`. */
+const otherWorkspaces: string[] = [];
+
 afterAll(() => {
   if (ws !== '') rmSync(ws, { recursive: true, force: true });
+  for (const dir of otherWorkspaces) rmSync(dir, { recursive: true, force: true });
 });
 
 function modules(name: string): string {
@@ -249,12 +253,13 @@ function versionOf(directory: string): string {
 }
 
 /**
- * The job `TypeScript 7.1` names the binding the six bundler projects must read with. For `typescript-native` they get the 7.1.2
- * package of core as their `typescript`; the tsc project needs the repository's own compiler for ts-patch and stays out.
+ * The job `TypeScript 7.1` names the binding the projects must read with. For `typescript-native` they get the 7.1.2 package of core
+ * as their `typescript`; the tsc project then builds with `neosyringe-check build`, with no ts-patch. Its ts-patch build on the
+ * repository's own compiler (6.0.3 in that job) is the project of the test of the two toolchains.
  */
 const EXPECTED_BINDING = process.env.NEOSYRINGE_EXPECT_BINDING;
 const NATIVE = EXPECTED_BINDING === 'typescript-native';
-const BUILT = NATIVE ? EXAMPLES.filter((name) => name !== 'tsc') : EXAMPLES;
+const BUILT = EXAMPLES;
 
 /** The toolchains linked from this repository, by package name. TypeScript is the repository's own, copied into the tsc project. */
 function linkedToolchains(): Record<string, string> {
@@ -272,7 +277,7 @@ function linkedToolchains(): Record<string, string> {
   };
 }
 
-function workspaceInput(dir: string): WorkspaceInput {
+function workspaceInput(dir: string, typescript?: string): WorkspaceInput {
   const prefixes: Record<string, string> = {
     neosyringe: 'djodjonx-neosyringe-0',
     core: 'djodjonx-neosyringe-core-',
@@ -292,7 +297,7 @@ function workspaceInput(dir: string): WorkspaceInput {
       '@djodjonx/neosyringe-plugin': archive('unplugin'),
     },
     overridden: ['@djodjonx/neosyringe-core', '@djodjonx/neosyringe-ui'],
-    linked: linkedToolchains(),
+    linked: typescript === undefined ? linkedToolchains() : { ...linkedToolchains(), typescript },
     workspaces: ['packages/*'],
   };
 }
@@ -303,6 +308,16 @@ function installWorkspaceOnce(): void {
   mkdirSync(path.join(ws, 'archives'));
   placeArchives(path.join(ws, 'archives'), process.env.NEOSYRINGE_CANDIDATE, root, PUBLIC);
   installWorkspace(workspaceInput(ws), attemptsFor(forcedInstaller(process.env.NEOSYRINGE_WORKSPACE_INSTALLER)));
+}
+
+/** A second workspace of the same packages, whose `typescript` is `typescript`: what a project that builds with ts-patch resolves. */
+function installWorkspaceWith(typescript: string): string {
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'neosyringe-setup-examples-ts-')));
+  otherWorkspaces.push(dir);
+  mkdirSync(path.join(dir, 'archives'));
+  placeArchives(path.join(dir, 'archives'), process.env.NEOSYRINGE_CANDIDATE, root, PUBLIC);
+  installWorkspace(workspaceInput(dir, typescript), attemptsFor(forcedInstaller(process.env.NEOSYRINGE_WORKSPACE_INSTALLER)));
+  return dir;
 }
 
 function run(command: string, args: readonly string[], cwd: string): { stdout: string; stderr: string; status: number | null } {
@@ -319,13 +334,13 @@ function outputOf(dist: string): string {
 }
 
 /**
- * The tsc project holds its own patched copy of the repository's TypeScript: `ts-patch install -s` (the `prepare` script
+ * The tsc project holds its own patched copy of a TypeScript, `source`: `ts-patch install -s` (the `prepare` script
  * of the example, which the installs of this test skip with `--ignore-scripts`) runs on the copy, and
- * `node_modules/.bin/tsc` of the project links to the copy, so `npm run build` runs the patched `tsc`.
+ * `node_modules/.bin/tsc` of the project links to the copy, so `npm run build:ts-patch` runs the patched `tsc`.
  */
-function patchTypescript(project: string): void {
+function patchTypescript(project: string, source: string): void {
   const copy = path.join(project, 'node_modules/typescript');
-  cpSync(linkedToolchains().typescript ?? '', copy, { recursive: true, dereference: true });
+  cpSync(source, copy, { recursive: true, dereference: true });
   const patched = run(process.execPath, [path.join(modules('ts-patch'), 'bin/ts-patch.js'), 'install', '-s', '--no-cache', '--dir', copy], project);
   expect(patched.status, `ts-patch install\n${patched.stdout}\n${patched.stderr}`).toBe(0);
   mkdirSync(path.join(project, 'node_modules/.bin'), { recursive: true });
@@ -392,9 +407,11 @@ describe('setup examples', () => {
     for (const name of BUILT) {
       const project = path.join(ws, 'projects', name);
       cpSync(path.join(root, SETUP, name), project, { recursive: true });
-      if (name === 'tsc') patchTypescript(project);
-      const built = run('npm', ['run', 'build'], project);
-      expect(built.status, `${name}: npm run build\n${built.stdout}\n${built.stderr}`).toBe(0);
+      // The tsc project builds with ts-patch on the repository's TypeScript, and with `neosyringe-check build` on 7.1.2.
+      if (name === 'tsc' && !NATIVE) patchTypescript(project, linkedToolchains().typescript ?? '');
+      const script = name === 'tsc' && !NATIVE ? 'build:ts-patch' : 'build';
+      const built = run('npm', ['run', script], project);
+      expect(built.status, `${name}: npm run ${script}\n${built.stdout}\n${built.stderr}`).toBe(0);
       expect(outputOf(path.join(project, 'dist')), `${name}: the generated container is in the output`).toContain('NEO_CONTAINER_DESTROYED');
       const started = run('npm', ['start'], project);
       expect(started.status, `${name}: npm start\n${started.stdout}\n${started.stderr}`).toBe(0);
@@ -410,6 +427,38 @@ describe('setup examples', () => {
     }
     // The tsc project built with the patched copy: its `.bin/tsc` is a link to it.
     if (!NATIVE) expect(lstatSync(path.join(ws, 'projects/tsc/node_modules/.bin/tsc')).isSymbolicLink()).toBe(true);
+  }, 20 * BUILD_TIMEOUT);
+
+  // Two builds of the tsc example. The first is the ts-patch build, in a workspace of its own whose `typescript` is the one of the
+  // repository's root: 6.0.3 in the job `TypeScript 7.1`, so it runs there only (5.9.3 in the default job). The copy of that TypeScript
+  // is patched in the project, and `npm run build:ts-patch` runs its guard and the patched `tsc`. The second is `npm run build` in the
+  // workspace of the job, whose `typescript` is 7.1.2: `neosyringe-check build`, with no ts-patch.
+  it.skipIf(!NATIVE)('each example: the tsc example prints the same on 6.0.3 and 7.1.2', () => {
+    installWorkspaceOnce();
+    const printed = (project: string): string => {
+      const started = run('npm', ['start'], project);
+      expect(started.status, `${project}: npm start\n${started.stdout}\n${started.stderr}`).toBe(0);
+      return started.stdout.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<uuid>');
+    };
+
+    const rootTypescript = path.join(root, 'node_modules/typescript');
+    expect(versionOf(rootTypescript), 'the TypeScript of the repository').toMatch(/^(5\.9|6\.0)\./);
+    const sixWorkspace = installWorkspaceWith(rootTypescript);
+    const six = path.join(sixWorkspace, 'projects/tsc');
+    cpSync(path.join(root, SETUP, 'tsc'), six, { recursive: true });
+    patchTypescript(six, rootTypescript);
+    const patched = run('npm', ['run', 'build:ts-patch'], six);
+    expect(patched.status, `tsc: npm run build:ts-patch\n${patched.stdout}\n${patched.stderr}`).toBe(0);
+
+    const seven = path.join(ws, 'projects/tsc-ts71');
+    cpSync(path.join(root, SETUP, 'tsc'), seven, { recursive: true });
+    const built = run('npm', ['run', 'build'], seven);
+    expect(built.status, `tsc: npm run build\n${built.stdout}\n${built.stderr}`).toBe(0);
+    expect(versionOf(realpathSync(path.join(ws, 'node_modules/typescript'))), 'the TypeScript of the 7.1.2 build').toBe('7.1.2');
+
+    const expected = printed(six);
+    expect(expected, 'the ts-patch build prints the answer').toContain(ANSWER);
+    expect(printed(seven), 'the 7.1.2 build prints what the ts-patch build prints').toBe(expected);
   }, 20 * BUILD_TIMEOUT);
 
   // The job `TypeScript 7.1` sets NEOSYRINGE_EXPECT_BINDING: the six bundler projects then build on the 7.1.2 package of core.
@@ -495,9 +544,11 @@ describe('setup examples', () => {
   });
 
   it('tsc prepare and guard', () => {
-    const manifest = JSON.parse(readOrEmpty(`${SETUP}/tsc/package.json`) || '{}') as { scripts?: Record<string, string> };
+    const manifest = JSON.parse(readOrEmpty(`${SETUP}/tsc/package.json`) || '{}') as { scripts?: Record<string, string>; devDependencies?: Record<string, string> };
     expect(manifest.scripts?.prepare).toBe('ts-patch install -s');
-    expect(manifest.scripts?.build).toBe('neosyringe-tsc-guard && tsc');
+    expect(manifest.scripts?.build).toBe('neosyringe-check build');
+    expect(manifest.scripts?.['build:ts-patch']).toBe('neosyringe-tsc-guard && tsc');
+    expect(Object.keys(manifest.devDependencies ?? {}), 'the project installs the CLI that builds it on 7.1').toContain('@djodjonx/neosyringe-cli');
     expect(includesOf(page('tsc')).some((target) => target.endsWith(`/${SETUP}/tsc/package.json`)), 'the tsc page includes the package.json').toBe(true);
   });
 

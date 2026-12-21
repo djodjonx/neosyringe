@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 describe('transformer on TypeScript 7.1', () => {
-  it('the transformer stops on 7.1.2', () => {
+  it('the transformer names neosyringe-check build on 7.1.2', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'neo-ts71-tf-'));
     scratch.push(dir);
     const file = path.join(dir, 'container.ts');
@@ -22,7 +22,7 @@ describe('transformer on TypeScript 7.1', () => {
     for (const version of ['7.1.2', '7.1.0-beta']) {
       const extras = { ts: { ...ts, version } } as ProgramTransformerExtras;
       expect(() => transformer(program, undefined, {}, extras), version).toThrow(
-        `NEO_TYPESCRIPT_UNSUPPORTED: typescript ${version} runs through the NeoSyringe bundler plugin only: use @djodjonx/neosyringe-plugin with Vite, Rollup, webpack or esbuild.`,
+        `NEO_TYPESCRIPT_UNSUPPORTED: typescript ${version} runs through the NeoSyringe bundler plugin or \`neosyringe-check build\` only: use @djodjonx/neosyringe-plugin with Vite, Rollup, webpack or esbuild, or run \`neosyringe-check build\` in a project that builds with tsc only.`,
       );
     }
   });

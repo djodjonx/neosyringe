@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import * as ts from 'typescript';
@@ -248,6 +248,51 @@ describe('the native binding', () => {
         expect(session.revalidate(`${dir}/container.ts`)).toBe(false);
         writeFileSync(`${dir}/node_modules/@acme/tokens/tokens.json`, '{"schemaVersion":1,"tokens":[]}');
         expect(session.revalidate(`${dir}/container.ts`), 'an edit of the manifest is seen').toBe(true);
+      } finally {
+        session.close();
+      }
+    } finally {
+      native.close();
+    }
+  });
+
+  it('a native session emits js and maps from overlays to a sink', async () => {
+    // The sink is the only writer: the session writes nothing itself. Read as a capability the session adds, so the test runs on a base
+    // that has none (the assertion on the files fails, not a call on `undefined`).
+    interface Sink {
+      writeFile(fileName: string, text: string, sourceFiles?: readonly { fileName: string }[]): void;
+    }
+    interface Emitting {
+      emit?(sink: Sink): { emitSkipped: boolean; diagnostics: readonly unknown[] };
+    }
+    const native = await openNative();
+    try {
+      const dir = project({
+        'tsconfig.json': JSON.stringify({
+          compilerOptions: { target: 'ES2022', module: 'NodeNext', moduleResolution: 'NodeNext', strict: true, sourceMap: true, rootDir: 'src', outDir: 'dist', types: [] },
+          include: ['src'],
+        }),
+        'src/a.ts': 'export const fromDisk = 1;\n',
+      });
+      const session = native.openSession(native.resolveProject({ cwd: dir }));
+      try {
+        session.update(`${dir}/src/a.ts`, 'export const fromOverlay = 2;\nexport const second = fromOverlay + 1;\n');
+        const written = new Map<string, { text: string; sources: string[] | undefined }>();
+        const outcome = (session as unknown as Emitting).emit?.({
+          writeFile: (fileName, text, sourceFiles) => {
+            written.set(fileName, { text, sources: sourceFiles?.map((file) => file.fileName) });
+          },
+        });
+        expect([...written.keys()].sort(), 'the files handed to the sink').toEqual([`${dir}/dist/a.js`, `${dir}/dist/a.js.map`]);
+        expect(outcome, 'the outcome').toEqual({ emitSkipped: false, diagnostics: [] });
+        const js = written.get(`${dir}/dist/a.js`);
+        expect(js?.text, 'the js holds the overlay, not the disk').toContain('fromOverlay');
+        expect(js?.text).not.toContain('fromDisk');
+        const map = JSON.parse(written.get(`${dir}/dist/a.js.map`)?.text ?? '{}') as { sources?: string[] };
+        expect(map.sources, 'the map names the original path').toEqual(['../src/a.ts']);
+        expect(js?.sources, 'the js is bound to its source').toEqual([`${dir}/src/a.ts`]);
+        expect(written.get(`${dir}/dist/a.js.map`)?.sources, 'the map is bound to its source').toEqual([`${dir}/src/a.ts`]);
+        expect(existsSync(`${dir}/dist`), 'the session writes nothing to the disk').toBe(false);
       } finally {
         session.close();
       }

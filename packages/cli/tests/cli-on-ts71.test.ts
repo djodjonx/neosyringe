@@ -1,10 +1,10 @@
 import { execFile, spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { PROJECTS, REPO, capture, doctorEnvironment, normalize, stored, treeOf, type Captured, type ProjectName } from './helpers/hostOutput';
 
 // Acceptance line -> test:
@@ -18,9 +18,15 @@ import { PROJECTS, REPO, capture, doctorEnvironment, normalize, stored, treeOf, 
 // T1 the tokens manifest of a project that exports a useInterface token equals the stored and the workspace outputs on 7.1.2
 // T2 a token whose declaration file does not export it fails with PER_FILE_DECLARATION on 7.1.2 as on the workspace TypeScript
 // A3 and A4 hold on the base: they are pins, run by the job `TypeScript 7.1`.
+// Line `neosyringe-check build` (#340):
+// B1 `build` compiles the tsc example on TypeScript 7.1.2 and it runs
+// B3 a stack trace names the original line
+// B4 `build` with one and two missing dependencies prints the report and writes no file
+// B7 a type error follows noEmitOnError
 //
-// The CLI is the built `dist/index.mjs`, copied with core and ui into a temporary `node_modules` whose `typescript` is the 7.1.2
+// The CLI is the built `dist/index.mjs`, copied with core, ui and the plugin into a temporary `node_modules` whose `typescript` is the 7.1.2
 // package of core (`typescript-native`). It resolves its compiler beside itself: it reads 7.1.2 there, whatever the workspace holds.
+// The plugin is copied with the two packages its dist imports at run time (`unplugin`, `@jridgewell/trace-mapping`), linked from the workspace.
 // Needs `pnpm build`. The stored files are those of host-cli-output.test.ts, written on the workspace TypeScript.
 
 const EXPECTED = path.join(REPO, 'packages/cli/tests/fixtures/host-output/expected');
@@ -49,7 +55,11 @@ const PACKAGES = [
   ['cli', 'neosyringe-cli'],
   ['core', 'neosyringe-core'],
   ['ui', 'neosyringe-ui'],
+  ['unplugin', 'neosyringe-plugin'],
 ] as const;
+
+/** What the dist of the plugin imports at run time and does not hold: linked from the workspace, resolved from their real paths. */
+const PLUGIN_RUNTIME = ['unplugin', '@jridgewell/trace-mapping'] as const;
 
 let sandbox = '';
 let cliEntry = '';
@@ -70,6 +80,10 @@ function buildSandbox(): { root: string; entry: string } {
       cpSync(path.join(source, 'dist'), path.join(target, 'dist'), { recursive: true });
     }
     symlinkSync(realpathSync(path.join(REPO, 'packages/core/node_modules/typescript-native')), path.join(modules, 'typescript'), 'dir');
+    for (const name of PLUGIN_RUNTIME) {
+      mkdirSync(path.dirname(path.join(modules, name)), { recursive: true });
+      symlinkSync(realpathSync(path.join(REPO, 'packages/unplugin/node_modules', name)), path.join(modules, name), 'dir');
+    }
     return { root, entry: path.join(modules, '@djodjonx/neosyringe-cli/dist/index.mjs') };
   } catch (error: unknown) {
     rmSync(root, { recursive: true, force: true });
@@ -331,5 +345,186 @@ it('doctor reads the tsconfig on 7.1.2', { timeout: SLOW }, () => {
     expect(onSeven(directory, ['doctor']).stdout).toContain('ok       tsconfig: tsconfig.json is read (1 file(s) included).');
   } finally {
     rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------- `neosyringe-check build` on 7.1.2
+
+const SETUP_TSC = path.join(REPO, 'examples/setup/tsc');
+const SOURCEMAP_FIXTURE = path.join(REPO, 'packages/cli/tests/fixtures/build-sourcemap');
+const RUNTIME = path.join(REPO, 'packages/neosyringe');
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
+const projects: string[] = [];
+
+afterEach(() => {
+  for (const directory of projects.splice(0)) rmSync(directory, { recursive: true, force: true });
+});
+
+/** An application: a temporary directory that holds the files given and `@djodjonx/neosyringe` linked from the workspace. */
+function application(files: Record<string, string>): string {
+  const directory = realpathSync(mkdtempSync(path.join(tmpdir(), 'cli-on-ts71-app-')));
+  projects.push(directory);
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(directory, name)), { recursive: true });
+    writeFileSync(path.join(directory, name), text);
+  }
+  linkRuntime(directory);
+  return directory;
+}
+
+function linkRuntime(directory: string): void {
+  if (!existsSync(path.join(RUNTIME, 'dist'))) throw new Error('packages/neosyringe/dist is missing: run `pnpm build` before this test.');
+  mkdirSync(path.join(directory, 'node_modules/@djodjonx'), { recursive: true });
+  symlinkSync(RUNTIME, path.join(directory, 'node_modules/@djodjonx/neosyringe'), 'dir');
+}
+
+/** A copy of a project of the repository, with no `node_modules` and no `dist`, and the runtime linked. Its files are what the test reads. */
+function copyOf(source: string): string {
+  const directory = realpathSync(mkdtempSync(path.join(tmpdir(), 'cli-on-ts71-app-')));
+  projects.push(directory);
+  cpSync(source, directory, { recursive: true, filter: (file) => !/[\\/](node_modules|dist)$/.test(file) });
+  linkRuntime(directory);
+  return directory;
+}
+
+function tsconfig(options: Record<string, unknown> = {}): string {
+  return JSON.stringify({
+    compilerOptions: { target: 'ES2022', module: 'NodeNext', moduleResolution: 'NodeNext', strict: true, rootDir: 'src', outDir: 'dist', types: [], ...options },
+    include: ['src'],
+  });
+}
+
+/** `neosyringe-check <argv>` of the copied CLI, on 7.1.2, in `directory`. What it writes there stays: the caller reads it. */
+function build(directory: string, argv: string[] = ['build']): { stdout: string; stderr: string; status: number | null } {
+  const result = spawnSync(process.execPath, [cliEntry, ...argv], { cwd: directory, encoding: 'utf8', timeout: ENDS_BEFORE });
+  if (result.error !== undefined) throw result.error;
+  return { stdout: result.stdout, stderr: result.stderr, status: result.status };
+}
+
+/** The files under `directory`, relative and sorted. A directory that does not exist holds none. */
+function filesUnder(directory: string): string[] {
+  if (!existsSync(directory)) return [];
+  return (readdirSync(directory, { recursive: true, withFileTypes: true }))
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.relative(directory, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
+    .sort();
+}
+
+it('build compiles the tsc example on TypeScript 7.1.2 and it runs', { timeout: SLOW }, () => {
+  // The example as the page shows it: its tsconfig keeps the `plugins` entry of the ts-patch transformer, which 7.1 ignores.
+  const directory = copyOf(SETUP_TSC);
+  const built = build(directory);
+  expect(built.status, `build\n${built.stdout}\n${built.stderr}`).toBe(0);
+  expect(filesUnder(path.join(directory, 'dist')), 'the files of the build').toContain('main.js');
+
+  const ran = spawnSync(process.execPath, ['dist/main.js'], { cwd: directory, encoding: 'utf8', timeout: ENDS_BEFORE });
+  expect(ran.status, `node dist/main.js\n${ran.stderr}`).toBe(0);
+  expect(ran.stdout.replace(UUID, '<uuid>')).toBe("[LOG] Creating user: John Doe\n{ id: '<uuid>', name: 'John Doe' }\n");
+});
+
+it('a stack trace names the original line', { timeout: SLOW }, () => {
+  const directory = copyOf(SOURCEMAP_FIXTURE);
+  const built = build(directory);
+  expect(built.status, `build\n${built.stdout}\n${built.stderr}`).toBe(0);
+
+  /** The line (1-based) of the throw in a file, and the first frame of the stack the built program prints. */
+  const lineOf = (file: string, needle: string): number => readFileSync(file, 'utf8').split('\n').findIndex((line) => line.includes(needle)) + 1;
+  const firstFrame = (which: string): { file: string; line: number } => {
+    const ran = spawnSync(process.execPath, ['--enable-source-maps', 'dist/main.js', which], { cwd: directory, encoding: 'utf8', timeout: ENDS_BEFORE });
+    const frame = /^\s+at (?:.*? \()?(.+?):(\d+):\d+\)?$/m.exec(ran.stderr);
+    if (frame === null) throw new Error(`no frame in the stderr of "${which}":\n${ran.stderr}`);
+    return { file: frame[1] ?? '', line: Number(frame[2]) };
+  };
+
+  // A file the build edits above the throw: the first frame is the original line, not the line of the overlay the compiler read.
+  const edited = firstFrame('container');
+  const originalEdited = lineOf(path.join(directory, 'src/container.ts'), "throw new Error('container boom')");
+  expect(path.relative(directory, edited.file).split(path.sep).join('/'), 'edited: file').toBe('src/container.ts');
+  expect(edited.line, 'edited: line').toBe(originalEdited);
+  const emitted = lineOf(path.join(directory, 'dist/container.js'), "container boom");
+  expect(emitted, 'the generated line is not the original one: the map has work to do').not.toBe(originalEdited);
+
+  // A file with no edit: the same, with nothing to compose.
+  const plain = firstFrame('plain');
+  expect(path.relative(directory, plain.file).split(path.sep).join('/'), 'plain: file').toBe('src/plain.ts');
+  expect(plain.line, 'plain: line').toBe(lineOf(path.join(directory, 'src/plain.ts'), "throw new Error('plain boom')"));
+});
+
+it('build with one and two missing dependencies prints the report and writes no file', { timeout: SLOW }, () => {
+  const one = [
+    "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+    '',
+    'export class Missing {}',
+    '',
+    'export class Service {',
+    '  constructor(public readonly dependency: Missing) {}',
+    '}',
+    '',
+    'export const container = defineBuilderConfig({',
+    '  injections: [{ token: Service }],',
+    '});',
+    '',
+  ].join('\n');
+  const two = [
+    "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+    '',
+    'export class MissingOne {}',
+    'export class MissingTwo {}',
+    '',
+    'export class ServiceOne {',
+    '  constructor(public readonly dependency: MissingOne) {}',
+    '}',
+    '',
+    'export class ServiceTwo {',
+    '  constructor(public readonly dependency: MissingTwo) {}',
+    '}',
+    '',
+    'export const container = defineBuilderConfig({',
+    '  injections: [{ token: ServiceOne }, { token: ServiceTwo }],',
+    '});',
+    '',
+  ].join('\n');
+  for (const { label, source, errors } of [{ label: 'one', source: one, errors: 1 }, { label: 'two', source: two, errors: 2 }]) {
+    const directory = application({ 'tsconfig.json': tsconfig(), 'src/app.ts': source });
+    const built = build(directory);
+    // The report is the one of `neosyringe-check` with no argument on the same project.
+    const checked = build(directory, []);
+    expect(built.status, `${label}: exit code`).toBe(1);
+    expect(built.stderr, `${label}: the report of the check`).toBe(checked.stderr);
+    expect(built.stderr, `${label}: the header`).toContain(`❌ Validation failed — ${errors} error(s) found:`);
+    expect(built.stderr.match(/NEO_MISSING_PROVIDER/g)?.length, `${label}: NEO_MISSING_PROVIDER count`).toBe(errors);
+    expect(built.stderr, `${label}: position`).toMatch(/src\/app\.ts:\d+:\d+ error NEO_MISSING_PROVIDER/);
+    expect(filesUnder(path.join(directory, 'dist')), `${label}: outDir holds no file`).toEqual([]);
+  }
+});
+
+it('a type error follows noEmitOnError', { timeout: SLOW }, () => {
+  const source = [
+    "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+    '',
+    'export class Service {',
+    '  run(): number {',
+    '    return 1;',
+    '  }',
+    '}',
+    '',
+    'export const container = defineBuilderConfig({',
+    '  injections: [{ token: Service }],',
+    '});',
+    '',
+    "export const wrong: number = 'not a number';",
+    '',
+  ].join('\n');
+  for (const { label, options, written } of [
+    { label: 'noEmitOnError true', options: { noEmitOnError: true }, written: false },
+    { label: 'noEmitOnError false', options: { noEmitOnError: false }, written: true },
+    { label: 'noEmitOnError absent', options: {}, written: true },
+  ]) {
+    const directory = application({ 'tsconfig.json': tsconfig(options), 'src/app.ts': source });
+    const built = build(directory);
+    expect(built.status, `${label}: exit code`).toBe(1);
+    expect(built.stderr, `${label}: the type error is reported`).toContain('TS2322');
+    expect(built.stderr, `${label}: ... with its file`).toContain('src/app.ts');
+    expect(filesUnder(path.join(directory, 'dist')), `${label}: files written`).toEqual(written ? ['app.js'] : []);
   }
 });

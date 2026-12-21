@@ -32,11 +32,11 @@ describe('typescriptGuard', () => {
     }
   });
 
-  it('stops 7.1.2 and 7.1.0-beta', () => {
+  it('names neosyringe-check build on 7.1.2', () => {
     for (const version of ['7.1.2', '7.1.3', '7.1.0-beta']) {
       expect(typescriptGuard(version), version).toEqual({
         exitCode: 1,
-        stderr: `NEO_TYPESCRIPT_UNSUPPORTED: typescript ${version} runs through the NeoSyringe bundler plugin only: use @djodjonx/neosyringe-plugin with Vite, Rollup, webpack or esbuild.`,
+        stderr: `NEO_TYPESCRIPT_UNSUPPORTED: typescript ${version} runs through the NeoSyringe bundler plugin or \`neosyringe-check build\` only: use @djodjonx/neosyringe-plugin with Vite, Rollup, webpack or esbuild, or run \`neosyringe-check build\` in a project that builds with tsc only.`,
       });
     }
   });
