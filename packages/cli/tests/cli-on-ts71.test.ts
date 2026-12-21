@@ -422,6 +422,7 @@ it('build compiles the tsc example on TypeScript 7.1.2 and it runs', { timeout: 
   expect(ran.stdout.replace(UUID, '<uuid>')).toBe("[LOG] Creating user: John Doe\n{ id: '<uuid>', name: 'John Doe' }\n");
 });
 
+// Contract name: a stack trace names the original line (fixture packages/cli/tests/fixtures/build-sourcemap/)
 it('a stack trace names the original line', { timeout: SLOW }, () => {
   const directory = copyOf(SOURCEMAP_FIXTURE);
   const built = build(directory);
