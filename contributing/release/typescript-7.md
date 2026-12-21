@@ -154,6 +154,49 @@ No second compiler package is added, and no published package depends on `typesc
 
 Examined: typescript 7.1.2 on 2026-12-21. The 7.0.2 sections above stay as the dated record. TypeScript 7.0 is not supported; `~7.1.2` is. The CI run was read with `gh run view 50817843677`: its job `TypeScript 7.1` ended in success on commit `0523f6fcd` (other jobs of that run were still running when read).
 
+### Setup
+
+Every command below runs in a scratch consumer, outside the repository. Runs: Node 22.23.2, npm 10.9.8, ts-patch 4.0.1.
+
+```sh
+mkdir ts71 && cd ts71 && npm init -y && npm pkg set type=module
+npm install -D typescript@7.1.2
+npm install -D ts-patch@4.0.1
+node -p "Object.keys(require('typescript'))"                        # [ 'version', 'versionMajorMinor' ]
+cat > has.mjs <<'EOF'
+// node has.mjs <name...>: prints "<name>: yes|no" for typescript 7.1. ts.X: a key of any ./ast* subpath.
+// API.X, Program.X, Checker.X, ModuleResolver.X, LanguageService.X: a member of that class of typescript/sync.
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const subpaths = Object.keys(require('typescript/package.json').exports).filter((key) => key === './ast' || key.startsWith('./ast/'));
+const namespace = new Set();
+for (const subpath of subpaths) for (const key of Object.keys(await import(`typescript${subpath.slice(1)}`))) namespace.add(key);
+const sync = await import('typescript/sync');
+for (const name of process.argv.slice(2)) {
+  const [owner, member] = name.split('.');
+  const found = owner === 'ts' ? namespace.has(member) : member in sync[owner].prototype;
+  console.log(`${name}: ${found ? 'yes' : 'no'}`);
+}
+EOF
+```
+
+The main entry of 7.1.2 exports `version` and `versionMajorMinor` only, as 7.0.2 does. The compiler API lives under `typescript/sync`, `typescript/async` and the seven `typescript/ast*` subpaths. A name found on a prototype proves neither its signature nor its behaviour: `has.mjs` answers `yes` for a getter as for a method, and no call below was run unless its cell says so.
+
+### Capabilities
+
+| Capability | Call on 5.9 | TypeScript 7.1.2 | Command |
+|---|---|---|---|
+| Config reading | `ts.findConfigFile`, `ts.readConfigFile`, `ts.parseJsonConfigFileContent`, `ts.sys` (`packages/core/src/resolveProjectConfig.ts:21`, `:28`, `:33`) | `ts.findConfigFile`, `ts.readConfigFile`, `ts.parseJsonConfigFileContent` and `ts.sys` print `no`. `API.parseConfigFile`, `API.readConfigFile` and `API.parseJsonConfigFileContent` print `yes`. | `node has.mjs ts.findConfigFile ts.readConfigFile ts.parseJsonConfigFileContent ts.sys API.parseConfigFile API.readConfigFile API.parseJsonConfigFileContent` |
+| Program creation | `ts.createProgram`, `ts.createCompilerHost` (`packages/cli/src/index.ts:206`, `packages/unplugin/src/projectSession.ts:332`, `packages/unplugin/src/transformer.ts:49`, `:60`) | `ts.createProgram` and `ts.createCompilerHost` print `no`. `API.createProgram` and `API.updateSnapshot` print `yes`. | `node has.mjs ts.createProgram ts.createCompilerHost API.createProgram API.updateSnapshot` |
+| Source file access | `Program.getSourceFiles`, `Program.getSourceFile`, `Program.getRootFileNames` (`packages/core/src/analyzer/collectors/ConfigCollector.ts:109`, `packages/cli/src/index.ts:207`, `packages/unplugin/src/transformer.ts:60`) | `getSourceFile`, `getRootFileNames` and `getSourceFileNames` print `yes`; `getSourceFiles` prints `no`. `Program.getSourceFile` is a getter at line 513 of `api.d.ts`; the call itself was not run. | `node has.mjs Program.getSourceFile Program.getSourceFiles Program.getRootFileNames Program.getSourceFileNames && grep -n "get getSourceFile()" node_modules/typescript/dist/api/sync/api.d.ts` |
+| AST guards and traversal | `ts.isCallExpression`, `ts.isTypeAssertionExpression`, `ts.forEachChild`, `ts.createSourceFile` (`packages/core/src/analyzer/parsers/InjectionParser.ts:552`, `:1016`, `:958`, `packages/unplugin/src/markerUtils.ts:20`) | `ts.isCallExpression`, `ts.isTypeAssertion` and `ts.createSourceFile` print `yes`. `ts.isTypeAssertionExpression` and `ts.forEachChild` print `no`. `forEachChild<T>(visitor, visitArray?)` is a method of a node, at line 160 of `ast.d.ts`. | `node has.mjs ts.isCallExpression ts.isTypeAssertionExpression ts.isTypeAssertion ts.forEachChild ts.createSourceFile && grep -n "forEachChild<T>" node_modules/typescript/dist/ast/ast.d.ts` |
+| Symbol and type queries | `Program.getTypeChecker`, `Checker.getSymbolAtLocation`, `Checker.getTypeAtLocation`, `Checker.getAliasedSymbol` (`packages/core/src/analyzer/snapshot.ts:138`, `packages/core/src/generator/tokensManifest.ts:189`, `packages/core/src/analyzer/parsers/InjectionParser.ts:253`, `packages/core/src/generator/tokensManifest.ts:181`) | `Program.getTypeChecker` prints `no`; `Checker.getSymbolAtLocation`, `Checker.getTypeAtLocation` and `Checker.getAliasedSymbol` print `yes`. The checker is the field `readonly checker: Checker` at line 441 of `api.d.ts`. | `node has.mjs Program.getTypeChecker Checker.getSymbolAtLocation Checker.getTypeAtLocation Checker.getAliasedSymbol && grep -n "readonly checker" node_modules/typescript/dist/api/sync/api.d.ts` |
+| Scope lookup | `Checker.getSymbolsInScope` (`packages/core/src/generator/reservedNames.ts:22`, `packages/core/src/analyzer/parsers/InjectionParser.ts:714`) | `Checker.getSymbolsInScope` and `Checker.resolveName` print `yes`. | `node has.mjs Checker.getSymbolsInScope Checker.resolveName` |
+| Module resolution | `ts.resolveModuleName`, `ts.createModuleResolutionCache` (`packages/unplugin/src/projectSession.ts:346`, `:350`, `packages/core/src/analyzer/shared/markerProvenance.ts:263`) | `ts.resolveModuleName` and `ts.createModuleResolutionCache` print `no`. `API.createModuleResolver` and `ModuleResolver.resolveModuleName` print `yes`. | `node has.mjs ts.resolveModuleName ts.createModuleResolutionCache API.createModuleResolver ModuleResolver.resolveModuleName` |
+| Emit interception | `program.emit` is wrapped (`packages/unplugin/src/transformer.ts:272`) | `Program.emit` prints `yes`; `ts.Emitter` prints `no`. `Program.emit` is a getter whose call is `(emitOnly?: EmitOnly): EmitResult`, lines 674-675 of `api.d.ts`: no parameter for a transformer. No call was run, and no wrapping of `emit` was tried. | `node has.mjs Program.emit ts.Emitter && grep -n -A1 "get emit()" node_modules/typescript/dist/api/sync/api.d.ts` |
+| Editor plugin host | tsserver plugin: `init` receives the TypeScript module (`packages/lsp/src/index.ts:62`) | `ls` prints five files (`getExePath.d.ts getExePath.js tsc.js version.cjs version.d.cts`), no `tsserver.js`. `ts.server` and `ts.createLanguageService` print `no`; `LanguageService.getCompletionsAtPosition` prints `yes`. `tsc --lsp --help` prints `Usage of lsp:` with `-pipe`, `-socket`, `-stdio` and exits 2. So the `init({ typescript })` plugin of `packages/lsp` has no JS host. Whether the native server loads plugins was not examined. | `ls node_modules/typescript/lib && node has.mjs ts.server ts.createLanguageService LanguageService.getCompletionsAtPosition && npx tsc --lsp --help` |
+| Transformer host | ts-patch Program transformer (`packages/unplugin/src/transformer.ts:63`) | `bin/tsc` imports `../lib/tsc.js`, which starts a native executable with `process.execve`, or `execFileSync` as a fallback. `ts-patch install -s` (ts-patch 4.0.1) exits 1 with `TypeError: Cannot read properties of undefined (reading 'LineFeed')`. | `cat node_modules/typescript/bin/tsc node_modules/typescript/lib/tsc.js && npx --no-install ts-patch install -s` |
+
 ### Decision
 
 | Path | Status on 7.1.2 | Evidence |
