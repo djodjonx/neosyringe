@@ -49,7 +49,7 @@ export function emitTokensManifest(request: TokensManifestRequest, hooks?: ViewH
     if (opened !== undefined) hooks?.viewOpened(opened);
     const packageRoot = packageRootOf(resolved.root);
     const manifest = writeTokensManifest({
-      entries: collectTokenEntries(view, packageRoot, resolved.root),
+      entries: collectTokenEntries(view, packageRoot, resolved.root, binding.parseFile),
       packageRoot,
       contractVersion: request.contractVersion,
     });
@@ -59,5 +59,7 @@ export function emitTokensManifest(request: TokensManifestRequest, hooks?: ViewH
     return outFile;
   } finally {
     opened?.close();
+    // The binding was selected here: it ends the compiler process and the `.d.ts` files its parse kept.
+    binding.close?.();
   }
 }
