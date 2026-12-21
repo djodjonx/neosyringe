@@ -20,6 +20,8 @@ Add the plugin to `tsconfig.json`:
 This entry only takes `name`. Options like `debug` (see [How it works](/guide/how-it-works#inspect-the-output)) belong to the ts-patch **transformer** entry (`{ "transform": "@djodjonx/neosyringe-plugin/transformer" }`), a separate plugin. The editor plugin never generates a container.
 :::
 
+The tsserver plugin does not load on TypeScript 7. Use the [VS Code extension](/tools/graph#vs-code-extension) there: it reads the workspace TypeScript and shows the same errors in the Problems panel.
+
 The plugin only works with the workspace TypeScript version.
 
 - **VS Code**: run **TypeScript: Select TypeScript Version** from the Command Palette (`Ctrl+Shift+P` or `Cmd+Shift+P`) and choose **Use Workspace Version**.

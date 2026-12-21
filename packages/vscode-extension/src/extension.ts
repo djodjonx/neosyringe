@@ -2,8 +2,12 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { GraphPanel } from './GraphPanel';
 import { NeoSyringeCodeLensProvider } from './CodeLensProvider';
+import { ProjectDiagnostics } from './diagnostics';
 
 export const outputChannel = vscode.window.createOutputChannel('NeoSyringe');
+const collection = vscode.languages.createDiagnosticCollection('neosyringe');
+/** The Problems panel entries of the analyzer: replaced at each analysis of a project, cleared with the workspace. */
+export const diagnostics = new ProjectDiagnostics(collection);
 
 const DEBOUNCE_MS = 300;
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
@@ -21,7 +25,14 @@ export function activate(context: vscode.ExtensionContext): void {
     new NeoSyringeCodeLensProvider(),
   );
 
-  context.subscriptions.push(showGraphCommand, codeLensProvider, outputChannel);
+  context.subscriptions.push(showGraphCommand, codeLensProvider, outputChannel, collection);
+
+  context.subscriptions.push(
+    vscode.workspace.onDidGrantWorkspaceTrust(() => GraphPanel.trustGranted()),
+    vscode.workspace.onDidChangeWorkspaceFolders((event) => {
+      if (event.removed.length > 0) closeWorkspace();
+    }),
+  );
 
   context.subscriptions.push(
     vscode.workspace.onDidSaveTextDocument((document) => {
@@ -48,9 +59,15 @@ function inWorkspace(file: string): boolean {
   });
 }
 
-export function deactivate(): void {
+/** The panel and its worker go, with the compiler process an analysis in flight may hold, and the entries of the Problems panel. */
+function closeWorkspace(): void {
   if (refreshTimer !== undefined) clearTimeout(refreshTimer);
   refreshTimer = undefined;
   pendingSaves.clear();
   GraphPanel.dispose();
+  diagnostics.clear();
+}
+
+export function deactivate(): void {
+  closeWorkspace();
 }
