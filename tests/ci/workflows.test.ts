@@ -620,6 +620,26 @@ describe('CI workflows', () => {
     expect(step?.continueOnError, suites).toBe(false);
   });
 
+  it('typescript-7-1 links 7.1.2, checks the root, then runs the e2e suite', () => {
+    const job = loadJobs('.github/workflows/ci.yml')['typescript-7-1'];
+    expect(job?.name).toBe('TypeScript 7.1');
+    if (!job) return;
+    const link = 'for p in core unplugin cli; do ln -sfn "$(realpath packages/core/node_modules/typescript-native)" "packages/$p/node_modules/typescript"; done';
+    const root = 'test "$(node -p "require(\'typescript\').version")" = 6.0.3';
+    const e2e = 'NEOSYRINGE_EXPECT_BINDING=typescript-native pnpm test:e2e';
+    // The last three steps of the job, in this order: the link, the check of the root, the suite.
+    const last = job.steps.slice(-3);
+    expect(last.map((step) => step.run)).toEqual([link, root, e2e]);
+    expect(last[0]?.name).toBe('Link TypeScript 7.1.2');
+    const existing = runs(job).slice(0, -3);
+    expect(existing, 'the existing steps stay before the link').toContain('pnpm build');
+    expect(existing).toContain('pnpm --filter neosyringe-vscode exec vitest run tests/compilerChoice.test.ts tests/diagnostics-on-ts71.test.ts');
+    for (const step of last) {
+      expect(step.if, step.run).toBeUndefined();
+      expect(step.continueOnError, step.run).toBe(false);
+    }
+  });
+
   it('consumer-types and typescript-6 jobs run the distinct scale commands', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     const consumer = runs(jobs['consumer-types']!);
