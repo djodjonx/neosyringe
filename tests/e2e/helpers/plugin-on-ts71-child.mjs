@@ -9,20 +9,23 @@ import path from 'node:path';
 const [scenario = '', raw = '{}'] = process.argv.slice(2);
 const args = JSON.parse(raw);
 
-/** The ids of the processes below this one, `ps` itself left out: the compiler processes the plugin started. */
+/**
+ * The ids of the processes below this one, `ps` itself left out: the compiler processes the plugin started. A process that ended
+ * and is not yet collected by its parent (state `Z`) is gone: it is left out too.
+ */
 function compilerPids() {
-  const listing = execFileSync('ps', ['-A', '-o', 'pid=,ppid=,comm='], { encoding: 'utf8' });
+  const listing = execFileSync('ps', ['-A', '-o', 'pid=,ppid=,stat=,comm='], { encoding: 'utf8' });
   const parentOf = new Map();
-  const names = new Map();
+  const left = new Set();
   for (const line of listing.split('\n')) {
-    const found = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
+    const found = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line);
     if (found === null) continue;
     parentOf.set(Number(found[1]), Number(found[2]));
-    names.set(Number(found[1]), path.basename(found[3].trim()));
+    if (found[3].startsWith('Z') || path.basename(found[4].trim()) === 'ps') left.add(Number(found[1]));
   }
   const below = [];
   for (const [pid] of parentOf) {
-    if (names.get(pid) === 'ps') continue;
+    if (left.has(pid)) continue;
     for (let at = parentOf.get(pid); at !== undefined; at = parentOf.get(at)) {
       if (at === process.pid) {
         below.push(pid);
@@ -168,11 +171,16 @@ async function golden() {
       const plugin = neoSyringePlugin.vite({ project: args.tsconfig, validation: one.validation });
       try {
         const out = plugin.transform(readFileSync(one.entry, 'utf8'), one.entry);
+        // The usage check of the build runs at its end, as `pluginOutputOf` does: its errors are the build's.
+        plugin.buildEnd();
         row.plugin = typeof out === 'string' ? { code: out, map: null } : out === null || out === undefined ? null : { code: out.code, map: out.map ?? null };
       } catch (error) {
         row.plugin = { error: error instanceof Error ? error.message : String(error) };
-      } finally {
-        plugin.buildEnd();
+        try {
+          plugin.buildEnd();
+        } catch {
+          // The build failed already: its end must only free what it holds.
+        }
       }
       const project = binding.resolveProject({ cwd: args.root, project: args.tsconfig });
       const view = binding.openView({ options: project.options, fileNames: [one.entry] });
@@ -211,6 +219,5 @@ try {
 } catch (error) {
   result = { error: error instanceof Error ? (error.stack ?? error.message) : String(error) };
 }
-process.stdout.write(`\nRESULT ${JSON.stringify(result)}\n`);
-// A compiler process left open must not keep the child alive: it ends with this process.
-process.exit(0);
+// A compiler process left open must not keep the child alive: it ends with this process, once the pipe holds the whole line.
+process.stdout.write(`\nRESULT ${JSON.stringify(result)}\n`, () => process.exit(0));
