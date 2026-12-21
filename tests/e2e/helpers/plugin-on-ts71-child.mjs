@@ -14,6 +14,8 @@ const args = JSON.parse(raw);
  * and is not yet collected by its parent (state `Z`) is gone: it is left out too.
  */
 function compilerPids() {
+  // The `ps` of Git for Windows has no `-A`: processes are not counted there, and the files seen are still reported.
+  if ((process.env.CHILD_PLATFORM ?? process.platform) === 'win32') return [];
   const listing = execFileSync('ps', ['-A', '-o', 'pid=,ppid=,stat=,comm='], { encoding: 'utf8' });
   const parentOf = new Map();
   const left = new Set();
