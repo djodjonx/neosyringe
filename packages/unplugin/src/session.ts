@@ -1,8 +1,8 @@
 import * as path from 'node:path';
 import { cloneGraph, planFileTransform, type FilePlan, type TransformState } from '@djodjonx/neosyringe-core/app';
-import { projectReferencesMessage, referenceListing, resolveProjectConfig } from '@djodjonx/neosyringe-core/analyzer';
+import { projectReferencesMessage, referenceListing } from '@djodjonx/neosyringe-core/analyzer';
 import type { AnalysisContext, AnalysisError, DependencyGraph } from '@djodjonx/neosyringe-core/analyzer';
-import { TSContext, diskFiles, installedCompiler, optionsFingerprint, programOf, type ClassicProgram, type CompilerSession, type ParsedFile, type ProgramView, type SessionOptions, type SourceStore } from '@djodjonx/neosyringe-core/context';
+import { TSContext, diskFiles, optionsFingerprint, programOf, type ClassicProgram, type CompilerSession, type ParsedFile, type ProgramView, type SessionOptions, type SourceStore } from '@djodjonx/neosyringe-core/context';
 import { serializeGraph } from '@djodjonx/neosyringe-ui/serialize';
 import type { SerializableGraph } from '@djodjonx/neosyringe-ui/serialize';
 import {
@@ -172,8 +172,11 @@ function resolveCached(input: SessionInput): ResolvedSessionConfig {
     if (previous.contentStamp === chain) return previous;
     knownChain = chain;
   }
-  const resolved = resolveProjectConfig(input.cwd, input.project);
-  const messages = blockingConfigMessage(resolved.parseErrors, installedCompiler());
+  const resolved = bindingOf().resolveProject({ cwd: input.cwd, project: input.project });
+  const messages = blockingConfigMessage(
+    resolved.parseErrors.map(({ code, text }) => ({ code, messageText: text })),
+    { flattenDiagnosticMessageText: (text) => String(text) },
+  );
   if (messages !== undefined) {
     throw new Error(`${input.errorPrefix}\n  ${messages}`);
   }
@@ -328,7 +331,7 @@ export function trackSourceText(state: SessionState, cwd: string, file: string, 
 /** The roots the tsconfig lists now, or undefined while it cannot be read (the next transform reports that). */
 function currentRoots(cwd: string, project: string | undefined): readonly string[] | undefined {
   try {
-    return resolveProjectConfig(cwd, project).fileNames;
+    return bindingOf().resolveProject({ cwd, project }).fileNames;
   } catch {
     return undefined;
   }
@@ -393,8 +396,8 @@ export function closeProjectSession(state: SessionState, declarations: 'keep' | 
  * The root a build measures its ids from: the project of the session of `environment`, else the project the plugin
  * resolved, else the directory the program was created in.
  */
-export function sessionRoot(state: SessionState, program: { getCurrentDirectory(): string }, environment?: string): string {
-  return state.projects?.get(environment ?? '')?.config.root ?? state.resolved?.root ?? program.getCurrentDirectory();
+export function sessionRoot(state: SessionState, fallback: string, environment?: string): string {
+  return state.projects?.get(environment ?? '')?.config.root ?? state.resolved?.root ?? fallback;
 }
 
 function isProjectParse(fileName: string, root: string): boolean {

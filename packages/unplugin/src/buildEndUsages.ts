@@ -1,6 +1,6 @@
 import { Analyzer, type AnalysisContext, type AnalysisError, type ValidationMode } from '@djodjonx/neosyringe-core/analyzer';
 import { isResolutionUsageError } from '@djodjonx/neosyringe-core/app';
-import { programOf, type ClassicProgram, type CompilerSession } from '@djodjonx/neosyringe-core/context';
+import type { CompilerSession, ProgramView } from '@djodjonx/neosyringe-core/context';
 import { bindingOf } from './compilerBinding';
 import { closeSession, liveSession, openProjectSession, sessionRoot, type SessionState } from './session';
 
@@ -41,27 +41,28 @@ export function usageErrorsAtBuildEnd(
   const used = usageProgram(sourceTexts, state, environment);
   if (!used) return { errors: [], warnings: [], analysisErrors: [] };
   try {
-    return usageReport(used.program, sourceTexts, { root: sessionRoot(state, used.program, environment), validation });
+    return usageReport(used.view, sourceTexts, { root: sessionRoot(state, process.cwd(), environment), validation });
   } finally {
     if (used.transient) closeSession(state, used.transient);
   }
 }
 
-function usageReport(program: ClassicProgram, sourceTexts: Map<string, string>, context: AnalysisContext): BuildEndUsageReport {
-  const analyzer = new Analyzer(program, context);
+function usageReport(view: ProgramView, sourceTexts: Map<string, string>, context: AnalysisContext): BuildEndUsageReport {
+  const analyzer = new Analyzer(view, context);
   const errors: LocatedUsage[] = [];
   const warnings: LocatedUsage[] = [];
-  for (const sourceFile of program.getSourceFiles()) {
-    if (sourceFile.isDeclarationFile) continue;
-    const normalized = sourceFile.fileName.replace(/\\/g, '/');
-    if (!sourceTexts.has(normalized) && !sourceTexts.has(sourceFile.fileName)) continue;
-    const result = analyzer.extractForFile(sourceFile.fileName);
+  for (const sourceFile of view.sourceFiles()) {
+    if (view.syntax.hasFact(sourceFile, 'isDeclarationFile')) continue;
+    const fileName = view.syntax.fileNameOf(sourceFile);
+    const normalized = fileName.replace(/\\/g, '/');
+    if (!sourceTexts.has(normalized) && !sourceTexts.has(fileName)) continue;
+    const result = analyzer.extractForFile(fileName);
     for (const error of result.errors) {
       const located: LocatedUsage = {
-        file: sourceFile.fileName,
+        file: fileName,
         line: error.line,
         character: error.character,
-        text: `${error.message} at ${sourceFile.fileName}:${error.line + 1}:${error.character + 1}`,
+        text: `${error.message} at ${fileName}:${error.line + 1}:${error.character + 1}`,
         error,
       };
       if (isResolutionUsageError(error)) {
@@ -93,7 +94,7 @@ function sortLocated(items: LocatedUsage[]): void {
 export { isResolutionUsageError };
 
 /**
- * The Program the usage check reads. A plugin that transformed files has a project session for the environment:
+ * The view the usage check reads. A plugin that transformed files has a project session for the environment:
  * its snapshot is the Program the transforms analysed, every root and every overlay, and no second one is built.
  * It is the same Program only when every usage file is already held by the session: a file the session does not
  * hold (a file with only a `resolve(` call, which no transform analysed) is added as a root and the session builds
@@ -105,12 +106,12 @@ function usageProgram(
   sourceTexts: Map<string, string>,
   state: SessionState,
   environment: string | undefined,
-): { program: ClassicProgram; transient: CompilerSession | undefined } | undefined {
+): { view: ProgramView; transient: CompilerSession | undefined } | undefined {
   if (sourceTexts.size === 0) return undefined;
   const session = liveSession(state, environment);
   if (session) {
     for (const file of sourceTexts.keys()) session.addRoot(file);
-    return { program: programOf<ClassicProgram>(session.view()), transient: undefined };
+    return { view: session.view(), transient: undefined };
   }
   const cwd = process.cwd();
   const transient = openProjectSession(state, { root: cwd, options: state.resolved?.options ?? bindingOf().defaultOptions(), fileNames: [] }, {
@@ -121,7 +122,7 @@ function usageProgram(
       transient.update(file, text);
       transient.addRoot(file);
     }
-    return { program: programOf<ClassicProgram>(transient.view()), transient };
+    return { view: transient.view(), transient };
   } catch (error) {
     closeSession(state, transient);
     throw error;

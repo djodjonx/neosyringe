@@ -36,7 +36,12 @@ export function createSharedProcess(load: () => NativeCompiler): SharedProcess {
     const live = api;
     api = undefined;
     process.off('exit', stop);
-    live?.close();
+    try {
+      live?.close();
+    } catch (error) {
+      // A process that is gone already (the host exits and takes its children with it) has nothing left to end.
+      if (!isProcessFailure(error)) throw error;
+    }
   };
   const start = (): NativeApi => {
     if (api) return api;
