@@ -26,6 +26,7 @@ import {
 // The plugin runs in a child (helpers/plugin-on-ts71-child.mjs) in a sandbox: copies of the built dist of the plugin, core, ui and
 // neosyringe, beside a `typescript` that is the 7.1.2 package of core (`native`) or the TypeScript of the workspace (`classic`).
 // Whatever this process links, the child reads that compiler. The stored golden files are only read. Needs `pnpm build`.
+// A native build holds two compiler processes: the shared one of the binding (config, parse, resolution) and the one of the session.
 // Compiler processes are counted with `ps` inside the child, at the end of the transform, in its error path and after the
 // first run of a watch, where the session is open; and after the build, the failure and the close of the server.
 
@@ -69,7 +70,7 @@ describe('the plugin on TypeScript 7.1.2', () => {
       version: '7.1.2',
       binding: 'typescript-native',
       failed: false,
-      compilerProcesses: 1,
+      compilerProcesses: 2,
       generatedContainerInOutput: true,
     });
   }, SLOW);
@@ -146,7 +147,7 @@ describe('the plugin on TypeScript 7.1.2', () => {
     }
     const live = (failed: boolean, during: number) => ({ failed, during, after: 0 });
     expect(seen).toEqual({
-      native: { build: live(false, 1), failure: live(true, 1), watch: live(false, 1) },
+      native: { build: live(false, 2), failure: live(true, 2), watch: live(false, 2) },
       classic: { build: live(false, 0), failure: live(true, 0), watch: live(false, 0) },
     });
   }, SLOW);
