@@ -1,0 +1,5 @@
+Analyzing project: <repo>/packages/cli/tests/fixtures/host-output/token-project/tsconfig.json
+🔍 Validating all dependency containers...
+Analysed 3 file(s), 1 container(s).
+tokens manifest written to: <repo>/packages/cli/tests/fixtures/host-output/token-project/host-output-tokens.json
+✅ Validation passed! No errors found.

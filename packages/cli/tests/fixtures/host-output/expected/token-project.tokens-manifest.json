@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "packageName": "@djodjonx/neosyringe-cli",
+  "contractVersion": "contract-seven",
+  "tokens": [
+    {
+      "exportPath": "tests/fixtures/host-output/token-project/types/token.d.ts",
+      "exportName": "UserToken",
+      "runtimeKey": "User_5e9e902e",
+      "descriptor": "v1|named|src/user.ts|User|",
+      "typeExport": {
+        "exportPath": "tests/fixtures/host-output/token-project/types/user.d.ts",
+        "exportName": "User"
+      }
+    }
+  ]
+}

@@ -15,6 +15,8 @@ import { PROJECTS, REPO, capture, doctorEnvironment, normalize, stored, treeOf, 
 // A5 doctor names typescript-native on 7.1.2 and typescript-classic in-process
 // A6 the 7.1.2 run resolves typescript 7.1.2 beside the copied CLI
 // A8 doctor reads the tsconfig on 7.1.2
+// T1 the tokens manifest of a project that exports a useInterface token equals the stored and the workspace outputs on 7.1.2
+// T2 a token whose declaration file does not export it fails with PER_FILE_DECLARATION on 7.1.2 as on the workspace TypeScript
 // A3 and A4 hold on the base: they are pins, run by the job `TypeScript 7.1`.
 //
 // The CLI is the built `dist/index.mjs`, copied with core and ui into a temporary `node_modules` whose `typescript` is the 7.1.2
@@ -23,6 +25,8 @@ import { PROJECTS, REPO, capture, doctorEnvironment, normalize, stored, treeOf, 
 
 const EXPECTED = path.join(REPO, 'packages/cli/tests/fixtures/host-output/expected');
 const TWO_ERRORS = path.join(REPO, 'packages/cli/tests/fixtures/host-output/two-errors-project');
+const TOKEN_PROJECT = path.join(REPO, 'packages/cli/tests/fixtures/host-output/token-project');
+const TOKEN_STALE_PROJECT = path.join(REPO, 'packages/cli/tests/fixtures/host-output/token-stale-project');
 const SLOW = 300_000;
 const ENDS_BEFORE = 120_000;
 const ps = promisify(execFile);
@@ -181,6 +185,43 @@ it('one and two missing dependencies give the same message, position and exit co
     expect(seven.stderr.match(/NEO_MISSING_PROVIDER/g)?.length, `${label}: NEO_MISSING_PROVIDER count`).toBe(errors);
     expect(seven.stderr, `${label}: position`).toMatch(/src\/app\.ts:\d+:\d+ error NEO_MISSING_PROVIDER/);
   }
+});
+
+it('the tokens manifest of a project that exports a useInterface token equals the workspace output on 7.1.2', { timeout: SLOW }, async () => {
+  const argv = [...MANIFEST, '--contract-version', 'contract-seven'];
+  const base = path.join(EXPECTED, 'token-project.tokens-manifest');
+  let manifest: string | undefined;
+  const seven = onSeven(TOKEN_PROJECT, argv, () => {
+    const file = path.join(TOKEN_PROJECT, 'host-output-tokens.json');
+    manifest = existsSync(file) ? normalize(readFileSync(file, 'utf8')) : undefined;
+  });
+  const scratch = realpathSync(mkdtempSync(path.join(tmpdir(), 'cli-on-ts71-token-')));
+  try {
+    const target = path.join(scratch, 'token-project.json');
+    const workspace = await capture(TOKEN_PROJECT, argv);
+    await capture(TOKEN_PROJECT, [...MANIFEST.slice(0, 1), target, ...argv.slice(2)]);
+    const workspaceManifest = existsSync(target) ? normalize(readFileSync(target, 'utf8')) : undefined;
+    expect(seven.stderr, 'stderr').toBe(stored(`${base}.stderr`));
+    expect(`${seven.exitCode}\n`, 'exit code').toBe(stored(`${base}.exit`));
+    expect(seven.stdout, 'stdout').toBe(stored(`${base}.stdout`));
+    expect(manifest, 'manifest file').toBe(stored(`${base}.json`));
+    expect(manifest, 'the manifest lists UserToken').toContain('"exportName": "UserToken"');
+    expect(seven.stdout, 'stdout of the workspace run').toBe(workspace.stdout);
+    expect(manifest, 'manifest of the workspace run').toBe(workspaceManifest);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+it('a token whose declaration file does not export it fails with PER_FILE_DECLARATION on 7.1.2 as on the workspace TypeScript', { timeout: SLOW }, async () => {
+  const argv = [...MANIFEST, '--contract-version', 'contract-seven'];
+  const seven = onSeven(TOKEN_STALE_PROJECT, argv);
+  const workspace = await capture(TOKEN_STALE_PROJECT, argv);
+  expect(workspace.exitCode, 'workspace exit code').toBe(1);
+  expect(workspace.stderr, 'workspace message').toContain('per-file declaration emit required (tests/fixtures/host-output/token-stale-project/types/token.d.ts#UserToken)');
+  expect(seven.exitCode, 'exit code').toBe(workspace.exitCode);
+  expect(seven.stderr, 'stderr').toBe(workspace.stderr);
+  expect(seven.stdout, 'stdout').toBe(workspace.stdout);
 });
 
 it.skipIf(process.platform === 'win32')('the process ends after a success and after a failure and leaves no compiler process', { timeout: ENDS_BEFORE + 30_000 }, async () => {
