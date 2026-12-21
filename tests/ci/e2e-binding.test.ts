@@ -123,6 +123,32 @@ describe('the e2e suite on the binding the job expects', () => {
     expect(problems).toEqual([]);
   });
 
+  it('a call of collectTokenEntries in tests/e2e hands it the parse of the binding', () => {
+    // Without a 4th argument the declarations are read with the TypeScript module of core: on 7.1.2 that parse is not a compiler
+    // module any more, and the tokens manifest of a native view fails with `Reflect.get called on non-object`.
+    const problems: string[] = [];
+    let calls = 0;
+    for (const { file, text } of sources()) {
+      const body = code(text);
+      for (const match of body.matchAll(/\bcollectTokenEntries\(/g)) {
+        calls += 1;
+        let depth = 1;
+        let at = (match.index ?? 0) + match[0].length;
+        const args: string[] = [''];
+        for (; at < body.length && depth > 0; at += 1) {
+          const char = body[at] as string;
+          if ('([{'.includes(char)) depth += 1;
+          else if (')]}'.includes(char)) depth -= 1;
+          if (depth === 1 && char === ',') args.push('');
+          else if (depth > 0) args[args.length - 1] += char;
+        }
+        if (!/\bparseFile\b/.test(args[3] ?? '')) problems.push(`${file}: collectTokenEntries(${args.map((arg) => arg.trim()).join(', ')}) has no parseFile of the binding`);
+      }
+    }
+    expect(calls, 'the calls of collectTokenEntries in tests/e2e').toBeGreaterThan(0);
+    expect(problems).toEqual([]);
+  });
+
   it('each e2e file with an Analyzer opens it through program-view', () => {
     const all = sources().filter(({ file }) => file.endsWith('.ts'));
     const byFile = new Map(all.map((source) => [source.file, source]));
