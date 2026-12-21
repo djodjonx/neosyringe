@@ -395,6 +395,14 @@ jobs:
       - name: Consumer distribution on TypeScript 7.1.2
         run: node scripts/ci/consumer-dist.mjs --typescript 7.1.2
 
+      # The plugin runs in a child on a copy of its dist beside the 7.1.2 package: the workspace compiler stays 6.0.3.
+      - name: Plugin on TypeScript 7.1.2
+        run: pnpm exec vitest run tests/e2e/plugin-on-ts71.test.ts
+
+      # setup-examples links the 7.1.2 package of core as `typescript` and reads the binding of each project.
+      - name: Examples on TypeScript 7.1.2
+        run: NEOSYRINGE_EXPECT_BINDING=typescript-native pnpm exec vitest run tests/ci/setup-examples.test.ts -t "each example"
+
   examples:
     name: Framework examples
     runs-on: ubuntu-latest

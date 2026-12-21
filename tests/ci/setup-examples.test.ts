@@ -248,10 +248,18 @@ function versionOf(directory: string): string {
   return (JSON.parse(readFileSync(path.join(directory, 'package.json'), 'utf8')) as { version: string }).version;
 }
 
+/**
+ * The job `TypeScript 7.1` names the binding the six bundler projects must read with. For `typescript-native` they get the 7.1.2
+ * package of core as their `typescript`; the tsc project needs the repository's own compiler for ts-patch and stays out.
+ */
+const EXPECTED_BINDING = process.env.NEOSYRINGE_EXPECT_BINDING;
+const NATIVE = EXPECTED_BINDING === 'typescript-native';
+const BUILT = NATIVE ? EXAMPLES.filter((name) => name !== 'tsc') : EXAMPLES;
+
 /** The toolchains linked from this repository, by package name. TypeScript is the repository's own, copied into the tsc project. */
 function linkedToolchains(): Record<string, string> {
   return {
-    typescript: path.join(root, 'node_modules/typescript'),
+    typescript: NATIVE ? realpathSync(path.join(root, 'packages/core/node_modules/typescript-native')) : path.join(root, 'node_modules/typescript'),
     vite: modules('vite'),
     rollup: modules('rollup'),
     rolldown: modules('rolldown'),
@@ -381,7 +389,7 @@ describe('setup examples', () => {
 
   it('each example builds and runs', () => {
     installWorkspaceOnce();
-    for (const name of EXAMPLES) {
+    for (const name of BUILT) {
       const project = path.join(ws, 'projects', name);
       cpSync(path.join(root, SETUP, name), project, { recursive: true });
       if (name === 'tsc') patchTypescript(project);
@@ -394,18 +402,20 @@ describe('setup examples', () => {
     }
     // The versions the builds used are inside the ranges the examples declare.
     const provided = providedVersions();
-    for (const name of EXAMPLES) {
+    // The examples declare the TypeScript 5.9 range of the repository: a job on 7.1.2 does not hold them to it.
+    for (const name of BUILT) {
       const manifest = JSON.parse(read(`${SETUP}/${name}/package.json`)) as Manifest;
-      expect(rangeProblems(name, manifest, provided, PACKED), name).toEqual([]);
+      const problems = rangeProblems(name, manifest, provided, PACKED).filter((problem) => !NATIVE || !problem.startsWith(`${name}: typescript `));
+      expect(problems, name).toEqual([]);
     }
     // The tsc project built with the patched copy: its `.bin/tsc` is a link to it.
-    expect(lstatSync(path.join(ws, 'projects/tsc/node_modules/.bin/tsc')).isSymbolicLink()).toBe(true);
+    if (!NATIVE) expect(lstatSync(path.join(ws, 'projects/tsc/node_modules/.bin/tsc')).isSymbolicLink()).toBe(true);
   }, 20 * BUILD_TIMEOUT);
 
   // The job `TypeScript 7.1` sets NEOSYRINGE_EXPECT_BINDING: the six bundler projects then build on the 7.1.2 package of core.
-  it.skipIf(process.env.NEOSYRINGE_EXPECT_BINDING === undefined)('each example reads with the binding the job names', () => {
+  it.skipIf(EXPECTED_BINDING === undefined)('each example reads with the binding the job names', () => {
     installWorkspaceOnce();
-    const expected = process.env.NEOSYRINGE_EXPECT_BINDING;
+    const expected = EXPECTED_BINDING;
     const names = EXAMPLES.filter((name) => name !== 'tsc');
     // What the plugin of the project reads: core as the plugin resolves it, and the compiler core resolves beside it.
     const script = [

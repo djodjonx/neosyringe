@@ -1,6 +1,7 @@
 import type { ValidationMode } from '@djodjonx/neosyringe-core/analyzer';
 import { resolveDebugFlag, resolveTestOverridesFlag } from '@djodjonx/neosyringe-core/generator';
 import { canonicalPath } from './analysisCache';
+import { selectedBinding } from './compilerBinding';
 import type { FoldedModule } from './foldedMap';
 import type { FilterMemo } from './markerUtils';
 import { closeProjectSession, programFileName, type SessionState } from './session';
@@ -154,6 +155,10 @@ export function closeInstance(host: PluginHost, declarations: 'keep' | 'free'): 
   host.state.collisions?.clear();
   closeSession(host, declarations);
   host.foldedModules.clear();
+  // The compiler process the binding reads with (config, parse, resolution) is the host's to end: the native one is a child
+  // process that would otherwise live until this process exits. A read after this starts it again.
+  const picked = selectedBinding();
+  if (!('unsupported' in picked)) picked.binding.close?.();
 }
 
 /** Vite: the modules that depend on `file` are hard-invalidated in the module graph of the environment of `context`. */

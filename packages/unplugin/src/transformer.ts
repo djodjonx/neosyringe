@@ -156,7 +156,7 @@ export default function neoSyringeTransformer(
 
   // A resolve / resolveAll / resolveMany call is checked against its container once every file is known,
   // as the bundler plugin does at buildEnd. The same snapshot answers for the whole program.
-  const usageErrors = canReachNeoSyringe ? resolutionUsageErrors(analysisProgram, sessionRoot(state, analysisProgram)) : [];
+  const usageErrors = canReachNeoSyringe ? resolutionUsageErrors(analysisProgram, sessionRoot(state, analysisProgram.getCurrentDirectory())) : [];
   for (const error of usageErrors) {
     diagnostics.push(toTsDiagnostic(tsInstance, error, fileNamed(analysisProgram, error.origin.file)));
   }
