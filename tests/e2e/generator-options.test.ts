@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { Analyzer } from '../../packages/core/src/analyzer/index';
 import { Generator, GraphValidator, snapshotOfFiles, type GeneratorOptions } from '../../packages/core/src/generator/index';
 import { DEBUGS, EMITTERS, EXPECTED_DIR, GOLDEN_ROOT, goldenCases, portable, type Debug, type Emitter, type GoldenCase } from './helpers/golden-corpus';
-import { programOf } from './helpers/golden-outputs';
+import { viewOf } from './helpers/golden-outputs';
+import { closeView } from './helpers/program-view';
 
 // #317: the generator is built from a graph and one object of named options. The stored texts of the golden corpus (#311) are
 // the reference: an option object that holds the values of the corpus gives the stored text, whatever the order it is written in.
@@ -24,24 +25,28 @@ function storedText(golden: GoldenCase, variant: string): string {
 
 /** The output of every container of the case, as the corpus writes it, with the generator built by `build`. */
 function renderedBy(golden: GoldenCase, build: (graph: Graph, paths: Pick<GeneratorOptions, 'outputDir' | 'identity' | 'provenance'>) => Generator): string {
-  const program = programOf(golden);
-  const outputDir = path.join(EXPECTED_DIR, golden.name);
-  const analyzer = new Analyzer(program, { root: GOLDEN_ROOT, validation: validationOf(golden) });
-  const snapshot = snapshotOfFiles(new Map(program.getSourceFiles().map((file) => [file.fileName, file.text])));
+  const view = viewOf(golden);
   const parts: string[] = [];
-  let graphs: ReturnType<Analyzer['extractAll']> = [];
   try {
-    graphs = analyzer.extractAll();
-  } catch (error) {
-    parts.push(`// refused: ${portable(error instanceof Error ? error.message : String(error)).split('\n')[0]}\n`);
-  }
-  for (const graph of graphs) {
+    const outputDir = path.join(EXPECTED_DIR, golden.name);
+    const analyzer = new Analyzer(view, { root: GOLDEN_ROOT, validation: validationOf(golden) });
+    const snapshot = snapshotOfFiles(new Map(view.sourceFiles().map((file) => [view.syntax.fileNameOf(file), view.syntax.fullTextOf(file)])));
+    let graphs: ReturnType<Analyzer['extractAll']> = [];
     try {
-      new GraphValidator().validate(graph);
-      parts.push(build(graph, { outputDir, identity: { root: GOLDEN_ROOT }, provenance: { snapshot } }).generateRendered().code);
+      graphs = analyzer.extractAll();
     } catch (error) {
       parts.push(`// refused: ${portable(error instanceof Error ? error.message : String(error)).split('\n')[0]}\n`);
     }
+    for (const graph of graphs) {
+      try {
+        new GraphValidator().validate(graph);
+        parts.push(build(graph, { outputDir, identity: { root: GOLDEN_ROOT }, provenance: { snapshot } }).generateRendered().code);
+      } catch (error) {
+        parts.push(`// refused: ${portable(error instanceof Error ? error.message : String(error)).split('\n')[0]}\n`);
+      }
+    }
+  } finally {
+    closeView(view);
   }
   return portable(parts.join('\n'));
 }

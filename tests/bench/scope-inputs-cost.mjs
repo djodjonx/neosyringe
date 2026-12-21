@@ -2,6 +2,7 @@
 // The functional check runs before any sample. A wrong value or a scope that keeps its inputs stops the run.
 // Smoke: node tests/bench/scope-inputs-cost.mjs  (NEOSYRINGE_BENCH_SAMPLES, default 1 when imported)
 import { createRequire } from 'node:module';
+import { openView, optionsFrom } from './lib/binding-view.mjs';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import path from 'node:path';
@@ -29,40 +30,31 @@ function repoRoot() {
 
 async function loadCore(root) {
   const distDir = path.resolve(root, process.env.NEOSYRINGE_BENCH_CORE_DIST || 'packages/core/dist');
-  const require = createRequire(path.join(root, 'packages/unplugin/package.json'));
-  const ts = require('typescript');
+  // The TypeScript of the repository root, for transpiling; core reads programs with its own binding.
+  const ts = createRequire(path.join(root, 'package.json'))('typescript');
+  const { selectBinding } = await import(pathToFileURL(path.join(distDir, 'TSContext.mjs')).href);
+  const picked = selectBinding();
+  if ('unsupported' in picked) throw new Error(picked.unsupported);
   const analyzer = await import(pathToFileURL(path.join(distDir, 'analyzer/index.mjs')).href);
   const generator = await import(pathToFileURL(path.join(distDir, 'generator/index.mjs')).href);
-  return { ts, Analyzer: analyzer.Analyzer, Generator: generator.Generator };
+  return { ts, binding: picked.binding, Analyzer: analyzer.Analyzer, Generator: generator.Generator };
 }
 
-function programOf(ts, source) {
+function viewOf(binding, source) {
   const fileName = '/virtual/neosyringe-scope-bench.ts';
   const stubName = '/virtual/neosyringe-marker-stub.ts';
-  const options = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, strict: true, noImplicitAny: false };
-  const sources = new Map([
+  const files = new Map([
     [fileName, source],
     [stubName, [
       'export function defineBuilderConfig<T>(config: T): T { return config; }',
       'export function useInterface<T>(): T { return undefined as T; }',
     ].join('\n')],
   ]);
-  const host = ts.createCompilerHost(options);
-  const read = host.getSourceFile.bind(host);
-  const fileExists = host.fileExists.bind(host);
-  host.getSourceFile = (name, languageVersion, onError, shouldCreateNewSourceFile) => {
-    const text = sources.get(name);
-    if (text !== undefined) return ts.createSourceFile(name, text, languageVersion, true);
-    return read(name, languageVersion, onError, shouldCreateNewSourceFile);
-  };
-  host.fileExists = (name) => sources.has(name) || fileExists(name);
-  host.resolveModuleNames = (moduleNames, containingFile) => moduleNames.map((moduleName) => {
-    if (moduleName === '@djodjonx/neosyringe') {
-      return { resolvedFileName: stubName, extension: ts.Extension.Ts, isExternalLibraryImport: false };
-    }
-    return ts.resolveModuleName(moduleName, containingFile, options, host).resolvedModule;
+  const options = optionsFrom(binding, {
+    target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler', strict: true, noImplicitAny: false,
+    paths: { '@djodjonx/neosyringe': [stubName] },
   });
-  return ts.createProgram([fileName], options, host);
+  return openView(binding, { files, roots: [fileName], options });
 }
 
 function valuesSource(count) {
@@ -108,7 +100,14 @@ function sourceOf(name) {
 
 function buildModule(core, name) {
   const text = sourceOf(name);
-  const graphs = new core.Analyzer(programOf(core.ts, text), { root: process.cwd(), validation: 'strict' }).extractAll();
+  const view = viewOf(core.binding, text);
+  let graphs;
+  try {
+    graphs = new core.Analyzer(view, { root: process.cwd(), validation: 'strict' }).extractAll();
+  } finally {
+    view.close();
+    core.binding.close?.();
+  }
   const graph = graphs[0];
   if (!graph) throw new Error(`${name}: no container`);
   const messages = [...(graph.errors ?? [])].filter((error) => error.severity !== 'warning').map((error) => error.message);

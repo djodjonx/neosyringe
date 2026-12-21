@@ -35,13 +35,16 @@ import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const coreRequire = createRequire(resolve(root, 'packages/core/package.json'));
 const unpluginRequire = createRequire(resolve(root, 'packages/unplugin/package.json'));
-const ts = coreRequire('typescript');
+// The TypeScript of the repository root, for the script's own reads (transpile, member kinds). Core reads with its own binding.
+const ts = createRequire(resolve(root, 'package.json'))('typescript');
 const esbuild = unpluginRequire('esbuild');
 const plugin = unpluginRequire('./dist/index.cjs');
 
 const { Analyzer } = await import(pathToFileURL(resolve(root, 'packages/core/dist/analyzer/index.mjs')).href);
 const { Generator } = await import(pathToFileURL(resolve(root, 'packages/core/dist/generator/index.mjs')).href);
 const { memberKindOf } = await import(pathToFileURL(resolve(root, 'packages/core/dist/app/testing.mjs')).href);
+const { selectBinding } = await import(pathToFileURL(resolve(root, 'packages/core/dist/TSContext.mjs')).href);
+const { optionsFrom, openView } = await import(pathToFileURL(resolve(root, 'tests/bench/lib/binding-view.mjs')).href);
 
 const FIXTURE = resolve(root, 'virtual-t17-size/fixture.ts').replace(/\\/g, '/');
 const PROVIDERS = 12;
@@ -123,20 +126,20 @@ function containerSource(providers, option, tag, disposable = false) {
 
 /** Every container of the fixture file, in source order. `option` is a line, or a function of the container's tag. */
 function analyzeAll(providers = PROVIDERS, option = '', containers = 1, disposable = false) {
-  const options = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, strict: true, noImplicitAny: false };
-  const host = ts.createCompilerHost(options);
-  const read = host.getSourceFile.bind(host);
-  const exists = host.fileExists.bind(host);
+  const picked = selectBinding();
+  if ('unsupported' in picked) throw new Error(picked.unsupported);
+  const { binding } = picked;
   const text = fixtureSource(providers, option, containers, disposable);
-  host.getSourceFile = (fileName, languageVersion, onError, shouldCreate) => (
-    fileName === FIXTURE ? ts.createSourceFile(fileName, text, languageVersion, true) : read(fileName, languageVersion, onError, shouldCreate)
-  );
-  host.fileExists = (fileName) => fileName === FIXTURE || exists(fileName);
-  host.resolveModuleNames = (names, containing) => names.map((name) => ts.resolveModuleName(name, containing, options, host).resolvedModule);
-  const program = ts.createProgram([FIXTURE], options, host);
-  const graphs = new Analyzer(program, { root: process.cwd(), validation: 'strict' }).extractAll();
-  if (graphs.length !== containers) throw new Error(`expected ${containers} container${containers === 1 ? '' : 's'}, got ${graphs.length}`);
-  return graphs;
+  const options = optionsFrom(binding, { target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler', strict: true, noImplicitAny: false });
+  const view = openView(binding, { files: new Map([[FIXTURE, text]]), options });
+  try {
+    const graphs = new Analyzer(view, { root: process.cwd(), validation: 'strict' }).extractAll();
+    if (graphs.length !== containers) throw new Error(`expected ${containers} container${containers === 1 ? '' : 's'}, got ${graphs.length}`);
+    return graphs;
+  } finally {
+    view.close();
+    binding.close?.();
+  }
 }
 
 function analyze(providers = PROVIDERS, option = '') {
@@ -192,7 +195,6 @@ async function bundle(files, minify) {
         module: 'ESNext',
         moduleResolution: 'bundler',
         strict: true,
-        baseUrl: '.',
         paths: { '@djodjonx/neosyringe': [syringe] },
       },
       include: ['**/*.ts'],

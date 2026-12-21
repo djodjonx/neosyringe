@@ -1,6 +1,8 @@
 import path from 'node:path';
 import ts from 'typescript';
 import { assertDistFresh } from './execute-fixture';
+import { closeView, openProgramView, optionsFrom } from './program-view';
+import type { CompilerBinding, ProgramView } from '../../../packages/core/src/compiler';
 
 // Runs the built core with `validation: 'compatible'`. The plugin has no such path:
 // packages/unplugin/src/session.ts:527 builds its Analyzer without options.
@@ -20,9 +22,14 @@ interface CompatGraph {
 }
 
 interface CoreAnalyzerModule {
-  Analyzer: new (program: ts.Program, context: { root: string; validation: 'strict' | 'compatible' }) => {
+  Analyzer: new (program: ProgramView, context: { root: string; validation: 'strict' | 'compatible' }) => {
     extractAll(): CompatGraph[];
   };
+}
+
+/** The built core selects its binding from the compiler it finds, as the plugin and the CLI do. */
+interface CoreContextModule {
+  selectBinding(): { binding: CompilerBinding } | { unsupported: string };
 }
 
 interface CoreGeneratorModule {
@@ -32,27 +39,19 @@ interface CoreGeneratorModule {
   ) => { generate(): string; generateInstantiation(): string };
 }
 
-function programFor(source: string): ts.Program {
-  const options: ts.CompilerOptions = {
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
+/** The program of `source` as the binding of the built core reads it. */
+function viewFor(binding: CompilerBinding, source: string): ProgramView {
+  const options = optionsFrom({
+    target: 'ES2022',
+    module: 'ESNext',
+    moduleResolution: 'bundler',
     strict: true,
     noEmit: true,
     skipLibCheck: true,
     types: [],
-    baseUrl: process.cwd(),
-    paths: { '@djodjonx/neosyringe': ['packages/neosyringe/src'] },
-  };
-  const host = ts.createCompilerHost(options);
-  const read = host.getSourceFile.bind(host);
-  host.getSourceFile = (fileName, languageVersion, onError, shouldCreate) => (
-    fileName === COMPAT_FILE
-      ? ts.createSourceFile(fileName, source, languageVersion, true)
-      : read(fileName, languageVersion, onError, shouldCreate)
-  );
-  host.fileExists = (fileName) => fileName === COMPAT_FILE || ts.sys.fileExists(fileName);
-  return ts.createProgram([COMPAT_FILE], options, host);
+    paths: { '@djodjonx/neosyringe': [path.join(process.cwd(), 'packages/neosyringe/src')] },
+  }, binding);
+  return openProgramView({ files: { [COMPAT_FILE]: source }, roots: [COMPAT_FILE], options }, binding);
 }
 
 /** Analyzes with `validation: 'compatible'`, generates like the plugin does, runs `run()`. */
@@ -60,7 +59,17 @@ export async function executeCompatible(source: string, testOverrides: boolean):
   assertDistFresh(path.join(process.cwd(), 'packages/core/dist/analyzer/index.mjs'), path.join(process.cwd(), 'packages/core/src'));
   const analyzerModule = await import('../../../packages/core/dist/analyzer/index.mjs') as unknown as CoreAnalyzerModule;
   const generatorModule = await import('../../../packages/core/dist/generator/index.mjs') as unknown as CoreGeneratorModule;
-  const graphs = new analyzerModule.Analyzer(programFor(source), { root: process.cwd(), validation: 'compatible' }).extractAll();
+  const contextModule = await import('../../../packages/core/dist/TSContext.mjs') as unknown as CoreContextModule;
+  const picked = contextModule.selectBinding();
+  if ('unsupported' in picked) throw new Error(picked.unsupported);
+  const view = viewFor(picked.binding, source);
+  let graphs: CompatGraph[];
+  try {
+    graphs = new analyzerModule.Analyzer(view, { root: process.cwd(), validation: 'compatible' }).extractAll();
+  } finally {
+    closeView(view);
+    picked.binding.close?.();
+  }
   const all = graphs.flatMap((graph) => graph.errors ?? []);
   const errors = all.filter((error) => error.severity !== 'warning').map((error) => error.message);
   if (errors.length > 0) return { phase: 'build', errors };

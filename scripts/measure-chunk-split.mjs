@@ -23,7 +23,8 @@ import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const coreRequire = createRequire(resolve(root, 'packages/core/package.json'));
 const unpluginRequire = createRequire(resolve(root, 'packages/unplugin/package.json'));
-const ts = coreRequire('typescript');
+// The TypeScript of the repository root: core and the plugin may hold another one (7.1.2 in the job `TypeScript 7.1`).
+const ts = createRequire(resolve(root, 'package.json'))('typescript');
 const esbuild = unpluginRequire('esbuild');
 const rollup = unpluginRequire('rollup');
 const plugin = unpluginRequire('./dist/index.cjs');
@@ -274,7 +275,6 @@ function tsconfigText() {
       module: 'ESNext',
       moduleResolution: 'bundler',
       strict: true,
-      baseUrl: '.',
       paths: { '@djodjonx/neosyringe': [syringe] },
     },
     include: ['**/*.ts'],

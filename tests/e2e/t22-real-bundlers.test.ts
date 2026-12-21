@@ -262,7 +262,7 @@ describe('T22 bundler alias', () => {
   it('builds the same project when the alias is in tsconfig paths', async () => {
     const built = await buildWithVite(aliasProject(), {
       alias: { '@': 'src' },
-      paths: { '@/*': ['src/*'] },
+      paths: { '@/*': ['./src/*'] },
       entry: 'src/container.ts',
     });
     expect(await runBundle(built.code)).toBe(1);
@@ -302,7 +302,6 @@ function options(strict: boolean): string {
     module: 'ESNext',
     moduleResolution: 'bundler',
     strict,
-    baseUrl: '.',
     paths: { '@djodjonx/neosyringe': [syringe] },
   });
 }

@@ -461,7 +461,8 @@ export const requests = defineBuilderConfig({
 const mode = process.argv[2];
 const root = process.cwd();
 const req = createRequire(pathToFileURL(path.join(root, 'packages/unplugin/package.json')).href);
-const ts = req('typescript');
+// The output is compiled with the TypeScript of the repository root: req is the plugin's, which holds 7.1.2 in the job.
+const ts = createRequire(pathToFileURL(path.join(root, 'package.json')).href)('typescript');
 const { neoSyringePlugin } = await import(pathToFileURL(path.join(root, 'packages/unplugin/dist/index.mjs')).href);
 const plugin = neoSyringePlugin.vite({
   project: path.join(root, 'tests/e2e/fixtures/tsconfig.harness.json'),

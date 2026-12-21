@@ -407,6 +407,17 @@ jobs:
       - name: Extension on TypeScript 7.1.2
         run: pnpm --filter neosyringe-vscode exec vitest run tests/compilerChoice.test.ts tests/diagnostics-on-ts71.test.ts
 
+      # Core, the plugin and the CLI read the 7.1.2 package beside them; the root `typescript`, which the tests keep for their own helpers, stays 6.0.3.
+      - name: Link TypeScript 7.1.2
+        run: for p in core unplugin cli; do ln -sfn "$(realpath packages/core/node_modules/typescript-native)" "packages/$p/node_modules/typescript"; done
+
+      - name: Check the root TypeScript is 6.0.3
+        run: test "$(node -p "require('typescript').version")" = 6.0.3
+
+      # tests/e2e/helpers/expect-binding.ts fails each file whose core does not select this binding.
+      - name: Run the e2e suite on TypeScript 7.1.2
+        run: NEOSYRINGE_EXPECT_BINDING=typescript-native pnpm test:e2e
+
   examples:
     name: Framework examples
     runs-on: ubuntu-latest

@@ -8,7 +8,8 @@ import { buildJsonReport } from '../../packages/cli/src/report';
 import { buildErrorOf, formatBuildErrors, type NeoBuildError } from '../../packages/unplugin/src/buildErrors';
 import { buildViteAt } from './helpers/bundler-builds';
 import { GOLDEN_ROOT, REPO_ROOT, goldenCases } from './helpers/golden-corpus';
-import { programOf } from './helpers/golden-outputs';
+import { viewOf } from './helpers/golden-outputs';
+import { closeView } from './helpers/program-view';
 import { holdsCompilerObject, located } from './helpers/plain-error';
 
 // #326: the same error holds the same plain position in every host. Acceptance line -> test:
@@ -18,12 +19,16 @@ import { holdsCompilerObject, located } from './helpers/plain-error';
 
 const SLOW = 300_000;
 
-function errorsOf(name: string): { errors: AnalysisError[]; program: ts.Program } {
+function errorsOf(name: string): { errors: AnalysisError[] } {
   const golden = goldenCases().find((candidate) => candidate.name === name);
   if (golden === undefined) throw new Error(`no corpus case ${name}`);
-  const program = programOf(golden);
+  const view = viewOf(golden);
   const validation = name === 'diag-NEO_CLOSED_REQUIRES_STRICT' ? 'compatible' : 'strict';
-  return { errors: new Analyzer(program, { root: GOLDEN_ROOT, validation }).extractAllErrors(), program };
+  try {
+    return { errors: new Analyzer(view, { root: GOLDEN_ROOT, validation }).extractAllErrors() };
+  } finally {
+    closeView(view);
+  }
 }
 
 const trees: string[] = [];
@@ -50,7 +55,7 @@ describe('span hosts', () => {
   });
 
   it('a duplicate has one position in three hosts', { timeout: SLOW }, () => {
-    const { errors, program } = errorsOf('diag-NEO_DUPLICATE_PROVIDER');
+    const { errors } = errorsOf('diag-NEO_DUPLICATE_PROVIDER');
     expect(errors.length).toBe(1);
     expect(errors.some(holdsCompilerObject)).toBe(false);
     // The 0-based (line, character) of the duplicate, taken from the analyzer on the base.
@@ -68,8 +73,9 @@ describe('span hosts', () => {
     expect({ line: failure.loc.line - 1, character: failure.loc.column }).toEqual(expected);
 
     // Language server: the diagnostic start is the offset of that line and character.
-    const sourceFile = program.getSourceFile(located(errors[0]).origin.file);
-    if (sourceFile === undefined) throw new Error('the case file is not in the program');
+    // The language service plugin reads with the TypeScript of the editor: a file of the test's own `typescript`, not a program of core.
+    const caseFile = located(errors[0]).origin.file;
+    const sourceFile = ts.createSourceFile(caseFile, readFileSync(caseFile, 'utf8'), ts.ScriptTarget.Latest, true);
     const diagnostic = toTsDiagnostic(ts, errors[0], sourceFile);
     expect(sourceFile.getLineAndCharacterOfPosition(diagnostic.start ?? -1)).toEqual(expected);
   });

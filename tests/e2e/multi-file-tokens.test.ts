@@ -1,51 +1,24 @@
 
 import { describe, it, expect } from 'vitest';
-import * as ts from 'typescript';
+import path from 'node:path';
 import { Analyzer } from '../../packages/core/src/analyzer/index';
 import { Generator } from '../../packages/core/src/generator/index';
 import { GraphValidator } from '../../packages/core/src/generator/index';
+import { openProgramView } from './helpers/program-view';
 
 describe('E2E - Multi-File Tokens', () => {
   const compileAndGenerateMultiFile = (files: Record<string, string>) => {
     // Prepend imports to each file
     const filesWithImports: Record<string, string> = {};
     for (const [filename, content] of Object.entries(files)) {
-      filesWithImports[filename] = `
+      filesWithImports[path.resolve(filename)] = `
 import { defineBuilderConfig, definePartialConfig, useInterface, useProperty, declareContainerTokens } from '@djodjonx/neosyringe';
 ${content}
       `;
     }
 
-    const compilerHost = ts.createCompilerHost({});
-    const originalGetSourceFile = compilerHost.getSourceFile;
-
-    compilerHost.getSourceFile = (name, languageVersion) => {
-      if (filesWithImports[name]) {
-        return ts.createSourceFile(name, filesWithImports[name], languageVersion);
-      }
-      return originalGetSourceFile(name, languageVersion);
-    };
-
-    // Need to resolve modules for imports to work
-    compilerHost.resolveModuleNames = (moduleNames) => {
-        return moduleNames.map(moduleName => {
-            // Simple resolution for our virtual files
-            if (moduleName.startsWith('.')) {
-                // assume flat structure for simplicity
-                const resolvedName = moduleName.replace('./', '') + '.ts';
-                if (filesWithImports[resolvedName]) {
-                    return {
-                        resolvedFileName: resolvedName,
-                        isExternalLibraryImport: false,
-                        extension: ts.Extension.Ts
-                    } as any;
-                }
-            }
-            return undefined;
-        });
-    };
-
-    const program = ts.createProgram(Object.keys(files), {}, compilerHost);
+    // The relative imports between the virtual files resolve through the files the view is given.
+    const program = openProgramView({ files: filesWithImports });
     const analyzer = new Analyzer(program, { root: process.cwd(), validation: 'strict' });
     const graph = analyzer.extract();
 

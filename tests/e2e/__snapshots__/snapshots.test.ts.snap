@@ -2,7 +2,7 @@
 
 exports[`Generated Code Snapshots > should match snapshot for aliases, optimized emitter, full closed 1`] = `
 "
-import * as Import_0 from 'snapshot-test.ts';
+import * as Import_0 from './snapshot-test.ts';
 
 
 type __NeoToken<T> =
@@ -273,7 +273,7 @@ export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContain
 
 exports[`Generated Code Snapshots > should match snapshot for aliases, optimized emitter, full open 1`] = `
 "
-import * as Import_0 from 'snapshot-test.ts';
+import * as Import_0 from './snapshot-test.ts';
 
 
 type __NeoToken<T> =
@@ -518,7 +518,7 @@ export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContain
 
 exports[`Generated Code Snapshots > should match snapshot for aliases, optimized emitter, minimal closed 1`] = `
 "
-import * as Import_0 from 'snapshot-test.ts';
+import * as Import_0 from './snapshot-test.ts';
 
 
 type __NeoToken<T> =
@@ -712,7 +712,7 @@ export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContain
 
 exports[`Generated Code Snapshots > should match snapshot for aliases, optimized emitter, minimal open 1`] = `
 "
-import * as Import_0 from 'snapshot-test.ts';
+import * as Import_0 from './snapshot-test.ts';
 
 
 type __NeoToken<T> =
@@ -892,7 +892,7 @@ export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContain
 
 exports[`Generated Code Snapshots > should match snapshot for aliases, reference emitter, full closed 1`] = `
 "
-import * as Import_0 from 'snapshot-test.ts';
+import * as Import_0 from './snapshot-test.ts';
 
 
 type __NeoToken<T> =
@@ -1191,7 +1191,7 @@ export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContain
 
 exports[`Generated Code Snapshots > should match snapshot for aliases, reference emitter, full open 1`] = `
 "
-import * as Import_0 from 'snapshot-test.ts';
+import * as Import_0 from './snapshot-test.ts';
 
 
 type __NeoToken<T> =
@@ -1455,7 +1455,7 @@ export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContain
 
 exports[`Generated Code Snapshots > should match snapshot for aliases, reference emitter, minimal closed 1`] = `
 "
-import * as Import_0 from 'snapshot-test.ts';
+import * as Import_0 from './snapshot-test.ts';
 
 
 type __NeoToken<T> =
@@ -1742,7 +1742,7 @@ export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContain
 
 exports[`Generated Code Snapshots > should match snapshot for aliases, reference emitter, minimal open 1`] = `
 "
-import * as Import_0 from 'snapshot-test.ts';
+import * as Import_0 from './snapshot-test.ts';
 
 
 type __NeoToken<T> =
@@ -1994,7 +1994,7 @@ export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContain
 
 exports[`Generated Code Snapshots > should match snapshot for complex real-world scenario 1`] = `
 "
-import * as Import_0 from 'snapshot-test.ts';
+import * as Import_0 from './snapshot-test.ts';
 
 
 type __NeoToken<T> =
@@ -2263,7 +2263,7 @@ export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContain
 
 exports[`Generated Code Snapshots > should match snapshot for interface tokens 1`] = `
 "
-import * as Import_0 from 'snapshot-test.ts';
+import * as Import_0 from './snapshot-test.ts';
 
 
 type __NeoToken<T> =
@@ -2477,7 +2477,7 @@ export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContain
 
 exports[`Generated Code Snapshots > should match snapshot for legacy container 1`] = `
 "
-import * as Import_0 from 'snapshot-test.ts';
+import * as Import_0 from './snapshot-test.ts';
 
 
 type __NeoToken<T> =
@@ -2757,7 +2757,7 @@ export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContain
 
 exports[`Generated Code Snapshots > should match snapshot for mixed scopes 1`] = `
 "
-import * as Import_0 from 'snapshot-test.ts';
+import * as Import_0 from './snapshot-test.ts';
 
 
 type __NeoToken<T> =
@@ -2978,7 +2978,7 @@ export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContain
 
 exports[`Generated Code Snapshots > should match snapshot for parent container 1`] = `
 "
-import * as Import_0 from 'snapshot-test.ts';
+import * as Import_0 from './snapshot-test.ts';
 
 
 type __NeoToken<T> =
@@ -3234,7 +3234,7 @@ export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContain
 
 exports[`Generated Code Snapshots > should match snapshot for property tokens 1`] = `
 "
-import * as Import_0 from 'snapshot-test.ts';
+import * as Import_0 from './snapshot-test.ts';
 
 
 type __NeoToken<T> =
@@ -3532,7 +3532,7 @@ export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContain
 
 exports[`Generated Code Snapshots > should match snapshot for scope inputs, optimized emitter 1`] = `
 "
-import * as Import_0 from 'snapshot-test.ts';
+import * as Import_0 from './snapshot-test.ts';
 
 
 type __NeoToken<T> =
@@ -3842,7 +3842,7 @@ export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContain
 
 exports[`Generated Code Snapshots > should match snapshot for scope inputs, reference emitter 1`] = `
 "
-import * as Import_0 from 'snapshot-test.ts';
+import * as Import_0 from './snapshot-test.ts';
 
 
 type __NeoToken<T> =
@@ -4157,7 +4157,7 @@ export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContain
 
 exports[`Generated Code Snapshots > should match snapshot for service with dependencies 1`] = `
 "
-import * as Import_0 from 'snapshot-test.ts';
+import * as Import_0 from './snapshot-test.ts';
 
 
 type __NeoToken<T> =
@@ -4382,7 +4382,7 @@ export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContain
 
 exports[`Generated Code Snapshots > should match snapshot for simple service 1`] = `
 "
-import * as Import_0 from 'snapshot-test.ts';
+import * as Import_0 from './snapshot-test.ts';
 
 
 type __NeoToken<T> =

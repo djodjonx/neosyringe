@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { skipOnNative } from './helpers/native-skip';
 import {
   DEBUGS,
   EMITTERS,
@@ -92,7 +93,7 @@ describe('golden corpus', () => {
     }
   }, SLOW);
 
-  it('transformer output of every case', async () => {
+  it.skipIf(skipOnNative('the tsc transformer (ts-patch) is refused on 7.1: it runs on a classic program'))('transformer output of every case', async () => {
     for (const golden of selectedCases()) {
       if (!hasSource(golden)) continue;
       await lock(await transformerOutputOf(golden), stored(golden, 'transformer.js'), `case ${golden.name}, transformer output`);

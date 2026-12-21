@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Analyzer } from '../../packages/core/src/analyzer/index';
-import { createVirtualProgram } from '../../packages/core/tests/helpers/createVirtualProgram';
 import { comparePlainFacts } from '../../packages/core/tests/helpers/plainFacts';
 import { goldenCases } from './helpers/golden-corpus';
+import { skipOnNative } from './helpers/native-skip';
 import { plainFactsOfCase } from './helpers/plain-facts';
+import { openSingleFile } from './helpers/program-view';
 
 const SLOW = 900_000;
 
@@ -12,7 +13,8 @@ const SLOW = 900_000;
 // derived from the compiler object, with the generator's own rules (see the helper for the `file:line` of each).
 
 describe('plain facts of the graph model', () => {
-  it('plain equals derived on every source of the golden corpus', () => {
+  // comparePlainFacts derives each value from the classic compiler object (`declaration.getSourceFile()`, symbol flags): a native view holds none.
+  it.skipIf(skipOnNative('the facts are derived from classic compiler objects, which the 7.1 binding does not hand out'))('plain equals derived on every source of the golden corpus', () => {
     const differences: unknown[] = [];
     let compared = 0;
     let cases = 0;
@@ -28,7 +30,7 @@ describe('plain facts of the graph model', () => {
     expect(compared).toBeGreaterThan(1000);
 
     // One source with zero registrations: nothing to compare, and no throw.
-    const analyzer = new Analyzer(createVirtualProgram('empty.ts', 'export const nothing = 1;\n'), { root: process.cwd(), validation: 'strict' });
+    const analyzer = new Analyzer(openSingleFile('empty.ts', 'export const nothing = 1;\n'), { root: process.cwd(), validation: 'strict' });
     expect(analyzer.extractAll()).toEqual([]);
     const merged = analyzer.extract();
     expect(merged.nodes.size).toBe(0);

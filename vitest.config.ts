@@ -13,6 +13,8 @@ export default defineConfig({
     environment: 'node',
     // A test that stubs an env var gets it undone before the next test, even after a timeout.
     unstubEnvs: true,
+    // Fails a file of tests/e2e whose core selects another binding than NEOSYRINGE_EXPECT_BINDING; a no-op without the env.
+    setupFiles: ['tests/e2e/helpers/expect-binding.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'clover'],
