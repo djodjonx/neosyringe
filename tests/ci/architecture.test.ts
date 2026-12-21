@@ -451,11 +451,11 @@ describe('architecture ratchet of the semantics port', () => {
     expect(report.globalCompilerReads).toBeLessThanOrEqual(11);
     expect(report.ambientRootReads).toBe(0);
 
-    // The compiler module is read in three files only, and in `tokensManifestEntries.ts` by one function of the manifest.
+    // The compiler module is read in three files only, and in `tokensManifestEntries.ts` by one function of the manifest, `classicParse`, the default parse of a `.d.ts` file.
     const reads = sourcesIn(ANALYZER).flatMap((file) => contextTsReads(readFileSync(path.join(repo, file), 'utf8')).map((read) => ({ file, ...read })));
     expect(reads.length).toBeGreaterThan(0);
     expect(reads.filter((read) => !PINNED_CONTEXT_READS.includes(read.file))).toEqual([]);
-    expect(reads.filter((read) => read.file === `${ANALYZER}/tokensManifestEntries.ts`).map((read) => read.inside)).toEqual(['declarationExportsName']);
+    expect(reads.filter((read) => read.file === `${ANALYZER}/tokensManifestEntries.ts`).map((read) => read.inside)).toEqual(['classicParse']);
     // The reader sees both forms: the property and the destructuring.
     expect(contextTsReads('const { ts } = TSContext;\nconst k = TSContext.ts.sys;\nconst other = TSContext.syntax();').map((read) => read.line)).toEqual([1, 2]);
   });
