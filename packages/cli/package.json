@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@djodjonx/neosyringe-core": "workspace:*",
+    "@djodjonx/neosyringe-plugin": "workspace:*",
     "@djodjonx/neosyringe-ui": "workspace:*"
   },
   "peerDependencies": {

@@ -103,7 +103,7 @@ The text used to be one line per error, `<file>:<line>:<column>  [<type>]  <mess
 |------|---------|
 | 0 | Validation passed. For `doctor`: no check is an `error` (`warning` and `unknown` are printed and do not fail) |
 | 1 | Validation failed, or a fatal error before validation: a tsconfig that includes no file (a references-only root names `NEO_PROJECT_REFERENCES_UNSUPPORTED` and `-p`), a listed file that cannot be read, or no container unless `--allow-empty`. For `doctor`: a check is an `error` |
-| 2 | A usage error: an unknown argument, a flag misused, or an argument `doctor` does not take |
+| 2 | A usage error: an unknown argument, a flag misused, or an argument `doctor` or `build` does not take |
 
 ## JSON schema
 
@@ -134,6 +134,20 @@ The text used to be one line per error, `<file>:<line>:<column>  [<type>]  <mess
 `code`, `chain` and `hint` are fields: read them, do not parse the message. `hint` is the sentence the text report prints after `Fix:`. It is absent when the error has no code. `hint` was added without removing or renaming a field, so `schemaVersion` stays `1`. The language service plugin reports the same code at the same position, and puts the chain and the fix in the related information of the diagnostic.
 
 On success: `{"schemaVersion":1,"ok":true,"errorCount":0,"errors":[],"filesAnalyzed":1,"containerCount":1}`. `filesAnalyzed` is the number of root files and `containerCount` the number of containers. Adding them does not change `schemaVersion`. A fatal error before a tsconfig is read (e.g. no `tsconfig.json` found) instead produces `{"schemaVersion":1,"ok":false,"errorCount":0,"errors":[],"fatal":"<message>"}`. A fatal error after the tsconfig is read adds `filesAnalyzed` and, when the container count is known, `containerCount`.
+
+## `neosyringe-check build`
+
+```bash
+neosyringe-check build [-p, --project <path>]
+```
+
+`build` compiles a project that builds with `tsc` alone, on TypeScript 7.1.2, where the ts-patch transformer does not exist. It validates the containers as `neosyringe-check` does, generates them in the JavaScript it writes under the `outDir` of the tsconfig, and composes the source maps with the generation: a stack trace names the original line. It never changes a file of your sources. Set `rootDir` in the tsconfig: TypeScript 7 does not infer it.
+
+- A container error prints the report of `neosyringe-check` and writes no file. The exit code is 1.
+- A type error follows `noEmitOnError`, as `tsc` does: with it set to `true` no file is written, with it unset or `false` the files are written. The exit code is 1 in both cases.
+- `.d.ts` and `.d.ts.map` files stay as the compiler emits them.
+- On TypeScript 5.9 and 6.0 `build` exits 1 with `NEO_TYPESCRIPT_UNSUPPORTED` and names ts-patch, which stays the path there. See [Use TypeScript alone](/guide/setup/tsc).
+- It takes `--project` and `--help` only. Watch mode and project references are not supported.
 
 ## `neosyringe-check doctor`
 

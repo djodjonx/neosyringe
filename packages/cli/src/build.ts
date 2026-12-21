@@ -1,0 +1,154 @@
+/**
+ * `neosyringe-check build`: compiles a project that builds with `tsc` alone, on TypeScript 7.1.
+ *
+ * TypeScript 7 has no custom transformer, so the containers are generated before the compiler reads the files. The command opens a
+ * session of the 7.1 compiler on the project, validates the containers (the check, with its report), plans every file, and gives
+ * the compiler the transformed text of each file as an overlay: the files on the disk are never changed. The compiler emits from the
+ * overlays and the emitted source maps are composed with the edits, so a stack trace names the original line.
+ *
+ * A container error writes no file. A type error follows `noEmitOnError`, as `tsc` does. `.d.ts` files stay as emitted.
+ */
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import type { AnalysisError } from '@djodjonx/neosyringe-core/analyzer';
+import { planFileTransform, type TransformState } from '@djodjonx/neosyringe-core/app';
+import type { CompilerSession, ProgramView, ResolvedProject } from '@djodjonx/neosyringe-core/context';
+import type { MapSource, SessionFileMap } from '@djodjonx/neosyringe-plugin';
+import { renderTextReport } from './diagnostics';
+
+/** An error the compiler reports while it emits: the shape `EmitDiagnostic` has in core. Positions are zero-based, in the text the session holds. */
+interface EmitDiagnostic {
+  readonly fileName?: string;
+  readonly line?: number;
+  readonly character?: number;
+  readonly code: number;
+  readonly text: string;
+}
+
+/**
+ * The session of the 7.1 binding: it emits what its overlays say, to a sink. The shape `EmittingSession` has in core, which the public
+ * entry of core does not export: the session is read for `emit` and used through this shape only.
+ */
+export interface EmittingSession extends CompilerSession {
+  emit(sink: { writeFile(fileName: string, text: string, sourceFiles?: readonly { fileName: string }[]): void }): {
+    emitSkipped: boolean;
+    diagnostics: readonly EmitDiagnostic[];
+  };
+}
+
+/** What the build reports with: where the progress lines go, and the directory the paths are shown from. */
+export interface BuildContext {
+  readonly cwd: string;
+  readonly info: (message: string) => void;
+}
+
+/** The refusal of a TypeScript the command cannot run on: 5.9 and 6.0 keep ts-patch. */
+export function buildNeedsSevenMessage(version: string): string {
+  return `NEO_TYPESCRIPT_UNSUPPORTED: neosyringe-check build runs on typescript 7.1 only; found typescript ${version}. `
+    + 'On typescript 5.9 and 6.0, build with ts-patch: set up the transformer and run "neosyringe-tsc-guard && tsc" (https://djodjonx.github.io/neosyringe/guide/setup/tsc).';
+}
+
+export function isEmittingSession(session: CompilerSession): session is EmittingSession {
+  return typeof (session as Partial<EmittingSession>).emit === 'function';
+}
+
+function slashed(file: string): string {
+  return file.replace(/\\/g, '/');
+}
+
+/**
+ * The plugin is read when a build starts: `neosyringe-check` and `doctor` never load it, and a TypeScript the plugin does not support
+ * still gets the message of the check.
+ */
+function loadPlugin(): Promise<typeof import('@djodjonx/neosyringe-plugin')> {
+  return import('@djodjonx/neosyringe-plugin');
+}
+
+/** What the plan of the files holds: the text each edited file is given, its map, and the errors found. */
+interface Planned {
+  readonly overlays: Map<string, string>;
+  readonly maps: Map<string, SessionFileMap>;
+  readonly errors: AnalysisError[];
+}
+
+/**
+ * Plans every file of the project on one view. A file with no marker is left as it is. The errors of the containers are collected,
+ * not thrown: the report lists them all. A marker the build cannot read throws, with the text the build prints.
+ */
+function planProject(view: ProgramView, project: ResolvedProject, plugin: Awaited<ReturnType<typeof loadPlugin>>): Planned {
+  const { applyMappedEdits, siblingSourceName } = plugin;
+  const state: TransformState = { registeredTokens: new Set(), usedTokens: new Map(), generatedContainerVars: new Set() };
+  const planned: Planned = { overlays: new Map(), maps: new Map(), errors: [] };
+  for (const name of project.fileNames) {
+    const file = slashed(name);
+    const source = view.sourceFile(file);
+    if (source === undefined || /\.d\.[cm]?ts$/.test(file)) continue;
+    const text = view.syntax.fullTextOf(source);
+    const plan = planFileTransform({
+      view,
+      file,
+      context: { root: project.root, validation: 'strict' },
+      // `typed`: the compiler type-checks the generated text, as it does the Program of the ts-patch transformer.
+      options: { debugHelpers: false, testOverrides: false, typed: true, tsconfig: project.configPath, dependenciesOf: () => [], state, text },
+    });
+    if (plan.kind === 'skip') continue;
+    if (plan.diagnostics.length > 0) {
+      planned.errors.push(...plan.diagnostics);
+      continue;
+    }
+    if (plan.edits.length === 0) continue;
+    const extras: MapSource[] = plan.copies.map((copy) => ({ name: siblingSourceName(file, plan.file, copy.file), text: copy.text }));
+    const edited = applyMappedEdits(text, plan.edits, file, extras);
+    planned.overlays.set(file, edited.code);
+    planned.maps.set(file, { map: edited.map, originalText: text });
+  }
+  return planned;
+}
+
+/** `file: error TS2322: text`. The position is the one of the text the compiler read: it is shown for a file the build did not edit. */
+function describeDiagnostic(diagnostic: EmitDiagnostic, planned: Planned, cwd: string): string {
+  const { fileName, line, character, code, text } = diagnostic;
+  if (fileName === undefined) return `error TS${code}: ${text}`;
+  const shown = slashed(path.relative(cwd, fileName));
+  const where = line !== undefined && character !== undefined && !planned.maps.has(fileName) ? `${shown}:${line + 1}:${character + 1}` : shown;
+  return `${where}: error TS${code}: ${text}`;
+}
+
+/**
+ * Builds the project. 0 when it compiled with no error, 1 on a container error (nothing written) and on a type error (`noEmitOnError`
+ * decides whether the files were written). The caller closes the session and the view.
+ */
+export async function buildProject(session: EmittingSession, view: ProgramView, project: ResolvedProject, { cwd, info }: BuildContext): Promise<number> {
+  const plugin = await loadPlugin();
+  let planned: Planned;
+  try {
+    planned = planProject(view, project, plugin);
+  } catch (error: unknown) {
+    console.error(`\n❌ ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  }
+  if (planned.errors.length > 0) {
+    console.error(`\n❌ Validation failed — ${planned.errors.length} error(s) found:\n`);
+    console.error(renderTextReport(planned.errors, cwd, undefined));
+    console.error('');
+    return 1;
+  }
+  for (const [file, text] of planned.overlays) session.update(file, text);
+
+  const written: string[] = [];
+  const outcome = session.emit({
+    writeFile: (fileName, text, sourceFiles) => {
+      mkdirSync(path.dirname(fileName), { recursive: true });
+      writeFileSync(fileName, plugin.rewriteEmittedOutput(fileName, text, sourceFiles, planned.maps));
+      written.push(fileName);
+    },
+  });
+  if (outcome.diagnostics.length > 0) {
+    console.error('');
+    for (const diagnostic of outcome.diagnostics) console.error(describeDiagnostic(diagnostic, planned, cwd));
+    console.error(`\n❌ Build failed — ${outcome.diagnostics.length} error(s) found${written.length > 0 ? ` (${written.length} file(s) written)` : ', no file written'}.`);
+    return 1;
+  }
+  info(`✅ Built ${written.length} file(s).`);
+  return 0;
+}

@@ -2,7 +2,7 @@
 export { CompilerProcessError, CompilerViewClosedError, isRecordedView, programOf, recordProgram } from './view';
 export type { ProgramView } from './view';
 export { CompilerSessionClosedError, optionsFingerprint } from './session';
-export type { CompilerSession, SessionOptions, SessionScope, SessionStats, SourceStore } from './session';
+export type { CompilerSession, EmitDiagnostic, EmitOutcome, EmitSink, EmittingSession, SessionOptions, SessionScope, SessionStats, SourceStore } from './session';
 export type { Declaration, NodeRef, SignatureRef, SourceFileRef, Span, SymbolRef, TypeRef } from './handles';
 export type {
   ModifierName,

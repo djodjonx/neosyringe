@@ -225,14 +225,15 @@ describe('B2 archive audit', () => {
     const cli = (await realArchives()).find((item) => item.name === 'cli');
     if (cli === undefined) throw new Error('no archive for packages/cli');
     const file = 'dist/index.mjs';
+    // `neosyringe-check build` imports the plugin: it is a declared dependency of the CLI now. The probe still resolves it by name.
     expect(auditPackage(cli.folder).excepted).toEqual([
       { file, specifier: 'esbuild', reason: DOCTOR_REASON },
       { file, specifier: '@djodjonx/neosyringe-plugin', reason: DOCTOR_REASON },
     ]);
     const bare = auditPackage(cli.folder, { exceptions: [] });
     expect(bare.tooling).toEqual([{ file, specifier: 'esbuild' }]);
-    expect(bare.undeclared).toEqual([{ file, specifier: '@djodjonx/neosyringe-plugin' }]);
-    expect(refusalOf(() => assertPackedClean(cli.folder, { exceptions: [] })).code).toBe('UNDECLARED_IMPORT');
+    expect(bare.undeclared).toEqual([]);
+    expect(refusalOf(() => assertPackedClean(cli.folder, { exceptions: [] })).code).toBe('TOOLING_IMPORT');
     expect(AUDIT_EXCEPTIONS.map((item) => item.package)).toEqual(['@djodjonx/neosyringe-cli']);
   });
 

@@ -71,6 +71,9 @@ importers:
       '@djodjonx/neosyringe-core':
         specifier: workspace:*
         version: link:../core
+      '@djodjonx/neosyringe-plugin':
+        specifier: workspace:*
+        version: link:../unplugin
       '@djodjonx/neosyringe-ui':
         specifier: workspace:*
         version: link:../ui

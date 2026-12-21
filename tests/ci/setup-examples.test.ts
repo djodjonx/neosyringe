@@ -296,7 +296,8 @@ function workspaceInput(dir: string, typescript?: string): WorkspaceInput {
       '@djodjonx/neosyringe-cli': archive('cli'),
       '@djodjonx/neosyringe-plugin': archive('unplugin'),
     },
-    overridden: ['@djodjonx/neosyringe-core', '@djodjonx/neosyringe-ui'],
+    // The CLI depends on the plugin: its packed manifest names the published version, which the pin replaces by the archive.
+    overridden: ['@djodjonx/neosyringe-core', '@djodjonx/neosyringe-ui', '@djodjonx/neosyringe-plugin'],
     linked: typescript === undefined ? linkedToolchains() : { ...linkedToolchains(), typescript },
     workspaces: ['packages/*'],
   };

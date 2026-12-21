@@ -179,9 +179,9 @@ describe('TypeScript 7 statement', () => {
     // #134: tsc 7 is native and loads no transformer, so the guard has to run first, in the script the pages document.
     // The tsc setup page includes examples/setup/tsc/package.json: that file is the build script the page shows.
     expect(read('docs/guide/setup/tsc.md')).toContain('<<< @/../examples/setup/tsc/package.json');
-    for (const file of ['examples/setup/tsc/package.json', 'README.md']) {
-      expect(read(file), file).toMatch(/"build":\s*"neosyringe-tsc-guard && tsc/);
-    }
+    // `neosyringe-check build` is the `build` script on 7.1: the ts-patch build is `build:ts-patch`.
+    expect(read('examples/setup/tsc/package.json'), 'examples/setup/tsc/package.json').toMatch(/"build:ts-patch":\s*"neosyringe-tsc-guard && tsc/);
+    expect(read('README.md'), 'README.md').toMatch(/"build":\s*"neosyringe-tsc-guard && tsc/);
   });
 
   it('every capability row of the report has a command', () => {

@@ -2,14 +2,17 @@ import * as path from 'node:path';
 import { diskFiles } from '../../app/diskFiles';
 import {
   CompilerSessionClosedError,
-  type CompilerSession,
+  type EmitDiagnostic,
+  type EmitOutcome,
+  type EmitSink,
+  type EmittingSession,
   type ProgramView,
   type SessionOptions,
   type SessionScope,
   type SessionStats,
   type SourceFiles,
 } from '../../compiler';
-import type { NativeApi, NativeCompiler, NativeFile, NativeProgram, NativeSessionProgram, NativeSnapshot } from './api';
+import type { NativeApi, NativeCompiler, NativeDiagnostic, NativeFile, NativeProgram, NativeSessionProgram, NativeSnapshot } from './api';
 import { processIdOf, processOr, startProcess } from './process';
 import { createView } from './view';
 
@@ -46,7 +49,7 @@ function isInstalledPath(file: string): boolean {
  * on a new snapshot of that process; the previous snapshot is disposed. The process keeps its own parse of the files: a session
  * reports no parse count.
  */
-class NativeSession implements CompilerSession {
+class NativeSession implements EmittingSession {
   closed = false;
   readonly #compiler: NativeCompiler;
   readonly #cwd: string;
@@ -325,6 +328,44 @@ class NativeSession implements CompilerSession {
     return this.#viewOf(start, program, `${this.#id}:${start}:${this.#changeOf(program, closure)}`, this.#scopedProgram(program, closure));
   }
 
+  /**
+   * The errors of the program, as `tsc` reports them: the options, then the syntax and, when the syntax is sound, the global and the
+   * semantic ones. Warnings and suggestions are not errors.
+   */
+  #errorsOf(program: NativeSessionProgram, emitted: readonly NativeDiagnostic[]): EmitDiagnostic[] {
+    const level: unknown = Reflect.get(this.#compiler.sync.DiagnosticCategory, 'Error');
+    const syntactic = program.getSyntacticDiagnostics();
+    const all = [
+      ...program.getProgramDiagnostics(),
+      ...syntactic,
+      ...(syntactic.some((diagnostic) => diagnostic.category === level) ? [] : [...program.getGlobalDiagnostics(), ...program.getSemanticDiagnostics()]),
+      ...emitted,
+    ];
+    return all
+      .filter((diagnostic) => diagnostic.category === level)
+      .map(({ fileName, startPosition, code, text }) => ({
+        ...(fileName === undefined ? {} : { fileName: this.#key(fileName) }),
+        ...(startPosition === undefined ? {} : { line: startPosition.line, character: startPosition.character }),
+        code,
+        text,
+      }));
+  }
+
+  emit(sink: EmitSink): EmitOutcome {
+    this.#assertOpen();
+    const program = this.#build();
+    let output: ReturnType<NativeSessionProgram['emitToString']>;
+    try {
+      output = program.emitToString();
+    } catch (error) {
+      throw processOr(error, 'session.emit');
+    }
+    for (const [fileName, { text, sourceFileName }] of output.outputFiles) {
+      sink.writeFile(this.#key(fileName), text, sourceFileName === undefined ? undefined : [{ fileName: this.#key(sourceFileName) }]);
+    }
+    return { emitSkipped: output.emitSkipped, diagnostics: this.#errorsOf(program, output.diagnostics) };
+  }
+
   dependenciesOf(fileName: string): readonly string[] {
     this.#assertOpen();
     const start = this.#key(this.#absolute(fileName));
@@ -486,6 +527,6 @@ export function openNativeSession(
   project: { options: unknown; fileNames: readonly string[]; root: string },
   files?: SourceFiles,
   extra: SessionOptions = {},
-): CompilerSession & { readonly pid: number } {
+): EmittingSession & { readonly pid: number } {
   return new NativeSession(compiler, project, files, extra);
 }

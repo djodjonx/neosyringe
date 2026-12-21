@@ -1,4 +1,4 @@
-import type { CompilerBinding, CompilerSession, ProgramView, SessionOptions, SourceFiles } from '../../compiler';
+import type { CompilerBinding, EmittingSession, ProgramView, SessionOptions, SourceFiles } from '../../compiler';
 import type { NativeCompiler, NativeProgram } from './api';
 import { configChain, createParser, defaultOptions, findProject, openView, resolveModule, resolveProject, type NativeHost } from './members';
 import { readNativeProject, type NativeProjectConfig } from './project';
@@ -20,7 +20,7 @@ export interface NativeBinding extends CompilerBinding {
   /** The tsconfig read by the 7.1 API in a process of its own, closed on return. */
   readProject(configPath: string): NativeProjectConfig;
   /** One session, one compiler process, ended by `close()`. `pid` is the id of that process. */
-  openSession(project: NativeProjectConfig, files?: SourceFiles, extra?: SessionOptions): CompilerSession & { readonly pid: number };
+  openSession(project: NativeProjectConfig, files?: SourceFiles, extra?: SessionOptions): EmittingSession & { readonly pid: number };
   /** Ends the compiler process the binding reads with. Idempotent; a read after it starts a new process. A session and a view keep their own. */
   close(): void;
   /** The id of the compiler process the binding reads with: `undefined` before the first read and after `close()`. */
