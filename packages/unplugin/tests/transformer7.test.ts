@@ -13,6 +13,7 @@ afterEach(() => {
 });
 
 describe('transformer on TypeScript 7.1', () => {
+  // Contract name: the transformer names neosyringe-check build on 7.1.2 (renamed from `the transformer stops on 7.1.2`)
   it('the transformer names neosyringe-check build on 7.1.2', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'neo-ts71-tf-'));
     scratch.push(dir);

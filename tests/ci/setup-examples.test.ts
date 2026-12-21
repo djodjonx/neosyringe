@@ -544,6 +544,7 @@ describe('setup examples', () => {
     expect(mistakes).toMatch(/\]\(\/api\/errors[#)]/);
   });
 
+  // Contract name: tsc prepare and guard (changed to the two scripts)
   it('tsc prepare and guard', () => {
     const manifest = JSON.parse(readOrEmpty(`${SETUP}/tsc/package.json`) || '{}') as { scripts?: Record<string, string>; devDependencies?: Record<string, string> };
     expect(manifest.scripts?.prepare).toBe('ts-patch install -s');
