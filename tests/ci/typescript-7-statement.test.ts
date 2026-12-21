@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -66,6 +67,31 @@ function section(markdown: string, heading: string): string {
   if (start < 0) return '';
   const next = markdown.indexOf('\n## ', start + 1);
   return markdown.slice(start, next < 0 ? undefined : next);
+}
+
+function sha256(text: string): string {
+  return createHash('sha256').update(text).digest('hex');
+}
+
+/** The `## TypeScript 7.1.2` section cut before its `### Decision`, so a table reader never reaches the Decision table. */
+function beforeDecision(): string {
+  const text = section(report(), '## TypeScript 7.1.2');
+  const decision = text.indexOf('\n### Decision\n');
+  return decision < 0 ? text : text.slice(0, decision);
+}
+
+/** The text of `heading` (an H3) up to the next H3, or '' when the heading is missing. */
+function block(markdown: string, heading: string): string {
+  const start = markdown.indexOf(`\n${heading}\n`);
+  if (start < 0) return '';
+  const next = markdown.indexOf('\n### ', start + 1);
+  return markdown.slice(start, next < 0 ? undefined : next);
+}
+
+/** The cells of the header row of the table under the H3 `heading`. */
+function tableHeader(markdown: string, heading: string): string[] {
+  const line = block(markdown, heading).split('\n').find((text) => text.startsWith('|'));
+  return line === undefined ? [] : line.slice(1, -1).split(/(?<!\\)\|/).map((cell) => cell.trim());
 }
 
 /** The cells of each body row of the one HTML table of the `## TypeScript 7.1` section of the compatibility page. */
@@ -165,6 +191,57 @@ describe('TypeScript 7 statement', () => {
       expect(cells, cells[0]).toHaveLength(4);
       expect(cells[3], cells[0]).toMatch(/^`(node|npx|npm|ls|grep|cat) [^`]+`/);
     }
+  });
+
+  it('the 7.1.2 Setup block has has.mjs, typescript/sync, typescript/ast, npm install typescript@7.1.2 and no typescript/unstable', () => {
+    const setup = block(beforeDecision(), '### Setup');
+    expect(setup, 'Setup block').not.toBe('');
+    expect(setup).toContain('has.mjs');
+    expect(setup).toContain('typescript/sync');
+    expect(setup).toContain('typescript/ast');
+    expect(setup).toMatch(/npm install -D typescript@7\.1\.2/);
+    expect(setup).not.toContain('typescript/unstable');
+  });
+
+  it('the 7.1.2 Capabilities table has the ten CAPABILITIES rows in order', () => {
+    const text = beforeDecision();
+    expect(tableHeader(text, '### Capabilities')).toEqual(['Capability', 'Call on 5.9', 'TypeScript 7.1.2', 'Command']);
+    const rows = tableRows(text, '### Capabilities');
+    expect(rows.map((cells) => cells[0])).toEqual(CAPABILITIES);
+    const base = tableRows(report(), '## Capabilities');
+    expect(base).toHaveLength(CAPABILITIES.length);
+    rows.forEach((cells, at) => {
+      expect(cells, cells[0]).toHaveLength(4);
+      expect(cells[1], `${cells[0]}: Call on 5.9`).toBe(base[at]?.[1]);
+    });
+  });
+
+  it('each 7.1.2 capability row has a command and a non-empty 7.1.2 cell', () => {
+    const rows = tableRows(beforeDecision(), '### Capabilities');
+    expect(rows).toHaveLength(CAPABILITIES.length);
+    for (const cells of rows) {
+      expect(cells[3], cells[0]).toMatch(/^`(node|npx|npm|ls|grep|cat) [^`]+`/);
+      expect((cells[2] ?? '').length, `${cells[0]}: 7.1.2 cell`).toBeGreaterThan(0);
+    }
+  });
+
+  it('the 7.1.2 section says a name on a prototype proves neither signature nor behaviour', () => {
+    expect(beforeDecision()).toMatch(/name[^.]*prototype[^.]*proves neither[^.]*signature nor[^.]*behaviour/);
+  });
+
+  it('the 7.0.2 text and the 7.1.2 Decision section keep their pinned sha256, and Setup, Capabilities, Decision come in that order', () => {
+    const text = report();
+    const heading = text.indexOf('\n## TypeScript 7.1.2\n');
+    const setup = text.indexOf('\n### Setup\n', heading);
+    const capabilities = text.indexOf('\n### Capabilities\n', heading);
+    const decision = text.indexOf('\n### Decision\n', heading);
+    expect(heading, '7.1.2 heading').toBeGreaterThan(0);
+    expect(setup, 'Setup after the heading').toBeGreaterThan(heading);
+    expect(capabilities, 'Capabilities after Setup').toBeGreaterThan(setup);
+    expect(decision, 'Decision after Capabilities').toBeGreaterThan(capabilities);
+    // Pinned on base 288c96f4.
+    expect(sha256(text.slice(0, heading)), 'text before the 7.1.2 section').toBe('5096b2547560ba8b3a7e31f758b82267ee44ae37c2887b67f3eb41844462e575');
+    expect(sha256(section(text, '### Decision')), '7.1.2 Decision section').toBe('dd08a5eb5417c46c42e775b2c46480569f228e85a03b3c9b39037ec7d59d8b2a');
   });
 
   it('every recorded absent call exists on the workspace TypeScript', () => {
