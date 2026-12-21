@@ -411,7 +411,7 @@ NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3 || ~6.0.3 || ~
 
 **Cause**: The TypeScript that runs the plugin, the ts-patch transformer or `neosyringe-check` is outside `~5.9.3 || ~6.0.3 || ~7.1.2`. Those three stop with this code. The editor adds one diagnostic with this message and keeps working. `neosyringe-check doctor` reports a `typescript` error and does not print this code. The message names the range and the version found. A pre-release is a warning: the build warns once and continues, and `neosyringe-check` prints one warning on stderr and continues. It has no member in `DiagnosticCode` and no fix hint in the CLI report.
 
-On TypeScript 7.1, which is inside the range, the tsc guard and the ts-patch transformer stop with `typescript <version> runs through the NeoSyringe bundler plugin only: use @djodjonx/neosyringe-plugin with Vite, Rollup, webpack or esbuild.`, and the editor adds one diagnostic with `typescript <version> runs through the NeoSyringe VS Code extension only: install "NeoSyringe" (djodjonx.neosyringe-vscode).`
+TypeScript 7.0 is not supported: it is outside the range and gets this code. On TypeScript 7.1, which is inside the range, the tsc guard and the ts-patch transformer stop with `typescript <version> runs through the NeoSyringe bundler plugin only: use @djodjonx/neosyringe-plugin with Vite, Rollup, webpack or esbuild.`, and the editor adds one diagnostic with `typescript <version> runs through the NeoSyringe VS Code extension only: install "NeoSyringe" (djodjonx.neosyringe-vscode).`
 
 **Fix**: Install a TypeScript inside the supported range, as the message says.
 

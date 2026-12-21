@@ -150,6 +150,20 @@ Not chosen: a guard in the `prepare` script alone, which does not run after `npm
 
 No second compiler package is added, and no published package depends on `typescript/unstable/*`. Install TypeScript 6 (`npm install -D typescript@~6.0.3`) or 5.9.
 
+## TypeScript 7.1.2
+
+Examined: typescript 7.1.2 on 2026-12-21. The 7.0.2 sections above stay as the dated record. TypeScript 7.0 is not supported; `~7.1.2` is. The CI run was read with `gh run view 50817843677`: its job `TypeScript 7.1` ended in success on commit `0523f6fcd` (other jobs of that run were still running when read).
+
+### Decision
+
+| Path | Status on 7.1.2 | Evidence |
+|---|---|---|
+| bundler plugin | supported | CI run 50817843677, job `TypeScript 7.1`, steps `Plugin on TypeScript 7.1.2` and `Run the e2e suite on TypeScript 7.1.2`: success. |
+| CLI | supported | CI run 50817843677, job `TypeScript 7.1`, step `CLI on TypeScript 7.1.2`: success. |
+| VS Code extension | supported | CI run 50817843677, job `TypeScript 7.1`, step `Extension on TypeScript 7.1.2`: success. |
+| tsc transformer | not supported | CI run 50817843677, job `TypeScript 7.1`, steps `Guard and transformer` and `Consumer distribution on TypeScript 7.1.2`: success. The guard and the transformer stop with the bundler plugin text. Use the bundler plugin. |
+| tsserver plugin | not supported | `ls packages/core/node_modules/typescript-native/lib` prints `getExePath.d.ts getExePath.js tsc.js version.cjs version.d.cts`: no `tsserver.js`, so the plugin has no host. The editor adds one diagnostic that names the VS Code extension. Use the VS Code extension. |
+
 ## Sources
 
 - The installed `typescript@7.0.2` package: its `package.json`, `lib/` and `dist/` declarations, read with the commands above. Its `README.md` says nothing about transformers or language-service plugins (`cat node_modules/typescript/README.md`).
