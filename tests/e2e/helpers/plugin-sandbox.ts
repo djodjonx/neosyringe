@@ -47,7 +47,8 @@ export function assertBuilt(): void {
 }
 
 export function buildSandbox(compiler: Compiler): Sandbox {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), `plugin-on-ts71-${compiler}-`)));
+  // The long name of the folder: on Windows the temporary folder is spelled `RUNNER~1`, which Vite does not allow to load from.
+  const root = realpathSync.native(mkdtempSync(path.join(tmpdir(), `plugin-on-ts71-${compiler}-`)));
   try {
     const modules = path.join(root, 'node_modules');
     for (const [folder, name] of COPIED) {
