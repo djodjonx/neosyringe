@@ -325,19 +325,19 @@
       },
       "Program": {
         "emit": 1,
-        "getCurrentDirectory": 1,
+        "getCurrentDirectory": 2,
         "getGlobalDiagnostics": 1,
         "getRootFileNames": 2,
-        "getSourceFiles": 4
+        "getSourceFiles": 3
       },
       "ScriptReferenceHost": {
         "getCompilerOptions": 3,
         "getSourceFile": 2
       },
       "SourceFile": {
-        "fileName": 11,
+        "fileName": 6,
         "getPositionOfLineAndCharacter": 1,
-        "isDeclarationFile": 4,
+        "isDeclarationFile": 3,
         "text": 7
       },
       "ts": {
