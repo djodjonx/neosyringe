@@ -87,11 +87,11 @@ export function projectIn(sandbox: Sandbox, name: string, files: Readonly<Record
  * Runs a scenario of the child in the sandbox. What goes wrong becomes `{ error }`: the test then fails on its assertion, with the
  * message in the diff, and not on a thrown error.
  */
-export function runChild(sandbox: Sandbox, scenario: string, args: unknown, timeout = 300_000): Record<string, unknown> {
+export function runChild(sandbox: Sandbox, scenario: string, args: unknown, options: { cwd?: string; timeout?: number } = {}): Record<string, unknown> {
   const ran = spawnSync(process.execPath, [path.join(sandbox.root, 'child.mjs'), scenario, JSON.stringify(args)], {
-    cwd: sandbox.root,
+    cwd: options.cwd ?? sandbox.root,
     encoding: 'utf8',
-    timeout,
+    timeout: options.timeout ?? 300_000,
     maxBuffer: 256 * 1024 * 1024,
   });
   const line = `${ran.stdout ?? ''}`.split('\n').reverse().find((text) => text.startsWith('RESULT '));

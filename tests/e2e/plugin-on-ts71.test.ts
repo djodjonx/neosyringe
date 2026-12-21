@@ -7,6 +7,7 @@ import {
   BAD_CONTAINER,
   OK_CONTAINER,
   assertBuilt,
+  REPO,
   buildSandbox,
   projectIn,
   release,
@@ -81,7 +82,8 @@ describe('the plugin on TypeScript 7.1.2', () => {
       root: GOLDEN_ROOT,
       tsconfig: TSCONFIG,
       cases: cases.map((golden) => ({ name: golden.name, entry: entryOf(golden), validation: validationOf(golden) })),
-    });
+      // The messages spell the files relative to the working directory, as the stored ones do from the repository.
+    }, { cwd: REPO });
     const rows = (result.rows ?? {}) as Record<string, { plugin: RawPluginResult; diagnostics: RawDiagnostic[] | null; failure?: string }>;
     const different: string[] = [];
     const read = (golden: string, file: string): string => readFileSync(path.join(EXPECTED_DIR, golden, file), 'utf8');
