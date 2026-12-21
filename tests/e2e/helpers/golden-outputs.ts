@@ -30,7 +30,7 @@ import { assertDistFresh } from './execute-fixture';
  */
 
 /** The one case that is analysed in `compatible` mode: `NEO_CLOSED_REQUIRES_STRICT` fires nowhere else. */
-function validationOf(golden: GoldenCase): 'strict' | 'compatible' {
+export function validationOf(golden: GoldenCase): 'strict' | 'compatible' {
   return golden.name === 'diag-NEO_CLOSED_REQUIRES_STRICT' ? 'compatible' : 'strict';
 }
 
@@ -62,6 +62,22 @@ export function diagnosticsOf(golden: GoldenCase): string {
   const program = programOf(golden);
   const errors = new Analyzer(program, { root: GOLDEN_ROOT, validation: validationOf(golden) }).extractAllErrors();
   return `${JSON.stringify(errors.map(diagnosticRow), null, 2)}\n`;
+}
+
+/** One diagnostic as another compiler binding reported it, with the file as the compiler spelled it. */
+export interface RawDiagnostic {
+  code: string;
+  severity: string;
+  message: string;
+  file: string;
+  start: number;
+  length: number;
+}
+
+/** The text stored in `diagnostics.json`, from the diagnostics of a binding that holds no `ts.Program`. */
+export function diagnosticsText(rows: readonly RawDiagnostic[]): string {
+  const stored = rows.map((row) => ({ code: row.code, severity: row.severity, message: portable(row.message), file: storedPath(row.file), start: row.start, length: row.length }));
+  return `${JSON.stringify(stored, null, 2)}\n`;
 }
 
 function diagnosticRow(error: AnalysisError): Record<string, unknown> {
@@ -174,6 +190,16 @@ function mapText(map: unknown): string {
 export interface PluginOutput {
   code: string;
   map: string;
+}
+
+/** What the plugin gave for a file, as a child process that ran it reports it: the text and the map, or the message of the error. */
+export type RawPluginResult = { code: string; map: unknown } | { error: string } | null;
+
+/** The stored `plugin.js` and `plugin.js.map` of a result: the same text `pluginOutputOf` stores, for a plugin that ran elsewhere. */
+export function pluginOutputFrom(result: RawPluginResult): PluginOutput {
+  if (result === null || (!('error' in result) && typeof result.code !== 'string')) return { code: '// not transformed\n', map: 'null\n' };
+  if ('error' in result) return { code: refusal(new Error(result.error)), map: 'null\n' };
+  return { code: portable(result.code), map: mapText(result.map) };
 }
 
 /** The bundler plugin on the entry of the case: the transformed text and its source map. */

@@ -290,6 +290,7 @@ function workspaceInput(dir: string): WorkspaceInput {
 }
 
 function installWorkspaceOnce(): void {
+  if (ws !== '') return;
   ws = realpathSync(mkdtempSync(path.join(tmpdir(), 'neosyringe-setup-examples-')));
   mkdirSync(path.join(ws, 'archives'));
   placeArchives(path.join(ws, 'archives'), process.env.NEOSYRINGE_CANDIDATE, root, PUBLIC);
@@ -399,6 +400,30 @@ describe('setup examples', () => {
     }
     // The tsc project built with the patched copy: its `.bin/tsc` is a link to it.
     expect(lstatSync(path.join(ws, 'projects/tsc/node_modules/.bin/tsc')).isSymbolicLink()).toBe(true);
+  }, 20 * BUILD_TIMEOUT);
+
+  // The job `TypeScript 7.1` sets NEOSYRINGE_EXPECT_BINDING: the six bundler projects then build on the 7.1.2 package of core.
+  it.skipIf(process.env.NEOSYRINGE_EXPECT_BINDING === undefined)('each example reads with the binding the job names', () => {
+    installWorkspaceOnce();
+    const expected = process.env.NEOSYRINGE_EXPECT_BINDING;
+    const names = EXAMPLES.filter((name) => name !== 'tsc');
+    // What the plugin of the project reads: core as the plugin resolves it, and the compiler core resolves beside it.
+    const script = [
+      "import { createRequire } from 'node:module';",
+      "import { pathToFileURL } from 'node:url';",
+      "const core = createRequire(import.meta.resolve('@djodjonx/neosyringe-plugin')).resolve('@djodjonx/neosyringe-core/context');",
+      'const { installedCompiler, selectBinding } = await import(pathToFileURL(core).href);',
+      'const picked = selectBinding({ version: installedCompiler().version });',
+      "console.log(JSON.stringify('unsupported' in picked ? 'unsupported' : picked.binding.id));",
+    ].join('\n');
+    const reported: Record<string, string> = {};
+    for (const name of names) {
+      const project = path.join(ws, 'projects', name);
+      if (!existsSync(project)) cpSync(path.join(root, SETUP, name), project, { recursive: true });
+      const read = run(process.execPath, ['--input-type=module', '-e', script], project);
+      reported[name] = read.status === 0 ? (JSON.parse(read.stdout) as string) : `${read.stderr}`.slice(0, 500);
+    }
+    expect(reported).toEqual(Object.fromEntries(names.map((name) => [name, expected])));
   }, 20 * BUILD_TIMEOUT);
 
   it('src compare failures', () => {

@@ -1,0 +1,153 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { EXPECTED_DIR, GOLDEN_ROOT, TSCONFIG, entryOf, goldenCases } from './helpers/golden-corpus';
+import { diagnosticsText, pluginOutputFrom, validationOf, type RawDiagnostic, type RawPluginResult } from './helpers/golden-outputs';
+import {
+  BAD_CONTAINER,
+  OK_CONTAINER,
+  assertBuilt,
+  buildSandbox,
+  projectIn,
+  release,
+  runChild,
+  watchContainer,
+  watchImporting,
+  type Compiler,
+  type Sandbox,
+} from './helpers/plugin-sandbox';
+
+// Acceptance line -> test:
+// A2 plugin output, map and diagnostics of every golden case equal the stored files on 7.1.2
+// A3 the plugin selects typescript-native on 7.1.2
+// A5 a Vite watch runs the transform on the changed file and its one importer / alone / and its two importers
+// A6 compiler processes live during and die after a build, a failed build and a watch close
+//
+// The plugin runs in a child (helpers/plugin-on-ts71-child.mjs) in a sandbox: copies of the built dist of the plugin, core, ui and
+// neosyringe, beside a `typescript` that is the 7.1.2 package of core (`native`) or the TypeScript of the workspace (`classic`).
+// Whatever this process links, the child reads that compiler. The stored golden files are only read. Needs `pnpm build`.
+// Compiler processes are counted with `ps` inside the child, at the end of the transform, in its error path and after the
+// first run of a watch, where the session is open; and after the build, the failure and the close of the server.
+
+const SLOW = 900_000;
+const sandboxes: Partial<Record<Compiler, Sandbox>> = {};
+const COMPILERS: readonly Compiler[] = ['native', 'classic'];
+
+beforeAll(() => {
+  assertBuilt();
+  for (const compiler of COMPILERS) sandboxes[compiler] = buildSandbox(compiler);
+});
+
+afterAll(() => {
+  for (const compiler of COMPILERS) release(sandboxes[compiler]);
+});
+
+function sandboxOf(compiler: Compiler): Sandbox {
+  const found = sandboxes[compiler];
+  if (found === undefined) throw new Error(`no sandbox for ${compiler}`);
+  return found;
+}
+
+/** The value of a child field, or the error message of the child: the assertion then fails with the reason in its diff. */
+function field<T>(result: Record<string, unknown>, name: string, read: (value: unknown) => T): T | string {
+  return name in result ? read(result[name]) : String(result.error ?? `the child gave no ${name}`);
+}
+
+const countOf = (value: unknown): number => (Array.isArray(value) ? value.length : -1);
+
+describe('the plugin on TypeScript 7.1.2', () => {
+  it('the plugin selects typescript-native on 7.1.2', () => {
+    const project = projectIn(sandboxOf('native'), 'selects', { 'container.ts': OK_CONTAINER });
+    const result = runChild(sandboxOf('native'), 'build', { project, entry: 'container.ts' });
+    expect({
+      version: field(result, 'version', String),
+      binding: field(result, 'binding', String),
+      failed: field(result, 'failed', Boolean),
+      compilerProcesses: field(result, 'during', countOf),
+      generatedContainerInOutput: field(result, 'output', (output) => String(output).includes('NEO_CONTAINER_DESTROYED')),
+    }).toEqual({
+      version: '7.1.2',
+      binding: 'typescript-native',
+      failed: false,
+      compilerProcesses: 1,
+      generatedContainerInOutput: true,
+    });
+  }, SLOW);
+
+  it('plugin output, map and diagnostics of every golden case equal the stored files on 7.1.2', () => {
+    const cases = goldenCases();
+    const result = runChild(sandboxOf('native'), 'golden', {
+      root: GOLDEN_ROOT,
+      tsconfig: TSCONFIG,
+      cases: cases.map((golden) => ({ name: golden.name, entry: entryOf(golden), validation: validationOf(golden) })),
+    });
+    const rows = (result.rows ?? {}) as Record<string, { plugin: RawPluginResult; diagnostics: RawDiagnostic[] | null; failure?: string }>;
+    const different: string[] = [];
+    const read = (golden: string, file: string): string => readFileSync(path.join(EXPECTED_DIR, golden, file), 'utf8');
+    for (const golden of cases) {
+      const row = rows[golden.name];
+      if (row === undefined) {
+        different.push(`${golden.name}: no result (${String(result.error ?? 'missing')})`.slice(0, 300));
+        continue;
+      }
+      const output = pluginOutputFrom(row.plugin);
+      if (output.code !== read(golden.name, 'plugin.js')) different.push(`${golden.name}: plugin.js`);
+      if (output.map !== read(golden.name, 'plugin.js.map')) different.push(`${golden.name}: plugin.js.map`);
+      if (row.diagnostics === null || diagnosticsText(row.diagnostics) !== read(golden.name, 'diagnostics.json')) {
+        different.push(`${golden.name}: diagnostics.json ${row.failure ?? ''}`.trim().slice(0, 300));
+      }
+    }
+    expect({ binding: field(result, 'binding', String), different }).toEqual({ binding: 'typescript-native', different: [] });
+  }, SLOW);
+
+  /** The ids the transform runs on after one file is rewritten, by binding. The files are transformed once before. */
+  function idsAfterChange(name: string, files: Record<string, string>, changed: string): Record<Compiler, unknown> {
+    const names = Object.keys(files);
+    const out = {} as Record<Compiler, unknown>;
+    for (const compiler of COMPILERS) {
+      const project = projectIn(sandboxOf(compiler), name, files);
+      const result = runChild(sandboxOf(compiler), 'watch', { project, files: names, changed });
+      out[compiler] = field(result, 'ids', (ids) => ids);
+    }
+    return out;
+  }
+
+  it('a Vite watch runs the transform on the changed file and its one importer', () => {
+    const ids = idsAfterChange('one-importer', { 'a.ts': watchContainer('A'), 'b.ts': watchImporting('B', 'a', 'A'), 'c.ts': watchContainer('C') }, 'a.ts');
+    expect(ids).toEqual({ native: ['a.ts', 'b.ts'], classic: ['a.ts', 'b.ts'] });
+  }, SLOW);
+
+  it('a Vite watch runs the transform on the changed file alone', () => {
+    const ids = idsAfterChange('no-importer', { 'a.ts': watchContainer('A'), 'b.ts': watchImporting('B', 'a', 'A'), 'c.ts': watchContainer('C') }, 'c.ts');
+    expect(ids).toEqual({ native: ['c.ts'], classic: ['c.ts'] });
+  }, SLOW);
+
+  it('a Vite watch runs the transform on the changed file and its two importers', () => {
+    const ids = idsAfterChange('two-importers', { 'a.ts': watchContainer('A'), 'b.ts': watchImporting('B', 'a', 'A'), 'd.ts': watchImporting('D', 'a', 'A') }, 'a.ts');
+    expect(ids).toEqual({ native: ['a.ts', 'b.ts', 'd.ts'], classic: ['a.ts', 'b.ts', 'd.ts'] });
+  }, SLOW);
+
+  it.skipIf(process.platform === 'win32')('compiler processes live during and die after a build, a failed build and a watch close', () => {
+    const seen = {} as Record<Compiler, Record<string, unknown>>;
+    for (const compiler of COMPILERS) {
+      const sandbox = sandboxOf(compiler);
+      const ok = projectIn(sandbox, 'lifetime-ok', { 'container.ts': OK_CONTAINER });
+      const bad = projectIn(sandbox, 'lifetime-bad', { 'container.ts': BAD_CONTAINER });
+      const served = projectIn(sandbox, 'lifetime-watch', { 'a.ts': watchContainer('A'), 'b.ts': watchImporting('B', 'a', 'A') });
+      const build = runChild(sandbox, 'build', { project: ok, entry: 'container.ts' });
+      const failure = runChild(sandbox, 'failure', { project: bad, entry: 'container.ts' });
+      const watch = runChild(sandbox, 'watch', { project: served, files: ['a.ts', 'b.ts'], changed: 'a.ts' });
+      const lifetime = (result: Record<string, unknown>): { failed: unknown; during: unknown; after: unknown } => ({
+        failed: 'watch' in result ? false : field(result, 'failed', Boolean),
+        during: field(result, 'during', countOf),
+        after: field(result, 'after', countOf),
+      });
+      seen[compiler] = { build: lifetime(build), failure: lifetime(failure), watch: lifetime({ ...watch, watch: true }) };
+    }
+    const live = (failed: boolean, during: number) => ({ failed, during, after: 0 });
+    expect(seen).toEqual({
+      native: { build: live(false, 1), failure: live(true, 1), watch: live(false, 1) },
+      classic: { build: live(false, 0), failure: live(true, 0), watch: live(false, 0) },
+    });
+  }, SLOW);
+});
