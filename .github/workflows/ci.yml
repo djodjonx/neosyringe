@@ -403,6 +403,10 @@ jobs:
       - name: Examples on TypeScript 7.1.2
         run: NEOSYRINGE_EXPECT_BINDING=typescript-native pnpm exec vitest run tests/ci/setup-examples.test.ts -t "each example"
 
+      # The extension runs on temporary workspaces whose `typescript` is the 7.1.2 package of core; only `vscode` is replaced.
+      - name: Extension on TypeScript 7.1.2
+        run: pnpm --filter neosyringe-vscode exec vitest run tests/compilerChoice.test.ts tests/diagnostics-on-ts71.test.ts
+
   examples:
     name: Framework examples
     runs-on: ubuntu-latest

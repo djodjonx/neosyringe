@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { Analyzer } from '@djodjonx/neosyringe-core/analyzer';
-import { selectBinding, type ViewHooks } from '@djodjonx/neosyringe-core/context';
+import { Analyzer, toStableDiagnostic, type AnalysisError } from '@djodjonx/neosyringe-core/analyzer';
+import { selectBinding, type SelectedBinding, type ViewHooks } from '@djodjonx/neosyringe-core/context';
 import { serializeGraph, type SerializableGraph } from '@djodjonx/neosyringe-ui';
 
 /** `null` asks the worker to discover every tsconfig under `workspaceRoot`. */
@@ -9,6 +9,21 @@ export interface AnalysisRequest {
   id: number;
   workspaceRoot: string;
   tsconfigs: string[] | null;
+  /** `vscode.workspace.isTrusted`: only a trusted workspace is read with its own TypeScript. */
+  trusted?: boolean;
+}
+
+/** An analyzer error as the editor shows it. `line` and `column` are 1-based as in the CLI report; `start` and `end` are offsets in `file`. */
+export interface AnalysisDiagnostic {
+  code?: string;
+  severity: 'error' | 'warning';
+  message: string;
+  file: string;
+  line: number;
+  column: number;
+  start: number;
+  /** `origin.start + origin.length` */
+  end: number;
 }
 
 export interface AnalysisSuccess {
@@ -16,12 +31,16 @@ export interface AnalysisSuccess {
   projectName: string;
   fileNames: string[];
   graphs: SerializableGraph[];
+  /** What `extractAllErrors()` found; the graphs are still shown. */
+  errors: AnalysisDiagnostic[];
 }
 
 export interface AnalysisFailure {
   tsconfig: string;
   projectName: string;
   error: string;
+  /** Empty: a failure is a throw or a tsconfig error, not a finding of the analyzer. */
+  errors: AnalysisDiagnostic[];
 }
 
 export type AnalysisResult = AnalysisSuccess | AnalysisFailure;
@@ -29,6 +48,8 @@ export type AnalysisResult = AnalysisSuccess | AnalysisFailure;
 export interface AnalysisAnswer {
   id: number;
   results: AnalysisResult[];
+  /** The `compiler:` and `why:` lines of this analysis. */
+  compiler?: string[];
 }
 
 const SKIP = new Set(['node_modules', 'dist', '.git']);
@@ -61,32 +82,57 @@ function walk(dir: string, found: string[], depth: number): void {
  * One project. A throw or a tsconfig diagnostic becomes `error`.
  * TS18003 ("No inputs were found") stays an empty file list: the project is skipped, as today.
  */
-export function analyseProject(tsconfigPath: string, workspaceRoot: string, hooks?: ViewHooks): AnalysisResult {
+export function analyseProject(
+  tsconfigPath: string,
+  workspaceRoot: string,
+  hooks?: ViewHooks,
+  chosen: SelectedBinding = selectBinding(),
+): AnalysisResult {
   const projectName = projectNameOf(workspaceRoot, tsconfigPath);
   try {
-    const selected = selectBinding();
-    if ('unsupported' in selected) return { tsconfig: tsconfigPath, projectName, error: selected.unsupported };
-    const { binding } = selected;
+    if ('unsupported' in chosen) return failure(tsconfigPath, projectName, chosen.unsupported);
+    const { binding } = chosen;
     const resolved = binding.resolveProject({ cwd: path.dirname(tsconfigPath), project: tsconfigPath });
     const blocking = resolved.parseErrors.filter((diagnostic) => !isNoInputs(diagnostic));
     if (blocking.length > 0) {
-      return { tsconfig: tsconfigPath, projectName, error: diagnosticText(blocking) };
+      return failure(tsconfigPath, projectName, diagnosticText(blocking));
     }
     if (resolved.fileNames.length === 0) {
-      return { tsconfig: tsconfigPath, projectName, fileNames: [], graphs: [] };
+      return { tsconfig: tsconfigPath, projectName, fileNames: [], graphs: [], errors: [] };
     }
     const view = binding.openView(resolved);
     try {
       hooks?.viewOpened(view);
-      const graphs = new Analyzer(view, { root: resolved.root, validation: 'strict' }).extractAll().map((graph) => serializeGraph(graph));
-      return { tsconfig: tsconfigPath, projectName, fileNames: resolved.fileNames, graphs };
+      const analyzer = new Analyzer(view, { root: resolved.root, validation: 'strict' });
+      const graphs = analyzer.extractAll().map((graph) => serializeGraph(graph));
+      const errors = analyzer.extractAllErrors().map(diagnosticOf);
+      return { tsconfig: tsconfigPath, projectName, fileNames: resolved.fileNames, graphs, errors };
     } finally {
       view.close();
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return { tsconfig: tsconfigPath, projectName, error: message };
+    return failure(tsconfigPath, projectName, message);
   }
+}
+
+function failure(tsconfig: string, projectName: string, error: string): AnalysisFailure {
+  return { tsconfig, projectName, error, errors: [] };
+}
+
+/** The fields the CLI `--json` report has, from the same `toStableDiagnostic`, and the span of the node. */
+function diagnosticOf(error: AnalysisError): AnalysisDiagnostic {
+  const stable = toStableDiagnostic(error);
+  return {
+    ...(stable.code !== undefined ? { code: stable.code } : {}),
+    severity: stable.severity,
+    message: stable.message,
+    file: stable.file,
+    line: stable.line,
+    column: stable.column,
+    start: error.origin.start,
+    end: error.origin.start + error.origin.length,
+  };
 }
 
 function projectNameOf(workspaceRoot: string, tsconfigPath: string): string {

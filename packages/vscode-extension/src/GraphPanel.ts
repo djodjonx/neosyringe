@@ -5,7 +5,7 @@ import * as vscode from 'vscode';
 // The "." entry of @djodjonx/neosyringe-ui pulls the analyzer and TypeScript into the host bundle.
 import { buildProjectHtml } from '../../ui/src/html';
 import type { AnalysisAnswer, AnalysisFailure, AnalysisRequest, AnalysisResult, AnalysisSuccess } from './analysis';
-import { outputChannel } from './extension';
+import { diagnostics, outputChannel } from './extension';
 
 const ANALYZING = '<p style="font-family:system-ui;padding:24px;background:#1e1e2e;color:#cdd6f4">Analyzing…</p>';
 
@@ -85,6 +85,11 @@ export class GraphPanel {
     GraphPanel._instance?._refresh(savedFiles);
   }
 
+  /** The workspace trust was granted: the next analysis selects its compiler again, and this is that analysis. */
+  static trustGranted(): void {
+    GraphPanel._instance?._dispatch(undefined);
+  }
+
   static dispose(): void {
     GraphPanel._instance?._panel.dispose();
   }
@@ -161,6 +166,7 @@ export class GraphPanel {
       id,
       workspaceRoot: root,
       tsconfigs: this._inflight,
+      trusted: vscode.workspace.isTrusted,
     } satisfies AnalysisRequest);
   }
 
@@ -199,8 +205,11 @@ export class GraphPanel {
     this._inflight = undefined;
     this._sent.delete(answer.id);
     if (sent === null) this._cache.clear();
+    for (const line of answer.compiler ?? []) outputChannel.appendLine(line);
     for (const result of answer.results) {
-      if (isResult(result)) this._cache.set(result.tsconfig, result);
+      if (!isResult(result)) continue;
+      this._cache.set(result.tsconfig, result);
+      diagnostics.publish(result);
     }
     this._render();
   }
