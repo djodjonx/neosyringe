@@ -35,6 +35,8 @@ import {
 const SLOW = 900_000;
 const sandboxes: Partial<Record<Compiler, Sandbox>> = {};
 const COMPILERS: readonly Compiler[] = ['native', 'classic'];
+/** Processes are counted with `ps`, which Git for Windows does not offer in the form the child needs. */
+const COUNTED = process.platform !== 'win32';
 
 beforeAll(() => {
   assertBuilt();
@@ -66,13 +68,13 @@ describe('the plugin on TypeScript 7.1.2', () => {
       version: field(result, 'version', String),
       binding: field(result, 'binding', String),
       failed: field(result, 'failed', Boolean),
-      compilerProcesses: field(result, 'during', countOf),
+      ...(COUNTED ? { compilerProcesses: field(result, 'during', countOf) } : {}),
       generatedContainerInOutput: field(result, 'output', (output) => String(output).includes('NEO_CONTAINER_DESTROYED')),
     }).toEqual({
       version: '7.1.2',
       binding: 'typescript-native',
       failed: false,
-      compilerProcesses: 2,
+      ...(COUNTED ? { compilerProcesses: 2 } : {}),
       generatedContainerInOutput: true,
     });
   }, SLOW);
