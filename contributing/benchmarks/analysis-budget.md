@@ -55,6 +55,13 @@ The runs measured before the grouped reads (ratio 8.4 to 12.9) and after the fir
 
 ## When it fails
 
-The output has the line `generated-500 native/classic ratio=<x> factor=<y> diff=<x-y>`. Over the factor, the job fails.
+The job prints one `ANALYSIS_RUN {runId, nativeMs, classicMs, ratio}` line per measure, then the line
+`generated-500 native/classic ratio=<x1>,<x2>,... median=<m> of <n> factor=<y> diff=<m-y>`.
+A first measure over the factor is measured again, up to 3 more times (4 measures at most). After each measure the job stops as soon as the median
+of the ratios so far is within the factor (early stop), and it fails only when the median is over the factor after the last measure.
+The median is the middle ratio, or the mean of the two middle ratios for an even count. The factor and the stored runs do not change.
+`--report <file>` is one measure: the median of 1 is its ratio.
+Why: sixteen runs of the job gave ratios from 3.53 to 4.94 on the same code, against a factor of 4.45. The verdict was noise of the runner, not a regression:
+one measure over the factor failed a pull request that had not changed the cost.
 `ANALYSIS_ROW_MISSING`, `ANALYSIS_VALUE_INVALID` and `ANALYSIS_REPORT_INVALID` name a row or a value of the report that cannot be read
 (a missing row, a classic `analysisMs` of 0, a value that is not finite). `ANALYSIS_BUDGET_RUNS` and `ANALYSIS_BUDGET_FACTOR` name a budget that is not sound.

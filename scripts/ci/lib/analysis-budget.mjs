@@ -13,6 +13,8 @@ export const NATIVE = 'typescript-native';
 export const CLASSIC = 'typescript-classic';
 /** A budget holds at least this many runs. */
 export const MIN_RUNS = 8;
+/** The most measures one verdict takes: the first, then up to 3 more while the median is over the factor. */
+export const MAX_MEASURES = 4;
 
 // The runs of the job `Analysis budget` on pull request #365, one per `gh run rerun --job <id>` (never `gh workflow run`, never a local run):
 // `{ runId, nativeMs, classicMs, ratio }` where ratio = nativeMs / classicMs on the row `LARGE_PROJECT`, copied from the `ANALYSIS_RUN` line of the job log.
@@ -110,6 +112,51 @@ export function checkAnalysis(report, budget) {
   const failed = ratio > budget.factor + 1e-9;
   lines.push(`${LARGE_PROJECT} native/classic ratio=${ratio.toFixed(2)} factor=${budget.factor.toFixed(2)} diff=${(ratio - budget.factor).toFixed(2)}`);
   return { failed, lines };
+}
+
+/** The median of numbers: the middle value, or the mean of the two middle values for an even count. `null` for none. */
+function medianOf(values) {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = sorted.length >> 1;
+  return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+/**
+ * The verdict of a bench that may be measured again. `measure()` returns one bench report and may throw (a throw is not caught here).
+ * After each measure the run stops when the median of the ratios so far is within `factor`, or at `max` measures (default `MAX_MEASURES`);
+ * it fails when the median is then over `factor`. The ratio is the raw native / classic of the large project.
+ * A budget that is not sound or a report with no usable row fails at once, on the measure that shows it, with its code.
+ * `lines` holds one `ANALYSIS_RUN {runId, nativeMs, classicMs, ratio}` per usable measure (`runId` from `options.runId`, `null` when absent),
+ * then the verdict line with every ratio and the median, or the problems.
+ * `measures` is the number of calls of `measure`, `ratios` the ratios of the usable ones, `median` their median (`null` for none).
+ */
+export function checkMeasures(measure, budget, options = {}) {
+  const { runId = null, max = MAX_MEASURES } = options;
+  const lines = [];
+  const ratios = [];
+  let measures = 0;
+  for (;;) {
+    const report = measure();
+    measures += 1;
+    const budgetFlaws = budgetProblems(budget);
+    const large = readLarge(report);
+    if (budgetFlaws.length > 0 || large.problems.length > 0) {
+      lines.push(...budgetFlaws, ...large.problems);
+      return { failed: true, lines, measures, ratios, median: medianOf(ratios) };
+    }
+    lines.push(`ANALYSIS_RUN ${JSON.stringify(runOf(runId, large.nativeMs, large.classicMs))}`);
+    ratios.push(large.nativeMs / large.classicMs);
+    const median = medianOf(ratios);
+    if (median <= budget.factor + 1e-9 || measures >= max) {
+      const failed = median > budget.factor + 1e-9;
+      const shown = ratios.map((ratio) => ratio.toFixed(2)).join(',');
+      lines.push(
+        `${LARGE_PROJECT} native/classic ratio=${shown} median=${median.toFixed(2)} of ${measures} factor=${budget.factor.toFixed(2)} diff=${(median - budget.factor).toFixed(2)}`,
+      );
+      return { failed, lines, measures, ratios, median };
+    }
+  }
 }
 
 /** The problems of the document: it says "Do not raise it" and lists the id of every run of the budget. Empty when it is sound. */
