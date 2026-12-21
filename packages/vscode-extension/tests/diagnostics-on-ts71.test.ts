@@ -79,6 +79,7 @@ it.skipIf(process.platform === 'win32')('no compiler child after deactivate or f
   await first.show();
   const opened = first.diagnostics();
   expect(opened).toHaveLength(1);
+  expect(descendantsRunning(NATIVE), 'the analysis ended').toEqual([]);
   first.deactivate();
   await new Promise((resolve) => setTimeout(resolve, 500));
   expect(descendantsRunning(NATIVE), 'after deactivate').toEqual([]);
