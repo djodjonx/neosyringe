@@ -121,6 +121,8 @@ export interface ProjectSlot {
   session: CompilerSession;
   /** The resolved config the roots of `session` were last taken from. */
   config: ResolvedSessionConfig;
+  /** Where `session` reads relative names from: the root of the project when unset. */
+  cwd?: string;
 }
 
 /** Test and bench handle for the SessionState closed over by one plugin instance. */
@@ -219,11 +221,8 @@ function projectKeyOf(resolved: ResolvedSessionConfig, environment: string | und
  */
 function projectFor(input: SessionInput, resolved: ResolvedSessionConfig): CompilerSession {
   const { state } = input;
-  const name = input.environment ?? '';
   const key = projectKeyOf(resolved, input.environment);
-  const slots = state.projects ?? new Map<string, ProjectSlot>();
-  state.projects = slots;
-  const slot = slots.get(name);
+  const slot = state.projects?.get(input.environment ?? '');
   if (slot && !slot.session.closed && slot.key === key) {
     if (slot.config !== resolved) {
       slot.session.setRoots(resolved.fileNames ?? []);
@@ -233,26 +232,54 @@ function projectFor(input: SessionInput, resolved: ResolvedSessionConfig): Compi
     state.projectKey = key;
     return slot.session;
   }
-  // A session whose process died still gives its texts. It stays in its slot until the new one holds them.
+  return openInSlot(state, input.environment, key, resolved, input.cwd);
+}
+
+/**
+ * Opens a session in the slot of an environment. It takes the texts and the extra roots of the session it replaces, which
+ * stays in the slot until then: an opening that fails loses nothing.
+ */
+function openInSlot(
+  state: SessionState,
+  environment: string | undefined,
+  key: string,
+  config: ResolvedSessionConfig,
+  cwd: string | undefined,
+): CompilerSession {
+  const name = environment ?? '';
+  const slots = state.projects ?? new Map<string, ProjectSlot>();
+  state.projects = slots;
+  const slot = slots.get(name);
+  // A session whose process died still gives its texts.
   const carried = slot && !ended.has(slot.session) ? slot.session.carry() : undefined;
   releaseGraphCache(state);
-  const project = openProjectSession(state, { root: resolved.root, options: resolved.options, fileNames: resolved.fileNames ?? [] }, {
-    cwd: input.cwd,
+  const project = openProjectSession(state, { root: config.root, options: config.options, fileNames: config.fileNames ?? [] }, {
+    cwd,
     declarations: state.declarationSources,
     sources: state.projectSources,
     onParse: (file) => {
-      if (isProjectParse(file, resolved.root)) noteFileParsed(state);
+      if (isProjectParse(file, config.root)) noteFileParsed(state);
     },
   });
-  const pending = pendingOverlaysOf(state, input.environment);
+  const pending = pendingOverlaysOf(state, environment);
   for (const [file, text] of carried?.overlays ?? pending) project.update(file, text);
   for (const file of carried?.roots ?? []) project.addRoot(file);
   pending.clear();
-  slots.set(name, { key, session: project, config: resolved });
+  slots.set(name, { key, session: project, config, cwd });
   state.project = project;
   state.projectKey = key;
   if (slot) closeSession(state, slot.session);
   return project;
+}
+
+/**
+ * The session the usage check of an environment reads, or undefined. One whose process died is replaced here, as a transform
+ * does: a rebuild that transforms no file with a marker never reaches `projectFor`.
+ */
+export function usageSession(state: SessionState, environment?: string): CompilerSession | undefined {
+  const slot = state.projects?.get(environment ?? '');
+  if (slot?.session.closed && !ended.has(slot.session)) return openInSlot(state, environment, slot.key, slot.config, slot.cwd);
+  return liveSession(state, environment);
 }
 
 /** A session of the compiler binding over the project, counted in `state.openSessions` until `closeSession` ends it. */
@@ -380,6 +407,8 @@ export function applyWatchChange(
       if (roots) session.setRoots(roots);
     }
   }
+  // A session that replaces a dead one is opened on these: the compiler refuses a listed file that is no longer there.
+  if (roots && state.resolved) state.resolved.fileNames = roots;
 }
 
 /**
