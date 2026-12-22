@@ -250,8 +250,12 @@ function openInSlot(
   const slots = state.projects ?? new Map<string, ProjectSlot>();
   state.projects = slots;
   const slot = slots.get(name);
+  const replaced = slot && !ended.has(slot.session) ? slot.session : undefined;
   // A session whose process died still gives its texts.
-  const carried = slot && !ended.has(slot.session) ? slot.session.carry() : undefined;
+  const carried = replaced?.carry();
+  // Its roots are read again here: the compiler refuses to open on a listed file that is gone, and no watch event may have
+  // said so. The config keeps them, so the next transform does not hand the session the old list.
+  if (replaced?.closed) config.fileNames = currentRoots(cwd ?? config.root, config.configPath) ?? config.fileNames;
   releaseGraphCache(state);
   const project = openProjectSession(state, { root: config.root, options: config.options, fileNames: config.fileNames ?? [] }, {
     cwd,
@@ -407,8 +411,6 @@ export function applyWatchChange(
       if (roots) session.setRoots(roots);
     }
   }
-  // A session that replaces a dead one is opened on these: the compiler refuses a listed file that is no longer there.
-  if (roots && state.resolved) state.resolved.fileNames = roots;
 }
 
 /**
