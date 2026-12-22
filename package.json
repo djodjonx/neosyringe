@@ -30,7 +30,6 @@
     "verdaccio:start": "verdaccio --config scripts/verdaccio/config.yml",
     "verdaccio:publish": "bash scripts/verdaccio/publish.sh",
     "verdaccio:invalidate": "bash scripts/verdaccio/invalidate.sh",
-    "examples:update": "node scripts/update-examples.mjs",
     "bench:analysis": "node tests/bench/analysis-cost.mjs",
     "bench:compile": "node tests/bench/compile-cost.mjs",
     "bench:g04": "node --expose-gc tests/bench/g04-soak.mjs",
