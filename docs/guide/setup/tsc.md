@@ -34,24 +34,32 @@ Check the requirements on [Installation](/guide/installation).
 
 ## Scripts
 
-`build` runs `neosyringe-check build` on TypeScript 7.1. `prepare` patches TypeScript after each install, and `build:ts-patch` runs the guard before `tsc`, on 5.9 and 6.
+`build` runs the guard before `tsc`, on TypeScript 5.9 and 6. `build:ts7` runs `neosyringe-check build`, on 7.1. After each install, `prepare` patches TypeScript 5.9 and 6, and skips TypeScript 7.
 
 <<< @/../examples/setup/tsc/package.json
+
+<<< @/../examples/setup/tsc/prepare.mjs
 
 ## Build and run
 
 ```bash
-npm run build           # TypeScript 7.1
-npm run build:ts-patch  # TypeScript 5.9 and 6
+npm run build      # TypeScript 5.9 and 6
+npm run build:ts7  # TypeScript 7.1
 npm start
 ```
 
 The last command prints `[LOG] Creating user: John Doe`.
 
+| Command | TypeScript 5.9 | TypeScript 6.0 | TypeScript 7.1 |
+|---|---|---|---|
+| `npm run build` | builds | builds | refused |
+| `npm run build:ts7` | refused | refused | builds |
+| `tsc` | builds | builds | broken: exit 0, the program throws |
+
 ## Common mistakes
 
-- On TypeScript 5.9 and 6, run `npm run build:ts-patch`, not a bare `tsc`. `neosyringe-tsc-guard` stops the build on a TypeScript outside the supported range.
-- On TypeScript 7, `tsc` is a native program that never loads the transformer, so a bare `tsc` still exits 0 and emits a program that throws `defineBuilderConfig() called at runtime`. Run `npm run build`.
+- On TypeScript 5.9 and 6, run `npm run build`, not a bare `tsc`. `neosyringe-tsc-guard` stops the build on a TypeScript outside the supported range.
+- On TypeScript 7, `tsc` is a native program that never loads the transformer, so a bare `tsc` still exits 0 and emits a program that throws `useInterface<T>() called at runtime`. Run `npm run build:ts7`.
 - Set `rootDir` in the tsconfig: TypeScript 7 no longer infers it, so the output would move under `dist/src`.
 - A container error stops `neosyringe-check build` with the report of `neosyringe-check`, and nothing is written.
 

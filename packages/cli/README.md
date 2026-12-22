@@ -10,6 +10,17 @@ npx neosyringe-check
 
 See [Documentation](https://djodjonx.github.io/neosyringe/tools/cli).
 
+## Build without a bundler
+
+On TypeScript 7.1, `neosyringe-check build` checks the containers, then writes the output of the project:
+
+```bash
+npm install -D @djodjonx/neosyringe-cli typescript@~7.1.2
+npx neosyringe-check build
+```
+
+On TypeScript 5.9 and 6.0 it refuses: build with ts-patch, as the [tsc setup page](https://djodjonx.github.io/neosyringe/guide/setup/tsc) shows.
+
 ## Options
 
 - `--project <path>` (`-p`): tsconfig to analyze.

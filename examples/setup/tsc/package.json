@@ -2,9 +2,9 @@
   "name": "neosyringe-setup-tsc",
   "private": true,
   "scripts": {
-    "prepare": "ts-patch install -s",
-    "build": "neosyringe-check build",
-    "build:ts-patch": "neosyringe-tsc-guard && tsc",
+    "prepare": "node prepare.mjs",
+    "build": "neosyringe-tsc-guard && tsc",
+    "build:ts7": "neosyringe-check build",
     "start": "node dist/main.js"
   },
   "dependencies": {

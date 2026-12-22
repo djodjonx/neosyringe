@@ -225,16 +225,12 @@ For NestJS specifically, merge it into the `plugins` array of a custom Rspack co
 <details>
 <summary><strong>TypeScript compiler (ts-patch) — no bundler needed</strong></summary>
 
-Install ts-patch and add the transformer to your `tsconfig.json`. Use ts-patch 3 with TypeScript 5.9:
+Install ts-patch and add the transformer to your `tsconfig.json`. Use ts-patch 3 with TypeScript 5.9, and ts-patch 4 with TypeScript 6 (Node 22.15 or later; ts-patch 4 refuses TypeScript 5.9). TypeScript 7.1 takes no ts-patch:
 
 ```bash
-pnpm add -D ts-patch@3 @djodjonx/neosyringe-plugin
-```
-
-Use ts-patch 4 with TypeScript 6 (Node 22.15 or later; ts-patch 4 refuses TypeScript 5.9):
-
-```bash
-pnpm add -D ts-patch@4 @djodjonx/neosyringe-plugin
+pnpm add -D ts-patch@3 @djodjonx/neosyringe-plugin        # TypeScript 5.9
+pnpm add -D ts-patch@4 @djodjonx/neosyringe-plugin        # TypeScript 6
+pnpm add -D @djodjonx/neosyringe-cli typescript@~7.1.2  # TypeScript 7.1
 ```
 
 ```json
@@ -258,7 +254,11 @@ Add to `package.json` scripts so ts-patch patches TypeScript on install, and so 
 }
 ```
 
-`tsc` (and any CLI that uses it, like `nest build`) will then run the NeoSyringe transformer automatically. Run `npm run build`, not a bare `tsc`: on TypeScript 7, `tsc` is native and loads no transformer, so only the guard stops the build with `NEO_TYPESCRIPT_UNSUPPORTED`; on 7.1 the guard names the bundler plugin.
+`tsc` (and any CLI that uses it, like `nest build`) will then run the NeoSyringe transformer automatically. Run `npm run build`, not a bare `tsc`: on TypeScript 7, `tsc` is native and loads no transformer, so only the guard stops the build with `NEO_TYPESCRIPT_UNSUPPORTED`. On TypeScript 7.1, add no `prepare` script: build with `neosyringe-check build`, from `@djodjonx/neosyringe-cli`, as `npm run build:ts7`:
+
+```json
+{ "scripts": { "build:ts7": "neosyringe-check build" } }
+```
 </details>
 
 ## 🛡️ IDE Support

@@ -29,7 +29,7 @@ export default {
 
 TypeScript `~5.9.3 || ~6.0.3 || ~7.1.2` is supported. TypeScript 7.0 is not supported. Every route needs a `tsconfig.json`: the plugin reads your compiler options from it, and the build of a container file stops without one.
 
-No bundler? Use ts-patch instead — see `tsconfig.json` snippet below.
+No bundler? On TypeScript 5.9 and 6.0, use ts-patch with the `tsconfig.json` snippet below, and build with `neosyringe-tsc-guard && tsc`. On TypeScript 7.1, `tsc` loads no transformer: build with `neosyringe-check build`, from `@djodjonx/neosyringe-cli`.
 
 ```json
 // tsconfig.json (ts-patch, no bundler required)
