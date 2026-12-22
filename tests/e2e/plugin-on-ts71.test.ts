@@ -1,5 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { EXPECTED_DIR, GOLDEN_ROOT, TSCONFIG, entryOf, goldenCases } from './helpers/golden-corpus';
 import { diagnosticsText, pluginOutputFrom, validationOf, type RawDiagnostic, type RawPluginResult } from './helpers/golden-outputs';
@@ -24,6 +26,7 @@ import {
 // A3 the plugin selects typescript-native on 7.1.2
 // A5 a Vite watch runs the transform on the changed file and its one importer / alone / and its two importers
 // A6 compiler processes live during and die after a build, a failed build and a watch close
+// Library-typed tokens and computed markers (#386): the DOM token ids, augmented or not, and the computed marker diagnostic.
 //
 // The plugin runs in a child (helpers/plugin-on-ts71-child.mjs) in a sandbox: copies of the built dist of the plugin, core, ui and
 // neosyringe, beside a `typescript` that is the 7.1.2 package of core (`native`) or the TypeScript of the workspace (`classic`).
@@ -59,6 +62,23 @@ function field<T>(result: Record<string, unknown>, name: string, read: (value: u
 }
 
 const countOf = (value: unknown): number => (Array.isArray(value) ? value.length : -1);
+
+/** A container that binds a DOM interface token, and exports what resolving it gives. */
+const DOM_CONTAINER = [
+  "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';",
+  'class Target extends EventTarget {}',
+  'const container = defineBuilderConfig({ injections: [{ token: useInterface<EventTarget>(), provider: Target }] });',
+  'export const resolved = container.resolve(useInterface<EventTarget>()) instanceof Target;',
+  '',
+].join('\n');
+
+const COMPUTED_CONTAINER = [
+  "import * as neo from '@djodjonx/neosyringe';",
+  "const key = 'defineBuilderConfig' as const;",
+  'export class Service {}',
+  'export const container = neo[key]({ injections: [{ token: Service }] });',
+  '',
+].join('\n');
 
 describe('the plugin on TypeScript 7.1.2', () => {
   it('the plugin selects typescript-native on 7.1.2', () => {
@@ -131,6 +151,48 @@ describe('the plugin on TypeScript 7.1.2', () => {
   it('a Vite watch runs the transform on the changed file and its two importers', () => {
     const ids = idsAfterChange('two-importers', { 'a.ts': watchContainer('A'), 'b.ts': watchImporting('B', 'a', 'A'), 'd.ts': watchImporting('D', 'a', 'A') }, 'a.ts');
     expect(ids).toEqual({ native: ['a.ts', 'b.ts', 'd.ts'], classic: ['a.ts', 'b.ts', 'd.ts'] });
+  }, SLOW);
+
+  it('the plugin gives DOM tokens the 5.9.3 ids on 7.1.2, augmented or not', () => {
+    const projects = {
+      plain: { 'container.ts': DOM_CONTAINER },
+      augmented: { 'container.ts': DOM_CONTAINER, 'a-aug.d.ts': 'interface EventTarget {\n  augmented?: string;\n}\n' },
+    };
+    const seen = {} as Record<Compiler, Record<string, unknown>>;
+    for (const compiler of COMPILERS) {
+      seen[compiler] = {};
+      for (const [name, files] of Object.entries(projects)) {
+        const project = projectIn(sandboxOf(compiler), `dom-${name}`, files);
+        const result = runChild(sandboxOf(compiler), 'build', { project, entry: 'container.ts' });
+        const output = String(field(result, 'output', String));
+        // The bundle runs from the sandbox: what it resolves is what the user's program resolves.
+        const bundle = path.join(project, 'bundle.mjs');
+        writeFileSync(bundle, output);
+        const ran = spawnSync(process.execPath, ['-e', `import(${JSON.stringify(pathToFileURL(bundle).href)}).then((m) => console.log(m.resolved))`], { encoding: 'utf8', timeout: 120_000 });
+        seen[compiler][name] = {
+          ids: field(result, 'failed', Boolean) === false ? [...new Set(output.match(/\bEventTarget_[0-9a-f]{8}\b/g) ?? [])] : output,
+          resolved: ran.stdout.trim(),
+        };
+      }
+    }
+    const expected = {
+      plain: { ids: ['EventTarget_e486f750'], resolved: 'true' },
+      augmented: { ids: ['EventTarget_83fa8b63'], resolved: 'true' },
+    };
+    expect(seen).toEqual({ native: expected, classic: expected });
+  }, SLOW);
+
+  it('the plugin reports a computed marker on 7.1.2 as on 5.9.3', () => {
+    const seen = {} as Record<Compiler, unknown>;
+    for (const compiler of COMPILERS) {
+      const project = projectIn(sandboxOf(compiler), 'computed', { 'container.ts': COMPUTED_CONTAINER });
+      const result = runChild(sandboxOf(compiler), 'failure', { project, entry: 'container.ts' });
+      const output = String(field(result, 'output', String)).split(project.split(path.sep).join('/')).join('<project>');
+      seen[compiler] = /NEO_CONFIG_UNSUPPORTED: [^\n]*/.exec(output)?.[0] ?? output;
+    }
+    const diagnostic = 'NEO_CONFIG_UNSUPPORTED: non-analysable config form at <project>/container.ts:4:26. '
+      + 'Supported alternative: a direct call, an import alias, or a property access such as neo.defineBuilderConfig({ ... }).';
+    expect(seen).toEqual({ native: diagnostic, classic: diagnostic });
   }, SLOW);
 
   // On Windows the `ps` of Git for Windows does not know `-A`: the child does not count processes there and still reports the files.

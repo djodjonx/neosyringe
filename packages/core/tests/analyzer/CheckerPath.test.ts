@@ -1,7 +1,11 @@
-import type * as ts from 'typescript';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import type { NodeRef, ProgramView, Semantics } from '../../src/compiler';
 import { reservedNamesOf } from '../../src/analyzer/reservedNames';
+import { canonicalDescriptorWith } from '../../src/analyzer/shared/tokenDescriptor';
 import { TSContext } from '../../src/TSContext';
 import { captureRoot, memoryProgram } from '../helpers/memoryModules';
 
@@ -55,7 +59,60 @@ function registry(view: ProgramView): NodeRef {
   return first;
 }
 
+/** The name `name` of a `declare const name: T;` or of an `interface name` in `file`. */
+function named(view: ProgramView, file: string, name: string): NodeRef {
+  const found: NodeRef[] = [];
+  const visit = (node: NodeRef): void => {
+    if (view.syntax.is(node, 'Identifier') && view.syntax.literalTextOf(node) === name) found.push(node);
+    view.syntax.forEachChild(node, visit);
+  };
+  const source = view.sourceFile(file);
+  if (source === undefined) throw new Error(`the program holds ${file}`);
+  visit(view.rootOf(source));
+  const [first] = found;
+  if (first === undefined) throw new Error(`${file} names ${name}`);
+  return first;
+}
+
 describe('the checker path and the view path', () => {
+  it('checker and view label only compiler libraries lib/', () => {
+    const { viewOf, semanticsOf } = entries();
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'checker-path-lib-')));
+    try {
+      const write = (name: string, text: string): string => {
+        const file = path.join(root, name).split(path.sep).join('/');
+        writeFileSync(file, text);
+        return file;
+      };
+      const options: ts.CompilerOptions = { target: ts.ScriptTarget.ES2022, lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'], types: [], noEmit: true };
+      const main = write('main.ts', 'declare const target: EventTarget;\n');
+      // Named like a library file, with the directive of the library files. It drops the default libraries, so it has its own program.
+      const own = write('lib.app.d.ts', '/// <reference no-default-lib="true"/>\ndeclare const own: Foo;\ninterface Foo { foo(): string; }\n');
+
+      for (const [file, constant, label] of [
+        [main, 'target', 'v1|named|lib/lib.dom.d.ts|EventTarget|'],
+        [own, 'own', 'v1|named|lib.app.d.ts|Foo|'],
+      ] as const) {
+        const program = ts.createProgram([file], options);
+        const view = viewOf(program);
+        const at = named(view, file, constant);
+        for (const [route, semantics] of [['view', view.semantics], ['checker', semanticsOf(program.getTypeChecker())]] as const) {
+          const isDefaultLibFile = Reflect.get(semantics, 'isDefaultLibFile') as (node: NodeRef) => boolean;
+          expect(typeof isDefaultLibFile, `${route}: isDefaultLibFile`).toBe('function');
+          const type = semantics.typeAt(at);
+          const symbol = semantics.symbolOfType(type);
+          if (symbol === undefined) throw new Error(`${constant} has a symbol`);
+          const answers = semantics.declarationsOf(symbol).map((declaration) => isDefaultLibFile(declaration.node));
+          expect(answers.length, `${route}: ${constant} has a declaration`).toBeGreaterThan(0);
+          expect([...new Set(answers)], `${route}: ${constant}`).toEqual([file === main]);
+          expect(canonicalDescriptorWith(TSContext.syntax(), semantics, type, root), `${route}: ${constant}`).toBe(label);
+        }
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('checker path and view path answer the same', () => {
     const { viewOf, semanticsOf } = entries();
     const program = memoryProgram(FILES);
