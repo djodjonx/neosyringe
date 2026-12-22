@@ -39,14 +39,12 @@ function viewOf(source: ts.Program | ProgramView): ProgramView {
 /**
  * `core` behind a constructor that takes what a host holds: `read` turns those arguments into the ones of the class. A proxy,
  * not a subclass: one prototype, so `instanceof` answers the same for an instance the analysis made and for one a caller made.
+ * The proxy has the type of `core`: each export states the arguments it takes.
  */
-function overClassic<P extends unknown[], I extends object, A extends unknown[]>(
-  core: new (...args: P) => I,
-  read: (...args: A) => NoInfer<P>,
-): new (...args: A) => I {
+function overClassic<C extends new (...args: never[]) => object, A extends unknown[]>(core: C, read: (...args: A) => ConstructorParameters<C>): C {
   return new Proxy(core, {
-    construct: (target, args, newTarget) => Reflect.construct(target, read(...(args as A)), newTarget) as I,
-  }) as unknown as new (...args: A) => I;
+    construct: (target, args, newTarget) => Reflect.construct(target, read(...(args as A)), newTarget) as object,
+  });
 }
 
 export type Analyzer = CoreAnalyzer;
@@ -80,7 +78,7 @@ export const TokenResolverService: ClassicTokenResolver = overClassic(
     const syntax = options?.syntax ?? TSContext.syntax();
     return ['symbolAt' in checker ? checker : TSContext.semantics(checker), root, logger, { ...options, syntax }];
   },
-) as unknown as ClassicTokenResolver;
+) as ClassicTokenResolver;
 
 /** The snapshot of an immutable program, or of a view of one: the one of its view. */
 export function snapshotFor(source: ts.Program | ProgramView, context: AnalysisContext): ProjectSnapshot {
