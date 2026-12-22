@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import { captureRoot, memoryProgram } from '../helpers/memoryModules';
 import { analysisContext } from '../helpers/analysisContext';
 

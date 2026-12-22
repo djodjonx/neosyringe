@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import type { DependencyGraph } from '../../src/analyzer/types';
 import { EMITTERS, HEAD, build, programFor, readKey, type Built, type Emitter } from './e17-build';
 import { call } from './e18-build';

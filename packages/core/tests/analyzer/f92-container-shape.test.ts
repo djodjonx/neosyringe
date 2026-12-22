@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import { fixHintOf, toActionableDiagnostic } from '../../src/analyzer/errors';
 import { UNSUPPORTED_SHAPE_MESSAGE } from '../../src/analyzer/errors/registrationErrors';
 import type { AnalysisError } from '../../src/analyzer/types';

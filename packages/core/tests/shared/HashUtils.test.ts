@@ -96,7 +96,7 @@ describe('HashUtils', () => {
       });
 
       if (interfaceSymbol) {
-        const tokenId = HashUtils.generateTokenId(interfaceSymbol, sourceFile, process.cwd());
+        const tokenId = HashUtils.generateTokenId(interfaceSymbol, sourceFile, process.cwd(), TSContext.syntax());
         expect(tokenId).toMatch(/^ILogger_[0-9a-f]{8}$/);
       } else {
         throw new Error('Interface symbol not found');
@@ -125,8 +125,8 @@ describe('HashUtils', () => {
       });
 
       if (symbol1 && symbol2) {
-        const tokenId1 = HashUtils.generateTokenId(symbol1, sourceFile1, process.cwd());
-        const tokenId2 = HashUtils.generateTokenId(symbol2, sourceFile2, process.cwd());
+        const tokenId1 = HashUtils.generateTokenId(symbol1, sourceFile1, process.cwd(), TSContext.syntax());
+        const tokenId2 = HashUtils.generateTokenId(symbol2, sourceFile2, process.cwd(), TSContext.syntax());
 
         expect(tokenId1).toMatch(/^ILogger_[0-9a-f]{8}$/);
         expect(tokenId2).toMatch(/^ILogger_[0-9a-f]{8}$/);

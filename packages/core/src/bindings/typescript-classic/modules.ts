@@ -1,5 +1,5 @@
 import type { SourceFiles } from '../../compiler';
-import type { ClassicOptions, ClassicProgram, Compiler } from './types';
+import type { ClassicOptions, ClassicProgram, ClassicResolutionMode, Compiler } from './types';
 
 /** The module resolution host and the compiler host over `files`: a file the port does not know is not there. */
 function hostOver(compiler: Compiler, files: SourceFiles) {
@@ -20,10 +20,11 @@ export function resolveClassicModule(
   specifier: string,
   fromFile: string,
   options: unknown,
-  files: SourceFiles | undefined,
+  /** `files` serves the reads, the disk without it. `mode`: how the specifier is written (`import` or `require`), for `exports`. */
+  { files, mode }: { files?: SourceFiles; mode?: ClassicResolutionMode },
 ): string | undefined {
   const host = files === undefined ? compiler.sys : hostOver(compiler, files);
-  return compiler.resolveModuleName(specifier, fromFile, options as ClassicOptions, host).resolvedModule?.resolvedFileName;
+  return compiler.resolveModuleName(specifier, fromFile, options as ClassicOptions, host, undefined, undefined, mode).resolvedModule?.resolvedFileName;
 }
 
 /** A program over the files of a project; the disk, or `files` when given. */

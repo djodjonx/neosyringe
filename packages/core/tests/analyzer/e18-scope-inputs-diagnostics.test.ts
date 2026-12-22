@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import { stableCodeOf } from '../../src/analyzer/errors/stableDiagnostic';
 import { containerIROf } from '../../src/analyzer/ir';
 import type { AnalysisError } from '../../src/analyzer/types';

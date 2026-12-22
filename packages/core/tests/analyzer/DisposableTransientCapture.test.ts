@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import * as ts from 'typescript';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import { ConfigCollector } from '../../src/analyzer/collectors/ConfigCollector';
 import { toStableDiagnostic } from '../../src/analyzer/errors/stableDiagnostic';
 import type { AnalysisError, DependencyGraph } from '../../src/analyzer/types';

@@ -1,4 +1,3 @@
-import { TSContext } from '../TSContext';
 import type { Semantics, SourceFileRef, Syntax } from '../compiler';
 import type { ts } from './shared/plainFacts';
 import type { CompilerNode, CompilerSourceFile } from './shared/plainFacts';
@@ -15,13 +14,9 @@ import { declarationNodes } from './shared/plainFacts';
  * name the generated text reads from the module.
  *
  * The names are the bindings the checker holds for the file: the checker is the only source of
- * truth, there is no syntax fallback. `sourceFile` must belong to the checker's program.
+ * truth, there is no syntax fallback. `file` is one of the view that `syntax` and `semantics` read.
+ * The public `reservedNamesOf` of a classic checker is in the bindings.
  */
-export function reservedNamesOf(sourceFile: CompilerSourceFile, checker: ts.TypeChecker, around: readonly number[] = []): Set<string> {
-  return reservedNamesWith(TSContext.syntax(), TSContext.semantics(checker), sourceFile, around);
-}
-
-/** `reservedNamesOf` for a caller that holds the reads of its view: the file is one of that view's. */
 export function reservedNamesWith(syntax: Syntax, semantics: Semantics, file: SourceFileRef, around: readonly number[] = []): Set<string> {
   const sourceFile = file as CompilerSourceFile;
   const names = new Set<string>();

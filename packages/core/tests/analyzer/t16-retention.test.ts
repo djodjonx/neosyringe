@@ -2,7 +2,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
 import { hasText, textAt } from '../helpers/tsPath';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import type { AnalysisError, DependencyGraph } from '../../src/analyzer/types';
 import { assignRetention } from '../../src/analyzer/parsers/ConfigParser';
 import { createFastProgram, warmLibCache } from '../fastProgram';

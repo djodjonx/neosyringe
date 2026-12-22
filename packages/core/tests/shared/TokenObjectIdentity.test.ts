@@ -1,7 +1,7 @@
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { Analyzer } from '../../src/analyzer';
-import { TokenResolverService } from '../../src/analyzer/shared/TokenResolverService';
+import { TokenResolverService } from '../../src/analyzer/index';
 import type { AnalysisError, DependencyGraph } from '../../src/analyzer/types';
 import { Generator } from '../../src/generator';
 import { fixturePath, type Files, tokenObjectProgram } from '../helpers/tokenObjectProgram';

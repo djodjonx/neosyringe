@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import type { DependencyGraph, DependencyNode } from '../../src/analyzer/types';
 import { copiesToSegments } from '../../src/app/copies';
 import { analysisSnapshot, attachRewrites, rewritesIn } from '../../src/app/rewrites';

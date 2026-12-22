@@ -2,7 +2,7 @@ import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
 import { hasText, sameFile, textAt } from '../helpers/tsPath';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import { GraphValidator } from '../../src/generator/GraphValidator';
 import type { AnalysisError, DependencyGraph } from '../../src/analyzer/types';
 import { analysisContext } from '../helpers/analysisContext';

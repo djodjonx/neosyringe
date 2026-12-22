@@ -6,3 +6,4 @@ export type ClassicProgram = ts.Program;
 export type ClassicChecker = ts.TypeChecker;
 export type ClassicOptions = ts.CompilerOptions;
 export type ClassicDiagnostic = ts.Diagnostic;
+export type ClassicResolutionMode = ts.ResolutionMode;

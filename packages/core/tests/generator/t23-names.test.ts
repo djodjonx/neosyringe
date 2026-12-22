@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import { Generator } from '../../src/generator/Generator';
 import { NamePool } from '../../src/generator/fragments';
-import { reservedNamesOf } from '../../src/analyzer/reservedNames';
+import { reservedNamesOf } from '../../src/analyzer/index';
 import type { DependencyGraph, DependencyNode } from '../../src/analyzer/types';
 import { createVirtualProgram } from '../helpers/createVirtualProgram';
 import { analysisContext } from '../helpers/analysisContext';

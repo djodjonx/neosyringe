@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import { Generator } from '../../src/generator/Generator';
 import type { Snapshot } from '../../src/generator/fragments';
 import { emitContextOf } from '../../src/generator/emitContext';

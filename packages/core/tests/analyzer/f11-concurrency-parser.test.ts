@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import { stableCodeOf } from '../../src/analyzer/errors/stableDiagnostic';
 import type { AnalysisError } from '../../src/analyzer/types';
 import { programOf } from '../helpers/t00-contract';

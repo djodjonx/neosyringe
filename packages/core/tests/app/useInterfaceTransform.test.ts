@@ -53,7 +53,7 @@ describe('useInterface Transformation', () => {
 
           if (declarations && declarations.length > 0) {
             const declSourceFile = declarations[0].getSourceFile();
-            tokenId = HashUtils.generateTokenId(symbol, declSourceFile, process.cwd());
+            tokenId = HashUtils.generateTokenId(symbol, declSourceFile, process.cwd(), TSContext.syntax());
           } else {
             tokenId = symbol.getName();
           }

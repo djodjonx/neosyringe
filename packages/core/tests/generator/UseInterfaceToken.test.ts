@@ -9,7 +9,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import { GraphValidator } from '../../src/generator/GraphValidator';
 import { Generator } from '../../src/generator/Generator';
 import { analysisContext } from '../helpers/analysisContext';

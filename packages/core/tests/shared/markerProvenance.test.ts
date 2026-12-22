@@ -4,12 +4,9 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
 import { unresolvedMarkerCall } from '../../src/analyzer/index';
-import {
-  formatUnsupportedMarker,
-  resolveNeoMarker,
-  sourceFileUsesMarker,
-  type NeoMarkerResolution,
-} from '../../src/analyzer/shared/markerProvenance';
+import { TSContext } from '../../src/TSContext';
+import { formatUnsupportedMarker, resolveNeoMarker } from '../../src/analyzer/index';
+import { sourceFileUsesMarker, type NeoMarkerResolution } from '../../src/analyzer/shared/markerProvenance';
 
 const PACKAGE_FILE = '/virtual/pkg/neosyringe.ts';
 
@@ -369,7 +366,7 @@ export const first = prop<string>(Api, 'url');
 export const second = prop<string>(Api, 'url');
 `,
     }, false);
-    expect(sourceFileUsesMarker(withMarker.checker, withMarker.source('/virtual/with-marker.ts'))).toBe(true);
+    expect(sourceFileUsesMarker(TSContext.syntax(), TSContext.semantics(withMarker.checker), withMarker.source('/virtual/with-marker.ts'))).toBe(true);
 
     const importedOnly = compile({
       '/virtual/imported-only.ts': `
@@ -378,7 +375,7 @@ export const label = 'defineBuilderConfig';
 void defineBuilderConfig;
 `,
     }, true);
-    expect(sourceFileUsesMarker(importedOnly.checker, importedOnly.source('/virtual/imported-only.ts'))).toBe(false);
+    expect(sourceFileUsesMarker(TSContext.syntax(), TSContext.semantics(importedOnly.checker), importedOnly.source('/virtual/imported-only.ts'))).toBe(false);
 
     const homonym = compile({
       '/virtual/homonym-file.ts': `
@@ -386,7 +383,7 @@ function defineBuilderConfig(value: { ok: number }) { return value; }
 export const local = defineBuilderConfig({ ok: 1 });
 `,
     }, false);
-    expect(sourceFileUsesMarker(homonym.checker, homonym.source('/virtual/homonym-file.ts'))).toBe(false);
+    expect(sourceFileUsesMarker(TSContext.syntax(), TSContext.semantics(homonym.checker), homonym.source('/virtual/homonym-file.ts'))).toBe(false);
   });
 
   it('resolveNeoMarker refuses a value that is not a checker, for a call and for any other node', () => {

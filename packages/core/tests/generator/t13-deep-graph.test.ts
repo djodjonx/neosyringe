@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import { DependencyAnalyzer } from '../../src/analyzer/validators/DependencyAnalyzer';
 import { CycleValidator } from '../../src/analyzer/validators/CycleValidator';
-import { TokenResolverService } from '../../src/analyzer/shared/TokenResolverService';
+import { TokenResolverService } from '../../src/analyzer/index';
 import { createCompilerTable } from '../../src/analyzer/compilerTable';
 import type {
   ConfigGraph,

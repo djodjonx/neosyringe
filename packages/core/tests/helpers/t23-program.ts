@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path';
 import * as ts from 'typescript';
 import { assertNoUnsafeTypes } from '../../../../scripts/ci/lib/no-unsafe-types.mjs';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import { Generator } from '../../src/generator/Generator';
 import { cacheLibHost } from '../fastProgram';
 import {

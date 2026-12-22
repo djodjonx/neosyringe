@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
 import { NeoTokenError } from '../../src/analyzer/errors/NeoTokenError';
-import { TokenResolverService } from '../../src/analyzer/shared/TokenResolverService';
+import { TokenResolverService } from '../../src/analyzer/index';
 import type { TokensManifest } from '../../src/analyzer/shared/tokensManifest';
 import { readTokensManifest } from '../../src/analyzer/shared/tokensManifest';
 import { emitTokensManifest } from '../../../cli/src/tokensManifest';

@@ -4,7 +4,7 @@ import path from 'node:path';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import type { NodeRef, ProgramView, Semantics } from '../../src/compiler';
-import { reservedNamesOf } from '../../src/analyzer/reservedNames';
+import { reservedNamesOf } from '../../src/analyzer/index';
 import { canonicalDescriptorWith } from '../../src/analyzer/shared/tokenDescriptor';
 import { TSContext } from '../../src/TSContext';
 import { captureRoot, memoryProgram } from '../helpers/memoryModules';

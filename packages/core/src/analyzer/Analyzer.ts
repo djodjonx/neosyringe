@@ -1,12 +1,9 @@
-import type * as ts from 'typescript';
 import type { DependencyGraph, AnalysisResult, AnalysisError } from './types';
 import { assertAnalysisContext, type AnalysisContext } from '../model/analysisContext';
-import { snapshotFor, type ProjectSnapshot } from './snapshot';
+import { snapshotForView, type ProjectSnapshot } from './snapshot';
 import type { CompilerTable } from './compilerTable';
 import type { ProgramView } from '../compiler';
 import { withOriginMemo } from './shared/projectRelative';
-
-export { UnsupportedContainerShapeError } from './errors/registrationErrors';
 
 /**
  * Analyzes TypeScript source code to extract the dependency injection graph.
@@ -38,15 +35,16 @@ export { UnsupportedContainerShapeError } from './errors/registrationErrors';
  * ```
  */
 export class Analyzer {
-  private program: ts.Program | ProgramView;
+  private program: ProgramView | (() => ProgramView);
   private context: AnalysisContext;
 
   /**
-   * @param program - The program to analyse, or the view of one that a compiler binding opened.
+   * @param program - The view to analyse, or a function that gives it, asked on each read. The public entry also takes a
+   *   classic program: it hands this class the function that reads its view.
    * @param context - The root its ids are measured from, and the validation mode. Both come from the caller: nothing is ambient.
    * @throws TypeError when `context.root` is missing or empty.
    */
-  constructor(program: ts.Program | ProgramView, context: AnalysisContext) {
+  constructor(program: ProgramView | (() => ProgramView), context: AnalysisContext) {
     assertAnalysisContext(context);
     this.program = program;
     this.context = context;
@@ -54,7 +52,7 @@ export class Analyzer {
 
   /** The analysis of this program, shared with every other analyzer on it. */
   private snapshot(): ProjectSnapshot {
-    return snapshotFor(this.program, this.context);
+    return snapshotForView(typeof this.program === 'function' ? this.program() : this.program, this.context);
   }
 
   /**

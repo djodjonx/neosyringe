@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import type { AnalysisError, DependencyGraph } from '../../src/analyzer/types';
 import { HEAD } from '../helpers/e17-build';
 import { analyse, readKey, serviceIn } from '../helpers/t21-build';

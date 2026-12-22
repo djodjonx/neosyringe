@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type * as ts from 'typescript';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import { ConfigCollector } from '../../src/analyzer/collectors/ConfigCollector';
 import { createCompilerTable } from '../../src/analyzer/compilerTable';
 import { graphsFromSnapshot, mergedGraphFromSnapshot, positionsOfCall } from '../../src/analyzer/graphAdapter';
@@ -11,8 +11,9 @@ import {
   type ContainerIR,
 } from '../../src/analyzer/ir';
 import { normalizeDiagnostic } from '../../src/analyzer/errors/stableDiagnostic';
-import { listedCaptures, SnapshotAnalysis, snapshotFor } from '../../src/analyzer/snapshot';
-import { TokenResolverService } from '../../src/analyzer/shared/TokenResolverService';
+import { snapshotFor } from '../../src/analyzer/index';
+import { listedCaptures, SnapshotAnalysis } from '../../src/analyzer/snapshot';
+import { TokenResolverService } from '../../src/analyzer/index';
 import type { AnalysisError, DependencyGraph } from '../../src/analyzer/types';
 import { DUMP_ROOT } from '../helpers/t03c1-dump';
 import { captureRoot, memoryProgram } from '../helpers/memoryModules';
