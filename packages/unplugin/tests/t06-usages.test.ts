@@ -14,12 +14,16 @@ import { Analyzer } from '@djodjonx/neosyringe-core/analyzer';
 import { TSContext } from '@djodjonx/neosyringe-core/context';
 import { neoSyringePlugin } from '../src/index';
 import { sessionStateKey } from '../src/session';
+import { devFolders } from './helpers/dev-folder';
+import { watchedEdit } from './helpers/watched-edit';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const dirs: string[] = [];
 const sharedDirs: string[] = [];
+const folders = devFolders();
 
 afterEach(() => {
+  folders.cleanup();
   TSContext.reset();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
@@ -599,8 +603,8 @@ async function openDev(
 describe('T06 vite dev resolve check', () => {
   it('T06-D1 dev server refuses an unregistered interface token', async () => {
     const dir = devProject({ 'types.ts': DEV_TYPES, 'container.ts': DEV_CONTAINER, 'use.ts': DEV_USE_MISSING });
-    const previous = process.cwd();
-    process.chdir(dir);
+    const folder = folders.open(dir);
+    folder.enter();
     const server = await openDev(dir, undefined, false);
     try {
       let failure: unknown;
@@ -613,29 +617,30 @@ describe('T06 vite dev resolve check', () => {
       expect(refused.message).toMatch(/use\.ts:4:\d+ error NEO_MISSING_PROVIDER[\s\S]*IMissing/);
       expect(refused.analysisErrors?.map((entry) => entry.code)).toEqual(['NEO_MISSING_PROVIDER']);
     } finally {
-      process.chdir(previous);
+      folder.leave();
       await server.close();
     }
   }, 20_000);
 
   it('T06-D2 dev server serves a registered token', async () => {
     const dir = devProject({ 'types.ts': DEV_TYPES, 'container.ts': DEV_CONTAINER, 'ok.ts': DEV_USE_LOGGER });
-    const previous = process.cwd();
-    process.chdir(dir);
+    const folder = folders.open(dir);
+    folder.enter();
     const server = await openDev(dir, undefined, false);
     try {
       const served = await server.environments.client.transformRequest('/ok.ts');
       expect(served?.code).toContain('resolve("ILogger_');
     } finally {
-      process.chdir(previous);
+      folder.leave();
       await server.close();
     }
   }, 20_000);
 
   it('T06-D3 dev server serves the module once the registration is added', async () => {
     const dir = devProject({ 'types.ts': DEV_TYPES, 'container.ts': DEV_CONTAINER, 'use.ts': DEV_USE_MISSING });
-    const previous = process.cwd();
-    process.chdir(dir);
+    const folder = folders.open(dir);
+    folder.enter();
+    const container = path.join(dir, 'container.ts');
     let armed = false;
     let resolveWatch: () => void = () => {};
     const watched = new Promise<void>((resolve) => {
@@ -643,28 +648,36 @@ describe('T06 vite dev resolve check', () => {
     });
     const watcher: Plugin = {
       name: 't06-d3-watch',
-      watchChange() {
-        if (armed) resolveWatch();
+      watchChange(id) {
+        if (armed && path.resolve(id) === container) resolveWatch();
       },
     };
     const server = await openDev(dir, undefined, true, watcher);
     try {
       await expect(server.environments.client.transformRequest('/use.ts')).rejects.toThrow(/NEO_MISSING_PROVIDER/);
-      armed = true;
-      writeFileSync(path.join(dir, 'container.ts'), DEV_CONTAINER_BOTH);
-      await watched;
+      await watchedEdit({
+        watcher: server.watcher,
+        file: container,
+        content: DEV_CONTAINER_BOTH,
+        arm: () => {
+          armed = true;
+        },
+        done: watched,
+        boundMs: 8000,
+        everyMs: 100,
+      });
       const served = await server.environments.client.transformRequest('/use.ts');
       expect(served?.code).toContain('resolve("IMissing_');
     } finally {
-      process.chdir(previous);
+      folder.leave();
       await server.close();
     }
   }, 20_000);
 
   it('T06-D4 compatible dev server warns on an unknown receiver and serves', async () => {
     const dir = devProject({ 'tokens.ts': TOKENS, 'f5.ts': F5_SOURCE });
-    const previous = process.cwd();
-    process.chdir(dir);
+    const folder = folders.open(dir);
+    folder.enter();
     const seen: string[] = [];
     const compatible = await openDev(dir, 'compatible', false, undefined, seen);
     try {
@@ -673,15 +686,15 @@ describe('T06 vite dev resolve check', () => {
       const unknown = seen.filter((message) => message.includes('NEO_UNKNOWN_CONTAINER'));
       expect(unknown).toHaveLength(1);
     } finally {
-      process.chdir(previous);
+      folder.leave();
       await compatible.close();
     }
-    process.chdir(dir);
+    folder.enter();
     const strict = await openDev(dir, 'strict', false);
     try {
       await expect(strict.environments.client.transformRequest('/f5.ts')).rejects.toThrow(/NEO_UNKNOWN_CONTAINER/);
     } finally {
-      process.chdir(previous);
+      folder.leave();
       await strict.close();
     }
   }, 20_000);
@@ -692,8 +705,8 @@ describe('T06 vite dev resolve check', () => {
       'root.ts': DEV_USE_ROOT,
       'hidden.ts': DEV_USE_HIDDEN,
     });
-    const previous = process.cwd();
-    process.chdir(dir);
+    const folder = folders.open(dir);
+    folder.enter();
     const server = await openDev(dir, undefined, false);
     try {
       await server.environments.client.transformRequest('/container.ts');
@@ -701,15 +714,15 @@ describe('T06 vite dev resolve check', () => {
       const served = await server.environments.client.transformRequest('/root.ts');
       expect(served?.code).toContain('resolve(PublicRoot)');
     } finally {
-      process.chdir(previous);
+      folder.leave();
       await server.close();
     }
   }, 20_000);
 
   it('T06-D7 compatible dev server still warns from buildEnd when it closes', async () => {
     const dir = devProject({ 'tokens.ts': TOKENS, 'f5.ts': F5_SOURCE });
-    const previous = process.cwd();
-    process.chdir(dir);
+    const folder = folders.open(dir);
+    folder.enter();
     const seen: string[] = [];
     const server = await openDev(dir, 'compatible', false, undefined, seen);
     try {
@@ -722,7 +735,7 @@ describe('T06 vite dev resolve check', () => {
       expect(unknown).toHaveLength(2);
       expect(seen.join('\n')).not.toContain('_formatLog');
     } finally {
-      process.chdir(previous);
+      folder.leave();
       await server.close();
     }
   }, 20_000);
