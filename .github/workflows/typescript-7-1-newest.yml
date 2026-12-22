@@ -1,0 +1,55 @@
+name: TypeScript 7.1 newest patch
+
+# Weekly, and on demand. The job `TypeScript 7.1` of ci.yml stays on the 7.1.2 alias; this one installs the newest published
+# stable 7.1 patch as the `typescript-native` alias of core and runs the compiler suites of that job on it. A red run alerts:
+# it is not in `required` and blocks no merge and no release.
+on:
+  schedule:
+    - cron: '0 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  typescript-7-1-newest:
+    name: TypeScript 7.1 newest patch
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: 22
+
+      - name: Use TypeScript 6.0.3 for the workspace
+        run: |
+          printf 'overrides:\n  typescript: 6.0.3\n' >> pnpm-workspace.yaml && pnpm install --no-frozen-lockfile --ignore-scripts && test "$(node -p "require('typescript').version")" = 6.0.3
+
+      - name: Resolve the newest stable TypeScript 7.1 patch
+        run: |
+          patch="$(node scripts/ci/newest-typescript-patch.mjs)"
+          echo "TYPESCRIPT_PATCH=$patch" >> "$GITHUB_ENV"
+          echo "TypeScript $patch" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install it as the TypeScript 7.1 alias of core
+        run: pnpm --filter @djodjonx/neosyringe-core add --save-dev --ignore-scripts "typescript-native@npm:typescript@$TYPESCRIPT_PATCH"
+
+      - name: Assert the installed patch
+        run: test "$(pnpm --filter @djodjonx/neosyringe-core exec node -p "require('typescript-native/package.json').version")" = "$TYPESCRIPT_PATCH"
+
+      - name: Build packages
+        run: pnpm build
+
+      - name: Compiler contract and sessions
+        run: pnpm --filter @djodjonx/neosyringe-core exec vitest run tests/compiler tests/compilerSession
+
+      - name: CLI on the newest patch
+        run: pnpm --filter @djodjonx/neosyringe-cli exec vitest run tests/cli-on-ts71.test.ts
+
+      - name: Plugin on the newest patch
+        run: pnpm exec vitest run tests/e2e/plugin-on-ts71.test.ts
+
+      - name: Consumer distribution on the newest patch
+        run: node scripts/ci/consumer-dist.mjs --typescript "$TYPESCRIPT_PATCH"

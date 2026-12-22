@@ -35,6 +35,9 @@ import { PROJECTS, REPO, capture, doctorEnvironment, normalize, stored, treeOf, 
 // The plugin is copied with the two packages its dist imports at run time (`unplugin`, `@jridgewell/trace-mapping`), linked from the workspace.
 // Needs `pnpm build`. The stored files are those of host-cli-output.test.ts, written on the workspace TypeScript.
 
+/** The `typescript-native` package of core: the compiler of the copied CLI. The job of the newest patch installs another one. */
+const NATIVE_PACKAGE = path.join(REPO, 'packages/core/node_modules/typescript-native');
+const NATIVE_VERSION = (JSON.parse(readFileSync(path.join(NATIVE_PACKAGE, 'package.json'), 'utf8')) as { version: string }).version;
 const EXPECTED = path.join(REPO, 'packages/cli/tests/fixtures/host-output/expected');
 const TWO_ERRORS = path.join(REPO, 'packages/cli/tests/fixtures/host-output/two-errors-project');
 const TOKEN_PROJECT = path.join(REPO, 'packages/cli/tests/fixtures/host-output/token-project');
@@ -85,7 +88,7 @@ function buildSandbox(): { root: string; entry: string } {
       cpSync(path.join(source, 'package.json'), path.join(target, 'package.json'));
       cpSync(path.join(source, 'dist'), path.join(target, 'dist'), { recursive: true });
     }
-    symlinkSync(realpathSync(path.join(REPO, 'packages/core/node_modules/typescript-native')), path.join(modules, 'typescript'), 'dir');
+    symlinkSync(realpathSync(NATIVE_PACKAGE), path.join(modules, 'typescript'), 'dir');
     for (const name of PLUGIN_RUNTIME) {
       mkdirSync(path.dirname(path.join(modules, name)), { recursive: true });
       symlinkSync(realpathSync(path.join(REPO, 'packages/unplugin/node_modules', name)), path.join(modules, name), 'dir');
@@ -302,7 +305,7 @@ it('doctor names typescript-native on 7.1.2 and typescript-classic in-process', 
     const directory = doctorEnvironment(kind);
     try {
       for (const [where, id, report] of [
-        ['7.1.2', 'typescript-native', onSeven(directory, ['doctor', '--json'])],
+        [NATIVE_VERSION, 'typescript-native', onSeven(directory, ['doctor', '--json'])],
         ['in-process', 'typescript-classic', await capture(directory, ['doctor', '--json'])],
       ] as const) {
         const { checks } = JSON.parse(report.stdout) as { checks: Array<Record<string, unknown>> };
@@ -328,7 +331,7 @@ it('doctor names typescript-native on 7.1.2 and typescript-classic in-process', 
 it('the 7.1.2 run resolves typescript 7.1.2 beside the copied CLI', { timeout: SLOW }, () => {
   // What the copied CLI resolves for `typescript`, from its own real path: the 7.1.2 package, not the workspace one.
   const resolved = createRequire(cliEntry)('typescript/package.json') as { version: string };
-  expect(resolved.version).toBe('7.1.2');
+  expect(resolved.version).toBe(NATIVE_VERSION);
   // And what it does with it: the process that runs the copy selects the native binding.
   const directory = doctorEnvironment('ok');
   try {

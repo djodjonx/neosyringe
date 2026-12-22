@@ -122,8 +122,6 @@ class NativeSession implements EmittingSession {
       },
     });
     try {
-      // A client that cannot name its process is refused here, with the process closed.
-      processIdOf(this.#api);
       this.#ask('session.open', () => this.#refuseOptions(this.#build()));
     } catch (error) {
       this.close();
@@ -507,7 +505,7 @@ class NativeSession implements EmittingSession {
   #viewOf(scope: string, program: NativeSessionProgram, revision: string, shown: NativeProgram): ProgramView {
     const known = this.#views.get(scope);
     if (known && known.program === program && known.revision === revision) return known.view;
-    const view = createView(this.#compiler, shown, revision, undefined, this.#died);
+    const view = createView(this.#compiler, shown, revision, undefined, { died: this.#died });
     this.#views.set(scope, { program, revision, view });
     return view;
   }

@@ -11,6 +11,7 @@ import {
   assertBuilt,
   REPO,
   buildSandbox,
+  compilerOf,
   projectIn,
   relabelTypeScript,
   release,
@@ -63,6 +64,10 @@ function field<T>(result: Record<string, unknown>, name: string, read: (value: u
   return name in result ? read(result[name]) : String(result.error ?? `the child gave no ${name}`);
 }
 
+/** The version of the TypeScript a sandbox holds, as installed. */
+const versionOf = (sandbox: Sandbox): string =>
+  (JSON.parse(readFileSync(path.join(compilerOf(sandbox.compiler), 'package.json'), 'utf8')) as { version: string }).version;
+
 const countOf = (value: unknown): number => (Array.isArray(value) ? value.length : -1);
 
 /** A container that binds a DOM interface token, and exports what resolving it gives. */
@@ -102,7 +107,7 @@ describe('the plugin on TypeScript 7.1.2', () => {
       ...(COUNTED ? { compilerProcesses: field(result, 'during', countOf) } : {}),
       generatedContainerInOutput: field(result, 'output', (output) => String(output).includes('NEO_CONTAINER_DESTROYED')),
     }).toEqual({
-      version: '7.1.2',
+      version: versionOf(sandboxOf('native')),
       binding: 'typescript-native',
       failed: false,
       ...(COUNTED ? { compilerProcesses: 2 } : {}),

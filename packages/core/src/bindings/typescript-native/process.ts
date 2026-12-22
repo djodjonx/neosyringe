@@ -1,9 +1,11 @@
 import type { ChildProcess } from 'node:child_process';
 import { CompilerProcessError } from '../../compiler';
+import { SUPPORTED_TYPESCRIPT } from '../../typescriptSupport';
 import type { NativeApi, NativeCompiler, NativeFileSystem } from './api';
 
 /** What the sync channel of TypeScript 7.1.2 throws when its child process is gone: a write or read on a dead pipe, or a closed channel. */
-const PROCESS_TEXT = /^(Unexpected EOF while reading from child process|SyncRpcChannel is closed|Child process exited)/;
+export const PROCESS_TEXTS = ['Unexpected EOF while reading from child process', 'SyncRpcChannel is closed', 'Child process exited'] as const;
+const PROCESS_TEXT = new RegExp(`^(${PROCESS_TEXTS.join('|')})`);
 const PROCESS_CODES: ReadonlySet<unknown> = new Set(['EPIPE', 'EBADF', 'ECONNRESET']);
 
 /** True for an error that says the compiler process is gone. An error of the analysis, or of a closed snapshot, is not. */
@@ -39,30 +41,67 @@ function childOf(api: NativeApi): unknown {
 }
 
 /**
+ * The refusal of a 7.1 client without a part the binding reads by structure. The version is inside the range, so the text does not
+ * ask to install the range.
+ */
+export class MissingCompilerPartError extends Error {
+  constructor(part: string, version = '7.1') {
+    super(
+      `NEO_TYPESCRIPT_UNSUPPORTED: the compiler client of typescript ${version} has no \`${part}\`, which NeoSyringe reads. ` +
+      `The version is inside the supported range ${SUPPORTED_TYPESCRIPT}: use another version of that range, ` +
+      'and report this at https://github.com/djodjonx/neosyringe/issues.',
+    );
+    this.name = 'MissingCompilerPartError';
+  }
+}
+
+/** The part of a client its process is followed and ended with, that this one lacks. */
+function missingPartOf(api: NativeApi): string | undefined {
+  const child = childOf(api);
+  if (typeof reach(child, 'pid') !== 'number') return 'child.pid';
+  if (typeof reach(child, 'once') !== 'function') return 'child.once';
+  if (typeof reach(api, 'client', 'channel', 'close') !== 'function') return 'channel.close';
+  return undefined;
+}
+
+/** Ends a client the binding refuses. One that cannot close leaves its process running: the process is killed. */
+export function discard(api: NativeApi, close: () => void = () => api.close()): void {
+  try {
+    close();
+  } catch {
+    const child = childOf(api);
+    if (typeof reach(child, 'kill') === 'function') (child as ChildProcess).kill();
+  }
+}
+
+/**
  * Closes the pipes of a client as soon as Node reports that its process has exited. Node frees there the descriptor the client
  * writes to, and the next process started gets the same number: a later request of this client would reach that process. With
  * the channel closed the request throws instead.
  */
 function closePipesAtExit(api: NativeApi): void {
-  const channel = reach(api, 'client', 'channel');
-  const child = childOf(api);
-  if (typeof reach(channel, 'close') !== 'function' || typeof reach(child, 'once') !== 'function') return;
-  (child as ChildProcess).once('exit', () => (channel as { close(): void }).close());
+  const channel = reach(api, 'client', 'channel') as { close(): void };
+  (childOf(api) as ChildProcess).once('exit', () => channel.close());
 }
 
-/** Starts one compiler process. The constructor of the 7.1 client takes its own option types, which core does not name. */
+/**
+ * Starts one compiler process. The constructor of the 7.1 client takes its own option types, which core does not name. A client
+ * without a part the binding reads is ended and refused.
+ */
 export function startProcess(compiler: NativeCompiler, options: { cwd: string; fs?: NativeFileSystem }): NativeApi {
   const api = new (compiler.sync.API as new (options: object) => NativeApi)(options);
+  const missing = missingPartOf(api);
+  if (missing !== undefined) {
+    discard(api);
+    throw new MissingCompilerPartError(missing, compiler.version);
+  }
   closePipesAtExit(api);
   return api;
 }
 
-/** The id of the process behind a client. */
+/** The id of the process behind a client: `startProcess` refused a client that does not name it. */
 export function processIdOf(api: NativeApi): number {
-  const child = childOf(api);
-  const pid: unknown = typeof child === 'object' && child !== null ? Reflect.get(child, 'pid') : undefined;
-  if (typeof pid !== 'number') throw new Error('The 7.1 client does not name its compiler process.');
-  return pid;
+  return reach(childOf(api), 'pid') as number;
 }
 
 /** The processes of one binding that were closed and have not exited yet. */

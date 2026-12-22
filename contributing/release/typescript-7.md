@@ -133,7 +133,7 @@ Measured in the consumer above with the archives (`npm pkg set scripts.prepare="
 Limits, pinned by the same proof (`scripts/ci/consumer-dist.mjs:1250-1258`):
 
 - A bare `tsc` or `npx tsc`, and any command that skips the `build` script, still exits 0 and emits a program that throws at start. The guard runs only where the script puts it.
-- A 7.x pre-release such as `7.1.0-beta` cannot be compared with the range: the guard prints one warning and exits 0, as `neosyringe-check` does (`packages/unplugin/src/tscGuard.ts:16-20`).
+- A pre-release of TypeScript 7 or later whose `x.y.z` is outside the range is not supported: the guard exits 1 with that message, as `neosyringe-check` does (`7.1.0-beta`, `7.2.0-dev.20261217.1`; `packages/core/src/typescriptSupport.ts`). A 7.1 pre-release inside it, such as `7.1.2-beta`, gets the bundler-plugin text.
 - A project that keeps its old `build` script gets no guard (migration row MG-30).
 - `npm install` on 7.0.2 still fails first, on the ts-patch `TypeError` of the rows above.
 
