@@ -385,5 +385,18 @@ describe('the native binding', () => {
     });
     expect(await exited(pid as number), 'the process is gone').toBe(true);
     await (late as Ending).ended?.();
+
+    // A process that died before its close: there is no `exit` left to wait for.
+    const died = await openNative();
+    try {
+      died.parseFile('a.ts', 'export const a = 1;\n');
+      const dead = died.pid as number;
+      process.kill(dead, 'SIGKILL');
+      expect(await exited(dead), 'the killed process is gone').toBe(true);
+      died.close();
+      await (died as Ending).ended?.();
+    } finally {
+      died.close();
+    }
   });
 });
