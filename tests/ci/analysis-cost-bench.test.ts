@@ -188,7 +188,8 @@ describe('analysis cost bench', () => {
     expect(refused.status, refused.output).toBe(2);
     expect(refused.output).toContain('[--no-golden]');
 
-    // Without the option: a copy of the script beside the real library, with one timed run only. What it measures is left to the script.
+    // Without the option: a copy of the script beside the real library, with one timed run only. The golden corpus is not measured here (the first
+    // test of this file measures real golden rows): the copy gets stand-in golden rows, only when the options of the script ask for them.
     const dir = mkdtempSync(path.join(tmpdir(), 'analysis-bench-script-'));
     try {
       mkdirSync(path.join(dir, 'lib'));
@@ -198,9 +199,13 @@ describe('analysis cost bench', () => {
       writeFileSync(
         path.join(dir, 'lib/analysis-cost.mjs'),
         [
-          `import { measureAnalysisCost as measure } from ${real};`,
+          `import { BINDINGS, GOLDEN_PROJECT, measureAnalysisCost as measure } from ${real};`,
           `export * from ${real};`,
-          'export const measureAnalysisCost = (loaded, options) => measure(loaded, { ...options, repetitions: 1, warmups: 0 });',
+          'const standIn = (binding) => ({ binding, project: GOLDEN_PROJECT, files: 1, analysisMs: 1, compilerCalls: 1, sessionOpenMs: 1 });',
+          'export const measureAnalysisCost = async (loaded, options) => {',
+          '  const rows = await measure(loaded, { ...options, golden: false, repetitions: 1, warmups: 0 });',
+          '  return options.golden === false ? rows : [...BINDINGS.map(standIn), ...rows];',
+          '};',
           '',
         ].join('\n'),
       );
