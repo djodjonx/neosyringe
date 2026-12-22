@@ -2,6 +2,7 @@ import type { CompilerBinding, EmittingSession, ProgramView, SessionOptions, Sou
 import type { NativeCompiler, NativeProgram } from './api';
 import { configChain, createParser, defaultOptions, findProject, openView, resolveModule, resolveProject, type NativeHost } from './members';
 import { readNativeProject, type NativeProjectConfig } from './project';
+import { createProcessExits } from './process';
 import { createSharedProcess } from './shared';
 import { openNativeSession } from './session';
 import { createView } from './view';
@@ -23,6 +24,8 @@ export interface NativeBinding extends CompilerBinding {
   openSession(project: NativeProjectConfig, files?: SourceFiles, extra?: SessionOptions): EmittingSession & { readonly pid: number };
   /** Ends the compiler process the binding reads with. Idempotent; a read after it starts a new process. A session and a view keep their own. */
   close(): void;
+  /** See `CompilerBinding.ended`: the process of the reads, of each session and of each `readProject`. */
+  ended(): Promise<void>;
   /** The id of the compiler process the binding reads with: `undefined` before the first read and after `close()`. */
   readonly pid: number | undefined;
 }
@@ -37,7 +40,8 @@ export interface NativeBinding extends CompilerBinding {
 export function createLazyNativeBinding(version: string, load: () => NativeCompiler): NativeBinding {
   let compiler: NativeCompiler | undefined;
   const loaded = (): NativeCompiler => (compiler ??= load());
-  const shared = createSharedProcess(loaded);
+  const exits = createProcessExits();
+  const shared = createSharedProcess(loaded, exits);
   const host: NativeHost = { loaded, shared };
   const parser = createParser(host);
   return {
@@ -51,12 +55,13 @@ export function createLazyNativeBinding(version: string, load: () => NativeCompi
     openView: (project, files) => openView(host, project, files),
     configChain: (configPath) => configChain(host, configPath),
     viewOf: (program) => createView(loaded(), program),
-    readProject: (configPath) => readNativeProject(loaded(), configPath),
-    openSession: (project, files, extra) => openNativeSession(loaded(), project, files, extra),
+    readProject: (configPath) => readNativeProject(loaded(), configPath, exits),
+    openSession: (project, files, extra) => openNativeSession(loaded(), exits, project, files, extra),
     close: () => {
       parser.release();
       shared.close();
     },
+    ended: exits.ended,
     get pid() {
       return shared.pid;
     },

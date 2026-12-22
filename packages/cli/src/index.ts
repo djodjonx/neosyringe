@@ -43,6 +43,25 @@ function lookupFor(errors: AnalysisError[], graphs: () => DependencyGraph[]): Co
   }
 }
 
+/** Given each binding a command reads with. */
+type Keep = (binding: CompilerBinding) => void;
+
+/**
+ * Runs `body`, then closes every binding it kept and waits until their compiler processes have exited, on success and on failure.
+ * A process that is only closed can outlive this one.
+ */
+async function withCompilers(body: (keep: Keep) => number | Promise<number>): Promise<number> {
+  const kept: CompilerBinding[] = [];
+  try {
+    return await body((binding) => {
+      kept.push(binding);
+    });
+  } finally {
+    for (const binding of kept) binding.close?.();
+    await Promise.all(kept.map((binding) => binding.ended?.()));
+  }
+}
+
 /** `doctor`: reads the environment, never the application. Exit 1 when a check is an error, 2 on a usage error. */
 async function runDoctorCommand(argv: string[]): Promise<number> {
   const args = parseArgs(argv);
@@ -59,13 +78,15 @@ async function runDoctorCommand(argv: string[]): Promise<number> {
     }
     return 2;
   }
-  const first = runDoctor({ cwd: process.cwd(), project: args.project });
-  // Opt-in: one more check that builds a marker of its own with the project's plugin and esbuild.
-  const result = argv.includes('--probe-build')
-    ? doctorResult([...first.checks, await probeMarkerBuild(process.cwd())])
-    : first;
-  console.log(args.json ? JSON.stringify(buildDoctorReport(result)) : renderDoctorText(result));
-  return result.exitCode;
+  return withCompilers(async (keep) => {
+    const first = runDoctor({ cwd: process.cwd(), project: args.project, onBinding: keep });
+    // Opt-in: one more check that builds a marker of its own with the project's plugin and esbuild.
+    const result = argv.includes('--probe-build')
+      ? doctorResult([...first.checks, await probeMarkerBuild(process.cwd())])
+      : first;
+    console.log(args.json ? JSON.stringify(buildDoctorReport(result)) : renderDoctorText(result));
+    return result.exitCode;
+  });
 }
 
 /** `build`: compiles the project on TypeScript 7.1 with its containers generated. Exit 1 on 5.9 and 6.0, which keep ts-patch, and on any error. */
@@ -86,29 +107,32 @@ async function runBuildCommand(argv: string[]): Promise<number> {
     reportFailure(args, buildNeedsSevenMessage(binding.version));
     return 1;
   }
-  const cwd = process.cwd();
-  const context = { args, cwd, info: console.log };
-  const project = openProject(binding, context);
-  if (typeof project === 'number') return project;
-  const session = binding.openSession(project);
-  try {
-    if (!isEmittingSession(session)) {
-      reportFailure(args, buildNeedsSevenMessage(binding.version));
-      return 1;
+  return withCompilers(async (keep) => {
+    keep(binding);
+    const cwd = process.cwd();
+    const context = { args, cwd, info: console.log, keep };
+    const project = openProject(binding, context);
+    if (typeof project === 'number') return project;
+    const session = binding.openSession(project);
+    try {
+      if (!isEmittingSession(session)) {
+        reportFailure(args, buildNeedsSevenMessage(binding.version));
+        return 1;
+      }
+      const view = session.view();
+      const missing = project.fileNames.find((name) => view.sourceFile(name) === undefined);
+      if (missing !== undefined) {
+        reportFailure(args, `${project.configPath} lists a file that cannot be read: ${missing}.`, { filesAnalyzed: project.fileNames.length });
+        return 1;
+      }
+      // A project with no container still compiles: the check that none was found is for `neosyringe-check`, not for a build.
+      const checked = analyseView(view, project, { ...context, args: { ...args, allowEmpty: true } });
+      if (checked !== 0) return checked;
+      return await buildProject(session, view, project, context);
+    } finally {
+      session.close();
     }
-    const view = session.view();
-    const missing = project.fileNames.find((name) => view.sourceFile(name) === undefined);
-    if (missing !== undefined) {
-      reportFailure(args, `${project.configPath} lists a file that cannot be read: ${missing}.`, { filesAnalyzed: project.fileNames.length });
-      return 1;
-    }
-    // A project with no container still compiles: the check that none was found is for `neosyringe-check`, not for a build.
-    const checked = analyseView(view, project, { ...context, args: { ...args, allowEmpty: true } });
-    if (checked !== 0) return checked;
-    return await buildProject(session, view, project, context);
-  } finally {
-    session.close();
-  }
+  });
 }
 
 /**
@@ -220,6 +244,7 @@ interface RunContext {
   readonly args: CliArgs;
   readonly cwd: string;
   readonly info: (message: string) => void;
+  readonly keep: Keep;
 }
 
 /** What the analysis of one project holds for the steps that report it. */
@@ -244,6 +269,7 @@ function manifestFailed(analysis: Analysis): boolean {
       project: args.project,
       cwd,
       program: analysis.view,
+      onBinding: analysis.keep,
     });
     if (!args.json) info(`tokens manifest written to: ${written}`);
     return false;
@@ -299,7 +325,7 @@ function finish(analysis: Analysis): number {
 
 /** Validates the project and reports. */
 function validateProject(
-  { args, cwd, info, view, analyzer, filesAnalyzed, containerCount, tsconfigPath }: Omit<Analysis, 'errors' | 'graphsOnce'> & { tsconfigPath: string },
+  { args, cwd, info, keep, view, analyzer, filesAnalyzed, containerCount, tsconfigPath }: Omit<Analysis, 'errors' | 'graphsOnce'> & { tsconfigPath: string },
 ): number {
   if (!args.json) info('🔍 Validating all dependency containers...');
   const errors = analyzer.extractAllErrors();
@@ -310,14 +336,14 @@ function validateProject(
     return 1;
   }
   let cachedGraphs: DependencyGraph[] | undefined;
-  const analysis: Analysis = { args, cwd, info, analyzer, filesAnalyzed, containerCount, errors, view, graphsOnce: () => (cachedGraphs ??= analyzer.extractAll()) };
+  const analysis: Analysis = { args, cwd, info, keep, analyzer, filesAnalyzed, containerCount, errors, view, graphsOnce: () => (cachedGraphs ??= analyzer.extractAll()) };
   printRetention(analysis);
   exportGraphs(analysis);
   return finish(analysis);
 }
 
 /** Analyses an opened project. Any failure that is not a finding becomes the unexpected-error report. */
-function analyseView(view: ProgramView, project: ResolvedProject, { args, cwd, info }: RunContext, hooks?: ViewHooks): number {
+function analyseView(view: ProgramView, project: ResolvedProject, { args, cwd, info, keep }: RunContext, hooks?: ViewHooks): number {
   // The project is the tsconfig that is analysed, not the folder the CLI was started from: the declaration files of
   // this project are its own, and its ids are relative to it, as the plugin reads them.
   const context = { root: project.root, validation: 'strict' } as const;
@@ -333,7 +359,7 @@ function analyseView(view: ProgramView, project: ResolvedProject, { args, cwd, i
       console.log(explained.output);
       return explained.exitCode;
     }
-    return validateProject({ args, cwd, info, view, analyzer, filesAnalyzed, containerCount, tsconfigPath: project.configPath });
+    return validateProject({ args, cwd, info, keep, view, analyzer, filesAnalyzed, containerCount, tsconfigPath: project.configPath });
   } catch (e: unknown) {
     const message = describeUnexpected(e, cwd);
     if (args.json) {
@@ -372,17 +398,25 @@ export function run(argv: string[], hooks?: ViewHooks): number | Promise<number>
   // the document only, so every progress line goes to stderr.
   const info = (args.retentionReport === true || args.mermaid || args.explain !== undefined) ? console.error : console.log;
 
-  const project = openProject(binding, { args, cwd, info });
+  return withCompilers((keep) => {
+    keep(binding);
+    return checkProject(binding, { args, cwd, info, keep }, hooks);
+  });
+}
+
+/** Opens the project on one view, analyses it and closes the view. */
+function checkProject(binding: CompilerBinding, context: RunContext, hooks?: ViewHooks): number {
+  const project = openProject(binding, context);
   if (typeof project === 'number') return project;
 
   const view = binding.openView(project);
   try {
     const missing = project.fileNames.find((name) => view.sourceFile(name) === undefined);
     if (missing !== undefined) {
-      reportFailure(args, `${project.configPath} lists a file that cannot be read: ${missing}.`, { filesAnalyzed: project.fileNames.length });
+      reportFailure(context.args, `${project.configPath} lists a file that cannot be read: ${missing}.`, { filesAnalyzed: project.fileNames.length });
       return 1;
     }
-    return analyseView(view, project, { args, cwd, info }, hooks);
+    return analyseView(view, project, context, hooks);
   } finally {
     view.close();
   }

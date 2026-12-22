@@ -13,7 +13,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { installedCompiler, isPrerelease, parseVersion, satisfies, selectBinding, type SelectedBinding } from '@djodjonx/neosyringe-core/context';
+import { installedCompiler, isPrerelease, parseVersion, satisfies, selectBinding, type CompilerBinding, type SelectedBinding } from '@djodjonx/neosyringe-core/context';
 
 export { isPrerelease, parseVersion, satisfies };
 
@@ -325,7 +325,8 @@ export function checkBinding(): DoctorCheck {
   return { id: 'binding', status: 'ok', message: `the compiler binding in use is ${selected.binding.id}.` };
 }
 
-export function checkTsconfig(cwd: string, project: string | undefined): DoctorCheck {
+/** `onBinding` is given the binding the tsconfig is read with, before the read: the caller waits for its compiler process. */
+export function checkTsconfig(cwd: string, project: string | undefined, onBinding?: (binding: CompilerBinding) => void): DoctorCheck {
   const remedy = 'Run from the project folder, or pass --project <path>.';
   if (project !== undefined && !existsSync(path.resolve(cwd, project))) {
     return { id: 'tsconfig', status: 'error', message: `${project} does not exist.`, remedy };
@@ -335,6 +336,7 @@ export function checkTsconfig(cwd: string, project: string | undefined): DoctorC
     return { id: 'tsconfig', status: 'unknown', message: 'the compiler beside this tool is not supported, so the tsconfig was not read.' };
   }
   const { binding } = selected;
+  onBinding?.(binding);
   try {
     const resolved = binding.resolveProject({ cwd, project, hint: 'Use --project <path>.' });
     const where = shown(cwd, resolved.configPath);
@@ -430,6 +432,8 @@ export function checkIntegration(cwd: string): DoctorCheck {
 export interface DoctorOptions {
   readonly cwd: string;
   readonly project?: string;
+  /** Given each binding a check reads with: the caller waits for its compiler process. */
+  readonly onBinding?: (binding: CompilerBinding) => void;
 }
 
 /** Runs every check. Reads package.json files, the tsconfig and bundler config text; writes nothing. */
@@ -451,7 +455,7 @@ export function runDoctor(options: DoctorOptions): DoctorResult {
       message: 'typescript is an error, so the tsconfig was not read.',
     });
   } else {
-    checks.push(checkTsconfig(options.cwd, options.project));
+    checks.push(checkTsconfig(options.cwd, options.project, options.onBinding));
   }
   checks.push(checkIntegration(options.cwd));
   return doctorResult(checks);

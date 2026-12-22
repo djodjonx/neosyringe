@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { collectTokenEntries } from '@djodjonx/neosyringe-core/analyzer';
-import { diskFiles, installedCompiler, selectBinding, type ProgramView, type ViewHooks } from '@djodjonx/neosyringe-core/context';
+import { diskFiles, installedCompiler, selectBinding, type CompilerBinding, type ProgramView, type ViewHooks } from '@djodjonx/neosyringe-core/context';
 import { writeTokensManifest } from '@djodjonx/neosyringe-core/generator';
 
 export interface TokensManifestRequest {
@@ -11,6 +11,8 @@ export interface TokensManifestRequest {
   cwd: string;
   /** Reuse the caller's view: this call opens none and closes none. Absent means a view is opened here and closed here. */
   program?: ProgramView;
+  /** Given the binding this call reads with, before anything can throw with it: the caller waits for its compiler processes. */
+  onBinding?: (binding: CompilerBinding) => void;
 }
 
 function packageRootOf(start: string): string {
@@ -39,6 +41,7 @@ export function emitTokensManifest(request: TokensManifestRequest, hooks?: ViewH
   const selected = selectBinding({ version: compiler.version, module: compiler });
   if ('unsupported' in selected) throw new Error(selected.unsupported);
   const { binding } = selected;
+  request.onBinding?.(binding);
   const resolved = binding.resolveProject({ cwd: request.cwd, project: request.project, hint: 'Use --project <path>.' });
   if (resolved.parseErrors.length > 0) {
     throw new Error(resolved.parseErrors.map((error) => error.text).join('\n'));

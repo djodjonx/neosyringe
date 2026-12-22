@@ -1,3 +1,4 @@
+import type { ChildProcess } from 'node:child_process';
 import { CompilerProcessError } from '../../compiler';
 import type { NativeApi, NativeCompiler, NativeFileSystem } from './api';
 
@@ -20,12 +21,56 @@ export function startProcess(compiler: NativeCompiler, options: { cwd: string; f
   return new (compiler.sync.API as new (options: object) => NativeApi)(options);
 }
 
-/** The id of the process behind a client of `typescript/sync`: the way to it is the channel its client holds. */
-export function processIdOf(api: NativeApi): number {
-  const pid: unknown = ['client', 'channel', 'child', 'pid'].reduce<unknown>(
+/** The child process behind a client of `typescript/sync`: the way to it is the channel its client holds. */
+function childOf(api: NativeApi): unknown {
+  return ['client', 'channel', 'child'].reduce<unknown>(
     (holder, name) => (typeof holder === 'object' && holder !== null ? Reflect.get(holder, name) : undefined),
     api,
   );
+}
+
+/** The id of the process behind a client. */
+export function processIdOf(api: NativeApi): number {
+  const child = childOf(api);
+  const pid: unknown = typeof child === 'object' && child !== null ? Reflect.get(child, 'pid') : undefined;
   if (typeof pid !== 'number') throw new Error('The 7.1 client does not name its compiler process.');
   return pid;
+}
+
+/** The processes of one binding that were closed and have not exited yet. */
+export interface ProcessExits {
+  /** Closes `api` and keeps its process until it has exited. */
+  close(api: NativeApi): void;
+  /** Resolves once every process closed before the call has exited. It holds the event loop until then. */
+  ended(): Promise<void>;
+}
+
+export function createProcessExits(): ProcessExits {
+  const pending = new Map<ChildProcess, Promise<void>>();
+  /** A client only kills its process: the process is reaped at a later turn of the event loop, which emits `exit`. */
+  const watch = (child: ChildProcess): void => {
+    // Exited already, `exit` emitted: there is nothing to wait for. A process is watched once.
+    if (child.exitCode !== null || child.signalCode !== null || pending.has(child)) return;
+    pending.set(child, new Promise((resolve) => {
+      child.once('exit', () => {
+        pending.delete(child);
+        resolve();
+      });
+    }));
+  };
+  return {
+    close: (api) => {
+      const child = childOf(api);
+      // Read before the close: the client is the only way to its process.
+      if (typeof child === 'object' && child !== null && 'once' in child) watch(child as ChildProcess);
+      api.close();
+    },
+    ended: async () => {
+      await Promise.all([...pending].map(([child, exit]) => {
+        // The client unrefs its process: without this the event loop, and Node with it, ends before the `exit`.
+        child.ref();
+        return exit;
+      }));
+    },
+  };
 }

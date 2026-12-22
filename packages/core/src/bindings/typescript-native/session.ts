@@ -13,7 +13,7 @@ import {
   type SourceFiles,
 } from '../../compiler';
 import type { NativeApi, NativeCompiler, NativeDiagnostic, NativeFile, NativeProgram, NativeSessionProgram, NativeSnapshot } from './api';
-import { processIdOf, processOr, startProcess } from './process';
+import { processIdOf, processOr, startProcess, type ProcessExits } from './process';
 import { createView } from './view';
 
 interface Invalidation {
@@ -57,6 +57,7 @@ class NativeSession implements EmittingSession {
   readonly #id: string;
   readonly #files: SourceFiles;
   readonly #api: NativeApi;
+  readonly #exits: ProcessExits;
   readonly #overlays = new Map<string, string>();
   readonly #names = new Map<string, string>();
   #roots = new Map<string, string>();
@@ -86,8 +87,10 @@ class NativeSession implements EmittingSession {
     project: { options: unknown; fileNames: readonly string[]; root: string },
     files: SourceFiles | undefined,
     extra: SessionOptions,
+    exits: ProcessExits,
   ) {
     this.#compiler = compiler;
+    this.#exits = exits;
     this.#cwd = extra.cwd ?? project.root;
     this.#options = project.options as object;
     opened += 1;
@@ -516,7 +519,7 @@ class NativeSession implements EmittingSession {
     try {
       snapshot?.dispose();
     } finally {
-      this.#api.close();
+      this.#exits.close(this.#api);
     }
   }
 }
@@ -524,9 +527,10 @@ class NativeSession implements EmittingSession {
 /** Opens a session of the 7.1 compiler on the project a `readProject` gave. */
 export function openNativeSession(
   compiler: NativeCompiler,
+  exits: ProcessExits,
   project: { options: unknown; fileNames: readonly string[]; root: string },
   files?: SourceFiles,
   extra: SessionOptions = {},
 ): EmittingSession & { readonly pid: number } {
-  return new NativeSession(compiler, project, files, extra);
+  return new NativeSession(compiler, project, files, extra, exits);
 }
