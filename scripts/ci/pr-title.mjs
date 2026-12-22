@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // scripts/ci/pr-title.mjs
-// The title must be a conventional commit. A new MG-nn id in
-// contributing/release/breaking-changes.md also requires a breaking marker in that title.
-// With --push, a breaking marker on any subject of base..head is enough.
+// The title must be a conventional commit. A breaking marker in that title and a new MG-nn id in
+// contributing/release/breaking-changes.md go together: one without the other fails.
+// With --push, a breaking marker on any subject of base..head counts as that marker.
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -93,7 +93,12 @@ const presentAtBase = new Set(baseIds(base));
 const added = headIds(head).filter((id) => !presentAtBase.has(id));
 const breakingTitle = /^[a-z]+(\([^)]+\))?!: /;
 const judged = push ? [title, ...rangeSubjects(base, head)] : [title];
-if (added.length > 0 && !judged.some((subject) => breakingTitle.test(subject))) {
+const marked = judged.some((subject) => breakingTitle.test(subject));
+if (added.length > 0 && !marked) {
   console.error(`breaking marker missing: ${added.join(', ')} added to ${TABLE}, the title must use "type(scope)!: ..."`);
+  process.exit(1);
+}
+if (marked && added.length === 0) {
+  console.error(`breaking marker without a user row: add an MG-nn row to ${TABLE}, or use a title without "!"`);
   process.exit(1);
 }

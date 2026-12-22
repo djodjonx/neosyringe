@@ -202,3 +202,10 @@ Keep the previous archives and the lockfile. Roll back to a consistent set of pa
 - **A hand-built object typed `CoreContainer`, `Container`, `AsyncContainer`, `ContainerTemplate` or `BoundContainer` (a test double, an adapter) needs `[Symbol.asyncDispose]()` when the lib declares the symbol** (`ESNext` or `ESNext.Disposable`). The member is required there, and without it the object stops compiling with `TS2741`. Add `async [Symbol.asyncDispose]() { await this.destroy(); }` and it compiles again. With a lib that has no such symbol nothing changes.
 - **`override()` and `clearOverrides()` can now answer `NEO_CONTAINER_BUSY` instead of `NEO_CONTAINER_DESTROYED`.** A synchronous graph whose only disposal slots are `dispose()` classes used to finish `destroy()` before it returned. Its `destroy()` is now `async`, so the container stays busy until the promise settles, and a call made in that window is refused with `NEO_CONTAINER_BUSY`. After the promise settles, the code is `NEO_CONTAINER_DESTROYED` as before.
 - A transient with only a symbol disposer, captured by a singleton, is now refused with `NEO_DISPOSABLE_TRANSIENT_CAPTURED`, like a transient with `dispose()`.
+
+## Internal rows
+
+A change that breaks only the inside of this repository gets an `IN-nn` row here: a project that imports only the documented packages changes nothing in its code, its configuration or its CI. The title of its pull request has no `!` (`RELEASE.md`, section 2). A change that makes such a project act gets a user row instead, in the table above.
+
+| Id | Change |
+|----|--------|

@@ -22,7 +22,8 @@
     },
     "packages/core": {
       "package-name": "@djodjonx/neosyringe-core",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "versioning": "always-bump-minor"
     },
     "packages/lsp": {
       "package-name": "@djodjonx/neosyringe-lsp",
