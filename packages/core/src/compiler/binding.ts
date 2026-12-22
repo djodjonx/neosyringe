@@ -70,6 +70,11 @@ export interface CompilerBinding {
    * The classic binding holds nothing, so it has none.
    */
   close?(): void;
+  /**
+   * Resolves once every compiler process closed before the call has exited: `close()` of the binding and of a session only ask a
+   * process to end. It holds the event loop until then, and closes nothing. The classic binding starts no process, so it has none.
+   */
+  ended?(): Promise<void>;
 }
 
 /** A binding, or the text of the refusal. `unknown` is a version this cannot compare (a pre-release): the binding is given and the host warns. */

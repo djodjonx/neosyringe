@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 import type { NativeCompiler } from './api';
-import { startProcess } from './process';
+import { startProcess, type ProcessExits } from './process';
 
 /** One tsconfig as the 7.1 API read it. `options` is the compiler's own object (numeric enums): only a session of this binding opens it. */
 export interface NativeProjectConfig {
@@ -13,7 +13,7 @@ export interface NativeProjectConfig {
  * Reads a `tsconfig.json` with `api.parseConfigFile` in a process of its own, closed on return. No option is converted by hand.
  * The refusal of an option the compiler dropped shows later, in the diagnostics of the program a session builds.
  */
-export function readNativeProject(compiler: NativeCompiler, configPath: string): NativeProjectConfig {
+export function readNativeProject(compiler: NativeCompiler, configPath: string, exits: ProcessExits): NativeProjectConfig {
   const root = path.dirname(configPath).replace(/\\/g, '/');
   const api = startProcess(compiler, { cwd: root });
   try {
@@ -23,6 +23,6 @@ export function readNativeProject(compiler: NativeCompiler, configPath: string):
     }
     return { options: parsed.options, fileNames: parsed.fileNames, root };
   } finally {
-    api.close();
+    exits.close(api);
   }
 }
