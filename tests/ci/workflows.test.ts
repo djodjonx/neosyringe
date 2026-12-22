@@ -1139,6 +1139,28 @@ describe('CI workflows', () => {
     expect(auditAt).toBeGreaterThan(configAt);
   });
 
+  it('the weekly audit ignores the dev server advisory and not the parse5 one', () => {
+    const command = runs(loadJobs('.github/workflows/audit.yml').audit!).join('\n');
+    const block = /ignores=\(\n([\s\S]*?)\n\s*\)/.exec(command)?.[1] ?? '';
+    // The first token of each entry line: an id quoted in a reason comment is not an ignore.
+    const ids = block.split('\n').map((line) => line.trim().split(/\s+/)[0]);
+    expect(ids).toContain('GHSA-587h-7wmj-h5pm');
+    expect(ids).toContain('GHSA-p4f5-76q4-ffq7');
+    expect(ids).not.toContain('GHSA-wp8c-jm64-5g84');
+  });
+
+  it('the lockfile holds no parse5 affected by GHSA-wp8c-jm64-5g84', () => {
+    const lock = parse(readFileSync(path.join(root, 'pnpm-lock.yaml'), 'utf8')) as { packages: Record<string, unknown> };
+    const versions = Object.keys(lock.packages).flatMap((key) => (key.startsWith('parse5@') ? [key.slice('parse5@'.length)] : []));
+    expect(versions.length).toBeGreaterThan(0);
+    // Affected range of the advisory: >=7.0.0 <8.1.1.
+    const affected = versions.filter((version) => {
+      const [major, minor, patch] = version.split('.').map(Number) as [number, number, number];
+      return major === 7 || (major === 8 && (minor < 1 || (minor === 1 && patch < 1)));
+    });
+    expect(affected).toEqual([]);
+  });
+
   it('#71 AC5 Required checks fail and name windows', () => {
     const needs = loadJobs('.github/workflows/ci.yml').required?.needs ?? [];
     const run = (value: Record<string, { result: string }>) =>
