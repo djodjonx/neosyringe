@@ -232,7 +232,7 @@
     "ts.forEachChild": "syntax.forEachChild",
     "ts.getCombinedModifierFlags": "syntax.hasModifier",
     "ts.getDecorators": "syntax.hasModifier",
-    "ts.getDefaultLibFilePath": "deferred:#324",
+    "ts.getDefaultLibFilePath": "semantics.isDefaultLibFile",
     "ts.getModifiers": "syntax.hasModifier",
     "ts.getNameOfDeclaration": "syntax.nameOfDeclaration",
     "ts.isArrayLiteralExpression": "syntax.is",

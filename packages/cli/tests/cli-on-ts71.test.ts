@@ -654,12 +654,19 @@ function manifestOnSeven(directory: string): string {
   return existsSync(file) ? normalize(readFileSync(file, 'utf8')) : `${ran.stdout}${ran.stderr}`;
 }
 
-/** The text of the manifest of `directory` on the workspace TypeScript. */
-async function manifestOnWorkspace(directory: string): Promise<string> {
+/**
+ * The text of the manifest of `directory` on the workspace TypeScript, by the built CLI in its own process: the classic compiler
+ * resolves a replaced library from the first directory a process analysed.
+ */
+function manifestOnWorkspace(directory: string): string {
   const scratch = realpathSync(mkdtempSync(path.join(tmpdir(), 'cli-on-ts71-library-')));
   projects.push(scratch);
   const target = path.join(scratch, 'manifest.json');
-  const ran = await capture(directory, ['--tokens-manifest', target, '--contract-version', 'contract-seven']);
+  const ran = spawnSync(
+    process.execPath,
+    [path.join(REPO, 'packages/cli/dist/index.mjs'), '--tokens-manifest', target, '--contract-version', 'contract-seven'],
+    { cwd: directory, encoding: 'utf8', timeout: ENDS_BEFORE },
+  );
   return existsSync(target) ? normalize(readFileSync(target, 'utf8')) : `${ran.stdout}${ran.stderr}`;
 }
 
@@ -689,19 +696,19 @@ it('build compiles a Repo<Date> token on 7.1.2', { timeout: SLOW }, () => {
   expect(built.printed).toBe('0\n');
 });
 
-it('a library-named project file keeps its id', { timeout: SLOW }, async () => {
+it('a library-named project file keeps its id', { timeout: SLOW }, () => {
   for (const [label, directive] of [['without the directive', ''], ['with no-default-lib', NO_DEFAULT_LIB]] as const) {
     const directory = namedLikeALibrary(directive);
     const built = buildAndRun(directory);
     expect(built.status, `${label}\n${built.report}`).toBe(0);
     expect(built.ids, `${label}: 7.1.2`).toEqual(['Foo_90641871']);
-    expect(await manifestOnWorkspace(directory), `${label}: workspace`).toContain('"runtimeKey": "Foo_90641871"');
+    expect(manifestOnWorkspace(directory), `${label}: workspace`).toContain('"runtimeKey": "Foo_90641871"');
   }
 });
 
-it('library-typed manifest equals 5.9.3', { timeout: SLOW }, async () => {
+it('library-typed manifest equals 5.9.3', { timeout: SLOW }, () => {
   const directory = libraryTyped();
-  const workspace = await manifestOnWorkspace(directory);
+  const workspace = manifestOnWorkspace(directory);
   expect(workspace).toContain('"runtimeKey": "EventTarget_e486f750"');
   expect(workspace).toContain('"runtimeKey": "Repo_d8b641ad"');
   expect(manifestOnSeven(directory)).toBe(workspace);
@@ -734,9 +741,9 @@ it('no internal error is printed on 7.1.2', { timeout: SLOW }, () => {
   }
 });
 
-it('a replaced DOM library keeps its pkg token id', { timeout: SLOW }, async () => {
+it('a replaced DOM library keeps its pkg token id', { timeout: SLOW }, () => {
   const directory = replacedDom();
-  const workspace = await manifestOnWorkspace(directory);
+  const workspace = manifestOnWorkspace(directory);
   expect(workspace).toContain('"runtimeKey": "EventTarget_d2de2f3c"');
   expect(workspace).toContain('"runtimeKey": "Foo_90641871"');
   const built = buildAndRun(directory);

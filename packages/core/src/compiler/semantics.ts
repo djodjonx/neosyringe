@@ -30,6 +30,11 @@ export interface Semantics {
   scopeSymbols(at: NodeRef): readonly SymbolRef[];
   /** True when every declaration of the symbol sits in a default library file (the global `Symbol`, `Promise`, ...). */
   isDefaultLibSymbol(symbol: SymbolRef): boolean;
+  /**
+   * True when the file of the node is a library of the compiler: named `lib.<name>.d.ts`, and one the compiler ships or serves as
+   * its default library. A project file of that name is not one, whatever directive it holds.
+   */
+  isDefaultLibFile(node: NodeRef): boolean;
   nameOf(symbol: SymbolRef): string;
   symbolIs(symbol: SymbolRef, fact: SymbolFact): boolean;
   declarationsOf(symbol: SymbolRef): readonly Declaration[];

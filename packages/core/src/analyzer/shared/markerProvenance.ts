@@ -426,9 +426,11 @@ export function sourceFileUsesMarker(checker: ts.TypeChecker, sourceFile: ts.Sou
   return found;
 }
 
-/** Stable text for a non-analysable marker call. Includes file and line. */
-export function formatUnsupportedMarker(node: NodeRef): string {
-  const syntax = TSContext.syntax();
+/**
+ * Stable text for a non-analysable marker call. Includes file and line. A caller that holds the view of the node passes its
+ * `syntax`: the default reads the classic module, which TypeScript 7.1 does not ship.
+ */
+export function formatUnsupportedMarker(node: NodeRef, syntax: Syntax = TSContext.syntax()): string {
   const sourceFile = syntax.sourceFileOf(node);
   const position = syntax.spanOf(node).start;
   const { line, character } = syntax.positionOf(sourceFile, position);

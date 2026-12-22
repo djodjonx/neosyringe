@@ -1295,6 +1295,7 @@
           "name": "Array",
           "found": true,
           "defaultLib": true,
+          "libraryFile": true,
           "value": true,
           "file": null
         },
@@ -1302,6 +1303,7 @@
           "name": "Promise",
           "found": true,
           "defaultLib": true,
+          "libraryFile": true,
           "value": true,
           "file": null
         },
@@ -1309,6 +1311,7 @@
           "name": "Symbol",
           "found": true,
           "defaultLib": true,
+          "libraryFile": true,
           "value": true,
           "file": null
         }
@@ -1317,6 +1320,7 @@
         "name": "sharedGlobal",
         "found": true,
         "defaultLib": false,
+        "libraryFile": false,
         "value": true,
         "file": "src/globals.ts"
       },
@@ -1324,6 +1328,7 @@
         "name": "local",
         "found": true,
         "defaultLib": false,
+        "libraryFile": false,
         "value": true,
         "file": "src/main.ts"
       }

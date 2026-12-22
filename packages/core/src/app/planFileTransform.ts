@@ -106,7 +106,7 @@ function markerFacts(view: ProgramView, file: SourceFileRef): { usesMarker: bool
   let declaresContainer = false;
   for (const call of calls) {
     const marker = resolveNeoMarkerOf(view.syntax, view.semantics, call);
-    if (marker && typeof marker === 'object') throw new Error(formatUnsupportedMarker(call));
+    if (marker && typeof marker === 'object') throw new Error(formatUnsupportedMarker(call, view.syntax));
     if (typeof marker === 'string') {
       usesMarker = true;
       if (marker === 'defineBuilderConfig' || marker === 'definePartialConfig') declaresContainer = true;

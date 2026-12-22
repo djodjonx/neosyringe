@@ -1,6 +1,11 @@
 import type { NodeListRole, NodeRef, NodeRole, SyntaxKindName } from '../../compiler';
 import { SYNTAX_KIND_NAMES } from './tables';
 
+/** True for a file named as a library of the compiler is, `lib.<name>.d.ts`. The name alone does not make it one. */
+export function hasLibFileName(fileName: string): boolean {
+  return /(^|[\\/])lib\.[^\\/]+\.d\.ts$/i.test(fileName);
+}
+
 /** The value of a member of a compiler enum, or an error that names the member the compiler lacks. */
 export function enumMember(owner: string, enumObject: object, name: string): number {
   const value: unknown = Reflect.get(enumObject, name);

@@ -430,7 +430,7 @@ describe('architecture ratchet of the semantics port', () => {
     const base = JSON.parse(readFileSync(path.join(repo, 'tests/ci/fixtures/compiler-port/surface-base.json'), 'utf8')) as Record<string, Record<string, number>>;
     const baseDeferred = Object.entries(base).flatMap(([owner, members]) => Object.keys(members).map((member) => `${owner}.${member}`)).filter((member) => mapping.rows[member] === 'deferred:#324');
     // The check needs rows to look at: a base with no deferred row would pass whatever the tree holds.
-    expect(baseDeferred.length).toBe(19);
+    expect(baseDeferred.length).toBe(18);
 
     const surface = measure(repo).compilerSurface.analyzer as Record<string, Record<string, number>>;
     const members = Object.entries(surface).flatMap(([owner, reads]) => Object.keys(reads).map((member) => `${owner}.${member}`));

@@ -144,14 +144,6 @@ function escapeToken(value: string): string {
     .replace(/\n/g, '\\n');
 }
 
-function isDefaultLib(fileName: string): boolean {
-  const base = path.posix.basename(fileName);
-  if (!/^lib\..+\.d\.ts$/i.test(base)) return false;
-  const libFile = TSContext.ts.getDefaultLibFilePath({}).replace(/\\/g, '/');
-  const libDir = path.posix.dirname(libFile);
-  return fileName.startsWith(`${libDir}/`) || fileName.includes('/typescript/lib/');
-}
-
 function packageOrigin(fileName: string): string | undefined {
   const marker = '/node_modules/';
   const index = fileName.lastIndexOf(marker);
@@ -168,10 +160,12 @@ function packageOrigin(fileName: string): string | undefined {
   return `pkg/${scopeName}/${parts.slice(1).join('/')}`;
 }
 
-/** Project-relative POSIX origin shared by token identity and container identity. */
+/**
+ * Project-relative POSIX origin of a file of the program, shared by token identity and container identity. A file of the default
+ * library is labelled by `originOfDeclaration`: a container is never written in one.
+ */
 export function declarationOrigin(fileName: string, root: string): string {
   const normalized = fileName.replace(/\\/g, '/');
-  if (isDefaultLib(normalized)) return `lib/${path.posix.basename(normalized)}`;
   const packaged = packageOrigin(normalized);
   if (packaged) return packaged;
   const normalizedRelative = relativeToRoot(root, fileName).split(path.sep).join('/');
@@ -197,6 +191,13 @@ function isImportLike(syntax: Syntax, node: ts.Node): boolean {
     || syntax.is(node, 'ImportEqualsDeclaration');
 }
 
+/** The origin a token descriptor writes: `lib/<file name>` for a file of the default library, else `declarationOrigin`. */
+function originOfDeclaration(syntax: Syntax, semantics: Semantics, declaration: ts.Declaration, root: string): string {
+  const fileName = syntax.fileNameOf(syntax.sourceFileOf(declaration));
+  if (semantics.isDefaultLibFile(declaration)) return `lib/${path.posix.basename(fileName.replace(/\\/g, '/'))}`;
+  return declarationOrigin(fileName, root);
+}
+
 /** Smallest normalised origin, then source position. Program file order is not identity. */
 function canonicalDeclaration(syntax: Syntax, semantics: Semantics, symbol: SymbolRef, root: string): ts.Declaration {
   const declarations = declarationNodes(semantics, symbol);
@@ -204,8 +205,8 @@ function canonicalDeclaration(syntax: Syntax, semantics: Semantics, symbol: Symb
   const pool = real.length > 0 ? real : declarations.slice();
   if (pool.length === 0) return unsupported('anonymous-object');
   return pool.slice().sort((left, right) => {
-    const order = declarationOrigin(syntax.fileNameOf(syntax.sourceFileOf(left)), root)
-      .localeCompare(declarationOrigin(syntax.fileNameOf(syntax.sourceFileOf(right)), root));
+    const order = originOfDeclaration(syntax, semantics, left, root)
+      .localeCompare(originOfDeclaration(syntax, semantics, right, root));
     if (order !== 0) return order;
     return syntax.spanOf(left).start - syntax.spanOf(right).start;
   })[0];
@@ -254,7 +255,7 @@ function namedFromSymbol(
   // packages/core/src/analyzer/shared/tokenDescriptor.ts:175 does not walk a ClassExpression.
   if (syntax.is(declaration, 'ClassExpression')) return unsupported('class-expression');
   const fileName = syntax.fileNameOf(syntax.sourceFileOf(declaration));
-  const library = isDefaultLib(fileName.replace(/\\/g, '/'));
+  const library = semantics.isDefaultLibFile(declaration);
   if (!library) {
     const published = publishedNamedParts(
       semantics,
@@ -270,7 +271,7 @@ function namedFromSymbol(
     }
   }
   const declName = qualifiedDeclarationName(syntax, declaration, semantics.nameOf(resolved));
-  const origin = declarationOrigin(fileName, state.root);
+  const origin = originOfDeclaration(syntax, semantics, declaration, state.root);
   if (!library) {
     const located = locatePackage(fileName);
     if (located && state.packageCopies) claimPackageCopy(state.packageCopies, located, origin, declName);
