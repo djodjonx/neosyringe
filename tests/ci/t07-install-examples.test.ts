@@ -115,7 +115,6 @@ function workspaceInput(): WorkspaceInput {
       '@djodjonx/neosyringe-cli': archive('cli'),
       '@djodjonx/neosyringe-plugin': archive('unplugin'),
     },
-    overridden: ['@djodjonx/neosyringe-core', '@djodjonx/neosyringe-ui'],
     linked: {
       typescript: path.join(root, 'node_modules/typescript'),
       vite: modules('vite'),
