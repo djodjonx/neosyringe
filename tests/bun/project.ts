@@ -32,6 +32,7 @@ export interface BuildConfig {
   readonly sourcemap?: 'linked' | 'inline';
   readonly compile?: { readonly outfile: string };
   readonly minify?: boolean;
+  readonly define?: Readonly<Record<string, string>>;
 }
 
 export interface Built {

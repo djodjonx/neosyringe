@@ -64,6 +64,24 @@ describe('the lines of an edit on Bun', () => {
     expect(output).toBe('/* @__PURE__ */ new C()\n;\n');
   });
 
+  it('hides `process` and computed keys from the transpiler, and writes them back', () => {
+    const given = bunPrinting((code) => `${code.replaceAll('\n', '').replace("(__neoKey,('A'))", '__neoKey,"A"')};`);
+
+    const output = edited('define()', "const a =\n process.env?.B ?? process['A']");
+
+    expect(given[0]).toContain("__neoProcess.env?.B ?? __neoProcess[(__neoKey,('A'))]");
+    expect(output).toContain('const a = process.env?.B ?? process["A"];\n');
+  });
+
+  it('gives the transpiler legal comments as plain ones, and leaves strings and regular expressions', () => {
+    const given = bunPrinting((code) => `${code.slice(0, code.indexOf(';') + 1)}const a=1;`);
+
+    const output = edited('define()', "//! one\n/*! two */\nconst a = ['//!', /[/*!]/, `/*!${b}//!`];");
+
+    expect(given[0]).toContain("//  one\n/*  two */\nconst a = ['//!', /[/*!]/, `/*!${b}//!`];");
+    expect(output).toBe('const a=1;;\n');
+  });
+
   it('writes a line break of a template as its escape, and drops a line continuation', () => {
     bunPrinting((code) => `${code.slice(0, code.indexOf(';') + 1)}const s=\`a\nb\\\nc d \`;`);
 
@@ -73,7 +91,6 @@ describe('the lines of an edit on Bun', () => {
   it.each([
     ['needs a runtime helper', 'import{__using}from"bun:wrap";'],
     ['lowered JSX', 'const a=__neoJsx("p");'],
-    ['keeps a legal comment', '//! mine\nconst a=1;'],
   ])('leaves a text whose print %s', (_case, printed) => {
     bunPrinting((code) => `${code.slice(0, code.indexOf(';') + 1)}${printed}`);
 
