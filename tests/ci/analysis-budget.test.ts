@@ -564,6 +564,35 @@ describe('analysis budget', () => {
     expect(checkReports(reportsOf(LARGE_PROJECT, flatRatios(4.46)), ANALYSIS_BUDGET).failed).toBe(true);
   });
 
+  it('the document measures the shipped --no-golden on run 51193367333', () => {
+    // The document wraps its lines.
+    const markdown = readFileSync(docFile, 'utf8').replace(/\s+/g, ' ');
+    const start = markdown.indexOf('## Why 16 x 5, without the golden part');
+    expect(start, 'the document has the section "Why 16 x 5, without the golden part"').toBeGreaterThanOrEqual(0);
+    const section = markdown.slice(start, markdown.indexOf('## When it fails'));
+    // The paired measure of the shipped option, and what it does not show.
+    for (const fact of [
+      /shipped `--no-golden` was measured in run 51193367333: main `a20dd0f5`, 12 runners, paired/,
+      /4\.124 with the golden part and 4\.066 without it/,
+      /-1\.4 % \+- 1\.3 % \(mean \+- standard error\)/,
+      /noise between processes is 0\.087 against 0\.054 \(log sd\)/,
+      /no clear shift/,
+      /about one standard error/,
+      /a small drop is not excluded/,
+    ]) {
+      expect(section).toMatch(fact);
+    }
+    // The second probe parsed the golden configs: it is not the shipped option.
+    expect(section).toMatch(/\| golden configs parsed, not measured \| 4\.253 \| 0\.048 \| 7 s \| \+1\.7 %/);
+    expect(section).toMatch(/6 with golden configs parsed, not measured/);
+    expect(section).toMatch(/Resampling this probe[^.]*golden configs parsed, not measured/);
+    expect(markdown).not.toMatch(/\| none \| 4\.253/);
+    expect(markdown).not.toMatch(/with no golden part/i);
+    expect(markdown).not.toMatch(/is not lower/i);
+    expect(markdown).not.toMatch(/is not looser/i);
+    expect(markdown.split('+1.7 %'), '+1.7 % is in the row of the second probe only').toHaveLength(2);
+  });
+
   it('the document states the sixteen machines rule', () => {
     const markdown = readFileSync(docFile, 'utf8');
     const start = markdown.indexOf('## When it fails');
