@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -240,6 +241,11 @@ afterAll(() => {
 });
 
 describe('T07 install examples', () => {
+  it('T07-1 the installed CLI runs the plugin of the packed archive', () => {
+    const pluginFrom = (dir: string): string => realpathSync(createRequire(path.join(dir, 'package.json')).resolve('@djodjonx/neosyringe-plugin'));
+    expect(pluginFrom(realpathSync(path.join(ws, 'node_modules/@djodjonx/neosyringe-cli')))).toBe(pluginFrom(ws));
+  });
+
   it('T07-1 the vite snippet builds a mini-project from the archives and the bundle runs', () => {
     const dir = folder('vite', 'module');
     write(path.join(dir, 'vite.config.ts'), snippet('Vite'));
