@@ -292,8 +292,8 @@ function installWorkspaceWith(typescript: string): string {
   return dir;
 }
 
-function run(command: string, args: readonly string[], cwd: string): { stdout: string; stderr: string; status: number | null } {
-  const ran = spawnSync(command, args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, NODE_ENV: 'production' } });
+function run(command: string, args: readonly string[], cwd: string, env: NodeJS.ProcessEnv = {}): { stdout: string; stderr: string; status: number | null } {
+  const ran = spawnSync(command, args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, NODE_ENV: 'production', ...env } });
   return { stdout: ran.stdout, stderr: ran.stderr, status: ran.status };
 }
 
@@ -327,6 +327,84 @@ function providedVersions(): Record<string, string> {
   const provided: Record<string, string> = {};
   for (const name of TOOLCHAINS) provided[name] = versionOf(linkedToolchains()[name] ?? '');
   return provided;
+}
+
+// ---------------------------------------------------------------- the `prepare` script of the tsc example
+
+/** The TypeScript of core that is 7.1.2: what a project on 7.1 has as `typescript`. */
+function nativeTypescript(): string {
+  return realpathSync(path.join(root, 'packages/core/node_modules/typescript-native'));
+}
+
+/**
+ * A scratch project that holds `prepare.mjs` of the tsc example and nothing installed. The script is written empty while the
+ * example has none, so a test then fails on what `prepare` did.
+ */
+function prepareProject(): string {
+  const project = scratchDir();
+  write(path.join(project, 'package.json'), '{ "name": "scratch", "private": true }\n');
+  write(path.join(project, 'prepare.mjs'), readOrEmpty(`${SETUP}/tsc/prepare.mjs`));
+  return project;
+}
+
+/** `node prepare.mjs` in `project`. ts-patch keeps its cache in the project, never in the repository. */
+function prepare(project: string, env: NodeJS.ProcessEnv = {}): { stdout: string; stderr: string; status: number | null } {
+  return run(process.execPath, ['prepare.mjs'], project, { TSP_CACHE_DIR: path.join(project, '.tsp-cache'), ...env });
+}
+
+/** The real ts-patch, linked, and a copy of the repository's TypeScript: ts-patch never writes through a link. */
+function realPrepareProject(): { project: string; typescript: string } {
+  const project = prepareProject();
+  const typescript = path.join(project, 'node_modules/typescript');
+  cpSync(path.join(root, 'node_modules/typescript'), typescript, { recursive: true, dereference: true });
+  symlinkSync(modules('ts-patch'), path.join(project, 'node_modules/ts-patch'));
+  return { project, typescript };
+}
+
+/** What `ts-patch check` prints for a patched TypeScript, as far as `prepare` reads it. */
+const PATCHED = '[+] tsc.js is patched\n[+] typescript.js is patched\n';
+
+/**
+ * A `typescript` of which only the version exists, and a `ts-patch` that records its arguments in `calls.log`. STUB_FAIL names
+ * the command that exits 1, STUB_CHECK is what `check` prints.
+ */
+function stubPrepareProject(version: string): { project: string; calls: () => string[] } {
+  const project = prepareProject();
+  const log = path.join(project, 'calls.log');
+  write(path.join(project, 'node_modules/typescript/package.json'), JSON.stringify({ name: 'typescript', version }));
+  write(path.join(project, 'node_modules/ts-patch/package.json'), JSON.stringify({ name: 'ts-patch', version: '0.0.0' }));
+  write(
+    path.join(project, 'node_modules/ts-patch/bin/ts-patch.js'),
+    [
+      `require('node:fs').appendFileSync(${JSON.stringify(log)}, process.argv.slice(2).join(' ') + '\\n');`,
+      'if (process.argv[2] === process.env.STUB_FAIL) process.exit(1);',
+      `if (process.argv[2] === 'check') process.stdout.write(process.env.STUB_CHECK ?? ${JSON.stringify(PATCHED)});`,
+    ].join('\n'),
+  );
+  return { project, calls: () => readOrEmpty('calls.log', project).split('\n').filter((line) => line !== '') };
+}
+
+// ---------------------------------------------------------------- the scripts and the command, as the three sources write them
+
+/** The `<details>` block of the README that documents the `tsc` route. */
+function readmeTsc(): string {
+  const readme = read('README.md');
+  const start = readme.indexOf('<summary><strong>TypeScript compiler (ts-patch)');
+  return start === -1 ? '' : readme.slice(start, readme.indexOf('</details>', start));
+}
+
+/** The `scripts` of every `json` block of a text, merged. */
+function scriptsOfJsonBlocks(markdown: string): Record<string, string> {
+  const blocks = [...markdown.matchAll(/```json\n([\s\S]*?)```/g)].map((match) => JSON.parse(match[1] ?? '{}') as { scripts?: Record<string, string> });
+  return Object.assign({}, ...blocks.map((block) => block.scripts ?? {})) as Record<string, string>;
+}
+
+/** The rows of the Markdown tables of a text, without the separator rows and the backticks. */
+function tableOf(markdown: string): string[][] {
+  return proseLines(markdown)
+    .map(({ text }) => text.trim())
+    .filter((text) => text.startsWith('|') && !/^\|[\s:|-]+\|$/.test(text))
+    .map((text) => text.slice(1, -1).split('|').map((cell) => cell.replaceAll('`', '').trim()));
 }
 
 // ---------------------------------------------------------------- tests
@@ -523,6 +601,152 @@ describe('setup examples', () => {
     expect(manifest.scripts?.['build:ts-patch']).toBe('neosyringe-tsc-guard && tsc');
     expect(Object.keys(manifest.devDependencies ?? {}), 'the project installs the CLI that builds it on 7.1').toContain('@djodjonx/neosyringe-cli');
     expect(includesOf(page('tsc')).some((target) => target.endsWith(`/${SETUP}/tsc/package.json`)), 'the tsc page includes the package.json').toBe(true);
+  });
+
+  it.skipIf(NATIVE)('tsc build runs on the declared TypeScript 5.9', () => {
+    installWorkspaceOnce();
+    const project = path.join(ws, 'projects/tsc-declared');
+    cpSync(path.join(root, SETUP, 'tsc'), project, { recursive: true });
+    patchTypescript(project, path.join(root, 'node_modules/typescript'));
+    const version = versionOf(path.join(project, 'node_modules/typescript'));
+    const manifest = JSON.parse(read(`${SETUP}/tsc/package.json`)) as Manifest;
+    expect(version, 'the TypeScript of the build').toMatch(/^5\.9\./);
+    expect(satisfies(version, manifest.devDependencies?.typescript ?? ''), 'the example declares it').toBe(true);
+    const built = run('npm', ['run', 'build'], project);
+    expect(built.status, `tsc: npm run build\n${built.stdout}\n${built.stderr}`).toBe(0);
+    const started = run('npm', ['start'], project);
+    expect(started.status, `tsc: npm start\n${started.stdout}\n${started.stderr}`).toBe(0);
+    expect(started.stdout).toContain(ANSWER);
+  }, 20 * BUILD_TIMEOUT);
+
+  it('each example: tsc builds with the 7.1.2 command', () => {
+    const workspace = installWorkspaceWith(nativeTypescript());
+    const project = path.join(workspace, 'projects/tsc');
+    cpSync(path.join(root, SETUP, 'tsc'), project, { recursive: true });
+    expect(versionOf(realpathSync(path.join(workspace, 'node_modules/typescript'))), 'the TypeScript of the build').toBe('7.1.2');
+    const built = run('npm', ['run', 'build:ts7'], project);
+    expect(built.status, `tsc: npm run build:ts7\n${built.stdout}\n${built.stderr}`).toBe(0);
+    const started = run('npm', ['start'], project);
+    expect(started.status, `tsc: npm start\n${started.stdout}\n${started.stderr}`).toBe(0);
+    expect(started.stdout).toContain(ANSWER);
+  }, 20 * BUILD_TIMEOUT);
+
+  // A real `npm install` with its scripts, on the example without its dependencies: `dir/node_modules` holds them.
+  it('each example: npm install of tsc passes prepare on 7.1.2', () => {
+    const dir = scratchDir();
+    const project = path.join(dir, 'tsc');
+    cpSync(path.join(root, SETUP, 'tsc'), project, { recursive: true });
+    const manifest = JSON.parse(read('package.json', project)) as Manifest;
+    delete manifest.dependencies;
+    delete manifest.devDependencies;
+    write(path.join(project, 'package.json'), JSON.stringify(manifest));
+    cpSync(nativeTypescript(), path.join(dir, 'node_modules/typescript'), { recursive: true, dereference: true });
+    symlinkSync(modules('ts-patch'), path.join(dir, 'node_modules/ts-patch'));
+    mkdirSync(path.join(dir, 'node_modules/.bin'));
+    symlinkSync('../ts-patch/bin/ts-patch.js', path.join(dir, 'node_modules/.bin/ts-patch'));
+    const installed = run('npm', ['install', '--offline', '--no-audit', '--no-fund'], project, { TSP_CACHE_DIR: path.join(dir, '.tsp-cache') });
+    const output = `${installed.stdout}\n${installed.stderr}`;
+    expect(installed.status, output).toBe(0);
+    const said = output.split('\n').filter((line) => line.includes('build:ts7'));
+    expect(said, output).toHaveLength(1);
+    expect(said[0]).toContain('skipped');
+  }, BUILD_TIMEOUT);
+
+  it('tsc prepare patches and fails on a broken TypeScript', () => {
+    // A good copy: patched, with colours forced, as a CI that exports FORCE_COLOR runs it.
+    const good = realPrepareProject();
+    const patched = prepare(good.project, { FORCE_COLOR: '1' });
+    expect(patched.status, `${patched.stdout}\n${patched.stderr}`).toBe(0);
+    const tsPatch = path.join(modules('ts-patch'), 'bin/ts-patch.js');
+    const checked = run(process.execPath, [tsPatch, 'check', '--dir', good.typescript], good.project, {
+      FORCE_COLOR: '0',
+      TSP_CACHE_DIR: path.join(good.project, '.tsp-cache'),
+    });
+    expect(checked.stdout).toContain('tsc.js is patched');
+    expect(checked.stdout).toContain('typescript.js is patched');
+
+    // A broken copy: ts-patch exits 0, `prepare` does not.
+    const broken = realPrepareProject();
+    rmSync(path.join(broken.typescript, 'lib'), { recursive: true });
+    mkdirSync(path.join(broken.typescript, 'lib'));
+    const failed = prepare(broken.project);
+    expect(failed.status, `${failed.stdout}\n${failed.stderr}`).not.toBe(0);
+
+    // Each way ts-patch can report a failure.
+    const failures: Record<string, NodeJS.ProcessEnv> = {
+      'install exits 1': { STUB_FAIL: 'install' },
+      'check exits 1': { STUB_FAIL: 'check' },
+      'tsc.js is not patched': { STUB_CHECK: '[-] tsc.js is not patched.\n[+] typescript.js is patched\n' },
+      'typescript.js is not patched': { STUB_CHECK: '[+] tsc.js is patched\n[-] typescript.js is not patched.\n' },
+    };
+    for (const [name, env] of Object.entries(failures)) {
+      expect(prepare(stubPrepareProject('5.9.3').project, env).status, name).toBe(1);
+    }
+  }, BUILD_TIMEOUT);
+
+  it('tsc prepare skips TypeScript 7 or later', () => {
+    for (const version of ['5.9.3', '6.0.3']) {
+      const { project, calls } = stubPrepareProject(version);
+      const ran = prepare(project);
+      expect(ran.status, `${version}\n${ran.stderr}`).toBe(0);
+      expect(calls(), version).toEqual(['install -s', 'check']);
+    }
+    for (const version of ['7.0.2', '7.1.2', '8.0.0']) {
+      const { project, calls } = stubPrepareProject(version);
+      const ran = prepare(project);
+      expect(ran.status, `${version}\n${ran.stderr}`).toBe(0);
+      const lines = ran.stdout.trimEnd().split('\n');
+      expect(lines, version).toHaveLength(1);
+      expect(lines[0], version).toContain('skipped');
+      expect(lines[0], version).toContain('build:ts7');
+      expect(calls(), version).toEqual([]);
+    }
+  });
+
+  it('tsc scripts match in README, page and example', () => {
+    const example = (JSON.parse(read(`${SETUP}/tsc/package.json`)) as { scripts: Record<string, string> }).scripts;
+    const readme = scriptsOfJsonBlocks(readmeTsc());
+    const routes = { build: 'neosyringe-tsc-guard && tsc', 'build:ts7': 'neosyringe-check build' };
+    for (const [name, command] of Object.entries(routes)) {
+      expect(example[name], `example: ${name}`).toBe(command);
+      expect(readme[name], `README: ${name}`).toBe(command);
+    }
+    expect(readme.prepare, 'README keeps the ts-patch prepare of 5.9 and 6').toBe('ts-patch install -s');
+    // The page includes the package.json of the example and says which version runs which script.
+    const runs = [...sectionOf(page('tsc'), 'Build and run').matchAll(/^npm run (\S+) +# (.+)$/gm)].map((match) => [match[1], match[2]]);
+    expect(Object.fromEntries(runs), 'page: Build and run').toEqual({ build: 'TypeScript 5.9 and 6', 'build:ts7': 'TypeScript 7.1' });
+    for (const file of ['README.md', 'docs/guide/setup/tsc.md', `${SETUP}/tsc/package.json`]) {
+      expect(read(file), file).not.toContain('build:ts-patch');
+    }
+  });
+
+  it('the 7.1 build command is named', () => {
+    const sources = {
+      'README.md': readmeTsc(),
+      'packages/neosyringe/USAGE.md': read('packages/neosyringe/USAGE.md'),
+      'packages/cli/README.md': read('packages/cli/README.md'),
+    };
+    for (const [file, text] of Object.entries(sources)) {
+      const paragraphs = text.split(/\n\s*\n/).filter((paragraph) => paragraph.includes('neosyringe-check build'));
+      expect(paragraphs.some((paragraph) => paragraph.includes('7.1')), `${file}: neosyringe-check build, for 7.1`).toBe(true);
+      expect(text, `${file}: the package`).toContain('@djodjonx/neosyringe-cli');
+    }
+    // The README no longer sends 7.1 to the bundler plugin only.
+    const onlyPlugin = sources['README.md'].split('\n').filter((line) => line.includes('bundler plugin') && !line.includes('neosyringe-check build'));
+    expect(onlyPlugin).toEqual([]);
+  });
+
+  it('tsc page table per version', () => {
+    expect(tableOf(page('tsc'))).toEqual([
+      ['Command', 'TypeScript 5.9', 'TypeScript 6.0', 'TypeScript 7.1'],
+      ['npm run build', 'builds', 'builds', 'refused'],
+      ['npm run build:ts7', 'refused', 'refused', 'builds'],
+      ['tsc', 'builds', 'builds', 'broken: exit 0, the program throws'],
+    ]);
+  });
+
+  it('tsc page includes prepare.mjs', () => {
+    expect(includesOf(page('tsc'))).toContain(`@/../${SETUP}/tsc/prepare.mjs`);
   });
 
   it('pages link the plugin options page', () => {
