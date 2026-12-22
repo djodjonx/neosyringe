@@ -1,9 +1,10 @@
 // The child of tests/e2e/plugin-on-ts71.test.ts. It runs in a sandbox whose `typescript` is the compiler under test, so what it
 // reads is what the plugin reads there. It prints one line, `RESULT <json>`, and never throws: a failure is a value.
 //   node plugin-on-ts71-child.mjs <scenario> '<json arguments>'
-// Scenarios: `build`, `failure`, `watch` (the compiler processes and the output), `golden` (the plugin and the analyzer on cases).
-import { execFileSync } from 'node:child_process';
-import { appendFileSync, readFileSync } from 'node:fs';
+// Scenarios: `build`, `failure`, `watch` (the compiler processes and the output), `golden` (the plugin and the analyzer on cases),
+// `rollupWatch` (a Rollup watch whose session process is killed).
+import childProcess, { execFileSync } from 'node:child_process';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const [scenario = '', raw = '{}'] = process.argv.slice(2);
@@ -159,6 +160,103 @@ async function watch() {
   }
 }
 
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The ids still alive once each has had `ms` to exit. */
+async function leftAlive(pids, ms = 30_000) {
+  const start = Date.now();
+  while (pids.some(alive) && Date.now() - start < ms) await new Promise((resolve) => setTimeout(resolve, 10));
+  return pids.filter(alive);
+}
+
+/**
+ * A Rollup watch on one file. The process of the session is killed after the first bundle, then the file is edited twice.
+ * `builds` holds every build, in order: the error of a failed one, the bundle of another.
+ */
+async function rollupWatch() {
+  /** Every process this child starts from here: the compiler processes of the plugin. */
+  const spawned = [];
+  const spawn = childProcess.spawn;
+  childProcess.spawn = (...spawnArgs) => {
+    const child = spawn(...spawnArgs);
+    spawned.push(child.pid);
+    return child;
+  };
+  const { neoSyringePlugin } = await import('@djodjonx/neosyringe-plugin');
+  const { watch: watchBundle } = await import('rollup');
+  const { transformWithOxc } = await import('vite');
+  const plugin = neoSyringePlugin.rollup({ project: path.join(args.project, 'tsconfig.json') });
+  // Rollup reads JavaScript: the types go after the plugin has read the TypeScript.
+  const strip = {
+    name: 'strip-types',
+    async transform(code, id) {
+      if (!id.endsWith('.ts')) return null;
+      const out = await transformWithOxc(code, id);
+      return { code: out.code, map: out.map };
+    },
+  };
+  const file = path.join(args.project, args.entry);
+  const bundle = path.join(args.project, 'dist', 'out.js');
+  const builds = [];
+  let ended = () => {};
+  /** True at the end of the next build, false when none ended within `ms`. */
+  const nextEnd = (ms) => new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), ms);
+    ended = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+  });
+  const watcher = watchBundle({
+    input: file,
+    external: [/^@djodjonx\/neosyringe/],
+    plugins: [plugin, strip],
+    output: { file: bundle, format: 'es' },
+    watch: { clearScreen: false },
+  });
+  watcher.on('event', (event) => {
+    if (event.code === 'BUNDLE_END') builds.push({ failed: false, output: readFileSync(bundle, 'utf8') });
+    if (event.code === 'ERROR') builds.push({ failed: true, message: String(event.error?.message) });
+    if (event.code === 'BUNDLE_END' || event.code === 'ERROR') void event.result?.close();
+    if (event.code === 'END') ended();
+  });
+  await nextEnd(120_000);
+
+  const stateKey = Object.getOwnPropertySymbols(plugin).find((symbol) => symbol.description === 'neoSyringe.sessionState');
+  const session = plugin[stateKey]?.project?.pid;
+  // The shared process of the binding starts first, the one of the session second.
+  const killed = spawned.length === 2 && spawned[1] === session ? 'the session process' : `${session} of ${spawned.join(', ')}`;
+  process.kill(session, 'SIGKILL');
+  await leftAlive([session]);
+
+  /** Writes the edit until a build answers it: the watcher misses a write made before it scanned the file. */
+  const edit = async (mark) => {
+    const before = builds.length;
+    const answered = () => builds.slice(before).some((build) => build.failed || build.output.includes(mark));
+    for (let round = 0; round < 60 && !answered(); round += 1) {
+      writeFileSync(file, `${args.source.replace('MARK0', mark)}// ${round}\n`);
+      await nextEnd(1_000);
+    }
+  };
+  await edit('MARK1');
+  await edit('MARK2');
+
+  let closed = true;
+  try {
+    await watcher.close();
+  } catch (error) {
+    closed = String(error);
+  }
+  return { ...(await selection()), killed, builds, closed, left: await leftAlive(spawned) };
+}
+
 async function golden() {
   const { neoSyringePlugin } = await import('@djodjonx/neosyringe-plugin');
   const { Analyzer, toStableDiagnostic } = await import('@djodjonx/neosyringe-core/analyzer');
@@ -211,7 +309,7 @@ async function golden() {
   return { ...(await selection()), rows };
 }
 
-const scenarios = { build: () => buildOrFail(false), failure: () => buildOrFail(true), watch, golden };
+const scenarios = { build: () => buildOrFail(false), failure: () => buildOrFail(true), watch, golden, rollupWatch };
 
 let result;
 try {

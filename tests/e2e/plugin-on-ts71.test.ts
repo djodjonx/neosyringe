@@ -27,6 +27,7 @@ import {
 // A5 a Vite watch runs the transform on the changed file and its one importer / alone / and its two importers
 // A6 compiler processes live during and die after a build, a failed build and a watch close
 // Library-typed tokens and computed markers (#386): the DOM token ids, augmented or not, and the computed marker diagnostic.
+// A9 (#387) a Rollup watch recovers from a killed compiler
 //
 // The plugin runs in a child (helpers/plugin-on-ts71-child.mjs) in a sandbox: copies of the built dist of the plugin, core, ui and
 // neosyringe, beside a `typescript` that is the 7.1.2 package of core (`native`) or the TypeScript of the workspace (`classic`).
@@ -77,6 +78,15 @@ const COMPUTED_CONTAINER = [
   "const key = 'defineBuilderConfig' as const;",
   'export class Service {}',
   'export const container = neo[key]({ injections: [{ token: Service }] });',
+  '',
+].join('\n');
+
+/** A container and a mark the edits of a watch change. */
+const MARKED_CONTAINER = [
+  "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+  'export class Service {}',
+  'export const container = defineBuilderConfig({ injections: [{ token: Service }] });',
+  "export const mark = 'MARK0';",
   '',
 ].join('\n');
 
@@ -193,6 +203,31 @@ describe('the plugin on TypeScript 7.1.2', () => {
     const diagnostic = 'NEO_CONFIG_UNSUPPORTED: non-analysable config form at <project>/container.ts:4:26. '
       + 'Supported alternative: a direct call, an import alias, or a property access such as neo.defineBuilderConfig({ ... }).';
     expect(seen).toEqual({ native: diagnostic, classic: diagnostic });
+  }, SLOW);
+
+  // SIGKILL and the exit of a killed process are those of POSIX.
+  it.skipIf(process.platform === 'win32')('a Rollup watch recovers from a killed compiler', () => {
+    const project = projectIn(sandboxOf('native'), 'recovers', { 'a.ts': MARKED_CONTAINER });
+    const result = runChild(sandboxOf('native'), 'rollupWatch', { project, entry: 'a.ts', source: MARKED_CONTAINER });
+    const builds = field(result, 'builds', (value) => value as { failed: boolean; message?: string; output?: string }[]);
+    const all = typeof builds === 'string' ? [] : builds;
+    const failures = all.filter((build) => build.failed).map((build) => build.message ?? '');
+    expect({
+      binding: field(result, 'binding', String),
+      killed: field(result, 'killed', String),
+      // At most one rebuild fails, and it names the compiler process.
+      unexpectedFailures: failures.filter((message, index) => index > 0 || !message.includes('The compiler process failed')),
+      lastBundleHoldsTheLastEdit: all.at(-1)?.output?.includes('MARK2') ?? false,
+      closed: field(result, 'closed', (value) => value),
+      left: field(result, 'left', (value) => value),
+    }).toEqual({
+      binding: 'typescript-native',
+      killed: 'the session process',
+      unexpectedFailures: [],
+      lastBundleHoldsTheLastEdit: true,
+      closed: true,
+      left: [],
+    });
   }, SLOW);
 
   // On Windows the `ps` of Git for Windows does not know `-A`: the child does not count processes there and still reports the files.
