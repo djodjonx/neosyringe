@@ -33,3 +33,14 @@ jobs:
             version=$(node -p "require('./packages/$dir/package.json').version")
             npm dist-tag add "$name@$version" latest
           done
+
+  docs:
+    name: Deploy the docs of the promoted ref
+    needs: promote
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/docs.yml
+    with:
+      ref: ${{ inputs.ref }}

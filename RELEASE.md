@@ -135,7 +135,9 @@ npm view @djodjonx/neosyringe-lsp@<version> dist --json
 npm view @djodjonx/neosyringe-ui@<version> dist --json
 ```
 
-Quand le staging convient, lancez `Promote` (`.github/workflows/promote.yml:3-8`) avec le sha publié. Le job lit les six versions et exécute `npm dist-tag add <nom>@<version> latest` (`.github/workflows/promote.yml:31-34`).
+Quand le staging convient, lancez `Promote` depuis `main` (`.github/workflows/promote.yml:3-8`) avec le sha publié. Le job `promote` lit les six versions et exécute `npm dist-tag add <nom>@<version> latest` (`.github/workflows/promote.yml:31-34`). S'il réussit, `Promote` déploie le site de documentation du ref promu (`.github/workflows/promote.yml:37-46`).
+
+Un push sur `main` ne déploie pas le site. Pour corriger la documentation seule entre deux releases, lancez à la main `.github/workflows/docs.yml` sur `main`, avec le ref à publier dans l'entrée `ref` (`.github/workflows/docs.yml:10-15`).
 
 ## Échec de publication
 
