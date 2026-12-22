@@ -529,3 +529,219 @@ it('a type error follows noEmitOnError', { timeout: SLOW }, () => {
     expect(filesUnder(path.join(directory, 'dist')), `${label}: files written`).toEqual(written ? ['app.js'] : []);
   }
 });
+
+// ---------------------------------------------------------------- library-typed tokens and computed markers on 7.1.2 (#386)
+
+// The ids are those of 5.9.3. `build` is 7.1 only: the workspace TypeScript gives its ids through the tokens manifest.
+
+const MARKERS = "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';";
+/** What a user never reads: the text of a crash of the analysis. */
+const INTERNAL_ERROR = /Unexpected error|analysis failed|TSContext|Reflect\.get/;
+
+/** An application the tokens manifest can read: its `package.json` and the declarations its declaration emit would write. */
+function manifestProject(files: Record<string, string>, declarations: Record<string, string>, options: Record<string, unknown> = {}): string {
+  return application({
+    'package.json': JSON.stringify({ name: 'library-typed', version: '1.0.0' }),
+    'tsconfig.json': tsconfig({ declaration: true, declarationDir: 'types', ...options }),
+    ...files,
+    ...Object.fromEntries(Object.entries(declarations).map(([name, text]) => [`types/${name}`, text])),
+  });
+}
+
+/** `src/app.ts`: one binding of `token` to `provider`, resolved and printed. */
+function resolving(token: string, provider: string, printed: string): string {
+  return [
+    MARKERS,
+    provider,
+    'const container = defineBuilderConfig({',
+    `  injections: [{ token: useInterface<${token}>(), provider: Provider }],`,
+    '});',
+    `console.log(${printed.replace('$', `container.resolve(useInterface<${token}>())`)});`,
+    '',
+  ].join('\n');
+}
+
+const DOM_APP = resolving('EventTarget', 'class Provider extends EventTarget {}', '$ instanceof Provider');
+const DATE_APP = resolving(
+  'Repo<Date>',
+  'export interface Repo<T> { get(): T; }\nclass Provider implements Repo<Date> { get(): Date { return new Date(0); } }',
+  '$.get().getTime()',
+);
+
+/** A type of a project file that is named like a library file, with and without the directive of the library files. */
+const FOO_DECLARATION = 'export interface Foo {\n  foo(): string;\n}\n';
+const NO_DEFAULT_LIB = '/// <reference no-default-lib="true"/>\n';
+const FOO_BINDING = [
+  "import type { Foo } from './lib.app';",
+  "class FooProvider implements Foo { foo(): string { return 'foo'; } }",
+  'const foos = defineBuilderConfig({ injections: [{ token: useInterface<Foo>(), provider: FooProvider }] });',
+];
+
+function namedLikeALibrary(directive: string): string {
+  return manifestProject(
+    {
+      'src/lib.app.d.ts': `${directive}${FOO_DECLARATION}`,
+      'src/app.ts': [MARKERS, ...FOO_BINDING, ''].join('\n'),
+      'src/tokens.ts': "import { useInterface } from '@djodjonx/neosyringe';\nimport type { Foo } from './lib.app';\nexport const FOO = useInterface<Foo>();\n",
+    },
+    { 'lib.app.d.ts': FOO_DECLARATION, 'tokens.d.ts': 'export declare const FOO: string;\n' },
+  );
+}
+
+const LIBRARY_TOKENS = [
+  "import { useInterface } from '@djodjonx/neosyringe';",
+  'export interface Repo<T> { get(): T; }',
+  'export const EVENTS = useInterface<EventTarget>();',
+  'export const DATES = useInterface<Repo<Date>>();',
+  '',
+].join('\n');
+const LIBRARY_DECLARATIONS = 'export interface Repo<T> { get(): T; }\nexport declare const EVENTS: string;\nexport declare const DATES: string;\n';
+
+function libraryTyped(): string {
+  return manifestProject(
+    { 'src/tokens.ts': LIBRARY_TOKENS, 'src/app.ts': DOM_APP },
+    { 'tokens.d.ts': LIBRARY_DECLARATIONS },
+  );
+}
+
+/** A DOM library replaced by `node_modules/@typescript/lib-dom`, beside a project file named like a library file. */
+function replacedDom(): string {
+  return manifestProject(
+    {
+      'node_modules/@typescript/lib-dom/package.json': JSON.stringify({ name: '@typescript/lib-dom', version: '1.0.0' }),
+      'node_modules/@typescript/lib-dom/index.d.ts': [
+        'interface EventTarget { replaced(): void; }',
+        'interface Console { log(message: unknown): void; }',
+        'declare var console: Console;',
+        '',
+      ].join('\n'),
+      'src/lib.app.d.ts': FOO_DECLARATION,
+      'src/app.ts': [
+        MARKERS,
+        ...FOO_BINDING,
+        'class Provider implements EventTarget { replaced(): void {} }',
+        'const container = defineBuilderConfig({ injections: [{ token: useInterface<EventTarget>(), provider: Provider }] });',
+        'console.log(container.resolve(useInterface<EventTarget>()) instanceof Provider);',
+        '',
+      ].join('\n'),
+      'src/tokens.ts': [
+        "import { useInterface } from '@djodjonx/neosyringe';",
+        "import type { Foo } from './lib.app';",
+        'export const FOO = useInterface<Foo>();',
+        'export const EVENTS = useInterface<EventTarget>();',
+        '',
+      ].join('\n'),
+    },
+    { 'lib.app.d.ts': FOO_DECLARATION, 'tokens.d.ts': 'export declare const FOO: string;\nexport declare const EVENTS: string;\n' },
+    { libReplacement: true, lib: ['ES2022', 'DOM'] },
+  );
+}
+
+const COMPUTED_APP = [
+  "import * as neo from '@djodjonx/neosyringe';",
+  "const key = 'defineBuilderConfig' as const;",
+  'export class Service {}',
+  'export const container = neo[key]({ injections: [{ token: Service }] });',
+  '',
+].join('\n');
+
+const MANIFEST_FILE = ['--tokens-manifest', 'library-typed.json', '--contract-version', 'contract-seven'];
+
+/** The text of the manifest of `directory` on 7.1.2, or what the command printed when it wrote none. */
+function manifestOnSeven(directory: string): string {
+  const ran = build(directory, MANIFEST_FILE);
+  const file = path.join(directory, 'library-typed.json');
+  return existsSync(file) ? normalize(readFileSync(file, 'utf8')) : `${ran.stdout}${ran.stderr}`;
+}
+
+/** The text of the manifest of `directory` on the workspace TypeScript. */
+async function manifestOnWorkspace(directory: string): Promise<string> {
+  const scratch = realpathSync(mkdtempSync(path.join(tmpdir(), 'cli-on-ts71-library-')));
+  projects.push(scratch);
+  const target = path.join(scratch, 'manifest.json');
+  const ran = await capture(directory, ['--tokens-manifest', target, '--contract-version', 'contract-seven']);
+  return existsSync(target) ? normalize(readFileSync(target, 'utf8')) : `${ran.stdout}${ran.stderr}`;
+}
+
+/** `build` on 7.1.2, then the built program: what it prints and the token ids of its container. */
+function buildAndRun(directory: string): { status: number | null; report: string; printed: string; ids: string[] } {
+  const built = build(directory);
+  const file = path.join(directory, 'dist/app.js');
+  const code = existsSync(file) ? readFileSync(file, 'utf8') : '';
+  const ran = code === '' ? undefined : spawnSync(process.execPath, ['dist/app.js'], { cwd: directory, encoding: 'utf8', timeout: ENDS_BEFORE });
+  return {
+    status: built.status,
+    report: `${built.stdout}${built.stderr}`,
+    printed: ran === undefined ? '' : `${ran.stdout}${ran.stderr}`,
+    ids: [...new Set(code.match(/\b(?:EventTarget|Foo|Repo)_[0-9a-f]{8}\b/g) ?? [])].sort(),
+  };
+}
+
+it('build compiles a DOM token on 7.1.2', { timeout: SLOW }, () => {
+  const built = buildAndRun(application({ 'tsconfig.json': tsconfig(), 'src/app.ts': DOM_APP }));
+  expect(built.status, built.report).toBe(0);
+  expect(built.printed).toBe('true\n');
+});
+
+it('build compiles a Repo<Date> token on 7.1.2', { timeout: SLOW }, () => {
+  const built = buildAndRun(application({ 'tsconfig.json': tsconfig(), 'src/app.ts': DATE_APP }));
+  expect(built.status, built.report).toBe(0);
+  expect(built.printed).toBe('0\n');
+});
+
+it('a library-named project file keeps its id', { timeout: SLOW }, async () => {
+  for (const [label, directive] of [['without the directive', ''], ['with no-default-lib', NO_DEFAULT_LIB]] as const) {
+    const directory = namedLikeALibrary(directive);
+    const built = buildAndRun(directory);
+    expect(built.status, `${label}\n${built.report}`).toBe(0);
+    expect(built.ids, `${label}: 7.1.2`).toEqual(['Foo_90641871']);
+    expect(await manifestOnWorkspace(directory), `${label}: workspace`).toContain('"runtimeKey": "Foo_90641871"');
+  }
+});
+
+it('library-typed manifest equals 5.9.3', { timeout: SLOW }, async () => {
+  const directory = libraryTyped();
+  const workspace = await manifestOnWorkspace(directory);
+  expect(workspace).toContain('"runtimeKey": "EventTarget_e486f750"');
+  expect(workspace).toContain('"runtimeKey": "Repo_d8b641ad"');
+  expect(manifestOnSeven(directory)).toBe(workspace);
+});
+
+it('build locates a computed marker on 7.1.2', { timeout: SLOW }, () => {
+  const directory = application({ 'tsconfig.json': tsconfig(), 'src/app.ts': COMPUTED_APP });
+  const built = build(directory);
+  expect(built.stderr).toContain(
+    `NEO_CONFIG_UNSUPPORTED: non-analysable config form at ${directory.split(path.sep).join('/')}/src/app.ts:4:26.`,
+  );
+  expect(built.status).toBe(1);
+  expect(filesUnder(path.join(directory, 'dist'))).toEqual([]);
+});
+
+it('no internal error is printed on 7.1.2', { timeout: SLOW }, () => {
+  const cases: ReadonlyArray<readonly [string, string, string[]]> = [
+    ['DOM token', application({ 'tsconfig.json': tsconfig(), 'src/app.ts': DOM_APP }), ['build']],
+    ['Repo<Date> token', application({ 'tsconfig.json': tsconfig(), 'src/app.ts': DATE_APP }), ['build']],
+    ['library-named file', namedLikeALibrary(''), ['build']],
+    ['library-named file with no-default-lib', namedLikeALibrary(NO_DEFAULT_LIB), ['build']],
+    ['replaced DOM library', replacedDom(), ['build']],
+    ['library-typed manifest', libraryTyped(), MANIFEST_FILE],
+    ['computed marker', application({ 'tsconfig.json': tsconfig(), 'src/app.ts': COMPUTED_APP }), ['build']],
+    ['computed marker, check', application({ 'tsconfig.json': tsconfig(), 'src/app.ts': COMPUTED_APP }), []],
+  ];
+  for (const [label, directory, argv] of cases) {
+    const ran = build(directory, argv);
+    expect(`${ran.stdout}${ran.stderr}`, label).not.toMatch(INTERNAL_ERROR);
+  }
+});
+
+it('a replaced DOM library keeps its pkg token id', { timeout: SLOW }, async () => {
+  const directory = replacedDom();
+  const workspace = await manifestOnWorkspace(directory);
+  expect(workspace).toContain('"runtimeKey": "EventTarget_d2de2f3c"');
+  expect(workspace).toContain('"runtimeKey": "Foo_90641871"');
+  const built = buildAndRun(directory);
+  expect(built.status, built.report).toBe(0);
+  expect(built.ids).toEqual(['EventTarget_d2de2f3c', 'Foo_90641871']);
+  expect(built.printed).toBe('true\n');
+  expect(manifestOnSeven(directory)).toBe(workspace);
+});
