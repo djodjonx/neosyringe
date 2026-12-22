@@ -13,6 +13,7 @@ const baseIds = Array.from({ length: 12 }, (_, index) => `MG-${String(index + 1)
 /** The file that holds the `MG-nn` rows. The page of the guide that held them before is only read at the base. */
 const TABLE = 'contributing/release/breaking-changes.md';
 const OLD_TABLE = 'docs/guide/migration.md';
+const NO_USER_ROW = `breaking marker without a user row: add an MG-nn row to ${TABLE}, or use a title without "!"\n`;
 
 const dirs: string[] = [];
 
@@ -58,7 +59,7 @@ function runAt(dir: string, base: string, head: string, title: string, extra: st
   });
 }
 
-function rangeRepo(subjects: string[]): { dir: string; base: string; head: string } {
+function rangeRepo(subjects: string[], ids: string[] = [...baseIds, 'MG-13']): { dir: string; base: string; head: string } {
   const dir = mkdtempSync(path.join(tmpdir(), 'neosyringe-pr-title-'));
   dirs.push(dir);
   git(dir, ['init', '-b', 'main']);
@@ -71,7 +72,7 @@ function rangeRepo(subjects: string[]): { dir: string; base: string; head: strin
   git(dir, ['commit', '-m', 'base']);
   const base = git(dir, ['rev-parse', 'HEAD']);
   subjects.forEach((subject, index) => {
-    writeFileSync(file, migration([...baseIds, 'MG-13'], `\nstep ${index}\n`));
+    writeFileSync(file, migration(ids, `\nstep ${index}\n`));
     git(dir, ['add', TABLE]);
     git(dir, ['commit', '-m', subject]);
   });
@@ -241,5 +242,36 @@ describe('pr-title', () => {
     const result = runAt(dir, base, head, plain);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('breaking marker missing');
+  });
+
+  it('an internal row passes with a plain title and fails with a marker', () => {
+    const internal = '\n## Internal rows\n\n| Id | Change |\n|----|--------|\n| IN-01 | a change inside the repo |\n';
+    const passed = run(plain, baseIds, internal);
+    expect(passed.stderr).toBe('');
+    expect(passed.status).toBe(0);
+    const refused = run(breaking, baseIds, internal);
+    expect(refused.stderr).toBe(NO_USER_ROW);
+    expect(refused.status).toBe(1);
+  });
+
+  it('a marker with no new row fails and asks for a user row or a plain title', () => {
+    for (const title of [breaking, 'fix!: refuse unreadable configuration shapes']) {
+      const result = run(title, baseIds, '\n');
+      expect(result.stderr, title).toBe(NO_USER_ROW);
+      expect(result.status, title).toBe(1);
+    }
+  });
+
+  it('push range with a marked subject and no new user row fails', () => {
+    // The marked subject is not the last one, and then it is the title alone.
+    for (const [subjects, title] of [
+      [[breaking, plain], plain],
+      [[plain], breaking],
+    ] as const) {
+      const { dir, base, head } = rangeRepo([...subjects], baseIds);
+      const result = runAt(dir, base, head, title, ['--push']);
+      expect(result.stderr, title).toBe(NO_USER_ROW);
+      expect(result.status, title).toBe(1);
+    }
   });
 });

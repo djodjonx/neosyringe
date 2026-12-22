@@ -1008,6 +1008,21 @@ describe('CI workflows', () => {
     expect(config['bump-minor-pre-major']).toBe(true);
   });
 
+  it('core alone is versioned always-bump-minor', () => {
+    const config: unknown = JSON.parse(readFileSync(path.join(root, 'release-please-config.json'), 'utf8'));
+    if (!isRecord(config) || !isRecord(config.packages)) throw new Error('release-please config has no packages');
+    expect('versioning' in config, 'the root').toBe(false);
+    const versioned = Object.entries(config.packages).flatMap(([name, entry]) =>
+      isRecord(entry) && 'versioning' in entry ? [[name, entry.versioning]] : [],
+    );
+    expect(versioned).toEqual([['packages/core', 'always-bump-minor']]);
+    const release = readFileSync(path.join(root, 'RELEASE.md'), 'utf8');
+    const section = release.slice(release.indexOf('\n## 3.'), release.indexOf('\n## 4.'));
+    const rule = section.split('\n').filter((line) => line.includes('`"versioning": "always-bump-minor"`'));
+    expect(rule, 'the rule of core').toHaveLength(1);
+    expect(rule[0]).toContain('un `fix` donne aussi une version mineure');
+  });
+
   it('release-please config keeps no release-as at or below the manifest', () => {
     const config: unknown = JSON.parse(readFileSync(path.join(root, 'release-please-config.json'), 'utf8'));
     const manifest: unknown = JSON.parse(readFileSync(path.join(root, '.release-please-manifest.json'), 'utf8'));
