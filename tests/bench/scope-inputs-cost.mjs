@@ -53,6 +53,8 @@ function viewOf(binding, source) {
   const options = optionsFrom(binding, {
     target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler', strict: true, noImplicitAny: false,
     paths: { '@djodjonx/neosyringe': [stubName] },
+    // The sources name no lib and no ambient type: loading them was most of each build, the generated modules are the same without.
+    types: [], noLib: true,
   });
   return openView(binding, { files, roots: [fileName], options });
 }
