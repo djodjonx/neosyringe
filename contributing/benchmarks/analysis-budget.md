@@ -20,12 +20,16 @@ Each row is the median of 5 timed runs after 1 warm-up run. Every run opens a fr
   Nothing under `packages/*/src` imports the wrapper. On a project with no default library both bindings give the same count; with the library
   the native count is higher by a constant (the two compilers ship different library files).
 
+CI runs `node tests/bench/analysis-cost.mjs --json --no-golden`, which prints the two `generated-500` rows only: the budget reads no other row,
+and the golden rows are most of the time of a process. The by-hand modes of `scripts/ci/analysis-budget.mjs` that run the bench do the same.
+Without `--no-golden` (`pnpm bench:analysis`) the four rows are printed.
+
 The bench bundles the bindings, the analyzer and the corpus helpers with esbuild into a temp directory, with `typescript` and `typescript-native`
 external (`loadCompilers`). The CLI and the unit tests use the same loader. It needs no `pnpm build`.
 
 ## Budget
 
-The budget is `native.analysisMs / classic.analysisMs` on `generated-500`, at most `factor`. CI compares the geometric mean of 36 such ratios
+The budget is `native.analysisMs / classic.analysisMs` on `generated-500`, at most `factor`. CI compares the geometric mean of 80 such ratios
 (see "When it fails").
 `factor` is the max ratio of the runs below, rounded to hundredths then UP to 0.05 (2.10 stays 2.10, 2.101 becomes 2.15).
 It is derived from the stored runs: a test refuses a factor the runs do not give, and a budget with fewer than eight runs fails.
@@ -41,6 +45,8 @@ Eight runs of the job `Analysis budget` on pull request #365, all attempts of th
 with the three rounds of grouped port reads), made with `gh run rerun --job <id>`. The `ANALYSIS_RUN` line of each job log prints the shared workflow run id,
 so the stored `runId` is the id of the job of each attempt (the `<id>` of `gh run rerun --job`). The numbers are copied from that line, not rounded by hand.
 The runs measured before the grouped reads (ratio 8.4 to 12.9) and after the first two rounds (4.4 to 9.0) were discarded.
+These stored runs were made with the golden part in the same process. CI now measures without it: the ratio is not lower (see "Why 16 x 5,
+without the golden part"), so the factor is not looser and the runs stay.
 
 | Run id (job) | attempt | native ms | classic ms | ratio |
 |---|---|---|---|---|
@@ -80,29 +86,54 @@ So one verdict takes several machines and several processes. Resampling those 72
 | 12 x 3 | geometric mean | 0.3 to 0.4 % | 0 % |
 | 12 x 3 | median of all | 1.3 % | 0.3 % |
 
-Hence 12 x 3 and the geometric mean. Limit: the value depends on the runners the pool gives. A draw with many EPYC 7763 raises it:
-with 15 % of them in the pool the false red is 0.01 %, with 50 % it is 3.7 %.
+Hence several machines, several processes and the geometric mean. The first design (pull request #423) followed this table with the golden
+part in each process. A process took 169 s, a machine job 7 to 10 minutes, and the CI queue of the repository filled up.
+
+## Why 16 x 5, without the golden part
+
+Run 51147585010: 12 runners on main `bdd241d1`. Each runner took 3 processes with the golden part (6 runs and a call count), 6 with one golden run
+and 6 with no golden part, interleaved. Ratio on `generated-500`:
+
+| golden part | ratio (centre) | sd between processes (log) | wall per process | shift, paired by runner |
+|---|---|---|---|---|
+| 6 runs and a call count | 4.181 | 0.085 | 169 s | - |
+| 1 run | 4.000 | 0.070 | 31 s | -4.4 % +- 1.5 % |
+| none | 4.253 | 0.048 | 7 s | +1.7 % +- 1.3 % |
+
+With no golden part the ratio is not lower (the budget is not looser), the noise is nearly halved and a process is 24 times shorter.
+One golden run lowers the ratio: it would loosen the budget, so it was rejected.
+
+Resampling this probe for the designs with no golden part. A column is the share of EPYC 7763 runners in the draw; the value is the false red.
+Every design misses the planted slowdown "native x 1.2" 0 % of the time.
+
+| machines x processes | false red, 20 % | false red, 33 % | false red, 50 % |
+|---|---|---|---|
+| 12 x 6 | 0.01 % | 0.37 % | 4.1 % |
+| 16 x 5 | 0 % | 0.09 % | 2.1 % |
+| 20 x 5 | 0 % | 0.01 % | 1.1 % |
+
+Hence 16 x 5. Limit: the value depends on the runners the pool gives. A draw with many EPYC 7763 raises it (the last column).
 
 ## When it fails
 
-The 12 machines of the job `Analysis measure` each run the bench 3 times, in 3 fresh processes, and upload one report:
-`node scripts/ci/analysis-budget.mjs --measure <1..12> --out <file>` writes `{ machine, index, measures }` (CPU model, index, 3 row sets).
+The 16 machines of the job `Analysis measure` each run the bench 5 times with `--no-golden`, in 5 fresh processes, and upload one report:
+`node scripts/ci/analysis-budget.mjs --measure <1..16> --out <file>` writes `{ machine, index, measures }` (CPU model, index, 5 row sets).
 The job `Analysis budget` downloads the reports and runs `--reports <dir>` on them. It runs even when a measure job failed.
-It compares the geometric mean of the 36 ratios with `factor` and fails only when it is over (equality passes). Every ratio counts,
+It compares the geometric mean of the 80 ratios with `factor` and fails only when it is over (equality passes). Every ratio counts,
 and the bench runs that many times on every pull request. The factor and the stored runs do not change.
 
-Output: one line per machine, `machine <index> <model> ratio=<r,r,r> native=<ms,ms,ms> classic=<ms,ms,ms>`, then
-`generated-500 native/classic ratio=<36 ratios> geomean=<value> median=<m> of 36 factor=4.45 diff=<value-factor>`.
+Output: one line per machine, `machine <index> <model> ratio=<r,r,r,r,r> native=<ms,ms,ms,ms,ms> classic=<ms,ms,ms,ms,ms>`, then
+`generated-500 native/classic ratio=<80 ratios> geomean=<value> median=<m> of 80 factor=4.45 diff=<value-factor>`.
 `median` is printed for information.
 
 A set of reports that is not complete and usable fails with its code and gives no verdict, never a verdict on fewer measures:
 
 | Code | Cause |
 |---|---|
-| `ANALYSIS_MACHINE_MISSING` | fewer than 12 machines, or no report directory |
+| `ANALYSIS_MACHINE_MISSING` | fewer than 16 machines, or no report directory |
 | `ANALYSIS_MACHINE_DUPLICATE` | two reports with the same index |
-| `ANALYSIS_MEASURES_MISSING` | a report without exactly 3 measures |
-| `ANALYSIS_REPORT_INVALID` | a file that is not JSON, not a report, or an index outside 1..12 |
+| `ANALYSIS_MEASURES_MISSING` | a report without exactly 5 measures |
+| `ANALYSIS_REPORT_INVALID` | a file that is not JSON, not a report, or an index outside 1..16 |
 | `ANALYSIS_ROW_MISSING` | a measure without the row of a binding for `generated-500` |
 | `ANALYSIS_VALUE_INVALID` | an `analysisMs`, native or classic, that is not a finite number above 0 |
 | `ANALYSIS_BUDGET_RUNS`, `ANALYSIS_BUDGET_INVALID`, `ANALYSIS_BUDGET_FACTOR` | a budget that is not sound |

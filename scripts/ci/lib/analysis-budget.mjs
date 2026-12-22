@@ -15,9 +15,9 @@ export const CLASSIC = 'typescript-classic';
 /** A budget holds at least this many runs. */
 export const MIN_RUNS = 8;
 /** One verdict takes this many machines: the ratio follows the CPU model of the runner. */
-export const MACHINES = 12;
+export const MACHINES = 16;
 /** The bench runs of one machine, each in a fresh process: the ratio moves between processes of one runner. */
-export const PROCESSES = 3;
+export const PROCESSES = 5;
 
 // The runs of the job `Analysis budget` on pull request #365, one per `gh run rerun --job <id>` (never `gh workflow run`, never a local run):
 // `{ runId, nativeMs, classicMs, ratio }` where ratio = nativeMs / classicMs on the row `LARGE_PROJECT`, copied from the `ANALYSIS_RUN` line of the job log.
@@ -211,9 +211,9 @@ export function documentProblems(budget, markdown) {
   return problems;
 }
 
-/** Runs the bench of this checkout and returns its rows, or throws with the reason. */
+/** Runs the bench of this checkout, the generated project only, and returns its rows, or throws with the reason. */
 export function runBench() {
-  const run = spawnSync(process.execPath, [path.join(root, 'tests/bench/analysis-cost.mjs'), '--json'], {
+  const run = spawnSync(process.execPath, [path.join(root, 'tests/bench/analysis-cost.mjs'), '--json', '--no-golden'], {
     encoding: 'utf8',
     cwd: root,
     maxBuffer: 64 * 1024 * 1024,

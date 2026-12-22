@@ -1,11 +1,11 @@
 // Fails when native analysis over classic analysis on the large project is above the budget factor.
-// usage: node scripts/ci/analysis-budget.mjs --measure <1..12> --out <file>   one machine: three bench runs, written as its report
-//        node scripts/ci/analysis-budget.mjs --reports <dir>                  the verdict of CI, on the reports of the 12 machines
+// usage: node scripts/ci/analysis-budget.mjs --measure <1..16> --out <file>   one machine: five bench runs, written as its report
+//        node scripts/ci/analysis-budget.mjs --reports <dir>                  the verdict of CI, on the reports of the 16 machines
 //        node scripts/ci/analysis-budget.mjs [--report <bench rows json>]     by hand, one machine: it is not the CI verdict
 //        node scripts/ci/analysis-budget.mjs [--report <file>] --report-only  the run of one measure, no budget checked
 // and `--budget '{"runs":[...],"factor":n}'` for another budget. Without --report it runs the analysis bench of this checkout
-// (tests/bench/analysis-cost.mjs --json).
-// --reports compares the geometric mean of the 36 ratios with the factor; a set of reports that is not complete gives no verdict.
+// (tests/bench/analysis-cost.mjs --json --no-golden).
+// --reports compares the geometric mean of the 80 ratios with the factor; a set of reports that is not complete gives no verdict.
 // --report checks the one measure of the file; with no option the measure is printed and no budget is checked.
 // --report-only prints the run (`ANALYSIS_RUN {runId, nativeMs, classicMs, ratio}`, runId from GITHUB_RUN_ID): it is how the runs of
 // the budget are collected. Exit 0 within the budget, 1 above it or on an unusable report, 2 on a bad input.
@@ -14,7 +14,7 @@ import path from 'node:path';
 import { ANALYSIS_BUDGET, checkAnalysis, checkReports, MACHINES, measureMachine, readLarge, runBench, runOf } from './lib/analysis-budget.mjs';
 
 const USAGE =
-  'ANALYSIS_USAGE: node scripts/ci/analysis-budget.mjs [--measure <1..12> --out <file> | --reports <dir> | --report <file>] [--budget <json>] [--report-only]';
+  'ANALYSIS_USAGE: node scripts/ci/analysis-budget.mjs [--measure <1..16> --out <file> | --reports <dir> | --report <file>] [--budget <json>] [--report-only]';
 
 function stop(code, message) {
   console.error(message);
