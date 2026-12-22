@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -135,6 +135,25 @@ function runReports(files: readonly (MachineReport | string)[]): { status: numbe
 function runScript(args: string[], env: Record<string, string> = {}): { status: number | null; stdout: string; output: string } {
   const result = spawnSync(process.execPath, [scriptFile, ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
   return { status: result.status, stdout: result.stdout, output: result.stdout + result.stderr };
+}
+
+/**
+ * Runs the script with no option in a copy of its files, beside a bench that prints `rows`: the script and its library are the real ones,
+ * only the bench, which takes a minute, is replaced.
+ */
+function runNoOption(rows: unknown[], env: Record<string, string> = {}): { status: number | null; stdout: string; output: string } {
+  const dir = mkdtempSync(path.join(tmpdir(), 'analysis-no-option-'));
+  try {
+    const script = 'scripts/ci/analysis-budget.mjs';
+    for (const file of [script, 'scripts/ci/lib/analysis-budget.mjs', 'tests/bench/lib/analysis-cost.mjs', 'tests/bench/lib/counting-view.mjs']) {
+      cpSync(path.join(root, file), path.join(dir, file));
+    }
+    writeFileSync(path.join(dir, 'tests/bench/analysis-cost.mjs'), `process.stdout.write(${JSON.stringify(JSON.stringify(rows))});\n`);
+    const result = spawnSync(process.execPath, [path.join(dir, script)], { encoding: 'utf8', env: { ...process.env, ...env } });
+    return { status: result.status, stdout: result.stdout, output: result.stdout + result.stderr };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -506,6 +525,16 @@ describe('analysis budget', () => {
       const unreadable = runScript(['--report', file]);
       expect(unreadable.status, unreadable.output).toBe(1);
       expect(unreadable.output).toContain('ANALYSIS_ROW_MISSING');
+      // With no option the measure of this machine is only printed: 5.45 is over the factor and does not fail.
+      const bare = runNoOption(reportAt(LARGE_PROJECT, 5.45), { GITHUB_RUN_ID: '4242' });
+      expect(bare.status, bare.output).toBe(0);
+      expect(bare.stdout).toContain(`ANALYSIS_RUN ${JSON.stringify({ runId: 4242, nativeMs: 545, classicMs: 100, ratio: 5.45 })}`);
+      expect(bare.stdout).toContain('one machine is not the CI verdict');
+      expect(bare.stdout, 'no budget is checked').not.toContain('factor=');
+      const bareUnreadable = runNoOption([]);
+      expect(bareUnreadable.status, bareUnreadable.output).toBe(1);
+      expect(bareUnreadable.stdout).toContain('ANALYSIS_ROW_MISSING');
+      expect(bareUnreadable.stdout).toContain('one machine is not the CI verdict');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
