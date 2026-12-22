@@ -1,5 +1,9 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
+import { unresolvedMarkerCall } from '../../src/analyzer/index';
 import {
   formatUnsupportedMarker,
   resolveNeoMarker,
@@ -394,6 +398,34 @@ export const local = defineBuilderConfig({ ok: 1 });
     for (const notChecker of [{}, { getSymbolAtLocation: 1 }, null, undefined, 5]) {
       expect(() => resolveNeoMarker(notChecker as unknown as ts.TypeChecker, file), String(notChecker)).toThrow(new TypeError(message));
       expect(() => resolveNeoMarker(notChecker as unknown as ts.TypeChecker, call), String(notChecker)).toThrow(new TypeError(message));
+    }
+  });
+});
+
+describe('unresolvedMarkerCall without a recorded resolution', () => {
+  it.each([
+    ['no getResolvedModule', {}],
+    ['getResolvedModule answers undefined', { getResolvedModule: () => undefined }],
+  ])('reads the disk: %s', (_name, lookup) => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'marker-resolution-'));
+    try {
+      const fileOf = (name: string): string => path.join(directory, name).replace(/\\/g, '/');
+      writeFileSync(fileOf('mk.ts'), 'export function defineBuilderConfig(config: object): object { return config; }\n');
+      for (const [name, specifier] of [['found.ts', './mk'], ['missing.ts', './gone']] as const) {
+        writeFileSync(fileOf(name), `import { defineBuilderConfig } from '${specifier}';\nexport const app = defineBuilderConfig({});\n`);
+      }
+      const options: ts.CompilerOptions = { module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, noLib: true };
+      const program = ts.createProgram([fileOf('found.ts'), fileOf('missing.ts')], options);
+      const stub = { ...lookup, getCompilerOptions: () => options, getModeForUsageLocation: () => undefined } as unknown as ts.Program;
+      const call = (name: string) => {
+        const sourceFile = program.getSourceFile(fileOf(name));
+        if (sourceFile === undefined) throw new Error(`the program holds ${name}`);
+        return unresolvedMarkerCall(program.getTypeChecker(), sourceFile, stub);
+      };
+      expect(call('found.ts')).toBeUndefined();
+      expect(call('missing.ts')?.marker).toBe('defineBuilderConfig');
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
     }
   });
 });

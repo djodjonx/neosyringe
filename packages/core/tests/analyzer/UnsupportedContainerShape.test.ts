@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
-import { Analyzer, UnsupportedContainerShapeError } from '../../src/analyzer/Analyzer';
+import { Analyzer, UnsupportedContainerShapeError } from '../../src/analyzer/index';
 import { analysisContext } from '../helpers/analysisContext';
 
 /**
@@ -37,6 +37,16 @@ describe('Analyzer — unsupported defineBuilderConfig() shapes', () => {
       });
     }
   `;
+
+  it('three argument constructor', () => {
+    const sourceFile = ts.createSourceFile('x.ts', 'const a = 1;\n  foo(a);\n', ts.ScriptTarget.Latest, true);
+    const statement = sourceFile.statements[1];
+    if (statement === undefined) throw new Error('x.ts holds two statements');
+    const error = new UnsupportedContainerShapeError('message', statement, sourceFile);
+    expect(error).toBeInstanceOf(UnsupportedContainerShapeError);
+    const { fileName, line, character, endOffset } = error;
+    expect({ fileName, line, character, endOffset }).toEqual({ fileName: 'x.ts', line: 1, character: 2, endOffset: 22 });
+  });
 
   it('extractAll() throws UnsupportedContainerShapeError for a bare return', () => {
     const analyzer = new Analyzer(makeProgram(BARE_RETURN_CODE), analysisContext());
