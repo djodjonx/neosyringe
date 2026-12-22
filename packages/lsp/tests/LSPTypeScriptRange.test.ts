@@ -130,7 +130,7 @@ describe('editor typescript range', () => {
     };
     const service = ts.createLanguageService(host, ts.createDocumentRegistry());
     services.push(service);
-    for (const version of ['7.1.2', '7.1.0-beta']) {
+    for (const version of ['7.1.2', '7.1.3']) {
       const editorTs = { ...ts, version } as typeof ts;
       const proxy = init({ typescript: editorTs }).create({ languageService: service });
       const added = proxy.getSemanticDiagnostics(container).filter((diagnostic) => diagnostic.code === 9994);

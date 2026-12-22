@@ -68,7 +68,7 @@ it('native session ends its process when the client does not name it', async () 
   const binding = createNativeBinding({ sync: { ...sync, API: UnnamedProcess }, ast, is, fs });
   const dir = mkdtempProject();
   expect(() => binding.openSession({ options: {}, fileNames: [], root: dir }), 'openSession refuses a client it cannot name').toThrow(
-    /does not name its compiler process/,
+    /^NEO_TYPESCRIPT_UNSUPPORTED: .*has no `child\.pid`/,
   );
   expect(closes, 'the client was closed before the throw').toBe(1);
 });
@@ -107,6 +107,8 @@ it('the exit of the host does not throw when the shared compiler process is alre
   const fs = await import('typescript-native/fs');
   // A process that died before the host exits: its client throws what the 7.1 sync channel throws on a closed pipe.
   class GoneProcess {
+    // The parts the binding reads where a process starts, or it refuses the client before the hook.
+    readonly client = { channel: { child: { pid: 0, once: () => undefined }, close: () => undefined } };
     close(): void {
       throw new Error('Unexpected EOF while reading from child process (unknown reason)');
     }

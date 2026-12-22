@@ -6,7 +6,7 @@ Packages, requirements and the build step for your toolchain.
 
 TypeScript 7 is not supported outside `~7.1.2` ([report](https://github.com/djodjonx/neosyringe/blob/main/contributing/release/typescript-7.md)). TypeScript 7.0 is not supported. If your template installs one, run `npm install -D typescript@~6.0.3` first.
 
-`typescript` `~5.9.3 || ~6.0.3 || ~7.1.2` is the range this release supports. Outside it, the build, the ts-patch transformer and `neosyringe-check` stop with `NEO_TYPESCRIPT_UNSUPPORTED`. A pre-release only warns.
+`typescript` `~5.9.3 || ~6.0.3 || ~7.1.2` is the range this release supports. Outside it, the build, the ts-patch transformer and `neosyringe-check` stop with `NEO_TYPESCRIPT_UNSUPPORTED`. A pre-release warns and continues. One exception: a pre-release of TypeScript 7 or later whose `x.y.z` is outside the range is not supported and stops the same way, such as `7.2.0-dev.20261217.1` or `7.1.0-beta`.
 
 ## Packages
 

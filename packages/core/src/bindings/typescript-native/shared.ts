@@ -1,7 +1,7 @@
 import { diskFiles } from '../../app/diskFiles';
 import type { SourceFiles } from '../../compiler';
 import type { NativeApi, NativeCompiler } from './api';
-import { isProcessFailure, processIdOf, processOr, startProcess, type ProcessExits } from './process';
+import { discard, isProcessFailure, processIdOf, processOr, startProcess, type ProcessExits } from './process';
 
 /** What the next call asks of the process: the files behind it, texts that are not on disk, and whether the reads are listed. */
 export interface Serving {
@@ -19,6 +19,8 @@ export interface SharedProcess {
   /** The id of the live process, `undefined` when none runs. */
   readonly pid: number | undefined;
   close(): void;
+  /** Ends the process of a client the binding refuses: it is killed when the client cannot close it. */
+  refuse(): void;
 }
 
 const key = (file: string): string => file.replace(/\\/g, '/');
@@ -79,5 +81,11 @@ export function createSharedProcess(load: () => NativeCompiler, exits: ProcessEx
       return api === undefined ? undefined : processIdOf(api);
     },
     close: stop,
+    refuse: () => {
+      const live = api;
+      api = undefined;
+      process.off('exit', stop);
+      if (live) discard(live, () => exits.close(live));
+    },
   };
 }

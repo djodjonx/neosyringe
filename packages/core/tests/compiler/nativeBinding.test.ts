@@ -50,13 +50,16 @@ function project(files: Record<string, string>): string {
   return dir.split(path.sep).join('/');
 }
 
+/** The version of the `typescript-native` package as installed: the job of the newest patch installs another one. */
+const installedVersion = (): string => (createRequire(import.meta.url)('typescript-native/package.json') as { version: string }).version;
+
 /** The compiler modules with the version of the package they came from. */
 async function nativeCompilerAt(version: string): Promise<NativeCompiler> {
   return { ...(await nativeCompiler()), version };
 }
 
 async function openNative(): Promise<NativeBinding> {
-  return createNativeBinding(await nativeCompilerAt('7.1.2'));
+  return createNativeBinding(await nativeCompilerAt(installedVersion()));
 }
 
 /** Kinds of every node of a parsed file, in `forEachChild` order. */
@@ -94,7 +97,7 @@ describe('the native binding', () => {
     const native = await openNative();
     try {
       expect(native.id).toBe('typescript-native');
-      expect(native.version).toBe('7.1.2');
+      expect(native.version).toBe(installedVersion());
 
       expect(native.findProject(`${FIXTURE_ROOT}/src`)).toBe(`${FIXTURE_ROOT}/tsconfig.json`);
       expect(native.defaultOptions()).toMatchObject({

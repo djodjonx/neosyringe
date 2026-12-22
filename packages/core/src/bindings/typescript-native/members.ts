@@ -3,6 +3,7 @@ import { diskFiles } from '../../app/diskFiles';
 import type { ParsedFile, ProgramView, ProjectInput, ResolvedProject, SourceFiles } from '../../compiler';
 import { enumMember } from '../shared/reads';
 import type { NativeCompiler, NativeFile, NativeNode, NativeSnapshot } from './api';
+import { MissingCompilerPartError } from './process';
 import type { SharedProcess } from './shared';
 import { createSyntax } from './syntax';
 import { createView } from './view';
@@ -75,6 +76,8 @@ export function resolveProject(host: NativeHost, input: ProjectInput): ResolvedP
   try {
     config = host.shared.run('binding.resolveProject', {}, (api) => api.parseConfigFile(slashes(configPath)));
   } catch (error) {
+    // The refusal of the compiler is not a failure to read this tsconfig: it keeps its code first.
+    if (error instanceof MissingCompilerPartError) throw error;
     throw new Error(`[NeoSyringe] Could not read ${configPath}: ${error instanceof Error ? error.message : String(error)}`);
   }
   const syntaxError = config.errors.find((error) => isSyntaxError(error.code));
@@ -170,7 +173,7 @@ export function openView(
     disposeSnapshot(snapshot);
     throw new Error('The compiler process built no program.');
   }
-  return createView(host.loaded(), program, undefined, () => disposeSnapshot(snapshot));
+  return createView(host.loaded(), program, undefined, () => disposeSnapshot(snapshot), { refused: host.shared.refuse });
 }
 
 /** `configChain` of the port: the reads the compiler makes of the tsconfig and its `extends`, in order. */

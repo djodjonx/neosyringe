@@ -1,12 +1,12 @@
 import { CompilerProcessError, CompilerViewClosedError, recordProgram, type ProgramView, type SourceFileRef } from '../../compiler';
 import { guarded } from '../shared/guard';
 import { revisionOf } from '../shared/reads';
-import { processOr } from './process';
+import { MissingCompilerPartError, processOr } from './process';
 import type { NativeCompiler, NativeProgram } from './api';
 import { createSemantics } from './semantics';
 import { createSyntax } from './syntax';
 
-const SNAPSHOT_GONE = /snapshot \d+ not found/;
+export const SNAPSHOT_GONE = /snapshot \d+ not found/;
 
 /** A call whose snapshot was disposed by its opener fails with `snapshot N not found`; the port says the view is closed. */
 function closedOr(error: unknown): unknown {
@@ -19,23 +19,31 @@ function translate(error: unknown, operation: string): unknown {
   return closed === error ? processOr(error, operation) : closed;
 }
 
+/** What the owner of a view learns of the compiler process behind it. */
+export interface ViewOwner {
+  /** A read found the process gone. */
+  died?(cause: Error): void;
+  /** The client lacks a part the view reads: the owner ends its process before the view throws. */
+  refused?(): void;
+}
+
 /**
  * A view of one native program. `close()` makes every later call throw. It does not dispose the snapshot: the opener does,
  * and a call after that throws the same error. `owned` is the revision the owner of the view keeps (a session counts its own
  * changes); without it, a hash of every file name and content hash. `release` runs once, at the first `close()`: a view that owns its
- * snapshot disposes it there. `died` runs with the cause when a read finds the process gone: the owner of the process learns it there.
+ * snapshot disposes it there. `owner` is told of a process that is gone, and of a client the view refuses.
  */
 export function createView(
   compiler: NativeCompiler,
   program: NativeProgram,
   owned?: string,
   release?: () => void,
-  died?: (cause: Error) => void,
+  owner: ViewOwner = {},
 ): ProgramView {
   let closed = false;
   const failed = (error: unknown, operation: string): unknown => {
     const translated = translate(error, operation);
-    if (translated instanceof CompilerProcessError) died?.(translated.cause);
+    if (translated instanceof CompilerProcessError) owner.died?.(translated.cause);
     return translated;
   };
   const before = (): void => {
@@ -43,6 +51,12 @@ export function createView(
   };
   const sourceFiles = (): readonly SourceFileRef[] =>
     program.getSourceFileNames().flatMap((name) => program.getSourceFile(name) ?? []);
+  const contentHashOf = (file: SourceFileRef): string => {
+    const hash: unknown = Reflect.get(file, 'contentHash');
+    if (typeof hash === 'string') return hash;
+    owner.refused?.();
+    throw new MissingCompilerPartError('contentHash', compiler.version);
+  };
   const files = guarded(
     {
       sourceFiles,
@@ -56,7 +70,7 @@ export function createView(
   const view: ProgramView = {
     get revision() {
       before();
-      return owned ?? revisionOf(sourceFiles().flatMap((file) => [file.fileName, Reflect.get(file, 'contentHash') as string]));
+      return owned ?? revisionOf(sourceFiles().flatMap((file) => [file.fileName, contentHashOf(file)]));
     },
     syntax: guarded(createSyntax(compiler), before, failed, 'syntax'),
     semantics: guarded(createSemantics(compiler, program), before, failed, 'semantics'),
