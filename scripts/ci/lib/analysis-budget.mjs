@@ -2,6 +2,7 @@
 // Used by scripts/ci/analysis-budget.mjs and tests/ci/analysis-budget.test.ts. The runs behind the factor are in
 // contributing/benchmarks/analysis-budget.md.
 import { spawnSync } from 'node:child_process';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LARGE_PROJECT } from '../../../tests/bench/lib/analysis-cost.mjs';
@@ -13,8 +14,10 @@ export const NATIVE = 'typescript-native';
 export const CLASSIC = 'typescript-classic';
 /** A budget holds at least this many runs. */
 export const MIN_RUNS = 8;
-/** The most measures one verdict takes: the first, then up to 3 more while the median is over the factor. */
-export const MAX_MEASURES = 4;
+/** One verdict takes this many machines: the ratio follows the CPU model of the runner. */
+export const MACHINES = 12;
+/** The bench runs of one machine, each in a fresh process: the ratio moves between processes of one runner. */
+export const PROCESSES = 3;
 
 // The runs of the job `Analysis budget` on pull request #365, one per `gh run rerun --job <id>` (never `gh workflow run`, never a local run):
 // `{ runId, nativeMs, classicMs, ratio }` where ratio = nativeMs / classicMs on the row `LARGE_PROJECT`, copied from the `ANALYSIS_RUN` line of the job log.
@@ -64,7 +67,7 @@ export function readLarge(report) {
     }
     if (!isNumber(found.analysisMs)) {
       problems.push(`ANALYSIS_VALUE_INVALID: ${binding} analysisMs of ${LARGE_PROJECT} must be a finite number, got ${String(found.analysisMs)}`);
-    } else if (binding === CLASSIC && found.analysisMs <= 0) {
+    } else if (found.analysisMs <= 0) {
       problems.push(`ANALYSIS_VALUE_INVALID: ${binding} analysisMs of ${LARGE_PROJECT} must be above 0, got ${found.analysisMs}`);
     } else {
       times[binding] = found.analysisMs;
@@ -122,41 +125,80 @@ function medianOf(values) {
   return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
+/** The report of one machine: its CPU model, its index from 1 to `MACHINES` and `PROCESSES` row sets, one `bench()` each. */
+export function measureMachine(index, bench = runBench) {
+  const measures = Array.from({ length: PROCESSES }, () => bench());
+  return { machine: os.cpus()[0].model, index, measures };
+}
+
+const isMachineReport = (report) =>
+  typeof report === 'object' &&
+  report !== null &&
+  typeof report.machine === 'string' &&
+  Number.isInteger(report.index) &&
+  report.index >= 1 &&
+  report.index <= MACHINES &&
+  Array.isArray(report.measures);
+
+/** The usable machines of a set of reports, in index order, and the problems that keep the set from giving a verdict. */
+function readMachines(reports) {
+  const problems = [];
+  const machines = [];
+  const seen = new Set();
+  for (const report of reports) {
+    if (!isMachineReport(report)) {
+      problems.push(
+        `ANALYSIS_REPORT_INVALID: a report is not { machine, index from 1 to ${MACHINES}, measures }, got index ${JSON.stringify(report?.index) ?? 'none'}`,
+      );
+      continue;
+    }
+    const { index, machine, measures } = report;
+    if (seen.has(index)) {
+      problems.push(`ANALYSIS_MACHINE_DUPLICATE: two reports for machine ${index}`);
+      continue;
+    }
+    seen.add(index);
+    if (measures.length !== PROCESSES) {
+      problems.push(`ANALYSIS_MEASURES_MISSING: machine ${index} holds ${measures.length} measures, ${PROCESSES} are required`);
+      continue;
+    }
+    const readings = measures.map(readLarge);
+    readings.forEach((reading, at) => problems.push(...reading.problems.map((problem) => `${problem} (machine ${index}, measure ${at + 1})`)));
+    machines.push({ index, machine, readings });
+  }
+  const absent = Array.from({ length: MACHINES }, (_, at) => at + 1).filter((index) => !seen.has(index));
+  if (absent.length > 0) {
+    problems.push(`ANALYSIS_MACHINE_MISSING: ${seen.size} of ${MACHINES} machines, no report for machine ${absent.join(',')}`);
+  }
+  return { problems, machines: machines.sort((a, b) => a.index - b.index) };
+}
+
 /**
- * The verdict of a bench that may be measured again. `measure()` returns one bench report and may throw (a throw is not caught here).
- * After each measure the run stops when the median of the ratios so far is within `factor`, or at `max` measures (default `MAX_MEASURES`);
- * it fails when the median is then over `factor`. The ratio is the raw native / classic of the large project.
- * A budget that is not sound or a report with no usable row fails at once, on the measure that shows it, with its code.
- * `lines` holds one `ANALYSIS_RUN {runId, nativeMs, classicMs, ratio}` per usable measure (`runId` from `options.runId`, `null` when absent),
- * then the verdict line with every ratio and the median, or the problems.
- * `measures` is the number of calls of `measure`, `ratios` the ratios of the usable ones, `median` their median (`null` for none).
+ * The one verdict of the reports of `MACHINES` machines: the geometric mean of the `MACHINES` x `PROCESSES` ratios (native / classic of the
+ * large project), over `factor` or not. A budget that is not sound, or a set of reports that is not complete and usable, fails with its codes
+ * and gives no value: `median` and `geomean` are then `null` and `ratios` is empty.
+ * `lines` holds one line per machine then the verdict line, or the problems.
  */
-export function checkMeasures(measure, budget, options = {}) {
-  const { runId = null, max = MAX_MEASURES } = options;
+export function checkReports(reports, budget) {
+  const factor = budget?.factor ?? null;
+  const { problems, machines } = readMachines(reports);
+  const flaws = [...budgetProblems(budget), ...problems];
+  if (flaws.length > 0) return { failed: true, lines: flaws, ratios: [], median: null, geomean: null, factor };
   const lines = [];
   const ratios = [];
-  let measures = 0;
-  for (;;) {
-    const report = measure();
-    measures += 1;
-    const budgetFlaws = budgetProblems(budget);
-    const large = readLarge(report);
-    if (budgetFlaws.length > 0 || large.problems.length > 0) {
-      lines.push(...budgetFlaws, ...large.problems);
-      return { failed: true, lines, measures, ratios, median: medianOf(ratios) };
-    }
-    lines.push(`ANALYSIS_RUN ${JSON.stringify(runOf(runId, large.nativeMs, large.classicMs))}`);
-    ratios.push(large.nativeMs / large.classicMs);
-    const median = medianOf(ratios);
-    if (median <= budget.factor + 1e-9 || measures >= max) {
-      const failed = median > budget.factor + 1e-9;
-      const shown = ratios.map((ratio) => ratio.toFixed(2)).join(',');
-      lines.push(
-        `${LARGE_PROJECT} native/classic ratio=${shown} median=${median.toFixed(2)} of ${measures} factor=${budget.factor.toFixed(2)} diff=${(median - budget.factor).toFixed(2)}`,
-      );
-      return { failed, lines, measures, ratios, median };
-    }
+  const four = (value) => value.toFixed(4);
+  for (const { index, machine, readings } of machines) {
+    const own = readings.map((reading) => reading.nativeMs / reading.classicMs);
+    const times = (key) => readings.map((reading) => reading[key].toFixed(3)).join(',');
+    lines.push(`machine ${index} ${machine} ratio=${own.map(four).join(',')} native=${times('nativeMs')} classic=${times('classicMs')}`);
+    ratios.push(...own);
   }
+  const median = medianOf(ratios);
+  const geomean = Math.exp(ratios.reduce((sum, ratio) => sum + Math.log(ratio), 0) / ratios.length);
+  lines.push(
+    `${LARGE_PROJECT} native/classic ratio=${ratios.map(four).join(',')} geomean=${four(geomean)} median=${four(median)} of ${ratios.length} factor=${factor.toFixed(2)} diff=${four(geomean - factor)}`,
+  );
+  return { failed: geomean > factor + 1e-9, lines, ratios, median, geomean, factor };
 }
 
 /** The problems of the document: it says "Do not raise it" and lists the id of every run of the budget. Empty when it is sound. */

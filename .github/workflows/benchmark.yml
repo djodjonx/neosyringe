@@ -56,11 +56,16 @@ jobs:
             comparison.txt
 
   # Native analysis cost over classic on the large project (contributing/benchmarks/analysis-budget.md). Not a required check.
-  # Fails over the budget once it holds eight runs. `--report-only` (prints the run, checks nothing) is how the runs of the budget are collected; a test refuses the flag once the budget holds eight runs.
-  analysis-budget:
-    name: Analysis budget
+  # The ratio follows the CPU model of the runner: twelve machines measure, three fresh bench processes each, and the job
+  # `Analysis budget` gives one verdict on the 36 ratios.
+  analysis-measure:
+    name: Analysis measure
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -68,5 +73,38 @@ jobs:
         with:
           node-version: 22
 
+      - name: Analysis measure
+        run: node scripts/ci/analysis-budget.mjs --measure ${{ matrix.machine }} --out report-${{ matrix.machine }}.json
+
+      - name: Upload the machine report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: analysis-report-${{ matrix.machine }}
+          path: report-${{ matrix.machine }}.json
+          if-no-files-found: error
+          overwrite: true
+
+  # Fails over the budget once it holds eight runs. `--report-only` (prints the run, checks nothing) is how the runs of the budget are collected; a test refuses the flag once the budget holds eight runs.
+  # It runs when a measure job failed too: a missing report then fails it with its code.
+  analysis-budget:
+    name: Analysis budget
+    needs: analysis-measure
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: 22
+
+      - name: Download the machine reports
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: analysis-report-*
+          merge-multiple: true
+          path: analysis-reports
+
       - name: Analysis budget
-        run: node scripts/ci/analysis-budget.mjs
+        run: node scripts/ci/analysis-budget.mjs --reports analysis-reports

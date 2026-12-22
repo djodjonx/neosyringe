@@ -2,7 +2,8 @@
 
 CI fails a pull request when the native binding analyses the large project more than `factor` times slower than the classic one.
 The check is `scripts/ci/analysis-budget.mjs`, the budget is `ANALYSIS_BUDGET` in `scripts/ci/lib/analysis-budget.mjs`.
-It runs in the job `Analysis budget` of `.github/workflows/benchmark.yml`. The job is not a required check and is not `continue-on-error`.
+It runs in `.github/workflows/benchmark.yml`: the jobs `Analysis measure` measure, the job `Analysis budget` gives the verdict.
+The verdict job is not a required check and is not `continue-on-error`.
 
 ## What it measures
 
@@ -24,7 +25,8 @@ external (`loadCompilers`). The CLI and the unit tests use the same loader. It n
 
 ## Budget
 
-The budget is `native.analysisMs / classic.analysisMs` on `generated-500`, at most `factor`.
+The budget is `native.analysisMs / classic.analysisMs` on `generated-500`, at most `factor`. CI compares the geometric mean of 36 such ratios
+(see "When it fails").
 `factor` is the max ratio of the runs below, rounded to hundredths then UP to 0.05 (2.10 stays 2.10, 2.101 becomes 2.15).
 It is derived from the stored runs: a test refuses a factor the runs do not give, and a budget with fewer than eight runs fails.
 Do not raise it. A change that lowers the ratio records new runs here and in the constant, with a lower factor.
@@ -53,15 +55,59 @@ The runs measured before the grouped reads (ratio 8.4 to 12.9) and after the fir
 
 `factor` = max ratio 4.4067, rounded to hundredths (4.41) then UP to 0.05 = **4.45**. The factor is a cap on today's cost, not a goal: lower it when the ratio drops.
 
+## Where the noise comes from
+
+Run 51093749301: the bench unchanged, 24 runners, 3 fresh bench processes each (24 x 3, 72 ratios). The ratio follows the CPU model of the runner.
+
+| CPU | ratio (geometric mean) | runners |
+|---|---|---|
+| Xeon 6975P-C | 3.55 | 2 |
+| EPYC 9V45 | 3.67 | 3 |
+| Xeon 8573C | 4.09 | 2 |
+| EPYC 9V74 | 4.17 | 7 |
+| Xeon 8370C | 4.29 | 2 |
+| EPYC 7763 | 4.54 | 8 |
+
+- An EPYC 7763 is over 4.45 by itself: one job on it fails whatever the number of measures it takes.
+- Between processes of one runner the ratio moves too: standard deviation 0.081 of its logarithm, from the classic time.
+
+So one verdict takes several machines and several processes. Resampling those 72 ratios, with the planted slowdown "native x 1.2":
+
+| machines x processes | compared value | false red | slowdown missed |
+|---|---|---|---|
+| 4 x 3 | geometric mean | 7.2 % | 0.7 % |
+| 8 x 3 | geometric mean | 1.6 % | 0.02 % |
+| 12 x 3 | geometric mean | 0.3 to 0.4 % | 0 % |
+| 12 x 3 | median of all | 1.3 % | 0.3 % |
+
+Hence 12 x 3 and the geometric mean. Limit: the value depends on the runners the pool gives. A draw with many EPYC 7763 raises it:
+with 15 % of them in the pool the false red is 0.01 %, with 50 % it is 3.7 %.
+
 ## When it fails
 
-The job prints one `ANALYSIS_RUN {runId, nativeMs, classicMs, ratio}` line per measure, then the line
-`generated-500 native/classic ratio=<x1>,<x2>,... median=<m> of <n> factor=<y> diff=<m-y>`.
-A first measure over the factor is measured again, up to 3 more times (4 measures at most). After each measure the job stops as soon as the median
-of the ratios so far is within the factor (early stop), and it fails only when the median is over the factor after the last measure.
-The median is the middle ratio, or the mean of the two middle ratios for an even count. The factor and the stored runs do not change.
-`--report <file>` is one measure: the median of 1 is its ratio.
-Why: sixteen runs of the job gave ratios from 3.53 to 4.94 on the same code, against a factor of 4.45. The verdict was noise of the runner, not a regression:
-one measure over the factor failed a pull request that had not changed the cost.
-`ANALYSIS_ROW_MISSING`, `ANALYSIS_VALUE_INVALID` and `ANALYSIS_REPORT_INVALID` name a row or a value of the report that cannot be read
-(a missing row, a classic `analysisMs` of 0, a value that is not finite). `ANALYSIS_BUDGET_RUNS` and `ANALYSIS_BUDGET_FACTOR` name a budget that is not sound.
+The 12 machines of the job `Analysis measure` each run the bench 3 times, in 3 fresh processes, and upload one report:
+`node scripts/ci/analysis-budget.mjs --measure <1..12> --out <file>` writes `{ machine, index, measures }` (CPU model, index, 3 row sets).
+The job `Analysis budget` downloads the reports and runs `--reports <dir>` on them. It runs even when a measure job failed.
+It compares the geometric mean of the 36 ratios with `factor` and fails only when it is over (equality passes). Every ratio counts,
+and the bench runs that many times on every pull request. The factor and the stored runs do not change.
+
+Output: one line per machine, `machine <index> <model> ratio=<r,r,r> native=<ms,ms,ms> classic=<ms,ms,ms>`, then
+`generated-500 native/classic ratio=<36 ratios> geomean=<value> median=<m> of 36 factor=4.45 diff=<value-factor>`.
+`median` is printed for information.
+
+A set of reports that is not complete and usable fails with its code and gives no verdict, never a verdict on fewer measures:
+
+| Code | Cause |
+|---|---|
+| `ANALYSIS_MACHINE_MISSING` | fewer than 12 machines, or no report directory |
+| `ANALYSIS_MACHINE_DUPLICATE` | two reports with the same index |
+| `ANALYSIS_MEASURES_MISSING` | a report without exactly 3 measures |
+| `ANALYSIS_REPORT_INVALID` | a file that is not JSON, not a report, or an index outside 1..12 |
+| `ANALYSIS_ROW_MISSING` | a measure without the row of a binding for `generated-500` |
+| `ANALYSIS_VALUE_INVALID` | an `analysisMs`, native or classic, that is not a finite number above 0 |
+| `ANALYSIS_BUDGET_RUNS`, `ANALYSIS_BUDGET_INVALID`, `ANALYSIS_BUDGET_FACTOR` | a budget that is not sound |
+
+By hand, one machine gives no verdict of CI: both forms below print `one machine is not the CI verdict`.
+
+- `node scripts/ci/analysis-budget.mjs --report <rows.json>` checks the one ratio of the file against the factor (exit 0 or 1).
+- `node scripts/ci/analysis-budget.mjs` runs the bench once and prints the ratio. It checks no budget (exit 0 if the measure can be read).
