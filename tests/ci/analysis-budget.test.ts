@@ -54,6 +54,7 @@ interface Lib {
   ANALYSIS_BUDGET: Budget;
   LARGE_PROJECT: string;
   MIN_RUNS: number;
+  MACHINES: number;
   factorOf(runs: readonly { ratio: number }[]): number | null;
   checkAnalysis(report: unknown, budget: Budget): Verdict;
   measureMachine(index: number, bench?: () => unknown): MachineReport;
@@ -99,9 +100,9 @@ function reportAt(large: string, ratio: number): Row[] {
 const scriptFile = path.join(root, 'scripts/ci/analysis-budget.mjs');
 
 /** The ratios of the CPU models of the probe: some machines are over 4.45 by themselves, the whole is under it. */
-const MACHINE_RATIOS = [3.55, 3.67, 4.09, 4.17, 4.29, 4.54, 4.54, 4.54, 4.17, 4.17, 3.67, 4.54];
-/** What the three processes of one machine move by. */
-const JITTER = [0.95, 1, 1.05];
+const MACHINE_RATIOS = [3.55, 3.67, 4.09, 4.17, 4.29, 4.54, 4.54, 4.54, 4.17, 4.17, 3.67, 4.54, 4.17, 4.54, 4.09, 3.67];
+/** What the five processes of one machine move by. */
+const JITTER = [0.95, 0.98, 1, 1.02, 1.05];
 
 const mixedRatios = (scale = 1): number[][] => MACHINE_RATIOS.map((ratio) => JITTER.map((jitter) => ratio * jitter * scale));
 const flatRatios = (ratio: number): number[][] => MACHINE_RATIOS.map(() => JITTER.map(() => ratio));
@@ -305,8 +306,10 @@ describe('analysis budget', () => {
     expect(scripts['bench:analysis']).toBe('node tests/bench/analysis-cost.mjs');
   });
 
-  it('twelve machines measure and the verdict job needs them and always runs', () => {
-    const workflow: unknown = parse(readFileSync(workflowFile, 'utf8'));
+  it('sixteen machines measure and the verdict job needs them and always runs', async () => {
+    const { MACHINES } = await lib();
+    const source = readFileSync(workflowFile, 'utf8');
+    const workflow: unknown = parse(source);
     if (!isRecord(workflow) || !isRecord(workflow.jobs)) throw new Error('benchmark.yml has no jobs');
     const jobs = Object.entries(workflow.jobs).flatMap(([key, value]) => (isRecord(value) ? [{ key, value }] : []));
     const measure = jobs.find((item) => item.value.name === 'Analysis measure');
@@ -323,7 +326,14 @@ describe('analysis budget', () => {
 
     const strategy = isRecord(measure.value.strategy) ? measure.value.strategy : {};
     expect(strategy['fail-fast']).toBe(false);
-    expect(strategy.matrix).toEqual({ machine: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] });
+    expect(strategy.matrix).toEqual({ machine: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] });
+    expect(MACHINES).toBe(16);
+    const comments = source
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line.startsWith('#'))
+      .join(' ');
+    for (const fact of [/\b16 machines\b/, /\b5 fresh bench processes\b/, /\b80 ratios\b/]) expect(comments).toMatch(fact);
     expect(measure.value['continue-on-error']).toBeUndefined();
     for (const step of stepsOf(measure.value)) expect(step['continue-on-error'], String(step.name)).toBeUndefined();
     expect(commands(measure.value)).toContain('node scripts/ci/analysis-budget.mjs --measure ${{ matrix.machine }} --out report-${{ matrix.machine }}.json');
@@ -346,7 +356,7 @@ describe('analysis budget', () => {
     }
   });
 
-  it('a machine report holds its model, index and three bench runs', async () => {
+  it('a machine report holds its model, index and five bench runs', async () => {
     const { measureMachine, LARGE_PROJECT } = await lib();
     expect(typeof measureMachine, 'scripts/ci/lib/analysis-budget.mjs exports measureMachine').toBe('function');
     let calls = 0;
@@ -354,18 +364,19 @@ describe('analysis budget', () => {
       calls += 1;
       return reportAt(LARGE_PROJECT, calls);
     });
-    expect(calls).toBe(3);
-    expect(report).toEqual({ machine: cpus()[0].model, index: 7, measures: [1, 2, 3].map((ratio) => reportAt(LARGE_PROJECT, ratio)) });
+    expect(calls).toBe(5);
+    expect(report).toEqual({ machine: cpus()[0].model, index: 7, measures: [1, 2, 3, 4, 5].map((ratio) => reportAt(LARGE_PROJECT, ratio)) });
     expect(() =>
       measureMachine(1, () => {
         throw new Error('the bench died');
       }),
     ).toThrow('the bench died');
-    // An index outside 1..12, or no file to write, is refused before any bench run.
-    for (const args of [['--measure', '0', '--out', 'x.json'], ['--measure', '13', '--out', 'x.json'], ['--measure', '1.5', '--out', 'x.json'], ['--measure', '1']]) {
+    // An index outside 1..16, or no file to write, is refused before any bench run.
+    for (const args of [['--measure', '0', '--out', 'x.json'], ['--measure', '17', '--out', 'x.json'], ['--measure', '1.5', '--out', 'x.json'], ['--measure', '1']]) {
       const refused = runScript(args);
       expect(refused.status, args.join(' ')).toBe(2);
       expect(refused.output).toContain('ANALYSIS_USAGE');
+      expect(refused.output).toContain('--measure <1..16>');
     }
   });
 
@@ -376,7 +387,7 @@ describe('analysis budget', () => {
     const ratios = mixedRatios().flat();
     const passed = checkReports(reportsOf(LARGE_PROJECT, mixedRatios()), ANALYSIS_BUDGET);
     expect(passed.failed, passed.lines.join('\n')).toBe(false);
-    expect(passed.ratios).toHaveLength(36);
+    expect(passed.ratios).toHaveLength(80);
     expect(passed.geomean).toBeCloseTo(geometricMean(ratios), 9);
     expect(passed.median).toBeCloseTo(middleOf(ratios), 9);
     expect(passed.factor).toBe(4.45);
@@ -392,39 +403,40 @@ describe('analysis budget', () => {
     expect(Number(shown?.[1])).toBeGreaterThan(4.45);
   });
 
-  it('a value equal to the factor passes and just above fails', async () => {
+  it('a value equal to the factor passes and just above fails on 80 ratios', async () => {
     const { ANALYSIS_BUDGET, LARGE_PROJECT, checkReports } = await libReports();
     const verdictOf = (ratios: number[][]) => checkReports(reportsOf(LARGE_PROJECT, ratios), ANALYSIS_BUDGET);
     const at = verdictOf(flatRatios(4.45));
     expect(at.failed, at.lines.join('\n')).toBe(false);
+    expect(at.ratios).toHaveLength(80);
     expect(verdictOf(flatRatios(4.45001)).failed).toBe(true);
     // The compared value is the geometric mean: not the median, not the arithmetic mean.
-    const split = (first: number, second: number, count: number) => mixedRatios().map((machine, m) => machine.map((_, n) => (m * 3 + n < count ? first : second)));
-    expect(verdictOf(split(4.4, 4.6, 19)).failed, 'median 4.4, geometric mean over').toBe(true);
-    expect(verdictOf(split(4.5, 4.2, 19)).failed, 'median 4.5, geometric mean under').toBe(false);
-    expect(verdictOf(split(3, 6, 18)).failed, 'arithmetic mean 4.5, geometric mean under').toBe(false);
+    const split = (first: number, second: number, count: number) => mixedRatios().map((machine, m) => machine.map((_, n) => (m * 5 + n < count ? first : second)));
+    expect(verdictOf(split(4.4, 4.6, 41)).failed, 'median 4.4, geometric mean over').toBe(true);
+    expect(verdictOf(split(4.5, 4.2, 41)).failed, 'median 4.5, geometric mean under').toBe(false);
+    expect(verdictOf(split(3, 6, 40)).failed, 'arithmetic mean 4.5, geometric mean under').toBe(false);
   });
 
-  it('a first low measure does not end the run and all 36 count', async () => {
+  it('a first low measure does not end the run and all 80 count', async () => {
     const loaded = await libReports();
     const { ANALYSIS_BUDGET, LARGE_PROJECT, checkReports } = loaded;
     // The replaced rule stopped on a first measure within the factor.
     const lowFirst = flatRatios(4.7);
     lowFirst[0][0] = 1;
     const verdict = checkReports(reportsOf(LARGE_PROJECT, lowFirst), ANALYSIS_BUDGET);
-    expect(verdict.ratios).toHaveLength(36);
+    expect(verdict.ratios).toHaveLength(80);
     expect(verdict.ratios[0]).toBe(1);
     expect(verdict.failed, verdict.lines.join('\n')).toBe(true);
     // The very last ratio moves the verdict.
     const lastHigh = flatRatios(4.4);
     expect(checkReports(reportsOf(LARGE_PROJECT, lastHigh), ANALYSIS_BUDGET).failed).toBe(false);
-    lastHigh[11][2] = 8;
+    lastHigh[15][4] = 12;
     expect(checkReports(reportsOf(LARGE_PROJECT, lastHigh), ANALYSIS_BUDGET).failed).toBe(true);
     expect('checkMeasures' in loaded).toBe(false);
     expect('MAX_MEASURES' in loaded).toBe(false);
   });
 
-  it('an incomplete set of reports fails with its code', async () => {
+  it('fifteen machines or four measures give no verdict', async () => {
     const { ANALYSIS_BUDGET, LARGE_PROJECT, checkReports } = await libReports();
     // Far over the factor: a verdict given on fewer or spoiled measures would show.
     const full = () => reportsOf(LARGE_PROJECT, flatRatios(6));
@@ -439,13 +451,13 @@ describe('analysis budget', () => {
     };
     const change = (index: number, patch: Record<string, unknown>) => full().map((report) => (report.index === index ? { ...report, ...patch } : report));
     noVerdict('none', [], ['ANALYSIS_MACHINE_MISSING']);
-    noVerdict('11 machines', full().slice(1), ['ANALYSIS_MACHINE_MISSING']);
+    noVerdict('15 machines', full().slice(1), ['ANALYSIS_MACHINE_MISSING']);
     noVerdict('a machine twice', [...full(), full()[4]], ['ANALYSIS_MACHINE_DUPLICATE']);
-    noVerdict('12 reports, one index twice', change(3, { index: 2 }), ['ANALYSIS_MACHINE_DUPLICATE', 'ANALYSIS_MACHINE_MISSING']);
+    noVerdict('16 reports, one index twice', change(3, { index: 2 }), ['ANALYSIS_MACHINE_DUPLICATE', 'ANALYSIS_MACHINE_MISSING']);
     const measures = full()[0].measures;
-    noVerdict('2 measures', change(1, { measures: measures.slice(1) }), ['ANALYSIS_MEASURES_MISSING']);
-    noVerdict('4 measures', change(1, { measures: [...measures, measures[0]] }), ['ANALYSIS_MEASURES_MISSING']);
-    noVerdict('a 13th machine', [...full(), { ...full()[0], index: 13 }], ['ANALYSIS_REPORT_INVALID']);
+    noVerdict('4 measures', change(1, { measures: measures.slice(1) }), ['ANALYSIS_MEASURES_MISSING']);
+    noVerdict('6 measures', change(1, { measures: [...measures, measures[0]] }), ['ANALYSIS_MEASURES_MISSING']);
+    noVerdict('a 17th machine', [...full(), { ...full()[0], index: 17 }], ['ANALYSIS_REPORT_INVALID']);
     for (const index of [0, 1.5, '1']) noVerdict(`index ${index}`, change(1, { index }), ['ANALYSIS_REPORT_INVALID']);
     noVerdict('no model', change(1, { machine: undefined }), ['ANALYSIS_REPORT_INVALID']);
     noVerdict('measures not a list', change(1, { measures: {} }), ['ANALYSIS_REPORT_INVALID']);
@@ -453,7 +465,7 @@ describe('analysis budget', () => {
 
     const spoiled = (patch: (row: Row) => Row[]) => {
       const rows = reportAt(LARGE_PROJECT, 6).flatMap((item) => (item.project === LARGE_PROJECT ? patch(item) : [item]));
-      return change(12, { measures: [measures[0], measures[1], rows] });
+      return change(16, { measures: [...measures.slice(1), rows] });
     };
     noVerdict('no large row', spoiled(() => []), ['ANALYSIS_ROW_MISSING']);
     for (const binding of ['typescript-native', 'typescript-classic']) {
@@ -470,17 +482,17 @@ describe('analysis budget', () => {
       expect(result.output, label).not.toContain('geomean=');
     };
     const good = reportsOf(LARGE_PROJECT, flatRatios(1));
-    refused('11 files', runReports(good.slice(1)), 'ANALYSIS_MACHINE_MISSING');
+    refused('15 files', runReports(good.slice(1)), 'ANALYSIS_MACHINE_MISSING');
     refused('empty directory', runReports([]), 'ANALYSIS_MACHINE_MISSING');
     refused('a machine twice', runReports([...good, good[0]]), 'ANALYSIS_MACHINE_DUPLICATE');
-    refused('a file that is not JSON', runReports([...good.slice(0, 11), '{']), 'ANALYSIS_REPORT_INVALID');
+    refused('a file that is not JSON', runReports([...good.slice(0, 15), '{']), 'ANALYSIS_REPORT_INVALID');
     refused('missing directory', runScript(['--reports', path.join(tmpdir(), 'analysis-reports-absent', 'none')]), 'ANALYSIS_MACHINE_MISSING');
     refused('no directory', runScript(['--reports']), 'ANALYSIS_MACHINE_MISSING');
   });
 
   it('the script prints each machine, each ratio and the compared value', async () => {
     const { LARGE_PROJECT } = await libReports();
-    const ratios = MACHINE_RATIOS.map((ratio) => [ratio - 0.05, ratio, ratio + 0.05]);
+    const ratios = MACHINE_RATIOS.map((ratio) => [ratio - 0.05, ratio - 0.02, ratio, ratio + 0.02, ratio + 0.05]);
     const reports = reportsOf(LARGE_PROJECT, ratios);
     const result = runReports(reports);
     expect(result.status, result.output).toBe(0);
@@ -488,18 +500,18 @@ describe('analysis budget', () => {
     const four = (value: number) => value.toFixed(4);
     const expected = ratios.map((machine, index) => {
       const native = machine.map((ratio) => (ratio * 100).toFixed(3)).join(',');
-      return `machine ${index + 1} CPU model ${index + 1} ratio=${machine.map(four).join(',')} native=${native} classic=100.000,100.000,100.000`;
+      return `machine ${index + 1} CPU model ${index + 1} ratio=${machine.map(four).join(',')} native=${native} classic=100.000,100.000,100.000,100.000,100.000`;
     });
     const all = ratios.flat();
     const value = geometricMean(all);
     expected.push(
-      `${LARGE_PROJECT} native/classic ratio=${all.map(four).join(',')} geomean=${four(value)} median=${four(middleOf(all))} of 36 factor=4.45 diff=${four(value - 4.45)}`,
+      `${LARGE_PROJECT} native/classic ratio=${all.map(four).join(',')} geomean=${four(value)} median=${four(middleOf(all))} of 80 factor=4.45 diff=${four(value - 4.45)}`,
     );
     expect(lines).toEqual(expected);
     // Four decimals: 4.4526 is not printed as 4.45.
     const close = runReports(reportsOf(LARGE_PROJECT, flatRatios(4.4526)));
     expect(close.status, close.output).toBe(1);
-    expect(close.stdout).toContain('geomean=4.4526 median=4.4526 of 36 factor=4.45 diff=0.0026');
+    expect(close.stdout).toContain('geomean=4.4526 median=4.4526 of 80 factor=4.45 diff=0.0026');
   });
 
   it('one report by hand says it is not the CI verdict', async () => {
@@ -540,7 +552,7 @@ describe('analysis budget', () => {
     }
   });
 
-  it('the factor 4.45 and the eight runs gate the 36 ratios', async () => {
+  it('the factor 4.45 and the eight runs gate the 80 ratios', async () => {
     const { ANALYSIS_BUDGET, LARGE_PROJECT, checkReports } = await libReports();
     expect(ANALYSIS_BUDGET.factor).toBe(4.45);
     expect(ANALYSIS_BUDGET.runs.map((stored) => stored.runId)).toEqual([
@@ -548,27 +560,43 @@ describe('analysis budget', () => {
     ]);
     const at = checkReports(reportsOf(LARGE_PROJECT, flatRatios(4.45)), ANALYSIS_BUDGET);
     expect(at.failed, at.lines.join('\n')).toBe(false);
-    expect(at.ratios).toHaveLength(36);
+    expect(at.ratios).toHaveLength(80);
     expect(checkReports(reportsOf(LARGE_PROJECT, flatRatios(4.46)), ANALYSIS_BUDGET).failed).toBe(true);
   });
 
-  it('the document states the twelve machines rule', () => {
+  it('the document states the sixteen machines rule', () => {
     const markdown = readFileSync(docFile, 'utf8');
     const start = markdown.indexOf('## When it fails');
     expect(start, 'the document has the section "When it fails"').toBeGreaterThanOrEqual(0);
     const section = markdown.slice(start);
-    expect(section).toMatch(/12 machines/);
-    expect(section).toMatch(/36 ratios/);
+    expect(section).toMatch(/16 machines/);
+    expect(section).toMatch(/80 ratios/);
     expect(section).toMatch(/geometric mean/i);
     for (const code of ['MACHINE_MISSING', 'MACHINE_DUPLICATE', 'MEASURES_MISSING', 'REPORT_INVALID', 'ROW_MISSING', 'VALUE_INVALID', 'BUDGET_RUNS', 'BUDGET_FACTOR']) {
       expect(section).toContain(`ANALYSIS_${code}`);
     }
     expect(section).toContain('one machine is not the CI verdict');
-    // The measured reason for 12 x 3, and its limit.
-    for (const fact of [/6975P-C \| 3\.55/, /EPYC 7763 \| 4\.54/, /0\.081/, /51093749301/, /24 runners/, /12 x 3/, /many EPYC 7763/]) {
+    // CI measures the generated project only.
+    const measures = markdown.slice(markdown.indexOf('## What it measures'), markdown.indexOf('## Budget'));
+    expect(measures).toContain('--json --no-golden');
+    // The measured reason for 16 x 5, and its limit.
+    for (const fact of [/6975P-C \| 3\.55/, /EPYC 7763 \| 4\.54/, /0\.081/, /51093749301/, /24 runners/, /16 x 5/, /many EPYC 7763/]) {
       expect(markdown).toMatch(fact);
     }
-    // The replaced rule is gone.
+    // The second probe: the golden part is not needed, and the designs without it.
+    for (const fact of [
+      /51147585010/,
+      /4\.181 \| 0\.085 \| 169 s/,
+      /4\.000 \| 0\.070 \| 31 s/,
+      /4\.253 \| 0\.048 \| 7 s/,
+      /16 x 5 \| 0 % \| 0\.09 % \| 2\.1 %/,
+      /stored runs were made with the golden part/i,
+      /ratio is not lower/i,
+    ]) {
+      expect(markdown).toMatch(fact);
+    }
+    // The former design is not the current one, and the rule replaced before it is gone.
+    expect(markdown).not.toMatch(/Hence 12 x 3|\b12 machines\b|\b36 (such )?ratios|1\.\.12|exactly 3 measures/);
     expect(markdown).not.toMatch(/measured again|re-measure|early stop|4 measures/i);
   });
 });
