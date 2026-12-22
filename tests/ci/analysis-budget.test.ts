@@ -612,7 +612,7 @@ describe('analysis budget', () => {
     for (const fact of [/6975P-C \| 3\.55/, /EPYC 7763 \| 4\.54/, /0\.081/, /51093749301/, /24 runners/, /16 x 5/, /many EPYC 7763/]) {
       expect(markdown).toMatch(fact);
     }
-    // The second probe: the golden part is not needed, and the designs without it.
+    // The second probe, with the golden configs parsed and not measured: its figures and the designs resampled from it.
     for (const fact of [
       /51147585010/,
       /4\.181 \| 0\.085 \| 169 s/,
@@ -620,7 +620,6 @@ describe('analysis budget', () => {
       /4\.253 \| 0\.048 \| 7 s/,
       /16 x 5 \| 0 % \| 0\.09 % \| 2\.1 %/,
       /stored runs were made with the golden part/i,
-      /ratio is not lower/i,
     ]) {
       expect(markdown).toMatch(fact);
     }

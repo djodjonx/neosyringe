@@ -45,8 +45,8 @@ Eight runs of the job `Analysis budget` on pull request #365, all attempts of th
 with the three rounds of grouped port reads), made with `gh run rerun --job <id>`. The `ANALYSIS_RUN` line of each job log prints the shared workflow run id,
 so the stored `runId` is the id of the job of each attempt (the `<id>` of `gh run rerun --job`). The numbers are copied from that line, not rounded by hand.
 The runs measured before the grouped reads (ratio 8.4 to 12.9) and after the first two rounds (4.4 to 9.0) were discarded.
-These stored runs were made with the golden part in the same process. CI now measures without it: the ratio is not lower (see "Why 16 x 5,
-without the golden part"), so the factor is not looser and the runs stay.
+These stored runs were made with the golden part in the same process. CI now measures without it. The paired measure of that option shows no clear
+shift, and a small drop is not excluded (see "Why 16 x 5, without the golden part"). The factor and the runs stay.
 
 | Run id (job) | attempt | native ms | classic ms | ratio |
 |---|---|---|---|---|
@@ -92,19 +92,25 @@ part in each process. A process took 169 s, a machine job 7 to 10 minutes, and t
 ## Why 16 x 5, without the golden part
 
 Run 51147585010: 12 runners on main `bdd241d1`. Each runner took 3 processes with the golden part (6 runs and a call count), 6 with one golden run
-and 6 with no golden part, interleaved. Ratio on `generated-500`:
+and 6 with golden configs parsed, not measured, interleaved. Ratio on `generated-500`:
 
 | golden part | ratio (centre) | sd between processes (log) | wall per process | shift, paired by runner |
 |---|---|---|---|---|
 | 6 runs and a call count | 4.181 | 0.085 | 169 s | - |
 | 1 run | 4.000 | 0.070 | 31 s | -4.4 % +- 1.5 % |
-| none | 4.253 | 0.048 | 7 s | +1.7 % +- 1.3 % |
+| golden configs parsed, not measured | 4.253 | 0.048 | 7 s | +1.7 % +- 1.3 % |
 
-With no golden part the ratio is not lower (the budget is not looser), the noise is nearly halved and a process is 24 times shorter.
+With golden configs parsed, not measured, the noise is nearly halved and a process is 24 times shorter than with 6 runs and a call count.
 One golden run lowers the ratio: it would loosen the budget, so it was rejected.
 
-Resampling this probe for the designs with no golden part. A column is the share of EPYC 7763 runners in the draw; the value is the false red.
-Every design misses the planted slowdown "native x 1.2" 0 % of the time.
+That probe still parsed the golden configs first, so it did not measure the shipped option.
+The shipped `--no-golden` was measured in run 51193367333: main `a20dd0f5`, 12 runners, paired.
+The ratio is 4.124 with the golden part and 4.066 without it: shift -1.4 % +- 1.3 % (mean +- standard error).
+The noise between processes is 0.087 against 0.054 (log sd).
+There is no clear shift: the shift is about one standard error, and a small drop is not excluded.
+
+Resampling this probe (golden configs parsed, not measured) for the designs that drop the golden part. A column is the share of EPYC 7763 runners in
+the draw; the value is the false red. Every design misses the planted slowdown "native x 1.2" 0 % of the time.
 
 | machines x processes | false red, 20 % | false red, 33 % | false red, 50 % |
 |---|---|---|---|
