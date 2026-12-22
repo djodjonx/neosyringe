@@ -11,6 +11,7 @@ import {
   type SourceFiles,
   type SourceStore,
 } from '../../compiler';
+import { defaultLibDirectory } from './defaultLib';
 import { createView } from './view';
 import type { Compiler } from './types';
 
@@ -137,8 +138,7 @@ class ClassicSession implements CompilerSession {
     this.#declarations = extra.declarations;
     this.#store = extra.sources;
     this.#onParse = extra.onParse;
-    const lib = compiler.getDefaultLibFilePath(this.#options).replace(/\\/g, '/');
-    this.#libDirectory = lib.slice(0, lib.lastIndexOf('/'));
+    this.#libDirectory = defaultLibDirectory(compiler, this.#options);
     this.#roots = this.#rootMap(project.fileNames);
   }
 

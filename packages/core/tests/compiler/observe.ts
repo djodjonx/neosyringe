@@ -7,7 +7,7 @@ export const OPERATIONS: readonly string[] = [
     'fullTextOf', 'positionOf', 'hasModifier', 'hasFact', 'tokenOf', 'nameOfDeclaration', 'childOf', 'childrenOf',
   ].map((name) => `syntax.${name}`),
   ...[
-    'symbolAt', 'aliasedSymbol', 'immediateAliasOf', 'shorthandValueSymbol', 'exportsOf', 'namesInScope', 'scopeSymbols', 'isDefaultLibSymbol',
+    'symbolAt', 'aliasedSymbol', 'immediateAliasOf', 'shorthandValueSymbol', 'exportsOf', 'namesInScope', 'scopeSymbols', 'isDefaultLibSymbol', 'isDefaultLibFile',
     'nameOf', 'symbolIs', 'declarationsOf', 'valueDeclarationOf', 'declarationOfSignature', 'typeAt', 'typeFromTypeNode',
     'typeOfSymbol', 'declaredTypeOf', 'typeText', 'typeTextAt', 'isAssignable', 'nonNullable', 'typeIs', 'partsOf', 'typeArgumentsOf', 'targetOf',
     'aliasOf', 'symbolOfType', 'propertiesOf', 'propertyOf', 'baseTypesOf', 'signaturesOf', 'returnTypeOf', 'parametersOf',
@@ -311,6 +311,7 @@ function scopeSymbolAnswers(view: ProgramView, root: string, at: NodeRef | undef
       name,
       found: true,
       defaultLib: semantics.isDefaultLibSymbol(symbol),
+      libraryFile: declaration === undefined ? null : semantics.isDefaultLibFile(declaration.node),
       value: semantics.symbolIs(symbol, 'value'),
       file: declaration === undefined || semantics.isDefaultLibSymbol(symbol) ? null : relative(root, declaration.span.file),
     };

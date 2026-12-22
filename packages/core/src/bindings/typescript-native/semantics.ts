@@ -1,7 +1,7 @@
 import type { Declaration, NodeRef, Semantics, SignatureRef, SymbolRef, TupleElementName, TypeRef } from '../../compiler';
-import { enumMember } from '../shared/reads';
+import { enumMember, hasLibFileName } from '../shared/reads';
 import { SYMBOL_FACT_FLAGS, TUPLE_ELEMENT_FLAGS, TYPE_FACT_FLAGS } from '../shared/tables';
-import type { NativeChecker, NativeCompiler, NativeHandle, NativeNode, NativeProgram, NativeSignature, NativeSymbol, NativeType } from './api';
+import type { NativeChecker, NativeCompiler, NativeFile, NativeHandle, NativeNode, NativeProgram, NativeSignature, NativeSymbol, NativeType } from './api';
 
 const asNode = (node: NodeRef): NativeNode => node as NativeNode;
 const asSymbol = (symbol: SymbolRef): NativeSymbol => symbol as NativeSymbol;
@@ -58,6 +58,16 @@ export function createSemantics(compiler: NativeCompiler, program: NativeProgram
     ...declarationReads(declaration),
     ...typeReads(compiler, checker),
     ...structureReads(compiler, checker),
+    isDefaultLibFile: libFileTest(program),
+  };
+}
+
+/** A file the compiler loads as a default library, under the name of one. The compiler is asked once per file of that name. */
+function libFileTest(program: NativeProgram): (node: NodeRef) => boolean {
+  const loaded = kept<NativeFile, boolean>((files) => files.map((file) => program.isSourceFileDefaultLibrary(file)));
+  return (node) => {
+    const file = asNode(node).getSourceFile();
+    return hasLibFileName(file.fileName) && loaded.read(file);
   };
 }
 

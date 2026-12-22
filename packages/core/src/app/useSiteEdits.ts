@@ -185,7 +185,7 @@ function recordProperty(collector: Collector, node: NodeRef): void {
   const { view } = collector.reads;
   const [classArg, nameArg] = view.syntax.childrenOf(node, 'arguments');
   const name = nameArg !== undefined && view.syntax.is(nameArg, 'StringLiteral') ? view.syntax.literalTextOf(nameArg) : undefined;
-  if (!classArg || !view.syntax.is(classArg, 'Identifier') || name === undefined) throw new Error(formatUnsupportedMarker(node));
+  if (!classArg || !view.syntax.is(classArg, 'Identifier') || name === undefined) throw new Error(formatUnsupportedMarker(node, view.syntax));
   const id = collector.resolver.getPropertyTokenId(view.semantics.typeAt(classArg), name);
   if (collector.typed) pushTypedProperty(collector, node, { classArg, name, id });
   else collector.edits.push({ ...spanEdit(view, node), text: JSON.stringify(id) });
@@ -231,7 +231,7 @@ export function collectUseSiteEdits(
   };
   walk(view, view.rootOf(file), (node) => {
     const marker = markerOf(view, node);
-    if (marker && typeof marker === 'object') throw new Error(formatUnsupportedMarker(node));
+    if (marker && typeof marker === 'object') throw new Error(formatUnsupportedMarker(node, view.syntax));
     if (marker === 'useInterface' || marker === 'useProperty') record(collector, node, marker);
   });
   return collector.edits;

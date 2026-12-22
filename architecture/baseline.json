@@ -15,7 +15,7 @@
     "packages/core/src/resolveProjectConfig.ts",
     "packages/core/src/typescriptSupport.ts"
   ],
-  "globalCompilerReads": 2,
+  "globalCompilerReads": 1,
   "ambientRootReads": 0,
   "longFunctions": [
     {
@@ -63,7 +63,6 @@
         "ScriptKind": 1,
         "ScriptTarget": 1,
         "createSourceFile": 1,
-        "getDefaultLibFilePath": 1,
         "resolveModuleName": 1,
         "sys": 1
       }

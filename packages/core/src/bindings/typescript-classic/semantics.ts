@@ -1,7 +1,8 @@
 import type * as ts from 'typescript';
 import type { Declaration, NodeRef, Semantics, SignatureRef, SymbolRef, TupleElementName, TypeRef } from '../../compiler';
-import { enumMember } from '../shared/reads';
+import { enumMember, hasLibFileName } from '../shared/reads';
 import { SYMBOL_FACT_FLAGS, TUPLE_ELEMENT_FLAGS, TYPE_FACT_FLAGS } from '../shared/tables';
+import { defaultLibDirectory } from './defaultLib';
 
 type Compiler = typeof ts;
 
@@ -26,6 +27,17 @@ export function createCheckerSemantics(compiler: Compiler, checker: ts.TypeCheck
   });
 }
 
+/**
+ * The classic test of a library file, for a program and for a lone checker: the name, under the folder of the default library of the
+ * compiler or under a `typescript/lib` folder. Neither `isSourceFileDefaultLibrary` (true for a project file with the
+ * `no-default-lib` directive) nor `hasNoDefaultLib` (false for the libraries of 6.0) answers it.
+ */
+function isCompilerLibFile(compiler: Compiler, fileName: string): boolean {
+  if (!hasLibFileName(fileName)) return false;
+  const normalized = fileName.replace(/\\/g, '/');
+  return normalized.startsWith(`${defaultLibDirectory(compiler, {})}/`) || normalized.includes('/typescript/lib/');
+}
+
 function createSemanticsOf(compiler: Compiler, checker: ts.TypeChecker, inDefaultLib: (node: ts.Node) => boolean): Semantics {
   const declaration = (node: ts.Node): Declaration => {
     const file = node.getSourceFile();
@@ -36,6 +48,7 @@ function createSemanticsOf(compiler: Compiler, checker: ts.TypeChecker, inDefaul
     ...declarationReads(declaration),
     ...typeReads(compiler, checker),
     ...structureReads(compiler, checker),
+    isDefaultLibFile: (node) => isCompilerLibFile(compiler, declaration(asNode(node)).span.file),
   };
 }
 
