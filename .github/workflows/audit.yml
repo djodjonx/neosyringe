@@ -21,6 +21,7 @@ jobs:
         shell: bash
         run: |
           ignores=(
+            GHSA-p4f5-76q4-ffq7 # vite dev server only, for the docs site (vitepress 1.6.4): not shipped, no vite 5.x fix exists, vitepress 2 is out of scope
             GHSA-587h-7wmj-h5pm # vite 5.4.21 comes only from vitepress 1.6.4 (latest stable, requires vite ^5) for the docs site; the fix is vite 6.4.4, no 5.x fix exists
           )
           npm pkg set "pnpm.auditConfig.ignoreGhsas=$(node -p 'JSON.stringify(process.argv.slice(1))' "${ignores[@]}")" --json
