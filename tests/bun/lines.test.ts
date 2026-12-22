@@ -70,6 +70,29 @@ function containerLines(program: string): { before: number | string; after: numb
 
 const EXPECTED = { before: lineOf(CONTAINER, "throw new Error('before')"), after: lineOf(CONTAINER, "throw new Error('after')") };
 
+/** A container whose factory has the body \`body\`: the program prints what it says, then throws. */
+const factoryThatReads = (body: string): string => `import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+interface Text { read(): string }
+export const container = defineBuilderConfig({
+  injections: [
+    {
+      token: useInterface<Text>(),
+      useFactory: true,
+      dependencies: [],
+      provider: () => ({ read: () => {${body}} }),
+    },
+  ],
+});
+console.log(container.resolve(useInterface<Text>()).read());
+throw new Error('after');
+`;
+
+/** What the program of \`source\` prints, and the line its throw is reported at. */
+function saidThenThrown(name: string, source: string): { said: string; thrown: number | string } {
+  const ran = run(sandbox(), built(name, source, { outdir: 'out', sourcemap: 'linked' }));
+  return { said: ran.stdout, thrown: thrownAt(ran) };
+}
+
 describe('Bun.build keeps the lines of the user file', () => {
   it('linked map: lines around the container', () => {
     expect(containerLines(built('linked', CONTAINER, { outdir: 'out', sourcemap: 'linked' }))).toEqual(EXPECTED);
@@ -98,6 +121,24 @@ throw new Error(container.resolve(Logger).log());
 `;
 
     expect(thrownAt(run(sandbox(), built('long', source, { outdir: 'out', sourcemap: 'linked' })))).toBe(lineOf(source, 'throw new Error'));
+  }, TIMEOUT);
+
+  it('a legal comment in a factory keeps later lines', () => {
+    const source = factoryThatReads(`
+        //! a line comment a bundler keeps
+        /*! and a block one */
+        return 'said';
+      `);
+
+    expect(saidThenThrown('legal', source)).toEqual({ said: 'said\n', thrown: lineOf(source, "throw new Error('after')") });
+  }, TIMEOUT);
+
+  it('a string that reads like a legal comment keeps its value and the later lines', () => {
+    const source = factoryThatReads(`
+        return ['src/*!x', 'a//!b', \`//!\`].join(' ');
+      `);
+
+    expect(saidThenThrown('not-legal', source)).toEqual({ said: 'src/*!x a//!b //!\n', thrown: lineOf(source, "throw new Error('after')") });
   }, TIMEOUT);
 
   it('a multi-line useInterface outside a container keeps later lines', () => {

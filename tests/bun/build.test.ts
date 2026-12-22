@@ -95,6 +95,14 @@ f\\\`\${'g'}\`,
   __filename.slice(-7),
   require('node:path').posix.sep,
   new Function().said,
+  process.env['NODE_ENV'],
+  process.env['BUN_ENV'],
+  process['env'].NODE_ENV,
+  process.env[\`NODE_ENV\`],
+  process.env['NODE' + '_ENV'],
+  process.env?.NODE_ENV,
+  process?.env.BUN_ENV,
+  process.env?.['NODE_ENV'],
 ]`;
 
 const SHADOW = "class Function { said = 'mine'; }\n";
@@ -112,6 +120,17 @@ console.log(JSON.stringify(container.resolve(useInterface<Values>()).read()));
 
 /** The same expressions with no container: the plugin leaves this file alone, so these are the values of \`Bun.build\`. */
 const REFERENCE = `${SHADOW}console.log(JSON.stringify(${EXPRESSIONS}));
+`;
+
+/** Reads in brackets: a \`define\` of the build names the dot form only. */
+const BRACKETS = "[process.env['API'], CONFIG['url'], process.env.API, CONFIG.url]";
+const CONFIG = "declare const CONFIG: Record<string, string>;\nObject.assign(globalThis, { CONFIG: { url: 'run' } });\n";
+const DEFINED = `import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+${CONFIG}interface Values { read(): (string | undefined)[] }
+export const container = defineBuilderConfig({
+  injections: [{ token: useInterface<Values>(), useFactory: true, dependencies: [], provider: () => ({ read: () => ${BRACKETS} }) }],
+});
+console.log(JSON.stringify(container.resolve(useInterface<Values>()).read()));
 `;
 
 /** A tagged template that reads a line break: no print on one line can hold it. */
@@ -147,10 +166,10 @@ console.log(container.resolve(Greeter).greet(), said, id.length > 0);
 `;
 
 /** Builds `main.ts` or `main.tsx` of a new project from its own folder, and runs the bundle. */
-function ranBuild(name: string, files: Readonly<Record<string, string>>, entry = 'main.ts', compilerOptions: object = {}): string {
+function ranBuild(name: string, files: Readonly<Record<string, string>>, entry = 'main.ts', compilerOptions: object = {}, define?: Readonly<Record<string, string>>): string {
   const directory = project(sandbox(), name, files, compilerOptions);
-  expect(build(sandbox(), directory, [{ entrypoints: [entry], outdir: 'out' }])).toEqual([{ success: true, message: '' }]);
-  const ran = run(sandbox(), path.join(directory, 'out/main.js'), [], { NODE_ENV: 'probe' });
+  expect(build(sandbox(), directory, [{ entrypoints: [entry], outdir: 'out', define }])).toEqual([{ success: true, message: '' }]);
+  const ran = run(sandbox(), path.join(directory, 'out/main.js'), [], { NODE_ENV: 'probe', BUN_ENV: 'zz', API: 'run' });
   return ran.status === 0 ? ran.stdout : ran.stderr;
 }
 
@@ -198,9 +217,17 @@ describe('Bun.build gives a working container', () => {
 describe('Bun.build keeps the values of the user file', () => {
   it('the values of a factory are kept', () => {
     const reference = ranBuild('reference', { 'main.ts': REFERENCE });
-    expect(reference).toContain('"a\\\\nb","c\\nd","e\\nf`g","main.ts","/","mine"]');
+    expect(reference).toContain('"a\\\\nb","c\\nd","e\\nf`g","main.ts","/","mine","');
 
     expect(ranBuild('values', { 'main.ts': VALUES })).toBe(reference);
+  }, TIMEOUT);
+
+  it('a define of the build reaches the reads of a factory as it does outside one', () => {
+    const define = { 'process.env.API': '"built"', 'CONFIG.url': '"built"' };
+    const reference = ranBuild('defined-reference', { 'main.ts': `${CONFIG}console.log(JSON.stringify(${BRACKETS}));\n` }, 'main.ts', {}, define);
+    expect(reference).toContain('"built","built"]');
+
+    expect(ranBuild('defined', { 'main.ts': DEFINED }, 'main.ts', {}, define)).toBe(reference);
   }, TIMEOUT);
 
   it('a tagged template over two lines keeps its value', () => {
