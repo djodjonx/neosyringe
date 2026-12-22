@@ -5,24 +5,26 @@
 
 ### ⚠ BREAKING CHANGES
 
-* **config:** follow an as const token object to its useInterface calls, refuse the rest
-* **multi:** refuse a required constructor parameter of a multi-only token
-* **packaging:** typesVersions for node10, runtime peer of the plugin, attw in distribution
-* **unplugin:** one esbuild watchFiles list per module, unplugin ^3.7.0, Node >=22.12.0
-* **unplugin:** refuse @rollup/plugin-typescript, show one TypeScript step per bundler
-* **unplugin:** print the block of the CLI for each build error in every bundler
-* **core:** refuse a literal resolve outside dependencies in a strict factory build
-* **core:** refuse a definePartialConfig call written inside extends
-* **ci:** drop Node 20, test Node 22, 24 and 26, require node >=22
-* **unplugin:** fail the no-bundler tsc build on TypeScript 7 with NEO_TYPESCRIPT_UNSUPPORTED ([#154](https://github.com/djodjonx/neosyringe/issues/154))
-* give CommonJS consumers their own declarations under node16 ([#152](https://github.com/djodjonx/neosyringe/issues/152))
-* **ui:** ship the graph page without CDN scripts or absolute paths ([#150](https://github.com/djodjonx/neosyringe/issues/150))
-* **core:** report unreadable tokens at their registration and show analysis failures ([#130](https://github.com/djodjonx/neosyringe/issues/130))
-* **unplugin:** report transformer errors as TypeScript diagnostics ([#124](https://github.com/djodjonx/neosyringe/issues/124))
-* **unplugin:** resolve the tsconfig from the bundler root and refuse a references-only tsconfig ([#123](https://github.com/djodjonx/neosyringe/issues/123))
-* **unplugin:** fail the build when a container call is left untransformed ([#122](https://github.com/djodjonx/neosyringe/issues/122))
-* **core:** stop every build tool on a TypeScript outside the supported range ([#117](https://github.com/djodjonx/neosyringe/issues/117))
-* **core:** refuse configuration shapes the build cannot read ([#112](https://github.com/djodjonx/neosyringe/issues/112))
+* **config:** [MG-43] follow an as const token object to its useInterface calls, refuse the rest
+* **multi:** [MG-40] refuse a required constructor parameter of a multi-only token
+* **packaging:** [MG-39] typesVersions for node10, runtime peer of the plugin, attw in distribution
+* **unplugin:** [MG-38] one esbuild watchFiles list per module, unplugin ^3.7.0, Node >=22.12.0
+* **unplugin:** [MG-37] refuse @rollup/plugin-typescript, show one TypeScript step per bundler
+* **unplugin:** [MG-36] print the block of the CLI for each build error in every bundler
+* **core:** [MG-34] refuse a literal resolve outside dependencies in a strict factory build
+* **core:** [MG-33] refuse a definePartialConfig call written inside extends
+* **ci:** [MG-31] drop Node 20, test Node 22, 24 and 26, require node >=22
+* **unplugin:** [MG-30] fail the no-bundler tsc build on TypeScript 7 with NEO_TYPESCRIPT_UNSUPPORTED ([#154](https://github.com/djodjonx/neosyringe/issues/154))
+* [MG-29] give CommonJS consumers their own declarations under node16 ([#152](https://github.com/djodjonx/neosyringe/issues/152))
+* **ui:** [MG-28] ship the graph page without CDN scripts or absolute paths ([#150](https://github.com/djodjonx/neosyringe/issues/150))
+* **core:** [MG-25] report unreadable tokens at their registration and show analysis failures ([#130](https://github.com/djodjonx/neosyringe/issues/130))
+* **unplugin:** [MG-22] report transformer errors as TypeScript diagnostics ([#124](https://github.com/djodjonx/neosyringe/issues/124))
+* **unplugin:** [MG-20] [MG-21] resolve the tsconfig from the bundler root and refuse a references-only tsconfig ([#123](https://github.com/djodjonx/neosyringe/issues/123))
+* **unplugin:** [MG-19] fail the build when a container call is left untransformed ([#122](https://github.com/djodjonx/neosyringe/issues/122))
+* **core:** [MG-16] stop every build tool on a TypeScript outside the supported range ([#117](https://github.com/djodjonx/neosyringe/issues/117))
+* **core:** [MG-13] refuse configuration shapes the build cannot read ([#112](https://github.com/djodjonx/neosyringe/issues/112))
+* **unplugin:** [MG-02] the `configureServer` hook of the plugin is `async` ([#64](https://github.com/djodjonx/neosyringe/issues/64))
+* **unplugin:** [MG-12] on the program the plugin rewrites, an interface or property token is typed: a factory that does not match its token stops compiling ([#64](https://github.com/djodjonx/neosyringe/issues/64))
 
 ### Features
 

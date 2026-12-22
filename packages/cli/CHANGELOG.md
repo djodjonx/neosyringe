@@ -5,16 +5,17 @@
 
 ### ⚠ BREAKING CHANGES
 
-* **ci:** drop Node 20, test Node 22, 24 and 26, require node >=22
-* **ui:** ship the graph page without CDN scripts or absolute paths ([#150](https://github.com/djodjonx/neosyringe/issues/150))
-* **core:** refuse an abstract class the container would instantiate ([#148](https://github.com/djodjonx/neosyringe/issues/148))
-* **core:** refuse a token type declared by two versions of one package ([#143](https://github.com/djodjonx/neosyringe/issues/143))
-* **core:** report unreadable tokens at their registration and show analysis failures ([#130](https://github.com/djodjonx/neosyringe/issues/130))
-* **cli:** fail graph exports on an invalid graph and keep stdout clean ([#129](https://github.com/djodjonx/neosyringe/issues/129))
-* **cli:** reject unknown arguments and flags without a value ([#127](https://github.com/djodjonx/neosyringe/issues/127))
-* **core:** stop every build tool on a TypeScript outside the supported range ([#117](https://github.com/djodjonx/neosyringe/issues/117))
-* **core:** report a container that is not assigned to a variable in the CLI and the editor ([#116](https://github.com/djodjonx/neosyringe/issues/116))
-* **cli:** fail the check when no file or container was analysed ([#115](https://github.com/djodjonx/neosyringe/issues/115))
+* **ci:** [MG-31] drop Node 20, test Node 22, 24 and 26, require node >=22
+* **ui:** [MG-28] ship the graph page without CDN scripts or absolute paths ([#150](https://github.com/djodjonx/neosyringe/issues/150))
+* **core:** [MG-27] refuse an abstract class the container would instantiate ([#148](https://github.com/djodjonx/neosyringe/issues/148))
+* **core:** [MG-26] refuse a token type declared by two versions of one package ([#143](https://github.com/djodjonx/neosyringe/issues/143))
+* **core:** [MG-25] report unreadable tokens at their registration and show analysis failures ([#130](https://github.com/djodjonx/neosyringe/issues/130))
+* **cli:** [MG-24] fail graph exports on an invalid graph and keep stdout clean ([#129](https://github.com/djodjonx/neosyringe/issues/129))
+* **cli:** [MG-23] reject unknown arguments and flags without a value ([#127](https://github.com/djodjonx/neosyringe/issues/127))
+* **core:** [MG-16] stop every build tool on a TypeScript outside the supported range ([#117](https://github.com/djodjonx/neosyringe/issues/117))
+* **core:** [MG-15] report a container that is not assigned to a variable in the CLI and the editor ([#116](https://github.com/djodjonx/neosyringe/issues/116))
+* **cli:** [MG-14] fail the check when no file or container was analysed ([#115](https://github.com/djodjonx/neosyringe/issues/115))
+* **cli:** [MG-01] the text report prints one block for each error, with its code and its fix ([#64](https://github.com/djodjonx/neosyringe/issues/64))
 
 ### Features
 

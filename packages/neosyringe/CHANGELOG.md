@@ -5,10 +5,14 @@
 
 ### ⚠ BREAKING CHANGES
 
-* **multi:** refuse a required constructor parameter of a multi-only token
-* **generator:** a sync factory that answers a Promise throws NEO_FACTORY_RETURNED_PROMISE, any other value is returned as is (MG-32).
-* **ci:** drop Node 20, test Node 22, 24 and 26, require node >=22
-* give CommonJS consumers their own declarations under node16 ([#152](https://github.com/djodjonx/neosyringe/issues/152))
+* **multi:** [MG-40] refuse a required constructor parameter of a multi-only token
+* **generator:** [MG-32] a sync factory that answers a Promise throws NEO_FACTORY_RETURNED_PROMISE, any other value is returned as is.
+* **ci:** [MG-31] drop Node 20, test Node 22, 24 and 26, require node >=22
+* [MG-29] give CommonJS consumers their own declarations under node16 ([#152](https://github.com/djodjonx/neosyringe/issues/152))
+* **neosyringe:** [MG-03] injections are checked with a mapped type, `Constructor<T>` is `new (...args: never[]) => T`, and `Token`, `Injection` and `PropertyToken` default to `unknown` ([#64](https://github.com/djodjonx/neosyringe/issues/64))
+* **neosyringe:** [MG-06] `resolveMany` is a required member of `CoreContainer` and of `FactoryContext`: a hand-built object typed as one of them stops compiling ([#64](https://github.com/djodjonx/neosyringe/issues/64))
+* **neosyringe:** [MG-07] `[Symbol.asyncDispose]` is a required member of the container types when the lib declares the symbol: a hand-built object without it stops compiling ([#64](https://github.com/djodjonx/neosyringe/issues/64))
+* **neosyringe:** [MG-10] `signal` is a required member of `FactoryContext`: a hand-built object typed as one stops compiling ([#64](https://github.com/djodjonx/neosyringe/issues/64))
 
 ### Features
 

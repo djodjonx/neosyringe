@@ -5,10 +5,10 @@
 
 ### ⚠ BREAKING CHANGES
 
-* **packaging:** typesVersions for node10, runtime peer of the plugin, attw in distribution
-* **ci:** drop Node 20, test Node 22, 24 and 26, require node >=22
-* give CommonJS consumers their own declarations under node16 ([#152](https://github.com/djodjonx/neosyringe/issues/152))
-* **ui:** ship the graph page without CDN scripts or absolute paths ([#150](https://github.com/djodjonx/neosyringe/issues/150))
+* **packaging:** [MG-39] typesVersions for node10, runtime peer of the plugin, attw in distribution
+* **ci:** [MG-31] drop Node 20, test Node 22, 24 and 26, require node >=22
+* [MG-29] give CommonJS consumers their own declarations under node16 ([#152](https://github.com/djodjonx/neosyringe/issues/152))
+* **ui:** [MG-28] ship the graph page without CDN scripts or absolute paths ([#150](https://github.com/djodjonx/neosyringe/issues/150))
 
 ### Features
 
@@ -16,6 +16,7 @@
 * **core:** stable diagnostics, retention report and explain command (T19) ([#50](https://github.com/djodjonx/neosyringe/issues/50)) ([fc0bbb9](https://github.com/djodjonx/neosyringe/commit/fc0bbb9a87bed0ec123aa9630f992a4cc78a49bc))
 * **packaging:** typesVersions for node10, runtime peer of the plugin, attw in distribution ([d7ac55d](https://github.com/djodjonx/neosyringe/commit/d7ac55d1428f132ff38453c75985c9c74c06af7a))
 * **vscode:** codelens opens graph on correct container via postMessage ([91e267b](https://github.com/djodjonx/neosyringe/commit/91e267bc6f78cce3a75095c16741ee41300bc88a))
+* **ui:** add the light `@djodjonx/neosyringe-ui/serialize` entry ([#64](https://github.com/djodjonx/neosyringe/issues/64))
 
 
 ### Bug Fixes
