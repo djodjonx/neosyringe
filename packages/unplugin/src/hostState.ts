@@ -18,7 +18,7 @@ export interface HostOptions {
 
 /** The per-build flags of one plugin instance. Two instances never share this object. */
 export interface BuildFlags {
-  /** Set by the bundler hook. Rollup never sets it, so each call reads the working directory then. */
+  /** Set by the bundler hook, on Bun by each build. Rollup never sets it, so each call reads the working directory then. */
   bundlerRoot: string | undefined;
   /** A Vite dev server serves the devtools: the graphs of the transformed files are kept for it. */
   serving: boolean;

@@ -540,7 +540,7 @@ describe('CI workflows', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     const required = jobs.required;
     expect(required?.if).toBe('always()');
-    expect(required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'typescript-7-1', 'workflow-lint', 'pr-title', ...WINDOWS_JOBS, 'docs']);
+    expect(required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'typescript-7-1', 'workflow-lint', 'pr-title', ...WINDOWS_JOBS, 'bun', 'docs']);
     expect(runs(required!)).toContain('node scripts/ci/required-results.mjs');
     expect(runs(jobs['workflow-lint']!)).toContain('go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes=');
     expect(runs(jobs.test!)).toContain('pnpm test:ci');
@@ -921,7 +921,7 @@ describe('CI workflows', () => {
 
   it('required needs every windows job and fails when one of them fails', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
-    expect(jobs.required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'typescript-7-1', 'workflow-lint', 'pr-title', ...WINDOWS_JOBS, 'docs']);
+    expect(jobs.required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'typescript-7-1', 'workflow-lint', 'pr-title', ...WINDOWS_JOBS, 'bun', 'docs']);
     const needs = jobs.required?.needs ?? [];
     const results = (override: Record<string, string>): string =>
       JSON.stringify(Object.fromEntries(needs.map((key) => [key, { result: override[key] ?? 'success' }])));
@@ -1028,7 +1028,7 @@ describe('CI workflows', () => {
     expect(bun?.continueOnError).toBe(false);
     expect(bun?.steps.some((step) => step.continueOnError || step.if !== undefined)).toBe(false);
     expect(bun?.timeoutMinutes).toBeGreaterThan(0);
-    expect(runs(bun!)).toEqual(['npm install --global bun@${{ matrix.bun }}', 'pnpm build', 'pnpm exec vitest run tests/bun']);
+    expect(runs(bun!)).toEqual(['npm install --global bun@${{ matrix.bun }}', 'pnpm build', 'pnpm exec vitest run tests/bun/']);
     expect(bun?.steps.at(-1)?.env).toEqual({ NEOSYRINGE_EXPECT_BUN: '${{ matrix.bun }}' });
     const needs = jobs.required?.needs ?? [];
     expect(needs.slice(needs.indexOf('bun'), needs.indexOf('bun') + 2)).toEqual(['bun', 'docs']);

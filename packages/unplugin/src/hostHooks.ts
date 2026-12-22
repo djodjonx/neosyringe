@@ -268,6 +268,7 @@ function compileFile(host: PluginHost, context: TransformHost, file: SourceFileR
     errorPrefix: '[neosyringe-plugin]',
     environment: file.environment,
     foldSources: host.flags.foldSources,
+    keepLines: host.framework === 'bun',
     filterSource: file.parsed,
     warn: (message) => {
       if (typeof context.warn === 'function') context.warn(message);

@@ -90,6 +90,8 @@ The nearest `tsconfig.json` from the bundler root.
 
 The tsconfig to compile with. A relative path starts at the root of the bundler: Vite `root`, webpack and Rspack `context`, esbuild `absWorkingDir`. Rollup and Rolldown: the working directory.
 
+Bun: a relative path starts at the working directory. Without `project`, the search for the `tsconfig.json` starts at `root` of the build config, else at the common directory of the entry points, and goes upwards.
+
 **See also**
 
 - [Installation](/guide/installation)
