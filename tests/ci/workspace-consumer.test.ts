@@ -92,7 +92,6 @@ function workspaceInput(): WorkspaceInput {
       '@djodjonx/neosyringe-cli': archive('cli'),
       '@djodjonx/neosyringe-plugin': archive('unplugin'),
     },
-    overridden: ['@djodjonx/neosyringe', '@djodjonx/neosyringe-core', '@djodjonx/neosyringe-ui'],
     linked: { typescript: path.join(root, 'node_modules/typescript') },
     workspaces: ['packages/*'],
   };
@@ -379,7 +378,7 @@ describe('B5 workspace installers', () => {
     json(path.join(stand, 'package.json'), { name: 'stand', version: '1.0.0' });
     const root = path.join(dir, 'ws');
     mkdirSync(root);
-    return { input: { dir: root, archives: { 'mini-a': archive('mini-a') }, overridden: [], linked: { stand }, workspaces: ['packages/*'] }, stand, archive };
+    return { input: { dir: root, archives: { 'mini-a': archive('mini-a') }, linked: { stand }, workspaces: ['packages/*'] }, stand, archive };
   }
 
   /** The environment of a machine where `pnpm` starts and fails, whatever it is asked. */

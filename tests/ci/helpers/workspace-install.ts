@@ -23,10 +23,8 @@ export interface Failure {
 export interface WorkspaceInput {
   /** The root of the workspace: its package.json (and pnpm-workspace.yaml) are written here. */
   dir: string;
-  /** Dev dependencies that are archives: name -> path of the .tgz. Also pinned as overrides when `overridden`. */
+  /** Dev dependencies that are archives: name -> path of the .tgz. Each one is also an override, so that a transitive dependency gets the same archive. */
   archives: Readonly<Record<string, string>>;
-  /** The names of `archives` that transitive dependencies must resolve to the same archive. */
-  overridden: readonly string[];
   /** Dev dependencies that are directories, linked and not copied: name -> directory. */
   linked: Readonly<Record<string, string>>;
   /** The workspace packages, as globs. */
@@ -75,12 +73,16 @@ export function linkedSpec(installer: Installer, directory: string): string {
   return `${installer === 'pnpm' ? 'link' : 'file'}:${directory}`;
 }
 
+/** Every archive of the run, pinned by name: a dependency of one archive on another never comes from the registry. */
+function pins(input: WorkspaceInput): Record<string, string> {
+  return Object.fromEntries(Object.entries(input.archives).map(([name, file]) => [name, archiveSpec(file)]));
+}
+
 function manifest(input: WorkspaceInput, installer: Installer): Record<string, unknown> {
   const dev: Record<string, string> = {};
   for (const [name, file] of Object.entries(input.archives)) dev[name] = archiveSpec(file);
   for (const [name, directory] of Object.entries(input.linked)) dev[name] = linkedSpec(installer, directory);
-  const overrides: Record<string, string> = {};
-  for (const name of input.overridden) overrides[name] = archiveSpec(input.archives[name] ?? '');
+  const overrides = pins(input);
   return {
     name: 'ws-root',
     private: true,
@@ -98,9 +100,9 @@ function manifest(input: WorkspaceInput, installer: Installer): Record<string, u
  */
 function pnpmWorkspace(input: WorkspaceInput): string {
   const packages = `packages:\n${input.workspaces.map((glob) => `  - '${glob}'`).join('\n')}\n`;
-  if (input.overridden.length === 0) return packages;
-  const pins = input.overridden.map((name) => `  '${name}': '${archiveSpec(input.archives[name] ?? '')}'`);
-  return `${packages}overrides:\n${pins.join('\n')}\n`;
+  const overrides = Object.entries(pins(input)).map(([name, spec]) => `  '${name}': '${spec}'`);
+  if (overrides.length === 0) return packages;
+  return `${packages}overrides:\n${overrides.join('\n')}\n`;
 }
 
 function write(file: string, text: string): void {
