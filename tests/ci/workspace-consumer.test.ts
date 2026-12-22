@@ -1,19 +1,19 @@
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { placeArchives } from './helpers/archives';
 import { boolField, isRecord, listField, parseJson, recordOf, stringField, stringsOf } from './helpers/json';
-import { attemptsFor, forcedInstaller, installWorkspace, label, logFailures, type Attempt, type Installer, type WorkspaceInput } from './helpers/workspace-install';
+import { attemptsFor, forcedInstaller, installWorkspace, label, logFailures, type Attempt, type Installed, type Installer, type WorkspaceInput } from './helpers/workspace-install';
 
-// B5 (topic 08, REVUE-FINALE workspace-consumer): a mini-monorepo outside the repository, built from the packed archives
-// of the product. Producer @acme/tokens publishes a tokens manifest, @acme/barrel re-exports it and exports a class,
-// @acme/app consumes both. The installed copies of @djodjonx/neosyringe-core, -cli and -plugin do the work, in child
-// processes started inside the workspace. No clock is read. The installer is pnpm offline, then pnpm with the network,
-// then npm offline, then npm with the network (tests/ci/helpers/workspace-install.ts); the one that worked is logged, and
-// NEOSYRINGE_WORKSPACE_INSTALLER=pnpm|npm runs one of them alone.
+// B5 (topic 08, REVUE-FINALE workspace-consumer): a mini-monorepo outside the repository, built from the packed archives of the product. Producer
+// @acme/tokens publishes a tokens manifest, @acme/barrel re-exports it and exports a class, @acme/app consumes both. The installed copies of
+// @djodjonx/neosyringe-core, -cli and -plugin do the work, in child processes started inside the workspace. No clock is read. The installer is pnpm
+// offline, then pnpm with the network, then npm offline, then npm with the network (tests/ci/helpers/workspace-install.ts); the one that worked is
+// logged, and NEOSYRINGE_WORKSPACE_INSTALLER=pnpm|npm runs one of them alone.
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const fixtures = path.join(root, 'tests/ci/fixtures/workspace-consumer');
@@ -27,6 +27,7 @@ const TEST_TIMEOUT = 60_000;
 let ws = '';
 let installer: Installer = 'pnpm';
 let installed: Attempt = { installer: 'pnpm', offline: true };
+let firstInstall: Installed | undefined;
 let manifestKey = '';
 
 interface Probe {
@@ -120,6 +121,14 @@ function probe(project: string, file: string, name: string): Probe {
 
 const app = () => path.join(ws, 'packages/app');
 
+/** The real path of the plugin that Node resolves from `folder`. */
+function pluginFrom(folder: string): string {
+  return realpathSync(createRequire(path.join(realpathSync(folder), 'package.json')).resolve('@djodjonx/neosyringe-plugin'));
+}
+
+/** A registry request for a workspace package that failed, as pnpm or npm prints it. */
+const UNRESOLVED_WORKSPACE_PACKAGE = /(Failed to resolve|No matching version found for) @djodjonx\/|registry\.npmjs\.org\/@djodjonx/i;
+
 beforeAll(() => {
   // The real path: TypeScript resolves a linked package to its real path, and a root spelled through a symlink (macOS /var) would not match it.
   ws = realpathSync(mkdtempSync(path.join(tmpdir(), 'neosyringe-workspace-consumer-')));
@@ -129,6 +138,7 @@ beforeAll(() => {
   console.info(`workspace-consumer: archives ${source === 'candidate' ? `of the candidate ${process.env.NEOSYRINGE_CANDIDATE}` : 'packed from the build on disk'}`);
   json(path.join(ws, 'packages/tokens/package.json'), { name: '@acme/tokens', version: '1.0.0' });
   const first = installWorkspace(workspaceInput(), attemptsFor(forcedInstaller(process.env.NEOSYRINGE_WORKSPACE_INSTALLER)));
+  firstInstall = first;
   installed = first.attempt;
   installer = first.attempt.installer;
   if (first.failed.length > 0) console.info(`workspace-consumer: ${first.failed.length} install attempt(s) failed before the one that ran\n${logFailures(first.failed)}`);
@@ -240,6 +250,14 @@ afterAll(() => {
 });
 
 describe('B5 workspace consumer', () => {
+  it('the CLI of the consumer runs the packed plugin, and no install attempt fails on a workspace package', () => {
+    expect(pluginFrom(path.join(ws, 'node_modules/@djodjonx/neosyringe-cli'))).toBe(pluginFrom(ws));
+    expect(installed.installer).toBe(forcedInstaller(process.env.NEOSYRINGE_WORKSPACE_INSTALLER) ?? 'pnpm');
+    // An offline attempt may fail on a third-party package that this machine has no registry metadata for.
+    const bad = (firstInstall?.failed ?? []).filter((failure) => !failure.attempt.offline || UNRESOLVED_WORKSPACE_PACKAGE.test(`${failure.stderr}\n${failure.stdout}`));
+    expect(logFailures(bad)).toBe('');
+  }, TEST_TIMEOUT);
+
   it('same token identity through the archive install, the declaration path, the producer source and the re-export', () => {
     const producer = path.join(ws, 'packages/tokens');
     const source = probe(producer, path.join(producer, 'src/probe.ts'), 'probe');
@@ -335,8 +353,9 @@ describe('B5 workspace consumer', () => {
   }, TEST_TIMEOUT);
 });
 
-// The installers themselves, on a workspace of two tiny archives and one directory, with no build and no registry. Each test
-// runs the real pnpm or npm in its own folder. Under CI=true pnpm freezes its lockfile, so the CI cases set it.
+// The installers themselves, on a workspace of tiny archives and one directory, with no build. Each test runs the real pnpm or
+// npm in its own folder. Under CI=true pnpm freezes its lockfile, so the CI cases set it. Only the unpublished-version cases
+// need the registry: their first half expects it to answer that it has no such version.
 describe('B5 workspace installers', () => {
   const scratch: string[] = [];
 
@@ -345,12 +364,12 @@ describe('B5 workspace installers', () => {
   });
 
   /** A workspace root with the archives `mini-a` and `mini-b` (each a package.json only) and the directory `stand` to link. */
-  function mini(): { input: WorkspaceInput; stand: string; archive: (name: string) => string } {
+  function mini(): { input: WorkspaceInput; stand: string; archive: (name: string, extra?: Record<string, unknown>) => string } {
     const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'neosyringe-workspace-installers-')));
     scratch.push(dir);
-    const archive = (name: string): string => {
+    const archive = (name: string, extra: Record<string, unknown> = {}): string => {
       const folder = path.join(dir, 'build', name, 'package');
-      json(path.join(folder, 'package.json'), { name, version: '1.0.0' });
+      json(path.join(folder, 'package.json'), { name, version: '1.0.0', ...extra });
       const file = path.join(dir, 'archives', `${name}.tgz`);
       mkdirSync(path.dirname(file), { recursive: true });
       run('tar', ['-czf', file, '-C', path.dirname(folder), 'package'], dir);
@@ -386,6 +405,29 @@ describe('B5 workspace installers', () => {
     // A `file:` directory would be a copy in the pnpm store: only `link:` resolves to the directory itself.
     expect(realpathSync(path.join(input.dir, 'node_modules/stand'))).toBe(stand);
     expect(existsSync(path.join(input.dir, 'node_modules/mini-a/package.json'))).toBe(true);
+  }, TEST_TIMEOUT);
+
+  /**
+   * `mini-a` depends on a version of core that no registry has, and the archive of core holds another one: only a pin
+   * on the archive installs it. With two equal versions npm would hoist the archive of the root and need no pin.
+   */
+  function expectArchiveDependency(installer: Installer): void {
+    const { input, archive } = mini();
+    const core = '@djodjonx/neosyringe-core';
+    const dependent = archive('mini-a', { dependencies: { [core]: '999.0.1' } });
+    const dependency = archive(core, { version: '999.0.0' });
+    expect(() => installWorkspace({ ...input, archives: { 'mini-a': dependent } }, attemptsFor(installer))).toThrow(/No matching version/i);
+    expect(() => installWorkspace({ ...input, archives: { 'mini-a': dependent, [core]: dependency } }, attemptsFor(installer))).not.toThrow();
+    const fromDependent = createRequire(path.join(realpathSync(path.join(input.dir, 'node_modules/mini-a')), 'package.json'));
+    expect(recordOf(readFileSync(fromDependent.resolve(`${core}/package.json`), 'utf8'), 'the dependency of mini-a').version).toBe('999.0.0');
+  }
+
+  it('pnpm installs an archive dependency at an unpublished version from the archive of the run', () => {
+    expectArchiveDependency('pnpm');
+  }, TEST_TIMEOUT);
+
+  it('npm installs an archive dependency at an unpublished version from the archive of the run', () => {
+    expectArchiveDependency('npm');
   }, TEST_TIMEOUT);
 
   it('under CI=true pnpm installs a second time with a package added (the lockfile is not frozen)', () => {
