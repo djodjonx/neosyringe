@@ -196,6 +196,25 @@ function releaseCommands(): string[] {
     ...consumers.map(args => ['node', ...args].join(' '))];
 }
 
+const DOCS_WORKFLOW = '.github/workflows/docs.yml';
+const PROMOTE_WORKFLOW = '.github/workflows/promote.yml';
+const PAGES_PERMISSIONS = { contents: 'read', pages: 'write', 'id-token': 'write' };
+
+/** The whole parsed workflow: `loadJobs` drops the keys these tests read (`permissions` as written, `uses`, `with`). */
+function rawWorkflow(file: string): Record<string, unknown> {
+  const parsed: unknown = parse(readFileSync(path.join(root, file), 'utf8'));
+  if (!isRecord(parsed)) throw new Error(`${file} is not a mapping`);
+  return parsed;
+}
+
+/** The jobs of promote.yml that call the docs deploy workflow. */
+function docsCallers(): Array<[string, Record<string, unknown>]> {
+  const jobs = rawWorkflow(PROMOTE_WORKFLOW).jobs;
+  return Object.entries(isRecord(jobs) ? jobs : {}).filter(
+    (entry): entry is [string, Record<string, unknown>] => isRecord(entry[1]) && entry[1].uses === `./${DOCS_WORKFLOW}`,
+  );
+}
+
 function reaches(jobs: Record<string, Job>, start: string, target: string): boolean {
   const seen = new Set<string>();
   const pending = [start];
@@ -1118,6 +1137,89 @@ describe('CI workflows', () => {
     const command = runs(loadJobs('.github/workflows/promote.yml').promote!).join('\n');
     expect(command).toContain('npm dist-tag add "$name@$version" latest');
     for (const dir of ['neosyringe', 'core', 'unplugin', 'cli', 'lsp', 'ui']) expect(command).toContain(dir);
+  });
+
+  it('the docs deploy is triggered by a call or a manual dispatch only', () => {
+    expect(Object.keys(workflowOn(DOCS_WORKFLOW)).sort()).toEqual(['workflow_call', 'workflow_dispatch']);
+  });
+
+  it('both docs deploy triggers require a ref with no default', () => {
+    const on = workflowOn(DOCS_WORKFLOW);
+    for (const name of ['workflow_call', 'workflow_dispatch']) {
+      const trigger = on[name];
+      const inputs = isRecord(trigger) && isRecord(trigger.inputs) ? trigger.inputs : {};
+      const ref = isRecord(inputs.ref) ? inputs.ref : {};
+      expect({ type: ref.type, required: ref.required, hasDefault: 'default' in ref }, name).toEqual({
+        type: 'string',
+        required: true,
+        hasDefault: false,
+      });
+    }
+  });
+
+  it('the docs build checks out the ref input', () => {
+    const jobs = loadJobs(DOCS_WORKFLOW);
+    const checkout = jobs.build?.steps.find((step) => step.uses === CHECKOUT);
+    expect(checkout?.with).toEqual({ ref: '${{ inputs.ref }}', 'fetch-depth': 0 });
+    const raw = rawWorkflow(DOCS_WORKFLOW);
+    const rawJobs = isRecord(raw.jobs) ? raw.jobs : {};
+    const deploy = isRecord(rawJobs.deploy) ? rawJobs.deploy : {};
+    expect(isRecord(deploy.environment) ? deploy.environment.name : deploy.environment).toBe('github-pages');
+    expect(raw.concurrency).toEqual({ group: 'pages', 'cancel-in-progress': false });
+  });
+
+  it('Promote deploys the docs of the promoted ref after promote succeeds', () => {
+    const callers = docsCallers();
+    expect(callers).toHaveLength(1);
+    const [name, job] = callers[0]!;
+    expect(job.with).toEqual({ ref: '${{ inputs.ref }}' });
+    const jobs = loadJobs(PROMOTE_WORKFLOW);
+    expect(reaches(jobs, name, 'promote')).toBe(true);
+    for (const status of ['always()', 'failure()', 'cancelled()']) expect(String(job.if ?? ''), status).not.toContain(status);
+  });
+
+  it('only the docs job of Promote may write pages', () => {
+    const callers = docsCallers();
+    expect(callers).toHaveLength(1);
+    expect(callers[0]![1].permissions).toEqual(PAGES_PERMISSIONS);
+    const promote = rawWorkflow(PROMOTE_WORKFLOW);
+    expect(promote.permissions).toEqual({ contents: 'read' });
+    const jobs = isRecord(promote.jobs) ? promote.jobs : {};
+    expect(Object.keys(jobs)).toEqual(['promote', callers[0]![0]]);
+    expect(isRecord(jobs.promote) && 'permissions' in jobs.promote).toBe(false);
+    // A manual dispatch has no caller to grant them: the deploy workflow declares them itself.
+    expect(rawWorkflow(DOCS_WORKFLOW).permissions).toEqual(PAGES_PERMISSIONS);
+  });
+
+  it('RELEASE.md says how the docs site is deployed and cites true lines', () => {
+    const release = readFileSync(path.join(root, 'RELEASE.md'), 'utf8');
+    const start = release.indexOf('\n## Staging et promotion');
+    expect(start).toBeGreaterThanOrEqual(0);
+    const section = release.slice(start, release.indexOf('\n## ', start + 1));
+    const lines = section.split('\n');
+
+    const promoted = lines.find((line) => line.startsWith('Quand le staging convient')) ?? '';
+    for (const words of ['`Promote`', 'depuis `main`', 'déploie le site', 'ref promu']) expect(promoted).toContain(words);
+    const manual = lines.find((line) => line.includes('documentation seule entre deux releases')) ?? '';
+    for (const words of ['à la main', `\`${DOCS_WORKFLOW}\``, 'sur `main`', 'ref à publier']) expect(manual).toContain(words);
+
+    const cites = [...section.matchAll(/(\.github\/workflows\/(?:promote|docs|release)\.yml):(\d+)(?:-(\d+))?/g)].map((match) => {
+      const file = match[1]!;
+      const from = Number(match[2]);
+      const to = match[3] === undefined ? from : Number(match[3]);
+      return { file, from, to, text: linesOf(file, from, to) };
+    });
+    const checks: Array<[string, string[]]> = [
+      [PROMOTE_WORKFLOW, ['workflow_dispatch:', 'ref:', 'required: true']],
+      [PROMOTE_WORKFLOW, ['for dir in', 'npm dist-tag add "$name@$version" latest']],
+      [PROMOTE_WORKFLOW, ['needs: promote', `uses: ./${DOCS_WORKFLOW}`, 'ref: ${{ inputs.ref }}']],
+      [DOCS_WORKFLOW, ['workflow_dispatch:', 'ref:', 'required: true']],
+      ['.github/workflows/release.yml', ['--tag next']],
+    ];
+    const holds = (cite: (typeof cites)[number], [file, parts]: (typeof checks)[number]) =>
+      cite.file === file && parts.every((part) => cite.text.includes(part));
+    for (const check of checks) expect(cites.some((cite) => holds(cite, check)), `${check[0]} ${check[1].join(' | ')}`).toBe(true);
+    for (const cite of cites) expect(checks.some((check) => holds(cite, check)), `${cite.file}:${cite.from}-${cite.to}`).toBe(true);
   });
 
   it('#71 AC1 security job gates the production audit', () => {
