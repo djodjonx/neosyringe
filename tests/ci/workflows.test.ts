@@ -122,6 +122,44 @@ function runs(job: Job): string[] {
   return job.steps.map((step) => step.run).filter((run): run is string => run !== undefined);
 }
 
+const CHECKOUT = 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262';
+const WINDOWS_CORE_TEST = 'pnpm --filter @djodjonx/neosyringe-core run test';
+const WINDOWS_PACKAGES_TEST = 'pnpm -r --workspace-concurrency=1 --no-bail --filter "!@djodjonx/neosyringe-core" run test';
+const WINDOWS_JOBS = ['windows-core', 'windows-packages', 'windows-e2e'];
+
+/** The jobs of ci.yml that run on windows-latest, in file order. */
+function windowsJobs(jobs: Record<string, Job>): Record<string, Job> {
+  return Object.fromEntries(Object.entries(jobs).filter(([, job]) => job.runsOn === 'windows-latest'));
+}
+
+/** The names of the workspace packages, read from packages/*\/package.json. */
+function packageNames(): string[] {
+  return readdirSync(path.join(root, 'packages'))
+    .filter((dir) => existsSync(path.join(root, 'packages', dir, 'package.json')))
+    .map((dir) => (JSON.parse(readFileSync(path.join(root, 'packages', dir, 'package.json'), 'utf8')) as { name: string }).name);
+}
+
+/** Whether a `pnpm ... --filter X` command selects the package: `X` selects it, `!X` selects all the others. */
+function filterSelects(command: string, name: string): boolean {
+  const tokens: string[] = command.match(/"[^"]*"|\S+/g) ?? [];
+  const at = tokens.indexOf('--filter');
+  if (at < 0 || tokens[at + 1] === undefined) return true;
+  const filter = (tokens[at + 1] ?? '').replace(/^"|"$/g, '');
+  return filter.startsWith('!') ? name !== filter.slice(1) : name === filter;
+}
+
+/** `first-last` (1-based) of a top-level job of ci.yml: its key line to its last non-blank line. */
+function jobLines(key: string): string {
+  const lines = readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8').split('\n');
+  const start = lines.findIndex((line) => line === `  ${key}:`);
+  if (start < 0) return `${key}: not in ci.yml`;
+  let end = start;
+  for (let at = start + 1; at < lines.length && !/^ {0,2}\S/.test(lines[at] ?? ''); at++) {
+    if ((lines[at] ?? '').trim() !== '') end = at;
+  }
+  return `${start + 1}-${end + 1}`;
+}
+
 /** What the compatibility page gets wrong about the jobs that run on windows-latest: a denial, or a step it does not name. */
 function windowsPageProblems(jobs: Record<string, Job>, page: string): string[] {
   const problems: string[] = [];
@@ -474,14 +512,16 @@ describe('CI workflows', () => {
     const manifest = JSON.parse(readFileSync(path.join(root, 'packages/core/package.json'), 'utf8')) as { devDependencies: Record<string, string> };
     expect(manifest.devDependencies['typescript-native']).toBe('npm:typescript@7.1.2');
     // Windows runs the unit tests of every package, tests/compiler included, so the native binary is installed there too.
-    expect(runs(jobs.windows!)).toContain('pnpm -r --workspace-concurrency=1 --no-bail run test');
+    expect(Object.keys(windowsJobs(jobs))).toEqual(WINDOWS_JOBS);
+    expect(runs(jobs['windows-core']!)).toContain(WINDOWS_CORE_TEST);
+    expect(runs(jobs['windows-packages']!)).toContain(WINDOWS_PACKAGES_TEST);
   });
 
   it('T13-A06 required aggregator', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     const required = jobs.required;
     expect(required?.if).toBe('always()');
-    expect(required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'typescript-7-1', 'workflow-lint', 'pr-title', 'windows', 'docs']);
+    expect(required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'typescript-7-1', 'workflow-lint', 'pr-title', ...WINDOWS_JOBS, 'docs']);
     expect(runs(required!)).toContain('node scripts/ci/required-results.mjs');
     expect(runs(jobs['workflow-lint']!)).toContain('go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes=');
     expect(runs(jobs.test!)).toContain('pnpm test:ci');
@@ -769,58 +809,113 @@ describe('CI workflows', () => {
     expect(ci[230]).toMatch(/^\s+continue-on-error: true # continue-on-error: /);
   });
 
-  it('windows job runs build, unit and e2e on windows-latest', () => {
-    const windows = loadJobs('.github/workflows/ci.yml').windows;
-    expect(windows).toBeDefined();
-    expect(windows?.name).toBe('Windows (Node 22)');
-    expect(windows?.runsOn).toBe('windows-latest');
-    const setup = windows?.steps.find((step) => step.uses === './.github/actions/setup-node-pnpm');
-    expect(String(setup?.with['node-version'])).toBe('22');
-    expect(runs(windows!)).toEqual(['pnpm build', 'pnpm -r --workspace-concurrency=1 --no-bail run test', 'pnpm test:e2e', 'node scripts/ci/consumer-dist.mjs']);
-    const checkoutAt = windows!.steps.findIndex((step) => step.uses === 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262');
-    const firstRunAt = windows!.steps.findIndex((step) => step.run !== undefined);
-    expect(checkoutAt).toBeGreaterThanOrEqual(0);
-    expect(firstRunAt).toBeGreaterThan(checkoutAt);
-    expect(windows?.timeoutMinutes).toBe(30);
+  it('windows work is split in three parallel jobs, each with checkout, setup and build', () => {
+    const jobs = loadJobs('.github/workflows/ci.yml');
+    expect(jobs.windows).toBeUndefined();
+    expect(Object.keys(windowsJobs(jobs))).toEqual(WINDOWS_JOBS);
+    const names = ['Windows core (Node 22)', 'Windows packages (Node 22)', 'Windows e2e (Node 22)'];
+    for (const [index, key] of WINDOWS_JOBS.entries()) {
+      const job = jobs[key]!;
+      expect(job.name, key).toBe(names[index]);
+      expect(job.runsOn, key).toBe('windows-latest');
+      expect(job.needs, `${key}: runs in parallel, needs nothing`).toEqual([]);
+      const checkoutAt = job.steps.findIndex((step) => step.uses === CHECKOUT);
+      const setupAt = job.steps.findIndex((step) => step.uses === './.github/actions/setup-node-pnpm');
+      const firstRunAt = job.steps.findIndex((step) => step.run !== undefined);
+      expect(checkoutAt, `${key}: checkout`).toBeGreaterThanOrEqual(0);
+      expect(setupAt, `${key}: setup after checkout`).toBeGreaterThan(checkoutAt);
+      expect(String(job.steps[setupAt]?.with['node-version']), key).toBe('22');
+      expect(firstRunAt, `${key}: first run after setup`).toBeGreaterThan(setupAt);
+      expect(job.steps[firstRunAt]?.run, `${key}: first run`).toBe('pnpm build');
+    }
   });
 
-  it('#107 the compatibility page describes the windows job that ci.yml declares', () => {
+  it('the windows jobs together run every package test, e2e and the installed archives once', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
-    const page = readFileSync(path.join(root, 'contributing/release/compatibility.md'), 'utf8');
-    const denial = 'No file under `.github/workflows` sets `windows-latest`.';
-    const withoutWindows = Object.fromEntries(Object.entries(jobs).filter(([, job]) => job.runsOn !== 'windows-latest'));
+    expect(Object.keys(windowsJobs(jobs))).toEqual(WINDOWS_JOBS);
+    expect(runs(jobs['windows-core']!)).toEqual(['pnpm build', WINDOWS_CORE_TEST]);
+    expect(runs(jobs['windows-packages']!)).toEqual(['pnpm build', WINDOWS_PACKAGES_TEST]);
+    expect(runs(jobs['windows-e2e']!)).toEqual(['pnpm build', 'pnpm test:e2e', 'node scripts/ci/consumer-dist.mjs']);
+    const names = packageNames();
+    expect(names).toContain('@djodjonx/neosyringe-core');
+    for (const name of names) {
+      const selectedBy = ['windows-core', 'windows-packages'].filter((key) =>
+        runs(jobs[key]!).some((command) => command.endsWith(' run test') && filterSelects(command, name)),
+      );
+      expect(selectedBy, name).toEqual(name === '@djodjonx/neosyringe-core' ? ['windows-core'] : ['windows-packages']);
+    }
+    const all = Object.values(windowsJobs(jobs)).flatMap(runs);
+    expect(all.filter((command) => command === 'pnpm test:e2e')).toHaveLength(1);
+    expect(all.filter((command) => command === 'node scripts/ci/consumer-dist.mjs')).toHaveLength(1);
+  });
 
-    expect(Object.keys(jobs)).toContain('windows');
-    expect(windowsPageProblems(jobs, page)).toEqual([]);
-    // Both sides: the denial is refused while a windows job exists, and a page with no windows job asks for no step.
-    expect(windowsPageProblems(jobs, `${page}\n${denial}`)).toEqual(['the page says no workflow sets windows-latest, job windows does']);
+  it('every windows job has timeout-minutes at most 30 and no continue-on-error', () => {
+    const jobs = loadJobs('.github/workflows/ci.yml');
+    expect(Object.keys(windowsJobs(jobs))).toEqual(WINDOWS_JOBS);
+    for (const [key, job] of Object.entries(windowsJobs(jobs))) {
+      expect(job.timeoutMinutes, key).toBeDefined();
+      expect(job.timeoutMinutes ?? Infinity, key).toBeLessThanOrEqual(30);
+      expect(job.continueOnError, key).toBe(false);
+      expect(job.steps.every((step) => step.continueOnError === false), `${key}: steps`).toBe(true);
+    }
+    for (const step of jobs['windows-e2e']!.steps.filter((item) => item.run === 'pnpm test:e2e' || item.run === 'node scripts/ci/consumer-dist.mjs')) {
+      expect(step.if, step.run).toBe('${{ !cancelled() }}');
+    }
+  });
+
+  it('required needs every windows job and fails when one of them fails', () => {
+    const jobs = loadJobs('.github/workflows/ci.yml');
+    expect(jobs.required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'typescript-7-1', 'workflow-lint', 'pr-title', ...WINDOWS_JOBS, 'docs']);
+    const needs = jobs.required?.needs ?? [];
+    const results = (override: Record<string, string>): string =>
+      JSON.stringify(Object.fromEntries(needs.map((key) => [key, { result: override[key] ?? 'success' }])));
+    const run = (value: string) => spawnSync(process.execPath, ['scripts/ci/required-results.mjs'], { cwd: root, encoding: 'utf8', env: { ...process.env, JOB_RESULTS: value } });
+    expect(run(results({})).status).toBe(0);
+    for (const key of WINDOWS_JOBS) {
+      const failed = run(results({ [key]: 'failure' }));
+      expect(failed.status, `${key} failure`).toBe(1);
+      expect(failed.stderr, `${key} failure`).toContain(`${key}=failure`);
+      expect(run(results({ [key]: 'skipped' })).status, `${key} skipped`).toBe(1);
+    }
+  });
+
+  it('the compatibility page names every windows job and the commands it runs', () => {
+    const jobs = loadJobs('.github/workflows/ci.yml');
+    const compatibility = readFileSync(path.join(root, 'contributing/release/compatibility.md'), 'utf8');
+    const support = readFileSync(path.join(root, 'contributing/release/production-support.md'), 'utf8');
+    const denial = 'No file under `.github/workflows` sets `windows-latest`.';
+    expect(Object.keys(windowsJobs(jobs))).toEqual(WINDOWS_JOBS);
+    for (const [file, page] of [['compatibility.md', compatibility], ['production-support.md', support]] as const) {
+      expect(windowsPageProblems(jobs, page), file).toEqual([]);
+      for (const key of WINDOWS_JOBS) {
+        expect(page, `${file}: job ${key}`).toContain(`\`${key}\``);
+        expect(page, `${file}: lines of ${key}`).toContain(`\`.github/workflows/ci.yml:${jobLines(key)}\``);
+      }
+    }
+    // Both sides: the denial is refused once per windows job, a page that drops a command is refused, and a page with no windows job asks for no step.
+    expect(windowsPageProblems(jobs, `${compatibility}\n${denial}`)).toEqual(
+      WINDOWS_JOBS.map((key) => `the page says no workflow sets windows-latest, job ${key} does`),
+    );
+    expect(windowsPageProblems(jobs, compatibility.replace('`node scripts/ci/consumer-dist.mjs`', ''))).toEqual([
+      'job windows-e2e runs `node scripts/ci/consumer-dist.mjs`, the page does not name it',
+    ]);
+    const withoutWindows = Object.fromEntries(Object.entries(jobs).filter(([, job]) => job.runsOn !== 'windows-latest'));
     expect(windowsPageProblems(withoutWindows, denial)).toEqual([]);
   });
 
-  it('windows job full step sequence', () => {
-    const windows = loadJobs('.github/workflows/ci.yml').windows;
-    expect(windows?.steps.map((step) => step.uses ?? step.run)).toEqual([
-      'actions/checkout@11d5960a326750d5838078e36cf38b85af677262',
-      './.github/actions/setup-node-pnpm',
-      'pnpm build',
-      'pnpm -r --workspace-concurrency=1 --no-bail run test',
-      'pnpm test:e2e',
-      'node scripts/ci/consumer-dist.mjs',
-    ]);
+  it('windows full step sequence, one per job', () => {
+    const jobs = loadJobs('.github/workflows/ci.yml');
+    const sequence = (key: string) => jobs[key]?.steps.map((step) => step.uses ?? step.run);
+    const head = [CHECKOUT, './.github/actions/setup-node-pnpm', 'pnpm build'];
+    expect(sequence('windows-core')).toEqual([...head, WINDOWS_CORE_TEST]);
+    expect(sequence('windows-packages')).toEqual([...head, WINDOWS_PACKAGES_TEST]);
+    expect(sequence('windows-e2e')).toEqual([...head, 'pnpm test:e2e', 'node scripts/ci/consumer-dist.mjs']);
   });
 
-  it('windows e2e step runs even when unit tests fail', () => {
-    const windows = loadJobs('.github/workflows/ci.yml').windows;
-    const e2e = windows?.steps.find((step) => step.run === 'pnpm test:e2e');
+  it('windows e2e step runs even when the build or an earlier step fails', () => {
+    const e2e = loadJobs('.github/workflows/ci.yml')['windows-e2e']?.steps.find((step) => step.run === 'pnpm test:e2e');
     expect(e2e?.run).toBe('pnpm test:e2e');
     expect(e2e?.if).toBe('${{ !cancelled() }}');
-  });
-
-  it('windows job is part of required.needs', () => {
-    const jobs = loadJobs('.github/workflows/ci.yml');
-    expect(jobs.windows).toBeDefined();
-    expect(jobs.required?.needs).toContain('windows');
-    expect(jobs.required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'typescript-7-1', 'workflow-lint', 'pr-title', 'windows', 'docs']);
   });
 
   it('pr-title job is required and runs on push and pull_request', () => {
@@ -962,12 +1057,14 @@ describe('CI workflows', () => {
     expect(text).toContain('strictement supérieur');
   });
 
-  it('windows job fails visibly: no continue-on-error', () => {
-    const windows = loadJobs('.github/workflows/ci.yml').windows;
-    expect(windows).toBeDefined();
-    expect(windows?.continueOnError).toBe(false);
-    expect((windows?.steps ?? []).length).toBeGreaterThan(0);
-    expect(windows?.steps.every((step) => step.continueOnError === false)).toBe(true);
+  it('windows jobs fail visibly: no continue-on-error', () => {
+    const jobs = loadJobs('.github/workflows/ci.yml');
+    for (const key of WINDOWS_JOBS) {
+      expect(jobs[key], key).toBeDefined();
+      expect(jobs[key]?.continueOnError, key).toBe(false);
+      expect((jobs[key]?.steps ?? []).length, key).toBeGreaterThan(0);
+      expect(jobs[key]?.steps.every((step) => step.continueOnError === false), key).toBe(true);
+    }
   });
 
   it('release accepts a manual sha and stages on next', () => {
@@ -1044,42 +1141,27 @@ describe('CI workflows', () => {
 
   it('#71 AC5 Required checks fail and name windows', () => {
     const needs = loadJobs('.github/workflows/ci.yml').required?.needs ?? [];
-    expect(needs).toContain('windows');
-    const failure = spawnSync(process.execPath, ['scripts/ci/required-results.mjs'], {
-      cwd: root,
-      encoding: 'utf8',
-      env: {
-        ...process.env,
-        JOB_RESULTS: JSON.stringify({ windows: { result: 'failure' }, test: { result: 'success' } }),
-      },
-    });
-    expect(failure.status).toBe(1);
-    expect(failure.stderr).toContain('windows=failure');
-    const success = spawnSync(process.execPath, ['scripts/ci/required-results.mjs'], {
-      cwd: root,
-      encoding: 'utf8',
-      env: {
-        ...process.env,
-        JOB_RESULTS: JSON.stringify({
-          test: { result: 'success' },
-          security: { result: 'success' },
-          e2e: { result: 'success' },
-          'consumer-types': { result: 'success' },
-          distribution: { result: 'success' },
-          'typescript-6': { result: 'success' },
-          'workflow-lint': { result: 'success' },
-          'pr-title': { result: 'success' },
-          windows: { result: 'success' },
-        }),
-      },
-    });
-    expect(success.status).toBe(0);
-    const skipped = spawnSync(process.execPath, ['scripts/ci/required-results.mjs'], {
-      cwd: root,
-      encoding: 'utf8',
-      env: { ...process.env, JOB_RESULTS: JSON.stringify({ windows: { result: 'skipped' } }) },
-    });
-    expect(skipped.status).toBe(1);
+    const run = (value: Record<string, { result: string }>) =>
+      spawnSync(process.execPath, ['scripts/ci/required-results.mjs'], { cwd: root, encoding: 'utf8', env: { ...process.env, JOB_RESULTS: JSON.stringify(value) } });
+    const green = {
+      test: { result: 'success' },
+      security: { result: 'success' },
+      e2e: { result: 'success' },
+      'consumer-types': { result: 'success' },
+      distribution: { result: 'success' },
+      'typescript-6': { result: 'success' },
+      'workflow-lint': { result: 'success' },
+      'pr-title': { result: 'success' },
+      ...Object.fromEntries(WINDOWS_JOBS.map((key) => [key, { result: 'success' }])),
+    };
+    expect(run(green).status).toBe(0);
+    for (const key of WINDOWS_JOBS) {
+      expect(needs, key).toContain(key);
+      const failure = run({ [key]: { result: 'failure' }, test: { result: 'success' } });
+      expect(failure.status, key).toBe(1);
+      expect(failure.stderr, key).toContain(`${key}=failure`);
+      expect(run({ [key]: { result: 'skipped' } }).status, `${key} skipped`).toBe(1);
+    }
   });
 
   it('#71 AC6 every third-party action is pinned by commit', () => {
