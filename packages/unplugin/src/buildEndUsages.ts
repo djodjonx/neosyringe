@@ -2,7 +2,7 @@ import { Analyzer, type AnalysisContext, type AnalysisError, type ValidationMode
 import { isResolutionUsageError } from '@djodjonx/neosyringe-core/app';
 import type { CompilerSession, ProgramView } from '@djodjonx/neosyringe-core/context';
 import { bindingOf } from './compilerBinding';
-import { closeSession, liveSession, openProjectSession, sessionRoot, type SessionState } from './session';
+import { closeSession, openProjectSession, sessionRoot, usageSession, type SessionState } from './session';
 
 export interface BuildEndUsageReport {
   errors: string[];
@@ -108,7 +108,7 @@ function usageProgram(
   environment: string | undefined,
 ): { view: ProgramView; transient: CompilerSession | undefined } | undefined {
   if (sourceTexts.size === 0) return undefined;
-  const session = liveSession(state, environment);
+  const session = usageSession(state, environment);
   if (session) {
     for (const file of sourceTexts.keys()) session.addRoot(file);
     return { view: session.view(), transient: undefined };
