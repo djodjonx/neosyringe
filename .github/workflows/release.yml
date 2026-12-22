@@ -128,40 +128,6 @@ jobs:
           SOURCE_SHA: ${{ inputs.sha || github.event.workflow_run.head_sha }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
-  update-examples:
-    name: Update example versions
-    runs-on: ubuntu-latest
-    needs: [release-please, publish]
-    if: needs.release-please.outputs.releases_created == 'true'
-    permissions:
-      contents: write
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: main
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
-
-      - uses: ./.github/actions/setup-node-pnpm
-
-      - name: Bump example versions
-        run: node scripts/update-examples.mjs
-
-      - name: Open the examples bump pull request
-        env:
-          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add examples/nuxt/package.json examples/nestjs/package.json
-          git diff --staged --quiet && exit 0
-          git switch -c chore/examples-bump-${{ github.run_id }}
-          git commit -m "chore(examples): bump @djodjonx package versions"
-          git push -u origin chore/examples-bump-${{ github.run_id }}
-          gh pr create --base main --head chore/examples-bump-${{ github.run_id }} \
-            --title "chore(examples): bump @djodjonx package versions" \
-            --body "Bump the example package versions to the release that was just published."
-
   publish-vscode:
     name: Publish VSCode extension
     runs-on: ubuntu-latest
