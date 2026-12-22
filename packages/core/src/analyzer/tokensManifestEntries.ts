@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { TSContext } from '../TSContext';
-import { isRecordedView, programOf, type NodeRef, type ParsedFile, type ProgramView, type Semantics, type SymbolRef, type Syntax, type TypeRef } from '../compiler';
+import { programOf, type NodeRef, type ParsedFile, type ProgramView, type Semantics, type SymbolRef, type Syntax, type TypeRef } from '../compiler';
 import { assertAnalysisContext } from '../model/analysisContext';
 import type { TokenManifestEntry, TokenManifestTypeExport } from '../model/tokensManifest';
 import { resolveNeoMarkerOf } from './shared/markerProvenance';
@@ -250,13 +249,7 @@ function variableNames(syntax: Syntax, statement: NodeRef): string[] {
 }
 
 /** Reads a `.d.ts` file with the compiler in use: a native tree cannot be read by the classic module. */
-type ParseFile = (file: string, text: string) => ParsedFile;
-
-/** The classic parse: the active TypeScript module. */
-function classicParse(file: string, text: string): ParsedFile {
-  const { ts } = TSContext;
-  return { syntax: TSContext.syntax(), root: ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS) };
-}
+export type ParseFile = (file: string, text: string) => ParsedFile;
 
 function assertPerFileDeclarations(parse: ParseFile, packageRoot: string, tokens: TokenManifestEntry[]): void {
   const seen = new Set<string>();
@@ -278,22 +271,13 @@ function assertPerFileDeclarations(parse: ParseFile, packageRoot: string, tokens
  * The entries of the tokens manifest: one per exported `useInterface` call of the program, sorted by path then name.
  * `root` is the descriptor origin: the build gives the tsconfig directory. A package whose declarations are not emitted
  * file by file is refused. `writeTokensManifest` (generator) writes the entries; it reads no program.
- * `parse` reads the `.d.ts` files with the compiler binding in use (`CompilerBinding.parseFile`); absent, the classic parse.
+ * `parse` reads the `.d.ts` files with the compiler binding in use (`CompilerBinding.parseFile`).
+ * The public `collectTokenEntries`, which also takes a classic program and defaults `parse`, is in the bindings.
  * @throws TypeError when `root` is missing or empty.
  */
-export function collectTokenEntries(
-  source: CompilerProgram | ProgramView,
-  packageRoot: string,
-  root: string,
-  parse: ParseFile = classicParse,
-): TokenManifestEntry[] {
+export function collectTokenEntriesWith(view: ProgramView, packageRoot: string, root: string, parse: ParseFile): TokenManifestEntry[] {
   assertAnalysisContext({ root, validation: 'strict' });
-  // A view a binding made reads with its own syntax; the active TypeScript module (classic) cannot read a native tree.
-  const recorded = isRecordedView(source);
-  const syntax = recorded ? source.syntax : TSContext.syntax();
-  const program = programOf(source);
-  const view = recorded ? source : TSContext.view(program);
-  const tokens = new Collection(syntax, program, view, packageRoot, root).entries();
+  const tokens = new Collection(view.syntax, programOf<CompilerProgram>(view), view, packageRoot, root).entries();
   assertPerFileDeclarations(parse, packageRoot, tokens);
   return tokens;
 }

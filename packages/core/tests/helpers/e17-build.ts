@@ -1,9 +1,9 @@
 import * as ts from 'typescript';
 import { expect } from 'vitest';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import type { DependencyGraph } from '../../src/analyzer/types';
 import { Generator } from '../../src/generator/Generator';
-import { reservedNamesOf } from '../../src/analyzer/reservedNames';
+import { reservedNamesOf } from '../../src/analyzer/index';
 import { ModuleHelpers, NamePool } from '../../src/generator/index';
 import { cacheLibHost, createFastProgram, warmLibCache } from '../fastProgram';
 import { named } from './t00-contract';

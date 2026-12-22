@@ -2,7 +2,7 @@ import { TSContext } from '../../src/TSContext';
 import { afterAll, describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
 import { tsPath, virtualResolved } from '../helpers/tsPath';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import { ConfigCollector } from '../../src/analyzer/collectors/ConfigCollector';
 import { analysisContext } from '../helpers/analysisContext';
 

@@ -345,10 +345,11 @@ export function measure(root) {
           const edges = edgesByPackage.get(pack);
           if (target !== file) edges.set(file, [...(edges.get(file) ?? []), target]);
         }
-        if (isCore && layer) {
+        if (isCore && packageOf(target) === 'core') {
           const targetLayer = layerOf(map, target);
-          if (packageOf(target) === 'core' && targetLayer && targetLayer !== layer && !layer.imports.includes(targetLayer.name)) {
-            layerViolations.push({ from: file, to: target, rule: `${layer.name} -> ${targetLayer.name}` });
+          // An edge from or to a file that is in no layer is a violation too: no rule says it is allowed.
+          if (!layer || !targetLayer || (targetLayer !== layer && !layer.imports.includes(targetLayer.name))) {
+            layerViolations.push({ from: file, to: target, rule: `${layer?.name ?? 'unlayered'} -> ${targetLayer?.name ?? 'unlayered'}` });
           }
         } else if (isHost && packageOf(target) === 'core' && !publicFiles.has(target)) {
           layerViolations.push({ from: file, to: target, rule: 'host -> core internals' });

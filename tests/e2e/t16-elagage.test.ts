@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { Analyzer } from '../../packages/core/src/analyzer/Analyzer';
+import { Analyzer } from '../../packages/core/src/analyzer/index';
 import type { DependencyGraph } from '../../packages/core/src/analyzer/types';
 import { openProgramView, optionsFrom } from './helpers/program-view';
 

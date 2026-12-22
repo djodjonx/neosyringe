@@ -1,6 +1,6 @@
 import { TSContext } from '../../src/TSContext';
 import { describe, expect, it } from 'vitest';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import { ConfigCollector } from '../../src/analyzer/collectors/ConfigCollector';
 import type { ConfigGraph, TokenId } from '../../src/analyzer/types';
 import { Generator } from '../../src/generator/Generator';

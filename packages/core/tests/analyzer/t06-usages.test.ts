@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
 import { sameFile, tsPath } from '../helpers/tsPath';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import type { AnalysisError, ConfigGraph } from '../../src/analyzer/types';
 import { analysisContext } from '../helpers/analysisContext';
 import { spanTextOf, tracked } from '../helpers/spanText';

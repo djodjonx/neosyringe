@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
-import { Analyzer } from '../../core/src/analyzer/Analyzer.js';
+import { Analyzer } from '../../core/src/analyzer/index.js';
 import { GraphValidator } from '../../core/src/generator/GraphValidator.js';
 
 // Fixtures use no DOM and no Node types. `lib: ['ES2020']` is the tsconfig form;

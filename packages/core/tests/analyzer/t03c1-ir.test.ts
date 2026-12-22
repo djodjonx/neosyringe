@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import { assertLocalReferences, containerIROf, type ContainerIR } from '../../src/analyzer/ir';
 import { CORPUS, fixtureFiles } from '../helpers/t03c1-corpus';
 import { DUMP_ROOT } from '../helpers/t03c1-dump';

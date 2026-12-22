@@ -1,4 +1,4 @@
-import { Analyzer } from '../../../src/analyzer/Analyzer';
+import { Analyzer } from '../../../src/analyzer/index';
 import type { DependencyGraph } from '../../../src/model/graph';
 import type { PlainService } from '../../helpers/plainFacts';
 import { captureRoot, memoryProgram } from '../../helpers/memoryModules';

@@ -5,7 +5,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
 import { NeoTokenError } from '../../src/analyzer/errors/NeoTokenError';
 import { HashUtils } from '../../src/analyzer/shared/HashUtils';
-import { TokenResolverService } from '../../src/analyzer/shared/TokenResolverService';
+import { TokenResolverService } from '../../src/analyzer/index';
 import { TSContext } from '../../src/TSContext';
 import { createFastProgram, warmLibCache } from '../fastProgram';
 

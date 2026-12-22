@@ -4,11 +4,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
-import { Analyzer } from '../../src/analyzer/Analyzer';
-import { collectResolutionUsages } from '../../src/analyzer/collectors/resolutionUsages';
-import { snapshotFor } from '../../src/analyzer/snapshot';
+import { Analyzer } from '../../src/analyzer/index';
+import { collectResolutionUsages } from '../../src/analyzer/index';
+import { snapshotFor } from '../../src/analyzer/index';
 import type { DependencyGraph } from '../../src/analyzer/types';
-import { collectTokenEntries } from '../../src/analyzer/tokensManifestEntries';
+import { collectTokenEntries } from '../../src/analyzer/index';
 import { resolveProjectConfig } from '../../src/resolveProjectConfig';
 import { createFastProgram, warmLibCache } from '../fastProgram';
 
@@ -162,10 +162,10 @@ describe('AnalysisContext, issue #319', () => {
     const virtual = path.join(here, 'analysisContextCalls.ts').replace(/\\/g, '/');
     const source = [
       "import type * as ts from 'typescript';",
-      "import { Analyzer } from '../../src/analyzer/Analyzer';",
-      "import { collectResolutionUsages } from '../../src/analyzer/collectors/resolutionUsages';",
-      "import { snapshotFor } from '../../src/analyzer/snapshot';",
-      "import { collectTokenEntries } from '../../src/analyzer/tokensManifestEntries';",
+      "import { Analyzer } from '../../src/analyzer/index';",
+      "import { collectResolutionUsages } from '../../src/analyzer/index';",
+      "import { snapshotFor } from '../../src/analyzer/index';",
+      "import { collectTokenEntries } from '../../src/analyzer/index';",
       'declare const program: ts.Program;',
       'declare const sourceFile: ts.SourceFile;',
       'declare const checker: ts.TypeChecker;',

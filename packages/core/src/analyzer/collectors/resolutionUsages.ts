@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type * as ts from 'typescript';
-import { TSContext } from '../../TSContext';
 import type { NodeRef, Syntax } from '../../compiler';
 import { assertAnalysisContext, type AnalysisContext } from '../../model/analysisContext';
 import { NeoTokenError } from '../errors/NeoTokenError';
@@ -63,26 +62,17 @@ export function textCallsResolve(text: string): boolean {
 /**
  * `resolve` / `resolveAll` calls in one file, and the tokens of `resolveMany` calls.
  * A receiver that is not a NeoSyringe container is omitted (`ignore`).
+ * The public `collectResolutionUsages` of a classic checker is in the bindings.
  */
-export function collectResolutionUsages(
-  sourceFile: ts.SourceFile,
-  checker: ts.TypeChecker,
-  context: AnalysisContext,
-): ResolutionUsage[] {
-  return collectResolutionUsagesWith(sourceFile, TSContext.semantics(checker), context);
-}
-
-/** `collectResolutionUsages` for a caller that holds the reads of its checker (the analysis). */
 export function collectResolutionUsagesWith(
   sourceFile: ts.SourceFile,
   semantics: Semantics,
   context: AnalysisContext,
-  /** The syntax of the view the file comes from. Without it, the one of the active compiler module. */
-  readSyntax: Syntax = TSContext.syntax(),
+  /** The syntax of the view the file comes from. */
+  syntax: Syntax,
 ): ResolutionUsage[] {
   assertAnalysisContext(context);
   const { root } = context;
-  const syntax = readSyntax;
   const found: ResolutionUsage[] = [];
   const tokens = TokenResolverService.of(semantics, root, undefined, { syntax });
 

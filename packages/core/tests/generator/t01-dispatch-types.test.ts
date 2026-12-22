@@ -1,6 +1,6 @@
 import { dirname } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import { Generator } from '../../src/generator/Generator';
 import { warmLibCache } from '../fastProgram';
 import { named, programOf } from '../helpers/t00-contract';

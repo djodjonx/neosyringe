@@ -8,7 +8,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import { analysisContext } from '../helpers/analysisContext';
 
 const FILE = 'container.ts';

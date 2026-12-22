@@ -1,5 +1,5 @@
 import type * as ts from 'typescript';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import type {
   AnalysisError,
   DependencyGraph,

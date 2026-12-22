@@ -1,5 +1,4 @@
 import type * as ts from 'typescript';
-import { TSContext } from '../../TSContext';
 import { programOf, type NodeRef, type ProgramView, type Semantics, type SourceFileRef, type SymbolRef, type Syntax } from '../../compiler';
 import { child, children, isKind, parent, textOfName } from './syntaxReads';
 import { declarationNodes } from './plainFacts';
@@ -191,29 +190,6 @@ function isNeoNamespace(syntax: Syntax, semantics: Semantics, expression: ts.Exp
   return false;
 }
 
-/**
- * Classifies a call by the provenance of its callee.
- * `null` leaves the call untouched. A computed access on the NeoSyringe
- * namespace that is not a string literal is not analysable.
- */
-export function resolveNeoMarker(checker: ts.TypeChecker, node: ts.Node): NeoMarkerResolution {
-  return resolveNeoMarkerWith(TSContext.syntax(), checker, node);
-}
-
-/** `resolveNeoMarker` reading the tree through `syntax`, for the callers that already hold one. */
-export function resolveNeoMarkerWith(syntax: Syntax, checker: ts.TypeChecker, node: ts.Node): NeoMarkerResolution {
-  return resolveNeoMarkerOf(syntax, semanticsOf(checker), node);
-}
-
-/** The reads of a checker. The one place of this file that asks `TSContext` for them; a function that holds `Semantics` calls `resolveNeoMarkerOf`. */
-function semanticsOf(checker: ts.TypeChecker): Semantics {
-  // The public entry takes any value a JavaScript caller passes: the guard reads the member by name, not as a typed `TypeChecker` member.
-  if (!checker || typeof Reflect.get(Object(checker), 'getSymbolAtLocation') !== 'function') {
-    throw new TypeError('resolveNeoMarker requires a TypeChecker.getSymbolAtLocation');
-  }
-  return TSContext.semantics(checker);
-}
-
 /** The nodes `resolveNeoMarkerOf` asks the checker about for one call: the callee, or the target and the name of a property access. */
 function calleeNodesOf(syntax: Syntax, node: NodeRef): NodeRef[] {
   const expr = child<ts.Expression>(syntax, node, 'expression');
@@ -240,7 +216,12 @@ export function readCalleesAhead(syntax: Syntax, semantics: Semantics, calls: re
   if (nodes.length > 0) semantics.symbolsAt(nodes);
 }
 
-/** `resolveNeoMarker` for a caller that holds the reads of its checker. */
+/**
+ * Classifies a call by the provenance of its callee.
+ * `null` leaves the call untouched. A computed access on the NeoSyringe
+ * namespace that is not a string literal is not analysable.
+ * The public `resolveNeoMarker` of a classic checker is in the bindings.
+ */
 export function resolveNeoMarkerOf(syntax: Syntax, semantics: Semantics, node: NodeRef): NeoMarkerResolution {
   if (!syntax.is(node, 'CallExpression')) return null;
 
@@ -302,23 +283,20 @@ function recordedResolution(
   return lookup.getResolvedModule(sourceFile, moduleName, mode);
 }
 
-/** True when module resolution finds no file. A file with no types still counts as found. */
-function specifierResolvesToNoFile(syntax: Syntax, program: ts.Program, spec: ts.StringLiteral): boolean {
+/** Resolves a specifier from the disk. True when it names no file. */
+type NoFileOnDisk = (specifier: string, fromFile: string, options: ts.CompilerOptions, mode: ts.ResolutionMode) => boolean;
+
+/**
+ * True when module resolution finds no file. A file with no types still counts as found. The resolution the program
+ * recorded answers; a specifier it recorded none for is asked to `onDisk`.
+ */
+export function specifierResolvesToNoFile(syntax: Syntax, program: ts.Program, spec: ts.StringLiteral, onDisk: NoFileOnDisk): boolean {
   const sourceFile = syntax.sourceFileOf(spec) as ts.SourceFile;
   const specText = textOfName(syntax, spec);
   const mode = program.getModeForUsageLocation(sourceFile, spec);
   const recorded = recordedResolution(program, sourceFile, specText, mode);
   if (recorded !== undefined) return recorded.resolvedModule === undefined;
-  const compiler = TSContext.ts;
-  return compiler.resolveModuleName(
-    specText,
-    syntax.fileNameOf(sourceFile),
-    program.getCompilerOptions(),
-    compiler.sys,
-    undefined,
-    undefined,
-    mode,
-  ).resolvedModule === undefined;
+  return onDisk(specText, syntax.fileNameOf(sourceFile), program.getCompilerOptions(), mode);
 }
 
 /** True when the module the specifier names resolves to no file. */
@@ -386,18 +364,9 @@ function unresolvedOf(
  * The first call whose callee is a marker imported from a module that
  * resolution does not find. A type-only import is skipped. A specifier that
  * resolves to a file is not a hit, even when that file has no types.
+ * `noFile` says how a specifier resolves. The public `unresolvedMarkerCall` of a classic checker is in the bindings.
  */
-export function unresolvedMarkerCall(
-  checker: ts.TypeChecker,
-  sourceFile: ts.SourceFile,
-  program: ts.Program,
-): { call: ts.CallExpression; specifier: ts.StringLiteral; marker: NeoMarkerName } | undefined {
-  const syntax = TSContext.syntax();
-  return unresolvedMarkerIn(syntax, semanticsOf(checker), sourceFile, (spec) => specifierResolvesToNoFile(syntax, program, spec));
-}
-
-/** `unresolvedMarkerCall` for a caller that holds the reads of its checker and says how a specifier resolves. */
-function unresolvedMarkerIn(syntax: Syntax, semantics: Semantics, sourceFile: NodeRef, noFile: ResolvesToNoFile): UnresolvedMarker | undefined {
+export function unresolvedMarkerIn(syntax: Syntax, semantics: Semantics, sourceFile: NodeRef, noFile: ResolvesToNoFile): UnresolvedMarker | undefined {
   const calls: NodeRef[] = [];
   const collect = (node: NodeRef): void => {
     if (isKind<ts.CallExpression>(syntax, node, 'CallExpression')) calls.push(node);
@@ -414,12 +383,11 @@ function unresolvedMarkerIn(syntax: Syntax, semantics: Semantics, sourceFile: No
 }
 
 /** True when any call in the file resolves to a NeoSyringe marker. */
-export function sourceFileUsesMarker(checker: ts.TypeChecker, sourceFile: ts.SourceFile): boolean {
-  const syntax = TSContext.syntax();
+export function sourceFileUsesMarker(syntax: Syntax, semantics: Semantics, sourceFile: NodeRef): boolean {
   let found = false;
   const visit = (node: NodeRef): void => {
     if (found) return;
-    if (isKind<ts.CallExpression>(syntax, node, 'CallExpression') && resolveNeoMarkerWith(syntax, checker, node)) found = true;
+    if (isKind<ts.CallExpression>(syntax, node, 'CallExpression') && resolveNeoMarkerOf(syntax, semantics, node)) found = true;
     syntax.forEachChild(node, visit);
   };
   visit(sourceFile);
@@ -427,10 +395,9 @@ export function sourceFileUsesMarker(checker: ts.TypeChecker, sourceFile: ts.Sou
 }
 
 /**
- * Stable text for a non-analysable marker call. Includes file and line. A caller that holds the view of the node passes its
- * `syntax`: the default reads the classic module, which TypeScript 7.1 does not ship.
+ * Stable text for a non-analysable marker call. Includes file and line. `syntax` reads the view of the node.
  */
-export function formatUnsupportedMarker(node: NodeRef, syntax: Syntax = TSContext.syntax()): string {
+export function formatUnsupportedMarker(node: NodeRef, syntax: Syntax): string {
   const sourceFile = syntax.sourceFileOf(node);
   const position = syntax.spanOf(node).start;
   const { line, character } = syntax.positionOf(sourceFile, position);
@@ -442,7 +409,8 @@ export function formatUnsupportedMarker(node: NodeRef, syntax: Syntax = TSContex
 
 /**
  * The text of the error for the first call whose marker is imported from a module that resolution does not find, or `undefined`.
- * `tsconfig` names the project in the text. A classic view asks its program, a native view the session program it records.
+ * `tsconfig` names the project in the text. A classic view asks its program what it recorded, and reports nothing for a
+ * specifier it recorded no resolution for; a native view asks the session program it records.
  */
 export function unresolvedMarkerText(view: ProgramView, file: SourceFileRef, tsconfig: string): string | undefined {
   const hit = unresolvedMarkerOf(view, file);
@@ -460,15 +428,22 @@ export function unresolvedMarkerText(view: ProgramView, file: SourceFileRef, tsc
 
 /** The first marker call of the file whose import resolves to no file, read from the program that the view records. */
 function unresolvedMarkerOf(view: ProgramView, file: SourceFileRef): UnresolvedMarker | undefined {
+  const noFile = noFileOf(view, file);
+  return noFile && unresolvedMarkerIn(view.syntax, view.semantics, file, noFile);
+}
+
+/** How the program behind the view says that a specifier of `file` names no file, or `undefined` when it cannot say. */
+function noFileOf(view: ProgramView, file: SourceFileRef): ResolvesToNoFile | undefined {
   const program = programOf<ts.Program>(view);
-  const checkerOf: unknown = Reflect.get(program, 'getTypeChecker');
-  if (typeof checkerOf === 'function') return unresolvedMarkerCall(checkerOf.call(program) as ts.TypeChecker, file as ts.SourceFile, program);
+  if (typeof Reflect.get(program, 'getTypeChecker') === 'function') {
+    return (spec) => specifierResolvesToNoFile(view.syntax, program, spec, () => false);
+  }
   // A native program: the compiler process resolves the specifier, from the node of the import.
   const resolve: unknown = Reflect.get(program, 'getResolvedModuleFromModuleSpecifier');
   if (typeof resolve !== 'function') return undefined;
   const fileName = view.syntax.fileNameOf(file);
-  return unresolvedMarkerIn(view.syntax, view.semantics, file, (spec) => {
+  return (spec) => {
     const resolved = resolve.call(program, spec, fileName) as { resolvedFileName?: string } | undefined;
     return resolved?.resolvedFileName === undefined;
-  });
+  };
 }

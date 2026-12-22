@@ -1,12 +1,16 @@
 {
   "record": "contributing/adr/0001-core-layers.md",
   "layers": [
-    { "name": "model", "paths": ["packages/core/src/model"], "imports": [] },
+    { "name": "model", "paths": ["packages/core/src/model", "packages/core/src/typescriptSupport.ts"], "imports": [] },
     { "name": "compiler", "paths": ["packages/core/src/compiler"], "imports": ["model"] },
     { "name": "generator", "paths": ["packages/core/src/generator"], "imports": ["model"] },
     { "name": "analyzer", "paths": ["packages/core/src/analyzer"], "imports": ["model", "compiler"] },
     { "name": "app", "paths": ["packages/core/src/app"], "imports": ["model", "compiler", "analyzer", "generator"] },
-    { "name": "bindings", "paths": ["packages/core/src/bindings"], "imports": ["model", "compiler", "app"] }
+    {
+      "name": "bindings",
+      "paths": ["packages/core/src/bindings", "packages/core/src/TSContext.ts", "packages/core/src/resolveProjectConfig.ts", "packages/core/src/analyzer/index.ts"],
+      "imports": ["model", "compiler", "app", "analyzer"]
+    }
   ],
   "typescript": {
     "allowed": [

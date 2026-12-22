@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { TokenResolverService } from '../../src/analyzer/shared/TokenResolverService';
+import { TokenResolverService } from '../../src/analyzer/index';
 import type { ILogger } from '../../src/analyzer/shared';
 import * as ts from 'typescript';
 

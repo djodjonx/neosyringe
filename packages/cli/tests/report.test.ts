@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import path from 'node:path';
-import { Analyzer } from '../../core/src/analyzer/Analyzer.js';
+import { Analyzer } from '../../core/src/analyzer/index.js';
 import { parseArgs, buildJsonReport, findUsageError } from '../src/report';
 
 // buildJsonReport cases build a TypeScript program in process. One took 2.1 s under TypeScript 6

@@ -1,5 +1,4 @@
 import type * as ts from 'typescript';
-import { TSContext } from '../../TSContext';
 import type { Syntax } from '../../compiler';
 
 /** Where a registration error sits: the file, the 0-based line and character of the node start, and the end offset of the node. */
@@ -34,7 +33,7 @@ export class UnsupportedContainerShapeError extends Error {
     message: string,
     node: ts.Node,
     sourceFile: ts.SourceFile,
-    syntax: Syntax = TSContext.syntax()
+    syntax: Syntax
   ) {
     super(message);
     this.name = 'UnsupportedContainerShapeError';

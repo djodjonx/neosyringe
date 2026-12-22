@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Analyzer } from '../../src/analyzer/Analyzer';
+import type { Analyzer } from '../../src/analyzer/index';
 import type * as ts from 'typescript';
 import type { DependencyGraph, DependencyNode } from '../../src/model/graph';
 import { HEAD, analyzerOf } from './plain-facts/analyze';

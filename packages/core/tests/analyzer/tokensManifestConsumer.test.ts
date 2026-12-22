@@ -6,7 +6,7 @@ import * as ts from 'typescript';
 import { textAt, tsPath } from '../helpers/tsPath';
 import { NeoTokenError } from '../../src/analyzer/errors/NeoTokenError';
 import { HashUtils } from '../../src/analyzer/shared/HashUtils';
-import { TokenResolverService } from '../../src/analyzer/shared/TokenResolverService';
+import { TokenResolverService } from '../../src/analyzer/index';
 import {
   TOKEN_MANIFEST_REMEDY,
   declaredTokenName,

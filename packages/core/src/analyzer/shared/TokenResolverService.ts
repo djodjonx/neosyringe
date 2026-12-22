@@ -1,6 +1,5 @@
 import type * as ts from 'typescript';
 import type { Syntax } from '../../compiler';
-import { TSContext } from '../../TSContext';
 import { INTERFACE_TOKEN_UNFOLLOWED, NeoTokenError } from '../errors/NeoTokenError';
 import type { TokenId } from '../types';
 import { HashUtils } from './HashUtils';
@@ -13,6 +12,13 @@ import type { ManifestCache, PackageCopies, PublishedTokenRef } from './tokensMa
 import type { Semantics, SymbolRef, TypeRef } from '../../compiler';
 import { declarationNodes, valueDeclarationNode } from './plainFacts';
 
+export interface TokenResolverOptions {
+  /** A test seam for the hash of a descriptor. */
+  hash?: (value: string) => string;
+  /** The reads on the tree the nodes come from. */
+  syntax: Syntax;
+}
+
 /**
  * Service for resolving TypeScript nodes to token IDs.
  *
@@ -24,7 +30,8 @@ import { declarationNodes, valueDeclarationNode } from './plainFacts';
  *
  * @example
  * ```typescript
- * const service = new TokenResolverService(checker, root);
+ * // The public entry also takes a classic checker, and then needs no `syntax`.
+ * const service = new TokenResolverService(semantics, root, undefined, { syntax });
  *
  * // Resolve a variable reference
  * const resolved = service.resolveToInitializer(tokenNode);
@@ -49,24 +56,21 @@ export class TokenResolverService {
   /** First installed copy of a package type, and one read per package.json. This instance only. */
   private readonly packageCopies: PackageCopies = { types: new Map(), versions: new Map() };
 
-  private readonly semantics: Semantics;
-
-  /** A checker is read through `TSContext.semantics`; a caller that holds the reads (the analysis) passes them and no checker. */
+  /** The reads come from the caller: the public entry reads them from a classic checker (bindings). */
   constructor(
-    checker: ts.TypeChecker | Semantics,
+    private readonly semantics: Semantics,
     private readonly root: string,
     private readonly logger: ILogger = consoleLogger,
-    options?: { hash?: (value: string) => string; syntax?: Syntax },
+    options: TokenResolverOptions,
   ) {
-    // The tree is read through the syntax of the view the nodes come from: the one of the active compiler module is the classic one.
-    this.syntax = options?.syntax ?? TSContext.syntax();
-    this.semantics = 'symbolAt' in checker ? checker : TSContext.semantics(checker);
-    this.hashFn = options?.hash;
+    // The tree is read through the syntax of the view the nodes come from.
+    this.syntax = options.syntax;
+    this.hashFn = options.hash;
   }
 
-  /** A service over reads the caller already holds. */
-  static of(semantics: Semantics, root: string, logger?: ILogger, options?: { hash?: (value: string) => string; syntax?: Syntax }): TokenResolverService {
-    return new TokenResolverService(semantics, root, logger, options);
+  /** A service over reads the caller already holds. `this`: the public entry's class also completes the arguments here. */
+  static of(semantics: Semantics, root: string, logger: ILogger | undefined, options: TokenResolverOptions): TokenResolverService {
+    return new this(semantics, root, logger, options);
   }
 
   /**
@@ -98,7 +102,7 @@ export class TokenResolverService {
     throw new NeoTokenError('NEO_TOKEN_COLLISION', `NEO_TOKEN_COLLISION: ${previous} <> ${owner}`);
   }
 
-  /** Canonical descriptor. Same text as `canonicalDescriptor`, and nothing is claimed. */
+  /** Canonical descriptor. Same text as `canonicalDescriptorWith`, and nothing is claimed. */
   describeType(type: TypeRef): string {
     return canonicalDescriptorWith(this.syntax, this.semantics, type, this.root);
   }

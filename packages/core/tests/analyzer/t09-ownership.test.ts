@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import { analysisContext } from '../helpers/analysisContext';
 
 function createProgram(fileName: string, content: string): ts.Program {

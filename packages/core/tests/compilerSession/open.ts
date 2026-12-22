@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as ts from 'typescript';
 import { expect } from 'vitest';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import { diskFiles } from '../../src/app/diskFiles';
 import { createClassicBinding } from '../../src/bindings/typescript-classic';
 import { createNativeBinding } from '../../src/bindings/typescript-native';

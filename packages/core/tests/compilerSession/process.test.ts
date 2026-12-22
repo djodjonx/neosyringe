@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import { createNativeBinding } from '../../src/bindings/typescript-native';
 import { CompilerSessionClosedError, CompilerViewClosedError } from '../../src/compiler';
 import { analyse, aliveNow, container, exited, mkdtempProject, openProject, pidOf, registered, releaseProjects } from './open';

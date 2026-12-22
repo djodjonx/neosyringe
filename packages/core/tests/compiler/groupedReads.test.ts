@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { NodeRef, ProgramView } from '../../src/compiler';
-import { Analyzer } from '../../src/analyzer/Analyzer';
+import { Analyzer } from '../../src/analyzer/index';
 import { planFileTransform, type FilePlan } from '../../src/app/planFileTransform';
 import type { NativeProgram } from '../../src/bindings/typescript-native';
 import { createNativeBinding } from '../../src/bindings/typescript-native';

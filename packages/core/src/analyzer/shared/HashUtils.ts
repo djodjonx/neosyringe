@@ -2,9 +2,8 @@ import * as crypto from 'node:crypto';
 import * as path from 'node:path';
 import type { ts } from './plainFacts';
 
-import { TSContext } from '../../TSContext';
 import { relativeToRoot } from './projectRelative';
-import type { SymbolRef } from '../../compiler';
+import type { SymbolRef, Syntax } from '../../compiler';
 
 /**
  * Utilities for generating deterministic hashes used in token ID generation.
@@ -22,7 +21,7 @@ import type { SymbolRef } from '../../compiler';
  * @example
  * ```typescript
  * // Generate token ID for a symbol
- * const tokenId = HashUtils.generateTokenId(symbol, sourceFile, root);
+ * const tokenId = HashUtils.generateTokenId(symbol, sourceFile, root, syntax);
  * // Returns: "ILogger_a1b2c3d4"
  *
  * // Generate container ID
@@ -109,18 +108,19 @@ export class HashUtils {
    * @param symbol - TypeScript symbol to generate ID for
    * @param sourceFile - Source file containing the symbol
    * @param root - The project root the file is measured from
+   * @param syntax - The reads on the tree the file comes from
    * @returns Unique token ID
    *
    * @example
    * ```typescript
    * // File: src/services/Logger.ts
    * interface ILogger { }
-   * const tokenId = HashUtils.generateTokenId(loggerSymbol, sourceFile, root);
+   * const tokenId = HashUtils.generateTokenId(loggerSymbol, sourceFile, root, syntax);
    * // Returns: "ILogger_a1b2c3d4"
    *
    * // File: src/shared/Logger.ts
    * interface ILogger { }
-   * const tokenId = HashUtils.generateTokenId(loggerSymbol, sourceFile, root);
+   * const tokenId = HashUtils.generateTokenId(loggerSymbol, sourceFile, root, syntax);
    * // Returns: "ILogger_x9y8z7w6" (different file = different hash)
    * ```
    */
@@ -133,9 +133,9 @@ export class HashUtils {
     return full.slice(0, 8);
   }
 
-  static generateTokenId(symbol: SymbolRef, sourceFile: ts.SourceFile, root: string): string {
+  static generateTokenId(symbol: SymbolRef, sourceFile: ts.SourceFile, root: string, syntax: Syntax): string {
     const { name } = symbol;
-    const hash = this.hashFilePath(TSContext.syntax().fileNameOf(sourceFile), root);
+    const hash = this.hashFilePath(syntax.fileNameOf(sourceFile), root);
     return `${name}_${hash}`;
   }
 

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
-import { Analyzer } from '../../core/src/analyzer/Analyzer.js';
+import { Analyzer } from '../../core/src/analyzer/index.js';
 import type { AnalysisError, DependencyGraph } from '../../core/src/analyzer/types.js';
 import { createFastProgram, warmLibCache } from '../../core/tests/fastProgram';
 import { attributeErrors, containerLookupOf } from '../../core/src/analyzer/errors';

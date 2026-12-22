@@ -9,21 +9,24 @@ Core is cut into layers, lowest first. A layer may import itself and the layers 
 
 | Layer | Folder | May import |
 |---|---|---|
-| `model` | `packages/core/src/model` | nothing in core |
+| `model` | `packages/core/src/model`, `packages/core/src/typescriptSupport.ts` | nothing in core |
 | `compiler` | `packages/core/src/compiler` | `model` |
 | `generator` | `packages/core/src/generator` | `model` |
 | `analyzer` | `packages/core/src/analyzer` | `model`, `compiler` |
 | `app` | `packages/core/src/app` | `model`, `compiler`, `analyzer`, `generator` |
-| `bindings` | `packages/core/src/bindings` | `model`, `compiler`, `app` |
+| `bindings` | `packages/core/src/bindings`, `packages/core/src/TSContext.ts`, `packages/core/src/resolveProjectConfig.ts`, `packages/core/src/analyzer/index.ts` | `model`, `compiler`, `app`, `analyzer` |
 
+- `bindings` holds every step from a host program, checker or node to the port types. The analyzer takes those types
+  from its caller: it never asks `TSContext.ts` for them, and nothing is registered for it to read.
+  `analyzer/index.ts`, the public entry, is in `bindings`: it exports the classic step under the public name.
 - `typescript` may be imported only under `packages/core/src/bindings`, in `packages/unplugin/src/transformer.ts`,
   in `packages/unplugin/src/bin/neosyringe-tsc-guard.ts` and in `packages/lsp/src` (TypeScript loads those hosts itself).
 - Host packages (`cli`, `lsp`, `neosyringe`, `ui`, `unplugin`, `vscode-extension`) import core only through its public
   sub-paths: `@djodjonx/neosyringe-core/analyzer`, `/context`, `/generator`. Anything else is a `host -> core internals`
   violation.
-- `model`, `compiler`, `app` and `bindings` do not exist yet. The rules are written for them now.
 - A production file of `packages/core/src` that is in no layer fails the check (`unlayeredFiles`). A layer is a folder
-  or a single file, the longest prefix decides. An import into or from an unlayered file is no violation.
+  or a single file, the longest prefix decides. An import from or into an unlayered core file is a violation too, on top
+  of `unlayeredFiles`: `<layer> -> unlayered`, `unlayered -> <layer>`, `unlayered -> unlayered`.
 - Test files (`*.test.ts`), declaration files and files outside `packages/*/src` are not scanned.
 
 ## How it is measured
@@ -37,7 +40,8 @@ as `.ts`, `<path>.ts`, `<path>/index.ts`). One edge per imported module, however
 
 Report (`measure(root)`, printed by `--json`, stored sorted in `architecture/baseline.json`):
 
-- `layerViolations`: `{from, to, rule}`, `rule` is `<layer> -> <layer>` or `host -> core internals`.
+- `layerViolations`: `{from, to, rule}`, `rule` is `<layer> -> <layer>` (a side in no layer reads `unlayered`) or
+  `host -> core internals`.
 - `typescriptImports`, `unlayeredFiles`: files.
 - `globalCompilerReads`: `TSContext.ts` property reads (the class imported from `TSContext.ts` or from
   `@djodjonx/neosyringe-core/context`, local alias followed). `ambientRootReads`: `projectRoot`, `knownProjectRoot`,

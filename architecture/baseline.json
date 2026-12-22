@@ -1,7 +1,6 @@
 {
   "layerViolations": [],
   "typescriptImports": [
-    "packages/core/src/analyzer/Analyzer.ts",
     "packages/core/src/analyzer/collectors/resolutionUsages.ts",
     "packages/core/src/analyzer/errors/NeoTokenError.ts",
     "packages/core/src/analyzer/errors/registrationErrors.ts",
@@ -10,11 +9,7 @@
     "packages/core/src/analyzer/shared/plainFacts.ts",
     "packages/core/src/analyzer/snapshot.ts"
   ],
-  "unlayeredFiles": [
-    "packages/core/src/TSContext.ts",
-    "packages/core/src/resolveProjectConfig.ts",
-    "packages/core/src/typescriptSupport.ts"
-  ],
+  "unlayeredFiles": [],
   "globalCompilerReads": 1,
   "ambientRootReads": 0,
   "longFunctions": [
@@ -46,25 +41,9 @@
       "Program": {
         "getModeForUsageLocation": 1
       },
-      "ResolvedModuleWithFailedLookupLocations": {
-        "resolvedModule": 1
-      },
-      "ScriptKind": {
-        "TS": 1
-      },
       "ScriptReferenceHost": {
         "getCompilerOptions": 2,
         "getSourceFile": 1
-      },
-      "ScriptTarget": {
-        "Latest": 1
-      },
-      "ts": {
-        "ScriptKind": 1,
-        "ScriptTarget": 1,
-        "createSourceFile": 1,
-        "resolveModuleName": 1,
-        "sys": 1
       }
     },
     "bindings": {

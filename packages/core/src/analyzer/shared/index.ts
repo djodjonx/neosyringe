@@ -12,8 +12,8 @@ export { literalTokenList } from './literalTokenList';
 export type { LiteralTokenList } from './literalTokenList';
 export {
   TOKEN_DESCRIPTOR_SCHEMA,
-  canonicalDescriptor,
-  canonicalParts,
+  canonicalDescriptorWith,
+  canonicalPartsWith,
 } from './tokenDescriptor';
 export {
   TOKENS_MANIFEST_SCHEMA_VERSION,
@@ -30,9 +30,9 @@ export type {
 export {
   formatUnsupportedMarker,
   NEO_SYRINGE_SPECIFIER,
-  resolveNeoMarker,
+  resolveNeoMarkerOf,
   sourceFileUsesMarker,
-  unresolvedMarkerCall,
+  unresolvedMarkerIn,
 } from './markerProvenance';
 export type { NeoMarkerName, NeoMarkerResolution } from './markerProvenance';
 export type { ILogger } from './Logger';

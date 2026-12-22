@@ -2,7 +2,6 @@ import * as path from 'node:path';
 import type { ts } from './plainFacts';
 import { declarationNodes } from './plainFacts';
 import type { Syntax } from '../../compiler';
-import { TSContext } from '../../TSContext';
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { relativeToRoot } from './projectRelative';
 import { child, parent, textOfName } from './syntaxReads';
@@ -82,14 +81,9 @@ export interface CanonicalOptions {
 }
 
 /**
- * Canonical text for `type`, built before any hash and before any registry write.
+ * Canonical text for `type`, built before any hash and before any registry write. The tree is read through `syntax`.
  * An unsupported form throws {@link NeoTokenError} here, not a marker string.
  */
-export function canonicalDescriptor(semantics: Semantics, type: TypeRef, root: string): string {
-  return canonicalDescriptorWith(TSContext.syntax(), semantics, type, root);
-}
-
-/** `canonicalDescriptor`, reading the tree through `syntax`. */
 export function canonicalDescriptorWith(syntax: Syntax, semantics: Semantics, type: TypeRef, root: string): string {
   return canonicalPartsWith(syntax, semantics, type, { root }).descriptor;
 }
@@ -99,12 +93,7 @@ interface CanonicalState extends CanonicalOptions {
   syntax: Syntax;
 }
 
-/** Declaration name plus the canonical descriptor. */
-export function canonicalParts(semantics: Semantics, type: TypeRef, options: CanonicalOptions): CanonicalParts {
-  return canonicalPartsWith(TSContext.syntax(), semantics, type, options);
-}
-
-/** `canonicalParts`, reading the tree through `syntax`. */
+/** Declaration name plus the canonical descriptor. The tree is read through `syntax`. */
 export function canonicalPartsWith(
   syntax: Syntax,
   semantics: Semantics,
