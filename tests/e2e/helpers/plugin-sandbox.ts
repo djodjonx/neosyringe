@@ -59,7 +59,7 @@ export function buildSandbox(compiler: Compiler): Sandbox {
       cpSync(path.join(source, 'dist'), path.join(target, 'dist'), { recursive: true });
     }
     const own = path.join(REPO, 'packages/unplugin/node_modules');
-    for (const name of ['unplugin', 'vite', '@jridgewell/trace-mapping']) {
+    for (const name of ['unplugin', 'vite', 'rollup', '@jridgewell/trace-mapping']) {
       mkdirSync(path.dirname(path.join(modules, name)), { recursive: true });
       symlinkSync(realpathSync(path.join(own, name)), path.join(modules, name), 'dir');
     }

@@ -27,6 +27,8 @@ import { PROJECTS, REPO, capture, doctorEnvironment, normalize, stored, treeOf, 
 // B3 a stack trace names the original line
 // B4 `build` with one and two missing dependencies prints the report and writes no file
 // B7 a type error follows noEmitOnError
+// Line watch-recovers-387 (#387):
+// A10 `build` with a killed compiler prints one message
 //
 // The CLI is the built `dist/index.mjs`, copied with core, ui and the plugin into a temporary `node_modules` whose `typescript` is the 7.1.2
 // package of core (`typescript-native`). It resolves its compiler beside itself: it reads 7.1.2 there, whatever the workspace holds.
@@ -453,6 +455,60 @@ it('a stack trace names the original line', { timeout: SLOW }, () => {
   const plain = firstFrame('plain');
   expect(path.relative(directory, plain.file).split(path.sep).join('/'), 'plain: file').toBe('src/plain.ts');
   expect(plain.line, 'plain: line').toBe(lineOf(path.join(directory, 'src/plain.ts'), "throw new Error('plain boom')"));
+});
+
+/**
+ * Preloaded in the CLI: it kills the process that is asked to emit, as the request leaves, and writes which processes were
+ * started and which one was killed. Only the session emits: the shared process of the binding is the first one started.
+ */
+const KILL_AT_EMIT = `
+import childProcess from 'node:child_process';
+import fs from 'node:fs';
+
+const report = { spawned: [], killed: null };
+const owners = new Map();
+const save = () => fs.writeFileSync(process.env.KILL_REPORT, JSON.stringify(report));
+const spawn = childProcess.spawn;
+childProcess.spawn = (...args) => {
+  const child = spawn(...args);
+  report.spawned.push(child.pid);
+  owners.set(child.stdin?._handle?.fd, child.pid);
+  save();
+  return child;
+};
+const writeSync = fs.writeSync;
+fs.writeSync = (fd, data, ...rest) => {
+  const pid = owners.get(fd);
+  const [offset = 0, length = data.length] = rest;
+  if (report.killed === null && pid !== undefined && Buffer.isBuffer(data) && data.subarray(offset, offset + length).includes('emitToString')) {
+    report.killed = pid;
+    save();
+    process.kill(pid, 'SIGKILL');
+  }
+  return writeSync(fd, data, ...rest);
+};
+`;
+
+// The preload finds the pipe of a process by its file descriptor, which the named pipe of Windows does not give.
+it.skipIf(process.platform === 'win32')('build with a killed compiler prints one message', { timeout: SLOW }, () => {
+  const directory = copyOf(SETUP_TSC);
+  const preload = path.join(directory, 'kill-at-emit.mjs');
+  const report = path.join(directory, 'killed.json');
+  writeFileSync(preload, KILL_AT_EMIT);
+  const built = spawnSync(process.execPath, ['--import', pathToFileURL(preload).href, cliEntry, 'build'], {
+    cwd: directory,
+    encoding: 'utf8',
+    timeout: ENDS_BEFORE,
+    env: { ...process.env, KILL_REPORT: report },
+  });
+
+  const { spawned, killed } = JSON.parse(readFileSync(report, 'utf8')) as { spawned: number[]; killed: number | null };
+  expect({ processes: spawned.length, killedTheSession: killed === spawned[1] }).toEqual({ processes: 2, killedTheSession: true });
+  expect(built.stderr.trimEnd().split('\n'), 'one message, no stack').toEqual([
+    expect.stringMatching(/^❌ The compiler process failed in session\.emit: /),
+  ]);
+  expect(built.status, 'exit code').toBe(1);
+  expect(filesUnder(path.join(directory, 'dist')), 'no file written').toEqual([]);
 });
 
 it('build with one and two missing dependencies prints the report and writes no file', { timeout: SLOW }, () => {
