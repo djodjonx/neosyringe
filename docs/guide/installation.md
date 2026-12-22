@@ -14,7 +14,7 @@ TypeScript 7 is not supported outside `~7.1.2` ([report](https://github.com/djod
 |---|---|
 | `@djodjonx/neosyringe` | Runtime API. Your code imports it. |
 | `@djodjonx/neosyringe-plugin` | Build plugin. Only your build config imports it. |
-| `@djodjonx/neosyringe-core` | Internal analyzer. Do not import it. |
+| `@djodjonx/neosyringe-core` | Internal analyzer. Do not import it. No compatibility promise between versions. The packages that use it pin one exact version. |
 
 ::: code-group
 

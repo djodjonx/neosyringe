@@ -20,15 +20,23 @@ gh pr merge <n> --squash --subject "<titre de la pull request>"
 - La règle est celle de `@commitlint/config-conventional` (`commitlint.config.cjs:2`). `@commitlint/cli` est une dépendance de développement de la racine (`package.json:38`).
 - En local, le hook `.husky/commit-msg` lance commitlint sur chaque message de commit (`.husky/commit-msg:1`). Il ne voit pas le titre de squash.
 - En CI, le job requis `pr-title` de `.github/workflows/ci.yml` lance `scripts/ci/pr-title.mjs`. Sur une pull request, il vérifie le titre. Il tourne de nouveau quand le titre est modifié : l'événement `pull_request` inclut le type `edited`.
-- Sur un push vers `main`, le même job ne vérifie que le sujet du dernier commit (`git log -1`). Il tourne après la fusion : il signale, il ne bloque pas. Avec un merge commit ou un rebase, les autres sujets arrivent sur `main` sans contrôle du marqueur, et release-please les lit.
+- Sur un push vers `main`, le même job ne vérifie le format que du sujet du dernier commit (`git log -1`). Il cherche le marqueur `!` sur tous les sujets du push. Il tourne après la fusion : il signale, il ne bloque pas. Avec un merge commit ou un rebase, le format des autres sujets n'est pas contrôlé avant leur arrivée sur `main`, et release-please les lit.
 
-Format : `type(scope): description`, par exemple `fix(core): ...` ou `feat(cli): ...`. Un `fix` donne un patch, un `feat` une version mineure, un `!` une rupture (section 3).
+Format : `type(scope): description`, par exemple `fix(core): ...` ou `feat(cli): ...`. Un `fix` donne un patch, un `feat` une version mineure, un `!` une rupture (section 3). Pour `packages/core`, les trois donnent une version mineure (section 3).
 
 ## 2. Marqueur de rupture
 
-Une ligne de `contributing/release/breaking-changes.md` qui porte un id `(MG-nn)` décrit une rupture (`contributing/release/breaking-changes.md:33`).
+Le marqueur `!` veut dire : un développeur d'application doit agir. Un changement est une rupture quand un projet qui n'importe que les paquets documentés doit changer son code, sa configuration ou sa CI.
+
+`contributing/release/breaking-changes.md` a deux sortes de lignes :
+
+- La ligne utilisateur `MG-nn` : ce projet doit agir. Une ligne qui porte un id `(MG-nn)` décrit une rupture (`contributing/release/breaking-changes.md:33`).
+- La ligne interne `IN-nn` : le changement casse seulement l'intérieur du dépôt. Elle va dans la section « Internal rows », à la fin du fichier. Le titre n'a pas de `!`.
+
+Règles vérifiées :
 
 - Une pull request qui ajoute une ligne `MG-nn` à `contributing/release/breaking-changes.md` doit avoir un titre `type(scope)!: ...`. Sans le `!`, le job `pr-title` refuse la pull request.
+- Un titre avec `!` sans nouvelle ligne `MG-nn` est refusé aussi. Sur un push, un `!` sur l'un des sujets demande de même une nouvelle ligne `MG-nn`.
 - La même pull request ajoute l'entrée `**Breaking** [MG-nn]` de même id dans `contributing/release/candidate-changelog.md` (`contributing/release/candidate-changelog.md:5`). `tests/ci/changelog-migration.test.ts` vérifie les deux sens.
 
 ## 3. La pull request de release
@@ -40,14 +48,16 @@ Tant que la pull request de release n'est pas fusionnée, release-please ouvre u
 - le fichier CHANGELOG.md de chacun des sept paquets, par exemple `packages/core/CHANGELOG.md` (`.release-please-manifest.json:2-8`) ;
 - leurs nouvelles versions, dans les `package.json` et dans `.release-please-manifest.json` (`.release-please-manifest.json:1-9`). Le plugin `node-workspace` met aussi à jour les dépendances entre paquets du workspace (plugin déclaré dans `release-please-config.json`).
 
-Règle de version, avec `"bump-minor-pre-major": true` à la racine de `release-please-config.json` :
+`packages/core` porte `"versioning": "always-bump-minor"` dans `release-please-config.json` : un `!` ou un `feat` donne une version mineure, et un `fix` donne aussi une version mineure (`5.0.0` -> `5.1.0`). Core ne promet aucune compatibilité entre deux versions : les paquets qui l'utilisent épinglent une version exacte (`workspace:*`, vérifié par `scripts/ci/core-pin.mjs`).
+
+Règle de version des six autres paquets, avec `"bump-minor-pre-major": true` à la racine de `release-please-config.json` :
 
 | Version actuelle | Commit avec `!` | Exemple |
 |---|---|---|
 | `0.x` | version mineure | `0.3.0` -> `0.4.0` |
 | `>= 1.0` | version majeure | `3.2.0` -> `4.0.0` |
 
-Aujourd'hui `packages/core` est en `3.2.0` et les six autres paquets sont en `0.x` (`.release-please-manifest.json:2-8`). Une plage `^0.3.0` n'accepte pas `0.4.0` : un consommateur ne reçoit pas une rupture sans le demander.
+Aujourd'hui `packages/core` est au-dessus de `1.0` et les six autres paquets sont en `0.x` (`.release-please-manifest.json:2-8`). Une plage `^0.3.0` n'accepte pas `0.4.0` : un consommateur ne reçoit pas une rupture sans le demander.
 
 ### Les `release-as`
 
