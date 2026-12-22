@@ -56,8 +56,8 @@ jobs:
             comparison.txt
 
   # Native analysis cost over classic on the large project (contributing/benchmarks/analysis-budget.md). Not a required check.
-  # The ratio follows the CPU model of the runner: twelve machines measure, three fresh bench processes each, and the job
-  # `Analysis budget` gives one verdict on the 36 ratios.
+  # The ratio follows the CPU model of the runner: 16 machines measure, 5 fresh bench processes each (generated project only,
+  # no golden corpus), and the job `Analysis budget` gives one verdict on the 80 ratios.
   analysis-measure:
     name: Analysis measure
     runs-on: ubuntu-latest
@@ -65,7 +65,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        machine: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
