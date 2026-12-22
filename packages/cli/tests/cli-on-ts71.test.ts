@@ -509,6 +509,7 @@ it.skipIf(process.platform === 'win32')('build with a killed compiler prints one
   ]);
   expect(built.status, 'exit code').toBe(1);
   expect(filesUnder(path.join(directory, 'dist')), 'no file written').toEqual([]);
+  for (const pid of spawned) expect(() => process.kill(pid, 0), `compiler process ${pid} is gone`).toThrow();
 });
 
 it('build with one and two missing dependencies prints the report and writes no file', { timeout: SLOW }, () => {
