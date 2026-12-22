@@ -12,6 +12,7 @@ import {
   noteFileParsed,
   releaseGraphCache,
 } from './analysisCache';
+import { keepLines } from './bunLines';
 import { classifyWatchChange, isEnvironmentFile, type RevisionCache, type WatchEvent } from './invalidation';
 import type { FoldedLayout } from './foldedMap';
 import { applyMappedEdits, type MapSource } from './text/edits';
@@ -152,6 +153,8 @@ export interface SessionInput {
   foldSources?: boolean;
   /** The SourceFile `transform` already parsed. The import filter does not parse this file again. */
   filterSource?: ParsedFile;
+  /** Bun reads no map of a plugin: each edit keeps the line breaks of the text it replaces (`bunLines.ts`). */
+  keepLines?: boolean;
 }
 
 export interface SessionOutput {
@@ -530,7 +533,8 @@ function applyPlan(input: SessionInput, plan: Extract<FilePlan, { kind: 'transfo
     name: siblingSourceName(input.id, plan.file, copy.file),
     text: copy.text,
   }));
-  const edited = applyMappedEdits(input.code, plan.edits, input.id, extras, { fold: input.foldSources });
+  const edits = input.keepLines ? keepLines(input.code, plan.edits, programFileName(input.id)) : plan.edits;
+  const edited = applyMappedEdits(input.code, edits, input.id, extras, { fold: input.foldSources });
   return { code: edited.code, map: edited.map, folded: edited.folded };
 }
 

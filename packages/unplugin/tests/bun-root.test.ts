@@ -73,4 +73,54 @@ describe('the project root on Bun', () => {
 
     expect(transformed(plugin, file)).toContain('class NeoContainer');
   });
+
+  it('the entry points give the root when the config has none', () => {
+    const cwd = workingDirectory();
+    const file = projectIn(cwd, 'app', 'src/main.ts');
+    write(path.join(cwd, 'app/jobs/worker.ts'), '');
+    const plugin = pluginOf('bun');
+
+    // Relative entry points start at the working directory; the tsconfig is above their common directory.
+    plugin.bun?.setup?.({ config: { entrypoints: ['app/src/main.ts', 'app/jobs/worker.ts'] } });
+
+    expect(transformed(plugin, file)).toContain('class NeoContainer');
+  });
+
+  it('a relative project keeps the working directory', () => {
+    const cwd = workingDirectory();
+    const file = projectIn(cwd, 'app');
+    projectIn(cwd, 'other');
+    const plugin = pluginOf('bun', { project: 'app/tsconfig.json' });
+
+    plugin.bun?.setup?.({ config: { root: 'other', entrypoints: ['other/main.ts'] } });
+
+    expect(transformed(plugin, file)).toContain('class NeoContainer');
+  });
+
+  it('a build with no tsconfig forgets the root of the one before', () => {
+    const cwd = workingDirectory();
+    const file = projectIn(cwd, 'app');
+    write(path.join(cwd, 'bare/main.ts'), '');
+    const plugin = pluginOf('bun');
+
+    plugin.bun?.setup?.({ config: { entrypoints: ['app/main.ts'] } });
+    plugin.bun?.setup?.({ config: { entrypoints: ['bare/main.ts'] } });
+
+    expect(transformed(plugin, file)).toContain(`Could not find tsconfig.json in ${cwd}`);
+  });
+});
+
+describe('the other bundlers', () => {
+  it.each(['esbuild', 'rollup'] as const)('%s output is unchanged: its lines are not counted', (framework) => {
+    const cwd = workingDirectory();
+    const file = projectIn(cwd, '.');
+    const code = `${SOURCE}interface Named { name: string }\nexport const id = useInterface<\n  Named\n>();\n`
+      .replace('{ defineBuilderConfig }', '{ defineBuilderConfig, useInterface }');
+
+    const output = transformed(pluginOf(framework), file, code);
+
+    // On Bun the two lines the call lost would be written back before the `;`.
+    expect(output).toMatch(/export const id = "[^"\n]+";/);
+    expect(output.split('\n').length).toBeGreaterThan(code.split('\n').length + 20);
+  });
 });

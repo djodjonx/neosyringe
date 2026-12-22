@@ -303,7 +303,7 @@ jobs:
     name: Required checks
     runs-on: ubuntu-latest
     if: always()
-    needs: [test, security, e2e, consumer-types, distribution, typescript-6, typescript-7-1, workflow-lint, pr-title, windows-core, windows-packages, windows-e2e, docs]
+    needs: [test, security, e2e, consumer-types, distribution, typescript-6, typescript-7-1, workflow-lint, pr-title, windows-core, windows-packages, windows-e2e, bun, docs]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -448,6 +448,33 @@ jobs:
       # tests/e2e/helpers/expect-binding.ts fails each file whose core does not select this binding.
       - name: Run the e2e suite on TypeScript 7.1.2
         run: NEOSYRINGE_EXPECT_BINDING=typescript-native pnpm test:e2e
+
+  bun:
+    name: Bun (${{ matrix.bun }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        bun: [1.2.22, 1.5.0]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: 22
+
+      - name: Install Bun
+        run: npm install --global bun@${{ matrix.bun }}
+
+      - name: Build packages
+        run: pnpm build
+
+      # Real `Bun.build` on the built packages. A missing or another Bun fails the suite.
+      - name: Test the Bun build
+        run: pnpm exec vitest run tests/bun/
+        env:
+          NEOSYRINGE_EXPECT_BUN: ${{ matrix.bun }}
 
   examples:
     name: Framework examples

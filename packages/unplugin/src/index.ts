@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { createUnplugin, type UnpluginOptions } from 'unplugin';
 import { type ValidationMode } from '@djodjonx/neosyringe-core/analyzer';
+import { bunRoot, type BunBuildConfig } from './bunRoot';
 import { restoreBundle } from './foldedMap';
 import {
   endBuild,
@@ -37,6 +38,8 @@ export interface NeoSyringePluginOptions {
   /**
    * tsconfig to compile with. Resolved from the bundler root (Vite `root`, webpack/Rspack `context`,
    * esbuild `absWorkingDir`; Rollup: working directory). When omitted, the nearest tsconfig.json from that root.
+   * On Bun a relative path starts at the working directory. When omitted, the search starts at `root` of the build config,
+   * else at the common directory of the entry points, and goes upwards.
    */
   project?: string;
   /**
@@ -223,6 +226,12 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
       },
     },
     vite: viteHooks(host),
+    bun: {
+      // Bun hands no root to a plugin, and one instance may build several projects: each build reads its own.
+      setup(build: { config: BunBuildConfig }) {
+        if (host.project === undefined) host.flags.bundlerRoot = bunRoot(build.config);
+      },
+    },
   };
   if (!bundlerLoader) {
     plugin.transform = function transform(this: TransformHost, code: string, id: string) {
