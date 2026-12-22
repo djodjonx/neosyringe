@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 import { PUBLIC_URLS } from '../../docs/.vitepress/public-urls';
 import { fixHintOf } from '../../packages/core/src/analyzer/errors/actionableDiagnostic';
 import type { DiagnosticCode, DiagnosticReason } from '../../packages/core/src/analyzer/types';
@@ -441,6 +442,19 @@ describe('API reference', () => {
     expect(compatibilityProblemsOf(text.replace('`>=22.12.0`', '`>=22`'), packages, setupPages)).toEqual(['@djodjonx/neosyringe-plugin: the row says >=22, engines.node says >=22.12.0']);
     expect(compatibilityProblemsOf(text.replace(SUPPORTED_TYPESCRIPT.replaceAll('|', '\\|'), '~5.9.3'), packages, setupPages)).toEqual(['TypeScript: `~5.9.3` is not SUPPORTED_TYPESCRIPT']);
     expect(compatibilityProblemsOf(text.replace(`](/guide/setup/${setupPages[0]})`, ']()'), packages, setupPages)).toEqual([`setup page ${setupPages[0]} is not linked`]);
+  });
+
+  it('compatibility.md holds the Bun row with the CI versions', () => {
+    const workflow: unknown = parse(read('.github/workflows/ci.yml'));
+    const versions = (workflow as { jobs: { bun?: { strategy: { matrix: { bun: string[] } } } } }).jobs.bun?.strategy.matrix.bun ?? [];
+    const rows = read('docs/api/compatibility.md').split('\n').filter((line) => line.startsWith('| Bun |')).map(cellsOf);
+    expect(rows, 'one Bun row').toHaveLength(1);
+    const [, supported = '', detail = ''] = rows[0] ?? [];
+    expect(unquote(supported)).toBe('>=1.2.22');
+    expect(versions).toEqual(['1.2.22', '1.5.0']);
+    for (const text of ['`Bun.build` with the plugin', 'TypeScript 5.9 or 6.0', ...versions]) expect(detail).toContain(text);
+    const project = /^## `?project`?\s*$([\s\S]*?)(?=^## )/m.exec(read('docs/api/plugin-options.md'))?.[1] ?? '';
+    for (const text of ['Bun', '`root`', 'entry points']) expect(project, 'the project option says where the search starts on Bun').toContain(text);
   });
 
   it('cli.md flag tables have Flag, Value, Default, Meaning', () => {
