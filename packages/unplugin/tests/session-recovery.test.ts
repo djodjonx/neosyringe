@@ -13,6 +13,7 @@ import { NEO, Workspace, captured, outcome, type Hooks } from './helpers/session
 // A8 a dead session is closed and counted out once
 // A5 a build that transforms no marker file replaces a dead session at its end
 // A7 a replacement leaves out a root deleted since the first build
+// A5 a replacement takes a root created since the first build
 //
 // The workspace compiler is 5.9: the plugin is given the real 7.1 binding of core over its `typescript-native` package.
 
@@ -239,6 +240,18 @@ describe('a plugin session whose compiler process died', () => {
     rmSync(file('src/e.ts'));
     hooks.watchChange(file('src/e.ts'), 'delete');
     succeeds(hooks, file('src/a.ts'));
+  });
+
+  it('a replacement takes a root created since the first build', { timeout: SLOW }, async () => {
+    const { hooks, file } = project();
+    succeeds(hooks, file('src/a.ts'));
+    await kill(pidOf(sessionOf(hooks)));
+    failedBuild(hooks, file('src/a.ts'));
+
+    writeFileSync(file('src/f.ts'), plain('F', 'f0'));
+    hooks.watchChange(file('src/f.ts'), 'create');
+    succeeds(hooks, file('src/a.ts'));
+    expect(sessionOf(hooks).has(file('src/f.ts')), 'the tsconfig lists it now').toBe(true);
   });
 
   it('a dead session is closed and counted out once', { timeout: SLOW }, async () => {
