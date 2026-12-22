@@ -113,24 +113,31 @@ async function runBuildCommand(argv: string[]): Promise<number> {
     const context = { args, cwd, info: console.log, keep };
     const project = openProject(binding, context);
     if (typeof project === 'number') return project;
-    const session = binding.openSession(project);
     try {
-      if (!isEmittingSession(session)) {
-        reportFailure(args, buildNeedsSevenMessage(binding.version));
-        return 1;
+      const session = binding.openSession(project);
+      try {
+        if (!isEmittingSession(session)) {
+          reportFailure(args, buildNeedsSevenMessage(binding.version));
+          return 1;
+        }
+        const view = session.view();
+        const missing = project.fileNames.find((name) => view.sourceFile(name) === undefined);
+        if (missing !== undefined) {
+          reportFailure(args, `${project.configPath} lists a file that cannot be read: ${missing}.`, { filesAnalyzed: project.fileNames.length });
+          return 1;
+        }
+        // A project with no container still compiles: the check that none was found is for `neosyringe-check`, not for a build.
+        const checked = analyseView(view, project, { ...context, args: { ...args, allowEmpty: true } });
+        if (checked !== 0) return checked;
+        return await buildProject(session, view, project, context);
+      } finally {
+        session.close();
       }
-      const view = session.view();
-      const missing = project.fileNames.find((name) => view.sourceFile(name) === undefined);
-      if (missing !== undefined) {
-        reportFailure(args, `${project.configPath} lists a file that cannot be read: ${missing}.`, { filesAnalyzed: project.fileNames.length });
-        return 1;
-      }
-      // A project with no container still compiles: the check that none was found is for `neosyringe-check`, not for a build.
-      const checked = analyseView(view, project, { ...context, args: { ...args, allowEmpty: true } });
-      if (checked !== 0) return checked;
-      return await buildProject(session, view, project, context);
-    } finally {
-      session.close();
+    } catch (error: unknown) {
+      // A compiler process that died is no defect of this tool: its message, with no stack. Core's public entry has no class for it.
+      if (!(error instanceof Error) || error.name !== 'CompilerProcessError') throw error;
+      reportFailure(args, error.message);
+      return 1;
     }
   });
 }

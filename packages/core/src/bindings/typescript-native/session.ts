@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import { diskFiles } from '../../app/diskFiles';
 import {
+  CompilerProcessError,
   CompilerSessionClosedError,
   type EmitDiagnostic,
   type EmitOutcome,
@@ -13,7 +14,7 @@ import {
   type SourceFiles,
 } from '../../compiler';
 import type { NativeApi, NativeCompiler, NativeDiagnostic, NativeFile, NativeProgram, NativeSessionProgram, NativeSnapshot } from './api';
-import { processIdOf, processOr, startProcess, type ProcessExits } from './process';
+import { isProcessFailure, processIdOf, startProcess, unlessGone, type ProcessExits } from './process';
 import { createView } from './view';
 
 interface Invalidation {
@@ -48,9 +49,15 @@ function isInstalledPath(file: string): boolean {
  * callbacks of the session, so an overlay wins over the disk. Each change makes the next `view()` build a new program from the roots
  * on a new snapshot of that process; the previous snapshot is disposed. The process keeps its own parse of the files: a session
  * reports no parse count.
+ *
+ * A process that dies ends the session: it reads `closed`, every call that asks the process throws `CompilerProcessError`, and no
+ * second process is started. Its texts and roots stay until `close()`, for the session that replaces it.
  */
 class NativeSession implements EmittingSession {
-  closed = false;
+  /** `close()` ran. */
+  #closed = false;
+  /** What the process failed with, at the first call that found it gone. */
+  #death: Error | undefined;
   readonly #compiler: NativeCompiler;
   readonly #cwd: string;
   readonly #options: object;
@@ -117,11 +124,15 @@ class NativeSession implements EmittingSession {
     try {
       // A client that cannot name its process is refused here, with the process closed.
       processIdOf(this.#api);
-      this.#refuseOptions(this.#build());
+      this.#ask('session.open', () => this.#refuseOptions(this.#build()));
     } catch (error) {
       this.close();
       throw error;
     }
+  }
+
+  get closed(): boolean {
+    return this.#closed || this.#death !== undefined;
   }
 
   /** The id of the process, read from the client each time: a session that ever started a second one would show it. */
@@ -152,8 +163,26 @@ class NativeSession implements EmittingSession {
     return this.#overlays.get(key) ?? this.#files.read(name);
   }
 
+  /** A call that asks nothing of the process answers until `close()`, a dead process or not. */
   #assertOpen(): void {
-    if (this.closed) throw new CompilerSessionClosedError();
+    if (this.#closed) throw new CompilerSessionClosedError();
+  }
+
+  readonly #died = (cause: Error): void => {
+    this.#death ??= cause;
+  };
+
+  /** A call that asks the process. */
+  #ask<T>(operation: string, call: () => T): T {
+    this.#assertOpen();
+    if (this.#death) throw new CompilerProcessError(operation, this.#death);
+    try {
+      return call();
+    } catch (error) {
+      if (!isProcessFailure(error)) throw error;
+      this.#died(error);
+      throw new CompilerProcessError(operation, error);
+    }
   }
 
   #changed(key: string, name: string): void {
@@ -191,12 +220,7 @@ class NativeSession implements EmittingSession {
     const previous = this.#snapshot;
     const rootFiles = [...this.#roots.values(), ...this.#extraRoots.values()];
     this.#seen.clear();
-    let snapshot: NativeSnapshot;
-    try {
-      snapshot = this.#api.createSnapshot({ createPrograms: [{ rootFiles, compilerOptions: this.#options }] });
-    } catch (error) {
-      throw processOr(error, 'session.view');
-    }
+    const snapshot = this.#api.createSnapshot({ createPrograms: [{ rootFiles, compilerOptions: this.#options }] });
     const program = snapshot.operation.createdPrograms[0];
     if (program === undefined) throw new Error('The compiler process built no program.');
     for (const { view } of this.#views.values()) view.close();
@@ -296,7 +320,9 @@ class NativeSession implements EmittingSession {
   revalidate(entry?: string): boolean {
     this.#assertOpen();
     const program = this.#program;
-    const keys = entry !== undefined && program ? this.#closureOf(program, this.#key(this.#absolute(entry))) : [...this.#seen.keys()];
+    const keys = entry !== undefined && program
+      ? this.#ask('session.revalidate', () => this.#closureOf(program, this.#key(this.#absolute(entry))))
+      : [...this.#seen.keys()];
     let changed = false;
     for (const key of keys) {
       if (this.#overlays.has(key) || !this.#seen.has(key)) continue;
@@ -323,12 +349,13 @@ class NativeSession implements EmittingSession {
   }
 
   view(scope?: SessionScope): ProgramView {
-    this.#assertOpen();
-    const program = this.#build();
-    if (scope === undefined) return this.#viewOf('', program, `${this.#id}::${this.#clock}`, program);
-    const start = this.#key(this.#absolute(scope.entry));
-    const closure = this.#closureOf(program, start);
-    return this.#viewOf(start, program, `${this.#id}:${start}:${this.#changeOf(program, closure)}`, this.#scopedProgram(program, closure));
+    return this.#ask('session.view', () => {
+      const program = this.#build();
+      if (scope === undefined) return this.#viewOf('', program, `${this.#id}::${this.#clock}`, program);
+      const start = this.#key(this.#absolute(scope.entry));
+      const closure = this.#closureOf(program, start);
+      return this.#viewOf(start, program, `${this.#id}:${start}:${this.#changeOf(program, closure)}`, this.#scopedProgram(program, closure));
+    });
   }
 
   /**
@@ -355,25 +382,24 @@ class NativeSession implements EmittingSession {
   }
 
   emit(sink: EmitSink): EmitOutcome {
-    this.#assertOpen();
-    const program = this.#build();
-    let output: ReturnType<NativeSessionProgram['emitToString']>;
-    try {
-      output = program.emitToString();
-    } catch (error) {
-      throw processOr(error, 'session.emit');
-    }
+    // Every question is asked before the first file: a process that dies while the sink writes changes nothing.
+    const { output, diagnostics } = this.#ask('session.emit', () => {
+      const program = this.#build();
+      const emitted = program.emitToString();
+      return { output: emitted, diagnostics: this.#errorsOf(program, emitted.diagnostics) };
+    });
     for (const [fileName, { text, sourceFileName }] of output.outputFiles) {
       sink.writeFile(this.#key(fileName), text, sourceFileName === undefined ? undefined : [{ fileName: this.#key(sourceFileName) }]);
     }
-    return { emitSkipped: output.emitSkipped, diagnostics: this.#errorsOf(program, output.diagnostics) };
+    return { emitSkipped: output.emitSkipped, diagnostics };
   }
 
   dependenciesOf(fileName: string): readonly string[] {
-    this.#assertOpen();
     const start = this.#key(this.#absolute(fileName));
-    const program = this.#build();
-    const files = [...new Set([...this.#closureOf(program, start), ...this.#ambientRoots(program)])].filter((key) => key !== start);
+    const files = this.#ask('session.dependenciesOf', () => {
+      const program = this.#build();
+      return [...new Set([...this.#closureOf(program, start), ...this.#ambientRoots(program)])].filter((key) => key !== start);
+    });
     // The manifests the analysis reads with the file system: a change of one must reach the bundler.
     for (const file of this.#manifests.keys()) files.push(path.resolve(file).replace(/\\/g, '/'));
     return [...new Set(files)];
@@ -481,7 +507,7 @@ class NativeSession implements EmittingSession {
   #viewOf(scope: string, program: NativeSessionProgram, revision: string, shown: NativeProgram): ProgramView {
     const known = this.#views.get(scope);
     if (known && known.program === program && known.revision === revision) return known.view;
-    const view = createView(this.#compiler, shown, revision);
+    const view = createView(this.#compiler, shown, revision, undefined, this.#died);
     this.#views.set(scope, { program, revision, view });
     return view;
   }
@@ -506,8 +532,8 @@ class NativeSession implements EmittingSession {
   }
 
   close(): void {
-    if (this.closed) return;
-    this.closed = true;
+    if (this.#closed) return;
+    this.#closed = true;
     for (const { view } of this.#views.values()) view.close();
     this.#views.clear();
     this.#overlays.clear();
@@ -517,9 +543,9 @@ class NativeSession implements EmittingSession {
     this.#snapshot = undefined;
     // The process ends whatever the snapshot says: a snapshot that cannot be disposed must not keep the process alive.
     try {
-      snapshot?.dispose();
+      unlessGone(() => snapshot?.dispose());
     } finally {
-      this.#exits.close(this.#api);
+      unlessGone(() => this.#exits.close(this.#api));
     }
   }
 }

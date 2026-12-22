@@ -16,17 +16,45 @@ export function processOr(error: unknown, operation: string): unknown {
   return isProcessFailure(error) ? new CompilerProcessError(operation, error) : error;
 }
 
-/** Starts one compiler process. The constructor of the 7.1 client takes its own option types, which core does not name. */
-export function startProcess(compiler: NativeCompiler, options: { cwd: string; fs?: NativeFileSystem }): NativeApi {
-  return new (compiler.sync.API as new (options: object) => NativeApi)(options);
+/** Runs a call that lets a process go: one that is gone already has nothing left to free. Any other error comes out. */
+export function unlessGone(call: () => void): void {
+  try {
+    call();
+  } catch (error) {
+    if (!isProcessFailure(error)) throw error;
+  }
+}
+
+/** What `path` names from `from`, or undefined where the way stops. */
+function reach(from: unknown, ...path: string[]): unknown {
+  return path.reduce<unknown>(
+    (holder, name) => (typeof holder === 'object' && holder !== null ? Reflect.get(holder, name) : undefined),
+    from,
+  );
 }
 
 /** The child process behind a client of `typescript/sync`: the way to it is the channel its client holds. */
 function childOf(api: NativeApi): unknown {
-  return ['client', 'channel', 'child'].reduce<unknown>(
-    (holder, name) => (typeof holder === 'object' && holder !== null ? Reflect.get(holder, name) : undefined),
-    api,
-  );
+  return reach(api, 'client', 'channel', 'child');
+}
+
+/**
+ * Closes the pipes of a client as soon as Node reports that its process has exited. Node frees there the descriptor the client
+ * writes to, and the next process started gets the same number: a later request of this client would reach that process. With
+ * the channel closed the request throws instead.
+ */
+function closePipesAtExit(api: NativeApi): void {
+  const channel = reach(api, 'client', 'channel');
+  const child = childOf(api);
+  if (typeof reach(channel, 'close') !== 'function' || typeof reach(child, 'once') !== 'function') return;
+  (child as ChildProcess).once('exit', () => (channel as { close(): void }).close());
+}
+
+/** Starts one compiler process. The constructor of the 7.1 client takes its own option types, which core does not name. */
+export function startProcess(compiler: NativeCompiler, options: { cwd: string; fs?: NativeFileSystem }): NativeApi {
+  const api = new (compiler.sync.API as new (options: object) => NativeApi)(options);
+  closePipesAtExit(api);
+  return api;
 }
 
 /** The id of the process behind a client. */

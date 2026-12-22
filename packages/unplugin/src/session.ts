@@ -233,8 +233,8 @@ function projectFor(input: SessionInput, resolved: ResolvedSessionConfig): Compi
     state.projectKey = key;
     return slot.session;
   }
-  const carried = slot && !slot.session.closed ? slot.session.carry() : undefined;
-  if (slot) closeSession(state, slot.session);
+  // A session whose process died still gives its texts. It stays in its slot until the new one holds them.
+  const carried = slot && !ended.has(slot.session) ? slot.session.carry() : undefined;
   releaseGraphCache(state);
   const project = openProjectSession(state, { root: resolved.root, options: resolved.options, fileNames: resolved.fileNames ?? [] }, {
     cwd: input.cwd,
@@ -251,6 +251,7 @@ function projectFor(input: SessionInput, resolved: ResolvedSessionConfig): Compi
   slots.set(name, { key, session: project, config: resolved });
   state.project = project;
   state.projectKey = key;
+  if (slot) closeSession(state, slot.session);
   return project;
 }
 
@@ -265,9 +266,14 @@ export function openProjectSession(
   return session;
 }
 
+/** The sessions `closeSession` ended. `closed` does not say it: a session whose process died reads closed and is still to close. */
+const ended = new WeakSet<CompilerSession>();
+
 /** Closes a session once: a second call does nothing and the count of open sessions drops once. */
 export function closeSession(state: SessionState, session: CompilerSession): void {
-  if (session.closed) return;
+  if (ended.has(session)) return;
+  // Before the close: one that throws has closed the session all the same, and its texts are gone.
+  ended.add(session);
   session.close();
   state.openSessions = Math.max(0, (state.openSessions ?? 0) - 1);
 }
@@ -287,23 +293,28 @@ function pendingOverlaysOf(state: SessionState, environment: string | undefined)
 }
 
 /**
- * The open session of an environment, or undefined. A state that only has `project` (a handle a test or a bench
- * built by hand) answers with it for every environment.
+ * The session that holds the texts of an environment, a dead compiler process or not. A state that only has `project` (a
+ * handle a test or a bench built by hand) answers with it for every environment.
  */
-export function liveSession(state: SessionState, environment?: string): CompilerSession | undefined {
+function sessionOf(state: SessionState, environment: string | undefined): CompilerSession | undefined {
   const slot = state.projects?.get(environment ?? '');
-  if (slot) return slot.session.closed ? undefined : slot.session;
-  if (state.projects && state.projects.size > 0) return undefined;
-  return state.project && !state.project.closed ? state.project : undefined;
+  if (slot) return slot.session;
+  return state.projects && state.projects.size > 0 ? undefined : state.project;
 }
 
-/** Every open session. A session set by hand on `project` (a handle a test or a bench built) counts. */
+/** The open session of an environment, or undefined. */
+export function liveSession(state: SessionState, environment?: string): CompilerSession | undefined {
+  const session = sessionOf(state, environment);
+  return session && !session.closed ? session : undefined;
+}
+
+/**
+ * Every session the state holds, one whose process died included: its texts follow the watch, and it is still to close.
+ * A session set by hand on `project` (a handle a test or a bench built) counts.
+ */
 function heldSessions(state: SessionState): CompilerSession[] {
-  const found: CompilerSession[] = [];
-  for (const slot of state.projects?.values() ?? []) {
-    if (!slot.session.closed) found.push(slot.session);
-  }
-  if (state.project && !state.project.closed && !found.includes(state.project)) found.push(state.project);
+  const found = [...(state.projects?.values() ?? [])].map((slot) => slot.session);
+  if (state.project && !found.includes(state.project)) found.push(state.project);
   return found;
 }
 
@@ -318,7 +329,7 @@ export function revalidateSessions(state: SessionState): void {
  * from the disk wait in `pendingOverlays` (no environment name) or `environmentOverlays`.
  */
 export function trackSourceText(state: SessionState, cwd: string, file: string, text: string, environment?: string): void {
-  const session = liveSession(state, environment);
+  const session = sessionOf(state, environment);
   if (session) {
     session.update(file, text);
     return;
