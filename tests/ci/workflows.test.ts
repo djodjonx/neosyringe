@@ -1015,6 +1015,26 @@ describe('CI workflows', () => {
     expect(docs?.continueOnError).toBe(false);
   });
 
+  it('the bun job runs on Bun 1.2.22 and 1.5.0 and is required', () => {
+    const jobs = loadJobs('.github/workflows/ci.yml');
+    const bun = jobs.bun;
+    expect(bun, 'ci.yml has no job bun').toBeDefined();
+    const parsed: unknown = parse(readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8'));
+    const raw = isRecord(parsed) && isRecord(parsed.jobs) && isRecord(parsed.jobs.bun) ? parsed.jobs.bun : {};
+    expect(raw.strategy).toEqual({ 'fail-fast': false, matrix: { bun: ['1.2.22', '1.5.0'] } });
+    expect(bun?.name).toBe('Bun (${{ matrix.bun }})');
+    expect(bun?.runsOn).toBe('ubuntu-latest');
+    expect(bun?.if).toBeUndefined();
+    expect(bun?.continueOnError).toBe(false);
+    expect(bun?.steps.some((step) => step.continueOnError || step.if !== undefined)).toBe(false);
+    expect(bun?.timeoutMinutes).toBeGreaterThan(0);
+    expect(runs(bun!)).toEqual(['npm install --global bun@${{ matrix.bun }}', 'pnpm build', 'pnpm exec vitest run tests/bun']);
+    expect(bun?.steps.at(-1)?.env).toEqual({ NEOSYRINGE_EXPECT_BUN: '${{ matrix.bun }}' });
+    const needs = jobs.required?.needs ?? [];
+    expect(needs.slice(needs.indexOf('bun'), needs.indexOf('bun') + 2)).toEqual(['bun', 'docs']);
+    expect(Object.keys(jobs).slice(-2)).toEqual(['bun', 'examples']);
+  });
+
   it('examples job builds the packages then runs the framework examples, outside required, no continue-on-error', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     const examples = jobs.examples;
