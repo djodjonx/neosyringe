@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { PROJECTS, REPO, capture, doctorEnvironment, normalize, stored, treeOf, type Captured, type ProjectName } from './helpers/hostOutput';
@@ -17,6 +18,9 @@ import { PROJECTS, REPO, capture, doctorEnvironment, normalize, stored, treeOf, 
 // A8 doctor reads the tsconfig on 7.1.2
 // T1 the tokens manifest of a project that exports a useInterface token equals the stored and the workspace outputs on 7.1.2
 // T2 a token whose declaration file does not export it fails with PER_FILE_DECLARATION on 7.1.2 as on the workspace TypeScript
+// C1 `check` has reaped its compiler process when `run` returns (#394)
+// C2 `build` has reaped its compiler processes when `run` returns (#394)
+// C3 `doctor` and `--tokens-manifest` have reaped their compiler processes when `run` returns (#394)
 // A3 and A4 hold on the base: they are pins, run by the job `TypeScript 7.1`.
 // Line `neosyringe-check build` (#340):
 // B1 `build` compiles the tsc example on TypeScript 7.1.2 and it runs
@@ -751,4 +755,104 @@ it('a replaced DOM library keeps its pkg token id', { timeout: SLOW }, () => {
   expect(built.ids).toEqual(['EventTarget_d2de2f3c', 'Foo_90641871']);
   expect(built.printed).toBe('true\n');
   expect(manifestOnSeven(directory)).toBe(workspace);
+});
+
+// ---------------------------------------------------------------- compiler processes are reaped when `run` returns (#394)
+
+/**
+ * Calls `run(argv)` of the built CLI in a process of its own and probes every compiler process it started, with no turn of the event
+ * loop between the return of `run` and the probe: a process that was only killed is not reaped yet, and still answers a signal 0.
+ */
+const DRIVER = [
+  "import { createRequire } from 'node:module';",
+  "const childProcess = createRequire(import.meta.url)('node:child_process');",
+  'const spawn = childProcess.spawn;',
+  'const pids = [];',
+  'childProcess.spawn = (...args) => {',
+  '  const child = spawn(...args);',
+  "  if (args[1].includes('--api')) pids.push(child.pid);",
+  '  return child;',
+  '};',
+  'const [entry, argv] = process.argv.slice(2);',
+  'const { run } = await import(entry);',
+  'const code = await run(JSON.parse(argv));',
+  'const alive = pids.filter((pid) => { try { process.kill(pid, 0); return true; } catch { return false; } });',
+  "process.stdout.write(`\\nREAPED ${JSON.stringify({ code, spawned: pids.length, alive: alive.length })}\\n`);",
+  '',
+].join('\n');
+
+interface Ending {
+  label: string;
+  directory: string;
+  argv: string[];
+  code: number;
+  /** A part of the output: the case reached the path its label names. */
+  says: string;
+  /** The compiler processes the command starts at least. */
+  processes?: number;
+}
+
+function expectReaped({ label, directory, argv, code, says, processes = 1 }: Ending): void {
+  const driver = path.join(sandbox, 'reaped-driver.mjs');
+  writeFileSync(driver, DRIVER);
+  const ran = spawnSync(process.execPath, [driver, pathToFileURL(cliEntry).href, JSON.stringify(argv)], { cwd: directory, encoding: 'utf8', timeout: ENDS_BEFORE });
+  const output = `${ran.stdout}${ran.stderr}`;
+  expect(output, label).toContain(says);
+  const line = /^REAPED (.*)$/m.exec(ran.stdout)?.[1];
+  expect(line, `${label}: \`run\` returned\n${output}`).toBeDefined();
+  const result = JSON.parse(line ?? '{}') as { code: number; spawned: number; alive: number };
+  expect(result.code, `${label}: exit code\n${output}`).toBe(code);
+  expect(result.spawned, `${label}: compiler processes started`).toBeGreaterThanOrEqual(processes);
+  expect(result.alive, `${label}: compiler processes not reaped`).toBe(0);
+}
+
+const ONE_SERVICE = [
+  "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+  'export class Service {}',
+  'export const container = defineBuilderConfig({ injections: [{ token: Service }] });',
+  '',
+].join('\n');
+
+const ONE_MISSING = [
+  "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+  'export class Missing {}',
+  'export class Service { constructor(public readonly dependency: Missing) {} }',
+  'export const container = defineBuilderConfig({ injections: [{ token: Service }] });',
+  '',
+].join('\n');
+
+/** A tsconfig the compiler reads with an error. */
+const WRONG_TARGET = { 'tsconfig.json': tsconfig({ target: 'none-such' }), 'src/app.ts': ONE_SERVICE };
+/** A tsconfig that includes no file: it only references another. */
+const NO_FILE = { 'tsconfig.json': JSON.stringify({ files: [], references: [{ path: './sub' }] }), 'sub/tsconfig.json': '{}' };
+
+it('check has reaped its compiler process when it returns, on success and on failure', { timeout: SLOW }, () => {
+  const argv: string[] = [];
+  expectReaped({ label: 'success', directory: PROJECTS.clean, argv, code: 0, says: 'Validation passed' });
+  expectReaped({ label: 'container error', directory: PROJECTS.error, argv, code: 1, says: 'NEO_MISSING_PROVIDER' });
+  expectReaped({ label: 'tsconfig parse error', directory: application(WRONG_TARGET), argv, code: 1, says: 'TypeScript config errors' });
+  expectReaped({ label: 'no file', directory: application(NO_FILE), argv, code: 1, says: 'includes no file' });
+});
+
+it('build has reaped its compiler processes when it returns, on success and on failure', { timeout: SLOW }, () => {
+  const argv = ['build'];
+  const of = (source: string): string => application({ 'tsconfig.json': tsconfig(), 'src/app.ts': source });
+  expectReaped({ label: 'success', directory: of(ONE_SERVICE), argv, code: 0, says: 'Validation passed', processes: 2 });
+  expectReaped({ label: 'container error', directory: of(ONE_MISSING), argv, code: 1, says: 'NEO_MISSING_PROVIDER', processes: 2 });
+  expectReaped({ label: 'tsconfig parse error', directory: application(WRONG_TARGET), argv, code: 1, says: 'TypeScript config errors' });
+  expectReaped({ label: 'no file', directory: application(NO_FILE), argv, code: 1, says: 'includes no file' });
+});
+
+it('doctor and the tokens manifest have reaped their compiler processes when they return', { timeout: SLOW }, () => {
+  const environment = doctorEnvironment('ok');
+  projects.push(environment);
+  expectReaped({ label: 'doctor', directory: environment, argv: ['doctor'], code: 0, says: 'tsconfig.json is read' });
+  writeFileSync(path.join(environment, 'tsconfig.json'), JSON.stringify({ compilerOptions: { target: 'none-such' }, include: ['src'] }));
+  expectReaped({ label: 'doctor, tsconfig parse error', directory: environment, argv: ['doctor'], code: 1, says: 'tsconfig.json has 1 error(s)' });
+
+  const scratch = realpathSync(mkdtempSync(path.join(tmpdir(), 'cli-on-ts71-reaped-')));
+  projects.push(scratch);
+  const argv = ['--tokens-manifest', path.join(scratch, 'manifest.json'), '--contract-version', 'contract-seven'];
+  expectReaped({ label: 'tokens manifest', directory: TOKEN_PROJECT, argv, code: 0, says: 'tokens manifest written to' });
+  expectReaped({ label: 'stale token', directory: TOKEN_STALE_PROJECT, argv, code: 1, says: 'per-file declaration emit required' });
 });
