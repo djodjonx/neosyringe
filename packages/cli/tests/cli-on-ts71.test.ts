@@ -108,10 +108,10 @@ afterAll(() => {
 });
 
 /** Runs the copied CLI on 7.1.2 in `directory`; what it wrote inside is removed. Normalized as the stored files are. */
-function onSeven(directory: string, argv: string[], afterRun?: () => void): Captured {
+function onSeven(directory: string, argv: string[], afterRun?: () => void, nodeArgs: string[] = []): Captured {
   const before = treeOf(directory);
   try {
-    const result = spawnSync(process.execPath, [cliEntry, ...argv], { cwd: directory, encoding: 'utf8', timeout: ENDS_BEFORE });
+    const result = spawnSync(process.execPath, [...nodeArgs, cliEntry, ...argv], { cwd: directory, encoding: 'utf8', timeout: ENDS_BEFORE });
     if (result.error !== undefined) throw result.error;
     afterRun?.();
     return {
@@ -351,6 +351,23 @@ it('doctor reads the tsconfig on 7.1.2', { timeout: SLOW }, () => {
     expect(onSeven(directory, ['doctor']).stdout).toContain('ok       tsconfig: tsconfig.json is read (1 file(s) included).');
   } finally {
     rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+it('without child.once', { timeout: SLOW }, () => {
+  // The real client with a child that has no `once`: the preload changes what `spawn` hands the compiler client.
+  const preload = path.join(sandbox, 'without-once.mjs');
+  writeFileSync(preload, [
+    "import childProcess from 'node:child_process';",
+    'const spawn = childProcess.spawn;',
+    'childProcess.spawn = (...args) => Object.assign(spawn(...args), { once: undefined });',
+    '',
+  ].join('\n'));
+  for (const argv of [[], ['build']]) {
+    const result = onSeven(PROJECTS.clean, argv, undefined, ['--import', pathToFileURL(preload).href]);
+    const label = argv[0] ?? 'check';
+    expect(result.stderr, `${label}: stderr`).toMatch(/^❌ NEO_TYPESCRIPT_UNSUPPORTED: .*`child\.once`/m);
+    expect(result.exitCode, `${label}: exit code`).toBe(1);
   }
 });
 

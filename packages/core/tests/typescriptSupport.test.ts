@@ -28,6 +28,15 @@ describe('typescript support', () => {
     expect(checkTypeScript('7.1.2-beta')).toBe('unknown');
   });
 
+  it('version table', () => {
+    for (const version of ['7.2.0-dev.20261217.1', '7.0.0-dev.1', '8.0.0-beta', '7.1.0-beta', '7.1.1-rc']) {
+      expect(checkTypeScript(version), version).toBe('unsupported');
+    }
+    for (const version of ['7.1.2-beta', '7.1.3-dev.1', '6.1.0-beta', '6.0.3-beta.1']) {
+      expect(checkTypeScript(version), version).toBe('unknown');
+    }
+  });
+
   it('unsupportedTypeScriptMessage names the code, the range and the version', () => {
     expect(unsupportedTypeScriptMessage('7.0.2')).toBe(MESSAGE_702);
     expect(unsupportedTypeScriptMessage('7.2.0')).toBe(

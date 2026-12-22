@@ -23,6 +23,10 @@ describe('typescriptGuard', () => {
     expect(typescriptGuard('6.1.0').exitCode).toBe(1);
   });
 
+  it('refuses 7.1.0-beta', () => {
+    expect(typescriptGuard('7.1.0-beta')).toEqual({ exitCode: 1, stderr: unsupportedTypeScriptMessage('7.1.0-beta') });
+  });
+
   it('warns on a pre-release and a version it cannot read, and continues', () => {
     for (const version of ['6.1.0-beta', '']) {
       expect(typescriptGuard(version), version).toEqual({

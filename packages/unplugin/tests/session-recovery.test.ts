@@ -21,6 +21,8 @@ import { NEO, Workspace, captured, outcome, type Hooks } from './helpers/session
 
 /** Each compiler process the plugin started, and how often its client was closed. */
 const clients = vi.hoisted((): { pid: number; closes: number }[] => []);
+/** The parts of the client the next processes start without. */
+const altered = vi.hoisted(() => ({ withoutOnce: false }));
 
 vi.mock('@djodjonx/neosyringe-core/context', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@djodjonx/neosyringe-core/context')>();
@@ -42,6 +44,7 @@ vi.mock('@djodjonx/neosyringe-core/context', async (importOriginal) => {
           close.call(this);
         },
       });
+      if (altered.withoutOnce) Reflect.set((Reflect.get(this, 'client') as { channel: { child: object } }).channel.child, 'once', undefined);
     }
   }
   const compiler = {
@@ -59,6 +62,7 @@ const workspace = new Workspace();
 afterEach(async () => {
   await workspace.release();
   clients.length = 0;
+  altered.withoutOnce = false;
 });
 
 const SLOW = 60_000;
@@ -318,5 +322,13 @@ describe('a plugin session whose compiler process died', () => {
     hooks.closeWatcher();
     expect({ open: hooks.state.openSessions, closes: closesOf(second) }, 'closed with the instance').toEqual({ open: 0, closes: 1 });
     expect(() => last.carry()).toThrow(/closed/);
+  });
+
+  it('without child.once', { timeout: SLOW }, () => {
+    altered.withoutOnce = true;
+    const { hooks, file } = project();
+    expect(outcome(() => hooks.transform(file('src/a.ts'))), 'the build stops with the refusal').toMatch(
+      /^error: NEO_TYPESCRIPT_UNSUPPORTED: .*`child\.once`/,
+    );
   });
 });
