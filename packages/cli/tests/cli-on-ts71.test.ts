@@ -762,15 +762,27 @@ it('a replaced DOM library keeps its pkg token id', { timeout: SLOW }, () => {
 /**
  * Calls `run(argv)` of the built CLI in a process of its own and probes every compiler process it started, with no turn of the event
  * loop between the return of `run` and the probe: a process that was only killed is not reaped yet, and still answers a signal 0.
+ * The first process told to end ends last, after the others have exited: a wait for the others alone does not cover it.
  */
 const DRIVER = [
   "import { createRequire } from 'node:module';",
   "const childProcess = createRequire(import.meta.url)('node:child_process');",
   'const spawn = childProcess.spawn;',
   'const pids = [];',
+  'const children = [];',
+  'let held;',
+  'const over = (child) => child.exitCode !== null || child.signalCode !== null;',
+  'const release = () => { if (held && children.every((child) => child === held.child || over(child))) held.kill(); };',
   'childProcess.spawn = (...args) => {',
   '  const child = spawn(...args);',
-  "  if (args[1].includes('--api')) pids.push(child.pid);",
+  "  if (!args[1].includes('--api')) return child;",
+  '  pids.push(child.pid);',
+  '  children.push(child);',
+  '  const kill = child.kill.bind(child);',
+  '  const destroy = child.stdin?.destroy.bind(child.stdin);',
+  '  if (child.stdin) child.stdin.destroy = () => { held ??= { child, kill }; return held.child === child ? child.stdin : destroy(); };',
+  '  child.kill = (signal) => { held ??= { child, kill }; if (held.child !== child) return kill(signal); release(); return true; };',
+  "  child.on('exit', release);",
   '  return child;',
   '};',
   'const [entry, argv] = process.argv.slice(2);',
