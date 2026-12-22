@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { proseLines, proseWords } from '../../scripts/docs/prose-words.mjs';
 import { placeArchives } from './helpers/archives';
+import { satisfies } from './helpers/ranges';
 import { attemptsFor, forcedInstaller, installWorkspace, type WorkspaceInput } from './helpers/workspace-install';
 
 // One setup page per toolchain (docs/guide/setup/), each backed by a project of examples/setup/<toolchain>/. The test
@@ -88,34 +89,6 @@ function srcProblems(exampleDir: string, baseDir: string, label: string): string
   }
   for (const file of actual) if (!expected.includes(file)) problems.push(`${label}: src/${file} is not in ${BASE}`);
   return problems;
-}
-
-type Triple = readonly [number, number, number];
-
-function parseVersion(text: string): Triple | undefined {
-  const found = /^(\d+)\.(\d+)\.(\d+)$/.exec(text);
-  return found === null ? undefined : [Number(found[1]), Number(found[2]), Number(found[3])];
-}
-
-function atLeast(version: Triple, floor: Triple): boolean {
-  for (let at = 0; at < 3; at++) {
-    if ((version[at] ?? 0) !== (floor[at] ?? 0)) return (version[at] ?? 0) > (floor[at] ?? 0);
-  }
-  return true;
-}
-
-/** `x.y.z`, `^x.y.z` or `~x.y.z` only; no semver package. */
-function satisfies(version: string, range: string): boolean | undefined {
-  const found = /^([\^~]?)(\d+\.\d+\.\d+)$/.exec(range);
-  const floor = found === null ? undefined : parseVersion(found[2] ?? '');
-  const actual = parseVersion(version);
-  if (found === null || floor === undefined || actual === undefined) return undefined;
-  const [major, minor] = floor;
-  if (found[1] === '') return actual.join('.') === floor.join('.');
-  if (found[1] === '~') return actual[0] === major && actual[1] === minor && atLeast(actual, floor);
-  if (major > 0) return actual[0] === major && atLeast(actual, floor);
-  if (minor > 0) return actual[0] === 0 && actual[1] === minor && atLeast(actual, floor);
-  return actual.join('.') === floor.join('.');
 }
 
 interface Manifest {
