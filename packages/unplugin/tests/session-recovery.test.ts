@@ -4,13 +4,15 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CompilerSession } from '@djodjonx/neosyringe-core/context';
 import { liveSession } from '../src/session';
-import { NEO, Workspace, outcome, type Hooks } from './helpers/session-harness';
+import { NEO, Workspace, captured, outcome, type Hooks } from './helpers/session-harness';
 
 // Acceptance line -> test (`describe::test`), the compiler process really killed (SIGKILL):
 // A5 a dead session is replaced with its texts
 // A6 a newer text wins over a dead overlay
 // A7 a watch event reaches a dead overlay
 // A8 a dead session is closed and counted out once
+// A5 a build that transforms no marker file replaces a dead session at its end
+// A7 a replacement leaves out a root deleted since the first build
 //
 // The workspace compiler is 5.9: the plugin is given the real 7.1 binding of core over its `typescript-native` package.
 
@@ -189,6 +191,54 @@ describe('a plugin session whose compiler process died', () => {
     const next = sessionOf(hooks);
     expect(carried(next)).toEqual({ overlays: {}, roots: [] });
     expect(readBy(next, file('src/b.ts'))).toBe(plain('B', 'b-disk'));
+  });
+
+  it('a build that transforms no marker file replaces a dead session at its end', { timeout: SLOW }, async () => {
+    const { hooks, file } = project();
+    // On the disk `C` is a class the container does not hold. The text the bundler gives makes it another name of `B`.
+    const aliased = 'export class B {}\nexport { B as C };\n';
+    workspace.writeFiles(path.dirname(file('src/b.ts')), {
+      'b.ts': 'export class B {}\nexport class C {}\n',
+      'main.ts': "import { c } from './a';\nimport { C } from './b';\nexport const resolved = c.resolve(C);\n",
+      'x.ts': plain('X', 'x0'),
+    });
+    hooks.transform(file('src/b.ts'), aliased);
+    for (const name of ['src/a.ts', 'src/main.ts', 'src/x.ts']) succeeds(hooks, file(name));
+    let edits = 0;
+    /** A rebuild of a watch after an edit of `x.ts` alone: the bundler keeps the other transforms. */
+    const rebuild = (): string => {
+      hooks.buildStart(true);
+      edits += 1;
+      hooks.transform(file('src/x.ts'), plain('X', `x${edits}`));
+      return captured(() => hooks.buildEnd());
+    };
+    expect(rebuild(), 'before the death').toBe('');
+    const dead = sessionOf(hooks);
+    const pid = pidOf(dead);
+    const started = clients.length;
+    await kill(pid);
+
+    expect(rebuild(), 'the build that sees the death').toMatch(/^The compiler process failed in /);
+    expect([rebuild(), rebuild()], 'the builds after it').toEqual(['', '']);
+    const next = sessionOf(hooks);
+    expect(pidOf(next), 'a new process').not.toBe(pid);
+    expect(clients.length - started, 'one new process for both builds').toBe(1);
+    expect(carried(next).overlays[file('src/b.ts')]).toBe(aliased);
+    expect(hooks.state.openSessions).toBe(1);
+    expect(() => dead.carry(), 'the replaced session is closed').toThrow(/closed/);
+  });
+
+  it('a replacement leaves out a root deleted since the first build', { timeout: SLOW }, async () => {
+    const { hooks, file } = project();
+    // A root the tsconfig lists and nothing imports.
+    workspace.writeFiles(path.dirname(file('src/a.ts')), { 'e.ts': plain('E', 'e0') });
+    succeeds(hooks, file('src/a.ts'));
+    await kill(pidOf(sessionOf(hooks)));
+    failedBuild(hooks, file('src/a.ts'));
+
+    rmSync(file('src/e.ts'));
+    hooks.watchChange(file('src/e.ts'), 'delete');
+    succeeds(hooks, file('src/a.ts'));
   });
 
   it('a dead session is closed and counted out once', { timeout: SLOW }, async () => {
