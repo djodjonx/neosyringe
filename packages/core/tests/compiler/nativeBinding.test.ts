@@ -1,8 +1,10 @@
+import type { ChildProcess, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import * as ts from 'typescript';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { unresolvedMarkerText } from '../../src/analyzer/shared/markerProvenance';
 import { declarationEmitPath } from '../../src/analyzer/tokensManifestEntries';
 import { createClassicBinding } from '../../src/bindings/typescript-classic';
@@ -18,6 +20,7 @@ import { observe } from './observe';
 // A8 a native view gives the tokens manifest its project options
 // A8 a native session lists the token manifest of a package among its dependencies
 // A8 a native session view names a marker import that no file resolves
+// C4 `ended()` resolves once every closed compiler process has exited (#394)
 
 /** The 7.1 modules come from the `typescript-native` alias: the root `typescript` of this package is 5.9. */
 async function nativeCompiler(): Promise<NativeCompiler> {
@@ -65,6 +68,24 @@ function kindsOf(parsed: ParsedFile): string[] {
   };
   visit(parsed.root);
   return kinds;
+}
+
+/** The ids of the processes started while `body` runs: `readProject` names none. */
+function startedBy(body: () => void): number[] {
+  // The 7.1 client takes `spawn` from the built-in module at each start: the object `require` gives.
+  const childProcess = createRequire(import.meta.url)('node:child_process') as { spawn: typeof spawn };
+  const spy = vi.spyOn(childProcess, 'spawn');
+  try {
+    body();
+    return spy.mock.results.flatMap((result) => (result.value as ChildProcess).pid ?? []);
+  } finally {
+    spy.mockRestore();
+  }
+}
+
+/** `ended` read as a capability the binding adds, so the test runs on a base that has none. */
+interface Ending {
+  ended?(): Promise<void>;
 }
 
 describe('the native binding', () => {
@@ -326,5 +347,43 @@ describe('the native binding', () => {
     } finally {
       native.close();
     }
+  });
+
+  it('ended resolves once every closed compiler process has exited', async () => {
+    const dir = project({ 'tsconfig.json': JSON.stringify({ compilerOptions: { types: [] }, include: ['a.ts'] }), 'a.ts': 'export const a = 1;\n' });
+    // One binding for each kind of process: a wait for another one must not cover it.
+    const kinds: [string, (native: NativeBinding) => void][] = [
+      ['shared', (native) => {
+        native.parseFile('a.ts', 'export const a = 1;\n');
+        native.close();
+      }],
+      ['session', (native) => native.openSession({ options: native.defaultOptions(), fileNames: [`${dir}/a.ts`], root: dir }).close()],
+      ['readProject', (native) => {
+        native.readProject(`${dir}/tsconfig.json`);
+      }],
+    ];
+    for (const [kind, startAndClose] of kinds) {
+      const native = await openNative();
+      try {
+        // Nothing was started: it resolves.
+        await (native as Ending).ended?.();
+        const pids = startedBy(() => startAndClose(native));
+        expect(pids, `${kind}: one process`).toHaveLength(1);
+        await (native as Ending).ended?.();
+        expect(pids.filter(aliveNow), `${kind}: the closed process has exited when ended() resolves`).toEqual([]);
+        // A second call resolves too.
+        await (native as Ending).ended?.();
+      } finally {
+        native.close();
+      }
+    }
+
+    // The exit was seen before the first call: it resolves too.
+    const late = await openNative();
+    const [pid] = startedBy(() => {
+      late.readProject(`${dir}/tsconfig.json`);
+    });
+    expect(await exited(pid as number), 'the process is gone').toBe(true);
+    await (late as Ending).ended?.();
   });
 });
