@@ -320,10 +320,10 @@ describe('T07 install examples', () => {
       compilerOptions: { target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler', strict: true, skipLibCheck: true, types: [], outDir: 'dist' },
       include: ['src'],
     }));
-    // The page's `prepare` script, `ts-patch install -s`, patches the TypeScript of the project. Here it patches a copy of this repository's TypeScript
+    // The page's `prepare` script, `prepare.mjs`, runs `ts-patch install -s` on the TypeScript of the project. Here it patches a copy of this repository's TypeScript
     // that sits in the project (`--dir`), so the TypeScript of the repository is never touched. `--no-cache` keeps ts-patch from writing in its own folder.
     const prepare = /"prepare":\s*"([^"]+)"/.exec(readFileSync(path.join(setup, 'tsc/package.json'), 'utf8'))?.[1];
-    expect(prepare, 'the example names a prepare script').toBe('ts-patch install -s');
+    expect(prepare, 'the example names a prepare script').toBe('node prepare.mjs');
     const typescript = path.join(dir, 'node_modules/typescript');
     cpSync(realpathSync(path.join(root, 'node_modules/typescript')), typescript, { recursive: true, dereference: true });
     const tsPatch = path.join(realpathSync(path.join(root, 'packages/unplugin/node_modules/ts-patch')), 'bin/ts-patch.js');
