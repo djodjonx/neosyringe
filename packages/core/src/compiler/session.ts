@@ -48,6 +48,9 @@ export interface SessionStats {
  * `revision` of a view: the id of the session, the entry of its scope, and the highest change counter of the files of that view.
  * A counter per file moves when its text does. No hash of texts. A view of a scope keeps its revision when a file it does not
  * reach changes. Every call after `close()` throws `CompilerSessionClosedError`, except `close()` and `closed`.
+ *
+ * A session whose compiler process died is `closed` too, before any `close()`: the calls that ask the process throw
+ * `CompilerProcessError`, the others (`carry()` among them) answer until `close()`.
  */
 export interface CompilerSession {
   readonly closed: boolean;

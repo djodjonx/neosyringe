@@ -1,4 +1,4 @@
-import { CompilerViewClosedError, recordProgram, type ProgramView, type SourceFileRef } from '../../compiler';
+import { CompilerProcessError, CompilerViewClosedError, recordProgram, type ProgramView, type SourceFileRef } from '../../compiler';
 import { guarded } from '../shared/guard';
 import { revisionOf } from '../shared/reads';
 import { processOr } from './process';
@@ -23,10 +23,21 @@ function translate(error: unknown, operation: string): unknown {
  * A view of one native program. `close()` makes every later call throw. It does not dispose the snapshot: the opener does,
  * and a call after that throws the same error. `owned` is the revision the owner of the view keeps (a session counts its own
  * changes); without it, a hash of every file name and content hash. `release` runs once, at the first `close()`: a view that owns its
- * snapshot disposes it there.
+ * snapshot disposes it there. `died` runs with the cause when a read finds the process gone: the owner of the process learns it there.
  */
-export function createView(compiler: NativeCompiler, program: NativeProgram, owned?: string, release?: () => void): ProgramView {
+export function createView(
+  compiler: NativeCompiler,
+  program: NativeProgram,
+  owned?: string,
+  release?: () => void,
+  died?: (cause: Error) => void,
+): ProgramView {
   let closed = false;
+  const failed = (error: unknown, operation: string): unknown => {
+    const translated = translate(error, operation);
+    if (translated instanceof CompilerProcessError) died?.(translated.cause);
+    return translated;
+  };
   const before = (): void => {
     if (closed) throw new CompilerViewClosedError();
   };
@@ -39,7 +50,7 @@ export function createView(compiler: NativeCompiler, program: NativeProgram, own
       rootOf: (file: SourceFileRef) => file,
     },
     before,
-    translate,
+    failed,
     'view',
   );
   const view: ProgramView = {
@@ -47,8 +58,8 @@ export function createView(compiler: NativeCompiler, program: NativeProgram, own
       before();
       return owned ?? revisionOf(sourceFiles().flatMap((file) => [file.fileName, Reflect.get(file, 'contentHash') as string]));
     },
-    syntax: guarded(createSyntax(compiler), before, translate, 'syntax'),
-    semantics: guarded(createSemantics(compiler, program), before, translate, 'semantics'),
+    syntax: guarded(createSyntax(compiler), before, failed, 'syntax'),
+    semantics: guarded(createSemantics(compiler, program), before, failed, 'semantics'),
     ...files,
     close: () => {
       if (closed) return;
