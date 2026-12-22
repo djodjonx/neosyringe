@@ -25,11 +25,7 @@ describe('compiler session', () => {
     // The write of `TSContext.ts` in the language service plugin was one of the four.
     expect(report.globalCompilerReads).toBeLessThan(4);
     expect(report.layerViolations).toEqual([]);
-    expect(report.unlayeredFiles).toEqual([
-      'packages/core/src/TSContext.ts',
-      'packages/core/src/resolveProjectConfig.ts',
-      'packages/core/src/typescriptSupport.ts',
-    ]);
+    expect(report.unlayeredFiles).toEqual([]);
   });
 
   it('session.ts lifetime reads', () => {

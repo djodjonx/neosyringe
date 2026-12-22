@@ -377,27 +377,27 @@ function markedLines(text: string): Hit[] {
 
 const ANALYZER = 'packages/core/src/analyzer';
 
-/** The files that may call `TSContext.syntax()`: an entry of the analyzer. Every other function takes its `Syntax` as a parameter. */
-const SYNTAX_ENTRIES = [
-  'collectors/ConfigCollector.ts',
-  'collectors/resolutionUsages.ts',
-  'errors/registrationErrors.ts',
-  'errors/stableDiagnostic.ts',
-  'reservedNames.ts',
-  'shared/HashUtils.ts',
-  'shared/TokenResolverService.ts',
-  'shared/markerProvenance.ts',
-  'shared/tokenDescriptor.ts',
-  'snapshot.ts',
-  'tokensManifestEntries.ts',
-  'tsDiagnostic.ts',
-];
-const MAX_SYNTAX_CALLS = 19;
+/** The files of the analyzer that may call `TSContext.syntax()`: none. Every function takes its `Syntax` as a parameter. */
+const SYNTAX_ENTRIES: readonly string[] = [];
+const MAX_SYNTAX_CALLS = 0;
 
-/** The files that may call `TSContext.view()` (a program) and `TSContext.semantics()` (a checker). Every other function takes them as a parameter. */
-const VIEW_ENTRIES = ['snapshot.ts', 'tokensManifestEntries.ts'];
-const SEMANTICS_ENTRIES = ['collectors/resolutionUsages.ts', 'reservedNames.ts', 'shared/TokenResolverService.ts', 'shared/markerProvenance.ts'];
-const MAX_CONTEXT_CALLS = 6;
+/** The files of the analyzer that may call `TSContext.view()` (a program) or `TSContext.semantics()` (a checker): none. */
+const VIEW_ENTRIES: readonly string[] = [];
+const SEMANTICS_ENTRIES: readonly string[] = [];
+const MAX_CONTEXT_CALLS = 0;
+
+/** True when a source imports or re-exports `TSContext.ts`, or names `TSContext` in code. A comment does not count. */
+function namesContext(text: string): boolean {
+  if (specifiersOf(text).some((specifier) => /(^|\/)TSContext(\.[cm]?js|\.ts)?$|\/context$/.test(specifier))) return true;
+  const source = ts.createSourceFile('analyzer.ts', text, ts.ScriptTarget.Latest, true);
+  let found = false;
+  const visit = (node: ts.Node): void => {
+    if (ts.isIdentifier(node) && node.text === 'TSContext') found = true;
+    node.forEachChild(visit);
+  };
+  visit(source);
+  return found;
+}
 
 describe('compiler port', () => {
   it('every member has a row', () => {
@@ -519,12 +519,22 @@ describe('compiler port', () => {
 
     expect(syntaxCalls(fixture('module-scope-syntax.ts.txt')).filter((call) => call.inside === '').length).toBeGreaterThan(0);
     expect(syntaxCalls(fixture('local-syntax.ts.txt')).map((call) => call.inside)).toEqual(['entry', 'constructor']);
-    // The entries get it from `TSContext.syntax()`, each call inside a function of a named entry file; no other file calls it.
+    // No file of the analyzer calls `TSContext.syntax()`.
     const calls = files.flatMap((file) => syntaxCalls(read(file)).map((call) => ({ file: file.slice(ANALYZER.length + 1), ...call })));
-    expect(calls.length).toBeGreaterThan(0);
-    expect(calls.filter((call) => call.inside === '')).toEqual([]);
+    expect(calls).toEqual([]);
     expect(calls.filter((call) => !SYNTAX_ENTRIES.includes(call.file))).toEqual([]);
     expect(calls.length).toBeLessThanOrEqual(MAX_SYNTAX_CALLS);
+  });
+
+  it('analyzer free of context', () => {
+    // The reader sees an import, a re-export and a use; a comment passes.
+    expect(namesContext("import { TSContext as C } from '../TSContext';")).toBe(true);
+    expect(namesContext("export { installedCompiler } from '../../TSContext';")).toBe(true);
+    expect(namesContext('const k = TSContext.ts;')).toBe(true);
+    expect(namesContext('/** `TSContext.ts.createProgram` */\nconst k = 1; // TSContext')).toBe(false);
+    const files = sourcesUnder(ANALYZER);
+    expect(files).toContain(`${ANALYZER}/index.ts`);
+    expect(files.filter((file) => namesContext(read(file)))).toEqual([]);
   });
 
   it('compiler imports no typescript', () => {

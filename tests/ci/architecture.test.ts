@@ -205,11 +205,7 @@ describe('architecture ratchet', () => {
   it('the command output equals the stored baseline byte for byte', { timeout: SLOW }, () => {
     const stored = readFileSync(path.join(repo, 'architecture/baseline.json'), 'utf8');
     const baseline = JSON.parse(stored) as ArchitectureReport;
-    expect(baseline.unlayeredFiles).toEqual([
-      'packages/core/src/TSContext.ts',
-      'packages/core/src/resolveProjectConfig.ts',
-      'packages/core/src/typescriptSupport.ts',
-    ]);
+    expect(baseline.unlayeredFiles).toEqual([]);
     // The generator reads the model only: no layer rule is broken any more.
     expect(baseline.layerViolations).toEqual([]);
     expect(baseline.globalCompilerReads).toBeGreaterThan(0);
@@ -225,7 +221,7 @@ describe('architecture ratchet', () => {
     // A measure that finds nothing would equal an empty baseline: the tree has known entries.
     expect(measured.typescriptImports.length).toBeGreaterThan(0);
     expect(measured.globalCompilerReads).toBeGreaterThan(0);
-    expect(measured.unlayeredFiles).toHaveLength(3);
+    expect(measured.unlayeredFiles).toEqual([]);
     expect(check(measured, readBaseline())).toEqual([]);
   });
 
@@ -244,10 +240,88 @@ describe('architecture ratchet', () => {
       }),
     );
     expect(added.unlayeredFiles).toEqual([orphan]);
-    expect(added.layerViolations).toEqual([]);
+    expect(added.layerViolations).toEqual([
+      { from: PARSER, to: orphan, rule: 'analyzer -> unlayered' },
+      { from: orphan, to: GENERATOR, rule: 'unlayered -> generator' },
+    ]);
     const messages = check(added, baseReport);
-    expect(messages).toHaveLength(1);
-    expect(messages[0]).toContain(orphan);
+    expect(messages).toHaveLength(3);
+    for (const message of messages) expect(message).toContain(orphan);
+  });
+
+  it('the tree is fully layered', { timeout: SLOW }, () => {
+    const map = JSON.parse(readFileSync(path.join(repo, 'architecture/map.json'), 'utf8')) as {
+      layers: { name: string; paths: string[]; imports: string[] }[];
+    };
+    const layer = (name: string) => map.layers.find((entry) => entry.name === name);
+    expect(layer('model')?.paths).toEqual([`${CORE}/model`, `${CORE}/typescriptSupport.ts`]);
+    expect(layer('bindings')?.paths).toEqual([`${CORE}/bindings`, `${CORE}/TSContext.ts`, `${CORE}/resolveProjectConfig.ts`, `${CORE}/analyzer/index.ts`]);
+    expect(layer('bindings')?.imports).toEqual(['model', 'compiler', 'app', 'analyzer']);
+    expect(layer('analyzer')?.imports).toEqual(['model', 'compiler']);
+
+    const report = measure(repo);
+    expect(report.unlayeredFiles).toEqual([]);
+    expect(report.layerViolations).toEqual([]);
+  });
+
+  it('analyzer to context', () => {
+    const context = `${CORE}/TSContext.ts`;
+    const binding = `${CORE}/bindings/b.ts`;
+    const toBinding = `${CORE}/analyzer/a.ts`;
+    const toContext = `${CORE}/analyzer/c.ts`;
+    const report = measure(
+      makeRoot({
+        [context]: 'export const TSContext = 1;\n',
+        [binding]: 'export const b = 1;\n',
+        [toBinding]: "import { b } from '../bindings/b';\nexport const a = b;\n",
+        [toContext]: "import { TSContext } from '../TSContext';\nexport const c = TSContext;\n",
+      }),
+    );
+    expect(report.layerViolations).toEqual([
+      { from: toBinding, to: binding, rule: 'analyzer -> bindings' },
+      { from: toContext, to: context, rule: 'analyzer -> bindings' },
+    ]);
+  });
+
+  it('generator to context', () => {
+    const context = `${CORE}/TSContext.ts`;
+    const report = measure(
+      makeRoot({
+        [context]: 'export const TSContext = 1;\n',
+        [GENERATOR]: "import { TSContext } from '../TSContext';\nexport const g = TSContext;\n",
+      }),
+    );
+    expect(report.layerViolations).toEqual([{ from: GENERATOR, to: context, rule: 'generator -> bindings' }]);
+  });
+
+  it('an unlayered edge', () => {
+    const orphan = `${CORE}/orphan.ts`;
+    const other = `${CORE}/other.ts`;
+    const report = measure(
+      makeRoot({
+        [GENERATOR]: 'export const g = 1;\n',
+        [other]: 'export const other = 1;\n',
+        [orphan]: "import { g } from './generator/g';\nimport { other } from './other';\nexport const o = [g, other];\n",
+        [PARSER]: "import { o } from '../../orphan';\nexport const p = o;\n",
+      }),
+    );
+    expect(report.layerViolations).toEqual([
+      { from: PARSER, to: orphan, rule: 'analyzer -> unlayered' },
+      { from: orphan, to: GENERATOR, rule: 'unlayered -> generator' },
+      { from: orphan, to: other, rule: 'unlayered -> unlayered' },
+    ]);
+  });
+
+  it('record states the rule', () => {
+    const record = readFileSync(path.join(repo, 'contributing/adr/0001-core-layers.md'), 'utf8');
+    const cells = (layer: string): string[] => record.split('\n').find((line) => line.startsWith(`| \`${layer}\``))?.split('|') ?? [];
+    expect(cells('model')[2]).toContain(`${CORE}/typescriptSupport.ts`);
+    for (const file of ['TSContext.ts', 'resolveProjectConfig.ts', 'analyzer/index.ts']) expect(cells('bindings')[2]).toContain(`${CORE}/${file}`);
+    expect(cells('bindings')[3]).toContain('`analyzer`');
+    expect(record).toContain('`<layer> -> unlayered`');
+    expect(record).toContain('`unlayered -> <layer>`');
+    expect(record).not.toContain('is no violation');
+    expect(record).not.toContain('do not exist yet');
   });
 
   it('the decision record exists and names every layer of the map', () => {
@@ -356,11 +430,6 @@ describe('architecture ratchet of the generator input', () => {
     const report = measure(repo);
     const generator = (file: string): boolean => file.startsWith(`${CORE}/generator/`);
     expect(report.typescriptImports.filter(generator)).toEqual([]);
-    // No file of the layer reads the global compiler handle either: `TSContext` is the way back to the compiler.
-    const readers = readdirSync(path.join(repo, CORE, 'generator'))
-      .filter((name) => name.endsWith('.ts'))
-      .filter((name) => /TSContext/.test(readFileSync(path.join(repo, CORE, 'generator', name), 'utf8')));
-    expect(readers).toEqual([]);
     expect(Object.keys(report.compilerSurface.generator ?? {})).toEqual([]);
   });
 
@@ -421,9 +490,6 @@ const PINNED_IMPORTS = [
   'shared/plainFacts.ts',
 ].map((file) => `${ANALYZER}/${file}`);
 
-/** The files that still read the compiler module: the reads that stay with the binding (#324). */
-const PINNED_CONTEXT_READS = ['shared/markerProvenance.ts', 'shared/tokenDescriptor.ts', 'tokensManifestEntries.ts'].map((file) => `${ANALYZER}/${file}`);
-
 describe('architecture ratchet of the semantics port', () => {
   it('the analyzer surface holds only deferred reads', { timeout: SLOW }, () => {
     const mapping = JSON.parse(readFileSync(path.join(repo, 'architecture/compiler-port.json'), 'utf8')) as { rows: Record<string, string> };
@@ -451,11 +517,9 @@ describe('architecture ratchet of the semantics port', () => {
     expect(report.globalCompilerReads).toBeLessThanOrEqual(11);
     expect(report.ambientRootReads).toBe(0);
 
-    // The compiler module is read in three files only, and in `tokensManifestEntries.ts` by one function of the manifest, `classicParse`, the default parse of a `.d.ts` file.
+    // No file of the analyzer reads the compiler module: the step from a host program lives in the bindings.
     const reads = sourcesIn(ANALYZER).flatMap((file) => contextTsReads(readFileSync(path.join(repo, file), 'utf8')).map((read) => ({ file, ...read })));
-    expect(reads.length).toBeGreaterThan(0);
-    expect(reads.filter((read) => !PINNED_CONTEXT_READS.includes(read.file))).toEqual([]);
-    expect(reads.filter((read) => read.file === `${ANALYZER}/tokensManifestEntries.ts`).map((read) => read.inside)).toEqual(['classicParse']);
+    expect(reads).toEqual([]);
     // The reader sees both forms: the property and the destructuring.
     expect(contextTsReads('const { ts } = TSContext;\nconst k = TSContext.ts.sys;\nconst other = TSContext.syntax();').map((read) => read.line)).toEqual([1, 2]);
   });
