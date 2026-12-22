@@ -141,6 +141,35 @@ describe('editor typescript range', () => {
     }
   });
 
+  it('refuses 7.1.0-beta', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'neo-lsp-ts71-beta-'));
+    scratch.push(root);
+    const container = path.join(root, 'container.ts');
+    writeFileSync(container, 'export const container = defineBuilderConfig({ injections: [] });\n');
+    const options: ts.CompilerOptions = { strict: true, noLib: true, types: [], noEmit: true };
+    const host: ts.LanguageServiceHost = {
+      getScriptFileNames: () => [container],
+      getScriptVersion: () => '1',
+      getScriptSnapshot: (name) => {
+        const content = ts.sys.readFile(name);
+        return content === undefined ? undefined : ts.ScriptSnapshot.fromString(content);
+      },
+      getCurrentDirectory: () => root,
+      getCompilationSettings: () => options,
+      getDefaultLibFileName: () => 'lib.d.ts',
+      fileExists: (name) => ts.sys.fileExists(name),
+      readFile: (name) => ts.sys.readFile(name),
+    };
+    const service = ts.createLanguageService(host, ts.createDocumentRegistry());
+    services.push(service);
+    const editorTs = { ...ts, version: '7.1.0-beta' } as typeof ts;
+    const proxy = init({ typescript: editorTs }).create({ languageService: service });
+    const added = proxy.getSemanticDiagnostics(container).filter((diagnostic) => diagnostic.code === 9994);
+
+    expect(added).toHaveLength(1);
+    expect(textOf(added[0] ?? { messageText: '' })).toBe(MESSAGE.replace('found 7.0.2', 'found 7.1.0-beta'));
+  });
+
   it('definePartialConfig file gets exactly one 9994', () => {
     const root = mkdtempSync(path.join(tmpdir(), 'neo-lsp-ts-range-partial-'));
     scratch.push(root);

@@ -2,7 +2,7 @@
 // reads is what the plugin reads there. It prints one line, `RESULT <json>`, and never throws: a failure is a value.
 //   node plugin-on-ts71-child.mjs <scenario> '<json arguments>'
 // Scenarios: `build`, `failure`, `watch` (the compiler processes and the output), `golden` (the plugin and the analyzer on cases),
-// `rollupWatch` (a Rollup watch whose session process is killed).
+// `rollupWatch` (a Rollup watch whose session process is killed), `esbuild` (an esbuild build and the error it stops with).
 import childProcess, { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -309,7 +309,27 @@ async function golden() {
   return { ...(await selection()), rows };
 }
 
-const scenarios = { build: () => buildOrFail(false), failure: () => buildOrFail(true), watch, golden, rollupWatch };
+async function esbuildBuild() {
+  const { neoSyringePlugin } = await import('@djodjonx/neosyringe-plugin');
+  const { build } = await import('esbuild');
+  try {
+    await build({
+      absWorkingDir: args.project,
+      entryPoints: [args.entry],
+      bundle: true,
+      write: false,
+      format: 'esm',
+      logLevel: 'silent',
+      external: ['@djodjonx/neosyringe'],
+      plugins: [neoSyringePlugin.esbuild({ project: path.join(args.project, 'tsconfig.json') })],
+    });
+    return { failed: false, output: '' };
+  } catch (error) {
+    return { failed: true, output: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+const scenarios = { build: () => buildOrFail(false), failure: () => buildOrFail(true), watch, golden, rollupWatch, esbuild: esbuildBuild };
 
 let result;
 try {

@@ -76,6 +76,14 @@ describe('typescript range claims', () => {
     expect(peers).toEqual([range, range, range, range]);
   });
 
+  it('7 pre-release docs', () => {
+    const rule = 'pre-release of TypeScript 7 or later whose `x.y.z` is outside the range is not supported';
+    const report = 'contributing/release/typescript-7.md';
+    for (const file of ['docs/api/errors.md', 'docs/guide/installation.md', report]) expect(read(file), file).toContain(rule);
+    expect(read('docs/guide/installation.md')).not.toContain('A pre-release only warns.');
+    expect(read(report)).not.toContain('`7.1.0-beta` cannot be compared with the range');
+  });
+
   it('the NEO_TYPESCRIPT_UNSUPPORTED row of the error reference names SUPPORTED_TYPESCRIPT', () => {
     const page = read('docs/api/errors.md');
     const from = page.search(/^## NEO_TYPESCRIPT_UNSUPPORTED\b/m);

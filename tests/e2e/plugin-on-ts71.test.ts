@@ -12,6 +12,7 @@ import {
   REPO,
   buildSandbox,
   projectIn,
+  relabelTypeScript,
   release,
   windowsPsIn,
   runChild,
@@ -107,6 +108,20 @@ describe('the plugin on TypeScript 7.1.2', () => {
       ...(COUNTED ? { compilerProcesses: 2 } : {}),
       generatedContainerInOutput: true,
     });
+  }, SLOW);
+
+  it('refuses a 7.2 pre-release', () => {
+    const version = '7.2.0-dev.20261217.1';
+    const sandbox = buildSandbox('native');
+    try {
+      relabelTypeScript(sandbox, version);
+      const project = projectIn(sandbox, 'prerelease', { 'container.ts': OK_CONTAINER });
+      const output = String(field(runChild(sandbox, 'esbuild', { project, entry: 'container.ts' }), 'output', String));
+      expect(output).toContain(`NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3 || ~6.0.3 || ~7.1.2; found ${version}.`);
+      expect(output).not.toContain('Reflect.get');
+    } finally {
+      release(sandbox);
+    }
   }, SLOW);
 
   it('plugin output, map and diagnostics of every golden case equal the stored files on 7.1.2', () => {

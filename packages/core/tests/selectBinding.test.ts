@@ -32,6 +32,23 @@ describe('selectBinding by version', () => {
     expect(selectBinding({ version })).toEqual({ unsupported: message(version) });
   });
 
+  it('version table', () => {
+    for (const version of ['7.2.0-dev.20261217.1', '7.0.0-dev.1', '8.0.0-beta', '7.1.0-beta', '7.1.1-rc']) {
+      expect(selectBinding({ version }), version).toEqual({ unsupported: message(version) });
+    }
+    for (const [version, id] of [
+      ['7.1.2-beta', 'typescript-native'],
+      ['7.1.3-dev.1', 'typescript-native'],
+      ['6.1.0-beta', 'typescript-classic'],
+      ['6.0.3-beta.1', 'typescript-classic'],
+    ] as const) {
+      const picked = selectBinding({ version });
+      if ('unsupported' in picked) throw new Error(picked.unsupported);
+      expect(picked.unknown, version).toBe(true);
+      expect(picked.binding.id, version).toBe(id);
+    }
+  });
+
   it.each(['5.9.3', '6.0.3'])('%s gives the classic binding', (version) => {
     const picked = selectBinding({ version });
     expect(picked).not.toHaveProperty('unsupported');

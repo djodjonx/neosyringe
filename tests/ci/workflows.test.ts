@@ -630,6 +630,43 @@ describe('CI workflows', () => {
     }
   });
 
+  it('newest patch', () => {
+    const file = '.github/workflows/typescript-7-1-newest.yml';
+    expect(Object.keys(workflowOn(file)).sort(), 'weekly and on demand only').toEqual(['schedule', 'workflow_dispatch']);
+    expect((workflowOn(file).schedule as { cron: string }[]).map((entry) => entry.cron), 'once a week')
+      .toEqual([expect.stringMatching(/^\d+ \d+ \* \* [0-6]$/)]);
+    const jobs = Object.entries(loadJobs(file));
+    expect(jobs).toHaveLength(1);
+    const [id, job] = jobs[0]!;
+    const ci = loadJobs('.github/workflows/ci.yml');
+    expect(ci.required?.needs).not.toContain(id);
+    expect(job.continueOnError).toBe(false);
+    for (const step of job.steps) {
+      expect(step.continueOnError, step.name).toBe(false);
+      expect(step.if, step.name).toBeUndefined();
+    }
+    const uses = (steps: Step[]): (string | undefined)[] => steps.flatMap((step) => step.uses ?? []);
+    expect(uses(job.steps), 'the pinned actions of the job TypeScript 7.1').toEqual(uses(ci['typescript-7-1']!.steps));
+    const commands = runs(job);
+    const expected = [
+      'typescript: 6.0.3',
+      'node scripts/ci/newest-typescript-patch.mjs',
+      'pnpm --filter @djodjonx/neosyringe-core add --save-dev --ignore-scripts "typescript-native@npm:typescript@$TYPESCRIPT_PATCH"',
+      'test "$(pnpm --filter @djodjonx/neosyringe-core exec node -p "require(\'typescript-native/package.json\').version")" = "$TYPESCRIPT_PATCH"',
+      'pnpm build',
+      'pnpm --filter @djodjonx/neosyringe-core exec vitest run tests/compiler tests/compilerSession',
+      'pnpm --filter @djodjonx/neosyringe-cli exec vitest run tests/cli-on-ts71.test.ts',
+      'pnpm exec vitest run tests/e2e/plugin-on-ts71.test.ts',
+      'node scripts/ci/consumer-dist.mjs --typescript "$TYPESCRIPT_PATCH"',
+    ];
+    let previous = -1;
+    for (const command of expected) {
+      const at = commands.findIndex((one, index) => index > previous && one.includes(command));
+      expect(at, command).toBeGreaterThan(previous);
+      previous = at;
+    }
+  });
+
   it('TypeScript 7.1 job runs the CLI suite on 7.1.2 after the build', () => {
     const job = loadJobs('.github/workflows/ci.yml')['typescript-7-1'];
     expect(job?.name).toBe('TypeScript 7.1');

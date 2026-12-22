@@ -27,4 +27,16 @@ describe('transformer on TypeScript 7.1', () => {
       );
     }
   });
+
+  it('refuses 7.1.0-beta', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'neo-ts71-tf-beta-'));
+    scratch.push(dir);
+    const file = path.join(dir, 'container.ts');
+    writeFileSync(file, 'export const ready = 1;\n');
+    const program = ts.createProgram([file], { strict: true, noEmit: true, noLib: true, types: [] });
+    const extras = { ts: { ...ts, version: '7.1.0-beta' } } as ProgramTransformerExtras;
+    expect(() => transformer(program, undefined, {}, extras)).toThrow(
+      'NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3 || ~6.0.3 || ~7.1.2; found 7.1.0-beta.',
+    );
+  });
 });

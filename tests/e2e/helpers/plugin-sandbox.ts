@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -59,7 +60,7 @@ export function buildSandbox(compiler: Compiler): Sandbox {
       cpSync(path.join(source, 'dist'), path.join(target, 'dist'), { recursive: true });
     }
     const own = path.join(REPO, 'packages/unplugin/node_modules');
-    for (const name of ['unplugin', 'vite', 'rollup', '@jridgewell/trace-mapping']) {
+    for (const name of ['unplugin', 'vite', 'rollup', 'esbuild', '@jridgewell/trace-mapping']) {
       mkdirSync(path.dirname(path.join(modules, name)), { recursive: true });
       symlinkSync(realpathSync(path.join(own, name)), path.join(modules, name), 'dir');
     }
@@ -70,6 +71,24 @@ export function buildSandbox(compiler: Compiler): Sandbox {
     rmSync(root, { recursive: true, force: true });
     throw error;
   }
+}
+
+/**
+ * Replaces the `typescript` of a native sandbox with a copy of that package that says `version`. The copy finds its platform
+ * package (the compiler executable) beside itself: it is linked there.
+ */
+export function relabelTypeScript(sandbox: Sandbox, version: string): void {
+  const source = compilerOf(sandbox.compiler);
+  const modules = path.join(sandbox.root, 'node_modules');
+  const target = path.join(modules, 'typescript');
+  rmSync(target, { recursive: true, force: true });
+  cpSync(source, target, { recursive: true });
+  const manifest = path.join(target, 'package.json');
+  writeFileSync(manifest, JSON.stringify({ ...(JSON.parse(readFileSync(manifest, 'utf8')) as object), version }));
+  const platform = `@typescript/typescript-${process.platform}-${process.arch}`;
+  const installed = path.dirname(createRequire(path.join(source, 'package.json')).resolve(`${platform}/package.json`));
+  mkdirSync(path.join(modules, '@typescript'), { recursive: true });
+  symlinkSync(realpathSync(installed), path.join(modules, platform), 'dir');
 }
 
 /** A project folder in the sandbox, so `node_modules` is found from it. */
