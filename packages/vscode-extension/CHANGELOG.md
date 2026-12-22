@@ -5,7 +5,7 @@
 
 ### ⚠ BREAKING CHANGES
 
-* **ui:** ship the graph page without CDN scripts or absolute paths ([#150](https://github.com/djodjonx/neosyringe/issues/150))
+* **ui:** [MG-28] ship the graph page without CDN scripts or absolute paths ([#150](https://github.com/djodjonx/neosyringe/issues/150))
 
 ### Features
 

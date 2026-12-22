@@ -33,6 +33,8 @@ Le marqueur `!` veut dire : un développeur d'application doit agir. Un changeme
 - La ligne utilisateur `MG-nn` : ce projet doit agir. Une ligne qui porte un id `(MG-nn)` décrit une rupture (`contributing/release/breaking-changes.md:33`).
 - La ligne interne `IN-nn` : le changement casse seulement l'intérieur du dépôt. Elle va dans la section « Internal rows », à la fin du fichier. Le titre n'a pas de `!`.
 
+Le titre d'une rupture porte son id : `feat(core)!: [MG-nn] ...`. release-please copie le sujet dans les notes. C'est une règle pour les personnes : `pr-title` ne l'exige pas.
+
 Règles vérifiées :
 
 - Une pull request qui ajoute une ligne `MG-nn` à `contributing/release/breaking-changes.md` doit avoir un titre `type(scope)!: ...`. Sans le `!`, le job `pr-title` refuse la pull request.
@@ -76,6 +78,8 @@ Ne modifiez jamais les versions à la main dans la pull request de release. rele
 Avant de fusionner, le mainteneur lance la barrière de performance à la main, sur la dernière révision de la pull request de release et sur une machine sans autre charge : `pnpm release:gate`. La commande refuse un arbre modifié, puis écrit `release-gate-report.md` et `release-gate-report.json` dans le dossier de `--out`. Le dernier mot qu'elle affiche est le chemin du rapport. Le rapport doit dire `verdict pass`. Postez son contenu en commentaire de la pull request de release : `gh pr comment <n> --body-file <rapport>`. L'arbre du rapport doit être celui de la révision publiée (`git rev-parse <sha publié>^{tree}`). Un autre arbre, ou un autre verdict, bloque la release. Le workflow `Release gate` reste, à titre d'information : il ne décide rien.
 
 Fusionner la pull request de release est une action de mainteneur. Relisez d'abord les versions et les fichiers CHANGELOG.md proposés.
+
+Dans cette relecture, chaque ligne de rupture des fichiers CHANGELOG.md doit porter son id `[MG-nn]`. S'il manque, corrigez le sujet du commit (section 6), pas le fichier.
 
 ### Peer du plugin sur le runtime
 

@@ -5,29 +5,36 @@
 
 ### ⚠ BREAKING CHANGES
 
-* **analyzer:** refuse an unknown registration key at the key
-* **config:** follow an as const token object to its useInterface calls, refuse the rest
-* **config:** read a const class expression provider, refuse any other unreadable one
-* **config:** refuse a provider that names no implementation symbol
-* **multi:** refuse a required constructor parameter of a multi-only token
-* **packaging:** typesVersions for node10, runtime peer of the plugin, attw in distribution
-* **core:** refuse a literal resolve outside dependencies in a strict factory build
-* **core:** refuse a definePartialConfig call written inside extends
-* **generator:** a sync factory that answers a Promise throws NEO_FACTORY_RETURNED_PROMISE, any other value is returned as is (MG-32).
-* **ci:** drop Node 20, test Node 22, 24 and 26, require node >=22
-* give CommonJS consumers their own declarations under node16 ([#152](https://github.com/djodjonx/neosyringe/issues/152))
-* **core:** refuse an abstract class the container would instantiate ([#148](https://github.com/djodjonx/neosyringe/issues/148))
-* **core:** refuse a token type declared by two versions of one package ([#143](https://github.com/djodjonx/neosyringe/issues/143))
-* **core:** report unreadable tokens at their registration and show analysis failures ([#130](https://github.com/djodjonx/neosyringe/issues/130))
-* **unplugin:** report transformer errors as TypeScript diagnostics ([#124](https://github.com/djodjonx/neosyringe/issues/124))
-* **unplugin:** resolve the tsconfig from the bundler root and refuse a references-only tsconfig ([#123](https://github.com/djodjonx/neosyringe/issues/123))
-* **unplugin:** fail the build when a container call is left untransformed ([#122](https://github.com/djodjonx/neosyringe/issues/122))
-* **core:** record an eager start failure on synchronous containers ([#121](https://github.com/djodjonx/neosyringe/issues/121))
-* **core:** wait for a factory-built resource before disposing its dependencies ([#119](https://github.com/djodjonx/neosyringe/issues/119))
-* **core:** stop every build tool on a TypeScript outside the supported range ([#117](https://github.com/djodjonx/neosyringe/issues/117))
-* **core:** report a container that is not assigned to a variable in the CLI and the editor ([#116](https://github.com/djodjonx/neosyringe/issues/116))
-* **cli:** fail the check when no file or container was analysed ([#115](https://github.com/djodjonx/neosyringe/issues/115))
-* **core:** refuse configuration shapes the build cannot read ([#112](https://github.com/djodjonx/neosyringe/issues/112))
+* **analyzer:** [MG-44] refuse an unknown registration key at the key
+* **config:** [MG-43] follow an as const token object to its useInterface calls, refuse the rest
+* **config:** [MG-42] read a const class expression provider, refuse any other unreadable one
+* **config:** [MG-41] refuse a provider that names no implementation symbol
+* **multi:** [MG-40] refuse a required constructor parameter of a multi-only token
+* **packaging:** [MG-39] typesVersions for node10, runtime peer of the plugin, attw in distribution
+* **core:** [MG-34] refuse a literal resolve outside dependencies in a strict factory build
+* **core:** [MG-33] refuse a definePartialConfig call written inside extends
+* **generator:** [MG-32] a sync factory that answers a Promise throws NEO_FACTORY_RETURNED_PROMISE, any other value is returned as is.
+* **ci:** [MG-31] drop Node 20, test Node 22, 24 and 26, require node >=22
+* [MG-29] give CommonJS consumers their own declarations under node16 ([#152](https://github.com/djodjonx/neosyringe/issues/152))
+* **core:** [MG-27] refuse an abstract class the container would instantiate ([#148](https://github.com/djodjonx/neosyringe/issues/148))
+* **core:** [MG-26] refuse a token type declared by two versions of one package ([#143](https://github.com/djodjonx/neosyringe/issues/143))
+* **core:** [MG-25] report unreadable tokens at their registration and show analysis failures ([#130](https://github.com/djodjonx/neosyringe/issues/130))
+* **unplugin:** [MG-22] report transformer errors as TypeScript diagnostics ([#124](https://github.com/djodjonx/neosyringe/issues/124))
+* **unplugin:** [MG-20] [MG-21] resolve the tsconfig from the bundler root and refuse a references-only tsconfig ([#123](https://github.com/djodjonx/neosyringe/issues/123))
+* **unplugin:** [MG-19] fail the build when a container call is left untransformed ([#122](https://github.com/djodjonx/neosyringe/issues/122))
+* **core:** [MG-18] record an eager start failure on synchronous containers ([#121](https://github.com/djodjonx/neosyringe/issues/121))
+* **core:** [MG-17] wait for a factory-built resource before disposing its dependencies ([#119](https://github.com/djodjonx/neosyringe/issues/119))
+* **core:** [MG-16] stop every build tool on a TypeScript outside the supported range ([#117](https://github.com/djodjonx/neosyringe/issues/117))
+* **core:** [MG-15] report a container that is not assigned to a variable in the CLI and the editor ([#116](https://github.com/djodjonx/neosyringe/issues/116))
+* **cli:** [MG-14] fail the check when no file or container was analysed ([#115](https://github.com/djodjonx/neosyringe/issues/115))
+* **core:** [MG-13] refuse configuration shapes the build cannot read ([#112](https://github.com/djodjonx/neosyringe/issues/112))
+* **core:** [MG-04] a disposed value is released through `dispose`, else `Symbol.asyncDispose`, else `Symbol.dispose`, and a symbol member that is neither a function, `null` nor `undefined` throws a `TypeError` ([#64](https://github.com/djodjonx/neosyringe/issues/64))
+* **core:** [MG-05] a sync factory that calls `initialize()` while its container is initializing gets `NEO_CONTAINER_BUSY` ([#64](https://github.com/djodjonx/neosyringe/issues/64))
+* **core:** [MG-08] the `destroy()` of a synchronous graph of `dispose()` classes is `async`, and `override()` or `clearOverrides()` called while it settles gets `NEO_CONTAINER_BUSY` ([#64](https://github.com/djodjonx/neosyringe/issues/64))
+* **core:** [MG-09] a strict build refuses a transient with only a symbol disposer captured by a singleton, with `NEO_DISPOSABLE_TRANSIENT_CAPTURED` ([#64](https://github.com/djodjonx/neosyringe/issues/64))
+* **core:** [MG-11] `signal` of the factory context is an accessor: `{ ...ctx }` does not copy it and `Object.keys(ctx)` lists one more member ([#64](https://github.com/djodjonx/neosyringe/issues/64))
+* **core:** [MG-12] the generated `override`, `overrideMany` and `resolveMany` check a factory against its token and no longer take a bare `string` ([#64](https://github.com/djodjonx/neosyringe/issues/64))
+* **core:** [MG-35] a `typeof` receiver that asks for a token its container lacks fails with `NEO_MISSING_PROVIDER`, with `validation: 'compatible'` too ([cececf7](https://github.com/djodjonx/neosyringe/commit/cececf75c0342de37d55b83e9b8cb6ae01ae58e2))
 
 ### Features
 
