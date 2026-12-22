@@ -1531,3 +1531,76 @@ describe('EXAMPLES-BUMP-PR release workflow', () => {
     }
   });
 });
+
+describe('EXAMPLES-JOB-REMOVAL release workflow', () => {
+  it('EXAMPLES-JOB-REMOVAL no job of release.yml pushes a branch or opens a pull request', () => {
+    const found = Object.entries(loadJobs('.github/workflows/release.yml')).flatMap(([name, job]) =>
+      job.steps
+        .flatMap((step) => scriptLines(step.run ?? ''))
+        .filter((line) => /\bgit\s+push\b|\bgh\s+pr\s+create\b/.test(line))
+        .map((line) => `${name}: ${line}`),
+    );
+    expect(found).toEqual([]);
+  });
+
+  it('EXAMPLES-JOB-REMOVAL nothing names update-examples any more', () => {
+    const listed = spawnSync('git', ['ls-files', '-z', '--', 'scripts'], { cwd: root, encoding: 'utf8' });
+    expect(listed.status).toBe(0);
+    const scripts = listed.stdout.split('\0').filter((file) => file !== '');
+    expect(scripts.length).toBeGreaterThan(0);
+    const files = ['.github/workflows/release.yml', 'package.json', 'RELEASE.md', ...scripts];
+    const found = files.filter((file) => file.includes('update-examples') || readFileSync(path.join(root, file), 'utf8').includes('update-examples'));
+    expect(found).toEqual([]);
+  });
+
+  it('EXAMPLES-JOB-REMOVAL release.yml keeps its four other jobs', () => {
+    const jobs = loadJobs('.github/workflows/release.yml');
+    expect(Object.keys(jobs)).toEqual(['release-please', 'verify', 'publish', 'publish-vscode']);
+    expect(jobs['publish-vscode']?.needs).toEqual(['release-please', 'verify']);
+    expect(jobs['publish-vscode']?.if).toBe("needs.release-please.outputs.vscode_released == 'true'");
+  });
+
+  it('EXAMPLES-JOB-REMOVAL RELEASE.md section 3 says how the examples follow a release', () => {
+    const text = readFileSync(path.join(root, 'RELEASE.md'), 'utf8');
+    const section = text.slice(text.indexOf('\n## 3.'), text.indexOf('\n## 4.'));
+    const expected = [
+      'release-please',
+      'les versions des exemples',
+      'dans la pull request de release',
+      '`extra-files`',
+      'Personne ne les modifie à la main',
+      'Un nouvel exemple demande ses entrées',
+      '`tests/ci/example-pins.test.ts` nomme celle qui manque',
+    ];
+    const paragraphs = section.split(/\n\s*\n/).filter((paragraph) => paragraph.includes('`extra-files`'));
+    expect(paragraphs, 'the paragraph of the examples').toHaveLength(1);
+    for (const words of expected) expect(paragraphs[0]).toContain(words);
+  });
+
+  it('EXAMPLES-JOB-REMOVAL RELEASE.md section 4 cites true release.yml lines', () => {
+    const section = releaseMdSection4();
+    const vscode = section.split('\n').find((line) => line.startsWith('| `publish-vscode`')) ?? '';
+    expect(vscode).toContain('uniquement si');
+    expect(vscode).toContain('`VSCE_TOKEN`');
+    expect(vscode).toContain('Open VSX');
+
+    const vscodeChecks: Array<(cite: Citation) => boolean> = [
+      (cite) => cite.text.includes('vscode_released'),
+      (cite) => cite.text.split('\n').at(-1)!.includes('vsce publish'),
+      (cite) => cite.text.includes('continue-on-error: true'),
+    ];
+    const vscodeCites = releaseCitations(vscode);
+    for (const check of vscodeChecks) expect(vscodeCites.some(check), vscode).toBe(true);
+    for (const cite of vscodeCites) expect(vscodeChecks.some((check) => check(cite)), `publish-vscode ${cite.from}-${cite.to}`).toBe(true);
+
+    const secrets = section.split('\n').find((line) => line.startsWith('Secrets utilisés')) ?? '';
+    const named = [...secrets.matchAll(/`(\w+)` \(([^)]*)\)/g)];
+    expect(named.map((match) => match[1])).toEqual(['RELEASE_PLEASE_TOKEN', 'NPM_TOKEN', 'OVSX_TOKEN', 'VSCE_TOKEN']);
+    for (const match of named) {
+      const cites = releaseCitations(match[2]!);
+      expect(cites.length, match[1]).toBeGreaterThan(0);
+      for (const cite of cites) expect(cite.text, `${match[1]} ${cite.from}`).toContain(`secrets.${match[1]}`);
+      if (match[1] === 'RELEASE_PLEASE_TOKEN') expect(cites).toHaveLength(1);
+    }
+  });
+});
