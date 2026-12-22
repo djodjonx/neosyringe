@@ -14,6 +14,8 @@ import { NEO, Workspace, captured, outcome, type Hooks } from './helpers/session
 // A5 a build that transforms no marker file replaces a dead session at its end
 // A7 a replacement leaves out a root deleted since the first build
 // A5 a replacement takes a root created since the first build
+// A5 a transform replaces a dead session though a listed root was deleted with no watch event
+// A5 the end of a build replaces a dead session though a listed root was deleted with no watch event
 //
 // The workspace compiler is 5.9: the plugin is given the real 7.1 binding of core over its `typescript-native` package.
 
@@ -252,6 +254,47 @@ describe('a plugin session whose compiler process died', () => {
     hooks.watchChange(file('src/f.ts'), 'create');
     succeeds(hooks, file('src/a.ts'));
     expect(sessionOf(hooks).has(file('src/f.ts')), 'the tsconfig lists it now').toBe(true);
+  });
+
+  it('a transform replaces a dead session though a listed root was deleted with no watch event', { timeout: SLOW }, async () => {
+    const { hooks, file } = project();
+    // A root the tsconfig lists and nothing imports: no watcher follows it.
+    workspace.writeFiles(path.dirname(file('src/a.ts')), { 'e.ts': plain('E', 'e0') });
+    succeeds(hooks, file('src/a.ts'));
+    const pid = pidOf(sessionOf(hooks));
+    rmSync(file('src/e.ts'));
+    await kill(pid);
+    failedBuild(hooks, file('src/a.ts'));
+
+    hooks.buildStart(true);
+    succeeds(hooks, file('src/a.ts'));
+    expect(pidOf(sessionOf(hooks)), 'a new process').not.toBe(pid);
+  });
+
+  it('the end of a build replaces a dead session though a listed root was deleted with no watch event', { timeout: SLOW }, async () => {
+    const { hooks, file } = project();
+    workspace.writeFiles(path.dirname(file('src/a.ts')), {
+      'e.ts': plain('E', 'e0'),
+      'main.ts': "import { c } from './a';\nimport { B } from './b';\nexport const resolved = c.resolve(B);\n",
+      'x.ts': plain('X', 'x0'),
+    });
+    for (const name of ['src/a.ts', 'src/main.ts', 'src/x.ts']) succeeds(hooks, file(name));
+    let edits = 0;
+    /** A rebuild of a watch after an edit of `x.ts` alone, which holds no marker. */
+    const rebuild = (): string => {
+      hooks.buildStart(true);
+      edits += 1;
+      hooks.transform(file('src/x.ts'), plain('X', `x${edits}`));
+      return captured(() => hooks.buildEnd());
+    };
+    expect(rebuild(), 'before the death').toBe('');
+    const pid = pidOf(sessionOf(hooks));
+    rmSync(file('src/e.ts'));
+    await kill(pid);
+
+    expect(rebuild(), 'the build that sees the death').toMatch(/^The compiler process failed in /);
+    expect(rebuild(), 'the build after it').toBe('');
+    expect(pidOf(sessionOf(hooks)), 'a new process').not.toBe(pid);
   });
 
   it('a dead session is closed and counted out once', { timeout: SLOW }, async () => {
