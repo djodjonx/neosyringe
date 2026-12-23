@@ -20,6 +20,18 @@ jobs:
       - name: Build packages
         run: pnpm build
 
+      # The baseline is the last core release, built outside the worktree and measured in this job, on the same processor.
+      - name: Release baseline
+        id: baseline
+        run: node scripts/ci/release-baseline.mjs >> "$GITHUB_OUTPUT"
+
+      - name: Prepare baseline
+        env:
+          BASELINE_SHA: ${{ steps.baseline.outputs.sha }}
+        run: node scripts/ci/prepare-performance-baselines.mjs --revision "$BASELINE_SHA" --out "$RUNNER_TEMP/runtime-baseline"
+
+      # The bench of this revision measures both sides; NEOSYRINGE_BENCH_CORE_ROOT names the compiler of the baseline. Both sides
+      # lock the larger k of the two calibrations: with the k of the baseline alone, a much faster candidate has samples under the minimum.
       - name: Runtime bench
         env:
           NEOSYRINGE_BENCH_SIZES: '10'
@@ -27,23 +39,26 @@ jobs:
           NEOSYRINGE_BENCH_PROFILES: full
           NEOSYRINGE_BENCH_MODES: open
           NEOSYRINGE_BENCH_RESOLVE_COUNT: '1000'
-          NEOSYRINGE_BENCH_REPORT: runtime-report.json
+          BASELINE_SHA: ${{ steps.baseline.outputs.sha }}
         run: |
-          if [ -f tests/bench/baselines/runtime-report.json ]; then
-            export NEOSYRINGE_BENCH_K_FROM=tests/bench/baselines/runtime-report.json
-          fi
-          node tests/bench/runtime-cost.mjs
+          baseline="$RUNNER_TEMP/runtime-baseline/$BASELINE_SHA"
+          NEOSYRINGE_BENCH_CORE_ROOT="$baseline" NEOSYRINGE_BENCH_CALIBRATE_ONLY=1 NEOSYRINGE_BENCH_REPORT="$RUNNER_TEMP/baseline-calibration.json" node tests/bench/runtime-cost.mjs
+          NEOSYRINGE_BENCH_CALIBRATE_ONLY=1 NEOSYRINGE_BENCH_REPORT="$RUNNER_TEMP/candidate-calibration.json" node tests/bench/runtime-cost.mjs
+          node tests/bench/union-k.mjs "$RUNNER_TEMP/baseline-calibration.json" "$RUNNER_TEMP/candidate-calibration.json" > "$RUNNER_TEMP/batch-k.json"
+          export NEOSYRINGE_BENCH_K_FROM="$RUNNER_TEMP/batch-k.json"
+          NEOSYRINGE_BENCH_CORE_ROOT="$baseline" NEOSYRINGE_BENCH_REPORT=runtime-baseline-report.json node tests/bench/runtime-cost.mjs
+          NEOSYRINGE_BENCH_REPORT=runtime-report.json node tests/bench/runtime-cost.mjs
 
       # Informative only. pipefail keeps a budget failure visible; continue-on-error does not certify it.
       - name: Compare
         continue-on-error: true # continue-on-error: informative comparison, a shared runner is too noisy for a certified claim (comment above)
+        env:
+          BASELINE_TAG: ${{ steps.baseline.outputs.tag }}
+          BASELINE_SHA: ${{ steps.baseline.outputs.sha }}
         run: |
           set -o pipefail
-          if [ -f tests/bench/baselines/runtime-report.json ]; then
-            node scripts/ci/performance-budget.mjs --baseline tests/bench/baselines/runtime-report.json --candidate runtime-report.json | tee comparison.txt
-          else
-            printf '%s\n' 'no baseline; comparison skipped' | tee comparison.txt
-          fi
+          echo "baseline: $BASELINE_TAG ($BASELINE_SHA)" | tee comparison.txt
+          node scripts/ci/performance-budget.mjs --baseline runtime-baseline-report.json --candidate runtime-report.json | tee -a comparison.txt
 
       - name: Upload benchmark
         if: always()
@@ -52,6 +67,7 @@ jobs:
           name: runtime-benchmark
           if-no-files-found: warn
           path: |
+            runtime-baseline-report.json
             runtime-report.json
             comparison.txt
 
