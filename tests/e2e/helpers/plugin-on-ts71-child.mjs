@@ -115,16 +115,16 @@ async function buildOrFail(failing) {
   } catch (error) {
     outcome = { output: error instanceof Error ? error.message : String(error), failed: true };
   }
-  return { ...(await selection()), during: seen.pids, after: compilerPids(), failed: outcome.failed, output: outcome.output, expectFailure: failing };
+  return { ...(await selection()), during: seen.pids, after: await stillBelow(seen.pids), failed: outcome.failed, output: outcome.output, expectFailure: failing };
 }
 
 /**
  * A Vite dev server watching the project: every file is transformed once, one file is rewritten, and the files are asked for again.
  * The transform runs again on the files Vite no longer holds: the changed one, and the importers the plugin invalidated.
  */
-async function closed(server) {
+async function closed(server, seen) {
   await server.close();
-  return compilerPids();
+  return stillBelow(seen);
 }
 
 async function watch() {
@@ -154,7 +154,7 @@ async function watch() {
     await new Promise((resolve) => setTimeout(resolve, 500));
     for (const name of args.files) await server.transformRequest(`/${name}`);
     const ids = [...new Set(seen.ids.map((id) => path.basename(id)))].sort();
-    return { ...(await selection()), during, ids, heard: changed.has(args.changed), after: await closed(server) };
+    return { ...(await selection()), during, ids, heard: changed.has(args.changed), after: await closed(server, seen.pids) };
   } finally {
     await server.close();
   }
@@ -174,6 +174,15 @@ async function leftAlive(pids, ms = 30_000) {
   const start = Date.now();
   while (pids.some(alive) && Date.now() - start < ms) await new Promise((resolve) => setTimeout(resolve, 10));
   return pids.filter(alive);
+}
+
+/**
+ * The ids below this process once the compiler processes, those of `seen` and those listed now, have had the time `leftAlive`
+ * gives them to exit. The `close()` of TypeScript 7.1.2 returns before its process has: a process still listed did not end.
+ */
+async function stillBelow(seen) {
+  await leftAlive([...new Set([...seen, ...compilerPids()])]);
+  return compilerPids();
 }
 
 /**
