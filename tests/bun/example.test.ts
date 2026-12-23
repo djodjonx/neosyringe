@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { placeArchives } from '../ci/helpers/archives';
 import { copyExample, execute, installedProblems, start, startRegistry, type Command, type Ran, type Registry } from '../ci/helpers/npm-registry';
 import { findBun } from './binary';
+import { commandsOf, followPage, pageSteps } from './page';
 
 /**
  * `examples/setup/bun` installed by `bun install` from a local registry that serves the packed packages, then run by its own
@@ -110,6 +111,20 @@ describe(`the Bun example on Bun ${bun.version}`, () => {
       expect((await script(directory, 'start')).stdout, 'bun run start').toContain(ANSWER);
       expect((await script(directory, 'dev')).stdout, 'bun run dev').toContain(ANSWER);
       expect((await script(directory, 'test')).stderr, 'bun run test').toMatch(/\b1 pass\b/);
+    }, TIMEOUT);
+
+    it('following the Bun page prints the service', async () => {
+      const steps = pageSteps(root, 'bun');
+      expect(commandsOf(steps), 'the commands of the Bun page').toEqual(expect.arrayContaining(['bun run build', 'bun run start', 'bun run dev', 'bun run test']));
+      const directory = path.join(scratch, 'projects/page');
+
+      const ran = await followPage(steps, directory, (line) => ({ ...bunCommand(directory, []), command: 'sh', args: ['-c', line] }));
+
+      const plugin = '@djodjonx/neosyringe-plugin';
+      expect(installedProblems(path.join(directory, 'node_modules', plugin), served().archives[plugin] ?? '', path.join(scratch, 'extracted-page')), 'the packed plugin').toEqual([]);
+      expect(ran.get('bun run dev')?.stdout, 'bun run dev').toContain(ANSWER);
+      expect(ran.get('bun run start')?.stdout, 'bun run start').toContain(ANSWER);
+      expect(ran.get('bun run test')?.stderr, 'bun run test').toMatch(/\b1 pass\b/);
     }, TIMEOUT);
 
     it('watch restarts on a service file, not on the container', async () => {
