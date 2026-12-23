@@ -23,6 +23,8 @@ const runtime = findRuntime();
 const atLeast = (version: string): boolean => runtime.version.localeCompare(version, 'en', { numeric: true }) >= 0;
 
 let scratch = '';
+/** The binary that runs the suite's Deno, as it says itself: empty on Node. */
+let suiteBinary = '';
 let registry: Registry | undefined;
 
 beforeAll(async () => {
@@ -30,6 +32,10 @@ beforeAll(async () => {
   mkdirSync(path.join(scratch, 'home'));
   mkdirSync(path.join(scratch, 'empty'));
   if (runtime.name !== 'deno') return;
+  // `NEOSYRINGE_RUNTIME_BIN` may be a launcher of npm, and `--allow-run=deno` covers only the binary that runs.
+  const asked = await execute({ command: runtime.path, args: ['eval', 'console.log(Deno.execPath())'], cwd: scratch, env: environment() });
+  if (asked.status !== 0) throw new Error(said(asked));
+  suiteBinary = asked.stdout.trim();
   const archives = path.join(scratch, 'archives');
   mkdirSync(archives);
   placeArchives(archives, process.env.NEOSYRINGE_CANDIDATE, root, PRODUCT);
@@ -42,7 +48,7 @@ afterAll(async () => {
 });
 
 function environment(searched?: string): NodeJS.ProcessEnv {
-  const suite = runtime.name === 'deno' ? `${path.dirname(runtime.path)}${path.delimiter}` : '';
+  const suite = suiteBinary === '' ? '' : `${path.dirname(suiteBinary)}${path.delimiter}`;
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     PATH: searched ?? `${suite}${process.env.PATH ?? ''}`,
@@ -253,27 +259,18 @@ if (runtime.name === 'deno' && atLeast('2.8.3')) {
       await refusedEverywhere(directory, ['NEO_TOKEN_UNSUPPORTED: unresolved-import "jsr:@std/nope-xyz" at src/container.ts:2:22', 'JSR package not found: @std/nope-xyz']);
     }, TIMEOUT);
 
-    /** The path `Deno` itself gives for the suite's binary. */
-    async function running(cwd: string): Promise<string> {
-      const asked = await onDeno(cwd, ['eval', 'console.log(Deno.execPath())']);
-      expect(asked.status, said(asked)).toBe(0);
-      return asked.stdout.trim();
-    }
-
     it('no run permission', async () => {
       const directory = await installed(project('no-permission', 'own'));
-      const binary = await running(directory);
 
       const ran = await direct(directory, []);
 
       expect(ran.status, said(ran)).not.toBe(0);
       expect(ran.stderr).toContain('--allow-run=deno');
-      expect(ran.stderr).toContain(binary);
+      expect(ran.stderr).toContain(suiteBinary);
     }, TIMEOUT);
 
     it('other PATH deno', async () => {
       const directory = await installed(project('other-path', 'own'));
-      const binary = await running(directory);
       const other = path.join(scratch, 'other');
       mkdirSync(other, { recursive: true });
       writeFileSync(path.join(other, 'deno'), '#!/bin/sh\nexit 0\n');
@@ -282,7 +279,7 @@ if (runtime.name === 'deno' && atLeast('2.8.3')) {
       const ran = await direct(directory, ['--allow-run=deno'], `${other}${path.delimiter}${process.env.PATH ?? ''}`);
 
       expect(ran.status, said(ran)).not.toBe(0);
-      expect(ran.stderr).toContain(`--allow-run=${binary}`);
+      expect(ran.stderr).toContain(`--allow-run=${suiteBinary}`);
     }, TIMEOUT);
 
     it('import map edit', async () => {
