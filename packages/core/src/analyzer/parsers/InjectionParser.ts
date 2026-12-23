@@ -63,7 +63,18 @@ interface DisposalKeys {
   async?: TypeRef;
 }
 
-const DISPOSAL_KEYS = new WeakMap<Semantics, DisposalKeys | null>();
+/** The global interfaces types inherit members from. A type answers such a member by name, and does not list it among its properties. */
+const INHERITED_FROM: ReadonlySet<string> = new Set(['Object', 'Function', 'CallableFunction', 'NewableFunction']);
+
+/** What the globals of a program say about disposal. */
+interface DisposalGlobals {
+  /** `null` without the disposable lib. */
+  keys: DisposalKeys | null;
+  /** True when one of `INHERITED_FROM` declares `dispose`. */
+  inheritedDispose: boolean;
+}
+
+const DISPOSAL_GLOBALS = new WeakMap<Semantics, DisposalGlobals>();
 
 export interface ParsedInjection {
   readonly __kind: 'parsed';
@@ -781,12 +792,13 @@ export class InjectionParser {
     if (this.semantics.typeIs(type, 'any') || this.semantics.typeIs(type, 'unknown')) return NOT_DISPOSABLE;
     // One read of the members for the two protocols.
     const properties = this.semantics.propertiesOf(type);
-    return this.legacyDisposeFlags(properties) ?? this.symbolDisposeFlags(properties, location) ?? NOT_DISPOSABLE;
+    return this.legacyDisposeFlags(type, properties, location) ?? this.symbolDisposeFlags(properties, location) ?? NOT_DISPOSABLE;
   }
 
   /** `dispose(): void` or `dispose(): Promise<...>`, or `undefined` when the type has no callable `dispose`. */
-  private legacyDisposeFlags(properties: readonly SymbolRef[]): DisposableFlags | undefined {
-    const disposeMember = properties.find((property) => this.semantics.nameOf(property) === 'dispose');
+  private legacyDisposeFlags(type: TypeRef, properties: readonly SymbolRef[], location: ts.Node): DisposableFlags | undefined {
+    const disposeMember = properties.find((property) => this.semantics.nameOf(property) === 'dispose')
+      ?? (this.disposalGlobals(location).inheritedDispose ? this.semantics.propertyOf(type, 'dispose') : undefined);
     if (!disposeMember) return undefined;
     const signature = this.semantics.signaturesOf(this.semantics.typeOfSymbol(disposeMember), 'call')[0];
     if (!signature) return undefined;
@@ -801,7 +813,7 @@ export class InjectionParser {
    * the disposable lib the symbols do not exist for the semantics and nothing is found.
    */
   private symbolDisposeFlags(properties: readonly SymbolRef[], location: ts.Node): DisposableFlags | undefined {
-    const keys = this.disposalKeys(location);
+    const { keys } = this.disposalGlobals(location);
     if (!keys) return undefined;
     const callable = new Map<TypeRef, boolean>();
     for (const property of properties) {
@@ -824,18 +836,27 @@ export class InjectionParser {
     return undefined;
   }
 
-  /** The unique-symbol types of `Symbol.dispose` and `Symbol.asyncDispose` the program's lib declares, read once per semantics. */
-  private disposalKeys(location: ts.Node): DisposalKeys | null {
-    const cached = DISPOSAL_KEYS.get(this.semantics);
-    if (cached !== undefined) return cached;
-    const keys = this.readDisposalKeys(location);
-    DISPOSAL_KEYS.set(this.semantics, keys);
-    return keys;
+  /** The disposal facts of the program's globals, read once per semantics. */
+  private disposalGlobals(location: ts.Node): DisposalGlobals {
+    let globals = DISPOSAL_GLOBALS.get(this.semantics);
+    if (globals === undefined) {
+      const symbols = this.semantics.scopeSymbols(location);
+      globals = { keys: this.readDisposalKeys(symbols, location), inheritedDispose: this.readInheritedDispose(symbols) };
+      DISPOSAL_GLOBALS.set(this.semantics, globals);
+    }
+    return globals;
   }
 
-  private readDisposalKeys(location: ts.Node): DisposalKeys | null {
-    const constructor = this.semantics
-      .scopeSymbols(location)
+  private readInheritedDispose(symbols: readonly SymbolRef[]): boolean {
+    return symbols
+      .filter((symbol) => INHERITED_FROM.has(this.semantics.nameOf(symbol)))
+      .some((symbol) =>
+        this.semantics.propertiesOf(this.semantics.declaredTypeOf(symbol)).some((member) => this.semantics.nameOf(member) === 'dispose'));
+  }
+
+  /** The unique-symbol types of `Symbol.dispose` and `Symbol.asyncDispose` the program's lib declares. */
+  private readDisposalKeys(symbols: readonly SymbolRef[], location: ts.Node): DisposalKeys | null {
+    const constructor = symbols
       .find((candidate) => this.semantics.symbolIs(candidate, 'value') && this.semantics.nameOf(candidate) === 'Symbol' && this.semantics.isDefaultLibSymbol(candidate));
     if (!constructor) return null;
     const type = this.semantics.typeOfSymbol(constructor, location);
