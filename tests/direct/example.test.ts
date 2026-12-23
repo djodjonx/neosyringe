@@ -4,7 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { placeArchives } from '../ci/helpers/archives';
-import { copyExample, execute, installedProblems, startRegistry, type Ran, type Registry } from '../ci/helpers/npm-registry';
+import { commandsOf, followPage, pageSteps } from '../bun/page';
+import { copyExample, execute, installedProblems, startRegistry, type Command, type Ran, type Registry } from '../ci/helpers/npm-registry';
 import { findRuntime } from './binary';
 
 /**
@@ -47,8 +48,8 @@ function served(): Registry {
 
 const said = (ran: Ran): string => `exit ${String(ran.status)}\n${ran.stdout}\n${ran.stderr}`;
 
-/** The runtime of the suite in `cwd`, with a home and a cache of its own. */
-async function runtimeIn(cwd: string, args: readonly string[]): Promise<Ran> {
+/** A command of the runtime of the suite in `cwd`, with a home and a cache of its own. */
+function runtimeCommand(cwd: string, args: readonly string[]): Command {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     HOME: path.join(scratch, 'home'),
@@ -60,7 +61,11 @@ async function runtimeIn(cwd: string, args: readonly string[]): Promise<Ran> {
   };
   // Deno forces colors when this is set, whatever its value.
   delete env.FORCE_COLOR;
-  return execute({ command: runtime.path, args, cwd, env });
+  return { command: runtime.path, args, cwd, env };
+}
+
+async function runtimeIn(cwd: string, args: readonly string[]): Promise<Ran> {
+  return execute(runtimeCommand(cwd, args));
 }
 
 /** The example in a folder of its own that was empty, not installed yet. */
@@ -119,6 +124,24 @@ if (runtime.name === 'deno') {
         expect((await task(directory, 'start')).stdout, 'deno task start').toContain(ANSWER);
         expect((await task(directory, 'dev')).stdout, 'deno task dev').toContain(ANSWER);
         expect((await task(directory, 'test')).stdout, 'deno task test').toMatch(/\b1 passed\b/);
+      }, TIMEOUT);
+
+      it('following the Deno page prints the service', async () => {
+        const steps = pageSteps(root, 'deno');
+        expect(commandsOf(steps), 'the commands of the Deno page').toEqual(expect.arrayContaining(['deno task build', 'deno task start', 'deno task dev', 'deno task test']));
+        const directory = path.join(scratch, 'projects/page');
+        // The commands of the page call `deno`: it is the Deno of the suite, as in the shell of a user who installed it.
+        const shell = (line: string): Command => {
+          const command = runtimeCommand(directory, []);
+          return { ...command, command: 'sh', args: ['-c', line], env: { ...command.env, PATH: `${path.dirname(runtime.path)}${path.delimiter}${process.env.PATH ?? ''}` } };
+        };
+        expect((await execute({ ...shell('deno --version'), cwd: scratch })).stdout, 'the deno of the shell').toContain(`deno ${runtime.version} `);
+
+        const ran = await followPage(steps, directory, shell);
+
+        expect(ran.get('deno task dev')?.stdout, 'deno task dev').toContain(ANSWER);
+        expect(ran.get('deno task start')?.stdout, 'deno task start').toContain(ANSWER);
+        expect(ran.get('deno task test')?.stdout, 'deno task test').toMatch(/\b1 passed\b/);
       }, TIMEOUT);
 
       it('an npm class token needs nodeModulesDir', async () => {
