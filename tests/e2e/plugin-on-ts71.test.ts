@@ -96,6 +96,26 @@ const MARKED_CONTAINER = [
   '',
 ].join('\n');
 
+/**
+ * A preload for the child: the `kill` of a compiler process stops it instead and logs its id in `KILL_LOG`, and a shell ends it two
+ * seconds later, so it ends after `close()` has returned. The shell leaves its wait in the background: that wait is not below the
+ * child, so it is not counted, and it runs even when the child has exited.
+ */
+const SLOW_END = [
+  "import { ChildProcess, execFileSync } from 'node:child_process';",
+  "import { appendFileSync } from 'node:fs';",
+  'const kill = ChildProcess.prototype.kill;',
+  'ChildProcess.prototype.kill = function (signal) {',
+  "  if (!this.spawnfile.endsWith('/tsc')) return kill.call(this, signal);",
+  // Throws when the process is gone, which `close()` swallows: a second call logs nothing.
+  "  process.kill(this.pid, 'SIGSTOP');",
+  '  appendFileSync(process.env.KILL_LOG, `${this.pid}\\n`);',
+  "  execFileSync('sh', ['-c', `(sleep 2; kill -CONT ${this.pid}; kill -TERM ${this.pid}) </dev/null >/dev/null 2>&1 &`], { stdio: 'ignore' });",
+  '  return true;',
+  '};',
+  '',
+].join('\n');
+
 describe('the plugin on TypeScript 7.1.2', () => {
   it('the plugin selects typescript-native on 7.1.2', () => {
     const project = projectIn(sandboxOf('native'), 'selects', { 'container.ts': OK_CONTAINER });
@@ -285,5 +305,33 @@ describe('the plugin on TypeScript 7.1.2', () => {
       native: { build: live(false, 2), failure: live(true, 2), watch: live(false, 2) },
       classic: { build: live(false, 0), failure: live(true, 0), watch: live(false, 0) },
     });
+  }, SLOW);
+
+  // SIGSTOP and SIGCONT are those of POSIX.
+  it.skipIf(process.platform === 'win32')('compiler processes that end after close returns are waited for', () => {
+    const sandbox = sandboxOf('native');
+    const preload = path.join(sandbox.root, 'slow-end.mjs');
+    writeFileSync(preload, SLOW_END);
+    const lifetime = (scenario: 'build' | 'failure' | 'watch', args: unknown) => {
+      const log = path.join(sandbox.root, `slow-end-${scenario}.log`);
+      writeFileSync(log, '');
+      const env = { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import=${pathToFileURL(preload).href}`, KILL_LOG: log };
+      const result = runChild(sandbox, scenario, args, { env });
+      return {
+        failed: scenario === 'watch' ? false : field(result, 'failed', Boolean),
+        during: field(result, 'during', countOf),
+        held: new Set(readFileSync(log, 'utf8').split('\n').filter(Boolean)).size,
+        after: field(result, 'after', countOf),
+      };
+    };
+    const ok = projectIn(sandbox, 'slow-end-ok', { 'container.ts': OK_CONTAINER });
+    const bad = projectIn(sandbox, 'slow-end-bad', { 'container.ts': BAD_CONTAINER });
+    const served = projectIn(sandbox, 'slow-end-watch', { 'a.ts': watchContainer('A'), 'b.ts': watchImporting('B', 'a', 'A') });
+    const ended = (failed: boolean) => ({ failed, during: 2, held: 2, after: 0 });
+    expect({
+      build: lifetime('build', { project: ok, entry: 'container.ts' }),
+      failure: lifetime('failure', { project: bad, entry: 'container.ts' }),
+      watch: lifetime('watch', { project: served, files: ['a.ts', 'b.ts'], changed: 'a.ts' }),
+    }).toEqual({ build: ended(false), failure: ended(true), watch: ended(false) });
   }, SLOW);
 });
