@@ -23,6 +23,7 @@ const TS_CONTEXT = 'packages/core/src/TSContext.ts';
 const AMBIENT_MEMBERS = new Set(['projectRoot', 'knownProjectRoot', 'runWithProjectRoot']);
 const MAX_LINES = 100;
 const MAX_PARAMETERS = 5;
+const MAX_FILE_LINES = 900;
 const BASELINE = 'architecture/baseline.json';
 
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -244,6 +245,11 @@ function functionSizes(file, sourceFile) {
   return { long, wide };
 }
 
+/** The lines of a text as `wc -l` counts them, plus a last line with no newline. */
+function lineCount(text) {
+  return text.split('\n').length - (text === '' || text.endsWith('\n') ? 1 : 0);
+}
+
 /** `x as T` and `<T>x` of a file whose `T` is not `const`. */
 function assertionsOf(sourceFile) {
   let count = 0;
@@ -395,6 +401,7 @@ export function measure(root) {
   const layerViolations = [];
   const typescriptImports = [];
   const unlayeredFiles = [];
+  const longFiles = [];
   const longFunctions = [];
   const wideFunctions = [];
   const edgesByPackage = new Map();
@@ -403,7 +410,10 @@ export function measure(root) {
   const casts = { analyzer: 0 };
 
   for (const file of files) {
-    const sourceFile = ts.createSourceFile(file, readFileSync(path.join(root, file), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const text = readFileSync(path.join(root, file), 'utf8');
+    const lines = lineCount(text);
+    if (lines > MAX_FILE_LINES) longFiles.push({ file, lines });
+    const sourceFile = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
     const pack = packageOf(file);
     const isCore = pack === 'core';
     const isHost = map.hosts.packages.includes(pack);
@@ -461,6 +471,7 @@ export function measure(root) {
     globalCompilerReads,
     ambientRootReads,
     casts,
+    longFiles,
     longFunctions: longFunctions.sort((a, b) => compare(`${a.file}\n${a.name}\n${String(a.lines).padStart(8)}`, `${b.file}\n${b.name}\n${String(b.lines).padStart(8)}`)),
     wideFunctions: wideFunctions.sort((a, b) => compare(`${a.file}\n${a.name}\n${String(a.parameters).padStart(8)}`, `${b.file}\n${b.name}\n${String(b.parameters).padStart(8)}`)),
     importCycles: importCycles.sort((a, b) => compare(a.join('\n'), b.join('\n'))),
@@ -476,6 +487,10 @@ const LISTS = {
   },
   typescriptImports: { key: (entry) => entry, text: (entry) => entry },
   unlayeredFiles: { key: (entry) => entry, text: (entry) => `${entry} (in no layer)` },
+  longFiles: {
+    key: (entry) => `${entry.file}\n${entry.lines}`,
+    text: (entry) => `${entry.file} (${entry.lines} lines)`,
+  },
   longFunctions: {
     key: (entry) => `${entry.file}\n${entry.name}\n${entry.lines}`,
     text: (entry) => `${entry.file} ${entry.name} (${entry.lines} lines)`,

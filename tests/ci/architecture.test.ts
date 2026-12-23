@@ -1208,7 +1208,6 @@ describe('architecture ratchet of the long files', () => {
         [`${CORE}/generator/over-open.ts`]: fileOf(901, true),
       }),
     );
-    // @ts-expect-error longFiles is not measured yet
     expect(report.longFiles).toEqual([
       { file: `${CORE}/generator/over-open.ts`, lines: 901 },
       { file: `${CORE}/generator/over.ts`, lines: 901 },
@@ -1225,7 +1224,6 @@ describe('architecture ratchet of the long files', () => {
         'packages/lsp/src/types.d.ts': 'export {};\n'.repeat(901),
       }),
     );
-    // @ts-expect-error longFiles is not measured yet
     expect(report.longFiles).toEqual([
       { file: `${CORE}/generator/g.ts`, lines: 950 },
       { file: 'packages/lsp/src/deep/l.ts', lines: 902 },
@@ -1251,9 +1249,7 @@ describe('architecture ratchet of the long files', () => {
   });
 
   it('the repo holds no long file and the stored baseline says so', { timeout: SLOW }, () => {
-    // @ts-expect-error longFiles is not measured yet
     expect(measure(repo).longFiles).toEqual([]);
-    // @ts-expect-error longFiles is not measured yet
     expect(readBaseline().longFiles).toEqual([]);
   });
 

@@ -4,6 +4,11 @@ export interface LayerViolation {
   rule: string;
 }
 
+export interface LongFile {
+  file: string;
+  lines: number;
+}
+
 export interface LongFunction {
   file: string;
   name: string;
@@ -26,6 +31,7 @@ export interface ArchitectureReport {
   globalCompilerReads: number;
   ambientRootReads: number;
   casts: { analyzer: number };
+  longFiles: LongFile[];
   longFunctions: LongFunction[];
   wideFunctions: WideFunction[];
   importCycles: string[][];

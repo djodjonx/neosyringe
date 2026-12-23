@@ -17,7 +17,6 @@ const GENERATOR = "packages/core/src/generator/";
 
 describe("generator function size", () => {
   it("the ratchet lists no long generator file", { timeout: SLOW }, () => {
-    // @ts-expect-error longFiles is not measured yet
     const long = measure(repo).longFiles?.filter((entry: { file: string }) => entry.file.startsWith(GENERATOR));
     expect(long).toEqual([]);
   });

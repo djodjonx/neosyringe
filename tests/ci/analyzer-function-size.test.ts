@@ -39,7 +39,6 @@ describe("analyzer function size", () => {
   });
 
   it("the ratchet lists no long analyzer file", { timeout: SLOW }, () => {
-    // @ts-expect-error longFiles is not measured yet
     const long = measure(repo).longFiles?.filter((entry: { file: string }) => entry.file.startsWith(ANALYZER));
     expect(long).toEqual([]);
   });
