@@ -10,8 +10,8 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 
 const MARK = '/node_modules/.deno/';
 
-/** One file: where it is, or its text when no file holds it. */
-type Cached = { readonly file: string } | { readonly text: string };
+/** One file: where it is and the URL a program imports it by, or its text when no file holds it. */
+type Cached = { readonly file: string; readonly url?: string } | { readonly text: string };
 
 const files = new Map<string, Cached>();
 /** A package folder of the program: the folder that holds its files, and the one name its files have. */
@@ -19,8 +19,8 @@ const folders = new Map<string, { readonly real: string; readonly canonical: str
 
 const slashed = (name: string): string => name.replace(/\\/g, '/');
 
-export function mapFile(name: string, file: string): void {
-  files.set(name, { file });
+export function mapFile(name: string, file: string, url: string): void {
+  files.set(name, { file, url });
 }
 
 export function mapText(name: string, text: string): void {
@@ -57,6 +57,12 @@ function cached(name: string): (Cached & { readonly canonical: string }) | undef
 /** The one name of a file of the cache, whatever link named it. */
 export function canonicalCacheName(name: string): string | undefined {
   return cached(name)?.canonical;
+}
+
+/** The URL a program imports the file by: a name of the cache is one no program has. A file of jsr.io has a URL. */
+export function urlOfCacheName(name: string): string | undefined {
+  const hit = files.get(slashed(name));
+  return hit !== undefined && 'file' in hit ? hit.url : undefined;
 }
 
 export function cachedFileExists(name: string): boolean {
