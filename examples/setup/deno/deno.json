@@ -1,0 +1,14 @@
+{
+  "imports": {
+    "@djodjonx/neosyringe": "npm:@djodjonx/neosyringe@^0.4.0",
+    "@djodjonx/neosyringe-plugin": "npm:@djodjonx/neosyringe-plugin@^0.7.0",
+    "typescript": "npm:typescript@~6.0.3",
+    "esbuild": "npm:esbuild@0.27.2"
+  },
+  "tasks": {
+    "build": "deno run --allow-read --allow-env --allow-run build.ts",
+    "start": "deno run dist/out.js",
+    "dev": "deno run --import npm:@djodjonx/neosyringe-plugin/register --allow-read --allow-env src/main.ts",
+    "test": "deno test --import npm:@djodjonx/neosyringe-plugin/register --allow-read --allow-env"
+  }
+}

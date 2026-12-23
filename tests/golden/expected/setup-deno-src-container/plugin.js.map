@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "sources/setup-deno-src-container/container.ts"
+  ],
+  "names": [],
+  "mappings": "AAAA,IAAI,OAAO;AACX,GAAG,UAAU;AACb,SAAS,qBAAqB,eAAe,OAAO,SAAS;AAC7D,SAAS,KAAK,SAAS,gBAAgB,QAAQ,SAAS,OAAO;AAC/D,SAAS,cAAc,QAAQ,SAAS,KAAK,QAAQ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAErD,OAAO,MAAM,gLASX;AACF,IAAI,UAAU",
+  "sourcesContent": [
+    "// #region container\n// container.ts\nimport { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';\nimport { type ILogger, ConsoleLogger } from './services/logger.ts';\nimport { UserService } from './services/user.service.ts';\n\nexport const container = defineBuilderConfig({\n  name: 'AppContainer',\n  injections: [\n    // Bind interface to implementation\n    { token: useInterface<ILogger>(), provider: ConsoleLogger },\n\n    // Autowire class (dependencies resolved automatically)\n    { token: UserService }\n  ]\n});\n// #endregion container\n"
+  ]
+}
