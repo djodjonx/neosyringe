@@ -34,6 +34,12 @@ import { TSContext } from '../../packages/core/src/TSContext';
 // B2 architecture ratchet::the ratchet gains no entry against the base
 // grouped-reads A2 architecture ratchet of the bindings::the measured bindings surface holds one call site per array read
 // grouped-reads A3 architecture ratchet of the bindings::the stored bindings surface equals the measured one with one site per array read
+// long-files A1 architecture ratchet of the long files::lists a file of 901 lines, not one of 900 or an empty one, with or without a last newline
+// long-files A1 architecture ratchet of the long files::lists long files of every package sorted by file, no test and no declaration file
+// long-files A2 architecture ratchet of the long files::check names a new long file, and a grown or shrunk one as new and stale
+// long-files A3 architecture ratchet of the long files::the repo holds no long file and the stored baseline says so
+// long-files A4 architecture ratchet of the long files::the record and the types name the long files measure
+// long-files A6 architecture ratchet of the long files::the plain facts mirrors cite no line of the parser or the generator
 //
 // A temp root holds `architecture/map.json` (a copy of the real one) and the sources a test writes. `measure(root)`
 // reads `<root>/architecture/map.json` and scans `<root>/packages/*/src/**/*.ts`.
@@ -1182,5 +1188,94 @@ describe('architecture ratchet of the analyzer casts', () => {
     // The comparison is not blind: a type that only extends the expected one is refused.
     const control = 'export const control: Equals<ts.Identifier, ts.Expression> = true;';
     expect(linesOf(diagnosticsOf([...imports, control]))).toEqual([imports.length + 1]);
+  });
+});
+
+/** A source of `lines` lines, with a newline after the last one unless `open`. */
+function fileOf(lines: number, open = false): string {
+  const text = 'void 0;\n'.repeat(lines);
+  return open ? text.slice(0, -1) : text;
+}
+
+describe('architecture ratchet of the long files', () => {
+  it('lists a file of 901 lines, not one of 900 or an empty one, with or without a last newline', () => {
+    const report = measure(
+      makeRoot({
+        [`${CORE}/generator/at.ts`]: fileOf(900),
+        [`${CORE}/generator/at-open.ts`]: fileOf(900, true),
+        [`${CORE}/generator/empty.ts`]: '',
+        [`${CORE}/generator/over.ts`]: fileOf(901),
+        [`${CORE}/generator/over-open.ts`]: fileOf(901, true),
+      }),
+    );
+    // @ts-expect-error longFiles is not measured yet
+    expect(report.longFiles).toEqual([
+      { file: `${CORE}/generator/over-open.ts`, lines: 901 },
+      { file: `${CORE}/generator/over.ts`, lines: 901 },
+    ]);
+  });
+
+  it('lists long files of every package sorted by file, no test and no declaration file', () => {
+    const report = measure(
+      makeRoot({
+        'packages/unplugin/src/u.ts': fileOf(901),
+        [`${CORE}/generator/g.ts`]: fileOf(950),
+        'packages/lsp/src/deep/l.ts': fileOf(902),
+        [`${CORE}/generator/g.test.ts`]: fileOf(901),
+        'packages/lsp/src/types.d.ts': 'export {};\n'.repeat(901),
+      }),
+    );
+    // @ts-expect-error longFiles is not measured yet
+    expect(report.longFiles).toEqual([
+      { file: `${CORE}/generator/g.ts`, lines: 950 },
+      { file: 'packages/lsp/src/deep/l.ts', lines: 902 },
+      { file: 'packages/unplugin/src/u.ts', lines: 901 },
+    ]);
+  });
+
+  it('check names a new long file, and a grown or shrunk one as new and stale', () => {
+    const first = `${CORE}/generator/first.ts`;
+    const second = `${CORE}/generator/second.ts`;
+    const measured = (files: Record<string, string>) => measure(makeRoot(files));
+    const added = (file: string, lines: number) => `new longFiles: ${file} (${lines} lines)`;
+    const stale = (file: string, lines: number) => `stale longFiles: ${file} (${lines} lines), remove it from architecture/baseline.json`;
+    const at901 = measured({ [first]: fileOf(901) });
+    const at902 = measured({ [first]: fileOf(902) });
+
+    expect(check(measured({ [first]: fileOf(901) }), at901)).toEqual([]);
+    expect(check(measured({ [first]: fileOf(901), [second]: fileOf(901) }), at901)).toEqual([added(second, 901)]);
+    expect(check(at902, at901)).toEqual([added(first, 902), stale(first, 901)]);
+    expect(check(at901, at902)).toEqual([added(first, 901), stale(first, 902)]);
+    // At the limit the file leaves the list: only the stored entry is left over.
+    expect(check(measured({ [first]: fileOf(900) }), at901)).toEqual([stale(first, 901)]);
+  });
+
+  it('the repo holds no long file and the stored baseline says so', { timeout: SLOW }, () => {
+    // @ts-expect-error longFiles is not measured yet
+    expect(measure(repo).longFiles).toEqual([]);
+    // @ts-expect-error longFiles is not measured yet
+    expect(readBaseline().longFiles).toEqual([]);
+  });
+
+  it('the record and the types name the long files measure', () => {
+    const record = readFileSync(path.join(repo, 'contributing/adr/0001-core-layers.md'), 'utf8');
+    expect(record).toMatch(/^- `longFiles`: .*\b900 lines\b/m);
+    const types = readFileSync(path.join(repo, 'scripts/ci/lib/architecture.d.mts'), 'utf8');
+    expect(types).toMatch(/export interface LongFile \{\s+file: string;\s+lines: number;\s+\}/);
+    expect(types).toContain('longFiles: LongFile[];');
+  });
+
+  it('the plain facts mirrors cite no line of the parser or the generator', () => {
+    const helper = readFileSync(path.join(repo, 'packages/core/tests/helpers/plainFacts.ts'), 'utf8');
+    const loadEffect = readFileSync(path.join(repo, 'packages/core/tests/analyzer/plain-facts/loadEffect.test.ts'), 'utf8');
+    for (const text of [helper, loadEffect]) expect(text).not.toMatch(/(InjectionParser|Generator)\.ts:\d/);
+    expect(loadEffect).toContain('analyzer/shared/plainFacts.ts` `LoadEffect`');
+    for (const holder of [
+      'analyzer/shared/plainFacts.ts` `LoadEffect`',
+      'analyzer/shared/plainFacts.ts` `declaredNameOf`',
+      'analyzer/parsers/InjectionParser.ts` `originOf`',
+    ]) {
+      expect(helper).toContain(holder);
+    }
   });
 });
