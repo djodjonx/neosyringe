@@ -28,7 +28,7 @@ export const CLI_USAGE = `Usage: neosyringe-check [options]
 Validates the dependency injection graph of a TypeScript project.
 
 Options:
-  -p, --project <path>          tsconfig to analyze (default: ./tsconfig.json)
+  -p, --project <path>          tsconfig.json or deno.json to analyze (default: ./tsconfig.json)
   --json                        machine-readable output, schemaVersion 1
   --allow-empty                 exit 0 when the project holds no container
   --graph [path]                write the HTML dependency graph

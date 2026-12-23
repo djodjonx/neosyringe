@@ -8,7 +8,7 @@ Every flag of `neosyringe-check`, its output, its exit codes and its JSON report
 neosyringe-check [options]
 
 Options:
-  -p, --project <path>          tsconfig to analyze (default: ./tsconfig.json)
+  -p, --project <path>          tsconfig.json or deno.json to analyze (default: ./tsconfig.json)
   --json                        machine-readable output, schemaVersion 1
   --allow-empty                 exit 0 when the project holds no container
   --graph [path]                write the HTML dependency graph

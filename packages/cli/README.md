@@ -23,7 +23,7 @@ On TypeScript 5.9 and 6.0 it refuses: build with ts-patch, as the [tsc setup pag
 
 ## Options
 
-- `--project <path>` (`-p`): tsconfig to analyze.
+- `--project <path>` (`-p`): `tsconfig.json` or `deno.json` to analyze.
 - `--json`: machine-readable output.
 - `--allow-empty`: exit 0 when the project holds no container.
 - `--graph [path]`: write the HTML dependency graph.
