@@ -108,7 +108,7 @@ describe('the register entry', () => {
     expect(loaded('plain.ts')).toBe(next);
     const source = String(loaded('ids.ts').source);
     expect(source).not.toContain('useInterface<IThing>()');
-    const encoded = /sourceMappingURL=data:application\/json;charset=utf-8;base64,(\S+)/.exec(source)?.[1] ?? '';
+    const encoded = /sourceMappingURL=data:application\/json;base64,(\S+)/.exec(source)?.[1] ?? '';
     const map = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8')) as { sources: string[] };
     expect(map.sources.map((one) => path.basename(fileURLToPath(one)))).toEqual(['ids.ts']);
   });

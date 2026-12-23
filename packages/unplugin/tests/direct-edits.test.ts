@@ -23,7 +23,8 @@ afterEach(() => {
 });
 
 function project(files: Readonly<Record<string, string>>): string {
-  const directory = realpathSync(mkdtempSync(path.join(tmpdir(), 'direct-edits-')));
+  // The long name: on Windows the temporary folder is spelled `RUNNER~1`.
+  const directory = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'direct-edits-')));
   made.push(directory);
   mkdirSync(path.join(directory, 'node_modules/@djodjonx'), { recursive: true });
   symlinkSync(neosyringe, path.join(directory, 'node_modules/@djodjonx/neosyringe'), 'junction');
@@ -67,7 +68,11 @@ export const life = defineBuilderConfig({
   useContainer: parent,
   runtime: { profile: 'minimal' },
   injections: [
-    { token: useInterface<Held>(), useFactory: true, dependencies: [], provider: async (ctx) => ({ read: () => [ctx.signal.aborted, typeof ctx.resolve] }) },
+    { token: useInterface<Held>(), useFactory: true, dependencies: [], provider: async (ctx) => {
+      // A context is read while its factory runs: both members come from the parameters of its class.
+      const seen = [ctx.signal.aborted, typeof ctx.resolve];
+      return { read: () => seen };
+    } },
   ],
 });
 `;
@@ -75,7 +80,8 @@ export const life = defineBuilderConfig({
 /** Constructs what the file exports and reads back what each constructor was given. */
 const READ = `const { parent, child, Db, req, scoped, scopedChild, held, life } = await import('./app.ts');
 const observed = [];
-parent.observe((event) => observed.push(event.containerId));
+// \`observe\` is there with the observation alone.
+parent.observe?.((event) => observed.push(event.containerId));
 parent.resolve(Db);
 const given = { values: [{ token: req, useValue: { id: 'r1' } }] };
 const one = scoped.createScope(given);
@@ -115,29 +121,35 @@ function positionOf(text: string, part: string): { line: number; column: number 
 
 describe('the edits of the register entry', () => {
   it('each constructor shape strips and runs', () => {
-    const directory = project({ 'app.ts': SHAPES, 'read.mjs': READ });
-    const output = transformed(directory, 'app.ts', SHAPES, 'node', true);
+    // Without the observation, the minimal container with an async factory is a derived class: its assignments follow
+    // `super(...)`. With it, the observation class has a constructor of its own.
+    for (const observation of [false, true]) {
+      const directory = project({ 'app.ts': SHAPES, 'read.mjs': READ });
+      const output = transformed(directory, 'app.ts', SHAPES, 'node', observation);
+      expect(output.code.includes('extends __neoSharedAsyncLife'), 'the derived shape').toBe(!observation);
 
-    let refused: string | undefined;
-    let stripped = '';
-    try {
-      stripped = stripTypeScriptTypes(output.code, { mode: 'strip' });
-    } catch (error) {
-      refused = error instanceof Error ? error.message : String(error);
+      let refused: string | undefined;
+      let stripped = '';
+      try {
+        stripped = stripTypeScriptTypes(output.code, { mode: 'strip' });
+      } catch (error) {
+        refused = error instanceof Error ? error.message : String(error);
+      }
+      expect(refused).toBeUndefined();
+      writeFileSync(path.join(directory, 'app.ts'), stripped);
+      const ran = spawnSync(process.execPath, ['read.mjs'], { cwd: directory, encoding: 'utf8', timeout: 60_000 });
+
+      expect(ran.status, ran.stderr).toBe(0);
+      expect(JSON.parse(ran.stdout)).toEqual({
+        parent: 'P',
+        child: ['C', true],
+        scoped: ['S', 'r1'],
+        scopedChild: ['SC', true, 'r1'],
+        life: ['Life', true, [false, 'function']],
+        // The id of the container, a hash of its declaration.
+        ...(observation ? { observed: expect.stringMatching(/^[0-9a-f]{24}$/) } : {}),
+      });
     }
-    expect(refused).toBeUndefined();
-    writeFileSync(path.join(directory, 'app.ts'), stripped);
-    const ran = spawnSync(process.execPath, ['read.mjs'], { cwd: directory, encoding: 'utf8', timeout: 60_000 });
-
-    expect(ran.status, ran.stderr).toBe(0);
-    expect(JSON.parse(ran.stdout)).toEqual({
-      parent: 'P',
-      child: ['C', true],
-      scoped: ['S', 'r1'],
-      scopedChild: ['SC', true, 'r1'],
-      life: ['Life', true, [false, 'function']],
-      observed: 'P',
-    });
   }, 120_000);
 
   it('imports get extensions, copies keep place', async () => {
@@ -153,7 +165,7 @@ describe('the edits of the register entry', () => {
       expect(output.code, framework).toMatch(/from '\.\.\/lib\/greeter\.ts';/);
       // The factory copied from the partial stands where it stood in that file.
       const at = originalPositionFor(new TraceMap(output.map), positionOf(output.code, "throw new Error('boom')"));
-      expect(at.source, framework).toMatch(/lib\/partial\.ts$/);
+      expect(at.source, framework).toMatch(/lib[\\/]partial\.ts$/);
       expect({ line: at.line, column: at.column }, framework).toEqual(positionOf(PARTIAL, "throw new Error('boom')"));
     }
     expect(transformed(directory, 'src/app.ts', EXTENDING, 'vite').code).toMatch(/from '\.\.\/lib\/greeter';/);
