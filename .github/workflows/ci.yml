@@ -471,6 +471,10 @@ jobs:
       - name: Build packages
         run: pnpm build
 
+      # TypeScript 6.0.3 is in no lockfile entry. The suites read its folder: a missing or another version fails them.
+      - name: Install TypeScript 6.0.3
+        run: npm install --prefix "$RUNNER_TEMP/typescript-6" typescript@6.0.3
+
       # The real runtimes on the built packages, each version from npm. A missing or another version fails the suite.
       - name: Test the direct run
         run: |
@@ -485,6 +489,7 @@ jobs:
         env:
           RUNTIME: ${{ matrix.runtime }}
           VERSIONS: ${{ matrix.versions }}
+          NEOSYRINGE_TYPESCRIPT_6: ${{ runner.temp }}/typescript-6/node_modules/typescript
 
   bun:
     name: Bun (${{ matrix.bun }})
@@ -507,11 +512,16 @@ jobs:
       - name: Build packages
         run: pnpm build
 
+      # TypeScript 6.0.3 is in no lockfile entry. The suites read its folder: a missing or another version fails them.
+      - name: Install TypeScript 6.0.3
+        run: npm install --prefix "$RUNNER_TEMP/typescript-6" typescript@6.0.3
+
       # Real `Bun.build` on the built packages. A missing or another Bun fails the suite.
       - name: Test the Bun build
         run: pnpm exec vitest run tests/bun/
         env:
           NEOSYRINGE_EXPECT_BUN: ${{ matrix.bun }}
+          NEOSYRINGE_TYPESCRIPT_6: ${{ runner.temp }}/typescript-6/node_modules/typescript
 
   examples:
     name: Framework examples
