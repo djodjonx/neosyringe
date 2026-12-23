@@ -43,7 +43,13 @@ Règles vérifiées :
 
 ## 3. La pull request de release
 
-Le workflow `Release` démarre quand le workflow `CI` se termine sur `main` (`.github/workflows/release.yml:3-7`). On peut aussi le lancer à la main, avec l'entrée `sha` (`.github/workflows/release.yml:8-13`). Le job `release-please` tourne dans les deux cas. Sur un CI, il exige un succès sur un push (`.github/workflows/release.yml:19`). L'action `googleapis/release-please-action@v4` ne part que sur `workflow_run` (`.github/workflows/release.yml:28-35`). Un lancement manuel laisse donc ses sorties vides.
+Le workflow `Release` démarre quand le workflow `CI` se termine sur `main` (`.github/workflows/release.yml:4-7`). On peut aussi le lancer à la main, avec les entrées `sha` et `target` (`.github/workflows/release.yml:8-18`). Le job `release-please` tourne dans les deux cas. Sur un CI, il exige un succès sur un push (`.github/workflows/release.yml:24`).
+
+`target` dit ce qu'un lancement manuel publie depuis `sha` : `npm`, la valeur par défaut, pour les paquets npm, ou `vscode` pour l'extension VS Code (section 4).
+
+Sur un CI, `release-please` vérifie d'abord que le commit testé est encore le HEAD de `main` (`.github/workflows/release.yml:35-46`). Si `main` a bougé, le job réussit avec une `::notice::` et ne publie rien : le CI du commit plus récent lance l'exécution suivante. Si le HEAD de `main` est illisible, le job échoue.
+
+L'action `googleapis/release-please-action@v4` ne part que sur `workflow_run`, quand `main` n'a pas bougé (`.github/workflows/release.yml:53-60`). Un lancement manuel laisse donc ses sorties vides.
 
 Tant que la pull request de release n'est pas fusionnée, release-please ouvre une seule pull request de release, puis la met à jour à chaque push sur `main`. Elle écrit :
 
@@ -97,21 +103,25 @@ Un `npm install` du plugin à côté d'un runtime hors de la plage échoue avec 
 
 ## 4. Ce que déclenche la fusion
 
-La fusion pousse un commit sur `main`. `CI` tourne, puis `Release`. Cette fois release-please crée les tags et les releases GitHub, avec le nom du composant dans le tag (`.github/workflows/release.yml:35`). Sa sortie `releases_created` vaut `true` (`.github/workflows/release.yml:24`) et les jobs suivants tournent.
+La fusion pousse un commit sur `main`. `CI` tourne, puis `Release`. Cette fois release-please crée les tags et les releases GitHub, avec le nom du composant dans le tag (`.github/workflows/release.yml:60`). Sa sortie `releases_created` vaut `true` (`.github/workflows/release.yml:29`) et les jobs suivants tournent.
+
+Ces jobs prennent le commit publié, pas celui du CI qui a lancé l'exécution : la sortie `release_sha` de `release-please` (`.github/workflows/release.yml:30`) sert au checkout (`.github/workflows/release.yml:96`), à `SOURCE_SHA` et au nom des artefacts. Sur un lancement manuel, c'est l'entrée `sha`. Sans commit publié, `verify` échoue avant le checkout (`.github/workflows/release.yml:72-79`).
+
+Le commit publié peut être plus ancien que celui du CI : après un push sur `main` avant la fin du CI de la fusion, c'est l'exécution de ce push qui publie la release. `verify` exige alors, avant le checkout, un succès de `ci.yml` sur un push du commit publié (`.github/workflows/release.yml:82-92`). Sans ce succès, ou si `gh` échoue, il échoue (voir « Échec de publication »).
 
 | Job | Quand | Ce qu'il fait |
 |---|---|---|
-| `verify` | une release est créée, ou le workflow est lancé à la main (`.github/workflows/release.yml:41-42`) | Sur le commit du CI, ou sur l'entrée `sha` (`.github/workflows/release.yml:46`) : build, contrôle des entrées `dist`, README du paquet, un seul pack, qualification `--profile release`, contrôle du bundle de publication sans publier. Il téléverse le résultat sous `qualified-release-<sha>`, gardé 30 jours (`.github/workflows/release.yml:82-88`). |
-| `publish` | après `verify`, quand une release est créée ou sur un lancement manuel (`.github/workflows/release.yml:101-102`) | Télécharge le bundle qualifié, le vérifie et publie les mêmes archives sur npm avec `--provenance --tag next` et le secret `NPM_TOKEN` (`.github/workflows/release.yml:115-129`). |
-| `publish-vscode` | après `verify`, si l'extension a une release (`.github/workflows/release.yml:134-135`) | Build et VSIX de l'extension, envoi du VSIX sur la release GitHub `neosyringe-vscode-v<version>`, publication sur Open VSX, puis sur le VS Code Marketplace uniquement si `VSCE_TOKEN` est défini (`.github/workflows/release.yml:145-185`). Sans ce secret, l'étape Marketplace affiche une notice et se termine : Open VSX est pour l'instant le seul store. L'étape Marketplace a `continue-on-error` : son échec n'annule pas Open VSX (`.github/workflows/release.yml:175`). Il ne tourne pas sur un lancement manuel. |
+| `verify` | une release est créée, ou le workflow est lancé à la main (`.github/workflows/release.yml:66-67`) | Sur le commit publié, ou sur l'entrée `sha` (`.github/workflows/release.yml:96`) : build, contrôle des entrées `dist`, README du paquet, un seul pack, qualification `--profile release`, contrôle du bundle de publication sans publier. Il téléverse le résultat sous `qualified-release-<sha>`, gardé 30 jours (`.github/workflows/release.yml:132-138`). |
+| `publish` | après `verify`, quand une release est créée ou sur un lancement manuel avec `target: npm` (`.github/workflows/release.yml:151-152`) | Télécharge le bundle qualifié, le vérifie et publie les mêmes archives sur npm avec `--provenance --tag next` et le secret `NPM_TOKEN` (`.github/workflows/release.yml:165-179`). |
+| `publish-vscode` | après `verify`, si l'extension a une release, ou sur un lancement manuel avec `target: vscode` (`.github/workflows/release.yml:184-185`) | Build et VSIX de l'extension, envoi du VSIX sur la release GitHub `neosyringe-vscode-v<version>`, publication sur Open VSX, puis sur le VS Code Marketplace uniquement si `VSCE_TOKEN` est défini (`.github/workflows/release.yml:193-251`). La version du tag et du VSIX vient de `packages/vscode-extension/package.json` du commit. Sur une exécution automatique, une version différente de celle de release-please arrête le job avant tout envoi. Sans ce secret, l'étape Marketplace affiche une notice et se termine : Open VSX est pour l'instant le seul store. L'étape Marketplace a `continue-on-error` : son échec n'annule pas Open VSX (`.github/workflows/release.yml:240`). |
 
 Les exemples ne sont pas publiés sur npm. Le pack contient les six paquets publics (`contributing/release/exact-archives.md:3`).
 
-Secrets utilisés : `RELEASE_PLEASE_TOKEN` (`.github/workflows/release.yml:32`), `NPM_TOKEN` (`.github/workflows/release.yml:129`), `OVSX_TOKEN` (`.github/workflows/release.yml:168`), `VSCE_TOKEN` (`.github/workflows/release.yml:177`).
+Secrets utilisés : `RELEASE_PLEASE_TOKEN` (`.github/workflows/release.yml:57`), `NPM_TOKEN` (`.github/workflows/release.yml:179`), `OVSX_TOKEN` (`.github/workflows/release.yml:232`), `VSCE_TOKEN` (`.github/workflows/release.yml:242`).
 
 ## Staging et promotion
 
-`publish` pose la nouvelle version sur le dist-tag `next` (`.github/workflows/release.yml:126`). `latest` ne bouge pas.
+`publish` pose la nouvelle version sur le dist-tag `next` (`.github/workflows/release.yml:176`). `latest` ne bouge pas.
 
 Avant de promouvoir :
 
@@ -146,9 +156,13 @@ Un push sur `main` ne déploie pas le site. Pour corriger la documentation seule
 
 ## Échec de publication
 
-Tant que l'artefact `qualified-release-<sha>` existe (30 jours, `.github/workflows/release.yml:85`, `.github/workflows/release.yml:88`), relancez les jobs en échec sur la même exécution. `publish` reprend le même bundle.
+Tant que l'artefact `qualified-release-<sha>` existe (30 jours, `.github/workflows/release.yml:135`, `.github/workflows/release.yml:138`), relancez les jobs en échec sur la même exécution. `publish` reprend le même bundle.
 
-Après ces 30 jours, relancez `Release` en choisissant, dans « Use workflow from », un tag de cette release. N'importe lequel convient : chaque tag de la release pointe sur le commit publié. Passez ce même commit dans l'entrée `sha` (`.github/workflows/release.yml:8-13`). `verify` reconstruit et requalifie ce commit. `publish` republie. Sinon, l'attestation nomme le HEAD de `main`.
+Si `verify` échoue parce que le commit publié n'a pas encore de CI en succès, attendez que son CI soit vert (relancez-le s'il a échoué), puis relancez les jobs en échec de la même exécution `Release`.
+
+Après ces 30 jours, relancez `Release` en choisissant, dans « Use workflow from », un tag de cette release. N'importe lequel convient : chaque tag de la release pointe sur le commit publié. Passez ce même commit dans l'entrée `sha` et gardez `target: npm` (`.github/workflows/release.yml:8-18`). `verify` reconstruit et requalifie ce commit. `publish` republie. Sinon, l'attestation nomme le HEAD de `main`.
+
+Pour publier l'extension VS Code à la main, lancez `Release` depuis `main`, avec `target: vscode` et le commit publié dans `sha`. Un tag plus ancien que l'entrée `target` porte un `release.yml` qui ne la propose pas.
 
 Une version déjà sur npm avec la même intégrité est sautée (`scripts/ci/lib/release-bundle.mjs:112-114`). Des octets différents arrêtent tout, avant la première publication, avec `npm already has different bytes` (`scripts/ci/lib/release-bundle.mjs:113`).
 

@@ -50,7 +50,7 @@ Omitting `--profile` keeps the historical `full` behavior. A full run without `-
 
 ## Full qualification run 49032332363
 
-The full profile is optional evidence. It is not a release gate. The `Release gate` is the gate: the maintainer runs `pnpm release:gate` by hand and its report decides (see the release checklist below). The `Release` workflow runs the `release` profile (`.github/workflows/release.yml:71`): no performance, no endurance. The full profile is run once per minor release, and the run is cited in [the dossier](./qualification.md).
+The full profile is optional evidence. It is not a release gate. The `Release gate` is the gate: the maintainer runs `pnpm release:gate` by hand and its report decides (see the release checklist below). The `Release` workflow runs the `release` profile (`.github/workflows/release.yml:121`): no performance, no endurance. The full profile is run once per minor release, and the run is cited in [the dossier](./qualification.md).
 
 Run `49032332363` (`main@8c988f1`) ended in `failure`:
 
