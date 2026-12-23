@@ -2,12 +2,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { GraphPanel } from './GraphPanel';
 import { NeoSyringeCodeLensProvider } from './CodeLensProvider';
-import { ProjectDiagnostics } from './diagnostics';
-
-export const outputChannel = vscode.window.createOutputChannel('NeoSyringe');
-const collection = vscode.languages.createDiagnosticCollection('neosyringe');
-/** The Problems panel entries of the analyzer: replaced at each analysis of a project, cleared with the workspace. */
-export const diagnostics = new ProjectDiagnostics(collection);
+import { collection, diagnostics, outputChannel } from './hostOutput';
 
 const DEBOUNCE_MS = 300;
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;

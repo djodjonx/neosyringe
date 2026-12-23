@@ -15,25 +15,9 @@
     "analyzer": 28
   },
   "longFiles": [],
-  "longFunctions": [
-    {
-      "file": "packages/ui/src/html.ts",
-      "name": "buildMainJs",
-      "lines": 254
-    },
-    {
-      "file": "packages/ui/src/html.ts",
-      "name": "buildProjectHtml",
-      "lines": 185
-    }
-  ],
+  "longFunctions": [],
   "wideFunctions": [],
-  "importCycles": [
-    [
-      "packages/vscode-extension/src/GraphPanel.ts",
-      "packages/vscode-extension/src/extension.ts"
-    ]
-  ],
+  "importCycles": [],
   "compilerSurface": {
     "bindings": {
       "CompilerHost": {
