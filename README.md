@@ -46,7 +46,7 @@ See [production support boundaries](https://djodjonx.github.io/neosyringe/recipe
 
 ## 📦 Installation
 
-Requires TypeScript `~5.9.3 || ~6.0.3 || ~7.1.2`. TypeScript 7.0 is not supported, nor is any other TypeScript 7 version outside `~7.1.2` ([status](https://github.com/djodjonx/neosyringe/blob/main/contributing/release/typescript-7.md)): on a TypeScript 7.0 template, run `npm install -D typescript@~6.0.3` first.
+Requires Node.js 22.12 or later. A `tsconfig.json` is required. Requires TypeScript `~5.9.3 || ~6.0.3 || ~7.1.2`. TypeScript 7.0 is not supported, nor is any other TypeScript 7 version outside `~7.1.2` ([status](https://github.com/djodjonx/neosyringe/blob/main/contributing/release/typescript-7.md)): on a TypeScript 7.0 template, run `npm install -D typescript@~6.0.3` first.
 
 ```bash
 # npm
@@ -219,7 +219,7 @@ module.exports = {
 };
 ```
 
-For NestJS specifically, merge it into the `plugins` array of a custom Rspack config the same way you'd customize Nest's webpack one — see the [Getting Started guide](https://djodjonx.github.io/neosyringe/guide/quick-start) for the full example.
+Start with the [Getting Started guide](https://djodjonx.github.io/neosyringe/guide/quick-start). The full Rspack setup is on [Set up with Rspack](https://djodjonx.github.io/neosyringe/guide/setup/webpack#rspack). For a NestJS app compiled with `nest build`, follow the [NestJS recipe](https://djodjonx.github.io/neosyringe/recipes/nestjs): it uses ts-patch, not Rspack.
 </details>
 
 <details>

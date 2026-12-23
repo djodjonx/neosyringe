@@ -7,7 +7,7 @@ npm install @djodjonx/neosyringe
 npm install -D @djodjonx/neosyringe-plugin
 ```
 
-Check the requirements on [Installation](/guide/installation).
+You need Node.js 22.12 or later. A `tsconfig.json` is required. The other requirements are on [Installation](/guide/installation).
 
 ## 1. Add the plugin
 
