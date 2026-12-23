@@ -160,13 +160,43 @@ container.resolve(useInterface<IBroken>());
       expect(built.stderr).toContain('in the factory');
       expect(frameLine(built.stderr, at('lib/partial.ts')), built.stderr).toBe(lineOf(partial, "throw new Error('in the factory')"));
       expect(frameLine(built.stderr, at('src/factory.ts')), built.stderr).toBe(lineOf(factory, 'container.resolve'));
+
+      /** A container file with a fifth line the runtime refuses. */
+      const refused = (line: string): string => `${NEO}class A {}
+export const container = defineBuilderConfig({ name: 'App', injections: [{ token: A }] });
+console.log('built');
+${line}
+`;
+      // Deno runs an enum and a parameter property, and has its own message for a decorator.
+      const lines: Readonly<Record<string, string>> = runtime.name === 'deno' ? { syntax: 'const y = ;' } : {
+        syntax: 'const y = ;',
+        enumeration: 'enum Mood { Happy }',
+        property: 'class B { constructor(private a: A) {} }',
+        decorator: '@((target: unknown) => {}) class C {}',
+      };
+      const files = Object.fromEntries(Object.entries(lines).map(([name, line]) => [`${name}.ts`, refused(line)]));
+      const rejected = project(sandbox(), 'refused', files);
+
+      for (const file of Object.keys(files)) {
+        const withHook = run(sandbox(), rejected, file);
+        const without = run(sandbox(), rejected, file, false);
+        const place = (ran: Ran) => ({
+          status: ran.status,
+          line: new RegExp(`${file.replace('.', '\\.')}:(\\d+)`).exec(ran.stderr)?.[1],
+          error: /^(?:error: )?\w*Error(?: \[\w+\])?: .*$/m.exec(ran.stderr)?.[0],
+        });
+        expect(place(without).line, without.stderr).toBe('5');
+        expect(place(withHook), withHook.stderr).toEqual(place(without));
+      }
     }, TIMEOUT);
 
     it('no-container files are unchanged', () => {
       const directory = project(sandbox(), 'plain', {
         'other.ts': "export const other: string = 'other';\n",
         'main.ts': "import { other } from './other.ts';\nconsole.log(other);\n",
+        'caught.ts': "try {\n  await import('./nope.ts');\n} catch (error) {\n  console.log((error as Error).message);\n}\n",
         'thrown.ts': "const before: string = 'before';\nconsole.log(before);\nthrow new TypeError('thrown');\n",
+        'missing.ts': "import { x } from './nope.ts';\nconsole.log(x);\n",
       });
       /** The pid of Node is in its warnings. */
       const run_ = (file: string, hook: boolean): Ran => {
@@ -174,25 +204,28 @@ container.resolve(useInterface<IBroken>());
         return { ...ran, stderr: ran.stderr.replace(/\(node:\d+\)/g, '(node)') };
       };
 
-      expect(run_('main.ts', true)).toEqual(run_('main.ts', false));
+      for (const file of ['main.ts', 'caught.ts']) expect(run_(file, true), file).toEqual(run_(file, false));
       expect(run_('main.ts', true).stdout).toBe('other\n');
+      expect(run_('caught.ts', true).stdout).toContain('nope.ts');
 
-      const withHook = run_('thrown.ts', true);
-      const without = run_('thrown.ts', false);
-      if (runtime.name === 'deno') {
-        expect(withHook).toEqual(without);
-      } else {
-        // With a load hook Node takes another loader path: its own frames and its source header may differ.
-        const failure = (ran: Ran) => ({
-          status: ran.status,
-          stdout: ran.stdout,
-          error: /^\w*Error: .*$/m.exec(ran.stderr)?.[0],
-          frames: ran.stderr.split('\n').filter((line) => /^\s+at .*thrown\.ts:\d+:\d+/.test(line)).map((line) => /thrown\.ts:\d+:\d+/.exec(line)?.[0]),
-        });
-        expect(failure(withHook)).toEqual(failure(without));
+      for (const [file, part] of [['thrown.ts', 'thrown.ts:3:7'], ['missing.ts', 'nope.ts']] as const) {
+        const withHook = run_(file, true);
+        const without = run_(file, false);
+        if (runtime.name === 'deno') {
+          expect(withHook, file).toEqual(without);
+        } else {
+          // With a load hook Node takes another loader path: its own frames and its source header may differ.
+          const failure = (ran: Ran) => ({
+            status: ran.status,
+            stdout: ran.stdout,
+            error: /^\w*Error(?: \[\w+\])?: .*$/m.exec(ran.stderr)?.[0],
+            frames: ran.stderr.split('\n').filter((line) => /^\s+at .*(?:thrown|missing)\.ts:\d+:\d+/.test(line)).map((line) => /\w+\.ts:\d+:\d+/.exec(line)?.[0]),
+          });
+          expect(failure(withHook), file).toEqual(failure(without));
+          expect(failure(withHook).error, file).toBeDefined();
+        }
+        expect(withHook.stderr).toContain(part);
       }
-      expect(withHook.stderr).toContain('TypeError: thrown');
-      expect(withHook.stderr).toContain('thrown.ts:3:7');
     }, TIMEOUT);
 
     if (runtime.name === 'deno') {
@@ -310,6 +343,14 @@ test('resolves', () => { assert.equal(container.resolve(Greeter).greet(), 'requi
 `,
         });
         expect(said(run(sandbox(), directory, 'main.mjs'))).toEqual({ status: 0, stdout: 'required\n' });
+
+        // Node 26 has no `--experimental-transform-types`. With it, an enum in a container file runs.
+        if (!atLeast('26.0.0')) {
+          const moody = project(sandbox(), 'transform', {
+            'main.ts': `${app('transformed')}enum Mood { Happy = 'happy' }\nconsole.log(Mood.Happy);\n`,
+          });
+          expect(said(launch(sandbox(), moody, ['--experimental-transform-types', '--import', REGISTER, 'main.ts']))).toEqual({ status: 0, stdout: 'transformed\nhappy\n' });
+        }
 
         const tested = launch(sandbox(), directory, ['--import', REGISTER, '--test', 'app.test.ts']);
         expect(tested.status, `${tested.stdout}${tested.stderr}`).toBe(0);
