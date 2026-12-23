@@ -1,6 +1,5 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { findRuntime } from './binary';
 import {
@@ -24,7 +23,10 @@ import {
 const TIMEOUT = 300_000;
 const runtime = findRuntime();
 const MINIMUM = runtime.name === 'deno' ? '2.8.3' : '22.18.0';
-const supported = runtime.version.localeCompare(MINIMUM, 'en', { numeric: true }) >= 0;
+const atLeast = (version: string): boolean => runtime.version.localeCompare(version, 'en', { numeric: true }) >= 0;
+const supported = atLeast(MINIMUM);
+/** Under `--watch`, Deno 2.8.3 to 2.9.1 never import the `--import` module: nothing of the entry runs. */
+const watches = atLeast('2.9.2');
 
 const NEO = "import { defineBuilderConfig } from '@djodjonx/neosyringe';\n";
 
@@ -54,10 +56,10 @@ const said = (ran: Ran): { status: number | null; stdout: string; stderr?: strin
 /** The 1-based line of `part` in `source`. */
 const lineOf = (source: string, part: string): string => String(source.slice(0, source.indexOf(part)).split('\n').length);
 
-/** The line of the first stack frame in the file `url`. */
-function frameLine(stderr: string, url: string): string | undefined {
-  const frame = stderr.split('\n').find((line) => /^\s+at /.test(line) && line.includes(`${url}:`));
-  return frame?.slice(frame.indexOf(`${url}:`) + url.length + 1).split(':')[0];
+/** The line of the first stack frame in this file. Deno writes it as a `file:` URL, Node as a path. */
+function frameLine(stderr: string, file: string): string | undefined {
+  const frame = stderr.split('\n').find((line) => /^\s+at /.test(line) && line.includes(`${file}:`));
+  return frame?.slice(frame.indexOf(`${file}:`) + file.length + 1).split(':')[0];
 }
 
 if (supported) {
@@ -148,16 +150,16 @@ export const container = defineBuilderConfig({ name: 'App', extends: [partial], 
 container.resolve(useInterface<IBroken>());
 `;
       const directory = project(sandbox(), 'lines', { 'lib/partial.ts': partial, 'src/after.ts': after, 'src/factory.ts': factory });
-      const url = (file: string): string => pathToFileURL(path.join(directory, file)).href;
+      const at = (file: string): string => path.join(directory, file);
 
       const thrown = run(sandbox(), directory, 'src/after.ts');
       expect(thrown.stdout, thrown.stderr).toBe('built\n');
-      expect(frameLine(thrown.stderr, url('src/after.ts')), thrown.stderr).toBe(lineOf(after, "throw new Error('after')"));
+      expect(frameLine(thrown.stderr, at('src/after.ts')), thrown.stderr).toBe(lineOf(after, "throw new Error('after')"));
 
       const built = run(sandbox(), directory, 'src/factory.ts');
       expect(built.stderr).toContain('in the factory');
-      expect(frameLine(built.stderr, url('lib/partial.ts')), built.stderr).toBe(lineOf(partial, "throw new Error('in the factory')"));
-      expect(frameLine(built.stderr, url('src/factory.ts')), built.stderr).toBe(lineOf(factory, 'container.resolve'));
+      expect(frameLine(built.stderr, at('lib/partial.ts')), built.stderr).toBe(lineOf(partial, "throw new Error('in the factory')"));
+      expect(frameLine(built.stderr, at('src/factory.ts')), built.stderr).toBe(lineOf(factory, 'container.resolve'));
     }, TIMEOUT);
 
     it('no-container files are unchanged', () => {
@@ -235,7 +237,7 @@ export const container = defineBuilderConfig({ name: 'App', injections: [{ token
         }
       }, TIMEOUT);
 
-      it('deno watch injects', async () => {
+      it.runIf(watches)('deno watch injects', async () => {
         const main = `${NEO}import { Clock, Greeter } from './service.ts';
 export const container = defineBuilderConfig({ name: 'App', injections: [{ token: Clock }, { token: Greeter }] });
 console.log(container.resolve(Greeter).greet());

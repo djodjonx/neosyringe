@@ -303,7 +303,7 @@ jobs:
     name: Required checks
     runs-on: ubuntu-latest
     if: always()
-    needs: [test, security, e2e, consumer-types, distribution, typescript-6, typescript-7-1, workflow-lint, pr-title, windows-core, windows-packages, windows-e2e, bun, docs]
+    needs: [test, security, e2e, consumer-types, distribution, typescript-6, typescript-7-1, workflow-lint, pr-title, windows-core, windows-packages, windows-e2e, direct-run, bun, docs]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -448,6 +448,43 @@ jobs:
       # tests/e2e/helpers/expect-binding.ts fails each file whose core does not select this binding.
       - name: Run the e2e suite on TypeScript 7.1.2
         run: NEOSYRINGE_EXPECT_BINDING=typescript-native pnpm test:e2e
+
+  direct-run:
+    name: Direct run (${{ matrix.runtime }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runtime: deno
+            versions: 2.6.3 2.8.3 2.9.9
+          - runtime: node
+            versions: 22.17.1 22.18.0 26.15.1
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: 22
+
+      - name: Build packages
+        run: pnpm build
+
+      # The real runtimes on the built packages, each version from npm. A missing or another version fails the suite.
+      - name: Test the direct run
+        run: |
+          failed=0
+          for version in $VERSIONS; do
+            prefix="$RUNNER_TEMP/$RUNTIME-$version"
+            npm install --prefix "$prefix" "$RUNTIME@$version"
+            NEOSYRINGE_RUNTIME="$RUNTIME" NEOSYRINGE_RUNTIME_BIN="$prefix/node_modules/.bin/$RUNTIME" NEOSYRINGE_EXPECT_RUNTIME="$version" \
+              pnpm exec vitest run tests/direct/ || failed=1
+          done
+          exit $failed
+        env:
+          RUNTIME: ${{ matrix.runtime }}
+          VERSIONS: ${{ matrix.versions }}
 
   bun:
     name: Bun (${{ matrix.bun }})

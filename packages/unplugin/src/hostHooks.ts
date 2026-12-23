@@ -269,6 +269,7 @@ function compileFile(host: PluginHost, context: TransformHost, file: SourceFileR
     environment: file.environment,
     foldSources: host.flags.foldSources,
     keepLines: host.framework === 'bun',
+    direct: host.framework === 'node' || host.framework === 'deno' ? host.framework : undefined,
     filterSource: file.parsed,
     warn: (message) => {
       if (typeof context.warn === 'function') context.warn(message);

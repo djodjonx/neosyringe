@@ -53,7 +53,10 @@ export function project(made: DirectSandbox, name: string, files: Readonly<Recor
 
 /** The environment of a child: plain output, nothing of the test runner, a Deno cache of its own. */
 function environment(made: DirectSandbox): NodeJS.ProcessEnv {
-  return { ...process.env, NODE_OPTIONS: '', NO_COLOR: '1', FORCE_COLOR: '0', DENO_DIR: path.join(made.sandbox.root, '.deno'), DENO_NO_UPDATE_CHECK: '1' };
+  const env: NodeJS.ProcessEnv = { ...process.env, NODE_OPTIONS: '', NO_COLOR: '1', DENO_DIR: path.join(made.sandbox.root, '.deno'), DENO_NO_UPDATE_CHECK: '1' };
+  // Deno forces colors when this is set, whatever its value.
+  delete env.FORCE_COLOR;
+  return env;
 }
 
 /** The runtime of the sandbox with these arguments, in `cwd`. */

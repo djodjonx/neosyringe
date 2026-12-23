@@ -24,3 +24,23 @@ preload = ["@djodjonx/neosyringe-plugin/bun-preload"]
 ```
 
 Both keys are needed: `bun test` reads `[test]` only. The project is the nearest `tsconfig.json` above the first TypeScript file Bun loads.
+
+## Deno and Node without a build
+
+The `register` entry runs containers when a TypeScript file loads. It needs Node 22.18.0 or Deno 2.8.3, and takes no option.
+
+```bash
+node --import @djodjonx/neosyringe-plugin/register src/main.ts
+deno run --import npm:@djodjonx/neosyringe-plugin/register --allow-read --allow-env src/main.ts
+```
+
+On Deno, `--allow-read` reads your sources and the compiler, and `--allow-env` reads the flags of the plugin. `deno test` takes the same flags.
+
+The project is the nearest `tsconfig.json` above the first TypeScript file loaded.
+
+Limits of the runtimes:
+
+- `deno run --watch` loads the entry from Deno 2.9.2.
+- On Node 22.18.0, a `.cjs` file that is the entry, or is imported, cannot `require` an ES module once a load hook is there. Load it with `createRequire`, or use Node 24.
+- Node only strips types: a `.tsx` file, an enum or a parameter property in your files does not run.
+- On Deno, a container file that holds JSX or decorators does not run: the message says so.

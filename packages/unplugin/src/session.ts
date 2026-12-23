@@ -13,6 +13,7 @@ import {
   releaseGraphCache,
 } from './analysisCache';
 import { keepLines } from './bunLines';
+import { directEdits, type DirectHost } from './directEdits';
 import { classifyWatchChange, isEnvironmentFile, type RevisionCache, type WatchEvent } from './invalidation';
 import type { FoldedLayout } from './foldedMap';
 import { applyMappedEdits, type MapSource } from './text/edits';
@@ -155,6 +156,8 @@ export interface SessionInput {
   filterSource?: ParsedFile;
   /** Bun reads no map of a plugin: each edit keeps the line breaks of the text it replaces (`bunLines.ts`). */
   keepLines?: boolean;
+  /** The `register` entry: the edits import files by their extension, and suit what that runtime does with types (`directEdits.ts`). */
+  direct?: DirectHost;
 }
 
 export interface SessionOutput {
@@ -533,7 +536,8 @@ function applyPlan(input: SessionInput, plan: Extract<FilePlan, { kind: 'transfo
     name: siblingSourceName(input.id, plan.file, copy.file),
     text: copy.text,
   }));
-  const edits = input.keepLines ? keepLines(input.code, plan.edits, programFileName(input.id)) : plan.edits;
+  let edits = input.keepLines ? keepLines(input.code, plan.edits, programFileName(input.id)) : plan.edits;
+  if (input.direct !== undefined) edits = directEdits(edits, input.id, input.direct);
   const edited = applyMappedEdits(input.code, edits, input.id, extras, { fold: input.foldSources });
   return { code: edited.code, map: edited.map, folded: edited.folded };
 }
