@@ -19,6 +19,22 @@ describe('NeoSyringe Core API', () => {
     })).toThrowError(/NeoSyringe: defineBuilderConfig\(\) called at runtime/);
   });
 
+  it('names every supported route in the runtime error', () => {
+    let message = '';
+    try {
+      defineBuilderConfig({ injections: [{ token: UserService }] });
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+
+    expect(message).toMatch(/^NeoSyringe: defineBuilderConfig\(\) called at runtime\. /);
+    const routes = [
+      'Vite', 'Rollup', 'Rolldown', 'webpack', 'Rspack', 'esbuild', 'Bun', 'Deno',
+      'Node.js without a build', 'tsc with ts-patch',
+    ];
+    expect(routes.filter((route) => !message.includes(route))).toEqual([]);
+  });
+
   it('should export useInterface function', () => {
     expect(useInterface).toBeDefined();
     expect(typeof useInterface).toBe('function');
