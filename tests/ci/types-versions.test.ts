@@ -13,7 +13,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const SUBPATHS: Readonly<Record<string, readonly string[]>> = {
   core: ['analyzer', 'generator', 'context', 'app', 'testing'],
   ui: ['serialize'],
-  unplugin: ['transformer', 'bun-preload'],
+  unplugin: ['transformer', 'bun-preload', 'register'],
 };
 
 function manifest(folder: string): Record<string, unknown> {
@@ -29,7 +29,7 @@ function requireTypes(pkg: Record<string, unknown>, subpath: string): string | u
 }
 
 describe('typesVersions', () => {
-  it('typesVersions maps the eight subpaths to the require types', () => {
+  it('typesVersions maps nine subpaths', () => {
     const found: Record<string, unknown> = {};
     for (const [folder, subpaths] of Object.entries(SUBPATHS)) {
       const pkg = manifest(folder);
