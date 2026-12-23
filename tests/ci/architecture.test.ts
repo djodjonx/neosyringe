@@ -225,6 +225,17 @@ describe('architecture ratchet', () => {
     expect(check(measured, readBaseline())).toEqual([]);
   });
 
+  it('no global compiler read is left', { timeout: SLOW }, () => {
+    expect(measure(repo).globalCompilerReads).toBe(0);
+    expect(readBaseline().globalCompilerReads).toBe(0);
+    // The measure is not blind: a planted read counts.
+    const planted = makeRoot({
+      [`${CORE}/TSContext.ts`]: 'export class TSContext { static ts = {}; }\n',
+      [`${CORE}/bindings/b.ts`]: "import { TSContext } from '../TSContext';\nexport const x = TSContext.ts;\n",
+    });
+    expect(measure(planted).globalCompilerReads).toBe(1);
+  });
+
   it('names a core file that is in no layer', () => {
     const base = { [GENERATOR]: 'export const g = 1;\n', [PARSER]: 'export const p = 1;\n' };
     const baseReport = measure(makeRoot(base));
@@ -490,6 +501,18 @@ const PINNED_IMPORTS = [
   'shared/plainFacts.ts',
 ].map((file) => `${ANALYZER}/${file}`);
 
+/** True when a source names `programOf` in code. A comment does not count. */
+function namesProgramOf(text: string): boolean {
+  const file = ts.createSourceFile('analyzer.ts', text, ts.ScriptTarget.Latest, true);
+  let found = false;
+  const visit = (node: ts.Node): void => {
+    if (ts.isIdentifier(node) && node.text === 'programOf') found = true;
+    node.forEachChild(visit);
+  };
+  visit(file);
+  return found;
+}
+
 describe('architecture ratchet of the semantics port', () => {
   it('the analyzer surface holds only deferred reads', { timeout: SLOW }, () => {
     const mapping = JSON.parse(readFileSync(path.join(repo, 'architecture/compiler-port.json'), 'utf8')) as { rows: Record<string, string> };
@@ -507,6 +530,19 @@ describe('architecture ratchet of the semantics port', () => {
     // No checker, symbol, type, signature or flag owner is read.
     const owners = Object.keys(surface).filter((owner) => ['TypeChecker', 'Symbol', 'Type', 'Signature', 'SymbolFlags', 'TypeFlags', 'ObjectFlags', 'ElementFlags'].includes(owner));
     expect(owners).toEqual([]);
+  });
+
+  it('the analyzer reads the compiler only through the port', { timeout: SLOW }, () => {
+    expect(measure(repo).compilerSurface.analyzer ?? {}).toEqual({});
+    // `programOf` opens a view: no file of the analyzer names it in code.
+    expect(sourcesIn(ANALYZER).filter((file) => namesProgramOf(readFileSync(path.join(repo, file), 'utf8')))).toEqual([]);
+    expect(namesProgramOf("import { programOf as open } from '../compiler';")).toBe(true);
+    expect(namesProgramOf('/** `programOf` */\nexport const k = 1;')).toBe(false);
+    // The measure is not blind: the planted read of the surface fixture is counted.
+    const planted = makeRoot({});
+    cpSync(path.join(fixtures, 'surface/packages'), path.join(planted, 'packages'), { recursive: true });
+    symlinkSync(path.join(repo, 'node_modules'), path.join(planted, 'node_modules'), 'dir');
+    expect(measure(planted).compilerSurface.analyzer).toEqual({ Program: { getTypeChecker: 1 } });
   });
 
   it('the analyzer keeps only pinned imports and global reads', { timeout: SLOW }, () => {
