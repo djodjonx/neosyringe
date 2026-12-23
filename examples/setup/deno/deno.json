@@ -8,7 +8,7 @@
   "tasks": {
     "build": "deno run --allow-read --allow-env --allow-run build.ts",
     "start": "deno run dist/out.js",
-    "dev": "deno run --import npm:@djodjonx/neosyringe-plugin/register --allow-read --allow-env src/main.ts",
-    "test": "deno test --import npm:@djodjonx/neosyringe-plugin/register --allow-read --allow-env"
+    "dev": "deno run --import npm:@djodjonx/neosyringe-plugin/register --allow-read --allow-env --allow-run=deno src/main.ts",
+    "test": "deno test --import npm:@djodjonx/neosyringe-plugin/register --allow-read --allow-env --allow-run=deno"
   }
 }

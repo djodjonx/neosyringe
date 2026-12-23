@@ -15,9 +15,7 @@ deno add -D npm:@djodjonx/neosyringe-plugin "npm:typescript@~6.0.3" npm:esbuild
 
 ## Container
 
-The plugin reads your compiler options from `tsconfig.json`:
-
-<<< @/../examples/setup/deno/tsconfig.json
+The plugin reads your compiler options from `deno.json`.
 
 The interface and its class go in `src/services/logger.ts`:
 
@@ -52,6 +50,8 @@ deno task start
 
 The last command prints `[LOG] Creating user: John Doe`.
 
+To bundle an npm package, set `"nodeModulesDir": "auto"` in `deno.json` and run `deno install` again, or `deno task build` fails with `Could not resolve`.
+
 ## Run directly
 
 `deno task dev` runs the sources, for development. In production, use the build.
@@ -60,7 +60,7 @@ The last command prints `[LOG] Creating user: John Doe`.
 deno task dev
 ```
 
-Set `"nodeModulesDir": "auto"` in `deno.json` when a token or a constructor dependency comes from an npm package.
+`--allow-run=deno` lets the plugin read your imports with `deno info`.
 
 ## Test
 
@@ -76,6 +76,7 @@ deno task test
 
 - `--watch` needs Deno 2.9.2 or newer.
 - A container file with JSX or decorators does not run directly.
+- When `deno` is a link, put the path that the error gives in `--allow-run=`.
 
 ## Next
 
