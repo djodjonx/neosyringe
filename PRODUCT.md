@@ -24,8 +24,7 @@ The resolution happens at build time and outputs generated code, so the business
 
 - The docs are a VitePress site (`docs/`, theme in `docs/.vitepress/theme/`), deployed on GitHub Pages at https://djodjonx.github.io/neosyringe/.
 - Readers move between the docs, their editor, the terminal (build and CLI output) and the generated code.
-- Supported toolchains: Vite, Rollup and Rolldown, webpack, Rspack, esbuild, and TypeScript alone through ts-patch.
-- Bun and Deno are a separate future project.
+- Supported toolchains: Vite, Rollup and Rolldown, webpack, Rspack, esbuild, TypeScript alone through ts-patch, Bun and Deno.
 - The content structure is being rebuilt in epic #174, with these sections: Guide (Getting started, Essentials, In depth), Set up by toolchain, Migrating, Tools, Recipes, Reference.
 
 ## Capabilities and Constraints
