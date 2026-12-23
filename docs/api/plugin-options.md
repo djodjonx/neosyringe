@@ -84,11 +84,15 @@ project?: string
 
 **Default**
 
-The nearest `tsconfig.json` from the bundler root.
+The nearest `tsconfig.json` from the bundler root. When there is none, the nearest `deno.json` or `deno.jsonc`.
 
 **Details**
 
-The tsconfig to compile with. A relative path starts at the root of the bundler: Vite `root`, webpack and Rspack `context`, esbuild `absWorkingDir`. Rollup and Rolldown: the working directory.
+The configuration to compile with: a tsconfig, a `deno.json` or a `deno.jsonc`. A `tsconfig.json` wins over a `deno.json`, also one in a parent folder.
+
+With a `deno.json`, the imports are the ones Deno resolves: the import map, `jsr:` and `npm:`, with or without `node_modules`. NeoSyringe runs `deno info` for that, so Deno 2.8.3 or newer must be in the `PATH` or run the build, and a Deno run needs `--allow-run=deno`. When the `deno` of the `PATH` is not the running one, give the path of the running one to `--allow-run`. TypeScript 7.1 does not read a `deno.json`.
+
+A relative path starts at the root of the bundler: Vite `root`, webpack and Rspack `context`, esbuild `absWorkingDir`. Rollup and Rolldown: the working directory.
 
 Bun: a relative path starts at the working directory. Without `project`, the search for the `tsconfig.json` starts at `root` of the build config, else at the common directory of the entry points, and goes upwards.
 

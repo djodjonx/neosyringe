@@ -241,7 +241,7 @@
         "isSourceFile": 1,
         "parseJsonConfigFileContent": 2,
         "readConfigFile": 2,
-        "resolveModuleName": 2,
+        "resolveModuleName": 1,
         "resolveProjectReferencePath": 1,
         "sys": 11,
         "version": 3

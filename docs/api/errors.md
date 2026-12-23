@@ -327,6 +327,14 @@ NEO_TOKEN_UNSUPPORTED: <reason>
 
 **Cause**: A token the build cannot identify safely. It is reported as a diagnostic at the registration on an injection token, and on a required constructor parameter. The reason follows the code: `manifest-absent`, `schema-version`, `runtime-key`, `token-not-listed`, `contract-version`, `workspace-link` (a producer read through a `workspace:*` link as local source: set `preserveSymlinks` or install it from its archive, [monorepos](/guide/monorepos)), and `package-version` (the same type from two installed versions of one package). The reason `interface-token-unfollowed` is reported at the token, on a registration, `dependencies`, `{ all }`, `expects`, `useExisting`, `optimization.roots` and on a `resolve`, `resolveAll` or `resolveMany` call: an interface token the build cannot follow to its `useInterface<T>()` call, such as a destructured member of a token object, a static class member, or a member a later spread may overwrite ([token objects](/guide/registering#token-object)).
 
+On a project of a `deno.json`, the reason `unresolved-import` is reported at an import that a registration needs (a token, a provider, or what a constructor takes) and that Deno does not resolve, with the reason Deno gives:
+
+```text
+NEO_TOKEN_UNSUPPORTED: unresolved-import "<specifier>" at <file>:<line>:<column>. <reason of Deno>
+```
+
+An import that no registration needs is accepted. An `https:` module is not read, and is never reported as unresolved.
+
 **Fix**: Use a token the build can identify (an exported class, useInterface\<T>() or useProperty()), and check that its import resolves.
 
 **Example**

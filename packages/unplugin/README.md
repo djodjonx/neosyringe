@@ -32,11 +32,13 @@ The `register` entry runs containers when a TypeScript file loads. It needs Node
 ```bash
 node --import @djodjonx/neosyringe-plugin/register src/main.ts
 deno run --import npm:@djodjonx/neosyringe-plugin/register --allow-read --allow-env src/main.ts
+# a project configured by a deno.json
+deno run --import npm:@djodjonx/neosyringe-plugin/register --allow-read --allow-env --allow-run=deno src/main.ts
 ```
 
-On Deno, `--allow-read` lets the plugin read your sources and the compiler, and `--allow-env` lets them read environment variables. `deno test` takes the same flags.
+On Deno, `--allow-read` lets the plugin read your sources and the compiler, and `--allow-env` lets them read environment variables. `--allow-run=deno` is for a project of a `deno.json`, which is read with `deno info`; a project of a `tsconfig.json` does not need it. `deno test` takes the same flags.
 
-The project is the nearest `tsconfig.json` above the first TypeScript file loaded.
+The project is the nearest `tsconfig.json` above the first TypeScript file loaded, else the nearest `deno.json` or `deno.jsonc`.
 
 Limits of the runtimes:
 

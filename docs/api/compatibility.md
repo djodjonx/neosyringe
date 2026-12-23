@@ -8,7 +8,7 @@ The versions and platforms NeoSyringe is tested on. A row is here only when a fi
 | Node.js | `>=22` | `@djodjonx/neosyringe`, `@djodjonx/neosyringe-core`, `@djodjonx/neosyringe-cli`, `@djodjonx/neosyringe-lsp`, `@djodjonx/neosyringe-ui` |
 | Node.js | `>=22.12.0` | `@djodjonx/neosyringe-plugin` |
 | Bun | `>=1.2.22` | `Bun.build` with the plugin, on TypeScript 5.9 or 6.0; the preload from 1.5.0. CI runs on Bun 1.2.22 and 1.5.0. [Set up](/guide/setup/bun). |
-| Deno | `>=2.8.3` | `deno run` and `deno test` with `--import npm:@djodjonx/neosyringe-plugin/register`; `--watch` from 2.9.2. CI runs on 2.8.3 and 2.9.9, and checks that 2.6.3 is refused. [Set up](/guide/setup/deno). |
+| Deno | `>=2.8.3` | `deno run` and `deno test` with `--import npm:@djodjonx/neosyringe-plugin/register`; `--watch` from 2.9.2. A `deno.json` works without a `tsconfig.json`: add `--allow-run=deno`. CI runs on 2.8.3 and 2.9.9, and checks that 2.6.3 is refused. [Set up](/guide/setup/deno). |
 | Node.js without a build | `>=22.18.0` | `node --import @djodjonx/neosyringe-plugin/register`. CI runs on 22.18.0 and 26.15.1, and checks that 22.17.1 is refused. |
 | Toolchains | Set up with one of these | [Vite](/guide/setup/vite), [Rollup](/guide/setup/rollup) and Rolldown, [webpack](/guide/setup/webpack) and Rspack, [esbuild](/guide/setup/esbuild), [tsc with ts-patch](/guide/setup/tsc) |
 | Operating system | Linux and Windows | CI runs on `ubuntu-latest` with Node 22, 24 and 26, and on `windows-latest` with Node 22. |

@@ -1,5 +1,8 @@
 import type * as ts from 'typescript';
+import { diskFiles } from '../../app/diskFiles';
 import type { ModuleResolution, NodeRef, SourceFiles, Syntax } from '../../compiler';
+import { graphOf } from './denoProject';
+import { resolveLiterals, resolveName } from './resolution';
 import type { ClassicOptions, ClassicProgram, ClassicResolutionMode, Compiler } from './types';
 
 /** The module resolution host and the compiler host over `files`: a file the port does not know is not there. */
@@ -24,8 +27,12 @@ export function resolveClassicModule(
   /** `files` serves the reads, the disk without it. `mode`: how the specifier is written (`import` or `require`), for `exports`. */
   { files, mode }: { files?: SourceFiles; mode?: ClassicResolutionMode },
 ): string | undefined {
+  const graph = graphOf(options);
   const host = files === undefined ? compiler.sys : hostOver(compiler, files);
-  return compiler.resolveModuleName(specifier, fromFile, options as ClassicOptions, host, undefined, undefined, mode).resolvedModule?.resolvedFileName;
+  const found = graph === undefined
+    ? resolveName(compiler, specifier, fromFile, { options: options as ClassicOptions, host, mode })
+    : graph.resolve(specifier, fromFile, options as ClassicOptions, { mode });
+  return found.resolvedModule?.resolvedFileName;
 }
 
 /** The mode a specifier of the program is written with, and what the program recorded for it. */
@@ -46,19 +53,24 @@ export function recordedClassicResolution(
   return { mode, resolution: recorded.resolvedModule === undefined ? 'unresolved' : 'resolved' };
 }
 
-/** A program over the files of a project; the disk, or `files` when given. */
+/** A program over the files of a project; the disk, or `files` when given. A Deno project reads the cache of Deno too. */
 export function classicProgramOf(
   compiler: Compiler,
   project: { options: unknown; fileNames: readonly string[] },
   files: SourceFiles | undefined,
 ): ClassicProgram {
   const options = project.options as ClassicOptions;
-  if (files === undefined) return compiler.createProgram([...project.fileNames], options);
+  const graph = graphOf(options);
+  if (files === undefined && graph === undefined) return compiler.createProgram([...project.fileNames], options);
+  const source = files ?? diskFiles;
   const host = compiler.createCompilerHost(options);
-  host.fileExists = (fileName) => files.exists(fileName);
-  host.readFile = (fileName) => files.read(fileName);
+  host.fileExists = (fileName) => source.exists(fileName);
+  host.readFile = (fileName) => source.read(fileName);
+  if (graph !== undefined) {
+    resolveLiterals(compiler, host, (text, { fileName, mode, options: given }) => graph.resolve(text, fileName, given, { mode, host }));
+  }
   host.getSourceFile = (fileName, languageVersion) => {
-    const text = files.read(fileName);
+    const text = source.read(fileName);
     return text === undefined ? undefined : compiler.createSourceFile(fileName, text, languageVersion, true);
   };
   return compiler.createProgram([...project.fileNames], options, host);

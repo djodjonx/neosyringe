@@ -1,7 +1,7 @@
-import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { EmitFolders, NodeRef, ParsedFile, ProgramView, Semantics, SymbolRef, Syntax, TypeRef, SourceFileRef } from '../compiler';
 import { assertAnalysisContext } from '../model/analysisContext';
+import { fileExists, readText } from '../model/mappedFiles';
 import type { TokenManifestEntry, TokenManifestTypeExport } from '../model/tokensManifest';
 import { resolveNeoMarkerOf } from './shared/markerProvenance';
 import type { CompilerCall, CompilerNode } from './shared/plainFacts';
@@ -220,8 +220,8 @@ class Collection {
 
 /** `export { X }`, a variable or any named declaration of a `.d.ts` file: does it export `exportName`? */
 function declarationExportsName(parse: ParseFile, file: string, exportName: string): boolean {
-  if (!existsSync(file)) return false;
-  const { syntax, root: source } = parse(file, readFileSync(file, 'utf8'));
+  if (!fileExists(file)) return false;
+  const { syntax, root: source } = parse(file, readText(file));
   for (const statement of children(syntax, source, 'statements')) {
     const clause = syntax.is(statement, 'ExportDeclaration') ? child(syntax, statement, 'exportClause') : undefined;
     if (clause && syntax.is(clause, 'NamedExports')) {

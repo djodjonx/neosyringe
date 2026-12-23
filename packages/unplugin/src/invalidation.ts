@@ -30,7 +30,7 @@ export interface WatchInvalidation {
 
 export type WatchEvent = 'create' | 'update' | 'delete';
 
-const CONFIG_FILE = /^(?:ts|js)config(?:\..+)?\.json$/;
+const CONFIG_FILE = /^(?:(?:ts|js)config(?:\..+)?\.json|deno\.jsonc?|deno\.lock)$/;
 
 /** A file whose edit can change how every module resolves or which options apply, without being a source file. */
 export function isEnvironmentFile(file: string): boolean {
@@ -39,7 +39,7 @@ export function isEnvironmentFile(file: string): boolean {
 }
 
 /**
- * Creation, deletion, a package.json or a tsconfig change what a module resolves to: the whole environment.
+ * Creation, deletion, a package.json, a tsconfig, a deno.json or its lock change what a module resolves to: the whole environment.
  * An edit of a file the session holds changes that file. An edit of a file it does not hold may be a
  * resolution input (a manifest, a declaration found later), so it counts as the environment.
  */

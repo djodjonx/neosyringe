@@ -27,7 +27,7 @@ This is the `Options` section that `neosyringe-check --help` prints.
 
 | Flag | Value | Default | Meaning |
 |------|-------|---------|---------|
-| `-p, --project <path>` | path | `./tsconfig.json` | The tsconfig to analyze. |
+| `-p, --project <path>` | path | `./tsconfig.json` | The configuration to analyze: a tsconfig, a `deno.json` or a `deno.jsonc`. Without the flag, a `deno.json` or `deno.jsonc` is read when no `tsconfig.json` is found. |
 | `--allow-empty` | switch | off | Exit 0 when the project holds no container. A token producer has none. |
 | `--help` | switch | off | Print the usage text. |
 
@@ -163,7 +163,7 @@ neosyringe-check doctor [--json] [--probe-build] [-p, --project <path>]
 | `binding` | the version of the `typescript` installed beside the CLI, which is not always the one of the project, and the compiler binding `neosyringe-check` reads it with | that version is in the range and the runtime refuses it: TypeScript 7.1 on Bun or Deno (`unknown` when the version is outside the range) |
 | `neosyringe-packages` | the version of each NeoSyringe package found, and each `@djodjonx/*` dependency it declares, looked up from the real path of the package that declares it | a found dependency is outside the declared range |
 | `package-exports` | every `exports`, `main`, `module`, `types` and `bin` target of those packages | a target is not on disk (`unknown` when the packages name none: nothing was checked) |
-| `tsconfig` | the tsconfig used (`--project`, else the nearest `tsconfig.json`) | it is missing, has errors, or includes no file |
+| `tsconfig` | the configuration used (`--project`, else the nearest `tsconfig.json`, else the nearest `deno.json`) | it is missing, has errors, or includes no file |
 | `integration` | the text of `vite`, `rollup`, `webpack`, `rspack` or `nuxt` config files in the working directory | never |
 
 An example (the versions and counts are illustrative):

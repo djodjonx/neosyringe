@@ -1,9 +1,9 @@
-import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ts } from './plainFacts';
 import { declarationNodes, valueDeclarationNode } from './plainFacts';
 import type { Syntax, SourceFileRef } from '../../compiler';
 import { NeoTokenError } from '../errors/NeoTokenError';
+import { fileExists, readText } from '../../model/mappedFiles';
 import { canonicalPath } from './projectRelative';
 import { child, textOfName } from './syntaxReads';
 import { TOKENS_MANIFEST_SCHEMA_VERSION } from '../../model/tokensManifest';
@@ -179,7 +179,7 @@ export function locatePackage(fileName: string): LocatedPackage | undefined {
   if (packageNameParts.some((part) => part === '')) return undefined;
   const packageRoot = `${normalized.slice(0, index + marker.length)}${packageNameParts.join('/')}`;
   const packageJsonPath = path.join(packageRoot, 'package.json');
-  if (!existsSync(packageJsonPath)) return undefined;
+  if (!fileExists(packageJsonPath)) return undefined;
   return {
     packageRoot,
     packageJsonPath,
@@ -220,7 +220,7 @@ function rememberedPackage(versions: Map<string, RememberedPackage>, packageJson
   if (hit !== undefined) return hit;
   let stored: RememberedPackage;
   try {
-    const parsed: unknown = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
+    const parsed: unknown = JSON.parse(readText(packageJsonPath));
     stored = { version: versionOfJson(parsed), packageName: packageNameOfJson(parsed, packageJsonPath) };
   } catch {
     stored = { version: undefined };
@@ -264,7 +264,7 @@ function nearestPackageJson(dir: string): string | undefined {
   let current = path.resolve(dir);
   for (;;) {
     const candidate = path.join(current, 'package.json');
-    if (existsSync(candidate) && namesPackage(candidate)) return candidate;
+    if (fileExists(candidate) && namesPackage(candidate)) return candidate;
     const parent = path.dirname(current);
     if (parent === current) return undefined;
     current = parent;
@@ -273,7 +273,7 @@ function nearestPackageJson(dir: string): string | undefined {
 
 function namesPackage(packageJsonPath: string): boolean {
   try {
-    const parsed: unknown = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
+    const parsed: unknown = JSON.parse(readText(packageJsonPath));
     return isRecord(parsed) && typeof parsed.name === 'string' && parsed.name !== '';
   } catch {
     return false;
@@ -293,7 +293,7 @@ function refuseWorkspaceLink(fileName: string, subject: string, root: string): v
   if (own !== undefined && canonicalPath(own) === canonicalPath(owner)) return;
   let parsed: unknown;
   try {
-    parsed = JSON.parse(readFileSync(owner, 'utf8'));
+    parsed = JSON.parse(readText(owner));
   } catch {
     return;
   }
@@ -342,7 +342,7 @@ function packageNameOfJson(parsed: unknown, packageJsonPath: string): string {
 function loadPublishedManifest(packageJsonPath: string, subject?: string): TokensManifest {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
+    parsed = JSON.parse(readText(packageJsonPath));
   } catch {
     boundaryUnsupported('manifest-absent', { subject });
   }
@@ -352,8 +352,8 @@ function loadPublishedManifest(packageJsonPath: string, subject?: string): Token
     : undefined;
   if (typeof rel !== 'string' || rel === '') boundaryUnsupported('manifest-absent', { packageName, subject });
   const file = path.resolve(path.dirname(packageJsonPath), rel);
-  if (!existsSync(file)) boundaryUnsupported('manifest-absent', { packageName, subject });
-  const manifest = readTokensManifest(readFileSync(file, 'utf8'));
+  if (!fileExists(file)) boundaryUnsupported('manifest-absent', { packageName, subject });
+  const manifest = readTokensManifest(readText(file));
   if (manifest.schemaVersion !== TOKENS_MANIFEST_SCHEMA_VERSION) {
     boundaryUnsupported('schema-version', { packageName: manifest.packageName, subject });
   }
@@ -412,7 +412,7 @@ export function moduleExportName(
 
 function readPackageJson(packageJsonPath: string, subject: string): unknown {
   try {
-    return JSON.parse(readFileSync(packageJsonPath, 'utf8'));
+    return JSON.parse(readText(packageJsonPath));
   } catch {
     boundaryUnsupported('manifest-absent', { subject });
   }

@@ -547,7 +547,8 @@ export interface ErrorContext {
  * - `NEO_DUPLICATE_PROVIDER`: `parent-override` (a token the parent container already registers).
  * - `NEO_UNKNOWN_CONTAINER`: `unknown-receiver`, `dynamic-list` (a `resolveMany` list that is not a literal).
  * - `NEO_TOKEN_UNSUPPORTED`: `interface-token-unfollowed` (an interface token the build cannot follow to its
- *   `useInterface<T>()` call, at the token expression). The other reasons are in the message.
+ *   `useInterface<T>()` call, at the token expression), `unresolved-import` (an import of a Deno project that names no file,
+ *   at its specifier). The other reasons are in the message.
  * - `NEO_UNDECLARED_FACTORY_DEP`: `undeclared-token` (a literal call on the factory context for a token outside
  *   `dependencies`), `captured-container` (a call on another container the factory captured).
  * - `NEO_MULTI_REQUIRES_RESOLVE_ALL`: `multi-only-parameter` (a required constructor parameter of a token that only has
@@ -555,6 +556,7 @@ export interface ErrorContext {
  */
 export type DiagnosticReason =
   | 'value-owned'
+  | 'unresolved-import'
   | 'open-mode-roots'
   | 'unsupported-mode'
   | 'eager-alias'

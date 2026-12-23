@@ -19,6 +19,7 @@ import { TokenResolverService } from './shared';
 import { createCompilerTable, type CompilerTable } from './compilerTable';
 import { graphsFromSnapshot, mergedGraphFromSnapshot } from './graphAdapter';
 import { stampErrors, stampGraph } from './shared/plainFacts';
+import { withUnresolvedImports } from './shared/unresolvedImports';
 
 /** A memo that also remembers a failure, so a second read throws the same error instead of recomputing. */
 class Memo<T> {
@@ -127,12 +128,13 @@ function siteOf(syntax: Syntax, error: AnalysisError | LocatedError): string {
   return `${syntax.fileNameOf(error.sourceFile)}:${syntax.spanOf(error.node).start}`;
 }
 
-/** One diagnostic per file, registration and captured token, when errors are listed together. */
+/** One diagnostic per file, registration and captured token, and per refused import, when errors are listed together. */
 export function listedCaptures<E extends AnalysisError | LocatedError>(syntax: Syntax, errors: readonly E[]): E[] {
   const seen = new Set<string>();
   const kept: E[] = [];
   for (const error of errors) {
-    if (error.code !== 'NEO_DISPOSABLE_TRANSIENT_CAPTURED') {
+    // A refused import is one error too, however many configurations name it.
+    if (error.code !== 'NEO_DISPOSABLE_TRANSIENT_CAPTURED' && error.context?.reason !== 'unresolved-import') {
       kept.push(error);
       continue;
     }
@@ -232,7 +234,7 @@ export function createSnapshot(syntax: Syntax, view: ProgramView, context: Analy
       if (sourceFile && !syntax.hasFact(sourceFile, 'isDeclarationFile')) {
         errors.push(...missingDeps.validateResolutionUsages(sourceFile, allConfigs));
       }
-      return stampErrors(syntax, listedCaptures(syntax, errors));
+      return stampErrors(syntax, listedCaptures(syntax, withUnresolvedImports(view, context.root, configsInFile, errors)));
     },
     list: (diagnostics) => listedCaptures(syntax, diagnostics),
     graphs: (_program, collection) => graphsFromSnapshot(syntax, env, collection).map((graph) => stampGraph(syntax, graph)),
