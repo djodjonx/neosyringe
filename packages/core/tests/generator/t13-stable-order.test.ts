@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stableOrder } from '../../src/generator/LifecycleEmitter';
+import { stableOrder } from '../../src/generator/stepOrder';
 import { loadSource } from '../helpers/t06-run';
 
 const STUB = `

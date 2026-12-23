@@ -48,12 +48,11 @@ import {
   asyncDisposalBase,
   installedCacheField,
   generateScopeMethod,
-  generateDestroyMethod,
   generateEagerSyncInitialize,
   generateInitializeMethod,
-  generateOverrideMethods,
   generateSyncInitializeMethod,
 } from './LifecycleEmitter';
+import { generateDestroyMethod, generateOverrideMethods } from './disposalEmitter';
 
 /**
  * Everything the optimized emitter needs from {@link Generator}: the context every emitter reads, and the members both emitters
