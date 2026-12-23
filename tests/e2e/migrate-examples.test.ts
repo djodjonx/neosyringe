@@ -52,7 +52,6 @@ describe('the migrate examples', () => {
   it('the tsyringe example builds and resolves legacy and NeoSyringe services together', async () => {
     expect(docsExamplesScript()).toContain('tests/e2e/migrate-examples.test.ts');
     pageIncludes('tsyringe/container.ts');
-    pageIncludes('tsyringe/phases.ts');
     const source = example('tsyringe/container.ts');
     // The declaration is a constant, and the tokens come from the real tsyringe container.
     expect(source).toMatch(/^const \w+ = declareContainerTokens</m);
@@ -66,7 +65,11 @@ describe('the migrate examples', () => {
       sameInstance: true,
       greeting: 'console: hello John',
     });
-    // The four phases of the migration strategy.
+  });
+
+  // One build per case: the first build of the file also pays the first load of the plugin.
+  it('the tsyringe phases example runs the four phases of the migration strategy', async () => {
+    pageIncludes('tsyringe/phases.ts');
     expect(await run('tsyringe/phases.ts')).toEqual({
       phase1: true,
       phase2: true,

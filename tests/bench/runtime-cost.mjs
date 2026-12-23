@@ -815,12 +815,12 @@ function recordRun(item, processIndex, state, keepSchedule) {
     state.minimumNs = run.sampleMinimumNs;
   }
   if (!item.batchK) item.batchK = run.k;
-  // The heap is read by a worker of its own, after the timed one, at the same k.
-  const heap = runWorker(item.file, item.batchK, state.minimumNs, false, 'heap');
-  if (JSON.stringify(heap.k) !== JSON.stringify(run.k)) throw new Error('heap pass k mismatch');
-  if (!heap.metrics?.heapAfterGc) throw new Error('missing metric heapAfterGc');
-  run.metrics = { ...run.metrics, heapAfterGc: heap.metrics.heapAfterGc };
-  run.heapFlags = heap.flags;
+  // The heap is read by a worker of its own, after the timed one, at the same k. NEOSYRINGE_BENCH_SKIP_HEAP=1 (tests): none.
+  const heap = process.env.NEOSYRINGE_BENCH_SKIP_HEAP === '1' ? undefined : runWorker(item.file, item.batchK, state.minimumNs, false, 'heap');
+  if (heap && JSON.stringify(heap.k) !== JSON.stringify(run.k)) throw new Error('heap pass k mismatch');
+  if (heap && !heap.metrics?.heapAfterGc) throw new Error('missing metric heapAfterGc');
+  if (heap) run.metrics = { ...run.metrics, heapAfterGc: heap.metrics.heapAfterGc };
+  if (heap) run.heapFlags = heap.flags;
   item.runs.push(run);
   if (!keepSchedule) return;
   state.schedule.push({

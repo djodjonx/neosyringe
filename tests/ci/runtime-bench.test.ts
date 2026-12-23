@@ -721,9 +721,12 @@ describe('runtime bench', () => {
   it('case order alternates by process', () => {
     const dir = tempDir();
     const reportPath = path.join(dir, 'runtime-report.json');
+    // Only the order is asserted: the smallest sample counts, and no heap worker ('report environment' runs it).
     const run = runBench(reportPath, {
+      ...tinyBench,
+      NEOSYRINGE_BENCH_PROCESSES: '5',
       NEOSYRINGE_BENCH_SHAPES: 'flat,chain',
-      NEOSYRINGE_BENCH_RESOLVE_COUNT: '200',
+      NEOSYRINGE_BENCH_SKIP_HEAP: '1',
     });
     expect(run.status).toBe(0);
     expect(scheduleKeys(readJson(reportPath))).toEqual([
