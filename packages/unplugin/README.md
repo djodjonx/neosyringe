@@ -41,6 +41,7 @@ The project is the nearest `tsconfig.json` above the first TypeScript file loade
 Limits of the runtimes:
 
 - `deno run --watch` loads the entry from Deno 2.9.2.
+- On Deno, once a load hook is there, the message of a failed `import()` also names the line that imports.
 - On Node 22.18.0, a `.cjs` file that is the entry, or is imported, cannot `require` an ES module once a load hook is there. Load it with `createRequire`, or use Node 24.
 - Node only strips types: a `.tsx` file, an enum or a parameter property in your files does not run.
 - On Deno, a container file that holds JSX or decorators does not run: the message says so.

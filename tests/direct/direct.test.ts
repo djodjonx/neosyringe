@@ -67,7 +67,10 @@ if (supported) {
     it('entry file resolves', () => {
       const directory = project(sandbox(), 'entry', { 'src/main.ts': app('entry') });
 
-      expect(said(run(sandbox(), directory, 'src/main.ts'))).toEqual({ status: 0, stdout: 'entry\n' });
+      const ran = run(sandbox(), directory, 'src/main.ts');
+      expect(said(ran)).toEqual({ status: 0, stdout: 'entry\n' });
+      // The entry asks Node to strip a text: its warning that this is experimental stays out of the run.
+      expect(ran.stderr).toBe('');
       const without = run(sandbox(), directory, 'src/main.ts', false);
       expect(without.status).not.toBe(0);
       expect(without.stderr).toContain('defineBuilderConfig() called at runtime');
@@ -204,7 +207,13 @@ ${line}
         return { ...ran, stderr: ran.stderr.replace(/\(node:\d+\)/g, '(node)') };
       };
 
-      for (const file of ['main.ts', 'caught.ts']) expect(run_(file, true), file).toEqual(run_(file, false));
+      expect(run_('main.ts', true)).toEqual(run_('main.ts', false));
+      // With any load hook, one that only passes files on too, Deno adds the place of the `import()` to the message.
+      const caught = (hook: boolean): Ran => {
+        const ran = run_('caught.ts', hook);
+        return runtime.name === 'deno' ? { ...ran, stdout: ran.stdout.replace(/^ {4}at file:\S+:\d+:\d+\n/m, '') } : ran;
+      };
+      expect(caught(true)).toEqual(caught(false));
       expect(run_('main.ts', true).stdout).toBe('other\n');
       expect(run_('caught.ts', true).stdout).toContain('nope.ts');
 

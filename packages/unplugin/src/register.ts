@@ -141,21 +141,46 @@ function javaScriptOf(file: string, { code, map, original }: NonNullable<ReturnT
   return `${javaScript}${inlineMap(JSON.parse(composed) as EmittedSourceMap, file)}`;
 }
 
+/**
+ * Whether Node can run a container file as the user wrote it: a syntax error, an enum or a parameter property it only strips,
+ * a decorator. Node strips what the hook returns, so it would name a line of the generated text.
+ */
+function nodeRuns(original: string): boolean {
+  const mode = process.features.typescript === 'transform' ? 'transform' : 'strip';
+  const emit = process.emitWarning;
+  // `stripTypeScriptTypes` warns that it is experimental: a run has no more output than the runtime gives.
+  process.emitWarning = () => undefined;
+  try {
+    return !holdsDecorator(nodeModule.stripTypeScriptTypes(original, { mode }));
+  } catch {
+    return false;
+  } finally {
+    process.emitWarning = emit;
+  }
+}
+
 let mapped = false;
 
 /** Synchronous: a `require` of a TypeScript file cannot wait for a loader. */
 const load: nodeModule.LoadHookSync = (url, context, nextLoad) => {
   if (!url.startsWith('file:')) return nextLoad(url, context);
   const file = fileURLToPath(url);
-  const result = TYPESCRIPT.test(file) ? transformed(file) : undefined;
-  if (result === undefined) return nextLoad(url, context);
+  if (!TYPESCRIPT.test(file)) return nextLoad(url, context);
+  // The runtime first: what it cannot load, it reports itself, with its own message and the place in the user file.
+  const next = nextLoad(url, context);
+  // Deno answers no source for a file that is not there or does not parse, and throws once the hook returns.
+  if (runtime === 'deno' && next.source === null) return next;
+  const result = transformed(file);
+  if (result === undefined) return next;
   if (runtime === 'deno') return { format: 'module', source: javaScriptOf(file, result), shortCircuit: true };
+  // The text as written: Node then refuses it at its line.
+  if (!nodeRuns(result.original)) return next;
   // Node reads an inline map only with its source maps on, and then strips the types itself: every position stays.
   if (!mapped) {
     nodeModule.setSourceMapsSupport(true);
     mapped = true;
   }
-  return { ...nextLoad(url, context), source: `${result.code}${inlineMap(result.map, file)}` };
+  return { ...next, source: `${result.code}${inlineMap(result.map, file)}` };
 };
 
 nodeModule.registerHooks({ load });
