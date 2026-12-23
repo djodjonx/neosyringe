@@ -1,5 +1,51 @@
 # @djodjonx/neosyringe-cli
 
+## [0.6.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-cli-v0.5.0...neosyringe-cli-v0.6.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** analysis errors carry plain origin, line and character
+* **core:** the generator reads plain data and imports no compiler
+* **core:** the analysis takes its root and validation from an AnalysisContext
+
+### Features
+
+* **binding:** pick the compiler binding by TypeScript version, 7.1 is native and supported ([34acbf8](https://github.com/djodjonx/neosyringe/commit/34acbf880825b5e49df910cc8060981fd6227c65))
+* **cli:** neosyringe-check build compiles a tsc-only project on TypeScript 7.1.2 ([614a89f](https://github.com/djodjonx/neosyringe/commit/614a89f5d27553d454510dc06ca3d664f58a5dde))
+* **core:** read a project of a deno.json, imports resolved as Deno resolves them ([#418](https://github.com/djodjonx/neosyringe/issues/418)) ([7a22554](https://github.com/djodjonx/neosyringe/commit/7a225540e4b1206aef82f8ebd831c5bf6497bb90))
+* **core:** read configs, modules and files through the compiler binding ([8f0f74e](https://github.com/djodjonx/neosyringe/commit/8f0f74e3befdc4fbebb2e15af2c27bfd9190f436))
+
+
+### Bug Fixes
+
+* **cli:** name the binding in doctor and read the tsconfig and the manifest on TypeScript 7.1 ([c5813b0](https://github.com/djodjonx/neosyringe/commit/c5813b01f6c46a1cdeab7ecbaaaae669407f0807))
+* **cli:** read the tokens manifest with the binding in use ([313c80e](https://github.com/djodjonx/neosyringe/commit/313c80e0d790a1e639177e1b2888e1c2023e8909))
+* **cli:** wait for the compiler processes to exit before a command returns ([#394](https://github.com/djodjonx/neosyringe/issues/394)) ([6e5cec0](https://github.com/djodjonx/neosyringe/commit/6e5cec04b3d5bbb4bbdbe1bd2a6caf0184c0c730))
+* **core:** a watch build recovers from a dead compiler process ([#387](https://github.com/djodjonx/neosyringe/issues/387)) ([705490e](https://github.com/djodjonx/neosyringe/commit/705490ec6c5a6ef755a0bee9957560a400c0d591))
+* **core:** build library-typed tokens and computed markers on TypeScript 7.1 ([#386](https://github.com/djodjonx/neosyringe/issues/386)) ([9765999](https://github.com/djodjonx/neosyringe/commit/9765999ee0f2ac1734f8cc5ad564239916fd9c61))
+* **core:** name a supported TypeScript version on Bun and Deno ([#416](https://github.com/djodjonx/neosyringe/issues/416)) ([16d46be](https://github.com/djodjonx/neosyringe/commit/16d46be5ba23f0cd743ef9726684763e1b513749))
+* **core:** refuse a TypeScript 7 the native binding cannot read, with a clear message ([49c57fe](https://github.com/djodjonx/neosyringe/commit/49c57fe8bd6163eb297edcce633519d91ff3e1b3))
+* **examples:** the tsc example builds with its TypeScript and installs on 7.1 ([#391](https://github.com/djodjonx/neosyringe/issues/391)) ([ce129b4](https://github.com/djodjonx/neosyringe/commit/ce129b4a5dc3846360bba1476d303f9d866dd4c9))
+* **neosyringe:** name every route in the missing-plugin error, state adopter facts ([#392](https://github.com/djodjonx/neosyringe/issues/392)) ([c7c9994](https://github.com/djodjonx/neosyringe/commit/c7c9994fb7a4cd41cd34c3e6ceb53e649705327c))
+* **unplugin:** the replacement of a dead session reads the roots of the project again ([#387](https://github.com/djodjonx/neosyringe/issues/387)) ([909d221](https://github.com/djodjonx/neosyringe/commit/909d221bcda28c6e60fc6f42cbf0c64686692dee))
+
+
+### Code Refactoring
+
+* **core:** analysis errors carry plain origin, line and character ([2c1e110](https://github.com/djodjonx/neosyringe/commit/2c1e1100f6c2b34e146c617f3e17a3e911302085))
+* **core:** the analysis takes its root and validation from an AnalysisContext ([7eb844b](https://github.com/djodjonx/neosyringe/commit/7eb844b5afdecb107fb205a864319ca0f4ea87d9))
+* **core:** the generator reads plain data and imports no compiler ([efc3338](https://github.com/djodjonx/neosyringe/commit/efc333810dd20ad88721507bebc740a2887e92b2))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.1.0
+    * @djodjonx/neosyringe-plugin bumped to 0.8.0
+    * @djodjonx/neosyringe-ui bumped to 0.4.0
+
 ## [0.5.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-cli-v0.4.1...neosyringe-cli-v0.5.0) (2026-12-17)
 
 
