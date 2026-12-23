@@ -629,3 +629,126 @@ describe('architecture ratchet of the bindings', () => {
     expect(stored).toEqual(measure(repo).compilerSurface);
   });
 });
+
+/** The lines of a source text, one per argument. */
+const source = (...lines: string[]): string => `${lines.join('\n')}\n`;
+
+describe('architecture ratchet of the run-time loads', () => {
+  const load = (name: string): string => `${CORE}/generator/${name}.ts`;
+
+  it('lists each run-time load of typescript and check fails on it', () => {
+    const base = { [load('clean')]: 'export const clean = 1;\n' };
+    const loads = {
+      [load('required')]: source("export const k = require('typescript');"),
+      [load('sub')]: source("export const k = require('typescript/sync');"),
+      [load('direct')]: source("import { createRequire } from 'node:module';", "export const k = createRequire(import.meta.url)('typescript');"),
+      [load('held')]: source(
+        "import { createRequire } from 'node:module';",
+        'export function read(file: string) {',
+        '  const own = createRequire(file);',
+        "  return own('typescript/ast');",
+        '}',
+      ),
+    };
+    const added = measure(makeRoot({ ...base, ...loads }));
+    expect(added.typescriptImports).toEqual(Object.keys(loads).sort());
+    const messages = check(added, measure(makeRoot(base)));
+    expect(messages).toHaveLength(4);
+    for (const file of Object.keys(loads)) expect(messages.filter((message) => message.includes(file))).toHaveLength(1);
+  });
+
+  it('follows an alias and a namespace of createRequire', () => {
+    const loads = {
+      [load('alias-direct')]: source("import { createRequire as r } from 'node:module';", "export const k = r(import.meta.url)('typescript');"),
+      [load('alias-held')]: source("import { createRequire as r } from 'module';", 'const own = r(import.meta.url);', "export const k = own('typescript');"),
+      [load('namespace')]: source("import * as m from 'module';", "export const k = m.createRequire(import.meta.url)('typescript');"),
+      [load('default')]: source("import m from 'node:module';", 'const own = m.createRequire(import.meta.url);', "export const k = own('typescript/fs');"),
+    };
+    expect(measure(makeRoot(loads)).typescriptImports).toEqual(Object.keys(loads).sort());
+  });
+
+  it('lists a require, no look-alike call, allowed file or layer edge', () => {
+    const required = load('required');
+    const report = measure(
+      makeRoot({
+        [required]: source("export const k = require('typescript');"),
+        // Allowed by the map.
+        [`${CORE}/bindings/b.ts`]: source("export const k = require('typescript');"),
+        'packages/lsp/src/h.ts': source("export const k = require('typescript');"),
+        // No load: a call of another name, a resolution, a `createRequire` of an object that is no module, a name of another file.
+        'packages/cli/src/doctor.ts': source('declare function findInstalled(name: string, cwd: string): string;', "export const k = findInstalled('typescript', '.');"),
+        [load('resolved')]: source("export const k = require.resolve('typescript');"),
+        [load('other')]: source('declare const other: { createRequire(file: string): (name: string) => unknown };', "export const k = other.createRequire('f')('typescript');"),
+        [load('holder')]: source("import { createRequire } from 'node:module';", 'export const own = createRequire(import.meta.url);'),
+        [load('stranger')]: source('declare function own(name: string): unknown;', "export const k = own('typescript');"),
+        // Relative loads that would be two layer violations and a cycle if they were edges.
+        [load('c1')]: source("export const one = require('./c2');", "export const p = require('../analyzer/parsers/p');"),
+        [load('c2')]: source("export const two = require('./c1');"),
+        [PARSER]: 'export const p = 1;\n',
+      }),
+    );
+    expect(report.typescriptImports).toEqual([required]);
+    expect(report.layerViolations).toEqual([]);
+    expect(report.importCycles).toEqual([]);
+  });
+
+  it('counts each destructured read of the compiler', () => {
+    const measured = measure(
+      makeRoot({
+        [`${CORE}/TSContext.ts`]: 'export class TSContext { static ts = 1; static projectRoot = ""; }\n',
+        [`${CORE}/analyzer/a.ts`]: source(
+          "import { TSContext } from '../TSContext';",
+          'export const { ts } = TSContext;',
+          'export const { ts: compiler, projectRoot } = TSContext;',
+          'const other = { ts: 1 };',
+          'export const { ts: unrelated } = other;',
+        ),
+        [`${CORE}/analyzer/b.ts`]: source(
+          "import { TSContext as C } from '../TSContext';",
+          'let ts: number;',
+          'let compiler: number;',
+          'let projectRoot: string;',
+          'export const { ts: aliased } = C;',
+          '({ ts } = C);',
+          '({ ts: compiler } = C);',
+          '({ projectRoot } = C);',
+        ),
+        [`${CORE}/analyzer/c.ts`]: source("import { TSContext } from '../TSContext';", 'export const { projectRoot } = TSContext;'),
+      }),
+    );
+    expect(measured.globalCompilerReads).toBe(5);
+    expect(measured.ambientRootReads).toBe(0);
+  });
+
+  it('names the old loader of the extension and not its file of the tree', { timeout: SLOW }, () => {
+    const extension = 'packages/vscode-extension/src/compilerChoice.ts';
+    const oldLoader = source(
+      "import { createRequire } from 'node:module';",
+      "import * as path from 'node:path';",
+      'export function workspaceTypeScript(workspaceRoot: string) {',
+      "  const load = createRequire(path.join(workspaceRoot, 'package.json'));",
+      "  return [load('typescript'), load('typescript/sync'), load('typescript/ast'), load('typescript/ast/is'), load('typescript/fs')];",
+      '}',
+    );
+    expect(measure(makeRoot({ [extension]: oldLoader })).typescriptImports).toEqual([extension]);
+
+    const map = JSON.parse(readFileSync(path.join(repo, 'architecture/map.json'), 'utf8')) as { typescript: { allowed: string[] } };
+    expect(map.typescript.allowed.filter((place) => extension === place || extension.startsWith(`${place}/`))).toEqual([]);
+    const report = measure(repo);
+    expect(report.typescriptImports).not.toContain(extension);
+    // It reads the version without a typed member of the compiler: no row is added to the stored surface.
+    expect(report.compilerSurface['vscode-extension']).toBeUndefined();
+  });
+
+  it('the decision record and the head of the ratchet say the two new forms', () => {
+    const record = readFileSync(path.join(repo, 'contributing/adr/0001-core-layers.md'), 'utf8');
+    const measured = record.slice(record.indexOf('## How it is measured'), record.indexOf('## The ratchet'));
+    const ratchet = readFileSync(path.join(repo, 'scripts/ci/lib/architecture.mjs'), 'utf8');
+    const head = ratchet.slice(0, ratchet.indexOf('\nimport ')).replaceAll('\n//', '');
+    for (const [name, text] of [['record', measured.replaceAll('\n', ' ')], ['head', head]] as const) {
+      for (const said of [/createRequire/, /`require`/, /destructur/i, /typescript rule only/, /other form/i, /computed specifier/, /reflective read/i]) {
+        expect(text.replaceAll(/\s+/g, ' '), name).toMatch(said);
+      }
+    }
+  });
+});

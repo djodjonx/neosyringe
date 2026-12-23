@@ -1,3 +1,7 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import type { NativeCompiler } from '../src/bindings/typescript-native';
@@ -135,6 +139,68 @@ describe('selectBinding by version', () => {
       expect(loads, 'a second read does not load them again').toBe(1);
     } finally {
       picked.binding.close?.();
+    }
+  });
+});
+
+/**
+ * A folder with a `typescript` package whose modules say who they are: enough to see which folder is read, and when.
+ * A read of it fails in the native binding, which has nothing to call.
+ */
+function folderWithTypeScript(version: string): string {
+  const root = mkdtempSync(path.join(tmpdir(), 'from-ts-'));
+  const modules = path.join(root, 'node_modules/typescript');
+  mkdirSync(path.join(modules, 'ast'), { recursive: true });
+  const exports = { '.': './index.js', './sync': './sync.js', './ast': './ast/index.js', './ast/is': './ast/is.js', './fs': './fs.js' };
+  writeFileSync(path.join(modules, 'package.json'), JSON.stringify({ name: 'typescript', version, exports }));
+  writeFileSync(path.join(modules, 'index.js'), `module.exports = { version: '${version}' };\n`);
+  for (const file of ['sync.js', 'ast/index.js', 'ast/is.js', 'fs.js']) {
+    writeFileSync(path.join(modules, file), `globalThis.__neoFrom.push('${file}'); module.exports = {};\n`);
+  }
+  writeFileSync(path.join(root, 'package.json'), '{}');
+  return root;
+}
+
+describe('selectBinding from a folder', () => {
+  it('from names the file of the 7.1 modules, read at first read; native wins', () => {
+    const loaded: string[] = [];
+    Reflect.set(globalThis, '__neoFrom', loaded);
+    const folders = [folderWithTypeScript('7.1.2'), folderWithTypeScript('7.1.2'), folderWithTypeScript('7.1.2')] as const;
+    const read = (picked: ReturnType<typeof selectBinding>): void => {
+      if ('unsupported' in picked) throw new Error(picked.unsupported);
+      try {
+        picked.binding.parseFile('a.ts', 'export const a = 1;\n');
+      } finally {
+        picked.binding.close?.();
+      }
+    };
+    try {
+      const files = [path.join(folders[0], 'package.json'), pathToFileURL(path.join(folders[1], 'package.json')).href];
+      for (const from of files) {
+        loaded.length = 0;
+        const options = { version: '7.1.2', from };
+        const picked = selectBinding(options);
+        expect(loaded, 'the choice loads nothing').toEqual([]);
+        // The stand-in modules hold no compiler: the read fails after it loaded them.
+        expect(() => read(picked)).toThrow();
+        expect(loaded, from).toEqual(['sync.js', 'ast/index.js', 'ast/is.js', 'fs.js']);
+      }
+
+      loaded.length = 0;
+      let calls = 0;
+      const native = (): NativeCompiler => {
+        calls += 1;
+        throw new Error('the native modules');
+      };
+      const options = { version: '7.1.2', from: path.join(folders[2], 'package.json'), native };
+      const both = selectBinding(options);
+      expect(calls, 'the choice loads nothing').toBe(0);
+      expect(() => read(both)).toThrow('the native modules');
+      expect(calls).toBe(1);
+      expect(loaded, 'native wins over from').toEqual([]);
+    } finally {
+      for (const folder of folders) rmSync(folder, { recursive: true, force: true });
+      Reflect.deleteProperty(globalThis, '__neoFrom');
     }
   });
 });
