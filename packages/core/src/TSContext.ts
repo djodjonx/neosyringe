@@ -1,6 +1,6 @@
 import type { ProgramView, Semantics, Syntax } from './compiler';
 import { createClassicBinding, installedCompiler } from './bindings/typescript-classic';
-import type { ClassicChecker, ClassicProgram, Compiler } from './bindings/typescript-classic';
+import type { ClassicBinding, ClassicChecker, ClassicProgram, Compiler } from './bindings/typescript-classic';
 import { createCheckerSemantics } from './bindings/typescript-classic/semantics';
 import { createSyntax } from './bindings/typescript-classic/syntax';
 
@@ -79,6 +79,11 @@ export class TSContext {
    */
   static syntax(): Syntax {
     return createSyntax(this.ts);
+  }
+
+  /** The classic binding over the active TypeScript module. A new one on each call: a caller never keeps it at module scope. */
+  static binding(): ClassicBinding {
+    return createClassicBinding(this.ts);
   }
 
   /**

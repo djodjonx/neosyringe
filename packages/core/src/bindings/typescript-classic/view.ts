@@ -1,7 +1,8 @@
 import type * as ts from 'typescript';
-import { CompilerViewClosedError, recordProgram, type ProgramView, type SourceFileRef } from '../../compiler';
+import { CompilerViewClosedError, recordProgram, type NodeRef, type ProgramView, type SourceFileRef } from '../../compiler';
 import { guarded } from '../shared/guard';
 import { revisionOf } from '../shared/reads';
+import { recordedClassicResolution } from './modules';
 import { createSemantics } from './semantics';
 import { createSyntax } from './syntax';
 
@@ -19,11 +20,13 @@ export function createView(compiler: Compiler, program: ts.Program, owned?: stri
   const keep = (error: unknown): unknown => error;
   // A program does not change: its revision is read once.
   let revision: string | undefined = owned;
+  const syntax = createSyntax(compiler);
   const files = guarded(
     {
       sourceFiles: (): readonly SourceFileRef[] => program.getSourceFiles(),
       sourceFile: (fileName: string): SourceFileRef | undefined => program.getSourceFile(fileName),
       rootOf: (file: SourceFileRef) => file,
+      resolutionOf: (specifier: NodeRef) => recordedClassicResolution(program, syntax, specifier).resolution,
     },
     before,
     keep,
@@ -34,7 +37,7 @@ export function createView(compiler: Compiler, program: ts.Program, owned?: stri
       revision ??= revisionOf(program.getSourceFiles().flatMap((file) => [file.fileName, file.text]));
       return revision;
     },
-    syntax: guarded(createSyntax(compiler), before, keep),
+    syntax: guarded(syntax, before, keep),
     semantics: guarded(createSemantics(compiler, program), before, keep),
     ...files,
     close: () => {

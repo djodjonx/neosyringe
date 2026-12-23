@@ -90,6 +90,10 @@ export interface NativeProgram {
   getSourceFile(fileName: string): NativeFile | undefined;
   getSourceFileNames(): readonly string[];
   isSourceFileDefaultLibrary(file: NativeFile): boolean;
+  /** A program a caller made may have none: a view of it records no resolution. */
+  getResolvedModuleFromModuleSpecifier?(specifier: NativeNode, fileName: string): { readonly resolvedFileName?: string } | undefined;
+  /** The options of the project: the tokens manifest reads its emit folders. */
+  getCompilerOptions?(): object;
 }
 
 /** A diagnostic of the compiler process: the part a session reads. */
@@ -127,6 +131,7 @@ export interface NativeSessionProgram extends NativeProgram {
   /** The files the project options say to emit, from the texts the process reads. Nothing is written. */
   emitToString(): NativeEmitOutput;
   getResolvedModuleFromModuleSpecifier(specifier: NativeNode, fileName: string): { readonly resolvedFileName?: string } | undefined;
+  getCompilerOptions(): object;
 }
 
 export interface NativeSnapshot {

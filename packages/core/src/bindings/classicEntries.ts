@@ -9,7 +9,6 @@ import { reservedNamesWith } from '../analyzer/reservedNames';
 import {
   formatUnsupportedMarker as formatMarker,
   resolveNeoMarkerOf,
-  specifierResolvesToNoFile,
   unresolvedMarkerIn,
   type NeoMarkerName,
   type NeoMarkerResolution,
@@ -19,18 +18,10 @@ import type { ILogger } from '../analyzer/shared/Logger';
 import type { CompilerSourceFile } from '../analyzer/shared/plainFacts';
 import { snapshotForView, type ProjectSnapshot } from '../analyzer/snapshot';
 import { collectTokenEntriesWith, type ParseFile } from '../analyzer/tokensManifestEntries';
-import { isRecordedView, type NodeRef, type ParsedFile, type ProgramView, type Semantics, type Syntax } from '../compiler';
+import { isRecordedView, programOf, type NodeRef, type ParsedFile, type ProgramView, type Semantics, type Syntax } from '../compiler';
 import type { AnalysisContext } from '../model/analysisContext';
 import type { TokenManifestEntry } from '../model/tokensManifest';
 import { TSContext } from '../TSContext';
-import { createClassicBinding, type Compiler } from './typescript-classic';
-import { resolveClassicModule } from './typescript-classic/modules';
-
-/** The active classic module. */
-function activeCompiler(): Compiler {
-  return TSContext.ts;
-}
-
 /** The view of a program, or `source` itself when it is one. */
 function viewOf(source: ts.Program | ProgramView): ProgramView {
   return isRecordedView(source) ? source : TSContext.view(source);
@@ -118,10 +109,8 @@ export function unresolvedMarkerCall(
   sourceFile: ts.SourceFile,
   program: ts.Program,
 ): { call: ts.CallExpression; specifier: ts.StringLiteral; marker: NeoMarkerName } | undefined {
-  const syntax = TSContext.syntax();
-  return unresolvedMarkerIn(syntax, semanticsOf(checker), sourceFile, (spec) =>
-    specifierResolvesToNoFile(syntax, program, spec, (specifier, fromFile, options, mode) =>
-      resolveClassicModule(activeCompiler(), specifier, fromFile, options, { mode }) === undefined));
+  const binding = TSContext.binding();
+  return unresolvedMarkerIn(TSContext.syntax(), semanticsOf(checker), sourceFile, (spec) => binding.namesNoFile(program, spec));
 }
 
 /**
@@ -134,7 +123,7 @@ export function formatUnsupportedMarker(node: NodeRef, syntax: Syntax = TSContex
 
 /** The classic parse of a file on its own, over the active module. */
 function parseClassic(file: string, text: string): ParsedFile {
-  return createClassicBinding(activeCompiler()).parseFile(file, text);
+  return TSContext.binding().parseFile(file, text);
 }
 
 /**
@@ -148,5 +137,8 @@ export function collectTokenEntries(
   root: string,
   parse: ParseFile = parseClassic,
 ): TokenManifestEntry[] {
-  return collectTokenEntriesWith(viewOf(source), packageRoot, root, parse);
+  const view = viewOf(source);
+  // The program behind the view holds the options of its project, on both compilers.
+  const { rootDir, outDir, declarationDir } = programOf<ts.Program>(view).getCompilerOptions();
+  return collectTokenEntriesWith(view, packageRoot, root, parse, { rootDir, outDir, declarationDir });
 }

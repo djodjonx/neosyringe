@@ -23,6 +23,13 @@ export interface ResolvedProject {
   references: string[];
 }
 
+/** The folders of a project that name where `tsc` emits a declaration file, as its options give them. */
+export interface EmitFolders {
+  rootDir: string | undefined;
+  outDir: string | undefined;
+  declarationDir: string | undefined;
+}
+
 /** What `resolveProject` reads. `project` is resolved from `cwd` and is not searched; without it the nearest `tsconfig.json` is. */
 export interface ProjectInput {
   cwd: string;

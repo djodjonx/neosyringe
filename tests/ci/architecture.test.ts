@@ -208,7 +208,7 @@ describe('architecture ratchet', () => {
     expect(baseline.unlayeredFiles).toEqual([]);
     // The generator reads the model only: no layer rule is broken any more.
     expect(baseline.layerViolations).toEqual([]);
-    expect(baseline.globalCompilerReads).toBeGreaterThan(0);
+    expect(baseline.globalCompilerReads).toBe(0);
     expect(baseline.ambientRootReads).toBe(0);
 
     const printed = execFileSync('node', [command, '--json'], { cwd: repo, encoding: 'utf8', maxBuffer: 1 << 26 });
@@ -220,7 +220,7 @@ describe('architecture ratchet', () => {
     const measured = measure(repo);
     // A measure that finds nothing would equal an empty baseline: the tree has known entries.
     expect(measured.typescriptImports.length).toBeGreaterThan(0);
-    expect(measured.globalCompilerReads).toBeGreaterThan(0);
+    expect(measured.globalCompilerReads).toBe(0);
     expect(measured.unlayeredFiles).toEqual([]);
     expect(check(measured, readBaseline())).toEqual([]);
   });
@@ -406,7 +406,7 @@ describe('architecture ratchet of the syntax port', () => {
     // The check needs rows to look at: a mapping with no syntax row would pass whatever the tree holds.
     expect(syntaxRows.length).toBeGreaterThan(100);
     // A read the checker names under `Owner.member` and the mapping keys the same way.
-    const surface = measure(repo).compilerSurface.analyzer as Record<string, Record<string, number>>;
+    const surface = (measure(repo).compilerSurface.analyzer ?? {}) as Record<string, Record<string, number>>;
     const reads = syntaxRows.flatMap(([member]) => {
       const [owner, name] = member.split('.') as [string, string];
       const count = surface[owner]?.[name] ?? 0;
@@ -514,24 +514,6 @@ function namesProgramOf(text: string): boolean {
 }
 
 describe('architecture ratchet of the semantics port', () => {
-  it('the analyzer surface holds only deferred reads', { timeout: SLOW }, () => {
-    const mapping = JSON.parse(readFileSync(path.join(repo, 'architecture/compiler-port.json'), 'utf8')) as { rows: Record<string, string> };
-    const base = JSON.parse(readFileSync(path.join(repo, 'tests/ci/fixtures/compiler-port/surface-base.json'), 'utf8')) as Record<string, Record<string, number>>;
-    const baseDeferred = Object.entries(base).flatMap(([owner, members]) => Object.keys(members).map((member) => `${owner}.${member}`)).filter((member) => mapping.rows[member] === 'deferred:#324');
-    // The check needs rows to look at: a base with no deferred row would pass whatever the tree holds.
-    expect(baseDeferred.length).toBe(18);
-
-    const surface = measure(repo).compilerSurface.analyzer as Record<string, Record<string, number>>;
-    const members = Object.entries(surface).flatMap(([owner, reads]) => Object.keys(reads).map((member) => `${owner}.${member}`));
-    expect(members.length).toBeGreaterThan(0);
-    // Every member that is read has a deferred row: the project configuration and the module resolution stay with the binding.
-    expect(members.filter((member) => mapping.rows[member] !== 'deferred:#324')).toEqual([]);
-    expect(members.length).toBeLessThanOrEqual(baseDeferred.length);
-    // No checker, symbol, type, signature or flag owner is read.
-    const owners = Object.keys(surface).filter((owner) => ['TypeChecker', 'Symbol', 'Type', 'Signature', 'SymbolFlags', 'TypeFlags', 'ObjectFlags', 'ElementFlags'].includes(owner));
-    expect(owners).toEqual([]);
-  });
-
   it('the analyzer reads the compiler only through the port', { timeout: SLOW }, () => {
     expect(measure(repo).compilerSurface.analyzer ?? {}).toEqual({});
     // `programOf` opens a view: no file of the analyzer names it in code.
@@ -550,7 +532,7 @@ describe('architecture ratchet of the semantics port', () => {
     const imports = report.typescriptImports.filter((file) => file.startsWith(`${ANALYZER}/`));
     expect(imports.filter((file) => !PINNED_IMPORTS.includes(file))).toEqual([]);
     expect(report.layerViolations).toEqual([]);
-    expect(report.globalCompilerReads).toBeLessThanOrEqual(11);
+    expect(report.globalCompilerReads).toBe(0);
     expect(report.ambientRootReads).toBe(0);
 
     // No file of the analyzer reads the compiler module: the step from a host program lives in the bindings.

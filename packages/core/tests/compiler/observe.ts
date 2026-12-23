@@ -13,7 +13,7 @@ export const OPERATIONS: readonly string[] = [
     'aliasOf', 'symbolOfType', 'propertiesOf', 'propertyOf', 'baseTypesOf', 'signaturesOf', 'returnTypeOf', 'parametersOf',
     'literalValueOf', 'substitutionBaseOf', 'tupleOf',
   ].map((name) => `semantics.${name}`),
-  ...['sourceFiles', 'sourceFile', 'rootOf', 'close'].map((name) => `view.${name}`),
+  ...['sourceFiles', 'sourceFile', 'rootOf', 'resolutionOf', 'close'].map((name) => `view.${name}`),
 ];
 
 /** The operations a view answers, by the same names as `OPERATIONS`. */
@@ -193,6 +193,9 @@ function symbolAnswers(view: ProgramView, root: string): Record<string, unknown>
     typeOfRepoSymbol: repo === undefined ? null : semantics.typeText(semantics.typeOfSymbol(semantics.aliasedSymbol(repo))),
     typeTextAtMain: repo === undefined ? null : semantics.typeTextAt(semantics.typeOfSymbol(semantics.aliasedSymbol(repo)), identifiersNamed(view, main, 'registry')[0] ?? main),
     typeOfRepoAtMain: repo === undefined ? null : semantics.typeText(semantics.typeOfSymbol(semantics.aliasedSymbol(repo), identifiersNamed(view, main, 'registry')[0])),
+    importResolutions: walk(view, main)
+      .filter((node) => view.syntax.is(node, 'ImportDeclaration'))
+      .map((node) => view.resolutionOf(view.syntax.childOf(node, 'moduleSpecifier') ?? node) ?? null),
   };
 }
 
