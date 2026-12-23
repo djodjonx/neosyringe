@@ -165,7 +165,7 @@ describe('selectBinding from a folder', () => {
   it('from names the file of the 7.1 modules, read at first read; native wins', () => {
     const loaded: string[] = [];
     Reflect.set(globalThis, '__neoFrom', loaded);
-    const folders = [folderWithTypeScript('7.1.2'), folderWithTypeScript('7.1.2'), folderWithTypeScript('7.1.2')] as const;
+    const folders = [folderWithTypeScript('7.1.2'), folderWithTypeScript('7.1.2'), folderWithTypeScript('7.1.2'), folderWithTypeScript(ts.version)] as const;
     const read = (picked: ReturnType<typeof selectBinding>): void => {
       if ('unsupported' in picked) throw new Error(picked.unsupported);
       try {
@@ -198,6 +198,16 @@ describe('selectBinding from a folder', () => {
       expect(() => read(both)).toThrow('the native modules');
       expect(calls).toBe(1);
       expect(loaded, 'native wins over from').toEqual([]);
+
+      // A classic version ignores `from`: the stand-in of that folder has no compiler to parse with, the installed one does.
+      const classic = selectBinding({ version: ts.version, from: path.join(folders[3], 'package.json') });
+      if ('unsupported' in classic) throw new Error(classic.unsupported);
+      const rootKind = (): string => {
+        const parsed = classic.binding.parseFile('a.ts', 'export const a = 1;\n');
+        return parsed.syntax.kindOf(parsed.root);
+      };
+      expect(rootKind, 'a classic version ignores from').not.toThrow();
+      expect(rootKind()).toBe('SourceFile');
     } finally {
       for (const folder of folders) rmSync(folder, { recursive: true, force: true });
       Reflect.deleteProperty(globalThis, '__neoFrom');
