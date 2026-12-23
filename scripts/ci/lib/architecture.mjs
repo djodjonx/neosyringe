@@ -6,6 +6,12 @@
 // `export ... from`, `import x = require()`, a dynamic `import('x')` and an import type `import('x').T`. A relative
 // specifier resolves to a scanned file: the path itself, with `.js`/`.mjs` read as `.ts`, `<path>.ts`, or
 // `<path>/index.ts`. A specifier that resolves to no scanned file is not an edge. Entries are repo-relative posix paths.
+//
+// A run-time load feeds the typescript rule only: a literal `typescript` or `typescript/<sub>` given to `require`, to
+// `createRequire(..)` or to a variable initialised with `createRequire(..)` (name matched per file), `createRequire`
+// also under an import alias or as a member of a namespace or default import of `module`/`node:module`. A compiler
+// read is a `TSContext.ts` property access or a destructuring that takes `ts`.
+// Not seen: any other form of load or read, a computed specifier, reflective reads.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import * as ts from 'typescript';
@@ -70,6 +76,48 @@ function moduleSpecifiers(sourceFile) {
   };
   visit(sourceFile);
   return specifiers;
+}
+
+const MODULE_SPECIFIERS = new Set(['module', 'node:module']);
+
+/** The local names of `createRequire` in a file, and the namespace and default imports of `module` that hold it. */
+function createRequireNames(sourceFile) {
+  const functions = new Set(['createRequire']);
+  const modules = new Set();
+  for (const statement of sourceFile.statements) {
+    if (!ts.isImportDeclaration(statement) || !MODULE_SPECIFIERS.has(statement.moduleSpecifier.text)) continue;
+    const { name, namedBindings } = statement.importClause ?? {};
+    if (name) modules.add(name.text);
+    if (namedBindings && ts.isNamespaceImport(namedBindings)) modules.add(namedBindings.name.text);
+    for (const element of namedBindings && ts.isNamedImports(namedBindings) ? namedBindings.elements : []) {
+      if ((element.propertyName ?? element.name).text === 'createRequire') functions.add(element.name.text);
+    }
+  }
+  return { functions, modules };
+}
+
+/** A file loads `typescript` or `typescript/<sub>` at run time, with a literal specifier. */
+function loadsTypescript(sourceFile) {
+  const { functions, modules } = createRequireNames(sourceFile);
+  const isCreateRequireCall = (node) => {
+    if (!node || !ts.isCallExpression(node)) return false;
+    const callee = node.expression;
+    if (ts.isIdentifier(callee)) return functions.has(callee.text);
+    return ts.isPropertyAccessExpression(callee) && callee.name.text === 'createRequire'
+      && ts.isIdentifier(callee.expression) && modules.has(callee.expression.text);
+  };
+  const loaders = new Set(['require']);
+  const calls = [];
+  const visit = (node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && isCreateRequireCall(node.initializer)) loaders.add(node.name.text);
+    if (ts.isCallExpression(node) && node.arguments.length > 0 && ts.isStringLiteralLike(node.arguments[0])
+      && isTypescriptSpecifier(node.arguments[0].text)) {
+      calls.push(node.expression);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return calls.some((callee) => (ts.isIdentifier(callee) ? loaders.has(callee.text) : isCreateRequireCall(callee)));
 }
 
 function resolveRelative(from, specifier, fileSet) {
@@ -214,6 +262,19 @@ function contextNames(file, sourceFile, map, fileSet) {
   return names;
 }
 
+/** A destructuring, declaration or assignment, takes the property `ts` out of one of `names`. */
+function destructuresTs(node, names) {
+  const takesTs = (name) => name !== undefined && name.text === 'ts';
+  const isContext = (value) => value !== undefined && ts.isIdentifier(value) && names.has(value.text);
+  if (ts.isObjectBindingPattern(node)) {
+    return isContext(node.parent.initializer)
+      && node.elements.some((element) => !element.dotDotDotToken && takesTs(element.propertyName ?? element.name));
+  }
+  return ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken
+    && ts.isObjectLiteralExpression(node.left) && isContext(node.right)
+    && node.left.properties.some((property) => takesTs(property.name));
+}
+
 /** `TSContext.ts` reads and ambient project root reads of a file. */
 function contextReads(names, sourceFile) {
   let global = 0;
@@ -224,6 +285,7 @@ function contextReads(names, sourceFile) {
       if (node.name.text === 'ts') global += 1;
       if (AMBIENT_MEMBERS.has(node.name.text)) ambient += 1;
     }
+    if (destructuresTs(node, names)) global += 1;
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);
@@ -332,7 +394,7 @@ export function measure(root) {
     const layer = isCore ? layerOf(map, file) : null;
     if (isCore && !layer) unlayeredFiles.push(file);
 
-    let importsTypescript = false;
+    let importsTypescript = loadsTypescript(sourceFile);
     // One edge per imported module, however many statements import it.
     for (const specifier of new Set(moduleSpecifiers(sourceFile))) {
       if (isTypescriptSpecifier(specifier)) {
