@@ -40,9 +40,9 @@ temporary folder. It removes every folder it creates.
     {
       "services": 1000,
       "route": "esbuild plugin, classic binding",
-      "wallMs": { "baseline": [985.2], "candidate": [968.4] },
+      "wallMs": { "baseline": [986.9], "candidate": [970.3] },
       "baseline": "0.7.0",
-      "ratio": 0.9829,
+      "ratio": 0.9832,
       "reads": { "baseline": 2941, "candidate": 2941 }
     }
   ]
@@ -59,9 +59,9 @@ Apple M4 Max, Node 22.23.2, TypeScript 5.9.3, esbuild 0.27.2, five runs of each 
 | 1000 | main | 1.086 | 2942 | 2941 |
 | 1000 | candidate | 0.983 | 2941 | 2941 |
 | 3000 | main | 1.125 | 8542 | 8541 |
-| 3000 | candidate | 0.905 | 8541 | 8541 |
+| 3000 | candidate | 0.897 | 8541 | 8541 |
 
-Median wall times: 968 ms against 985 ms at 1000 services, 1933 ms against 2138 ms at 3000.
+Median wall times of the candidate: 970 ms against 987 ms at 1000 services, 1927 ms against 2149 ms at 3000.
 
 ## CI
 
