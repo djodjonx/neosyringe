@@ -25,6 +25,7 @@ export interface ArchitectureReport {
   unlayeredFiles: string[];
   globalCompilerReads: number;
   ambientRootReads: number;
+  casts: { analyzer: number };
   longFunctions: LongFunction[];
   wideFunctions: WideFunction[];
   importCycles: string[][];

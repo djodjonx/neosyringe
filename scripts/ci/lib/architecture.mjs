@@ -12,6 +12,9 @@
 // also under an import alias or as a member of a namespace or default import of `module`/`node:module`. A compiler
 // read is a `TSContext.ts` property access or a destructuring that takes `ts`.
 // Not seen: any other form of load or read, a computed specifier, reflective reads.
+//
+// `casts.analyzer` counts the type assertions of the files of the `analyzer` layer: `x as T` and `<T>x` whose `T` is not
+// `const`, nested ones each. `satisfies` and `!` are not assertions.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import * as ts from 'typescript';
@@ -241,6 +244,18 @@ function functionSizes(file, sourceFile) {
   return { long, wide };
 }
 
+/** `x as T` and `<T>x` of a file whose `T` is not `const`. */
+function assertionsOf(sourceFile) {
+  let count = 0;
+  const isConst = (type) => ts.isTypeReferenceNode(type) && ts.isIdentifier(type.typeName) && type.typeName.text === 'const';
+  const visit = (node) => {
+    if ((ts.isAsExpression(node) || ts.isTypeAssertionExpression(node)) && !isConst(node.type)) count += 1;
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return count;
+}
+
 /** Local names that stand for the `TSContext` class in a file, from any import that resolves to `TSContext.ts`. */
 function contextNames(file, sourceFile, map, fileSet) {
   const names = new Set();
@@ -385,6 +400,7 @@ export function measure(root) {
   const edgesByPackage = new Map();
   let globalCompilerReads = 0;
   let ambientRootReads = 0;
+  const casts = { analyzer: 0 };
 
   for (const file of files) {
     const sourceFile = ts.createSourceFile(file, readFileSync(path.join(root, file), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -426,6 +442,7 @@ export function measure(root) {
     const reads = contextReads(contextNames(file, sourceFile, map, fileSet), sourceFile);
     globalCompilerReads += reads.global;
     ambientRootReads += reads.ambient;
+    if (layer?.name === 'analyzer') casts.analyzer += assertionsOf(sourceFile);
 
     const sizes = functionSizes(file, sourceFile);
     longFunctions.push(...sizes.long);
@@ -443,6 +460,7 @@ export function measure(root) {
     unlayeredFiles: unlayeredFiles.sort(compare),
     globalCompilerReads,
     ambientRootReads,
+    casts,
     longFunctions: longFunctions.sort((a, b) => compare(`${a.file}\n${a.name}\n${String(a.lines).padStart(8)}`, `${b.file}\n${b.name}\n${String(b.lines).padStart(8)}`)),
     wideFunctions: wideFunctions.sort((a, b) => compare(`${a.file}\n${a.name}\n${String(a.parameters).padStart(8)}`, `${b.file}\n${b.name}\n${String(b.parameters).padStart(8)}`)),
     importCycles: importCycles.sort((a, b) => compare(a.join('\n'), b.join('\n'))),
@@ -468,7 +486,12 @@ const LISTS = {
   },
   importCycles: { key: (entry) => entry.join('\n'), text: (entry) => entry.join(' <-> ') },
 };
-const COUNTERS = ['globalCompilerReads', 'ambientRootReads'];
+/** name of a counter -> its value in a report. */
+const COUNTERS = {
+  globalCompilerReads: (report) => report.globalCompilerReads,
+  ambientRootReads: (report) => report.ambientRootReads,
+  'casts.analyzer': (report) => report.casts?.analyzer,
+};
 
 function tally(entries, key) {
   const counts = new Map();
@@ -494,9 +517,9 @@ export function check(report, baseline) {
       }
     }
   }
-  for (const counter of COUNTERS) {
-    if (report[counter] !== baseline[counter]) {
-      messages.push(`${counter}: stored ${baseline[counter]}, measured ${report[counter]}`);
+  for (const [counter, read] of Object.entries(COUNTERS)) {
+    if (read(report) !== read(baseline)) {
+      messages.push(`${counter}: stored ${read(baseline)}, measured ${read(report)}`);
     }
   }
   return messages;
