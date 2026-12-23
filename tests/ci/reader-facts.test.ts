@@ -24,6 +24,13 @@ function section(markdown: string, heading: string): string {
   return next === -1 ? rest : rest.slice(0, next);
 }
 
+/** The text under the heading line `heading` of level 3, up to the next heading of level 2 or 3; '' when it is missing. */
+function subsection(markdown: string, heading: string): string {
+  const text = section(markdown, heading);
+  const next = text.indexOf('\n### ');
+  return next === -1 ? text : text.slice(0, next);
+}
+
 /** The cells of the table rows of `markdown`; an escaped pipe stays in its cell. */
 function tableRows(markdown: string): string[][] {
   return markdown
@@ -150,5 +157,39 @@ describe('reader facts (#392)', () => {
       .filter((file) => file.endsWith('.ts') && file !== 'logger.ts')
       .filter((file) => /\.(?:lazyVerbose|verbose)\s*\(/.test(readFileSync(path.join(sources, file), 'utf8')));
     expect(callers).toEqual([]);
+  });
+
+  it('the error reference names no internal class and no open point', () => {
+    const page = read('docs/api/errors.md').toLowerCase();
+    const internal = [
+      'GraphValidator', 'CycleValidator', '_syncInit', 'reference emitter', 'optimized emitter',
+      'Open point', 'no test asserts', 'corpus',
+    ];
+
+    expect(internal.filter((word) => page.includes(word.toLowerCase()))).toEqual([]);
+  });
+
+  it('the error reference states the limits a user can see', () => {
+    const page = read('docs/api/errors.md');
+    const limits = subsection(page, '### Limits');
+    const migration = subsection(page, '### Migration');
+
+    expect(limits).toContain('`NEO_CYCLE`');
+    expect(limits).toContain('no `RangeError`');
+    expect(limits).toContain('50000');
+    expect(limits).toContain('transient factory that returns `undefined` resolves `undefined`');
+    expect(limits).not.toContain('NeoServiceNotFoundError');
+
+    expect(migration).toContain('singleton whose value is `undefined` resolves `undefined`');
+    expect(migration).toContain('does not fall through to a parent');
+    expect(migration).toContain('a synchronous factory that calls `initialize()`');
+    expect(migration).toMatch(/container with async work[^\n]*gets `NEO_CONTAINER_BUSY`/);
+    expect(migration).toContain('its own async factory, or a parent that needs `initialize()`');
+    expect(migration).toContain('container with none, the inner call resolves');
+    expect(migration).toContain('`ready` resolves');
+    expect(migration).toContain('`failed` rejects with the first failure');
+    expect(migration).toContain('`destroyed` rejects with `NEO_CONTAINER_DESTROYED`');
+    expect(migration).toContain('awaits, then calls `initialize()`, does not get `NEO_CONTAINER_BUSY`');
+    expect(migration).toContain('including one resolved from a scope, gets the resolved promise');
   });
 });
