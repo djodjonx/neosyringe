@@ -4,7 +4,6 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-// @ts-expect-error -- red until the fix of #416
 import { runtimeOf } from '../src/bindings/typescript-classic/select';
 import type { NativeCompiler } from '../src/bindings/typescript-native';
 import { selectBinding } from '../src/TSContext';
@@ -234,11 +233,9 @@ describe('selectBinding by runtime (#416)', () => {
     for (const host of runtimes) {
       const { runtime } = host;
       for (const version of ['7.1.2', '7.1.2-beta', '7.0.2', '5.4.5', '7.2.0']) {
-        // @ts-expect-error -- red until the fix of #416
         expect(selectBinding({ version, runtime, native }), `${runtime.name} ${version}`).toEqual({ unsupported: refusal(host, version) });
       }
       for (const [version, unknown] of [['5.9.3', undefined], ['6.0.3', undefined], ['6.0.3-beta.1', true]] as const) {
-        // @ts-expect-error -- red until the fix of #416
         const picked = selectBinding({ version, runtime, native });
         if ('unsupported' in picked) throw new Error(picked.unsupported);
         expect(picked.binding.id, `${runtime.name} ${version}`).toBe('typescript-classic');
@@ -251,7 +248,6 @@ describe('selectBinding by runtime (#416)', () => {
   it('runtime before nativeOnly', () => {
     for (const host of runtimes) {
       for (const nativeOnly of ['bundler-plugin', 'vscode-extension'] as const) {
-        // @ts-expect-error -- red until the fix of #416
         expect(selectBinding({ version: '7.1.2', runtime: host.runtime, nativeOnly })).toEqual({ unsupported: refusal(host, '7.1.2') });
       }
     }

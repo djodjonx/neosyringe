@@ -1,5 +1,13 @@
 import type { SelectedBinding } from '../../compiler';
-import { checkTypeScript, nativeOnlyMessage, parseVersion, unsupportedTypeScriptMessage, type NativeOnlyHost } from '../../typescriptSupport';
+import {
+  SUPPORTED_TYPESCRIPT,
+  checkTypeScript,
+  nativeOnlyMessage,
+  parseVersion,
+  supportIn,
+  unsupportedTypeScriptMessage,
+  type NativeOnlyHost,
+} from '../../typescriptSupport';
 import { installedNativeCompiler, createLazyNativeBinding, type NativeCompiler } from '../typescript-native';
 import { createLazyClassicBinding } from './index';
 import { installedCompiler } from './installed';
@@ -19,6 +27,38 @@ export interface InstalledTypeScript {
   from?: string;
   /** The host cannot read with TypeScript 7.1: a 7.1 version is then refused with the text that names the host that can. */
   nativeOnly?: NativeOnlyHost;
+  /** The runtime the tool runs on. Read from `process.versions` when absent. */
+  runtime?: Runtime;
+}
+
+interface Runtime {
+  name: 'Node' | 'Bun' | 'Deno';
+  version: string;
+}
+
+/** Bun and Deno also give a `node` version: their own key is read first. */
+export function runtimeOf(versions: { readonly node?: string; readonly bun?: string; readonly deno?: string }): Runtime {
+  if (versions.bun !== undefined) return { name: 'Bun', version: versions.bun };
+  if (versions.deno !== undefined) return { name: 'Deno', version: versions.deno };
+  return { name: 'Node', version: versions.node ?? '' };
+}
+
+/** `SUPPORTED_TYPESCRIPT` without its TypeScript 7 part: what Bun and Deno run. Its parts are written lowest first. */
+const WITHOUT_SEVEN = SUPPORTED_TYPESCRIPT.split('||').map((part) => part.trim()).filter((part) => !/^\D*7\./.test(part));
+
+const ADD_TYPESCRIPT: Record<'Bun' | 'Deno', (range: string) => string> = {
+  Bun: (range) => `bun add -d "typescript@${range}"`,
+  Deno: (range) => `deno add -D "npm:typescript@${range}"`,
+};
+
+/** The text that refuses a version on Bun or Deno, or `undefined`. Node has no range of its own. */
+function runtimeRefusal(version: string, runtime: Runtime): string | undefined {
+  const { name } = runtime;
+  if (name === 'Node') return undefined;
+  const range = WITHOUT_SEVEN.join(' || ');
+  if (supportIn(version, range) !== 'unsupported') return undefined;
+  const install = ADD_TYPESCRIPT[name](WITHOUT_SEVEN.at(-1) ?? range);
+  return `NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ${range} on ${name}; found ${version} on ${name} ${runtime.version}. Install a supported version: ${install}.`;
 }
 
 /** True for `7.1.x`, a pre-release of it included: the line the native binding reads. */
@@ -36,11 +76,14 @@ function isNativeLine(version: string): boolean {
  * - `{ version, module }`: the classic binding reads with that module (a transformer or an editor hands its own);
  * - `{ native }`: where the 7.1 modules come from, instead of the installed TypeScript;
  * - `{ from }`: the file the installed 7.1 modules are resolved from, instead of core;
- * - `{ nativeOnly }`: the host that cannot read with 7.1 (`bundler-plugin`, `vscode-extension`) is refused on it, not on the range.
+ * - `{ nativeOnly }`: the host that cannot read with 7.1 (`bundler-plugin`, `vscode-extension`) is refused on it, not on the range;
+ * - `{ runtime }`: Bun and Deno refuse every version outside 5.9 and 6.0, before the other refusals.
  */
 export function selectBinding(installed?: InstalledTypeScript): SelectedBinding {
   const module = installed?.module ?? (installed === undefined ? installedCompiler() : undefined);
   const version = installed?.version ?? module?.version ?? installedCompiler().version;
+  const refusal = runtimeRefusal(version, installed?.runtime ?? runtimeOf(process.versions));
+  if (refusal !== undefined) return { unsupported: refusal };
   const support = checkTypeScript(version);
   if (support === 'unsupported') return { unsupported: unsupportedTypeScriptMessage(version) };
   if (isNativeLine(version)) {

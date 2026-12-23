@@ -407,9 +407,13 @@ Point the plugin at one project with the `project` option, or run `neosyringe-ch
 
 ```text
 NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3 || ~6.0.3 || ~7.1.2; found 5.4.5. Install a supported version: npm install -D "typescript@~5.9.3 || ~6.0.3 || ~7.1.2".
+NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3 || ~6.0.3 on Bun; found 7.1.2 on Bun 1.5.0. Install a supported version: bun add -d "typescript@~6.0.3".
+NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3 || ~6.0.3 on Deno; found 7.1.2 on Deno 2.9.9. Install a supported version: deno add -D "npm:typescript@~6.0.3".
 ```
 
 **Cause**: The TypeScript that runs the plugin, the ts-patch transformer or `neosyringe-check` is outside `~5.9.3 || ~6.0.3 || ~7.1.2`. Those three stop with this code. The editor adds one diagnostic with this message and keeps working. `neosyringe-check doctor` reports a `typescript` error and does not print this code. The message names the range and the version found. A pre-release is a warning: the build warns once and continues, and `neosyringe-check` prints one warning on stderr and continues. One exception: a pre-release of TypeScript 7 or later whose `x.y.z` is outside the range is not supported and gets this code (`7.2.0-dev.20261217.1`, `7.1.0-beta`, `8.0.0-beta`). `neosyringe-check doctor` still reports any pre-release as `unknown`. It has no member in `DiagnosticCode` and no fix hint in the CLI report.
+
+On Bun and Deno, the range is `~5.9.3 || ~6.0.3`: TypeScript 7 is refused there, a pre-release of it included, and the message names the runtime. A pre-release of 5.9 or 6.0 warns, as on Node. With a version such as 7.1.2, `neosyringe-check doctor` reports a `binding` error that prints this message, with the install command as its fix. `bunx neosyringe-check` runs on Node when Node is installed, and then takes the range of Node.
 
 Inside the range, this code also stops a TypeScript 7.1 whose compiler client lacks a part NeoSyringe reads. That message names the part, the version and the range; use another version of the range.
 
@@ -421,6 +425,10 @@ TypeScript 7.0 is not supported: it is outside the range and gets this code. On 
 
 ```sh
 npm install -D "typescript@~5.9.3 || ~6.0.3 || ~7.1.2"
+# Bun
+bun add -d "typescript@~6.0.3"
+# Deno
+deno add -D "npm:typescript@~6.0.3"
 ```
 
 ## NEO_BUNDLER_UNSUPPORTED

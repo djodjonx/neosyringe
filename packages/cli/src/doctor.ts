@@ -13,7 +13,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { installedCompiler, isPrerelease, parseVersion, satisfies, selectBinding, type CompilerBinding, type SelectedBinding } from '@djodjonx/neosyringe-core/context';
+import { checkTypeScript, installedCompiler, isPrerelease, parseVersion, satisfies, selectBinding, type CompilerBinding, type SelectedBinding } from '@djodjonx/neosyringe-core/context';
 
 export { isPrerelease, parseVersion, satisfies };
 
@@ -310,17 +310,26 @@ export function checkPackageExports(installed: readonly InstalledPackage[]): Doc
   return { id: 'package-exports', status: 'ok', message: `all ${checked} export targets of ${installed.length} package(s) are on disk.` };
 }
 
-/** The binding of the TypeScript installed beside this tool, as `neosyringe-check` selects it. The one place of the CLI that reads its version. */
-export function selectedBinding(): SelectedBinding {
+/** The TypeScript installed beside this tool. The one place of the CLI that reads its version. */
+function typescriptBeside() {
   const compiler = installedCompiler(import.meta.url);
-  return selectBinding({ version: compiler.version, module: compiler });
+  return { version: compiler.version, module: compiler };
+}
+
+/** The binding of that TypeScript, as `neosyringe-check` selects it. */
+export function selectedBinding(): SelectedBinding {
+  return selectBinding(typescriptBeside());
 }
 
 /** The compiler binding in use: the one `neosyringe-check` reads with, which is not always the one of the project. */
-export function checkBinding(): DoctorCheck {
-  const selected = selectedBinding();
+export function checkBinding(installed: Parameters<typeof selectBinding>[0] = typescriptBeside()): DoctorCheck {
+  const selected = selectBinding(installed);
   if ('unsupported' in selected) {
-    return { id: 'binding', status: 'unknown', message: `no compiler binding is selected: ${selected.unsupported}` };
+    const message = `no compiler binding is selected: ${selected.unsupported}`;
+    // A version of the range that the runtime refuses passes the `typescript` check: the error is here, with the command of the refusal.
+    const remedy = /Install a supported version: (.+)\.$/.exec(selected.unsupported)?.[1];
+    if (remedy !== undefined && checkTypeScript(installed.version) !== 'unsupported') return { id: 'binding', status: 'error', message, remedy };
+    return { id: 'binding', status: 'unknown', message };
   }
   return { id: 'binding', status: 'ok', message: `the compiler binding in use is ${selected.binding.id}.` };
 }

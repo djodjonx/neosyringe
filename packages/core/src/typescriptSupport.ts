@@ -97,20 +97,25 @@ export function satisfies(version: string, range: string): boolean | undefined {
 }
 
 /** A pre-release of TypeScript 7 or later whose `x.y.z` is outside the range: no binding reads it. */
-function isPrereleaseOutside(version: string): boolean {
+function isPrereleaseOutside(version: string, range: string): boolean {
   const core = isPrerelease(version) ? parseVersion(version) : undefined;
-  return core !== undefined && core[0] >= 7 && satisfies(core.join('.'), SUPPORTED_TYPESCRIPT) === false;
+  return core !== undefined && core[0] >= 7 && satisfies(core.join('.'), range) === false;
 }
 
 /**
  * `satisfies` true is `ok`, false is `unsupported`, and a version this cannot compare is `unknown`. One exception: a pre-release
  * of major 7 or more outside the range is `unsupported`.
  */
-export function checkTypeScript(version: string): TypeScriptSupport {
-  const verdict = satisfies(version, SUPPORTED_TYPESCRIPT);
+export function supportIn(version: string, range: string): TypeScriptSupport {
+  const verdict = satisfies(version, range);
   if (verdict === true) return 'ok';
-  if (verdict === false || isPrereleaseOutside(version)) return 'unsupported';
+  if (verdict === false || isPrereleaseOutside(version, range)) return 'unsupported';
   return 'unknown';
+}
+
+/** `supportIn` against the range of the product. */
+export function checkTypeScript(version: string): TypeScriptSupport {
+  return supportIn(version, SUPPORTED_TYPESCRIPT);
 }
 
 export function unsupportedTypeScriptMessage(version: string): string {
