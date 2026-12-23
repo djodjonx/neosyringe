@@ -16,8 +16,6 @@ const SLOW = 180_000;
 const GENERATOR = "packages/core/src/generator/";
 
 const MAX_FILE_LINES = 900;
-/** Still over the limit. The line that cuts one of them removes its name. */
-const OVER_LIMIT = ["Generator.ts"];
 
 /** The texts over `MAX_FILE_LINES`, counted as `wc -l` counts: one line per line break. */
 function longTexts(texts: ReadonlyArray<readonly [name: string, text: string]>): string[] {
@@ -36,14 +34,22 @@ function generatorTexts(): Array<[name: string, text: string]> {
 }
 
 describe("generator function size", () => {
-  it("every generator file has 900 lines or less", () => {
+  it("no generator file has more than 900 lines", () => {
     expect(
       longTexts([
         ["at the limit", "line\n".repeat(900)],
         ["one over", "line\n".repeat(901)],
       ]),
     ).toEqual(["one over (901 lines)"]);
-    expect(longTexts(generatorTexts().filter(([name]) => !OVER_LIMIT.includes(name)))).toEqual([]);
+    expect(longTexts(generatorTexts())).toEqual([]);
+  });
+
+  it("the class doc comment names the file of generateDestroyMethod", () => {
+    const source = readFileSync(path.join(repo, GENERATOR, "Generator.ts"), "utf8");
+    const before = source.slice(0, source.indexOf("export class Generator {"));
+    const classDoc = before.slice(before.lastIndexOf("/**"));
+    expect(classDoc).toContain("{@link generateDestroyMethod} (disposalEmitter)");
+    expect(classDoc).toContain("{@link generateInitializeMethod} (LifecycleEmitter)");
   });
 
   it("no generator function is long or wide", { timeout: SLOW }, () => {
