@@ -11,3 +11,16 @@ npm install -D @djodjonx/neosyringe-plugin
 ```
 
 See [Documentation](https://djodjonx.github.io/neosyringe/guide/quick-start).
+
+## Bun without a build
+
+`bun run` and `bun test` run containers with the preload, from Bun 1.5.0. Declare it in `bunfig.toml`, in the folder you start Bun from:
+
+```toml
+preload = ["@djodjonx/neosyringe-plugin/bun-preload"]
+
+[test]
+preload = ["@djodjonx/neosyringe-plugin/bun-preload"]
+```
+
+Both keys are needed: `bun test` reads `[test]` only. The project is the nearest `tsconfig.json` above the first TypeScript file Bun loads.

@@ -30,12 +30,25 @@
         "types": "./dist/transformer.d.cts",
         "default": "./dist/transformer.cjs"
       }
+    },
+    "./bun-preload": {
+      "import": {
+        "types": "./dist/bunPreload.d.mts",
+        "default": "./dist/bunPreload.mjs"
+      },
+      "require": {
+        "types": "./dist/bunPreload.d.cts",
+        "default": "./dist/bunPreload.cjs"
+      }
     }
   },
   "typesVersions": {
     "*": {
       "transformer": [
         "./dist/transformer.d.cts"
+      ],
+      "bun-preload": [
+        "./dist/bunPreload.d.cts"
       ]
     }
   },

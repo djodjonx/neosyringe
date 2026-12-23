@@ -7,7 +7,7 @@ The versions and platforms NeoSyringe is tested on. A row is here only when a fi
 | TypeScript | `~5.9.3 \|\| ~6.0.3 \|\| ~7.1.2` | TypeScript 7.0 is not supported, nor is any other TypeScript 7 version outside `~7.1.2`. On a TypeScript 7.0 template, install a supported version first. |
 | Node.js | `>=22` | `@djodjonx/neosyringe`, `@djodjonx/neosyringe-core`, `@djodjonx/neosyringe-cli`, `@djodjonx/neosyringe-lsp`, `@djodjonx/neosyringe-ui` |
 | Node.js | `>=22.12.0` | `@djodjonx/neosyringe-plugin` |
-| Bun | `>=1.2.22` | `Bun.build` with the plugin, on TypeScript 5.9 or 6.0. CI runs on Bun 1.2.22 and 1.5.0. |
+| Bun | `>=1.2.22` | `Bun.build` with the plugin, on TypeScript 5.9 or 6.0; the preload from 1.5.0. CI runs on Bun 1.2.22 and 1.5.0. |
 | Toolchains | Set up with one of these | [Vite](/guide/setup/vite), [Rollup](/guide/setup/rollup) and Rolldown, [webpack](/guide/setup/webpack) and Rspack, [esbuild](/guide/setup/esbuild), [tsc with ts-patch](/guide/setup/tsc) |
 | Operating system | Linux and Windows | CI runs on `ubuntu-latest` with Node 22, 24 and 26, and on `windows-latest` with Node 22. |
 
