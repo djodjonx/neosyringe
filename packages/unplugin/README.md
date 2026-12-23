@@ -45,3 +45,4 @@ Limits of the runtimes:
 - On Node 22.18.0, a `.cjs` file that is the entry, or is imported, cannot `require` an ES module once a load hook is there. Load it with `createRequire`, or use Node 24.
 - Node only strips types: a `.tsx` file, an enum or a parameter property in your files does not run.
 - On Deno, a container file that holds JSX or decorators does not run: the message says so.
+- On Node, an error that only the engine finds when it compiles a container file, such as a `const` declared twice, names the file but a wrong line. `tsc` gives the right one.
