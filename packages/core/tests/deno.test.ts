@@ -206,17 +206,21 @@ it('npm types', () => {
   const packages = [
     neo,
     npmPackage('log', '4.0.0', { 'index.js': 'export default () => {};\n' }, [], { types: undefined }),
-    npmPackage('@types/log', '4.1.0', { 'index.d.ts': "import type { Span } from 'ms';\ndeclare function log(span: Span): void;\nexport default log;\n" }, ['@types/ms@2.0.0']),
+    npmPackage('@types/log', '4.1.0', { 'index.d.ts': "import type { Span } from 'ms';\ndeclare function log(span: Span): void;\nexport default log;\n" }, ['@types/ms@2.0.0', 'level@1.0.0']),
     npmPackage('@types/ms', '2.0.0', { 'index.d.ts': 'export type Span = number;\n' }),
+    npmPackage('level', '1.0.0', { 'index.d.ts': 'export type Level = number;\n' }),
   ];
   deno.info = () => answered({ modules: [source(`${root}/c.ts`, { [NEO]: NEO_URL, log: 'npm:log@4.0.0' })], npm: packages });
 
   const read = analysed(root);
   const types = read.resolve('log', 'c.ts');
-  const transitive = read.resolve('ms', types?.slice(read.project.root.length + 1) ?? '');
+  const from = types?.slice(read.project.root.length + 1) ?? '';
+  const transitive = read.resolve('ms', from);
 
   expect(types).toBe(`${root}/node_modules/.deno/@types+log@4.1.0/node_modules/@types/log/index.d.ts`);
   expect(transitive).toBe(`${root}/node_modules/.deno/@types+ms@2.0.0/node_modules/@types/ms/index.d.ts`);
+  // A dependency that is not a type package is only found through its link.
+  expect(read.resolve('level', from)).toBe(`${root}/node_modules/.deno/level@1.0.0/node_modules/level/index.d.ts`);
 });
 
 const HEAP = 'export class BinaryHeap { push(_item: number): void {} }\n';
