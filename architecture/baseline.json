@@ -11,6 +11,9 @@
   "unlayeredFiles": [],
   "globalCompilerReads": 0,
   "ambientRootReads": 0,
+  "casts": {
+    "analyzer": 28
+  },
   "longFunctions": [
     {
       "file": "packages/ui/src/html.ts",

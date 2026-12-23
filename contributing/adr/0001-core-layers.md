@@ -58,6 +58,9 @@ Report (`measure(root)`, printed by `--json`, stored sorted in `architecture/bas
   (`const { ts } = TSContext`, `({ ts: compiler } = TSContext)`), one read each. `ambientRootReads`: `projectRoot`,
   `knownProjectRoot`, `runWithProjectRoot` read as a property (a destructuring of them is not counted). Code reads only:
   comments do not count.
+- `casts.analyzer`: the type assertions of the files of the `analyzer` layer, `x as T` and `<T>x` whose `T` is not
+  `const`. A nested assertion counts once per level. `as const`, `<const>`, `satisfies` and `!` do not count. The other
+  layers are not counted: `analyzer/index.ts` is in `bindings`.
 - `longFunctions`: more than 100 lines, from the first token (JSDoc and trivia out, decorators in) to the end.
   `wideFunctions`: more than 5 parameters (`this` out, rest, destructured and constructor parameter properties count
   as one each). Functions, arrows, methods, constructors and accessors with a body; overload signatures, interface
