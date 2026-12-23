@@ -76,14 +76,22 @@ function filesUnder(dir: string): string[] {
   return found.sort();
 }
 
-/** Problems of the `src/` of one example against the folder it must copy: same list of files, same bytes. */
-function srcProblems(exampleDir: string, baseDir: string, label: string): string[] {
+/** A source with `.ts` on each relative import: what the Deno example holds, since Deno resolves no specifier without it. */
+function withTsImports(source: Buffer): Buffer {
+  return Buffer.from(source.toString('utf8').replace(/^((?:import|export)\b[^\n]*\bfrom '\.{1,2}\/[^'\n]*)'/gm, "$1.ts'"));
+}
+
+/**
+ * Problems of the `src/` of one example against the folder it must copy: same list of files, same bytes, those `expectedOf`
+ * makes of the file of the folder.
+ */
+function srcProblems(exampleDir: string, baseDir: string, label: string, expectedOf: (source: Buffer) => Buffer = (source) => source): string[] {
   const problems: string[] = [];
   const expected = filesUnder(baseDir);
   const actual = filesUnder(path.join(exampleDir, 'src'));
   for (const file of expected) {
     if (!actual.includes(file)) problems.push(`${label}: src/${file} is missing, ${BASE}/${file} has no copy`);
-    else if (!readFileSync(path.join(baseDir, file)).equals(readFileSync(path.join(exampleDir, 'src', file)))) {
+    else if (!expectedOf(readFileSync(path.join(baseDir, file))).equals(readFileSync(path.join(exampleDir, 'src', file)))) {
       problems.push(`${label}: src/${file} differs from ${BASE}/${file}`);
     }
   }
@@ -555,6 +563,29 @@ describe('setup examples', () => {
     const missing = copy();
     rmSync(path.join(missing, 'src/services/logger.ts'));
     expect(srcProblems(missing, base, 'x')).toEqual([`x: src/services/logger.ts is missing, ${BASE}/services/logger.ts has no copy`]);
+  });
+
+  // The two examples a test of tests/bun and tests/direct installs and runs: no job of this file builds them.
+  it('the Bun and Deno examples copy getting-started', () => {
+    const base = path.join(root, BASE);
+    expect(srcProblems(path.join(root, SETUP, 'bun'), base, 'bun'), 'bun').toEqual([]);
+    expect(srcProblems(path.join(root, SETUP, 'deno'), base, 'deno', withTsImports), 'deno').toEqual([]);
+
+    const copy = (change: (file: string, source: string) => string): string => {
+      const dir = scratchDir();
+      for (const file of filesUnder(base)) write(path.join(dir, 'src', file), change(file, read(file, base)));
+      return dir;
+    };
+    const suffixed = (file: string, source: string): string => withTsImports(Buffer.from(source)).toString('utf8') + (file === 'main.ts' ? '// drift\n' : '');
+    expect(srcProblems(copy(suffixed), base, 'x', withTsImports)).toEqual([`x: src/main.ts differs from ${BASE}/main.ts`]);
+    // A copy that keeps the imports as they are is not the Deno copy, and the other way round.
+    const importing = ['container.ts', 'main.ts', 'services/user.service.ts'];
+    const differ = importing.map((file) => `x: src/${file} differs from ${BASE}/${file}`);
+    expect(srcProblems(copy((_, source) => source), base, 'x', withTsImports)).toEqual(differ);
+    expect(srcProblems(copy((_, source) => withTsImports(Buffer.from(source)).toString('utf8')), base, 'x')).toEqual(differ);
+    expect(withTsImports(Buffer.from("import { a } from '@djodjonx/neosyringe';\nexport * from '../b';\n")).toString('utf8')).toBe(
+      "import { a } from '@djodjonx/neosyringe';\nexport * from '../b.ts';\n",
+    );
   });
 
   it('range check failures', () => {
