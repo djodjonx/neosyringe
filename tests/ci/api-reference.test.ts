@@ -457,6 +457,23 @@ describe('API reference', () => {
     for (const text of ['Bun', '`root`', 'entry points']) expect(project, 'the project option says where the search starts on Bun').toContain(text);
   });
 
+  it('compatibility.md holds the Bun row with the preload minimum', () => {
+    const row = read('docs/api/compatibility.md').split('\n').find((line) => line.startsWith('| Bun |')) ?? '';
+
+    expect(cellsOf(row)[2] ?? '').toContain('the preload from 1.5.0');
+  });
+
+  it('the plugin README shows the bunfig block of the preload', () => {
+    const readme = read('packages/unplugin/README.md');
+    const block = /```toml\n([\s\S]*?)```/.exec(readme)?.[1] ?? '';
+    const [run = '', test = ''] = block.split('[test]');
+    const preload = 'preload = ["@djodjonx/neosyringe-plugin/bun-preload"]';
+
+    expect(run, 'the key of bun run').toContain(preload);
+    expect(test, 'the key of bun test').toContain(preload);
+    expect(readme).toContain('`bun test` reads `[test]` only');
+  });
+
   it('cli.md flag tables have Flag, Value, Default, Meaning', () => {
     const text = read('docs/api/cli.md');
     const options = sections(text).find((entry) => entry.title === 'Options')?.body ?? '';
