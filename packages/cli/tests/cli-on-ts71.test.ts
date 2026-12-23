@@ -29,6 +29,8 @@ import { PROJECTS, REPO, capture, doctorEnvironment, normalize, stored, treeOf, 
 // B7 a type error follows noEmitOnError
 // Line watch-recovers-387 (#387):
 // A10 `build` with a killed compiler prints one message
+// Line deno-json-418 (#418):
+// A9 `doctor` on a project of a deno.json names TypeScript 5.9 and 6.0
 //
 // The CLI is the built `dist/index.mjs`, copied with core, ui and the plugin into a temporary `node_modules` whose `typescript` is the 7.1.2
 // package of core (`typescript-native`). It resolves its compiler beside itself: it reads 7.1.2 there, whatever the workspace holds.
@@ -944,4 +946,19 @@ it('doctor and the tokens manifest have reaped their compiler processes when the
   const argv = ['--tokens-manifest', path.join(scratch, 'manifest.json'), '--contract-version', 'contract-seven'];
   expectReaped({ label: 'tokens manifest', directory: TOKEN_PROJECT, argv, code: 0, says: 'tokens manifest written to' });
   expectReaped({ label: 'stale token', directory: TOKEN_STALE_PROJECT, argv, code: 1, says: 'per-file declaration emit required' });
+});
+
+it('doctor on deno.json', { timeout: SLOW }, () => {
+  const directory = realpathSync(mkdtempSync(path.join(tmpdir(), 'cli-on-ts71-deno-')));
+  try {
+    writeFileSync(path.join(directory, 'deno.json'), '{ "imports": {} }');
+    writeFileSync(path.join(directory, 'main.ts'), 'export const main = 1;\n');
+    for (const argv of [['doctor'], ['doctor', '--project', 'deno.json']]) {
+      const ran = onSeven(directory, argv);
+      expect(ran.stdout, argv.join(' ')).toMatch(/^error\s+tsconfig:.*deno\.json.*TypeScript 5\.9 or 6\.0/m);
+      expect(ran.exitCode, argv.join(' ')).toBe(1);
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });

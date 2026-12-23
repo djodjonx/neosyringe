@@ -665,3 +665,13 @@ describe('doctor binding row by runtime (#416)', () => {
     }
   });
 });
+
+it('names deno.json', () => {
+  const dir = temp();
+  write(dir, 'deno.json', '{ "imports": {} }');
+  write(dir, 'main.ts', 'export const main = 1;\n');
+
+  const read = checkTsconfig(dir, undefined);
+
+  expect(read).toMatchObject({ id: 'tsconfig', status: 'ok', message: 'deno.json is read (1 file(s) included).' });
+});
