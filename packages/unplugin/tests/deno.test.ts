@@ -120,7 +120,7 @@ it('a deno.json that cannot be parsed is still watched', () => {
 
   try {
     hook('buildStart', watching, [{}]);
-    expect(() => hook('transform', watching, [source, container])).toThrow(`Could not read ${scratch}/deno.json`);
+    expect(() => hook('transform', watching, [source, container])).toThrow(`Could not read ${path.join(scratch, 'deno.json')}`);
 
     expect(watched).toEqual([`${scratch}/deno.json`]);
   } finally {
@@ -168,7 +168,7 @@ it('an esbuild watch leaves the error once the configuration is fixed', async ()
 
     build = next(failed);
     write('deno.json', '{ "importMap": ');
-    expect(await build).toContain(`Could not read ${scratch}/deno.json`);
+    expect(await build).toContain(`Could not read ${path.join(scratch, 'deno.json')}`);
     build = next(clean);
     write('deno.json', DENO_JSON);
 
