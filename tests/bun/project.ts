@@ -91,6 +91,11 @@ export function build(made: BunSandbox, cwd: string, builds: readonly BuildConfi
   return JSON.parse(line.slice('RESULT '.length)) as Built[];
 }
 
+/** Runs the Bun of the sandbox in `cwd`, which is where it reads its `bunfig.toml`. The output is plain text. */
+export function bunIn(made: BunSandbox, cwd: string, args: readonly string[]): Ran {
+  return ran(made.bun, args, cwd, { NO_COLOR: '1', FORCE_COLOR: '0' });
+}
+
 /** Runs a bundle with Bun, or an executable when `file` is one. */
 export function run(made: BunSandbox, file: string, args: readonly string[] = [], env: Record<string, string> = {}): Ran {
   const executable = !file.endsWith('.js');
