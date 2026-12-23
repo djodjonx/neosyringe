@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
   buildDoctorReport,
+  checkBinding,
   checkIntegration,
   checkPackageExports,
   checkPackages,
@@ -637,5 +638,32 @@ describe('G102 typescript outside the range', () => {
     expect(result.checks.find((item) => item.id === 'typescript')?.status).toBe('error');
     expect(result.checks.find((item) => item.id === 'tsconfig')?.status).toBe('unknown');
     for (const id of ids) expect(text).toContain(id);
+  });
+});
+
+describe('doctor binding row by runtime (#416)', () => {
+  const bun = { name: 'Bun', version: '1.5.0' } as const;
+
+  it('runtime refusal is a binding error', () => {
+    // @ts-expect-error -- red until the fix of #416
+    const row = checkBinding({ version: '7.1.2', runtime: bun });
+
+    expect(row).toEqual({
+      id: 'binding',
+      status: 'error',
+      message: 'no compiler binding is selected: NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3 || ~6.0.3 on Bun; found 7.1.2 on Bun 1.5.0. Install a supported version: bun add -d "typescript@~6.0.3".',
+      remedy: 'bun add -d "typescript@~6.0.3"',
+    });
+    expect(doctorResult([row]).exitCode).toBe(1);
+  });
+
+  it('outside the range stays unknown', () => {
+    for (const installed of [{ version: '7.0.2', runtime: bun }, { version: '7.0.2' }]) {
+      // @ts-expect-error -- red until the fix of #416
+      const row = checkBinding(installed);
+
+      expect(row.status).toBe('unknown');
+      expect(row).not.toHaveProperty('remedy');
+    }
   });
 });
