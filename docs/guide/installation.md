@@ -37,9 +37,9 @@ yarn add -D @djodjonx/neosyringe-plugin
 
 :::
 
-## A tsconfig.json is required
+## A tsconfig.json or a deno.json is required
 
-The plugin reads your compiler options from a `tsconfig.json`: the one its `project` option names, or else the one TypeScript finds from the project root. Without one, the build of a container file stops with this error:
+The plugin reads your compiler options from a `tsconfig.json`: the one its `project` option names, or else the one TypeScript finds from the project root. A Deno project needs none: when no `tsconfig.json` is found, the plugin reads the `deno.json` or `deno.jsonc`. It then runs `deno info`, so a Deno run needs `--allow-run=deno`. TypeScript 7.1 reads only a `tsconfig.json`. With neither file, the build of a container file stops with this error:
 
 ```text
 [NeoSyringe] Could not find tsconfig.json in <project root>. Pass project to select a tsconfig.

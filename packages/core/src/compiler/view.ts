@@ -40,6 +40,11 @@ export interface ProgramView {
   rootOf(file: SourceFileRef): NodeRef;
   /** What the program recorded for the module specifier node of an import or an export, or `undefined` when it recorded nothing. */
   resolutionOf(specifier: NodeRef): ModuleResolution | undefined;
+  /**
+   * Why an import of a file names no file, as the runtime that resolves the imports of the project says it. Only a project of
+   * such a runtime (Deno) has this.
+   */
+  importFailure?(fileName: string, specifier: string): string | undefined;
   /** A second call does nothing. */
   close(): void;
 }

@@ -11,7 +11,10 @@ import {
   type SourceFiles,
   type SourceStore,
 } from '../../compiler';
+import { cachedFileExists, cachedText, isCacheName } from '../../model/mappedFiles';
 import { defaultLibDirectory } from './defaultLib';
+import { graphOf } from './denoProject';
+import { resolveLiterals, resolveName } from './resolution';
 import { createView } from './view';
 import type { Compiler } from './types';
 
@@ -129,8 +132,8 @@ class ClassicSession implements CompilerSession {
     this.#id = `s${opened}`;
     // The disk is read as the compiler reads it (byte order marks, encodings). Another source of files is read as given.
     if (files === undefined || files === diskFiles) {
-      this.#readFile = (file) => compiler.sys.readFile(file);
-      this.#fileExists = (file) => compiler.sys.fileExists(file);
+      this.#readFile = (file) => compiler.sys.readFile(file) ?? cachedText(file);
+      this.#fileExists = (file) => compiler.sys.fileExists(file) || cachedFileExists(file);
     } else {
       this.#readFile = (file) => files.read(file);
       this.#fileExists = (file) => files.exists(file);
@@ -335,7 +338,8 @@ class ClassicSession implements CompilerSession {
       if (file !== undefined) files.add(path.resolve(this.#cwd, file).replace(/\\/g, '/'));
     }
     for (const file of this.#manifests.keys()) files.add(path.resolve(file).replace(/\\/g, '/'));
-    return [...files];
+    // A file of a runtime cache has no name a watcher can open.
+    return [...files].filter((file) => !isCacheName(file));
   }
 
   carry(): { overlays: [string, string][]; roots: string[] } {
@@ -363,14 +367,14 @@ class ClassicSession implements CompilerSession {
       return this.#sourceFor(file, languageVersionOrOptions, shouldCreateNewSourceFile === true);
     };
     const cache = compiler.createModuleResolutionCache(this.#cwd, (file) => host.getCanonicalFileName(file), this.#options);
-    host.resolveModuleNameLiterals = (literals, containingFile, redirected, options, containingSourceFile) => {
-      const results = literals.map((literal) => {
-        const mode = compiler.getModeForUsageLocation(containingSourceFile, literal, options);
-        return compiler.resolveModuleName(literal.text, containingFile, options, host, cache, redirected, mode);
-      });
-      this.#recordEdges(containingFile, results);
-      return results;
-    };
+    const graph = graphOf(this.#options);
+    resolveLiterals(
+      compiler,
+      host,
+      (text, { fileName, mode, redirected, options }) =>
+        graph === undefined ? resolveName(compiler, text, fileName, { options, host, cache, redirected, mode }) : graph.resolve(text, fileName, options, { mode, host }),
+      (fileName, results) => this.#recordEdges(fileName, results),
+    );
     const program = compiler.createProgram({
       rootNames: [...this.#roots.values(), ...this.#extraRoots.values()],
       options: this.#options,
@@ -444,7 +448,7 @@ class ClassicSession implements CompilerSession {
   #viewOf(scope: string, program: ts.Program, revision: string, shown: ts.Program): ProgramView {
     const known = this.#views.get(scope);
     if (known && known.program === program && known.revision === revision) return known.view;
-    const view = createView(this.#compiler, shown, revision);
+    const view = createView(this.#compiler, shown, revision, graphOf(this.#options));
     this.#views.set(scope, { program, revision, view });
     return view;
   }

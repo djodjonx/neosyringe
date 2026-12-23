@@ -8,6 +8,8 @@ import type {
   SourceFiles,
   Syntax,
 } from '../../compiler';
+import { findDenoConfig } from '../shared/denoConfig';
+import { graphOf } from './denoProject';
 import { createView } from './view';
 import { openClassicSession } from './session';
 import { readClassicConfigChain } from './configChain';
@@ -56,8 +58,8 @@ export function createLazyClassicBinding(version: string, load: () => Compiler):
     }),
     resolveModule: (specifier, fromFile, project, files?: SourceFiles) =>
       resolveClassicModule(loaded(), specifier, fromFile, project.options, { files }),
-    openView: (project, files) => createView(loaded(), classicProgramOf(loaded(), project, files)),
-    findProject: (cwd) => loaded().findConfigFile(cwd, loaded().sys.fileExists, 'tsconfig.json'),
+    openView: (project, files) => createView(loaded(), classicProgramOf(loaded(), project, files), undefined, graphOf(project.options)),
+    findProject: (cwd) => loaded().findConfigFile(cwd, loaded().sys.fileExists, 'tsconfig.json') ?? findDenoConfig(cwd),
     defaultOptions: () => probeOptions(loaded()),
     openSession: (project, files, extra) => openClassicSession(loaded(), project, files, extra),
     configChain: (configPath) => readClassicConfigChain(loaded(), configPath),

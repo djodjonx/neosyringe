@@ -368,13 +368,11 @@ export function checkTsconfig(cwd: string, project: string | undefined, onBindin
       };
     }
     return { id: 'tsconfig', status: 'ok', message: `${where} is read (${resolved.fileNames.length} file(s) included).` };
-  } catch {
-    return {
-      id: 'tsconfig',
-      status: 'error',
-      message: project === undefined ? 'no tsconfig.json was found from the working directory.' : `${project} cannot be read as a tsconfig.`,
-      remedy,
-    };
+  } catch (error) {
+    // The reason a deno.json is not read (the compiler, the Deno, a permission) is the thing to say.
+    const refused = error instanceof Error && /deno\.jsonc?|\bDeno\b|`deno/.test(error.message) ? error.message.replace('[NeoSyringe] ', '') : undefined;
+    const unread = project === undefined ? 'no tsconfig.json was found from the working directory.' : `${project} cannot be read as a tsconfig.`;
+    return { id: 'tsconfig', status: 'error', message: refused ?? unread, remedy };
   } finally {
     binding.close?.();
   }

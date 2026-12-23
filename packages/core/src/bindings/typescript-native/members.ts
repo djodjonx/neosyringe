@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import { diskFiles } from '../../app/diskFiles';
 import type { ParsedFile, ProgramView, ProjectInput, ResolvedProject, SourceFiles } from '../../compiler';
+import { findDenoConfig, isDenoConfig } from '../shared/denoConfig';
 import { enumMember } from '../shared/reads';
 import type { NativeCompiler, NativeFile, NativeNode, NativeSnapshot } from './api';
 import { MissingCompilerPartError } from './process';
@@ -63,10 +64,17 @@ function referencedConfig(root: string, entry: unknown): string | undefined {
   return absolute.endsWith('.json') ? absolute : path.join(absolute, 'tsconfig.json');
 }
 
+/** A Deno project is resolved with what `deno info` answers, which only the classic binding reads. */
+function refuseDenoProject(configPath: string | undefined): void {
+  if (configPath === undefined || !isDenoConfig(configPath)) return;
+  throw new Error(`[NeoSyringe] ${configPath}: a project of a deno.json or a deno.jsonc is not read by TypeScript 7.1. Use TypeScript 5.9 or 6.0, or add a tsconfig.json.`);
+}
+
 /** `resolveProject` of the port: the messages are the ones of the classic binding. */
 export function resolveProject(host: NativeHost, input: ProjectInput): ResolvedProject {
   const { cwd, project, hint, fallback } = input;
   const configPath = project ? path.resolve(cwd, project) : findProject(cwd);
+  refuseDenoProject(configPath ?? (fallback === true ? undefined : findDenoConfig(cwd)));
   if (!configPath) {
     if (fallback === true) return { configPath: '', root: cwd, options: defaultOptions(host), fileNames: [], parseErrors: [], references: [] };
     throw new Error(`[NeoSyringe] Could not find tsconfig.json in ${cwd}. ${hint ?? 'Pass project to select a tsconfig.'}`);
