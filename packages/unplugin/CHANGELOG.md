@@ -1,5 +1,70 @@
 # @djodjonx/neosyringe-plugin
 
+## [0.8.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-plugin-v0.7.0...neosyringe-plugin-v0.8.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** analysis errors carry plain origin, line and character
+* **core:** pass one options object to the generator
+* **core:** the generator reads plain data and imports no compiler
+* **core:** the analysis takes its root and validation from an AnalysisContext
+* **core:** import from @djodjonx/neosyringe-core/analyzer, /generator and /context only the names listed in scripts/ci/lib/core-exports.json. The six names ConfigCollector, HashUtils, NormalizedDiagnostic, analysisCounters, memberKindOf and normalizeDiagnostic come from @djodjonx/neosyringe-core/testing.
+
+### Features
+
+* **binding:** pick the compiler binding by TypeScript version, 7.1 is native and supported ([34acbf8](https://github.com/djodjonx/neosyringe/commit/34acbf880825b5e49df910cc8060981fd6227c65))
+* **cli:** neosyringe-check build compiles a tsc-only project on TypeScript 7.1.2 ([614a89f](https://github.com/djodjonx/neosyringe/commit/614a89f5d27553d454510dc06ca3d664f58a5dde))
+* **core:** open a project through CompilerSession and key the plugin caches on its revision ([a02748b](https://github.com/djodjonx/neosyringe/commit/a02748b111531ed4b284279785ccc36e67c3bc6a))
+* **core:** read a project of a deno.json, imports resolved as Deno resolves them ([#418](https://github.com/djodjonx/neosyringe/issues/418)) ([7a22554](https://github.com/djodjonx/neosyringe/commit/7a225540e4b1206aef82f8ebd831c5bf6497bb90))
+* **core:** read configs, modules and files through the compiler binding ([8f0f74e](https://github.com/djodjonx/neosyringe/commit/8f0f74e3befdc4fbebb2e15af2c27bfd9190f436))
+* **plugin:** run containers in bun run and bun test with a preload ([a94dc68](https://github.com/djodjonx/neosyringe/commit/a94dc687df9fc340dbdecfc62fa011b5d5635537))
+* **plugin:** run containers on Deno and Node with the register entry ([#415](https://github.com/djodjonx/neosyringe/issues/415)) ([07a1c9e](https://github.com/djodjonx/neosyringe/commit/07a1c9ebcb13ee6ffad167443bf76ab9651a042c))
+
+
+### Bug Fixes
+
+* **core:** a watch build recovers from a dead compiler process ([#387](https://github.com/djodjonx/neosyringe/issues/387)) ([705490e](https://github.com/djodjonx/neosyringe/commit/705490ec6c5a6ef755a0bee9957560a400c0d591))
+* **core:** refuse a TypeScript 7 the native binding cannot read, with a clear message ([49c57fe](https://github.com/djodjonx/neosyringe/commit/49c57fe8bd6163eb297edcce633519d91ff3e1b3))
+* **core:** the tsc transformer reads the compiler options once, the new port members have rows ([ba658ae](https://github.com/djodjonx/neosyringe/commit/ba658ae654bd394a173102190c6adff7f7700cfa))
+* **generator:** a class built in place reads the cache once, an empty listener set is not iterated ([fd5123a](https://github.com/djodjonx/neosyringe/commit/fd5123a8e9f9c6ff972e2a64af04b2bce2e1cba4))
+* **generator:** short per-service member names with the debug flag off ([87e11fc](https://github.com/djodjonx/neosyringe/commit/87e11fc5b339123083822e5bacf5f9613448bd4c))
+* **plugin:** build with Bun.build from any directory and keep the user lines ([c1a2c6f](https://github.com/djodjonx/neosyringe/commit/c1a2c6fb7c89af170d96350a44c3f470a20d3d43))
+* **plugin:** keep the computed reads and the legal comment lines in a Bun.build ([6f3f654](https://github.com/djodjonx/neosyringe/commit/6f3f6546f3044adc469403d1a29094879f8772ad))
+* **plugin:** leave to the runtime what it cannot load or run ([#415](https://github.com/djodjonx/neosyringe/issues/415)) ([b3dec5b](https://github.com/djodjonx/neosyringe/commit/b3dec5b7e1822fecef503106c6737e67fa2c8a97))
+* **plugin:** read the project, the use sites and the usage check through the compiler binding ([79ecb9f](https://github.com/djodjonx/neosyringe/commit/79ecb9f1ac1f1bd0ad9e52da23ccbba8f8f1c43f))
+* **unplugin:** a host program gives the generator no root, MG-45 names TokenResolverService ([146d263](https://github.com/djodjonx/neosyringe/commit/146d263e257d30c63a042682638f9475d81b1188))
+* **unplugin:** keep compileWith at its baseline length ([3989225](https://github.com/djodjonx/neosyringe/commit/39892250d46b5d0b6ccda409aa1c13e79d1c18b6))
+* **unplugin:** one binding selection for buildStart, the transform and the session ([e12bd5a](https://github.com/djodjonx/neosyringe/commit/e12bd5a45d61d113dfdb3541dfbe68618c0cafe7))
+* **unplugin:** only a host program without a config file gives the generator no root ([df95b95](https://github.com/djodjonx/neosyringe/commit/df95b95b3a9d655be9f323639cddd93a02d2692a))
+* **unplugin:** the end of a build replaces a dead session, on the roots of now ([#387](https://github.com/djodjonx/neosyringe/issues/387)) ([f5638c5](https://github.com/djodjonx/neosyringe/commit/f5638c58260cc740b6d8848778229e67570acea4))
+* **unplugin:** the replacement of a dead session reads the roots of the project again ([#387](https://github.com/djodjonx/neosyringe/issues/387)) ([909d221](https://github.com/djodjonx/neosyringe/commit/909d221bcda28c6e60fc6f42cbf0c64686692dee))
+* **unplugin:** watch the configuration of a transform that fails ([#418](https://github.com/djodjonx/neosyringe/issues/418)) ([04009d5](https://github.com/djodjonx/neosyringe/commit/04009d5271d730be7216220c91df5a42e4f5c6f2))
+
+
+### Performance Improvements
+
+* **core:** bring the bundler build back to the time of plugin 0.7.0 ([#398](https://github.com/djodjonx/neosyringe/issues/398)) ([1ca4abb](https://github.com/djodjonx/neosyringe/commit/1ca4abb8395e18ab9027d65c14648631b72f734b))
+
+
+### Code Refactoring
+
+* **core:** analysis errors carry plain origin, line and character ([2c1e110](https://github.com/djodjonx/neosyringe/commit/2c1e1100f6c2b34e146c617f3e17a3e911302085))
+* **core:** export an explicit list of names ([97a85f7](https://github.com/djodjonx/neosyringe/commit/97a85f7d2a64321f861446a427288352dd2832ca))
+* **core:** pass one options object to the generator ([d19b70c](https://github.com/djodjonx/neosyringe/commit/d19b70c8bd4fac2305b9862e086a3ad91af3efd1))
+* **core:** the analysis takes its root and validation from an AnalysisContext ([7eb844b](https://github.com/djodjonx/neosyringe/commit/7eb844b5afdecb107fb205a864319ca0f4ea87d9))
+* **core:** the generator reads plain data and imports no compiler ([efc3338](https://github.com/djodjonx/neosyringe/commit/efc333810dd20ad88721507bebc740a2887e92b2))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.1.0
+    * @djodjonx/neosyringe-ui bumped to 0.4.0
+  * peerDependencies
+    * @djodjonx/neosyringe bumped to 0.5.0
+
 ## [0.7.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-plugin-v0.6.1...neosyringe-plugin-v0.7.0) (2026-12-17)
 
 

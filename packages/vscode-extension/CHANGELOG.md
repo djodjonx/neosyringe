@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.4.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-vscode-v0.3.0...neosyringe-vscode-v0.4.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** the analysis takes its root and validation from an AnalysisContext
+
+### Features
+
+* **core:** read configs, modules and files through the compiler binding ([8f0f74e](https://github.com/djodjonx/neosyringe/commit/8f0f74e3befdc4fbebb2e15af2c27bfd9190f436))
+* **vscode:** analyse with the workspace TypeScript and publish diagnostics ([ded44c6](https://github.com/djodjonx/neosyringe/commit/ded44c64bd6fab3bc705efb67ca8d746840e7e86))
+
+
+### Bug Fixes
+
+* **ci:** upgrade vsce to 4.1.1 and ignore the vite dev server advisory ([834601e](https://github.com/djodjonx/neosyringe/commit/834601ee52738ab1c8350b78cb0531ff1293df90))
+* **core:** the ratchet sees run-time loads and destructured reads of the compiler ([#401](https://github.com/djodjonx/neosyringe/issues/401)) ([9454abb](https://github.com/djodjonx/neosyringe/commit/9454abb2ad8cd490e9bf45a6d977a6b11f158aff))
+
+
+### Code Refactoring
+
+* **core:** the analysis takes its root and validation from an AnalysisContext ([7eb844b](https://github.com/djodjonx/neosyringe/commit/7eb844b5afdecb107fb205a864319ca0f4ea87d9))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.1.0
+    * @djodjonx/neosyringe-ui bumped to 0.4.0
+
 ## [0.3.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-vscode-v0.2.0...neosyringe-vscode-v0.3.0) (2026-12-17)
 
 

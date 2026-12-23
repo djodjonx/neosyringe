@@ -1,5 +1,18 @@
 # @djodjonx/neosyringe
 
+## [0.5.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-v0.4.0...neosyringe-v0.5.0) (2026-12-23)
+
+
+### Features
+
+* **binding:** pick the compiler binding by TypeScript version, 7.1 is native and supported ([34acbf8](https://github.com/djodjonx/neosyringe/commit/34acbf880825b5e49df910cc8060981fd6227c65))
+
+
+### Bug Fixes
+
+* **examples:** the tsc example builds with its TypeScript and installs on 7.1 ([#391](https://github.com/djodjonx/neosyringe/issues/391)) ([ce129b4](https://github.com/djodjonx/neosyringe/commit/ce129b4a5dc3846360bba1476d303f9d866dd4c9))
+* **neosyringe:** name every route in the missing-plugin error, state adopter facts ([#392](https://github.com/djodjonx/neosyringe/issues/392)) ([c7c9994](https://github.com/djodjonx/neosyringe/commit/c7c9994fb7a4cd41cd34c3e6ceb53e649705327c))
+
 ## [0.4.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-v0.3.0...neosyringe-v0.4.0) (2026-12-17)
 
 
