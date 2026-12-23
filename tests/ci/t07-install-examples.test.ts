@@ -147,7 +147,7 @@ function answerOf(command: string, args: readonly string[], cwd: string): string
 function expectContainer(file: string): void {
   const text = readFileSync(file, 'utf8');
   expect(text).toContain('Service not found or token not registered');
-  // Sync initialize emits NEO_CONTAINER_BUSY only when reconfigurable (LifecycleEmitter.ts:796).
+  // Sync initialize emits NEO_CONTAINER_BUSY only when reconfigurable (packages/core/src/generator/LifecycleEmitter.ts (`generateSyncInitializeMethod`)).
   expect(text).toContain('NEO_CONTAINER_DESTROYED');
 }
 

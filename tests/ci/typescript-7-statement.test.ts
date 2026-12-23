@@ -239,8 +239,8 @@ describe('TypeScript 7 statement', () => {
     expect(setup, 'Setup after the heading').toBeGreaterThan(heading);
     expect(capabilities, 'Capabilities after Setup').toBeGreaterThan(setup);
     expect(decision, 'Decision after Capabilities').toBeGreaterThan(capabilities);
-    // Pinned on base 288c96f4; the text before the section was pinned again with the refusal of a 7.x pre-release outside the range (#388).
-    expect(sha256(text.slice(0, heading)), 'text before the 7.1.2 section').toBe('7cbf397081f2247ea93db12e05600635579847c349b7e747c0749e07abee700c');
+    // Pinned on base 288c96f4; the text before the section was pinned again with the refusal of a 7.x pre-release outside the range (#388), then with the citations of the split core files by name (#403).
+    expect(sha256(text.slice(0, heading)), 'text before the 7.1.2 section').toBe('efb49b74ca2ced411086074374a4539ecb70aa1b279184e61ed1ae1ce64ab50c');
     expect(sha256(section(text, '### Decision')), '7.1.2 Decision section').toBe('dd08a5eb5417c46c42e775b2c46480569f228e85a03b3c9b39037ec7d59d8b2a');
   });
 

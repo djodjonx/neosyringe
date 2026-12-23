@@ -786,7 +786,7 @@ describe('T09 scope runtime', () => {
     const disposeGate = Reflect.get(globalThis, '__t09DisposeGate') as Gate;
     disposeGate.open();
     await pending;
-    // FactoryUse is factory-built with FactoryDep after it, so both are late (packages/core/src/generator/LifecycleEmitter.ts:1298) and awaited in turn (packages/core/src/generator/LifecycleEmitter.ts:1410) behind a disposer that waits on __t09DisposeGate (packages/core/tests/generator/t09-scope-runtime.test.ts:54, :65, :184, :203).
+    // FactoryUse is factory-built with FactoryDep after it, so both are late (packages/core/src/generator/disposalEmitter.ts (`combinedDisposals`)) and awaited in turn (packages/core/src/generator/disposalEmitter.ts (`sharedDisposalLines`)) behind a disposer that waits on __t09DisposeGate (packages/core/tests/generator/t09-scope-runtime.test.ts:54, :65, :184, :203).
     expect(at('factoryUse')).toBeGreaterThanOrEqual(0);
     expect(at('factoryUse')).toBeLessThan(at('factoryDep'));
     expect(order().filter((item) => item === 'factoryUse')).toEqual(['factoryUse']);

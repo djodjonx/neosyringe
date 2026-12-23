@@ -10,7 +10,7 @@
 // scripts/ci/consumer-dist.mjs is a CI check, not this measure.
 // The chunk bytes depend on the absolute build path: the file name is hashed into the container
 // id and the generated class suffix (packages/core/src/analyzer/shared/HashUtils.ts:157-160,
-// packages/core/src/generator/Generator.ts:150-154). Gzip bytes also depend on the Node zlib
+// packages/core/src/generator/Generator.ts (`getGeneratedClassSuffix`)). Gzip bytes also depend on the Node zlib
 // build. The build directory is stable per checkout.
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';

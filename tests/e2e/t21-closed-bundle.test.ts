@@ -35,7 +35,7 @@ describe('T21 closed bundle', () => {
     expect(open.outputInputs).toContain('heavy.ts');
 
     // metafile.inputs lists every module esbuild loaded. The plugin keeps a bare import of a pruned
-    // provider's module (packages/core/src/generator/Generator.ts:192-196), so heavy.ts may be loaded
+    // provider's module (packages/core/src/generator/Generator.ts (`renderImportLines`)), so heavy.ts may be loaded
     // there. What the bundle carries is metafile.outputs[*].inputs.
     expect(closed.code).not.toContain(SENTINEL);
     expect(closed.outputInputs).not.toContain('heavy.ts');

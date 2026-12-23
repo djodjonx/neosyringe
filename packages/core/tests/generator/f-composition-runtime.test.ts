@@ -28,7 +28,7 @@ import { MATRIX, label, member, withRun, type Cell, type Run, type Spec } from '
  *
  * Cells that are not admissible, and why (the refusal is the analyzer's, found by building them):
  * - minimal, for I2: the scenario is about `overrideMany`, which the minimal profile never emits (the reference emitter
- *   passes no `manyNames` for it, packages/core/src/generator/Generator.ts:629; the optimized emitter emits no override
+ *   passes no `manyNames` for it, packages/core/src/generator/Generator.ts (`referenceBody`); the optimized emitter emits no override
  *   method at all, packages/core/src/generator/DirectEmitter.ts:406). The reference emitter does write `override` and
  *   `clearOverrides` for minimal, which its public type does not expose (docs/guide/testing.md, section "Build with `testOverrides: true`"); no step
  *   here calls them on that cell. So I2 runs on the full profile and I1 makes no override call;
@@ -526,7 +526,7 @@ describe('I2 overrideMany while a destroy is requested, in flight, over, or whil
           expect(destroying.done, 'destroy waits for the slow disposer').toBe(false);
           expect(codeOf(await rejection(overrideManyOf(run, 'A')))).toBe('NEO_CONTAINER_BUSY');
           expect(mocksOf(run), 'no mock installed while the destroy is pending').toBe(0);
-          // Destroying answers as destroyed (packages/core/src/generator/LifecycleEmitter.ts:691): no resolution, no scope.
+          // Destroying answers as destroyed (packages/core/src/generator/LifecycleEmitter.ts (`initializeGuards`)): no resolution, no scope.
           expect(resolutionCodes(run, 'A'), 'resolve and resolveMany while the destroy is pending').toEqual(['NEO_CONTAINER_DESTROYED', 'NEO_CONTAINER_DESTROYED']);
           expect(codeOf(thrownBy(() => call(run.box, 'createScope'))), 'createScope while the destroy is pending').toBe('NEO_CONTAINER_DESTROYED');
           expect(run.ctl.disposed.get('A')).toBe(1);
@@ -539,7 +539,7 @@ describe('I2 overrideMany while a destroy is requested, in flight, over, or whil
         });
       });
 
-      // `_guardPublic` answers 'destroying' itself (packages/core/src/generator/LifecycleEmitter.ts:691). The interior of
+      // `_guardPublic` answers 'destroying' itself (packages/core/src/generator/LifecycleEmitter.ts (`initializeGuards`)). The interior of
       // `resolve` skips its closed check while an initialization still runs (packages/core/src/generator/ResolveEmitter.ts:71),
       // so only a destroy requested during a held initialization reaches this branch: nothing else answers there.
       it(`I2 a destroy requested during a held initialization refuses resolve and resolveMany as DESTROYED and builds nothing (${mode.title}, ${label(cell)})`, async () => {

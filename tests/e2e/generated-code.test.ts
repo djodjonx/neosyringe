@@ -365,7 +365,7 @@ it('should generate PropertyToken resolution', () => {
         });
       `);
 
-      // Parent delegation is emitted on this.legacy (packages/core/src/generator/Generator.ts:385).
+      // Parent delegation is emitted on this.legacy (packages/core/src/generator/Generator.ts (`referenceResolve`)).
       expect(code).toContain('this.legacy');
       expect(code).toMatch(/if \(this\.legacy\)/);
     });

@@ -557,7 +557,7 @@ describe('T17 direct accessors and runtime profiles', () => {
       expect(run.trace).toContain('transient distinct true');
       expect(run.trace).toContain('consumer holds single true');
     }
-    // A stored undefined singleton is returned by both emitters (packages/core/src/generator/Generator.ts:394).
+    // A stored undefined singleton is returned by both emitters (packages/core/src/generator/Generator.ts (`referenceResolve`)).
     expect(optimized.trace).toContain('undef first undefined');
     expect(optimized.trace).toContain('undef second undefined');
     expect(reference.trace).toContain('undef first undefined');
@@ -590,7 +590,7 @@ describe('T17 direct accessors and runtime profiles', () => {
     expect((byDefault.container.resolve('Consumer') as { x: unknown }).x).toBeUndefined();
     expect(count(sink, 'create X')).toBe(1);
 
-    // A stored undefined stays local on the reference emitter too (packages/core/src/generator/Generator.ts:394).
+    // A stored undefined stays local on the reference emitter too (packages/core/src/generator/Generator.ts (`referenceResolve`)).
     expect(reference.container.resolve('X')).toBeUndefined();
     expect(reference.container.resolve('X')).toBeUndefined();
     expect((reference.container.resolve('Consumer') as { x: unknown }).x).toBeUndefined();
@@ -791,7 +791,7 @@ describe('T17 direct accessors and runtime profiles', () => {
     expect(container.resolve('Owned')).toBe(owned);
     expect((container.resolve('Consumer') as { owned: unknown }).owned).toBe(owned);
     await container.destroy();
-    // Db has no slot after it, so it stays early; Consumer is a factory with Owned after it, so both are late and Owned closes after Db (packages/core/src/generator/LifecycleEmitter.ts:1298, :1410).
+    // Db has no slot after it, so it stays early; Consumer is a factory with Owned after it, so both are late and Owned closes after Db (packages/core/src/generator/disposalEmitter.ts (`combinedDisposals`, `sharedDisposalLines`)).
     expect(run.trace).toEqual(['create db', 'create owned', 'create consumer', 'dispose db', 'dispose owned']);
 
     const parentGraph = graphOf(

@@ -1,7 +1,7 @@
 // Runtime bench. Build happens here, outside the worker clock.
 // The worker does not load esbuild or the compiler. Dist is already built.
 // Emitter stays undefined so optimized is chosen iff minimal or closed
-// (packages/core/src/generator/Generator.ts:201-204).
+// (packages/core/src/generator/Generator.ts (`useOptimizedEmitter`)).
 // Open mode cannot list roots (packages/core/src/analyzer/parsers/ConfigParser.ts:604-616).
 // NEOSYRINGE_BENCH_DISPATCH_LINEAR_MAX forces the Generator's `dispatch.linearMax`: `0` is the shared table always,
 // `Infinity` the linear cases always, another integer a count of rows. Unset: the default of the Generator.
