@@ -502,7 +502,7 @@ describe('compiler port', () => {
     const keyed = files.flatMap((file) => compilerKeyedCollections(read(file)).map((hit) => `${file}:${hit.line}`));
     expect(keyed).toEqual([]);
     // The two caches that outlive one call: disposal keys by the `Semantics` that read them, snapshots by the view.
-    expect(read(`${ANALYZER}/parsers/InjectionParser.ts`)).toMatch(/new WeakMap<Semantics, /);
+    expect(read(`${ANALYZER}/parsers/disposableDetection.ts`)).toMatch(/new WeakMap<Semantics, /);
     expect(read(`${ANALYZER}/snapshot.ts`)).toMatch(/new WeakMap<ProgramView, Map<string, ProjectSnapshot>>\(\)/);
   });
 
