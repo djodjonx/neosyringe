@@ -92,6 +92,22 @@ describe('typescript range claims', () => {
     expect(entry).toContain(`is outside \`${SUPPORTED_TYPESCRIPT}\``);
   });
 
+  it('Bun and Deno docs', () => {
+    const page = read('docs/api/errors.md');
+    const from = page.search(/^## NEO_TYPESCRIPT_UNSUPPORTED\b/m);
+    const entry = page.slice(from, page.indexOf('\n## ', from + 1));
+    for (const [name, version, command] of [
+      ['Bun', '1.5.0', 'bun add -d "typescript@~6.0.3"'],
+      ['Deno', '2.9.9', 'deno add -D "npm:typescript@~6.0.3"'],
+    ]) {
+      expect(entry).toContain(`NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3 || ~6.0.3 on ${name}; found 7.1.2 on ${name} ${version}. Install a supported version: ${command}.`);
+      expect(read('docs/guide/installation.md')).toContain(command);
+    }
+    const guide = read('docs/guide/installation.md');
+    expect(guide).toContain('On Bun and Deno, use `~5.9.3` or `~6.0.3`');
+    for (const text of [entry, guide]) expect(text).toContain('`bunx neosyringe-check` runs on Node when Node is installed');
+  });
+
   it('the ts-patch peer is >=3.0.0 <5.0.0 and the guide pairs ts-patch@3 with 5.9 and ts-patch@4 with 6', () => {
     const plugin = JSON.parse(read('packages/unplugin/package.json')) as { peerDependencies?: { 'ts-patch'?: string } };
     expect(plugin.peerDependencies?.['ts-patch']).toBe('>=3.0.0 <5.0.0');

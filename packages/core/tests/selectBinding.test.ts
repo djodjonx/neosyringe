@@ -4,6 +4,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+// @ts-expect-error -- red until the fix of #416
+import { runtimeOf } from '../src/bindings/typescript-classic/select';
 import type { NativeCompiler } from '../src/bindings/typescript-native';
 import { selectBinding } from '../src/TSContext';
 
@@ -212,5 +214,55 @@ describe('selectBinding from a folder', () => {
       for (const folder of folders) rmSync(folder, { recursive: true, force: true });
       Reflect.deleteProperty(globalThis, '__neoFrom');
     }
+  });
+});
+
+describe('selectBinding by runtime (#416)', () => {
+  const runtimes = [
+    { runtime: { name: 'Bun', version: '1.5.0' }, command: 'bun add -d "typescript@~6.0.3"' },
+    { runtime: { name: 'Deno', version: '2.9.9' }, command: 'deno add -D "npm:typescript@~6.0.3"' },
+  ] as const;
+  const refusal = ({ runtime, command }: (typeof runtimes)[number], version: string): string =>
+    `NEO_TYPESCRIPT_UNSUPPORTED: NeoSyringe supports typescript ~5.9.3 || ~6.0.3 on ${runtime.name}; found ${version} on ${runtime.name} ${runtime.version}. Install a supported version: ${command}.`;
+
+  it('Bun and Deno ranges', () => {
+    let loads = 0;
+    const native = (): NativeCompiler => {
+      loads += 1;
+      throw new Error('the native modules');
+    };
+    for (const host of runtimes) {
+      const { runtime } = host;
+      for (const version of ['7.1.2', '7.1.2-beta', '7.0.2', '5.4.5', '7.2.0']) {
+        // @ts-expect-error -- red until the fix of #416
+        expect(selectBinding({ version, runtime, native }), `${runtime.name} ${version}`).toEqual({ unsupported: refusal(host, version) });
+      }
+      for (const [version, unknown] of [['5.9.3', undefined], ['6.0.3', undefined], ['6.0.3-beta.1', true]] as const) {
+        // @ts-expect-error -- red until the fix of #416
+        const picked = selectBinding({ version, runtime, native });
+        if ('unsupported' in picked) throw new Error(picked.unsupported);
+        expect(picked.binding.id, `${runtime.name} ${version}`).toBe('typescript-classic');
+        expect(picked.unknown, `${runtime.name} ${version}`).toBe(unknown);
+      }
+    }
+    expect(loads, 'the 7.1 modules are never loaded').toBe(0);
+  });
+
+  it('runtime before nativeOnly', () => {
+    for (const host of runtimes) {
+      for (const nativeOnly of ['bundler-plugin', 'vscode-extension'] as const) {
+        // @ts-expect-error -- red until the fix of #416
+        expect(selectBinding({ version: '7.1.2', runtime: host.runtime, nativeOnly })).toEqual({ unsupported: refusal(host, '7.1.2') });
+      }
+    }
+  });
+
+  it('runtimeOf reads versions', () => {
+    expect(typeof runtimeOf).toBe('function');
+    expect(runtimeOf({ node: '24.3.0', bun: '1.5.0' })).toEqual({ name: 'Bun', version: '1.5.0' });
+    expect(runtimeOf({ node: '24.2.0', deno: '2.9.9' })).toEqual({ name: 'Deno', version: '2.9.9' });
+    expect(runtimeOf({ node: '24.3.0', bun: '1.5.0', deno: '2.9.9' })).toEqual({ name: 'Bun', version: '1.5.0' });
+    expect(runtimeOf({ node: '22.15.0' })).toEqual({ name: 'Node', version: '22.15.0' });
+    expect(runtimeOf(process.versions)).toEqual({ name: 'Node', version: process.versions.node });
   });
 });
