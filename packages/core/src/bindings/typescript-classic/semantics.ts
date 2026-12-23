@@ -43,26 +43,59 @@ function createSemanticsOf(compiler: Compiler, checker: ts.TypeChecker, inDefaul
     const file = node.getSourceFile();
     return { span: { file: file.fileName, start: node.getStart(file), end: node.getEnd() }, node };
   };
+  const flags = flagReaders(compiler);
   return {
-    ...symbolReads(compiler, checker, inDefaultLib),
+    ...symbolReads(flags, checker, inDefaultLib),
     ...declarationReads(declaration),
-    ...typeReads(compiler, checker),
-    ...structureReads(compiler, checker),
+    ...typeReads(flags, checker),
+    ...structureReads(flags, checker),
     isDefaultLibFile: (node) => isCompilerLibFile(compiler, declaration(asNode(node)).span.file),
   };
 }
 
+/** The value of a member of one flag enum, by name. */
+type Flag = (name: string) => number;
+
+interface Flags {
+  readonly symbol: Flag;
+  readonly type: Flag;
+  readonly object: Flag;
+  readonly element: Flag;
+  readonly typeFormat: Flag;
+}
+
+/**
+ * Each member of the flag enums is read from the compiler once per view: the reads of the port are too many to ask it on each.
+ * A member the compiler lacks is not kept, so every read that needs it names it.
+ */
+function flagReaders(compiler: Compiler): Flags {
+  const reader = (owner: string, enumObject: () => object): Flag => {
+    const known = new Map<string, number>();
+    return (name) => {
+      let value = known.get(name);
+      if (value === undefined) known.set(name, (value = enumMember(owner, enumObject(), name)));
+      return value;
+    };
+  };
+  return {
+    symbol: reader('typescript SymbolFlags', () => compiler.SymbolFlags),
+    type: reader('typescript TypeFlags', () => compiler.TypeFlags),
+    object: reader('typescript ObjectFlags', () => compiler.ObjectFlags),
+    element: reader('typescript ElementFlags', () => compiler.ElementFlags),
+    typeFormat: reader('typescript TypeFormatFlags', () => compiler.TypeFormatFlags),
+  };
+}
+
 function symbolReads(
-  compiler: Compiler,
+  flags: Flags,
   checker: ts.TypeChecker,
   inDefaultLib: (node: ts.Node) => boolean,
 ): Pick<
   Semantics,
   'symbolAt' | 'symbolsAt' | 'aliasedSymbol' | 'immediateAliasOf' | 'shorthandValueSymbol' | 'exportsOf' | 'namesInScope' | 'scopeSymbols' | 'isDefaultLibSymbol' | 'nameOf' | 'symbolIs'
 > {
-  const flags = (name: string): number => enumMember('typescript SymbolFlags', compiler.SymbolFlags, name);
-  const isAlias = (symbol: ts.Symbol): boolean => (symbol.flags & flags('Alias')) !== 0;
-  const everywhere = flags('Value') | flags('Type') | flags('Namespace') | flags('Alias');
+  const isAlias = (symbol: ts.Symbol): boolean => (symbol.flags & flags.symbol('Alias')) !== 0;
+  const everywhere = flags.symbol('Value') | flags.symbol('Type') | flags.symbol('Namespace') | flags.symbol('Alias');
   const symbolsAt = (nodes: readonly NodeRef[]): (ts.Symbol | undefined)[] => nodes.map((node) => checker.getSymbolAtLocation(asNode(node)));
   return {
     symbolAt: (node) => symbolsAt([node])[0],
@@ -81,7 +114,7 @@ function symbolReads(
       ),
     isDefaultLibSymbol: (symbol) => (asSymbol(symbol).declarations ?? []).some(inDefaultLib),
     nameOf: (symbol) => asSymbol(symbol).name,
-    symbolIs: (symbol, fact) => (asSymbol(symbol).flags & flags(SYMBOL_FACT_FLAGS[fact])) !== 0,
+    symbolIs: (symbol, fact) => (asSymbol(symbol).flags & flags.symbol(SYMBOL_FACT_FLAGS[fact])) !== 0,
   };
 }
 
@@ -102,13 +135,12 @@ function declarationReads(
 }
 
 function typeReads(
-  compiler: Compiler,
+  flags: Flags,
   checker: ts.TypeChecker,
 ): Pick<
   Semantics,
   'typeAt' | 'typesAt' | 'typeFromTypeNode' | 'typeOfSymbol' | 'typesOfSymbols' | 'declaredTypeOf' | 'typeText' | 'typeTextAt' | 'isAssignable' | 'nonNullable' | 'typeIs' | 'literalValueOf' | 'substitutionBaseOf'
 > {
-  const flags = (name: string): number => enumMember('typescript TypeFlags', compiler.TypeFlags, name);
   const typesAt = (nodes: readonly NodeRef[]): ts.Type[] => nodes.map((node) => checker.getTypeAtLocation(asNode(node)));
   const typesOfSymbols = (symbols: readonly SymbolRef[]): ts.Type[] => symbols.map((symbol) => checker.getTypeOfSymbol(asSymbol(symbol)));
   return {
@@ -124,15 +156,14 @@ function typeReads(
       checker.typeToString(
         asType(type),
         asNode(at),
-        enumMember('typescript TypeFormatFlags', compiler.TypeFormatFlags, 'NoTruncation')
-          | enumMember('typescript TypeFormatFlags', compiler.TypeFormatFlags, 'UseAliasDefinedOutsideCurrentScope'),
+        flags.typeFormat('NoTruncation') | flags.typeFormat('UseAliasDefinedOutsideCurrentScope'),
       ),
     isAssignable: (source, target) => checker.isTypeAssignableTo(asType(source), asType(target)),
     nonNullable: (type) => checker.getNonNullableType(asType(type)),
     typeIs: (type, fact) => {
       if (fact === 'array') return checker.isArrayType(asType(type));
       if (fact === 'tuple') return checker.isTupleType(asType(type));
-      return (asType(type).flags & flags(TYPE_FACT_FLAGS[fact])) !== 0;
+      return (asType(type).flags & flags.type(TYPE_FACT_FLAGS[fact])) !== 0;
     },
     literalValueOf: (type) => {
       const target = asType(type);
@@ -142,21 +173,21 @@ function typeReads(
     },
     substitutionBaseOf: (type) => {
       const target = asType(type);
-      return (target.flags & flags('Substitution')) !== 0 ? (target as ts.SubstitutionType).baseType : undefined;
+      return (target.flags & flags.type('Substitution')) !== 0 ? (target as ts.SubstitutionType).baseType : undefined;
     },
   };
 }
 
 function structureReads(
-  compiler: Compiler,
+  flags: Flags,
   checker: ts.TypeChecker,
 ): Pick<
   Semantics,
   'partsOf' | 'typeArgumentsOf' | 'targetOf' | 'aliasOf' | 'symbolOfType' | 'propertiesOf' | 'propertyOf' | 'baseTypesOf' | 'signaturesOf' | 'returnTypeOf' | 'parametersOf' | 'tupleOf'
 > {
   const isReference = (type: ts.Type): type is ts.TypeReference =>
-    (type.flags & enumMember('typescript TypeFlags', compiler.TypeFlags, 'Object')) !== 0
-    && ((type as ts.ObjectType).objectFlags & enumMember('typescript ObjectFlags', compiler.ObjectFlags, 'Reference')) !== 0;
+    (type.flags & flags.type('Object')) !== 0
+    && ((type as ts.ObjectType).objectFlags & flags.object('Reference')) !== 0;
   return {
     partsOf: (type) => {
       const target = asType(type);
@@ -185,13 +216,13 @@ function structureReads(
       const target = asType(type);
       if (!checker.isTupleType(target) || !isReference(target)) return undefined;
       const tuple = target.target as ts.TupleType;
-      return { elements: tuple.elementFlags.map((flag) => tupleElement(compiler, flag)), readonly: tuple.readonly };
+      return { elements: tuple.elementFlags.map((flag) => tupleElement(flags, flag)), readonly: tuple.readonly };
     },
   };
 }
 
-function tupleElement(compiler: Compiler, flag: ts.ElementFlags): TupleElementName {
+function tupleElement(flags: Flags, flag: ts.ElementFlags): TupleElementName {
   const names: TupleElementName[] = ['variadic', 'rest', 'optional', 'required'];
-  const found = names.find((name) => (flag & enumMember('typescript ElementFlags', compiler.ElementFlags, TUPLE_ELEMENT_FLAGS[name])) !== 0);
+  const found = names.find((name) => (flag & flags.element(TUPLE_ELEMENT_FLAGS[name])) !== 0);
   return found ?? 'required';
 }

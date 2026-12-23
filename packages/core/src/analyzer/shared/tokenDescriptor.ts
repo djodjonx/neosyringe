@@ -3,6 +3,7 @@ import type { ts } from './plainFacts';
 import { declarationNodes } from './plainFacts';
 import type { Syntax } from '../../compiler';
 import { NeoTokenError } from '../errors/NeoTokenError';
+import { plainClassOf } from './plainClass';
 import { relativeToRoot } from './projectRelative';
 import { child, parent, textOfName } from './syntaxReads';
 import {
@@ -270,7 +271,9 @@ function namedFromSymbol(
   return { name: semantics.nameOf(resolved), descriptor };
 }
 
-function valueClassSymbol(semantics: Semantics, type: TypeRef): SymbolRef {
+function valueClassSymbol(syntax: Syntax, semantics: Semantics, type: TypeRef): SymbolRef {
+  const plain = plainClassOf(syntax, semantics, type);
+  if (plain) return plain.symbol;
   const signatures = semantics.signaturesOf(type, 'construct');
   const instance = signatures[0] !== undefined ? semantics.returnTypeOf(signatures[0]) : type;
   const symbol = semantics.symbolOfType(instance) ?? semantics.aliasOf(instance)?.symbol;
@@ -376,7 +379,7 @@ function describeType(
   state: CanonicalState,
 ): CanonicalParts {
   if (depth > MAX_DEPTH) return unsupported('alias-cycle');
-  if (valueClass) return namedFromSymbol(semantics, valueClassSymbol(semantics, type), [], state);
+  if (valueClass) return namedFromSymbol(semantics, valueClassSymbol(state.syntax, semantics, type), [], state);
   if (semantics.typeIs(type, 'any')) return unsupported('any');
   if (semantics.typeIs(type, 'unknown')) return unsupported('unknown');
   if (semantics.typeIs(type, 'typeParameter')) return unsupported('unbound-type-parameter');

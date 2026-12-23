@@ -779,12 +779,14 @@ export class InjectionParser {
    */
   private disposableFlags(type: TypeRef, location: ts.Node): DisposableFlags {
     if (this.semantics.typeIs(type, 'any') || this.semantics.typeIs(type, 'unknown')) return NOT_DISPOSABLE;
-    return this.legacyDisposeFlags(type) ?? this.symbolDisposeFlags(type, location) ?? NOT_DISPOSABLE;
+    // One read of the members for the two protocols.
+    const properties = this.semantics.propertiesOf(type);
+    return this.legacyDisposeFlags(properties) ?? this.symbolDisposeFlags(properties, location) ?? NOT_DISPOSABLE;
   }
 
   /** `dispose(): void` or `dispose(): Promise<...>`, or `undefined` when the type has no callable `dispose`. */
-  private legacyDisposeFlags(type: TypeRef): DisposableFlags | undefined {
-    const disposeMember = this.semantics.propertyOf(type, 'dispose');
+  private legacyDisposeFlags(properties: readonly SymbolRef[]): DisposableFlags | undefined {
+    const disposeMember = properties.find((property) => this.semantics.nameOf(property) === 'dispose');
     if (!disposeMember) return undefined;
     const signature = this.semantics.signaturesOf(this.semantics.typeOfSymbol(disposeMember), 'call')[0];
     if (!signature) return undefined;
@@ -798,11 +800,11 @@ export class InjectionParser {
    * type, by identity: the text of a name, a string `'Symbol.dispose'` or another unique symbol never matches. Without
    * the disposable lib the symbols do not exist for the semantics and nothing is found.
    */
-  private symbolDisposeFlags(type: TypeRef, location: ts.Node): DisposableFlags | undefined {
+  private symbolDisposeFlags(properties: readonly SymbolRef[], location: ts.Node): DisposableFlags | undefined {
     const keys = this.disposalKeys(location);
     if (!keys) return undefined;
     const callable = new Map<TypeRef, boolean>();
-    for (const property of this.semantics.propertiesOf(type)) {
+    for (const property of properties) {
       const key = this.symbolKeyOf(property);
       if (!key || (key !== keys.async && key !== keys.sync)) continue;
       const member = this.semantics.nonNullable(this.semantics.typeOfSymbol(property));

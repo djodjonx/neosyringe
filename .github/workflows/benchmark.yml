@@ -55,6 +55,35 @@ jobs:
             runtime-report.json
             comparison.txt
 
+  # Bundler build time against the published plugin, which the bench installs (contributing/benchmarks/build-time.md).
+  # No budget, no exit code on a ratio. Not a required check.
+  build-time:
+    name: Build benchmark
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: 22
+
+      - name: Build packages
+        run: pnpm build
+
+      - name: Build bench
+        env:
+          NEOSYRINGE_BUILD_BENCH_REPORT: build-cost-report.json
+        run: pnpm bench:build
+
+      - name: Upload the build report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: build-benchmark
+          if-no-files-found: warn
+          path: build-cost-report.json
+
   # Native analysis cost over classic on the large project (contributing/benchmarks/analysis-budget.md). Not a required check.
   # The ratio follows the CPU model of the runner: 16 machines measure, 5 fresh bench processes each (generated project only,
   # no golden corpus), and the job `Analysis budget` gives one verdict on the 80 ratios.

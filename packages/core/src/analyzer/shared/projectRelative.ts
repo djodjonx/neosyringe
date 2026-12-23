@@ -9,7 +9,7 @@ function leaves(relative: string): boolean {
 export { canonicalPath } from '../../model/canonicalPath';
 
 /** The answers of one analysis call, keyed by root and file. Undefined outside a call: nothing outlives it. */
-let memo: Map<string, string> | undefined;
+let memo: Map<string, Map<string, string>> | undefined;
 
 /**
  * Runs `read` with `relativeToRoot` answering each `(root, file)` once. The memo is released when the outermost call
@@ -32,13 +32,19 @@ export function withOriginMemo<T>(read: () => T): T {
  * the root in both spellings keeps the plain relative path.
  */
 export function relativeToRoot(root: string, file: string): string {
+  if (memo === undefined) return relativeOnDisk(root, file);
+  // Two maps, not one key made of both texts: building that key costs more than the answer it finds.
+  let ofRoot = memo.get(root);
+  if (ofRoot === undefined) memo.set(root, (ofRoot = new Map()));
+  let answer = ofRoot.get(file);
+  if (answer === undefined) ofRoot.set(file, (answer = relativeOnDisk(root, file)));
+  return answer;
+}
+
+/** `relativeToRoot` with no memo. */
+function relativeOnDisk(root: string, file: string): string {
   const plain = path.relative(root, file);
   if (!leaves(plain)) return plain;
-  const key = `${root}\0${file}`;
-  const known = memo?.get(key);
-  if (known !== undefined) return known;
   const real = path.relative(canonicalPath(root), canonicalPath(file));
-  const answer = leaves(real) ? plain : real;
-  memo?.set(key, answer);
-  return answer;
+  return leaves(real) ? plain : real;
 }
