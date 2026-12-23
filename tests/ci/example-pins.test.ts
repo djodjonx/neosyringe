@@ -11,13 +11,17 @@ import { satisfies } from './helpers/ranges';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SECTIONS = ['dependencies', 'devDependencies'] as const;
+/** The files of an example that pin packages: a `package.json`, or the `deno.json` of a Deno project. */
+const MANIFESTS = ['package.json', 'deno.json'];
 
 interface Pin {
-  /** The `package.json`, relative to the root of the repository. */
+  /** The `package.json` or `deno.json`, relative to the root of the repository. */
   file: string;
-  section: (typeof SECTIONS)[number];
+  section: (typeof SECTIONS)[number] | 'imports';
   name: string;
   range: string;
+  /** In a `deno.json`, the key of the import that names the package. */
+  key?: string;
 }
 
 /** One entry of `packages` of release-please-config.json. */
@@ -27,7 +31,7 @@ interface Component {
   extraFiles: readonly unknown[];
 }
 
-/** Each `package.json` under `examples/` of `base`, outside `node_modules`. */
+/** Each `package.json` and `deno.json` under `examples/` of `base`, outside `node_modules`. */
 function exampleFiles(base: string): string[] {
   const found: string[] = [];
   const walk = (dir: string): void => {
@@ -35,15 +39,31 @@ function exampleFiles(base: string): string[] {
       const file = `${dir}/${entry.name}`;
       if (entry.isDirectory()) {
         if (entry.name !== 'node_modules') walk(file);
-      } else if (entry.name === 'package.json') found.push(file);
+      } else if (MANIFESTS.includes(entry.name)) found.push(file);
     }
   };
   walk('examples');
   return found.sort();
 }
 
+/**
+ * The imports `npm:<name>@<range>` of a `deno.json`. An import of the product written another way keeps its whole text as the
+ * range, which the checks refuse.
+ */
+function importPins(file: string, imports: unknown): Pin[] {
+  if (!isRecord(imports)) return [];
+  return Object.keys(imports).flatMap((key): Pin[] => {
+    const value = stringField(imports, key);
+    const name = /^npm:\/?(@djodjonx\/neosyringe[\w-]*)/.exec(value)?.[1];
+    if (name === undefined) return [];
+    const prefix = `npm:${name}@`;
+    return [{ file, section: 'imports', name, range: value.startsWith(prefix) ? value.slice(prefix.length) : value, key }];
+  });
+}
+
 function pinsOf(file: string, text: string): Pin[] {
   const manifest = recordOf(text, file);
+  if (path.posix.basename(file) === 'deno.json') return importPins(file, manifest.imports);
   return SECTIONS.flatMap((section) => {
     const ranges = manifest[section];
     if (!isRecord(ranges)) return [];
@@ -98,8 +118,8 @@ function writtenProblems(pins: readonly Pin[], versions: Readonly<Record<string,
   });
 }
 
-function jsonpathOf({ section, name }: Pin): string {
-  return `$.${section}['${name}']`;
+function jsonpathOf({ section, name, key }: Pin): string {
+  return `$.${section}['${key ?? name}']`;
 }
 
 /** Whether `entry` is the `extra-files` entry that updates `pin`. */
@@ -219,6 +239,37 @@ describe('example pins', () => {
     const found = repositoryPins();
     expect(found.length).toBeGreaterThan(0);
     expect(extraFilesProblems(found, components())).toEqual([]);
+  });
+
+  it('a deno.json npm import is a pin of its example', () => {
+    const file = 'examples/setup/x/deno.json';
+    const imports = {
+      '@djodjonx/neosyringe': 'npm:@djodjonx/neosyringe@^0.4.0',
+      plugin: 'npm:@djodjonx/neosyringe-plugin@^0.6.0',
+      esbuild: 'npm:esbuild@0.27.2',
+    };
+    const pins = pinsOf(file, JSON.stringify({ imports }));
+    const versions = { '@djodjonx/neosyringe': '0.4.0', '@djodjonx/neosyringe-plugin': '0.7.0' };
+    expect(rangeProblems(pins, versions)).toEqual([`${file}: @djodjonx/neosyringe-plugin 0.7.0 is outside "^0.6.0"`]);
+    expect(pins.map(jsonpathOf)).toEqual(["$.imports['@djodjonx/neosyringe']", "$.imports['plugin']"]);
+    // Another way to write the import is a problem, not an import that is no pin.
+    for (const value of ['npm:@djodjonx/neosyringe', 'npm:/@djodjonx/neosyringe@^0.4.0', 'npm:@djodjonx/neosyringe@^0.4.0/x']) {
+      expect(rangeProblems(pinsOf(file, JSON.stringify({ imports: { a: value } })), versions), value).toHaveLength(1);
+    }
+
+    const scratch = mkdtempSync(path.join(tmpdir(), 'example-pins-'));
+    try {
+      mkdirSync(path.join(scratch, 'examples/a'), { recursive: true });
+      writeFileSync(path.join(scratch, 'examples/a/deno.json'), '{}\n');
+      expect(exampleFiles(scratch)).toEqual(['examples/a/deno.json']);
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+
+    const found = repositoryPins().filter((pin) => pin.file === 'examples/setup/deno/deno.json');
+    expect(found.map((pin) => pin.name)).toEqual(['@djodjonx/neosyringe', '@djodjonx/neosyringe-plugin']);
+    expect(writtenProblems(found, manifestVersions())).toEqual([]);
+    expect(extraFilesProblems(found, components()).filter((problem) => problem.includes('missing extra-files'))).toEqual([]);
   });
 
   it('every example package.json is in the form the release updater writes', () => {

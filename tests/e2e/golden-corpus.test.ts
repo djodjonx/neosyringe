@@ -194,6 +194,20 @@ describe('golden corpus', () => {
     expect(misses, 'corpus misses').toEqual([]);
   });
 
+  // The container of the Deno example imports with `.ts`: its case holds what it imports, like the one of Bun.
+  it('the Bun and Deno containers are cases of the corpus', () => {
+    const cases = goldenCases();
+    for (const runtime of ['bun', 'deno']) {
+      const golden = cases.find((item) => item.name === `setup-${runtime}-src-container`);
+      const local = ['container.ts', 'services/logger.ts', 'services/user.service.ts'];
+      expect(golden?.closure, runtime).toEqual(local.map((file) => `examples/setup/${runtime}/src/${file}`));
+      if (golden === undefined) continue;
+      expect(sourceFilesOf(golden).map((file) => path.relative(sourceDirOf(golden), file).split(path.sep).join('/')), runtime).toEqual(local);
+      expect(readFileSync(stored(golden, 'diagnostics.json'), 'utf8').trim(), runtime).toBe('[]');
+      expect(readFileSync(stored(golden, 'generated.reference.off.ts'), 'utf8'), runtime).toMatch(/new Import_\d+\.ConsoleLogger\(\)/);
+    }
+  });
+
   it.skipIf(process.env.GOLDEN_CHILD === '1')('a missing stored file fails under CI and is not written', () => {
     expect(existsSync(GOLDEN_ROOT), 'tests/golden does not exist').toBe(true);
     if (!existsSync(GOLDEN_ROOT)) return;
