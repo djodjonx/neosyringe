@@ -22,6 +22,10 @@ const deno = vi.hoisted(() => ({
   calls: [] as { files: string[]; length: number }[],
   info: undefined as undefined | ((call: number) => { status?: number; stdout: string; stderr?: string }),
 }));
+// The setup file of the package loads the sources before the mock below: without this, they keep the real `spawnSync`.
+vi.hoisted(() => {
+  vi.resetModules();
+});
 
 vi.mock('node:child_process', async (actual) => {
   const real = await actual<typeof import('node:child_process')>();
@@ -215,7 +219,7 @@ it('npm types', () => {
   expect(transitive).toBe(`${root}/node_modules/.deno/@types+ms@2.0.0/node_modules/@types/ms/index.d.ts`);
 });
 
-const HEAP = 'export class BinaryHeap<T> { push(_item: T): void {} }\n';
+const HEAP = 'export class BinaryHeap { push(_item: number): void {} }\n';
 const HEAP_URL = 'https://jsr.io/@std/data-structures/1.1.3/binary_heap.ts';
 const ORDER_URL = 'https://jsr.io/@std/data-structures/1.1.3/comparators.ts';
 
@@ -278,8 +282,8 @@ it('Windows paths', () => {
 });
 
 const HEAP_CONTAINER = (specifier: string): string => container(
-  `import { BinaryHeap } from '${specifier}';\nexport class Queue { constructor(readonly heap: BinaryHeap<number>) {} }`,
-  '{ token: BinaryHeap, provider: () => new BinaryHeap<number>(), useFactory: true, dependencies: [] }, { token: Queue }',
+  `import { BinaryHeap } from '${specifier}';\nexport class Queue { constructor(readonly heap: BinaryHeap) {} }`,
+  '{ token: BinaryHeap, provider: () => new BinaryHeap(), useFactory: true, dependencies: [] }, { token: Queue }',
 );
 
 it('inline jsr', () => {

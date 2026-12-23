@@ -76,7 +76,7 @@ const IMPORTS: Readonly<Record<string, string>> = {
   '@djodjonx/neosyringe-plugin': 'npm:@djodjonx/neosyringe-plugin',
   typescript: 'npm:typescript@~6.0.3',
   esbuild: 'npm:esbuild@0.27.2',
-  '@std/data-structures': 'jsr:@std/data-structures@^1.0.0',
+  '@std/http': 'jsr:@std/http@^1.0.0',
   commander: 'npm:commander@12.1.0',
   '@app/': './src/',
 };
@@ -102,18 +102,18 @@ export class Report { constructor(private readonly logger: ILogger) {} run(): st
     injections: '{ token: useInterface<ILogger>(), provider: Logger }, { token: Report }',
   },
   jsr: {
-    prints: 'jsr BinaryHeap TextLineStream',
-    service: `import { BinaryHeap } from '@std/data-structures/binary-heap';
+    prints: 'jsr UserAgent TextLineStream',
+    service: `import { UserAgent } from '@std/http/user-agent';
 import { TextLineStream } from 'jsr:@std/streams@^1.0.0';
 export class Report {
-  constructor(private readonly heap: BinaryHeap<number>, private readonly lines: TextLineStream) {}
-  run(): string { return 'jsr ' + this.heap.constructor.name + ' ' + this.lines.constructor.name; }
+  constructor(private readonly agent: UserAgent, private readonly lines: TextLineStream) {}
+  run(): string { return 'jsr ' + this.agent.constructor.name + ' ' + this.lines.constructor.name; }
 }
 `,
-    imports: `import { BinaryHeap } from '@std/data-structures/binary-heap';
+    imports: `import { UserAgent } from '@std/http/user-agent';
 import { TextLineStream } from 'jsr:@std/streams@^1.0.0';
 import { Report } from './report.ts';`,
-    injections: '{ token: BinaryHeap, provider: () => new BinaryHeap<number>(), dependencies: [] }, { token: TextLineStream, provider: () => new TextLineStream(), dependencies: [] }, { token: Report }',
+    injections: '{ token: UserAgent, provider: () => new UserAgent(null), dependencies: [] }, { token: TextLineStream, provider: () => new TextLineStream(), dependencies: [] }, { token: Report }',
   },
   npm: {
     prints: 'npm Command Argument',
