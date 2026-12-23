@@ -1,10 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { programOf, type NodeRef, type ParsedFile, type ProgramView, type Semantics, type SymbolRef, type Syntax, type TypeRef } from '../compiler';
+import type { EmitFolders, NodeRef, ParsedFile, ProgramView, Semantics, SymbolRef, Syntax, TypeRef } from '../compiler';
 import { assertAnalysisContext } from '../model/analysisContext';
 import type { TokenManifestEntry, TokenManifestTypeExport } from '../model/tokensManifest';
 import { resolveNeoMarkerOf } from './shared/markerProvenance';
-import type { CompilerCall, CompilerNode, CompilerProgram, CompilerSourceFile } from './shared/plainFacts';
+import type { CompilerCall, CompilerNode, CompilerSourceFile } from './shared/plainFacts';
 import { declarationNodes, sourceFileNodes } from './shared/plainFacts';
 import { child, children, isKind, parent as parentOf, textOfName } from './shared/syntaxReads';
 import { canonicalPartsWith } from './shared/tokenDescriptor';
@@ -28,13 +28,12 @@ const TRANSPARENT_KINDS = ['ParenthesizedExpression', 'AsExpression', 'NonNullEx
  * The result is what `tsc` emits for that source file.
  */
 export function declarationEmitPath(
-  program: CompilerProgram,
+  folders: EmitFolders,
   fileName: string,
   packageRoot: string,
 ): string {
-  const options = program.getCompilerOptions();
-  const rootDir = options.rootDir;
-  const emitDir = options.declarationDir ?? options.outDir;
+  const rootDir = folders.rootDir;
+  const emitDir = folders.declarationDir ?? folders.outDir;
   if (!rootDir || !emitDir) {
     throw new Error('tsconfig rootDir and outDir or declarationDir are required for exportPath');
   }
@@ -52,7 +51,7 @@ export function declarationEmitPath(
 class Collection {
   constructor(
     private readonly syntax: Syntax,
-    private readonly program: CompilerProgram,
+    private readonly folders: EmitFolders,
     private readonly view: ProgramView,
     private readonly packageRoot: string,
     private readonly root: string,
@@ -94,7 +93,7 @@ class Collection {
     const type = semantics.typeFromTypeNode(typeNode);
     const parts = canonicalPartsWith(syntax, semantics, type, { root: this.root });
     const entry: TokenManifestEntry = {
-      exportPath: declarationEmitPath(this.program, syntax.fileNameOf(sourceFile), this.packageRoot),
+      exportPath: declarationEmitPath(this.folders, syntax.fileNameOf(sourceFile), this.packageRoot),
       exportName,
       runtimeKey: resolver.getTypeId(type),
       descriptor: parts.descriptor,
@@ -191,14 +190,14 @@ class Collection {
   }
 
   private typeExportOf(type: TypeRef): TokenManifestTypeExport | undefined {
-    const { syntax, program } = this;
+    const { syntax, view } = this;
     if (this.typeArgumentsOf(type).length > 0) return undefined;
     const symbol = this.semantics.aliasOf(type)?.symbol ?? this.semantics.symbolOfType(type);
     if (!symbol) return undefined;
     const resolved = this.resolveAlias(symbol);
     const declaration = declarationNodes(this.semantics, resolved).find((node) => {
       const file = syntax.sourceFileOf(node);
-      return !syntax.hasFact(file, 'isDeclarationFile') && program.getSourceFile(syntax.fileNameOf(file)) !== undefined;
+      return !syntax.hasFact(file, 'isDeclarationFile') && view.sourceFile(syntax.fileNameOf(file)) !== undefined;
     });
     if (!declaration) return undefined;
     const sourceFile = syntax.sourceFileOf(declaration) as CompilerSourceFile;
@@ -210,7 +209,7 @@ class Collection {
       const same = target === resolved || (declarationNodes(this.semantics, target)).some((node) => resolvedDecls.has(node));
       if (!same) continue;
       return {
-        exportPath: declarationEmitPath(program, syntax.fileNameOf(sourceFile), this.packageRoot),
+        exportPath: declarationEmitPath(this.folders, syntax.fileNameOf(sourceFile), this.packageRoot),
         exportName: this.semantics.nameOf(exported),
       };
     }
@@ -271,13 +270,14 @@ function assertPerFileDeclarations(parse: ParseFile, packageRoot: string, tokens
  * The entries of the tokens manifest: one per exported `useInterface` call of the program, sorted by path then name.
  * `root` is the descriptor origin: the build gives the tsconfig directory. A package whose declarations are not emitted
  * file by file is refused. `writeTokensManifest` (generator) writes the entries; it reads no program.
- * `parse` reads the `.d.ts` files with the compiler binding in use (`CompilerBinding.parseFile`).
+ * `parse` reads the `.d.ts` files with the compiler binding in use (`CompilerBinding.parseFile`). `folders` are the ones of the
+ * project of the program.
  * The public `collectTokenEntries`, which also takes a classic program and defaults `parse`, is in the bindings.
  * @throws TypeError when `root` is missing or empty.
  */
-export function collectTokenEntriesWith(view: ProgramView, packageRoot: string, root: string, parse: ParseFile): TokenManifestEntry[] {
+export function collectTokenEntriesWith(view: ProgramView, packageRoot: string, root: string, parse: ParseFile, folders: EmitFolders): TokenManifestEntry[] {
   assertAnalysisContext({ root, validation: 'strict' });
-  const tokens = new Collection(view.syntax, programOf<CompilerProgram>(view), view, packageRoot, root).entries();
+  const tokens = new Collection(view.syntax, folders, view, packageRoot, root).entries();
   assertPerFileDeclarations(parse, packageRoot, tokens);
   return tokens;
 }

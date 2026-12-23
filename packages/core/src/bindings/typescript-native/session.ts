@@ -499,6 +499,7 @@ class NativeSession implements EmittingSession {
       isSourceFileDefaultLibrary: (file) => program.isSourceFileDefaultLibrary(file),
       // The build asks how an import resolves, from the node of the import: a scope does not change what resolves.
       getResolvedModuleFromModuleSpecifier: (specifier, fileName) => program.getResolvedModuleFromModuleSpecifier(specifier, fileName),
+      getCompilerOptions: () => program.getCompilerOptions(),
     };
   }
 

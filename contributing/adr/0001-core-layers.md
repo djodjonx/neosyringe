@@ -19,6 +19,8 @@ Core is cut into layers, lowest first. A layer may import itself and the layers 
 - `bindings` holds every step from a host program, checker or node to the port types. The analyzer takes those types
   from its caller: it never asks `TSContext.ts` for them, and nothing is registered for it to read.
   `analyzer/index.ts`, the public entry, is in `bindings`: it exports the classic step under the public name.
+- The analyzer reads the compiler only through the port. What needs the program behind a view is an operation of the view
+  (`resolutionOf`) or data the binding passes (`EmitFolders`): no analyzer file opens a view with `programOf`.
 - `typescript` may be imported only under `packages/core/src/bindings`, in `packages/unplugin/src/transformer.ts`,
   in `packages/unplugin/src/bin/neosyringe-tsc-guard.ts` and in `packages/lsp/src` (TypeScript loads those hosts itself).
 - Host packages (`cli`, `lsp`, `neosyringe`, `ui`, `unplugin`, `vscode-extension`) import core only through its public

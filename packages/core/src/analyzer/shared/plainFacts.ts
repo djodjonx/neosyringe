@@ -30,7 +30,6 @@ export type { ts };
  * The file `plainFacts.ts` is the one place the analyzer spells them.
  */
 export type CompilerNode = ts.Node;
-export type CompilerProgram = ts.Program;
 export type CompilerSourceFile = ts.SourceFile;
 export type CompilerCall = ts.CallExpression;
 

@@ -1,5 +1,6 @@
 import type {
   CompilerBinding,
+  NodeRef,
   ParsedFile,
   ProgramView,
   ProjectInput,
@@ -12,7 +13,7 @@ import { openClassicSession } from './session';
 import { readClassicConfigChain } from './configChain';
 import { createSyntax } from './syntax';
 import { probeOptions, resolveClassicProject } from './project';
-import { classicProgramOf, resolveClassicModule } from './modules';
+import { classicProgramOf, recordedClassicResolution, resolveClassicModule } from './modules';
 import type { ClassicProgram, Compiler } from './types';
 
 export { installedCompiler } from './installed';
@@ -22,6 +23,11 @@ export type { ClassicChecker, ClassicDiagnostic, ClassicOptions, ClassicProgram,
 /** The binding of the classic compiler, and the way in from a program that is already open. */
 export interface ClassicBinding extends CompilerBinding {
   viewOf(program: ClassicProgram): ProgramView;
+  /**
+   * True when a specifier node of the program names no file: what the program recorded answers, and a specifier it recorded
+   * nothing for is resolved on the disk, with the mode of the import.
+   */
+  namesNoFile(program: ClassicProgram, specifier: NodeRef): boolean;
 }
 
 /**
@@ -56,6 +62,13 @@ export function createLazyClassicBinding(version: string, load: () => Compiler):
     openSession: (project, files, extra) => openClassicSession(loaded(), project, files, extra),
     configChain: (configPath) => readClassicConfigChain(loaded(), configPath),
     viewOf: (program) => createView(loaded(), program),
+    namesNoFile: (program, specifier) => {
+      const { mode, resolution } = recordedClassicResolution(program, syntaxOf(), specifier);
+      if (resolution !== undefined) return resolution === 'unresolved';
+      const text = syntaxOf().literalTextOf(specifier) ?? '';
+      const fromFile = syntaxOf().fileNameOf(syntaxOf().sourceFileOf(specifier));
+      return resolveClassicModule(loaded(), text, fromFile, program.getCompilerOptions(), { mode }) === undefined;
+    },
   };
 }
 

@@ -13,6 +13,7 @@ import { createFastProgram, warmLibCache } from '../fastProgram';
 import * as ts from 'typescript';
 import { analysisContext } from '../helpers/analysisContext';
 import type { AnalysisContext } from '../../src/model/analysisContext';
+import type { EmitFolders } from '../../src/compiler';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const neosyringeEntry = path.join(repoRoot, 'packages/neosyringe/src/index.ts');
@@ -144,7 +145,7 @@ describe('tokens manifest read and write', () => {
     const program = createFastProgram([fileName], { strict: true, target: ts.ScriptTarget.ES2022 });
     const source = program.getSourceFiles().find((file) => file.fileName.endsWith('token.ts'));
     expect(source).toBeDefined();
-    expect(thrownMessage(() => declarationEmitPath(program, source!.fileName, root))).toBe(
+    expect(thrownMessage(() => declarationEmitPath(emitFoldersOf(program), source!.fileName, root))).toBe(
       'tsconfig rootDir and outDir or declarationDir are required for exportPath',
     );
   });
@@ -164,7 +165,7 @@ describe('tokens manifest read and write', () => {
     });
     const source = program.getSourceFiles().find((file) => file.fileName.endsWith('token.ts'));
     expect(source).toBeDefined();
-    expect(thrownMessage(() => declarationEmitPath(program, source!.fileName, root))).toBe(
+    expect(thrownMessage(() => declarationEmitPath(emitFoldersOf(program), source!.fileName, root))).toBe(
       'declaration path escapes the package: ../out/token.d.ts',
     );
   });
@@ -175,14 +176,14 @@ describe('tokens manifest read and write', () => {
     const folders = { rootDir: path.join(root, 'src'), outDir: path.join(root, 'dist'), declarationDir: undefined };
     const missing = 'tsconfig rootDir and outDir or declarationDir are required for exportPath';
     // The thrown text first: a function that reads a program throws another one.
-    const thrownFor = (change: object): string =>
-      thrownMessage(() => declarationEmitPath({ ...folders, ...change } as never, fileName, root));
+    const thrownFor = (change: Partial<EmitFolders>): string =>
+      thrownMessage(() => declarationEmitPath({ ...folders, ...change }, fileName, root));
     expect(thrownFor({ rootDir: undefined })).toBe(missing);
     expect(thrownFor({ outDir: undefined })).toBe(missing);
     expect(thrownFor({ outDir: path.resolve(root, '../out') })).toBe('declaration path escapes the package: ../out/deep/token.d.ts');
-    expect(declarationEmitPath(folders as never, fileName, root)).toBe('dist/deep/token.d.ts');
-    expect(declarationEmitPath({ ...folders, declarationDir: path.join(root, 'types') } as never, fileName, root)).toBe('types/deep/token.d.ts');
-    expect(declarationEmitPath({ ...folders, outDir: undefined, declarationDir: path.join(root, 'types') } as never, fileName, root)).toBe('types/deep/token.d.ts');
+    expect(declarationEmitPath(folders, fileName, root)).toBe('dist/deep/token.d.ts');
+    expect(declarationEmitPath({ ...folders, declarationDir: path.join(root, 'types') }, fileName, root)).toBe('types/deep/token.d.ts');
+    expect(declarationEmitPath({ ...folders, outDir: undefined, declarationDir: path.join(root, 'types') }, fileName, root)).toBe('types/deep/token.d.ts');
   });
 
   it('sorts tokens by export name and omits an unexported type', () => {
@@ -265,6 +266,11 @@ describe('tokens manifest read and write', () => {
     expect(thrownMessage(() => manifestOf(program, root, 'contract-a'))).toBe('tokens held inside an exported object are not supported: bag');
   });
 });
+
+function emitFoldersOf(program: ts.Program): EmitFolders {
+  const { rootDir, outDir, declarationDir } = program.getCompilerOptions();
+  return { rootDir, outDir, declarationDir };
+}
 
 function thrownMessage(run: () => void): string {
   try {

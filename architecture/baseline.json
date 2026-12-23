@@ -10,7 +10,7 @@
     "packages/core/src/analyzer/snapshot.ts"
   ],
   "unlayeredFiles": [],
-  "globalCompilerReads": 1,
+  "globalCompilerReads": 0,
   "ambientRootReads": 0,
   "longFunctions": [
     {
@@ -32,20 +32,6 @@
     ]
   ],
   "compilerSurface": {
-    "analyzer": {
-      "CompilerOptions": {
-        "declarationDir": 1,
-        "outDir": 1,
-        "rootDir": 1
-      },
-      "Program": {
-        "getModeForUsageLocation": 1
-      },
-      "ScriptReferenceHost": {
-        "getCompilerOptions": 2,
-        "getSourceFile": 1
-      }
-    },
     "bindings": {
       "CompilerHost": {
         "getCanonicalFileName": 1,
@@ -107,6 +93,7 @@
         "projectReferences": 1
       },
       "Program": {
+        "getModeForUsageLocation": 1,
         "getSourceFiles": 4,
         "getTypeChecker": 1,
         "isSourceFileDefaultLibrary": 1
@@ -126,6 +113,7 @@
         "resolvedModule": 2
       },
       "ScriptReferenceHost": {
+        "getCompilerOptions": 2,
         "getSourceFile": 1
       },
       "ScriptTarget": {

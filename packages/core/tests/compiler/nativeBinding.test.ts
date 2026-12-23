@@ -6,6 +6,7 @@ import path from 'node:path';
 import * as ts from 'typescript';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { unresolvedMarkerText } from '../../src/analyzer/shared/markerProvenance';
+import { collectTokenEntries } from '../../src/analyzer/index';
 import { declarationEmitPath } from '../../src/analyzer/tokensManifestEntries';
 import { createClassicBinding } from '../../src/bindings/typescript-classic';
 import { createNativeBinding, type NativeBinding, type NativeCompiler } from '../../src/bindings/typescript-native';
@@ -242,10 +243,31 @@ describe('the native binding', () => {
         const options = typeof program.getCompilerOptions === 'function' ? program.getCompilerOptions() : undefined;
         // The options of the project, as the tokens manifest reads them to name the declaration file tsc emits.
         expect(options).toMatchObject({ rootDir: `${dir}/src`, outDir: `${dir}/dist` });
-        // The same function the manifest uses, on the program the view records.
-        expect(declarationEmitPath(program as never, `${dir}/src/token.ts`, dir)).toBe('dist/token.d.ts');
+        // The same function the manifest uses, on the folders of the program the view records.
+        const { rootDir, outDir } = options as { rootDir: string; outDir: string };
+        expect(declarationEmitPath({ rootDir, outDir, declarationDir: undefined }, `${dir}/src/token.ts`, dir)).toBe('dist/token.d.ts');
       } finally {
         view.close();
+      }
+    } finally {
+      native.close();
+    }
+  });
+
+  it('a scoped native session view reads the tokens manifest of a project with no token', async () => {
+    const native = await openNative();
+    try {
+      const dir = project({
+        'package.json': JSON.stringify({ name: '@acme/scoped', version: '1.0.0' }),
+        'tsconfig.json': JSON.stringify({ compilerOptions: { rootDir: 'src', outDir: 'dist', declaration: true, strict: true, types: [] }, include: ['src'] }),
+        'src/token.ts': 'export interface Audit { n: number }\n',
+      });
+      const session = native.openSession(native.resolveProject({ cwd: dir }));
+      try {
+        // A scoped view shows its own program object: the emit folders are read from it too.
+        expect(collectTokenEntries(session.view({ entry: `${dir}/src/token.ts` }), dir, dir, native.parseFile)).toEqual([]);
+      } finally {
+        session.close();
       }
     } finally {
       native.close();

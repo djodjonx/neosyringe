@@ -516,7 +516,11 @@
     },
     "typeOfRepoSymbol": "typeof Repo",
     "typeTextAtMain": "typeof Repo",
-    "typeOfRepoAtMain": "typeof Repo"
+    "typeOfRepoAtMain": "typeof Repo",
+    "importResolutions": [
+      "resolved",
+      "resolved"
+    ]
   },
   "types": {
     "tInterface": {

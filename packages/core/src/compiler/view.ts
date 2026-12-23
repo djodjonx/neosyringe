@@ -26,6 +26,9 @@ export class CompilerProcessError extends Error {
   }
 }
 
+/** How a program resolved a module specifier: to a file, or to no file. */
+export type ModuleResolution = 'resolved' | 'unresolved';
+
 /** One program, read through the port. */
 export interface ProgramView {
   /** Changes when a file of the view changes. */
@@ -35,6 +38,8 @@ export interface ProgramView {
   sourceFiles(): readonly SourceFileRef[];
   sourceFile(fileName: string): SourceFileRef | undefined;
   rootOf(file: SourceFileRef): NodeRef;
+  /** What the program recorded for the module specifier node of an import or an export, or `undefined` when it recorded nothing. */
+  resolutionOf(specifier: NodeRef): ModuleResolution | undefined;
   /** A second call does nothing. */
   close(): void;
 }

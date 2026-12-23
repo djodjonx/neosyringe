@@ -1,5 +1,5 @@
 import type * as ts from 'typescript';
-import { programOf, type NodeRef, type ProgramView, type Semantics, type SourceFileRef, type SymbolRef, type Syntax } from '../../compiler';
+import type { NodeRef, ProgramView, Semantics, SourceFileRef, SymbolRef, Syntax } from '../../compiler';
 import { child, children, isKind, parent, textOfName } from './syntaxReads';
 import { declarationNodes } from './plainFacts';
 
@@ -266,39 +266,6 @@ function typeOnlyImport(syntax: Syntax, decl: ts.Node): boolean {
   return false;
 }
 
-function recordedResolution(
-  program: ts.Program,
-  sourceFile: ts.SourceFile,
-  moduleName: string,
-  mode: ts.ResolutionMode,
-): { resolvedModule?: unknown } | undefined {
-  const lookup = program as ts.Program & {
-    getResolvedModule?(
-      file: ts.SourceFile,
-      moduleName: string,
-      mode: ts.ResolutionMode,
-    ): { resolvedModule?: unknown } | undefined;
-  };
-  if (typeof lookup.getResolvedModule !== 'function') return undefined;
-  return lookup.getResolvedModule(sourceFile, moduleName, mode);
-}
-
-/** Resolves a specifier from the disk. True when it names no file. */
-type NoFileOnDisk = (specifier: string, fromFile: string, options: ts.CompilerOptions, mode: ts.ResolutionMode) => boolean;
-
-/**
- * True when module resolution finds no file. A file with no types still counts as found. The resolution the program
- * recorded answers; a specifier it recorded none for is asked to `onDisk`.
- */
-export function specifierResolvesToNoFile(syntax: Syntax, program: ts.Program, spec: ts.StringLiteral, onDisk: NoFileOnDisk): boolean {
-  const sourceFile = syntax.sourceFileOf(spec) as ts.SourceFile;
-  const specText = textOfName(syntax, spec);
-  const mode = program.getModeForUsageLocation(sourceFile, spec);
-  const recorded = recordedResolution(program, sourceFile, specText, mode);
-  if (recorded !== undefined) return recorded.resolvedModule === undefined;
-  return onDisk(specText, syntax.fileNameOf(sourceFile), program.getCompilerOptions(), mode);
-}
-
 /** True when the module the specifier names resolves to no file. */
 type ResolvesToNoFile = (specifier: ts.StringLiteral) => boolean;
 
@@ -409,13 +376,13 @@ export function formatUnsupportedMarker(node: NodeRef, syntax: Syntax): string {
 
 /**
  * The text of the error for the first call whose marker is imported from a module that resolution does not find, or `undefined`.
- * `tsconfig` names the project in the text. A classic view asks its program what it recorded, and reports nothing for a
- * specifier it recorded no resolution for; a native view asks the session program it records.
+ * `tsconfig` names the project in the text. The view says what its program recorded: a specifier it recorded no resolution for
+ * is not reported.
  */
 export function unresolvedMarkerText(view: ProgramView, file: SourceFileRef, tsconfig: string): string | undefined {
-  const hit = unresolvedMarkerOf(view, file);
-  if (!hit) return undefined;
   const { syntax } = view;
+  const hit = unresolvedMarkerIn(syntax, view.semantics, file, (spec) => view.resolutionOf(spec) === 'unresolved');
+  if (!hit) return undefined;
   const specifierFile = syntax.sourceFileOf(hit.specifier);
   const { line, character } = syntax.positionOf(specifierFile, syntax.spanOf(hit.specifier).start);
   return (
@@ -424,26 +391,4 @@ export function unresolvedMarkerText(view: ProgramView, file: SourceFileRef, tsc
     `${hit.marker}() would be left untransformed. ` +
     'Declare the alias in that tsconfig "paths", or pass the plugin option project.'
   );
-}
-
-/** The first marker call of the file whose import resolves to no file, read from the program that the view records. */
-function unresolvedMarkerOf(view: ProgramView, file: SourceFileRef): UnresolvedMarker | undefined {
-  const noFile = noFileOf(view, file);
-  return noFile && unresolvedMarkerIn(view.syntax, view.semantics, file, noFile);
-}
-
-/** How the program behind the view says that a specifier of `file` names no file, or `undefined` when it cannot say. */
-function noFileOf(view: ProgramView, file: SourceFileRef): ResolvesToNoFile | undefined {
-  const program = programOf<ts.Program>(view);
-  if (typeof Reflect.get(program, 'getTypeChecker') === 'function') {
-    return (spec) => specifierResolvesToNoFile(view.syntax, program, spec, () => false);
-  }
-  // A native program: the compiler process resolves the specifier, from the node of the import.
-  const resolve: unknown = Reflect.get(program, 'getResolvedModuleFromModuleSpecifier');
-  if (typeof resolve !== 'function') return undefined;
-  const fileName = view.syntax.fileNameOf(file);
-  return (spec) => {
-    const resolved = resolve.call(program, spec, fileName) as { resolvedFileName?: string } | undefined;
-    return resolved?.resolvedFileName === undefined;
-  };
 }

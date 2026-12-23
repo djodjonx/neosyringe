@@ -1,8 +1,8 @@
-import { CompilerProcessError, CompilerViewClosedError, recordProgram, type ProgramView, type SourceFileRef } from '../../compiler';
+import { CompilerProcessError, CompilerViewClosedError, recordProgram, type ModuleResolution, type NodeRef, type ProgramView, type SourceFileRef } from '../../compiler';
 import { guarded } from '../shared/guard';
 import { revisionOf } from '../shared/reads';
 import { MissingCompilerPartError, processOr } from './process';
-import type { NativeCompiler, NativeProgram } from './api';
+import type { NativeCompiler, NativeNode, NativeProgram } from './api';
 import { createSemantics } from './semantics';
 import { createSyntax } from './syntax';
 
@@ -57,11 +57,19 @@ export function createView(
     owner.refused?.();
     throw new MissingCompilerPartError('contentHash', compiler.version);
   };
+  const syntax = createSyntax(compiler);
+  const resolutionOf = (specifier: NodeRef): ModuleResolution | undefined => {
+    if (program.getResolvedModuleFromModuleSpecifier === undefined) return undefined;
+    const fileName = syntax.fileNameOf(syntax.sourceFileOf(specifier));
+    const resolved = program.getResolvedModuleFromModuleSpecifier(specifier as NativeNode, fileName);
+    return resolved?.resolvedFileName === undefined ? 'unresolved' : 'resolved';
+  };
   const files = guarded(
     {
       sourceFiles,
       sourceFile: (fileName: string): SourceFileRef | undefined => program.getSourceFile(fileName),
       rootOf: (file: SourceFileRef) => file,
+      resolutionOf,
     },
     before,
     failed,
@@ -72,7 +80,7 @@ export function createView(
       before();
       return owned ?? revisionOf(sourceFiles().flatMap((file) => [file.fileName, contentHashOf(file)]));
     },
-    syntax: guarded(createSyntax(compiler), before, failed, 'syntax'),
+    syntax: guarded(syntax, before, failed, 'syntax'),
     semantics: guarded(createSemantics(compiler, program), before, failed, 'semantics'),
     ...files,
     close: () => {

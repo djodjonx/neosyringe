@@ -123,11 +123,18 @@ describe('file transform plan', () => {
     // reads left the analyzer for the bindings, one read each in the classic binding and one in the native binding. Nothing else may grow.
     // `getSymbolAtLocation`, `getTypeAtLocation` and `getTypeOfSymbol` are not listed: the single read of each is the list read, so
     // each keeps its base count and nothing may grow.
+    // The reads of the project options and of the resolution mode left the analyzer for the bindings (#404), each at most the
+    // count the analyzer lost: the emit folders, `getModeForUsageLocation`, and `getCompilerOptions` for the folders and the disk.
     const allowed: Record<string, number> = {
       'bindings Node.getSourceFile': 6,
       'bindings Node.getStart': 3,
       'bindings TypeChecker.typeToString': 2,
       'bindings ts.TypeFormatFlags': 2,
+      'bindings CompilerOptions.declarationDir': 1,
+      'bindings CompilerOptions.outDir': 1,
+      'bindings CompilerOptions.rootDir': 1,
+      'bindings Program.getModeForUsageLocation': 1,
+      'bindings ScriptReferenceHost.getCompilerOptions': 2,
     };
     expect(stored, 'the stored surface is the measured one').toEqual(measured);
     for (const [label, surface] of [['baseline.json', stored], ['measure()', measured]] as const) {
