@@ -103,6 +103,8 @@ export const PUBLIC_URLS: readonly string[] = [
   '/guide/resolving',
   '/guide/scoped-injections',
   '/guide/scopes',
+  '/guide/setup/bun',
+  '/guide/setup/deno',
   '/guide/setup/esbuild',
   '/guide/setup/rollup',
   '/guide/setup/tsc',
