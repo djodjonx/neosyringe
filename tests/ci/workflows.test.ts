@@ -2085,16 +2085,18 @@ describe('RELEASE-SHA release workflow', () => {
       expect(section(title).some((line) => words.every((word) => line.includes(word))), `${title} ${words.join(' | ')}`).toBe(true);
     }
 
-    // A citation is true when its first and its last line are the ones the page talks about.
+    // A citation is true when its first and its last line are the ones the page talks about. A third
+    // text must be inside the range, where the last line alone does not say where the range stops.
+    type Cited = [first: string, last: string, inside?: string];
     const qualifyStep: [string, string] = ['- name: Qualify exact archives', '--profile release --run'];
     const profileLine: [string, string] = ['--profile release --run', '--profile release --run'];
     const one = (part: string): [string, string] => [part, part];
-    const documents: Record<string, Array<[string, string]>> = {
+    const documents: Record<string, Cited[]> = {
       'RELEASE.md': [
         ['workflow_run:', 'branches: [main]'],
         ['workflow_dispatch:', 'default: npm'],
         one("if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion"),
-        ['- name: Check that main has not moved', 'fi'],
+        ['- name: Check that main has not moved', 'fi', '::notice::main moved'],
         ['- uses: googleapis/release-please-action@', 'include-component-in-tag'],
         one('include-component-in-tag'),
         one('releases_created: ${{ steps.release'),
@@ -2124,9 +2126,9 @@ describe('RELEASE-SHA release workflow', () => {
     };
     for (const [file, expected] of Object.entries(documents)) {
       const cites = releaseCitations(readFileSync(path.join(root, file), 'utf8'));
-      const holds = (cite: Citation, [first, last]: [string, string]): boolean => {
+      const holds = (cite: Citation, [first, last, inside = '']: Cited): boolean => {
         const lines = cite.text.split('\n');
-        return lines[0]!.includes(first) && lines.at(-1)!.includes(last);
+        return lines[0]!.includes(first) && lines.at(-1)!.includes(last) && cite.text.includes(inside);
       };
       for (const wanted of expected) expect(cites.some((cite) => holds(cite, wanted)), `${file}: no citation of ${wanted[0]}`).toBe(true);
       for (const cite of cites) expect(expected.some((wanted) => holds(cite, wanted)), `${file}: release.yml:${cite.from}-${cite.to}`).toBe(true);
