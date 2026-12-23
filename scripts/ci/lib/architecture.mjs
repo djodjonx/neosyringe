@@ -18,6 +18,13 @@
 //
 // `casts.analyzer` counts the type assertions of the files of the `analyzer` layer: `x as T` and `<T>x` whose `T` is not
 // `const`, nested ones each. `satisfies` and `!` are not assertions.
+//
+// `testImports` counts, per test folder, the files that import another package's source by path. A test folder is
+// `packages/<name>/tests` or `tests/<name>`; its `.ts .tsx .mts .cts .js .mjs .cjs` files are read, helpers included,
+// declaration files and the folders `node_modules`, `dist` and `fixtures` out. A file counts once, when one import (the
+// forms above) has a relative specifier that leads into `packages/<other>/src`, read on the path; for `tests/<name>`
+// every package is another one. Not counted: `vi.mock` or `vi.doMock` of a public name (the `paths` of the root
+// tsconfig and the entries of the map) whose factory returns, directly, the import of the source file of that name.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import * as ts from 'typescript';
@@ -57,8 +64,8 @@ function scanSources(root) {
   return found.sort(compare);
 }
 
-/** Every module specifier of a file, whatever the form. */
-function moduleSpecifiers(sourceFile) {
+/** Every module specifier of a file, whatever the form. `skip(node)` leaves out a dynamic `import()`. */
+function moduleSpecifiers(sourceFile, skip = () => false) {
   const specifiers = [];
   const visit = (node) => {
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
@@ -75,7 +82,7 @@ function moduleSpecifiers(sourceFile) {
       && node.arguments.length > 0
       && ts.isStringLiteralLike(node.arguments[0])
     ) {
-      specifiers.push(node.arguments[0].text);
+      if (!skip(node)) specifiers.push(node.arguments[0].text);
     } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteral(node.argument.literal)) {
       specifiers.push(node.argument.literal.text);
     }
@@ -397,6 +404,71 @@ function compilerSurface(root, files, map) {
   return surface;
 }
 
+const TEST_SOURCE = /\.(?:[cm]?[jt]s|tsx)$/;
+const DECLARATION = /\.d\.[cm]?ts$/;
+const SKIPPED_TEST_FOLDERS = new Set(['node_modules', 'dist', 'fixtures']);
+
+const foldersIn = (root, directory) =>
+  existsSync(path.join(root, directory))
+    ? readdirSync(path.join(root, directory), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
+    : [];
+
+/** The test sources under a folder, repo-relative. */
+function testSources(root, directory) {
+  return readdirSync(path.join(root, directory), { withFileTypes: true }).flatMap((entry) => {
+    const relative = path.posix.join(directory, entry.name);
+    if (entry.isDirectory()) return SKIPPED_TEST_FOLDERS.has(entry.name) ? [] : testSources(root, relative);
+    return entry.isFile() && TEST_SOURCE.test(entry.name) && !DECLARATION.test(entry.name) ? [relative] : [];
+  });
+}
+
+/** `packages/<name>/tests` and `tests/<name>`, sorted. */
+function testFolders(root) {
+  const ofPackages = foldersIn(root, 'packages').map((name) => `packages/${name}/tests`);
+  const ofRoot = foldersIn(root, 'tests').filter((name) => !SKIPPED_TEST_FOLDERS.has(name)).map((name) => `tests/${name}`);
+  return [...ofPackages, ...ofRoot].filter((folder) => existsSync(path.join(root, folder))).sort(compare);
+}
+
+/** `node` is the `import()` that the factory of `vi.mock('<name>', ..)` or `vi.doMock` returns directly: `<name>`. */
+function redirectedName(node) {
+  const factory = node.parent;
+  if (!ts.isArrowFunction(factory) || factory.body !== node) return null;
+  const call = factory.parent;
+  if (!ts.isCallExpression(call) || call.arguments[1] !== factory || !ts.isStringLiteralLike(call.arguments[0])) return null;
+  const callee = call.expression;
+  const isMock = ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) && callee.expression.text === 'vi'
+    && (callee.name.text === 'mock' || callee.name.text === 'doMock');
+  return isMock ? call.arguments[0].text : null;
+}
+
+/** An import of a test file that leads into the source of another package. `publicFile(name)` is its source file. */
+function entersAnotherSource(file, text, fileSet, publicFile) {
+  const sourceFile = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const isAllowedRedirect = (node) => {
+    const name = redirectedName(node);
+    if (name === null) return false;
+    const target = resolveRelative(file, node.arguments[0].text, fileSet);
+    return target !== null && target === publicFile(name);
+  };
+  const own = file.startsWith('packages/') ? packageOf(file) : null;
+  return moduleSpecifiers(sourceFile, isAllowedRedirect).some((specifier) => {
+    if (!specifier.startsWith('.')) return false;
+    const [top, pack, folder] = relativePath(file, specifier).split('/');
+    return top === 'packages' && folder === 'src' && pack !== own;
+  });
+}
+
+/** `{folder, files}` of each test folder with a file that imports another package's source by path. */
+function testImportsOf(root, map, fileSet) {
+  const { paths } = compilerOptions(root, map);
+  const publicFile = (name) => (Object.hasOwn(paths, name) ? resolveRelative('tsconfig.json', paths[name][0], fileSet) : null);
+  return testFolders(root).flatMap((folder) => {
+    const files = testSources(root, folder)
+      .filter((file) => entersAnotherSource(file, readFileSync(path.join(root, file), 'utf8'), fileSet, publicFile)).length;
+    return files > 0 ? [{ folder, files }] : [];
+  });
+}
+
 export function measure(root) {
   const map = readMap(root);
   const files = scanSources(root);
@@ -487,6 +559,7 @@ export function measure(root) {
     longFunctions: longFunctions.sort((a, b) => compare(`${a.file}\n${a.name}\n${String(a.lines).padStart(8)}`, `${b.file}\n${b.name}\n${String(b.lines).padStart(8)}`)),
     wideFunctions: wideFunctions.sort((a, b) => compare(`${a.file}\n${a.name}\n${String(a.parameters).padStart(8)}`, `${b.file}\n${b.name}\n${String(b.parameters).padStart(8)}`)),
     importCycles: importCycles.sort((a, b) => compare(a.join('\n'), b.join('\n'))),
+    testImports: testImportsOf(root, map, fileSet),
     compilerSurface: compilerSurface(root, files, map),
   };
 }
@@ -528,7 +601,8 @@ function tally(entries, key) {
 
 /**
  * Messages where `report` is not `baseline`: one per new entry, one per stale entry (a duplicate counts once per copy),
- * one per counter that differs. `compilerSurface` is stored for review and not compared here.
+ * one per counter that differs, the count of a test folder included. `compilerSurface` is stored for review and not
+ * compared here.
  */
 export function check(report, baseline) {
   const messages = [];
@@ -549,18 +623,74 @@ export function check(report, baseline) {
       messages.push(`${counter}: stored ${read(baseline)}, measured ${read(report)}`);
     }
   }
-  return messages;
+  return [...messages, ...testImportDifferences(report.testImports, baseline.testImports)];
 }
 
-/** The decision record named by the map exists and names every layer of the map, as `` `layer` ``. */
+/** One message per test folder whose count differs. A folder that one side does not list counts zero there. */
+function testImportDifferences(measured = [], stored = []) {
+  const counts = (entries) => new Map(entries.map(({ folder, files }) => [folder, files]));
+  const now = counts(measured);
+  const before = counts(stored);
+  return [...new Set([...before.keys(), ...now.keys()])]
+    .sort(compare)
+    .filter((folder) => (before.get(folder) ?? 0) !== (now.get(folder) ?? 0))
+    .map((folder) => `testImports ${folder}: stored ${before.get(folder) ?? 0}, measured ${now.get(folder) ?? 0}`);
+}
+
+/** The body rows of the table of `text` whose header cells are `header`, each row as its cells. */
+function tableRows(text, header) {
+  const lines = text.split('\n');
+  const cells = (line) => line.split('|').slice(1, -1).map((cell) => cell.trim());
+  const start = lines.findIndex((line) => cells(line).join('|') === header.join('|'));
+  const rows = [];
+  for (let at = start + 2; start !== -1 && lines[at]?.startsWith('|'); at += 1) rows.push(cells(lines[at]));
+  return rows;
+}
+
+const codeSpans = (cell = '') => [...cell.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
+const listOf = (values) => [...values].sort(compare).join(', ') || 'none';
+
+/**
+ * One message per difference between the rows of a table of the record and the map. A row is a name, then one cell per
+ * field; `expected` is name -> the values of those cells. A second row for a name is a difference too.
+ */
+function tableDifferences(kind, fields, rows, expected) {
+  const messages = [];
+  const seen = new Set();
+  for (const [first, ...cells] of rows) {
+    const name = codeSpans(first)[0] ?? first;
+    if (!Object.hasOwn(expected, name)) {
+      messages.push(`the map has no ${kind} ${name}`);
+    } else if (seen.has(name)) {
+      messages.push(`the ${kind} ${name} has a second row`);
+    } else {
+      seen.add(name);
+      for (const [column, field] of fields.entries()) {
+        const listed = listOf(codeSpans(cells[column]));
+        const wanted = listOf(expected[name][column]);
+        if (listed !== wanted) messages.push(`${kind} ${name}: ${field} ${listed}, the map says ${wanted}`);
+      }
+    }
+  }
+  const missing = Object.keys(expected).filter((name) => !seen.has(name));
+  return [...messages, ...missing.map((name) => `the ${kind} ${name} of the map has no row`)];
+}
+
+/**
+ * The decision record named by the map exists, its `| Entry | File |` table is `hosts.corePublic` and the rows of its
+ * layer table are the layers of the map. The order of the paths and of the imports of a row does not count.
+ */
 export function checkRecord(root) {
   const map = readMap(root);
   const record = path.join(root, map.record);
   if (!existsSync(record)) return [`decision record missing: ${map.record}`];
   const text = readFileSync(record, 'utf8');
-  return map.layers
-    .filter((layer) => !text.includes(`\`${layer.name}\``))
-    .map((layer) => `decision record ${map.record} does not name the layer ${layer.name}`);
+  const entries = Object.fromEntries(Object.entries(map.hosts.corePublic).map(([entry, file]) => [entry, [[file]]]));
+  const layers = Object.fromEntries(map.layers.map((layer) => [layer.name, [layer.paths, layer.imports]]));
+  return [
+    ...tableDifferences('entry', ['file'], tableRows(text, ['Entry', 'File']), entries),
+    ...tableDifferences('layer', ['paths', 'imports'], tableRows(text, ['Layer', 'Folder', 'May import']), layers),
+  ].map((difference) => `decision record ${map.record}: ${difference}`);
 }
 
 /** One row per read member: `area owner member reads`, separated by one space, one row per line. */
