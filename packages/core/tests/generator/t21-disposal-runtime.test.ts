@@ -352,7 +352,7 @@ async function closeScope(scope: unknown): Promise<void> {
 /**
  * Opens every gate `hold` published. An assertion that fails before `open` or `fail`
  * leaves the disposal waiting, and a later `destroy()` returns that same work
- * (packages/core/src/generator/LifecycleEmitter.ts:1127).
+ * (packages/core/src/generator/disposalEmitter.ts (`destroyJoinPrefix`)).
  */
 function releaseGates(env: Env): void {
   const gates: unknown = env.built.exports['gates'];

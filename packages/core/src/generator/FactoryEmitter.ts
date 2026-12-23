@@ -499,7 +499,7 @@ interface FactoryBody {
 /**
  * The type the copied user factory is written against: the public `Factory<T>` return, `T | PromiseLike<T>`
  * (packages/neosyringe/src/types.ts:202), for every factory. The analyzer flags `isAsync` only for an `async` function
- * or a return type named `Promise`/`PromiseLike` (packages/core/src/analyzer/parsers/InjectionParser.ts:725-743), so a union
+ * or a return type named `Promise`/`PromiseLike` (packages/core/src/analyzer/parsers/factoryContract.ts (`isAsyncFunction`, `isPromiseLikeType`)), so a union
  * with a promise or a thenable class is a valid factory that the flag does not tell apart. A provider type the output
  * can name types the factory, so a factory that does not fit its registration is an error in the output.
  * `unknown` where the type has no name.
