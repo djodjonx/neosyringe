@@ -54,11 +54,11 @@ function unionMembers(file: string, name: string): string[] {
 
 const PORT = 'packages/core/src/compiler';
 
-/** `syntax.x`, `semantics.x` and `view.x` for every member of the three interfaces of the port. */
+/** `syntax.x`, `semantics.x`, `view.x`, `binding.x` and `emitFolders.x` for every member of these interfaces of the port. */
 function portOperations(): Set<string> {
-  const owners: Record<string, string> = { Syntax: 'syntax', Semantics: 'semantics', ProgramView: 'view' };
+  const owners: Record<string, string> = { Syntax: 'syntax', Semantics: 'semantics', ProgramView: 'view', CompilerBinding: 'binding', EmitFolders: 'emitFolders' };
   const found = new Set<string>();
-  for (const file of ['syntax', 'semantics', 'view']) {
+  for (const file of ['syntax', 'semantics', 'view', 'binding']) {
     const source = ts.createSourceFile(`${file}.ts`, read(`${PORT}/${file}.ts`), ts.ScriptTarget.Latest, true);
     source.forEachChild((node) => {
       const prefix = ts.isInterfaceDeclaration(node) ? owners[node.name.text] : undefined;
@@ -79,7 +79,7 @@ function mappingProblems(surface: readonly string[], mapping: Mapping, operation
   for (const member of surface) {
     const operation = mapping.rows[member];
     if (operation === undefined || operation === '') problems.push(`no row for ${member}`);
-    else if (!operations.has(operation) && !/^deferred:#\d+$/.test(operation)) problems.push(`${member} -> ${operation}: no such operation`);
+    else if (!operations.has(operation)) problems.push(`${member} -> ${operation}: no such operation`);
     else if (operation === 'syntax.childOf' && !roles.has(member.split('.')[1] ?? '')) problems.push(`${member} is not a NodeRole`);
     else if (operation === 'syntax.childrenOf' && !lists.has(member.split('.')[1] ?? '')) problems.push(`${member} is not a NodeListRole`);
   }
@@ -421,6 +421,26 @@ describe('compiler port', () => {
       expect(entry.text, `${entry.member} read at ${entry.at}`).toContain(entry.member.split('.')[1] ?? '');
       expect(portOperations().has(entry.operation), entry.operation).toBe(true);
     }
+  });
+
+  it('the port record holds no deferred row', () => {
+    const record = JSON.parse(read('architecture/compiler-port.json')) as Record<string, string | Record<string, string>>;
+    const texts = Object.values(record).flatMap((value) => (typeof value === 'string' ? [value] : Object.values(value)));
+    // The note and the rows are there to be read.
+    expect(texts.length).toBeGreaterThan(200);
+    expect(texts.filter((text) => text.includes('deferred'))).toEqual([]);
+    expect(mappingProblems(['ts.sys'], { rows: { 'ts.sys': 'deferred:#324' } }, portOperations())).toEqual(['ts.sys -> deferred:#324: no such operation']);
+    // The reads of the project configuration and of the module resolution name a member of the view, of the binding or of the folders.
+    const rows = loadMapping().rows;
+    const members = [
+      'CompilerOptions.declarationDir', 'CompilerOptions.outDir', 'CompilerOptions.rootDir',
+      'DiagnosticCategory.Error', 'DiagnosticCategory.Message', 'DiagnosticCategory.Warning',
+      'Program.getModeForUsageLocation', 'ResolvedModuleWithFailedLookupLocations.resolvedModule', 'ScriptKind.TS',
+      'ScriptReferenceHost.getCompilerOptions', 'ScriptReferenceHost.getSourceFile', 'ScriptTarget.Latest',
+      'ts.DiagnosticCategory', 'ts.ScriptKind', 'ts.ScriptTarget', 'ts.createSourceFile', 'ts.resolveModuleName', 'ts.sys',
+    ];
+    const operations = portOperations();
+    expect(members.filter((member) => !operations.has(rows[member] ?? '') || !/^(view|binding|emitFolders)\./.test(rows[member] ?? ''))).toEqual([]);
   });
 
   it('a removed row is named', () => {

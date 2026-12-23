@@ -169,6 +169,22 @@ describe('tokens manifest read and write', () => {
     );
   });
 
+  it('names the declaration file from the emit folders', () => {
+    const root = path.join(tmpdir(), 'neosyringe-manifest-folders');
+    const fileName = path.join(root, 'src', 'deep', 'token.ts');
+    const folders = { rootDir: path.join(root, 'src'), outDir: path.join(root, 'dist'), declarationDir: undefined };
+    const missing = 'tsconfig rootDir and outDir or declarationDir are required for exportPath';
+    // The thrown text first: a function that reads a program throws another one.
+    const thrownFor = (change: object): string =>
+      thrownMessage(() => declarationEmitPath({ ...folders, ...change } as never, fileName, root));
+    expect(thrownFor({ rootDir: undefined })).toBe(missing);
+    expect(thrownFor({ outDir: undefined })).toBe(missing);
+    expect(thrownFor({ outDir: path.resolve(root, '../out') })).toBe('declaration path escapes the package: ../out/deep/token.d.ts');
+    expect(declarationEmitPath(folders as never, fileName, root)).toBe('dist/deep/token.d.ts');
+    expect(declarationEmitPath({ ...folders, declarationDir: path.join(root, 'types') } as never, fileName, root)).toBe('types/deep/token.d.ts');
+    expect(declarationEmitPath({ ...folders, outDir: undefined, declarationDir: path.join(root, 'types') } as never, fileName, root)).toBe('types/deep/token.d.ts');
+  });
+
   it('sorts tokens by export name and omits an unexported type', () => {
     const root = writeProducer('sorted');
     writeFileSync(path.join(root, 'src/token.ts'), `
