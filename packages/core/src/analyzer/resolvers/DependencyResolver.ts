@@ -1,6 +1,6 @@
 import type { ts } from '../shared/plainFacts';
 import type { Syntax } from '../../compiler';
-import type { DependencyEdge, LocatedGraph, DependencyNode } from '../types';
+import type { DependencyEdge, LocatedGraph, DependencyNode, TokenId } from '../types';
 import {
   declaredFactoryEdges,
   providerClassOf,
@@ -11,6 +11,13 @@ import {
 import { TokenResolverService } from '../shared/TokenResolverService';
 import type { CompilerTable } from '../compilerTable';
 import type { Semantics } from '../../compiler';
+
+/** The token ids a constructor parameter of this graph may name: its own registrations and the ones a parent provides. */
+function knownTokenIdsOf(graph: LocatedGraph): Set<TokenId> {
+  const known = new Set<TokenId>(graph.nodes.keys());
+  for (const tokenId of graph.parentProvidedTokens ?? []) known.add(tokenId);
+  return known;
+}
 
 /**
  * Service for resolving dependencies of services by analyzing constructors.
@@ -63,8 +70,10 @@ export class DependencyResolver {
    * ```
    */
   resolveAll(graph: LocatedGraph): void {
+    // Read once for the graph: a set per node is quadratic on a large container.
+    const knownTokenIds = knownTokenIdsOf(graph);
     for (const node of graph.nodes.values()) {
-      this.resolve(node, graph);
+      this.resolve(node, graph, knownTokenIds);
     }
     if (!graph.multiNodes) return;
     for (const nodes of graph.multiNodes.values()) {
@@ -99,7 +108,7 @@ export class DependencyResolver {
    * // userServiceNode.dependencies = ['ILogger_abc123', 'PropertyToken:UserService.apiUrl']
    * ```
    */
-  resolve(node: DependencyNode, graph: LocatedGraph): void {
+  resolve(node: DependencyNode, graph: LocatedGraph, knownTokenIds?: Set<TokenId>): void {
     // Factories handle their own dependencies via container.resolve()
     // We don't need to analyze them statically
     // Values are constants with no constructor to analyze
@@ -137,16 +146,12 @@ export class DependencyResolver {
     if (reading.kind === 'none') return;
     const classDecl = reading.node;
 
-    const knownTokenIds = new Set(graph.nodes.keys());
-    if (graph.parentProvidedTokens) {
-      for (const tokenId of graph.parentProvidedTokens) knownTokenIds.add(tokenId);
-    }
     const signature = resolveConstructorSignature(
       this.syntax,
       this.semantics,
       this.tokenResolverService,
       classDecl,
-      knownTokenIds,
+      knownTokenIds ?? knownTokenIdsOf(graph),
     );
     const multiIds = new Set(graph.multiNodes?.keys() ?? []);
     for (const edge of signature.edges) {

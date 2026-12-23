@@ -5,6 +5,7 @@ import type { TokenId } from '../types';
 import { HashUtils } from './HashUtils';
 import { type ILogger, consoleLogger } from './Logger';
 import { resolveNeoMarkerOf } from './markerProvenance';
+import { mayDeclare, plainClassOf } from './plainClass';
 import { child, children } from './syntaxReads';
 import { TOKEN_DESCRIPTOR_SCHEMA, canonicalDescriptorWith, canonicalPartsWith } from './tokenDescriptor';
 import { boundaryUnsupported, publishedValueToken } from './tokensManifest';
@@ -514,6 +515,9 @@ export class TokenResolverService {
    * followed from is refused, at the token expression `at`.
    */
   private refuseInterfaceToken(type: TypeRef, at?: ts.Node): void {
+    // A plain class that writes no `__brand` has none: its type is not asked for it.
+    const plain = plainClassOf(this.syntax, this.semantics, type);
+    if (plain && !mayDeclare(this.syntax, plain.declaration, '__brand')) return;
     const brand = this.semantics.propertyOf(type, '__brand');
     const site = (brand === undefined ? undefined : valueDeclarationNode(this.semantics, brand)) ?? at;
     if (!brand || !site) return;

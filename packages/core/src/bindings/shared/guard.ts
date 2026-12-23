@@ -13,10 +13,12 @@ export function guarded<T extends object>(
   for (const name of Object.keys(wrapped) as (keyof T)[]) {
     const member: unknown = wrapped[name];
     if (typeof member !== 'function') continue;
-    const call = (...args: unknown[]): unknown => {
+    // An operation of the port takes two arguments at most: a rest array and `Reflect.apply` cost on each read of the analysis.
+    const operation = member as (first?: unknown, second?: unknown, third?: unknown) => unknown;
+    const call = (first?: unknown, second?: unknown, third?: unknown): unknown => {
       before();
       try {
-        return Reflect.apply(member, operations, args);
+        return operation.call(operations, first, second, third);
       } catch (error) {
         throw translate(error, owner === undefined ? String(name) : `${owner}.${String(name)}`);
       }

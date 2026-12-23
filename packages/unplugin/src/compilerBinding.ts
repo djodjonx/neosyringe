@@ -28,8 +28,9 @@ export function bindingOf(): CompilerBinding {
  */
 export function projectWithoutTsconfig(cwd: string): ResolvedProject | undefined {
   try {
-    const found = bindingOf().resolveProject({ cwd, fallback: true });
-    return found.configPath === '' ? found : undefined;
+    const binding = bindingOf();
+    // Where the tsconfig is reads nothing: reading it here would read it twice in each build.
+    return binding.findProject(cwd) === undefined ? binding.resolveProject({ cwd, fallback: true }) : undefined;
   } catch {
     return undefined;
   }
