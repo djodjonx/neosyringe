@@ -4,6 +4,7 @@
   "description": "Graph visualization utilities for NeoSyringe",
   "type": "module",
   "license": "MIT",
+  "sideEffects": false,
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",
   "types": "dist/index.d.mts",

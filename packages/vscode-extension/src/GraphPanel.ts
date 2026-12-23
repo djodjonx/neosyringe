@@ -2,10 +2,10 @@ import { randomBytes } from 'node:crypto';
 import * as path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import * as vscode from 'vscode';
-// The "." entry of @djodjonx/neosyringe-ui pulls the analyzer and TypeScript into the host bundle.
-import { buildProjectHtml } from '../../ui/src/html';
+// The "." entry also exports the serializer: `sideEffects: false` of the package keeps the compiler out of the host bundle.
+import { buildProjectHtml } from '@djodjonx/neosyringe-ui';
 import type { AnalysisAnswer, AnalysisFailure, AnalysisRequest, AnalysisResult, AnalysisSuccess } from './analysis';
-import { diagnostics, outputChannel } from './extension';
+import { diagnostics, outputChannel } from './hostOutput';
 
 const ANALYZING = '<p style="font-family:system-ui;padding:24px;background:#1e1e2e;color:#cdd6f4">Analyzing…</p>';
 

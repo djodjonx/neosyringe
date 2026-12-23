@@ -61,107 +61,78 @@ export function buildStandaloneHtml(graphs: SerializableGraph[]): string {
   return buildProjectHtml([{ projectName: 'Containers', graphs }]);
 }
 
-/**
- * Builds a full-featured HTML page with sidebar navigation by project,
- * tabbed containers, interactive Cytoscape graph, stats bar and legend.
- * 
- * @param scriptUri - If provided, the main JS is loaded from this URI (VSCode WebView).
- *                    If omitted, the JS is inlined (CLI/browser use).
- */
-export function buildProjectHtml(projects: ProjectGraphs[], nonce?: string, cspSource?: string, scriptUri?: string, cytoscapeUri?: string): string {
-  const nonEmpty = projects.filter(p => p.graphs.length > 0);
-  const totalContainers = nonEmpty.reduce((s, p) => s + p.graphs.length, 0);
-  const totalPackages = nonEmpty.length;
+/** The nodes of a container, then one ghost node per dependency the container does not hold. */
+function nodesData(g: SerializableGraph) {
+  const nodeIds = new Set(g.nodes.map(n => n.tokenId));
 
-  const projectData = nonEmpty.map(p => ({
+  const nodes = g.nodes.map(n => ({
+    id: n.tokenId,
+    label: stripHash(n.tokenId),
+    lifecycle: n.lifecycle,
+    type: n.type,
+    isRoot: g.roots.includes(n.tokenId),
+    isParent: n.type === 'parent',
+  }));
+
+  // Add ghost nodes for dependencies that don't exist in this graph
+  const ghostIds = new Set<string>();
+  for (const n of g.nodes) {
+    for (const dep of n.dependencies) {
+      if (!nodeIds.has(dep) && !ghostIds.has(dep)) {
+        ghostIds.add(dep);
+        nodes.push({ id: dep, label: stripHash(dep), lifecycle: 'singleton', type: 'parent', isRoot: false, isParent: true });
+      }
+    }
+  }
+  return { nodes, ghosts: ghostIds.size };
+}
+
+/** What the page script reads for one container. */
+function containerData(g: SerializableGraph) {
+  const { nodes, ghosts } = nodesData(g);
+
+  const edges = g.nodes.flatMap(n =>
+    n.dependencies.map(dep => ({
+      source: n.tokenId,
+      target: dep,
+      optional: n.optionalDependencies.includes(dep),
+    }))
+  );
+
+  const localNodes = g.nodes.filter(n => n.type !== 'parent');
+  return {
+    name: containerDisplayName(g),
+    appName: g.containerName ?? null,
+    sourcePath: g.sourceFileName ?? null,
+    nodes,
+    edges,
+    stats: {
+      total: localNodes.length,
+      singleton: localNodes.filter(n => n.lifecycle === 'singleton').length,
+      transient: localNodes.filter(n => n.lifecycle === 'transient').length,
+      factory: localNodes.filter(n => n.type === 'factory').length,
+      value: localNodes.filter(n => n.type === 'value').length,
+      parent: g.nodes.filter(n => n.type === 'parent').length + ghosts,
+    },
+  };
+}
+
+/** The JSON of the data script tag: no `<` or `>`, so a name never closes the tag. */
+function pageData(projects: ProjectGraphs[]): string {
+  const projectData = projects.map(p => ({
     name: p.projectName,
     containers: p.graphs
       .filter(g => g.nodes.length > 0) // skip empty containers
-      .map(g => {
-        const nodeIds = new Set(g.nodes.map(n => n.tokenId));
-
-        const nodes = g.nodes.map(n => ({
-          id: n.tokenId,
-          label: stripHash(n.tokenId),
-          lifecycle: n.lifecycle,
-          type: n.type,
-          isRoot: g.roots.includes(n.tokenId),
-          isParent: n.type === 'parent',
-        }));
-
-        // Add ghost nodes for dependencies that don't exist in this graph
-        const ghostIds = new Set<string>();
-        for (const n of g.nodes) {
-          for (const dep of n.dependencies) {
-            if (!nodeIds.has(dep) && !ghostIds.has(dep)) {
-              ghostIds.add(dep);
-              nodes.push({ id: dep, label: stripHash(dep), lifecycle: 'singleton', type: 'parent', isRoot: false, isParent: true });
-            }
-          }
-        }
-
-        const edges = g.nodes.flatMap(n =>
-          n.dependencies.map(dep => ({
-            source: n.tokenId,
-            target: dep,
-            optional: n.optionalDependencies.includes(dep),
-          }))
-        );
-
-        const localNodes = g.nodes.filter(n => n.type !== 'parent');
-        return {
-          name: containerDisplayName(g),
-          appName: g.containerName ?? null,
-          sourcePath: g.sourceFileName ?? null,
-          nodes,
-          edges,
-          stats: {
-            total: localNodes.length,
-            singleton: localNodes.filter(n => n.lifecycle === 'singleton').length,
-            transient: localNodes.filter(n => n.lifecycle === 'transient').length,
-            factory: localNodes.filter(n => n.type === 'factory').length,
-            value: localNodes.filter(n => n.type === 'value').length,
-            parent: g.nodes.filter(n => n.type === 'parent').length + ghostIds.size,
-          },
-        };
-      }),
+      .map(containerData),
   }));
 
-  const dataJson = JSON.stringify(projectData)
+  return JSON.stringify(projectData)
     .replace(/</g, '\\u003c')
     .replace(/>/g, '\\u003e');
+}
 
-  const n = nonce ?? getNonce();
-
-  // When a scriptUri is provided (VSCode WebView), load JS as external file.
-  // Otherwise inline it (CLI/browser). Every script is pinned to the nonce.
-  const scriptSrc = `'nonce-${n}'`;
-  const nonceAttr = ` nonce="${n}"`;
-
-  // Inline path (CLI/browser) must declare `DATA` itself by reading the JSON
-  // script tag below — buildMainJs() alone assumes `DATA` already exists as a
-  // global, which is only true for the VSCode WebView path (buildWebviewScript
-  // is loaded as a separate <script src>, after the JSON tag has parsed).
-  const mainScript = scriptUri
-    ? `<script${nonceAttr} src="${scriptUri}"></script>`
-    : `<script${nonceAttr}>${buildWebviewScript()}</script>`;
-
-  const dataScript = `<script${nonceAttr} type="application/json" id="neosyringe-data">${dataJson}</script>`;
-
-  // Local bundle URI (the extension) or the library inlined in the page.
-  const cytoscapeScripts = cytoscapeUri
-    ? `<script${nonceAttr} src="${cytoscapeUri}"></script>`
-    : `<script${nonceAttr}>${graphLibrary()}</script>`;
-
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${scriptSrc}; style-src 'unsafe-inline'; img-src data: blob:;">
-  <title>NeoSyringe — Dependency Graph</title>
-  ${cytoscapeScripts}
-  <style>
+/** The style of the page. */
+const PAGE_STYLE = `  <style>
     *{box-sizing:border-box;margin:0;padding:0}
     body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#1e1e2e;color:#cdd6f4;height:100vh;display:flex;flex-direction:column;overflow:hidden}
     .topbar{background:#181825;border-bottom:1px solid #313244;padding:8px 16px;display:flex;align-items:center;gap:10px;flex-shrink:0}
@@ -210,9 +181,11 @@ export function buildProjectHtml(projects: ProjectGraphs[], nonce?: string, cspS
     .statsbar{background:#181825;border-top:1px solid #313244;padding:5px 16px;display:flex;gap:18px;font-size:11px;color:#585b70;flex-shrink:0;overflow-x:auto}
     .stat b{color:#cdd6f4}
     .empty{display:flex;align-items:center;justify-content:center;height:100%;color:#585b70;font-size:13px}
-  </style>
-</head>
-<body>
+  </style>`;
+
+/** Top bar, sidebar, legend and the empty areas the script fills. */
+function pageBody(totalPackages: number, totalContainers: number): string {
+  return `<body>
 <div class="topbar">
   <div class="topbar-logo">N</div>
   <div class="topbar-title">NeoSyringe</div>
@@ -247,7 +220,56 @@ export function buildProjectHtml(projects: ProjectGraphs[], nonce?: string, cspS
     </div>
     <div class="statsbar" id="statsbar"></div>
   </div>
-</div>
+</div>`;
+}
+
+/**
+ * Builds a full-featured HTML page with sidebar navigation by project,
+ * tabbed containers, interactive Cytoscape graph, stats bar and legend.
+ * 
+ * @param scriptUri - If provided, the main JS is loaded from this URI (VSCode WebView).
+ *                    If omitted, the JS is inlined (CLI/browser use).
+ */
+export function buildProjectHtml(projects: ProjectGraphs[], nonce?: string, cspSource?: string, scriptUri?: string, cytoscapeUri?: string): string {
+  const nonEmpty = projects.filter(p => p.graphs.length > 0);
+  const totalContainers = nonEmpty.reduce((s, p) => s + p.graphs.length, 0);
+  const totalPackages = nonEmpty.length;
+
+  const dataJson = pageData(nonEmpty);
+
+  const n = nonce ?? getNonce();
+
+  // When a scriptUri is provided (VSCode WebView), load JS as external file.
+  // Otherwise inline it (CLI/browser). Every script is pinned to the nonce.
+  const scriptSrc = `'nonce-${n}'`;
+  const nonceAttr = ` nonce="${n}"`;
+
+  // Inline path (CLI/browser) must declare `DATA` itself by reading the JSON
+  // script tag below — buildMainJs() alone assumes `DATA` already exists as a
+  // global, which is only true for the VSCode WebView path (buildWebviewScript
+  // is loaded as a separate <script src>, after the JSON tag has parsed).
+  const mainScript = scriptUri
+    ? `<script${nonceAttr} src="${scriptUri}"></script>`
+    : `<script${nonceAttr}>${buildWebviewScript()}</script>`;
+
+  const dataScript = `<script${nonceAttr} type="application/json" id="neosyringe-data">${dataJson}</script>`;
+
+  // Local bundle URI (the extension) or the library inlined in the page.
+  const cytoscapeScripts = cytoscapeUri
+    ? `<script${nonceAttr} src="${cytoscapeUri}"></script>`
+    : `<script${nonceAttr}>${graphLibrary()}</script>`;
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${scriptSrc}; style-src 'unsafe-inline'; img-src data: blob:;">
+  <title>NeoSyringe — Dependency Graph</title>
+  ${cytoscapeScripts}
+${PAGE_STYLE}
+</head>
+${pageBody(totalPackages, totalContainers)}
 ${dataScript}
 ${mainScript}
 </body>
@@ -260,8 +282,8 @@ export function buildWebviewScript(): string {
 ${buildMainJs()}`;
 }
 
-function buildMainJs(): string {
-  return `
+/** State, error display and node colours. */
+const STATE_SCRIPT = `
 let activePkg = 0, activeTab = 0, cy = null;
 
 window.onerror = function(msg, src, line) {
@@ -282,7 +304,10 @@ function nodeColor(n) {
   return NODE_COLORS[n.lifecycle] || NODE_COLORS.singleton;
 }
 
-function renderSidebar() {
+`;
+
+/** Sidebar, tabs and the graph card of the selected container. */
+const NAVIGATION_SCRIPT = `function renderSidebar() {
   const el = document.getElementById('pkg-list');
   if (!el) return;
   if (!DATA || DATA.length === 0) {
@@ -339,7 +364,10 @@ function renderGraph() {
   }
 }
 
-function buildCytoscape(container, c) {
+`;
+
+/** The Cytoscape graph of one container. */
+const GRAPH_SCRIPT = `function buildCytoscape(container, c) {
   // Group parent-type nodes under a compound parent container node
   const hasParents = c.nodes.some(n => n.isParent);
   const parentGroupId = '__parent_container__';
@@ -439,7 +467,10 @@ function buildCytoscape(container, c) {
   });
 }
 
-let vscodeApi = null;
+`;
+
+/** Detail panel, stats bar and selection. */
+const PANEL_SCRIPT = `let vscodeApi = null;
 try { vscodeApi = typeof acquireVsCodeApi !== 'undefined' ? acquireVsCodeApi() : null; } catch(e) {}
 function openFile(path) { if (vscodeApi) vscodeApi.postMessage({ command: 'openFile', path }); }
 
@@ -480,7 +511,10 @@ function render() { renderSidebar(); renderTabs(); renderGraph(); renderStats();
 function shortName(n) { const p = n.split('/'); return p.length > 1 ? p.slice(-2).join('/') : n; }
 function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
-// Event delegation — avoids inline onclick handlers blocked by CSP
+`;
+
+/** Clicks, messages of the extension and the first render. */
+const EVENT_SCRIPT = `// Event delegation — avoids inline onclick handlers blocked by CSP
 document.addEventListener('click', function(e) {
   const t = e.target.closest('[data-pkg],[data-tab],[data-action]');
   if (!t) return;
@@ -513,4 +547,7 @@ window.addEventListener('message', function(e) {
 
 render();
 `;
+
+function buildMainJs(): string {
+  return `${STATE_SCRIPT}${NAVIGATION_SCRIPT}${GRAPH_SCRIPT}${PANEL_SCRIPT}${EVENT_SCRIPT}`;
 }

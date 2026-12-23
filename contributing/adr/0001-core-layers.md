@@ -26,6 +26,10 @@ Core is cut into layers, lowest first. A layer may import itself and the layers 
 - Host packages (`cli`, `lsp`, `neosyringe`, `ui`, `unplugin`, `vscode-extension`) import core only through its public
   sub-paths: `@djodjonx/neosyringe-core/analyzer`, `/context`, `/generator`. Anything else is a `host -> core internals`
   violation.
+- No package enters another by path. A relative specifier that leaves its package for another folder of `packages/` is a
+  `package -> package by path` violation, for every package, core included: a package is imported by its name. It is read
+  on the path, so a target that is not scanned (`dist`, `.js`) counts too. An import that is already
+  `host -> core internals` keeps that rule only.
 - A production file of `packages/core/src` that is in no layer fails the check (`unlayeredFiles`). A layer is a folder
   or a single file, the longest prefix decides. An import from or into an unlayered core file is a violation too, on top
   of `unlayeredFiles`: `<layer> -> unlayered`, `unlayered -> <layer>`, `unlayered -> unlayered`.
@@ -35,7 +39,8 @@ Core is cut into layers, lowest first. A layer may import itself and the layers 
 
 Imports: `import`, `import type`, `export ... from`, `import x = require()`, dynamic `import('x')` and import types
 `import('x').T` all count, type or value alike. A relative specifier resolves to a scanned file (the path, `.js` read
-as `.ts`, `<path>.ts`, `<path>/index.ts`). One edge per imported module, however many statements import it.
+as `.ts`, `<path>.ts`, `<path>/index.ts`). One edge per imported module, however many statements import it. The path
+rule alone needs no scanned target: its `to` is the scanned file, else the normalized path.
 
 Run-time loads feed the typescript rule only, not the layer rules or the cycles: a literal `typescript` or
 `typescript/<sub>` given to `require`, to `createRequire(..)` directly, or to a variable initialised with
@@ -50,8 +55,8 @@ computed specifier, and reflective reads (`Reflect.get`, element access).
 
 Report (`measure(root)`, printed by `--json`, stored sorted in `architecture/baseline.json`):
 
-- `layerViolations`: `{from, to, rule}`, `rule` is `<layer> -> <layer>` (a side in no layer reads `unlayered`) or
-  `host -> core internals`.
+- `layerViolations`: `{from, to, rule}`, `rule` is `<layer> -> <layer>` (a side in no layer reads `unlayered`),
+  `host -> core internals` or `package -> package by path`.
 - `typescriptImports`, `unlayeredFiles`: files.
 - `globalCompilerReads`: `TSContext.ts` property reads (the class imported from `TSContext.ts` or from
   `@djodjonx/neosyringe-core/context`, local alias followed), and each destructuring that takes `ts` out of it

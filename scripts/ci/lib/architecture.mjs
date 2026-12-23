@@ -7,6 +7,9 @@
 // specifier resolves to a scanned file: the path itself, with `.js`/`.mjs` read as `.ts`, `<path>.ts`, or
 // `<path>/index.ts`. A specifier that resolves to no scanned file is not an edge. Entries are repo-relative posix paths.
 //
+// `package -> package by path` is the one rule read on the path: a relative specifier that enters another folder of
+// `packages/` breaks it, whether its target is scanned or not (`dist`, `.js`). `host -> core internals` wins over it.
+//
 // A run-time load feeds the typescript rule only: a literal `typescript` or `typescript/<sub>` given to `require`, to
 // `createRequire(..)` or to a variable initialised with `createRequire(..)` (name matched per file), `createRequire`
 // also under an import alias or as a member of a namespace or default import of `module`/`node:module`. A compiler
@@ -124,8 +127,10 @@ function loadsTypescript(sourceFile) {
   return calls.some((callee) => (ts.isIdentifier(callee) ? loaders.has(callee.text) : isCreateRequireCall(callee)));
 }
 
+const relativePath = (from, specifier) => path.posix.normalize(path.posix.join(path.posix.dirname(from), specifier));
+
 function resolveRelative(from, specifier, fileSet) {
-  const base = path.posix.normalize(path.posix.join(path.posix.dirname(from), specifier));
+  const base = relativePath(from, specifier);
   const candidates = [base, base.replace(/\.m?js$/, '.ts'), `${base}.ts`, `${base}/index.ts`];
   return candidates.find((candidate) => fileSet.has(candidate)) ?? null;
 }
@@ -421,12 +426,18 @@ export function measure(root) {
     if (isCore && !layer) unlayeredFiles.push(file);
 
     let importsTypescript = loadsTypescript(sourceFile);
+    // Targets of the path rule: two spellings of one module are one entry.
+    const byPath = new Set();
     // One edge per imported module, however many statements import it.
     for (const specifier of new Set(moduleSpecifiers(sourceFile))) {
       if (isTypescriptSpecifier(specifier)) {
         importsTypescript = true;
       } else if (specifier.startsWith('.')) {
         const target = resolveRelative(file, specifier, fileSet);
+        const reached = target ?? relativePath(file, specifier);
+        const coreInternals = isHost && target !== null && packageOf(target) === 'core' && !publicFiles.has(target);
+        const [top, folder] = reached.split('/');
+        if (top === 'packages' && folder !== undefined && folder !== pack && !coreInternals) byPath.add(reached);
         if (!target) continue;
         if (packageOf(target) === pack) {
           if (!edgesByPackage.has(pack)) edgesByPackage.set(pack, new Map());
@@ -439,7 +450,7 @@ export function measure(root) {
           if (!layer || !targetLayer || (targetLayer !== layer && !layer.imports.includes(targetLayer.name))) {
             layerViolations.push({ from: file, to: target, rule: `${layer?.name ?? 'unlayered'} -> ${targetLayer?.name ?? 'unlayered'}` });
           }
-        } else if (isHost && packageOf(target) === 'core' && !publicFiles.has(target)) {
+        } else if (coreInternals) {
           layerViolations.push({ from: file, to: target, rule: 'host -> core internals' });
         }
       } else if (isHost && (specifier === core || specifier.startsWith(`${core}/`))) {
@@ -447,6 +458,7 @@ export function measure(root) {
         if (!Object.hasOwn(map.hosts.corePublic, sub)) layerViolations.push({ from: file, to: specifier, rule: 'host -> core internals' });
       }
     }
+    for (const to of byPath) layerViolations.push({ from: file, to, rule: 'package -> package by path' });
     if (importsTypescript && !map.typescript.allowed.some((place) => underPath(file, place))) typescriptImports.push(file);
 
     const reads = contextReads(contextNames(file, sourceFile, map, fileSet), sourceFile);
