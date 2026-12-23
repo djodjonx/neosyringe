@@ -37,7 +37,7 @@ export interface TransformHost {
   addWatchFile?(file: string): void;
   warn?(message: string): void;
   /** Rollup and Vite throw from it. esbuild records the error and returns. Absent: the hook runs with no bundler context. */
-  error?(error: { message: string; id: string; loc: BuildLocation; analysisErrors?: AnalysisError[]; meta?: unknown }): void;
+  error?(error: { message: string; id: string; loc?: BuildLocation; analysisErrors?: AnalysisError[]; meta?: unknown }): void;
 }
 
 export interface BundlerLoaderContext {
@@ -253,6 +253,25 @@ function recordDependencies(host: PluginHost, context: TransformHost, id: string
   }
 }
 
+/** The configuration file of the project, as the session finds it. No content is read: a file that does not parse is found. */
+function configPathOf(host: PluginHost): string | undefined {
+  return host.project ? path.resolve(rootDir(host), host.project) : bindingOf().findProject(rootDir(host));
+}
+
+/** A failure is often fixed in the configuration: a transform that fails watches its chain, or a watch build never runs again. */
+function watchConfiguration(host: PluginHost, context: TransformHost): void {
+  const configPath = configPathOf(host);
+  if (configPath === undefined) return;
+  let files: string[];
+  try {
+    files = readChainOf(configPath);
+  } catch {
+    // A file that does not parse names no chain.
+    files = [configPath];
+  }
+  for (const file of files) context?.addWatchFile?.(canonicalPath(file));
+}
+
 /** The compilation of a file that carries a marker. */
 function compileFile(host: PluginHost, context: TransformHost, file: SourceFileRead, id: string): ReturnType<typeof runCompilationSession> {
   return runCompilationSession({
@@ -297,7 +316,13 @@ export function transformModule(host: PluginHost, context: TransformHost, code: 
     return undefined;
   }
 
-  const output = compileFile(host, context, file, id);
+  let output: ReturnType<typeof compileFile>;
+  try {
+    output = compileFile(host, context, file, id);
+  } catch (error) {
+    watchConfiguration(host, context);
+    throw error;
+  }
   if (output.code === code && output.map == null) {
     guardDevUsage(host, context, file);
     return undefined;
@@ -322,6 +347,17 @@ function recordEsbuildErrors(host: PluginHost, context: TransformHost, failure: 
   }
 }
 
+/**
+ * esbuild drops the watch list of a hook that throws. It reads a tsconfig itself, not a `deno.json`: the failure of such a
+ * project is recorded and the code returned, so the watch of the `deno.json` stays.
+ */
+function recordedForDenoWatch(host: PluginHost, context: TransformHost, error: unknown, id: string): boolean {
+  if (host.framework !== 'esbuild' || typeof context?.error !== 'function') return false;
+  if (!(error instanceof Error) || !/^deno\.jsonc?$/.test(path.basename(configPathOf(host) ?? ''))) return false;
+  context.error({ message: error.message, id, meta: error });
+  return true;
+}
+
 /** The `transform` hook of a bundler that has one: the module, and the failure told to the bundler. */
 export function transformHook(host: PluginHost, context: TransformHost, code: string, id: string) {
   try {
@@ -329,7 +365,10 @@ export function transformHook(host: PluginHost, context: TransformHost, code: st
   } catch (error) {
     // Set before `this.error`: Rollup and Vite throw from it, and buildEnd must not add usage errors about this file.
     host.flags.transformFailed = true;
-    if (!isNeoBuildError(error) || typeof context?.error !== 'function') throw error;
+    if (!isNeoBuildError(error) || typeof context?.error !== 'function') {
+      if (recordedForDenoWatch(host, context, error, id)) return { code, map: null };
+      throw error;
+    }
     if (host.framework === 'esbuild') {
       recordEsbuildErrors(host, context, error, id);
       return { code, map: null };
