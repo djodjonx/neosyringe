@@ -1,6 +1,5 @@
-import { createRequire } from 'node:module';
 import * as path from 'node:path';
-import { selectBinding, type SelectedBinding } from '@djodjonx/neosyringe-core/context';
+import { installedCompiler, selectBinding, type SelectedBinding } from '@djodjonx/neosyringe-core/context';
 
 type Installed = NonNullable<Parameters<typeof selectBinding>[0]>;
 
@@ -13,29 +12,19 @@ export interface CompilerChoice {
 
 /**
  * The TypeScript of the workspace folder, resolved from its `package.json` as Node would for a file there, with the modules of
- * TypeScript 7.1 read from the same folder. The bundled worker has no `import.meta.url` that names it: `native` says where they are.
+ * TypeScript 7.1 read from the same folder. The bundled worker has no `import.meta.url` that names it: `from` says where they are.
  */
 function workspaceTypeScript(workspaceRoot: string): Installed | undefined {
-  const load = createRequire(path.join(workspaceRoot, 'package.json'));
+  const from = path.join(workspaceRoot, 'package.json');
   let compiler: unknown;
   try {
-    compiler = load('typescript');
+    compiler = installedCompiler(from);
   } catch {
     return undefined;
   }
   const version = typeof compiler === 'object' && compiler !== null ? Reflect.get(compiler, 'version') : undefined;
   if (typeof version !== 'string') return undefined;
-  return {
-    version,
-    module: compiler as Installed['module'],
-    native: () => ({
-      version,
-      sync: load('typescript/sync'),
-      ast: load('typescript/ast'),
-      is: load('typescript/ast/is'),
-      fs: load('typescript/fs'),
-    }),
-  };
+  return { version, module: compiler as Installed['module'], from };
 }
 
 function shipped(why: string | undefined): CompilerChoice {

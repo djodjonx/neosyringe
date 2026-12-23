@@ -35,6 +35,14 @@ Imports: `import`, `import type`, `export ... from`, `import x = require()`, dyn
 `import('x').T` all count, type or value alike. A relative specifier resolves to a scanned file (the path, `.js` read
 as `.ts`, `<path>.ts`, `<path>/index.ts`). One edge per imported module, however many statements import it.
 
+Run-time loads feed the typescript rule only, not the layer rules or the cycles: a literal `typescript` or
+`typescript/<sub>` given to `require`, to `createRequire(..)` directly, or to a variable initialised with
+`createRequire(..)` (the name is matched per file). `createRequire` is also followed under an import alias
+(`createRequire as r`) and as a member of a namespace or default import of `module` or `node:module`.
+
+Not seen: any other form of load or read (a later assignment of the loader, a loader passed around or wrapped), a
+computed specifier, and reflective reads (`Reflect.get`, element access).
+
 `architecture/map.json`: `record` (path of this record), `layers[]` (`name`, `paths`, `imports`, lowest first),
 `typescript.allowed` (files or folders), `hosts` (`packages`, `corePackage`, `corePublic`: sub-path -> core file).
 
@@ -44,8 +52,10 @@ Report (`measure(root)`, printed by `--json`, stored sorted in `architecture/bas
   `host -> core internals`.
 - `typescriptImports`, `unlayeredFiles`: files.
 - `globalCompilerReads`: `TSContext.ts` property reads (the class imported from `TSContext.ts` or from
-  `@djodjonx/neosyringe-core/context`, local alias followed). `ambientRootReads`: `projectRoot`, `knownProjectRoot`,
-  `runWithProjectRoot` read the same way. Code reads only: comments do not count.
+  `@djodjonx/neosyringe-core/context`, local alias followed), and each destructuring that takes `ts` out of it
+  (`const { ts } = TSContext`, `({ ts: compiler } = TSContext)`), one read each. `ambientRootReads`: `projectRoot`,
+  `knownProjectRoot`, `runWithProjectRoot` read as a property (a destructuring of them is not counted). Code reads only:
+  comments do not count.
 - `longFunctions`: more than 100 lines, from the first token (JSDoc and trivia out, decorators in) to the end.
   `wideFunctions`: more than 5 parameters (`this` out, rest, destructured and constructor parameter properties count
   as one each). Functions, arrows, methods, constructors and accessors with a body; overload signatures, interface
