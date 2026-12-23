@@ -1,0 +1,252 @@
+const DATA = JSON.parse(document.getElementById('neosyringe-data').textContent || '[]');
+
+let activePkg = 0, activeTab = 0, cy = null;
+
+window.onerror = function(msg, src, line) {
+  const el = document.getElementById('graph-area');
+  if (el) el.innerHTML = '<div style="padding:20px;color:#f38ba8;font-family:monospace;font-size:12px"><b>JS Error:</b> ' + esc(msg) + '<br>Line: ' + esc(line) + '</div>';
+};
+
+const NODE_COLORS = {
+  singleton: { bg: '#a6e3a1', border: '#79c47c', text: '#1e1e2e' },
+  transient:  { bg: '#89b4fa', border: '#5b9ef7', text: '#1e1e2e' },
+  factory:    { bg: '#fab387', border: '#f08040', text: '#1e1e2e' },
+  value:      { bg: '#6c7086', border: '#45475a', text: '#cdd6f4' },
+};
+
+function nodeColor(n) {
+  if (n.type === 'factory') return NODE_COLORS.factory;
+  if (n.type === 'value') return NODE_COLORS.value;
+  return NODE_COLORS[n.lifecycle] || NODE_COLORS.singleton;
+}
+
+function renderSidebar() {
+  const el = document.getElementById('pkg-list');
+  if (!el) return;
+  if (!DATA || DATA.length === 0) {
+    el.innerHTML = '<div style="padding:10px 14px;color:#f38ba8;font-size:11px">No containers found</div>';
+    return;
+  }
+  el.innerHTML = DATA.map((p, i) =>
+    '<div class="pkg-item ' + (i===activePkg?'active':'') + '" data-pkg="' + i + '">' +
+    '<span style="font-size:12px">📦</span>' +
+    '<span class="pkg-name" title="' + esc(p.name) + '">' + esc(shortName(p.name)) + '</span>' +
+    '<span class="pkg-badge">' + p.containers.length + '</span></div>'
+  ).join('');
+}
+
+function renderTabs() {
+  const pkg = DATA[activePkg];
+  if (!pkg) return;
+  document.getElementById('tabs').innerHTML = pkg.containers.map((c, i) =>
+    '<button class="tab ' + (i===activeTab?'active':'') + '" data-tab="' + i + '">' + esc(c.name) + '</button>'
+  ).join('');
+}
+
+function renderGraph() {
+  const pkg = DATA[activePkg];
+  const c = pkg && pkg.containers[activeTab];
+  closeDetail();
+  if (!c || c.nodes.length === 0) {
+    document.getElementById('graph-area').innerHTML = '<div class="empty">No services found</div>';
+    return;
+  }
+
+  const shortPath = c.sourcePath ? c.sourcePath.replace(/.*\/(packages|src|apps)\//, '$1/') : null;
+  const fileLink = c.sourcePath
+    ? '<span class="file-link" data-path="' + esc(c.sourcePath) + '" data-action="openFile">' + esc(shortPath) + ' ↗</span>'
+    : '';
+  const localCount = c.nodes.filter(n => !n.isParent).length;
+  const titleHtml =
+    '<div class="graph-card-title">' +
+    (c.appName ? '<span class="cname">' + esc(c.appName) + '</span><span class="sep">/</span>' : '') +
+    '<span class="varname">' + esc(c.name) + '</span>' +
+    '<span style="color:#585b70;font-weight:400;font-size:10px;margin-left:4px">· ' + c.stats.total + ' service' + (c.stats.total!==1?'s':'') + '</span>' +
+    (fileLink ? '<span style="margin-left:auto">' + fileLink + '</span>' : '') +
+    '</div>';
+
+  document.getElementById('graph-area').innerHTML =
+    '<div class="graph-card" style="height:100%;display:flex;flex-direction:column">' + titleHtml + '<div id="cy-inner" style="flex:1;min-height:0"></div></div>';
+
+  try {
+    const cyEl = document.getElementById('cy-inner');
+    if (!cyEl) { document.getElementById('graph-area').innerHTML = '<div style="padding:20px;color:#f38ba8">Error: cy-inner not found</div>'; return; }
+    buildCytoscape(cyEl, c);
+  } catch(err) {
+    document.getElementById('graph-area').innerHTML = '<div style="padding:20px;color:#f38ba8;font-family:monospace;font-size:12px"><b>Graph Error:</b><br>' + esc(String(err)) + '</div>';
+  }
+}
+
+function buildCytoscape(container, c) {
+  // Group parent-type nodes under a compound parent container node
+  const hasParents = c.nodes.some(n => n.isParent);
+  const parentGroupId = '__parent_container__';
+
+  const elements = [];
+
+  // Compound parent group node (if there are parent nodes)
+  if (hasParents) {
+    elements.push({ data: {
+      id: parentGroupId,
+      label: 'Parent Container',
+      isGroup: true,
+    }});
+  }
+
+  elements.push(
+    ...c.nodes.map(n => {
+      const col = nodeColor(n);
+      return { data: {
+        id: n.id, label: n.label, lifecycle: n.lifecycle, type: n.type,
+        isParent: n.isParent || false,
+        bgColor: col.bg, borderColor: col.border, textColor: col.text,
+        parent: (n.isParent && hasParents) ? parentGroupId : undefined,
+      }};
+    }),
+    ...c.edges.map((e, i) => ({
+      data: { id: 'e' + i, source: e.source, target: e.target, optional: e.optional }
+    }))
+  );
+
+  // Always use dagre LR — better for DI dependency chains
+  const layout = { name: 'dagre', rankDir: 'LR', rankSep: 80, nodeSep: 30, edgeSep: 20, padding: 32 };
+
+  if (cy) cy.destroy();
+  cy = cytoscape({
+    container,
+    elements,
+    style: [
+      { selector: 'node', style: {
+        'label': 'data(label)', 'background-color': 'data(bgColor)',
+        'border-color': 'data(borderColor)', 'border-width': 2,
+        'color': 'data(textColor)', 'font-size': 11,
+        'font-family': '-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif',
+        'text-valign': 'center', 'text-halign': 'center', 'padding': '8px',
+        'width': 'label', 'height': 'label', 'shape': 'round-rectangle',
+        'text-wrap': 'wrap', 'text-max-width': 160, 'cursor': 'pointer',
+      }},
+      { selector: '#' + parentGroupId, style: {
+        'label': 'Parent Container',
+        'background-color': '#1e1e2e',
+        'border-color': '#cba6f7',
+        'border-width': 2,
+        'border-style': 'dashed',
+        'color': '#cba6f7',
+        'font-size': 12,
+        'font-weight': 'bold',
+        'text-valign': 'top',
+        'text-halign': 'center',
+        'text-margin-y': -8,
+        'padding': '20px',
+        'shape': 'round-rectangle',
+      }},
+      { selector: 'node[?isParent]', style: { 'border-style': 'dashed', 'border-width': 1.5, 'opacity': 0.7, 'font-style': 'italic' }},
+      { selector: 'node:selected', style: { 'border-width': 3, 'border-color': '#f38ba8' } },
+      { selector: 'edge', style: {
+        'width': 1.5, 'line-color': '#45475a', 'target-arrow-color': '#45475a',
+        'target-arrow-shape': 'triangle', 'curve-style': 'bezier', 'arrow-scale': 0.8,
+      }},
+      { selector: 'edge[?optional]', style: {
+        'line-style': 'dashed', 'line-dash-pattern': [6, 3],
+        'line-color': '#585b70', 'target-arrow-color': '#585b70',
+      }},
+      { selector: '.highlighted', style: { 'background-color': '#f38ba8', 'border-color': '#e53e6a' } },
+    ],
+    layout,
+    wheelSensitivity: 0.3,
+  });
+
+  cy.one('layoutstop', function() { cy.fit(undefined, 32); });
+
+  cy.on('tap', 'node', function(e) {
+    if (e.target.data('isGroup')) return; // don't show detail for compound group
+    const n = e.target.data();
+    showDetail(n, c);
+    cy.edges().style({ 'line-color': '#45475a', 'target-arrow-color': '#45475a' });
+    cy.elements().removeClass('highlighted');
+    e.target.addClass('highlighted');
+    cy.edges('[source = "' + n.id + '"]').style({ 'line-color': '#f38ba8', 'target-arrow-color': '#f38ba8' });
+    cy.edges('[target = "' + n.id + '"]').style({ 'line-color': '#cba6f7', 'target-arrow-color': '#cba6f7' });
+  });
+  cy.on('tap', function(e) {
+    if (e.target === cy) {
+      closeDetail();
+      cy.elements().removeClass('highlighted');
+      cy.edges().style({ 'line-color': '#45475a', 'target-arrow-color': '#45475a' });
+    }
+  });
+}
+
+let vscodeApi = null;
+try { vscodeApi = typeof acquireVsCodeApi !== 'undefined' ? acquireVsCodeApi() : null; } catch(e) {}
+function openFile(path) { if (vscodeApi) vscodeApi.postMessage({ command: 'openFile', path }); }
+
+function showDetail(n) {
+  document.getElementById('d-name').textContent = n.label;
+  const badge = document.getElementById('d-badge');
+  const cls = n.type === 'factory' ? 'factory' : n.type === 'value' ? 'usevalue' : n.lifecycle;
+  badge.className = 'detail-badge badge-' + cls;
+  badge.textContent = n.type === 'alias' ? 'alias · ' + cls : cls;
+  const outgoing = cy.edges('[source = "' + n.id + '"]').length;
+  const incoming = cy.edges('[target = "' + n.id + '"]').length;
+  document.getElementById('d-deps').textContent = outgoing + ' dependenc' + (outgoing !== 1 ? 'ies' : 'y') + ' · required by ' + incoming;
+  document.getElementById('detail').classList.add('visible');
+}
+
+function closeDetail() {
+  const el = document.getElementById('detail');
+  if (el) el.classList.remove('visible');
+}
+function fitGraph() { if (cy) cy.fit(undefined, 24); }
+
+function renderStats() {
+  const c = DATA[activePkg]?.containers[activeTab];
+  if (!c) { document.getElementById('statsbar').innerHTML = ''; return; }
+  const s = c.stats;
+  document.getElementById('statsbar').innerHTML =
+    '<span class="stat">Local services: <b>' + s.total + '</b></span>' +
+    (s.singleton ? '<span class="stat">Singletons: <b>' + s.singleton + '</b></span>' : '') +
+    (s.transient  ? '<span class="stat">Transient: <b>' + s.transient + '</b></span>' : '') +
+    (s.factory    ? '<span class="stat">Factories: <b>' + s.factory + '</b></span>' : '') +
+    (s.value      ? '<span class="stat">useValue: <b>' + s.value + '</b></span>' : '') +
+    (s.parent     ? '<span class="stat" style="color:#585b70">From parent: <b style="color:#a6adc8">' + s.parent + '</b></span>' : '');
+}
+
+function selectPkg(i) { activePkg = i; activeTab = 0; render(); }
+function selectTab(i) { activeTab = i; renderTabs(); renderGraph(); renderStats(); }
+function render() { renderSidebar(); renderTabs(); renderGraph(); renderStats(); }
+function shortName(n) { const p = n.split('/'); return p.length > 1 ? p.slice(-2).join('/') : n; }
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+// Event delegation — avoids inline onclick handlers blocked by CSP
+document.addEventListener('click', function(e) {
+  const t = e.target.closest('[data-pkg],[data-tab],[data-action]');
+  if (!t) return;
+  if (t.dataset.pkg !== undefined) selectPkg(parseInt(t.dataset.pkg));
+  else if (t.dataset.tab !== undefined) selectTab(parseInt(t.dataset.tab));
+  else if (t.dataset.action === 'fit') fitGraph();
+  else if (t.dataset.action === 'refresh') { if (vscodeApi) vscodeApi.postMessage({ command: 'refresh' }); else location.reload(); }
+  else if (t.dataset.action === 'closeDetail') closeDetail();
+  else if (t.dataset.action === 'openFile') openFile(t.dataset.path);
+});
+
+// Handle messages from the extension (e.g. navigate to a specific container)
+window.addEventListener('message', function(e) {
+  const msg = e.data;
+  if (!msg) return;
+  if (msg.command === 'selectByPath' && msg.path) {
+    // Find the project and tab matching the given source path
+    for (let p = 0; p < DATA.length; p++) {
+      for (let t = 0; t < DATA[p].containers.length; t++) {
+        if (DATA[p].containers[t].sourcePath === msg.path) {
+          activePkg = p;
+          activeTab = t;
+          render();
+          return;
+        }
+      }
+    }
+  }
+});
+
+render();

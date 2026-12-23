@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-fixed-nonce'; style-src 'unsafe-inline'; img-src data: blob:;">
+  <title>NeoSyringe — Dependency Graph</title>
+  <script nonce="fixed-nonce" src="https://host/cytoscape.js"></script>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#1e1e2e;color:#cdd6f4;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+    .topbar{background:#181825;border-bottom:1px solid #313244;padding:8px 16px;display:flex;align-items:center;gap:10px;flex-shrink:0}
+    .topbar-logo{width:22px;height:22px;background:linear-gradient(135deg,#89b4fa,#cba6f7);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:11px;color:#1e1e2e;font-weight:900;flex-shrink:0}
+    .topbar-title{font-size:13px;font-weight:600;color:#cdd6f4}
+    .topbar-meta{font-size:11px;color:#585b70;margin-left:auto}
+    .btn{background:#313244;border:none;color:#89b4fa;padding:4px 10px;border-radius:4px;font-size:11px;cursor:pointer;transition:background .15s}
+    .btn:hover{background:#45475a}
+    .layout{display:flex;flex:1;overflow:hidden}
+    .sidebar{width:210px;background:#181825;border-right:1px solid #313244;display:flex;flex-direction:column;overflow:hidden;flex-shrink:0}
+    .sidebar-label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#585b70;padding:12px 14px 6px}
+    .pkg-item{padding:6px 12px 6px 14px;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:7px;border-left:2px solid transparent;color:#a6adc8;user-select:none}
+    .pkg-item:hover{background:#252535;color:#cdd6f4}
+    .pkg-item.active{background:#252535;border-left-color:#89b4fa;color:#cdd6f4}
+    .pkg-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+    .pkg-badge{background:#313244;color:#89b4fa;font-size:10px;padding:1px 6px;border-radius:10px;flex-shrink:0}
+    .pkg-item.active .pkg-badge{background:#89b4fa22}
+    .legend{margin-top:auto;padding:12px 14px;border-top:1px solid #313244}
+    .legend-title{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#585b70;margin-bottom:8px}
+    .legend-row{display:flex;align-items:center;gap:6px;font-size:11px;color:#a6adc8;margin-bottom:4px}
+    .dot{width:9px;height:9px;border-radius:2px;flex-shrink:0}
+    .d-si{background:#a6e3a1}.d-tr{background:#89b4fa}.d-fa{background:#fab387}.d-va{background:#585b70}
+    .main{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+    .tabs{background:#181825;border-bottom:1px solid #313244;display:flex;padding:0 12px;overflow-x:auto;flex-shrink:0;gap:2px}
+    .tab{padding:7px 14px;font-size:11px;cursor:pointer;color:#585b70;border:none;border-bottom:2px solid transparent;background:none;white-space:nowrap;transition:all .1s}
+    .tab:hover{color:#a6adc8}
+    .tab.active{color:#89b4fa;border-bottom-color:#89b4fa}
+    .graph-wrap{flex:1;display:flex;flex-direction:column;overflow:hidden}
+    .graph-area{flex:1;display:flex;flex-direction:column;padding:12px;background:#1e1e2e;overflow:hidden}
+    .graph-card{background:#181825;border:1px solid #313244;border-radius:8px;overflow:hidden;flex:1;display:flex;flex-direction:column}
+    .graph-card-title{font-size:11px;color:#585b70;font-weight:600;text-transform:uppercase;letter-spacing:.06em;padding:10px 16px;display:flex;align-items:center;gap:6px;border-bottom:1px solid #313244;background:#1e1e2e}
+    .cname{color:#a6adc8}.sep{color:#45475a;margin:0 2px}.varname{color:#cdd6f4}
+    .file-link{color:#89b4fa;cursor:pointer;font-size:10px;text-transform:none;letter-spacing:0;font-weight:400}
+    .file-link:hover{text-decoration:underline}
+    .file-path{color:#585b70;font-size:10px;text-transform:none;letter-spacing:0;font-weight:400}
+    .detail-panel{background:#181825;border-top:1px solid #313244;padding:8px 16px;font-size:12px;display:none;gap:14px;align-items:center;flex-shrink:0}
+    .detail-panel.visible{display:flex}
+    .detail-name{font-weight:600;color:#cdd6f4}
+    .detail-badge{padding:2px 8px;border-radius:12px;font-size:10px;font-weight:600}
+    .badge-singleton{background:#a6e3a122;color:#a6e3a1;border:1px solid #a6e3a1}
+    .badge-transient{background:#89b4fa22;color:#89b4fa;border:1px solid #89b4fa}
+    .badge-factory{background:#fab38722;color:#fab387;border:1px solid #fab387}
+    .badge-usevalue{background:#58587022;color:#a6adc8;border:1px solid #585b70}
+    .detail-deps{color:#a6adc8;font-size:11px}
+    .detail-close{margin-left:auto;cursor:pointer;color:#585b70;font-size:16px;background:none;border:none;padding:0 4px}
+    .statsbar{background:#181825;border-top:1px solid #313244;padding:5px 16px;display:flex;gap:18px;font-size:11px;color:#585b70;flex-shrink:0;overflow-x:auto}
+    .stat b{color:#cdd6f4}
+    .empty{display:flex;align-items:center;justify-content:center;height:100%;color:#585b70;font-size:13px}
+  </style>
+</head>
+<body>
+<div class="topbar">
+  <div class="topbar-logo">N</div>
+  <div class="topbar-title">NeoSyringe</div>
+  <div class="topbar-meta">0 packages · 0 containers</div>
+  <span style="font-size:10px;color:#45475a;margin-left:8px">v1234</span>
+  <button class="btn" data-action="fit">⤢ Fit</button>
+  <button class="btn" data-action="refresh">↺ Refresh</button>
+</div>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="sidebar-label">Packages</div>
+    <div id="pkg-list"><div style="padding:10px 14px;color:#585b70;font-size:11px">Loading…</div></div>
+    <div class="legend">
+      <div class="legend-title">Legend</div>
+      <div class="legend-row"><span class="dot d-si"></span> Singleton</div>
+      <div class="legend-row"><span class="dot d-tr"></span> Transient</div>
+      <div class="legend-row"><span class="dot d-fa"></span> Factory</div>
+      <div class="legend-row"><span class="dot d-va"></span> useValue</div>
+      <div class="legend-row" style="margin-top:6px"><span class="dot" style="background:none;border:1px dashed #585b70"></span> <span style="font-style:italic">Parent / external</span></div>
+    </div>
+  </aside>
+  <div class="main">
+    <div class="tabs" id="tabs"></div>
+    <div class="graph-wrap">
+      <div class="graph-area" id="graph-area"></div>
+    </div>
+    <div class="detail-panel" id="detail">
+      <span class="detail-name" id="d-name"></span>
+      <span class="detail-badge" id="d-badge"></span>
+      <span class="detail-deps" id="d-deps"></span>
+      <button class="detail-close" data-action="closeDetail">✕</button>
+    </div>
+    <div class="statsbar" id="statsbar"></div>
+  </div>
+</div>
+<script nonce="fixed-nonce" type="application/json" id="neosyringe-data">[]</script>
+<script nonce="fixed-nonce" src="https://host/webview.js"></script>
+</body>
+</html>
