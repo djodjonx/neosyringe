@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   cpSync,
   existsSync,
@@ -40,6 +40,15 @@ import { TSContext } from '../../packages/core/src/TSContext';
 // long-files A3 architecture ratchet of the long files::the repo holds no long file and the stored baseline says so
 // long-files A4 architecture ratchet of the long files::the record and the types name the long files measure
 // long-files A6 architecture ratchet of the long files::the plain facts mirrors cite no line of the parser or the generator
+// layers-record A1 architecture ratchet of the record and the tests::the record tables list the entries and the layers of the map
+// layers-record A2 architecture ratchet of the record and the tests::checkRecord gives one named message per difference with the map
+// layers-record A3 architecture ratchet of the record and the tests::the command fails on a record that misses an entry of the map
+// layers-record A4 architecture ratchet of the record and the tests::the record states what a test may import from another package
+// layers-record A5 architecture ratchet of the record and the tests::the record states when a test may assert on source text
+// layers-record A6 architecture ratchet of the record and the tests::measure counts each test file that imports another package source by path
+// layers-record A7 architecture ratchet of the record and the tests::check fails on a test import count that differs in either direction
+// layers-record A8 architecture ratchet of the record and the tests::the stored test imports are the measured ones of the repo
+// layers-record A9 architecture ratchet of the record and the tests::the record, the types and the library head say how test imports are measured
 //
 // A temp root holds `architecture/map.json` (a copy of the real one) and the sources a test writes. `measure(root)`
 // reads `<root>/architecture/map.json` and scans `<root>/packages/*/src/**/*.ts`.
@@ -354,8 +363,9 @@ describe('architecture ratchet', () => {
     for (const layer of map.layers) expect(record).toContain(`\`${layer.name}\``);
     expect(checkRecord(repo)).toEqual([]);
 
-    const names = map.layers.map((layer) => layer.name).filter((name) => name !== 'bindings');
-    const missing = makeRoot({ [map.record]: names.map((name) => `The \`${name}\` layer.`).join('\n') });
+    // The record without the row of one layer. Its prose still names the layer: the row is what counts.
+    const withoutRow = record.split('\n').filter((line) => !line.startsWith('| `bindings`')).join('\n');
+    const missing = makeRoot({ [map.record]: withoutRow });
     const messages = checkRecord(missing);
     expect(messages).toHaveLength(1);
     expect(messages[0]).toContain('bindings');
@@ -1353,5 +1363,245 @@ describe('architecture ratchet of the package boundaries', () => {
     const rule = '`package -> package by path`';
     expect(decision).toContain(rule);
     expect(measured).toContain(rule);
+  });
+});
+
+const RECORD = 'contributing/adr/0001-core-layers.md';
+
+type Layer = { readonly name: string; readonly paths: string[]; readonly imports: string[] };
+
+function readRepo(file: string): string {
+  return readFileSync(path.join(repo, file), 'utf8');
+}
+
+function readLayersMap(): { layers: Layer[]; hosts: { corePublic: Record<string, string> } } {
+  return JSON.parse(readRepo('architecture/map.json'));
+}
+
+/** The body rows of the table of a markdown text that starts with the line `header`, each as its trimmed cells. */
+function tableOf(text: string, header: string): string[][] {
+  const lines = text.split('\n');
+  const start = lines.indexOf(header);
+  if (start === -1) return [];
+  const rows: string[][] = [];
+  for (let at = start + 2; lines[at]?.startsWith('|'); at += 1) rows.push(lines[at].split('|').slice(1, -1).map((cell) => cell.trim()));
+  return rows;
+}
+
+const codeSpans = (cell = ''): string[] => [...cell.matchAll(/`([^`]+)`/g)].map((match) => match[1] as string).sort();
+
+/** The text under a `## ` heading of the record, on one line. Empty when there is no such heading. */
+function sectionOf(record: string, heading: string): string {
+  const found = record.split('\n## ').find((part) => part.startsWith(`${heading}\n`)) ?? '';
+  return found.replaceAll(/\s+/g, ' ');
+}
+
+const ticks = (values: readonly string[]): string => values.map((value) => `\`${value}\``).join(', ');
+const entryRow = (entry: string, file: string): string => `| \`${entry}\` | \`${file}\` |`;
+const layerRow = (name: string, paths: readonly string[], imports: readonly string[]): string =>
+  `| \`${name}\` | ${ticks(paths)} | ${imports.length > 0 ? ticks(imports) : 'nothing in core'} |`;
+const recordOf = (entries: readonly string[], layers: readonly string[]): string =>
+  ['| Entry | File |', '|---|---|', ...entries, '', '| Layer | Folder | May import |', '|---|---|---|', ...layers, ''].join('\n');
+
+/** A test source that imports `specifier` for its effect. */
+const importing = (specifier: string): string => `import '${specifier}';\n`;
+
+/** The test import counts of a report, read by name: a report that holds none answers `undefined`, and the assertion on it fails. */
+function testImportsOf(report: ArchitectureReport): unknown {
+  return Reflect.get(report, 'testImports');
+}
+
+describe('architecture ratchet of the record and the tests', () => {
+  it('the record tables list the entries and the layers of the map', () => {
+    const map = readLayersMap();
+    const record = readRepo(RECORD);
+
+    const entries = tableOf(record, '| Entry | File |').map(([entry, file]) => [...codeSpans(entry), ...codeSpans(file)]);
+    expect(entries.sort()).toEqual(Object.entries(map.hosts.corePublic).sort());
+
+    const layers = tableOf(record, '| Layer | Folder | May import |').map(([name, paths, imports]) => ({
+      name: codeSpans(name)[0],
+      paths: codeSpans(paths),
+      imports: codeSpans(imports),
+    }));
+    expect(layers).toEqual(map.layers.map((layer) => ({ name: layer.name, paths: [...layer.paths].sort(), imports: [...layer.imports].sort() })));
+    // The prose does not list some of the entries beside the table.
+    expect(record).not.toContain('`/context`, `/generator`');
+  });
+
+  it('checkRecord gives one named message per difference with the map', () => {
+    const map = readLayersMap();
+    const entries = Object.entries(map.hosts.corePublic).map(([entry, file]) => entryRow(entry, file));
+    const layers = map.layers.map((layer) => layerRow(layer.name, layer.paths, layer.imports));
+    const messagesOf = (record: string): string[] => checkRecord(makeRoot({ [RECORD]: record }));
+    const said = (text: string): string[] => [`decision record ${RECORD}: ${text}`];
+    const replaced = (rows: readonly string[], start: string, row?: string): string[] =>
+      rows.flatMap((line) => (line.startsWith(`| \`${start}\``) ? (row === undefined ? [] : [row]) : [line]));
+    const app = map.layers.find((layer) => layer.name === 'app') as Layer;
+    const appFile = map.hosts.corePublic.app as string;
+
+    expect(messagesOf(readRepo(RECORD))).toEqual([]);
+    expect(messagesOf(recordOf(entries, layers))).toEqual([]);
+    // The order of the paths and of the imports of a row does not count.
+    const bindings = map.layers.find((layer) => layer.name === 'bindings') as Layer;
+    const reordered = layerRow('bindings', [...bindings.paths].reverse(), [...bindings.imports].reverse());
+    expect(messagesOf(recordOf([...entries].reverse(), replaced(layers, 'bindings', reordered)))).toEqual([]);
+
+    expect(messagesOf(recordOf(replaced(entries, 'app'), layers))).toEqual(said('the entry app of the map has no row'));
+    expect(messagesOf(recordOf([...entries, entryRow('extra', appFile)], layers))).toEqual(said('the map has no entry extra'));
+    expect(messagesOf(recordOf(replaced(entries, 'app', entryRow('app', 'packages/core/src/app/other.ts')), layers))).toEqual(
+      said(`entry app: file packages/core/src/app/other.ts, the map says ${appFile}`),
+    );
+    // A wrong row followed by a right one is not hidden by it.
+    expect(messagesOf(recordOf([entryRow('app', appFile), ...entries], layers))).toEqual(said('the entry app has a second row'));
+
+    expect(messagesOf(recordOf(entries, replaced(layers, 'app')))).toEqual(said('the layer app of the map has no row'));
+    expect(messagesOf(recordOf(entries, [...layers, layerRow('extra', ['packages/core/src/extra'], [])]))).toEqual(
+      said('the map has no layer extra'),
+    );
+    expect(messagesOf(recordOf(entries, replaced(layers, 'app', layerRow('app', ['packages/core/src/other'], app.imports))))).toEqual(
+      said('layer app: paths packages/core/src/other, the map says packages/core/src/app'),
+    );
+    expect(messagesOf(recordOf(entries, replaced(layers, 'compiler', layerRow('compiler', ['packages/core/src/compiler'], []))))).toEqual(
+      said('layer compiler: imports none, the map says model'),
+    );
+    expect(messagesOf(recordOf(entries, [...layers, layerRow('app', app.paths, app.imports)]))).toEqual(said('the layer app has a second row'));
+
+    // No table at all: every entry and every layer is missing.
+    expect(messagesOf('# empty\n')).toHaveLength(entries.length + layers.length);
+  });
+
+  it('the command fails on a record that misses an entry of the map', { timeout: SLOW }, () => {
+    const run = (record: string) => {
+      const root = makeRoot({ [RECORD]: record });
+      writeFileSync(path.join(root, 'architecture/baseline.json'), JSON.stringify(measure(root)));
+      return spawnSync('node', [command, root], { encoding: 'utf8' });
+    };
+    const record = readRepo(RECORD);
+    expect(run(record)).toMatchObject({ status: 0, stderr: '' });
+
+    const failed = run(record.split('\n').filter((line) => !line.startsWith('| `context` |')).join('\n'));
+    expect(failed.stderr).toBe(`decision record ${RECORD}: the entry context of the map has no row\n`);
+    expect(failed.status).toBe(1);
+  });
+
+  // The record is the only holder of the rule: no behaviour test and no measure can say that it is written.
+  it('the record states what a test may import from another package', () => {
+    const rule = sectionOf(readRepo(RECORD), 'Tests');
+    expect(rule).toContain('A test imports from another package its public entries only, by name.');
+    expect(rule).toContain('`@djodjonx/neosyringe-core/testing` is an entry for tests only: the package exports it, the map does not list it');
+    expect(rule).toContain('A mock redirect of a public name to the source file of that same name is allowed');
+    expect(rule).toContain("A path import of another package's `src` is not allowed");
+    expect(rule).toContain('counted (`testImports`) and only go down');
+  });
+
+  // The record is the only holder of the rule: no behaviour test and no measure can say that it is written.
+  it('the record states when a test may assert on source text', () => {
+    const rule = sectionOf(readRepo(RECORD), 'Tests');
+    expect(rule).toContain('A test asserts on source text only when it is the only guard of the fact');
+    expect(rule).toContain('no behaviour test and no measure of the ratchet can hold it');
+    expect(rule).toContain('The test says so in a comment.');
+    expect(rule).toContain('The structural tests of `tests/ci` that are the only guard stay');
+  });
+
+  it('measure counts each test file that imports another package source by path', () => {
+    const ui = '../../ui/src';
+    const cli = 'packages/cli/tests';
+    const lsp = 'packages/lsp/tests';
+    const mock = (name: string, file: string, how = 'mock'): string => `vi.${how}('${name}', () => import('${file}'));\n`;
+    const counted: Record<string, string> = {
+      [`${cli}/static.ts`]: importing(`${ui}/html`),
+      [`${cli}/type.ts`]: `import type { A } from '${ui}/html';\n`,
+      [`${cli}/export-from.ts`]: `export * from '${ui}/html.js';\n`,
+      [`${cli}/require.ts`]: `import a = require('${ui}/html');\n`,
+      [`${cli}/dynamic.ts`]: `export const a = () => import('${ui}/html');\n`,
+      [`${cli}/import-type.ts`]: `export type A = import('${ui}/html').A;\n`,
+      [`${cli}/view.tsx`]: importing(`${ui}/html`),
+      [`${cli}/module.mts`]: importing(`${ui}/html`),
+      [`${cli}/common.cts`]: importing(`${ui}/html`),
+      [`${cli}/plain.js`]: importing(`${ui}/html`),
+      [`${cli}/plain.mjs`]: importing(`${ui}/html`),
+      [`${cli}/plain.cjs`]: `import('${ui}/html');\n`,
+      [`${cli}/helpers/deep/twice.ts`]: importing('../../../../ui/src/html') + importing('../../../../core/src/TSContext'),
+      // Redirects that are not the source file of the name, that wrap it, or that sit beside a plain import of it.
+      [`${cli}/redirect-other.ts`]: mock('@djodjonx/neosyringe-ui', `${ui}/html`),
+      [`${cli}/redirect-unknown.ts`]: mock('unknown-package', `${ui}/index`),
+      [`${cli}/redirect-wrapped.ts`]:
+        `vi.mock('@djodjonx/neosyringe-ui', async () => ({ ...(await import('${ui}/index')), a: 1 }));\n`,
+      [`${cli}/redirect-and-import.ts`]: mock('@djodjonx/neosyringe-ui', `${ui}/index`) + importing(`${ui}/index`),
+    };
+    const uncounted: Record<string, string> = {
+      [`${lsp}/by-name.ts`]: importing('@djodjonx/neosyringe-ui'),
+      [`${lsp}/own.ts`]: importing('../src/server'),
+      [`${lsp}/other-tests.ts`]: importing('../../ui/tests/helper') + importing('../../ui/dist/index.js'),
+      [`${lsp}/text.ts`]: `readFileSync(new URL('${ui}/html.ts', import.meta.url));\nreadFileSync('${ui}/html.ts');\n`,
+      [`${lsp}/redirect-folder.ts`]: mock('@djodjonx/neosyringe-ui', ui),
+      [`${lsp}/redirect-file.ts`]: mock('@djodjonx/neosyringe-ui', `${ui}/index`, 'doMock'),
+      [`${lsp}/redirect-entry.ts`]: mock('@djodjonx/neosyringe-core/generator', '../../core/src/generator/index'),
+      [`${lsp}/types.d.ts`]: importing(`${ui}/html`),
+      [`${lsp}/types.d.mts`]: importing(`${ui}/html`),
+      [`${lsp}/data.json`]: '{}\n',
+      [`${lsp}/fixtures/a.ts`]: importing('../../../ui/src/html'),
+      [`${lsp}/node_modules/a.ts`]: importing('../../../ui/src/html'),
+      [`${lsp}/dist/a.js`]: importing('../../../ui/src/html'),
+      'tests/fixtures/a.ts': importing('../../packages/ui/src/html'),
+      'tests/loose.ts': importing('../packages/ui/src/html'),
+    };
+    const root = makeRoot({
+      'tsconfig.json': JSON.stringify({ compilerOptions: { paths: { '@djodjonx/neosyringe-ui': ['./packages/ui/src'] } } }),
+      'packages/ui/src/index.ts': 'export const index = 1;\n',
+      'packages/ui/src/html.ts': 'export const html = 1;\n',
+      'packages/core/src/TSContext.ts': 'export const TSContext = 1;\n',
+      'packages/core/src/generator/index.ts': 'export const generator = 1;\n',
+      // For a folder of `tests/`, every package is another one.
+      'tests/e2e/a.ts': importing('../../packages/core/src/TSContext'),
+      ...counted,
+      ...uncounted,
+    });
+
+    expect(testImportsOf(measure(root))).toEqual([
+      { folder: cli, files: Object.keys(counted).length },
+      { folder: 'tests/e2e', files: 1 },
+    ]);
+  });
+
+  it('check fails on a test import count that differs in either direction', () => {
+    const source = importing('../../packages/ui/src/html');
+    const one = { 'tests/ci/a.ts': source };
+    const two = { ...one, 'tests/ci/b.ts': source };
+    const reportOf = (files: Record<string, string>) => measure(makeRoot(files));
+    const stored = reportOf(one);
+
+    expect(check(reportOf(one), stored)).toEqual([]);
+    expect(check(reportOf(two), stored)).toEqual(['testImports tests/ci: stored 1, measured 2']);
+    expect(check(stored, reportOf(two))).toEqual(['testImports tests/ci: stored 2, measured 1']);
+    expect(check(reportOf({ ...one, 'tests/e2e/a.ts': source }), stored)).toEqual(['testImports tests/e2e: stored 0, measured 1']);
+    // The last counted file of a folder stops counting: the folder left.
+    expect(check(reportOf({ 'tests/ci/a.ts': 'export const a = 1;\n' }), stored)).toEqual(['testImports tests/ci: stored 1, measured 0']);
+    expect(check(reportOf({ ...one, 'tests/e2e/a.ts': 'export const a = 1;\n' }), stored)).toEqual([]);
+  });
+
+  it('the stored test imports are the measured ones of the repo', { timeout: SLOW }, () => {
+    const measured = testImportsOf(measure(repo));
+    // A measure that finds nothing would equal an empty store: this file alone imports core by path.
+    expect(measured).toEqual(expect.arrayContaining([expect.objectContaining({ folder: 'tests/ci' })]));
+    expect(testImportsOf(readBaseline())).toEqual(measured);
+  });
+
+  // The three texts are the only holders of how the count is read.
+  it('the record, the types and the library head say how test imports are measured', () => {
+    const library = readRepo('scripts/ci/lib/architecture.mjs');
+    const record = readRepo(RECORD);
+    const texts = {
+      record: sectionOf(record, 'How it is measured'),
+      head: library.slice(0, library.indexOf('\nimport ')).replaceAll('\n//', ' ').replaceAll(/\s+/g, ' '),
+      types: readRepo('scripts/ci/lib/architecture.d.mts').replaceAll(/\n\s*(\*|\/\/) ?/g, ' ').replaceAll(/\s+/g, ' '),
+    };
+    for (const [name, text] of Object.entries(texts)) {
+      for (const said of ['testImports', 'packages/<name>/tests', 'tests/<name>', 'packages/<other>/src', 'fixtures', 'vi.mock', 'counts once']) {
+        expect(text, name).toContain(said);
+      }
+    }
+    expect(record).not.toContain('- Test files (`*.test.ts`), declaration files and files outside `packages/*/src` are not scanned.');
   });
 });
