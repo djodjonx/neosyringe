@@ -87,15 +87,13 @@ function resolveProject(count: number): Resolved {
 }
 
 describe('known token ids of a graph', () => {
-  it('one key read per graph', () => {
-    for (const count of [2, 50]) {
-      const resolved = resolveProject(count);
-      expect(resolved.calls.map((call) => call.nodes)).toContain(count);
-      expect(resolved.calls, `${count} registrations`).toEqual(resolved.calls.map((call) => ({ ...call, reads: 1 })));
-      expect(resolved.edges['S0']).toEqual(['Shared', 'Maybe', 'Missing']);
-      expect(resolved.optional['S0']).toEqual(['Maybe', 'Missing']);
-      expect(resolved.edges[`S${count - 2}`]).toEqual(count === 2 ? ['Shared', 'Maybe', 'Missing'] : [`S${count - 3}`]);
-      expect(resolved.lone).toEqual(resolved.edges);
-    }
+  it.each([2, 50])('one key read per graph of %i registrations', (count) => {
+    const resolved = resolveProject(count);
+    expect(resolved.calls.map((call) => call.nodes)).toContain(count);
+    expect(resolved.calls, `${count} registrations`).toEqual(resolved.calls.map((call) => ({ ...call, reads: 1 })));
+    expect(resolved.edges['S0']).toEqual(['Shared', 'Maybe', 'Missing']);
+    expect(resolved.optional['S0']).toEqual(['Maybe', 'Missing']);
+    expect(resolved.edges[`S${count - 2}`]).toEqual(count === 2 ? ['Shared', 'Maybe', 'Missing'] : [`S${count - 3}`]);
+    expect(resolved.lone).toEqual(resolved.edges);
   });
 });
