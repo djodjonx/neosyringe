@@ -27,14 +27,14 @@ Both keys are needed: `bun test` reads `[test]` only. The project is the nearest
 
 ## Deno and Node without a build
 
-The `register` entry runs containers when a TypeScript file loads. It needs Node 22.18.0 or Deno 2.8.3, and takes no option.
+The `register` entry runs containers when a TypeScript file loads. It needs Node 22.18.0 or Deno 2.8.3, or newer, and takes no option.
 
 ```bash
 node --import @djodjonx/neosyringe-plugin/register src/main.ts
 deno run --import npm:@djodjonx/neosyringe-plugin/register --allow-read --allow-env src/main.ts
 ```
 
-On Deno, `--allow-read` reads your sources and the compiler, and `--allow-env` reads the flags of the plugin. `deno test` takes the same flags.
+On Deno, `--allow-read` lets the plugin read your sources and the compiler, and `--allow-env` lets them read environment variables. `deno test` takes the same flags.
 
 The project is the nearest `tsconfig.json` above the first TypeScript file loaded.
 
