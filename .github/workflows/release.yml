@@ -11,6 +11,11 @@ on:
         description: Released commit to verify and publish
         required: true
         type: string
+      target:
+        description: What to publish from sha
+        type: choice
+        options: [npm, vscode]
+        default: npm
 
 jobs:
   release-please:
@@ -22,12 +27,32 @@ jobs:
       pull-requests: write
     outputs:
       releases_created: ${{ steps.release.outputs.releases_created }}
+      release_sha: ${{ steps.release.outputs[format('{0}--sha', fromJSON(steps.release.outputs.paths_released || '[]')[0])] }}
       vscode_released: ${{ steps.release.outputs['packages/vscode-extension--release_created'] }}
       vscode_version: ${{ steps.release.outputs['packages/vscode-extension--version'] }}
     steps:
+      # CI tested head_sha. Release only while it is main, else the CI of the newer commit starts the next run.
+      - name: Check that main has not moved
+        id: main
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          MAIN_SHA=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ -z "$MAIN_SHA" ]; then
+            echo "::error::cannot read the HEAD of main"
+            exit 1
+          fi
+          if [ "$MAIN_SHA" = "$TESTED_SHA" ]; then
+            echo "unmoved=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main moved from $TESTED_SHA to $MAIN_SHA: nothing is released"
+          fi
+
       - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4
         id: release
-        if: github.event_name == 'workflow_run'
+        if: github.event_name == 'workflow_run' && steps.main.outputs.unmoved == 'true'
         with:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           config-file: release-please-config.json
@@ -40,10 +65,35 @@ jobs:
     timeout-minutes: 60
     needs: [release-please]
     if: needs.release-please.outputs.releases_created == 'true' || github.event_name == 'workflow_dispatch'
+    permissions:
+      actions: read
+      contents: read
     steps:
+      - name: Require a released commit
+        env:
+          RELEASE_SHA: ${{ inputs.sha || needs.release-please.outputs.release_sha }}
+        run: |
+          if [ -z "$RELEASE_SHA" ]; then
+            echo "::error::no released commit: neither inputs.sha nor release_sha is set"
+            exit 1
+          fi
+
+      # The released commit is older than the triggering one when main got a push before its CI ended.
+      - name: Require a successful CI of the released commit
+        if: github.event_name == 'workflow_run' && needs.release-please.outputs.release_sha != github.event.workflow_run.head_sha
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ needs.release-please.outputs.release_sha }}
+        run: |
+          PASSED=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$RELEASE_SHA&event=push&status=success" --jq .total_count)
+          if ! [ "$PASSED" -gt 0 ]; then
+            echo "::error::ci.yml has no successful push run for $RELEASE_SHA: rerun the failed jobs once it has one"
+            exit 1
+          fi
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ inputs.sha || github.event.workflow_run.head_sha }}
+          ref: ${{ inputs.sha || needs.release-please.outputs.release_sha }}
           fetch-depth: 0
 
       - uses: ./.github/actions/setup-node-pnpm
@@ -62,7 +112,7 @@ jobs:
       - name: Pack release once
         run: node scripts/ci/candidate.mjs --out "$RUNNER_TEMP/neosyringe-release/candidate"
 
-      # The triggering CI already tested this source revision. Check the exact npm bytes here.
+      # CI already tested this source revision: the triggering run, or the run required above. Check the exact npm bytes here.
       - name: Qualify exact archives
         run: >-
           node scripts/ci/qualify.mjs
@@ -72,7 +122,7 @@ jobs:
 
       - name: Verify publication bundle without publishing
         env:
-          SOURCE_SHA: ${{ inputs.sha || github.event.workflow_run.head_sha }}
+          SOURCE_SHA: ${{ inputs.sha || needs.release-please.outputs.release_sha }}
         run: >-
           node scripts/ci/publish-candidate.mjs
           --candidate "$RUNNER_TEMP/neosyringe-release/candidate/candidate.json"
@@ -82,7 +132,7 @@ jobs:
       - name: Upload qualified release
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: qualified-release-${{ inputs.sha || github.event.workflow_run.head_sha }}
+          name: qualified-release-${{ inputs.sha || needs.release-please.outputs.release_sha }}
           path: ${{ runner.temp }}/neosyringe-release
           if-no-files-found: error
           retention-days: 30
@@ -91,7 +141,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: failed-qualification-${{ inputs.sha || github.event.workflow_run.head_sha }}
+          name: failed-qualification-${{ inputs.sha || needs.release-please.outputs.release_sha }}
           path: ${{ runner.temp }}/neosyringe-release/qualification
           if-no-files-found: warn
 
@@ -99,14 +149,14 @@ jobs:
     name: Publish to npm
     runs-on: ubuntu-latest
     needs: [release-please, verify]
-    if: needs.release-please.outputs.releases_created == 'true' || github.event_name == 'workflow_dispatch'
+    if: needs.release-please.outputs.releases_created == 'true' || (github.event_name == 'workflow_dispatch' && inputs.target == 'npm')
     permissions:
       contents: read
       id-token: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ inputs.sha || github.event.workflow_run.head_sha }}
+          ref: ${{ inputs.sha || needs.release-please.outputs.release_sha }}
 
       - uses: ./.github/actions/setup-node-pnpm
         with:
@@ -115,7 +165,7 @@ jobs:
       - name: Download qualified release
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: qualified-release-${{ inputs.sha || github.event.workflow_run.head_sha }}
+          name: qualified-release-${{ inputs.sha || needs.release-please.outputs.release_sha }}
           path: ${{ runner.temp }}/neosyringe-release
 
       - name: Verify and publish exact archives
@@ -125,20 +175,33 @@ jobs:
           --qualification "$RUNNER_TEMP/neosyringe-release/qualification/qualification.json"
           --source "$SOURCE_SHA" --publish --provenance --tag next
         env:
-          SOURCE_SHA: ${{ inputs.sha || github.event.workflow_run.head_sha }}
+          SOURCE_SHA: ${{ inputs.sha || needs.release-please.outputs.release_sha }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   publish-vscode:
     name: Publish VSCode extension
     runs-on: ubuntu-latest
     needs: [release-please, verify]
-    if: needs.release-please.outputs.vscode_released == 'true'
+    if: needs.release-please.outputs.vscode_released == 'true' || inputs.target == 'vscode'
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ inputs.sha || needs.release-please.outputs.release_sha }}
+
+      - name: Read the extension version
+        id: version
+        env:
+          RELEASED_VERSION: ${{ needs.release-please.outputs.vscode_version }}
+        working-directory: packages/vscode-extension
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_EVENT_NAME" = workflow_run ] && [ "$VERSION" != "$RELEASED_VERSION" ]; then
+            echo "::error::the checkout has version $VERSION, release-please released $RELEASED_VERSION"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/setup-node-pnpm
 
@@ -156,30 +219,33 @@ jobs:
       - name: Upload VSIX to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
         working-directory: packages/vscode-extension
         run: |
-          VSIX=$(ls *.vsix | head -1)
-          TAG="neosyringe-vscode-v${{ needs.release-please.outputs.vscode_version }}"
+          VSIX="neosyringe-vscode-$VERSION.vsix"
+          TAG="neosyringe-vscode-v$VERSION"
           gh release upload "$TAG" "$VSIX" --clobber
           echo "Uploaded $VSIX to $TAG"
 
       - name: Publish to Open VSX Registry
         env:
           OVSX_TOKEN: ${{ secrets.OVSX_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
         working-directory: packages/vscode-extension
         run: |
-          VSIX=$(ls *.vsix | head -1)
+          VSIX="neosyringe-vscode-$VERSION.vsix"
           pnpm exec ovsx publish "$VSIX" -p "$OVSX_TOKEN"
 
       - name: Publish to VS Code Marketplace
         continue-on-error: true # continue-on-error: the Open VSX step before it has already published when this step runs; a Marketplace failure does not undo it
         env:
           VSCE_TOKEN: ${{ secrets.VSCE_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
         working-directory: packages/vscode-extension
         run: |
           if [ -z "$VSCE_TOKEN" ]; then
             echo "::notice::VSCE_TOKEN is not set; skipping the VS Code Marketplace publication"
             exit 0
           fi
-          VSIX=$(ls *.vsix | head -1)
+          VSIX="neosyringe-vscode-$VERSION.vsix"
           pnpm exec vsce publish --packagePath "$VSIX" -p "$VSCE_TOKEN"

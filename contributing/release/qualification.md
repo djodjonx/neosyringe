@@ -248,7 +248,7 @@ The ledger (`qualification-ledger.json`) records this run: 23 rows `passed`, 12 
 The decision on the full profile:
 
 - The full profile is optional evidence. It is not a release gate.
-- The `Release` workflow runs the `release` profile (`.github/workflows/release.yml:71`): no performance, no endurance.
+- The `Release` workflow runs the `release` profile (`.github/workflows/release.yml:121`): no performance, no endurance.
 - The full profile is run once per minor release, and its run is cited in this dossier.
 - The fails of run `49032332363` are not accepted, except the `import` fails of profile `minimal` at size 10: they are the residual limit of 2026-12-14 below.
 

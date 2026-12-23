@@ -1245,8 +1245,8 @@ describe('CI workflows', () => {
     expect(jobs.publish?.if).toContain("github.event_name == 'workflow_dispatch'");
     expect(jobs['release-please']?.if).toContain("github.event_name == 'workflow_dispatch'");
     const releaseStep = jobs['release-please']?.steps.find((step) => step.uses === 'googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071');
-    expect(releaseStep?.if).toBe("github.event_name == 'workflow_run'");
-    const sha = '${{ inputs.sha || github.event.workflow_run.head_sha }}';
+    expect(releaseStep?.if).toBe("github.event_name == 'workflow_run' && steps.main.outputs.unmoved == 'true'");
+    const sha = '${{ inputs.sha || needs.release-please.outputs.release_sha }}';
     const uploadName = jobs.verify?.steps.find((step) => step.name === 'Upload qualified release')?.with.name;
     const downloadName = jobs.publish?.steps.find((step) => step.uses === 'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093')?.with.name;
     const verifySha = jobs.verify?.steps.find((step) => step.env.SOURCE_SHA !== undefined)?.env.SOURCE_SHA;
@@ -1591,7 +1591,7 @@ describe('EXAMPLES-JOB-REMOVAL release workflow', () => {
     const jobs = loadJobs('.github/workflows/release.yml');
     expect(Object.keys(jobs)).toEqual(['release-please', 'verify', 'publish', 'publish-vscode']);
     expect(jobs['publish-vscode']?.needs).toEqual(['release-please', 'verify']);
-    expect(jobs['publish-vscode']?.if).toBe("needs.release-please.outputs.vscode_released == 'true'");
+    expect(jobs['publish-vscode']?.if).toBe("needs.release-please.outputs.vscode_released == 'true' || inputs.target == 'vscode'");
   });
 
   it('EXAMPLES-JOB-REMOVAL RELEASE.md section 3 says how the examples follow a release', () => {

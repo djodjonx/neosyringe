@@ -28,7 +28,7 @@ Topic 15 of the global delivery. The plugin no longer loads the HTML renderer un
 | A rejection is retried, an old rejection does not clear a newer attempt | `packages/unplugin/tests/g15-lazy.test.ts` |
 | The root entry keeps its six exports | `packages/ui/tests/g15-root-entry.test.ts` |
 | Consumers typecheck the subpath from source and from the packed archive | `tests/ci/g15-serialize-types.test.ts` |
-| The CI and release workflows run the two `ui-serialize` consumers (release: from source) | `tests/ci/workflows.test.ts::G15-M2 the UI serialize consumers run from the source and from the packed archive in ci, and from the source before a release` (`.github/workflows/release.yml:77-81`) |
+| The CI and release workflows run the two `ui-serialize` consumers (release: from source) | `tests/ci/workflows.test.ts::G15-M2 the UI serialize consumers run from the source and from the packed archive in ci, and from the source before a release` (`.github/workflows/release.yml:116-121`) |
 | An unknown `--package` exits 1 (`scripts/ci/consumer-types.mjs:29`); a package folder without types for `./serialize` exits 1 with the manifest and the export named (`scripts/ci/lib/pack-archive.mjs:20`) | `tests/ci/g15-consumer-types-branches.test.ts` |
 | The CommonJS dynamic-load regex rejects a static `require` | `tests/ci/g15-cold-import.test.ts::the dynamic reference of $format matches $source: $dynamic` |
 
