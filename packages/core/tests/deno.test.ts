@@ -1,5 +1,5 @@
 import type { SpawnSyncReturns } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -10,6 +10,7 @@ import { HashUtils } from '../src/analyzer/shared/HashUtils';
 import { createClassicBinding } from '../src/bindings/typescript-classic';
 import { createNativeBinding } from '../src/bindings/typescript-native';
 import type { ProjectInput } from '../src/compiler';
+import { Generator, type GeneratorOptions } from '../src/generator/Generator';
 
 /**
  * A project configured only by `deno.json`, read with the real reader, compiler and analyzer. Only `spawnSync` is replaced: it
@@ -113,6 +114,7 @@ const MARKERS = [
   'export declare function defineBuilderConfig<T>(config: T): T;',
   'export declare function definePartialConfig<T>(config: T): T;',
   'export declare function useInterface<T>(): { readonly __brand: T };',
+  'export interface Container { resolve<T>(token: unknown): T }',
   '',
 ].join('\n');
 
@@ -135,9 +137,10 @@ function analysed(cwd: string, input: Partial<ProjectInput> = {}) {
   const view = classic.openView(project);
   try {
     const analyzer = new Analyzer(view, { root: project.root, validation: 'strict' });
-    const errors = analyzer.extractAllErrors().map((error) => error.message);
+    const diagnostics = analyzer.extractAllErrors();
+    const errors = diagnostics.map((error) => error.message);
     const ids = analyzer.extractAll().flatMap((graph) => [...graph.nodes.keys()]).sort();
-    return { project, errors, ids, resolve: (specifier: string, from: string) => classic.resolveModule(specifier, `${project.root.replace(/\\/g, '/')}/${from}`, project) };
+    return { project, diagnostics, errors, ids, resolve: (specifier: string, from: string) => classic.resolveModule(specifier, `${project.root.replace(/\\/g, '/')}/${from}`, project) };
   } finally {
     view.close();
   }
@@ -472,4 +475,101 @@ it('tokens manifest', () => {
 
   expect(read.errors).toEqual([]);
   expect(read.ids).toEqual([runtimeKey]);
+});
+
+/**
+ * A project whose container, in `c.ts`, extends the partial of `partial.ts`: what `partial.ts` imports from JSR is in no
+ * import of `c.ts`, so the output has to name those files itself.
+ */
+function extending(files: { partial: string; container: string; own?: string }, jsr: Readonly<Record<string, string>>, modules: readonly object[]): string {
+  const root = write('app', {
+    'deno.json': denoJson(),
+    'c.ts': `import { defineBuilderConfig, useInterface } from '${NEO}';\nimport { part } from './partial.ts';\n${files.container}\n`,
+    'partial.ts': `import { definePartialConfig, useInterface } from '${NEO}';\n${files.partial}\n`,
+    ...(files.own === undefined ? {} : { 'own.ts': files.own }),
+  });
+  const neo = neosyringe();
+  deno.info = () => answered({
+    modules: [source(`${root}/c.ts`, { [NEO]: NEO_URL, ...jsr }), source(`${root}/partial.ts`, { [NEO]: NEO_URL, ...jsr }), ...modules],
+    npm: [neo],
+  });
+  return root;
+}
+
+/** The `import` lines of the output written for the container of `c.ts`. */
+function importLines(cwd: string, options: GeneratorOptions): string[] {
+  const classic = binding();
+  const project = classic.resolveProject({ cwd });
+  const view = classic.openView(project);
+  try {
+    const graphs = new Analyzer(view, { root: project.root, validation: 'strict' }).extractAll();
+    const graph = graphs.find((item) => item.sourceFileName?.replace(/\\/g, '/').endsWith('/c.ts'));
+    if (graph === undefined) throw new Error('c.ts has no container');
+    return new Generator(graph, { ...options }).generate().split('\n').filter((line) => line.startsWith('import '));
+  } finally {
+    view.close();
+  }
+}
+
+it('partial jsr import line', () => {
+  const specifier = '@std/data-structures/binary_heap.ts';
+  const root = extending(
+    {
+      partial: `import { BinaryHeap } from '${specifier}';\nimport { Own } from './own.ts';\nexport const part = definePartialConfig({ injections: [{ token: BinaryHeap }, { token: Own }] });`,
+      container: "export const container = defineBuilderConfig({ name: 'App', extends: [part], injections: [] });",
+      own: 'export class Own {}\n',
+    },
+    { [specifier]: HEAP_URL },
+    jsrModules(),
+  );
+
+  const lines = importLines(root, { directSymbolNames: true }).map((line) => line.replace(/ as \S+ /, ' as _ '));
+
+  expect(lines).toEqual(expect.arrayContaining([`import * as _ from '${HEAP_URL}';`, "import * as _ from './own';"]));
+});
+
+const EFFECT_URL = 'https://jsr.io/@std/data-structures/1.1.3/effect.ts';
+const TYPES_URL = 'https://jsr.io/@std/data-structures/1.1.3/types.ts';
+
+it('jsr type and effect imports', () => {
+  const cache = write('cache/more', { c3: '(globalThis as { ran?: boolean }).ran = true;\nexport class Marked {}\n', d4: 'export interface Order { total: number }\n' });
+  const root = extending(
+    {
+      partial: [
+        "import { Marked } from '@std/data-structures/effect.ts';",
+        "import type { Order } from '@std/data-structures/types.ts';",
+        'export const part = definePartialConfig({ injections: [',
+        '  { token: Marked },',
+        '  { token: useInterface<Order>(), useFactory: true, dependencies: [], provider: (): Order => ({ total: 1 }) },',
+        '] });',
+      ].join('\n'),
+      container: [
+        "import type { Order } from '@std/data-structures/types.ts';",
+        'const order = useInterface<Order>();',
+        "export const container = defineBuilderConfig({ name: 'App', optimization: { mode: 'closed', roots: [order] }, extends: [part], injections: [] });",
+      ].join('\n'),
+    },
+    { '@std/data-structures/effect.ts': EFFECT_URL, '@std/data-structures/types.ts': TYPES_URL },
+    [esm(EFFECT_URL, `${cache}/c3`, {}), esm(TYPES_URL, `${cache}/d4`, {})],
+  );
+  const expected = [`import type { Order as __neo_Type_Order } from '${TYPES_URL}';`, `import '${EFFECT_URL}';`];
+
+  const inline = importLines(root, { directSymbolNames: true });
+  const separate = importLines(root, { outputDir: `${root}/generated` });
+
+  expect(inline).toEqual(expect.arrayContaining(expected));
+  expect(separate).toEqual(expect.arrayContaining(expected));
+});
+
+it('unknown container with no node_modules', () => {
+  const code = `import type { Container } from '${NEO}';\nexport class Service {}\nexport function use(given: Container): void {\n  given.resolve(Service);\n}\n`;
+  const root = write('app', { 'deno.json': denoJson(), 'c.ts': code });
+  const neo = neosyringe();
+  deno.info = () => answered({ modules: [source(`${root}/c.ts`, { [NEO]: NEO_URL })], npm: [neo] });
+
+  const read = analysed(root);
+
+  expect(read.diagnostics.map(({ code: found, origin, line, character }) => ({ code: found, file: origin.file.replace(/\\/g, '/'), line, character })))
+    .toEqual([{ code: 'NEO_UNKNOWN_CONTAINER', file: `${root}/c.ts`, line: 3, character: 2 }]);
+  expect(existsSync(`${root}/node_modules`)).toBe(false);
 });
