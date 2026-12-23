@@ -183,6 +183,33 @@ async function injectedEverywhere(directory: string, kind: Kind): Promise<void> 
   }
 }
 
+/** A container that extends the partial of `src/part.ts`: only that file imports the JSR classes `Report` takes. */
+function partialProject(name: string, specifiers: Readonly<Record<string, string>>): string {
+  const classes = Object.keys(specifiers);
+  const imports = Object.entries(specifiers).map(([symbol, from]) => `import { ${symbol} } from '${from}';`).join('\n');
+  const parameters = classes.map((symbol) => `readonly the${symbol}: ${symbol}`).join(', ');
+  const seen = classes.map((symbol) => `this.the${symbol}.constructor.name + ' ' + (this.the${symbol} instanceof ${symbol})`).join(" + ' ' + ");
+  return project(name, 'own', {
+    'src/report.ts': `${imports}\nexport class Report {\n  constructor(${parameters}) {}\n  run(): string { return 'part ' + ${seen}; }\n}\n`,
+    'src/part.ts': `import { definePartialConfig } from '@djodjonx/neosyringe';\n${imports}\nexport const part = definePartialConfig({ injections: [${classes.map((symbol) => `{ token: ${symbol} }`).join(', ')}] });\n`,
+    'src/container.ts': `import { defineBuilderConfig } from '@djodjonx/neosyringe';
+import { part } from './part.ts';
+import { Report } from './report.ts';
+export const container = defineBuilderConfig({ name: 'App', extends: [part], injections: [{ token: Report }] });
+`,
+  });
+}
+
+/** The direct run and the bundle of esbuild both print `prints`. */
+async function printedByBoth(directory: string, prints: string): Promise<void> {
+  const ran = await direct(directory);
+  expect(ran.stdout, `direct run\n${said(ran)}`).toContain(prints);
+  const built = await build(directory);
+  expect(built.status, `esbuild build\n${said(built)}`).toBe(0);
+  const started = await bundled(directory);
+  expect(started.stdout, `bundle\n${said(started)}`).toContain(prints);
+}
+
 /** The direct run, the build and the check all stop with what NeoSyringe says of the import of `src/container.ts`. */
 async function refusedEverywhere(directory: string, parts: readonly string[]): Promise<void> {
   for (const [way, stop] of [['direct run', direct], ['esbuild build', build], ['check on Deno', checkOnDeno], ['check on Node', checkOnNode]] as const) {
@@ -227,6 +254,19 @@ if (runtime.name === 'deno' && atLeast('2.8.3')) {
 
     it('jsr classes', async () => {
       await injectedEverywhere(await installed(project('jsr', 'jsr')), 'jsr');
+    }, TIMEOUT);
+
+    it('partial registers a jsr class', async () => {
+      const directory = await installed(partialProject('partial', { TextLineStream: 'jsr:@std/streams@^1.0.0' }));
+
+      await printedByBoth(directory, 'part TextLineStream true');
+    }, TIMEOUT);
+
+    it('partial registers two files of one package', async () => {
+      const specifiers = { JsonParseStream: 'jsr:@std/json@^1.0.0', ConcatenatedJsonParseStream: 'jsr:@std/json@^1.0.0' };
+      const directory = await installed(partialProject('partial-two', specifiers));
+
+      await printedByBoth(directory, 'part JsonParseStream true ConcatenatedJsonParseStream true');
     }, TIMEOUT);
 
     it('npm classes', async () => {
