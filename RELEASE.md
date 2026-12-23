@@ -47,7 +47,7 @@ Le workflow `Release` démarre quand le workflow `CI` se termine sur `main` (`.g
 
 `target` dit ce qu'un lancement manuel publie depuis `sha` : `npm`, la valeur par défaut, pour les paquets npm, ou `vscode` pour l'extension VS Code (section 4).
 
-Sur un CI, `release-please` vérifie d'abord que le commit testé est encore le HEAD de `main` (`.github/workflows/release.yml:35-46`). Si `main` a bougé, le job réussit avec une `::notice::` et ne publie rien : le CI du commit plus récent lance l'exécution suivante. Si le HEAD de `main` est illisible, le job échoue.
+Sur un CI, `release-please` vérifie d'abord que le commit testé est encore le HEAD de `main` (`.github/workflows/release.yml:35-51`). Si `main` a bougé, le job réussit avec une `::notice::` et ne publie rien : le CI du commit plus récent lance l'exécution suivante. Si le HEAD de `main` est illisible, le job échoue.
 
 L'action `googleapis/release-please-action@v4` ne part que sur `workflow_run`, quand `main` n'a pas bougé (`.github/workflows/release.yml:53-60`). Un lancement manuel laisse donc ses sorties vides.
 
