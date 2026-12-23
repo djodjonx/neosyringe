@@ -24,8 +24,7 @@ Core is cut into layers, lowest first. A layer may import itself and the layers 
 - `typescript` may be imported only under `packages/core/src/bindings`, in `packages/unplugin/src/transformer.ts`,
   in `packages/unplugin/src/bin/neosyringe-tsc-guard.ts` and in `packages/lsp/src` (TypeScript loads those hosts itself).
 - Host packages (`cli`, `lsp`, `neosyringe`, `ui`, `unplugin`, `vscode-extension`) import core only through its public
-  sub-paths: `@djodjonx/neosyringe-core/analyzer`, `/context`, `/generator`. Anything else is a `host -> core internals`
-  violation.
+  entries, listed below, by name. Anything else is a `host -> core internals` violation.
 - No package enters another by path. A relative specifier that leaves its package for another folder of `packages/` is a
   `package -> package by path` violation, for every package, core included: a package is imported by its name. It is read
   on the path, so a target that is not scanned (`dist`, `.js`) counts too. An import that is already
@@ -33,7 +32,36 @@ Core is cut into layers, lowest first. A layer may import itself and the layers 
 - A production file of `packages/core/src` that is in no layer fails the check (`unlayeredFiles`). A layer is a folder
   or a single file, the longest prefix decides. An import from or into an unlayered core file is a violation too, on top
   of `unlayeredFiles`: `<layer> -> unlayered`, `unlayered -> <layer>`, `unlayered -> unlayered`.
-- Test files (`*.test.ts`), declaration files and files outside `packages/*/src` are not scanned.
+- The layer rules and the other measures of the sources do not scan test files (`*.test.ts`), declaration files or files
+  outside `packages/*/src`. The tests have their own rule and count, below.
+
+The public entries of core, one per sub-path of `@djodjonx/neosyringe-core` (`hosts.corePublic` of the map):
+
+| Entry | File |
+|---|---|
+| `analyzer` | `packages/core/src/analyzer/index.ts` |
+| `app` | `packages/core/src/app/index.ts` |
+| `context` | `packages/core/src/TSContext.ts` |
+| `generator` | `packages/core/src/generator/index.ts` |
+
+The check compares this table and the layer table with the map, row by row.
+
+## Tests
+
+A test imports from another package its public entries only, by name.
+
+- The public names are the entries of the table above, the other names that the root `tsconfig.json` maps in `paths`,
+  and `@djodjonx/neosyringe-core/testing`.
+- `@djodjonx/neosyringe-core/testing` is an entry for tests only: the package exports it, the map does not list it, so
+  the table does not either.
+- A mock redirect of a public name to the source file of that same name is allowed:
+  `vi.mock('<name>', () => import('<its source file>'))`, or `vi.doMock`.
+- A path import of another package's `src` is not allowed. The ones that exist are counted (`testImports`) and only go
+  down.
+
+A test asserts on source text only when it is the only guard of the fact: no behaviour test and no measure of the ratchet
+can hold it. The test says so in a comment. The structural tests of `tests/ci` that are the only guard stay: they are not
+to be rewritten.
 
 ## How it is measured
 
@@ -79,11 +107,20 @@ Report (`measure(root)`, printed by `--json`, stored sorted in `architecture/bas
   that declares the member. The program uses `bundler` resolution, `strict`, no `@types`. Workspace packages resolve to
   their sources (the `paths` of the root `tsconfig.json` when there is one, and the public sub-paths of the map), so a
   built `dist` changes nothing. `--surface` prints one row `area owner member reads` per line.
+- `testImports`: `{folder, files}`, sorted by folder: the test files that import another package's source by path. A
+  folder is `packages/<name>/tests` or `tests/<name>`. Its `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.mjs` and `.cjs` files
+  are read, helpers included; declaration files and the folders `node_modules`, `dist` and `fixtures` are out. A file
+  counts once, when one import (the forms above, `import('x').T` included) has a relative specifier that leads into
+  `packages/<other>/src`, read on the path; for a file of `tests/<name>`, every package is another one. Another package's
+  `tests` or `dist`, `new URL` and `readFileSync` do not count. Not counted either: `vi.mock('<name>', () =>
+  import('<path>'))`, or `vi.doMock`, when the factory returns the import directly and `<path>` is the source file of the
+  public name `<name>` (the `paths` of the root `tsconfig.json` and the entries of the map). A redirect to another file,
+  or a factory that wraps the import, counts. A folder with no counted file is not listed.
 
 ## The ratchet
 
 `check(report, baseline)` returns one message per new entry, one per stale entry and one per counter that differs, in
-both directions. An entry is identified by all its fields: a function or a long file that shrinks or grows is one
+both directions. The count of a test folder is a counter: the message names the folder, one that appears or leaves too. An entry is identified by all its fields: a function or a long file that shrinks or grows is one
 stale and one new entry. A file that shrinks to 900 lines or fewer is one stale entry only. `compilerSurface` is stored
 for review and printed by `--surface`; `check` does not compare it, a test compares the printed report with the stored
 file byte for byte. To record a fix, run `node scripts/ci/architecture.mjs --json > architecture/baseline.json` in the

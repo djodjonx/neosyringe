@@ -18,6 +18,28 @@
   "longFunctions": [],
   "wideFunctions": [],
   "importCycles": [],
+  "testImports": [
+    {
+      "folder": "packages/cli/tests",
+      "files": 7
+    },
+    {
+      "folder": "packages/core/tests",
+      "files": 3
+    },
+    {
+      "folder": "packages/unplugin/tests",
+      "files": 1
+    },
+    {
+      "folder": "tests/ci",
+      "files": 9
+    },
+    {
+      "folder": "tests/e2e",
+      "files": 21
+    }
+  ],
   "compilerSurface": {
     "bindings": {
       "CompilerHost": {
