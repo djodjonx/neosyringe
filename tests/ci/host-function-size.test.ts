@@ -6,14 +6,13 @@ import { describe, expect, it } from 'vitest';
 import { measure } from '../../scripts/ci/lib/architecture.mjs';
 
 // Acceptance line -> test (`describe::test`):
-// A1 host function size::no plugin or CLI function is longer than 100 lines
+// A1 host function size::the tree holds no long function, the stored baseline holds no long function
 // A2 host function size::no plugin or CLI function has more than 5 parameters
-// A3 host function size::the stored baseline keeps only the two ui templates
 // A4 host function size::the plugin factory body holds no function longer than 20 lines
 // boundary host function size::the scanner passes a function of 20 lines and fails one of 21
 //
 // A1 reads `longFunctions`, A2 reads `wideFunctions` of the real tree: the ratchet's own limits (100 lines, 5 positional
-// parameters), whose boundaries architecture.test.ts proves. Only the two templates of packages/ui/src/html.ts stay long.
+// parameters), whose boundaries architecture.test.ts proves. No function of the tree is over them.
 //
 // A4 counts every function, method, accessor, arrow and function expression below the first argument of `createUnplugin`
 // at any depth, `vite` and `rollup` blocks included, with the lines the ratchet counts (first token to last token). The
@@ -21,7 +20,6 @@ import { measure } from '../../scripts/ci/lib/architecture.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SLOW = 180_000;
-const UI_HTML = 'packages/ui/src/html.ts';
 const PLUGIN_INDEX = 'packages/unplugin/src/index.ts';
 const FACTORY_LIMIT = 20;
 
@@ -102,11 +100,11 @@ function factoryWith(lines: number): string {
 }
 
 describe('host function size', () => {
-  it('no plugin or CLI function is longer than 100 lines', { timeout: SLOW }, () => {
+  it('the tree holds no long function', { timeout: SLOW }, () => {
     const long = measure(repo).longFunctions.map(
-      (entry: { file: string; name: string }) => `${entry.file} ${entry.name}`,
+      (entry: { file: string; name: string; lines: number }) => `${entry.file} ${entry.name} (${entry.lines} lines)`,
     );
-    expect(long).toEqual([`${UI_HTML} buildMainJs`, `${UI_HTML} buildProjectHtml`]);
+    expect(long).toEqual([]);
   });
 
   it('no plugin or CLI function has more than 5 parameters', { timeout: SLOW }, () => {
@@ -116,15 +114,12 @@ describe('host function size', () => {
     expect(wide).toEqual([]);
   });
 
-  it('the stored baseline keeps only the two ui templates', { timeout: SLOW }, () => {
+  it('the stored baseline holds no long function', { timeout: SLOW }, () => {
     const stored = JSON.parse(readFileSync(path.join(repo, 'architecture/baseline.json'), 'utf8')) as {
-      longFunctions: { file: string; name: string; lines: number }[];
+      longFunctions: unknown[];
       wideFunctions: unknown[];
     };
-    expect(stored.longFunctions.map((entry) => `${entry.file} ${entry.name}`)).toEqual([
-      `${UI_HTML} buildMainJs`,
-      `${UI_HTML} buildProjectHtml`,
-    ]);
+    expect(stored.longFunctions).toEqual([]);
     expect(stored.wideFunctions).toEqual([]);
   });
 

@@ -1275,3 +1275,83 @@ describe('architecture ratchet of the long files', () => {
     }
   });
 });
+
+describe('architecture ratchet of the package boundaries', () => {
+  it('a path import into another package is one layer violation', () => {
+    const panel = 'packages/vscode-extension/src/panel.ts';
+    const ui = 'packages/ui/src';
+    const inner = `${CORE}/generator/inner.ts`;
+    const entry = `${CORE}/generator/index.ts`;
+    const report = measure(
+      makeRoot({
+        [`${ui}/html.ts`]: 'export const a = 1;\n',
+        [`${ui}/types.ts`]: 'export type B = number;\n',
+        [`${ui}/lazy.ts`]: 'export const l = 1;\n',
+        [entry]: 'export const e = 1;\n',
+        [inner]: 'export const i = 1;\n',
+        'packages/vscode-extension/src/other.ts': 'export const o = 1;\n',
+        [panel]: source(
+          "import { a } from '../../ui/src/html';",
+          "export * from '../../ui/src/html.js';",
+          "import type { B } from '../../ui/src/types';",
+          "export const lazy = () => import('../../ui/src/lazy');",
+          // Not scanned: the path alone says it is another package.
+          "import d from '../../ui/dist/index.js';",
+          // A public file of core by path is this rule; a file that is not public keeps the host rule alone.
+          "import { e } from '../../core/src/generator/index';",
+          "import { i } from '../../core/src/generator/inner';",
+          // No violation: by name, inside the package, and out of `packages/`.
+          "import { named } from '@djodjonx/neosyringe-ui';",
+          "import { o } from './other';",
+          "import { again } from '../src/other';",
+          "import { helper } from '../../../tests/helper';",
+          "import { outside } from '../../../../outside';",
+          'export const all = [a, d, e, i, named, o, again, helper, outside] as B[];',
+        ),
+        // Core has its own layer rules inside the package, and this one outside it.
+        [GENERATOR]: source("import { a } from '../../../ui/src/html';", 'export const g = a;'),
+      }),
+    );
+    const byPath = (from: string, to: string) => ({ from, to, rule: 'package -> package by path' });
+    expect(report.layerViolations).toEqual([
+      byPath(GENERATOR, `${ui}/html.ts`),
+      byPath(panel, entry),
+      { from: panel, to: inner, rule: 'host -> core internals' },
+      byPath(panel, 'packages/ui/dist/index.js'),
+      byPath(panel, `${ui}/html.ts`),
+      byPath(panel, `${ui}/lazy.ts`),
+      byPath(panel, `${ui}/types.ts`),
+    ]);
+  });
+
+  it('the tree and the stored baseline hold no import cycle', { timeout: SLOW }, () => {
+    expect(measure(repo).importCycles).toEqual([]);
+    expect(readBaseline().importCycles).toEqual([]);
+  });
+
+  it('the extension imports the UI package by its name only', () => {
+    const specifiers = sourcesIn('packages/vscode-extension/src').flatMap((file) =>
+      ts.preProcessFile(readFileSync(path.join(repo, file), 'utf8'), true, true).importedFiles.map(({ fileName }) =>
+        fileName.startsWith('.') ? path.posix.join(path.posix.dirname(file), fileName) : fileName,
+      ),
+    );
+    const ofUi = specifiers.filter((specifier) => specifier.startsWith('@djodjonx/neosyringe-ui') || specifier.startsWith('packages/ui/'));
+    expect([...new Set(ofUi)]).toEqual(['@djodjonx/neosyringe-ui']);
+
+    // Without the flag the host bundle keeps the analyzer and TypeScript (`bundle.test.ts`). No new public sub-path.
+    const manifest = JSON.parse(readFileSync(path.join(repo, 'packages/ui/package.json'), 'utf8')) as {
+      sideEffects?: unknown;
+      exports: Record<string, unknown>;
+    };
+    expect(manifest.sideEffects).toBe(false);
+    expect(Object.keys(manifest.exports)).toEqual(['.', './serialize']);
+  });
+
+  it('the decision record names the path rule', () => {
+    const record = readFileSync(path.join(repo, 'contributing/adr/0001-core-layers.md'), 'utf8');
+    const [decision = '', measured = ''] = record.split('## How it is measured');
+    const rule = '`package -> package by path`';
+    expect(decision).toContain(rule);
+    expect(measured).toContain(rule);
+  });
+});
