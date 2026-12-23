@@ -540,7 +540,7 @@ describe('CI workflows', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     const required = jobs.required;
     expect(required?.if).toBe('always()');
-    expect(required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'typescript-7-1', 'workflow-lint', 'pr-title', ...WINDOWS_JOBS, 'bun', 'docs']);
+    expect(required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'typescript-7-1', 'workflow-lint', 'pr-title', ...WINDOWS_JOBS, 'direct-run', 'bun', 'docs']);
     expect(runs(required!)).toContain('node scripts/ci/required-results.mjs');
     expect(runs(jobs['workflow-lint']!)).toContain('go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes=');
     expect(runs(jobs.test!)).toContain('pnpm test:ci');
@@ -921,7 +921,7 @@ describe('CI workflows', () => {
 
   it('required needs every windows job and fails when one of them fails', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
-    expect(jobs.required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'typescript-7-1', 'workflow-lint', 'pr-title', ...WINDOWS_JOBS, 'bun', 'docs']);
+    expect(jobs.required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'typescript-7-1', 'workflow-lint', 'pr-title', ...WINDOWS_JOBS, 'direct-run', 'bun', 'docs']);
     const needs = jobs.required?.needs ?? [];
     const results = (override: Record<string, string>): string =>
       JSON.stringify(Object.fromEntries(needs.map((key) => [key, { result: override[key] ?? 'success' }])));
@@ -1013,6 +1013,60 @@ describe('CI workflows', () => {
     expect(String(setup?.with['node-version'])).toBe('22');
     expect(docs?.if).toBeUndefined();
     expect(docs?.continueOnError).toBe(false);
+  });
+
+  it('the direct-run job is required', () => {
+    const file = '.github/workflows/ci.yml';
+    const jobs = loadJobs(file);
+    const job = jobs['direct-run'];
+    expect(job, 'ci.yml has no job direct-run').toBeDefined();
+    const parsed: unknown = parse(readFileSync(path.join(root, file), 'utf8'));
+    const raw = isRecord(parsed) && isRecord(parsed.jobs) && isRecord(parsed.jobs['direct-run']) ? parsed.jobs['direct-run'] : {};
+    expect(raw.strategy).toEqual({
+      'fail-fast': false,
+      matrix: {
+        include: [
+          { runtime: 'deno', versions: '2.6.3 2.8.3 2.9.9' },
+          { runtime: 'node', versions: '22.17.1 22.18.0 26.15.1' },
+        ],
+      },
+    });
+    expect(job?.name).toBe('Direct run (${{ matrix.runtime }})');
+    expect(job?.runsOn).toBe('ubuntu-latest');
+    expect(job?.if).toBeUndefined();
+    expect(job?.continueOnError).toBe(false);
+    expect(job?.steps.some((step) => step.continueOnError || step.if !== undefined)).toBe(false);
+    expect(job?.timeoutMinutes).toBeGreaterThan(0);
+    const commands = runs(job!);
+    expect(commands.slice(0, -1)).toEqual(['pnpm build']);
+    expect(job?.steps.at(-1)?.env).toEqual({ RUNTIME: '${{ matrix.runtime }}', VERSIONS: '${{ matrix.versions }}' });
+    const needs = jobs.required!.needs;
+    expect(needs.slice(needs.indexOf('direct-run'), needs.indexOf('direct-run') + 3)).toEqual(['direct-run', 'bun', 'docs']);
+    expect(Object.keys(jobs).slice(-3)).toEqual(['direct-run', 'bun', 'examples']);
+    // The last step, run with a fake npm and pnpm: each version is installed and tested, and one failure fails the step.
+    if (process.platform === 'win32') return;
+    const script = job?.steps.at(-1)?.run ?? '';
+    const directory = mkdtempSync(path.join(tmpdir(), 'direct-run-step-'));
+    try {
+      const log = path.join(directory, 'log');
+      writeFileSync(path.join(directory, 'npm'), `#!/bin/sh\necho "npm $*" >> "${log}"\n`);
+      // The suite of the first version fails: the step runs the next ones and still fails.
+      writeFileSync(path.join(directory, 'pnpm'), `#!/bin/sh\necho "pnpm $* $NEOSYRINGE_RUNTIME $NEOSYRINGE_EXPECT_RUNTIME $NEOSYRINGE_RUNTIME_BIN" >> "${log}"\ntest "$NEOSYRINGE_EXPECT_RUNTIME" != 2.6.3\n`);
+      for (const tool of ['npm', 'pnpm']) chmodSync(path.join(directory, tool), 0o755);
+
+      const ran = spawnSync('bash', ['-e', '-c', script], {
+        encoding: 'utf8',
+        env: { PATH: `${directory}:${process.env.PATH ?? ''}`, RUNNER_TEMP: '/tmp/runner', RUNTIME: 'deno', VERSIONS: '2.6.3 2.8.3' },
+      });
+
+      expect(ran.status, ran.stderr).toBe(1);
+      expect(readFileSync(log, 'utf8').trim().split('\n')).toEqual(['2.6.3', '2.8.3'].flatMap((version) => [
+        `npm install --prefix /tmp/runner/deno-${version} deno@${version}`,
+        `pnpm exec vitest run tests/direct/ deno ${version} /tmp/runner/deno-${version}/node_modules/.bin/deno`,
+      ]));
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   it('the bun job runs on Bun 1.2.22 and 1.5.0 and is required', () => {

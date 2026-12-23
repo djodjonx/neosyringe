@@ -474,6 +474,35 @@ describe('API reference', () => {
     expect(readme).toContain('`bun test` reads `[test]` only');
   });
 
+  it('compatibility.md direct run rows', () => {
+    const workflow: unknown = parse(read('.github/workflows/ci.yml'));
+    const entries = (workflow as { jobs: { 'direct-run'?: { strategy: { matrix: { include: { runtime: string; versions: string }[] } } } } })
+      .jobs['direct-run']?.strategy.matrix.include ?? [];
+    const lines = read('docs/api/compatibility.md').split('\n');
+    for (const [runtime, item, minimum, command] of [
+      ['deno', 'Deno', '>=2.8.3', 'deno run'],
+      ['node', 'Node.js without a build', '>=22.18.0', 'node'],
+    ] as const) {
+      const rows = lines.filter((line) => line.startsWith(`| ${item} |`)).map(cellsOf);
+      expect(rows, `one ${item} row`).toHaveLength(1);
+      const [, supported = '', detail = ''] = rows[0] ?? [];
+      expect(unquote(supported), item).toBe(minimum);
+      for (const text of [`\`${command}`, '@djodjonx/neosyringe-plugin/register']) expect(detail, item).toContain(text);
+      const versions = entries.find((entry) => entry.runtime === runtime)?.versions.split(' ') ?? [];
+      expect(versions.length, `${runtime} versions of CI`).toBe(3);
+      for (const version of versions) expect(detail, `${item} names ${version}`).toContain(version);
+    }
+  });
+
+  it('README shows register commands', () => {
+    const readme = read('packages/unplugin/README.md');
+    const blocks = [...readme.matchAll(/```bash\n([\s\S]*?)```/g)].map((match) => match[1] ?? '').join('\n').split('\n');
+
+    expect(blocks).toContain('node --import @djodjonx/neosyringe-plugin/register src/main.ts');
+    expect(blocks).toContain('deno run --import npm:@djodjonx/neosyringe-plugin/register --allow-read --allow-env src/main.ts');
+    for (const text of ['`--allow-read`', '`--allow-env`', '22.18.0', '2.8.3']) expect(readme).toContain(text);
+  });
+
   it('cli.md flag tables have Flag, Value, Default, Meaning', () => {
     const text = read('docs/api/cli.md');
     const options = sections(text).find((entry) => entry.title === 'Options')?.body ?? '';
