@@ -955,7 +955,7 @@ it('doctor on deno.json', { timeout: SLOW }, () => {
     writeFileSync(path.join(directory, 'main.ts'), 'export const main = 1;\n');
     for (const argv of [['doctor'], ['doctor', '--project', 'deno.json']]) {
       const ran = onSeven(directory, argv);
-      expect(ran.stdout, argv.join(' ')).toMatch(/^error\s+tsconfig:.*deno\.json.*TypeScript 5\.9 or 6\.0/m);
+      expect(ran.stdout, argv.join(' ')).toMatch(/^ERROR\s+tsconfig:.*deno\.json.*TypeScript 5\.9 or 6\.0/m);
       expect(ran.exitCode, argv.join(' ')).toBe(1);
     }
   } finally {
