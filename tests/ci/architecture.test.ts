@@ -16,6 +16,8 @@ import { fileURLToPath } from 'node:url';
 import * as ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type ArchitectureReport, check, checkRecord, measure } from '../../scripts/ci/lib/architecture.mjs';
+import type { NodeRef, Syntax } from '../../packages/core/src/compiler';
+import { TSContext } from '../../packages/core/src/TSContext';
 
 // Acceptance line -> test (`describe::test`):
 // A1 architecture ratchet::check names both files of an added generator import, none when zero added
@@ -768,5 +770,417 @@ describe('architecture ratchet of the run-time loads', () => {
         expect(text.replaceAll(/\s+/g, ' '), name).toMatch(said);
       }
     }
+  });
+});
+
+/** The lines of the files of the `analyzer` layer: `analyzer/index.ts` is in the `bindings` layer of the map. */
+function analyzerLayer(): [string, string][] {
+  return sourcesIn(ANALYZER)
+    .filter((file) => file !== `${ANALYZER}/index.ts`)
+    .map((file) => [file, readFileSync(path.join(repo, file), 'utf8')]);
+}
+
+type Assertion = ts.AsExpression | ts.TypeAssertion;
+
+/** `x as T` or `<T>x`, `T` not `const`. */
+function isAssertion(node: ts.Node): node is Assertion {
+  if (!ts.isAsExpression(node) && !ts.isTypeAssertionExpression(node)) return false;
+  const { type } = node;
+  return !(ts.isTypeReferenceNode(type) && ts.isIdentifier(type.typeName) && type.typeName.text === 'const');
+}
+
+function parse(file: string, text: string): ts.SourceFile {
+  return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+}
+
+function walk(node: ts.Node, visit: (node: ts.Node) => void): void {
+  visit(node);
+  node.forEachChild((child) => walk(child, visit));
+}
+
+function lineOf(node: ts.Node): number {
+  const source = node.getSourceFile();
+  return source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+}
+
+const SOURCE_FILE_TYPES = ['SourceFile', 'CompilerSourceFile', 'SourceFileRef'];
+
+/** True when a type names a source file, alone or inside an array, a union or a type argument. */
+function namesSourceFile(type: ts.TypeNode): boolean {
+  let found = false;
+  walk(type, (node) => {
+    const name = ts.isTypeReferenceNode(node) ? node.typeName : ts.isImportTypeNode(node) ? node.qualifier : undefined;
+    if (name && SOURCE_FILE_TYPES.includes(ts.isQualifiedName(name) ? name.right.text : name.text)) found = true;
+  });
+  return found;
+}
+
+/** `file:line` of each assertion whose type names a source file. */
+function sourceFileAssertions(file: string, text: string): string[] {
+  const found: string[] = [];
+  walk(parse(file, text), (node) => {
+    if (isAssertion(node) && namesSourceFile(node.type)) found.push(`${file}:${lineOf(node)}`);
+  });
+  return found;
+}
+
+const KIND_TESTS = new Set(['is', 'isIn', 'isKind', 'kindOf']);
+
+/** The operand of a call of a kind test: the first argument of `syntax.is(x, ..)`, the second of `isKind(syntax, x, ..)`. */
+function kindOperand(node: ts.Node): ts.Expression | undefined {
+  if (!ts.isCallExpression(node)) return undefined;
+  const callee = node.expression;
+  if (ts.isPropertyAccessExpression(callee)) return KIND_TESTS.has(callee.name.text) ? node.arguments[0] : undefined;
+  return ts.isIdentifier(callee) && KIND_TESTS.has(callee.text) ? node.arguments[1] : undefined;
+}
+
+function holdsKindTest(root: ts.Node): boolean {
+  let found = false;
+  walk(root, (node) => {
+    if (kindOperand(node)) found = true;
+  });
+  return found;
+}
+
+/** `<list>.filter(..)` or `<list>.find(..)` whose callback makes a kind test. */
+function isByKind(node: ts.Node): boolean {
+  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return false;
+  const [callback] = node.arguments;
+  return ['filter', 'find'].includes(node.expression.name.text) && callback !== undefined && holdsKindTest(callback);
+}
+
+function calleeName(call: ts.CallExpression): string | undefined {
+  const callee = call.expression;
+  if (ts.isPropertyAccessExpression(callee)) return callee.name.text;
+  return ts.isIdentifier(callee) ? callee.text : undefined;
+}
+
+/** The names of the functions and methods of these sources that answer a type predicate. */
+function predicateNames(sources: readonly ts.SourceFile[]): Set<string> {
+  const names = new Set<string>();
+  for (const source of sources) {
+    walk(source, (node) => {
+      if (!ts.isFunctionDeclaration(node) && !ts.isMethodDeclaration(node)) return;
+      if (node.name && node.type && ts.isTypePredicateNode(node.type)) names.add(node.name.getText(source));
+    });
+  }
+  return names;
+}
+
+/** The text of an expression without the parentheses and `!` around it. */
+function bare(expression: ts.Expression): string {
+  let current = expression;
+  while (ts.isParenthesizedExpression(current) || ts.isNonNullExpression(current)) current = current.expression;
+  return current.getText().replace(/\s+/g, ' ');
+}
+
+/** The functions that hold a node, the innermost first. */
+function functionsAround(node: ts.Node): ts.FunctionLikeDeclaration[] {
+  const found: ts.FunctionLikeDeclaration[] = [];
+  for (let current = node.parent; current; current = current.parent) {
+    if (ts.isFunctionLike(current) && !ts.isTypeNode(current)) found.push(current as ts.FunctionLikeDeclaration);
+  }
+  return found;
+}
+
+/** The nodes of a function, without the ones of the functions it holds. */
+function ownNodes(root: ts.Node, visit: (node: ts.Node) => void): void {
+  root.forEachChild((child) => {
+    visit(child);
+    if (!ts.isFunctionLike(child) || ts.isTypeNode(child)) ownNodes(child, visit);
+  });
+}
+
+/** What a function tests by kind: the operands of its own tests, and the names it declares from a list filtered by kind. */
+function testedIn(scope: ts.Node, predicates: ReadonlySet<string>): Set<string> {
+  const tested = new Set<string>();
+  ownNodes(scope, (node) => {
+    const operand = kindOperand(node);
+    if (operand) tested.add(bare(operand));
+    if (ts.isCallExpression(node) && predicates.has(calleeName(node) ?? '')) {
+      for (const argument of node.arguments) tested.add(bare(argument));
+    }
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      let byKind = false;
+      walk(node.initializer, (inner) => {
+        if (isByKind(inner)) byKind = true;
+      });
+      if (byKind) tested.add(node.name.text);
+    }
+  });
+  return tested;
+}
+
+/** The names of the arrays a function fills under a kind test. */
+function filledByKind(scope: ts.Node): Set<string> {
+  const names = new Set<string>();
+  walk(scope, (node) => {
+    if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression) || node.expression.name.text !== 'push') return;
+    for (let current: ts.Node = node; current !== scope; current = current.parent) {
+      if (ts.isIfStatement(current) && holdsKindTest(current.expression)) names.add(bare(node.expression.expression));
+    }
+  });
+  return names;
+}
+
+/** True when `operand` is an element of one of `arrays`: `list[i]`, or the variable of a `for (const x of list)` around it. */
+function isElementOf(operand: ts.Expression, arrays: ReadonlySet<string>): boolean {
+  if (ts.isElementAccessExpression(operand)) return arrays.has(bare(operand.expression));
+  for (let current: ts.Node = operand; current.parent; current = current.parent) {
+    if (!ts.isForOfStatement(current) || !ts.isVariableDeclarationList(current.initializer)) continue;
+    const [declared] = current.initializer.declarations;
+    if (declared?.name.getText() === bare(operand) && arrays.has(bare(current.expression))) return true;
+  }
+  return false;
+}
+
+/** `file:line` of each assertion that follows a kind test of its operand. */
+function castsAfterKindTest(files: readonly (readonly [string, string])[]): string[] {
+  const sources = files.map(([file, text]) => parse(file, text));
+  const predicates = predicateNames(sources);
+  const found: string[] = [];
+  for (const source of sources) {
+    walk(source, (node) => {
+      if (!isAssertion(node)) return;
+      const operand = node.expression;
+      const scopes = functionsAround(node);
+      const outermost = scopes.at(-1) ?? source;
+      if (
+        isByKind(operand)
+        || scopes.some((scope) => testedIn(scope, predicates).has(bare(operand)))
+        || isElementOf(operand, filledByKind(outermost))
+      ) {
+        found.push(`${source.fileName}:${lineOf(node)}`);
+      }
+    });
+  }
+  return found;
+}
+
+/**
+ * The diagnostics of one file of `tests/ci` holding `lines`, as `line: message`. The file is held in memory; its imports are read
+ * from the tree.
+ */
+function diagnosticsOf(lines: readonly string[]): string[] {
+  const name = path.join(repo, 'tests/ci/in-memory-snippet.ts').replaceAll('\\', '/');
+  const options: ts.CompilerOptions = {
+    strict: true,
+    noEmit: true,
+    skipLibCheck: true,
+    target: ts.ScriptTarget.ESNext,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    types: [],
+  };
+  const host = ts.createCompilerHost(options, true);
+  const { getSourceFile, fileExists } = host;
+  host.fileExists = (file) => file === name || fileExists(file);
+  host.getSourceFile = (file, version) =>
+    file === name ? ts.createSourceFile(file, lines.join('\n'), version, true) : getSourceFile(file, version);
+  const program = ts.createProgram([name], options, host);
+  const source = program.getSourceFile(name);
+  return [...program.getSyntacticDiagnostics(source), ...program.getSemanticDiagnostics(source)].map((diagnostic) => {
+    const line = source?.getLineAndCharacterOfPosition(diagnostic.start ?? 0).line ?? 0;
+    return `${line + 1}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, ' ')}`;
+  });
+}
+
+/** The line numbers of diagnostics, each one once. */
+const linesOf = (diagnostics: readonly string[]): number[] => [...new Set(diagnostics.map((text) => Number(text.split(':')[0])))];
+
+const EQUALS = 'type Equals<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;';
+
+/** The cast count of a report, read by name: a report that holds none answers `undefined`, and the assertion on it fails. */
+function castsOf(report: ArchitectureReport): { analyzer?: number } | undefined {
+  return Reflect.get(report, 'casts') as { analyzer?: number } | undefined;
+}
+
+describe('architecture ratchet of the analyzer casts', () => {
+  const casts = (count: number): string => source(...Array.from({ length: count }, (_, index) => `export const c${index} = ${index} as number;`));
+
+  it('casts.analyzer counts analyzer assertions only', () => {
+    expect(castsOf(measure(makeRoot({ [PARSER]: 'export const p = 1;\n' })))).toEqual({ analyzer: 0 });
+    const counted = source(
+      'declare const x: unknown;',
+      'export const a = x as string;',
+      'export const b = <string>x;',
+      'export const c = (x as object) as string;',
+      'export const d = ((x as string));',
+      'export const e = [1] as const;',
+      'export const f = <const>[1];',
+      'export const g = x satisfies unknown;',
+      'export const h = x!;',
+    );
+    const report = measure(
+      makeRoot({
+        [PARSER]: counted,
+        [`${CORE}/analyzer/q.test.ts`]: casts(1),
+        [`${CORE}/analyzer/index.ts`]: casts(1),
+        [`${CORE}/bindings/b.ts`]: casts(1),
+        'packages/lsp/src/h.ts': casts(1),
+      }),
+    );
+    // One in `a` and in `b`, two in `c`, one in `d`.
+    expect(castsOf(report)).toEqual({ analyzer: 5 });
+  });
+
+  it('check fails on a cast count off by one', () => {
+    const stored = measure(makeRoot({ [PARSER]: casts(2) }));
+    expect(castsOf(stored)).toEqual({ analyzer: 2 });
+    expect(check(measure(makeRoot({ [PARSER]: casts(2) })), stored)).toEqual([]);
+    expect(check(measure(makeRoot({ [PARSER]: casts(3) })), stored)).toEqual(['casts.analyzer: stored 2, measured 3']);
+    expect(check(measure(makeRoot({ [PARSER]: casts(1) })), stored)).toEqual(['casts.analyzer: stored 2, measured 1']);
+  });
+
+  it('record and head name the cast count', { timeout: SLOW }, () => {
+    const record = readFileSync(path.join(repo, 'contributing/adr/0001-core-layers.md'), 'utf8');
+    expect(record.slice(record.indexOf('## How it is measured'), record.indexOf('## The ratchet'))).toContain('`casts.analyzer`');
+    const ratchet = readFileSync(path.join(repo, 'scripts/ci/lib/architecture.mjs'), 'utf8');
+    expect(ratchet.slice(0, ratchet.indexOf('\nimport '))).toContain('casts.analyzer');
+    expect(readFileSync(path.join(repo, 'scripts/ci/lib/architecture.d.mts'), 'utf8')).toMatch(/casts: \{ analyzer: number \}/);
+    expect(castsOf(readBaseline())).toEqual(castsOf(measure(repo)));
+  });
+
+  it('no assertion names a source file type', () => {
+    const planted = source(
+      'export const a = x as ts.SourceFile;',
+      'export const b = <SourceFileRef>x;',
+      'export const c = x as ts.SourceFile[];',
+      'export const d = x as CompilerSourceFile | undefined;',
+      'export const e = x as readonly import("typescript").SourceFile[];',
+      'export const f = x as ts.Node;',
+    );
+    expect(sourceFileAssertions('p.ts', planted)).toEqual(['p.ts:1', 'p.ts:2', 'p.ts:3', 'p.ts:4', 'p.ts:5']);
+    expect(analyzerLayer().flatMap(([file, text]) => sourceFileAssertions(file, text))).toEqual([]);
+  });
+
+  it('no assertion follows a kind test', () => {
+    const planted = source(
+      "function a(s: S, x: N) { if (s.is(x, 'Identifier')) return x as I; }",
+      "function b(s: S, x: N) { return s.isIn(x, 'Expression') ? <E>x : undefined; }",
+      "function c(s: S, x: N) { if (!isKind(s, x, 'Identifier')) return; return x as I; }",
+      "function d(s: S, x: N) { if (s.kindOf(x) === 'Identifier') return x as I; }",
+      "function e(s: S, xs: N[]) { return xs.filter((m) => s.is(m, 'Constructor')) as C[]; }",
+      "function f(s: S, xs: N[]) { const d = xs.find((m) => s.is(m, 'ClassDeclaration')); return d as C; }",
+      'class K { isUse(x: N): x is C { return true; } g(x: N) { if (this.isUse(x)) return x as C; } }',
+      "function h(s: S, ns: N[]) { const found: N[] = []; ns.forEach((n) => { if (isKind(s, n, 'CallExpression')) found.push(n); }); for (const call of found) use(call as C); }",
+      "function i(s: S, x: N, y: N) { if (s.is(x, 'Identifier')) return y as I; return x; }",
+      'function j(x: N) { return x as I; }',
+      'function k(xs: N[]) { return xs.filter((m) => m !== undefined) as C[]; }',
+    );
+    expect(castsAfterKindTest([['p.ts', planted]])).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map((line) => `p.ts:${line}`));
+    expect(castsAfterKindTest(analyzerLayer())).toEqual([]);
+  });
+
+  it('every kind maps to its own node type', { timeout: SLOW }, async () => {
+    const good = [
+      "import type * as ts from 'typescript';",
+      "import { isIn, isKind, type NodeOfGroup, type NodeOfKind } from '../../packages/core/src/analyzer/shared/nodeKinds';",
+      "import type { NodeRef, Syntax } from '../../packages/core/src/compiler';",
+      EQUALS,
+      'type WrongKinds<M> = { [K in keyof M]: K extends keyof typeof ts.SyntaxKind ? M[K] extends { readonly kind: infer Got } ? Equals<Got, (typeof ts.SyntaxKind)[K]> extends true ? never : K : K : K }[keyof M];',
+      'type Groups = { Expression: ts.Expression; StringLiteralLike: ts.StringLiteralLike; BreakOrContinueStatement: ts.BreakOrContinueStatement };',
+      'type WrongGroups<M> = { [G in keyof M]: G extends keyof Groups ? Equals<M[G], Groups[G]> extends true ? never : G : G }[keyof M];',
+      'export const kinds: never[] = [] as WrongKinds<NodeOfKind>[];',
+      'export const groups: never[] = [] as WrongGroups<NodeOfGroup>[];',
+      "export const someKind: 'Identifier' extends keyof NodeOfKind ? true : false = true;",
+      "export const someGroup: 'Expression' extends keyof NodeOfGroup ? true : false = true;",
+      'export function narrows(syntax: Syntax, node: NodeRef) {',
+      "  if (isKind(syntax, node, 'Identifier')) { const identifier: ts.Identifier = node; return identifier; }",
+      "  if (isIn(syntax, node, 'Expression')) { const expression: ts.Expression = node; return expression; }",
+      '  return undefined;',
+      '}',
+    ];
+    expect(diagnosticsOf(good)).toEqual([]);
+    const wrong = [
+      'export const planted: never[] = [] as WrongKinds<{ Identifier: ts.CallExpression }>[];',
+      "export function wrongPair(syntax: Syntax, node: NodeRef) { if (isKind(syntax, node, 'Identifier')) { const call: ts.CallExpression = node; return call; } return undefined; }",
+      "export const writtenPair = (syntax: Syntax, node: NodeRef) => isKind<ts.CallExpression>(syntax, node, 'Identifier');",
+    ];
+    expect(linesOf(diagnosticsOf([...good, ...wrong]))).toEqual(wrong.map((_, index) => good.length + index + 1));
+
+    const module = path.join(repo, ANALYZER, 'shared/nodeKinds.ts');
+    const { isKind } = (await import(/* @vite-ignore */ module)) as { isKind(syntax: Syntax, node: NodeRef | undefined, kind: string): boolean };
+    const syntax = TSContext.syntax();
+    const statement = ts.createSourceFile('probe.ts', 'value;', ts.ScriptTarget.Latest, true).statements[0] as ts.ExpressionStatement;
+    expect(isKind(syntax, statement.expression, 'Identifier')).toBe(true);
+    expect(isKind(syntax, statement.expression, 'CallExpression')).toBe(false);
+    expect(isKind(syntax, undefined, 'Identifier')).toBe(false);
+  });
+
+  it('the analyzer holds at most 35 casts', { timeout: SLOW }, () => {
+    for (const report of [measure(repo), readBaseline()]) {
+      expect(castsOf(report)).toEqual({ analyzer: expect.any(Number) });
+      expect(castsOf(report)?.analyzer).toBeLessThanOrEqual(35);
+    }
+  });
+
+  it('the public entry keeps its classic types', { timeout: SLOW }, () => {
+    const core = '../../packages/core/src';
+    const imports = [
+      "import type * as ts from 'typescript';",
+      `import { Analyzer, NeoTokenError, TokenResolverService, UnsupportedContainerShapeError, collectResolutionUsages, collectTokenEntries, formatUnsupportedMarker, reservedNamesOf, resolveNeoMarker, snapshotFor, unresolvedMarkerCall, type AnalysisContext, type AnalysisError, type DependencyGraph } from '${core}/analyzer/index';`,
+      `import type { AnalysisResult } from '${core}/analyzer/types';`,
+      `import type { ResolutionUsage } from '${core}/analyzer/collectors/resolutionUsages';`,
+      `import type { NeoTokenErrorCode } from '${core}/analyzer/errors/NeoTokenError';`,
+      `import type { ILogger } from '${core}/analyzer/shared/Logger';`,
+      `import type { NeoMarkerName, NeoMarkerResolution } from '${core}/analyzer/shared/markerProvenance';`,
+      `import type { TokenResolverOptions } from '${core}/analyzer/shared/TokenResolverService';`,
+      `import type { CompilerTable } from '${core}/analyzer/compilerTable';`,
+      `import type { ProjectSnapshot } from '${core}/analyzer/snapshot';`,
+      `import type { ParseFile } from '${core}/analyzer/tokensManifestEntries';`,
+      `import type { NodeRef, ProgramView, Semantics, SourceFileRef, SymbolRef, Syntax, TypeRef } from '${core}/compiler';`,
+      `import type { TokenManifestEntry } from '${core}/model/tokensManifest';`,
+      EQUALS,
+      'type Options = Partial<TokenResolverOptions>;',
+      'type Service = TokenResolverService;',
+      "type Config = ReturnType<Analyzer['extractForFile']>['configs'] extends Map<string, infer C> ? C : never;",
+    ];
+    const pins: [string, string][] = [
+      ['ConstructorParameters<typeof Analyzer>', '[program: ts.Program | ProgramView, context: AnalysisContext]'],
+      ['keyof Analyzer', "'compilerTable' | 'extract' | 'extractAll' | 'extractAllErrors' | 'extractForFile'"],
+      ["Analyzer['compilerTable']", '() => CompilerTable'],
+      ["Analyzer['extract']", '() => DependencyGraph'],
+      ["Analyzer['extractAll']", '() => DependencyGraph[]'],
+      ["Analyzer['extractAllErrors']", '() => AnalysisError[]'],
+      ["Analyzer['extractForFile']", '(fileName: string) => AnalysisResult'],
+      ['ConstructorParameters<typeof TokenResolverService>', '[checker: ts.TypeChecker | Semantics, root: string, logger?: ILogger, options?: Options]'],
+      ["(typeof TokenResolverService)['of']", '(semantics: Semantics, root: string, logger?: ILogger, options?: Options) => Service'],
+      ['keyof Service', "'claim' | 'describeType' | 'resolveToInitializer' | 'isUseInterfaceCall' | 'isUsePropertyCall' | 'extractInterfaceTokenId' | 'extractPropertyTokenId' | 'getPropertyTokenId' | 'getTypeId' | 'getTypeIdFromConstructor' | 'resolveTokenId' | 'getHashedTokenIdFromType' | 'resolveSymbol'"],
+      ["Service['claim']", '(id: string, descriptor: string) => void'],
+      ["Service['describeType']", '(type: TypeRef) => string'],
+      ["Service['resolveToInitializer']", '(node: ts.Expression) => ts.Expression | undefined'],
+      ["Service['isUseInterfaceCall']", '(node: ts.Expression | undefined) => node is ts.CallExpression'],
+      ["Service['isUsePropertyCall']", '(node: ts.Expression | undefined) => node is ts.CallExpression'],
+      ["Service['extractInterfaceTokenId']", '(node: ts.CallExpression) => string'],
+      ["Service['extractPropertyTokenId']", '(node: ts.CallExpression) => string'],
+      ["Service['getPropertyTokenId']", '(classType: TypeRef, paramName: string) => string'],
+      ["Service['getTypeId']", '(type: TypeRef) => string'],
+      ["Service['getTypeIdFromConstructor']", '(type: TypeRef, at?: ts.Node) => string'],
+      ["Service['resolveTokenId']", '(tokenNode: ts.Expression) => string | null'],
+      ["Service['getHashedTokenIdFromType']", '(type: TypeRef) => string'],
+      ["Service['resolveSymbol']", '(symbol: SymbolRef) => SymbolRef'],
+      ['ConstructorParameters<typeof UnsupportedContainerShapeError>', '[message: string, node: ts.Node, sourceFile: ts.SourceFile, syntax?: Syntax]'],
+      ["Pick<UnsupportedContainerShapeError, 'fileName' | 'line' | 'character' | 'endOffset'>", '{ readonly fileName: string; readonly line: number; readonly character: number; readonly endOffset: number }'],
+      ['typeof collectResolutionUsages', '(sourceFile: ts.SourceFile, checker: ts.TypeChecker, context: AnalysisContext) => ResolutionUsage[]'],
+      ['typeof collectTokenEntries', '(source: ts.Program | ProgramView, packageRoot: string, root: string, parse?: ParseFile) => TokenManifestEntry[]'],
+      ['typeof formatUnsupportedMarker', '(node: NodeRef, syntax?: Syntax) => string'],
+      ['typeof reservedNamesOf', '(sourceFile: ts.SourceFile, checker: ts.TypeChecker, around?: readonly number[]) => Set<string>'],
+      ['typeof resolveNeoMarker', '(checker: ts.TypeChecker, node: ts.Node) => NeoMarkerResolution'],
+      ['typeof snapshotFor', '(source: ts.Program | ProgramView, context: AnalysisContext) => ProjectSnapshot'],
+      ['typeof unresolvedMarkerCall', '(checker: ts.TypeChecker, sourceFile: ts.SourceFile, program: ts.Program) => { call: ts.CallExpression; specifier: ts.StringLiteral; marker: NeoMarkerName } | undefined'],
+      ['ConstructorParameters<typeof NeoTokenError>', '[code: NeoTokenErrorCode, message: string, at?: { reason: string; node?: ts.Node }]'],
+      ["NeoTokenError['code']", 'NeoTokenErrorCode'],
+      ["NeoTokenError['reason']", 'string | undefined'],
+      ["NeoTokenError['node']", 'ts.Node | undefined'],
+      // The one public type that changed: a config names its file by the handle of the port.
+      ["Config['sourceFile']", 'SourceFileRef'],
+    ];
+    const checks = pins.map(([actual, expected], index) => `export const pin${index}: Equals<${actual}, ${expected}> = true;`);
+    const failed = diagnosticsOf([...imports, ...checks]).map((text) => checks[Number(text.split(':')[0]) - imports.length - 1] ?? text);
+    expect(failed).toEqual([]);
+    // The comparison is not blind: a type that only extends the expected one is refused.
+    const control = 'export const control: Equals<ts.Identifier, ts.Expression> = true;';
+    expect(linesOf(diagnosticsOf([...imports, control]))).toEqual([imports.length + 1]);
   });
 });
