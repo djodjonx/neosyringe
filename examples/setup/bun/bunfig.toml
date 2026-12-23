@@ -1,0 +1,4 @@
+preload = ["@djodjonx/neosyringe-plugin/bun-preload"]
+
+[test]
+preload = ["@djodjonx/neosyringe-plugin/bun-preload"]

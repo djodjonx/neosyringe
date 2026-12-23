@@ -22,6 +22,8 @@
       "extra-files": [
         { "type": "json", "path": "/examples/nestjs/package.json", "jsonpath": "$.dependencies['@djodjonx/neosyringe']" },
         { "type": "json", "path": "/examples/nuxt/package.json", "jsonpath": "$.dependencies['@djodjonx/neosyringe']" },
+        { "type": "json", "path": "/examples/setup/bun/package.json", "jsonpath": "$.dependencies['@djodjonx/neosyringe']" },
+        { "type": "json", "path": "/examples/setup/deno/deno.json", "jsonpath": "$.imports['@djodjonx/neosyringe']" },
         { "type": "json", "path": "/examples/setup/esbuild/package.json", "jsonpath": "$.dependencies['@djodjonx/neosyringe']" },
         { "type": "json", "path": "/examples/setup/rolldown/package.json", "jsonpath": "$.dependencies['@djodjonx/neosyringe']" },
         { "type": "json", "path": "/examples/setup/rollup/package.json", "jsonpath": "$.dependencies['@djodjonx/neosyringe']" },
@@ -59,6 +61,8 @@
       "extra-files": [
         { "type": "json", "path": "/examples/nestjs/package.json", "jsonpath": "$.devDependencies['@djodjonx/neosyringe-plugin']" },
         { "type": "json", "path": "/examples/nuxt/package.json", "jsonpath": "$.devDependencies['@djodjonx/neosyringe-plugin']" },
+        { "type": "json", "path": "/examples/setup/bun/package.json", "jsonpath": "$.devDependencies['@djodjonx/neosyringe-plugin']" },
+        { "type": "json", "path": "/examples/setup/deno/deno.json", "jsonpath": "$.imports['@djodjonx/neosyringe-plugin']" },
         { "type": "json", "path": "/examples/setup/esbuild/package.json", "jsonpath": "$.devDependencies['@djodjonx/neosyringe-plugin']" },
         { "type": "json", "path": "/examples/setup/rolldown/package.json", "jsonpath": "$.devDependencies['@djodjonx/neosyringe-plugin']" },
         { "type": "json", "path": "/examples/setup/rollup/package.json", "jsonpath": "$.devDependencies['@djodjonx/neosyringe-plugin']" },
