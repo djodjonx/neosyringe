@@ -14,101 +14,15 @@ import { unknownKeyErrors } from '../shared/registrationKeys';
 import { child, children, parent as parentOf, textOfName } from '../shared/syntaxReads';
 import { isKind } from '../shared/nodeKinds';
 import { NeoTokenError } from '../errors/NeoTokenError';
-import { PARTIAL_INITIALIZATION_MESSAGE, PARTIAL_SCOPE_INPUTS_MESSAGE, closedModeDiagnostics, readInitialization, readOptimization, readRuntimeProfile, readScopeInputs, type OptimizationTarget } from '../parsers/ConfigParser';
+import { closedModeDiagnostics, readInitialization, readOptimization, readRuntimeProfile, readScopeInputs, type OptimizationTarget } from '../parsers/ConfigParser';
 import { InjectionParser } from '../parsers/InjectionParser';
 import { DependencyAnalyzer } from '../validators/DependencyAnalyzer';
 import type { ProgramView, Semantics } from '../../compiler';
-
-const LIST_REMEDY = 'Share registrations with definePartialConfig and list the partial in extends.';
-
-type ConfigMarker = 'defineBuilderConfig' | 'definePartialConfig';
-
-function inlineShapeMessage(what: string, marker: ConfigMarker, remedy: string): string {
-  return `NEO_CONFIG_UNSUPPORTED: ${what} must be written inline in ${marker}. ${remedy}`;
-}
-
-function inlineShapeError(
-  node: ts.Node,
-  sourceFile: SourceFileRef,
-  what: string,
-  marker: ConfigMarker,
-  remedy: string = LIST_REMEDY,
-): LocatedError {
-  return {
-    type: 'unsupported',
-    code: 'NEO_CONFIG_UNSUPPORTED',
-    message: inlineShapeMessage(what, marker, remedy),
-    node,
-    sourceFile,
-    context: { reason: 'inline-shape' },
-  };
-}
-
-function markerOf(type: ConfigType): ConfigMarker {
-  return type === 'partial' ? 'definePartialConfig' : 'defineBuilderConfig';
-}
-
-/** What the walk of one source file fills: every config, the configs of this file, the refusals and the discovery order. */
-interface ConfigWalk {
-  configs: Map<string, ConfigGraph>;
-  fileConfigs: Map<string, ConfigGraph> | undefined;
-  rejected: RejectedBuilder[];
-  discovery: Array<ConfigGraph | RejectedBuilder>;
-}
-
-/** What the `injections` list of one config yields. `multiInjections` exists once a multi registration is placed. */
-interface CollectedInjections {
-  injections: Map<TokenId, InjectionInfo>;
-  duplicates: InjectionInfo[];
-  valueErrors: LocatedError[];
-  rejected: LocatedError[];
-  conflicts: InjectionInfo[];
-  multiInjections?: Map<TokenId, InjectionInfo[]>;
-}
-
-/** The config the elements of an `injections` list belong to. */
-interface InjectionSite {
-  sourceFile: SourceFileRef;
-  containerKey: string;
-  isPartial: boolean;
-}
-
-/** A refused element or key is both a value error and a rejected registration. */
-function refuseInjection(collected: CollectedInjections, error: LocatedError): void {
-  collected.valueErrors.push(error);
-  collected.rejected.push(error);
-}
-
-/** Puts a parsed registration in its list: single, multi, duplicate, or a conflict of the two kinds. */
-function placeInjection(collected: CollectedInjections, info: InjectionInfo, sourceFile: SourceFileRef): void {
-  const tokenId = info.definition.tokenId;
-  const mixed = info.isMulti ? collected.injections.has(tokenId) : collected.multiInjections?.has(tokenId);
-  if (mixed) {
-    collected.valueErrors.push({
-      type: 'duplicate',
-      message: `Token '${info.tokenText}' is registered both with and without 'multi: true'. All registrations for a token must consistently use multi: true or not at all.`,
-      node: info.node,
-      sourceFile,
-    });
-    collected.conflicts.push(info);
-  } else if (info.isMulti) {
-    if (!collected.multiInjections) collected.multiInjections = new Map();
-    const existing = collected.multiInjections.get(tokenId) ?? [];
-    existing.push(info);
-    collected.multiInjections.set(tokenId, existing);
-  } else if (collected.injections.has(tokenId)) {
-    // This is a duplicate - store it for error reporting
-    collected.duplicates.push(info);
-  } else {
-    collected.injections.set(tokenId, info);
-  }
-}
-
-/** Opaque factories of a closed builder and of the partials folded into it: single registrations, then multi ones. */
-interface OpaqueNames {
-  single: string[];
-  multi: string[];
-}
+import { inlineShapeError, markerOf, type ConfigMarker } from './inlineShape';
+import { placeInjection, refuseInjection, type CollectedInjections, type ConfigWalk, type InjectionSite, type OpaqueNames } from './collectionState';
+import { arrayElements, configObjectOf, extractDeclaredTokens, initializerCallOf, namedValue, propertyInitializer } from './objectReaders';
+import { generateContainerId, getContainerName } from './containerIdentity';
+import { partialInitializationErrors, partialInputErrors } from './partialRefusals';
 
 /**
  * Interface for collecting configurations from source files.
@@ -205,7 +119,7 @@ export class ConfigCollector implements IConfigCollector {
   private finalizeOptimization(configs: Map<string, ConfigGraph>): void {
     for (const config of configs.values()) {
       if (config.type !== 'builder') continue;
-      const configArg = this.configObjectOf(config.node);
+      const configArg = configObjectOf(this.syntax, config.node);
       if (!configArg) continue;
       const known = new Set<TokenId>();
       const opaque: OpaqueNames = { single: [], multi: [] };
@@ -389,7 +303,7 @@ export class ConfigCollector implements IConfigCollector {
     }
 
     // Generate unique container ID from 'name' field or hash
-    const containerId = this.generateContainerId(configArg, sourceFile, this.syntax.spanOf(node).start);
+    const containerId = generateContainerId(this.syntax, configArg, sourceFile, this.syntax.spanOf(node).start);
     const containerKey = containerKeyFor(this.syntax, node, this.context.root);
 
     // Collect injections and detect internal duplicates
@@ -418,9 +332,9 @@ export class ConfigCollector implements IConfigCollector {
       : { tokens: undefined, errors: [] };
 
     // Get container name
-    const containerName = this.getContainerName(configArg);
+    const containerName = getContainerName(this.syntax, configArg);
     // Optimization and runtime are read in finalizeOptimization, once every partial is known.
-    const mergedValueErrors = [...this.configPropertyErrors(configArg, sourceFile, markerOf(type)), ...valueErrors, ...expectedErrors, ...extendsErrors, ...this.partialInputErrors(configArg, type, sourceFile), ...this.partialInitializationErrors(configArg, type, sourceFile)];
+    const mergedValueErrors = [...this.configPropertyErrors(configArg, sourceFile, markerOf(type)), ...valueErrors, ...expectedErrors, ...extendsErrors, ...partialInputErrors(this.syntax, configArg, type, sourceFile), ...partialInitializationErrors(this.syntax, configArg, type, sourceFile)];
 
     return {
       containerId,
@@ -478,7 +392,7 @@ export class ConfigCollector implements IConfigCollector {
       conflicts: [],
     };
     const marker = markerOf(isPartial ? 'partial' : 'builder');
-    const injectionsBinding = this.namedValue(configObj, 'injections');
+    const injectionsBinding = namedValue(this.syntax, configObj, 'injections');
     if (!injectionsBinding) return collected;
     if (!this.syntax.is(injectionsBinding.value, 'ArrayLiteralExpression')) {
       refuseInjection(collected, inlineShapeError(injectionsBinding.value, sourceFile, 'injections', marker));
@@ -687,8 +601,8 @@ export class ConfigCollector implements IConfigCollector {
   }
 
   private bindExtendsOf(config: ConfigGraph, configs: Map<string, ConfigGraph>, seen: Set<string>): void {
-    const arg = this.configObjectOf(config.node);
-    const elements = arg ? this.arrayElements(arg, 'extends') : undefined;
+    const arg = configObjectOf(this.syntax, config.node);
+    const elements = arg ? arrayElements(this.syntax, arg, 'extends') : undefined;
     if (!elements) return;
     for (const element of elements) {
       const binding = extendsCaptureText(this.syntax, element);
@@ -717,8 +631,8 @@ export class ConfigCollector implements IConfigCollector {
   }
 
   private injectionIndex(partial: ConfigGraph, node: ts.Node): number | undefined {
-    const arg = this.configObjectOf(partial.node);
-    const elements = arg ? this.arrayElements(arg, 'injections') : undefined;
+    const arg = configObjectOf(this.syntax, partial.node);
+    const elements = arg ? arrayElements(this.syntax, arg, 'injections') : undefined;
     if (!elements) return undefined;
     const index = elements.findIndex((element) => element === node);
     return index >= 0 ? index : undefined;
@@ -731,7 +645,7 @@ export class ConfigCollector implements IConfigCollector {
     const symbol = this.semantics.symbolAt(located);
     if (!symbol) return undefined;
     const resolved = this.tokenResolverService.resolveSymbol(symbol);
-    const call = this.initializerCallOf(valueDeclarationNode(this.semantics, resolved) ?? declarationNodes(this.semantics, resolved)[0]);
+    const call = initializerCallOf(this.syntax, valueDeclarationNode(this.semantics, resolved) ?? declarationNodes(this.semantics, resolved)[0]);
     if (!call) return undefined;
     return resolveNeoMarkerOf(this.syntax, this.semantics, call) === 'definePartialConfig' ? call : undefined;
   }
@@ -739,7 +653,7 @@ export class ConfigCollector implements IConfigCollector {
   private getExtendsRefs(configObj: ts.ObjectLiteralExpression): string[] {
     const refs: string[] = [];
 
-    for (const element of this.arrayElements(configObj, 'extends') ?? []) {
+    for (const element of arrayElements(this.syntax, configObj, 'extends') ?? []) {
       const name = extendsReferenceName(this.syntax, this.semantics, element);
       if (name) refs.push(name);
     }
@@ -748,23 +662,13 @@ export class ConfigCollector implements IConfigCollector {
   }
 
   private getUseContainerRef(configObj: ts.ObjectLiteralExpression): string | null {
-    const useContainer = this.propertyInitializer(configObj, 'useContainer');
+    const useContainer = propertyInitializer(this.syntax, configObj, 'useContainer');
 
     if (useContainer && this.syntax.is(useContainer, 'Identifier')) {
       return textOfName(this.syntax, useContainer);
     }
 
     return null;
-  }
-
-  private getContainerName(configObj: ts.ObjectLiteralExpression): string | undefined {
-    const nameValue = this.propertyInitializer(configObj, 'name');
-
-    if (nameValue && this.syntax.is(nameValue, 'StringLiteral')) {
-      return textOfName(this.syntax, nameValue);
-    }
-
-    return undefined;
   }
 
   /**
@@ -775,19 +679,19 @@ export class ConfigCollector implements IConfigCollector {
   private resolveUseContainer(
     configObj: ts.ObjectLiteralExpression,
   ): { kind: 'config'; key: string } | { kind: 'declared'; tokens: Set<string> | undefined } | undefined {
-    const useContainer = this.propertyInitializer(configObj, 'useContainer');
+    const useContainer = propertyInitializer(this.syntax, configObj, 'useContainer');
     if (!useContainer || !this.syntax.is(useContainer, 'Identifier')) return undefined;
     const symbol = this.semantics.symbolAt(useContainer);
     if (!symbol) return undefined;
     const resolved = this.tokenResolverService.resolveSymbol(symbol);
-    const call = this.initializerCallOf(valueDeclarationNode(this.semantics, resolved) ?? declarationNodes(this.semantics, resolved)[0]);
+    const call = initializerCallOf(this.syntax, valueDeclarationNode(this.semantics, resolved) ?? declarationNodes(this.semantics, resolved)[0]);
     if (!call) return undefined;
     const marker = resolveNeoMarkerOf(this.syntax, this.semantics, call);
     if (marker === 'defineBuilderConfig' || marker === 'definePartialConfig') {
       return { kind: 'config', key: containerKeyFor(this.syntax, call, this.context.root) };
     }
     if (marker === 'declareContainerTokens') {
-      return { kind: 'declared', tokens: this.extractDeclaredTokens(call) };
+      return { kind: 'declared', tokens: extractDeclaredTokens(this.syntax, this.semantics, this.tokenResolverService, call) };
     }
     return undefined;
   }
@@ -801,7 +705,7 @@ export class ConfigCollector implements IConfigCollector {
     const links: ExtendsLink[] = [];
     const errors: LocatedError[] = [];
     const marker = markerOf(type);
-    const extendsBinding = this.namedValue(configObj, 'extends');
+    const extendsBinding = namedValue(this.syntax, configObj, 'extends');
     if (!extendsBinding) return { links, errors };
     if (!this.syntax.is(extendsBinding.value, 'ArrayLiteralExpression')) {
       errors.push(inlineShapeError(extendsBinding.value, sourceFile, 'extends', marker));
@@ -863,139 +767,6 @@ export class ConfigCollector implements IConfigCollector {
     return name !== undefined && (this.syntax.is(name, 'StringLiteral') || this.syntax.is(name, 'ComputedPropertyName'));
   }
 
-  /** A property written `name: value`, or the shorthand `name`. */
-  private namedValue(obj: ts.ObjectLiteralExpression, name: string): { value: ts.Expression } | undefined {
-    for (const prop of children<ts.ObjectLiteralElementLike>(this.syntax, obj, 'properties')) {
-      const propName = child<ts.Identifier>(this.syntax, prop, 'name');
-      if (propName === undefined) continue;
-      if (this.syntax.is(prop, 'PropertyAssignment') && this.syntax.is(propName, 'Identifier') && this.syntax.literalTextOf(propName) === name) {
-        const value = child<ts.Expression>(this.syntax, prop, 'initializer');
-        if (value) return { value };
-      }
-      if (this.syntax.is(prop, 'ShorthandPropertyAssignment') && this.syntax.literalTextOf(propName) === name) {
-        return { value: propName };
-      }
-    }
-    return undefined;
-  }
-
-  /**
-   * Extracts tokens from declareContainerTokens<{ Token: Type }>().
-   *
-   * @param node - The declareContainerTokens call expression
-   * @returns Set of token IDs or undefined if empty
-   */
-  private extractDeclaredTokens(node: ts.CallExpression): Set<string> | undefined {
-    const typeArguments = children<ts.TypeNode>(this.syntax, node, 'typeArguments');
-    if (typeArguments.length === 0) {
-      return undefined;
-    }
-
-    const typeArg = typeArguments[0];
-    const type = this.semantics.typeFromTypeNode(typeArg);
-
-    const tokens = new Set<string>();
-    const properties = this.semantics.propertiesOf(type);
-
-    for (const prop of properties) {
-      const propType = this.semantics.typeOfSymbol(prop);
-      if (propType) {
-        const tokenId = this.tokenResolverService.getTypeId(propType);
-        tokens.add(tokenId);
-      }
-    }
-
-    return tokens.size > 0 ? tokens : undefined;
-  }
-
-  private findProperty(
-    obj: ts.ObjectLiteralExpression,
-    name: string
-  ): ts.PropertyAssignment | undefined {
-    for (const prop of children<ts.ObjectLiteralElementLike>(this.syntax, obj, 'properties')) {
-      const propName = child(this.syntax, prop, 'name');
-      if (
-        isKind(this.syntax, prop, 'PropertyAssignment') &&
-        propName !== undefined &&
-        this.syntax.is(propName, 'Identifier') &&
-        this.syntax.literalTextOf(propName) === name
-      ) {
-        return prop;
-      }
-    }
-    return undefined;
-  }
-
-  /** The value of the property `name` written `name: value`. */
-  private propertyInitializer(obj: ts.ObjectLiteralExpression, name: string): ts.Expression | undefined {
-    const prop = this.findProperty(obj, name);
-    return prop ? child<ts.Expression>(this.syntax, prop, 'initializer') : undefined;
-  }
-
-  /** The elements of the property `name` when its value is an array literal. */
-  private arrayElements(obj: ts.ObjectLiteralExpression, name: string): readonly ts.Expression[] | undefined {
-    const value = this.propertyInitializer(obj, name);
-    return value && this.syntax.is(value, 'ArrayLiteralExpression') ? children<ts.Expression>(this.syntax, value, 'elements') : undefined;
-  }
-
-  /** The first argument of a config call, when it is an object literal. */
-  private configObjectOf(call: ts.CallExpression): ts.ObjectLiteralExpression | undefined {
-    const arg = children<ts.Expression>(this.syntax, call, 'arguments')[0];
-    return isKind(this.syntax, arg, 'ObjectLiteralExpression') ? arg : undefined;
-  }
-
-  /** The call a variable declaration is initialized with, `undefined` for any other declaration. */
-  private initializerCallOf(declaration: ts.Declaration | undefined): ts.CallExpression | undefined {
-    if (!declaration || !this.syntax.is(declaration, 'VariableDeclaration')) return undefined;
-    const initializer = child<ts.Expression>(this.syntax, declaration, 'initializer');
-    return isKind(this.syntax, initializer, 'CallExpression') ? initializer : undefined;
-  }
-
-  /**
-   * Generates a unique container ID from the 'name' field or a hash.
-   * Priority 1: Use the 'name' field from the config object
-   * Priority 2: Generate a stable hash based on file + position + content
-   *
-   * @param configObject - The configuration object literal
-   * @param sourceFile - Source file containing the config
-   * @param position - Position of the config in the file
-   * @returns Unique container ID
-   */
-  private generateContainerId(
-    configObject: ts.ObjectLiteralExpression,
-    sourceFile: SourceFileRef,
-    position: number
-  ): string {
-    // Priority 1: Extract the 'name' field
-    const configName = this.extractConfigName(configObject);
-    if (configName) {
-      return configName;
-    }
-
-    // Priority 2: Generate a hash using HashUtils
-    const fileName = basename(this.syntax.fileNameOf(sourceFile), '.ts');
-    const configText = this.syntax.textOf(configObject);
-
-    return HashUtils.generateContainerId(fileName, position, configText);
-  }
-
-  /**
-   * Extracts the value of the 'name' field from a config object.
-   *
-   * @param configObject - The configuration object literal
-   * @returns The name string or undefined if not present
-   */
-  private extractConfigName(configObject: ts.ObjectLiteralExpression): string | undefined {
-    const nameValue = this.propertyInitializer(configObject, 'name');
-
-    // The value should be a string literal
-    if (nameValue && this.syntax.is(nameValue, 'StringLiteral')) {
-      return textOfName(this.syntax, nameValue);
-    }
-
-    return undefined;
-  }
-
   /**
    * Extracts the `expects` array from a partial config object and resolves
    * each element to a TokenId using the same strategies as InjectionParser.
@@ -1004,7 +775,7 @@ export class ConfigCollector implements IConfigCollector {
     configObj: ts.ObjectLiteralExpression,
     sourceFile: SourceFileRef
   ): { tokens: Set<string> | undefined; errors: LocatedError[] } {
-    const expects = this.arrayElements(configObj, 'expects');
+    const expects = arrayElements(this.syntax, configObj, 'expects');
     if (!expects) {
       return { tokens: undefined, errors: [] };
     }
@@ -1075,20 +846,6 @@ export class ConfigCollector implements IConfigCollector {
       if (!sites.has(id) && infos[0]) sites.set(id, infos[0].node);
     }
     return sites;
-  }
-
-  /** `scopeInputs` of a partial. The type refuses it too (`PartialConfig` has no such member). */
-  private partialInputErrors(configArg: ts.ObjectLiteralExpression, type: ConfigType, sourceFile: SourceFileRef): LocatedError[] {
-    const property = type === 'partial' ? this.findProperty(configArg, 'scopeInputs') : undefined;
-    if (!property) return [];
-    return [{ type: 'unsupported', code: 'NEO_CONFIG_UNSUPPORTED', message: PARTIAL_SCOPE_INPUTS_MESSAGE, node: property, sourceFile, context: { reason: 'partial-scope-inputs' } }];
-  }
-
-  /** `initialization` of a partial. The type refuses it too (`PartialConfig` has no such member): the bound belongs to the builder. */
-  private partialInitializationErrors(configArg: ts.ObjectLiteralExpression, type: ConfigType, sourceFile: SourceFileRef): LocatedError[] {
-    const property = type === 'partial' ? this.findProperty(configArg, 'initialization') : undefined;
-    if (!property) return [];
-    return [{ type: 'unsupported', code: 'NEO_CONFIG_UNSUPPORTED', message: PARTIAL_INITIALIZATION_MESSAGE, node: property, sourceFile, context: { reason: 'partial-initialization' } }];
   }
 
   /** The id of an interface or property token expression, `undefined` for anything else (a class, an object, a call). */
