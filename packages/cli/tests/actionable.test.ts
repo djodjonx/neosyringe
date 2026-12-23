@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   Analyzer,
@@ -9,7 +10,7 @@ import {
 } from '@djodjonx/neosyringe-core/analyzer';
 import init from '../../lsp/src/index';
 import { renderTextReport } from '../src/diagnostics';
-import { buildJsonReport, findDoctorUsageError, isDoctorCommand } from '../src/report';
+import { buildJsonReport, CLI_USAGE, findDoctorUsageError, isDoctorCommand } from '../src/report';
 
 const ROOT = path.resolve('/virtual/g07-cli');
 const FILE = path.join(ROOT, 'src/app.ts').replace(/\\/g, '/');
@@ -167,5 +168,18 @@ describe('G07 doctor usage', () => {
     expect(findDoctorUsageError(['--json', 'extra'])).toContain('extra');
     expect(findDoctorUsageError(['--project'])).toContain('--project needs a tsconfig path');
     expect(findDoctorUsageError(['-p', '--json'])).toContain('-p needs a tsconfig path');
+  });
+});
+
+describe('--project texts', () => {
+  const read = (file: string): string => readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8');
+  const lineOf = (text: string, start: string): string | undefined => text.split('\n').find((line) => line.trimStart().startsWith(start));
+
+  it('--help and the CLI reference name both project files', () => {
+    const help = lineOf(CLI_USAGE, '-p, --project <path>');
+
+    expect(help).toContain('tsconfig.json or deno.json to analyze');
+    expect(lineOf(read('docs/api/cli.md'), '-p, --project <path>')).toBe(help);
+    expect(lineOf(read('packages/cli/README.md'), '- `--project <path>`')).toContain('`tsconfig.json` or `deno.json`');
   });
 });

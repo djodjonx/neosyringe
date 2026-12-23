@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,12 +24,18 @@ const runtime = findRuntime();
 const atLeast = (version: string): boolean => runtime.version.localeCompare(version, 'en', { numeric: true }) >= 0;
 
 let scratch = '';
+/** The real path of the binary that runs the suite's Deno: empty on Node. */
+let suiteBinary = '';
 let registry: Registry | undefined;
 
 beforeAll(async () => {
   scratch = realpathSync(mkdtempSync(path.join(tmpdir(), 'neosyringe-deno-example-')));
   mkdirSync(path.join(scratch, 'home'));
   if (runtime.name !== 'deno') return;
+  // `NEOSYRINGE_RUNTIME_BIN` may be a link of npm, and `--allow-run=deno` covers only the binary that runs.
+  const asked = await runtimeIn(scratch, ['eval', 'console.log(Deno.execPath())']);
+  if (asked.status !== 0) throw new Error(said(asked));
+  suiteBinary = realpathSync(asked.stdout.trim());
   const archives = path.join(scratch, 'archives');
   mkdirSync(archives);
   placeArchives(archives, process.env.NEOSYRINGE_CANDIDATE, root, PRODUCT);
@@ -61,6 +67,8 @@ function runtimeCommand(cwd: string, args: readonly string[]): Command {
   };
   // Deno forces colors when this is set, whatever its value.
   delete env.FORCE_COLOR;
+  // The `deno` that a command finds in PATH is the one of the suite.
+  if (suiteBinary !== '') env.PATH = `${path.dirname(suiteBinary)}${path.delimiter}${process.env.PATH ?? ''}`;
   return { command: runtime.path, args, cwd, env };
 }
 
@@ -87,12 +95,27 @@ async function task(directory: string, name: string): Promise<Ran> {
   return ran;
 }
 
+interface DenoConfig {
+  imports: Record<string, string>;
+  tasks: Record<string, string>;
+  nodeModulesDir?: string;
+}
+
 /** `deno.json` of `directory`, changed by `change`. */
-function configure(directory: string, change: (config: { imports: Record<string, string>; nodeModulesDir?: string }) => void): void {
+function configure(directory: string, change: (config: DenoConfig) => void): void {
   const file = path.join(directory, 'deno.json');
-  const config = JSON.parse(readFileSync(file, 'utf8')) as { imports: Record<string, string>; nodeModulesDir?: string };
+  const config = JSON.parse(readFileSync(file, 'utf8')) as DenoConfig;
   change(config);
   writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
+}
+
+/** The `tsconfig.json` of `directory` and of each folder above it, and the `node_modules` of `directory`. */
+function tsconfigAndModules(directory: string): string[] {
+  const found = [path.join(directory, 'node_modules')];
+  for (let folder = directory; ; folder = path.dirname(folder)) {
+    found.push(path.join(folder, 'tsconfig.json'));
+    if (folder === path.dirname(folder)) return found.filter((file) => existsSync(file));
+  }
 }
 
 if (runtime.name === 'deno') {
@@ -116,7 +139,7 @@ if (runtime.name === 'deno') {
     }, TIMEOUT);
 
     if (atLeast('2.8.3')) {
-      it('installs and runs every task of the example', async () => {
+      it('every task of the example runs with no tsconfig.json', async () => {
         const directory = copied('tasks');
         await install(directory);
 
@@ -124,17 +147,15 @@ if (runtime.name === 'deno') {
         expect((await task(directory, 'start')).stdout, 'deno task start').toContain(ANSWER);
         expect((await task(directory, 'dev')).stdout, 'deno task dev').toContain(ANSWER);
         expect((await task(directory, 'test')).stdout, 'deno task test').toMatch(/\b1 passed\b/);
+        expect(tsconfigAndModules(directory), 'no tsconfig.json, no node_modules').toEqual([]);
       }, TIMEOUT);
 
-      it('following the Deno page prints the service', async () => {
+      it('following the Deno page with no tsconfig.json prints the service', async () => {
         const steps = pageSteps(root, 'deno');
         expect(commandsOf(steps), 'the commands of the Deno page').toEqual(expect.arrayContaining(['deno task build', 'deno task start', 'deno task dev', 'deno task test']));
         const directory = path.join(scratch, 'projects/page');
         // The commands of the page call `deno`: it is the Deno of the suite, as in the shell of a user who installed it.
-        const shell = (line: string): Command => {
-          const command = runtimeCommand(directory, []);
-          return { ...command, command: 'sh', args: ['-c', line], env: { ...command.env, PATH: `${path.dirname(runtime.path)}${path.delimiter}${process.env.PATH ?? ''}` } };
-        };
+        const shell = (line: string): Command => ({ ...runtimeCommand(directory, []), command: 'sh', args: ['-c', line] });
         expect((await execute({ ...shell('deno --version'), cwd: scratch })).stdout, 'the deno of the shell').toContain(`deno ${runtime.version} `);
 
         const ran = await followPage(steps, directory, shell);
@@ -142,9 +163,10 @@ if (runtime.name === 'deno') {
         expect(ran.get('deno task dev')?.stdout, 'deno task dev').toContain(ANSWER);
         expect(ran.get('deno task start')?.stdout, 'deno task start').toContain(ANSWER);
         expect(ran.get('deno task test')?.stdout, 'deno task test').toMatch(/\b1 passed\b/);
+        expect(tsconfigAndModules(directory), 'no tsconfig.json, no node_modules').toEqual([]);
       }, TIMEOUT);
 
-      it('an npm class token needs nodeModulesDir', async () => {
+      it('the build of an npm class needs nodeModulesDir, dev does not', async () => {
         const directory = copied('npm-class');
         configure(directory, (config) => { config.imports.commander = 'npm:commander@12.1.0'; });
         writeFileSync(path.join(directory, 'src/container.ts'), `import { defineBuilderConfig } from '@djodjonx/neosyringe';
@@ -162,15 +184,41 @@ console.log(container.resolve(Command).name());
 `);
         await install(directory);
 
-        const without = await runtimeIn(directory, ['task', 'dev']);
-
+        expect((await task(directory, 'dev')).stdout).toBe('from-commander\n');
+        expect(tsconfigAndModules(directory), 'no tsconfig.json, no node_modules').toEqual([]);
+        const without = await runtimeIn(directory, ['task', 'build']);
         expect(without.status, said(without)).not.toBe(0);
-        expect(without.stderr).toContain('NEO_TOKEN_UNSUPPORTED');
+        expect(without.stderr).toContain('Could not resolve "commander"');
 
         configure(directory, (config) => { config.nodeModulesDir = 'auto'; });
         await install(directory);
 
-        expect((await task(directory, 'dev')).stdout).toBe('from-commander\n');
+        await task(directory, 'build');
+      }, TIMEOUT);
+
+      it('a linked deno needs the path of the error in --allow-run', async () => {
+        const directory = copied('linked');
+        await install(directory);
+        const links = path.join(scratch, 'links');
+        mkdirSync(links);
+        symlinkSync(suiteBinary, path.join(links, 'deno'));
+        const linked = (name: string): Promise<Ran> => {
+          const command = runtimeCommand(directory, ['task', name]);
+          return execute({ ...command, command: path.join(links, 'deno'), env: { ...command.env, PATH: `${links}${path.delimiter}${command.env.PATH ?? ''}` } });
+        };
+
+        for (const name of ['dev', 'test']) {
+          const refused = await linked(name);
+          expect(refused.status, `deno task ${name}\n${said(refused)}`).not.toBe(0);
+          const named = /add --allow-run=(\S+)\.(?=\s|$)/.exec(`${refused.stdout}\n${refused.stderr}`)?.[1];
+          expect(named, said(refused)).toBe(suiteBinary);
+
+          configure(directory, (config) => { config.tasks[name] = (config.tasks[name] ?? '').replace('--allow-run=deno', `--allow-run=${named ?? ''}`); });
+
+          const allowed = await linked(name);
+          expect(allowed.status, `deno task ${name}\n${said(allowed)}`).toBe(0);
+          expect(allowed.stdout, `deno task ${name}`).toContain(name === 'dev' ? ANSWER : '1 passed');
+        }
       }, TIMEOUT);
     } else {
       it('an old Deno refuses the direct run of the example', async () => {

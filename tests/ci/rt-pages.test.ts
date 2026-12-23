@@ -136,10 +136,26 @@ describe('runtime setup pages', () => {
     expect(prose('deno')).toContain('A container file with JSX or decorators does not run directly.');
   });
 
-  it('nodeModulesDir', () => {
-    expect(paragraphs(page('deno'))).toEqual(
-      expect.arrayContaining([expect.stringContaining('Set `"nodeModulesDir": "auto"` in `deno.json` when a token or a constructor dependency comes from an npm package.')]),
-    );
+  it('the Deno example is configured by deno.json alone', () => {
+    const config = JSON.parse(read('examples/setup/deno/deno.json')) as { compilerOptions?: unknown; tasks: Record<string, string> };
+
+    expect(exampleFiles('deno')).not.toContain('examples/setup/deno/tsconfig.json');
+    expect(config.compilerOptions).toBeUndefined();
+    for (const task of ['dev', 'test']) expect(config.tasks[task], task).toMatch(/ --allow-run=deno( |$)/);
+  });
+
+  it('the Deno page takes its compiler options from deno.json', () => {
+    expect(includedBy(page('deno'))).not.toContain('examples/setup/deno/tsconfig.json');
+    expect(prose('deno')).toContain('The plugin reads your compiler options from `deno.json`.');
+    expect(prose('deno')).toContain('`--allow-run=deno` lets the plugin read your imports with `deno info`.');
+  });
+
+  it('the build of an npm package needs nodeModulesDir', () => {
+    expect(prose('deno')).toContain('To bundle an npm package, set `"nodeModulesDir": "auto"` in `deno.json` and run `deno install` again, or `deno task build` fails with `Could not resolve`.');
+  });
+
+  it('the Deno page says what a linked deno needs', () => {
+    expect(paragraphs(sectionOf(page('deno'), 'Limits')).join(' ')).toContain('When `deno` is a link, put the path that the error gives in `--allow-run=`.');
   });
 
   it('watch limit', () => {
