@@ -152,6 +152,18 @@ describe('file transform plan', () => {
     }
   }, 180_000);
 
+  it('the reads that left the analyzer are counted in the bindings', () => {
+    type Surface = Record<string, Record<string, Record<string, number>>>;
+    const stored = (recordOf(readFileSync(path.join(root, 'architecture/baseline.json'), 'utf8'), 'baseline.json') as unknown as { compilerSurface: Surface }).compilerSurface;
+    const measured = measure(root).compilerSurface as Surface;
+    // A destructuring is not a property access: the ratchet does not count it, and the allowance would let a later read in.
+    for (const [label, surface] of [['baseline.json', stored], ['measure()', measured]] as const) {
+      expect(surface['bindings']?.['CompilerOptions'], `${label}: the emit folders`).toEqual({ declarationDir: 1, outDir: 1, rootDir: 1 });
+      expect(surface['bindings']?.['Program']?.['getModeForUsageLocation'], `${label}: the mode of the import`).toBe(1);
+      expect(surface['bindings']?.['ScriptReferenceHost']?.['getCompilerOptions'], `${label}: the options of the project`).toBe(2);
+    }
+  }, 180_000);
+
   it('the new port members have a row in compiler-port.json', () => {
     const mapping = recordOf(readFileSync(path.join(root, 'architecture/compiler-port.json'), 'utf8'), 'compiler-port.json') as unknown as {
       rows: Record<string, string>;
