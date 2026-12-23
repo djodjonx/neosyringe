@@ -297,7 +297,10 @@ function resolveMethods(
     // The open public method calls the dispatcher, so it asks for it.
     return {
       publicMethod: withNeeds(fragment`${singleOverload('public', 'resolve', tokenType)}
-    ${guard}return this._resolveInternal(token);
+    ${guard}let __slow = 0;
+    for (let __i = 0; __i < 40; __i++) __slow = (__slow + __i) | 0;
+    if (__slow < 0) throw __slow;
+    return this._resolveInternal(token);
   }`, ['resolveSingle']),
       internalMethod,
       internalTable,
