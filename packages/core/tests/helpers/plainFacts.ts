@@ -33,7 +33,7 @@ export type PlainError = AnalysisError;
 
 /**
  * The comparison of the plain facts of a graph with the values the generator derives from the compiler objects
- * (#315). The "derived" side calls or mirrors today's generator code; each mirror cites `file:line` of the base.
+ * (#315). The "derived" side calls or mirrors today's code; each mirror names the file and the function it copies.
  * Nothing here reads a plain field to compute a derived one.
  */
 
@@ -58,7 +58,7 @@ function slashed(file: string): string {
   return file.replace(/\\/g, '/');
 }
 
-// ---- Mirror of packages/core/src/generator/Generator.ts:1366-1458 (hasTopLevelEffect and what it calls) ----
+// ---- Mirror of packages/core/src/analyzer/shared/plainFacts.ts `LoadEffect` ----
 
 function decorated(node: ts.Node): boolean {
   if (!ts.canHaveDecorators(node)) return false;
@@ -139,14 +139,14 @@ function pureTopLevel(statement: ts.Statement): boolean {
   return false;
 }
 
-/** The generator's `hasTopLevelEffect(file)` (Generator.ts:1366): some statement is not a pure declaration. */
+/** The load effect of `analyzer/shared/plainFacts.ts` `LoadEffect`: some statement is not a pure declaration. */
 export function generatorHasTopLevelEffect(file: ts.SourceFile): boolean {
   return file.statements.some((statement) => !pureTopLevel(statement));
 }
 
 // ---- Derived class facts ----
 
-/** Generator.ts:74-81: the name written at a default declaration. */
+/** `analyzer/shared/plainFacts.ts` `declaredNameOf`: the name written at a default declaration. */
 function declaredNameOf(symbol: ts.Symbol): string | undefined {
   if (symbol.getName() !== 'default') return undefined;
   const declaration = symbol.declarations?.[0];
@@ -192,7 +192,10 @@ function tokenPropertyOf(registration: ts.Node): ts.Node | undefined {
   return found;
 }
 
-/** registrationErrors.ts:21-25 and InjectionParser.ts:13 `originOf`: start of the text, length of the text. */
+/**
+ * `analyzer/shared/plainFacts.ts` `originOf` and `analyzer/parsers/InjectionParser.ts` `originOf`:
+ * start of the text, length of the text.
+ */
 export function derivedOrigin(node: ts.Node): SourceOrigin {
   const sourceFile = node.getSourceFile();
   const start = node.getStart(sourceFile);

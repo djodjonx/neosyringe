@@ -3,7 +3,7 @@ import type * as ts from 'typescript';
 import { generatorHasTopLevelEffect } from '../../helpers/plainFacts';
 import { HEAD, analyzerOf, servicesOf } from './analyze';
 
-/** The text of each file declares `Svc`; `effect` is what the generator says about the file (Generator.ts:1366). */
+/** The text of each file declares `Svc`; `effect` is its load effect (`analyzer/shared/plainFacts.ts` `LoadEffect`). */
 const FILES: { name: string; text: string; effect: boolean }[] = [
   { name: 'pure', effect: false, text: 'export class Svc {}\nexport interface I { a: 1 }\nexport type T = string;\nexport function f(): void {}\n' },
   { name: 'type-imports', effect: false, text: "import type { I } from './pure';\nexport type { I };\nexport class Svc { i?: I }\n" },
@@ -36,7 +36,7 @@ describe('load effect of the declaring file', () => {
       const service = services[index];
       const declaring = (analyzer.compilerTable().implementationSymbol(service) as ts.Symbol | undefined)?.declarations?.[0]?.getSourceFile();
       expect(declaring?.fileName, file.name).toMatch(new RegExp(`/src/${file.name}\\.ts$`));
-      // The generator's value, from the mirror of its code, and the value the test wrote down.
+      // The value of the mirror of that code, and the value the test wrote down.
       expect(generatorHasTopLevelEffect(declaring!), file.name).toBe(file.effect);
       effects.set(file.name, service.implementationClass?.loadEffect);
     });

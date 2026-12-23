@@ -61,6 +61,8 @@ Report (`measure(root)`, printed by `--json`, stored sorted in `architecture/bas
 - `casts.analyzer`: the type assertions of the files of the `analyzer` layer, `x as T` and `<T>x` whose `T` is not
   `const`. A nested assertion counts once per level. `as const`, `<const>`, `satisfies` and `!` do not count. The other
   layers are not counted: `analyzer/index.ts` is in `bindings`.
+- `longFiles`: more than 900 lines, counted as `wc -l` counts, plus a last line with no newline. `{file, lines}`, from the
+  same scan as `longFunctions`: all packages, no test and no declaration file.
 - `longFunctions`: more than 100 lines, from the first token (JSDoc and trivia out, decorators in) to the end.
   `wideFunctions`: more than 5 parameters (`this` out, rest, destructured and constructor parameter properties count
   as one each). Functions, arrows, methods, constructors and accessors with a body; overload signatures, interface
@@ -76,8 +78,8 @@ Report (`measure(root)`, printed by `--json`, stored sorted in `architecture/bas
 ## The ratchet
 
 `check(report, baseline)` returns one message per new entry, one per stale entry and one per counter that differs, in
-both directions. An entry is identified by all its fields: a function that shrinks or grows is one stale and one new
-entry. `compilerSurface` is stored for review and printed by `--surface`; `check` does not compare it, a test compares
-the printed report with the stored file byte for byte. To record a fix, run
-`node scripts/ci/architecture.mjs --json > architecture/baseline.json` in the same pull request: the diff shows only
-entries that left.
+both directions. An entry is identified by all its fields: a function or a long file that shrinks or grows is one
+stale and one new entry. A file that shrinks to 900 lines or fewer is one stale entry only. `compilerSurface` is stored
+for review and printed by `--surface`; `check` does not compare it, a test compares the printed report with the stored
+file byte for byte. To record a fix, run `node scripts/ci/architecture.mjs --json > architecture/baseline.json` in the
+same pull request: the diff shows only entries that left.
