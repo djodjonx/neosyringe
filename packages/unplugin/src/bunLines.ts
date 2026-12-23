@@ -1,5 +1,5 @@
 import { bindingOf } from './compilerBinding';
-import type { MappedEdit } from './text/edits';
+import { applyMappedEdits, type MappedEdit } from './text/edits';
 
 /**
  * Bun takes the text a plugin returns as the source: it reads no source map of a plugin. So on Bun an edit keeps the number of
@@ -21,8 +21,17 @@ function isTranspilerHost(value: unknown): value is TranspilerHost {
   return typeof value === 'object' && value !== null && 'Transpiler' in value && typeof value.Transpiler === 'function';
 }
 
-/** Names the transpiler would replace: the bundler decides them, as it does in the rest of the file. */
-const KEPT_NAMES = ['process.env.NODE_ENV', 'process.env.BUN_ENV', 'process.browser'];
+/**
+ * The bundler must read what the user wrote: a `define` replaces a dot read, never one in brackets. The transpiler has defines of
+ * its own on `process`, and prints `a['b']` as `a.b`. Under another name `process` matches none of them, and behind a name it
+ * cannot drop, a computed key keeps its brackets. Both marks leave the print as they went in.
+ */
+const PROCESS_MARK = '__neoProcess';
+const KEY_MARK = '__neoKey,';
+
+/** A comment the transpiler keeps, with its line break, when it starts so. The leaves that start as below are literals. */
+const LEGAL_COMMENT = /\/[/*]!/g;
+const LITERAL_START = /^['"`}/]/;
 
 /** The transpiler drops comments: the PURE comment of a generated instantiation goes through it as an expression. */
 const PURE = '/* @__PURE__ */ ';
@@ -40,24 +49,41 @@ const BOUND = 'var AggregateError,Array,Error,EvalError,Function,Object,RangeErr
 /** Declarations the transpiler writes in front of a text that reads these names: the bundler provides them itself. */
 const INJECTED = /^(?:var (?:__dirname=""|__filename="input\.ts")(?:,__filename="input\.ts")?;|var ?\{require\}=import\.meta;)+/;
 
-/**
- * What a one-line print cannot hold: a runtime helper (`bun:wrap`), lowered JSX, and a legal comment, which the transpiler
- * keeps with its line break.
- */
-const UNPRINTABLE = new RegExp(`bun:wrap|${JSX_MARK}|//!|/\\*!`);
+/** What a one-line print cannot hold: a runtime helper (`bun:wrap`) and lowered JSX. */
+const UNPRINTABLE = new RegExp(`bun:wrap|${JSX_MARK}`);
 
-/** A tagged template reads its raw text: a break in one cannot be written as an escape. */
-function breaksATaggedTemplate(text: string, tsx: boolean): boolean {
-  if (!text.includes('`')) return false;
-  const { syntax, root } = bindingOf().parseFile(tsx ? 'neo-edit.tsx' : 'neo-edit.ts', text);
-  let found = false;
+/**
+ * `text` as the transpiler is given it: `process` renamed, computed keys marked, legal comments made plain ones, which it drops.
+ * `undefined` when a tagged template reads a line break: it reads its raw text, so no escape can stand for that break.
+ */
+function markedForPrint(text: string, tsx: boolean): string | undefined {
+  const fileName = tsx ? 'neo-edit.tsx' : 'neo-edit.ts';
+  const { syntax, root } = bindingOf().parseFile(fileName, text);
+  const marks: MappedEdit[] = [];
+  const literals: { start: number; end: number }[] = [];
+  let broken = false;
   const visit = (node: typeof root): void => {
-    if (found) return;
-    if (syntax.is(node, 'TaggedTemplateExpression') && breaksIn(syntax.textOf(node)) > 0) found = true;
-    else syntax.forEachChild(node, visit);
+    const { start, end } = syntax.spanOf(node);
+    if (syntax.is(node, 'TaggedTemplateExpression') && breaksIn(syntax.textOf(node)) > 0) broken = true;
+    if (syntax.is(node, 'Identifier') && syntax.textOf(node) === 'process') marks.push({ start, end, text: PROCESS_MARK });
+    const key = syntax.is(node, 'ElementAccessExpression') ? syntax.childOf(node, 'argumentExpression') : undefined;
+    if (key !== undefined) {
+      const span = syntax.spanOf(key);
+      marks.push({ start: span.start, end: span.start, text: `(${KEY_MARK}(` }, { start: span.end, end: span.end, text: '))' });
+    }
+    let leaf = true;
+    syntax.forEachChild(node, (child) => {
+      leaf = false;
+      visit(child);
+    });
+    if (leaf && LITERAL_START.test(syntax.textOf(node))) literals.push({ start, end });
   };
   visit(root);
-  return found;
+  if (broken) return undefined;
+  for (const { index } of text.matchAll(LEGAL_COMMENT)) {
+    if (!literals.some(({ start, end }) => index >= start && index < end)) marks.push({ start: index + 2, end: index + 3, text: ' ' });
+  }
+  return applyMappedEdits(text, marks, fileName).code;
 }
 
 /**
@@ -75,16 +101,17 @@ function escapeBreaks(printed: string): string {
 /** `text` on one line, or `undefined` when no print of it keeps its values. */
 function printedOnOneLine(text: string, tsx: boolean): string | undefined {
   const bun: unknown = Reflect.get(globalThis, 'Bun');
-  if (!isTranspilerHost(bun) || breaksATaggedTemplate(text, tsx)) return undefined;
-  const at = text.lastIndexOf(`${PURE}new `);
-  const marked = at < 0 ? text : `${text.slice(0, at)}${PURE_MARK}${text.slice(at + PURE.length)}`;
+  if (!isTranspilerHost(bun)) return undefined;
+  let marked = markedForPrint(text, tsx);
+  if (marked === undefined) return undefined;
+  const at = marked.lastIndexOf(`${PURE}new `);
+  if (at >= 0) marked = `${marked.slice(0, at)}${PURE_MARK}${marked.slice(at + PURE.length)}`;
   const transpiler = new bun.Transpiler({
     loader: tsx ? 'tsx' : 'ts',
     target: 'bun',
     minifyWhitespace: true,
     deadCodeElimination: false,
     trimUnusedImports: false,
-    define: Object.fromEntries(KEPT_NAMES.map((name) => [name, name])),
     ...(tsx ? { tsconfig: { compilerOptions: { jsx: 'react', jsxFactory: JSX_MARK, jsxFragmentFactory: JSX_MARK } } } : {}),
   });
   let printed: string;
@@ -96,7 +123,8 @@ function printedOnOneLine(text: string, tsx: boolean): string | undefined {
   }
   // The added declaration must come out as it went in: left in the module, it would shadow the globals.
   if (!printed.startsWith(BOUND) || UNPRINTABLE.test(printed)) return undefined;
-  return escapeBreaks(printed.slice(BOUND.length).replace(PURE_MARK, PURE));
+  const written = printed.slice(BOUND.length).replace(PURE_MARK, PURE).replaceAll(KEY_MARK, '').replaceAll(PROCESS_MARK, 'process');
+  return escapeBreaks(written);
 }
 
 /**
