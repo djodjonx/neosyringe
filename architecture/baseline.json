@@ -39,6 +39,11 @@
         "getSourceFile": 2,
         "resolveModuleNameLiterals": 1
       },
+      "CompilerOptions": {
+        "declarationDir": 1,
+        "outDir": 1,
+        "rootDir": 1
+      },
       "CreateSourceFileOptions": {
         "impliedNodeFormat": 2,
         "jsDocParsingMode": 1,

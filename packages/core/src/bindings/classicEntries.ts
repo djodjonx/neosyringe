@@ -139,6 +139,8 @@ export function collectTokenEntries(
 ): TokenManifestEntry[] {
   const view = viewOf(source);
   // The program behind the view holds the options of its project, on both compilers.
-  const { rootDir, outDir, declarationDir } = programOf<ts.Program>(view).getCompilerOptions();
-  return collectTokenEntriesWith(view, packageRoot, root, parse, { rootDir, outDir, declarationDir });
+  const options = programOf<ts.Program>(view).getCompilerOptions();
+  // Each folder is read as a property: the ratchet of the compiler surface counts no destructuring.
+  const folders = { rootDir: options.rootDir, outDir: options.outDir, declarationDir: options.declarationDir };
+  return collectTokenEntriesWith(view, packageRoot, root, parse, folders);
 }
