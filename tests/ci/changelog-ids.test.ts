@@ -73,8 +73,11 @@ function expectNoIdFromASectionAbove(published: Changelogs): void {
     Object.entries(published).map(([name, text]) => [name, withNextMinor(name, text)]),
   );
   for (const [name, text] of Object.entries(files)) {
-    expect(versionSections(text)[0], name).toContain(`-v${RELEASES[name]}...`);
-    expect(versionSections(text)[0], name).toContain('[MG-45]');
+    // Just before the release section: later releases may stand above both.
+    const sections = versionSections(text);
+    const above = sections[sections.indexOf(releaseSection(name, text)) - 1];
+    expect(above, name).toContain(`-v${RELEASES[name]}...`);
+    expect(above, name).toContain('[MG-45]');
   }
   expect(releaseIds(files)).toEqual(IDS);
 }
