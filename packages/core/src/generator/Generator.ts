@@ -7,7 +7,8 @@ import { generateFactories, generateMultiFactories, readsParentConstructorArg, r
 import type { EmitContext, GetImport } from './emitContext';
 import { generateAliasMembers, generateResolveCases, transientTokenTest, generateResolveAllMethod, generateMultiResolveGuard, buildAsyncResolveGuard, containerHasParent, ctorArgReadMethod, legacyParentInterface, manyEntryGuard, parentOpenCheck, resolveListenerOverload, singleOverload, isBorrowedInstance, afterStore } from './ResolveEmitter';
 import { emitManyAliases, emitOverrideAliases, emitResolveMany, type ManyNames } from './manyEmitter';
-import { hasAsyncFactories, generateInitializeMethod, initSchedulerMember, initializationJobs, generateSyncInitializeMethod, generateEagerSyncInitialize, generateDestroyMethod, generateScopeMethod, generateOverrideMethods, touchClosedMethod, assertParentsMethod, syncNeoFailMethod, disposerMember, needsDisposer, asyncDisposalTypes, asyncDisposalBase, pureInstalledNew, installedCacheField } from './LifecycleEmitter';
+import { hasAsyncFactories, generateInitializeMethod, initSchedulerMember, initializationJobs, generateSyncInitializeMethod, generateEagerSyncInitialize, generateScopeMethod, touchClosedMethod, assertParentsMethod, syncNeoFailMethod, disposerMember, asyncDisposalTypes, asyncDisposalBase, pureInstalledNew, installedCacheField } from './LifecycleEmitter';
+import { generateDestroyMethod, generateOverrideMethods, needsDisposer } from './disposalEmitter';
 import { exportedRootIds } from '../model/exportedRoots';
 import { emitOptimizedContainer } from './DirectEmitter';
 import { DISPATCH_LINEAR_MAX, FILL_CHUNK_MAX } from './dispatchEmitter';
