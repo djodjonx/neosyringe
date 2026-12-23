@@ -831,14 +831,16 @@ A thenable service cannot come from an `async` factory: JavaScript adopts a then
 
 ### Limits
 
-- A ring of factory nodes is rejected with `NEO_CYCLE` and no `RangeError`, at depth 100, 500, 1000, 5000 and 50000. The cycle search is iterative in both validators (`GraphValidator` and `CycleValidator`), with an explicit stack of frames, so the depth is not bounded by the call stack.
-- A local transient factory that returns `undefined` is not the same on the two emitters. The reference emitter does not store the result, so `resolve` falls through and throws `NeoServiceNotFoundError` with message `[T06UndefT] Service not found or token not registered: UndefT`. The optimized emitter returns `undefined`. Open point. The corpus does not generate that case, and no test asserts the throw.
+- A ring of factories is rejected with `NEO_CYCLE` and no `RangeError`, up to depth 50000.
+- A transient factory that returns `undefined` resolves `undefined`.
 
 ### Migration
 
-A singleton whose value is `undefined` is now returned on the reference emitter instead of `NeoServiceNotFoundError`. The same check keeps that local `undefined` from falling through to a parent.
+A singleton whose value is `undefined` resolves `undefined`: `resolve` does not throw `NeoServiceNotFoundError` for it. A local `undefined` does not fall through to a parent that registers the same token.
 
-A sync factory that calls `initialize()` while the state is `initializing` and that factory is still on the synchronous stack (`this._syncInit > 0`) gets `NEO_CONTAINER_BUSY` instead of joining the in-flight promise, which could deadlock. In every other state the call keeps its own result: `ready` resolves, `failed` rejects with the first failure, and `destroyed` rejects with `NEO_CONTAINER_DESTROYED`. `_syncInit` is a declared field. It is absent until the first sync factory call assigns it. It is raised only around the synchronous factory call, and only when the container has async work. A container with no async factory does not emit the increment or the decrement: its `initialize()` never reads `_syncInit`. A factory that awaits, then calls `initialize()`, is not flagged. A factory resolved after the container is ready, including one resolved from a scope, gets the resolved promise.
+In a container with async work (its own async factory, or a parent that needs `initialize()`), a synchronous factory that calls `initialize()` while the container is initializing or cancelling gets `NEO_CONTAINER_BUSY`. It does not join the running call, which could deadlock: call `initialize()` from the application, not from a factory. In a container with none, the inner call resolves.
+
+Once the container has settled, the call keeps its own result: `ready` resolves, `failed` rejects with the first failure, and `destroyed` rejects with `NEO_CONTAINER_DESTROYED`. A factory that awaits, then calls `initialize()`, does not get `NEO_CONTAINER_BUSY`. A factory resolved after the container is ready, including one resolved from a scope, gets the resolved promise.
 
 ### Failures with no code of their own
 
