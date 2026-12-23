@@ -645,7 +645,6 @@ describe('doctor binding row by runtime (#416)', () => {
   const bun = { name: 'Bun', version: '1.5.0' } as const;
 
   it('runtime refusal is a binding error', () => {
-    // @ts-expect-error -- red until the fix of #416
     const row = checkBinding({ version: '7.1.2', runtime: bun });
 
     expect(row).toEqual({
@@ -659,7 +658,6 @@ describe('doctor binding row by runtime (#416)', () => {
 
   it('outside the range stays unknown', () => {
     for (const installed of [{ version: '7.0.2', runtime: bun }, { version: '7.0.2' }]) {
-      // @ts-expect-error -- red until the fix of #416
       const row = checkBinding(installed);
 
       expect(row.status).toBe('unknown');

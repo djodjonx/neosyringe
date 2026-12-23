@@ -8,6 +8,8 @@ TypeScript 7 is not supported outside `~7.1.2` ([report](https://github.com/djod
 
 `typescript` `~5.9.3 || ~6.0.3 || ~7.1.2` is the range this release supports. Outside it, the build, the ts-patch transformer and `neosyringe-check` stop with `NEO_TYPESCRIPT_UNSUPPORTED`. A pre-release warns and continues. One exception: a pre-release of TypeScript 7 or later whose `x.y.z` is outside the range is not supported and stops the same way, such as `7.2.0-dev.20261217.1` or `7.1.0-beta`.
 
+On Bun and Deno, use `~5.9.3` or `~6.0.3`: run `bun add -d "typescript@~6.0.3"` or `deno add -D "npm:typescript@~6.0.3"`. TypeScript 7 stops there with `NEO_TYPESCRIPT_UNSUPPORTED`. `bunx neosyringe-check` runs on Node when Node is installed, and then takes the range of Node.
+
 ## Packages
 
 | Package | Use |
