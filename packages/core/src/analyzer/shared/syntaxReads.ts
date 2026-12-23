@@ -1,4 +1,4 @@
-import type { NodeListRole, NodeRef, NodeRole, Syntax, SyntaxKindName } from '../../compiler';
+import type { NodeListRole, NodeRef, NodeRole, Syntax } from '../../compiler';
 
 // Typed forms of the reads of `Syntax`, for the analyzer. The port answers with `NodeRef`; the analyzer still hands nodes to
 // the semantics, which wants the compiler type. `T` names that type at the call: `child<ts.Identifier>(syntax, node, 'name')`.
@@ -17,11 +17,6 @@ export function children<T extends NodeRef = NodeRef>(syntax: Syntax, node: Node
 /** The parent of `node`, or `undefined` for a source file. */
 export function parent<T extends NodeRef = NodeRef>(syntax: Syntax, node: NodeRef): T | undefined {
   return syntax.parentOf(node) as T | undefined;
-}
-
-/** `node` is of `kind`; the type narrows to `T`, the compiler type of that kind. An absent node is not of any kind. */
-export function isKind<T extends NodeRef>(syntax: Syntax, node: NodeRef | undefined, kind: SyntaxKindName): node is T {
-  return node !== undefined && syntax.is(node, kind);
 }
 
 /** The text of an identifier or a literal, `''` for any other node. */

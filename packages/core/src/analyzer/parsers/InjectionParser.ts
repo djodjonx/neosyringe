@@ -1,19 +1,20 @@
 import type { ts } from '../shared/plainFacts';
 import { declarationNodes } from '../shared/plainFacts';
-import type { Syntax } from '../../compiler';
+import type { Syntax, SourceFileRef } from '../../compiler';
 import type { AliasTarget, AnalysisContext, TokenId, LocatedError, CopiedBinding, FactoryDependency, SourceOrigin, TypeReference } from '../types';
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { TokenResolverService } from '../shared/TokenResolverService';
 import { containerKeyFor } from '../shared/registrationGraph';
 import { resolveNeoMarkerOf } from '../shared/markerProvenance';
 import { ALIAS_FORBIDDEN } from '../shared/registrationKeys';
-import { child, children, isKind, parent as optionalParent } from '../shared/syntaxReads';
+import { child, children, parent as optionalParent } from '../shared/syntaxReads';
+import { isKind } from '../shared/nodeKinds';
 import type { ProgramView, Semantics, SymbolRef, TypeRef } from '../../compiler';
 
 export type ParsedRegistrationType = 'explicit' | 'autowire' | 'factory' | 'value' | 'alias';
 
 /** File, start and length of the exact text `node.getText(sourceFile)` returns. */
-function originOf(syntax: Syntax, node: ts.Node, sourceFile: ts.SourceFile): SourceOrigin {
+function originOf(syntax: Syntax, node: ts.Node, sourceFile: SourceFileRef): SourceOrigin {
   const { start, end } = syntax.spanOf(node);
   return { file: syntax.fileNameOf(sourceFile), start, length: end - start };
 }
@@ -39,8 +40,8 @@ function expressionOf(syntax: Syntax, node: ts.Node): ts.Expression {
 }
 
 /** The source file a node sits in. */
-function sourceFileOf(syntax: Syntax, node: ts.Node): ts.SourceFile {
-  return syntax.sourceFileOf(node) as ts.SourceFile;
+function sourceFileOf(syntax: Syntax, node: ts.Node): SourceFileRef {
+  return syntax.sourceFileOf(node);
 }
 
 type ConfigMarker = 'defineBuilderConfig' | 'definePartialConfig';
@@ -197,7 +198,7 @@ export class InjectionParser {
 
   parse(
     obj: ts.ObjectLiteralExpression,
-    sourceFile: ts.SourceFile,
+    sourceFile: SourceFileRef,
     marker: ConfigMarker,
   ): ParsedInjection | LocatedError | null {
     // 1. Extract properties
@@ -253,7 +254,7 @@ export class InjectionParser {
   }
 
   /** The properties of a registration, in the order they are written. The first one that is not read is the error. */
-  private readProperties(obj: ts.ObjectLiteralExpression, sourceFile: ts.SourceFile, marker: ConfigMarker): RegistrationProps | LocatedError {
+  private readProperties(obj: ts.ObjectLiteralExpression, sourceFile: SourceFileRef, marker: ConfigMarker): RegistrationProps | LocatedError {
     const props: RegistrationProps = {
       __props: true,
       lifecycle: 'singleton',
@@ -276,7 +277,7 @@ export class InjectionParser {
   private readProperty(
     props: RegistrationProps,
     entry: { name: string; initializer: ts.Expression },
-    sourceFile: ts.SourceFile,
+    sourceFile: SourceFileRef,
   ): LocatedError | undefined {
     const { name, initializer } = entry;
     switch (name) {
@@ -315,7 +316,7 @@ export class InjectionParser {
   /** The id of the token of a registration, how it is written, and the errors of a property token. `null` when it names none. */
   private readToken(
     obj: ts.ObjectLiteralExpression,
-    sourceFile: ts.SourceFile,
+    sourceFile: SourceFileRef,
     props: RegistrationProps,
     tokenNode: ts.Expression,
   ): TokenRead | LocatedError | null {
@@ -341,7 +342,7 @@ export class InjectionParser {
         };
       }
       const propertyTypeError = this.checkPropertyProviderType(
-        resolvedTokenNode as ts.CallExpression,
+        resolvedTokenNode,
         providerNode,
         obj,
         sourceFile
@@ -362,7 +363,7 @@ export class InjectionParser {
   /** `useValue`: an interface token and a value, never owned. A class token has no value to register. */
   private parseValue(
     obj: ts.ObjectLiteralExpression,
-    sourceFile: ts.SourceFile,
+    sourceFile: SourceFileRef,
     props: RegistrationProps,
     read: TokenRead,
   ): ParsedInjection | LocatedError {
@@ -420,7 +421,7 @@ export class InjectionParser {
   /** A factory, an explicit provider or an autowired class. */
   private parseProvided(
     obj: ts.ObjectLiteralExpression,
-    sourceFile: ts.SourceFile,
+    sourceFile: SourceFileRef,
     props: RegistrationProps,
     shape: ProvidedShape,
   ): ParsedInjection | LocatedError {
@@ -523,7 +524,7 @@ export class InjectionParser {
     registrationType: ParsedRegistrationType,
     props: RegistrationProps,
     tokenNode: ts.Expression,
-    sourceFile: ts.SourceFile,
+    sourceFile: SourceFileRef,
   ): { symbol: SymbolRef | undefined } | LocatedError {
     const { providerNode } = props;
     if (registrationType === 'factory') return { symbol: undefined };
@@ -550,7 +551,7 @@ export class InjectionParser {
    */
   private parseAlias(
     obj: ts.ObjectLiteralExpression,
-    sourceFile: ts.SourceFile,
+    sourceFile: SourceFileRef,
     tokenNode: ts.Expression,
     aliasNode: ts.Expression,
     props: RegistrationProps,
@@ -644,7 +645,7 @@ export class InjectionParser {
     return undefined;
   }
 
-  private propertyShapeError(node: ts.Node, sourceFile: ts.SourceFile, marker: ConfigMarker): LocatedError {
+  private propertyShapeError(node: ts.Node, sourceFile: SourceFileRef, marker: ConfigMarker): LocatedError {
     return {
       type: 'unsupported',
       code: 'NEO_CONFIG_UNSUPPORTED',
@@ -664,7 +665,7 @@ export class InjectionParser {
     return 'this expression';
   }
 
-  private scalarError(node: ts.Node, sourceFile: ts.SourceFile, sentence: string): LocatedError {
+  private scalarError(node: ts.Node, sourceFile: SourceFileRef, sentence: string): LocatedError {
     return {
       type: 'unsupported',
       code: 'NEO_CONFIG_UNSUPPORTED',
@@ -678,7 +679,7 @@ export class InjectionParser {
   private checkPrimitiveTokenForValue(
     tokenNode: ts.Expression,
     registrationNode: ts.ObjectLiteralExpression,
-    sourceFile: ts.SourceFile
+    sourceFile: SourceFileRef
   ): LocatedError | null {
     if (!this.syntax.is(tokenNode, 'CallExpression')) return null;
     const typeArguments = children<ts.TypeNode>(this.syntax, tokenNode, 'typeArguments');
@@ -831,7 +832,7 @@ export class InjectionParser {
   private symbolKeyOf(property: SymbolRef): TypeRef | undefined {
     for (const declaration of declarationNodes(this.semantics, property)) {
       const name = this.syntax.nameOfDeclaration(declaration);
-      if (name && this.syntax.is(name, 'ComputedPropertyName')) return this.semantics.typeAt(expressionOf(this.syntax, name as ts.Node));
+      if (isKind(this.syntax, name, 'ComputedPropertyName')) return this.semantics.typeAt(expressionOf(this.syntax, name));
     }
     return undefined;
   }
@@ -876,7 +877,7 @@ export class InjectionParser {
     tokenCall: ts.CallExpression,
     providerNode: ts.Expression,
     registrationNode: ts.ObjectLiteralExpression,
-    sourceFile: ts.SourceFile
+    sourceFile: SourceFileRef
   ): LocatedError | null {
     const typeArguments = children<ts.TypeNode>(this.syntax, tokenCall, 'typeArguments');
     if (typeArguments.length === 0) return null;
@@ -958,7 +959,7 @@ export class InjectionParser {
     obj: ts.ObjectLiteralExpression,
     providerNode: ts.Expression | undefined,
     tokenText: string,
-    sourceFile: ts.SourceFile,
+    sourceFile: SourceFileRef,
   ): LocatedError | FactoryContract {
     let dependenciesNode: ts.Expression | undefined;
     for (const prop of children<ts.ObjectLiteralElementLike>(this.syntax, obj, 'properties')) {
@@ -991,7 +992,7 @@ export class InjectionParser {
         },
       };
     }
-    if (!dependenciesNode || !isKind<ts.ArrayLiteralExpression>(this.syntax, dependenciesNode, 'ArrayLiteralExpression')) {
+    if (!dependenciesNode || !isKind(this.syntax, dependenciesNode, 'ArrayLiteralExpression')) {
       return {
         type: 'unsupported',
         code: 'NEO_CONFIG_UNSUPPORTED',
@@ -1016,7 +1017,7 @@ export class InjectionParser {
     array: ts.ArrayLiteralExpression,
     obj: ts.ObjectLiteralExpression,
     tokenText: string,
-    sourceFile: ts.SourceFile,
+    sourceFile: SourceFileRef,
   ): LocatedError | { __deps: true; deps: FactoryDependency[] } {
     const containerId = this.enclosingContainerId(obj);
     const deps: FactoryDependency[] = [];
@@ -1024,7 +1025,7 @@ export class InjectionParser {
       if (this.syntax.is(element, 'SpreadElement')) {
         return this.unsupportedDependencies(tokenText, obj, sourceFile);
       }
-      if (isKind<ts.ObjectLiteralExpression>(this.syntax, element, 'ObjectLiteralExpression')) {
+      if (isKind(this.syntax, element, 'ObjectLiteralExpression')) {
         const tokenExpr = this.allTokenExpression(element);
         if (!tokenExpr) return this.unsupportedDependencies(tokenText, obj, sourceFile);
         const tokenId = this.tokenResolverService.resolveTokenId(tokenExpr);
@@ -1050,7 +1051,7 @@ export class InjectionParser {
   private unsupportedDependencies(
     tokenText: string,
     obj: ts.ObjectLiteralExpression,
-    sourceFile: ts.SourceFile,
+    sourceFile: SourceFileRef,
   ): LocatedError {
     return {
       type: 'unsupported',
@@ -1064,7 +1065,7 @@ export class InjectionParser {
   private enclosingContainerId(node: ts.Node): string {
     let current: ts.Node | undefined = node;
     while (current) {
-      if (isKind<ts.CallExpression>(this.syntax, current, 'CallExpression') && this.isConfigCallee(current)) {
+      if (isKind(this.syntax, current, 'CallExpression') && this.isConfigCallee(current)) {
         return containerKeyFor(this.syntax, current, this.context.root);
       }
       current = optionalParent<ts.Node>(this.syntax, current);
@@ -1094,7 +1095,7 @@ export class InjectionParser {
     providerNode: ts.Expression,
     tokenText: string,
     obj: ts.ObjectLiteralExpression,
-    sourceFile: ts.SourceFile,
+    sourceFile: SourceFileRef,
   ): LocatedError | undefined {
     if (!this.isFunctionLiteral(providerNode)) {
       return undefined;
@@ -1135,7 +1136,7 @@ export class InjectionParser {
     providerNode: ts.Expression,
     deps: readonly FactoryDependency[],
     tokenText: string,
-    sourceFile: ts.SourceFile,
+    sourceFile: SourceFileRef,
   ): LocatedError[] {
     if (!this.isFunctionLiteral(providerNode)) return [];
     const paramSymbol = this.factoryParameterSymbol(providerNode);
@@ -1219,7 +1220,7 @@ export class InjectionParser {
   private factoryParameterSymbol(provider: ts.ArrowFunction | ts.FunctionExpression): SymbolRef | undefined {
     const param = children<ts.ParameterDeclaration>(this.syntax, provider, 'parameters')[0];
     const name = param && child<ts.BindingName>(this.syntax, param, 'name');
-    if (!isKind<ts.Identifier>(this.syntax, name, 'Identifier')) return undefined;
+    if (!isKind(this.syntax, name, 'Identifier')) return undefined;
     return this.semantics.symbolAt(name);
   }
 
@@ -1241,7 +1242,7 @@ export class InjectionParser {
     ) {
       current = expressionOf(this.syntax, current);
     }
-    if (isKind<ts.CallExpression>(this.syntax, current, 'CallExpression')) return this.isConfigCallee(current);
+    if (isKind(this.syntax, current, 'CallExpression')) return this.isConfigCallee(current);
     if (!this.syntax.is(current, 'Identifier')) return false;
     const symbol = this.semantics.symbolAt(current);
     const decl = symbol ? declarationNodes(this.semantics, symbol)[0] : undefined;
@@ -1299,13 +1300,13 @@ export class InjectionParser {
       return syntax.is(parent, 'LabeledStatement') || syntax.isIn(parent, 'BreakOrContinueStatement') || syntax.is(parent, 'JsxAttribute');
     };
     const topLevel = (declaration: ts.Declaration): boolean => {
+      if (syntax.parentOf(declaration) === sourceFileOf(syntax, declaration)) return true;
       const parent = parentOf(syntax, declaration);
-      if (parent === sourceFileOf(syntax, declaration)) return true;
       return syntax.is(declaration, 'VariableDeclaration')
         && syntax.is(parent, 'VariableDeclarationList')
-        && parentOf(syntax, parentOf(syntax, parent)) === sourceFileOf(syntax, declaration);
+        && syntax.parentOf(parentOf(syntax, parent)) === sourceFileOf(syntax, declaration);
     };
-    const exportNameOf = (file: ts.SourceFile, target: SymbolRef): string | undefined => {
+    const exportNameOf = (file: SourceFileRef, target: SymbolRef): string | undefined => {
       const moduleSymbol = this.semantics.symbolAt(file);
       if (!moduleSymbol) return undefined;
       for (const exported of this.semantics.exportsOf(moduleSymbol)) {
@@ -1315,7 +1316,7 @@ export class InjectionParser {
       return undefined;
     };
     const visit = (node: ts.Node): void => {
-      if (isKind<ts.Identifier>(syntax, node, 'Identifier') && !isNameOnly(node)) {
+      if (isKind(syntax, node, 'Identifier') && !isNameOnly(node)) {
         const shorthand = syntax.is(parentOf(syntax, node), 'ShorthandPropertyAssignment') && child(syntax, parentOf(syntax, node), 'name') === node;
         const symbol = shorthand
           ? this.semantics.shorthandValueSymbol(parentOf(syntax, node))
@@ -1326,7 +1327,7 @@ export class InjectionParser {
           const alias = this.semantics.symbolIs(symbol, 'alias');
           const target = alias ? this.semantics.aliasedSymbol(symbol) : symbol;
           const declaration = declarationNodes(this.semantics, target)[0];
-          const declaringFile = declaration && isKind<ts.SourceFile>(syntax, declaration, 'SourceFile') ? declaration : declaration && sourceFileOf(syntax, declaration);
+          const declaringFile = declaration && isKind(syntax, declaration, 'SourceFile') ? declaration : declaration && sourceFileOf(syntax, declaration);
           const usable = declaration !== undefined && declaringFile !== undefined
             && !syntax.hasFact(declaringFile, 'isDeclarationFile')
             && !syntax.fileNameOf(declaringFile).includes('/node_modules/')
@@ -1369,7 +1370,7 @@ export class InjectionParser {
     const typeNode = children<ts.TypeNode>(syntax, tokenNode, 'typeArguments')[0];
     if (!typeNode || !syntax.is(typeNode, 'TypeReference')) return undefined;
     const typeName = child<ts.EntityName>(syntax, typeNode, 'typeName');
-    if (children(syntax, typeNode, 'typeArguments').length > 0 || !isKind<ts.Identifier>(syntax, typeName, 'Identifier')) return undefined;
+    if (children(syntax, typeNode, 'typeArguments').length > 0 || !isKind(syntax, typeName, 'Identifier')) return undefined;
     let symbol = this.semantics.symbolAt(typeName);
     if (symbol && this.semantics.symbolIs(symbol, 'alias')) symbol = this.semantics.aliasedSymbol(symbol);
     const declaration = symbol ? declarationNodes(this.semantics, symbol)[0] : undefined;
@@ -1378,7 +1379,7 @@ export class InjectionParser {
       || syntax.is(declaration, 'TypeAliasDeclaration')
       || syntax.is(declaration, 'ClassDeclaration')
       || syntax.is(declaration, 'EnumDeclaration');
-    if (!named || parentOf(syntax, declaration) !== sourceFileOf(syntax, declaration)) return undefined;
+    if (!named || syntax.parentOf(declaration) !== sourceFileOf(syntax, declaration)) return undefined;
     if (!syntax.is(declaration, 'EnumDeclaration') && children(syntax, declaration, 'typeParameters').length > 0) return undefined;
     const file = sourceFileOf(syntax, declaration);
     const fileName = syntax.fileNameOf(file);

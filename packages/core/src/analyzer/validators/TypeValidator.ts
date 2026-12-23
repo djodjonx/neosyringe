@@ -7,7 +7,8 @@ import type { IErrorFormatter } from '../errors/ErrorFormatter';
 import { findProperty, findTokenAssignment } from '../utils/PropertyFinder';
 import { aliasTargetNode, aliasTypeMismatch } from '../shared/aliasLinks';
 import type { TokenResolverService } from '../shared/TokenResolverService';
-import { child, children, isKind } from '../shared/syntaxReads';
+import { child, children } from '../shared/syntaxReads';
+import { isKind } from '../shared/nodeKinds';
 import type { CompilerTable } from '../compilerTable';
 import type { Semantics, SymbolRef, TypeRef } from '../../compiler';
 
@@ -129,7 +130,7 @@ export class TypeValidator implements IValidator {
 
   /** The value of the target of an alias must be the value of its token: an instance of the class, the `T` of the interface. */
   private checkAlias(info: InjectionInfo): LocatedError | null {
-    if (!this.tokens || !isKind<ts.ObjectLiteralExpression>(this.syntax, info.node, 'ObjectLiteralExpression')) return null;
+    if (!this.tokens || !isKind(this.syntax, info.node, 'ObjectLiteralExpression')) return null;
     const token = findTokenAssignment(this.syntax, info.node);
     const target = aliasTargetNode(this.syntax, info.node);
     const tokenValue = token && child<ts.Expression>(this.syntax, token, 'initializer');
@@ -141,7 +142,7 @@ export class TypeValidator implements IValidator {
   private checkFactoryReturn(info: InjectionInfo): LocatedError | null {
     const tokenType = this.getTokenType(info);
     if (!tokenType) return null;
-    if (!isKind<ts.ObjectLiteralExpression>(this.syntax, info.node, 'ObjectLiteralExpression')) return null;
+    if (!isKind(this.syntax, info.node, 'ObjectLiteralExpression')) return null;
     const providerProp = findProperty(this.syntax, info.node, 'provider');
     const provider = providerProp && child<ts.Expression>(this.syntax, providerProp, 'initializer');
     if (!provider) return null;

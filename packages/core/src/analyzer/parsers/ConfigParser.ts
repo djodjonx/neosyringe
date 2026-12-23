@@ -1,9 +1,10 @@
 import type { CompilerTableWriter } from '../compilerTable';
 import type { ts } from '../shared/plainFacts';
-import type { Syntax } from '../../compiler';
+import type { Syntax, SourceFileRef } from '../../compiler';
 import { NeoTokenError } from '../errors/NeoTokenError';
 import type { LocatedError, AnyGraph, DependencyNode, DiagnosticReason, RetentionReason, ScopeInput, TokenId, ValidationMode } from '../types';
-import { child, children, isKind } from '../shared/syntaxReads';
+import { child, children } from '../shared/syntaxReads';
+import { isKind } from '../shared/nodeKinds';
 import { getSimpleName } from '../utils/TokenUtils';
 
 /*
@@ -53,9 +54,9 @@ function isUndefinedIdentifier(syntax: Syntax, node: ts.Node): boolean {
 function namedInitializer(syntax: Syntax, obj: ts.ObjectLiteralExpression, name: string): ts.Expression | undefined {
   for (const prop of children<ts.ObjectLiteralElementLike>(syntax, obj, 'properties')) {
     const propName = child<ts.PropertyName>(syntax, prop, 'name');
-    if (!propName || !syntax.is(propName, 'Identifier') || syntax.literalTextOf(propName) !== name) continue;
+    if (!propName || !isKind(syntax, propName, 'Identifier') || syntax.literalTextOf(propName) !== name) continue;
     if (syntax.is(prop, 'PropertyAssignment')) return child<ts.Expression>(syntax, prop, 'initializer');
-    if (syntax.is(prop, 'ShorthandPropertyAssignment')) return propName as ts.Identifier;
+    if (syntax.is(prop, 'ShorthandPropertyAssignment')) return propName;
   }
   return undefined;
 }
@@ -84,9 +85,9 @@ export function readOptimization(
 ): void {
   const optimization = namedInitializer(syntax, configObj, 'optimization');
   if (!optimization) return;
-  const sourceFile = syntax.sourceFileOf(configObj) as ts.SourceFile;
+  const sourceFile = syntax.sourceFileOf(configObj);
   const body = unwrapExpression(syntax, optimization);
-  if (!isKind<ts.ObjectLiteralExpression>(syntax, body, 'ObjectLiteralExpression')) {
+  if (!isKind(syntax, body, 'ObjectLiteralExpression')) {
     pushConfigError(target, {
       type: 'unsupported',
       code: 'NEO_CONFIG_UNSUPPORTED',
@@ -168,10 +169,10 @@ function literalMember(
     if (syntax.is(prop, 'SpreadAssignment')) return { opaque: prop };
     const propName = child<ts.PropertyName>(syntax, prop, 'name');
     if (!propName) continue;
-    if (syntax.is(propName, 'ComputedPropertyName')) return { opaque: prop };
+    if (isKind(syntax, propName, 'ComputedPropertyName')) return { opaque: prop };
     if (literalPropertyName(syntax, propName) !== name) continue;
     if (syntax.is(prop, 'PropertyAssignment')) initializer = child<ts.Expression>(syntax, prop, 'initializer');
-    else if (syntax.is(prop, 'ShorthandPropertyAssignment')) initializer = propName as ts.Identifier;
+    else if (syntax.is(prop, 'ShorthandPropertyAssignment')) initializer = propName;
     else return { opaque: prop };
   }
   return { initializer };
@@ -188,7 +189,7 @@ export function readRuntimeProfile(
 ): void {
   const runtime = literalMember(syntax, configObj, 'runtime').initializer;
   if (!runtime) return;
-  const sourceFile = syntax.sourceFileOf(configObj) as ts.SourceFile;
+  const sourceFile = syntax.sourceFileOf(configObj);
   const body = unwrapExpression(syntax, runtime);
   const unsupported = (node: ts.Node, message: string): void => {
     pushConfigError(target, {
@@ -201,7 +202,7 @@ export function readRuntimeProfile(
   };
   const profileMessage = "NEO_CONFIG_UNSUPPORTED: runtime.profile must be the string literal 'full' or 'minimal'.";
   if (isUndefinedIdentifier(syntax, body)) return;
-  if (!isKind<ts.ObjectLiteralExpression>(syntax, body, 'ObjectLiteralExpression')) {
+  if (!isKind(syntax, body, 'ObjectLiteralExpression')) {
     unsupported(runtime, profileMessage);
     return;
   }
@@ -242,7 +243,7 @@ export function readInitialization(
 ): void {
   const initialization = literalMember(syntax, configObj, 'initialization').initializer;
   if (!initialization) return;
-  const sourceFile = syntax.sourceFileOf(configObj) as ts.SourceFile;
+  const sourceFile = syntax.sourceFileOf(configObj);
   const unsupported = (node: ts.Node, reason: string): void => {
     pushConfigError(target, {
       type: 'unsupported',
@@ -254,7 +255,7 @@ export function readInitialization(
   };
   const body = unwrapExpression(syntax, initialization);
   if (isUndefinedIdentifier(syntax, body)) return;
-  if (!isKind<ts.ObjectLiteralExpression>(syntax, body, 'ObjectLiteralExpression')) {
+  if (!isKind(syntax, body, 'ObjectLiteralExpression')) {
     unsupported(initialization, 'initialization must be an object literal');
     return;
   }
@@ -312,7 +313,7 @@ export function readScopeInputs(
   const { classify, registered, table } = reads;
   const initializer = literalMember(syntax, configObj, 'scopeInputs').initializer;
   if (!initializer) return;
-  const sourceFile = syntax.sourceFileOf(configObj) as ts.SourceFile;
+  const sourceFile = syntax.sourceFileOf(configObj);
   const list = unwrapExpression(syntax, initializer);
   const items = syntax.is(list, 'ArrayLiteralExpression') ? children<ts.Expression>(syntax, list, 'elements') : undefined;
   if (!items || items.some((element) => syntax.is(element, 'SpreadElement'))) {
@@ -358,7 +359,7 @@ export function readScopeInputs(
         code: 'NEO_DUPLICATE_PROVIDER',
         message: `Duplicate registration: '${getSimpleName(tokenId)}' is a scope input, and this registration provides it too.`,
         node: registration,
-        sourceFile: syntax.sourceFileOf(registration) as ts.SourceFile,
+        sourceFile: syntax.sourceFileOf(registration),
       });
       continue;
     }
@@ -372,7 +373,7 @@ export function readScopeInputs(
 /** Where the roots of one builder are read: how a token is resolved, the file, and the target the errors go to. */
 interface RootSite {
   resolve: (expr: ts.Expression) => TokenId | null;
-  sourceFile: ts.SourceFile;
+  sourceFile: SourceFileRef;
   target: OptimizationTarget;
 }
 
@@ -466,7 +467,7 @@ function readOneRoot(
   resolve: (expr: ts.Expression) => TokenId | null,
 ): { id: TokenId; all: boolean } | undefined {
   const expr = unwrapExpression(syntax, element);
-  if (isKind<ts.ObjectLiteralExpression>(syntax, expr, 'ObjectLiteralExpression')) {
+  if (isKind(syntax, expr, 'ObjectLiteralExpression')) {
     const allNode = namedInitializer(syntax, expr, 'all');
     if (!allNode || children(syntax, expr, 'properties').length !== 1) return undefined;
     const id = resolve(unwrapExpression(syntax, allNode));
@@ -494,7 +495,7 @@ export function closedModeDiagnostics(
   validation: ValidationMode,
   opaqueNames: readonly string[],
   node: ts.Node,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFileRef,
 ): LocatedError[] {
   if (mode !== 'closed') return [];
   const errors: LocatedError[] = [];

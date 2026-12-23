@@ -1,6 +1,4 @@
-import type { Semantics, SourceFileRef, Syntax } from '../compiler';
-import type { ts } from './shared/plainFacts';
-import type { CompilerNode, CompilerSourceFile } from './shared/plainFacts';
+import type { NodeRef, Semantics, SourceFileRef, Syntax } from '../compiler';
 import { declarationNodes } from './shared/plainFacts';
 
 /**
@@ -18,26 +16,25 @@ import { declarationNodes } from './shared/plainFacts';
  * The public `reservedNamesOf` of a classic checker is in the bindings.
  */
 export function reservedNamesWith(syntax: Syntax, semantics: Semantics, file: SourceFileRef, around: readonly number[] = []): Set<string> {
-  const sourceFile = file as CompilerSourceFile;
   const names = new Set<string>();
-  const innermostAt = (position: number): CompilerNode => {
-    let found: CompilerNode = sourceFile;
+  const innermostAt = (position: number): NodeRef => {
+    let found: NodeRef = file;
     for (let descended = true; descended;) {
       descended = false;
       syntax.forEachChild(found, (child) => {
         const { start, end } = syntax.spanOf(child);
         if (!descended && start <= position && position < end) {
-          found = child as CompilerNode;
+          found = child;
           descended = true;
         }
       });
     }
     return found;
   };
-  for (const location of [sourceFile, ...around.map(innermostAt)]) {
+  for (const location of [file, ...around.map(innermostAt)]) {
     for (const symbol of semantics.scopeSymbols(location)) {
       // The scope also holds every global of the program; only what this file declares can collide.
-      if (declarationNodes(semantics, symbol).some((declaration) => syntax.sourceFileOf(declaration) === sourceFile)) names.add(semantics.nameOf(symbol));
+      if (declarationNodes(semantics, symbol).some((declaration) => syntax.sourceFileOf(declaration) === file)) names.add(semantics.nameOf(symbol));
     }
   }
   return names;

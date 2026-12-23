@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type * as ts from 'typescript';
-import type { NodeRef, Syntax } from '../../compiler';
+import type { NodeRef, Syntax, SourceFileRef } from '../../compiler';
 import { assertAnalysisContext, type AnalysisContext } from '../../model/analysisContext';
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { containerKeyFor } from '../shared/registrationGraph';
@@ -9,7 +9,8 @@ import { literalTokenList } from '../shared/literalTokenList';
 import { NEO_SYRINGE_SPECIFIER, resolveNeoMarkerOf } from '../shared/markerProvenance';
 import { DEFAULT_EXPORT_CONTAINER_NAME } from '../shared/constants';
 import { TokenResolverService } from '../shared/TokenResolverService';
-import { child, children, isKind, parent as parentOf, textOfName } from '../shared/syntaxReads';
+import { child, children, parent as parentOf, textOfName } from '../shared/syntaxReads';
+import { isKind } from '../shared/nodeKinds';
 import type { ConfigGraph, ConfigType, TokenId } from '../types';
 import type { Semantics, SymbolRef, TypeRef } from '../../compiler';
 import { declarationNodes, valueDeclarationNode } from '../shared/plainFacts';
@@ -65,7 +66,7 @@ export function textCallsResolve(text: string): boolean {
  * The public `collectResolutionUsages` of a classic checker is in the bindings.
  */
 export function collectResolutionUsagesWith(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFileRef,
   semantics: Semantics,
   context: AnalysisContext,
   /** The syntax of the view the file comes from. */
@@ -76,17 +77,17 @@ export function collectResolutionUsagesWith(
   const found: ResolutionUsage[] = [];
   const tokens = TokenResolverService.of(semantics, root, undefined, { syntax });
 
-  const visit = (node: ts.Node): void => {
-    if (isKind<ts.CallExpression>(syntax, node, 'CallExpression')) {
+  const visit = (node: NodeRef): void => {
+    if (isKind(syntax, node, 'CallExpression')) {
       const marker = resolveNeoMarkerOf(syntax, semantics, node);
       if (marker === 'useInterface') {
-        syntax.forEachChild(node, visit as (node: NodeRef) => void);
+        syntax.forEachChild(node, visit);
         return;
       }
       const callee = child<ts.Expression>(syntax, node, 'expression');
       const kind = resolutionKind(syntax, callee);
       if (kind) {
-        const receiver = isKind<ts.PropertyAccessExpression>(syntax, callee, 'PropertyAccessExpression')
+        const receiver = isKind(syntax, callee, 'PropertyAccessExpression')
           ? child<ts.Expression>(syntax, callee, 'expression')
           : undefined;
         let target: ReceiverTarget = receiver ? classifyReceiver(syntax, receiver, semantics, root) : { kind: 'ignore' };
@@ -95,7 +96,7 @@ export function collectResolutionUsagesWith(
         else found.push(toUsage(syntax, node, kind, target, tokens));
       }
     }
-    syntax.forEachChild(node, visit as (node: NodeRef) => void);
+    syntax.forEachChild(node, visit);
   };
 
   visit(sourceFile);
@@ -177,7 +178,7 @@ function manyUsages(
 }
 
 function resolutionKind(syntax: Syntax, expr: ts.Expression | undefined): 'resolve' | 'resolveAll' | 'resolveMany' | undefined {
-  if (!isKind<ts.PropertyAccessExpression>(syntax, expr, 'PropertyAccessExpression')) return undefined;
+  if (!isKind(syntax, expr, 'PropertyAccessExpression')) return undefined;
   const name = child(syntax, expr, 'name');
   if (name !== undefined && syntax.literalTextOf(name) === 'resolve') return 'resolve';
   if (name !== undefined && syntax.literalTextOf(name) === 'resolveAll') return 'resolveAll';
@@ -201,13 +202,13 @@ function resolveConfigCall(
 ): ts.CallExpression | undefined {
   if (depth > 20) return undefined;
   const current = unwrap(syntax, expr);
-  if (isKind<ts.CallExpression>(syntax, current, 'CallExpression')) {
+  if (isKind(syntax, current, 'CallExpression')) {
     // createScope() returns that defineBuilderConfig call, so the key stays the same
     // (packages/core/src/analyzer/shared/registrationGraph.ts:31), with or without the values a builder with
     // scopeInputs asks for. createScope?.() is followed the same way when the receiver is a Neo container.
     const callee = child<ts.Expression>(syntax, current, 'expression');
     if (
-      isKind<ts.PropertyAccessExpression>(syntax, callee, 'PropertyAccessExpression')
+      isKind(syntax, callee, 'PropertyAccessExpression')
       && textOfName(syntax, child(syntax, callee, 'name')) === 'createScope'
     ) {
       const receiver = child<ts.Expression>(syntax, callee, 'expression')!;
@@ -227,12 +228,12 @@ function resolveConfigCall(
     if (!whenTrue || !whenFalse) return undefined;
     return containerKeyFor(syntax, whenTrue, root) === containerKeyFor(syntax, whenFalse, root) ? whenTrue : undefined;
   }
-  if (isKind<ts.Identifier>(syntax, current, 'Identifier')) {
+  if (isKind(syntax, current, 'Identifier')) {
     const next = initializerOf(syntax, current, semantics);
     if (!next) return undefined;
     return resolveConfigCall(syntax, next, semantics, root, depth + 1);
   }
-  if (isKind<ts.PropertyAccessExpression>(syntax, current, 'PropertyAccessExpression')) {
+  if (isKind(syntax, current, 'PropertyAccessExpression')) {
     const next = propertyInitializer(syntax, current, semantics);
     if (!next) return undefined;
     return resolveConfigCall(syntax, next, semantics, root, depth + 1);
@@ -288,7 +289,7 @@ function expressionOfDeclaration(
   // `: typeof X` names the container: the build follows X and trusts the annotation, whatever the initializer is.
   const annotated = typeQueryTarget(syntax, declaration);
   if (annotated) return annotated;
-  if (isKind<ts.VariableDeclaration>(syntax, declaration, 'VariableDeclaration')) {
+  if (isKind(syntax, declaration, 'VariableDeclaration')) {
     if (!keepsInitializer(syntax, declaration, semantics)) return undefined;
     return child<ts.Expression>(syntax, declaration, 'initializer');
   }
@@ -314,7 +315,7 @@ function typeQueryTarget(syntax: Syntax, declaration: ts.Declaration): ts.Identi
   const annotation = child(syntax, declaration, 'type');
   if (!annotation || !syntax.is(annotation, 'TypeQuery')) return undefined;
   const name = child<ts.EntityName>(syntax, annotation, 'exprName')!;
-  return syntax.is(name, 'QualifiedName') ? child<ts.Identifier>(syntax, name, 'right') : (name as ts.Identifier);
+  return isKind(syntax, name, 'QualifiedName') ? child<ts.Identifier>(syntax, name, 'right') : name;
 }
 
 /** `const`, or `let` / `var` that is never written after its initializer. */
@@ -323,26 +324,26 @@ function keepsInitializer(syntax: Syntax, declaration: ts.VariableDeclaration, s
   if (list === undefined || !syntax.is(list, 'VariableDeclarationList')) return false;
   if (syntax.hasFact(list, 'isConst')) return true;
   const name = child<ts.BindingName>(syntax, declaration, 'name');
-  if (!isKind<ts.Identifier>(syntax, name, 'Identifier')) return false;
+  if (!isKind(syntax, name, 'Identifier')) return false;
   const symbol = semantics.symbolAt(name);
   if (!symbol) return false;
-  return !writtenAfterInitializer(syntax, symbol, name, syntax.sourceFileOf(declaration) as ts.SourceFile, semantics);
+  return !writtenAfterInitializer(syntax, symbol, name, syntax.sourceFileOf(declaration), semantics);
 }
 
 function writtenAfterInitializer(
   syntax: Syntax,
   symbol: SymbolRef,
   name: ts.Identifier,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFileRef,
   semantics: Semantics,
 ): boolean {
   let written = false;
-  const visit = (node: ts.Node): void => {
+  const visit = (node: NodeRef): void => {
     if (written) return;
-    if (node !== name && isKind<ts.Identifier>(syntax, node, 'Identifier') && isAssignmentTarget(syntax, node)) {
+    if (node !== name && isKind(syntax, node, 'Identifier') && isAssignmentTarget(syntax, node)) {
       if (semantics.symbolAt(node) === symbol) written = true;
     }
-    syntax.forEachChild(node, visit as (node: NodeRef) => void);
+    syntax.forEachChild(node, visit);
   };
   visit(sourceFile);
   return written;
@@ -508,7 +509,7 @@ function nearestPrior(syntax: Syntax, configs: ConfigGraph[], start: number): Co
 
 function importBinding(
   syntax: Syntax,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFileRef,
   localName: string,
 ): { specifier: string; exportName: string } | undefined {
   for (const statement of children(syntax, sourceFile, 'statements')) {
@@ -535,7 +536,7 @@ function importBinding(
 
 function fileForSpecifier(
   syntax: Syntax,
-  from: ts.SourceFile,
+  from: SourceFileRef,
   specifier: string,
   allConfigs: Map<string, ConfigGraph>,
 ): string | undefined {
@@ -588,17 +589,17 @@ function configCallOf(
 ): ts.CallExpression | undefined {
   if (depth > 20) return undefined;
   const current = unwrap(syntax, expr);
-  if (isKind<ts.CallExpression>(syntax, current, 'CallExpression')) {
+  if (isKind(syntax, current, 'CallExpression')) {
     const marker = resolveNeoMarkerOf(syntax, semantics, current);
     if (marker === 'defineBuilderConfig' || marker === 'definePartialConfig') return current;
     return undefined;
   }
-  if (isKind<ts.Identifier>(syntax, current, 'Identifier')) {
+  if (isKind(syntax, current, 'Identifier')) {
     const followed = initializerOf(syntax, current, semantics);
     if (!followed) return undefined;
     return configCallOf(syntax, followed, semantics, depth + 1);
   }
-  if (isKind<ts.PropertyAccessExpression>(syntax, current, 'PropertyAccessExpression')) {
+  if (isKind(syntax, current, 'PropertyAccessExpression')) {
     const followed = propertyInitializer(syntax, current, semantics);
     if (!followed) return undefined;
     return configCallOf(syntax, followed, semantics, depth + 1);
@@ -606,15 +607,15 @@ function configCallOf(
   return undefined;
 }
 
-function identifierNamed(syntax: Syntax, sourceFile: ts.SourceFile, name: string): ts.Identifier | undefined {
+function identifierNamed(syntax: Syntax, sourceFile: SourceFileRef, name: string): ts.Identifier | undefined {
   let found: ts.Identifier | undefined;
-  const visit = (node: ts.Node): void => {
+  const visit = (node: NodeRef): void => {
     if (found) return;
-    if (isKind<ts.Identifier>(syntax, node, 'Identifier') && syntax.literalTextOf(node) === name) {
+    if (isKind(syntax, node, 'Identifier') && syntax.literalTextOf(node) === name) {
       found = node;
       return;
     }
-    syntax.forEachChild(node, visit as (node: NodeRef) => void);
+    syntax.forEachChild(node, visit);
   };
   visit(sourceFile);
   return found;

@@ -1,6 +1,7 @@
 import type { ts } from '../shared/plainFacts';
 import type { Syntax } from '../../compiler';
-import { child, children, isKind } from '../shared/syntaxReads';
+import { child, children } from '../shared/syntaxReads';
+import { isKind } from '../shared/nodeKinds';
 
 /**
  * Finds a named property assignment inside an object literal expression.
@@ -12,7 +13,7 @@ export function findProperty(
   name: string
 ): ts.PropertyAssignment | undefined {
   for (const prop of children<ts.ObjectLiteralElementLike>(syntax, obj, 'properties')) {
-    if (!isKind<ts.PropertyAssignment>(syntax, prop, 'PropertyAssignment')) continue;
+    if (!isKind(syntax, prop, 'PropertyAssignment')) continue;
     const propName = child(syntax, prop, 'name');
     if (propName !== undefined && syntax.is(propName, 'Identifier') && syntax.literalTextOf(propName) === name) {
       return prop;
@@ -34,6 +35,6 @@ export function hasProperty(syntax: Syntax, obj: ts.ObjectLiteralExpression, nam
  * in the current source file — never a node from an imported declaration.
  */
 export function findTokenAssignment(syntax: Syntax, node: ts.Node): ts.PropertyAssignment | undefined {
-  if (!isKind<ts.ObjectLiteralExpression>(syntax, node, 'ObjectLiteralExpression')) return undefined;
+  if (!isKind(syntax, node, 'ObjectLiteralExpression')) return undefined;
   return findProperty(syntax, node, 'token');
 }

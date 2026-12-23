@@ -1,12 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { EmitFolders, NodeRef, ParsedFile, ProgramView, Semantics, SymbolRef, Syntax, TypeRef } from '../compiler';
+import type { EmitFolders, NodeRef, ParsedFile, ProgramView, Semantics, SymbolRef, Syntax, TypeRef, SourceFileRef } from '../compiler';
 import { assertAnalysisContext } from '../model/analysisContext';
 import type { TokenManifestEntry, TokenManifestTypeExport } from '../model/tokensManifest';
 import { resolveNeoMarkerOf } from './shared/markerProvenance';
-import type { CompilerCall, CompilerNode, CompilerSourceFile } from './shared/plainFacts';
-import { declarationNodes, sourceFileNodes } from './shared/plainFacts';
-import { child, children, isKind, parent as parentOf, textOfName } from './shared/syntaxReads';
+import type { CompilerCall, CompilerNode } from './shared/plainFacts';
+import { declarationNodes } from './shared/plainFacts';
+import { child, children, parent as parentOf, textOfName } from './shared/syntaxReads';
+import { isKind } from './shared/nodeKinds';
 import { canonicalPartsWith } from './shared/tokenDescriptor';
 import { TokenResolverService } from './shared/TokenResolverService';
 
@@ -65,12 +66,12 @@ class Collection {
     const { syntax } = this;
     const resolver = TokenResolverService.of(this.semantics, this.root, undefined, { syntax });
     const tokens: TokenManifestEntry[] = [];
-    for (const sourceFile of sourceFileNodes(this.view)) {
+    for (const sourceFile of this.view.sourceFiles()) {
       if (syntax.hasFact(sourceFile, 'isDeclarationFile')) continue;
       const visit = (node: NodeRef): void => {
         if (OPAQUE_KINDS.some((kind) => syntax.is(node, kind))) return;
-        if (syntax.is(node, 'CallExpression') && resolveNeoMarkerOf(syntax, this.semantics, node as CompilerCall) === 'useInterface') {
-          const entry = this.entryOf(node as CompilerCall, sourceFile, resolver);
+        if (isKind(syntax, node, 'CallExpression') && resolveNeoMarkerOf(syntax, this.semantics, node) === 'useInterface') {
+          const entry = this.entryOf(node, sourceFile, resolver);
           if (entry) tokens.push(entry);
         }
         syntax.forEachChild(node, visit);
@@ -82,7 +83,7 @@ class Collection {
     return tokens;
   }
 
-  private entryOf(node: CompilerCall, sourceFile: CompilerSourceFile, resolver: TokenResolverService): TokenManifestEntry | undefined {
+  private entryOf(node: CompilerCall, sourceFile: SourceFileRef, resolver: TokenResolverService): TokenManifestEntry | undefined {
     const { syntax, semantics } = this;
     if (this.isDefaultExportCall(node)) throw new Error('export default tokens are not supported');
     const holder = this.exportedObjectName(node);
@@ -200,7 +201,7 @@ class Collection {
       return !syntax.hasFact(file, 'isDeclarationFile') && view.sourceFile(syntax.fileNameOf(file)) !== undefined;
     });
     if (!declaration) return undefined;
-    const sourceFile = syntax.sourceFileOf(declaration) as CompilerSourceFile;
+    const sourceFile = syntax.sourceFileOf(declaration);
     const fileSymbol = this.semantics.symbolAt(sourceFile);
     if (!fileSymbol) return undefined;
     const resolvedDecls = new Set(declarationNodes(this.semantics, resolved));

@@ -1,5 +1,5 @@
 import type { ts } from './plainFacts';
-import type { Syntax } from '../../compiler';
+import type { Syntax, SourceFileRef } from '../../compiler';
 import type { LocatedError } from '../types';
 import { child, children, parent as parentOf } from './syntaxReads';
 
@@ -48,7 +48,7 @@ export function closestRegistrationKey(name: string): string | undefined {
 export function unknownKeyErrors(
   syntax: Syntax,
   obj: ts.ObjectLiteralExpression,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFileRef,
 ): LocatedError[] {
   const errors: LocatedError[] = [];
   for (const prop of children(syntax, obj, 'properties')) {

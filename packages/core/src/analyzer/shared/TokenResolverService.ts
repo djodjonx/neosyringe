@@ -7,6 +7,7 @@ import { type ILogger, consoleLogger } from './Logger';
 import { resolveNeoMarkerOf } from './markerProvenance';
 import { mayDeclare, plainClassOf } from './plainClass';
 import { child, children } from './syntaxReads';
+import { isKind } from './nodeKinds';
 import { TOKEN_DESCRIPTOR_SCHEMA, canonicalDescriptorWith, canonicalPartsWith } from './tokenDescriptor';
 import { boundaryUnsupported, publishedValueToken } from './tokensManifest';
 import type { ManifestCache, PackageCopies, PublishedTokenRef } from './tokensManifest';
@@ -173,10 +174,10 @@ export class TokenResolverService {
     if (this.syntax.is(expr, 'CallExpression')) return expr;
 
     let next: ts.Expression | undefined;
-    if (this.syntax.is(expr, 'Identifier')) {
-      next = this.resolveIdentifierToInitializer(expr as ts.Identifier);
-    } else if (this.syntax.is(expr, 'PropertyAccessExpression') || this.syntax.is(expr, 'ElementAccessExpression')) {
-      next = this.resolveMemberToInitializer(expr as ts.PropertyAccessExpression | ts.ElementAccessExpression, depth);
+    if (isKind(this.syntax, expr, 'Identifier')) {
+      next = this.resolveIdentifierToInitializer(expr);
+    } else if (isKind(this.syntax, expr, 'PropertyAccessExpression') || isKind(this.syntax, expr, 'ElementAccessExpression')) {
+      next = this.resolveMemberToInitializer(expr, depth);
     }
     if (!next) return undefined;
     return this.follow(next, depth + 1) ?? next;
@@ -323,11 +324,11 @@ export class TokenResolverService {
   /** The object literal an expression holds, through consts, imports, members and the wrappers around the literal. */
   private objectLiteralOf(expression: ts.Expression, depth: number): ts.ObjectLiteralExpression | undefined {
     const expr = this.unwrap(expression);
-    if (this.syntax.is(expr, 'ObjectLiteralExpression')) return expr as ts.ObjectLiteralExpression;
+    if (isKind(this.syntax, expr, 'ObjectLiteralExpression')) return expr;
     const followed = this.follow(expr, depth + 1);
     if (!followed) return undefined;
     const held = this.unwrap(followed);
-    return this.syntax.is(held, 'ObjectLiteralExpression') ? (held as ts.ObjectLiteralExpression) : undefined;
+    return isKind(this.syntax, held, 'ObjectLiteralExpression') ? held : undefined;
   }
 
   /**
@@ -346,7 +347,7 @@ export class TokenResolverService {
    */
   isUseInterfaceCall(node: ts.Expression | undefined): node is ts.CallExpression {
     if (!node || !this.syntax.is(node, 'CallExpression')) return false;
-    return resolveNeoMarkerOf(this.syntax, this.semantics, node as ts.CallExpression) === 'useInterface';
+    return resolveNeoMarkerOf(this.syntax, this.semantics, node) === 'useInterface';
   }
 
   /**
@@ -365,7 +366,7 @@ export class TokenResolverService {
    */
   isUsePropertyCall(node: ts.Expression | undefined): node is ts.CallExpression {
     if (!node || !this.syntax.is(node, 'CallExpression')) return false;
-    return resolveNeoMarkerOf(this.syntax, this.semantics, node as ts.CallExpression) === 'useProperty';
+    return resolveNeoMarkerOf(this.syntax, this.semantics, node) === 'useProperty';
   }
 
   /**

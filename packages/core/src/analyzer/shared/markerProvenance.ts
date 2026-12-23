@@ -1,6 +1,7 @@
 import type * as ts from 'typescript';
 import type { NodeRef, ProgramView, Semantics, SourceFileRef, SymbolRef, Syntax } from '../../compiler';
-import { child, children, isKind, parent, textOfName } from './syntaxReads';
+import { child, children, parent, textOfName } from './syntaxReads';
+import { isKind } from './nodeKinds';
 import { declarationNodes } from './plainFacts';
 
 /** Public package whose exports are the NeoSyringe markers. */
@@ -42,11 +43,11 @@ function moduleSpecifierOf(syntax: Syntax, decl: ts.Node): string | undefined {
   return undefined;
 }
 
-function moduleSourceFile(syntax: Syntax, semantics: Semantics, specifier: ts.Expression): ts.SourceFile | undefined {
+function moduleSourceFile(syntax: Syntax, semantics: Semantics, specifier: ts.Expression): SourceFileRef | undefined {
   const symbol = semantics.symbolAt(specifier);
   if (!symbol) return undefined;
   for (const decl of declarationNodes(semantics, symbol)) {
-    if (isKind<ts.SourceFile>(syntax, decl, 'SourceFile')) return decl;
+    if (isKind(syntax, decl, 'SourceFile')) return decl;
   }
   return undefined;
 }
@@ -58,7 +59,7 @@ function moduleSourceFile(syntax: Syntax, semantics: Semantics, specifier: ts.Ex
 function starReexportsPackage(
   syntax: Syntax,
   semantics: Semantics,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFileRef,
   seen: Set<NodeRef>,
 ): boolean {
   if (seen.has(sourceFile)) return false;
@@ -86,7 +87,7 @@ function aliasEnd(semantics: Semantics, symbol: SymbolRef): SymbolRef | undefine
   return current;
 }
 
-function isLocalValue(syntax: Syntax, semantics: Semantics, symbol: SymbolRef, file: ts.SourceFile): boolean {
+function isLocalValue(syntax: Syntax, semantics: Semantics, symbol: SymbolRef, file: SourceFileRef): boolean {
   for (const decl of declarationNodes(semantics, symbol)) {
     if (syntax.sourceFileOf(decl) !== file) continue;
     if (
@@ -283,7 +284,7 @@ function unresolvedSpecifier(
   marker: NeoMarkerName,
 ): { call: ts.CallExpression; specifier: ts.StringLiteral; marker: NeoMarkerName } | undefined {
   const spec = moduleSpecifierNode(syntax, decl);
-  if (!isKind<ts.StringLiteral>(syntax, spec, 'StringLiteral')) return undefined;
+  if (!isKind(syntax, spec, 'StringLiteral')) return undefined;
   if (textOfName(syntax, spec) === NEO_SYRINGE_SPECIFIER) return undefined;
   if (!noFile(spec)) return undefined;
   return { call, specifier: spec, marker };
@@ -298,11 +299,11 @@ function unresolvedOf(
   const expr = child<ts.Expression>(syntax, call, 'expression');
   let root: ts.Identifier | undefined;
   let member: string | undefined;
-  if (isKind<ts.Identifier>(syntax, expr, 'Identifier')) {
+  if (isKind(syntax, expr, 'Identifier')) {
     root = expr;
   } else if (expr !== undefined && syntax.is(expr, 'PropertyAccessExpression')) {
     const target = child<ts.Expression>(syntax, expr, 'expression');
-    if (!isKind<ts.Identifier>(syntax, target, 'Identifier')) return undefined;
+    if (!isKind(syntax, target, 'Identifier')) return undefined;
     root = target;
     member = textOfName(syntax, child(syntax, expr, 'name'));
   } else {
@@ -334,16 +335,16 @@ function unresolvedOf(
  * `noFile` says how a specifier resolves. The public `unresolvedMarkerCall` of a classic checker is in the bindings.
  */
 export function unresolvedMarkerIn(syntax: Syntax, semantics: Semantics, sourceFile: NodeRef, noFile: ResolvesToNoFile): UnresolvedMarker | undefined {
-  const calls: NodeRef[] = [];
+  const calls: ts.CallExpression[] = [];
   const collect = (node: NodeRef): void => {
-    if (isKind<ts.CallExpression>(syntax, node, 'CallExpression')) calls.push(node);
+    if (isKind(syntax, node, 'CallExpression')) calls.push(node);
     syntax.forEachChild(node, collect);
   };
   collect(sourceFile);
   // One request for the callees of every call: the reads that follow, and the ones of `markerFacts`, find them on the view.
   readCalleesAhead(syntax, semantics, calls);
   for (const call of calls) {
-    const hit = unresolvedOf(syntax, noFile, semantics, call as ts.CallExpression);
+    const hit = unresolvedOf(syntax, noFile, semantics, call);
     if (hit) return hit;
   }
   return undefined;
@@ -354,7 +355,7 @@ export function sourceFileUsesMarker(syntax: Syntax, semantics: Semantics, sourc
   let found = false;
   const visit = (node: NodeRef): void => {
     if (found) return;
-    if (isKind<ts.CallExpression>(syntax, node, 'CallExpression') && resolveNeoMarkerOf(syntax, semantics, node)) found = true;
+    if (isKind(syntax, node, 'CallExpression') && resolveNeoMarkerOf(syntax, semantics, node)) found = true;
     syntax.forEachChild(node, visit);
   };
   visit(sourceFile);

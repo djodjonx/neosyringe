@@ -1,6 +1,7 @@
 import type { Semantics, SymbolRef, Syntax, TypeRef } from '../../compiler';
 import { declarationNodes, type ts } from './plainFacts';
 import { child, children } from './syntaxReads';
+import { isKind } from './nodeKinds';
 
 /**
  * A class that one declaration of a TypeScript file says whole, with no `extends`: no merge, no base class and no JavaScript
@@ -17,10 +18,10 @@ export function plainClassOf(syntax: Syntax, semantics: Semantics, type: TypeRef
   if (!symbol || !semantics.symbolIs(symbol, 'class')) return undefined;
   const declarations = declarationNodes(semantics, symbol);
   const declaration = declarations[0];
-  if (declarations.length !== 1 || !declaration || !syntax.is(declaration, 'ClassDeclaration')) return undefined;
+  if (declarations.length !== 1 || !declaration || !isKind(syntax, declaration, 'ClassDeclaration')) return undefined;
   if (!/\.(?:tsx?|[cm]ts)$/.test(syntax.fileNameOf(syntax.sourceFileOf(declaration)))) return undefined;
   const extending = children(syntax, declaration, 'heritageClauses').some((clause) => syntax.tokenOf(clause) === 'ExtendsKeyword');
-  return extending ? undefined : { symbol, declaration: declaration as ts.ClassDeclaration };
+  return extending ? undefined : { symbol, declaration };
 }
 
 /** True when a member of the class, static, instance or parameter property, may be `name`: written so, or computed. */

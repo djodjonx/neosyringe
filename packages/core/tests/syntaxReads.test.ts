@@ -1,6 +1,7 @@
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { child, children, isKind, parent, textOfName } from '../src/analyzer/shared/syntaxReads';
+import { isKind } from '../src/analyzer/shared/nodeKinds';
+import { child, children, parent, textOfName } from '../src/analyzer/shared/syntaxReads';
 import { TSContext } from '../src/TSContext';
 
 const file = ts.createSourceFile('probe.ts', 'const value = call(1, 2);', ts.ScriptTarget.Latest, true);
@@ -19,9 +20,9 @@ describe('syntaxReads', () => {
   });
 
   it('isKind narrows and names the kind, textOfName reads a name', () => {
-    expect(isKind<ts.Identifier>(syntax, declaration.name, 'Identifier')).toBe(true);
-    expect(isKind<ts.CallExpression>(syntax, declaration.name, 'CallExpression')).toBe(false);
-    expect(isKind<ts.Identifier>(syntax, undefined, 'Identifier')).toBe(false);
+    expect(isKind(syntax, declaration.name, 'Identifier')).toBe(true);
+    expect(isKind(syntax, declaration.name, 'CallExpression')).toBe(false);
+    expect(isKind(syntax, undefined, 'Identifier')).toBe(false);
     expect(textOfName(syntax, declaration.name)).toBe('value');
     expect(textOfName(syntax, undefined)).toBe('');
     expect(textOfName(syntax, declaration.initializer)).toBe('');

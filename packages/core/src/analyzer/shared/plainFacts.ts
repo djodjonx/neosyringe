@@ -1,5 +1,5 @@
 import type * as ts from 'typescript';
-import type { NodeRef, ProgramView, Semantics, SymbolRef, Syntax } from '../../compiler';
+import type { NodeRef, Semantics, SymbolRef, Syntax, SourceFileRef } from '../../compiler';
 import type {
   AnalysisError,
   ClassReference,
@@ -72,7 +72,7 @@ export interface ConfigGraph {
   type: ConfigType;
 
   /** Source file containing this config */
-  sourceFile: ts.SourceFile;
+  sourceFile: SourceFileRef;
 
   /** AST node of the call expression */
   node: ts.CallExpression;
@@ -213,7 +213,7 @@ export interface LocatedError extends Omit<AnalysisError, 'origin' | 'line' | 'c
   node: ts.Node;
 
   /** The source file containing the error. */
-  sourceFile: ts.SourceFile;
+  sourceFile: SourceFileRef;
 }
 
 /** A graph while the analyzer builds it: its errors still hold their compiler objects. The snapshot hands out a `DependencyGraph`. */
@@ -234,11 +234,6 @@ export interface AnalysisResult {
 
   /** Primary graph for code generation */
   primaryGraph?: DependencyGraph;
-}
-
-/** The source files of a view, as compiler nodes. */
-export function sourceFileNodes(view: ProgramView): ts.SourceFile[] {
-  return view.sourceFiles() as ts.SourceFile[];
 }
 
 /** The declaration nodes of a symbol, as compiler nodes. */
@@ -301,7 +296,7 @@ export interface ClassReferences {
 class LoadEffect {
   constructor(private readonly syntax: Syntax) {}
 
-  of(file: ts.SourceFile): boolean {
+  of(file: SourceFileRef): boolean {
     return children<ts.Statement>(this.syntax, file, 'statements').some((statement) => !this.pure(statement));
   }
 
@@ -419,7 +414,7 @@ class References implements ClassReferences {
   /** A symbol with a declaration: its id is the file and the start of the declaration, so every name of it shares one. */
   private placed(symbol: SymbolRef, declaration: ts.Declaration): ClassReference {
     const { syntax } = this;
-    const sourceFile = syntax.sourceFileOf(declaration) as ts.SourceFile;
+    const sourceFile = syntax.sourceFileOf(declaration);
     const file = relativeToRoot(this.root, syntax.fileNameOf(sourceFile)).replace(/\\/g, '/');
     const id = `${file}#${syntax.spanOf(declaration).start}`;
     const existing = this.byId.get(id);
@@ -446,7 +441,7 @@ class References implements ClassReferences {
     if (this.semantics.symbolIs(symbol, 'class')) reference.classBinding = true;
   }
 
-  private fileRuns(file: ts.SourceFile): boolean {
+  private fileRuns(file: SourceFileRef): boolean {
     let runs = this.effects.get(file);
     if (runs === undefined) {
       runs = this.loadEffect.of(file);

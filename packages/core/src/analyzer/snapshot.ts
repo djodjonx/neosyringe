@@ -1,4 +1,3 @@
-import type * as ts from 'typescript';
 import type { ProgramView, Syntax } from '../compiler';
 import type { AnalysisError, ConfigCollection, ConfigGraph, DependencyGraph, LocatedError } from './types';
 import { assertAnalysisContext, type AnalysisContext } from '../model/analysisContext';
@@ -19,7 +18,7 @@ import { UNSUPPORTED_SHAPE_MESSAGE } from './errors/registrationErrors';
 import { TokenResolverService } from './shared';
 import { createCompilerTable, type CompilerTable } from './compilerTable';
 import { graphsFromSnapshot, mergedGraphFromSnapshot } from './graphAdapter';
-import { sourceFileNodes, stampErrors, stampGraph } from './shared/plainFacts';
+import { stampErrors, stampGraph } from './shared/plainFacts';
 
 /** A memo that also remembers a failure, so a second read throws the same error instead of recomputing. */
 class Memo<T> {
@@ -176,7 +175,7 @@ export function createSnapshot(syntax: Syntax, view: ProgramView, context: Analy
       ++collectionsBuilt;
       return new ConfigCollector(view, context, tokens, table).collectAll();
     },
-    files: () => sourceFileNodes(view).filter((file) => !syntax.hasFact(file, 'isDeclarationFile')).map((file) => syntax.fileNameOf(file)),
+    files: () => view.sourceFiles().filter((file) => !syntax.hasFact(file, 'isDeclarationFile')).map((file) => syntax.fileNameOf(file)),
     validateFile: (_program, collection, fileName) => {
       const allConfigs = collection.configs;
       const errors: LocatedError[] = [];
@@ -215,7 +214,7 @@ export function createSnapshot(syntax: Syntax, view: ProgramView, context: Analy
             code: 'NEO_CONFIG_UNSUPPORTED',
             message: UNSUPPORTED_SHAPE_MESSAGE,
             node: entry.node,
-            sourceFile: syntax.sourceFileOf(entry.node) as ts.SourceFile,
+            sourceFile: syntax.sourceFileOf(entry.node),
             context: { reason: 'container-shape' },
           });
           continue;
@@ -226,10 +225,10 @@ export function createSnapshot(syntax: Syntax, view: ProgramView, context: Analy
           code: 'NEO_CONFIG_UNSUPPORTED',
           message: `analysis failed: ${error instanceof Error ? error.message : String(error)}`,
           node: entry.node,
-          sourceFile: syntax.sourceFileOf(entry.node) as ts.SourceFile,
+          sourceFile: syntax.sourceFileOf(entry.node),
         });
       }
-      const sourceFile = view.sourceFile(fileName) as ts.SourceFile | undefined;
+      const sourceFile = view.sourceFile(fileName);
       if (sourceFile && !syntax.hasFact(sourceFile, 'isDeclarationFile')) {
         errors.push(...missingDeps.validateResolutionUsages(sourceFile, allConfigs));
       }
