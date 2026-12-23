@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type * as ts from 'typescript';
 import type { NodeRef, Syntax, SourceFileRef } from '../../compiler';
@@ -14,6 +13,7 @@ import { isKind } from '../shared/nodeKinds';
 import type { ConfigGraph, ConfigType, TokenId } from '../types';
 import type { Semantics, SymbolRef, TypeRef } from '../../compiler';
 import { declarationNodes, valueDeclarationNode } from '../shared/plainFacts';
+import { readText } from '../../model/mappedFiles';
 
 /**
  * One `resolve` / `resolveAll` call, or one token of a `resolveMany` call. `useInterface` is not a usage.
@@ -670,7 +670,7 @@ function packageNameOf(fileName: string): string | undefined {
   while (!seen.has(dir)) {
     seen.add(dir);
     try {
-      const parsed = JSON.parse(readFileSync(`${dir}/package.json`, 'utf8')) as { name?: unknown };
+      const parsed = JSON.parse(readText(`${dir}/package.json`)) as { name?: unknown };
       const name = typeof parsed.name === 'string' ? parsed.name : undefined;
       packageNameByFile.set(normalized, name);
       return name;

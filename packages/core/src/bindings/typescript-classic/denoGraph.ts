@@ -161,7 +161,7 @@ export class DenoGraph {
     const jsr = JSR.exec(module.specifier);
     if (jsr === null || module.local === undefined) return;
     const folder = this.#jsrFolder(jsr);
-    mapFile(`${folder}/${jsr[4]}`, slashed(module.local));
+    mapFile(`${folder}/${jsr[4]}`, slashed(module.local), module.specifier);
     mapText(`${folder}/package.json`, JSON.stringify({ name: `${jsr[1]}/${jsr[2]}`, version: jsr[3] }));
     this.#urlOf.set(`${folder}/${jsr[4]}`, module.specifier);
   }

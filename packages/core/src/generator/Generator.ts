@@ -1,5 +1,6 @@
 import { dirname } from 'node:path';
 import { moduleSpecifier } from './moduleSpecifier';
+import { urlOfCacheName } from '../model/mappedFiles';
 import { ClassReference, DependencyGraph, DependencyNode, TokenId, TypeReference } from '../model/graph';
 import { DuplicateRegistrationError, TypeMismatchError } from '../model/registrationErrors';
 import { topologicalSort } from './TopologicalSorter';
@@ -242,6 +243,9 @@ export class Generator {
       ? (sourceGraph.sourceFileName ? dirname(sourceGraph.sourceFileName) : process.cwd())
       : (this.outputDir ?? process.cwd());
     const specifierFor = (filePath: string): string => {
+      // A file of jsr.io is imported by its URL, extension included: it gives the same module as the `jsr:` import.
+      const url = urlOfCacheName(filePath);
+      if (url !== undefined) return url;
       let importPath = moduleSpecifier(base, filePath);
       // Strip TS/TSX extensions in inline mode: the user's own import of the same file
       // typically uses no extension (or .js). Using './login.ts' alongside './login'
