@@ -265,7 +265,9 @@ describe('the native binding', () => {
       const session = native.openSession(native.resolveProject({ cwd: dir }));
       try {
         // A scoped view shows its own program object: the emit folders are read from it too.
-        expect(collectTokenEntries(session.view({ entry: `${dir}/src/token.ts` }), dir, dir, native.parseFile)).toEqual([]);
+        const view = session.view({ entry: `${dir}/src/token.ts` });
+        expect(typeof programOf<{ getCompilerOptions?: unknown }>(view).getCompilerOptions).toBe('function');
+        expect(collectTokenEntries(view, dir, dir, native.parseFile)).toEqual([]);
       } finally {
         session.close();
       }
