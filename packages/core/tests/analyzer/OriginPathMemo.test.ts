@@ -27,6 +27,7 @@ vi.mock('node:fs', async (importOriginal) => {
 });
 
 import { Analyzer } from '../../src/analyzer/index';
+import { relativeToRoot, withOriginMemo } from '../../src/analyzer/shared/projectRelative';
 import { TSContext } from '../../src/TSContext';
 
 const ROOT = '/neo-root/app';
@@ -194,5 +195,36 @@ describe('origin path memo', () => {
     expect(answer(linked)).toEqual(literals);
     expect(answer(run(real, file, 2))).toEqual(literals);
     expect(run(link, file, 8).calls).toBe(linked.calls);
+  });
+
+  it('one computation per memo question', () => {
+    const roots = [path.resolve('/neo-root/app'), path.resolve('/neo-root/other/deep')] as const;
+    const inside = path.join(roots[0], 'src', 'x.ts');
+    const outside = path.resolve('/virtual/y.ts');
+    const computed = vi.spyOn(path, 'relative');
+    /** The `path.relative` calls since the last count. */
+    const count = (): number => {
+      const calls = computed.mock.calls.length;
+      computed.mockClear();
+      return calls;
+    };
+    const answers = (): string[] => [relativeToRoot(roots[0], inside), relativeToRoot(roots[1], inside), relativeToRoot(roots[0], outside)];
+    const expected = [path.join('src', 'x.ts'), path.join('..', '..', 'app', 'src', 'x.ts'), path.join('..', '..', 'virtual', 'y.ts')];
+    try {
+      count();
+      withOriginMemo(() => {
+        expect(answers()).toEqual(expected);
+        // Inside the root: one computation. Outside it: the plain spelling and the real one, for each root and file.
+        expect(count(), 'the first questions').toBe(1 + 2 + 2);
+        expect(answers()).toEqual(expected);
+        expect(withOriginMemo(answers), 'a nested call shares the memo').toEqual(expected);
+        expect(answers()).toEqual(expected);
+        expect(count(), 'a repeated question').toBe(0);
+      });
+      expect(withOriginMemo(answers)).toEqual(expected);
+      expect(count(), 'a second outermost call computes again').toBe(1 + 2 + 2);
+    } finally {
+      computed.mockRestore();
+    }
   });
 });

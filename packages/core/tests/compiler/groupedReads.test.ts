@@ -171,6 +171,64 @@ async function planCounts(text: string): Promise<{ symbols: number; plan?: FileP
 /** `n` calls with an Identifier callee, none a marker: one `getSymbolAtLocation` each when asked one by one. */
 const calls = (n: number): string => `function f() {}\n${Array.from({ length: n }, () => 'f();').join('\n')}\n`;
 
+/** The requests only a class that is not plain needs: its members, its construct signatures, what they return. */
+const EXTRA = ['getPropertyOfType', 'getSignaturesOfType', 'getReturnTypeOfSignature'] as const;
+
+/** `registrations` with `Base` registered too, and a constructor in each class: a class with none reads the constructor it inherits. */
+const plainRegistrations = (n: number): string =>
+  registrations(n).replace('export class Base {}', 'export class Base { constructor() {} }').replace('injections: [', 'injections: [{ token: Base }, ');
+
+const BRAND = "'InterfaceToken' = 'InterfaceToken'";
+
+/** A class the analysis cannot take for plain without reading it, or a value of one, and the token it registers. */
+const PINNED: Record<string, readonly [declarations: string, token: string]> = {
+  'static __brand': [`export class A { static __brand: ${BRAND}; }`, 'A'],
+  'static __brand as a string name': [`export class A { static '__brand': ${BRAND}; }`, 'A'],
+  'static __brand as a computed name': [`export class A { static ['__brand']: ${BRAND}; }`, 'A'],
+  'inherited __brand': [`export class Parent { static __brand: ${BRAND}; }\nexport class A extends Parent {}`, 'A'],
+  'namespace __brand': [`export class A {}\nexport namespace A { export const __brand: ${BRAND}; }`, 'A'],
+  'value of an instance __brand': [`export class A { __brand: ${BRAND}; }\nexport const a = new A();`, 'a'],
+  'value of a parameter property __brand': [`export class A { constructor(readonly __brand: ${BRAND}) {} }\nexport const a = new A('InterfaceToken');`, 'a'],
+  'class behind an alias': ['export class A {}\nexport const Alias = A;', 'Alias'],
+  'mixin': [
+    'export function mix<T extends new (...args: any[]) => object>(Parent: T) { return class extends Parent { extra = 1; }; }\n'
+      + 'export class A {}\nexport const Mixed = mix(A);',
+    'Mixed',
+  ],
+  'abstract class': ['export abstract class A {}', 'A'],
+  'merged class and interface': ['export class A {}\nexport interface A { extra: string }', 'A'],
+  'value of a merged class and interface': ['export class A {}\nexport interface A { extra: string }\nexport declare const a: A;', 'a'],
+  'merged interface with a construct signature': [
+    'export class B {}\nexport class A {}\nexport interface A { new (): B }\nexport declare const a: A;',
+    'a',
+  ],
+};
+
+/** The token ids and the errors of one registration of `token` after `declarations`. */
+async function pinned(declarations: string, token: string): Promise<{ ids: string[]; errors: string[] }> {
+  const opened = await openCounted(`${NEO}\n${declarations}\nexport const container = defineBuilderConfig({ injections: [{ token: ${token} }] });\n`);
+  try {
+    const analyzer = new Analyzer(opened.view, { root: opened.root, validation: 'strict' });
+    const errors = analyzer.extractForFile(opened.file).errors.map((error) => error.message);
+    return { ids: errors.length > 0 ? [] : analyzer.extractAll().flatMap((graph) => [...graph.nodes.keys()]), errors };
+  } finally {
+    opened.close();
+  }
+}
+
+/** The extra requests of the analysis of `n` plain classes. */
+async function extraRequests(n: number): Promise<Record<string, number>> {
+  const opened = await openCounted(plainRegistrations(n));
+  try {
+    const analyzer = new Analyzer(opened.view, { root: opened.root, validation: 'strict' });
+    expect(analyzer.extractForFile(opened.file).errors, `${n} registrations`).toEqual([]);
+    expect(analyzer.extractAll().flatMap((graph) => [...graph.nodes.keys()]), `${n} registrations`).toHaveLength(n + 1);
+    return Object.fromEntries(EXTRA.map((method) => [method, opened.requests[method] ?? 0]));
+  } finally {
+    opened.close();
+  }
+}
+
 describe('grouped reads on the native binding', { timeout: 120_000 }, () => {
   it('native single reads send a list of one element and answer like the list', async () => {
     const text = 'export class Base {}\nexport const value: Base = new Base();\nexport const text = String(1);\n';
@@ -377,6 +435,33 @@ describe('grouped reads on the native binding', { timeout: 120_000 }, () => {
     ];
     const third = await planCounts(after.join('\n'));
     expect(third.error).toMatch(/at .*main\.ts:6:18\. /);
+  });
+
+  it('plain class sends no extra request', async () => {
+    const none = Object.fromEntries(EXTRA.map((method) => [method, 0]));
+    expect(await extraRequests(1)).toEqual(none);
+    expect(await extraRequests(20)).toEqual(none);
+    const answers: Record<string, { ids: string[]; errors: string[] }> = {};
+    for (const [name, [declarations, token]] of Object.entries(PINNED)) answers[name] = await pinned(declarations, token);
+    const id = (tokenId: string) => ({ ids: [tokenId], errors: [] });
+    const refused = (message: string) => ({ ids: [], errors: [message] });
+    const unfollowed = (token: string) =>
+      refused(`NEO_TOKEN_UNSUPPORTED: interface-token-unfollowed '${token}': the build cannot follow it to its useInterface<T>() call`);
+    expect(answers).toEqual({
+      'static __brand': unfollowed('A'),
+      'static __brand as a string name': unfollowed('A'),
+      'static __brand as a computed name': unfollowed('A'),
+      'inherited __brand': unfollowed('A'),
+      'namespace __brand': unfollowed('A'),
+      'value of an instance __brand': unfollowed('a'),
+      'value of a parameter property __brand': unfollowed('a'),
+      'class behind an alias': id('A_35d152ad'),
+      'mixin': refused('NEO_TOKEN_UNSUPPORTED: local-declaration'),
+      'abstract class': refused("Type mismatch: 'A' is abstract and cannot be instantiated. Add a concrete provider, or a factory."),
+      'merged class and interface': id('A_35d152ad'),
+      'value of a merged class and interface': id('A_35d152ad'),
+      'merged interface with a construct signature': id('B_0aaefeda'),
+    });
   });
 
   describe('native view keeps the single reads that still sent a request', () => {
