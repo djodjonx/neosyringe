@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { assertBuilt, buildSandbox, release, type Sandbox } from '../e2e/helpers/plugin-sandbox';
+import { assertBuilt, buildSandbox, release, type Compiler, type Sandbox } from '../e2e/helpers/plugin-sandbox';
 import { findBun } from './binary';
 
 /**
@@ -51,10 +51,10 @@ export interface BunSandbox {
   readonly bun: string;
 }
 
-export function bunSandbox(): BunSandbox {
+export function bunSandbox(compiler: Compiler = 'classic'): BunSandbox {
   const bun = findBun().path;
   assertBuilt();
-  const sandbox = buildSandbox('classic');
+  const sandbox = buildSandbox(compiler);
   writeFileSync(path.join(sandbox.root, 'build.mjs'), DRIVER);
   return { sandbox, bun };
 }
@@ -85,10 +85,16 @@ function ran(command: string, args: readonly string[], cwd: string, env: Record<
 
 /** One plugin instance, one `Bun.build` for each config, in `cwd`. A driver that dies answers one failed build with its output. */
 export function build(made: BunSandbox, cwd: string, builds: readonly BuildConfig[], options: { project?: string } = {}): Built[] {
+  return buildOutput(made, cwd, builds, options).built;
+}
+
+/** The same, with everything the driver wrote on its two streams. */
+export function buildOutput(made: BunSandbox, cwd: string, builds: readonly BuildConfig[], options: { project?: string } = {}): { built: Built[]; output: string } {
   const child = ran(made.bun, [path.join(made.sandbox.root, 'build.mjs'), JSON.stringify({ options, builds })], cwd, {});
+  const output = `${child.stdout}${child.stderr}`;
   const line = child.stdout.split('\n').find((text) => text.startsWith('RESULT '));
-  if (line === undefined) return [{ success: false, message: `exit ${String(child.status)}\n${child.stderr}` }];
-  return JSON.parse(line.slice('RESULT '.length)) as Built[];
+  if (line === undefined) return { built: [{ success: false, message: `exit ${String(child.status)}\n${child.stderr}` }], output };
+  return { built: JSON.parse(line.slice('RESULT '.length)) as Built[], output };
 }
 
 /** Runs the Bun of the sandbox in `cwd`, which is where it reads its `bunfig.toml`. The output is plain text. */
