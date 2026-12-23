@@ -444,6 +444,19 @@ describe('API reference', () => {
     expect(compatibilityProblemsOf(text.replace(`](/guide/setup/${setupPages[0]})`, ']()'), packages, setupPages)).toEqual([`setup page ${setupPages[0]} is not linked`]);
   });
 
+  it('compatibility.md states the TypeScript of each runtime', () => {
+    const page = read('docs/api/compatibility.md');
+    const row = cellsOf(page.split('\n').find((line) => line.startsWith('| TypeScript |')) ?? '');
+    const node = SUPPORTED_TYPESCRIPT;
+    const bunAndDeno = node.split(' || ').filter((part) => !part.startsWith('~7.')).join(' || ');
+
+    expect(unquote(row[1] ?? '')).toBe(node);
+    expect(row[2]).toContain(`That is the range on Node.js. Bun and Deno take \`${bunAndDeno}\`.`);
+    const seven = sections(page).find((entry) => entry.title === 'TypeScript 7.1')?.body ?? '';
+    expect(seven).toContain('What runs on `7.1.2` on Node.js. Bun and Deno refuse TypeScript 7.');
+    expect(proseWords(page), 'prose words').toBeLessThanOrEqual(300);
+  });
+
   it('compatibility.md holds the Bun row with the CI versions', () => {
     const workflow: unknown = parse(read('.github/workflows/ci.yml'));
     const versions = (workflow as { jobs: { bun?: { strategy: { matrix: { bun: string[] } } } } }).jobs.bun?.strategy.matrix.bun ?? [];
@@ -778,6 +791,13 @@ describe('Error codes (part 3 of 3)', () => {
     expect(fixProblemsOf(without)).toEqual(['NEO_CONFIG_UNSUPPORTED (reason value-owned): no Fix line']);
     const bare = page.split('\n').filter((line) => !line.startsWith('**Fix**: Keep one declaration')).join('\n');
     expect(fixProblemsOf(bare).filter((line) => line.startsWith('NEO_DUPLICATE_PROVIDER'))).toEqual(['NEO_DUPLICATE_PROVIDER: no Fix line']);
+  });
+
+  it('errors.md tells doctor on a pre-release on Bun and Deno', () => {
+    const entry = entryOf(read(ERRORS), 'NEO_TYPESCRIPT_UNSUPPORTED') ?? '';
+
+    expect(entry).toContain('The `typescript` check of `neosyringe-check doctor` still reports any pre-release as `unknown`.');
+    expect(entry).toContain('On Bun and Deno, a pre-release of 7 inside the range of Node, such as `7.1.2-beta`, also gets a `binding` error from `doctor`, which then exits 1.');
   });
 
   it('api/errors links resolve to a heading, PUBLIC_URLS holds one per code and loses none', () => {

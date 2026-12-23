@@ -126,6 +126,9 @@ const CHECKOUT = 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262';
 const WINDOWS_CORE_TEST = 'pnpm --filter @djodjonx/neosyringe-core run test';
 const WINDOWS_PACKAGES_TEST = 'pnpm -r --workspace-concurrency=1 --no-bail --filter "!@djodjonx/neosyringe-core" run test';
 const WINDOWS_JOBS = ['windows-core', 'windows-packages', 'windows-e2e'];
+/** How the runtime jobs get TypeScript 6.0.3, which is in no lockfile entry, and the package folder their suites are given. */
+const INSTALL_TYPESCRIPT_6 = 'npm install --prefix "$RUNNER_TEMP/typescript-6" typescript@6.0.3';
+const TYPESCRIPT_6_FOLDER = '${{ runner.temp }}/typescript-6/node_modules/typescript';
 
 /** The jobs of ci.yml that run on windows-latest, in file order. */
 function windowsJobs(jobs: Record<string, Job>): Record<string, Job> {
@@ -1015,6 +1018,19 @@ describe('CI workflows', () => {
     expect(docs?.continueOnError).toBe(false);
   });
 
+  it('both runtime jobs install TypeScript 6.0.3', () => {
+    const jobs = loadJobs('.github/workflows/ci.yml');
+
+    for (const [name, suite] of [['bun', 'tests/bun/'], ['direct-run', 'tests/direct/']] as const) {
+      const steps = jobs[name]?.steps ?? [];
+      const install = steps.findIndex((step) => step.run === INSTALL_TYPESCRIPT_6);
+      const test = steps.findIndex((step) => step.run?.includes(`vitest run ${suite}`));
+      expect(install, `${name} installs TypeScript 6.0.3`).toBeGreaterThanOrEqual(0);
+      expect(install, name).toBeLessThan(test);
+      expect(steps[test]?.env.NEOSYRINGE_TYPESCRIPT_6, name).toBe(TYPESCRIPT_6_FOLDER);
+    }
+  });
+
   it('the direct-run job is required', () => {
     const file = '.github/workflows/ci.yml';
     const jobs = loadJobs(file);
@@ -1038,8 +1054,8 @@ describe('CI workflows', () => {
     expect(job?.steps.some((step) => step.continueOnError || step.if !== undefined)).toBe(false);
     expect(job?.timeoutMinutes).toBeGreaterThan(0);
     const commands = runs(job!);
-    expect(commands.slice(0, -1)).toEqual(['pnpm build']);
-    expect(job?.steps.at(-1)?.env).toEqual({ RUNTIME: '${{ matrix.runtime }}', VERSIONS: '${{ matrix.versions }}' });
+    expect(commands.slice(0, -1)).toEqual(['pnpm build', INSTALL_TYPESCRIPT_6]);
+    expect(job?.steps.at(-1)?.env).toEqual({ RUNTIME: '${{ matrix.runtime }}', VERSIONS: '${{ matrix.versions }}', NEOSYRINGE_TYPESCRIPT_6: TYPESCRIPT_6_FOLDER });
     const needs = jobs.required!.needs;
     expect(needs.slice(needs.indexOf('direct-run'), needs.indexOf('direct-run') + 3)).toEqual(['direct-run', 'bun', 'docs']);
     expect(Object.keys(jobs).slice(-3)).toEqual(['direct-run', 'bun', 'examples']);
@@ -1082,8 +1098,8 @@ describe('CI workflows', () => {
     expect(bun?.continueOnError).toBe(false);
     expect(bun?.steps.some((step) => step.continueOnError || step.if !== undefined)).toBe(false);
     expect(bun?.timeoutMinutes).toBeGreaterThan(0);
-    expect(runs(bun!)).toEqual(['npm install --global bun@${{ matrix.bun }}', 'pnpm build', 'pnpm exec vitest run tests/bun/']);
-    expect(bun?.steps.at(-1)?.env).toEqual({ NEOSYRINGE_EXPECT_BUN: '${{ matrix.bun }}' });
+    expect(runs(bun!)).toEqual(['npm install --global bun@${{ matrix.bun }}', 'pnpm build', INSTALL_TYPESCRIPT_6, 'pnpm exec vitest run tests/bun/']);
+    expect(bun?.steps.at(-1)?.env).toEqual({ NEOSYRINGE_EXPECT_BUN: '${{ matrix.bun }}', NEOSYRINGE_TYPESCRIPT_6: TYPESCRIPT_6_FOLDER });
     const needs = jobs.required?.needs ?? [];
     expect(needs.slice(needs.indexOf('bun'), needs.indexOf('bun') + 2)).toEqual(['bun', 'docs']);
     expect(Object.keys(jobs).slice(-2)).toEqual(['bun', 'examples']);
