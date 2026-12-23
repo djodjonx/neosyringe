@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { PACKAGE, cleanUp, containerWithMissing, endTest, loadExtension, makeWorkspace, prepareExtension, shippedVersion, track, versionOf } from './helpers/extensionHost';
@@ -81,6 +81,30 @@ it('the output channel names the compiler and why', { timeout: 180_000 }, async 
     const host = loadExtension(workspace, trusted);
     await host.show();
     expect(compilerLines(host.outputLines), `${kind} ${trusted ? 'trusted' : 'untrusted'}`).toEqual(lines);
+    await endTest();
+  }
+});
+
+/** A workspace whose `typescript` package exports `exported`, the source of a CommonJS value. */
+function workspaceExporting(exported: string): string {
+  const root = track(makeWorkspace('none', containerWithMissing(0)));
+  const modules = path.join(root, 'node_modules/typescript');
+  mkdirSync(modules);
+  writeFileSync(path.join(modules, 'package.json'), JSON.stringify({ name: 'typescript', main: 'index.js' }));
+  writeFileSync(path.join(modules, 'index.js'), `module.exports = ${exported};\n`);
+  return root;
+}
+
+it('no TypeScript, no string version or a null export says why the shipped compiler reads', { timeout: 180_000 }, async () => {
+  const cases = [
+    { name: 'no TypeScript', workspace: () => track(makeWorkspace('none', containerWithMissing(0))) },
+    { name: 'no string version', workspace: () => workspaceExporting('{ version: 7 }') },
+    { name: 'a null export', workspace: () => workspaceExporting('null') },
+  ];
+  for (const { name, workspace } of cases) {
+    const host = loadExtension(workspace(), true);
+    await host.show();
+    expect(compilerLines(host.outputLines), name).toEqual([`compiler: typescript-classic ${SHIPPED}`, 'why: no workspace TypeScript']);
     await endTest();
   }
 });
