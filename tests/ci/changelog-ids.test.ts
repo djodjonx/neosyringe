@@ -67,6 +67,47 @@ function withNextMinor(name: string, text: string): string {
   return text.replace(`## [${release}]`, () => `${section}## [${release}]`);
 }
 
+/** A section that release-please puts above the release is read where it was put, and changes no id. */
+function expectNoIdFromASectionAbove(published: Changelogs): void {
+  const files = Object.fromEntries(
+    Object.entries(published).map(([name, text]) => [name, withNextMinor(name, text)]),
+  );
+  for (const [name, text] of Object.entries(files)) {
+    expect(versionSections(text)[0], name).toContain(`-v${RELEASES[name]}...`);
+    expect(versionSections(text)[0], name).toContain('[MG-45]');
+  }
+  expect(releaseIds(files)).toEqual(IDS);
+}
+
+/** The version `step` minors after the release of the package. */
+function laterVersion(name: string, step: number): string {
+  const [major, minor] = (RELEASES[name] ?? '').split('.').map(Number);
+  return `${major}.${(minor ?? 0) + step}.0`;
+}
+
+/** `text` with one more release on top, in the shape release-please writes: breaking lines, no id. */
+function withLaterRelease(name: string, text: string, step: number): string {
+  const component = releaseSection(name, text).match(/compare\/([a-z-]+)-v/)?.[1];
+  const [from, to] = [laterVersion(name, step - 1), laterVersion(name, step)];
+  const compare = `https://github.com/djodjonx/neosyringe/compare/${component}-v${from}...${component}-v${to}`;
+  const commit = '([34acbf8](https://github.com/djodjonx/neosyringe/commit/34acbf880825b5e49df910cc8060981fd6227c65))';
+  const section = [
+    `## [${to}](${compare}) (2026-12-23)\n\n`,
+    '### ⚠ BREAKING CHANGES\n\n* **core:** pass one options object to the generator\n',
+    `### Features\n\n* **binding:** pick the compiler binding by TypeScript version ${commit}\n\n`,
+  ].join('\n');
+  return text.replace(/^## /m, () => `${section}## `);
+}
+
+/** The changelogs once `count` later releases stand above everything they already hold. */
+function withLaterReleases(count: number): Changelogs {
+  const steps = Array.from({ length: count }, (_, index) => index + 1);
+  return Object.fromEntries(Object.entries(changelogs()).map(([name, text]) => [
+    name,
+    steps.reduce((current, step) => withLaterRelease(name, current, step), text),
+  ]));
+}
+
 describe('the notes of the release of 2026-12-17', () => {
   it('each id MG-01 to MG-44 is in a breaking section and none lacks a row', () => {
     const files = changelogs();
@@ -92,14 +133,16 @@ describe('the notes of the release of 2026-12-17', () => {
   });
 
   it('a section put above the release changes no id', () => {
-    const files = Object.fromEntries(
-      Object.entries(changelogs()).map(([name, text]) => [name, withNextMinor(name, text)]),
-    );
-    for (const [name, text] of Object.entries(files)) {
-      expect(versionSections(text)[0], name).toContain(`-v${RELEASES[name]}...`);
-      expect(versionSections(text)[0], name).toContain('[MG-45]');
+    expectNoIdFromASectionAbove(changelogs());
+  });
+
+  it('a section put above the release changes no id when later releases already stand on top', () => {
+    for (const count of [1, 2]) {
+      const published = withLaterReleases(count);
+      const top = versionSections(published.neosyringe ?? '')[0];
+      expect(top, 'the later release is on top').toContain(`...neosyringe-v${laterVersion('neosyringe', count)})`);
+      expectNoIdFromASectionAbove(published);
     }
-    expect(releaseIds(files)).toEqual(IDS);
   });
 
   it('the six packages of the global delivery link it', () => {

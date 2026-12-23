@@ -689,6 +689,25 @@ describe('runtime bench', () => {
     expect(isRecord(timedModule) ? timedModule.min : undefined).toBe(sizeOnlyModule?.min);
   }, 180_000);
 
+  it('the heap skip drops heapAfterGc only when asked and keeps the report params', () => {
+    const dir = tempDir();
+    const measured = (name: string, env: Record<string, string>): RuntimeReport => {
+      const reportPath = path.join(dir, `${name}.json`);
+      const run = runBench(reportPath, { ...tinyBench, ...env });
+      expect(run.status, run.stderr).toBe(0);
+      const report = readJson(reportPath);
+      if (!isRuntimeReport(report)) throw new Error('invalid runtime report');
+      return report;
+    };
+    const skipped = measured('skipped', { NEOSYRINGE_BENCH_SKIP_HEAP: '1' });
+    const read = measured('read', {});
+    expect(metricRows(skipped, 'heapAfterGc')).toBeUndefined();
+    expect(metricRows(skipped, 'create'), 'the timed worker still ran').toHaveLength(1);
+    expect(metricRows(read, 'heapAfterGc')).toHaveLength(1);
+    // `k` is what each run calibrated.
+    expect({ ...skipped.params, k: undefined }).toEqual({ ...read.params, k: undefined });
+  }, 180_000);
+
   it('compile failure is reported', () => {
     const dir = tempDir();
     const reportPath = path.join(dir, 'runtime-report.json');
