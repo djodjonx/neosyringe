@@ -1,5 +1,5 @@
 import type { ts } from '../shared/plainFacts';
-import type { Syntax } from '../../compiler';
+import type { Syntax, SourceFileRef } from '../../compiler';
 import type { LocatedError, ConfigGraph, TokenId } from '../types';
 import type { AnalysisContext } from '../../model/analysisContext';
 import type { IValidator, ValidationContext } from './Validator';
@@ -39,7 +39,7 @@ export class MissingDependencyValidator implements IValidator {
    * A diagnostic points at `usage.at`: the call, or the element of a resolveMany list.
    * Constructor checks stay on {@link validate} and still union single and multi.
    */
-  validateResolutionUsages(sourceFile: ts.SourceFile, allConfigs: Map<string, ConfigGraph>): LocatedError[] {
+  validateResolutionUsages(sourceFile: SourceFileRef, allConfigs: Map<string, ConfigGraph>): LocatedError[] {
     const errors: LocatedError[] = [];
     const usages = collectResolutionUsagesWith(sourceFile, this.semantics, this.context, this.syntax);
     const views = new Map<string, ContainerTokenView>();
@@ -136,7 +136,7 @@ export class MissingDependencyValidator implements IValidator {
     config: ConfigGraph | undefined,
     usage: ResolutionUsage,
     tokenId: TokenId,
-    sourceFile: ts.SourceFile,
+    sourceFile: SourceFileRef,
   ): LocatedError | undefined {
     const { kind, at: node, containerKey: containerId } = usage;
     if (!config || config.optimizationMode !== 'closed') return undefined;
@@ -154,7 +154,7 @@ export class MissingDependencyValidator implements IValidator {
   }
 
   /** `dynamicList`: a resolveMany list the analyzer cannot read, on a container it knows. Same rule, same severity. */
-  private unknownContainer(node: ts.Node, sourceFile: ts.SourceFile, dynamicList = false): LocatedError {
+  private unknownContainer(node: ts.Node, sourceFile: SourceFileRef, dynamicList = false): LocatedError {
     return {
       type: 'unsupported',
       code: 'NEO_UNKNOWN_CONTAINER',
@@ -263,7 +263,7 @@ export class MissingDependencyValidator implements IValidator {
   private multiOnlyErrors(
     info: import('../types').InjectionInfo,
     multiOnly: Set<TokenId>,
-    sourceFile: ts.SourceFile,
+    sourceFile: SourceFileRef,
   ): LocatedError[] {
     const errors: LocatedError[] = [];
     for (const edge of requiredClassEdges(info.definition)) {

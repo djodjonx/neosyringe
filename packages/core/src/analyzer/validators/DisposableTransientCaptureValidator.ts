@@ -1,5 +1,5 @@
 import type { ts } from '../shared/plainFacts';
-import type { NodeRef, Syntax } from '../../compiler';
+import type { NodeRef, Syntax, SourceFileRef } from '../../compiler';
 import type { LocatedError, ConfigGraph, AnyGraph, DependencyNode, ServiceDefinition, TokenId } from '../types';
 import type { IValidator, ValidationContext } from './Validator';
 import type { CompilerTable } from '../compilerTable';
@@ -32,7 +32,7 @@ interface View {
   ownership?: 'owned' | 'borrowed';
   edges: Edge[];
   node: ts.Node;
-  sourceFile: ts.SourceFile;
+  sourceFile: SourceFileRef;
   fromParent: boolean;
 }
 
@@ -189,7 +189,7 @@ export class DisposableTransientCaptureValidator implements IValidator {
       ownership: service.ownership,
       edges: captureEdgesOf(service),
       node: registration,
-      sourceFile: this.syntax.sourceFileOf(registration) as ts.SourceFile,
+      sourceFile: this.syntax.sourceFileOf(registration),
       fromParent,
     };
   }

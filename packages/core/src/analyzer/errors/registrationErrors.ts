@@ -1,11 +1,11 @@
 import type * as ts from 'typescript';
-import type { Syntax } from '../../compiler';
+import type { Syntax, SourceFileRef } from '../../compiler';
 
 /** Where a registration error sits: the file, the 0-based line and character of the node start, and the end offset of the node. */
 function positionOfNode(
   syntax: Syntax,
   node: ts.Node,
-  sourceFile: ts.SourceFile
+  sourceFile: SourceFileRef
 ): { fileName: string; line: number; character: number; endOffset: number } {
   const span = syntax.spanOf(node);
   const pos = syntax.positionOf(sourceFile, span.start);
@@ -32,7 +32,7 @@ export class UnsupportedContainerShapeError extends Error {
   constructor(
     message: string,
     node: ts.Node,
-    sourceFile: ts.SourceFile,
+    sourceFile: SourceFileRef,
     syntax: Syntax
   ) {
     super(message);

@@ -14,10 +14,11 @@ import {
   resolveConstructorSignature,
   unreadableProviderDiagnostic,
 } from '../shared/registrationGraph';
-import { declarationNodes, type ts } from '../shared/plainFacts';
+import { declarationNodes } from '../shared/plainFacts';
 import { TokenResolverService } from '../shared/TokenResolverService';
 import type { CompilerTable } from '../compilerTable';
 import type { Semantics } from '../../compiler';
+import { isKind } from '../shared/nodeKinds';
 
 /**
  * Analyzes class constructors and factory functions to extract required dependencies.
@@ -73,8 +74,8 @@ export class DependencyAnalyzer {
     const classes = definitions.flatMap((definition) => {
       if (definition.type === 'alias' || definition.type === 'factory' || definition.type === 'value') return [];
       const symbol = this.table.implementationSymbol(definition);
-      const declaration = symbol && declarationNodes(this.semantics, symbol).find((candidate) => this.syntax.is(candidate, 'ClassDeclaration'));
-      return declaration ? [declaration as ts.ClassDeclaration] : [];
+      const declaration = symbol && declarationNodes(this.semantics, symbol).find((candidate) => isKind(this.syntax, candidate, 'ClassDeclaration'));
+      return declaration ? [declaration] : [];
     });
     readConstructorsAhead(this.syntax, this.semantics, classes);
   }

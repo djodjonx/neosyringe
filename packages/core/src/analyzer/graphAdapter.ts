@@ -1,6 +1,6 @@
 import type { ts } from './shared/plainFacts';
 import { basename } from 'node:path';
-import type { NodeRef, Syntax } from '../compiler';
+import type { NodeRef, Syntax, SourceFileRef } from '../compiler';
 import type { CompilerTableWriter } from './compilerTable';
 import type {
   LocatedError,
@@ -31,7 +31,8 @@ import { declaredFactoryEdges, stampRegistration, valueCaptureFor } from './shar
 import { aliasMismatchMessage, aliasTypeMismatch } from './shared/aliasLinks';
 import { createClassReferences, originOf, type ClassReferences } from './shared/plainFacts';
 import { isRegistrationKeyNode } from './shared/registrationKeys';
-import { child, children, isKind, parent as parentOf, textOfName } from './shared/syntaxReads';
+import { child, children, parent as parentOf, textOfName } from './shared/syntaxReads';
+import { isIn, isKind } from './shared/nodeKinds';
 import { SHARED_STATEMENT_MESSAGE, UNSUPPORTED_SHAPE_MESSAGE, UnsupportedContainerShapeError } from './errors/registrationErrors';
 import type { Semantics, TypeRef } from '../compiler';
 
@@ -59,7 +60,7 @@ function shapeError(
   node: ts.CallExpression,
   message = UNSUPPORTED_SHAPE_MESSAGE,
 ): UnsupportedContainerShapeError {
-  return new UnsupportedContainerShapeError(message, node, syntax.sourceFileOf(node) as ts.SourceFile, syntax);
+  return new UnsupportedContainerShapeError(message, node, syntax.sourceFileOf(node), syntax);
 }
 
 /**
@@ -71,7 +72,7 @@ export function positionsOfCall(syntax: Syntax, node: ts.CallExpression, graph: 
   const owner = parentOf<ts.Node>(syntax, node);
 
   // Case 1: const varName = defineBuilderConfig(...)
-  if (owner !== undefined && syntax.is(owner, 'VariableDeclaration') && isKind<ts.Identifier>(syntax, child(syntax, owner, 'name'), 'Identifier')) {
+  if (owner !== undefined && syntax.is(owner, 'VariableDeclaration') && isKind(syntax, child(syntax, owner, 'name'), 'Identifier')) {
     graph.exportedVariableName = textOfName(syntax, child(syntax, owner, 'name'));
 
     let current: ts.Node | undefined = owner;
@@ -108,17 +109,16 @@ function propertyAssignment(
 ): ts.PropertyAssignment | undefined {
   let found: ts.PropertyAssignment | undefined;
   for (const prop of children<ts.ObjectLiteralElementLike>(syntax, obj, 'properties')) {
-    const key = isKind<ts.PropertyAssignment>(syntax, prop, 'PropertyAssignment') ? child(syntax, prop, 'name') : undefined;
-    if (isKind<ts.Identifier>(syntax, key, 'Identifier') && textOfName(syntax, key) === name) {
-      found = prop as ts.PropertyAssignment;
-    }
+    if (!isKind(syntax, prop, 'PropertyAssignment')) continue;
+    const key = child(syntax, prop, 'name');
+    if (isKind(syntax, key, 'Identifier') && textOfName(syntax, key) === name) found = prop;
   }
   return found;
 }
 
 function configObject(syntax: Syntax, config: ConfigGraph): ts.ObjectLiteralExpression | undefined {
   const arg = children<ts.Expression>(syntax, config.node, 'arguments')[0];
-  return arg && isKind<ts.ObjectLiteralExpression>(syntax, arg, 'ObjectLiteralExpression') ? arg : undefined;
+  return arg && isKind(syntax, arg, 'ObjectLiteralExpression') ? arg : undefined;
 }
 
 /** Every parsed injection of one config, found by the object literal that holds it. */
@@ -139,7 +139,7 @@ function injectionElements(syntax: Syntax, config: ConfigGraph): readonly ts.Exp
   const arg = configObject(syntax, config);
   const prop = arg ? propertyAssignment(syntax, arg, 'injections') : undefined;
   const initializer = prop ? child<ts.Expression>(syntax, prop, 'initializer') : undefined;
-  return isKind<ts.ArrayLiteralExpression>(syntax, initializer, 'ArrayLiteralExpression')
+  return isKind(syntax, initializer, 'ArrayLiteralExpression')
     ? children<ts.Expression>(syntax, initializer, 'elements')
     : [];
 }
@@ -410,14 +410,14 @@ export class GraphAdapter {
         // An unknown key refuses the build but not the registration: it is replayed, so its dependents are not reported missing.
         if (inside.some((candidate) => !isRegistrationKeyNode(this.syntax, candidate.node, element))) return;
       }
-      if (!isKind<ts.ObjectLiteralExpression>(this.syntax, element, 'ObjectLiteralExpression')) return;
+      if (!isKind(this.syntax, element, 'ObjectLiteralExpression')) return;
       const info = byNode.get(element);
       if (info) this.replay(info, element, graph, { binding, index, merge });
     });
   }
 
-  private sourceFileOf(node: ts.Node): ts.SourceFile {
-    return this.syntax.sourceFileOf(node) as ts.SourceFile;
+  private sourceFileOf(node: ts.Node): SourceFileRef {
+    return this.syntax.sourceFileOf(node);
   }
 
   private initializerOf(property: ts.PropertyAssignment): ts.Expression {
@@ -569,7 +569,7 @@ export class GraphAdapter {
       const target = node.service.aliasTarget;
       if (node.service.type !== 'alias' || !target || !graph.multiNodes.has(target.tokenId)) continue;
       const registration = this.registrationOf(node.service);
-      const anchor = isKind<ts.ObjectLiteralExpression>(this.syntax, registration, 'ObjectLiteralExpression')
+      const anchor = isKind(this.syntax, registration, 'ObjectLiteralExpression')
         ? propertyAssignment(this.syntax, registration, 'token')
         : undefined;
       this.pushError(graph, {
@@ -624,7 +624,7 @@ export class GraphAdapter {
     if (implementationSymbol) service.implementationClass = this.classes.of(implementationSymbol);
     if (tokenSymbol) service.tokenClass = this.classes.of(tokenSymbol);
     service.registrationOrigin = originOf(this.syntax, registrationNode);
-    const property = isKind<ts.ObjectLiteralExpression>(this.syntax, registrationNode, 'ObjectLiteralExpression')
+    const property = isKind(this.syntax, registrationNode, 'ObjectLiteralExpression')
       ? propertyAssignment(this.syntax, registrationNode, 'token')
       : undefined;
     if (property) service.tokenPropertyOrigin = originOf(this.syntax, property);
@@ -675,12 +675,12 @@ export class GraphAdapter {
 
     // Resolve tokenNode to the actual call expression
     let resolvedTokenNode = tokenNode;
-    if (this.syntax.isIn(tokenNode, 'Expression')) {
-      const resolved = tokens.resolveToInitializer(tokenNode as ts.Expression);
+    if (isIn(this.syntax, tokenNode, 'Expression')) {
+      const resolved = tokens.resolveToInitializer(tokenNode);
       if (resolved) resolvedTokenNode = resolved;
     }
 
-    if (this.syntax.isIn(resolvedTokenNode, 'Expression') && tokens.isUseInterfaceCall(resolvedTokenNode as ts.Expression)) {
+    if (isIn(this.syntax, resolvedTokenNode, 'Expression') && tokens.isUseInterfaceCall(resolvedTokenNode)) {
       const typeArgs = children<ts.TypeNode>(this.syntax, resolvedTokenNode, 'typeArguments');
       if (typeArgs.length > 0) tokenType = semantics.typeFromTypeNode(typeArgs[0]);
     }

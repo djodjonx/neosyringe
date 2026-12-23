@@ -1,4 +1,3 @@
-import type { ts } from '../shared/plainFacts';
 import type { Syntax } from '../../compiler';
 import type { DependencyEdge, LocatedGraph, DependencyNode, TokenId } from '../types';
 import {
@@ -167,7 +166,7 @@ export class DependencyResolver {
     }
     if (signature.diagnostics.length === 0) return;
     if (!graph.errors) graph.errors = [];
-    const sourceFile = this.syntax.sourceFileOf(classDecl) as ts.SourceFile;
+    const sourceFile = this.syntax.sourceFileOf(classDecl);
     for (const diagnostic of signature.diagnostics) {
       graph.errors.push({
         type: 'unsupported',
@@ -192,7 +191,7 @@ export class DependencyResolver {
       code: diagnostic.code,
       message: diagnostic.message,
       node: provider,
-      sourceFile: this.syntax.sourceFileOf(provider) as ts.SourceFile,
+      sourceFile: this.syntax.sourceFileOf(provider),
     });
   }
 

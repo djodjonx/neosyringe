@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ts } from './plainFacts';
 import { declarationNodes, valueDeclarationNode } from './plainFacts';
-import type { Syntax } from '../../compiler';
+import type { Syntax, SourceFileRef } from '../../compiler';
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { canonicalPath } from './projectRelative';
 import { child, textOfName } from './syntaxReads';
@@ -396,7 +396,7 @@ function resolveAlias(semantics: Semantics, symbol: SymbolRef): SymbolRef {
 
 export function moduleExportName(
   semantics: Semantics,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFileRef,
   resolved: SymbolRef,
 ): string | undefined {
   const fileSymbol = semantics.symbolAt(sourceFile);
@@ -519,7 +519,7 @@ export function publishedNamedParts(
   const manifest = manifestForPackage(located, name, isInterfaceTokenConst(syntax, semantics, declaration), cache);
   if (!manifest) return undefined;
   if (argumentCount > 0) boundaryUnsupported('token-not-listed', { packageName: manifest.packageName, subject: name });
-  const exportName = moduleExportName(semantics, syntax.sourceFileOf(declaration) as ts.SourceFile, resolved);
+  const exportName = moduleExportName(semantics, syntax.sourceFileOf(declaration), resolved);
   if (!exportName) boundaryUnsupported('token-not-listed', { packageName: manifest.packageName, subject: name });
   const entry = manifest.tokens.find((token) =>
     token.typeExport?.exportPath === located.relativePath
@@ -543,7 +543,7 @@ export function publishedValueToken(
   const declaration = valueDeclarationNode(semantics, resolved)
     ?? declarationNodes(semantics, resolved).find((decl) => syntax.is(decl, 'VariableDeclaration'));
   if (!declaration || !syntax.is(declaration, 'VariableDeclaration')) return undefined;
-  const sourceFile = syntax.sourceFileOf(declaration) as ts.SourceFile;
+  const sourceFile = syntax.sourceFileOf(declaration);
   const located = locatePackage(syntax.fileNameOf(sourceFile));
   const name = textOfName(syntax, node);
   if (!located) {

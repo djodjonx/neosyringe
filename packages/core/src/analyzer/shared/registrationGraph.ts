@@ -11,7 +11,8 @@ import type {
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { HashUtils } from './HashUtils';
 import { declarationOrigin } from './tokenDescriptor';
-import { child, children, isKind, parent, textOfName } from './syntaxReads';
+import { child, children, parent, textOfName } from './syntaxReads';
+import { isKind } from './nodeKinds';
 import type { TokenResolverService } from './TokenResolverService';
 import type { Semantics, SymbolRef, TypeRef, SignatureRef } from '../../compiler';
 
@@ -117,7 +118,7 @@ export type ClassLike = ts.ClassDeclaration | ts.ClassExpression;
 /** The const a class expression is the initializer of, or `undefined` for any other position. */
 function holdingConst(syntax: Syntax, expression: ts.ClassExpression): ts.VariableDeclaration | undefined {
   const holder = parent<ts.Node>(syntax, expression);
-  if (!isKind<ts.VariableDeclaration>(syntax, holder, 'VariableDeclaration') || child(syntax, holder, 'initializer') !== expression) return undefined;
+  if (!isKind(syntax, holder, 'VariableDeclaration') || child(syntax, holder, 'initializer') !== expression) return undefined;
   const holderName = child(syntax, holder, 'name');
   if (holderName === undefined || !syntax.is(holderName, 'Identifier')) return undefined;
   const list = parent(syntax, holder);
@@ -127,8 +128,8 @@ function holdingConst(syntax: Syntax, expression: ts.ClassExpression): ts.Variab
 
 /** The name the class answers to: a class expression answers to the const that holds it, a declaration to its own. */
 export function classNameOf(syntax: Syntax, classDecl: ClassLike): string {
-  if (syntax.is(classDecl, 'ClassExpression')) {
-    const holder = holdingConst(syntax, classDecl as ts.ClassExpression);
+  if (isKind(syntax, classDecl, 'ClassExpression')) {
+    const holder = holdingConst(syntax, classDecl);
     const holderName = holder && child(syntax, holder, 'name');
     if (holderName && syntax.is(holderName, 'Identifier')) return textOfName(syntax, holderName);
   }
@@ -140,8 +141,8 @@ export function classNameOf(syntax: Syntax, classDecl: ClassLike): string {
 function classNameNode(syntax: Syntax, classDecl: ClassLike): ts.Identifier | undefined {
   const own = child<ts.Identifier>(syntax, classDecl, 'name');
   if (own) return own;
-  if (!syntax.is(classDecl, 'ClassExpression')) return undefined;
-  const holder = holdingConst(syntax, classDecl as ts.ClassExpression);
+  if (!isKind(syntax, classDecl, 'ClassExpression')) return undefined;
+  const holder = holdingConst(syntax, classDecl);
   const holderName = holder && child<ts.Identifier>(syntax, holder, 'name');
   return holderName && syntax.is(holderName, 'Identifier') ? holderName : undefined;
 }
@@ -169,12 +170,12 @@ export type ProviderClass =
  */
 export function providerClassOf(syntax: Syntax, semantics: Semantics, symbol: SymbolRef): ProviderClass {
   const declarations = declarationNodes(semantics, symbol) ?? [];
-  const declaration = declarations.find((candidate) => syntax.is(candidate, 'ClassDeclaration'));
-  if (declaration) return { kind: 'class', node: declaration as ts.ClassDeclaration };
+  const declaration = declarations.find((candidate) => isKind(syntax, candidate, 'ClassDeclaration'));
+  if (declaration) return { kind: 'class', node: declaration };
   for (const candidate of declarations) {
     if (!syntax.is(candidate, 'VariableDeclaration')) continue;
     const initializer = child(syntax, candidate, 'initializer');
-    if (isKind<ts.ClassExpression>(syntax, initializer, 'ClassExpression') && holdingConst(syntax, initializer) === candidate) {
+    if (isKind(syntax, initializer, 'ClassExpression') && holdingConst(syntax, initializer) === candidate) {
       return { kind: 'class', node: initializer };
     }
   }
@@ -237,8 +238,8 @@ export function resolveConstructorSignature(
 
 function implementationConstructor(syntax: Syntax, classDecl: ClassLike): ts.ConstructorDeclaration | undefined {
   const constructors = children<ts.ClassElement>(syntax, classDecl, 'members').filter((member) =>
-    syntax.is(member, 'Constructor'),
-  ) as ts.ConstructorDeclaration[];
+    isKind(syntax, member, 'Constructor'),
+  );
   if (constructors.length === 0) return undefined;
   return constructors.find((constructor) => child(syntax, constructor, 'body') !== undefined) ?? constructors[constructors.length - 1];
 }
@@ -363,7 +364,7 @@ function slotsFromSignature(syntax: Syntax, semantics: Semantics, signature: Sig
   const types = semantics.typesOfSymbols(parameters);
   return parameters.map((parameterSymbol, index) => {
     const valueDeclaration = valueDeclarationNode(semantics, parameterSymbol);
-    const declaration = isKind<ts.ParameterDeclaration>(syntax, valueDeclaration, 'Parameter')
+    const declaration = isKind(syntax, valueDeclaration, 'Parameter')
       ? valueDeclaration
       : undefined;
     return {

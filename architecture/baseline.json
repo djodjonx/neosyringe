@@ -6,8 +6,7 @@
     "packages/core/src/analyzer/errors/registrationErrors.ts",
     "packages/core/src/analyzer/shared/TokenResolverService.ts",
     "packages/core/src/analyzer/shared/markerProvenance.ts",
-    "packages/core/src/analyzer/shared/plainFacts.ts",
-    "packages/core/src/analyzer/snapshot.ts"
+    "packages/core/src/analyzer/shared/plainFacts.ts"
   ],
   "unlayeredFiles": [],
   "globalCompilerReads": 0,

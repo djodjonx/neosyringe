@@ -222,7 +222,7 @@ function checkPair(graph: DependencyGraph, config: ConfigGraph): Checked {
       graphCodes: validated.errors.map((error) => error.code ?? error.type),
       graphTokenId: graphCycle?.tokenId ?? '',
       graphStart: graphCycle?.origin?.start ?? -1,
-      graphText: textAt(config.sourceFile, graphCycle?.origin),
+      graphText: textAt(config.sourceFile as ts.SourceFile, graphCycle?.origin),
       analyzerStart: analyzerCycle?.node.getStart() ?? -1,
       analyzerText: analyzerCycle?.node.getText() ?? '',
     };
