@@ -11,6 +11,8 @@ import { consumerTypeCommands } from '../../scripts/ci/lib/candidate-types.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 interface Step {
+  id?: string;
+  workingDirectory?: string;
   name?: string;
   uses?: string;
   run?: string;
@@ -86,6 +88,8 @@ function asStep(value: unknown): Step {
     }
   }
   return {
+    id: typeof value.id === 'string' ? value.id : undefined,
+    workingDirectory: typeof value['working-directory'] === 'string' ? value['working-directory'] : undefined,
     name: typeof value.name === 'string' ? value.name : undefined,
     uses: typeof value.uses === 'string' ? value.uses : undefined,
     run: typeof value.run === 'string' ? value.run : undefined,
@@ -1631,6 +1635,501 @@ describe('EXAMPLES-JOB-REMOVAL release workflow', () => {
       expect(cites.length, match[1]).toBeGreaterThan(0);
       for (const cite of cites) expect(cite.text, `${match[1]} ${cite.from}`).toContain(`secrets.${match[1]}`);
       if (match[1] === 'RELEASE_PLEASE_TOKEN') expect(cites).toHaveLength(1);
+    }
+  });
+});
+
+const RELEASE_WORKFLOW = '.github/workflows/release.yml';
+/** H, the commit of the CI run that triggered Release, and R, the commit release-please released. */
+const TRIGGER_SHA = 'a'.repeat(40);
+const RELEASED_SHA = 'b'.repeat(40);
+const REPOSITORY = 'owner/repo';
+const JOB_TOKEN = 'job-token';
+
+function truthy(value: unknown): boolean {
+  return value !== null && value !== undefined && value !== false && value !== 0 && value !== '';
+}
+
+function expressionText(value: unknown): string {
+  return value === null || value === undefined ? '' : String(value);
+}
+
+/** `==` of GitHub Actions: strings ignore case, two different types are compared as numbers. */
+function looseEqual(left: unknown, right: unknown): boolean {
+  if (typeof left === 'string' && typeof right === 'string') return left.toLowerCase() === right.toLowerCase();
+  const number = (value: unknown): number => (value === null || value === undefined ? 0 : Number(value));
+  return left === right || number(left) === number(right);
+}
+
+/** The part of the GitHub Actions expressions that release.yml uses. An unknown name is null, as on GitHub. */
+function evaluate(expression: string, context: Record<string, unknown>): unknown {
+  const tokens: string[] = expression.match(/'(?:[^']|'')*'|==|!=|&&|\|\||\d+|[A-Za-z_][A-Za-z0-9_-]*|\S/g) ?? [];
+  let at = 0;
+  const peek = (): string | undefined => tokens[at];
+  const next = (): string => {
+    const token = tokens[at++];
+    if (token === undefined) throw new Error(`unfinished expression: ${expression}`);
+    return token;
+  };
+  const take = (wanted: string): void => {
+    if (next() !== wanted) throw new Error(`expected ${wanted} in: ${expression}`);
+  };
+  const member = (value: unknown, key: unknown): unknown => {
+    if (Array.isArray(value)) return value[Number(key)] ?? null;
+    return isRecord(value) && Object.hasOwn(value, String(key)) ? value[String(key)] : null;
+  };
+  const or = (): unknown => {
+    let value = and();
+    while (peek() === '||') {
+      next();
+      const right = and();
+      value = truthy(value) ? value : right;
+    }
+    return value;
+  };
+  const and = (): unknown => {
+    let value = equality();
+    while (peek() === '&&') {
+      next();
+      const right = equality();
+      value = truthy(value) ? right : value;
+    }
+    return value;
+  };
+  const equality = (): unknown => {
+    let value = unary();
+    while (peek() === '==' || peek() === '!=') {
+      const wanted = next() === '==';
+      value = looseEqual(value, unary()) === wanted;
+    }
+    return value;
+  };
+  const unary = (): unknown => {
+    if (peek() !== '!') return postfix();
+    next();
+    return !truthy(unary());
+  };
+  const postfix = (): unknown => {
+    let value = primary();
+    while (peek() === '.' || peek() === '[') {
+      if (next() === '.') value = member(value, next());
+      else {
+        const key = or();
+        take(']');
+        value = member(value, key);
+      }
+    }
+    return value;
+  };
+  const primary = (): unknown => {
+    const token = next();
+    if (token === '(') {
+      const value = or();
+      take(')');
+      return value;
+    }
+    if (token.startsWith("'")) return token.slice(1, -1).replaceAll("''", "'");
+    if (/^\d+$/.test(token)) return Number(token);
+    if (token === 'true' || token === 'false') return token === 'true';
+    if (token === 'null') return null;
+    if (peek() !== '(') return context[token] ?? null;
+    next();
+    const args: unknown[] = [];
+    while (peek() !== ')') {
+      args.push(or());
+      if (peek() === ',') next();
+    }
+    next();
+    if (token === 'fromJSON') return JSON.parse(expressionText(args[0])) as unknown;
+    if (token === 'format') return expressionText(args[0]).replace(/\{(\d+)\}/g, (_, index) => expressionText(args[Number(index) + 1]));
+    throw new Error(`function ${token} is not modelled: ${expression}`);
+  };
+  const value = or();
+  if (at !== tokens.length) throw new Error(`cannot read: ${expression}`);
+  return value;
+}
+
+function interpolate(template: string, context: Record<string, unknown>): string {
+  return template.replace(/\$\{\{(.*?)\}\}/g, (_, expression: string) => expressionText(evaluate(expression, context)));
+}
+
+/** The outputs release-please-action sets for the released `paths` (its `outputReleases`). */
+function releaseOutputs(paths: string[], sha = RELEASED_SHA, version = '9.8.7'): Record<string, string> {
+  const outputs: Record<string, string> = { releases_created: String(paths.length > 0), paths_released: JSON.stringify(paths) };
+  for (const released of paths) {
+    outputs[`${released}--release_created`] = 'true';
+    outputs[`${released}--sha`] = sha;
+    outputs[`${released}--version`] = version;
+  }
+  return outputs;
+}
+
+interface ReleaseContext extends Record<string, unknown> {
+  github: { event_name: string; token: string; repository: string; event: Record<string, unknown> };
+  inputs: Record<string, string>;
+  needs: { 'release-please': { outputs: Record<string, string> } };
+}
+
+/**
+ * The expression context of the jobs after `release-please`. `released` holds the outputs of the
+ * release step, and is absent when that step is skipped. The job outputs are the real expressions.
+ */
+function releaseContext(scenario: { inputs?: Record<string, string>; released?: Record<string, string> }): ReleaseContext {
+  const manual = scenario.inputs !== undefined;
+  const github = {
+    event_name: manual ? 'workflow_dispatch' : 'workflow_run',
+    token: JOB_TOKEN,
+    repository: REPOSITORY,
+    event: manual ? {} : { workflow_run: { head_sha: TRIGGER_SHA, conclusion: 'success', event: 'push' } },
+  };
+  const inputs = scenario.inputs ?? {};
+  const secrets = { GITHUB_TOKEN: JOB_TOKEN, OVSX_TOKEN: 'ovsx-token', VSCE_TOKEN: 'vsce-token' };
+  const rawJobs = rawWorkflow(RELEASE_WORKFLOW).jobs;
+  const releaseJob = isRecord(rawJobs) && isRecord(rawJobs['release-please']) ? rawJobs['release-please'] : {};
+  const stepContext = { github, inputs, steps: { release: { outputs: scenario.released ?? {} } } };
+  const outputs = Object.fromEntries(
+    Object.entries(stringMap(releaseJob.outputs)).map(([name, value]) => [name, interpolate(value, stepContext)]),
+  );
+  return { github, inputs, secrets, needs: { 'release-please': { outputs } } };
+}
+
+/** The jobs of release.yml that run: every needed job ran, and `if` holds. */
+function releaseJobsThatRun(context: ReleaseContext): string[] {
+  const ran: string[] = [];
+  for (const [name, job] of Object.entries(loadJobs(RELEASE_WORKFLOW))) {
+    if (!job.needs.every((needed) => ran.includes(needed))) continue;
+    if (job.if === undefined || truthy(evaluate(job.if, context))) ran.push(name);
+  }
+  return ran;
+}
+
+/** What a job checks out, stamps and names, with the expressions evaluated. */
+function sourceRevisions(job: Job, context: ReleaseContext): string[] {
+  return job.steps.flatMap((step) => {
+    const found: string[] = [];
+    if (step.uses?.startsWith('actions/checkout@')) found.push(`ref ${interpolate(String(step.with.ref ?? ''), context)}`);
+    if (step.env.SOURCE_SHA !== undefined) found.push(`SOURCE_SHA ${interpolate(step.env.SOURCE_SHA, context)}`);
+    if (/^actions\/(upload|download)-artifact@/.test(step.uses ?? '')) {
+      found.push(`artifact ${interpolate(String(step.with.name), context)}`);
+    }
+    return found;
+  });
+}
+
+interface Sandbox {
+  dir: string;
+  /** Put a shell script on PATH under `name`. */
+  stub(name: string, body: string): void;
+  /** The lines the stubs appended to `$STUB_LOG`. */
+  log(): string[];
+  /**
+   * Run the `run:` steps as the runner does: `bash -e`, the `if`, `env` and `working-directory` of each
+   * step, the outputs of a step passed to the next ones. The first failure ends the job.
+   */
+  run(steps: Step[], context: ReleaseContext): { status: number | null; stdout: string; steps: Record<string, unknown> };
+}
+
+function withSandbox<T>(use: (sandbox: Sandbox) => T): T {
+  const base = mkdtempSync(path.join(tmpdir(), 'release-steps-'));
+  try {
+    const dir = path.join(base, 'work');
+    const bin = path.join(base, 'bin');
+    const logFile = path.join(base, 'stub.log');
+    mkdirSync(dir);
+    mkdirSync(bin);
+    let count = 0;
+    return use({
+      dir,
+      stub(name, body) {
+        writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`);
+        chmodSync(path.join(bin, name), 0o755);
+      },
+      log: () => (existsSync(logFile) ? readFileSync(logFile, 'utf8').split('\n').filter((line) => line !== '') : []),
+      run(steps, context) {
+        const outputs: Record<string, unknown> = {};
+        let stdout = '';
+        for (const step of steps) {
+          if (step.run === undefined) continue;
+          const stepContext = { ...context, steps: outputs };
+          if (step.if !== undefined && !truthy(evaluate(step.if, stepContext))) continue;
+          const outputFile = path.join(base, `output-${(count += 1)}`);
+          writeFileSync(outputFile, '');
+          const env: Record<string, string> = {
+            PATH: `${bin}:${process.env.PATH ?? ''}`,
+            HOME: process.env.HOME ?? '',
+            STUB_LOG: logFile,
+            GITHUB_OUTPUT: outputFile,
+            GITHUB_REPOSITORY: context.github.repository,
+            GITHUB_EVENT_NAME: context.github.event_name,
+          };
+          for (const [key, value] of Object.entries(step.env)) env[key] = interpolate(value, stepContext);
+          const ran = spawnSync('bash', ['-e', '-c', interpolate(step.run, stepContext)], {
+            cwd: path.join(dir, step.workingDirectory ?? '.'),
+            encoding: 'utf8',
+            env,
+          });
+          stdout += ran.stdout;
+          if (ran.status !== 0) return { status: ran.status, stdout, steps: outputs };
+          if (step.id !== undefined) {
+            const written = readFileSync(outputFile, 'utf8').split('\n').filter((line) => line.includes('='));
+            outputs[step.id] = {
+              outputs: Object.fromEntries(written.map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)])),
+            };
+          }
+        }
+        return { status: 0, stdout, steps: outputs };
+      },
+    });
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+}
+
+/** The steps of verify that run before the sources are checked out. */
+function stepsBeforeCheckout(): Step[] {
+  const steps = loadJobs(RELEASE_WORKFLOW).verify!.steps;
+  return steps.slice(0, steps.findIndex((step) => step.uses === CHECKOUT));
+}
+
+/** Run publish-vscode on a checkout whose extension has `version`, with a stale VSIX beside it. */
+function publishVscode(context: ReleaseContext, version: string): { status: number | null; stdout: string; log: string[] } {
+  return withSandbox((sandbox) => {
+    const extension = path.join(sandbox.dir, 'packages/vscode-extension');
+    mkdirSync(extension, { recursive: true });
+    writeFileSync(path.join(extension, 'package.json'), JSON.stringify({ name: 'neosyringe-vscode', version }));
+    writeFileSync(path.join(extension, 'esbuild.mjs'), '');
+    writeFileSync(path.join(extension, 'neosyringe-vscode-0.0.1.vsix'), '');
+    for (const name of ['gh', 'pnpm']) sandbox.stub(name, `echo "${name} $*" >> "$STUB_LOG"`);
+    const result = sandbox.run(loadJobs(RELEASE_WORKFLOW)['publish-vscode']!.steps, context);
+    return { status: result.status, stdout: result.stdout, log: sandbox.log() };
+  });
+}
+
+/** The three uploads of a version, as the stubs of `gh` and `pnpm` receive them. */
+function uploadsOf(version: string): string[] {
+  const vsix = `neosyringe-vscode-${version}.vsix`;
+  return [
+    `gh release upload neosyringe-vscode-v${version} ${vsix} --clobber`,
+    `pnpm exec ovsx publish ${vsix} -p ovsx-token`,
+    `pnpm exec vsce publish --packagePath ${vsix} -p vsce-token`,
+  ];
+}
+
+const UPLOAD = /release upload|ovsx publish|vsce publish/;
+
+describe('RELEASE-SHA release workflow', () => {
+  it('RELEASE-SHA a raced run checks out, stamps and names the released commit', () => {
+    const context = releaseContext({ released: releaseOutputs(['packages/core', 'packages/vscode-extension']) });
+    const jobs = loadJobs(RELEASE_WORKFLOW);
+    const found = Object.fromEntries(['verify', 'publish', 'publish-vscode'].map((name) => [name, sourceRevisions(jobs[name]!, context)]));
+    expect(found).toEqual({
+      verify: [
+        `ref ${RELEASED_SHA}`,
+        `SOURCE_SHA ${RELEASED_SHA}`,
+        `artifact qualified-release-${RELEASED_SHA}`,
+        `artifact failed-qualification-${RELEASED_SHA}`,
+      ],
+      publish: [`ref ${RELEASED_SHA}`, `artifact qualified-release-${RELEASED_SHA}`, `SOURCE_SHA ${RELEASED_SHA}`],
+      'publish-vscode': [`ref ${RELEASED_SHA}`],
+    });
+  });
+
+  it('RELEASE-SHA release_sha from any released path, empty when none', () => {
+    const releaseSha = (released?: Record<string, string>): string | undefined =>
+      releaseContext({ released }).needs['release-please'].outputs.release_sha;
+    expect(releaseSha(releaseOutputs(['packages/core', 'packages/vscode-extension']))).toBe(RELEASED_SHA);
+    expect(releaseSha(releaseOutputs(['packages/unplugin']))).toBe(RELEASED_SHA);
+    expect(releaseSha(releaseOutputs([]))).toBe('');
+    expect(releaseSha(undefined)).toBe('');
+  });
+
+  it('RELEASE-SHA an empty released sha fails before checkout', () => {
+    const run = (context: ReleaseContext) => withSandbox((sandbox) => sandbox.run(stepsBeforeCheckout(), context));
+    const empty = run(releaseContext({ released: releaseOutputs([]) }));
+    expect(empty.status).toBe(1);
+    expect(empty.stdout).toContain('::error::');
+    expect(run(releaseContext({ inputs: { sha: '', target: 'npm' } })).status).toBe(1);
+    expect(run(releaseContext({ released: releaseOutputs(['packages/core'], TRIGGER_SHA) })).status).toBe(0);
+  });
+
+  it('RELEASE-SHA a moved main releases nothing and says so', () => {
+    const steps = loadJobs(RELEASE_WORKFLOW)['release-please']!.steps;
+    const at = steps.findIndex((step) => step.uses?.startsWith('googleapis/release-please-action@'));
+    const releaseStep = steps[at]!;
+    /** `answer` is what gh prints for the HEAD of main, `exit` its status. */
+    const check = (answer: string, exit = 0, context = releaseContext({})) =>
+      withSandbox((sandbox) => {
+        sandbox.stub(
+          'gh',
+          [
+            `[ "$GH_TOKEN" = ${JOB_TOKEN} ] || exit 4`,
+            `[ "$*" = "api repos/${REPOSITORY}/git/ref/heads/main --jq .object.sha" ] || exit 1`,
+            `printf '%s' '${answer}'`,
+            `exit ${exit}`,
+          ].join('\n'),
+        );
+        const result = sandbox.run(steps.slice(0, at), context);
+        const releases = truthy(evaluate(releaseStep.if ?? 'true', { ...context, steps: result.steps }));
+        return { status: result.status, stdout: result.stdout, releases: result.status === 0 && releases };
+      });
+
+    const moved = check('c'.repeat(40));
+    expect(moved.releases).toBe(false);
+    expect(moved.status).toBe(0);
+    expect(moved.stdout).toContain('::notice::');
+
+    const unmoved = check(TRIGGER_SHA);
+    expect(unmoved).toMatchObject({ status: 0, releases: true });
+    expect(unmoved.stdout).not.toContain('::notice::');
+
+    expect(check('{"message":"Not Found"}', 1).status).not.toBe(0);
+    expect(check('').status).not.toBe(0);
+
+    const manual = check('', 1, releaseContext({ inputs: { sha: RELEASED_SHA, target: 'npm' } }));
+    expect(manual).toMatchObject({ status: 0, releases: false });
+  });
+
+  it('RELEASE-SHA a released commit R older than the triggering H needs a successful CI of R', () => {
+    /** `runs` is the number of successful push runs of ci.yml for R, or null when gh fails. */
+    const verify = (runs: number | null, context = releaseContext({ released: releaseOutputs(['packages/core']) })) =>
+      withSandbox((sandbox) => {
+        sandbox.stub(
+          'gh',
+          [
+            'echo "$*" >> "$STUB_LOG"',
+            `[ "$GH_TOKEN" = ${JOB_TOKEN} ] || exit 4`,
+            `case "$1 $2" in "api repos/${REPOSITORY}/actions/workflows/ci.yml/runs?"*) ;; *) exit 1 ;; esac`,
+            `for part in head_sha=${RELEASED_SHA} event=push status=success; do`,
+            '  case "$2&" in *"?$part&"* | *"&$part&"*) ;; *) exit 1 ;; esac',
+            'done',
+            '[ "$3 $4" = "--jq .total_count" ] || exit 1',
+            runs === null ? 'exit 1' : `echo ${runs}`,
+          ].join('\n'),
+        );
+        const result = sandbox.run(stepsBeforeCheckout(), context);
+        return { status: result.status, calls: sandbox.log().length };
+      });
+
+    expect(verify(0).status).toBe(1);
+    expect(verify(1)).toEqual({ status: 0, calls: 1 });
+    expect(verify(null).status).not.toBe(0);
+    const equal = releaseContext({ released: releaseOutputs(['packages/core'], TRIGGER_SHA) });
+    expect(verify(null, equal)).toEqual({ status: 0, calls: 0 });
+    expect(verify(null, releaseContext({ inputs: { sha: RELEASED_SHA, target: 'npm' } }))).toEqual({ status: 0, calls: 0 });
+    expect(loadJobs(RELEASE_WORKFLOW).verify!.permissions).toEqual({ actions: 'read', contents: 'read' });
+  });
+
+  it('RELEASE-SHA the dispatch target selects npm or the extension', () => {
+    const dispatch = workflowOn(RELEASE_WORKFLOW).workflow_dispatch;
+    const declared = isRecord(dispatch) && isRecord(dispatch.inputs) && isRecord(dispatch.inputs.target) ? dispatch.inputs.target : {};
+    expect({ type: declared.type, default: declared.default, options: declared.options }).toEqual({
+      type: 'choice',
+      default: 'npm',
+      options: ['npm', 'vscode'],
+    });
+
+    const npm = releaseContext({ inputs: { sha: RELEASED_SHA, target: 'npm' } });
+    expect(releaseJobsThatRun(npm)).toEqual(['release-please', 'verify', 'publish']);
+    const vscode = releaseContext({ inputs: { sha: RELEASED_SHA, target: 'vscode' } });
+    expect(releaseJobsThatRun(vscode)).toEqual(['release-please', 'verify', 'publish-vscode']);
+    const jobs = loadJobs(RELEASE_WORKFLOW);
+    for (const name of ['verify', 'publish-vscode']) {
+      expect(sourceRevisions(jobs[name]!, vscode)[0], name).toBe(`ref ${RELEASED_SHA}`);
+    }
+
+    const automatic = (paths: string[]): string[] => releaseJobsThatRun(releaseContext({ released: releaseOutputs(paths) }));
+    expect(automatic(['packages/core', 'packages/vscode-extension'])).toEqual(['release-please', 'verify', 'publish', 'publish-vscode']);
+    expect(automatic(['packages/core'])).toEqual(['release-please', 'verify', 'publish']);
+    expect(automatic([])).toEqual(['release-please']);
+  });
+
+  it('RELEASE-SHA the tag and VSIX name come from package.json', () => {
+    const manual = releaseContext({ inputs: { sha: RELEASED_SHA, target: 'vscode' } });
+    const automatic = releaseContext({ released: releaseOutputs(['packages/vscode-extension'], RELEASED_SHA, '9.8.7') });
+    for (const context of [manual, automatic]) {
+      const result = publishVscode(context, '9.8.7');
+      expect(result.log.filter((line) => UPLOAD.test(line))).toEqual(uploadsOf('9.8.7'));
+      expect(result.status).toBe(0);
+    }
+    for (const command of runs(loadJobs(RELEASE_WORKFLOW)['publish-vscode']!)) expect(command).not.toContain('scripts/');
+  });
+
+  it('RELEASE-SHA a version mismatch fails before any upload', () => {
+    const automatic = releaseContext({ released: releaseOutputs(['packages/vscode-extension'], RELEASED_SHA, '9.8.8') });
+    const mismatch = publishVscode(automatic, '9.8.7');
+    expect(mismatch.log.filter((line) => UPLOAD.test(line))).toEqual([]);
+    expect(mismatch.status).toBe(1);
+    expect(mismatch.stdout).toContain('::error::');
+
+    const manual = publishVscode(releaseContext({ inputs: { sha: RELEASED_SHA, target: 'vscode' } }), '9.8.7');
+    expect(manual.status).toBe(0);
+    expect(manual.log.filter((line) => UPLOAD.test(line))).toHaveLength(3);
+  });
+
+  it('RELEASE-SHA the docs state the new behaviour with true citations', () => {
+    const release = readFileSync(path.join(root, 'RELEASE.md'), 'utf8');
+    const section = (title: string): string[] => {
+      const start = release.indexOf(`\n## ${title}`);
+      const end = release.indexOf('\n## ', start + 1);
+      return start < 0 ? [] : release.slice(start, end < 0 ? undefined : end).split('\n');
+    };
+    const statements: Array<[string, string[]]> = [
+      ['3.', ['HEAD de `main`', '`::notice::`', 'ne publie rien']],
+      ['3.', ['`target`', '`npm`', '`vscode`']],
+      ['4.', ['`release_sha`', 'checkout', '`SOURCE_SHA`', 'artefacts']],
+      ['4.', ['plus ancien', '`ci.yml`', 'succès', 'push']],
+      ['Échec de publication', ['CI', 'vert', 'relancez les jobs en échec']],
+      ['Échec de publication', ['`target: vscode`', 'depuis `main`', '`sha`']],
+    ];
+    for (const [title, words] of statements) {
+      expect(section(title).some((line) => words.every((word) => line.includes(word))), `${title} ${words.join(' | ')}`).toBe(true);
+    }
+
+    // A citation is true when its first and its last line are the ones the page talks about.
+    const qualifyStep: [string, string] = ['- name: Qualify exact archives', '--profile release --run'];
+    const profileLine: [string, string] = ['--profile release --run', '--profile release --run'];
+    const one = (part: string): [string, string] => [part, part];
+    const documents: Record<string, Array<[string, string]>> = {
+      'RELEASE.md': [
+        ['workflow_run:', 'branches: [main]'],
+        ['workflow_dispatch:', 'default: npm'],
+        one("if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion"),
+        ['- name: Check that main has not moved', 'fi'],
+        ['- uses: googleapis/release-please-action@', 'include-component-in-tag'],
+        one('include-component-in-tag'),
+        one('releases_created: ${{ steps.release'),
+        one('release_sha: ${{ steps.release'),
+        ['needs: [release-please]', "releases_created == 'true'"],
+        ['- name: Require a released commit', 'fi'],
+        ['- name: Require a successful CI of the released commit', 'fi'],
+        one('ref: ${{ inputs.sha || needs.release-please.outputs.release_sha }}'),
+        ['- name: Upload qualified release', 'retention-days: 30'],
+        ['needs: [release-please, verify]', "releases_created == 'true'"],
+        ['- name: Download qualified release', 'NODE_AUTH_TOKEN:'],
+        ['needs: [release-please, verify]', "vscode_released == 'true'"],
+        ['- name: Read the extension version', 'pnpm exec vsce publish'],
+        one('continue-on-error: true'),
+        one('secrets.RELEASE_PLEASE_TOKEN'),
+        one('secrets.NPM_TOKEN'),
+        one('secrets.OVSX_TOKEN'),
+        one('secrets.VSCE_TOKEN'),
+        one('--tag next'),
+        one('name: qualified-release-'),
+        one('retention-days: 30'),
+      ],
+      'contributing/release/compatibility.md': [qualifyStep],
+      'contributing/benchmarks/G15-light-loading.md': [qualifyStep],
+      'contributing/release/exact-archives.md': [profileLine],
+      'contributing/release/qualification.md': [profileLine],
+    };
+    for (const [file, expected] of Object.entries(documents)) {
+      const cites = releaseCitations(readFileSync(path.join(root, file), 'utf8'));
+      const holds = (cite: Citation, [first, last]: [string, string]): boolean => {
+        const lines = cite.text.split('\n');
+        return lines[0]!.includes(first) && lines.at(-1)!.includes(last);
+      };
+      for (const wanted of expected) expect(cites.some((cite) => holds(cite, wanted)), `${file}: no citation of ${wanted[0]}`).toBe(true);
+      for (const cite of cites) expect(expected.some((wanted) => holds(cite, wanted)), `${file}: release.yml:${cite.from}-${cite.to}`).toBe(true);
     }
   });
 });
