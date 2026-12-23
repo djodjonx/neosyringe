@@ -48,6 +48,16 @@ export function pageSteps(root: string, runtime: 'bun' | 'deno'): Step[] {
 export const commandsOf = (steps: readonly Step[]): string[] => steps.flatMap((step) => (step.kind === 'run' ? [step.command] : []));
 
 /**
+ * `command` without `NODE_PATH`. `pnpm exec` sets it to the folders of this repository: with it, a page that installs no plugin
+ * still finds the one of the workspace.
+ */
+function asReader(command: Command): Command {
+  const env = { ...command.env };
+  delete env.NODE_PATH;
+  return { ...command, env };
+}
+
+/**
  * The steps run in `directory`, which starts empty. `shell` is the command of one line of a block: each one exits 0. Returns
  * what each command printed.
  */
@@ -61,7 +71,7 @@ export async function followPage(steps: readonly Step[], directory: string, shel
       writeFileSync(path.join(directory, step.file), step.text);
       continue;
     }
-    const done = await execute(shell(step.command));
+    const done = await execute(asReader(shell(step.command)));
     expect(done.status, `${step.command}\nexit ${String(done.status)}\n${done.stdout}\n${done.stderr}`).toBe(0);
     ran.set(step.command, done);
   }
