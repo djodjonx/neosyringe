@@ -6,6 +6,8 @@ import { planFileTransform, type FilePlan } from '../../src/app/planFileTransfor
 import type { NativeProgram } from '../../src/bindings/typescript-native';
 import { createNativeBinding } from '../../src/bindings/typescript-native';
 import { loadNative, mkdtempProject, releaseProjects, writeProject } from '../compilerSession/open';
+import { analysisContext } from '../helpers/analysisContext';
+import { createVirtualProgram } from '../helpers/createVirtualProgram';
 import { walk } from './observe';
 
 // Acceptance line -> test:
@@ -462,6 +464,26 @@ describe('grouped reads on the native binding', { timeout: 120_000 }, () => {
       'value of a merged class and interface': id('A_35d152ad'),
       'merged interface with a construct signature': id('B_0aaefeda'),
     });
+  });
+
+  it('a dispose every type inherits is still read', () => {
+    // The members of the global `Object` and `Function` answer by name, and are not listed among the properties of a type.
+    // A program with its library: without one, the compiler gives a function type no member of `Function`.
+    const cases = {
+      Object: ['declare global { interface Object { dispose(): void } }\nexport class A {}', '{ token: A }'],
+      Function: [
+        'declare global { interface Function { dispose(): void } }\nexport interface Job { (): void }',
+        "{ token: useInterface<Job>(), provider: (): Job => () => {}, useFactory: true, dependencies: [], lifecycle: 'transient' }",
+      ],
+    } as const;
+    for (const [owner, [declarations, registration]] of Object.entries(cases)) {
+      const program = createVirtualProgram(
+        'inherited.ts',
+        `import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';\n${declarations}\nexport const container = defineBuilderConfig({ injections: [${registration}] });\n`,
+      );
+      const nodes = new Analyzer(program, analysisContext()).extractAll().flatMap((graph) => [...graph.nodes.values()]);
+      expect(nodes.map((node) => node.service.isDisposable), owner).toEqual([true]);
+    }
   });
 
   describe('native view keeps the single reads that still sent a request', () => {
