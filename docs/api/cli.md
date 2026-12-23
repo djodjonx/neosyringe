@@ -155,11 +155,12 @@ neosyringe-check build [-p, --project <path>]
 neosyringe-check doctor [--json] [--probe-build] [-p, --project <path>]
 ```
 
-`doctor` reads the environment and never your application: it resolves no service, writes no file, and prints no config value, secret, factory source or environment value, only check ids, versions, file names and its own sentences. It runs five checks:
+`doctor` reads the environment and never your application: it resolves no service, writes no file, and prints no config value, secret, factory source or environment value, only check ids, versions, file names and its own sentences. It runs six checks:
 
 | Check | What it reads | `error` when |
 |-------|---------------|--------------|
 | `typescript` | the nearest `node_modules/typescript`, compared with the `typescript` peer range of the resolved `@djodjonx/neosyringe-plugin` and of the CLI | it is absent or outside that range |
+| `binding` | the version of the `typescript` installed beside the CLI, which is not always the one of the project, and the compiler binding `neosyringe-check` reads it with | that version is in the range and the runtime refuses it: TypeScript 7.1 on Bun or Deno (`unknown` when the version is outside the range) |
 | `neosyringe-packages` | the version of each NeoSyringe package found, and each `@djodjonx/*` dependency it declares, looked up from the real path of the package that declares it | a found dependency is outside the declared range |
 | `package-exports` | every `exports`, `main`, `module`, `types` and `bin` target of those packages | a target is not on disk (`unknown` when the packages name none: nothing was checked) |
 | `tsconfig` | the tsconfig used (`--project`, else the nearest `tsconfig.json`) | it is missing, has errors, or includes no file |
@@ -170,6 +171,7 @@ An example (the versions and counts are illustrative):
 ```text
 NeoSyringe doctor
 ok       typescript: typescript 5.9.3 (node_modules/typescript) satisfies ~5.9.3 || ~6.0.3 || ~7.1.2 by @djodjonx/neosyringe-plugin, ~5.9.3 || ~6.0.3 || ~7.1.2 by @djodjonx/neosyringe-cli.
+ok       binding: the compiler binding in use is typescript-classic.
 ok       neosyringe-packages: @djodjonx/neosyringe@0.3.0, @djodjonx/neosyringe-plugin@0.6.1. Read from the real path of each package: @djodjonx/neosyringe-plugin needs @djodjonx/neosyringe-core 0.6.1, resolved 0.6.1 (node_modules/.pnpm/...).
 ok       package-exports: all 12 export targets of 2 package(s) are on disk.
 ok       tsconfig: tsconfig.json is read (14 file(s) included).
@@ -183,5 +185,20 @@ Result: 0 error, 0 warning, 1 unknown. Exit code 0. Unknown means doctor could n
 - `neosyringe-packages` looks a dependency up the way Node does: from the real path of the package that declares it, so a package symlinked into a store (pnpm) is read next to the store and not from your project folder. A declared dependency that cannot be found from there is `unknown`, not `ok`. A range or a version that doctor cannot compare is `unknown` too: a partial range with `~`, `<=` or `>` (`~5`), a hyphen range, `workspace:*`, and any pre-release version.
 - `integration` reads the config file as text and does not run it. `ok` means **declared in `<file>`**: a literal `neoSyringePlugin.<bundler>(` call is there. It does not prove that the plugin runs in a build. A config that builds its plugin list dynamically, or only names the package, is `unknown`. A known config file that never mentions the plugin is a `warning`. No known config file is `unknown` (an esbuild script and a ts-patch setup are not inspected).
 - `--json` prints `{ "schemaVersion": 1, "ok", "exitCode", "checks": [{ "id", "status", "message", "remedy"? }] }`. `ok` is true when no check is an error.
-- `--probe-build` is opt-in and adds a sixth check, `plugin-marker-build`. It resolves `@djodjonx/neosyringe-plugin`, `@djodjonx/neosyringe` and `esbuild` from the working directory, writes a generated marker (one class, one container) to a new directory of the OS temporary folder, builds it with that plugin and that esbuild, and checks that the plugin turned `defineBuilderConfig` into a container. The folder is removed whatever happens. `ok` means the installed plugin transforms with the installed esbuild: it does not prove the wiring of your config file, which stays the `integration` check above, read as text. `error`: the plugin did not transform the marker, or the build failed (the first line of its message is printed). `unknown`: no esbuild, or no plugin or runtime package, is found from the working directory (vite, rollup, webpack and rspack are not probed). The probe runs the code of those two installed packages and nothing of your application or of your config file.
+- `--probe-build` is opt-in and adds a seventh check, `plugin-marker-build`. It resolves `@djodjonx/neosyringe-plugin`, `@djodjonx/neosyringe` and `esbuild` from the working directory, writes a generated marker (one class, one container) to a new directory of the OS temporary folder, builds it with that plugin and that esbuild, and checks that the plugin turned `defineBuilderConfig` into a container. The folder is removed whatever happens. `ok` means the installed plugin transforms with the installed esbuild: it does not prove the wiring of your config file, which stays the `integration` check above, read as text. `error`: the plugin did not transform the marker, or the build failed (the first line of its message is printed). `unknown`: no esbuild, or no plugin or runtime package, is found from the working directory (vite, rollup, webpack and rspack are not probed). The probe runs the code of those two installed packages and nothing of your application or of your config file.
 - A flag other than `--json`, `--probe-build`, `--project` and `--help` is a usage error (exit 2).
+
+## `neosyringe-tsc-guard`
+
+A command of `@djodjonx/neosyringe-plugin`. It checks the version of the `typescript` that Node resolves for the plugin against the supported range. It takes no flag, and reads no tsconfig and no source. Put it before `tsc` in the build script: on TypeScript 7, `tsc` loads no ts-patch transformer, so this check is what stops the build.
+
+```json
+{ "scripts": { "build": "neosyringe-tsc-guard && tsc" } }
+```
+
+| Installed TypeScript | Exit | On stderr |
+|----------------------|------|-----------|
+| a release of 5.9 or 6.0 in the supported range, such as `5.9.3` or `6.0.3` | 0 | Nothing |
+| a pre-release below TypeScript 7, such as `6.1.0-beta` | 0 | A warning on stderr: the version cannot be compared with the range |
+| `7.1.2` and later 7.1 patches | 1 | `NEO_TYPESCRIPT_UNSUPPORTED`, which names the bundler plugin and `neosyringe-check build` |
+| any other version outside the range, a pre-release of TypeScript 7 or later included, such as `6.1.0`, `7.0.2`, `7.1.0-beta` or `7.2.0-dev.20261217.1` | 1 | `NEO_TYPESCRIPT_UNSUPPORTED`, with the supported range and the command that installs it |

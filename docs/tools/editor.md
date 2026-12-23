@@ -65,6 +65,10 @@ The plugin checks the constructor dependencies of each class, across files:
 
 The editor runs one analysis for each TypeScript project it opens, under the root of that project. See [Monorepos](/guide/monorepos).
 
+## Logs
+
+The plugin logs to the TypeScript server log, only when server logging is on. `NEO_SYRINGE_LSP_VERBOSE=1` in the environment of the TypeScript server enables the VERBOSE level. This version writes no message at that level.
+
 ## Troubleshooting
 
 - **Nothing shows**: check that the plugin is in `compilerOptions.plugins`, that the editor uses the workspace TypeScript, that the package is in `node_modules`, and restart the TypeScript server.

@@ -44,13 +44,15 @@ and `Fix: <hint>` when the error has a code. The position is the registration in
 ## Doctor
 
 ```bash
-npx neosyringe-check doctor [--json] [-p <path>]
+npx neosyringe-check doctor [--json] [--probe-build] [-p <path>]
 ```
 
 Checks `typescript` against the range the plugin declares, the versions of the NeoSyringe packages (each dependency is read from the real path of the package that declares it, as Node resolves it), their package exports, the tsconfig used,
 and whether a known bundler config file declares the plugin. It is read-only, resolves no application service and prints no config value,
 secret or factory source. A fact it cannot prove is `unknown`, never `ok`. `integration: ok` means "declared in `<file>`": the file is read, not run.
 Exit 1 when a check is an `error`; `warning` and `unknown` are printed and exit 0. A flag it does not take is a usage error (exit 2).
+
+`--probe-build` is opt-in and adds a seventh check, `plugin-marker-build`.
 
 ## Diagnostics in JSON
 

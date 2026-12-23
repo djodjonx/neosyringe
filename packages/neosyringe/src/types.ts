@@ -736,7 +736,8 @@ export function defineBuilderConfig<const C extends BuilderConfig>(
   throw new Error(
     'NeoSyringe: defineBuilderConfig() called at runtime. ' +
     'This library requires the compiler plugin to generate the container. ' +
-    'Ensure the plugin is configured in your build system (Vite, Rollup, Webpack).'
+    'Ensure the plugin is configured for your toolchain: Vite, Rollup, Rolldown, webpack, Rspack, ' +
+    'esbuild, Bun, Deno, Node.js without a build, or tsc with ts-patch.'
   );
 }
 
