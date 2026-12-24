@@ -44,3 +44,17 @@ export function bigContainer(name: string, count: number, folders: number): Pane
   return box(name, Array.from({ length: count }, (_, index) =>
     reg(`Service${index}`, index + 1 < count ? [`Service${index + 1}`] : [], { source: `src/area${index % folders}/service${index}.ts` })));
 }
+
+/** The services of `examples/shop` and what they need, container by container. */
+export const SHOP_NEEDS: Record<string, Record<string, string[]>> = {
+  backoffice: { OwnLogger: [], SalesReport: ['OrderRepository', 'PriceList', 'OwnLogger'], RestockPlanner: ['ProductRepository', 'StockService', 'OwnLogger'] },
+  checkout: {
+    Cart: ['PriceList'], TaxCalculator: ['Config'], ShippingCalculator: [], PaymentGateway: ['PriceList', 'Logger'], OrderEvents: ['OrderListener'],
+    Checkout: ['Cart', 'TaxCalculator', 'ShippingCalculator', 'PaymentGateway', 'StockService', 'OrderRepository', 'OrderEvents'], OrderListener: ['Mailer', 'Logger'],
+  },
+  store: {
+    ProductRepository: ['Database'], PriceList: ['ProductRepository', 'Config'], StockService: ['Database', 'ProductRepository'],
+    OrderRepository: ['Database', 'Clock'], CatalogSearch: ['ProductRepository', 'PriceList', 'StockService'],
+  },
+  app: { Config: [], Logger: [], Clock: [], Database: [], Mailer: ['Config', 'Logger'] },
+};
