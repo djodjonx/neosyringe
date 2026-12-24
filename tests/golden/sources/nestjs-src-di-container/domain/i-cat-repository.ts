@@ -1,4 +1,4 @@
-import type { Cat, CreateCatInput } from './cat.entity';
+import type { Cat, CreateCatInput } from './cat.entity.js';
 
 export interface ICatRepository {
   findAll(): Promise<Cat[]>;

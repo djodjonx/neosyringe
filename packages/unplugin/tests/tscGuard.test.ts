@@ -8,9 +8,6 @@ vi.mock('@djodjonx/neosyringe-core/context', () => import('../../core/src/TSCont
 import { SUPPORTED_TYPESCRIPT, unsupportedTypeScriptMessage } from '@djodjonx/neosyringe-core/context';
 import { typescriptGuard } from '../src/tscGuard';
 
-/** The guard with the folder of the compiler it reads. */
-const guard: (version: string, typescriptDir?: string) => ReturnType<typeof typescriptGuard> = typescriptGuard;
-
 /** What ts-patch 3 and 4 write at the top of a file they patched. */
 const PATCHED = '/// tsp-module:\n';
 const UNPATCHED = '/*! Copyright (c) Microsoft Corporation. */\n';
@@ -78,9 +75,9 @@ describe('typescriptGuard', () => {
 
   it('stops an unpatched compiler', () => {
     for (const [version, major] of [['5.9.3', 3], ['6.0.3', 4]] as const) {
-      expect(guard(version, patchedDir()), `${version} patched`).toEqual({ exitCode: 0, stderr: '' });
+      expect(typescriptGuard(version, patchedDir()), `${version} patched`).toEqual({ exitCode: 0, stderr: '' });
       for (const dir of [unpatchedDir(), typescriptDir({})]) {
-        const result = guard(version, dir);
+        const result = typescriptGuard(version, dir);
         expect(result.exitCode, `${version} unpatched`).toBe(1);
         expect(result.stderr).toContain(`typescript ${version} `);
         expect(result.stderr).toContain(`npm install -D ts-patch@${major} && npx ts-patch install`);
@@ -89,8 +86,8 @@ describe('typescriptGuard', () => {
 
     // A pre-release and a version that cannot be read: today's warning, then the refusal.
     for (const version of ['6.1.0-beta', '']) {
-      expect(guard(version, patchedDir()), `'${version}' patched`).toEqual({ exitCode: 0, stderr: warningOf(version) });
-      const result = guard(version, unpatchedDir());
+      expect(typescriptGuard(version, patchedDir()), `'${version}' patched`).toEqual({ exitCode: 0, stderr: warningOf(version) });
+      const result = typescriptGuard(version, unpatchedDir());
       expect(result.exitCode, `'${version}' unpatched`).toBe(1);
       expect(result.stderr.startsWith(`${warningOf(version)}\n`), result.stderr).toBe(true);
       expect(result.stderr).toContain('npm install -D ts-patch@4 && npx ts-patch install');
@@ -99,7 +96,7 @@ describe('typescriptGuard', () => {
     // A version outside the range is refused as before: the compiler files are not read.
     for (const version of ['7.1.2', '5.9.2', '6.1.0']) {
       for (const dir of [unpatchedDir(), typescriptDir({})]) {
-        expect(guard(version, dir), version).toEqual(typescriptGuard(version));
+        expect(typescriptGuard(version, dir), version).toEqual(typescriptGuard(version));
       }
     }
   });
@@ -112,7 +109,7 @@ describe('typescriptGuard', () => {
       { 'typescript.js': PATCHED },
     ];
     for (const files of halves) {
-      expect(guard('6.0.3', typescriptDir(files)).exitCode, JSON.stringify(files)).toBe(1);
+      expect(typescriptGuard('6.0.3', typescriptDir(files)).exitCode, JSON.stringify(files)).toBe(1);
     }
   });
 });

@@ -2,7 +2,7 @@
 
 [![Open in StackBlitz](https://developer.stackblitz.com/img/open_in_stackblitz.svg)](https://stackblitz.com/github/djodjonx/neosyringe/tree/main/examples/nestjs)
 
-A NestJS REST API example using NeoSyringe compile-time dependency injection with ts-patch.
+A NestJS 12 REST API example using NeoSyringe compile-time dependency injection with ts-patch 4 and TypeScript 6.0.
 
 See the [NeoSyringe documentation](https://djodjonx.github.io/neosyringe/) for more details.
 
@@ -104,8 +104,8 @@ No `TestingModule`. No `@nestjs/testing`. No waiting for NestJS to initialize.
 
 ```bash
 pnpm install          # Also runs ts-patch install via "prepare" script
-pnpm build            # tsc + NeoSyringe transformer → dist/main.js
-pnpm start            # http://localhost:3000
+pnpm build            # neosyringe-tsc-guard && nest build → dist/main.js
+pnpm start            # http://localhost:3000, or PORT=4000 pnpm start
 ```
 
 ```bash
@@ -115,6 +115,8 @@ pnpm test             # 6 unit tests — no NestJS bootstrap needed
 ## How It Works
 
 NeoSyringe hooks into the TypeScript compiler via [ts-patch](https://github.com/nonara/ts-patch). No webpack, no Vite — just `tsc`.
+
+The build script runs `neosyringe-tsc-guard` first: it stops the build when TypeScript is not patched, instead of emitting an app that throws at start. TypeScript 5.9 takes `ts-patch@3`.
 
 ```json
 // tsconfig.json

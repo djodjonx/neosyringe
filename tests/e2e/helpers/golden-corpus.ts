@@ -77,8 +77,9 @@ export function caseNameOf(example: string): string {
 
 function resolveLocal(from: string, specifier: string): string | undefined {
   const base = path.resolve(path.dirname(from), specifier);
-  // A Deno source names the file with its extension.
-  for (const candidate of [...(base.endsWith('.ts') ? [base] : []), `${base}.ts`, path.join(base, 'index.ts')]) {
+  // A Deno source names the file with its extension, an ES module source the `.js` file its build writes.
+  const own = base.endsWith('.ts') ? [base] : base.endsWith('.js') ? [base.replace(/\.js$/, '.ts')] : [];
+  for (const candidate of [...own, `${base}.ts`, path.join(base, 'index.ts')]) {
     if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
   }
   return undefined;

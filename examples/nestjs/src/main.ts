@@ -1,12 +1,12 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
+import { AppModule } from './app.module.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
-  await app.listen(3000);
-  console.log('NeoSyringe + NestJS running on http://localhost:3000');
-  console.log('Open http://localhost:3000 in your browser for the interactive UI');
+  await app.listen(process.env.PORT ?? 3000);
+  console.log(`NeoSyringe + NestJS running on ${await app.getUrl()}`);
+  console.log('Open it in your browser for the interactive UI');
 }
 
-bootstrap();
+await bootstrap();
