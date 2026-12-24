@@ -1,17 +1,18 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { placeArchives } from '../ci/helpers/archives';
 import { commandsOf, followPage, pageSteps } from '../bun/page';
-import { copyExample, execute, installedProblems, startRegistry, type Command, type Ran, type Registry } from '../ci/helpers/npm-registry';
+import { copyExample, execute, installedProblems, start, startRegistry, type Command, type Ran, type Registry } from '../ci/helpers/npm-registry';
 import { findRuntime } from './binary';
 
 /**
  * `examples/setup/deno` installed by `deno install` from a local registry that serves the packed packages, then run by its own
  * tasks. The runtime and its version choose the tests: Deno 2.8.3 and newer run the example, an older one refuses the direct
- * run, and Node is told apart: the example is not a Node project.
+ * run, and Node is told apart: the example is not a Node project. On Node, the commands of the development page run the
+ * quick start instead, on the packed packages installed by npm.
  */
 
 const TIMEOUT = 300_000;
@@ -143,6 +144,79 @@ function tsconfigAndModules(directory: string): string[] {
     found.push(path.join(folder, 'tsconfig.json'));
     if (folder === path.dirname(folder)) return found.filter((file) => existsSync(file));
   }
+}
+
+const NODE_USER = "name: 'John Doe'";
+
+/** The `bash` lines of the Node section of the development page: its run command and its watch command. */
+function developmentCommand(watch: boolean): string[] {
+  const file = path.join(root, 'docs/guide/setup/development.md');
+  const markdown = existsSync(file) ? readFileSync(file, 'utf8') : '';
+  const section = markdown.split(/^## /m).find((part) => part.startsWith('Node without a build\n')) ?? '';
+  const lines = [...section.matchAll(/^```bash\n([\s\S]*?)^```$/gm)].flatMap((match) => (match[1] ?? '').split('\n'));
+  const found = lines.find((line) => line.startsWith('node ') && line.includes(' --watch ') === watch);
+  expect(found, `the development page gives the ${watch ? 'watch' : 'run'} command`).toBeDefined();
+  return (found ?? '').split(' ').slice(1);
+}
+
+/** The text the development page gives for a failure: it must hold `said`. */
+function stated(said: string): string {
+  const file = path.join(root, 'docs/guide/setup/development.md');
+  expect(existsSync(file) ? readFileSync(file, 'utf8') : '', `the development page states ${said}`).toContain(`\`${said}\``);
+  return said;
+}
+
+/** A project that installed the packed packages with npm, and the folders of its cases, which find its `node_modules`. */
+function developmentProjects(): { project: (name: string) => string; node: (directory: string, args: readonly string[]) => Command } {
+  let app = '';
+  let packed: Registry | undefined;
+
+  beforeAll(async () => {
+    const archives = path.join(scratch, 'node-archives');
+    mkdirSync(archives);
+    placeArchives(archives, process.env.NEOSYRINGE_CANDIDATE, root, PRODUCT);
+    packed = await startRegistry(archives);
+    app = path.join(scratch, 'node-app');
+    mkdirSync(app);
+    const manifest = {
+      private: true,
+      type: 'module',
+      dependencies: { '@djodjonx/neosyringe': 'latest' },
+      devDependencies: { [PLUGIN]: 'latest', typescript: '6.0.3' },
+    };
+    writeFileSync(path.join(app, 'package.json'), JSON.stringify(manifest));
+    writeFileSync(path.join(scratch, 'npmrc'), '');
+    const installed = await execute({
+      command: 'npm',
+      args: ['install', '--no-audit', '--no-fund', '--registry', packed.url, '--cache', path.join(scratch, 'npm-cache'), '--userconfig', path.join(scratch, 'npmrc')],
+      cwd: app,
+      env: { ...process.env },
+    });
+    expect(installed.status, `npm install\n${said(installed)}`).toBe(0);
+  }, TIMEOUT);
+
+  afterAll(async () => {
+    await packed?.close();
+  });
+
+  return {
+    /** The quick start with extensions in its imports, as the page shows it. */
+    project: (name) => {
+      const directory = path.join(app, 'cases', name);
+      mkdirSync(directory, { recursive: true });
+      cpSync(path.join(root, 'examples/setup/deno/src'), path.join(directory, 'src'), { recursive: true });
+      writeFileSync(path.join(directory, 'package.json'), JSON.stringify({ type: 'module' }));
+      const compilerOptions = { target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler', allowImportingTsExtensions: true, noEmit: true, strict: true, skipLibCheck: true, paths: { '@/*': ['./src/*'] } };
+      writeFileSync(path.join(directory, 'tsconfig.json'), JSON.stringify({ compilerOptions, include: ['src'] }));
+      return directory;
+    },
+    node: (directory, args) => {
+      const env: NodeJS.ProcessEnv = { ...process.env, NODE_OPTIONS: '', NO_COLOR: '1' };
+      delete env.FORCE_COLOR;
+      delete env.NODE_PATH;
+      return { command: runtime.path, args, cwd: directory, env };
+    },
+  };
 }
 
 if (runtime.name === 'deno') {
@@ -310,5 +384,77 @@ console.log(container.resolve(Command).name());
       } else expect(ran.stderr).toContain('ERR_UNKNOWN_FILE_EXTENSION');
       expect(ran.stdout).toBe('');
     }, TIMEOUT);
+  });
+
+  describe(`the development page on Node ${runtime.version}`, () => {
+    const { project, node } = developmentProjects();
+
+    if (atLeast('22.18.0')) {
+      it('the command of the development page runs the quick start', async () => {
+        const args = developmentCommand(false);
+
+        const ran = await execute(node(project('run'), args));
+
+        expect(ran.status, said(ran)).toBe(0);
+        expect(ran.stdout).toContain(ANSWER);
+        expect(ran.stdout).toContain(NODE_USER);
+      }, TIMEOUT);
+
+      it('the watch command of the page runs again after an edit', async () => {
+        const args = developmentCommand(true);
+        const directory = project('watch');
+        const watcher = start(node(directory, args));
+        try {
+          await watcher.printed(ANSWER);
+          // The watcher has its watch once the first run has ended.
+          await watcher.printed('Completed running');
+
+          rewrite(directory, 'src/main.ts', "createUser('John Doe')", "createUser('Jane Doe')");
+
+          await watcher.printed('[LOG] Creating user: Jane Doe');
+          expect(watcher.output()).toContain("name: 'Jane Doe'");
+        } finally {
+          await watcher.stop();
+        }
+      }, TIMEOUT);
+
+      it('an import without its extension fails with the error of the page', async () => {
+        const args = developmentCommand(false);
+        const directory = project('extension');
+        rewrite(directory, 'src/main.ts', "from './container.ts'", "from './container'");
+
+        const ran = await execute(node(directory, args));
+
+        expect(ran.status, said(ran)).not.toBe(0);
+        expect(ran.stderr).toContain('ERR_MODULE_NOT_FOUND');
+        expect(ran.stderr).toContain(stated('Cannot find module'));
+        expect(ran.stderr).toContain(`${path.join(directory, 'src/container')}'`);
+        expect(ran.stdout).not.toContain(ANSWER);
+      }, TIMEOUT);
+
+      it('a tsconfig path alias fails with the error of the page', async () => {
+        const args = developmentCommand(false);
+        const directory = project('alias');
+        rewrite(directory, 'src/main.ts', "from './container.ts'", "from '@/container.ts'");
+
+        const ran = await execute(node(directory, args));
+
+        expect(ran.status, said(ran)).not.toBe(0);
+        expect(ran.stderr).toContain('ERR_MODULE_NOT_FOUND');
+        expect(ran.stderr).toContain(stated('Cannot find package'));
+        expect(ran.stderr).toContain('@/container.ts');
+        expect(ran.stdout).not.toContain(ANSWER);
+      }, TIMEOUT);
+    } else {
+      it('an older Node refuses the command of the development page', async () => {
+        const args = developmentCommand(false);
+
+        const ran = await execute(node(project('refused'), args));
+
+        expect(ran.status, said(ran)).not.toBe(0);
+        expect(ran.stderr).toContain('needs Node 22.18.0');
+        expect(ran.stdout).not.toContain('John Doe');
+      }, TIMEOUT);
+    }
   });
 }
