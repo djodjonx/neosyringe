@@ -1,5 +1,6 @@
 import { originalPositionFor, TraceMap } from '@jridgewell/trace-mapping';
 import { afterEach, describe, expect, it } from 'vitest';
+import { canonicalPath } from '../src/analysisCache';
 import { neoSyringePlugin } from '../src/index';
 import { callHook, captured, Hooks } from './helpers/session-harness';
 import { IMPORT_GREETER, IMPORT_MARKER, loaderUse, VueProject } from './helpers/vue-project';
@@ -215,7 +216,8 @@ describe('a raw Vue component in the Vite dev server', { timeout: TIMEOUT }, () 
     const vite = await project.vite('serve');
     expect(project.transform(vite, component(RESOLVE))).toBeDefined();
 
-    expect(project.seen.watched).toContain(project.file('types.ts'));
+    // The bundler is given the canonical path: `/` on Windows too.
+    expect(project.seen.watched).toContain(canonicalPath(project.file('types.ts')));
     expect(project.seen.watched.filter((file) => file.includes('.vue'))).toEqual([]);
     project.watchChange(vite, 'types.ts');
     expect(project.seen.invalidated).toEqual([project.file('App.vue')]);
