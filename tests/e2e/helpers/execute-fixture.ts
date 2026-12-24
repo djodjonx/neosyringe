@@ -162,7 +162,8 @@ export async function executeFixture(
   for (const [distRel, srcRel] of DIST_PAIRS) {
     assertDistFresh(path.join(process.cwd(), distRel), path.join(process.cwd(), srcRel));
   }
-  const pluginModule = await import('../../../packages/unplugin/dist/index.mjs' as string) as typeof import('@djodjonx/neosyringe-plugin') as PluginModule;
+  const loadedPlugin: unknown = await import('../../../packages/unplugin/dist/index.mjs' as string);
+  const pluginModule = loadedPlugin as PluginModule;
   const coreModule = await import('../../../packages/core/dist/TSContext.mjs' as string) as typeof import('@djodjonx/neosyringe-core/context');
   try {
     let generated: { code: string; transformed: boolean };

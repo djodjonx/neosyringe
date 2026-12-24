@@ -184,7 +184,8 @@ interface PluginModule {
 
 async function builtPlugin(): Promise<PluginModule> {
   assertDistFresh(path.join(process.cwd(), 'packages/unplugin/dist/index.mjs'), path.join(process.cwd(), 'packages/unplugin/src'));
-  return await import('../../../packages/unplugin/dist/index.mjs' as string) as typeof import('@djodjonx/neosyringe-plugin') as PluginModule;
+  const loadedPlugin: unknown = await import('../../../packages/unplugin/dist/index.mjs' as string);
+  return loadedPlugin as PluginModule;
 }
 
 async function builtTransformer(): Promise<typeof import('@djodjonx/neosyringe-plugin/transformer')> {
