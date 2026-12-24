@@ -35,10 +35,10 @@ const H2: Record<(typeof PAGES)[number], string[]> = {
 };
 /** The files of an example that a page includes, by page. */
 const INCLUDED: Record<(typeof PAGES)[number], string[]> = {
-  vite: ['vite/vite.config.ts', 'vite/package.json', 'vite/run.mjs'],
+  vite: ['vite/vite.config.ts', 'vite/package.json', 'vite/run.mjs', 'vite/index.html', 'vite/tsconfig.json'],
   rollup: ['rollup/rollup.config.js', 'rollup/package.json', 'rolldown/rolldown.config.js', 'rolldown/package.json'],
   webpack: ['webpack/webpack.config.js', 'webpack/package.json', 'rspack/rspack.config.js', 'rspack/package.json'],
-  esbuild: ['esbuild/esbuild.config.js', 'esbuild/package.json'],
+  esbuild: ['esbuild/esbuild.config.js', 'esbuild/package.json', 'esbuild/tsconfig.json'],
   tsc: ['tsc/tsconfig.json', 'tsc/package.json', 'tsc/prepare.mjs'],
 };
 const MAX_WORDS = 300;
@@ -149,6 +149,18 @@ function includesOf(markdown: string): string[] {
 /** The file an include names, from `docs/`: `@` is the docs folder. */
 function includeFile(target: string, base: string): string {
   return path.join(base, 'docs', target.replace(/^@\//, ''));
+}
+
+/** The sentences of the prose of a page: one ends at a period followed by a space or by the end of its line. */
+function sentencesOf(markdown: string): string[] {
+  return proseLines(markdown).flatMap(({ text }) => text.split(/(?<=\.)(?:\s+|$)/)).filter((sentence) => sentence !== '');
+}
+
+/** The folders that the sentences of a page linking the quick start name, as `` `name` folder``. */
+function sourcesFoldersOf(markdown: string): string[] {
+  return sentencesOf(markdown)
+    .filter((sentence) => sentence.includes('](/guide/quick-start)'))
+    .flatMap((sentence) => [...sentence.matchAll(/`([^`]+)` folder\b/g)].map((match) => match[1] ?? ''));
 }
 
 /** Problems of one page on the includes: no inline config, every target exists under `examples/setup/`, the expected files are included. */
@@ -361,6 +373,27 @@ function providedVersions(): Record<string, string> {
   return provided;
 }
 
+// ---------------------------------------------------------------- a project made of what a setup page shows
+
+/**
+ * A project of the files the page includes and no other file of its example, with the sources of the quick start in the folder
+ * the page names (`src` while it names none). Then `npm run build` and `npm start`, as the page writes them.
+ */
+function buildsFromItsPage(name: 'vite' | 'esbuild'): void {
+  installWorkspaceOnce();
+  const project = path.join(ws, 'pages', name);
+  for (const target of includesOf(page(name))) {
+    const file = includeFile(target, root);
+    cpSync(file, path.join(project, path.relative(path.join(root, SETUP, name), file)));
+  }
+  cpSync(path.join(root, BASE), path.join(project, sourcesFoldersOf(page(name))[0] ?? 'src'), { recursive: true });
+  const built = run('npm', ['run', 'build'], project);
+  expect(built.status, `${name}: npm run build\n${built.stdout}\n${built.stderr}`).toBe(0);
+  const started = run('npm', ['start'], project);
+  expect(started.status, `${name}: npm start\n${started.stdout}\n${started.stderr}`).toBe(0);
+  expect(started.stdout, `${name}: npm start`).toContain(ANSWER);
+}
+
 // ---------------------------------------------------------------- the `prepare` script of the tsc example
 
 /** The TypeScript of core that is 7.1.2: what a project on 7.1 has as `typescript`. */
@@ -475,6 +508,42 @@ describe('setup examples', () => {
     expect(includeProblems('p.md', '<<< @/../examples/setup/vite/vite.config.ts\n', base, ['rollup/rollup.config.js'])).toEqual(['p.md: rollup/rollup.config.js is not included']);
   });
 
+  it('a page that stops showing a file its build needs is one problem', () => {
+    const needed = [
+      ['vite', 'vite/tsconfig.json'],
+      ['vite', 'vite/index.html'],
+      ['esbuild', 'esbuild/tsconfig.json'],
+    ] as const;
+    for (const [name, file] of needed) {
+      const include = `<<< @/../${SETUP}/${file}`;
+      const lines = page(name).split('\n');
+      expect(lines, `${name}.md`).toContain(include);
+      const without = lines.filter((line) => line !== include).join('\n');
+      expect(includeProblems(`${name}.md`, without, root, INCLUDED[name])).toEqual([`${name}.md: ${file} is not included`]);
+    }
+  });
+
+  it('each setup page shows its tsconfig and names its sources folder', () => {
+    for (const name of ['vite', 'esbuild'] as const) {
+      expect(includesOf(page(name)), name).toContain(`@/../${SETUP}/${name}/tsconfig.json`);
+      expect(sourcesFoldersOf(page(name)), name).toEqual(['src']);
+    }
+  });
+
+  it('each setup page says the tsc init file does not fit', () => {
+    for (const name of ['vite', 'esbuild'] as const) {
+      const said = sentencesOf(page(name)).filter((sentence) => sentence.includes('`tsc --init`') && sentence.includes('does not fit'));
+      expect(said, name).toHaveLength(1);
+    }
+  });
+
+  it('the quick start links the tsconfig of the Vite page', () => {
+    const said = sentencesOf(read('docs/guide/quick-start.md')).filter((sentence) => sentence.includes('`tsconfig.json`'));
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain('](/guide/setup/vite#configure)');
+    expect(includesOf(sectionOf(page('vite'), 'Configure'))).toContain(`@/../${SETUP}/vite/tsconfig.json`);
+  });
+
   it('page limits', () => {
     for (const name of PAGES) expect(sizeProblems(`${name}.md`, page(name)), name).toEqual([]);
     const words = `# T\n\n${'word '.repeat(MAX_WORDS + 1)}\n\n\`\`\`bash\nx\n\`\`\`\n`;
@@ -510,6 +579,14 @@ describe('setup examples', () => {
     }
     // The tsc project built with the patched copy: its `.bin/tsc` is a link to it.
     if (!NATIVE) expect(lstatSync(path.join(ws, 'projects/tsc/node_modules/.bin/tsc')).isSymbolicLink()).toBe(true);
+  }, 20 * BUILD_TIMEOUT);
+
+  it('each example page builds from the files it shows: Vite', () => {
+    buildsFromItsPage('vite');
+  }, 20 * BUILD_TIMEOUT);
+
+  it('each example page builds from the files it shows: esbuild', () => {
+    buildsFromItsPage('esbuild');
   }, 20 * BUILD_TIMEOUT);
 
   // Two builds of the tsc example. The first is the ts-patch build, in a workspace of its own whose `typescript` is the one of the
