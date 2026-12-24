@@ -1,8 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { across, itemsIn, labelOf, split } from '../src/map/folders';
-import { chain, itemId, missingId, modelOf, reach, type Family, type Model } from '../src/map/model';
-import { near, pictureOf, widthOf } from '../src/map/rows';
-import { score, search, type Hit } from '../src/map/search';
+import { describe, expect, it } from 'vitest';
+import { chain, errorsOf, itemId, missingId, modelOf, nobodyAsks, reach, type Family, type Model } from '../src/map/model';
+import { queryOf, score, search } from '../src/map/search';
 import { bigContainer, box, missing, reg, stateOf } from './helpers/states';
 
 function only(model: Model): Family {
@@ -12,7 +10,6 @@ function only(model: Model): Family {
 }
 
 const names = (model: Model, ids: Iterable<string> | undefined): string[] => [...(ids ?? [])].map((id) => model.items.get(id)?.name ?? id);
-const rowNames = (family: Family): string[] => pictureOf(family).rows.map((row) => row.item?.name ?? labelOf(row.folder ?? { path: '?', own: false }));
 
 describe('the containers of the map', () => {
   it('a child is above its parent and takes its services from it', () => {
@@ -64,10 +61,24 @@ describe('the containers of the map', () => {
     expect(model.items.get(itemId('app', 'A'))?.absent).toEqual(['Audit']);
   });
 
-  it('a multi token leads to each of its registrations', () => {
+  it('the registrations of a multi token are one box, and each of their ids leads to it', () => {
     const plugin = (provider: string) => reg('Plugin', [], { multi: true, provider });
     const model = modelOf(stateOf([box('app', [reg('Router', ['Plugin']), plugin('One'), plugin('Two')])]));
-    expect(model.items.get(itemId('app', 'Router'))?.needs.map((id) => model.items.get(id)?.provider)).toEqual(['One', 'Two']);
+    const item = model.items.get(itemId('app', 'Plugin'));
+    expect(only(model).items).toHaveLength(2);
+    expect(item?.registrations.map(([, { provider }]) => provider)).toEqual(['One', 'Two']);
+    expect(item?.registrations.map(([id]) => model.items.get(itemId('app', id)))).toEqual([item, item]);
+    expect(model.items.get(itemId('app', 'Router'))?.needs).toEqual([item?.id]);
+  });
+
+  it('a container has the name of its variable, and keeps its own beside it', () => {
+    const bands = only(modelOf(stateOf([box('App', [], { id: 'a', variable: 'app' }), box('Bare', [], { id: 'b', parent: 'a' })]))).bands;
+    expect(bands.map(({ name, title }) => [name, title])).toEqual([['Bare', undefined], ['app', 'App']]);
+  });
+
+  it('the services nobody asks for leave out the missing ones and the ones of a parent', () => {
+    const family = only(modelOf(stateOf([box('app', [reg('Host', ['Api', 'Lost']), reg('Api'), reg('Alone')])])));
+    expect(nobodyAsks(family).map(({ name }) => name)).toEqual(['Host', 'Alone']);
   });
 
   it('two containers with no link are two families, and parents in a cycle end', () => {
@@ -95,6 +106,7 @@ describe('the causes of the errors', () => {
     expect(family.causes.map((cause) => [cause.item ?? cause.diagnostics[0]?.message, cause.diagnostics.length])).toEqual([
       [missingId('app', 'Audit'), 50], ['a cycle', 1], ['careful', 1],
     ]);
+    expect(errorsOf(family)).toHaveLength(2);
   });
 
   it('an error no container owns is in the family, with no container', () => {
@@ -138,150 +150,35 @@ describe('links between services', () => {
   });
 });
 
-describe('the folders of a big container', () => {
-  let family: Family;
-  beforeEach(() => {
-    family = only(modelOf(stateOf([bigContainer('app', 200, 10)])));
-  });
-
-  it('the biggest folder is split until no row is above thirty services', () => {
-    const folders = split(family.items);
-    expect(folders).toHaveLength(10);
-    expect(folders.reduce((sum, folder) => sum + folder.items.length, 0)).toBe(200);
-    expect(labelOf(folders[0] ?? { path: '', own: false })).toBe('src/area0');
-  });
-
-  it('the services directly in a folder keep a row beside its sub-folders, and only then', () => {
-    const items = only(modelOf(stateOf([box('app', [
-      reg('Root', [], { source: 'src/root.ts' }), reg('A', [], { source: 'src/a/a.ts' }), reg('B', [], { source: 'src/b/b.ts' }),
-    ])]))).items;
-    expect(split(items).map(labelOf)).toEqual(['src, directly', 'src/a', 'src/b']);
-    expect(split(items.slice(0, 1)).map(labelOf)).toEqual(['src']);
-    expect(split([])).toEqual([]);
-  });
-
-  it('a split that would give too many rows is not made', () => {
-    const wide = only(modelOf(stateOf([box('app', [
-      ...Array.from({ length: 60 }, (_, index) => reg(`X${index}`, [], { source: `src/x/f${index}/x.ts` })),
-      ...Array.from({ length: 5 }, (_, index) => reg(`Y${index}`, [], { source: `src/y/y${index}.ts` })),
-    ])])));
-    expect(split(wide.items).map(labelOf)).toEqual(['src/x', 'src/y']);
-  });
-
-  it('eighty modules side by side are twenty-one rows and one for the others', () => {
-    const modules = (count: number) => split(only(modelOf(stateOf([box('app', Array.from({ length: count * 2 }, (_, index) =>
-      reg(`M${index}`, [], { source: `src/modules/m${index % count}/m.ts` })))]))).items);
-    const folders = modules(80);
-    expect(folders).toHaveLength(22);
-    expect(labelOf(folders.at(-1) ?? { path: '', own: false })).toBe('src/modules, 59 other folders');
-    expect(folders.reduce((sum, folder) => sum + folder.items.length, 0)).toBe(160);
-    expect(modules(22).map((folder) => folder.others)).toEqual(Array.from({ length: 22 }, () => undefined));
-    expect(modules(23).at(-1)?.others).toBe(2);
-  });
-
-  it('a folder holds its sub-folders, or only itself when it says so, and no other folder with its prefix', () => {
-    const items = only(modelOf(stateOf([box('app', [
-      reg('A', [], { source: 'src/a/a.ts' }), reg('Deep', [], { source: 'src/a/b/d.ts' }), reg('Near', [], { source: 'src/ab/n.ts' }),
-    ])]))).items;
-    const inside = (path: string, own: boolean) => itemsIn(items, 'app', { path, own }).map((item) => item.name);
-    expect(inside('src/a', false)).toEqual(['A', 'Deep']);
-    expect(inside('src/a', true)).toEqual(['A']);
-    expect(inside('', false)).toEqual(['A', 'Deep', 'Near']);
-    expect(itemsIn(items, 'other', { path: '', own: false })).toEqual([]);
-  });
-
-  it('the other end of the links is counted by the folder beside', () => {
-    const model = modelOf(stateOf([box('app', [
-      reg('A', ['B', 'C', 'In'], { source: 'src/a/a.ts' }), reg('In', [], { source: 'src/a/in.ts' }),
-      reg('B', [], { source: 'src/lib/x/b.ts' }), reg('C', [], { source: 'src/lib/y/c.ts' }),
-    ])]));
-    const inside = itemsIn(only(model).items, 'app', { path: 'src/a', own: false });
-    expect(across(model.items, inside, 'src/a', 'needs').map((folder) => [folder.path, folder.links])).toEqual([['src/lib', 2]]);
-    expect(across(model.items, inside, 'src/a', 'users')).toEqual([]);
-  });
-});
-
-describe('the rows of the map', () => {
-  it('a service is above what it needs, and the missing one is last', () => {
-    const family = only(modelOf(stateOf([box('app', [reg('Pool'), reg('Api', ['Pool', 'Audit']), reg('Host', ['Api'])])])));
-    expect(rowNames(family)).toEqual(['Host', 'Api', 'Pool', 'Audit']);
-  });
-
-  it('the order does not depend on the order of the registrations', () => {
-    const registrations = [reg('Pool'), reg('Api', ['Pool']), reg('Host', ['Api']), reg('Free')];
-    const order = (list: typeof registrations) => rowNames(only(modelOf(stateOf([box('app', list)]))));
-    expect(order([...registrations].reverse())).toEqual(order(registrations));
-  });
-
-  it('an arc stands for all the dependencies between two folders, and twelve are drawn', () => {
-    const picture = pictureOf(only(modelOf(stateOf([bigContainer('app', 200, 10)]))));
-    expect(picture.rows).toHaveLength(10);
-    expect(picture.links.map((link) => link.count).reduce((sum, count) => sum + count, 0)).toBe(199);
-    expect(picture.drawn).toBe(10);
-    const dense = Array.from({ length: 5 }, (_, from) => Array.from({ length: 10 }, (_unused, rank) =>
-      reg(`N${from}x${rank}`, [0, 1, 2, 3, 4].filter((to) => to !== from).map((to) => `N${to}x${rank}`), { source: `src/area${from}/n${rank}.ts` }))).flat();
-    const crowded = pictureOf(only(modelOf(stateOf([box('app', dense)]))));
-    expect(crowded.links).toHaveLength(20);
-    expect(crowded.drawn).toBe(12);
-  });
-
-  it('a big container draws six missing services, a small one all of them', () => {
-    const asks = (count: number, services: number) => only(modelOf(stateOf([box('app', Array.from({ length: services }, (_, index) =>
-      reg(`S${index}`, index < count ? [`Gone${index}`] : [], { source: `src/a${index % 5}/s.ts` })))])));
-    const drawn = (family: Family) => pictureOf(family).rows.filter((row) => row.item?.state === 'missing').length;
-    expect(drawn(asks(7, 50))).toBe(6);
-    expect(drawn(asks(7, 10))).toBe(7);
-  });
-
-  it('a selected row counts what it asks and what it gives, each way', () => {
-    const links = [{ from: 'a', to: 'b', count: 3 }, { from: 'b', to: 'a', count: 1 }, { from: 'c', to: 'a', count: 2 }, { from: 'c', to: 'b', count: 9 }];
-    expect([...near(links, 'a')]).toEqual([['b', { gives: 3, asks: 1 }], ['c', { gives: 0, asks: 2 }]]);
-    expect(near(links, 'z').size).toBe(0);
-  });
-
-  it('the widest arc is the one with the most dependencies, and a small map has one width', () => {
-    const links = [{ from: 'a', to: 'b', count: 400 }, { from: 'b', to: 'c', count: 1 }];
-    const [wide, thin] = links.map((link) => widthOf(link, links, false));
-    expect(wide).toBeCloseTo(5.4);
-    expect(thin).toBeGreaterThanOrEqual(0.9);
-    expect(thin).toBeLessThan(wide ?? 0);
-    expect(widthOf({ from: 'a', to: 'b', count: 400 }, links, true)).toBe(widthOf({ from: 'b', to: 'c', count: 1 }, links, true));
-  });
-});
-
 describe('the search', () => {
   const model = modelOf(stateOf([
     bigContainer('app', 41, 5),
     box('child', [reg('UserAccountService', [], { provider: 'SqlAccounts' }), reg('Useful'), reg('Reuse')], { parent: 'app' }),
   ]));
-  const label = (hit: Hit): string => (hit.kind === 'folder' ? `${hit.path}/` : hit.item.name);
-  const found = (text: string, more = {}): string[] => search(model, model.families, text, { folders: true, ...more }).hits.map(label);
+  const found = (text: string, families = model.families): string[] => search(families, queryOf(text)).map((item) => item.name);
 
   it('the start of a word is before the middle of one', () => {
     expect(found('use')).toEqual(['Useful', 'UserAccountService', 'Reuse']);
   });
 
-  it('the starts of the words, the class that answers and a folder are found', () => {
+  it('the starts of the words and the class that answers are found, whatever the case and the spaces', () => {
     expect(found('uas')).toEqual(['UserAccountService']);
     expect(found('sqlacc')).toEqual(['UserAccountService']);
-    expect(found('area3')).toEqual(['src/area3/']);
-    expect(found('area3', { folders: false })).toEqual([]);
+    expect(found(' User  Acc ')).toEqual(['UserAccountService']);
   });
 
-  it('forty are listed, all are counted', () => {
-    const matches = search(model, model.families, 'service', { folders: true });
-    expect(matches.hits).toHaveLength(40);
-    expect(matches.total).toBe(42);
+  it('a folder gives all its services in a big container, and none in a small one', () => {
+    expect(found('area3').sort()).toEqual([3, 8, 13, 18, 23, 28, 33, 38].map((index) => `Service${index}`).sort());
+    expect(found('src/area3')).toHaveLength(8);
+    expect(found('area3', modelOf(stateOf([bigContainer('app', 40, 5)])).families)).toEqual([]);
+  });
+
+  it('every service found is given, not only the first ones', () => {
+    expect(found('service')).toHaveLength(42);
   });
 
   it('an empty text, spaces and an unknown name find nothing', () => {
-    expect(found('')).toEqual([]);
-    expect(found('   ')).toEqual([]);
-    expect(found('zzz')).toEqual([]);
-  });
-
-  it('the service left out is not found', () => {
-    expect(found('useful', { without: itemId('child', 'Useful') })).toEqual([]);
+    for (const text of ['', '   ', 'zzz']) expect(found(text)).toEqual([]);
   });
 
   it('a long query on a long name answers at once', () => {

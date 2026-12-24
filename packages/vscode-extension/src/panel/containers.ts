@@ -38,9 +38,38 @@ export function panelContainers(input: PanelInput): { containers: PanelContainer
     if (key !== undefined) owned.set(key, list);
     list.push(panelDiagnostic(error));
   }
-  const containers = input.graphs.map((graph) => containerOf(graph, input, ids, owned.get(keyOf(graph)) ?? []));
+  const lineOf = linesOf(input.textOf);
+  const containers = input.graphs.map((graph) => containerOf(graph, { ...input, lineOf }, ids, owned.get(keyOf(graph)) ?? []));
   return { containers, diagnostics };
 }
+
+/** An input with the line of an offset: the lines of a file are found once, however many services it registers. */
+interface Lined extends PanelInput {
+  lineOf: (file: string, offset: number) => number | undefined;
+}
+
+function linesOf(textOf: PanelInput['textOf']): Lined['lineOf'] {
+  const starts = new Map<string, number[]>();
+  return (file, offset) => {
+    let known = starts.get(file);
+    if (known === undefined) {
+      const text = textOf(file);
+      if (text === undefined) return undefined;
+      known = [0];
+      for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) known.push(at + 1);
+      starts.set(file, known);
+    }
+    let [low, high] = [0, known.length];
+    while (high - low > 1) {
+      const middle = (low + high) >> 1;
+      if ((known[middle] ?? 0) <= offset) low = middle;
+      else high = middle;
+    }
+    return low + 1;
+  };
+}
+
+const withLine = (line: number | undefined): { line?: number } => (line === undefined ? {} : { line });
 
 const keyOf = (graph: DependencyGraph): string => graph.containerKey ?? graph.containerId;
 
@@ -57,7 +86,7 @@ function containerIds(tsconfig: string, graphs: readonly DependencyGraph[]): Map
   return ids;
 }
 
-function containerOf(graph: DependencyGraph, input: PanelInput, ids: ReadonlyMap<string, string>, diagnostics: PanelDiagnostic[]): PanelContainer {
+function containerOf(graph: DependencyGraph, input: Lined, ids: ReadonlyMap<string, string>, diagnostics: PanelDiagnostic[]): PanelContainer {
   const shown = serializeGraph(graph);
   const lifecycles = new Map(shown.nodes.map((node) => [node.tokenId, node.lifecycle]));
   const parentKey = graph.borrowedRegistrations?.[0]?.containerId;
@@ -71,6 +100,7 @@ function containerOf(graph: DependencyGraph, input: PanelInput, ids: ReadonlyMap
     name,
     ...(variable !== undefined && variable !== name ? { variable } : {}),
     place: { file: graph.sourceFileName ?? '', start: graph.defineBuilderConfigStart ?? 0, end: graph.defineBuilderConfigEnd ?? 0 },
+    ...withLine(input.lineOf(graph.sourceFileName ?? '', graph.defineBuilderConfigStart ?? 0)),
     ...(parent !== undefined ? { parent } : {}),
     registrations: [...single, ...multi],
     inherited: [...(graph.parentProvidedTokens ?? [])],
@@ -79,7 +109,7 @@ function containerOf(graph: DependencyGraph, input: PanelInput, ids: ReadonlyMap
   };
 }
 
-function registrationOf(node: DependencyNode, input: PanelInput): PanelRegistration {
+function registrationOf(node: DependencyNode, input: Lined): PanelRegistration {
   const { service } = node;
   const provider = service.implementationClass;
   const origin = service.registrationOrigin;
@@ -97,7 +127,7 @@ function registrationOf(node: DependencyNode, input: PanelInput): PanelRegistrat
     source: provider?.file ?? (origin === undefined ? '' : path.relative(input.root, origin.file).replaceAll('\\', '/')),
     needs: [...node.dependencies],
     optional: [...(node.optionalDependencies ?? [])],
-    ...(origin !== undefined ? { place: placeOf(origin), ...textOf(origin, input) } : {}),
+    ...(origin !== undefined ? { place: placeOf(origin), ...withLine(input.lineOf(origin.file, origin.start)), ...textOf(origin, input) } : {}),
   };
 }
 
@@ -121,7 +151,7 @@ function placeOf(origin: SourceOrigin): Place {
   return { file: origin.file, start: origin.start, end: origin.start + origin.length };
 }
 
-function textOf(origin: SourceOrigin, input: PanelInput): { text?: string } {
+function textOf(origin: SourceOrigin, input: Lined): { text?: string } {
   const text = input.textOf(origin.file)?.slice(origin.start, origin.start + origin.length);
   if (text === undefined) return {};
   return { text: text.length > TEXT_LIMIT ? `${text.slice(0, TEXT_LIMIT)}…` : text };

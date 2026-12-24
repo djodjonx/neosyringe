@@ -9,10 +9,9 @@ export interface WorkerEvents {
   stopped: (reason: string) => void;
 }
 
-/** The thread that holds the compiler. It starts with the first request and ends with the panel. */
+/** The thread that holds the compiler. It starts with a request, and starts again after its end when there is another one. */
 export class WorkerClient {
   private _worker: Worker | undefined;
-  private _disposed = false;
 
   constructor(private readonly _events: WorkerEvents) {}
 
@@ -20,8 +19,8 @@ export class WorkerClient {
     this._ensure().postMessage(request);
   }
 
-  dispose(): void {
-    this._disposed = true;
+  /** Ends the thread, with what it was doing. */
+  end(): void {
     const worker = this._worker;
     this._worker = undefined;
     void worker?.terminate();
@@ -32,11 +31,12 @@ export class WorkerClient {
     const worker = new Worker(path.join(__dirname, 'analysisWorker.js'), { execArgv: [] });
     this._worker = worker;
     const stop = (reason: string): void => {
-      if (this._disposed || this._worker !== worker) return;
+      if (this._worker !== worker) return;
       this._worker = undefined;
       this._events.stopped(reason);
     };
     worker.on('message', (value: unknown) => {
+      if (this._worker !== worker) return;
       if (isAnalysis(value)) this._events.analysed(value);
       else if (isGeneration(value)) this._events.generated(value);
     });

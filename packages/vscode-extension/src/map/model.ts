@@ -1,6 +1,6 @@
 import { nameOfToken, withIds, type PanelContainer, type PanelDiagnostic, type PanelProject, type PanelRegistration, type PanelState } from '../panel/protocol';
 
-/** One line of the map: a registration, a token nobody provides, or a token of a parent the project does not declare. */
+/** One box of the map: a service, a token nobody provides, or a token of a parent the project does not declare. */
 export interface Item {
   id: string;
   name: string;
@@ -9,6 +9,8 @@ export interface Item {
   band: string;
   state: 'registered' | 'missing' | 'outside';
   registration?: PanelRegistration;
+  /** Every registration of the token with its id: several when the token is multi. */
+  registrations: Array<[string, PanelRegistration]>;
   /** The folders of the file it belongs to, relative to the project. */
   dir: string;
   needs: string[];
@@ -20,7 +22,10 @@ export interface Item {
 /** A container of the picture. `outside` holds what comes from a parent the project does not declare. */
 export interface Band {
   id: string;
+  /** What the code calls it: its variable, else its name. */
   name: string;
+  /** Its own name, when the variable has another one. */
+  title?: string;
   parent?: string;
   container?: PanelContainer;
   outside?: true;
@@ -44,18 +49,19 @@ export interface Family {
   bands: Band[];
   items: Item[];
   causes: Cause[];
-  /** Every service has its own row. */
+  /** The whole picture is drawn, lines included. */
   small: boolean;
 }
 
 export interface Model {
   families: Family[];
+  /** By item id. The second registration of a multi token has the id of its own, and gives the same item. */
   items: Map<string, Item>;
   bands: Map<string, Band>;
   familyOf: Map<string, Family>;
 }
 
-/** The number of services drawn one by one. Above it a row is a folder. */
+/** The number of services drawn with all their lines. Above it the boxes are sorted by folder. */
 export const SMALL = 40;
 
 export const itemId = (container: string, registration: string): string => `${container}\n${registration}`;
@@ -96,7 +102,7 @@ function ancestorsOf(container: PanelContainer, byId: ReadonlyMap<string, PanelC
 function addFamily(model: Model, project: PanelProject, group: readonly PanelContainer[], byId: ReadonlyMap<string, PanelContainer>): void {
   const root = group.at(-1);
   if (root === undefined) return;
-  const family: Family = { id: root.id, name: root.name, project: project.name, bands: [], items: [], causes: [], small: true };
+  const family: Family = { id: root.id, name: namesOf(root).name, project: project.name, bands: [], items: [], causes: [], small: true };
   const add = (item: Item): Item => {
     family.items.push(item);
     model.items.set(item.id, item);
@@ -104,8 +110,15 @@ function addFamily(model: Model, project: PanelProject, group: readonly PanelCon
   };
   for (const container of group) {
     const parent = container.parent !== undefined && byId.has(container.parent) ? container.parent : undefined;
-    family.bands.push({ id: container.id, name: container.name, container, ...(parent !== undefined ? { parent } : {}) });
-    for (const [id, registration] of withIds(container)) add(registeredItem(container, id, registration));
+    family.bands.push({ id: container.id, ...namesOf(container), container, ...(parent !== undefined ? { parent } : {}) });
+    for (const [id, registration] of withIds(container)) {
+      const known = model.items.get(itemId(container.id, registration.token));
+      if (known === undefined) add(registeredItem(container, id, registration));
+      else {
+        known.registrations.push([id, registration]);
+        model.items.set(itemId(container.id, id), known);
+      }
+    }
   }
   const outside = new Map<string, Band>();
   for (const container of group) link(model, container, [container, ...ancestorsOf(container, byId)], add, outside);
@@ -123,6 +136,8 @@ function addFamily(model: Model, project: PanelProject, group: readonly PanelCon
   model.families.push(family);
 }
 
+const namesOf = ({ name, variable }: PanelContainer): { name: string; title?: string } => (variable === undefined ? { name } : { name: variable, title: name });
+
 function registeredItem(container: PanelContainer, id: string, registration: PanelRegistration): Item {
   return {
     id: itemId(container.id, id),
@@ -131,6 +146,7 @@ function registeredItem(container: PanelContainer, id: string, registration: Pan
     band: container.id,
     state: 'registered',
     registration,
+    registrations: [[id, registration]],
     dir: registration.source.split('/').slice(0, -1).join('/'),
     needs: [],
     users: [],
@@ -140,18 +156,19 @@ function registeredItem(container: PanelContainer, id: string, registration: Pan
 
 /** Links each registration of `line[0]` to what answers it: its own container, a parent, a parent out of the project, or nobody. */
 function link(model: Model, container: PanelContainer, line: readonly PanelContainer[], add: (item: Item) => Item, outside: Map<string, Band>): void {
-  const answers = line.map((candidate) => tokensOf(candidate));
+  const answers = line.map(({ registrations }) => new Set(registrations.map(({ token }) => token)));
   const inherited = new Set(container.inherited);
   const bare = (id: string, name: string, band: string, state: Item['state']): Item =>
-    model.items.get(id) ?? add({ id, name, band, state, dir: '', needs: [], users: [], absent: [] });
-  const answer = (token: string): Item[] => {
-    const level = answers.findIndex((tokens) => tokens.has(token));
-    if (level >= 0) return (answers[level]?.get(token) ?? []).flatMap((id) => model.items.get(id) ?? []);
-    if (!inherited.has(token)) return [bare(missingId(container.id, token), nameOfToken(token), container.id, 'missing')];
+    model.items.get(id) ?? add({ id, name, band, state, registrations: [], dir: '', needs: [], users: [], absent: [] });
+  const answer = (token: string): Item => {
+    const owner = line[answers.findIndex((tokens) => tokens.has(token))];
+    const known = owner === undefined ? undefined : model.items.get(itemId(owner.id, token));
+    if (known !== undefined) return known;
+    if (!inherited.has(token)) return bare(missingId(container.id, token), nameOfToken(token), container.id, 'missing');
     const top = line.at(-1) ?? container;
     const band = outside.get(top.id) ?? { id: outsideBand(top.id), name: 'a parent out of this project', outside: true as const };
     outside.set(top.id, band);
-    return [bare(missingId(band.id, token), nameOfToken(token), band.id, 'outside')];
+    return bare(missingId(band.id, token), nameOfToken(token), band.id, 'outside');
   };
   const provided = (token: string): boolean => inherited.has(token) || answers.some((tokens) => tokens.has(token));
   for (const [id, registration] of withIds(container)) {
@@ -159,22 +176,15 @@ function link(model: Model, container: PanelContainer, line: readonly PanelConta
     if (item === undefined) continue;
     for (const token of new Set(registration.needs)) {
       if (registration.optional.includes(token) && !provided(token)) {
-        item.absent.push(nameOfToken(token));
+        if (!item.absent.includes(nameOfToken(token))) item.absent.push(nameOfToken(token));
         continue;
       }
-      for (const needed of answer(token)) {
-        item.needs.push(needed.id);
-        needed.users.push(item.id);
-      }
+      const needed = answer(token);
+      if (item.needs.includes(needed.id)) continue;
+      item.needs.push(needed.id);
+      needed.users.push(item.id);
     }
   }
-}
-
-/** The item ids of each token of a container: a multi token has several. */
-function tokensOf(container: PanelContainer): Map<string, string[]> {
-  const tokens = new Map<string, string[]>();
-  for (const [id, { token }] of withIds(container)) tokens.set(token, [...(tokens.get(token) ?? []), itemId(container.id, id)]);
-  return tokens;
 }
 
 /** One cause per missing service, whatever the number of its users; one per other diagnostic. The widest first. */
@@ -193,6 +203,12 @@ function causesOf(model: Model, group: readonly PanelContainer[], loose: readonl
   const weight = (cause: Cause): number => (cause.severity === 'error' ? 1e6 : 0) + cause.diagnostics.length;
   return [...causes.values()].sort((left, right) => weight(right) - weight(left));
 }
+
+/** The services no service of the project asks for: entry points, or registrations to remove. */
+export const nobodyAsks = (family: Family): Item[] => family.items.filter((item) => item.state === 'registered' && item.users.length === 0);
+
+/** The errors, one per cause. The warnings do not stop the build. */
+export const errorsOf = (family: Family): Cause[] => family.causes.filter((cause) => cause.severity === 'error');
 
 /** Everything reached from an item through `key`, itself left out. */
 export function reach(model: Model, id: string, key: 'needs' | 'users'): Set<string> {

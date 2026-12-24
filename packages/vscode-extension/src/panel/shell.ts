@@ -21,11 +21,13 @@ export function shellHtml({ nonce, source, script, style }: ShellParts): string 
 <title>NeoSyringe Graph</title>
 </head>
 <body>
-<header>${button('back', 'Back', 'Back (Alt+Left)')}${button('forward', 'Forward', 'Forward (Alt+Right)')}<nav id="crumbs" aria-label="Location"></nav>${button('refresh', 'Analyse again', 'Analyse again')}
-<input id="query" type="text" role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list" autocomplete="off" spellcheck="false">
-<div id="pop" hidden><div id="hits" role="listbox" aria-label="Matches" tabindex="-1"></div><p id="note"></p></div>
+<header>${button('back', 'Back', 'Back (Alt+Left)')}${button('forward', 'Forward', 'Forward (Alt+Right)')}
+<label class="find"><i class="ci ci-search" aria-hidden="true"></i><input id="query" type="search" placeholder="Find a service" aria-label="Find a service" title="Find a service ( / )" autocomplete="off" spellcheck="false"></label>
+<label class="chk" title="Show only what the selected service uses and what uses it"><input id="related" type="checkbox" disabled>Related only</label>${button('refresh', 'Analyse again', 'Analyse again')}
 <div id="busy" role="progressbar" aria-label="Analysing the project"></div></header>
-<main id="body" tabindex="-1"><p class="key">Analysing the project…</p></main>
+<nav id="crumbs" aria-label="Containers" hidden></nav>
+<div id="alerts" role="region" aria-label="Errors"></div>
+<main id="body" class="alone"><div id="map" tabindex="-1" role="region" aria-label="Map of the services. The arrow keys go from box to box."><p class="hint">Analysing the project…</p></div><aside id="sheet" aria-label="Details"></aside></main>
 <div id="live" class="vh" role="status"></div>
 <script nonce="${nonce}" src="${script}"></script>
 </body>

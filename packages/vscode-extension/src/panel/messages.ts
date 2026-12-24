@@ -12,6 +12,10 @@ export function pageMessage(value: unknown): PageMessage | undefined {
   if (value.command === 'generated' && 'container' in value && 'registration' in value && typeof value.container === 'string' && typeof value.registration === 'string') {
     return { command: 'generated', container: value.container, registration: value.registration };
   }
+  if (value.command === 'selected' && 'container' in value && typeof value.container === 'string') {
+    const registration: unknown = Reflect.get(value, 'registration');
+    return { command: 'selected', container: value.container, ...(typeof registration === 'string' ? { registration } : {}) };
+  }
   return undefined;
 }
 

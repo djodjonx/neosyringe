@@ -1,5 +1,4 @@
 import { expect, it } from 'vitest';
-import { curveOf } from '../src/map/arcs';
 import { pageMessage } from '../src/panel/messages';
 
 it('the messages of the page are read, field by field', () => {
@@ -20,14 +19,4 @@ it('anything else is no message', () => {
   for (const value of [null, undefined, 'ready', 3, [], {}, { command: 'other' }, { command: 'openFile' }, { command: 'openFile', path: 3 }, { command: 'generated', container: 'c' }, { command: 'selected', registration: 'r' }]) {
     expect(pageMessage(value)).toBeUndefined();
   }
-});
-
-it('an arc leaves its row and comes to the other one, on its own side', () => {
-  const [, right] = /^M100 14C(\d+(?:\.\d+)?) 14 \1 96 103 96$/.exec(curveOf(10, 100, 100, 1)) ?? [];
-  expect(Number(right)).toBeGreaterThan(103);
-  const [, left] = /^M34 96C(-?\d+(?:\.\d+)?) 96 \1 14 31 14$/.exec(curveOf(100, 10, 34, -1)) ?? [];
-  expect(Number(left)).toBeLessThan(31);
-  // The widest arc stays in the room the style sheet keeps beside the rows: a cubic goes to 3/4 of its handles.
-  const [, far] = /C(\d+(?:\.\d+)?) /.exec(curveOf(0, 5000, 0, 1)) ?? [];
-  expect(Number(far) * 0.75).toBeLessThanOrEqual(78);
 });
