@@ -4,7 +4,7 @@ import { canonicalPath } from './analysisCache';
 import { selectedBinding } from './compilerBinding';
 import type { FoldedModule } from './foldedMap';
 import type { FilterMemo } from './markerUtils';
-import { closeProjectSession, programFileName, type SessionState } from './session';
+import { closeProjectSession, isComponentScript, isRawComponent, programFileName, type SessionState } from './session';
 
 /** What the host reads of the options of the plugin. `NeoSyringePluginOptions` has every one of these members. */
 export interface HostOptions {
@@ -164,6 +164,14 @@ export function closeInstance(host: PluginHost, declarations: 'keep' | 'free'): 
   if (!('unsupported' in picked)) picked.binding.close?.();
 }
 
+/** The script modules the Vue plugin serves of a component (`lang="tsx"`): the module graph lists them under its file. */
+function scriptModulesOf(moduleGraph: object, component: string): unknown[] {
+  if (!('getModulesByFile' in moduleGraph) || typeof moduleGraph.getModulesByFile !== 'function') return [];
+  const modules: unknown = moduleGraph.getModulesByFile(component);
+  if (!(modules instanceof Set)) return [];
+  return [...modules].filter((mod: unknown) => typeof mod === 'object' && mod !== null && 'id' in mod && typeof mod.id === 'string' && isComponentScript(mod.id));
+}
+
 /** Vite: the modules that depend on `file` are hard-invalidated in the module graph of the environment of `context`. */
 export function hardInvalidateDependents(host: PluginHost, context: object, file: string, timestamp: number): void {
   if (!('environment' in context)) return;
@@ -180,7 +188,10 @@ export function hardInvalidateDependents(host: PluginHost, context: object, file
   // 4th argument is isHmr, 5th is softInvalidate (packages/unplugin/node_modules/vite/dist/node/chunks/node.js:36709).
   const softInvalidate = false;
   for (const moduleId of ids) {
-    const mod: unknown = getModuleById.call(moduleGraph, moduleId);
-    if (typeof mod === 'object' && mod !== null) invalidateModule.call(moduleGraph, mod, seen, timestamp, true, softInvalidate);
+    // A component goes with its script modules: the ids were written into the component, so they record no dependency.
+    const scripts = isRawComponent(moduleId) ? scriptModulesOf(moduleGraph, moduleId) : [];
+    for (const mod of [getModuleById.call(moduleGraph, moduleId) as unknown, ...scripts]) {
+      if (typeof mod === 'object' && mod !== null) invalidateModule.call(moduleGraph, mod, seen, timestamp, true, softInvalidate);
+    }
   }
 }
