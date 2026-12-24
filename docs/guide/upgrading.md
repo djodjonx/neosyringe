@@ -46,11 +46,18 @@ const { origin, line, character } = error; // origin.file, origin.start, origin.
 const generator = new Generator(graph, { outputDir, debugHelpers: true });
 ```
 
+With `neosyringe-tsc-guard`, patch first:
+
+```sh
+# After plugin 0.8.0, the guard also exits 1 while ts-patch has not patched TypeScript, even before tspc.
+npx ts-patch install
+```
+
 Every breaking change, with its tests, is in the [table of breaking changes](https://github.com/djodjonx/neosyringe/blob/main/contributing/release/breaking-changes.md).
 
 ## Before and after
 
-Both files hold a singleton with a test override, an async factory, and a parent with its child. They give the same values. The changes: `dependencies: [Database]`, and `await` on `override` and `clearOverrides`.
+Both hold a singleton, a test override, an async factory, a parent and child. They give the same values. The changes: `dependencies: [Database]`, and `await` on `override` and `clearOverrides`.
 
 ### Before
 
@@ -77,7 +84,7 @@ Add `dependencies` first: the old shape accepts it.
 1. Run a small consumer on the previous version.
 2. Install the new version and apply the table.
 3. Build, run your workflows, and compare values and resources with step 1.
-4. Only then, as a separate change, consider [closed mode](./profiles.md#open-and-closed).
+4. Then, as a separate change, consider [closed mode](./profiles.md#open-and-closed).
 
 With `scopeInputs`, a holder typed `CoreContainer` or `Container` that receives a `ContainerTemplate` or a `BoundContainer` stops compiling. Type it as one of them, or `Pick<CoreContainer, 'resolve'>` if it only resolves.
 
