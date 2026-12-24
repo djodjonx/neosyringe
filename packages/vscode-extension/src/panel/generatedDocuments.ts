@@ -77,7 +77,10 @@ export class GeneratedDocuments implements vscode.TextDocumentContentProvider, v
     const uri = uriOf(request.container.file);
     this._put(uri, answer.text, request);
     const document = await vscode.workspace.openTextDocument(uri);
-    await showIn(document, answer.text, column ?? vscode.ViewColumn.Beside, { start: answer.offset, end: answer.offset });
+    // The start of the line, not the call in it: the editor would scroll sideways, and cut the code.
+    const line = answer.text.lastIndexOf('\n', answer.offset - 1) + 1;
+    const start = line + answer.text.slice(line).search(/\S/);
+    await showIn(document, answer.text, column ?? vscode.ViewColumn.Beside, { start, end: start });
   }
 
   /** The open documents follow the analysis: each one is asked for again, from where its container is now. */
