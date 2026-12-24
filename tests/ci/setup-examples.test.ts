@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -377,16 +377,21 @@ function providedVersions(): Record<string, string> {
 
 /**
  * A project of the files the page includes and no other file of its example, with the sources of the quick start in the folder
- * the page names (`src` while it names none). Then `npm run build` and `npm start`, as the page writes them.
+ * the page names (`src` while it names none), in `pages/<folder>` of the workspace.
  */
-function buildsFromItsPage(name: 'vite' | 'esbuild'): void {
+function projectOfPage(name: 'vite' | 'esbuild', folder: string = name): string {
   installWorkspaceOnce();
-  const project = path.join(ws, 'pages', name);
+  const project = path.join(ws, 'pages', folder);
   for (const target of includesOf(page(name))) {
     const file = includeFile(target, root);
     cpSync(file, path.join(project, path.relative(path.join(root, SETUP, name), file)));
   }
   cpSync(path.join(root, BASE), path.join(project, sourcesFoldersOf(page(name))[0] ?? 'src'), { recursive: true });
+  return project;
+}
+
+/** `npm run build` and `npm start` in `project`, as the page writes them, and the line of the container. */
+function buildsAndStarts(name: string, project: string): void {
   const built = run('npm', ['run', 'build'], project);
   expect(built.status, `${name}: npm run build\n${built.stdout}\n${built.stderr}`).toBe(0);
   const started = run('npm', ['start'], project);
@@ -582,11 +587,33 @@ describe('setup examples', () => {
   }, 20 * BUILD_TIMEOUT);
 
   it('each example page builds from the files it shows: Vite', () => {
-    buildsFromItsPage('vite');
+    buildsAndStarts('vite', projectOfPage('vite'));
+  }, 20 * BUILD_TIMEOUT);
+
+  // The React and Vue templates of Vite: the root tsconfig.json holds no file, it references tsconfig.app.json.
+  it('each example page builds from the files it shows: Vite behind a references-only root tsconfig', () => {
+    const project = projectOfPage('vite', 'vite-references');
+    renameSync(path.join(project, 'tsconfig.json'), path.join(project, 'tsconfig.app.json'));
+    write(path.join(project, 'tsconfig.json'), '{ "files": [], "references": [{ "path": "./tsconfig.app.json" }] }\n');
+
+    // With the config the page shows, the build refuses the references. The end of the message differs on TypeScript 7.1.
+    const refused = run('npm', ['run', 'build'], project);
+    expect(refused.status, `${refused.stdout}\n${refused.stderr}`).not.toBe(0);
+    expect(`${refused.stdout}${refused.stderr}`).toContain('NEO_PROJECT_REFERENCES_UNSUPPORTED');
+
+    const advice = proseLines(page('vite')).filter(({ text }) => /`project: '[^']+'`/.test(text));
+    expect(advice.map(({ text }) => /`project: '([^']+)'`/.exec(text)?.[1]), 'the page names the option to pass').toEqual(['tsconfig.app.json']);
+    for (const word of ['references', 'React', 'Vue']) expect(advice[0]?.text, `the sentence of the option names ${word}`).toContain(word);
+    const option = /`(project: '[^']+')`/.exec(advice[0]?.text ?? '')?.[1] ?? '';
+
+    const config = read('vite.config.ts', project);
+    expect(config).toContain('neoSyringePlugin.vite()');
+    write(path.join(project, 'vite.config.ts'), config.replace('neoSyringePlugin.vite()', `neoSyringePlugin.vite({ ${option} })`));
+    buildsAndStarts('vite behind references', project);
   }, 20 * BUILD_TIMEOUT);
 
   it('each example page builds from the files it shows: esbuild', () => {
-    buildsFromItsPage('esbuild');
+    buildsAndStarts('esbuild', projectOfPage('esbuild'));
   }, 20 * BUILD_TIMEOUT);
 
   // Two builds of the tsc example. The first is the ts-patch build, in a workspace of its own whose `typescript` is the one of the

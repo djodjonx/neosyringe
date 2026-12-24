@@ -85,6 +85,19 @@ describe('the pages of the published packages', () => {
     expect(naming.filter((file) => !read(file).includes(absolute))).toEqual([]);
   });
 
+  it('the README topic table links each page once', () => {
+    const lines = read('README.md').split('\n');
+    const header = lines.findIndex((line) => cellsOf(line)[0] === 'Topic');
+    expect(header, 'the table with a Topic column').toBeGreaterThanOrEqual(0);
+    const rows = lines.slice(header + 2);
+    const table = rows.slice(0, rows.findIndex((line) => !line.startsWith('|')));
+    // The page of each row: the target of its link, without the anchor.
+    const pages = table.map((row) => /\]\(([^)#\s]+)/.exec(cellsOf(row)[0] ?? '')?.[1] ?? '');
+    expect(pages.length, 'rows read').toBeGreaterThan(10);
+    expect(pages, 'every row links a page').not.toContain('');
+    expect(pages.filter((page, at) => pages.indexOf(page) !== at)).toEqual([]);
+  });
+
   it('the published packages and the docs state one Node minimum', () => {
     const packages = published();
     expect(packages.map(({ folder }) => folder).sort()).toEqual(['cli', 'core', 'lsp', 'neosyringe', 'ui', 'unplugin']);
