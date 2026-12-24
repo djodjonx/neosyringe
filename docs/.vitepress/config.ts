@@ -40,6 +40,7 @@ const guideSidebar = [
       { text: 'TypeScript alone (tsc)', link: '/guide/setup/tsc' },
       { text: 'Bun', link: '/guide/setup/bun' },
       { text: 'Deno', link: '/guide/setup/deno' },
+      { text: 'Development tools', link: '/guide/setup/development' },
     ]
   },
   {

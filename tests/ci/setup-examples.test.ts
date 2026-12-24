@@ -449,8 +449,8 @@ describe('setup examples', () => {
     expect(at, 'the sidebar has a group "Set up by toolchain"').toBeGreaterThanOrEqual(0);
     const items = /items:\s*\[([\s\S]*?)\n\s*\]/.exec(config.slice(at))?.[1] ?? '';
     const links = [...items.matchAll(/link:\s*'([^']+)'/g)].map((match) => match[1]);
-    // The pages of Bun and Deno follow: tests/ci/rt-pages.test.ts holds their rules.
-    expect(links).toEqual([...PAGES, 'bun', 'deno'].map((name) => `/guide/setup/${name}`));
+    // The pages of Bun and Deno follow: tests/ci/rt-pages.test.ts holds their rules. Then the development tools page: tests/ci/development-page.test.ts.
+    expect(links).toEqual([...PAGES, 'bun', 'deno', 'development'].map((name) => `/guide/setup/${name}`));
   });
 
   it('each page holds its H2 list', () => {

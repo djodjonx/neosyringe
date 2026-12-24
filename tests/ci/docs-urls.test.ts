@@ -65,13 +65,13 @@ function docsSources(): string[] {
 }
 
 describe('PUBLIC_URLS', () => {
-  it('PUBLIC_URLS lists 87 paths and one anchor of the error reference per code', () => {
+  it('PUBLIC_URLS lists 88 paths and one anchor of the error reference per code', () => {
     const pages = PUBLIC_URLS.filter((url) => !url.includes('#'));
-    expect(pages).toHaveLength(87);
+    expect(pages).toHaveLength(88);
     // One `/api/errors#<code>` anchor for each of the 36 codes of the error reference.
     expect(PUBLIC_URLS.filter((url) => url.startsWith('/api/errors#'))).toHaveLength(36);
-    expect(PUBLIC_URLS).toHaveLength(123);
-    expect(new Set(PUBLIC_URLS).size).toBe(123);
+    expect(PUBLIC_URLS).toHaveLength(124);
+    expect(new Set(PUBLIC_URLS).size).toBe(124);
   });
 
   it('/guide/migration redirects to /guide/upgrading', () => {
@@ -80,12 +80,12 @@ describe('PUBLIC_URLS', () => {
     expect(PUBLIC_URLS).toContain('/guide/upgrading');
   });
 
-  it('PUBLIC_URLS equals the 49 docs sources plus the REDIRECTS keys, no key a source', () => {
+  it('PUBLIC_URLS equals the 50 docs sources plus the REDIRECTS keys, no key a source', () => {
     const fromSources = docsSources().map((file) => {
       const withoutExtension = file.slice(0, -'.md'.length);
       return withoutExtension === 'index' ? '/' : `/${withoutExtension}`;
     });
-    expect(fromSources).toHaveLength(49);
+    expect(fromSources).toHaveLength(50);
     expect(fromSources.filter((url) => url in REDIRECTS)).toEqual([]);
     expect(sorted([...new Set(PUBLIC_URLS.map((url) => url.split('#')[0]!))])).toEqual(sorted([...fromSources, ...Object.keys(REDIRECTS)]));
   });
@@ -586,7 +586,7 @@ describe('the nav and the sidebar of the site', () => {
     const guide = sidebar['/guide/'];
     expect((guide ?? []).map((group) => group.text)).toEqual(['Getting started', 'Set up by toolchain', 'Essentials', 'In depth', 'Migrating']);
     expect(linksOfGroup(guide, 'Getting started')).toEqual(['/guide/', '/guide/quick-start', '/guide/installation']);
-    expect(linksOfGroup(guide, 'Set up by toolchain')).toEqual(['vite', 'rollup', 'webpack', 'esbuild', 'tsc', 'bun', 'deno'].map((name) => `/guide/setup/${name}`));
+    expect(linksOfGroup(guide, 'Set up by toolchain')).toEqual(['vite', 'rollup', 'webpack', 'esbuild', 'tsc', 'bun', 'deno', 'development'].map((name) => `/guide/setup/${name}`));
     expect(linksOfGroup(guide, 'Essentials')).toEqual(
       ['concepts', 'registering', 'factories', 'resolving', 'lifecycle', 'partials', 'async', 'disposable', 'errors'].map((name) => `/guide/${name}`),
     );
@@ -629,7 +629,7 @@ describe('the nav and the sidebar of the site', () => {
   it('every docs page is in the sidebar exactly once', async () => {
     const { sidebar } = await siteMenus();
     const pages = pagePaths();
-    expect(pages, 'the walk reads the 48 pages of the four folders').toHaveLength(48);
+    expect(pages, 'the walk reads the 49 pages of the four folders').toHaveLength(49);
     expect(groupProblems(pages, sidebar)).toEqual([]);
   });
 
