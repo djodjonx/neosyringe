@@ -15,8 +15,11 @@ export interface NativeHost {
   readonly shared: SharedProcess;
 }
 
-/** What a file parsed on its own is read with: no library, no imports followed, no type package. */
-const PARSE_OPTIONS = { noLib: true, noResolve: true, types: [] };
+/**
+ * What a file parsed on its own is read with: no library, no imports followed, no type package. Without `allowJs` a program has no
+ * source file for a JavaScript root.
+ */
+const PARSE_OPTIONS = { allowJs: true, noLib: true, noResolve: true, types: [] };
 /** How many files parsed on their own stay readable: a tree dies with its snapshot, and the process keeps every snapshot until then. */
 const PARSED_KEPT = 64;
 /** The extensions a module resolution can take from the file it starts at: another one is read as `.ts`. */
