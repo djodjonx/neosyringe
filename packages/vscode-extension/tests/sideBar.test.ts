@@ -42,8 +42,10 @@ describe('the tree beside the editor', () => {
 
   it('every line has an id of its own', () => {
     const all = (nodes: readonly TreeNode[]): string[] => nodes.flatMap((node) => [node.id, ...all(node.children)]);
-    const ids = all(tree(stateOf([bigContainer('app', 100, 5), box('child', [reg('Service1')], { parent: 'app' })])));
-    expect(ids).toHaveLength(2 + 6 + 101);
+    // The same folders in both containers, and a token with the name of a folder.
+    const token = reg('src/area1', [], { source: 'src/area1/x.ts' });
+    const ids = all(tree(stateOf([{ ...bigContainer('app', 100, 5), registrations: [...bigContainer('app', 100, 5).registrations, token] }, bigContainer('jobs', 100, 5)])));
+    expect(ids).toHaveLength(2 * (1 + 5 + 100) + 1);
     expect(new Set(ids).size).toBe(ids.length);
   });
 });

@@ -54,7 +54,7 @@ function partsOf(items: readonly Item[], path: string): Map<string, Item[]> {
   const parts = new Map<string, Item[]>();
   const from = path === '' ? 0 : path.length + 1;
   for (const item of items) {
-    const part = item.dir === path ? path : item.dir.slice(0, from) + (item.dir.slice(from).split('/')[0] ?? '');
+    const part = item.dir.slice(0, from) + (item.dir.slice(from).split('/')[0] ?? '');
     parts.set(part, [...(parts.get(part) ?? []), item]);
   }
   return parts;
