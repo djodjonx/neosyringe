@@ -77,6 +77,10 @@ deno task test
 - `--watch` needs Deno 2.9.2 or newer.
 - A container file with JSX or decorators does not run directly.
 - When `deno` is a link, put the path that the error gives in `--allow-run=`.
+- The build bundles npm packages only.
+- An alias needs the esbuild option `alias: { '@app': './src' }` in `build.ts`, for the import-map entry `"@app/": "./src/"`.
+- A `jsr:` import needs `"@std/text": "npm:@jsr/std__text@^1.0.0"` in `imports`, `@jsr:registry=https://npm.jsr.io` in `.npmrc`, `'@std/text': '@jsr/std__text'` in the same `alias`, and `"nodeModulesDir": "auto"`. Run `deno install` again.
+- For 24 hours after a release, the install gives the previous version: wait a day, or set `"minimumDependencyAge": "0"` in `deno.json` and run `deno install`.
 
 ## Next
 
