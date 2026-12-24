@@ -229,6 +229,13 @@ describe('an import of a tsconfig project that names no module', () => {
         ['{ token: useInterface<IAlias>(), useExisting: Target }', '{ token: useInterface<IOdd>(), useExisting: odd }'],
         'Existing',
       ),
+      // The alias's own token is over the broken type, written so or through a constant.
+      aliasToken: containerFile(["import { ILog } from './log';", 'class Target {}'], ['{ token: useInterface<ILog>(), useExisting: Target }'], 'AliasToken'),
+      aliasHeld: containerFile(
+        ["import { ILog } from './log';", 'class Target {}', 'const LOG = useInterface<ILog>();'],
+        ['{ token: LOG, useExisting: Target }'],
+        'AliasHeld',
+      ),
       constructed: containerFile(["import { Service } from './service.js';"], ['{ token: Service }'], 'Constructed'),
       based: containerFile(["import { Child } from './child.js';"], ['{ token: Child }'], 'Based'),
       // The token is held in a variable of another file.
@@ -282,6 +289,8 @@ describe('an import of a tsconfig project that names no module', () => {
       at('dependencies', files.dependencies, './dep'),
       at('existing', files.existing, './target'),
       'NEO_CONFIG_UNSUPPORTED: useExisting must name a token: a class, useInterface<T>() or a variable that holds one.',
+      at('aliasToken', files.aliasToken, './log'),
+      at('aliasHeld', files.aliasHeld, './log'),
       at('service', service, './logger'),
       at('child', child, './base'),
       at('tokens', tokens, './held-type'),
