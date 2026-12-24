@@ -106,6 +106,24 @@ describe('reader facts (#392)', () => {
     expect(saysOf('7.1.0-beta')).toContain('`NEO_TYPESCRIPT_UNSUPPORTED`');
   });
 
+  it('guard pages name the patch check', () => {
+    const readme = read('README.md');
+    const tsc = readme.slice(readme.indexOf('<summary><strong>TypeScript compiler (ts-patch)'));
+    const pages = {
+      'docs/api/cli.md, neosyringe-tsc-guard': section(read('docs/api/cli.md'), '## `neosyringe-tsc-guard`'),
+      'README.md, TypeScript compiler': tsc.slice(0, tsc.indexOf('</details>')),
+      'examples/nestjs/README.md': read('examples/nestjs/README.md'),
+    };
+    for (const [page, text] of Object.entries(pages)) {
+      // One line names the guard and what it stops.
+      expect(text, page).toMatch(/neosyringe-tsc-guard[^\n]*(?:not patched|unpatched)|(?:not patched|unpatched)[^\n]*neosyringe-tsc-guard/);
+    }
+  });
+
+  it('README names no NestJS builder', () => {
+    expect(read('README.md')).not.toMatch(/default builder/i);
+  });
+
   it('the README links for Rspack and NestJS lead to pages that name them', () => {
     const block = /<details>\n<summary><strong>Rspack<\/strong>[\s\S]*?<\/details>/.exec(read('README.md'))?.[0] ?? '';
     const links = [...block.matchAll(/\]\(https:\/\/djodjonx\.github\.io\/neosyringe\/([^)]+)\)/g)].map((match) => match[1] ?? '');

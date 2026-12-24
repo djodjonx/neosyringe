@@ -1,5 +1,6 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -107,6 +108,141 @@ function installedOk(example: 'nestjs' | 'nuxt'): Installed {
   return installed;
 }
 
+// The NestJS recipe, followed on a project the Nest CLI creates: its files are the `<<<` includes of the page, its commands
+// the shell blocks of the page. Nothing else is written to the project, so a file the page does not show fails the build.
+
+const RECIPE = 'docs/recipes/nestjs.md';
+
+interface Recipe {
+  /** The included files, as paths below examples/nestjs: where each one goes in the project of the reader. */
+  files: string[];
+  /** The command lines of the shell blocks, in the order of the page. */
+  commands: string[];
+}
+
+function recipe(): Recipe {
+  const page = readFileSync(path.join(root, RECIPE), 'utf8');
+  const commands = [...page.matchAll(/^```(?:bash|sh|shell)\n([\s\S]*?)^```/gm)]
+    .flatMap((match) => (match[1] ?? '').split('\n'))
+    .map((line) => line.trim())
+    .filter((line) => line !== '' && !line.startsWith('#'));
+  const files = [...page.matchAll(/^<<<\s+@\/\.\.\/examples\/nestjs\/([^\s#{]+)/gm)].map((match) => match[1] ?? '');
+  return { files, commands };
+}
+
+/** The install lines of the two compilers: the main path installs ts-patch 4, the TypeScript 5.9 line ts-patch 3. */
+const MAIN_INSTALL = /^npm install .*\bts-patch(?!@3)(@\S+)?(\s|$)/;
+const VARIANT_INSTALL = /^npm install .*\bts-patch@3(\s|$)/;
+const START = /^node /;
+
+/** The path of the page on TypeScript 5.9: the line the page gives for it takes the place of the main one. */
+function variantCommands(commands: readonly string[]): string[] {
+  const variant = commands.find((line) => VARIANT_INSTALL.test(line));
+  expect(variant, `${RECIPE} gives one install line with ts-patch@3 for TypeScript 5.9`).toBeDefined();
+  return commands.filter((line) => line !== variant).map((line) => (MAIN_INSTALL.test(line) ? (variant ?? line) : line));
+}
+
+/** The main path, with the compiler of the 5.9 line and the ts-patch major that refuses it. */
+function wrongPatcherCommands(commands: readonly string[]): string[] {
+  const main = commands.filter((line) => !VARIANT_INSTALL.test(line));
+  expect(main.filter((line) => MAIN_INSTALL.test(line)), `${RECIPE} installs ts-patch once`).toHaveLength(1);
+  return main.map((line) =>
+    MAIN_INSTALL.test(line) ? `${line.replace(/ (?:typescript|ts-patch)(?:@\S+)?(?=\s|$)/g, '')} typescript@~5.9.3 ts-patch@4` : line);
+}
+
+/** `nest new` with the `@nestjs/cli` the example installs, then its `npm install` with the archives for the transitive packages. */
+function newNestProject(name: string, commands: readonly string[]): string {
+  const example = installedOk('nestjs');
+  const parent = path.join(scratch, name);
+  mkdirSync(parent, { recursive: true });
+  const nest = path.join(example.dir, 'node_modules/.bin/nest');
+  const created = run(nest, ['new', 'app', '--skip-git', '--skip-install', '--package-manager', 'npm'], parent);
+  expect(created.status, `nest new\n${created.output.slice(-3000)}`).toBe(0);
+  const dir = path.join(parent, 'app');
+  const manifest = readJson(path.join(dir, 'package.json'));
+  // A package the page installs by name gets its archive on the command line: npm refuses an override of the same name.
+  const named = new Set(commands.join(' ').match(/@djodjonx\/[\w-]+/g) ?? []);
+  const overrides = Object.entries(archivesOfCommit()).filter(([pkg]) => !named.has(pkg)).map(([pkg, file]) => [pkg, `file:${file}`]);
+  writeFileSync(path.join(dir, 'package.json'), `${JSON.stringify({ ...manifest, overrides: Object.fromEntries(overrides) }, null, 2)}\n`);
+  const installed = run('npm', ['install', '--no-audit', '--no-fund'], dir);
+  expect(installed.status, `npm install of the new project\n${installed.output.slice(-3000)}`).toBe(0);
+  return dir;
+}
+
+/** Writes the files of the page into the project, then runs its commands up to the start one, each `@djodjonx/*` name as its archive. */
+function follow(dir: string, files: readonly string[], commands: readonly string[]): { command: string; status: number | null; output: string }[] {
+  for (const file of files) {
+    mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    cpSync(path.join(root, 'examples/nestjs', file), path.join(dir, file));
+  }
+  const archives = archivesOfCommit();
+  return commands.filter((line) => !START.test(line)).map((command) => {
+    const line = command.startsWith('npm install ')
+      ? command.replace(/@djodjonx\/[\w-]+(?=\s|$)/g, (name) => `file:${archives[name] ?? name}`)
+      : command;
+    return { command, ...run('sh', ['-c', line], dir) };
+  });
+}
+
+/** Every command of the page before the start one exits 0. */
+function followed(dir: string, files: readonly string[], commands: readonly string[]): void {
+  for (const ran of follow(dir, files, commands)) expect(ran.status, `${ran.command}\n${ran.output.slice(-3000)}`).toBe(0);
+  const archived = installedDjodjonx(dir);
+  for (const { name, file, resolved } of archived) expect(resolved.endsWith(path.basename(file)), `${name} resolved to ${resolved}`).toBe(true);
+}
+
+function versionIn(dir: string, name: string): string {
+  return String(readJson(path.join(dir, 'node_modules', name, 'package.json')).version);
+}
+
+async function freePort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const address = server.address();
+  await new Promise((resolve) => server.close(resolve));
+  if (typeof address !== 'object' || address === null) throw new Error('no free port');
+  return address.port;
+}
+
+/** Starts the app with the start command of the page on a free port, stores a cat, reads it back and stops the app. */
+async function answersAndStops(dir: string, commands: readonly string[]): Promise<void> {
+  const start = commands.find((line) => START.test(line));
+  expect(start, `${RECIPE} shows the command that starts the app`).toBeDefined();
+  const port = await freePort();
+  // `exec`: the signal of the stop reaches node, not the shell.
+  const app = spawn('sh', ['-c', `exec ${start}`], { cwd: dir, env: { ...process.env, PORT: String(port) } });
+  let output = '';
+  app.stdout.on('data', (chunk) => (output += String(chunk)));
+  app.stderr.on('data', (chunk) => (output += String(chunk)));
+  const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) =>
+    app.on('exit', (code, signal) => resolve({ code, signal })));
+  const url = `http://127.0.0.1:${port}/cats`;
+  try {
+    const deadline = Date.now() + 30_000;
+    let listening = false;
+    while (!listening && app.exitCode === null && Date.now() < deadline) {
+      listening = await fetch(url).then((response) => response.ok, () => false);
+      if (!listening) await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    expect(listening, `the app does not answer on PORT ${port}\n${output.slice(-3000)}`).toBe(true);
+    const created = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Milo', age: 2, breed: 'Tabby' }) });
+    expect(created.status, output.slice(-3000)).toBe(201);
+    // The cat is stored by the repository the container wires into CatsService.
+    const listed: unknown = await (await fetch(url)).json();
+    expect(listed).toEqual([expect.objectContaining({ name: 'Milo', age: 2, breed: 'Tabby' })]);
+    app.kill('SIGTERM');
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<'still running'>((resolve) => (timer = setTimeout(() => resolve('still running'), 10_000)));
+    const ended = await Promise.race([exited, late]);
+    clearTimeout(timer);
+    expect(ended, `the app does not stop\n${output.slice(-3000)}`).not.toBe('still running');
+    if (ended !== 'still running') expect(ended.signal === 'SIGTERM' || ended.code === 0, `${JSON.stringify(ended)}\n${output.slice(-3000)}`).toBe(true);
+    await expect(fetch(url), 'the port is released').rejects.toThrow();
+  } finally {
+    if (app.exitCode === null && app.signalCode === null) app.kill('SIGKILL');
+  }
+}
+
 afterAll(() => {
   rmSync(scratch, { recursive: true, force: true });
 });
@@ -172,5 +308,40 @@ describe('framework examples on the packed packages of the commit', () => {
         expect(readFileSync(installed).equals(readFileSync(path.join(unpacked, relative))), `${name}/${relative} differs from the archive`).toBe(true);
       }
     }
+  });
+
+  it('NestJS page on a new CLI project', { timeout: MINUTES }, async () => {
+    const { files, commands } = recipe();
+    const main = commands.filter((line) => !VARIANT_INSTALL.test(line));
+    const dir = newNestProject('cli-main', main);
+    followed(dir, files, main);
+    expect(versionIn(dir, 'typescript')).toMatch(/^6\.0\./);
+    expect(versionIn(dir, 'ts-patch')).toMatch(/^4\./);
+    expect(versionIn(dir, '@nestjs/core')).toMatch(/^12\./);
+    await answersAndStops(dir, main);
+  });
+
+  it('NestJS page 5.9 variant', { timeout: MINUTES }, async () => {
+    const { files, commands } = recipe();
+    const variant = variantCommands(commands);
+    const dir = newNestProject('cli-variant', variant);
+    followed(dir, files, variant);
+    expect(versionIn(dir, 'typescript')).toBe('5.9.3');
+    expect(versionIn(dir, 'ts-patch')).toMatch(/^3\./);
+    await answersAndStops(dir, variant);
+  });
+
+  it('NestJS build stops unpatched', { timeout: MINUTES }, () => {
+    const { files, commands } = recipe();
+    const wrong = wrongPatcherCommands(commands);
+    const dir = newNestProject('cli-unpatched', wrong);
+    const ran = follow(dir, files, wrong);
+    const built = ran.find((entry) => entry.command === 'npm run build');
+    expect(built, `${RECIPE} runs npm run build`).toBeDefined();
+    expect(built?.status, `npm run build\n${built?.output.slice(-3000)}`).not.toBe(0);
+    expect(built?.output).toContain('ts-patch@3');
+    expect(versionIn(dir, 'typescript')).toBe('5.9.3');
+    expect(versionIn(dir, 'ts-patch')).toMatch(/^4\./);
+    expect(existsSync(path.join(dir, 'dist/main.js')), 'a build that stops emits no app').toBe(false);
   });
 });

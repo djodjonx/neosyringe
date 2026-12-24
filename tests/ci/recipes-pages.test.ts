@@ -215,6 +215,30 @@ describe('Recipes pages (#184)', () => {
     expect(headings(page).filter((entry) => /rspack/i.test(entry.text))).toEqual([]);
   });
 
+  it('nestjs page and example run NestJS 12', () => {
+    const pkg = JSON.parse(read('examples/nestjs/package.json')) as {
+      type: string;
+      scripts: Record<string, string>;
+      dependencies: Record<string, string>;
+      devDependencies: Record<string, string>;
+    };
+    const majorOf = (range: string | undefined): string | undefined => /^[~^]?(\d+)\./.exec(range ?? '')?.[1];
+    expect(pkg.type, 'the example is an ES module').toBe('module');
+    for (const name of ['@nestjs/common', '@nestjs/core', '@nestjs/platform-express']) {
+      expect(majorOf(pkg.dependencies[name]), name).toBe('12');
+    }
+    for (const name of ['@nestjs/cli', '@nestjs/schematics']) expect(majorOf(pkg.devDependencies[name]), name).toBe('12');
+    expect(pkg.devDependencies.typescript).toMatch(/^~6\.0\.\d+$/);
+    expect(majorOf(pkg.devDependencies['ts-patch'])).toBe('4');
+    expect(pkg.scripts.build).toBe('neosyringe-tsc-guard && nest build');
+
+    const plain = read(NESTJS).replace(/`/g, '');
+    expect(plain).toContain('NestJS 12');
+    expect(plain).toContain('TypeScript 6.0');
+    expect(plain).toContain(`typescript@${pkg.devDependencies.typescript} ts-patch@4`);
+    expect(plain).toContain(`scripts.build="${pkg.scripts.build}"`);
+  });
+
   it('the old guide pages are gone, unlinked and redirected', () => {
     expect(OLD_PAGES.filter((file) => existsSync(path.join(root, file)))).toEqual([]);
     // A Markdown link to a removed page: `/guide/production-http`, `./production-support.md`, a full URL. Fences are skipped.
