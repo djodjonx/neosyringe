@@ -38,6 +38,10 @@ const MINIMUM = '2.8.3';
 const ARGUMENT = process.platform === 'win32' ? 30_000 : 128 * 1024 - 1;
 const HEAD = 'data:application/typescript,';
 const NEEDS = '[NeoSyringe] Reading a deno.json runs `deno info`';
+/** How long each command may take, in milliseconds: a `deno` that never answers would hold the host for ever. */
+const TIMEOUT = 60_000;
+
+type Command = 'deno --version' | 'deno info';
 
 /** The Deno this process runs on, read from `globalThis`: the package has no Deno types. */
 function running(): { path: string; version: string } | undefined {
@@ -48,12 +52,21 @@ function running(): { path: string; version: string } | undefined {
 }
 
 function run(command: string, args: readonly string[], cwd: string): SpawnSyncReturns<string> {
-  return spawnSync(command, args, { cwd, encoding: 'utf8', maxBuffer: 1 << 29, env: { ...process.env, NO_COLOR: '1' } });
+  // `SIGKILL`: `spawnSync` waits for the child to end, and one that ignores `SIGTERM` would still hold the host.
+  return spawnSync(command, args, { cwd, encoding: 'utf8', maxBuffer: 1 << 29, env: { ...process.env, NO_COLOR: '1' }, timeout: TIMEOUT, killSignal: 'SIGKILL' });
+}
+
+/** A command that did not answer in time, and the files that waited for it. `deno info` also downloads: a cold cache can be slow. */
+function timedOut(command: Command, [first = '', ...others]: readonly string[]): string {
+  const files = others.length === 0 ? first : `${first} and ${others.length} more`;
+  const wayOut = command === 'deno info' ? ` \`deno install --entrypoint ${first}\` fills the cache of Deno and shows what it waits for.` : '';
+  return `[NeoSyringe] \`${command}\` did not answer in ${TIMEOUT / 1000} seconds, reading ${files}.${wayOut}`;
 }
 
 /** The output of a command that ran to the end, or the reason it did not. */
-function outputOf(ran: SpawnSyncReturns<string>): string {
+function outputOf(ran: SpawnSyncReturns<string>, command: Command, files: readonly string[]): string {
   if (ran.error !== undefined) {
+    if ('code' in ran.error && ran.error.code === 'ETIMEDOUT') throw new Error(timedOut(command, files), { cause: ran.error });
     const missing = 'code' in ran.error && ran.error.code === 'ENOENT';
     throw new Error(
       missing ? `${NEEDS}, and no \`deno\` command is in the PATH. Install Deno ${MINIMUM} or newer.` : `[NeoSyringe] \`deno info\` could not run: ${ran.error.message}`,
@@ -69,28 +82,35 @@ function outputOf(ran: SpawnSyncReturns<string>): string {
 }
 
 /** The command to ask, once it is known to be new enough. */
-function supportedCommand(cwd: string): string {
+function supportedCommand(cwd: string, files: readonly string[]): string {
   const own = running();
-  const version = own?.version ?? /^deno (\S+)/.exec(outputOf(run('deno', ['--version'], cwd)))?.[1] ?? 'of an unknown version';
+  const version = own?.version ?? /^deno (\S+)/.exec(outputOf(run('deno', ['--version'], cwd), 'deno --version', files))?.[1] ?? 'of an unknown version';
   if (version.localeCompare(MINIMUM, 'en', { numeric: true }) < 0) {
     throw new Error(`[NeoSyringe] Reading a deno.json needs Deno ${MINIMUM} or newer, found Deno ${version}.`);
   }
   return own?.path ?? 'deno';
 }
 
+/** A `data:` module and the files it imports. */
+interface Importer {
+  module: string;
+  readonly files: string[];
+}
+
 /** The `data:` modules that import every one of the files, each short enough for one argument. */
-function importersOf(files: readonly string[]): string[] {
-  const modules: string[] = [];
-  let current = HEAD;
+function importersOf(files: readonly string[]): Importer[] {
+  const importers: Importer[] = [];
+  let current: Importer = { module: HEAD, files: [] };
   for (const file of files) {
     const line = encodeURIComponent(`import ${JSON.stringify(pathToFileURL(path.resolve(file)).href)};`);
-    if (current !== HEAD && current.length + line.length > ARGUMENT) {
-      modules.push(current);
-      current = HEAD;
+    if (current.module !== HEAD && current.module.length + line.length > ARGUMENT) {
+      importers.push(current);
+      current = { module: HEAD, files: [] };
     }
-    current += line;
+    current.module += line;
+    current.files.push(file);
   }
-  return [...modules, current];
+  return [...importers, current];
 }
 
 function answerOf(stdout: string): DenoInfo {
@@ -108,8 +128,8 @@ function answerOf(stdout: string): DenoInfo {
 export function createDenoInfo(cwd: string): (files: readonly string[]) => DenoInfo[] {
   let command: string | undefined;
   return (files) => {
-    command ??= supportedCommand(cwd);
+    command ??= supportedCommand(cwd, files);
     const asked = command;
-    return importersOf(files).map((module) => answerOf(outputOf(run(asked, ['info', '--json', module], cwd))));
+    return importersOf(files).map(({ module, files: held }) => answerOf(outputOf(run(asked, ['info', '--json', module], cwd), 'deno info', held)));
   };
 }
