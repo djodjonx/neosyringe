@@ -34,7 +34,9 @@ function hooks(validation?: 'strict' | 'compatible'): PluginHooks {
   if (Array.isArray(plugin) || typeof plugin.transform !== 'function' || typeof plugin.buildEnd !== 'function') {
     throw new Error('transform and buildEnd hooks expected');
   }
-  return plugin as PluginHooks;
+  // Checked above. The types of the hooks change from one Vite to the next, and the tests pass two arguments.
+  const checked: unknown = plugin;
+  return checked as PluginHooks;
 }
 
 function writeProject(files: Record<string, string>): string {

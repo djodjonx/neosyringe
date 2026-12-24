@@ -42,7 +42,9 @@ function hooks(validation?: 'strict' | 'compatible'): PluginHooks {
   if (Array.isArray(plugin) || typeof plugin.transform !== 'function' || typeof plugin.buildEnd !== 'function') {
     throw new Error('hooks transform et buildEnd attendus');
   }
-  return plugin as PluginHooks;
+  // Checked above. The types of the hooks change from one Vite to the next, and the tests pass two arguments.
+  const checked: unknown = plugin;
+  return checked as PluginHooks;
 }
 
 function writeProject(files: Record<string, string>, track = true): string {
@@ -771,10 +773,11 @@ function failedHooks(): { plugin: FailedHooks; session: () => { closed: boolean 
   if (Array.isArray(plugin) || typeof plugin.transform !== 'function' || typeof plugin.buildEnd !== 'function') {
     throw new Error('hooks transform et buildEnd attendus');
   }
+  const checked: unknown = plugin;
   const state: unknown = Reflect.get(plugin, sessionStateKey);
   if (typeof state !== 'object' || state === null) throw new Error('missing session state');
   return {
-    plugin: plugin as FailedHooks,
+    plugin: checked as FailedHooks,
     // The open session, read after a file was transformed. A closed state forgets it: the test keeps the object.
     session: () => {
       const session: unknown = Reflect.get(state, 'project');

@@ -183,7 +183,8 @@ describe('T02 e2e identité', () => {
       writeFileSync(path.join(dir, name), source);
     }
 
-    const pluginModule = await import('../../packages/unplugin/dist/index.mjs' as string) as typeof import('@djodjonx/neosyringe-plugin') as PluginModule;
+    const loadedPlugin: unknown = await import('../../packages/unplugin/dist/index.mjs' as string);
+    const pluginModule = loadedPlugin as PluginModule;
     const plugin = pluginModule.neoSyringePlugin.vite({ project: HARNESS_PROJECT });
     for (const name of Object.keys(layout)) {
       const id = path.join(dir, name);

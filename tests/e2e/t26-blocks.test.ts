@@ -311,7 +311,8 @@ describe('T26 build errors print the block of the CLI', () => {
       const raw = withoutColors((await bundlerStats(kind, dir)).toString({ errors: true }));
       // Rspack draws a frame (`│`, `╰─▶`, `×`) in front of each line of an error: the blocks are read without it.
       const text = raw.split('\n').map((line) => line.replace(/^[\s│╰─▶×]+/, '')).join('\n');
-      const at = text.indexOf('ERROR in ./src/container.ts');
+      // webpack 5.114 writes the code of the error in its title: `ERROR[ERR_WEBPACK_MODULE_BUILD] in`.
+      const at = text.search(/ERROR(\[\w+\])? in \.\/src\/container\.ts/);
       expect.soft(at, `${kind}: ${text}`).toBeGreaterThanOrEqual(0);
       expect.soft(text.slice(Math.max(at, 0)), kind).toContain(BOTH_BLOCKS);
       // No frame of the plugin, in the text as printed and once the frame of Rspack is removed.
