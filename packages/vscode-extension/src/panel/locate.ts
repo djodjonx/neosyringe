@@ -54,3 +54,7 @@ function classesOf(containers: readonly PanelContainer[], file: string): Array<{
   return containers.flatMap((container) => withIds(container).flatMap(([registration, { providerPlace }]) =>
     providerPlace !== undefined && same(providerPlace.file, file) ? [{ container: container.id, registration, start: providerPlace.start }] : []));
 }
+
+export function onLine(_text: string, offset: number): number {
+  return offset;
+}
