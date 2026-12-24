@@ -55,6 +55,12 @@ function classesOf(containers: readonly PanelContainer[], file: string): Array<{
     providerPlace !== undefined && same(providerPlace.file, file) ? [{ container: container.id, registration, start: providerPlace.start }] : []));
 }
 
-export function onLine(_text: string, offset: number): number {
-  return offset;
+/** A cursor in the indent of a line, or after its last comma, is on what the line holds. */
+export function onLine(text: string, offset: number): number {
+  const start = text.slice(0, offset).lastIndexOf('\n') + 1;
+  const end = text.indexOf('\n', offset);
+  const line = text.slice(start, end === -1 ? undefined : end);
+  const held = line.replace(/[\s,;]+$/, '');
+  if (held === '') return offset;
+  return Math.min(Math.max(offset, start + line.length - line.trimStart().length), start + held.length);
 }

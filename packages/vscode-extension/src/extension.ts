@@ -4,6 +4,7 @@ import { GraphPanel, type Cursor } from './GraphPanel';
 import { NeoSyringeCodeLensProvider } from './CodeLensProvider';
 import { collection, diagnostics, outputChannel } from './hostOutput';
 import { GeneratedDocuments } from './panel/generatedDocuments';
+import { onLine } from './panel/locate';
 
 const DEBOUNCE_MS = 300;
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
@@ -53,7 +54,8 @@ function cursorOf(file: unknown, offset: unknown): Cursor | undefined {
   if (typeof file === 'string') return typeof offset === 'number' ? { file, offset } : { file };
   const editor = vscode.window.activeTextEditor;
   if (editor === undefined || editor.document.uri.scheme !== 'file') return undefined;
-  return { file: editor.document.uri.fsPath, offset: editor.document.offsetAt(editor.selection.active) };
+  const { document, selection } = editor;
+  return { file: document.uri.fsPath, offset: onLine(document.getText(), document.offsetAt(selection.active)) };
 }
 
 function inWorkspace(file: string): boolean {
