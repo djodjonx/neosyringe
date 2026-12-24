@@ -1,6 +1,6 @@
 import { parentPort } from 'node:worker_threads';
 import { chooseCompiler, closeCompiler } from './compilerChoice';
-import { analyseProject, discoverTsconfigs, type AnalysisAnswer, type AnalysisRequest, type GenerationAnswer, type GenerationRequest } from './analysis';
+import { analyseProjects, discoverTsconfigs, type AnalysisAnswer, type AnalysisRequest, type GenerationAnswer, type GenerationRequest } from './analysis';
 import { generatedCode } from './panel/generated';
 
 parentPort?.on('message', (value: unknown) => {
@@ -10,7 +10,7 @@ parentPort?.on('message', (value: unknown) => {
   const choice = chooseCompiler(value.workspaceRoot, value.trusted === true);
   let results: AnalysisAnswer['results'];
   try {
-    results = tsconfigs.map((tsconfig) => analyseProject(tsconfig, value.workspaceRoot, undefined, choice.selected));
+    results = analyseProjects(tsconfigs, value.workspaceRoot, choice.selected);
   } finally {
     // The native compiler is a process of its own: it ends with the analysis, whatever happened.
     closeCompiler(choice.selected);
