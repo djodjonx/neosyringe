@@ -1,8 +1,8 @@
 # Size budget
 
 CI fails a pull request that grows the minified bytes of the generated code per service.
-The check is `scripts/ci/size-budget.mjs`. It runs in the required job `test`, through `pnpm test:ci`
-(`tests/ci/size-budget.test.ts`). It adds no job.
+The check is `scripts/ci/size-budget.mjs`. It runs in the required job `test-ci`, through `pnpm test:ci`
+(`tests/ci/size-budget.test.ts`). It adds no job of its own.
 
 ## What it measures
 
