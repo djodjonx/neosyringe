@@ -228,9 +228,9 @@ Start with the [Getting Started guide](https://djodjonx.github.io/neosyringe/gui
 Install ts-patch and add the transformer to your `tsconfig.json`. Use ts-patch 3 with TypeScript 5.9, and ts-patch 4 with TypeScript 6 (Node 22.15 or later; ts-patch 4 refuses TypeScript 5.9). TypeScript 7.1 takes no ts-patch:
 
 ```bash
-pnpm add -D ts-patch@3 @djodjonx/neosyringe-plugin        # TypeScript 5.9
-pnpm add -D ts-patch@4 @djodjonx/neosyringe-plugin        # TypeScript 6
-pnpm add -D @djodjonx/neosyringe-cli typescript@~7.1.2  # TypeScript 7.1
+pnpm add -D ts-patch@3 @djodjonx/neosyringe-plugin @djodjonx/neosyringe-cli typescript@~5.9.3  # TypeScript 5.9
+pnpm add -D ts-patch@4 @djodjonx/neosyringe-plugin @djodjonx/neosyringe-cli typescript@~6.0.3  # TypeScript 6
+pnpm add -D @djodjonx/neosyringe-plugin @djodjonx/neosyringe-cli typescript@~7.1.2             # TypeScript 7.1
 ```
 
 ```json
