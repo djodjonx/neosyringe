@@ -46,10 +46,6 @@ interface PluginModule {
 // before these temp files. The harness tsconfig keeps the repository compilerOptions and paths.
 const HARNESS_PROJECT = path.join(process.cwd(), 'tests/e2e/fixtures/tsconfig.harness.json');
 
-interface CoreModule {
-  TSContext: { reset: () => void };
-}
-
 function outputText(output: unknown, source: string): string {
   if (typeof output === 'string') return output;
   if (output && typeof output === 'object' && 'code' in output && typeof output.code === 'string') {
@@ -187,7 +183,7 @@ describe('T02 e2e identité', () => {
       writeFileSync(path.join(dir, name), source);
     }
 
-    const pluginModule = await import('../../packages/unplugin/dist/index.mjs') as PluginModule;
+    const pluginModule = await import('../../packages/unplugin/dist/index.mjs' as string) as typeof import('@djodjonx/neosyringe-plugin') as PluginModule;
     const plugin = pluginModule.neoSyringePlugin.vite({ project: HARNESS_PROJECT });
     for (const name of Object.keys(layout)) {
       const id = path.join(dir, name);
@@ -203,7 +199,7 @@ describe('T02 e2e identité', () => {
   });
 
   afterAll(async () => {
-    const coreModule = await import('../../packages/core/dist/TSContext.mjs') as CoreModule;
+    const coreModule = await import('../../packages/core/dist/TSContext.mjs' as string) as typeof import('@djodjonx/neosyringe-core/context');
     coreModule.TSContext.reset();
     rmSync(dir, { recursive: true, force: true });
   });
