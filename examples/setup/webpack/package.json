@@ -10,9 +10,9 @@
   },
   "devDependencies": {
     "@djodjonx/neosyringe-plugin": "^0.8.0",
-    "esbuild": "0.27.2",
-    "esbuild-loader": "4.3.0",
+    "esbuild": "0.28.2",
+    "esbuild-loader": "4.5.0",
     "typescript": "^5.9.3",
-    "webpack": "5.112.2"
+    "webpack": "5.114.3"
   }
 }

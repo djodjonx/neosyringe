@@ -11,8 +11,8 @@
   },
   "devDependencies": {
     "@djodjonx/neosyringe-plugin": "^0.8.0",
-    "esbuild": "0.27.2",
-    "rollup": "4.59.0",
+    "esbuild": "0.28.2",
+    "rollup": "4.71.1",
     "rollup-plugin-esbuild": "6.2.1",
     "typescript": "^5.9.3"
   }
