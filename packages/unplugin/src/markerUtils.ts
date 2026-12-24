@@ -1,6 +1,7 @@
 import { NEO_MARKER_NAMES } from '@djodjonx/neosyringe-core/app';
 import type { CompilerBinding, ParsedFile, ResolvedProject, SourceFiles } from '@djodjonx/neosyringe-core/context';
 import { bindingOf } from './compilerBinding';
+import { createFilterResolutions, keptResolution, type FilterResolutions } from './filterResolutions';
 
 type Syntax = ParsedFile['syntax'];
 type Node = ParsedFile['root'];
@@ -151,58 +152,117 @@ interface Reach {
   binding: CompilerBinding;
   files: SourceFiles;
   project: Pick<ResolvedProject, 'options'>;
-  cache: Map<string, ParsedFile | null>;
   seen: Set<string>;
-  memo?: FilterMemo;
+  memo: FilterMemo;
+  /** The answers of this call: a kept one is checked once per call. */
+  resolved: Map<string, string | undefined>;
 }
 
 function resolveFile(reach: Reach, specifier: string, from: string): string | undefined {
-  return reach.binding.resolveModule(specifier, from, reach.project, reach.files);
+  const { binding, files, project, memo, resolved } = reach;
+  const key = `${from}\0${specifier}`;
+  if (resolved.has(key)) return resolved.get(key);
+  memo.resolutions ??= createFilterResolutions();
+  const answer = keptResolution(memo.resolutions, {
+    specifier,
+    from,
+    options: project.options,
+    files,
+    resolve: (recorded) => binding.resolveModule(specifier, from, project, recorded),
+    onResolve: memo.onResolve,
+  });
+  resolved.set(key, answer);
+  return answer;
+}
+
+/** One `export ... from`, or `export { ... }`, of a module. */
+interface ReExport {
+  /** `star`: no clause. `namespace`: `* as name`. */
+  kind: 'star' | 'namespace' | 'named';
+  specifier: string | undefined;
+  typeOnly: boolean;
+  name?: string;
+  elements: { name: string | undefined; original: string | undefined; typeOnly: boolean }[];
+}
+
+/** What a followed module imports, exports and re-exports. No tree: the native binding does not keep them all readable. */
+interface ModuleFacts {
+  fileName: string;
+  /** The names of the values it declares and exports itself. */
+  local: Set<string>;
+  bindings: Map<string, Binding>;
+  /** The names of each `export default <identifier>`. */
+  defaults: string[];
+  reexports: ReExport[];
 }
 
 interface FilterMemoEntry {
   text: string;
-  source: ParsedFile;
-  /** Export names, built the first time a lookup asks. */
-  exports?: Set<string>;
+  facts: ModuleFacts;
 }
 
-/** Parses of modules the import filter followed. Without one, each call keeps its own map. */
+/** What the import filter keeps of the modules it followed. Without one, each call keeps its own. */
 export interface FilterMemo {
   entries: Map<string, FilterMemoEntry | null>;
+  resolutions?: FilterResolutions;
   /** Once per parse. A text that did not change is not a parse. */
   onParse?: () => void;
+  /** Once per resolution asked of the compiler. */
+  onResolve?: (pair: string) => void;
 }
 
-function loadFile(reach: Reach, fileName: string): ParsedFile | undefined {
-  const { memo, cache, files, binding } = reach;
-  if (!memo) {
-    const cached = cache.get(fileName);
-    if (cached !== undefined) return cached ?? undefined;
-    const text = files.read(fileName);
-    const source = text === undefined ? null : binding.parseFile(fileName, text);
-    cache.set(fileName, source);
-    return source ?? undefined;
+function reExportOf(syntax: Syntax, statement: Node): ReExport {
+  const specifier = stringOf(syntax, syntax.childOf(statement, 'moduleSpecifier'));
+  const typeOnly = syntax.hasFact(statement, 'isTypeOnly');
+  const clause = syntax.childOf(statement, 'exportClause');
+  if (!clause) return { kind: 'star', specifier, typeOnly, elements: [] };
+  if (syntax.is(clause, 'NamespaceExport')) {
+    return { kind: 'namespace', specifier, typeOnly, name: nameText(syntax, syntax.childOf(clause, 'name')), elements: [] };
   }
+  const elements = !syntax.is(clause, 'NamedExports') ? [] : syntax.childrenOf(clause, 'elements').map((element) => ({
+    name: nameText(syntax, syntax.childOf(element, 'name')),
+    original: originalName(syntax, element),
+    typeOnly: syntax.hasFact(element, 'isTypeOnly'),
+  }));
+  return { kind: 'named', specifier, typeOnly, elements };
+}
+
+/** `export default <identifier>`. `export =` is not a marker, and a property access is not one. */
+function defaultNames(source: ParsedFile): string[] {
+  const { syntax } = source;
+  return statementsOf(source).flatMap((statement) => {
+    if (!syntax.is(statement, 'ExportAssignment') || syntax.hasFact(statement, 'isExportEquals')) return [];
+    const expression = syntax.childOf(statement, 'expression');
+    return expression !== undefined && syntax.is(expression, 'Identifier') ? [syntax.literalTextOf(expression) ?? ''] : [];
+  });
+}
+
+function factsOf(source: ParsedFile): ModuleFacts {
+  const { syntax } = source;
+  return {
+    fileName: fileNameOf(source),
+    local: localExportNames(source),
+    bindings: collectBindings(source),
+    defaults: defaultNames(source),
+    reexports: statementsOf(source)
+      .filter((statement) => syntax.is(statement, 'ExportDeclaration'))
+      .map((statement) => reExportOf(syntax, statement)),
+  };
+}
+
+function loadFile(reach: Reach, fileName: string): ModuleFacts | undefined {
+  const { memo, files, binding } = reach;
   const text = files.read(fileName);
-  const known = memo.entries.get(fileName);
   if (text === undefined) {
     memo.entries.set(fileName, null);
     return undefined;
   }
-  if (known && known.text === text) return known.source;
-  const source = binding.parseFile(fileName, text);
-  memo.entries.set(fileName, { text, source });
+  const known = memo.entries.get(fileName);
+  if (known && known.text === text) return known.facts;
+  const facts = factsOf(binding.parseFile(fileName, text));
+  memo.entries.set(fileName, { text, facts });
   memo.onParse?.();
-  return source;
-}
-
-function reachedExportNames(source: ParsedFile, memo: FilterMemo | undefined): Set<string> {
-  if (!memo) return localExportNames(source);
-  const known = memo.entries.get(fileNameOf(source));
-  if (!known) return localExportNames(source);
-  if (!known.exports) known.exports = localExportNames(known.source);
-  return known.exports;
+  return facts;
 }
 
 /** The names of the variables of a `var` statement. */
@@ -234,10 +294,6 @@ function localExportNames(source: ParsedFile): Set<string> {
   return names;
 }
 
-function importBinding(source: ParsedFile, localName: string): NamedBinding | NamespaceBinding | undefined {
-  return collectBindings(source).get(localName);
-}
-
 /** True when a binding of this file leads to NeoSyringe: a namespace is followed whole, a named import by its name. */
 function bindingReaches(reach: Reach, binding: Binding, from: string): boolean {
   return binding.kind === 'namespace'
@@ -245,31 +301,20 @@ function bindingReaches(reach: Reach, binding: Binding, from: string): boolean {
     : namedReaches(reach, binding.specifier, binding.imported, from);
 }
 
-/**
- * Follows `export default <identifier>` when that name is an import.
- * `export =` is not a marker. A property access is not a marker.
- * A name with no import is a local value.
- */
-function exportAssignmentReaches(reach: Reach, source: ParsedFile): boolean {
-  const { syntax } = source;
-  for (const statement of statementsOf(source)) {
-    if (!syntax.is(statement, 'ExportAssignment') || syntax.hasFact(statement, 'isExportEquals')) continue;
-    const expression = syntax.childOf(statement, 'expression');
-    if (expression === undefined || !syntax.is(expression, 'Identifier')) continue;
-    const binding = importBinding(source, syntax.literalTextOf(expression) ?? '');
-    if (binding && bindingReaches(reach, binding, fileNameOf(source))) return true;
-  }
-  return false;
+/** Follows `export default <identifier>` when that name is an import. A name with no import is a local value. */
+function exportAssignmentReaches(reach: Reach, facts: ModuleFacts): boolean {
+  return facts.defaults.some((name) => {
+    const binding = facts.bindings.get(name);
+    return binding !== undefined && bindingReaches(reach, binding, facts.fileName);
+  });
 }
 
 /** One `export { a as b } from 'x'` or `export { a as b }` element that exports `imported`: where it leads. */
-function exportedElementReaches(reach: Reach, source: ParsedFile, specifier: string | undefined, element: Node): boolean {
-  const original = originalName(source.syntax, element);
+function exportedElementReaches(reach: Reach, facts: ModuleFacts, specifier: string | undefined, original: string | undefined): boolean {
   if (original === undefined) return false;
-  const from = fileNameOf(source);
-  if (specifier) return namedReaches(reach, specifier, original, from);
-  const binding = importBinding(source, original);
-  return binding !== undefined && bindingReaches(reach, binding, from);
+  if (specifier) return namedReaches(reach, specifier, original, facts.fileName);
+  const binding = facts.bindings.get(original);
+  return binding !== undefined && bindingReaches(reach, binding, facts.fileName);
 }
 
 /**
@@ -286,29 +331,18 @@ function namedReaches(reach: Reach, specifier: string, imported: string, from: s
   const key = `${resolved}\n${imported}`;
   if (reach.seen.has(key)) return false;
   reach.seen.add(key);
-  const source = loadFile(reach, resolved);
-  if (!source) return false;
-  if (reachedExportNames(source, reach.memo).has(imported)) return false;
-  if (imported === 'default' && exportAssignmentReaches(reach, source)) return true;
-  const { syntax } = source;
-  const fileName = fileNameOf(source);
-  for (const statement of statementsOf(source)) {
-    if (!syntax.is(statement, 'ExportDeclaration')) continue;
-    const spec = stringOf(syntax, syntax.childOf(statement, 'moduleSpecifier'));
-    const clause = syntax.childOf(statement, 'exportClause');
-    if (!clause) {
-      if (spec && namedReaches(reach, spec, imported, fileName)) return true;
-      continue;
-    }
-    if (syntax.is(clause, 'NamespaceExport')) {
-      if (!spec || nameText(syntax, syntax.childOf(clause, 'name')) !== imported) continue;
-      if (spec === NEO_SYRINGE_SPECIFIER || namespaceReaches(reach, spec, fileName)) return true;
-      continue;
-    }
-    if (!syntax.is(clause, 'NamedExports')) continue;
-    for (const element of syntax.childrenOf(clause, 'elements')) {
-      if (nameText(syntax, syntax.childOf(element, 'name')) !== imported) continue;
-      if (exportedElementReaches(reach, source, spec, element)) return true;
+  const facts = loadFile(reach, resolved);
+  if (!facts) return false;
+  if (facts.local.has(imported)) return false;
+  if (imported === 'default' && exportAssignmentReaches(reach, facts)) return true;
+  for (const { kind, specifier: spec, name, elements } of facts.reexports) {
+    if (kind === 'star') {
+      if (spec && namedReaches(reach, spec, imported, facts.fileName)) return true;
+    } else if (kind === 'namespace') {
+      if (!spec || name !== imported) continue;
+      if (spec === NEO_SYRINGE_SPECIFIER || namespaceReaches(reach, spec, facts.fileName)) return true;
+    } else if (elements.some((element) => element.name === imported && exportedElementReaches(reach, facts, spec, element.original))) {
+      return true;
     }
   }
   return false;
@@ -327,23 +361,15 @@ function namespaceReaches(reach: Reach, specifier: string, from: string): boolea
   const key = `${resolved}\n*`;
   if (reach.seen.has(key)) return false;
   reach.seen.add(key);
-  const source = loadFile(reach, resolved);
-  if (!source) return false;
-  if (exportAssignmentReaches(reach, source)) return true;
-  const { syntax } = source;
-  const fileName = fileNameOf(source);
-  for (const statement of statementsOf(source)) {
-    if (!syntax.is(statement, 'ExportDeclaration') || syntax.hasFact(statement, 'isTypeOnly')) continue;
-    const spec = stringOf(syntax, syntax.childOf(statement, 'moduleSpecifier'));
-    const clause = syntax.childOf(statement, 'exportClause');
-    if (!clause || syntax.is(clause, 'NamespaceExport')) {
-      if (spec && namespaceReaches(reach, spec, fileName)) return true;
-      continue;
-    }
-    if (!syntax.is(clause, 'NamedExports')) continue;
-    for (const element of syntax.childrenOf(clause, 'elements')) {
-      if (syntax.hasFact(element, 'isTypeOnly')) continue;
-      if (exportedElementReaches(reach, source, spec, element)) return true;
+  const facts = loadFile(reach, resolved);
+  if (!facts) return false;
+  if (exportAssignmentReaches(reach, facts)) return true;
+  for (const { kind, specifier: spec, typeOnly, elements } of facts.reexports) {
+    if (typeOnly) continue;
+    if (kind !== 'named') {
+      if (spec && namespaceReaches(reach, spec, facts.fileName)) return true;
+    } else if (elements.some((element) => !element.typeOnly && exportedElementReaches(reach, facts, spec, element.original))) {
+      return true;
     }
   }
   return false;
@@ -367,7 +393,7 @@ export function callsCanReachNeoSyringe(input: string | ParsedFile, fileName: st
   const source = typeof input === 'string' ? binding.parseFile(fileName, input) : input;
   const { syntax } = source;
   const bindings = collectBindings(source);
-  const reach: Reach = { binding, files, project, cache: new Map(), seen: new Set(), memo };
+  const reach: Reach = { binding, files, project, seen: new Set(), memo: memo ?? { entries: new Map() }, resolved: new Map() };
   const from = fileNameOf(source);
   let hit = false;
 

@@ -34,6 +34,8 @@ export function createSharedProcess(load: () => NativeCompiler, exits: ProcessEx
     return text;
   };
   const exists = (file: string): boolean => serving.texts?.has(key(file)) === true || (serving.files ?? diskFiles).exists(file);
+  /** The answer of `files` when it has one, else `useOS`: the process looks at the disk itself. */
+  const directoryExists = (directory: string, useOS: unknown): unknown => serving.files?.directoryExists?.(directory) ?? useOS;
   const stop = (): void => {
     const live = api;
     api = undefined;
@@ -51,7 +53,7 @@ export function createSharedProcess(load: () => NativeCompiler, exits: ProcessEx
     const { useOS, noop } = compiler.fs.serverFS;
     const client = startProcess(compiler, {
       cwd: process.cwd(),
-      fs: { readFile: readText, fileExists: exists, directoryExists: useOS, getAccessibleEntries: useOS, realpath: useOS, stat: useOS, writeFile: noop, removeFile: noop },
+      fs: { readFile: readText, fileExists: exists, directoryExists: (directory: string) => directoryExists(directory, useOS), getAccessibleEntries: useOS, realpath: useOS, stat: useOS, writeFile: noop, removeFile: noop },
     });
     api = client;
     // The process is a child of this one: it ends with it, whoever forgot to close the binding.

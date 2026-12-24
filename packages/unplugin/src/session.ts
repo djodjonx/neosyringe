@@ -89,7 +89,11 @@ export interface SessionState extends TransformState {
   containersAnalysed?: number;
   /** Parses the import filter did. A module is counted again when its text changes. */
   filterParses?: number;
-  /** Modules the import filter already parsed for this plugin instance. Cleared when the session closes. */
+  /** Module resolutions the import filter asked of the compiler. A kept one that still holds is not asked again. */
+  filterResolutions?: number;
+  /** The (specifier, importer, options) of each of those resolutions: a pair asked twice is named. */
+  filterResolutionPairs?: string[];
+  /** What the import filter keeps for this plugin instance. Cleared when the session closes, except on esbuild. */
   filterMemo?: FilterMemo;
   /** Lib and declaration SourceFiles for this plugin instance only. */
   declarationSources: SourceStore;

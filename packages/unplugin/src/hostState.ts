@@ -81,6 +81,8 @@ export function createHost(options: HostOptions, framework: string): PluginHost 
       filesParsed: 0,
       graphsBuilt: 0,
       filterParses: 0,
+      filterResolutions: 0,
+      filterResolutionPairs: [],
       declarationSources: new Map(),
       // esbuild rebuilds on one instance with no hook that ends a build for good: its sources outlive each session.
       projectSources: framework === 'esbuild' ? new Map() : undefined,
@@ -117,6 +119,10 @@ export function ensureFilterMemo(state: SessionState): FilterMemo {
     onParse() {
       state.filterParses = (state.filterParses ?? 0) + 1;
     },
+    onResolve(pair) {
+      state.filterResolutions = (state.filterResolutions ?? 0) + 1;
+      (state.filterResolutionPairs ??= []).push(pair);
+    },
   };
   state.filterMemo = created;
   return created;
@@ -150,7 +156,8 @@ export function textsOf(host: PluginHost, environment: string | undefined): Map<
 
 export function closeSession(host: PluginHost, declarations: 'keep' | 'free'): void {
   closeProjectSession(host.state, declarations);
-  host.state.filterMemo = undefined;
+  // What the filter keeps is checked against the disk before reuse: esbuild, which rebuilds after this, keeps it.
+  if (declarations === 'free' || host.state.projectSources === undefined) host.state.filterMemo = undefined;
   host.sourceTexts.clear();
   host.dependents.clear();
 }

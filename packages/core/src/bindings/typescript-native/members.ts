@@ -143,6 +143,22 @@ function firstModuleSpecifier(file: NativeFile): NativeNode | undefined {
 }
 
 /**
+ * `files` with every file but a `package.json` read as empty: the program of a resolution would otherwise load every file the
+ * resolved module imports. A file that is not there stays not there.
+ */
+function withoutSources(files: SourceFiles): SourceFiles {
+  const { directoryExists } = files;
+  return {
+    read: (fileName) => {
+      if (path.basename(fileName) === 'package.json') return files.read(fileName);
+      return files.exists(fileName) ? '' : undefined;
+    },
+    exists: (fileName) => files.exists(fileName),
+    ...(directoryExists === undefined ? {} : { directoryExists: (name: string) => directoryExists.call(files, name) }),
+  };
+}
+
+/**
  * `resolveModule` of the port: the process resolves the one import of a text served beside `fromFile`, with the extension of
  * `fromFile` so the module format is read the same way.
  */
@@ -157,7 +173,7 @@ export function resolveModule(
   const extension = path.extname(from);
   const probe = `${path.posix.dirname(from)}/${PROBE_NAME}${SCRIPT_EXTENSIONS.has(extension) ? extension : '.ts'}`;
   const texts = new Map([[probe, `import ${JSON.stringify(specifier)};\n`]]);
-  return host.shared.run('binding.resolveModule', { files, texts }, (api) => {
+  return host.shared.run('binding.resolveModule', { files: withoutSources(files ?? diskFiles), texts }, (api) => {
     // A probe read as JavaScript has no source file without `allowJs`, and nothing would resolve from it.
     const javaScript = JAVASCRIPT_EXTENSIONS.includes(extension) ? { allowJs: true } : {};
     const options = { ...(project.options as object), noLib: true, types: [], ...javaScript };

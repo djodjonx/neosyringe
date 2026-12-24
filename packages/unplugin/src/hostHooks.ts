@@ -117,6 +117,8 @@ export function startBuild(host: PluginHost, context: object | undefined, inputO
   host.flags.transformFailed = false;
   // One revalidation of every file per build: the watcher events are not trusted alone.
   revalidateSessions(host.state);
+  const resolutions = host.state.filterMemo?.resolutions;
+  if (resolutions) resolutions.build += 1;
 }
 
 /** Adds the findings of one environment to the lists. The same finding is reported once. */
@@ -174,6 +176,8 @@ function forgetDeletedFile(host: PluginHost, id: string): void {
 export function handleWatchChange(host: PluginHost, context: object, id: string, change: { event: Parameters<typeof applyWatchChange>[2] }): void {
   host.flags.watching = true;
   if (change.event === 'delete') forgetDeletedFile(host, id);
+  // A file that appears or goes can change an answer in a folder no lookup named.
+  if (change.event !== 'update') host.state.filterMemo?.resolutions?.kept.clear();
   applyWatchChange(host.state, normalizeModuleId(id), change.event, rootDir(host), host.project);
   // Vite runs watchChange before hotUpdate, and also when hmr is false
   // (packages/unplugin/node_modules/vite/dist/node/chunks/node.js:24955, :24979).
