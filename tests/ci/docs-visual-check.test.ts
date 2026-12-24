@@ -84,4 +84,19 @@ describe('docs visual check wiring', () => {
     expect(listed.stdout).toContain('tests/ci/docs-visual-check.test.ts');
     expect(listed.stdout).not.toContain('tests/docs-visual');
   }, 60_000);
+
+  it('the Docs job runs the page of the extension in the Chromium it installed, apart from the unit suite', () => {
+    expect(scripts()['test:webview']).toBe('pnpm --filter neosyringe-vscode run test:webview');
+    const steps = docsSteps();
+    const install = steps.findIndex((step) => (step.run ?? '').startsWith('pnpm exec playwright install'));
+    expect(steps.findIndex((step) => step.run === 'pnpm test:webview')).toBeGreaterThan(install);
+    const extension = path.join(root, 'packages/vscode-extension');
+    const files = (...args: string[]): string => {
+      const listed = spawnSync('pnpm', ['exec', 'vitest', 'list', '--filesOnly', ...args], { cwd: extension, encoding: 'utf8' });
+      expect(listed.status, listed.stderr).toBe(0);
+      return listed.stdout;
+    };
+    expect(files()).not.toContain('tests/webview');
+    expect(files('--config', 'vitest.webview.config.ts').trim()).toBe('tests/webview/container-map.test.ts');
+  }, 60_000);
 });
