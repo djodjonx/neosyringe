@@ -1,5 +1,5 @@
-import type { Cat } from '../domain/cat.entity';
-import type { ICatRepository } from '../domain/i-cat-repository';
+import type { Cat } from '../domain/cat.entity.js';
+import type { ICatRepository } from '../domain/i-cat-repository.js';
 
 export class InMemoryCatRepository implements ICatRepository {
   private store = new Map<string, Cat>();

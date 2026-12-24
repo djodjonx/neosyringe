@@ -190,7 +190,7 @@ Result: 0 error, 0 warning, 1 unknown. Exit code 0. Unknown means doctor could n
 
 ## `neosyringe-tsc-guard`
 
-A command of `@djodjonx/neosyringe-plugin`. It checks the version of the `typescript` that Node resolves for the plugin against the supported range. It takes no flag, and reads no tsconfig and no source. Put it before `tsc` in the build script: on TypeScript 7, `tsc` loads no ts-patch transformer, so this check is what stops the build.
+A command of `@djodjonx/neosyringe-plugin`. It checks the version of the `typescript` that Node resolves for the plugin against the supported range, then that ts-patch patched it: `lib/_tsc.js`, which `tsc` loads, and `lib/typescript.js`, which `nest build` loads. ts-patch need not be installed for the answer. It takes no flag, and reads no tsconfig and no source. Put it before `tsc` in the build script: on TypeScript 7, `tsc` loads no ts-patch transformer, so this check is what stops the build. On 5.9 and 6.0, `neosyringe-tsc-guard` also stops a compiler that is not patched, which would exit 0 and emit a program that throws at start.
 
 ```json
 { "scripts": { "build": "neosyringe-tsc-guard && tsc" } }
@@ -198,7 +198,8 @@ A command of `@djodjonx/neosyringe-plugin`. It checks the version of the `typesc
 
 | Installed TypeScript | Exit | On stderr |
 |----------------------|------|-----------|
-| a release of 5.9 or 6.0 in the supported range, such as `5.9.3` or `6.0.3` | 0 | Nothing |
-| a pre-release below TypeScript 7, such as `6.1.0-beta` | 0 | A warning on stderr: the version cannot be compared with the range |
+| a release of 5.9 or 6.0 in the supported range, patched by ts-patch, such as `5.9.3` or `6.0.3` | 0 | Nothing |
+| a pre-release below TypeScript 7, patched by ts-patch, such as `6.1.0-beta` | 0 | A warning on stderr: the version cannot be compared with the range |
+| one of the two rows above, not patched by ts-patch | 1 | The version found, the ts-patch major to install (`ts-patch@3` for TypeScript 5.9, `ts-patch@4` otherwise) and the command that patches: `npx ts-patch install`. A pre-release keeps its warning first |
 | `7.1.2` and later 7.1 patches | 1 | `NEO_TYPESCRIPT_UNSUPPORTED`, which names the bundler plugin and `neosyringe-check build` |
 | any other version outside the range, a pre-release of TypeScript 7 or later included, such as `6.1.0`, `7.0.2`, `7.1.0-beta` or `7.2.0-dev.20261217.1` | 1 | `NEO_TYPESCRIPT_UNSUPPORTED`, with the supported range and the command that installs it |

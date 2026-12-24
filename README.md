@@ -205,7 +205,7 @@ module.exports = {
 </details>
 
 <details>
-<summary><strong>Rspack</strong> (NestJS 12+'s default builder)</summary>
+<summary><strong>Rspack</strong></summary>
 
 ```javascript
 const { neoSyringePlugin } = require('@djodjonx/neosyringe-plugin');
@@ -243,7 +243,7 @@ pnpm add -D @djodjonx/neosyringe-cli typescript@~7.1.2  # TypeScript 7.1
 }
 ```
 
-Add to `package.json` scripts so ts-patch patches TypeScript on install, and so `neosyringe-tsc-guard` stops the build on a TypeScript outside the supported range:
+Add to `package.json` scripts so ts-patch patches TypeScript on install, and so `neosyringe-tsc-guard` stops the build on a TypeScript outside the supported range, or on one that ts-patch has not patched:
 
 ```json
 {

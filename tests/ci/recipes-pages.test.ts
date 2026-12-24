@@ -203,14 +203,14 @@ describe('Recipes pages (#184)', () => {
       devDependencies: Record<string, string>;
     };
     const plain = page.replace(/`/g, '');
-    expect(pkg.scripts.build).toBe('nest build');
+    expect(pkg.scripts.build).toBe('neosyringe-tsc-guard && nest build');
     expect(plain).toContain(pkg.scripts.build);
     expect(pkg.scripts.prepare).toBe('ts-patch install -s');
     expect(plain).toContain(pkg.scripts.prepare);
     expect(pkg.devDependencies['ts-patch']).toBeDefined();
     expect(plain).toContain('ts-patch');
-    expect(plain).toContain(`NestJS ${pkg.dependencies['@nestjs/core']?.replace(/\.\d+\.\d+$/, '')}`);
-    expect(plain).toContain(`TypeScript ${pkg.devDependencies.typescript}`);
+    expect(plain).toContain(`NestJS ${pkg.dependencies['@nestjs/core']?.replace(/^\^(\d+)\.\d+\.\d+$/, '$1')}`);
+    expect(plain).toContain(`TypeScript ${pkg.devDependencies.typescript?.replace(/^~(\d+\.\d+)\.\d+$/, '$1')}`);
     expect(page).toMatch(/\]\((?:\.\.\/|\/)guide\/setup\/tsc(?:\.md)?[)#]/);
     expect(headings(page).filter((entry) => /rspack/i.test(entry.text))).toEqual([]);
   });
