@@ -96,6 +96,14 @@ function walk(dir: string, found: string[], depth: number): void {
 }
 
 /**
+ * The projects of `tsconfigs`, each once. A tsconfig that lists no file and references others stands for them: it is the
+ * root of the Vite and Nuxt templates.
+ */
+export function analyseProjects(tsconfigs: readonly string[], workspaceRoot: string, chosen: SelectedBinding = selectBinding()): AnalysisResult[] {
+  return tsconfigs.map((tsconfig) => analyseProject(tsconfig, workspaceRoot, undefined, chosen));
+}
+
+/**
  * One project. A throw or a tsconfig diagnostic becomes `error`.
  * TS18003 ("No inputs were found") stays an empty file list: the project is skipped, as today.
  */
