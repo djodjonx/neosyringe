@@ -864,6 +864,16 @@ A cancelled initialization has no code of its own either. `initialize({ signal }
 
 Observation adds no code. An event of a failed operation carries `errorCode` only when the error the application threw has a string `code` that matches `NEO_[A-Z0-9_]+`, for example a factory that throws an error with `code: 'NEO_PAYMENT_REFUSED'`; any other error ends the operation with `outcome: 'error'` and no code. The event never carries the message or the stack. See [Observability](/api/types#what-an-event-holds).
 
+### The build plugin is missing
+
+```text
+NeoSyringe: useInterface<T>() called at runtime. The build plugin is missing.
+```
+
+**Cause:** The code runs without the build plugin. The plugin is missing from the build config, or from the config of the test runner.
+
+**Fix:** Add the plugin to the config that runs the code: the build config, and `vitest.config.ts` for the tests. See [Testing](/guide/testing).
+
 ### Provider does not implement the interface
 
 ```

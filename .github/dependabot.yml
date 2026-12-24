@@ -3,7 +3,8 @@
 # Contract: tests/ci/dependabot.test.ts.
 version: 2
 updates:
-  # The setup examples are built with the bundlers of packages/unplugin: one pull request moves both.
+  # The setup examples are built with the bundlers of packages/unplugin: one pull request moves both. Vitest runs one of them
+  # and the suites of the repository, with its coverage package at the same version.
   - package-ecosystem: npm
     directories:
       - /
@@ -24,6 +25,8 @@ updates:
       - dependency-name: '@rspack/core'
       - dependency-name: esbuild
       - dependency-name: esbuild-loader
+      - dependency-name: vitest
+      - dependency-name: '@vitest/coverage-v8'
     groups:
       bundlers:
         patterns: ['*']

@@ -137,6 +137,21 @@ await container.destroy();
 - **Multiple containers in one file each get their own generated class**, uniquified by a hash — not by the `name` field. `name` only sets the display label used in error messages; it's optional and has no effect on correctness.
 - **`useContainer` shares instances** (the child resolves the parent's actual singleton). **`extends` / `definePartialConfig` shares recipes** (each container gets its own independent instances). Pick based on whether you need shared state or just shared boilerplate.
 
+## Testing with Vitest
+
+The test runner needs the build plugin too. `vitest.config.ts`:
+
+```typescript
+import { neoSyringePlugin } from '@djodjonx/neosyringe-plugin';
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  plugins: [neoSyringePlugin.vite({ testOverrides: true })],
+});
+```
+
+`testOverrides: true` turns on `override`, `overrideMany` and `clearOverrides`. Await each of them. Jest is not supported.
+
 ## Troubleshooting — Error Text → Cause → Fix
 
 | Error (verbatim, key part) | Cause | Fix |
@@ -152,6 +167,7 @@ await container.destroy();
 | `NEO_MULTI_REQUIRES_RESOLVE_ALL: Constructor parameter 'p' of 'C' takes 'X', which only has multi: true registrations...` | A required constructor parameter is typed with a token that only has `multi: true` registrations: it would receive `undefined` | Register `X` once without `multi: true`, or read every contribution with `resolveAll(X)`. An optional parameter (`p?: X`) is not refused |
 | `defineBuilderConfig() must be assigned to a variable...` | A bare `return defineBuilderConfig({...})` with no intermediate variable | `const container = defineBuilderConfig({...}); return container;` |
 | `NeoServiceNotFoundError: [Name] Service not found or token not registered: X` (at **runtime**, not build time) | You resolved a token that isn't registered in that specific container (or its parent/legacy chain) | Check you're resolving from the right container; confirm the token is actually registered there |
+| `NeoSyringe: useInterface<T>() called at runtime. The build plugin is missing.` (at **runtime**) | The code runs without the build plugin: it is missing from the build config, or from the test config | Add the plugin to the config that runs the code: the build config, and `vitest.config.ts` for the tests |
 
 ## Full Documentation
 
