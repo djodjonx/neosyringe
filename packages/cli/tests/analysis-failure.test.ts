@@ -34,7 +34,8 @@ const OTHER = [
   '',
 ].join('\n');
 
-const OTHER_COLUMN = OTHER.split('\n')[2]!.indexOf('{ token: Repo }') + 1;
+// The error of `other.ts` is at the import that names no module.
+const OTHER_COLUMN = OTHER.split('\n')[1]!.indexOf("'./not-written-yet'") + 1;
 
 const VALID_A = [
   "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
@@ -109,7 +110,7 @@ describe('analysis failures on the command line', { timeout: TEST_TIMEOUT }, () 
     const root = project({ 'src/container.ts': CONTAINER, 'src/other.ts': OTHER });
     const ran = check(root, []);
     expect(ran.status).toBe(1);
-    expect(ran.stderr).toContain(`src/other.ts:3:${OTHER_COLUMN} error NEO_TOKEN_UNSUPPORTED`);
+    expect(ran.stderr).toContain(`src/other.ts:2:${OTHER_COLUMN} error NEO_TOKEN_UNSUPPORTED`);
     expect(ran.stderr).toContain('src/container.ts:4:');
   });
 
@@ -125,7 +126,7 @@ describe('analysis failures on the command line', { timeout: TEST_TIMEOUT }, () 
     expect(report.errors.map((error) => error.code).sort()).toEqual(['NEO_MISSING_PROVIDER', 'NEO_TOKEN_UNSUPPORTED']);
     const unresolved = report.errors.find((error) => error.file === 'src/other.ts');
     if (unresolved === undefined) throw new Error('other.ts entry missing');
-    expect(unresolved.line).toBe(3);
+    expect(unresolved.line).toBe(2);
     expect(unresolved.column).toBe(OTHER_COLUMN);
     expect(report.fatal).toBeUndefined();
   });

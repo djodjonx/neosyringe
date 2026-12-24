@@ -1,3 +1,4 @@
+import { rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import * as ts from 'typescript';
@@ -230,6 +231,24 @@ describe('an import of a tsconfig project that names no module', () => {
       'NEO_CONFIG_UNSUPPORTED: an extends element must be written inline in defineBuilderConfig. '
       + 'Share registrations with definePartialConfig and list the partial in extends.',
     ]);
+
+    // A package the compiler does not find: the markers are not needed imports, only what they are given is.
+    const marked = [
+      "import { defineBuilderConfig, useInterface, useProperty } from '@djodjonx/neosyringe';",
+      'interface ILog {}',
+      'class Impl {}',
+      'export const App = defineBuilderConfig({',
+      '  injections: [',
+      '    { token: useInterface<ILog>(), provider: Impl },',
+      "    { token: useProperty<string>(Impl, 'name'), provider: () => 'x', useFactory: true, dependencies: [] },",
+      '  ],',
+      '});',
+      '',
+    ].join('\n');
+    const unfound = writeProject({ 'src/logger.ts': LOGGER, 'src/needed.ts': NEEDED, 'src/container.ts': marked });
+    rmSync(path.join(unfound, 'node_modules'), { recursive: true });
+
+    expectOnBoth(unfound, [NEEDED_ERROR]);
   }, TIMEOUT);
 
   it('untyped', () => {
