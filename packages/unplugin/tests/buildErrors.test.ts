@@ -1,4 +1,7 @@
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { AnalysisError } from '@djodjonx/neosyringe-core/analyzer';
 import { formatBuildErrors } from '../src/buildErrors';
@@ -60,6 +63,21 @@ describe('formatBuildErrors', () => {
       'Dependency chain: NeedsOther -> IOther',
       "Fix: Register 'IOther' in the same container as 'NeedsOther', in a parent container (useContainer) or in an extended partial.",
     ].join('\n'));
+  });
+
+  // Windows gives one folder two names (`RUNNER~1` is `runneradmin`), and Vite 8.4 passes its root by the other one than the
+  // program. A disk that ignores case gives two names too, on macOS as well.
+  it.runIf(existsSync(fileURLToPath(import.meta.url).toUpperCase()))('formatBuildErrors names the file below the root when the two are named differently', () => {
+    const root = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'neo-names-')));
+    try {
+      mkdirSync(path.join(root, 'src'));
+      writeFileSync(path.join(root, 'src/container.ts'), '');
+      const other = path.join(path.dirname(root), path.basename(root).toUpperCase(), 'src/container.ts');
+      const error = DUPLICATE();
+      expect(formatBuildErrors([{ ...error, origin: { ...error.origin, file: other } }], root)).toMatch(/^src\/container\.ts:/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('formatBuildErrors prints an error without code', () => {
