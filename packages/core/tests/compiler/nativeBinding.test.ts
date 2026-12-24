@@ -1,5 +1,5 @@
 import type { ChildProcess, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -122,6 +122,39 @@ interface Ending {
 }
 
 describe('the native binding', () => {
+  it('reads package.json and no source text', async () => {
+    const root = project({
+      'main.ts': "import { a } from 'pkg';\nexport const b = a;\n",
+      'node_modules/pkg/package.json': JSON.stringify({ name: 'pkg', type: 'module', exports: { '.': './index.ts' } }),
+      'node_modules/pkg/index.ts': "export * from './more';\n",
+      'node_modules/pkg/more.ts': 'export const a = 1;\n',
+    });
+    const native = await openNative();
+    const reads: string[] = [];
+    const files = {
+      read: (file: string) => {
+        reads.push(file);
+        return existsSync(file) ? readFileSync(file, 'utf8') : undefined;
+      },
+      exists: (file: string) => existsSync(file) && statSync(file).isFile(),
+    };
+    try {
+      const resolved = native.resolveProject({ cwd: root, fallback: true });
+      const found = native.resolveModule('pkg', `${root}/main.ts`, resolved, files);
+      expect({
+        found,
+        manifest: reads.includes(`${root}/node_modules/pkg/package.json`),
+        others: reads.filter((file) => !file.endsWith('/package.json')),
+      }).toEqual({
+        found: createClassicBinding(ts).resolveModule('pkg', `${root}/main.ts`, { options: createClassicBinding(ts).defaultOptions() }, files),
+        manifest: true,
+        others: [],
+      });
+    } finally {
+      native.close();
+    }
+  });
+
   it('every member answers on native', async () => {
     const compiler = await nativeCompiler();
     const native = await openNative();

@@ -3,9 +3,10 @@
 //   node plugin-on-ts71-child.mjs <scenario> '<json arguments>'
 // Scenarios: `build`, `failure`, `watch` (the compiler processes and the output), `golden` (the plugin and the analyzer on cases),
 // `rollupWatch` (a Rollup watch whose session process is killed), `esbuild` (an esbuild build and the error it stops with),
-// `serve` (a Vite dev server over HTTP, and every module reached from one URL).
+// `serve` (a Vite dev server over HTTP, and every module reached from one URL), `library` (an esbuild context or a Rollup watch
+// rebuilt once per step, with what the import filter resolved and parsed in each build).
 import childProcess, { execFileSync } from 'node:child_process';
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const [scenario = '', raw = '{}'] = process.argv.slice(2);
@@ -406,7 +407,157 @@ async function serve() {
   }
 }
 
-const scenarios = { build: () => buildOrFail(false), failure: () => buildOrFail(true), watch, golden, rollupWatch, esbuild: esbuildBuild, serve };
+/** The changes of one step: files written, then package links retargeted. A step without changes rebuilds as is. */
+function applyStep(step) {
+  for (const [file, text] of Object.entries(step.write ?? {})) {
+    mkdirSync(path.dirname(path.join(args.project, file)), { recursive: true });
+    writeFileSync(path.join(args.project, file), text);
+  }
+  for (const [link, target] of Object.entries(step.link ?? {})) {
+    mkdirSync(path.dirname(path.join(args.project, link)), { recursive: true });
+    rmSync(path.join(args.project, link), { force: true });
+    symlinkSync(path.join(args.project, target), path.join(args.project, link), 'dir');
+  }
+}
+
+/** What the filter did since the last call, read on the state of the plugin, and the files the transform ran on. */
+function filterMeter(stateOf, ids) {
+  const before = { resolutions: 0, parses: 0, pairs: 0 };
+  return (outcome) => {
+    const state = stateOf() ?? {};
+    const pairs = state.filterResolutionPairs ?? [];
+    const built = pairs.slice(before.pairs);
+    const report = {
+      ...outcome,
+      resolutions: state.filterResolutions === undefined ? 'no counter' : state.filterResolutions - before.resolutions,
+      parses: (state.filterParses ?? 0) - before.parses,
+      duplicates: built.filter((pair, index) => built.indexOf(pair) !== index),
+      ids: [...new Set(ids.splice(0))].sort(),
+    };
+    Object.assign(before, { resolutions: state.filterResolutions ?? 0, parses: state.filterParses ?? 0, pairs: pairs.length });
+    return report;
+  };
+}
+
+const stateOfPlugin = (plugin) => plugin[Object.getOwnPropertySymbols(plugin).find((symbol) => symbol.description === 'neoSyringe.sessionState')];
+
+async function esbuildSteps() {
+  const { neoSyringePlugin } = await import('@djodjonx/neosyringe-plugin');
+  const { createEsbuildPlugin } = await import('unplugin');
+  const { context } = await import('esbuild');
+  const raw = neoSyringePlugin.raw({ project: path.join(args.project, 'tsconfig.json') }, { framework: 'esbuild' });
+  const ids = [];
+  const transform = raw.transform;
+  raw.transform = function observed(code, id) {
+    ids.push(path.basename(id));
+    return transform.call(this, code, id);
+  };
+  const meter = filterMeter(() => stateOfPlugin(raw), ids);
+  const built = await context({
+    absWorkingDir: args.project,
+    entryPoints: [args.entry],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    logLevel: 'silent',
+    resolveExtensions: ['.ts', '.tsx', '.js'],
+    external: ['@djodjonx/neosyringe'],
+    plugins: [createEsbuildPlugin(() => raw)()],
+  });
+  const builds = [];
+  try {
+    for (const step of [{}, ...(args.steps ?? [])]) {
+      applyStep(step);
+      try {
+        const out = await built.rebuild();
+        builds.push(meter({ failed: false, output: out.outputFiles.map((file) => file.text).join('\n') }));
+      } catch (error) {
+        builds.push(meter({ failed: true, output: String(error instanceof Error ? error.message : error) }));
+      }
+    }
+  } finally {
+    await built.dispose();
+  }
+  return { ...(await selection()), builds };
+}
+
+/** Rollup reads neither `.ts` specifiers nor a package: the two forms the projects of these tests use. */
+const resolveTypeScript = {
+  name: 'resolve-typescript',
+  resolveId(source, importer) {
+    if (importer === undefined || source.startsWith('@djodjonx/')) return null;
+    if (source.startsWith('.')) return `${path.resolve(path.dirname(importer), source)}.ts`;
+    return path.join(args.project, 'node_modules', source, 'index.ts');
+  },
+  // Every module goes through `transform` again, the cached ones too.
+  shouldTransformCachedModule: () => true,
+};
+
+async function rollupSteps() {
+  const { neoSyringePlugin } = await import('@djodjonx/neosyringe-plugin');
+  const { watch: watchBundle } = await import('rollup');
+  const { transformWithOxc } = await import('vite');
+  const plugin = neoSyringePlugin.rollup({ project: path.join(args.project, 'tsconfig.json') });
+  const ids = [];
+  const transform = plugin.transform;
+  const observed = function observed(code, id) {
+    ids.push(path.basename(id));
+    return (typeof transform === 'function' ? transform : transform.handler).call(this, code, id);
+  };
+  plugin.transform = typeof transform === 'function' ? observed : { ...transform, handler: observed };
+  const strip = {
+    name: 'strip-types',
+    async transform(code, id) {
+      const out = await transformWithOxc(code, id);
+      return { code: out.code, map: out.map };
+    },
+  };
+  const bundle = path.join(args.project, 'dist', 'out.js');
+  const meter = filterMeter(() => stateOfPlugin(plugin), ids);
+  let last;
+  let ended = () => {};
+  const nextEnd = (ms) => new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), ms);
+    ended = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+  });
+  const first = nextEnd(120_000);
+  const watcher = watchBundle({
+    input: path.join(args.project, args.entry),
+    external: [/^@djodjonx\/neosyringe/],
+    plugins: [resolveTypeScript, plugin, strip],
+    output: { file: bundle, format: 'es' },
+    watch: { clearScreen: false },
+  });
+  watcher.on('event', (event) => {
+    if (event.code === 'BUNDLE_END') last = { failed: false, output: readFileSync(bundle, 'utf8') };
+    if (event.code === 'ERROR') last = { failed: true, output: String(event.error?.message) };
+    if (event.code === 'BUNDLE_END' || event.code === 'ERROR') void event.result?.close();
+    if (event.code === 'END') ended();
+  });
+  const builds = [];
+  try {
+    await first;
+    builds.push(meter(last));
+    for (const step of args.steps ?? []) {
+      // The watcher misses a write made before it scanned the file: the write is repeated until a build answers it.
+      let answered = false;
+      for (let round = 0; round < 60 && !answered; round += 1) {
+        const end = nextEnd(2_000);
+        applyStep(step);
+        answered = (await end) && (step.until === undefined || last.output.includes(step.until));
+      }
+      builds.push(answered ? meter(last) : meter({ failed: true, output: 'no build answered the step' }));
+    }
+  } finally {
+    await watcher.close();
+  }
+  return { ...(await selection()), builds };
+}
+
+const scenarios = { build: () => buildOrFail(false), failure: () => buildOrFail(true), watch, golden, rollupWatch, esbuild: esbuildBuild, serve, library: () => (args.tool === 'rollup' ? rollupSteps() : esbuildSteps()) };
 
 let result;
 try {
