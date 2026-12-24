@@ -35,3 +35,15 @@ it('deno rule', () => {
 
   expect(missing).toEqual([]);
 });
+
+/** The `## Limits` of the Deno setup page, each line of prose as written. */
+const limits = (): string => sectionOf('docs/guide/setup/deno.md', '## Limits');
+
+it('deno build bundles npm only', () => {
+  expect(limits()).toContain('The build bundles npm packages only.');
+});
+
+it('deno limit of a new release', () => {
+  expect(limits()).toContain('For 24 hours after a release, the install gives the previous version: wait a day, or set `"minimumDependencyAge": "0"` in `deno.json` and run `deno install`.');
+  expect(readFileSync(path.join(root, 'docs/guide/setup/deno.md'), 'utf8'), 'no exclude list').not.toContain('exclude');
+});
