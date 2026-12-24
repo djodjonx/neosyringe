@@ -42,6 +42,13 @@ it('the package lists no source map', () => {
   expect(lines.some((line) => line.endsWith('.map'))).toBe(false);
 }, 30_000);
 
+it('the package has the page of the panel and no graph library', () => {
+  const vsce = path.join(packageRoot, 'node_modules/@vscode/vsce/vsce');
+  const result = spawnSync(process.execPath, [vsce, 'ls', '--no-dependencies'], { cwd: packageRoot, encoding: 'utf8', timeout: 25_000, stdio: ['ignore', 'pipe', 'pipe'] });
+  const media = result.stdout.split(/\r?\n/).map((line) => line.replaceAll('\\', '/')).filter((line) => line.startsWith('media/'));
+  expect(media.sort()).toEqual(['media/codicon.ttf', 'media/map.css', 'media/map.js']);
+}, 30_000);
+
 it('dist/extension.js holds no compiler and is under 50,000 bytes', () => {
   const file = path.join(packageRoot, 'dist/extension.js');
   expect(underLimit(statSync(file).size)).toBe(true);
