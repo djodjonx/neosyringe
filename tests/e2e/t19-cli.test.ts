@@ -98,51 +98,75 @@ describe('T19 CLI end to end', () => {
     expect(JSON.parse(result.stdout).schemaVersion).toBe(1);
   });
 
-  it('T19 --json with --retention-report <path> writes the file and still validates', () => {
-    const target = path.join(badDir, 'out', 'retention.json');
-    const result = run(badDir, ['--json', '--retention-report', target]);
-    const report = JSON.parse(result.stdout);
+  describe('T19 --json with --retention-report <path> writes the file and still validates', () => {
+    it('failing project: writes the file and exits 1', () => {
+      const target = path.join(badDir, 'out', 'retention.json');
+      const result = run(badDir, ['--json', '--retention-report', target]);
+      const report = JSON.parse(result.stdout);
 
-    expect(result.status).toBe(1);
-    expect(report.schemaVersion).toBe(1);
-    expect(report.ok).toBe(false);
-    expect(report.errors[0]).toMatchObject({ code: 'NEO_MISSING_PROVIDER', severity: 'error', containerName: 'E2eNeedy', containerFile: 'src/app.ts' });
-    expect(JSON.parse(readFileSync(target, 'utf8')).schemaVersion).toBe(1);
+      expect(result.status).toBe(1);
+      expect(report.schemaVersion).toBe(1);
+      expect(report.ok).toBe(false);
+      expect(report.errors[0]).toMatchObject({ code: 'NEO_MISSING_PROVIDER', severity: 'error', containerName: 'E2eNeedy', containerFile: 'src/app.ts' });
+      expect(JSON.parse(readFileSync(target, 'utf8')).schemaVersion).toBe(1);
+    });
 
-    const clean = run(goodDir, ['--json', '--retention-report', path.join(goodDir, 'r.json')]);
-    expect(clean.status).toBe(0);
-    expect(JSON.parse(clean.stdout)).toMatchObject({ schemaVersion: 1, ok: true });
+    it('clean project: exits 0 with ok true', () => {
+      const clean = run(goodDir, ['--json', '--retention-report', path.join(goodDir, 'r.json')]);
+
+      expect(clean.status).toBe(0);
+      expect(JSON.parse(clean.stdout)).toMatchObject({ schemaVersion: 1, ok: true });
+    });
   });
 
-  it('T19 --explain is exclusive and dangling flags are usage errors', () => {
-    const withGraph = run(goodDir, ['--explain', 'E2eRepo', '--graph', 'g.html']);
-    const asJson = run(goodDir, ['--json', '--explain', 'E2eRepo', '--mermaid']);
-    const noToken = run(goodDir, ['--explain']);
-    const alone = run(goodDir, ['--container', 'E2eGood']);
-    const twoDocuments = run(goodDir, ['--json', '--retention-report']);
+  describe('T19 --explain is exclusive and dangling flags are usage errors', () => {
+    it.each([
+      ['--explain with --graph', ['--explain', 'E2eRepo', '--graph', 'g.html']],
+      ['--explain without a token', ['--explain']],
+      ['--container without --explain', ['--container', 'E2eGood']],
+    ])('%s exits 2 with an empty stdout', (_case, args) => {
+      const result = run(goodDir, args);
 
-    for (const result of [withGraph, noToken, alone]) {
       expect(result.status).toBe(2);
       expect(result.stdout).toBe('');
-    }
-    expect(asJson.status).toBe(2);
-    expect(JSON.parse(asJson.stdout)).toMatchObject({ schemaVersion: 1, ok: false });
-    expect(JSON.parse(asJson.stdout).fatal).toContain('--explain');
-    expect(twoDocuments.status).toBe(2);
-    expect(JSON.parse(twoDocuments.stdout).fatal).toContain('--retention-report');
-    // Five CLI launches in a row: slow on Windows, 3776 ms on main against the 5000 ms default.
-  }, 30_000);
+    });
 
-  it('T19 --explain exits 0, 1 for an absent token, 1 for an unknown container', () => {
-    const found = run(goodDir, ['--explain', 'E2eRepo', '--json']);
-    const absent = run(goodDir, ['--explain', 'NoSuchToken', '--json']);
-    const unknown = run(goodDir, ['--explain', 'E2eRepo', '--container', 'NoSuchContainer', '--json']);
+    it('--json --explain with --mermaid reports the fatal as JSON', () => {
+      const asJson = run(goodDir, ['--json', '--explain', 'E2eRepo', '--mermaid']);
 
-    expect(found.status).toBe(0);
-    expect(JSON.parse(found.stdout).results[0]).toMatchObject({ found: true, cause: 'dependency-of', path: ['E2eService', 'E2eRepo'] });
-    expect(absent.status).toBe(1);
-    expect(unknown.status).toBe(1);
-    expect(JSON.parse(unknown.stdout).results[0]).toMatchObject({ found: false, containerFound: false, container: 'NoSuchContainer' });
+      expect(asJson.status).toBe(2);
+      expect(JSON.parse(asJson.stdout)).toMatchObject({ schemaVersion: 1, ok: false });
+      expect(JSON.parse(asJson.stdout).fatal).toContain('--explain');
+    });
+
+    it('--json with a bare --retention-report is two documents', () => {
+      const twoDocuments = run(goodDir, ['--json', '--retention-report']);
+
+      expect(twoDocuments.status).toBe(2);
+      expect(JSON.parse(twoDocuments.stdout).fatal).toContain('--retention-report');
+    });
+  });
+
+  describe('T19 --explain exits 0, 1 for an absent token, 1 for an unknown container', () => {
+    it('a found token exits 0', () => {
+      const found = run(goodDir, ['--explain', 'E2eRepo', '--json']);
+
+      expect(found.status).toBe(0);
+      expect(JSON.parse(found.stdout).results[0]).toMatchObject({ found: true, cause: 'dependency-of', path: ['E2eService', 'E2eRepo'] });
+    });
+
+    it('an absent token exits 1', () => {
+      const absent = run(goodDir, ['--explain', 'NoSuchToken', '--json']);
+
+      expect(absent.status).toBe(1);
+    });
+
+    it('an unknown container exits 1', () => {
+      const unknown = run(goodDir, ['--explain', 'E2eRepo', '--container', 'NoSuchContainer', '--json']);
+
+      expect(unknown.status).toBe(1);
+      expect(JSON.parse(unknown.stdout).results[0]).toMatchObject({ found: false, containerFound: false, container: 'NoSuchContainer' });
+    });
   });
 
   it('T19 --graph still validates and writes the page', () => {
