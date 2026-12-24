@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "sources/setup-vitest-container/container.ts"
+  ],
+  "names": [],
+  "mappings": "AAAA,SAAS,qBAAqB,eAAe,OAAO,SAAS;;;;;;;;;;;;;;;;AAE7D,OAAO,UAAU;AACjB,EAAE,KAAK,IAAI,SAAS;AACpB;;AAEA,MAAM,WAAW,WAAW;AAC5B,EAAE,KAAK,IAAI,SAAS;AACpB,IAAI,QAAQ,KAAK,EAAE;AACnB;AACA;;AAEA,OAAO,MAAM;AACb,EAAE,YAAY,QAAQ,SAAS,QAAQ;;AAEvC,EAAE,IAAI,IAAI,SAAS;AACnB,IAAI,OAAO,KAAK,OAAO,KAAK;AAC5B;AACA;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAEA,OAAO,MAAM,uKAGX",
+  "sourcesContent": [
+    "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';\n\nexport interface Mailer {\n  send(to: string): string;\n}\n\nclass SmtpMailer implements Mailer {\n  send(to: string): string {\n    return `smtp:${to}`;\n  }\n}\n\nexport class Welcome {\n  constructor(private readonly mailer: Mailer) {}\n\n  run(to: string): string {\n    return this.mailer.send(to);\n  }\n}\n\nexport const container = defineBuilderConfig({\n  name: 'App',\n  injections: [{ token: useInterface<Mailer>(), provider: SmtpMailer }, { token: Welcome }],\n});\n"
+  ]
+}

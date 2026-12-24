@@ -1,20 +1,30 @@
 # Testing
 
-Replace a service with a mock, await the call, then resolve. This needs a build with `testOverrides: true`.
+Replace a service with a mock, await the call, then resolve. Start with this Vitest config:
 
-<<< @/../examples/new-api/testing.ts#smallest
+<<< @/../examples/setup/vitest/vitest.config.ts
+
+`testOverrides: true` turns the test API on. Without it, the calls reject with `NEO_TEST_API_DISABLED`. For a separate tsconfig, set the `project` option beside it: `project: 'tsconfig.test.json'`. Jest is not supported: use Vitest.
+
+The container, then its test:
+
+<<< @/../examples/setup/vitest/container.ts
+
+<<< @/../examples/setup/vitest/service.test.ts
 
 `override` rebuilds the caches of the container, so `Welcome` is built again around the mock. `clearOverrides()` puts the real mailer back.
 
 ## Build with `testOverrides: true`
 
-`testOverrides: true` is an option of the build plugin: see [Plugin options](/api/plugin-options). It turns the test API on for a test build. It is off by default, and a production build refuses it.
+`testOverrides: true` is an option of the build plugin: see [Plugin options](/api/plugin-options). It is off by default, and a production build refuses it.
 
 The test API belongs to the full profile. A `minimal` container has no `override` and no `on`: see [Profiles](./profiles.md).
 
 An override replaces a singleton. Each override resets all caches of the container, so drop what you resolved before. The mock is borrowed: the container never disposes it. `override` of a `multi` token rejects with `NEO_OVERRIDE_MULTI_UNSUPPORTED`. The details are in [Types](/api/container#the-test-api).
 
 ## Several mocks, then a reset
+
+The next block has its own `container`, where `mailer` and `sms` are two interface tokens.
 
 `overrideMany` installs a batch in one step. The whole batch is checked first: a token twice is `NEO_OVERRIDE_DUPLICATE`, and a `multi` token or a factory that is not a function refuses it too. A refused batch invokes, disposes and changes nothing. `clearOverrides` removes every mock. Await each call before the next `resolve`: while one runs, another call rejects with `NEO_CONTAINER_BUSY`.
 
