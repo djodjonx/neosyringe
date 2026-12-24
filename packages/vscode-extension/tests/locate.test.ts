@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { analyseProject } from '../src/analysis';
-import { targetAt } from '../src/panel/locate';
+import { onLine, targetAt } from '../src/panel/locate';
 import { nameOfToken, type PanelProject, type PanelTarget } from '../src/panel/protocol';
 import { KINDS, POOL, projectOf, removeProjects } from './helpers/projects';
 
@@ -69,4 +69,18 @@ describe('what the panel opens on, from the cursor', () => {
   it('a path with backslashes is the same file', () => {
     expect(label(targetAt(projects, project.file('db/pool.ts').replaceAll('/', '\\'), 0))).toBe('App/Pool');
   });
+});
+
+it('a cursor on the edge of a line is on what the line holds', () => {
+  const text = 'a\n  { b },\n\t\n  c;\r\n';
+  const at = (offset: number): string => text.slice(onLine(text, offset));
+  expect(at(2)).toMatch(/^\{ b/);
+  expect(at(4)).toMatch(/^\{ b/);
+  expect(at(6)).toMatch(/^b \}/);
+  expect(at(9)).toMatch(/^,/);
+  expect(at(10)).toMatch(/^,/);
+  expect(onLine(text, 11)).toBe(11);
+  expect(at(17)).toMatch(/^;/);
+  expect(onLine(text, text.length)).toBe(text.length);
+  expect(onLine('', 0)).toBe(0);
 });

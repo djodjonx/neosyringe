@@ -381,7 +381,7 @@ function load(workspace: string, ext = extDir, { listens = true }: Loading = {})
       },
       get activeTextEditor() {
         const active = editor.active;
-        return active && { document: { uri: uri.file(active.file), offsetAt: (at: number) => at }, selection: { active: active.offset } };
+        return active && { document: { uri: uri.file(active.file), offsetAt: (at: number) => at, getText: () => (existsSync(active.file) ? readFileSync(active.file, 'utf8') : '') }, selection: { active: active.offset } };
       },
     },
     commands: {
@@ -1032,6 +1032,24 @@ describe('the page and the editor', () => {
     host.message({ command: 'refresh' });
     await vi.waitFor(() => expect(host.pages.length).toBe(before + 1), { timeout: 15_000 });
     expect(targets(host)).toEqual(['Pool']);
+  }, 20_000);
+
+  it('the whole line of a service counts, its indent and its comma included', async () => {
+    const root = temp('neo-line-');
+    const text = PAIR.replace('[{ token: Service }, { token: Pool }]', '[\n    { token: Service },\n    { token: Pool },\n  ]');
+    writeProject(root, '.', text);
+    writeFileSync(path.join(root, 'src', 'pool.ts'), POOL);
+    const file = path.join(root, 'src', 'container.ts');
+    const host = load(root);
+    const line = '    { token: Pool },';
+    host.editor.active = { file, offset: text.indexOf(line) };
+    await host.show();
+    expect(targets(host)).toEqual(['Pool']);
+    host.editor.active = { file, offset: text.indexOf('    { token: Service }') + 1 };
+    host.showGraph();
+    host.editor.active = { file, offset: text.indexOf(line) + line.length };
+    host.showGraph();
+    expect(targets(host)).toEqual(['Pool', 'Service', 'Pool']);
   }, 20_000);
 
   it('the lens says where it is, whatever the cursor', async () => {
