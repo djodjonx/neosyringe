@@ -456,7 +456,7 @@ The build option `observation` adds `observe(sink, options?)` and `stateSnapshot
 
 ## Integration composition
 
-The proof `integration-composition` runs the features of stage F together, in one graph, and compares every answer with a model that does not import the generator. The proof id is listed with the others in the candidate evidence (`scripts/ci/lib/evidence.mjs:25`, `tests/ci/evidence.test.ts:14`). Its tests are part of the core test job `test-core` (`.github/workflows/ci.yml:470` runs `pnpm --filter @djodjonx/neosyringe-core run test --coverage`), so a red test makes the job fail.
+The proof `integration-composition` runs the features of stage F together, in one graph, and compares every answer with a model that does not import the generator. The proof id is listed with the others in the candidate evidence (`scripts/ci/lib/evidence.mjs:25`, `tests/ci/evidence.test.ts:14`). Its tests are part of the core test job `test-core` (`.github/workflows/ci.yml:474` runs `pnpm --filter @djodjonx/neosyringe-core run test --coverage`), so a red test makes the job fail.
 
 The graph has scope inputs (`Req`, `Lim`), an alias (`twin`, an alias of `B`), `resolveMany`, two async factories under `initialization: { concurrency: N }` with `N` of 1 and 3, a `useContainer` parent whose `Base` the scope's `A` reads, and disposers on every service. The model is `packages/core/tests/helpers/f-composition-model.ts`: one rule of the topics per branch, a table of five services, and no import from `packages/core/src`. The generated code is run by `packages/core/tests/generator/f-composition-runtime.test.ts`.
 

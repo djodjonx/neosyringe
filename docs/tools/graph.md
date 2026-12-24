@@ -1,6 +1,6 @@
 # Graph viewer
 
-See your dependency graph as a picture. Three ways: an HTML file from the CLI, a live page in the Vite dev server, and a panel in VS Code.
+See your dependency graph as a picture. Three ways: an HTML file from the CLI, a live page in the Vite dev server, and a map in VS Code.
 
 ## Export a page
 
@@ -46,7 +46,7 @@ Open `http://localhost:5173/__neosyringe/` while the dev server runs. `/__neosyr
 
 ## VS Code extension
 
-The extension shows a panel with your graph and refreshes it on every save. Install it from Open VSX:
+The extension draws a map of your containers and refreshes it on every save. Install it from Open VSX:
 
 ```bash
 code --install-extension djodjonx.neosyringe-vscode
@@ -67,18 +67,18 @@ npx @vscode/vsce package --no-dependencies --out neosyringe-vscode.vsix
 code --install-extension neosyringe-vscode.vsix
 ```
 
-Open the panel from the Command Palette (`Cmd+Shift+P` or `Ctrl+Shift+P`) with **NeoSyringe: Show Dependency Graph**, or click the lens above a `defineBuilderConfig` call.
+Run **NeoSyringe: Show Dependency Graph** from the Command Palette, or click the lens above a `defineBuilderConfig` call.
 
-- The panel opens beside your editor.
+- The panel opens on the service under the cursor, with its users and needs. Elsewhere it opens on the map, one band per container.
+- **Generated code** opens the code of the service. **Find a path to…** shows the shortest chain to another one.
+- Unreadable projects come first, then errors, one block per cause.
 - Saving a TypeScript file analyses again only the projects whose tsconfig includes it.
-- With no `defineBuilderConfig` in the workspace, the panel says "No containers found".
-- When no project has a graph, the panel names each failing tsconfig and its message. When another project has one, the panel title counts the failed projects and the NeoSyringe output channel names them.
 
 It needs VS Code `^1.85.0` and a `tsconfig.json` in the workspace root.
 
-## One renderer
+## One analysis
 
-The three surfaces share `@djodjonx/neosyringe-ui`, so the picture is the same:
+The three surfaces read the same graph. The CLI and Vite pages share one picture:
 
 ```text
 @djodjonx/neosyringe-ui
