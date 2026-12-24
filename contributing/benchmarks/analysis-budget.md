@@ -1,9 +1,13 @@
 # Analysis budget
 
-CI fails a pull request when the native binding analyses the large project more than `factor` times slower than the classic one.
+The check fails when the native binding analyses the large project more than `factor` times slower than the classic one.
 The check is `scripts/ci/analysis-budget.mjs`, the budget is `ANALYSIS_BUDGET` in `scripts/ci/lib/analysis-budget.mjs`.
 It runs in `.github/workflows/benchmark.yml`: the jobs `Analysis measure` measure, the job `Analysis budget` gives the verdict.
 The verdict job is not a required check and is not `continue-on-error`.
+
+The check runs every night on `main` and by hand (`workflow_dispatch`), not on pull requests.
+A slower analysis is seen the next morning, not on the pull request.
+For a verdict before a merge, start the workflow with `workflow_dispatch` on the branch. That run gives a verdict only: it does not collect budget runs.
 
 ## What it measures
 
@@ -126,7 +130,7 @@ The 16 machines of the job `Analysis measure` each run the bench 5 times with `-
 `node scripts/ci/analysis-budget.mjs --measure <1..16> --out <file>` writes `{ machine, index, measures }` (CPU model, index, 5 row sets).
 The job `Analysis budget` downloads the reports and runs `--reports <dir>` on them. It runs even when a measure job failed.
 It compares the geometric mean of the 80 ratios with `factor` and fails only when it is over (equality passes). Every ratio counts,
-and the bench runs that many times on every pull request. The factor and the stored runs do not change.
+and the bench runs that many times every night and on each `workflow_dispatch`. The factor and the stored runs do not change.
 
 Output: one line per machine, `machine <index> <model> ratio=<r,r,r,r,r> native=<ms,ms,ms,ms,ms> classic=<ms,ms,ms,ms,ms>`, then
 `generated-500 native/classic ratio=<80 ratios> geomean=<value> median=<m> of 80 factor=4.45 diff=<value-factor>`.

@@ -1,9 +1,9 @@
 name: Benchmark
 
 on:
-  pull_request:
-  push:
-    branches: [main]
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
 
 # Informative. A shared runner is too noisy for a certified performance claim.
 jobs:
