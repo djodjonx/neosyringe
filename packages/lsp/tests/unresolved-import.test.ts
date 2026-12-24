@@ -36,6 +36,8 @@ function editorDiagnostics(root: string, file: string): ts.Diagnostic[] {
       return content === undefined ? undefined : ts.ScriptSnapshot.fromString(content);
     },
     getCurrentDirectory: () => root,
+    // Without it the compiler lowercases the paths, and a case-sensitive disk does not find the files.
+    useCaseSensitiveFileNames: () => ts.sys.useCaseSensitiveFileNames,
     getCompilationSettings: () => config.options,
     getDefaultLibFileName: (options) => ts.getDefaultLibFilePath(options),
     fileExists: ts.sys.fileExists,
