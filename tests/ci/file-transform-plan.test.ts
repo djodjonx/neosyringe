@@ -125,6 +125,9 @@ describe('file transform plan', () => {
     // each keeps its base count and nothing may grow.
     // The reads of the project options and of the resolution mode left the analyzer for the bindings (#404), each at most the
     // count the analyzer lost: the emit folders, `getModeForUsageLocation`, and `getCompilerOptions` for the folders and the disk.
+    // Three reads are NEW, not moved from the analyzer: the reason of the compiler for an unresolved import needs them (#480,
+    // Acceptance 2). `getSemanticDiagnostics` asks for the diagnostics of the file, `DiagnosticRelatedInformation.start` finds the
+    // one at the import, and `DiagnosticMessageChain.messageText` reads the head of a chained message.
     const allowed: Record<string, number> = {
       'bindings Node.getSourceFile': 6,
       'bindings Node.getStart': 3,
@@ -135,6 +138,9 @@ describe('file transform plan', () => {
       'bindings CompilerOptions.rootDir': 1,
       'bindings Program.getModeForUsageLocation': 1,
       'bindings ScriptReferenceHost.getCompilerOptions': 2,
+      'bindings Program.getSemanticDiagnostics': 1,
+      'bindings DiagnosticRelatedInformation.start': 1,
+      'bindings DiagnosticMessageChain.messageText': 1,
     };
     expect(stored, 'the stored surface is the measured one').toEqual(measured);
     for (const [label, surface] of [['baseline.json', stored], ['measure()', measured]] as const) {
