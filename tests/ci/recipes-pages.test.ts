@@ -191,6 +191,16 @@ describe('Recipes pages (#184)', () => {
     expect(page).toContain('node serve.mjs');
   });
 
+  it('node-http installs the npm packages and names no unpublished API', () => {
+    const page = read(NODE_HTTP);
+    expect(page).toMatch(/^npm install [^\n]*@djodjonx\/neosyringe @djodjonx\/neosyringe-plugin$/m);
+    const requirements = page.slice(0, page.indexOf('\n## ')).split('\n').filter((line) => line.startsWith('- '));
+    const packages = requirements.filter((line) => line.includes('`@djodjonx/neosyringe`') && line.includes('`@djodjonx/neosyringe-plugin`'));
+    expect(packages, 'one requirement names both packages').toHaveLength(1);
+    expect(packages[0]).toMatch(/\bnpm\b/);
+    expect(page).not.toMatch(/published version|packages of this repository/i);
+  });
+
   it('production holds no audit word in any case', () => {
     expect(read(PRODUCTION)).not.toMatch(/cite|run id|qualification|candidate/i);
   });
