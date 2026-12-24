@@ -30,7 +30,7 @@ export interface BuildFlags {
   foldSources: boolean;
   /** A Vite dev server runs no `closeWatcher`: its `closeBundle` is the end of the instance. */
   devServer: boolean;
-  /** Vite runs `serve`: it hands a component to the plugin whole, never its script as a module of its own. */
+  /** Vite runs `serve`: the plugin takes a component whole, and checks no resolve call of it. */
   serve: boolean;
   /** A watch build keeps the usage files between builds: a changed dependency can break a file nobody touched. */
   watching: boolean;

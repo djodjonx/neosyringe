@@ -9,6 +9,7 @@ import { bindingOf, projectWithoutTsconfig, selectedBinding } from './compilerBi
 import { callsCanReachNeoSyringe, hasNeoSyringeMarkers } from './markerUtils';
 import {
   applyWatchChange,
+  isComponentScript,
   isRawComponent,
   liveSession,
   moduleExtension,
@@ -210,7 +211,9 @@ function readSourceFile(host: PluginHost, context: TransformHost, code: string, 
   trackSourceText(host.state, rootDir(host), fileName, code, environment);
   const parsed = bindingOf().parseFile(fileName, code);
   const markers = hasNeoSyringeMarkers(parsed);
-  const usageFile = markers || textCallsResolve(code);
+  // No resolve call of a component is checked while Vite serves, nor in a script the Vue plugin serves as a module of its
+  // own (`lang="tsx"`). A build checks that module.
+  const usageFile = !(host.flags.serve && isComponentScript(id)) && (markers || textCallsResolve(code));
   // A file that stops matching leaves the check: a text kept from an earlier build of a watch would be judged.
   if (usageFile) {
     textsOf(host, environment).set(fileName, code);
@@ -323,7 +326,7 @@ function reachesNothingWithoutTsconfig(host: PluginHost, parsed: ParsedFile, fil
 }
 
 /**
- * A Vite dev server compiles the script of a component inside `X.vue`: the token calls of its TypeScript scripts are
+ * In a Vite dev server the Vue plugin compiles a component from `X.vue`: the token calls of its TypeScript scripts are
  * replaced there. No resolve call of a component is checked: it is none of the texts of `guardDevUsage` and buildEnd.
  */
 function transformComponent(host: PluginHost, context: TransformHost, code: string, id: string) {
