@@ -97,6 +97,7 @@ const TEMPLATE: Record<string, string> = {
   ].join('\n'),
   'src/a.ts': 'export interface IGreeter { greet(): string }\n',
   'src/b.ts': 'export interface IGreeter { greet(): string }\n',
+  'src/missing.ts': 'export class Missing {}\n',
   'src/di/container.ts': [
     "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';",
     "import type { IGreeter } from '../types';",
@@ -136,6 +137,8 @@ const TEMPLATE: Record<string, string> = {
     '}',
     'try {',
     '  const result = { first: await snapshot() };',
+    '  // The script of a `tsx` component is a module of its own: the server is asked for it too.',
+    "  if (mode === 'script') result.script = await served('/src/App.vue?vue&type=script&setup=true&lang.tsx').catch(String);",
     "  if (mode === 'render') {",
     '    // A render that throws is a result: the test says what was served first.',
     "    result.html = await server.ssrLoadModule('/src/App.vue').then((mod) => renderToString(createSSRApp(mod.default))).catch(String);",
@@ -217,13 +220,14 @@ interface Served {
 
 interface DevResult {
   first: Served;
+  script?: string;
   html?: string;
   one?: Served;
   two?: Served;
   moved?: Served;
 }
 
-function dev(dir: string, mode: 'render' | 'edits' | 'serve'): DevResult {
+function dev(dir: string, mode: 'render' | 'edits' | 'serve' | 'script'): DevResult {
   rmSync(path.join(dir, 'dev.json'), { force: true });
   const ran = run(process.execPath, ['dev.mjs', mode], dir);
   expect(ran.status, `node dev.mjs ${mode}\n${ran.output}`).toBe(0);
@@ -288,6 +292,21 @@ describe('the official Vue template on the packed packages of the commit', () =>
     const { app } = dev(dir, 'serve').first;
     expect(app).not.toContain('useInterface(');
     expect(app).toMatch(/IUnknown_[0-9a-f]+/);
+    const built = vite(dir, 'build');
+    expect(built.status, built.output).not.toBe(0);
+    expect(built.output).toContain('NEO_MISSING_PROVIDER');
+  });
+
+  it('a tsx component is not checked by the dev server', { timeout: MINUTES }, () => {
+    const component = SCRIPT_SETUP
+      .replace('lang="ts"', 'lang="tsx"')
+      .replace("import type { IGreeter } from './types'", "import { Missing } from './missing'\ninterface IUnknown { nothing(): void }")
+      .replace('container.resolve(useInterface<IGreeter>()).greet()', 'String([container.resolve(Missing), container.resolve(useInterface<IUnknown>())])');
+    const dir = project(TS6, component);
+
+    const { script } = dev(dir, 'script');
+    expect(script).not.toContain('NEO_MISSING_PROVIDER');
+    expect(script).toMatch(/IUnknown_[0-9a-f]+/);
     const built = vite(dir, 'build');
     expect(built.status, built.output).not.toBe(0);
     expect(built.output).toContain('NEO_MISSING_PROVIDER');
