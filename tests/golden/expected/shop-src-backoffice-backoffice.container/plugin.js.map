@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "sources/shop-src-backoffice-backoffice.container/backoffice/backoffice.container.ts"
+  ],
+  "names": [],
+  "mappings": "AAAA,SAAS,sBAAsB,OAAO,SAAS;AAC/C,SAAS,QAAQ,SAAS,MAAM,MAAM;AACtC,SAAS,cAAc,SAAS;AAChC,SAAS,mBAAmB,QAAQ;AACpC,SAAS,cAAc,QAAQ;AAC/B,SAAS,iBAAiB,QAAQ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAElC,IAAI,KAAK,IAAI,OAAO,GAAG,IAAI,KAAK,KAAK,IAAI,OAAO,MAAM,IAAI,IAAI,GAAG,IAAI,aAAa,GAAG,KAAK,UAAU;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AACpG,OAAO,MAAM,wLAQX",
+  "sourcesContent": [
+    "import { defineBuilderConfig } from '@djodjonx/neosyringe';\nimport { store } from '../store/store.container';\nimport { loggerToken } from '../tokens';\nimport { BackofficeLogger } from './logger';\nimport { SalesReport } from './reports';\nimport { RestockPlanner } from './restock';\n\n/** What the people of the shop see. Its logger hides the one of the application, in this container only. */\nexport const backoffice = defineBuilderConfig({\n  name: 'Backoffice',\n  useContainer: store,\n  injections: [\n    { token: loggerToken, provider: BackofficeLogger, scoped: true },\n    { token: SalesReport },\n    { token: RestockPlanner },\n  ],\n});\n"
+  ]
+}

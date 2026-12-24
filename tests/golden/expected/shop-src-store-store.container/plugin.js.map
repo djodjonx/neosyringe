@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "sources/shop-src-store-store.container/store/store.container.ts"
+  ],
+  "names": [],
+  "mappings": "AAAA,SAAS,sBAAsB,OAAO,SAAS;AAC/C,SAAS,MAAM,SAAS,IAAI;AAC5B,SAAS,kBAAkB,QAAQ;AACnC,SAAS,YAAY,QAAQ;AAC7B,SAAS,oBAAoB,QAAQ;AACrC,SAAS,gBAAgB,QAAQ;AACjC,SAAS,eAAe,QAAQ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAEhC,IAAI,KAAK,IAAI,KAAK,MAAM,IAAI,KAAK,GAAG;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AACpC,OAAO,MAAM,4KAUX",
+  "sourcesContent": [
+    "import { defineBuilderConfig } from '@djodjonx/neosyringe';\nimport { app } from '../app.container';\nimport { OrderRepository } from './orders';\nimport { PriceList } from './prices';\nimport { ProductRepository } from './products';\nimport { CatalogSearch } from './search';\nimport { StockService } from './stock';\n\n/** What the shop sells and what it sold. */\nexport const store = defineBuilderConfig({\n  name: 'Store',\n  useContainer: app,\n  injections: [\n    { token: ProductRepository },\n    { token: PriceList },\n    { token: StockService },\n    { token: OrderRepository },\n    { token: CatalogSearch },\n  ],\n});\n"
+  ]
+}

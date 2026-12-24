@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "packageName": "neosyringe-golden-corpus",
+  "contractVersion": "tokens-v1",
+  "tokens": [
+    {
+      "exportPath": "dist/tokens.d.ts",
+      "exportName": "configToken",
+      "runtimeKey": "Config_a19b3706",
+      "descriptor": "v1|named|sources/shop-src-checkout-checkout.container/shared/config.ts|Config|",
+      "typeExport": {
+        "exportPath": "dist/shared/config.d.ts",
+        "exportName": "Config"
+      }
+    },
+    {
+      "exportPath": "dist/tokens.d.ts",
+      "exportName": "loggerToken",
+      "runtimeKey": "Logger_60625d22",
+      "descriptor": "v1|named|sources/shop-src-checkout-checkout.container/shared/logger.ts|Logger|",
+      "typeExport": {
+        "exportPath": "dist/shared/logger.d.ts",
+        "exportName": "Logger"
+      }
+    },
+    {
+      "exportPath": "dist/tokens.d.ts",
+      "exportName": "orderListenerToken",
+      "runtimeKey": "OrderListener_b788b1e4",
+      "descriptor": "v1|named|sources/shop-src-checkout-checkout.container/checkout/listeners.ts|OrderListener|",
+      "typeExport": {
+        "exportPath": "dist/checkout/listeners.d.ts",
+        "exportName": "OrderListener"
+      }
+    }
+  ]
+}

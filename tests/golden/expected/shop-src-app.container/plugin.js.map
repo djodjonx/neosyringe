@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "sources/shop-src-app.container/app.container.ts"
+  ],
+  "names": [],
+  "mappings": "AAAA,SAAS,sBAAsB,OAAO,SAAS;AAC/C,SAAS,QAAQ,QAAQ,OAAO;AAChC,SAAS,SAAS,QAAQ,OAAO;AACjC,SAAS,WAAW,QAAQ,OAAO;AACnC,SAAS,gBAAgB,QAAQ,OAAO;AACxC,SAAS,SAAS,QAAQ,OAAO;AACjC,SAAS,aAAa,cAAc,QAAQ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAE5C,IAAI,KAAK,MAAM,KAAK,GAAG,IAAI,KAAK,QAAQ,IAAI,SAAS,GAAG,GAAG,MAAM,UAAU,cAAc,MAAM,IAAI;;;6DAI/D;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;gEAGiC,MAAM,SAAS;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AANpF,OAAO,MAAM,iKASX",
+  "sourcesContent": [
+    "import { defineBuilderConfig } from '@djodjonx/neosyringe';\nimport { Clock } from './shared/clock';\nimport { config } from './shared/config';\nimport { Database } from './shared/database';\nimport { ConsoleLogger } from './shared/logger';\nimport { Mailer } from './shared/mailer';\nimport { configToken, loggerToken } from './tokens';\n\n/** What every part of the shop shares. The database is an async factory: `initialize()` waits for it. */\nexport const app = defineBuilderConfig({\n  name: 'App',\n  injections: [\n    { token: configToken, useValue: config },\n    { token: loggerToken, provider: ConsoleLogger },\n    { token: Clock },\n    { token: Database, useFactory: true, dependencies: [], provider: () => Database.connect() },\n    { token: Mailer },\n  ],\n});\n"
+  ]
+}

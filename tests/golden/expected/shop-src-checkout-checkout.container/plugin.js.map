@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "sources/shop-src-checkout-checkout.container/checkout/checkout.container.ts"
+  ],
+  "names": [],
+  "mappings": "AAAA,SAAS,sBAAsB,OAAO,SAAS;AAC/C,SAAS,QAAQ,SAAS,MAAM,MAAM;AACtC,SAAS,qBAAqB,SAAS;AACvC,SAAS,OAAO,QAAQ;AACxB,SAAS,WAAW,QAAQ;AAC5B,SAAS,eAAe,aAAa,gBAAgB,QAAQ;AAC7D,SAAS,iBAAiB,QAAQ;AAClC,SAAS,qBAAqB,QAAQ;AACtC,SAAS,gBAAgB,QAAQ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAEjC,IAAI,IAAI,OAAO,KAAK,IAAI,KAAK,GAAG,IAAI;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;kIAepB,CAAC,YAAY,IAAI,YAAY,QAAQ,WAAW;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAdhE,OAAO,MAAM,oLAkBX",
+  "sourcesContent": [
+    "import { defineBuilderConfig } from '@djodjonx/neosyringe';\nimport { store } from '../store/store.container';\nimport { orderListenerToken } from '../tokens';\nimport { Cart } from './cart';\nimport { Checkout } from './checkout';\nimport { LoyaltyPoints, OrderEvents, ReceiptSender } from './listeners';\nimport { PaymentGateway } from './payment';\nimport { ShippingCalculator } from './shipping';\nimport { TaxCalculator } from './tax';\n\n/** One order, from the cart to the receipt. */\nexport const checkout = defineBuilderConfig({\n  name: 'Checkout',\n  useContainer: store,\n  injections: [\n    { token: Cart },\n    { token: TaxCalculator },\n    { token: ShippingCalculator },\n    { token: PaymentGateway },\n    { token: orderListenerToken, provider: ReceiptSender, multi: true },\n    { token: orderListenerToken, provider: LoyaltyPoints, multi: true },\n    {\n      token: OrderEvents,\n      useFactory: true,\n      dependencies: [{ all: orderListenerToken }],\n      provider: (context) => new OrderEvents(context.resolveAll(orderListenerToken)),\n    },\n    { token: Checkout },\n  ],\n});\n"
+  ]
+}
