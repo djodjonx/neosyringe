@@ -38,4 +38,17 @@ describe('moduleId', () => {
       ['', false, false],
     ]);
   });
+
+  it('a raw Vue component id is taken', async () => {
+    const { shouldTransformId } = (await import(module)) as Session;
+    const ids = [
+      '/src/App.vue',
+      '/src/App.vue?raw',
+      '/src/App.vue?vue&type=style&index=0&lang.css',
+      '/src/App.vue?vue&type=template&lang.js',
+      '/src/App.vue?vue&type=script&setup=true&lang.js',
+      '/src/App.vue?lang.ts',
+    ];
+    expect(ids.map((id) => [id, shouldTransformId(id)])).toEqual(ids.map((id, index) => [id, index === 0 || index === 5]));
+  });
 });
