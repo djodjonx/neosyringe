@@ -64,8 +64,17 @@ export function createView(
     const resolved = program.getResolvedModuleFromModuleSpecifier(specifier as NativeNode, fileName);
     return resolved?.resolvedFileName === undefined ? 'unresolved' : 'resolved';
   };
+  const compilerFailure = (specifier: NodeRef): string | undefined => {
+    if (program.getSemanticDiagnostics === undefined) return undefined;
+    const sourceFile = syntax.sourceFileOf(specifier);
+    const { line, character } = syntax.positionOf(sourceFile, syntax.spanOf(specifier).start);
+    return program
+      .getSemanticDiagnostics(syntax.fileNameOf(sourceFile))
+      .find(({ startPosition }) => startPosition?.line === line && startPosition.character === character)?.text;
+  };
   const files = guarded(
     {
+      compilerFailure,
       sourceFiles,
       sourceFile: (fileName: string): SourceFileRef | undefined => program.getSourceFile(fileName),
       rootOf: (file: SourceFileRef) => file,

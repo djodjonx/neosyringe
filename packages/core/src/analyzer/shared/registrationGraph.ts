@@ -10,6 +10,7 @@ import type {
 } from '../types';
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { HashUtils } from './HashUtils';
+import { UNRESOLVED_MIXIN } from './constants';
 import { declarationOrigin } from './tokenDescriptor';
 import { child, children, parent, textOfName } from './syntaxReads';
 import { isKind } from './nodeKinds';
@@ -274,7 +275,7 @@ function inheritedConstructorSignature(reading: Reading, classDecl: ClassLike, f
       edges: [],
       diagnostics: [{
         code: 'NEO_CONFIG_UNSUPPORTED',
-        message: `Constructor '${className}' extends an unresolved mixin`,
+        message: `Constructor '${className}' ${UNRESOLVED_MIXIN}`,
       }],
     };
   }

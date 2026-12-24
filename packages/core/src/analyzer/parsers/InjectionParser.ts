@@ -5,6 +5,7 @@ import type { AliasTarget, AnalysisContext, TokenId, LocatedError, CopiedBinding
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { TokenResolverService } from '../shared/TokenResolverService';
 import { ALIAS_FORBIDDEN } from '../shared/registrationKeys';
+import { UNNAMED_ALIAS_TARGET } from '../shared/constants';
 import { child, children } from '../shared/syntaxReads';
 import { isKind } from '../shared/nodeKinds';
 import type { ProgramView, Semantics, SymbolRef, TypeRef } from '../../compiler';
@@ -539,7 +540,7 @@ export class InjectionParser {
     }
     const targetId = namedToken(() => this.tokenResolverService.resolveTokenId(aliasNode));
     if (!tokenId || !targetId) {
-      return unsupported('useExisting must name a token: a class, useInterface<T>() or a variable that holds one.');
+      return unsupported(UNNAMED_ALIAS_TARGET);
     }
     const resolvedTarget = this.tokenResolverService.resolveToInitializer(aliasNode) ?? aliasNode;
     const tokenText = this.syntax.textOf(tokenNode);

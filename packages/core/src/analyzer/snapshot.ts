@@ -234,7 +234,7 @@ export function createSnapshot(syntax: Syntax, view: ProgramView, context: Analy
       if (sourceFile && !syntax.hasFact(sourceFile, 'isDeclarationFile')) {
         errors.push(...missingDeps.validateResolutionUsages(sourceFile, allConfigs));
       }
-      return stampErrors(syntax, listedCaptures(syntax, withUnresolvedImports(view, context.root, configsInFile, errors)));
+      return stampErrors(syntax, listedCaptures(syntax, withUnresolvedImports(view, { root: context.root, tokens }, configsInFile, errors)));
     },
     list: (diagnostics) => listedCaptures(syntax, diagnostics),
     graphs: (_program, collection) => graphsFromSnapshot(syntax, env, collection).map((graph) => stampGraph(syntax, graph)),

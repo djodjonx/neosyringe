@@ -1,27 +1,53 @@
 import type { NodeRef, ProgramView, Semantics, SymbolRef, Syntax } from '../../compiler';
-import { declarationNodes, type ConfigGraph, type LocatedError, type ts } from './plainFacts';
+import { UNNAMED_ALIAS_TARGET, UNRESOLVED_MIXIN } from './constants';
+import { resolveNeoMarkerOf } from './markerProvenance';
+import { declarationNodes, originOf, type ConfigGraph, type LocatedError, type ts } from './plainFacts';
 import { relativeToRoot } from './projectRelative';
 import { child, children, parent } from './syntaxReads';
+import type { TokenResolverService } from './TokenResolverService';
 
 /**
- * In a project whose runtime resolves the imports (Deno), a registration that names an import the runtime refuses is an error:
- * the class, the provider, or what its constructor takes. An import no registration names is left alone.
+ * A registration that names an import which names no module is an error: the class, the provider, or what its constructor
+ * takes. An import no registration names is left alone. Two rules say what a registration names:
+ * - a project whose runtime resolves the imports (Deno): every import of its text, with the reason the runtime gives;
+ * - a tsconfig project: what the registration needs (token, provider class, `dependencies`, `useExisting`, what the built
+ *   class takes), with the reason the compiler gives. An import of a factory body or of a `useValue` raises nothing: a
+ *   bundler may resolve what the compiler does not.
  */
 
 const MAX_HOPS = 32;
+
+/** The reason when the compiler reports nothing at the import: the same on every version of TypeScript. */
+const NO_DIAGNOSTIC = "The compiler finds no module for it: check 'module' and 'moduleResolution' in the tsconfig.";
 
 /** What is read for the whole of one file. */
 interface Read {
   readonly syntax: Syntax;
   readonly semantics: Semantics;
-  readonly importFailure: (fileName: string, specifier: string) => string | undefined;
+  /** Why a specifier that stands for no symbol names no module, or `undefined` when it is not refused. */
+  readonly reasonOf: (specifier: ts.Node) => string | undefined;
   readonly root: string;
+  /** `useInterface` and `useProperty` are walked for what they are given, never for their own import. */
+  readonly skipsMarkers: boolean;
+  /** The files whose names were asked in one request. */
+  readonly ahead: Set<NodeRef>;
 }
 
 /** One registration, or one other property of a configuration: the errors of its own text are replaced by these. */
 interface Unit {
   readonly node: ts.Node;
   readonly found: LocatedError[];
+  /** One of them is named by an `extends` clause of the built class. */
+  base?: boolean;
+}
+
+/** What differs between the two kinds of project. */
+interface Rule {
+  readonly reasonOf: Read['reasonOf'];
+  readonly skipsMarkers: boolean;
+  unitsOf(read: Read, config: ConfigGraph): Unit[];
+  /** Whether the errors of the imports of a unit take the place of `error`. */
+  replaces(error: LocatedError, unit: Unit): boolean;
 }
 
 /** The `import` or `export ... from` a declaration belongs to. */
@@ -47,11 +73,10 @@ function errorAt(read: Read, specifier: ts.Node, reason: string): LocatedError {
   };
 }
 
-/** The error of a specifier that names no module, when the runtime says why. */
+/** The error of a specifier that names no module, when the rule of the project refuses it. An ambient module has a symbol. */
 function failureAt(read: Read, specifier: ts.Node): LocatedError | undefined {
   if (read.semantics.symbolAt(specifier) !== undefined) return undefined;
-  const fileName = read.syntax.fileNameOf(read.syntax.sourceFileOf(specifier));
-  const reason = read.importFailure(fileName, read.syntax.literalTextOf(specifier) ?? '');
+  const reason = read.reasonOf(specifier);
   return reason === undefined ? undefined : errorAt(read, specifier, reason);
 }
 
@@ -94,13 +119,41 @@ function targetOf(read: Read, symbol: SymbolRef): SymbolRef {
   return read.semantics.symbolIs(symbol, 'alias') ? read.semantics.aliasedSymbol(symbol) : symbol;
 }
 
+/** One request for the names of a whole file: the reads of its registrations find them on the view, however many they are. */
+function readNamesAhead(read: Read, node: NodeRef): void {
+  const file = read.syntax.sourceFileOf(node);
+  if (read.ahead.has(file)) return;
+  read.ahead.add(file);
+  const names: NodeRef[] = [];
+  const collect = (next: NodeRef): void => {
+    if (read.syntax.is(next, 'Identifier')) names.push(next);
+    read.syntax.forEachChild(next, collect);
+  };
+  collect(file);
+  read.semantics.symbolsAt(names);
+}
+
+/** The parts of a node that can name an import: its children, without the function of a `useInterface` or `useProperty` call. */
+function partsOf(read: Read, node: NodeRef): NodeRef[] {
+  const marker = read.skipsMarkers ? resolveNeoMarkerOf(read.syntax, read.semantics, node) : null;
+  if (marker === 'useInterface' || marker === 'useProperty') {
+    return [...children<ts.Node>(read.syntax, node, 'typeArguments'), ...children<ts.Node>(read.syntax, node, 'arguments')];
+  }
+  const parts: NodeRef[] = [];
+  // The port hands out the nodes of the compiler that gave `node`.
+  read.syntax.forEachChild(node, (next) => {
+    parts.push(next);
+  });
+  return parts;
+}
+
 function walk(read: Read, node: NodeRef, unit: Unit): void {
+  readNamesAhead(read, node);
   if (read.syntax.is(node, 'Identifier')) {
     const symbol = read.semantics.symbolAt(node);
     if (symbol !== undefined) unit.found.push(...importsOf(read, symbol));
   }
-  // The port hands out the nodes of the compiler that gave `node`.
-  read.syntax.forEachChild(node, (next) => walk(read, next, unit));
+  for (const part of partsOf(read, node)) walk(read, part, unit);
 }
 
 /** What the constructors and the base classes of a class name: what the registration injects. */
@@ -124,42 +177,126 @@ function walkClass(read: Read, symbol: SymbolRef, unit: Unit, seen: Set<SymbolRe
 }
 
 function walkBase(read: Read, base: ts.Node, unit: Unit, seen: Set<SymbolRef>): void {
+  const before = unit.found.length;
   walk(read, base, unit);
+  if (unit.found.length > before) unit.base = true;
   const name = child<ts.Node>(read.syntax, base, 'expression');
   const symbol = name === undefined ? undefined : read.semantics.symbolAt(name);
   if (symbol !== undefined) walkClass(read, targetOf(read, symbol), unit, seen);
 }
 
-/** The class a registration constructs: its provider, else its token; none when a value, a factory or an alias gives it. */
-function walkRegistration(read: Read, registration: ts.Node, unit: Unit): void {
-  const values = new Map<string, ts.Node>();
+/** The values of the `key: value` properties of a registration. */
+function propertiesOf(read: Read, registration: ts.Node): Map<string, ts.Expression> {
+  const values = new Map<string, ts.Expression>();
   for (const property of children<ts.Node>(read.syntax, registration, 'properties')) {
     const name = child<ts.Node>(read.syntax, property, 'name');
-    const value = child<ts.Node>(read.syntax, property, 'initializer');
+    const value = child<ts.Expression>(read.syntax, property, 'initializer');
     if (name !== undefined && value !== undefined) values.set(read.syntax.textOf(name), value);
   }
-  if (['useValue', 'useFactory', 'useExisting'].some((name) => values.has(name))) return;
+  return values;
+}
+
+/** The class a registration builds: its provider, else its token. */
+function walkBuilt(read: Read, values: ReadonlyMap<string, ts.Node>, unit: Unit): void {
   const built = values.get('provider') ?? values.get('token');
   const symbol = built === undefined ? undefined : read.semantics.symbolAt(built);
   if (symbol !== undefined) walkClass(read, targetOf(read, symbol), unit, new Set());
 }
 
-/** The registrations of a configuration, and each of its other properties. */
-function unitsOf(read: Read, config: ConfigGraph): Unit[] {
+/** The elements of `injections`, and each other property of a configuration. */
+function itemsOf(read: Read, config: ConfigGraph): { node: ts.Node; registration: boolean }[] {
   const [argument] = children<ts.Node>(read.syntax, config.node, 'arguments');
   if (argument === undefined || !read.syntax.is(argument, 'ObjectLiteralExpression')) return [];
   return children<ts.Node>(read.syntax, argument, 'properties').flatMap((property) => {
     const name = child<ts.Node>(read.syntax, property, 'name');
     const value = child<ts.Node>(read.syntax, property, 'initializer');
     const listed = name !== undefined && read.syntax.textOf(name) === 'injections' && value !== undefined && read.syntax.is(value, 'ArrayLiteralExpression');
-    const nodes = listed ? children<ts.Node>(read.syntax, value, 'elements') : [property];
-    return nodes.map((node) => {
-      const unit: Unit = { node, found: [] };
-      walk(read, node, unit);
-      if (listed && read.syntax.is(node, 'ObjectLiteralExpression')) walkRegistration(read, node, unit);
-      return unit;
-    });
+    if (!listed) return [{ node: property, registration: false }];
+    return children<ts.Node>(read.syntax, value, 'elements').map((node) => ({ node, registration: read.syntax.is(node, 'ObjectLiteralExpression') }));
   });
+}
+
+/** A project whose runtime resolves the imports: the whole text of a registration, and the class it constructs. */
+function runtimeRule(view: ProgramView, importFailure: NonNullable<ProgramView['importFailure']>): Rule {
+  return {
+    skipsMarkers: false,
+    reasonOf: (specifier) =>
+      importFailure.call(view, view.syntax.fileNameOf(view.syntax.sourceFileOf(specifier)), view.syntax.literalTextOf(specifier) ?? ''),
+    unitsOf: (read, config) =>
+      itemsOf(read, config).map(({ node, registration }) => {
+        const unit: Unit = { node, found: [] };
+        walk(read, node, unit);
+        if (!registration) return unit;
+        const values = propertiesOf(read, node);
+        // None is constructed when a value, a factory or an alias gives it.
+        if (!['useValue', 'useFactory', 'useExisting'].some((name) => values.has(name))) walkBuilt(read, values, unit);
+        return unit;
+      }),
+    replaces: (error) => error.code === 'NEO_TOKEN_UNSUPPORTED',
+  };
+}
+
+/** A token, an alias target or a `dependencies` list: their text, and what a variable holds each token with. */
+function walkTokens(read: Read, tokens: TokenResolverService, node: ts.Expression, unit: Unit): void {
+  if (read.syntax.is(node, 'ArrayLiteralExpression')) {
+    for (const element of children<ts.Expression>(read.syntax, node, 'elements')) walkTokens(read, tokens, element, unit);
+    return;
+  }
+  if (read.syntax.is(node, 'ObjectLiteralExpression')) {
+    for (const value of propertiesOf(read, node).values()) walkTokens(read, tokens, value, unit);
+    return;
+  }
+  walk(read, node, unit);
+  const held = tokens.resolveToInitializer(node);
+  if (held !== undefined) walk(read, held, unit);
+}
+
+/** `useFactory: false`, written so or through a constant. */
+function isFalse(read: Read, flag: ts.Node): boolean {
+  if (read.syntax.is(flag, 'TrueKeyword')) return false;
+  return read.syntax.is(flag, 'FalseKeyword') || read.semantics.typeText(read.semantics.typeAt(flag)) === 'false';
+}
+
+/** What a registration of a tsconfig project needs. */
+function walkNeeded(read: Read, tokens: TokenResolverService, registration: ts.Node, unit: Unit): void {
+  const values = propertiesOf(read, registration);
+  for (const name of ['token', 'useExisting', 'dependencies']) {
+    const value = values.get(name);
+    if (value !== undefined) walkTokens(read, tokens, value, unit);
+  }
+  const factory = values.get('useFactory');
+  if (factory !== undefined && !isFalse(read, factory)) return;
+  const provider = values.get('provider');
+  if (provider !== undefined) walk(read, provider, unit);
+  if (!values.has('useValue') && !values.has('useExisting')) walkBuilt(read, values, unit);
+}
+
+/** A tsconfig project: what a registration needs, with what the compiler says at the import. */
+function compilerRule(view: ProgramView, tokens: TokenResolverService, compilerFailure: NonNullable<ProgramView['compilerFailure']>): Rule {
+  return {
+    skipsMarkers: true,
+    // What the program recorded: a JavaScript file with no types is resolved, though its import stands for no symbol.
+    reasonOf: (specifier) => (view.resolutionOf(specifier) === 'unresolved' ? compilerFailure.call(view, specifier) ?? NO_DIAGNOSTIC : undefined),
+    unitsOf: (read, config) =>
+      itemsOf(read, config)
+        .filter((item) => item.registration)
+        .map(({ node }) => {
+          const unit: Unit = { node, found: [] };
+          walkNeeded(read, tokens, node, unit);
+          // The editor shows an import of another file on the registration that needs it.
+          const neededBy = originOf(read.syntax, node);
+          return { ...unit, found: unit.found.map((error) => ({ ...error, neededBy })) };
+        }),
+    replaces: (error, unit) =>
+      error.code === 'NEO_TOKEN_UNSUPPORTED'
+      || error.message.endsWith(UNNAMED_ALIAS_TARGET)
+      || (unit.base === true && error.message.endsWith(UNRESOLVED_MIXIN)),
+  };
+}
+
+function ruleOf(view: ProgramView, tokens: TokenResolverService): Rule | undefined {
+  if (view.importFailure !== undefined) return runtimeRule(view, view.importFailure);
+  return view.compilerFailure === undefined ? undefined : compilerRule(view, tokens, view.compilerFailure);
 }
 
 function within(syntax: Syntax, error: LocatedError, unit: Unit): boolean {
@@ -170,17 +307,26 @@ function within(syntax: Syntax, error: LocatedError, unit: Unit): boolean {
 
 /**
  * The errors of the configurations of a file, with the refused imports first. A registration that names one says so, in place of
- * the `NEO_TOKEN_UNSUPPORTED` its unresolved token gives.
+ * the errors its unresolved token gives.
  */
-export function withUnresolvedImports(view: ProgramView, root: string, configs: readonly ConfigGraph[], errors: readonly LocatedError[]): LocatedError[] {
-  const importFailure = view.importFailure?.bind(view);
-  if (importFailure === undefined) return [...errors];
-  const read: Read = { syntax: view.syntax, semantics: view.semantics, importFailure, root };
-  const refused = configs.flatMap((config) => unitsOf(read, config)).filter((unit) => unit.found.length > 0);
-  const found = new Map(refused.flatMap((unit) => unit.found).map((error) => {
+export function withUnresolvedImports(
+  view: ProgramView,
+  { root, tokens }: { root: string; tokens: TokenResolverService },
+  configs: readonly ConfigGraph[],
+  errors: readonly LocatedError[],
+): LocatedError[] {
+  const rule = ruleOf(view, tokens);
+  if (rule === undefined) return [...errors];
+  const { syntax, semantics } = view;
+  const read: Read = { syntax, semantics, reasonOf: rule.reasonOf, root, skipsMarkers: rule.skipsMarkers, ahead: new Set() };
+  const refused = configs.flatMap((config) => rule.unitsOf(read, config)).filter((unit) => unit.found.length > 0);
+  // One error for each import: the one of the first registration that names it.
+  const found = new Map<string, LocatedError>();
+  for (const error of refused.flatMap((unit) => unit.found)) {
     const at = read.syntax.spanOf(error.node);
-    return [`${at.file}:${at.start}`, error];
-  }));
-  const kept = errors.filter((error) => error.code !== 'NEO_TOKEN_UNSUPPORTED' || !refused.some((unit) => within(read.syntax, error, unit)));
+    const key = `${at.file}:${at.start}`;
+    if (!found.has(key)) found.set(key, error);
+  }
+  const kept = errors.filter((error) => !refused.some((unit) => within(read.syntax, error, unit) && rule.replaces(error, unit)));
   return [...found.values(), ...kept];
 }

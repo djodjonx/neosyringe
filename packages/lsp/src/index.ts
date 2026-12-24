@@ -101,7 +101,8 @@ function init(modules: { typescript: typeof import('typescript') }) {
       const program = info.languageService.getProgram();
       if (!program) return prior;
 
-      const sourceFile = program.getSourceFile(fileName);
+      const fileNamed = (name: string): ts.SourceFile | undefined => program.getSourceFile(name);
+      const sourceFile = fileNamed(fileName);
       if (!sourceFile) return prior;
 
       const text = sourceFile.getText();
@@ -121,7 +122,9 @@ function init(modules: { typescript: typeof import('typescript') }) {
         // Modular validation: duplicates, type mismatches, missing dependencies, cycles
         const result = analyzer.extractForFile(fileName);
         for (const error of result.errors) {
-          prior.push(toTsDiagnostic(ts, error, sourceFile));
+          // tsserver reads a position in the requested file only: an import of another file is shown on what needs it.
+          const imported = error.neededBy === undefined ? undefined : fileNamed(error.origin.file);
+          prior.push(toTsDiagnostic(ts, error, sourceFile, imported === sourceFile ? undefined : imported));
         }
       } catch (e: unknown) {
         logger.error(`NeoSyringe analysis failed: ${e instanceof Error ? e.message : String(e)}`);
