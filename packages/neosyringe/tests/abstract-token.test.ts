@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
  * against `../src`.
  */
 
-const FILE = fileURLToPath(new URL('./abstract-token.consumer.ts', import.meta.url));
+// TypeScript asks the host with forward slashes, on Windows too.
+const FILE = fileURLToPath(new URL('./abstract-token.consumer.ts', import.meta.url)).replaceAll('\\', '/');
 
 const PRELUDE = `
 import {
