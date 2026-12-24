@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { Analyzer, toStableDiagnostic, type AnalysisError } from '@djodjonx/neosyringe-core/analyzer';
 import { selectBinding, type SelectedBinding, type ViewHooks } from '@djodjonx/neosyringe-core/context';
 import { serializeGraph, type SerializableGraph } from '@djodjonx/neosyringe-ui';
+import type { PanelContainer, PanelDiagnostic } from './panel/protocol';
 
 /** `null` asks the worker to discover every tsconfig under `workspaceRoot`. */
 export interface AnalysisRequest {
@@ -31,6 +32,9 @@ export interface AnalysisSuccess {
   projectName: string;
   fileNames: string[];
   graphs: SerializableGraph[];
+  containers: PanelContainer[];
+  /** The diagnostics no container owns. */
+  diagnostics: PanelDiagnostic[];
   /** What `extractAllErrors()` found; the graphs are still shown. */
   errors: AnalysisDiagnostic[];
 }
@@ -98,7 +102,7 @@ export function analyseProject(
       return failure(tsconfigPath, projectName, diagnosticText(blocking));
     }
     if (resolved.fileNames.length === 0) {
-      return { tsconfig: tsconfigPath, projectName, fileNames: [], graphs: [], errors: [] };
+      return { tsconfig: tsconfigPath, projectName, fileNames: [], graphs: [], containers: [], diagnostics: [], errors: [] };
     }
     const view = binding.openView(resolved);
     try {
@@ -106,7 +110,7 @@ export function analyseProject(
       const analyzer = new Analyzer(view, { root: resolved.root, validation: 'strict' });
       const graphs = analyzer.extractAll().map((graph) => serializeGraph(graph));
       const errors = analyzer.extractAllErrors().map(diagnosticOf);
-      return { tsconfig: tsconfigPath, projectName, fileNames: resolved.fileNames, graphs, errors };
+      return { tsconfig: tsconfigPath, projectName, fileNames: resolved.fileNames, graphs, containers: [], diagnostics: [], errors };
     } finally {
       view.close();
     }
