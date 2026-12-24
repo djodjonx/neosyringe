@@ -19,6 +19,7 @@
     "test:ci": "vitest run tests/ci",
     "test:examples": "vitest run tests/examples",
     "test:docs-visual": "vitest run tests/docs-visual",
+    "test:webview": "pnpm --filter neosyringe-vscode run test:webview",
     "lint": "oxlint .",
     "typecheck": "tsc --noEmit",
     "test:coverage": "pnpm -r --workspace-concurrency=1 run test --coverage",

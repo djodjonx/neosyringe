@@ -8,19 +8,19 @@ afterEach(removeProjects);
 
 function analysed(project: { root: string; tsconfig: string }): AnalysisSuccess {
   const result = analyseProject(project.tsconfig, project.root);
-  if ('error' in result) throw new Error(result.error);
+  if ('error' in result) return expect.fail(result.error);
   return result;
 }
 
 function containerOf(result: AnalysisSuccess, name: string): PanelContainer {
   const found = result.containers.find((container) => container.name === name);
-  if (found === undefined) throw new Error(`no container ${name}: ${result.containers.map((container) => container.name).join(', ')}`);
+  if (found === undefined) return expect.fail(`no container ${name}: ${result.containers.map((container) => container.name).join(', ')}`);
   return found;
 }
 
 function named(container: PanelContainer, name: string): PanelRegistration {
   const found = container.registrations.find((registration) => registration.name === name);
-  if (found === undefined) throw new Error(`no registration ${name}`);
+  if (found === undefined) return expect.fail(`no registration ${name}`);
   return found;
 }
 
@@ -128,17 +128,16 @@ export const fine = defineBuilderConfig({ injections: [{ token: Fine }] });
   }, 20_000);
 
   it('an error of no container is listed once, on the project', () => {
-    const result = analysed(projectOf({ 'app.ts': `import { defineBuilderConfig } from '@djodjonx/neosyringe';
+    const result = analysed(projectOf({ 'app.ts': `import { defineBuilderConfig, definePartialConfig } from '@djodjonx/neosyringe';
 export class A {}
 export class B {}
+export const alone = definePartialConfig({ injections: [{ token: B, useValue: new B() }] });
 export const one = defineBuilderConfig({ injections: [{ token: A }] });
 export const two = defineBuilderConfig({ injections: [{ token: B }] });
-export function read(c: { resolve(token: unknown): unknown }) { return c.resolve(A); }
-export const bad = (flag: boolean) => (flag ? one : two).resolve(B);
 ` }));
     const owned = result.containers.flatMap((container) => container.diagnostics);
     expect(owned.length + result.diagnostics.length).toBe(result.errors.length);
-    expect(result.diagnostics.map((diagnostic) => diagnostic.code)).toEqual(['NEO_UNKNOWN_CONTAINER']);
+    expect(result.diagnostics.map((diagnostic) => diagnostic.message)).toEqual([expect.stringContaining('useValue cannot be used with a class token')]);
   }, 20_000);
 
   it('a long registration is cut at the limit, a shorter one is whole', () => {

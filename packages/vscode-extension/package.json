@@ -36,7 +36,8 @@
     "build": "node esbuild.mjs",
     "watch": "node esbuild.mjs --watch",
     "package": "vsce package --no-dependencies",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:webview": "vitest run --config vitest.webview.config.ts"
   },
   "dependencies": {
     "@djodjonx/neosyringe-core": "workspace:*",

@@ -16,12 +16,12 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildWebviewScript } from '@djodjonx/neosyringe-ui';
-import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { nameOfToken, type HostMessage, type PanelState } from '../src/panel/protocol';
 
 /**
  * Host tests load the built extension with a stand-in for the `vscode` module.
- * The worker and the page are the real ones. `vscode` is the only replacement.
+ * The worker is the real one. `vscode` is the only replacement: it keeps what the page is given to show, in `pages`.
  */
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -73,6 +73,12 @@ interface SaveDocument {
   uri: { fsPath: string };
 }
 
+interface ShownEditor {
+  file: string;
+  column: number | undefined;
+  selection: [number, number, number, number] | undefined;
+}
+
 interface PostSpy {
   mock: { calls: unknown[][]; contexts: readonly unknown[] };
   mockImplementationOnce: (fn: (message: unknown) => void) => void;
@@ -82,12 +88,23 @@ interface Loaded {
   deactivate: () => void;
   save: (languageId: string, file: string) => void;
   show: () => Promise<void>;
-  showGraph: () => void;
+  showGraph: (file?: string, offset?: number) => void;
   panelsCreated: () => number;
   reveals: () => number;
   message: (value: unknown) => void;
+  /** The states the page was given, as text. */
   pages: string[];
+  /** Every message the page was given. */
+  posted: HostMessage[];
+  /** The page itself, each time it was written. */
+  shells: string[];
   opened: unknown[];
+  /** The editors that were shown. */
+  shown: ShownEditor[];
+  editor: { active?: { file: string; offset: number }; columns: Array<{ file: string; column: number }> };
+  warnings: string[];
+  /** The text of a virtual document, as the editor asks for it. */
+  virtual: (key: string) => string | undefined;
   outputLines: string[];
   panel: { title: string };
   setVisible: (visible: boolean) => void;
@@ -175,9 +192,7 @@ function copyExtension(target: string): void {
       cpSync(path.join(packageRoot, 'dist', name), path.join(target, 'dist', name));
     }
   }
-  cpSync(path.join(packageRoot, 'media/cytoscape.js'), path.join(target, 'media/cytoscape.js'));
-  const webview = path.join(packageRoot, 'media/webview.js');
-  if (existsSync(webview)) cpSync(webview, path.join(target, 'media/webview.js'));
+  for (const name of ['map.js', 'map.css', 'codicon.ttf']) cpSync(path.join(packageRoot, 'media', name), path.join(target, 'media', name));
   mkdirSync(path.join(target, 'node_modules/vscode'), { recursive: true });
   writeFileSync(
     path.join(target, 'node_modules/vscode/index.js'),
@@ -226,41 +241,52 @@ function policyNonce(page: string): string {
   return match[1];
 }
 
+/** The file of the first container the page was given. */
 function sourcePathOf(page: string): string {
-  const match = page.match(/<script\b[^>]*id="neosyringe-data"[^>]*>([\s\S]*?)<\/script>/);
-  if (match === null || match[1] === undefined) throw new Error('missing neosyringe-data');
-  const parsed: unknown = JSON.parse(match[1]);
-  if (!Array.isArray(parsed)) throw new Error('neosyringe-data is not an array');
-  const project: unknown = parsed[0];
-  if (typeof project !== 'object' || project === null || !('containers' in project)) {
-    throw new Error('missing project');
-  }
-  const containers: unknown = project.containers;
-  if (!Array.isArray(containers)) throw new Error('missing containers');
-  const container: unknown = containers[0];
-  if (typeof container !== 'object' || container === null || !('sourcePath' in container)) {
-    throw new Error('missing sourcePath');
-  }
-  if (typeof container.sourcePath !== 'string') throw new Error('sourcePath is not a string');
-  return container.sourcePath;
+  const file = (JSON.parse(page) as PanelState).projects[0]?.containers[0]?.place.file;
+  if (file === undefined) throw new Error('no container on the page');
+  return file;
 }
 
-function load(workspace: string, ext = extDir): Loaded {
+interface FakeUri {
+  fsPath: string;
+  path: string;
+  scheme: string;
+  toString(): string;
+}
+
+interface Loading {
+  ext?: string;
+  /** The page says it listens. `false`: the test says it. */
+  listens?: boolean;
+}
+
+function load(workspace: string, ext = extDir, { listens = true }: Loading = {}): Loaded {
   rememberExtension(ext);
   const pages: string[] = [];
+  const posted: HostMessage[] = [];
+  const shells: string[] = [];
+  const shown: ShownEditor[] = [];
+  const editor: Loaded['editor'] = { columns: [] };
+  const warnings: string[] = [];
+  const documents: Array<{ uri: FakeUri; getText: () => string }> = [];
+  let provider: { provideTextDocumentContent(uri: FakeUri): string } | undefined;
   const opened: unknown[] = [];
   const outputLines: string[] = [];
   let onMessage: ((value: unknown) => void) | undefined;
   const saves: Array<(document: SaveDocument) => void> = [];
-  const commands = new Map<string, (file?: string) => void>();
+  const commands = new Map<string, (file?: string, offset?: number) => void>();
   let created = 0;
   let revealed = 0;
   const viewListeners: Array<(event: { webviewPanel: { visible: boolean } }) => void> = [];
   const disposeListeners: Array<() => void> = [];
   const state = { visible: true };
   const uri = {
-    file(fsPath: string) {
-      return { fsPath };
+    file(fsPath: string): FakeUri {
+      return { fsPath, path: fsPath, scheme: 'file', toString: () => `file:${fsPath}` };
+    },
+    from(parts: { scheme: string; path: string }): FakeUri {
+      return { ...parts, fsPath: parts.path, toString: () => `${parts.scheme}:${parts.path}` };
     },
     joinPath(base: { fsPath: string }, ...parts: string[]) {
       return { fsPath: path.join(base.fsPath, ...parts) };
@@ -271,7 +297,9 @@ function load(workspace: string, ext = extDir): Loaded {
     asWebviewUri(resource: { fsPath: string }) {
       return { toString: () => `https://webview.test${resource.fsPath}`, fsPath: resource.fsPath };
     },
-    postMessage() {
+    postMessage(message: HostMessage) {
+      posted.push(message);
+      if (message.command === 'state') pages.push(JSON.stringify(message.state));
       return Promise.resolve(true);
     },
     onDidReceiveMessage(handler: (value: unknown) => void) {
@@ -279,14 +307,16 @@ function load(workspace: string, ext = extDir): Loaded {
       return { dispose() {} };
     },
     set html(value: string) {
-      pages.push(value);
+      shells.push(value);
+      if (listens) queueMicrotask(() => onMessage?.({ command: 'ready' }));
     },
     get html() {
-      return pages.at(-1) ?? '';
+      return shells.at(-1) ?? '';
     },
   };
   const panel = {
     title: 'NeoSyringe Graph',
+    viewColumn: 2,
     get visible() {
       return state.visible;
     },
@@ -308,9 +338,18 @@ function load(workspace: string, ext = extDir): Loaded {
   };
   const api = {
     Uri: uri,
-    ViewColumn: { Beside: -2 },
+    ViewColumn: { Beside: -2, One: 1 },
     RelativePattern: class RelativePattern {},
-    Range: class Range {},
+    Range: class Range {
+      readonly at: [number, number, number, number];
+      constructor(...at: [number, number, number, number]) {
+        this.at = at;
+      }
+    },
+    EventEmitter: class EventEmitter {
+      readonly event = () => ({ dispose() {} });
+      fire() {}
+    },
     Diagnostic: class Diagnostic {
       constructor(readonly range: unknown, readonly message: string, readonly severity: number) {}
     },
@@ -329,12 +368,24 @@ function load(workspace: string, ext = extDir): Loaded {
         created += 1;
         return panel;
       },
-      showTextDocument() {
+      showTextDocument(document: { uri: FakeUri }, options?: { viewColumn?: number; selection?: { at: [number, number, number, number] } }) {
+        shown.push({ file: document.uri.toString(), column: options?.viewColumn, selection: options?.selection?.at });
         return Promise.resolve();
+      },
+      showWarningMessage(text: string) {
+        warnings.push(text);
+        return Promise.resolve();
+      },
+      get visibleTextEditors() {
+        return editor.columns.map(({ file, column }) => ({ viewColumn: column, document: { uri: uri.file(file) } }));
+      },
+      get activeTextEditor() {
+        const active = editor.active;
+        return active && { document: { uri: uri.file(active.file), offsetAt: (at: number) => at }, selection: { active: active.offset } };
       },
     },
     commands: {
-      registerCommand(name: string, handler: (file?: string) => void) {
+      registerCommand(name: string, handler: (file?: string, offset?: number) => void) {
         commands.set(name, handler);
         return { dispose() {} };
       },
@@ -359,9 +410,20 @@ function load(workspace: string, ext = extDir): Loaded {
       findFiles() {
         return Promise.resolve([]);
       },
-      openTextDocument(target: unknown) {
-        opened.push(target);
-        return Promise.resolve();
+      openTextDocument(target: string | FakeUri) {
+        opened.push(typeof target === 'string' ? target : target.toString());
+        const document = typeof target === 'string'
+          ? { uri: uri.file(target), getText: () => readFileSync(target, 'utf8') }
+          : { uri: target, getText: () => provider?.provideTextDocumentContent(target) ?? '' };
+        documents.push(document);
+        return Promise.resolve(document);
+      },
+      get textDocuments() {
+        return documents;
+      },
+      registerTextDocumentContentProvider(_scheme: string, value: typeof provider) {
+        provider = value;
+        return { dispose() {} };
       },
       onDidSaveTextDocument(handler: (document: SaveDocument) => void) {
         saves.push(handler);
@@ -387,13 +449,13 @@ function load(workspace: string, ext = extDir): Loaded {
       if (!command) throw new Error('showGraph is not registered');
       command();
       await vi.waitFor(() => {
-        expect(pages.at(-1)?.includes('Analyzing')).toBe(false);
+        expect(pages.length).toBeGreaterThan(0);
       }, { timeout: 15_000 });
     },
-    showGraph() {
+    showGraph(file, offset) {
       const command = commands.get('neosyringe.showGraph');
       if (!command) throw new Error('showGraph is not registered');
-      command();
+      command(file, offset);
     },
     panelsCreated: () => created,
     reveals: () => revealed,
@@ -402,7 +464,16 @@ function load(workspace: string, ext = extDir): Loaded {
       onMessage(value);
     },
     pages,
+    posted,
+    shells,
     opened,
+    shown,
+    editor,
+    warnings,
+    virtual: (key) => {
+      const document = documents.find((candidate) => candidate.uri.toString() === key);
+      return document?.getText();
+    },
     outputLines,
     panel,
     setVisible(visible) {
@@ -563,9 +634,10 @@ it('a workspace whose only project fails shows its tsconfig and message', async 
   const host = load(root);
   await host.show();
   const page = host.pages.at(-1) ?? '';
-  expect(page).toContain('Analysis Error');
-  expect(page).toContain('tsconfig.json: defineBuilderConfig() must be assigned');
-  expect(page.includes('No Containers Found')).toBe(false);
+  const { projects, failures } = JSON.parse(page) as PanelState;
+  expect(projects).toEqual([]);
+  expect(failures.map((failure) => failure.name)).toEqual(['tsconfig.json']);
+  expect(failures[0]?.error).toContain('defineBuilderConfig() must be assigned');
 }, 20_000);
 
 it('a workspace with one failing project still shows the other graph', async () => {
@@ -577,7 +649,7 @@ it('a workspace with one failing project still shows the other graph', async () 
   expect(host.panel.title).toContain('(1 failed)');
   const page = host.pages.at(-1) ?? '';
   expect(page).toContain('"name":"a"');
-  expect(page.includes('No Containers Found')).toBe(false);
+  expect((JSON.parse(page) as PanelState).failures.map((failure) => failure.name)).toEqual(['b/tsconfig.json']);
   const line = host.outputLines.find((entry) => entry.includes('b/tsconfig.json: '));
   expect(line).toContain('defineBuilderConfig() must be assigned');
 }, 20_000);
@@ -675,7 +747,7 @@ it('a failing project refreshes after its file is fixed and saved', async () => 
   writeProject(root, '.', UNASSIGNED);
   const host = load(root);
   await host.show();
-  expect(host.pages.at(-1) ?? '').toContain('Analysis Error');
+  expect(host.pages.at(-1) ?? '').toContain('must be assigned');
   writeFileSync(file, CONTAINER);
   const calls = host.spy.mock.calls.length;
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -689,7 +761,7 @@ it('a failing project refreshes after its file is fixed and saved', async () => 
   vi.useRealTimers();
   await vi.waitFor(() => {
     const page = host.pages.at(-1) ?? '';
-    expect(page.includes('Analysis Error')).toBe(false);
+    expect(page.includes('must be assigned')).toBe(false);
     expect(page).toContain('Service');
   }, { timeout: 15_000 });
 }, 20_000);
@@ -791,8 +863,8 @@ it.skipIf(process.platform === 'win32')('the panel shows the graph when the exte
   host.showGraph();
   await vi.waitFor(() => {
     const page = host.pages.at(-1) ?? '';
-    expect(page).toContain('id="neosyringe-data"');
-    expect(page.includes('Analysis Error')).toBe(false);
+    expect(page).toContain('"name":"Service"');
+    expect(page).toContain('"failures":[]');
   }, { timeout: 15_000 });
 }, 20_000);
 
@@ -819,35 +891,37 @@ it('opening the panel writes nothing in the extension folder', async () => {
   expect(listing(copy)).toEqual(before);
 }, 20_000);
 
-it('the build ships media/webview.js', () => {
-  const file = path.join(packageRoot, 'media/webview.js');
-  const shipped = existsSync(file) ? readFileSync(file, 'utf8') : '';
-  expect(shipped).toBe(buildWebviewScript());
-}, 20_000);
+it('the build ships the page of the panel: its script, its style and its icons', () => {
+  const media = (name: string) => readFileSync(path.join(packageRoot, 'media', name));
+  expect(media('map.css').toString()).toBe(readFileSync(path.join(packageRoot, 'src/map/map.css'), 'utf8'));
+  expect(media('map.js').toString()).toContain('acquireVsCodeApi');
+  // A TrueType file starts with its version, 1.0.
+  expect([...media('codicon.ttf').subarray(0, 4)]).toEqual([0, 1, 0, 0]);
+});
 
-it('two panel loads use different nonces carried by every script tag', async () => {
-  const root = temp('neo-nonce-');
-  writeProject(root, '.', CONTAINER);
-  const host = load(root);
-  await host.show();
-  const page1 = host.pages.at(-1) ?? '';
-  const n1 = policyNonce(page1);
-  host.message({ command: 'refresh' });
-  await vi.waitFor(() => {
-    const page = host.pages.at(-1) ?? '';
-    expect(page.includes('id="neosyringe-data"')).toBe(true);
-    expect(page).not.toBe(page1);
-  }, { timeout: 15_000 });
-  const page2 = host.pages.at(-1) ?? '';
-  const n2 = policyNonce(page2);
-  expect(n2).not.toBe(n1);
-  for (const page of [page1, page2]) {
-    const nonce = policyNonce(page);
+it('two panels use different nonces carried by every script tag, and allow nothing else', async () => {
+  const pages: string[] = [];
+  for (const name of ['neo-nonce-a-', 'neo-nonce-b-']) {
+    const root = temp(name);
+    writeProject(root, '.', CONTAINER);
+    const host = load(root);
+    await host.show();
+    expect(host.shells).toHaveLength(1);
+    pages.push(host.shells[0] ?? '');
+    host.deactivate();
+    dropCache();
+  }
+  const [first, second] = pages.map(policyNonce);
+  expect(first).not.toBe(second);
+  for (const page of pages) {
     const tags = page.match(/<script\b[^>]*>/g) ?? [];
     expect(tags.length).toBeGreaterThan(0);
-    for (const tag of tags) expect(tag).toContain(`nonce="${nonce}"`);
+    for (const tag of tags) expect(tag).toContain(`nonce="${policyNonce(page)}"`);
+    expect(page).toContain("default-src 'none'");
+    expect(page).not.toContain('unsafe-inline');
+    expect(page).not.toMatch(/\sstyle="/);
   }
-}, 20_000);
+}, 30_000);
 
 it('openFile outside the graph opens nothing', async () => {
   const root = temp('neo-outpath-');
@@ -867,9 +941,7 @@ it('openFile does nothing after the graph is gone', async () => {
   writeFileSync(path.join(root, 'src', 'container.ts'), 'export const x = 1;\n');
   host.message({ command: 'refresh' });
   await vi.waitFor(() => {
-    const page = host.pages.at(-1) ?? '';
-    expect(page).toContain('No Containers Found');
-    expect(page.includes('id="neosyringe-data"')).toBe(false);
+    expect(host.pages.at(-1)).toBe('{"projects":[],"failures":[]}');
   }, { timeout: 15_000 });
   host.message({ command: 'openFile', path: sourcePath });
   expect(host.opened).toEqual([]);
@@ -901,3 +973,147 @@ it('malformed messages do nothing', async () => {
   expect(host.opened).toEqual([]);
   expect(host.spy.mock.calls).toHaveLength(calls);
 }, 20_000);
+
+describe('the page and the editor', () => {
+  const PAIR = [
+    "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+    "import { Pool } from './pool';",
+    'export class Service { constructor(public readonly pool: Pool) {} }',
+    'export const container = defineBuilderConfig({ injections: [{ token: Service }, { token: Pool }] });',
+    '',
+  ].join('\n');
+  const POOL = 'export class Pool {}\n';
+
+  function pair(prefix: string): { root: string; container: string; pool: string } {
+    const root = temp(prefix);
+    writeProject(root, '.', PAIR);
+    writeFileSync(path.join(root, 'src', 'pool.ts'), POOL);
+    return { root, container: slash(path.join(root, 'src', 'container.ts')), pool: slash(path.join(root, 'src', 'pool.ts')) };
+  }
+
+  /** The service a message sends the page to. */
+  function targets(host: Loaded): string[] {
+    return host.posted.flatMap((message) => {
+      const target = message.command === 'analysing' ? undefined : message.target;
+      if (target === undefined) return [];
+      return [target.registration === undefined ? 'container' : nameOfToken(target.registration)];
+    });
+  }
+
+  it('a save sends a new state and never writes the page again', async () => {
+    const { root, container } = pair('neo-shell-');
+    const host = load(root);
+    await host.show();
+    const before = host.pages.length;
+    host.save('typescript', container);
+    await vi.waitFor(() => expect(host.pages.length).toBe(before + 1), { timeout: 15_000 });
+    expect(host.shells).toHaveLength(1);
+    expect(host.posted.map((message) => message.command).slice(-2)).toEqual(['analysing', 'state']);
+  }, 20_000);
+
+  it('a page that listens late gets the state it missed', async () => {
+    const { root } = pair('neo-late-');
+    const host = load(root, extDir, { listens: false });
+    host.showGraph();
+    await vi.waitFor(() => expect(host.outputLines.some((line) => line.startsWith('compiler:'))).toBe(true), { timeout: 15_000 });
+    expect(host.posted).toEqual([]);
+    host.message({ command: 'ready' });
+    expect(host.pages).toHaveLength(1);
+    expect(host.pages[0]).toContain('"name":"Pool"');
+  }, 20_000);
+
+  it('the command opens on the service under the cursor, once', async () => {
+    const { root, container } = pair('neo-cursor-');
+    const host = load(root);
+    host.editor.active = { file: container, offset: PAIR.indexOf('{ token: Pool }') + 3 };
+    await host.show();
+    expect(targets(host)).toEqual(['Pool']);
+    const before = host.pages.length;
+    host.message({ command: 'refresh' });
+    await vi.waitFor(() => expect(host.pages.length).toBe(before + 1), { timeout: 15_000 });
+    expect(targets(host)).toEqual(['Pool']);
+  }, 20_000);
+
+  it('the lens says where it is, whatever the cursor', async () => {
+    const { root, container, pool } = pair('neo-lens-');
+    const host = load(root);
+    host.editor.active = { file: pool, offset: 0 };
+    host.showGraph(container, PAIR.indexOf('defineBuilderConfig({'));
+    await vi.waitFor(() => expect(host.pages.length).toBe(1), { timeout: 15_000 });
+    expect(targets(host)).toEqual(['container']);
+  }, 20_000);
+
+  it('a second command moves the panel that is open, and one from elsewhere leaves it', async () => {
+    const { root, container, pool } = pair('neo-again-');
+    const host = load(root);
+    await host.show();
+    expect(targets(host)).toEqual([]);
+    host.editor.active = { file: pool, offset: 0 };
+    host.showGraph();
+    expect(targets(host)).toEqual(['Pool']);
+    host.editor.active = { file: `${container}.other.ts`, offset: 0 };
+    host.showGraph();
+    host.editor.active = undefined;
+    host.showGraph();
+    expect(targets(host)).toEqual(['Pool']);
+    expect(host.panelsCreated()).toBe(1);
+  }, 20_000);
+
+  it('a registration opens selected, beside the panel', async () => {
+    const { root, container } = pair('neo-select-');
+    const host = load(root);
+    await host.show();
+    const text = '{ token: Pool }';
+    const start = PAIR.indexOf(text);
+    const column = PAIR.split('\n')[3]?.indexOf(text) ?? -1;
+    const open = () => host.message({ command: 'openFile', path: container, start, end: start + text.length });
+    open();
+    await vi.waitFor(() => expect(host.shown).toHaveLength(1));
+    expect(host.shown[0]).toEqual({ file: `file:${container}`, column: 1, selection: [3, column, 3, column + text.length] });
+    host.editor.columns = [{ file: '/other.ts', column: 2 }, { file: '/another.ts', column: 3 }];
+    open();
+    await vi.waitFor(() => expect(host.shown).toHaveLength(2));
+    expect(host.shown[1]?.column).toBe(3);
+    host.editor.columns.push({ file: container, column: 4 });
+    open();
+    await vi.waitFor(() => expect(host.shown).toHaveLength(3));
+    expect(host.shown[2]?.column).toBe(4);
+  }, 20_000);
+
+  it('the generated code opens on the service, and follows the container', async () => {
+    const { root, container } = pair('neo-code-');
+    const host = load(root);
+    await host.show();
+    const [shown] = (JSON.parse(host.pages.at(-1) ?? '') as PanelState).projects[0]?.containers ?? [];
+    const service = shown?.registrations.find((registration) => registration.name === 'Service');
+    host.message({ command: 'generated', container: shown?.id, registration: service?.token });
+    await vi.waitFor(() => expect(host.shown).toHaveLength(1), { timeout: 15_000 });
+    const key = `neosyringe-generated:${container.replace('container.ts', 'container.generated.ts')}`;
+    expect(host.shown[0]?.file).toBe(key);
+    const line = host.virtual(key)?.split('\n')[host.shown[0]?.selection?.[0] ?? -1] ?? '';
+    expect(line.slice(host.shown[0]?.selection?.[1])).toMatch(/^new Service\(/);
+    expect(existsSync(container.replace('container.ts', 'container.generated.ts'))).toBe(false);
+
+    writeFileSync(container, PAIR.replace(', { token: Pool }', ''));
+    host.save('typescript', container);
+    await vi.waitFor(() => expect(host.virtual(key)).toContain("'Pool' required by 'Service'"), { timeout: 15_000 });
+    writeFileSync(container, PAIR);
+    host.save('typescript', container);
+    await vi.waitFor(() => expect(host.virtual(key)).toContain('new Service('), { timeout: 15_000 });
+    expect(host.shown).toHaveLength(1);
+  }, 40_000);
+
+  it('the generated code of a container the build refuses is a warning, and opens nothing', async () => {
+    const root = temp('neo-refused-');
+    writeProject(root, '.', PAIR.replace(', { token: Pool }', '').replace("import { Pool } from './pool';", 'export class Pool {}'));
+    const host = load(root);
+    await host.show();
+    const [shown] = (JSON.parse(host.pages.at(-1) ?? '') as PanelState).projects[0]?.containers ?? [];
+    host.message({ command: 'generated', container: shown?.id, registration: shown?.registrations[0]?.token });
+    await vi.waitFor(() => expect(host.warnings).toHaveLength(1), { timeout: 15_000 });
+    expect(host.warnings[0]).toContain("'Pool' required by 'Service'");
+    expect(host.shown).toEqual([]);
+    host.message({ command: 'generated', container: 'nowhere', registration: 'nothing' });
+    expect(host.warnings).toHaveLength(1);
+  }, 20_000);
+});

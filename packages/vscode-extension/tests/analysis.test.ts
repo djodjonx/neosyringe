@@ -110,10 +110,10 @@ it('analyseProject returns two nodes for a Service that takes a Date', () => {
   const root = temp('neo-date-src-');
   const tsconfig = project(root, DATE_CONTAINER);
   const result = analyseProject(tsconfig, root);
-  expect('graphs' in result).toBe(true);
-  if (!('graphs' in result)) return;
-  expect(result.graphs).toHaveLength(1);
-  expect(result.graphs[0]?.nodes).toHaveLength(2);
+  expect('containers' in result).toBe(true);
+  if (!('containers' in result)) return;
+  expect(result.containers).toHaveLength(1);
+  expect(result.containers[0]?.registrations).toHaveLength(2);
   expect(result.fileNames.map(slash)).toContain(slash(path.join(root, 'src', 'container.ts')));
 }, 20_000);
 
@@ -157,17 +157,17 @@ it('the built worker analyses a Date token', async () => {
     expect(isAnswer(answer)).toBe(true);
     if (!isAnswer(answer)) return;
     const result = answer.results[0];
-    expect(result !== undefined && 'graphs' in result).toBe(true);
-    if (result === undefined || !('graphs' in result)) return;
-    expect(result.graphs).toHaveLength(1);
-    expect(result.graphs[0]?.nodes).toHaveLength(2);
+    expect(result !== undefined && 'containers' in result).toBe(true);
+    if (result === undefined || !('containers' in result)) return;
+    expect(result.containers).toHaveLength(1);
+    expect(result.containers[0]?.registrations).toHaveLength(2);
   } finally {
     await worker.terminate();
   }
 }, 20_000);
 
 interface WorkerSuccess {
-  graphs: { nodes: unknown[] }[];
+  containers: { registrations: unknown[] }[];
 }
 
 interface WorkerAnswer {
@@ -181,7 +181,7 @@ function isAnswer(value: unknown): value is WorkerAnswer {
   return typeof value.id === 'number' && Array.isArray(value.results);
 }
 
-it('analyseProject lists the analyzer errors of a project and still returns its graphs', () => {
+it('analyseProject lists the analyzer errors of a project and still returns its containers', () => {
   const root = temp('neo-missing-');
   const source = [
     "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
@@ -194,7 +194,7 @@ it('analyseProject lists the analyzer errors of a project and still returns its 
   const result = analyseProject(tsconfig, root);
   expect('error' in result).toBe(false);
   if ('error' in result) return;
-  expect(result.graphs).toHaveLength(1);
+  expect(result.containers).toHaveLength(1);
   const start = source.indexOf('token: Service');
   expect(result.errors).toEqual([{
     code: 'NEO_MISSING_PROVIDER',
@@ -222,9 +222,9 @@ it('analyseProject tells a dependency the parent provides from one nobody provid
   const result = analyseProject(tsconfig, root);
   expect('error' in result).toBe(false);
   if ('error' in result) return;
-  const unresolved = result.graphs.map((graph) => [
-    graph.exportedVariableName,
-    graph.unresolvedDependencies?.map((token) => token.replace(/_[a-f0-9]{8}$/, '')),
+  const unresolved = result.containers.map((graph) => [
+    graph.name,
+    graph.unresolved.map((token) => token.replace(/_[a-f0-9]{8}$/, '')),
   ]);
   expect(unresolved).toEqual([['app', []], ['requests', ['Audit']]]);
 }, 20_000);
