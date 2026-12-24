@@ -27,9 +27,18 @@ describe('graph guides', () => {
       expect(text).not.toContain('Cytoscape');
       expect(text).toMatch(/\bmap\b/);
       expect(text).toContain('Generated code');
-      expect(text).toContain('Find a path to');
+      expect(text).toContain('Path to…');
+      // The boxes and the lines of today, not the arcs of the drawing before.
+      expect(text).toMatch(/\bbox(es)?\b/);
+      expect(text).not.toMatch(/\barcs?\b|\bbands?\b/i);
+      expect(text).toMatch(/side bar/);
+      expect(text).toMatch(/status bar/);
     }
     expect(read('docs/tools/graph.md')).not.toContain('The three surfaces share');
+  });
+
+  it('the guides say when the extension starts its analysis', () => {
+    for (const file of guides) expect(read(file), file).toMatch(/starts when you open the panel, the side bar or a file with a `defineBuilderConfig` call/);
   });
 
   it('the extension credits the icon font it ships', () => {
