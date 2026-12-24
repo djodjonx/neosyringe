@@ -1106,7 +1106,8 @@ describe('the page and the editor', () => {
     const service = shown?.registrations.find((registration) => registration.name === 'Service');
     host.message({ command: 'generated', container: shown?.id, registration: service?.token });
     await vi.waitFor(() => expect(host.shown).toHaveLength(1), { timeout: 15_000 });
-    const key = `neosyringe-generated:${container.replace('container.ts', 'container.generated.ts')}`;
+    // The path of an address starts with a slash, on Windows too: `/C:/…`.
+    const key = `neosyringe-generated:${path.posix.join('/', container.replace('container.ts', 'container.generated.ts'))}`;
     expect(host.shown[0]?.file).toBe(key);
     const line = host.virtual(key)?.split('\n')[host.shown[0]?.selection?.[0] ?? -1] ?? '';
     expect(line.slice(host.shown[0]?.selection?.[1])).toMatch(/^new Service\(/);
