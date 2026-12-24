@@ -37,7 +37,7 @@ jobs:
         run: pnpm -r --workspace-concurrency=1 --filter "!@djodjonx/neosyringe-core" run test --coverage
 
       # `test-core` runs core and `test-ci` runs `pnpm test:ci`, both further down this file.
-      # A package is never cut, so its thresholds are checked on its whole result.
+      # Core runs in shards: `test-core-coverage` merges them, so its thresholds are checked on its whole result.
       # No `files` input: Codecov finds the report of each package in the checkout.
 
       - name: Upload coverage to Codecov
@@ -222,8 +222,8 @@ jobs:
       - name: Test
         run: pnpm test
 
-      - name: Run e2e
-        run: pnpm test:e2e
+      # The e2e suite on TypeScript 6.0.3 runs beside this job, in `typescript-6-e2e`:
+      # neither suite waits for the other.
 
   historical-migration:
     name: Historical migration
@@ -303,7 +303,7 @@ jobs:
     name: Required checks
     runs-on: ubuntu-latest
     if: always()
-    needs: [test, test-core, test-ci, security, e2e, consumer-types, distribution, typescript-6, typescript-7-1, workflow-lint, pr-title, windows-core, windows-packages, windows-e2e, direct-run, bun, docs]
+    needs: [test, test-core, test-ci, security, e2e, consumer-types, distribution, typescript-6, typescript-7-1, workflow-lint, pr-title, windows-core, windows-packages, windows-e2e, test-core-coverage, typescript-6-e2e, direct-run, bun, docs]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -454,12 +454,19 @@ jobs:
         run: NEOSYRINGE_EXPECT_BINDING=typescript-native pnpm test:e2e
 
   test-core:
-    name: Test core (Node ${{ matrix.node-version }})
+    name: Test core (Node ${{ matrix.node-version }}, ${{ matrix.shard }}/${{ matrix.shards }})
     runs-on: ubuntu-latest
     strategy:
-      matrix:
-        node-version: [22, 24, 26]
       fail-fast: false
+      matrix:
+        include:
+          - { node-version: 22, shard: 1, shards: 3 }
+          - { node-version: 22, shard: 2, shards: 3 }
+          - { node-version: 22, shard: 3, shards: 3 }
+          - { node-version: 24, shard: 1, shards: 2 }
+          - { node-version: 24, shard: 2, shards: 2 }
+          - { node-version: 26, shard: 1, shards: 2 }
+          - { node-version: 26, shard: 2, shards: 2 }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -470,14 +477,80 @@ jobs:
       - name: Build packages
         run: pnpm build
 
-      - name: Test core with coverage
-        run: pnpm --filter @djodjonx/neosyringe-core run test --coverage
+      # A shard alone misses the thresholds: they are off here only. `test-core-coverage` checks them on the merged shards.
+      - name: Test core shard with coverage
+        if: matrix.node-version == 22
+        run: pnpm --filter @djodjonx/neosyringe-core run test --shard=${{ matrix.shard }}/${{ matrix.shards }} --coverage --reporter=blob --reporter=default --coverage.thresholds.statements=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0 --coverage.thresholds.lines=0
+
+      # `.vitest-reports` is a hidden folder. `overwrite`: a rerun of the job replaces its blob.
+      - name: Upload the coverage blob
+        if: matrix.node-version == 22
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: core-blob-${{ matrix.shard }}
+          path: packages/core/.vitest-reports
+          if-no-files-found: error
+          overwrite: true
+          include-hidden-files: true
+
+      - name: Test core shard
+        if: matrix.node-version != 22
+        run: pnpm --filter @djodjonx/neosyringe-core run test --shard=${{ matrix.shard }}/${{ matrix.shards }}
+
+  # The coverage of core, merged from the three Node 22 shards: the thresholds of its vitest.config.ts apply here.
+  # No `if:`: after a red shard this job is skipped, which keeps `Required checks` red.
+  test-core-coverage:
+    name: Core coverage (Node 22)
+    needs: test-core
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: 22
+
+      - name: Build packages
+        run: pnpm build
+
+      - name: Download the coverage blobs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: core-blob-*
+          merge-multiple: true
+          path: packages/core/.vitest-reports
+
+      # One blob per Node 22 shard: a missing one would merge a part of the suite.
+      - name: Count the coverage blobs
+        run: test "$(find packages/core/.vitest-reports -type f | wc -l)" -eq 3
+
+      - name: Merge the coverage of core
+        run: pnpm --filter @djodjonx/neosyringe-core exec vitest run --merge-reports --coverage
 
       - name: Upload coverage to Codecov
-        if: matrix.node-version == 22
         uses: codecov/codecov-action@b9fd7d16f6d7d1b5d2bec1a2887e65ceed900238 # v4
         with:
           fail_ci_if_error: false
+
+  typescript-6-e2e:
+    name: TypeScript 6 e2e (Node 22)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: 22
+
+      - name: Use TypeScript 6.0.3
+        run: |
+          printf 'overrides:\n  typescript: 6.0.3\n' >> pnpm-workspace.yaml && pnpm install --no-frozen-lockfile --ignore-scripts && test "$(node -p "require('typescript').version")" = 6.0.3
+
+      - name: Build packages
+        run: pnpm build
+
+      - name: Run e2e
+        run: pnpm test:e2e
 
   # Node 22 only: these contracts check the repository, not the Node that runs a package.
   test-ci:
