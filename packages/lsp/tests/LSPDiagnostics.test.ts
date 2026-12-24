@@ -649,7 +649,8 @@ describe('analysis failures in the editor', () => {
     if (diagnostic === undefined) throw new Error('diagnostic missing');
     expect(diagnostic.code).toBe(9994);
     expect(textOf(diagnostic)).toContain('NEO_TOKEN_UNSUPPORTED');
-    expect(diagnostic.start).toBe(OTHER_UNRESOLVED.indexOf('{ token: Repo }'));
+    // The error is at the import that names no module, not at the registration.
+    expect(diagnostic.start).toBe(OTHER_UNRESOLVED.indexOf("'./not-written-yet'"));
 
     const twoText = `import { defineBuilderConfig } from '@djodjonx/neosyringe';
 import { Repo, Other } from './not-written-yet';
@@ -658,11 +659,9 @@ export const other = defineBuilderConfig({ injections: [{ token: Repo }, { token
     const two = editor('two-registrations', { 'src/other.ts': twoText });
     const file = fileOf(two.opened, 'src/other.ts');
     const both = neo(two.plugin.getSemanticDiagnostics(file));
-    expect(both).toHaveLength(2);
-    expect(both.every((item) => item.code === 9994 && textOf(item).includes('NEO_TOKEN_UNSUPPORTED'))).toBe(true);
-    expect(both.map((item) => item.start).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual(
-      [twoText.indexOf('{ token: Repo }'), twoText.indexOf('{ token: Other }')].sort((a, b) => a - b),
-    );
+    // Two registrations, one broken import: one error.
+    expect(both.map((item) => [item.code, item.start])).toEqual([[9994, twoText.indexOf("'./not-written-yet'")]]);
+    expect(textOf(both[0]!)).toContain('NEO_TOKEN_UNSUPPORTED');
   });
 
   it('shows one analysis-failed diagnostic when the analysis still throws', () => {
