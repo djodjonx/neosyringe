@@ -1246,7 +1246,9 @@ describe('the page and the editor', () => {
     const key = `neosyringe-generated:${path.posix.join('/', container.replace('container.ts', 'container.generated.ts'))}`;
     expect(host.shown[1]?.file).toBe(key);
     const line = host.virtual(key)?.split('\n')[host.shown[1]?.selection?.[0] ?? -1] ?? '';
-    expect(line.slice(host.shown[1]?.selection?.[1])).toMatch(/^new Service\(/);
+    expect(line).toContain('new Service(');
+    // At the start of the text of the line: further, the editor scrolls sideways and cuts all the code.
+    expect(host.shown[1]?.selection?.[1]).toBe(line.length - line.trimStart().length);
     expect(existsSync(container.replace('container.ts', 'container.generated.ts'))).toBe(false);
 
     writeFileSync(container, PAIR.replace(', { token: Pool }', ''));
