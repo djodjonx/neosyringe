@@ -181,23 +181,15 @@ interface BuildPlugin {
 interface PluginModule {
   neoSyringePlugin: { vite: (options?: { project?: string; validation?: 'strict' | 'compatible' }) => BuildPlugin };
 }
-interface TransformerModule {
-  default: (
-    program: ts.Program,
-    host: ts.CompilerHost | undefined,
-    config: { project?: string },
-    extras: { ts: typeof ts },
-  ) => ts.Program;
-}
 
 async function builtPlugin(): Promise<PluginModule> {
   assertDistFresh(path.join(process.cwd(), 'packages/unplugin/dist/index.mjs'), path.join(process.cwd(), 'packages/unplugin/src'));
-  return await import('../../../packages/unplugin/dist/index.mjs') as unknown as PluginModule;
+  return await import('../../../packages/unplugin/dist/index.mjs' as string) as typeof import('@djodjonx/neosyringe-plugin') as PluginModule;
 }
 
-async function builtTransformer(): Promise<TransformerModule> {
+async function builtTransformer(): Promise<typeof import('@djodjonx/neosyringe-plugin/transformer')> {
   assertDistFresh(path.join(process.cwd(), 'packages/unplugin/dist/transformer.mjs'), path.join(process.cwd(), 'packages/unplugin/src'));
-  return await import('../../../packages/unplugin/dist/transformer.mjs') as unknown as TransformerModule;
+  return await import('../../../packages/unplugin/dist/transformer.mjs' as string) as typeof import('@djodjonx/neosyringe-plugin/transformer');
 }
 
 function messageOf(error: unknown): string {

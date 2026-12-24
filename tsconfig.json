@@ -14,9 +14,13 @@
       "@djodjonx/neosyringe": ["./packages/neosyringe/src"],
       "@djodjonx/neosyringe-core/analyzer": ["./packages/core/src/analyzer/index.ts"],
       "@djodjonx/neosyringe-core/generator": ["./packages/core/src/generator/index.ts"],
+      "@djodjonx/neosyringe-core/context": ["./packages/core/src/TSContext.ts"],
       "@djodjonx/neosyringe-core/app": ["./packages/core/src/app/index.ts"],
       "@djodjonx/neosyringe-core/testing": ["./packages/core/src/app/testing.ts"],
       "@djodjonx/neosyringe-plugin": ["./packages/unplugin/src"],
+      "@djodjonx/neosyringe-plugin/transformer": ["./packages/unplugin/src/transformer.ts"],
+      "@djodjonx/neosyringe-plugin/bun-preload": ["./packages/unplugin/src/bunPreload.ts"],
+      "@djodjonx/neosyringe-plugin/register": ["./packages/unplugin/src/register.ts"],
       "@djodjonx/neosyringe-lsp": ["./packages/lsp/src"],
       "@djodjonx/neosyringe-cli": ["./packages/cli/src"]
     }

@@ -13,32 +13,6 @@ export type CompatOutcome =
   | { phase: 'runtime'; error: string }
   | { phase: 'ok'; value: unknown; warnings: string[] };
 
-interface CompatGraph {
-  errors?: { message: string; severity?: 'error' | 'warning' }[];
-  sourceFileName?: string;
-  variableStatementStart?: number;
-  defineBuilderConfigStart?: number;
-  defineBuilderConfigEnd?: number;
-}
-
-interface CoreAnalyzerModule {
-  Analyzer: new (program: ProgramView, context: { root: string; validation: 'strict' | 'compatible' }) => {
-    extractAll(): CompatGraph[];
-  };
-}
-
-/** The built core selects its binding from the compiler it finds, as the plugin and the CLI do. */
-interface CoreContextModule {
-  selectBinding(): { binding: CompilerBinding } | { unsupported: string };
-}
-
-interface CoreGeneratorModule {
-  Generator: new (
-    graph: CompatGraph,
-    options: { directSymbolNames: boolean; debugHelpers: boolean; testOverrides: boolean },
-  ) => { generate(): string; generateInstantiation(): string };
-}
-
 /** The program of `source` as the binding of the built core reads it. */
 function viewFor(binding: CompilerBinding, source: string): ProgramView {
   const options = optionsFrom({
@@ -57,13 +31,14 @@ function viewFor(binding: CompilerBinding, source: string): ProgramView {
 /** Analyzes with `validation: 'compatible'`, generates like the plugin does, runs `run()`. */
 export async function executeCompatible(source: string, testOverrides: boolean): Promise<CompatOutcome> {
   assertDistFresh(path.join(process.cwd(), 'packages/core/dist/analyzer/index.mjs'), path.join(process.cwd(), 'packages/core/src'));
-  const analyzerModule = await import('../../../packages/core/dist/analyzer/index.mjs') as unknown as CoreAnalyzerModule;
-  const generatorModule = await import('../../../packages/core/dist/generator/index.mjs') as unknown as CoreGeneratorModule;
-  const contextModule = await import('../../../packages/core/dist/TSContext.mjs') as unknown as CoreContextModule;
+  const analyzerModule = await import('../../../packages/core/dist/analyzer/index.mjs' as string) as typeof import('@djodjonx/neosyringe-core/analyzer');
+  const generatorModule = await import('../../../packages/core/dist/generator/index.mjs' as string) as typeof import('@djodjonx/neosyringe-core/generator');
+  // The built core selects its binding from the compiler it finds, as the plugin and the CLI do.
+  const contextModule = await import('../../../packages/core/dist/TSContext.mjs' as string) as typeof import('@djodjonx/neosyringe-core/context');
   const picked = contextModule.selectBinding();
   if ('unsupported' in picked) throw new Error(picked.unsupported);
   const view = viewFor(picked.binding, source);
-  let graphs: CompatGraph[];
+  let graphs: ReturnType<InstanceType<typeof analyzerModule.Analyzer>['extractAll']>;
   try {
     graphs = new analyzerModule.Analyzer(view, { root: process.cwd(), validation: 'compatible' }).extractAll();
   } finally {
