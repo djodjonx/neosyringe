@@ -178,6 +178,26 @@ describe('Essentials pages (#181)', () => {
     expect(proseWords(before), 'resolving.md without its receiver section').toBeLessThanOrEqual(RESOLVING_WITHOUT_RECEIVER);
   });
 
+  it('Registering services shows an abstract class token', () => {
+    const shown = includesOf(page('registering'))
+      .map((entry) => regionText(entry.file, entry.region))
+      .filter((region) => {
+        const name = /\babstract class (\w+)/.exec(region)?.[1];
+        return name !== undefined && new RegExp(`\\{ token: ${name}, provider: \\w+ \\}`).test(region);
+      });
+    expect(shown, 'an included region that registers an abstract class as a token').toHaveLength(1);
+  });
+
+  it('the type reference shows the Constructor and Token of the source', () => {
+    const source = read('packages/neosyringe/src/types.ts');
+    const shown = fencedBlocks(read('docs/api/types.md')).map((block) => block.text.trim());
+    for (const name of ['Constructor', 'Token']) {
+      const declared = new RegExp(`^export (type ${name}<.*;)$`, 'm').exec(source)?.[1];
+      expect(declared, `types.ts declares ${name} on one line`).toBeDefined();
+      expect(shown, `types.md shows ${name}`).toContain(declared);
+    }
+  });
+
   it('first code block at or before line 12', () => {
     for (const name of PAGES) expect(firstCodeBlockLine(page(name)), name).toBeLessThanOrEqual(12);
     // A Mermaid fence counts as a code block: concepts.md opens with its diagram.

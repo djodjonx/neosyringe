@@ -286,6 +286,11 @@ describe('T20 documentation examples', () => {
     expect(result.status, result.output).toBe(0);
   });
 
+  it('the abstract class example builds and returns what Registering services states', async () => {
+    expect(await runExample('abstract-token.ts', STRICT)).toBe('smtp: ana');
+    expect(guideText('guide/registering.md')).toContain('`smtp: ana`');
+  }, 60_000);
+
   it('T20-A01 every snippet a guide includes is a file of examples/new-api', () => {
     const included: string[] = [];
     for (const file of markdownFiles(docsDir)) {

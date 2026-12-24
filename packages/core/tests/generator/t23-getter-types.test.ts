@@ -32,6 +32,8 @@ const CONSUMER = [
 interface Corpus {
   /** Files of the user's program. `main.ts` holds the container `box`. */
   files: Readonly<Record<string, string>>;
+  /** What the user does with `box`. Default: `CONSUMER`. */
+  consumer?: string;
 }
 
 interface Rendered {
@@ -80,7 +82,7 @@ function emitOptimized(corpus: Corpus, options: { emitter?: ProductEmitter } = {
     dir,
     userSource: { file: 'main.ts', text: corpus.files['main.ts'] ?? '' },
     outputs: [{ file: 'box.out.ts', code: output }],
-    consumer: { file: 'consumer.ts', code: CONSUMER },
+    consumer: { file: 'consumer.ts', code: corpus.consumer ?? CONSUMER },
     extraFiles,
   });
   return { code, diagnostics: check(code), check };
@@ -120,6 +122,32 @@ const ACCESSORS: Corpus = {
       });
     `,
   },
+};
+
+/** An abstract class token with a concrete provider, read by `resolveMany` of the generated container. */
+const ABSTRACT_MANY: Corpus = {
+  files: {
+    'main.ts': `
+      ${STUB}
+      export abstract class T23Port { abstract ping(): string; }
+      export class T23Impl extends T23Port { ping(): string { return 'pong'; } }
+      export const box = defineBuilderConfig({
+        name: 'T23AbstractMany',
+        injections: [{ token: T23Port, provider: T23Impl }],
+      });
+    `,
+  },
+  consumer: [
+    "import { box } from './box.out.ts';",
+    "import { T23Port } from './main.ts';",
+    'export async function consume(): Promise<string> {',
+    '  await box.initialize();',
+    '  const [port]: [T23Port] = box.resolveMany([T23Port]);',
+    '  await box.destroy();',
+    '  return port.ping();',
+    '}',
+    '',
+  ].join('\n'),
 };
 
 /** A class token registered with a provider of another type: the analyzer lets a class token through. */
@@ -413,6 +441,11 @@ describe('T23-P8 getters have the type of their provider', () => {
     const codes = rendered.check(erased).map((item) => `${item.file} TS${item.code}`);
     expect(codes.length).toBeGreaterThan(0);
     expect([...new Set(codes)]).toEqual(['box.out.ts TS2345']);
+  });
+
+  it('a generated container that resolves many with an abstract token type checks', () => {
+    const { diagnostics } = emitOptimized(ABSTRACT_MANY);
+    expect(diagnostics.map(formatDiagnostic)).toEqual([]);
   });
 
   it('T23-P8 a generic class provider has `unknown` getters: its instance type is not one type', () => {
