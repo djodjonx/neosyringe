@@ -2,7 +2,7 @@ import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 // -- Shared helpers --
 type __NeoSharedSignal = { readonly aborted: boolean; readonly reason?: unknown; addEventListener(type: 'abort', listener: () => void, options?: { once?: boolean }): void; removeEventListener(type: 'abort', listener: () => void): void };
 type __NeoSharedToken<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoSharedValues<T extends readonly __NeoSharedToken<unknown>[]> = {
@@ -91,7 +91,7 @@ let kept: { resolve: (token: typeof other) => O } | undefined;
 
 
 type __NeoToken_c1cfc903641e588a49a7095f<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_c1cfc903641e588a49a7095f<T extends readonly __NeoToken_c1cfc903641e588a49a7095f<unknown>[]> = {

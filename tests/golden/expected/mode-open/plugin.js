@@ -20,7 +20,7 @@ class Report { constructor(public clock: Clock) {} }
 
 
 type __NeoToken_a150d8964673bb1109ecf30a<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_a150d8964673bb1109ecf30a<T extends readonly __NeoToken_a150d8964673bb1109ecf30a<unknown>[]> = {

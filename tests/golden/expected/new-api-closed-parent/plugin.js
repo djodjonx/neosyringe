@@ -3,7 +3,7 @@ import { defineBuilderConfig } from '@djodjonx/neosyringe';
 // -- Shared helpers --
 type __NeoSharedSignal = { readonly aborted: boolean; readonly reason?: unknown; addEventListener(type: 'abort', listener: () => void, options?: { once?: boolean }): void; removeEventListener(type: 'abort', listener: () => void): void };
 type __NeoSharedToken<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoSharedValues<T extends readonly __NeoSharedToken<unknown>[]> = {
@@ -111,7 +111,7 @@ class Api {
 
 
 type __NeoToken_5188e75e579f8baf99b1fefd<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_5188e75e579f8baf99b1fefd<T extends readonly __NeoToken_5188e75e579f8baf99b1fefd<unknown>[]> = {
@@ -309,7 +309,7 @@ export const parent = /* @__PURE__ */ new (NeoContainer_5188e75e579f8baf99b1fefd
 
 
 type __NeoToken_fc9f279a3285a1bdc36bd2d4<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_fc9f279a3285a1bdc36bd2d4<T extends readonly __NeoToken_fc9f279a3285a1bdc36bd2d4<unknown>[]> = {

@@ -18,20 +18,21 @@ Defines how instances are managed:
 ## Constructor
 
 ```typescript
-type Constructor<T = unknown> = new (...args: unknown[]) => T;
+type Constructor<T = unknown> = new (...args: never[]) => T;
 ```
 
-Represents any class constructor.
+Represents a concrete class constructor. An abstract class is not one.
 
 ## Token
 
 ```typescript
-type Token<T = any> = Constructor<T> | InterfaceToken<T> | PropertyToken<T, any>;
+type Token<T = unknown> = Constructor<T> | (abstract new (...args: never[]) => T) | InterfaceToken<T> | PropertyToken<T, unknown>;
 ```
 
 A token that can be resolved by the container:
 
 - **Constructor**: A class reference (e.g., `UserService`)
+- **Abstract class**: Read as a token (e.g., `resolve(Mailer)`). It is not a provider, and it cannot be registered alone
 - **InterfaceToken**: Created by `useInterface<T>()`
 - **PropertyToken**: Created by `useProperty<T>(Class, 'param')`
 

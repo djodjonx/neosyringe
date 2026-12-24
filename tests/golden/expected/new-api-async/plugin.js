@@ -4,7 +4,7 @@ import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 type __NeoSharedSignal = { readonly aborted: boolean; readonly reason?: unknown; addEventListener(type: 'abort', listener: () => void, options?: { once?: boolean }): void; removeEventListener(type: 'abort', listener: () => void): void };
 type __NeoSharedController = { readonly signal: __NeoSharedSignal; abort(reason?: unknown): void };
 type __NeoSharedToken<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoSharedValues<T extends readonly __NeoSharedToken<unknown>[]> = {
@@ -129,7 +129,7 @@ let disposed = 0;
 const __neoCapture_Container_500b6d53_0: Config = { endpoint: '/api' };
 
 type __NeoToken_71d0e901e2b9ee172d492dd9<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_71d0e901e2b9ee172d492dd9<T extends readonly __NeoToken_71d0e901e2b9ee172d492dd9<unknown>[]> = {

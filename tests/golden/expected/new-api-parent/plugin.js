@@ -47,7 +47,7 @@ const logger = "Logger_e2e587d3";
 
 
 type __NeoToken_95bd6cf17ece1470eafa22fb<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_95bd6cf17ece1470eafa22fb<T extends readonly __NeoToken_95bd6cf17ece1470eafa22fb<unknown>[]> = {
@@ -233,7 +233,7 @@ export const sharedKernel = /* @__PURE__ */ new (NeoContainer_95bd6cf17ece1470ea
 
 
 type __NeoToken_f9aa558b1eb3814ce4bfc030<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_f9aa558b1eb3814ce4bfc030<T extends readonly __NeoToken_f9aa558b1eb3814ce4bfc030<unknown>[]> = {
@@ -485,7 +485,7 @@ export const userModule = /* @__PURE__ */ new (NeoContainer_f9aa558b1eb3814ce4bf
 
 
 type __NeoToken_d03b044a1dbe284651c443f4<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_d03b044a1dbe284651c443f4<T extends readonly __NeoToken_d03b044a1dbe284651c443f4<unknown>[]> = {
@@ -740,7 +740,7 @@ export const orderModule = /* @__PURE__ */ new (NeoContainer_d03b044a1dbe284651c
 
 
 type __NeoToken_cc59ea20d12f24c890daa0d6<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_cc59ea20d12f24c890daa0d6<T extends readonly __NeoToken_cc59ea20d12f24c890daa0d6<unknown>[]> = {
@@ -926,7 +926,7 @@ export const infrastructure = /* @__PURE__ */ new (NeoContainer_cc59ea20d12f24c8
 
 
 type __NeoToken_a71e7b64e5db603226cfd391<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_a71e7b64e5db603226cfd391<T extends readonly __NeoToken_a71e7b64e5db603226cfd391<unknown>[]> = {
@@ -1178,7 +1178,7 @@ export const domain = /* @__PURE__ */ new (NeoContainer_a71e7b64e5db603226cfd391
 
 
 type __NeoToken_c1c63a43a230ac8e32b629b1<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_c1c63a43a230ac8e32b629b1<T extends readonly __NeoToken_c1c63a43a230ac8e32b629b1<unknown>[]> = {
@@ -1433,7 +1433,7 @@ export const application = /* @__PURE__ */ new (NeoContainer_c1c63a43a230ac8e32b
 
 
 type __NeoToken_df266e549c38b38e37c8a229<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_df266e549c38b38e37c8a229<T extends readonly __NeoToken_df266e549c38b38e37c8a229<unknown>[]> = {

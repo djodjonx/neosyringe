@@ -3,7 +3,7 @@
 
 
 type __NeoToken<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
@@ -287,7 +287,7 @@ import * as Import_0 from '../../sources/new-api-factories/factories.ts';
 
 
 type __NeoToken<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
@@ -689,7 +689,7 @@ export const withDependencies = /* @__PURE__ */ new (NeoContainer.__neoInstalled
 const __neoCapture_Container_43fe82d9_0 = { connectionString: 'db://main' };
 
 type __NeoToken<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
@@ -1070,7 +1070,7 @@ import * as Import_0 from '../../sources/new-api-factories/factories.ts';
 
 
 type __NeoToken<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
@@ -1354,7 +1354,7 @@ import * as Import_0 from '../../sources/new-api-factories/factories.ts';
 
 
 type __NeoToken<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
@@ -1699,7 +1699,7 @@ export const properties = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= N
 
 
 type __NeoToken<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
@@ -1926,7 +1926,7 @@ import * as Import_0 from '../../sources/new-api-factories/factories.ts';
 
 
 type __NeoToken<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
@@ -2302,7 +2302,7 @@ import * as Import_0 from '../../sources/new-api-factories/factories.ts';
 
 
 type __NeoToken<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
@@ -2704,7 +2704,7 @@ import * as Import_0 from '../../sources/new-api-factories/factories.ts';
 
 
 type __NeoToken<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {

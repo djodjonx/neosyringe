@@ -46,7 +46,7 @@ const everything = declareContainerTokens<{
 
 
 type __NeoToken_b599a65b9d3157c50e71eb5b<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_b599a65b9d3157c50e71eb5b<T extends readonly __NeoToken_b599a65b9d3157c50e71eb5b<unknown>[]> = {
@@ -273,7 +273,7 @@ const legacyForD = declareContainerTokens<{
 
 
 type __NeoToken_09a41ced3a10d6c4967fc1bb<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_09a41ced3a10d6c4967fc1bb<T extends readonly __NeoToken_09a41ced3a10d6c4967fc1bb<unknown>[]> = {
@@ -592,7 +592,7 @@ const remaining = declareContainerTokens<{
 
 
 type __NeoToken_f84846bb281c9648a5131812<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_f84846bb281c9648a5131812<T extends readonly __NeoToken_f84846bb281c9648a5131812<unknown>[]> = {
@@ -918,7 +918,7 @@ export const phase3 = /* @__PURE__ */ new (NeoContainer_f84846bb281c9648a5131812
 
 
 type __NeoToken_045c69c9185730fd68b64308<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_045c69c9185730fd68b64308<T extends readonly __NeoToken_045c69c9185730fd68b64308<unknown>[]> = {

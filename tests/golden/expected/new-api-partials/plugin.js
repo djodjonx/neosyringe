@@ -42,7 +42,7 @@ class OrderService {
 
 
 type __NeoToken_a116ab693a50eed5d7253f5f<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_a116ab693a50eed5d7253f5f<T extends readonly __NeoToken_a116ab693a50eed5d7253f5f<unknown>[]> = {
@@ -251,7 +251,7 @@ class MemoryCache implements ICache {
 
 
 type __NeoToken_f53f62523978c8e35071651e<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_f53f62523978c8e35071651e<T extends readonly __NeoToken_f53f62523978c8e35071651e<unknown>[]> = {
@@ -450,7 +450,7 @@ const userPartial = /* @__PURE__ */ definePartialConfig({
 
 
 type __NeoToken_2519df2c06d9d80eb5c9946d<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_2519df2c06d9d80eb5c9946d<T extends readonly __NeoToken_2519df2c06d9d80eb5c9946d<unknown>[]> = {

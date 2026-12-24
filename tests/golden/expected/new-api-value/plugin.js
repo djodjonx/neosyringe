@@ -27,7 +27,7 @@ const config = "AppConfig_9ca3081c";
 const __neoCapture_Container_2e77419d_0: AppConfig = { apiUrl: 'http://localhost', debug: false };
 
 type __NeoToken_c5a2e9c5cbb083c34086b4f4<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_c5a2e9c5cbb083c34086b4f4<T extends readonly __NeoToken_c5a2e9c5cbb083c34086b4f4<unknown>[]> = {

@@ -45,7 +45,7 @@ const plugin = "Plugin_b5800c84";
 
 
 type __NeoToken_0c4896ff2265191399fc9ea8<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_0c4896ff2265191399fc9ea8<T extends readonly __NeoToken_0c4896ff2265191399fc9ea8<unknown>[]> = {

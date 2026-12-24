@@ -34,7 +34,7 @@ class UserService {
 
 
 type __NeoToken_1164464610db646202598077<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_1164464610db646202598077<T extends readonly __NeoToken_1164464610db646202598077<unknown>[]> = {
@@ -242,7 +242,7 @@ class Greeter {
 
 
 type __NeoToken_d3b574f5784a167daa453a1b<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_d3b574f5784a167daa453a1b<T extends readonly __NeoToken_d3b574f5784a167daa453a1b<unknown>[]> = {

@@ -33,7 +33,7 @@ const retries = "PropertyToken:Mailer.retries_29b58b1f";
 
 
 type __NeoToken_26e2621b2fb9a27f60064907<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_26e2621b2fb9a27f60064907<T extends readonly __NeoToken_26e2621b2fb9a27f60064907<unknown>[]> = {

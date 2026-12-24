@@ -25,7 +25,7 @@ class Mailer {
 
 
 type __NeoToken_8c7349e45ffb167018a81e68<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_8c7349e45ffb167018a81e68<T extends readonly __NeoToken_8c7349e45ffb167018a81e68<unknown>[]> = {

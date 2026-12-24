@@ -4,7 +4,7 @@ import * as Import_1 from '../../sources/nestjs-src-di-container/domain/cats.ser
 
 
 type __NeoToken<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {

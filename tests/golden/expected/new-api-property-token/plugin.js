@@ -30,7 +30,7 @@ const timeout = "PropertyToken:ApiService.timeout_aa2acf96";
 
 
 type __NeoToken_a289110f4f1c69fcf74a79fe<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_a289110f4f1c69fcf74a79fe<T extends readonly __NeoToken_a289110f4f1c69fcf74a79fe<unknown>[]> = {

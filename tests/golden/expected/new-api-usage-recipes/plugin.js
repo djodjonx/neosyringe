@@ -33,7 +33,7 @@ const instance = new SomeClass('prebuilt');
 const __neoCapture_Container_2de3e348_1: Settings = { endpoint: '/api' };
 
 type __NeoToken_a2b3ff5db03630e504bc6d99<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_a2b3ff5db03630e504bc6d99<T extends readonly __NeoToken_a2b3ff5db03630e504bc6d99<unknown>[]> = {

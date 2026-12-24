@@ -3,7 +3,7 @@ import * as Import_0 from '../../sources/new-api-testing/testing.ts';
 
 
 type __NeoToken<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
@@ -250,7 +250,7 @@ import * as Import_0 from '../../sources/new-api-testing/testing.ts';
 
 
 type __NeoToken<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
@@ -509,7 +509,7 @@ export const disposables = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= 
 
 
 type __NeoToken<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {

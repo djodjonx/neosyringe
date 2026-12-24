@@ -4,7 +4,7 @@ import { defineBuilderConfig } from '@djodjonx/neosyringe';
 type __NeoSharedSignal = { readonly aborted: boolean; readonly reason?: unknown; addEventListener(type: 'abort', listener: () => void, options?: { once?: boolean }): void; removeEventListener(type: 'abort', listener: () => void): void };
 type __NeoSharedController = { readonly signal: __NeoSharedSignal; abort(reason?: unknown): void };
 type __NeoSharedToken<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoSharedValues<T extends readonly __NeoSharedToken<unknown>[]> = {
@@ -176,7 +176,7 @@ class Handler {
 
 
 type __NeoToken_261b8f1592fe1feaf1d2c3b8<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_261b8f1592fe1feaf1d2c3b8<T extends readonly __NeoToken_261b8f1592fe1feaf1d2c3b8<unknown>[]> = {
@@ -463,7 +463,7 @@ export const container = /* @__PURE__ */ new (NeoContainer_261b8f1592fe1feaf1d2c
 
 
 type __NeoToken_d0ee10c3163bc59c11fd98a6<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_d0ee10c3163bc59c11fd98a6<T extends readonly __NeoToken_d0ee10c3163bc59c11fd98a6<unknown>[]> = {
@@ -956,7 +956,7 @@ export const asyncApp = /* @__PURE__ */ new (NeoContainer_d0ee10c3163bc59c11fd98
 
 
 type __NeoToken_faf4c4506fe14ff634f30b9f<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_faf4c4506fe14ff634f30b9f<T extends readonly __NeoToken_faf4c4506fe14ff634f30b9f<unknown>[]> = {
@@ -1178,7 +1178,7 @@ export const parent = /* @__PURE__ */ new (NeoContainer_faf4c4506fe14ff634f30b9f
 
 
 type __NeoToken_d79b8e2bdc7abcc0631bc182<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_d79b8e2bdc7abcc0631bc182<T extends readonly __NeoToken_d79b8e2bdc7abcc0631bc182<unknown>[]> = {

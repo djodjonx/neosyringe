@@ -76,7 +76,7 @@ class UserService {
 
 
 type __NeoToken_db8e1b8f7f6987fcc3582ded<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_db8e1b8f7f6987fcc3582ded<T extends readonly __NeoToken_db8e1b8f7f6987fcc3582ded<unknown>[]> = {
