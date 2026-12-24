@@ -4,27 +4,25 @@ See, browse and debug the containers of your [NeoSyringe](https://github.com/djo
 
 ## Features
 
-- **Container map** — one band per container, the child above its parent. An arc goes from a service to what it needs. Above 40 services, the rows are source folders
-- **Opens where you are** — with the cursor on a registration, the panel opens on that service: who uses it, how it is made, what it needs
-- **Generated code** — opens the code the build writes for a service, at the right line
-- **Errors first** — one block per cause, with the code, the message and the services it stops. A service nobody registers has a dashed red outline
+- **Container map** — one box per service, the child container above its parent, a line from a service to what it needs. Above 40 services, the boxes are sorted by source folder
+- **Details beside the map** — who uses the service, what it needs, how it is made, and the registration as you wrote it. Each name is a link
+- **In the side bar** — every container of the workspace with its services, and what is missing
+- **In the status bar** — the number of containers, or of errors
+- **Errors first** — one line per cause above the map, with its fix and the services it stops
+- **Generated code** — opens the code the build writes for a service, at the right line. From there, each service leads back to the map
 - **Search** — by service, class or folder (`/` in the panel)
-- **Find a path to…** — the shortest chain between two services
+- **Related only** — only the services linked to the selected one
+- **Path to…** — the shortest chain between two services
 - **Services that no service asks for** — entry points, or registrations to remove
-- **Keyboard and themes** — arrow keys, `Enter`, light, dark and high contrast
-- **CodeLens** — a _Show Dependency Graph_ lens appears above every `defineBuilderConfig` call
-- **Auto-refresh** — saving a TypeScript file refreshes the page where you are. Only the projects that include that file are analysed again. The panel names each project it cannot read, its title counts them, and the NeoSyringe output channel lists them
+- **Keyboard and themes** — arrow keys, `Enter`, `Alt+Left` to go back; light, dark and high contrast
 
 ## Usage
 
-### Command Palette
+- Run **NeoSyringe: Show Dependency Graph** from the Command Palette (`Cmd+Shift+P` / `Ctrl+Shift+P`). With the cursor on a registration, the panel opens on that service
+- Or click the line above a `defineBuilderConfig` call: it says how many services the container has
+- Or open **NeoSyringe** in the activity bar
 
-1. Open Command Palette (`Cmd+Shift+P` / `Ctrl+Shift+P`)
-2. Run **NeoSyringe: Show Dependency Graph**
-
-### CodeLens
-
-Click the `$(type-hierarchy) Show Dependency Graph` lens that appears above any `defineBuilderConfig` call in your code.
+The analysis starts when you open the panel, the side bar or a file with a `defineBuilderConfig` call. From then on, saving a TypeScript file analyses again the projects that include it. The panel and the side bar name each project the extension cannot read, and the NeoSyringe output channel lists them.
 
 ## Requirements
 

@@ -46,7 +46,7 @@ Open `http://localhost:5173/__neosyringe/` while the dev server runs. `/__neosyr
 
 ## VS Code extension
 
-The extension draws a map of your containers and refreshes it on every save. Install it from Open VSX:
+The extension draws a map of your containers. Install it from Open VSX:
 
 ```bash
 code --install-extension djodjonx.neosyringe-vscode
@@ -67,12 +67,14 @@ npx @vscode/vsce package --no-dependencies --out neosyringe-vscode.vsix
 code --install-extension neosyringe-vscode.vsix
 ```
 
-Run **NeoSyringe: Show Dependency Graph** from the Command Palette, or click the lens above a `defineBuilderConfig` call.
+Run **NeoSyringe: Show Dependency Graph** from the Command Palette, or click the line above a `defineBuilderConfig` call.
 
-- The panel opens on the service under the cursor, with its users and needs. Elsewhere it opens on the map, one band per container.
-- **Generated code** opens the code of the service. **Find a path to…** shows the shortest chain to another one.
-- Unreadable projects come first, then errors, one block per cause.
-- Saving a TypeScript file analyses again only the projects whose tsconfig includes it.
+- One box per service. The panel opens on the one under the cursor.
+- **Generated code** opens the code of the service. **Path to…** shows the shortest chain to another one.
+- Errors stay above the map, one line per cause.
+- The side bar lists the containers. The status bar counts the errors.
+
+The analysis starts when you open the panel, the side bar or a file with a `defineBuilderConfig` call. Each save runs it again.
 
 It needs VS Code `^1.85.0` and a `tsconfig.json` in the workspace root.
 
