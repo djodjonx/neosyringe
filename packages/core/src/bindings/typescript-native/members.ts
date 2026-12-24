@@ -22,8 +22,10 @@ export interface NativeHost {
 const PARSE_OPTIONS = { allowJs: true, noLib: true, noResolve: true, types: [] };
 /** How many files parsed on their own stay readable: a tree dies with its snapshot, and the process keeps every snapshot until then. */
 const PARSED_KEPT = 64;
+/** The extensions of a JavaScript file: a program has no source file for one of them without `allowJs`. */
+const JAVASCRIPT_EXTENSIONS = ['.js', '.jsx', '.mjs', '.cjs'];
 /** The extensions a module resolution can take from the file it starts at: another one is read as `.ts`. */
-const SCRIPT_EXTENSIONS: ReadonlySet<string> = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']);
+const SCRIPT_EXTENSIONS: ReadonlySet<string> = new Set(['.ts', '.tsx', '.mts', '.cts', ...JAVASCRIPT_EXTENSIONS]);
 /** The name, beside the file a specifier is resolved from, of the text that holds the one import. No project has a file of that name. */
 const PROBE_NAME = '__neosyringe_resolve__';
 /** A diagnostic of the JSON itself (TS1xxx): the tsconfig cannot be read. The others are the parse errors of a tsconfig that was read. */
@@ -156,7 +158,9 @@ export function resolveModule(
   const probe = `${path.posix.dirname(from)}/${PROBE_NAME}${SCRIPT_EXTENSIONS.has(extension) ? extension : '.ts'}`;
   const texts = new Map([[probe, `import ${JSON.stringify(specifier)};\n`]]);
   return host.shared.run('binding.resolveModule', { files, texts }, (api) => {
-    const options = { ...(project.options as object), noLib: true, types: [] };
+    // A probe read as JavaScript has no source file without `allowJs`, and nothing would resolve from it.
+    const javaScript = JAVASCRIPT_EXTENSIONS.includes(extension) ? { allowJs: true } : {};
+    const options = { ...(project.options as object), noLib: true, types: [], ...javaScript };
     const snapshot = api.createSnapshot({ createPrograms: [{ rootFiles: [probe], compilerOptions: options }] });
     try {
       const program = snapshot.operation.createdPrograms[0];
