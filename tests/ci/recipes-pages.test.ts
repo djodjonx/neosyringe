@@ -316,4 +316,11 @@ describe('Recipes pages (#184)', () => {
     expect(prose).toContain('preserveSymlinks');
     expect(prose).toContain('NEO_PROJECT_REFERENCES_UNSUPPORTED');
   });
+
+  it('where a component is checked', () => {
+    const sentence = 'The production build checks a resolve call in a component; the dev server and the CLI do not. Put the call in a TypeScript module.';
+    for (const file of ['docs/guide/setup/vite.md', NUXT]) {
+      expect(proseLines(read(file)).map(({ text }) => text).join('\n'), file).toContain(sentence);
+    }
+  });
 });
