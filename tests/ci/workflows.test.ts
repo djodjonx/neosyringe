@@ -1038,6 +1038,7 @@ describe('CI workflows', () => {
       'node scripts/docs/check-urls.mjs docs/.vitepress/dist',
       'pnpm exec playwright install --with-deps chromium',
       'pnpm test:docs-visual',
+      'pnpm test:webview',
       'node scripts/docs/visual-check.mjs docs/.vitepress/dist --out docs-visual',
     ]);
     const setup = docs?.steps.find((step) => step.uses === './.github/actions/setup-node-pnpm');
