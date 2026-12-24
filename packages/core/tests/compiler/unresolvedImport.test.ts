@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import * as ts from 'typescript';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { Analyzer as ViewAnalyzer } from '../../src/analyzer/Analyzer';
 import { Analyzer } from '../../src/analyzer/index';
 import { createClassicBinding } from '../../src/bindings/typescript-classic';
 import { createNativeBinding, type NativeBinding, type NativeProgram } from '../../src/bindings/typescript-native';
@@ -25,14 +26,16 @@ import {
 const TIMEOUT = 120_000;
 
 let native: NativeBinding;
+let sync: typeof import('typescript-native/sync');
 beforeAll(async () => {
-  const [sync, astModule, is, fs] = await Promise.all([
+  const [syncModule, astModule, is, fs] = await Promise.all([
     import('typescript-native/sync'),
     import('typescript-native/ast'),
     import('typescript-native/ast/is'),
     import('typescript-native/fs'),
   ]);
   const { version } = createRequire(import.meta.url)('typescript-native/package.json') as { version: string };
+  sync = syncModule;
   native = createNativeBinding({ sync, ast: astModule, is, fs, version });
 });
 afterAll(() => native.close());
@@ -68,6 +71,15 @@ function expectOnBoth(root: string, expected: readonly string[]): void {
 const NEEDED = containerFile(["import { Logger } from './logger';"], ['{ token: Logger }'], 'Needed');
 const NEEDED_ERROR = unresolvedAt('src/needed.ts', NEEDED, './logger', needsExtension('./logger'));
 
+/** A container that provides an interface with the `Service` that `declarations` give, over the broken `Logger`. */
+function constClass(declarations: string, name: string): string {
+  return containerFile(
+    ["import { Logger } from './logger';", 'interface IService {}', declarations],
+    ['{ token: useInterface<IService>(), provider: Service }'],
+    name,
+  );
+}
+
 /**
  * A view of the program of `view` that records the files whose semantic diagnostics are asked, or that has no such method
  * when `asked` is absent.
@@ -98,6 +110,66 @@ function spied(kind: Kind, view: ProgramView, asked?: string[]): ProgramView {
       },
     }),
   } as NativeProgram);
+}
+
+/**
+ * A healthy project of `n` registered classes, each imported from its own file, which imports what the class takes from a
+ * third one. A JavaScript file with no types and a side-effect import are healthy too.
+ */
+function importedClasses(n: number): string {
+  const names = Array.from({ length: n }, (_, index) => `C${index}`);
+  const files: Record<string, string> = {
+    'src/legacy.js': 'export class Legacy {}\n',
+    'src/container.ts': containerFile(
+      [
+        "import './styles.css';",
+        "import { Legacy } from './legacy.js';",
+        ...names.map((name) => `import { ${name} } from './${name}.js';\nimport { Dep${name} } from './dep${name}.js';`),
+      ],
+      names.flatMap((name) => [`{ token: ${name} }`, `{ token: Dep${name} }`]),
+    ),
+  };
+  for (const name of names) {
+    files[`src/${name}.ts`] = `import { Dep${name} } from './dep${name}.js';\nexport class ${name} { constructor(public d: Dep${name}) {} }\n`;
+    files[`src/dep${name}.ts`] = `export class Dep${name} {}\n`;
+  }
+  return writeProject(files);
+}
+
+/** The requests to the native compiler of the analysis of the container of `root`, by method. */
+function requestsOf(root: string, readsImports: boolean): Record<string, number> {
+  const api = new sync.API({ cwd: root });
+  const snapshot = api.createSnapshot({ openProjects: [`${root}/tsconfig.json`] });
+  const client = (api as unknown as { client: { apiRequest: (method: string, params: unknown) => unknown } }).client;
+  const apiRequest = client.apiRequest;
+  const requests: Record<string, number> = {};
+  client.apiRequest = (method, params) => {
+    requests[method] = (requests[method] ?? 0) + 1;
+    return apiRequest.call(client, method, params);
+  };
+  try {
+    const view = native.viewOf(snapshot.getProjects()[0]!.program as unknown as NativeProgram);
+    opened.push(view);
+    // Without `compilerFailure` the analysis reads no import: the difference is what reading them costs.
+    const read = readsImports ? view : { ...view, compilerFailure: undefined };
+    expect(new ViewAnalyzer(read, { root, validation: 'strict' }).extractForFile(`${root}/src/container.ts`).errors).toEqual([]);
+    return requests;
+  } finally {
+    client.apiRequest = apiRequest;
+    snapshot.dispose();
+    api.close();
+  }
+}
+
+/** What reading the imports adds to the requests of a healthy project of `n` imported classes. */
+function addedRequests(n: number): Record<string, number> {
+  const root = importedClasses(n);
+  const without = requestsOf(root, false);
+  return Object.fromEntries(
+    Object.entries(requestsOf(root, true))
+      .map(([method, count]) => [method, count - (without[method] ?? 0)] as const)
+      .filter(([, count]) => count !== 0),
+  );
 }
 
 describe('an import of a tsconfig project that names no module', () => {
@@ -161,6 +233,21 @@ describe('an import of a tsconfig project that names no module', () => {
       based: containerFile(["import { Child } from './child.js';"], ['{ token: Child }'], 'Based'),
       // The token is held in a variable of another file.
       held: containerFile(["import { LOG } from './tokens.js';", 'class Held {}'], ['{ token: LOG, provider: Held }'], 'HeldToken'),
+      // A class expression a const holds is a provider like a declared class.
+      held1: constClass('const Service = class { constructor(public logger: Logger) {} };', 'Expression'),
+      held2: constClass('const Service = class { constructor(public logger?: Logger) {} };', 'Optional'),
+      held3: constClass('const Service = class extends Logger {};', 'Mixin'),
+      held4: constClass('const Middle = class { constructor(public logger: Logger) {} };\nclass Service extends Middle {}', 'Extended'),
+      generic: constClass('class Base<T> { constructor(public item: T) {} }\nclass Service extends Base<Logger> {}', 'Generic'),
+      // The errors of another position of the same registration stay.
+      parameters: constClass('class Service { constructor(public logger: Logger, public other: { a: 1 }) {} }', 'Parameters'),
+      inherited: constClass('class Base { constructor(public logger: Logger, public other: { a: 1 }) {} }\nclass Service extends Base {}', 'Inherited'),
+      dependencies2: containerFile(
+        ["import { Logger } from './logger';", 'interface IMade {}', 'const odd = { a: 1 };'],
+        ['{ token: useInterface<IMade>(), provider: () => ({}), useFactory: true, dependencies: [odd, Logger] }'],
+        'OtherDependency',
+      ),
+      expression: containerFile(["import { Logger } from './logger';", 'const Odd = class {};'], ['{ token: Odd, provider: Logger }'], 'OtherToken'),
     };
     const tokens = [
       "import { useInterface } from '@djodjonx/neosyringe';",
@@ -198,6 +285,13 @@ describe('an import of a tsconfig project that names no module', () => {
       at('service', service, './logger'),
       at('child', child, './base'),
       at('tokens', tokens, './held-type'),
+      ...(['held1', 'held2', 'held3', 'held4', 'generic', 'parameters', 'inherited', 'dependencies2', 'expression'] as const)
+        .map((file) => at(file, files[file], './logger')),
+      // One for each of `parameters`, `inherited` and `dependencies2`.
+      'NEO_TOKEN_UNSUPPORTED: anonymous-object',
+      'NEO_TOKEN_UNSUPPORTED: anonymous-object',
+      'NEO_TOKEN_UNSUPPORTED: anonymous-object',
+      'NEO_TOKEN_UNSUPPORTED: class-expression',
     ]);
   }, TIMEOUT);
 
@@ -215,12 +309,26 @@ describe('an import of a tsconfig project that names no module', () => {
         'interface IParam {}',
         'interface IValue {}',
         'interface IThing {}',
+        "import { useProperty } from '@djodjonx/neosyringe';",
+        'interface IArrow {}',
+        'interface IExpression {}',
+        'interface IReturns {}',
+        'interface IIgnored {}',
+        'class Owner {}',
       ],
       [
         '{ token: useInterface<IBody>(), provider: () => new Body(), useFactory: true, dependencies: [] }',
         '{ token: useInterface<IParam>(), provider: (context: Param) => ({}), useFactory: true, dependencies: [] }',
         '{ token: useInterface<IValue>(), useValue: makeValue() }',
         '{ token: useInterface<IThing>(), provider: makeThing, useFactory: true, dependencies: [] }',
+        // A function literal and the provider of a property token are factories with no `useFactory`.
+        '{ token: useInterface<IArrow>(), provider: () => new Body(), dependencies: [] }',
+        '{ token: useInterface<IExpression>(), provider: function () { return new Body(); }, dependencies: [] }',
+        '{ token: useInterface<IReturns>(), provider: (): Param => ({}), dependencies: [] }',
+        "{ token: useProperty<string>(Owner, 'name'), provider: () => new Body().name, dependencies: [] }",
+        "{ token: useProperty<string>(Owner, 'other'), provider: makeThing, dependencies: [] }",
+        // The provider beside a value is not read.
+        '{ token: useInterface<IIgnored>(), provider: Body, useValue: 1 }',
       ],
     ).replace('  injections', '  useContainer: Outer,\n  extends: [shared],\n  injections');
     const root = writeProject({ 'src/logger.ts': LOGGER, 'src/needed.ts': NEEDED, 'src/container.ts': container });
@@ -296,6 +404,9 @@ describe('an import of a tsconfig project that names no module', () => {
       expect(messagesOf(spied(kind, open(kind, healthy), none), healthy), kind).toEqual([]);
       expect(none, kind).toEqual([]);
     }
+
+    // Classes of their own files: what 20 registrations add is what 1 adds, one request for the imports of the program.
+    expect([addedRequests(1), addedRequests(20)]).toEqual([{ getSymbolsAtLocations: 1 }, { getSymbolsAtLocations: 1 }]);
   }, TIMEOUT);
 
   it('other file', () => {

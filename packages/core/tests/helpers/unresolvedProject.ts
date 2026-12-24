@@ -43,6 +43,7 @@ export function writeProject(files: Readonly<Record<string, string>>): string {
       'export declare function defineBuilderConfig<T>(config: T): T;',
       'export declare function definePartialConfig<T>(config: T): T;',
       'export declare function useInterface<T>(): { readonly __type?: T };',
+      'export declare function useProperty<T>(owner: unknown, name: string): { readonly __type?: T };',
       '',
     ].join('\n'),
     ...files,
