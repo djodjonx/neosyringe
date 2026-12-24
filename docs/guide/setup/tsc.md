@@ -10,18 +10,18 @@ The ts-patch major follows the TypeScript line. ts-patch 4 refuses TypeScript 5.
 
 ```bash [TypeScript 5.9]
 pnpm add @djodjonx/neosyringe
-pnpm add -D ts-patch@3 @djodjonx/neosyringe-plugin typescript
+pnpm add -D ts-patch@3 @djodjonx/neosyringe-plugin @djodjonx/neosyringe-cli typescript@~5.9.3
 ```
 
 ```bash [TypeScript 6]
 # Node 22.15 or later
 pnpm add @djodjonx/neosyringe
-pnpm add -D ts-patch@4 @djodjonx/neosyringe-plugin typescript
+pnpm add -D ts-patch@4 @djodjonx/neosyringe-plugin @djodjonx/neosyringe-cli typescript@~6.0.3
 ```
 
 ```bash [TypeScript 7.1]
 pnpm add @djodjonx/neosyringe
-pnpm add -D @djodjonx/neosyringe-cli typescript@~7.1.2
+pnpm add -D @djodjonx/neosyringe-plugin @djodjonx/neosyringe-cli typescript@~7.1.2
 ```
 
 :::
@@ -42,7 +42,10 @@ Check the requirements on [Installation](/guide/installation).
 
 ## Build and run
 
+Run `prepare` once: the scripts came after the install.
+
 ```bash
+npm run prepare
 npm run build      # TypeScript 5.9 and 6
 npm run build:ts7  # TypeScript 7.1
 npm start
