@@ -1,0 +1,20 @@
+[
+  {
+    "generatedStart": 571,
+    "sourceFile": "sources/shop-src-checkout-checkout.container/app.container.ts",
+    "sourceStart": 547,
+    "length": 6
+  },
+  {
+    "generatedStart": 4194,
+    "sourceFile": "sources/shop-src-checkout-checkout.container/app.container.ts",
+    "sourceStart": 701,
+    "length": 24
+  },
+  {
+    "generatedStart": 4454,
+    "sourceFile": "sources/shop-src-checkout-checkout.container/checkout/checkout.container.ts",
+    "sourceStart": 973,
+    "length": 68
+  }
+]
