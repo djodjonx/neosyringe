@@ -297,7 +297,7 @@ class Panel {
     const hint = note === '' ? '' : `<p class="hint">${note}</p>`;
     if (view.kind === 'picture') {
       const sizes = this._sizes(view.ids.flatMap((id) => model.items.get(id) ?? []));
-      const drawn = drawPicture(view, family, model, look, this._width, sizes);
+      const drawn = drawPicture(view, family, model, look, { width: this._width, sizes });
       this._map.innerHTML = `${hint}<div class="picture">${drawn.html}</div>`;
       this._place(drawn, sizes);
     } else {
