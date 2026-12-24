@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import * as path from 'node:path';
 import { formatDiagnostic, toActionableDiagnostic, type AnalysisError } from '@djodjonx/neosyringe-core/analyzer';
 import { canonicalPath } from './analysisCache';
@@ -20,16 +21,29 @@ export type NeoBuildError = Error & {
 };
 
 /**
+ * The name the disk gives to a path. Windows has two for one folder (`RUNNER~1` is `runneradmin`): Vite 8.4 passes its root
+ * by the long one, and the program names its files the way the build was started.
+ */
+function nameOnDisk(file: string): string {
+  const real = canonicalPath(file);
+  try {
+    return realpathSync.native(real);
+  } catch {
+    return real;
+  }
+}
+
+/**
  * The text of the build errors: one `neosyringe-check` block per error (position, code, message, chain, fix),
  * a blank line between blocks. Files are relative to the bundler root.
  */
 export function formatBuildErrors(errors: readonly AnalysisError[], root: string): string {
-  const base = canonicalPath(root);
+  const base = nameOnDisk(root);
   return errors
     .map((error) => {
       const diagnostic = toActionableDiagnostic(error);
       // Both sides are real paths: a bundler may name the root or the file through a symlink (a temporary folder on macOS).
-      const file = path.relative(base, canonicalPath(diagnostic.file)).replace(/\\/g, '/');
+      const file = path.relative(base, nameOnDisk(diagnostic.file)).replace(/\\/g, '/');
       return formatDiagnostic({ ...diagnostic, file });
     })
     .join('\n\n');
