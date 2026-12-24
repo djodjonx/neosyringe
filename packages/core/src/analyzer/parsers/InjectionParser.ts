@@ -531,7 +531,7 @@ export class InjectionParser {
     let tokenSymbol: SymbolRef | undefined;
     let isInterfaceToken = false;
     if (this.tokenResolverService.isUseInterfaceCall(resolvedTokenNode)) {
-      tokenId = this.tokenResolverService.extractInterfaceTokenId(resolvedTokenNode);
+      tokenId = readingAt(tokenNode, () => this.tokenResolverService.extractInterfaceTokenId(resolvedTokenNode));
       isInterfaceToken = true;
     } else {
       tokenId = namedToken(() => this.tokenResolverService.getTypeIdFromConstructor(this.semantics.typeAt(tokenNode), tokenNode));
