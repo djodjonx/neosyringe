@@ -1,8 +1,9 @@
-// The child of tests/e2e/plugin-on-ts71.test.ts. It runs in a sandbox whose `typescript` is the compiler under test, so what it
+// The child of tests/e2e/plugin-on-ts71.test.ts and tests/e2e/dev-server.test.ts. It runs in a sandbox whose `typescript` is the compiler under test, so what it
 // reads is what the plugin reads there. It prints one line, `RESULT <json>`, and never throws: a failure is a value.
 //   node plugin-on-ts71-child.mjs <scenario> '<json arguments>'
 // Scenarios: `build`, `failure`, `watch` (the compiler processes and the output), `golden` (the plugin and the analyzer on cases),
-// `rollupWatch` (a Rollup watch whose session process is killed), `esbuild` (an esbuild build and the error it stops with).
+// `rollupWatch` (a Rollup watch whose session process is killed), `esbuild` (an esbuild build and the error it stops with),
+// `serve` (a Vite dev server over HTTP, and every module reached from one URL).
 import childProcess, { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -338,7 +339,74 @@ async function esbuildBuild() {
   }
 }
 
-const scenarios = { build: () => buildOrFail(false), failure: () => buildOrFail(true), watch, golden, rollupWatch, esbuild: esbuildBuild };
+/** The specifiers a module served by Vite imports, read from its tree: an import written in a string or a comment is not one. */
+function importsOf(node, found = []) {
+  if (Array.isArray(node)) {
+    for (const child of node) importsOf(child, found);
+  } else if (typeof node === 'object' && node !== null) {
+    if (/^(ImportDeclaration|ImportExpression|ExportNamedDeclaration|ExportAllDeclaration)$/.test(node.type) && typeof node.source?.value === 'string') {
+      found.push(node.source.value);
+    }
+    for (const child of Object.values(node)) importsOf(child, found);
+  }
+  return found;
+}
+
+/** What a browser asks for from a page: the `src` of each script, and what each inline module script imports. */
+async function scriptsOf(html, parse) {
+  const found = [];
+  for (const [, attributes, body] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) {
+    const src = /\bsrc="([^"]*)"/.exec(attributes);
+    if (src !== null) found.push(src[1]);
+    else found.push(...importsOf(await parse(body)));
+  }
+  return found;
+}
+
+/**
+ * A Vite dev server over HTTP, on a free port, with the dependency handling Vite has by default. `entry` is requested, then every
+ * module it imports, recursively: nothing else is asked for. One answer per URL; the text of the ones named in `keep` is returned.
+ */
+async function serve() {
+  const { createServer, parseAstAsync } = await import('vite');
+  const { neoSyringePlugin } = await import('@djodjonx/neosyringe-plugin');
+  const plugins = [neoSyringePlugin.vite({ project: path.join(args.project, 'tsconfig.json') })];
+  if (args.react) plugins.push((await import('@vitejs/plugin-react')).default());
+  const server = await createServer({ root: args.project, configFile: false, logLevel: 'silent', plugins, server: { host: '127.0.0.1', port: 0 } });
+  try {
+    await server.listen();
+    const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
+    const queue = [new URL(args.entry, origin).href];
+    const asked = new Set(queue);
+    const answers = [];
+    for (const url of queue) {
+      const { pathname } = new URL(url);
+      const response = await fetch(url, { headers: { accept: pathname === '/' ? 'text/html' : '*/*' } });
+      const text = await response.text();
+      const type = response.headers.get('content-type')?.split(';')[0] ?? '';
+      const answer = { path: pathname, status: response.status, type };
+      if (args.keep?.includes(pathname)) answer.text = text;
+      // The error page of Vite holds the error as one line of JSON.
+      const failure = /const error = (\{.*\})/.exec(text);
+      if (response.status !== 200) answer.message = failure === null ? text.slice(0, 500) : JSON.parse(failure[1]).message;
+      answers.push(answer);
+      if (response.status !== 200) continue;
+      const imported = type === 'text/html' ? await scriptsOf(text, parseAstAsync) : type.endsWith('javascript') ? importsOf(await parseAstAsync(text)) : [];
+      for (const specifier of imported) {
+        const next = new URL(specifier, url).href;
+        if (!asked.has(next)) {
+          asked.add(next);
+          queue.push(next);
+        }
+      }
+    }
+    return { ...(await selection()), answers };
+  } finally {
+    await server.close();
+  }
+}
+
+const scenarios = { build: () => buildOrFail(false), failure: () => buildOrFail(true), watch, golden, rollupWatch, esbuild: esbuildBuild, serve };
 
 let result;
 try {
