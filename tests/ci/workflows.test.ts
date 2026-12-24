@@ -1408,6 +1408,20 @@ describe('CI workflows', () => {
     expect(affected).toEqual([]);
   });
 
+  it('the lockfile holds no es-toolkit affected by GHSA-mc5p-3gj7-h877', () => {
+    const lock = parse(readFileSync(path.join(root, 'pnpm-lock.yaml'), 'utf8')) as { packages: Record<string, unknown> };
+    const versions = Object.keys(lock.packages).flatMap((key) => (key.startsWith('es-toolkit@') ? [key.slice('es-toolkit@'.length)] : []));
+    expect(versions.length).toBeGreaterThan(0);
+    // Patched in 1.53.1. A version that is not a stable X.Y.Z counts as affected.
+    const affected = versions.filter((version) => {
+      const parsed = parseVersion(version);
+      if (parsed === null) return true;
+      const [major, minor, patch] = parsed;
+      return major < 1 || (major === 1 && (minor < 53 || (minor === 53 && patch < 1)));
+    });
+    expect(affected).toEqual([]);
+  });
+
   it('#71 AC5 Required checks fail and name windows', () => {
     const needs = loadJobs('.github/workflows/ci.yml').required?.needs ?? [];
     const run = (value: Record<string, { result: string }>) =>
