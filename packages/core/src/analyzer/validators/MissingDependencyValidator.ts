@@ -16,7 +16,7 @@ import {
   MULTI_ONLY_REASON,
   consumerNameOf,
   multiOnlyParameterMessage,
-  requiredClassEdges,
+  classEdges,
 } from '../shared/multiOnlyParameter';
 import type { Semantics } from '../../compiler';
 
@@ -178,7 +178,7 @@ export class MissingDependencyValidator implements IValidator {
     // A declared entry is provided through a NeoSyringe parent too.
     for (const tokenId of declared.keys()) availableTokens.add(tokenId);
     const multiOnly = this.multiOnlyTokens(config, context);
-    errors.push(...this.declaredEntryErrors(config, context.allConfigs, declared, availableTokens, multiOnly));
+    errors.push(...this.declaredEntryErrors(config, context.allConfigs, declared, availableTokens));
 
     const checkInfo = (info: import('../types').InjectionInfo) => {
       for (const diagnostic of this.dependencyAnalyzer.constructorDiagnostics(info.definition, availableTokens)) {
@@ -249,10 +249,8 @@ export class MissingDependencyValidator implements IValidator {
     if (config.type === 'builder') {
       for (const { partial } of this.extendedPartials(config, context.allConfigs)) {
         const ownMultiOnly = this.multiOnlyTokens(partial, { allConfigs: context.allConfigs });
-        const fromBuilder = new Set([...multiOnly].filter((tokenId) => !ownMultiOnly.has(tokenId)));
-        if (fromBuilder.size === 0) continue;
         for (const info of [...partial.localInjections.values(), ...[...(partial.multiInjections?.values() ?? [])].flat()]) {
-          errors.push(...this.multiOnlyErrors(info, fromBuilder, partial.sourceFile, declared));
+          errors.push(...this.multiOnlyErrors(info, multiOnly, partial.sourceFile, declared, ownMultiOnly));
         }
       }
     }
@@ -300,27 +298,19 @@ export class MissingDependencyValidator implements IValidator {
     allConfigs: Map<string, ConfigGraph>,
     declared: ReadonlyMap<TokenId, DeclaredEntry>,
     available: Set<TokenId>,
-    multiOnly: ReadonlySet<TokenId>,
   ): LocatedError[] {
     if (declared.size === 0) return [];
     const errors: LocatedError[] = [];
     // The generated code of the partials goes in the file of the builder too.
     const file = this.syntax.fileNameOf(config.sourceFile);
+    // A parameter of a token the builder only registers as multi is refused by `multiOnlyErrors`.
     const own = this.registeredTokens(config, allConfigs);
+    for (const input of config.scopeInputs ?? []) own.add(input.tokenId);
     const sources = [config, ...this.extendedPartials(config, allConfigs).map(({ partial }) => partial)];
-    const single = new Set(sources.flatMap((source) => [...source.localInjections.keys()]));
-    for (const input of config.scopeInputs ?? []) {
-      own.add(input.tokenId);
-      single.add(input.tokenId);
-    }
     for (const source of sources) {
       for (const info of [...source.localInjections.values(), ...[...(source.multiInjections?.values() ?? [])].flat()]) {
         for (const take of this.takesOf(info.definition, available)) {
-          // `multiOnlyErrors` refuses this one.
-          if (take.parameter === 'required' && multiOnly.has(take.tokenId)) continue;
-          // A multi registration answers resolveAll: a parameter of one object still reads the old container.
-          const registered = (take.parameter === undefined ? own : single).has(take.tokenId);
-          const entry = registered ? undefined : declared.get(take.tokenId);
+          const entry = own.has(take.tokenId) ? undefined : declared.get(take.tokenId);
           const why = entry && declaredRefusalOf(entry, file);
           if (!entry || why === undefined) continue;
           errors.push({
@@ -341,10 +331,7 @@ export class MissingDependencyValidator implements IValidator {
   }
 
   /** The tokens a registration takes, each with the words that name who takes it. */
-  private takesOf(
-    definition: ServiceDefinition,
-    available: Set<TokenId>,
-  ): { tokenId: TokenId; by: string; parameter?: 'required' | 'optional' }[] {
+  private takesOf(definition: ServiceDefinition, available: Set<TokenId>): { tokenId: TokenId; by: string }[] {
     const name = getSimpleName(definition.tokenId);
     if (definition.type === 'alias') {
       const target = definition.aliasTarget?.tokenId;
@@ -357,24 +344,27 @@ export class MissingDependencyValidator implements IValidator {
     }
     // An optional parameter is read from the old container too.
     const consumer = consumerNameOf(definition, this.dependencyAnalyzer.implementationNameOf(definition));
-    const required = new Set(requiredClassEdges(definition).map((edge) => edge.tokenId));
-    return this.dependencyAnalyzer.edgesFor(definition, available).map((edge) => ({
-      tokenId: edge.tokenId,
-      by: `constructor parameter '${edge.paramName}' of '${consumer}' takes`,
-      parameter: required.has(edge.tokenId) ? 'required' : 'optional',
-    }));
+    return this.dependencyAnalyzer
+      .edgesFor(definition, available)
+      .map((edge) => ({ tokenId: edge.tokenId, by: `constructor parameter '${edge.paramName}' of '${consumer}' takes` }));
   }
 
-  /** One error per required parameter of the registration whose token is multi-only. At the `token` property. */
+  /**
+   * One error per parameter of the registration whose token is multi-only. At the `token` property. An optional one is
+   * accepted, unless its token is declared: the generated read of a multi token throws then. `reported`: the tokens
+   * whose required parameters the partial reports itself; it does not see the declaration.
+   */
   private multiOnlyErrors(
     info: import('../types').InjectionInfo,
     multiOnly: Set<TokenId>,
     sourceFile: SourceFileRef,
     declared: ReadonlyMap<TokenId, DeclaredEntry>,
+    reported: ReadonlySet<TokenId> = new Set(),
   ): LocatedError[] {
     const errors: LocatedError[] = [];
-    for (const edge of requiredClassEdges(info.definition)) {
+    for (const edge of classEdges(info.definition)) {
       if (!multiOnly.has(edge.tokenId)) continue;
+      if (edge.optional ? !declared.has(edge.tokenId) : reported.has(edge.tokenId)) continue;
       const consumer = consumerNameOf(info.definition, this.dependencyAnalyzer.implementationNameOf(info.definition));
       errors.push({
         type: 'unsupported',

@@ -7,8 +7,13 @@ export const MULTI_ONLY_REASON = 'multi-only-parameter' as const;
 
 /** The required parameters of a class registration: the edges a multi-only token would leave `undefined`. */
 export function requiredClassEdges(service: ServiceDefinition): DependencyEdge[] {
+  return classEdges(service).filter((edge) => !edge.optional);
+}
+
+/** The constructor parameters of a class registration, the optional ones included. */
+export function classEdges(service: ServiceDefinition): DependencyEdge[] {
   if (service.type === 'factory' || service.type === 'value' || service.type === 'alias') return [];
-  return (service.dependencyEdges ?? []).filter((edge) => !edge.optional);
+  return service.dependencyEdges ?? [];
 }
 
 /**
