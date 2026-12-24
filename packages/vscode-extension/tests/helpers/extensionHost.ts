@@ -290,9 +290,12 @@ export function loadExtension(workspace: string, trusted: boolean): Host {
     },
     DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
     CodeLens: class CodeLens {},
+    StatusBarAlignment: { Left: 1, Right: 2 },
     window: {
       createOutputChannel: () => ({ appendLine: (line: string) => outputLines.push(line), dispose() {} }),
       createWebviewPanel: () => panel,
+      createStatusBarItem: () => ({ show() {}, hide() {}, dispose() {} }),
+      createTreeView: () => ({ visible: false, selection: [], dispose() {} }),
       showTextDocument: () => Promise.resolve(),
       activeTextEditor: undefined,
       visibleTextEditors: [],
@@ -305,6 +308,7 @@ export function loadExtension(workspace: string, trusted: boolean): Host {
     },
     languages: {
       registerCodeLensProvider: () => ({ dispose() {} }),
+      registerDocumentLinkProvider: () => ({ dispose() {} }),
       createDiagnosticCollection: () => ({
         set(target: { fsPath: string }, entries: Array<{ message: string; code?: string; range: { start: Position; end: Position } }>) {
           published.set(target.fsPath, entries.map((entry) => ({ message: entry.message, code: entry.code, range: entry.range })));

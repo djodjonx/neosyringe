@@ -84,7 +84,48 @@ interface PostSpy {
   mockImplementationOnce: (fn: (message: unknown) => void) => void;
 }
 
+/** A line of the side bar as the editor draws it. */
+interface TreeLine {
+  id?: string;
+  label: string;
+  description?: string;
+  command?: { command: string; arguments?: unknown[] };
+}
+
+interface Lens {
+  line: number;
+  title: string;
+  command: string;
+  arguments: unknown[];
+}
+
+interface Provider {
+  getChildren(node?: unknown): Promise<unknown[]>;
+  getTreeItem(node: unknown): TreeLine;
+}
+
+interface LensProvider {
+  provideCodeLenses(document: unknown): Array<{ range: { at: [number, number, number, number] }; command: { title: string; command: string; arguments?: unknown[] } }>;
+}
+
+interface LinkProvider {
+  provideDocumentLinks(document: unknown): Array<{ range: { at: [number, number, number, number] }; target: FakeUri; tooltip?: string }>;
+}
+
 interface Loaded {
+  /** The lines of the side bar, a child after its parent, with two spaces for each level. */
+  tree: () => Promise<string[]>;
+  treeView: { visible: boolean; badge: { value: number } | undefined; revealed: string[] };
+  clickTree: (label: string) => Promise<void>;
+  /** The text of the status bar, `undefined` when it is hidden. */
+  status: () => string | undefined;
+  /** The lines above the code of a file of the disk, or of a generated document. */
+  lenses: (key: string) => Lens[];
+  /** How many times the editor was told to ask for the lines above the code again. */
+  lensChanges: () => number;
+  links: (key: string) => Array<{ text: string; tooltip: string | undefined; to: string }>;
+  closePanel: () => void;
+  run: (command: string, ...args: unknown[]) => void;
   deactivate: () => void;
   save: (languageId: string, file: string) => void;
   show: () => Promise<void>;
@@ -253,6 +294,7 @@ interface FakeUri {
   path: string;
   scheme: string;
   toString(): string;
+  with?(change: { fragment: string }): FakeUri;
 }
 
 interface Loading {
@@ -275,7 +317,14 @@ function load(workspace: string, ext = extDir, { listens = true }: Loading = {})
   const outputLines: string[] = [];
   let onMessage: ((value: unknown) => void) | undefined;
   const saves: Array<(document: SaveDocument) => void> = [];
-  const commands = new Map<string, (file?: string, offset?: number) => void>();
+  const commands = new Map<string, (...args: unknown[]) => void>();
+  const treeView: Loaded['treeView'] = { visible: false, badge: undefined, revealed: [] };
+  let treeProvider: Provider | undefined;
+  let statusShown = false;
+  const statusItem = { text: '', show: () => { statusShown = true; }, hide: () => { statusShown = false; }, dispose() {} };
+  const lensProviders = new Map<string, LensProvider>();
+  let linkProvider: LinkProvider | undefined;
+  let lensChanges = 0;
   let created = 0;
   let revealed = 0;
   const viewListeners: Array<(event: { webviewPanel: { visible: boolean } }) => void> = [];
@@ -286,7 +335,7 @@ function load(workspace: string, ext = extDir, { listens = true }: Loading = {})
       return { fsPath, path: fsPath, scheme: 'file', toString: () => `file:${fsPath}` };
     },
     from(parts: { scheme: string; path: string }): FakeUri {
-      return { ...parts, fsPath: parts.path, toString: () => `${parts.scheme}:${parts.path}` };
+      return { ...parts, fsPath: parts.path, toString: () => `${parts.scheme}:${parts.path}`, with: ({ fragment }) => ({ ...uri.from(parts), toString: () => `${parts.scheme}:${parts.path}#${fragment}` }) };
     },
     joinPath(base: { fsPath: string }, ...parts: string[]) {
       return { fsPath: path.join(base.fsPath, ...parts) };
@@ -347,14 +396,36 @@ function load(workspace: string, ext = extDir, { listens = true }: Loading = {})
       }
     },
     EventEmitter: class EventEmitter {
-      readonly event = () => ({ dispose() {} });
-      fire() {}
+      private readonly listeners: Array<(value: unknown) => void> = [];
+      readonly event = (listener: (value: unknown) => void) => {
+        this.listeners.push(listener);
+        return { dispose() {} };
+      };
+      fire(value: unknown) {
+        for (const listener of this.listeners) listener(value);
+      }
+    },
+    TreeItem: class TreeItem {
+      constructor(readonly label: string, readonly collapsibleState: number) {}
+    },
+    TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
+    ThemeIcon: class ThemeIcon {
+      constructor(readonly id: string, readonly color?: unknown) {}
+    },
+    ThemeColor: class ThemeColor {
+      constructor(readonly id: string) {}
+    },
+    StatusBarAlignment: { Left: 1, Right: 2 },
+    DocumentLink: class DocumentLink {
+      constructor(readonly range: unknown, readonly target: unknown) {}
     },
     Diagnostic: class Diagnostic {
       constructor(readonly range: unknown, readonly message: string, readonly severity: number) {}
     },
     DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
-    CodeLens: class CodeLens {},
+    CodeLens: class CodeLens {
+      constructor(readonly range: unknown, readonly command: unknown) {}
+    },
     window: {
       createOutputChannel() {
         return {
@@ -363,6 +434,18 @@ function load(workspace: string, ext = extDir, { listens = true }: Loading = {})
           },
           dispose() {},
         };
+      },
+      createStatusBarItem: () => statusItem,
+      createTreeView(_id: string, options: { treeDataProvider: Provider }) {
+        treeProvider = options.treeDataProvider;
+        return Object.assign(treeView, {
+          selection: [],
+          reveal(node: unknown) {
+            treeView.revealed.push(options.treeDataProvider.getTreeItem(node).label);
+            return Promise.resolve();
+          },
+          dispose() {},
+        });
       },
       createWebviewPanel() {
         created += 1;
@@ -385,13 +468,19 @@ function load(workspace: string, ext = extDir, { listens = true }: Loading = {})
       },
     },
     commands: {
-      registerCommand(name: string, handler: (file?: string, offset?: number) => void) {
+      registerCommand(name: string, handler: (...args: unknown[]) => void) {
         commands.set(name, handler);
         return { dispose() {} };
       },
     },
     languages: {
-      registerCodeLensProvider() {
+      registerCodeLensProvider(selector: { scheme: string }, value: LensProvider & { onDidChangeCodeLenses?: (listener: () => void) => void }) {
+        lensProviders.set(selector.scheme, value);
+        value.onDidChangeCodeLenses?.(() => { lensChanges += 1; });
+        return { dispose() {} };
+      },
+      registerDocumentLinkProvider(_selector: unknown, value: LinkProvider) {
+        linkProvider = value;
         return { dispose() {} };
       },
       createDiagnosticCollection() {
@@ -437,7 +526,53 @@ function load(workspace: string, ext = extDir, { listens = true }: Loading = {})
   if (!isExtension(loaded)) throw new Error('extension bundle has no activate');
   loaded.activate({ extensionUri: uri.file(ext), subscriptions: [] });
   const spy = vi.spyOn(Worker.prototype, 'postMessage');
+  const documentOf = (key: string) => {
+    const found = documents.find((candidate) => candidate.uri.toString() === key);
+    const text = found?.getText() ?? readFileSync(key, 'utf8');
+    return {
+      uri: found?.uri ?? uri.file(key),
+      getText: () => text,
+      positionAt: (offset: number) => ({ line: text.slice(0, offset).split('\n').length - 1, character: 0 }),
+    };
+  };
+  /** Every node with the line the editor draws for it. */
+  const treeLines = async (): Promise<Array<{ depth: number; line: TreeLine }>> => {
+    const walk = async (node: unknown, depth: number): Promise<Array<{ depth: number; line: TreeLine }>> => {
+      const children = (await treeProvider?.getChildren(node)) ?? [];
+      return (await Promise.all(children.map(async (child) => [{ depth, line: treeProvider?.getTreeItem(child) ?? { label: '' } }, ...(await walk(child, depth + 1))]))).flat();
+    };
+    return walk(undefined, 0);
+  };
   const handle: Loaded = {
+    treeView,
+    tree: async () => (await treeLines()).map(({ depth, line }) => `${'  '.repeat(depth)}${line.label}${line.description ? ` (${line.description})` : ''}`),
+    async clickTree(label) {
+      const command = (await treeLines()).find(({ line }) => line.label === label)?.line.command;
+      if (command === undefined) throw new Error(`nothing happens on ${label}`);
+      handle.run(command.command, ...(command.arguments ?? []));
+    },
+    status: () => (statusShown ? statusItem.text : undefined),
+    lenses(key) {
+      const document = documentOf(key);
+      return (lensProviders.get(document.uri.scheme)?.provideCodeLenses(document) ?? []).map(({ range, command }) => ({
+        line: Array.isArray(range.at) && typeof range.at[0] === 'number' ? range.at[0] : (range.at[0] as unknown as { line: number }).line,
+        title: command.title,
+        command: command.command,
+        arguments: command.arguments ?? [],
+      }));
+    },
+    lensChanges: () => lensChanges,
+    links(key) {
+      const document = documentOf(key);
+      const lines = document.getText().split('\n');
+      return (linkProvider?.provideDocumentLinks(document) ?? []).map(({ range: { at }, target, tooltip }) => ({ text: lines[at[0]]?.slice(at[1], at[3]) ?? '', tooltip, to: target.toString() }));
+    },
+    closePanel: () => panel.dispose(),
+    run(command, ...args) {
+      const handler = commands.get(command);
+      if (handler === undefined) throw new Error(`${command} is not registered`);
+      handler(...args);
+    },
     deactivate: () => loaded.deactivate(),
     save(languageId, file) {
       const handler = saves[0];
@@ -654,7 +789,7 @@ it('a workspace with one failing project still shows the other graph', async () 
   expect(line).toContain('defineBuilderConfig() must be assigned');
 }, 20_000);
 
-it('a hidden panel analyses when it becomes visible', async () => {
+it('a save with the panel hidden is analysed at once: the side bar and the status bar show it', async () => {
   const root = temp('neo-hidden-');
   writeProject(root, '.', CONTAINER);
   const host = load(root);
@@ -664,15 +799,11 @@ it('a hidden panel analyses when it becomes visible', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   host.save('typescript', path.join(root, 'src', 'container.ts'));
   vi.advanceTimersByTime(300);
-  expect(host.spy.mock.calls).toHaveLength(calls);
+  vi.useRealTimers();
+  expect(host.spy.mock.calls).toHaveLength(calls + 1);
   host.setVisible(true);
   host.fireViewState();
   expect(host.spy.mock.calls).toHaveLength(calls + 1);
-  const message: unknown = host.spy.mock.calls.at(-1)?.[0];
-  expect(isRequest(message) && message.tsconfigs === null).toBe(true);
-  host.fireViewState();
-  expect(host.spy.mock.calls).toHaveLength(calls + 1);
-  vi.useRealTimers();
 }, 20_000);
 
 it('an older answer does not replace a newer page', async () => {
@@ -1105,12 +1236,17 @@ describe('the page and the editor', () => {
     const [shown] = (JSON.parse(host.pages.at(-1) ?? '') as PanelState).projects[0]?.containers ?? [];
     const service = shown?.registrations.find((registration) => registration.name === 'Service');
     host.message({ command: 'generated', container: shown?.id, registration: service?.token });
-    await vi.waitFor(() => expect(host.shown).toHaveLength(1), { timeout: 15_000 });
+    await vi.waitFor(() => expect(host.shown).toHaveLength(2), { timeout: 15_000 });
+    // What the reader wrote, selected, beside the panel; what the build writes for it, over the panel.
+    const written = '{ token: Service }';
+    const column = PAIR.split('\n')[3]?.indexOf(written) ?? -1;
+    expect(host.shown[0]).toEqual({ file: `file:${container}`, column: 1, selection: [3, column, 3, column + written.length] });
+    expect(host.shown[1]?.column).toBe(2);
     // The path of an address starts with a slash, on Windows too: `/C:/…`.
     const key = `neosyringe-generated:${path.posix.join('/', container.replace('container.ts', 'container.generated.ts'))}`;
-    expect(host.shown[0]?.file).toBe(key);
-    const line = host.virtual(key)?.split('\n')[host.shown[0]?.selection?.[0] ?? -1] ?? '';
-    expect(line.slice(host.shown[0]?.selection?.[1])).toMatch(/^new Service\(/);
+    expect(host.shown[1]?.file).toBe(key);
+    const line = host.virtual(key)?.split('\n')[host.shown[1]?.selection?.[0] ?? -1] ?? '';
+    expect(line.slice(host.shown[1]?.selection?.[1])).toMatch(/^new Service\(/);
     expect(existsSync(container.replace('container.ts', 'container.generated.ts'))).toBe(false);
 
     writeFileSync(container, PAIR.replace(', { token: Pool }', ''));
@@ -1119,8 +1255,31 @@ describe('the page and the editor', () => {
     writeFileSync(container, PAIR);
     host.save('typescript', container);
     await vi.waitFor(() => expect(host.virtual(key)).toContain('new Service('), { timeout: 15_000 });
-    expect(host.shown).toHaveLength(1);
+    expect(host.shown).toHaveLength(2);
   }, 40_000);
+
+  it('the generated code names each service, leads back to the map and from a call to its method', async () => {
+    const { root, container } = pair('neo-names-');
+    const host = load(root);
+    await host.show();
+    const [shown] = (JSON.parse(host.pages.at(-1) ?? '') as PanelState).projects[0]?.containers ?? [];
+    const service = shown?.registrations.find((registration) => registration.name === 'Service');
+    host.message({ command: 'generated', container: shown?.id, registration: service?.token });
+    await vi.waitFor(() => expect(host.shown).toHaveLength(2), { timeout: 15_000 });
+    const key = host.shown[1]?.file ?? '';
+    const lines = host.virtual(key)?.split('\n') ?? [];
+    const lenses = host.lenses(key);
+    expect(lenses.map(({ title }) => title).sort()).toEqual(['$(type-hierarchy) Show Pool on the map', '$(type-hierarchy) Show Service on the map']);
+    const pool = lenses.find(({ title }) => title.includes('Pool'));
+    expect(lines[pool?.line ?? -1]).toMatch(/^ {2}private /);
+    const [call] = host.links(key).filter(({ text }) => lines.some((line) => line.includes(`new Service(this.${text})`)));
+    expect(call?.tooltip).toBe('Go to Pool');
+    expect(call?.to).toBe(`${key}#L${(pool?.line ?? 0) + 1},3`);
+    const reveals = host.reveals();
+    host.run(pool?.command ?? '', ...(pool?.arguments ?? []));
+    expect(targets(host)).toEqual(['Pool']);
+    expect(host.reveals()).toBe(reveals + 1);
+  }, 20_000);
 
   it('the generated code of a container the build refuses is a warning, and opens nothing', async () => {
     const root = temp('neo-refused-');
@@ -1134,5 +1293,134 @@ describe('the page and the editor', () => {
     expect(host.shown).toEqual([]);
     host.message({ command: 'generated', container: 'nowhere', registration: 'nothing' });
     expect(host.warnings).toHaveLength(1);
+  }, 20_000);
+});
+
+describe('around the panel', () => {
+  const APP = [
+    "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+    'export class Pool {}',
+    'export class Service { constructor(public readonly pool: Pool) {} }',
+    'export class Api { constructor(public readonly service: Service) {} }',
+    "export const app = defineBuilderConfig({ name: 'Shop', injections: [{ token: Pool }, { token: Service }] });",
+    'export const requests = defineBuilderConfig({ useContainer: app, injections: [{ token: Api }] });',
+    '',
+  ].join('\n');
+  const BROKEN = APP.replace('{ token: Pool }, ', '');
+
+  function project(prefix: string, source: string): { root: string; file: string } {
+    const root = temp(prefix);
+    writeProject(root, '.', source);
+    return { root, file: slash(path.join(root, 'src', 'container.ts')) };
+  }
+
+  it('the side bar lists the containers and their services, without the panel', async () => {
+    const host = load(project('neo-tree-', APP).root);
+    expect(await host.tree()).toEqual(['requests (1)', '  Api', 'app (Shop, 2)', '  Pool', '  Service']);
+    expect(host.panelsCreated()).toBe(0);
+    expect(host.treeView.badge).toBeUndefined();
+  }, 20_000);
+
+  it('the side bar shows what is missing, and counts the errors', async () => {
+    const host = load(project('neo-tree-bad-', BROKEN).root);
+    expect(await host.tree()).toEqual(['requests (1)', '  Api', 'app (Shop, 1 error)', '  Pool (not registered)', '  Service']);
+    expect(host.treeView.badge?.value).toBe(1);
+  }, 20_000);
+
+  it('a project the analysis cannot read is a line of the side bar', async () => {
+    const host = load(project('neo-tree-fail-', UNASSIGNED).root);
+    expect(await host.tree()).toEqual(['tsconfig.json (could not be read)']);
+    expect(host.status()).toBe('$(error) NeoSyringe: 1 project not read');
+  }, 20_000);
+
+  it('a click on a service of the side bar shows it on the map', async () => {
+    const host = load(project('neo-tree-click-', APP).root);
+    await host.tree();
+    await host.clickTree('Service');
+    await vi.waitFor(() => expect(host.pages).toHaveLength(1), { timeout: 15_000 });
+    await host.clickTree('Pool');
+    const names = host.posted.flatMap((message) => (message.command !== 'analysing' && message.target?.registration !== undefined ? [nameOfToken(message.target.registration)] : []));
+    expect(names).toEqual(['Service', 'Pool']);
+    expect(host.panelsCreated()).toBe(1);
+  }, 20_000);
+
+  it('the side bar follows the service the map shows, when the reader sees it', async () => {
+    const host = load(project('neo-follow-', APP).root);
+    await host.show();
+    const app = (JSON.parse(host.pages.at(-1) ?? '') as PanelState).projects[0]?.containers.find(({ name }) => name === 'Shop');
+    const select = () => host.message({ command: 'selected', container: app?.id, registration: app?.registrations[0]?.token });
+    select();
+    expect(host.treeView.revealed).toEqual([]);
+    host.treeView.visible = true;
+    select();
+    expect(host.treeView.revealed).toEqual(['Pool']);
+    host.message({ command: 'selected', container: app?.id, registration: 'nothing' });
+    expect(host.treeView.revealed).toEqual(['Pool']);
+  }, 20_000);
+
+  it('the status bar counts the containers, then the errors, and follows the saves', async () => {
+    const { root, file } = project('neo-status-', APP);
+    const host = load(root);
+    expect(host.status()).toBeUndefined();
+    await host.show();
+    expect(host.status()).toBe('$(type-hierarchy) NeoSyringe: 2 containers');
+    writeFileSync(file, BROKEN);
+    host.save('typescript', file);
+    await vi.waitFor(() => expect(host.status()).toBe('$(error) NeoSyringe: 1 error'), { timeout: 15_000 });
+    writeFileSync(file, 'export const x = 1;\n');
+    host.save('typescript', file);
+    await vi.waitFor(() => expect(host.status()).toBeUndefined(), { timeout: 15_000 });
+  }, 40_000);
+
+  it('the line above a container says what is in it, once the analysis it asks for has answered', async () => {
+    const { root, file } = project('neo-lines-', BROKEN);
+    const host = load(root);
+    const titles = () => host.lenses(file).map(({ line, title }) => `${line}: ${title.replace('$(type-hierarchy) ', '')}`);
+    expect(titles()).toEqual(['4: Show Dependency Graph', '5: Show Dependency Graph']);
+    await vi.waitFor(() => expect(host.lensChanges()).toBeGreaterThan(0), { timeout: 15_000 });
+    expect(titles()).toEqual(['4: 1 service, 1 error', '5: 1 service, child of app']);
+    expect(host.spy.mock.calls).toHaveLength(1);
+  }, 20_000);
+
+  it('a TypeScript file with no container asks for no analysis', () => {
+    const { root, file } = project('neo-plain-', 'export const x = 1;\n');
+    const host = load(root);
+    expect(host.lenses(file)).toEqual([]);
+    host.save('typescript', file);
+    expect(host.spy.mock.calls).toHaveLength(0);
+  });
+
+  it('without the panel the thread ends with its answer, and the next save starts another one', async () => {
+    const { root, file } = project('neo-rest-', APP);
+    const host = load(root);
+    await host.tree();
+    const [first] = workersOf(host);
+    await vi.waitFor(() => expect(first?.threadId).toBe(-1), { timeout: 5_000 });
+    host.save('typescript', file);
+    await vi.waitFor(() => expect(workersOf(host)).toHaveLength(2), { timeout: 5_000 });
+    expect(host.status()).toBe('$(type-hierarchy) NeoSyringe: 2 containers');
+  }, 20_000);
+
+  it('the thread stays while the panel is open, and ends when it closes', async () => {
+    const host = load(project('neo-hold-', APP).root);
+    await host.show();
+    const [worker] = workersOf(host);
+    host.message({ command: 'refresh' });
+    await vi.waitFor(() => expect(host.pages).toHaveLength(2), { timeout: 15_000 });
+    expect(workersOf(host)).toEqual([worker]);
+    host.closePanel();
+    await vi.waitFor(() => expect(worker?.threadId).toBe(-1), { timeout: 5_000 });
+    expect(await host.tree()).toContain('  Pool');
+  }, 20_000);
+
+  it('a container two projects read is shown once', async () => {
+    const { root } = project('neo-twice-', APP);
+    writeFileSync(path.join(root, 'tsconfig.test.json'), `${JSON.stringify(TSCONFIG, null, 2)}\n`);
+    writeFileSync(path.join(root, 'tsconfig.json'), `${JSON.stringify({ files: [], references: [{ path: './tsconfig.test.json' }, { path: './tsconfig.app.json' }] })}\n`);
+    writeFileSync(path.join(root, 'tsconfig.app.json'), `${JSON.stringify(TSCONFIG, null, 2)}\n`);
+    const host = load(root);
+    await host.show();
+    expect((JSON.parse(host.pages[0] ?? '') as PanelState).projects.map(({ name, containers }) => [name, containers.length])).toEqual([['tsconfig.test.json', 2]]);
+    expect(host.status()).toBe('$(type-hierarchy) NeoSyringe: 2 containers');
   }, 20_000);
 });
