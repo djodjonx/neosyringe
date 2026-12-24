@@ -34,6 +34,8 @@ export interface PanelRegistration {
   /** The part of `needs` the constructor accepts without a provider. */
   optional: string[];
   place?: Place;
+  /** The 1-based line `place` starts on. */
+  line?: number;
   /** The registration as it is written, cut at `TEXT_LIMIT` characters. */
   text?: string;
 }
@@ -61,6 +63,8 @@ export interface PanelContainer {
   /** The variable the container is assigned to, when `name` is another one. */
   variable?: string;
   place: Place;
+  /** The 1-based line `place` starts on. */
+  line?: number;
   /** The `id` of the container `useContainer` names, when the project declares it. */
   parent?: string;
   registrations: PanelRegistration[];
@@ -108,6 +112,8 @@ export type HostMessage =
 export type PageMessage =
   | { command: 'ready' }
   | { command: 'refresh' }
+  /** What the reader looks at now: the tree beside the editor follows. */
+  | { command: 'selected'; container: string; registration?: string }
   | { command: 'openFile'; path: string; start?: number; end?: number }
   | { command: 'generated'; container: string; registration: string };
 

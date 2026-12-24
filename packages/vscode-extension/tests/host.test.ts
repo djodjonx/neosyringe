@@ -1259,7 +1259,7 @@ describe('the page and the editor', () => {
   }, 40_000);
 
   it('the generated code names each service, leads back to the map and from a call to its method', async () => {
-    const { root, container } = pair('neo-names-');
+    const { root } = pair('neo-names-');
     const host = load(root);
     await host.show();
     const [shown] = (JSON.parse(host.pages.at(-1) ?? '') as PanelState).projects[0]?.containers ?? [];

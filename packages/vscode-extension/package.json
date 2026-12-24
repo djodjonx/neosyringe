@@ -2,7 +2,7 @@
   "name": "neosyringe-vscode",
   "displayName": "NeoSyringe",
   "version": "0.4.0",
-  "description": "Dependency graph visualization for NeoSyringe DI",
+  "description": "See, browse and debug the containers NeoSyringe generates",
   "icon": "images/logo.png",
   "license": "MIT",
   "private": true,
@@ -29,8 +29,61 @@
         "command": "neosyringe.showGraph",
         "title": "NeoSyringe: Show Dependency Graph",
         "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "neosyringe.refresh",
+        "title": "NeoSyringe: Analyse Again",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "neosyringe.showService",
+        "title": "NeoSyringe: Show on the Map"
       }
-    ]
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "neosyringe",
+          "title": "NeoSyringe",
+          "icon": "$(type-hierarchy)"
+        }
+      ]
+    },
+    "views": {
+      "neosyringe": [
+        {
+          "id": "neosyringe.containers",
+          "name": "Containers",
+          "icon": "$(type-hierarchy)"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "neosyringe.containers",
+        "contents": "No container in this workspace.\nNeoSyringe looks for calls to `defineBuilderConfig`.\n[Quick Start](https://djodjonx.github.io/neosyringe/guide/quick-start)\n[Analyse Again](command:neosyringe.refresh)"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "neosyringe.showService",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "neosyringe.showGraph",
+          "when": "view == neosyringe.containers",
+          "group": "navigation@1"
+        },
+        {
+          "command": "neosyringe.refresh",
+          "when": "view == neosyringe.containers",
+          "group": "navigation@2"
+        }
+      ]
+    }
   },
   "scripts": {
     "build": "node esbuild.mjs",

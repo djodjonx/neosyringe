@@ -1,14 +1,4 @@
-import type { Family, Item, Model } from './model';
-
-export type Hit = { kind: 'item'; item: Item } | { kind: 'folder'; band: string; path: string };
-
-export interface Matches {
-  hits: Hit[];
-  /** How many match, the ones not listed included. */
-  total: number;
-}
-
-const MAX_HITS = 40;
+import type { Family, Item } from './model';
 
 /** A score for `name`, or -1: the text itself, then the starts of its words (`uas` finds `UserAccountService`). */
 export function score(query: string, name: string): number {
@@ -40,36 +30,26 @@ function startsWords(query: string, words: readonly string[]): boolean {
   return eat(0, 0);
 }
 
-/** The services and the folders `text` names, the best first. `families` limits the search; `folders` adds the folders. */
-export function search(model: Model, families: readonly Family[], text: string, options: { folders: boolean; without?: string }): Matches {
-  const query = text.trim().toLowerCase().replace(/\s+/g, '');
-  if (query === '') return { hits: [], total: 0 };
-  const scored: Array<[number, Hit]> = [];
-  for (const family of families) {
-    for (const item of family.items) {
-      if (item.id === options.without) continue;
-      const best = Math.max(score(query, item.name), item.provider === undefined ? -1 : score(query, item.provider) - 1);
-      if (best >= 0) scored.push([best, { kind: 'item', item }]);
-    }
-    if (options.folders && !family.small) scored.push(...folderHits(family, query));
-  }
-  scored.sort((left, right) => right[0] - left[0]);
-  return { hits: scored.slice(0, MAX_HITS).map(([, hit]) => hit), total: scored.length };
-}
+/** What the reader typed, as `score` reads it. */
+export const queryOf = (text: string): string => text.trim().toLowerCase().replace(/\s+/g, '');
 
-function folderHits(family: Family, query: string): Array<[number, Hit]> {
-  const seen = new Set<string>();
-  const hits: Array<[number, Hit]> = [];
-  for (const item of family.items) {
-    const parts = item.dir.split('/');
-    for (let depth = 1; depth <= parts.length; depth += 1) {
-      const path = parts.slice(0, depth).join('/');
-      const key = `${item.band}\n${path}`;
-      if (path === '' || seen.has(key)) continue;
-      seen.add(key);
-      const last = (parts[depth - 1] ?? '').toLowerCase();
-      if (last.startsWith(query) || (query.includes('/') && path.toLowerCase().includes(query))) hits.push([1500 - path.length, { kind: 'folder', band: item.band, path }]);
+/** The services `query` names, by their name, their class or a folder above them, the best first. */
+export function search(families: readonly Family[], query: string): Item[] {
+  if (query === '') return [];
+  const scored: Array<[number, Item]> = [];
+  for (const family of families) {
+    const folders = new Map<string, boolean>();
+    const inFolder = ({ dir }: Item): boolean => {
+      const known = folders.get(dir) ?? (query.length > 1 && (dir.toLowerCase().split('/').some((part) => part.startsWith(query)) || (query.includes('/') && dir.toLowerCase().includes(query))));
+      folders.set(dir, known);
+      return known;
+    };
+    for (const item of family.items) {
+      const named = Math.max(score(query, item.name), item.provider === undefined ? -1 : score(query, item.provider) - 1);
+      // A small container shows no folder: a match by one would look like a mistake.
+      const best = named < 0 && !family.small && inFolder(item) ? 0 : named;
+      if (best >= 0) scored.push([best, item]);
     }
   }
-  return hits;
+  return scored.sort((left, right) => right[0] - left[0]).map(([, item]) => item);
 }

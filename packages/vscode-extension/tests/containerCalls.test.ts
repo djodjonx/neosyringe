@@ -22,16 +22,24 @@ vi.mock('vscode', () => {
     ) {}
   }
 
-  return { Position, Range, CodeLens };
+  class EventEmitter {
+    readonly event = (): void => {};
+    fire(): void {}
+  }
+
+  return { Position, Range, CodeLens, EventEmitter };
 });
 
 import * as vscode from 'vscode';
 import { NeoSyringeCodeLensProvider } from '../src/CodeLensProvider';
 import { containerCallOffsets } from '../src/containerCalls';
+import { modelOf } from '../src/map/model';
+import type { PanelContainer } from '../src/panel/protocol';
+import { box, reg, stateOf } from './helpers/states';
 
 /**
  * Offsets come from `containerCallOffsets`. Lenses come from the real provider.
- * `vscode` is only the Range and CodeLens the provider constructs.
+ * `vscode` is only the Range and CodeLens the provider constructs. The analysis is what `known` says it is.
  */
 
 const REPRODUCTION = [
@@ -51,8 +59,9 @@ function lensDocument(text: string, fsPath = '/x/a.ts') {
   };
 }
 
-function lensesFor(text: string, fsPath = '/x/a.ts') {
-  return new NeoSyringeCodeLensProvider().provideCodeLenses(lensDocument(text, fsPath));
+function lensesFor(text: string, fsPath = '/x/a.ts', known: PanelContainer[] = []) {
+  const session = { listen: () => ({ dispose() {} }), start: () => {}, containers: known, model: modelOf(stateOf(known)) };
+  return new NeoSyringeCodeLensProvider(session).provideCodeLenses(lensDocument(text, fsPath));
 }
 
 function offsetsOf(text: string, fsPath = '/x/a.ts'): number[] {
@@ -117,4 +126,16 @@ it('an import alone gives no offset', () => {
 
 it('provideCodeLenses uses the call offsets', () => {
   expect(offsetsOf(REPRODUCTION)).toEqual(containerCallOffsets(REPRODUCTION));
+});
+
+it('each lens has the words of its container: by rank, and by place when the text has another count', () => {
+  const known = [['one', 1], ['two', 2]].map(([name, count], index) =>
+    box(String(name), Array.from({ length: Number(count) }, (_, rank) => reg(`S${rank}`)), { place: { file: '/x/a.ts', start: 500 + index, end: 600 } }));
+  const titles = (text: string, containers = known): string[] => lensesFor(text, '/x/a.ts', containers).map((lens) => String(lens.command?.title));
+  expect(titles('defineBuilderConfig(); defineBuilderConfig();')).toEqual(['$(type-hierarchy) 1 service', '$(type-hierarchy) 2 services']);
+  expect(titles('defineBuilderConfig();')).toEqual(['$(type-hierarchy) Show Dependency Graph']);
+  const [first, second] = known;
+  if (first === undefined || second === undefined) return expect.fail('two containers');
+  expect(titles('defineBuilderConfig();', [first, { ...second, place: { file: '/x/a.ts', start: 0, end: 9 } }])).toEqual(['$(type-hierarchy) 2 services']);
+  expect(titles('defineBuilderConfig();', [{ ...first, place: { file: '/x/b.ts', start: 0, end: 9 } }])).toEqual(['$(type-hierarchy) Show Dependency Graph']);
 });

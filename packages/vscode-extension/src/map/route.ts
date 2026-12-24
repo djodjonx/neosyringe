@@ -1,30 +1,37 @@
-import { missingId, type Model } from './model';
+import { errorsOf, missingId, type Cause, type Family, type Model } from './model';
 
-/** A page of the panel. The ids are the ones of the model: they stay from one analysis to the next. */
+/** What the panel shows. The ids are the ones of the model: they stay from one analysis to the next. */
 export type Route =
   | { page: 'home' }
-  | { page: 'map'; family: string; pick?: string }
+  | { page: 'map'; family: string }
   | { page: 'service'; item: string }
-  | { page: 'folder'; band: string; path: string; own: boolean }
   | { page: 'path'; from: string; to: string }
-  | { page: 'unused'; family: string };
+  | { page: 'unused'; family: string }
+  | { page: 'cause'; family: string; cause: string };
 
-/** The page of a panel nobody has moved in yet: the map when there is one picture, else the list. */
+/** Where a panel nobody has moved in yet starts: on what stops the build, else on the map, else on the list of the containers. */
 export function firstRoute(model: Model): Route {
   const [family, ...others] = model.families;
-  return family === undefined || others.length > 0 ? { page: 'home' } : { page: 'map', family: family.id };
+  if (family === undefined || others.length > 0) return { page: 'home' };
+  const [error] = errorsOf(family);
+  return error === undefined ? { page: 'map', family: family.id } : routeOf(error, family);
+}
+
+/** The missing service, else the registration the analyzer refuses, else the words of the analyzer alone. */
+export function routeOf(cause: Cause, family: Family): Route {
+  const refused = cause.diagnostics.flatMap(({ place }) => family.items.filter(({ registrations }) => registrations.some(([, registration]) =>
+    registration.place?.file === place.file && place.start >= registration.place.start && place.start < registration.place.end)));
+  const item = cause.item ?? refused[0]?.id;
+  return item === undefined ? { page: 'cause', family: family.id, cause: cause.id } : { page: 'service', item };
 }
 
 /** One text per page: what two visits of the same page share. */
-export function keyOf(route: Route): string {
-  switch (route.page) {
-    case 'home': return 'home';
-    case 'map': return `map\n${route.family}`;
-    case 'unused': return `unused\n${route.family}`;
-    case 'service': return `service\n${route.item}`;
-    case 'path': return `path\n${route.from}\n>\n${route.to}`;
-    case 'folder': return `folder\n${route.band}\n${route.path}\n${route.own}`;
-  }
+export const keyOf = (route: Route): string => Object.values(route).join('\n>\n');
+
+export function familyAt(route: Route, model: Model): Family | undefined {
+  if (route.page === 'home') return undefined;
+  const item = route.page === 'service' ? route.item : route.page === 'path' ? route.from : undefined;
+  return model.familyOf.get(item === undefined ? ('family' in route ? route.family : '') : (model.items.get(item)?.band ?? ''));
 }
 
 /**
@@ -39,6 +46,12 @@ export function carried(route: Route, model: Model): Route | undefined {
       const family = model.familyOf.get(route.family);
       return family === undefined ? undefined : { ...route, family: family.id };
     }
+    case 'cause': {
+      // The error is corrected: its container is what the reader wants to see then.
+      const family = model.familyOf.get(route.family);
+      if (family === undefined) return undefined;
+      return family.causes.some(({ id }) => id === route.cause) ? { ...route, family: family.id } : { page: 'map', family: family.id };
+    }
     case 'service': {
       const item = carriedItem(route.item, model);
       return item === undefined ? undefined : { page: 'service', item };
@@ -48,18 +61,13 @@ export function carried(route: Route, model: Model): Route | undefined {
       const to = carriedItem(route.to, model);
       return from === undefined || to === undefined ? undefined : { page: 'path', from, to };
     }
-    case 'folder': {
-      const { band, path } = route;
-      const family = model.familyOf.get(band);
-      return family?.items.some((item) => item.band === band && (path === '' || item.dir === path || item.dir.startsWith(`${path}/`))) ? route : undefined;
-    }
   }
 }
 
+/** The id an item has now. The second registration of a multi token gives the box of the token. */
 function carriedItem(id: string, model: Model): string | undefined {
-  if (model.items.has(id)) return id;
   const cut = id.lastIndexOf('\n');
   const [band, token] = [id.slice(0, cut), id.slice(cut + 1)];
   const other = token.startsWith('?') ? `${band}\n${token.slice(1)}` : missingId(band, token);
-  return model.items.has(other) ? other : undefined;
+  return (model.items.get(id) ?? model.items.get(other))?.id;
 }

@@ -11,14 +11,27 @@ export const num = (count: number): string => count.toLocaleString('en');
 
 export const plural = (count: number, word: string): string => `${num(count)} ${word}${count === 1 ? '' : 's'}`;
 
-export type IconName =
-  | 'folder' | 'class' | 'interface' | 'property' | 'error' | 'warning' | 'down' | 'container';
+export type IconName = 'class' | 'multi' | 'factory' | 'value' | 'alias' | 'input' | 'outside' | 'error' | 'warning' | 'container' | 'open' | 'shut' | 'goto' | 'code' | 'path';
 
 export const icon = (name: IconName): string => `<i class="ci ci-${name}" aria-hidden="true"></i>`;
 
-export function iconOf(item: Item): string {
-  if (item.state === 'missing') return icon('error');
-  return icon(item.registration?.tokenKind ?? 'class');
+/** How a service is made, as the icons of the page and of the tree show it. */
+export function kindOf(item: Pick<Item, 'state' | 'registration' | 'registrations'>): IconName {
+  if (item.state === 'missing') return 'error';
+  if (item.state === 'outside') return 'outside';
+  return item.registrations.length > 1 ? 'multi' : (item.registration?.kind ?? 'class');
+}
+
+/** The few words beside the name of a service. */
+export function noteOf(item: Item): string {
+  if (item.state === 'missing') return 'not registered';
+  if (item.state === 'outside') return 'from a parent';
+  const { registration, registrations } = item;
+  if (registration === undefined) return '';
+  if (registrations.length > 1) return registrations.map(([, { provider, name }]) => provider ?? name).join(', ');
+  if (registration.kind === 'factory') return registration.async ? 'async factory' : 'factory';
+  if (registration.kind === 'input') return 'scope input';
+  return registration.kind === 'class' ? (registration.provider ?? '') : registration.kind;
 }
 
 /** The attributes of a control: `data-key` is what the focus comes back to. */
@@ -29,15 +42,7 @@ export function act(name: string, value: string, key = `${name}:${value}`): stri
 export const button = (label: string, name: string, value: string, primary = false): string =>
   `<button class="${primary ? 'btn' : 'lnk'}" ${act(name, value)}>${label}</button>`;
 
-export const grid = (cells: readonly string[]): string => `<div class="grid">${cells.join('')}</div>`;
-
-/** A list the reader opens. `open` is what the reader left open on this page. */
-export function fold(key: string, title: string, count: string, body: string, open: ReadonlySet<string>): string {
-  return `<details data-fold="${h(key)}"${open.has(key) ? ' open' : ''}><summary data-key="${h(`fold:${key}`)}"><span>${title}</span>${count === '' ? '' : `<em>${count}</em>`}</summary>${body}</details>`;
+/** A list the reader opens. `open` is what the reader left open. */
+export function fold(key: string, title: string, body: string, open: ReadonlySet<string>): string {
+  return `<details data-fold="${h(key)}"${open.has(key) ? ' open' : ''}><summary data-key="${h(`fold:${key}`)}">${title}</summary>${body}</details>`;
 }
-
-export const block = (title: string, body: string): string => `<div class="blk"><h3>${title}</h3>${body}</div>`;
-
-export const lane = (body: string): string => `<section class="lane">${body}</section>`;
-
-export const DOWN = '<i class="ci ci-down dn" aria-hidden="true"></i>';
