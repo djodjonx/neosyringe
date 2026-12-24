@@ -439,7 +439,7 @@ describe('API reference', () => {
     expect(proseWords(text), 'prose words').toBeLessThanOrEqual(300);
     // The check reads whole package names: a row that leaves out `@djodjonx/neosyringe` is not saved by `@djodjonx/neosyringe-core`.
     expect(compatibilityProblemsOf(text.replace('`@djodjonx/neosyringe`, ', ''), packages, setupPages)).toEqual(['@djodjonx/neosyringe: no Node.js row']);
-    expect(compatibilityProblemsOf(text.replace('`>=22.12.0`', '`>=22`'), packages, setupPages)).toEqual(['@djodjonx/neosyringe-plugin: the row says >=22, engines.node says >=22.12.0']);
+    expect(compatibilityProblemsOf(text.replace('`>=22.12.0`', '`>=22`'), packages, setupPages)).toEqual(packages.map(({ name }) => `${name}: the row says >=22, engines.node says >=22.12.0`));
     expect(compatibilityProblemsOf(text.replace(SUPPORTED_TYPESCRIPT.replaceAll('|', '\\|'), '~5.9.3'), packages, setupPages)).toEqual(['TypeScript: `~5.9.3` is not SUPPORTED_TYPESCRIPT']);
     expect(compatibilityProblemsOf(text.replace(`](/guide/setup/${setupPages[0]})`, ']()'), packages, setupPages)).toEqual([`setup page ${setupPages[0]} is not linked`]);
   });
