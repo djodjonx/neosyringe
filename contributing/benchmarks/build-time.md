@@ -66,4 +66,5 @@ Median wall times of the candidate: 970 ms against 987 ms at 1000 services, 1927
 ## CI
 
 The job `Build benchmark` of `.github/workflows/benchmark.yml` runs `pnpm bench:build` and uploads the report as `build-benchmark`.
+It runs every night on `main` and on `workflow_dispatch`, not on pull requests.
 It is not a required check.
