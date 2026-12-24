@@ -30,6 +30,8 @@ export interface BuildFlags {
   foldSources: boolean;
   /** A Vite dev server runs no `closeWatcher`: its `closeBundle` is the end of the instance. */
   devServer: boolean;
+  /** Vite runs `serve`: it hands a component to the plugin whole, never its script as a module of its own. */
+  serve: boolean;
   /** A watch build keeps the usage files between builds: a changed dependency can break a file nobody touched. */
   watching: boolean;
   /** A transform threw during this build: buildEnd must not add usage errors about the file that failed. */
@@ -86,6 +88,7 @@ export function createHost(options: HostOptions, framework: string): PluginHost 
       serving: false,
       foldSources: framework === 'rollup',
       devServer: false,
+      serve: false,
       watching: false,
       transformFailed: false,
       warnedTypeScript: false,

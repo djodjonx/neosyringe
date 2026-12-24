@@ -9,6 +9,7 @@ import { bindingOf, projectWithoutTsconfig, selectedBinding } from './compilerBi
 import { callsCanReachNeoSyringe, hasNeoSyringeMarkers } from './markerUtils';
 import {
   applyWatchChange,
+  isRawComponent,
   liveSession,
   moduleExtension,
   normalizeModuleId,
@@ -30,6 +31,7 @@ import {
   textsOf,
   type PluginHost,
 } from './hostState';
+import { componentScript } from './vueScripts';
 
 // The hooks of the plugin. Each takes the host of its instance first: the state and the flags of the build are in it.
 
@@ -236,15 +238,19 @@ function guardDevUsage(host: PluginHost, context: TransformHost, file: SourceFil
   reportUsageFindings(report.warnings, report.analysisErrors, rootDir(host), warn);
 }
 
-/** The module ids that depend on each file the session read for `id`, and the files the bundler must watch. */
-function recordDependencies(host: PluginHost, context: TransformHost, id: string, environment: string | undefined): void {
+/**
+ * The module ids that depend on each file the session read for `id`, and the files the bundler must watch.
+ * `moduleName` is the name the session holds the module under, when it is not the file of `id`: no file has it.
+ */
+function recordDependencies(host: PluginHost, context: TransformHost, id: string, environment: string | undefined, moduleName?: string): void {
   const session = liveSession(host.state, environment);
   if (!session) return;
   const byFile = host.dependents.get(environment ?? '') ?? new Map<string, Set<string>>();
   host.dependents.set(environment ?? '', byFile);
   for (const ids of byFile.values()) ids.delete(id);
   const configPath = host.state.resolved?.configPath;
-  for (const name of new Set([...session.dependenciesOf(programFileName(id)), ...readChainOf(configPath)])) {
+  const read = session.dependenciesOf(moduleName ?? programFileName(id)).filter((name) => name !== moduleName);
+  for (const name of new Set([...read, ...readChainOf(configPath)])) {
     const absolute = canonicalPath(name);
     context?.addWatchFile?.(absolute);
     const ids = byFile.get(absolute) ?? new Set<string>();
@@ -272,9 +278,16 @@ function watchConfiguration(host: PluginHost, context: TransformHost): void {
   for (const file of files) context?.addWatchFile?.(canonicalPath(file));
 }
 
-/** The compilation of a file that carries a marker. */
-function compileFile(host: PluginHost, context: TransformHost, file: SourceFileRead, id: string): ReturnType<typeof runCompilationSession> {
-  return runCompilationSession({
+/** The compilation of a module that carries a marker. A failure watches the configuration. */
+function compileFile(
+  host: PluginHost,
+  context: TransformHost,
+  file: Pick<SourceFileRead, 'code' | 'environment' | 'parsed'>,
+  id: string,
+  component?: { code: string; id: string },
+): ReturnType<typeof runCompilationSession> {
+  const compile = () => runCompilationSession({
+    component,
     code: file.code,
     id,
     project: host.project,
@@ -295,9 +308,43 @@ function compileFile(host: PluginHost, context: TransformHost, file: SourceFileR
       else console.warn(message);
     },
   });
+  try {
+    return compile();
+  } catch (error) {
+    watchConfiguration(host, context);
+    throw error;
+  }
+}
+
+/** Missing tsconfig is an error only when a call can reach a marker: true when there is none and no call can. */
+function reachesNothingWithoutTsconfig(host: PluginHost, parsed: ParsedFile, fileName: string): boolean {
+  const lone = host.project || host.state.resolved ? undefined : projectWithoutTsconfig(rootDir(host));
+  return lone !== undefined && !callsCanReachNeoSyringe(parsed, fileName, { binding: bindingOf(), files: diskFiles, project: lone, memo: host.state.filterMemo });
+}
+
+/**
+ * A Vite dev server compiles the script of a component inside `X.vue`: the token calls of its TypeScript scripts are
+ * replaced there. No resolve call of a component is checked: it is none of the texts of `guardDevUsage` and buildEnd.
+ */
+function transformComponent(host: PluginHost, context: TransformHost, code: string, id: string) {
+  if (!host.flags.serve) return undefined;
+  const script = componentScript(code);
+  if (script === undefined) return undefined;
+  // The scripts as a TypeScript module beside the component: its imports resolve from the same folder.
+  const moduleName = `${programFileName(id)}?lang.${script.lang}`;
+  const parsed = bindingOf().parseFile(moduleName, script.text);
+  if (!hasNeoSyringeMarkers(parsed)) return undefined;
+  ensureFilterMemo(host.state);
+  if (reachesNothingWithoutTsconfig(host, parsed, moduleName)) return undefined;
+  const environment = environmentName(context);
+  const output = compileFile(host, context, { code: script.text, environment, parsed }, moduleName, { code, id });
+  if (output.map == null) return undefined;
+  recordDependencies(host, context, id, environment, moduleName);
+  return { code: output.code, map: output.map };
 }
 
 export function transformModule(host: PluginHost, context: TransformHost, code: string, id: string) {
+  if (isRawComponent(id)) return transformComponent(host, context, code, id);
   const extension = moduleExtension(id);
   if (refusedScriptExtension(extension)) return refuseScript(host, code, id, extension);
   if (extension !== '.ts' && extension !== '.tsx') return undefined;
@@ -309,20 +356,12 @@ export function transformModule(host: PluginHost, context: TransformHost, code: 
   }
   ensureFilterMemo(host.state);
 
-  // Missing tsconfig is an error only when a call can reach a marker.
-  const lone = host.project || host.state.resolved ? undefined : projectWithoutTsconfig(rootDir(host));
-  if (lone && !callsCanReachNeoSyringe(file.parsed, file.fileName, { binding: bindingOf(), files: diskFiles, project: lone, memo: host.state.filterMemo })) {
+  if (reachesNothingWithoutTsconfig(host, file.parsed, file.fileName)) {
     guardDevUsage(host, context, file);
     return undefined;
   }
 
-  let output: ReturnType<typeof compileFile>;
-  try {
-    output = compileFile(host, context, file, id);
-  } catch (error) {
-    watchConfiguration(host, context);
-    throw error;
-  }
+  const output = compileFile(host, context, file, id);
   if (output.code === code && output.map == null) {
     guardDevUsage(host, context, file);
     return undefined;

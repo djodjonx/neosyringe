@@ -73,8 +73,16 @@ export function refusedScriptExtension(extension: string): boolean {
   return PLAIN_JS_EXTENSIONS.includes(extension) || MODULE_SCRIPT_EXTENSIONS.includes(extension);
 }
 
+/** A component file itself, with no query: a Vite dev server compiles its script inside it. */
+export function isRawComponent(id: string): boolean {
+  const hash = id.indexOf('#');
+  const noHash = hash === -1 ? id : id.slice(0, hash);
+  return !noHash.includes('?') && moduleExtension(noHash) === '.vue';
+}
+
 export function shouldTransformId(id: string): boolean {
   if (isContentQuery(id)) return false;
+  if (isRawComponent(id)) return true;
   const ext = moduleExtension(id);
   return ext === '.ts' || ext === '.tsx' || refusedScriptExtension(ext);
 }
