@@ -58,6 +58,13 @@ describe('the containers of a project, as the panel reads them', () => {
     expect(needs(named(app, 'Port'))).toEqual(['Adapter']);
   }, 20_000);
 
+  it('a container and its registrations know their line, the first and the last one of a file included', () => {
+    const source = "import { defineBuilderConfig } from '@djodjonx/neosyringe'; export class A {} export const one = defineBuilderConfig({ injections: [{ token: A }] });\nexport class B {}\n\nexport const two = defineBuilderConfig({\n  injections: [\n    { token: A },\n    { token: B },\n  ] });";
+    const result = analysed(projectOf({ 'app.ts': source }));
+    expect(containerOf(result, 'one')).toMatchObject({ line: 1, registrations: [{ line: 1 }] });
+    expect(containerOf(result, 'two')).toMatchObject({ line: 4, registrations: [{ line: 6 }, { line: 7 }] });
+  }, 20_000);
+
   it('a child names its parent by its id, keeps its input and lists an absent optional dependency', () => {
     const result = analysed(projectOf({ 'app.ts': KINDS, 'db/pool.ts': POOL }));
     const requests = containerOf(result, 'requests');

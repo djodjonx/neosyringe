@@ -54,12 +54,18 @@ export interface Opened {
   give: (message: HostMessage) => Promise<void>;
   state: (state: PanelState, target?: PanelTarget) => Promise<void>;
   sent: () => Promise<PageMessage[]>;
-  /** The text of the page under the bar. */
-  text: () => Promise<string>;
-  crumbs: () => Promise<string>;
+  /** The text of the details of what is selected. */
+  sheet: () => Promise<string>;
+  /** The text of what is wrong, above the map. */
+  alerts: () => Promise<string>;
+  /** The name of the selected box. */
+  selected: () => Promise<string>;
   /** The key of the control that has the focus. */
   focused: () => Promise<string>;
 }
+
+const textOf = (page: Page, selector: string): Promise<string> =>
+  page.evaluate((at) => document.querySelector<HTMLElement>(at)?.innerText ?? '', selector).then((text) => text.replace(/\s+/g, ' ').trim());
 
 export async function openPanel(options: { theme?: keyof typeof THEMES; width?: number; height?: number } = {}): Promise<Opened> {
   if (browser === undefined) throw new Error('openBrowser() first');
@@ -103,8 +109,9 @@ export async function openPanel(options: { theme?: keyof typeof THEMES; width?: 
     give,
     sent,
     state: (state, target) => give({ command: 'state', state, ...(target === undefined ? {} : { target }) }),
-    text: () => page.locator('#body').innerText(),
-    crumbs: () => page.locator('#crumbs').innerText().then((text) => text.replace(/\s+/g, ' ').trim()),
+    sheet: () => textOf(page, '#sheet'),
+    alerts: () => textOf(page, '#alerts'),
+    selected: () => page.locator('.box[aria-pressed=true]').first().innerText({ timeout: 1000 }).catch(() => ''),
     focused: () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.key ?? document.activeElement?.className ?? ''),
   };
 }
