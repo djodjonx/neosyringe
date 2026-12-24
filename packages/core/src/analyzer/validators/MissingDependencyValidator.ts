@@ -177,8 +177,8 @@ export class MissingDependencyValidator implements IValidator {
     const availableTokens = this.collectAvailableTokens(config, context);
     // A declared entry is provided through a NeoSyringe parent too.
     for (const tokenId of declared.keys()) availableTokens.add(tokenId);
-    errors.push(...this.declaredEntryErrors(config, context.allConfigs, declared, availableTokens));
     const multiOnly = this.multiOnlyTokens(config, context);
+    errors.push(...this.declaredEntryErrors(config, context.allConfigs, declared, availableTokens, multiOnly));
 
     const checkInfo = (info: import('../types').InjectionInfo) => {
       for (const diagnostic of this.dependencyAnalyzer.constructorDiagnostics(info.definition, availableTokens)) {
@@ -229,7 +229,7 @@ export class MissingDependencyValidator implements IValidator {
           });
         }
       }
-      errors.push(...this.multiOnlyErrors(info, multiOnly, config.sourceFile));
+      errors.push(...this.multiOnlyErrors(info, multiOnly, config.sourceFile, declared));
     };
 
     for (const [_tokenId, info] of config.localInjections) {
@@ -252,7 +252,7 @@ export class MissingDependencyValidator implements IValidator {
         const fromBuilder = new Set([...multiOnly].filter((tokenId) => !ownMultiOnly.has(tokenId)));
         if (fromBuilder.size === 0) continue;
         for (const info of [...partial.localInjections.values(), ...[...(partial.multiInjections?.values() ?? [])].flat()]) {
-          errors.push(...this.multiOnlyErrors(info, fromBuilder, partial.sourceFile));
+          errors.push(...this.multiOnlyErrors(info, fromBuilder, partial.sourceFile, declared));
         }
       }
     }
@@ -300,18 +300,27 @@ export class MissingDependencyValidator implements IValidator {
     allConfigs: Map<string, ConfigGraph>,
     declared: ReadonlyMap<TokenId, DeclaredEntry>,
     available: Set<TokenId>,
+    multiOnly: ReadonlySet<TokenId>,
   ): LocatedError[] {
     if (declared.size === 0) return [];
     const errors: LocatedError[] = [];
     // The generated code of the partials goes in the file of the builder too.
     const file = this.syntax.fileNameOf(config.sourceFile);
     const own = this.registeredTokens(config, allConfigs);
-    for (const input of config.scopeInputs ?? []) own.add(input.tokenId);
     const sources = [config, ...this.extendedPartials(config, allConfigs).map(({ partial }) => partial)];
+    const single = new Set(sources.flatMap((source) => [...source.localInjections.keys()]));
+    for (const input of config.scopeInputs ?? []) {
+      own.add(input.tokenId);
+      single.add(input.tokenId);
+    }
     for (const source of sources) {
       for (const info of [...source.localInjections.values(), ...[...(source.multiInjections?.values() ?? [])].flat()]) {
         for (const take of this.takesOf(info.definition, available)) {
-          const entry = own.has(take.tokenId) ? undefined : declared.get(take.tokenId);
+          // `multiOnlyErrors` refuses this one.
+          if (take.parameter === 'required' && multiOnly.has(take.tokenId)) continue;
+          // A multi registration answers resolveAll: a parameter of one object still reads the old container.
+          const registered = (take.parameter === undefined ? own : single).has(take.tokenId);
+          const entry = registered ? undefined : declared.get(take.tokenId);
           const why = entry && declaredRefusalOf(entry, file);
           if (!entry || why === undefined) continue;
           errors.push({
@@ -332,7 +341,10 @@ export class MissingDependencyValidator implements IValidator {
   }
 
   /** The tokens a registration takes, each with the words that name who takes it. */
-  private takesOf(definition: ServiceDefinition, available: Set<TokenId>): { tokenId: TokenId; by: string }[] {
+  private takesOf(
+    definition: ServiceDefinition,
+    available: Set<TokenId>,
+  ): { tokenId: TokenId; by: string; parameter?: 'required' | 'optional' }[] {
     const name = getSimpleName(definition.tokenId);
     if (definition.type === 'alias') {
       const target = definition.aliasTarget?.tokenId;
@@ -345,9 +357,12 @@ export class MissingDependencyValidator implements IValidator {
     }
     // An optional parameter is read from the old container too.
     const consumer = consumerNameOf(definition, this.dependencyAnalyzer.implementationNameOf(definition));
-    return this.dependencyAnalyzer
-      .edgesFor(definition, available)
-      .map((edge) => ({ tokenId: edge.tokenId, by: `constructor parameter '${edge.paramName}' of '${consumer}' takes` }));
+    const required = new Set(requiredClassEdges(definition).map((edge) => edge.tokenId));
+    return this.dependencyAnalyzer.edgesFor(definition, available).map((edge) => ({
+      tokenId: edge.tokenId,
+      by: `constructor parameter '${edge.paramName}' of '${consumer}' takes`,
+      parameter: required.has(edge.tokenId) ? 'required' : 'optional',
+    }));
   }
 
   /** One error per required parameter of the registration whose token is multi-only. At the `token` property. */
@@ -355,6 +370,7 @@ export class MissingDependencyValidator implements IValidator {
     info: import('../types').InjectionInfo,
     multiOnly: Set<TokenId>,
     sourceFile: SourceFileRef,
+    declared: ReadonlyMap<TokenId, DeclaredEntry>,
   ): LocatedError[] {
     const errors: LocatedError[] = [];
     for (const edge of requiredClassEdges(info.definition)) {
@@ -363,7 +379,10 @@ export class MissingDependencyValidator implements IValidator {
       errors.push({
         type: 'unsupported',
         code: MULTI_ONLY_CODE,
-        message: multiOnlyParameterMessage(consumer, edge.paramName, edge.tokenId),
+        message: multiOnlyParameterMessage(consumer, edge.paramName, edge.tokenId) + (declared.has(edge.tokenId)
+          // A single provider of a declared token is a duplicate of the old container's.
+          ? ` The old container is not read for it: take '${getSimpleName(edge.tokenId)}' out of declareContainerTokens before you register a single provider.`
+          : ''),
         node: findTokenAssignment(this.syntax, info.node) ?? info.node,
         sourceFile,
         context: {
@@ -392,7 +411,6 @@ export class MissingDependencyValidator implements IValidator {
     }
     for (const input of config.scopeInputs ?? []) single.add(input.tokenId);
     for (const tokenId of context.inheritedTokens?.keys() ?? []) single.add(tokenId);
-    for (const tokenId of config.legacyParentTokens ?? []) single.add(tokenId);
     // A token the parent container provides too is read from the parent: the build does not refuse it.
     for (const tokenId of context.parentMultiTokens ?? []) single.add(tokenId);
     return new Set([...multi].filter((tokenId) => !single.has(tokenId)));
