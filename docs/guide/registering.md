@@ -41,6 +41,16 @@ Give a class token a different class as its provider.
 
 `resolve(UserService)` returns a `TestUserService`, so `validate()` returns `skipped`. Use it to swap an implementation in a test.
 
+## Abstract class
+
+An abstract class can be a token. Give it a concrete class as its provider.
+
+<<< @/../examples/new-api/abstract-token.ts#abstract
+
+`resolve(Mailer)` is typed `Mailer` and returns an `SmtpMailer`, so `send('ana')` returns `smtp: ana`.
+
+An abstract class is not a provider, and it cannot be registered alone. Give it a concrete class or a [factory](./factories.md).
+
 ## Value
 
 Register an object you already have. The container uses it as it is.

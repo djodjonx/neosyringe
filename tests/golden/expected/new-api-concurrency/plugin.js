@@ -4,7 +4,7 @@ import { defineBuilderConfig, useInterface, type AbortSignalLike } from '@djodjo
 type __NeoSharedSignal = { readonly aborted: boolean; readonly reason?: unknown; addEventListener(type: 'abort', listener: () => void, options?: { once?: boolean }): void; removeEventListener(type: 'abort', listener: () => void): void };
 type __NeoSharedController = { readonly signal: __NeoSharedSignal; abort(reason?: unknown): void };
 type __NeoSharedToken<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoSharedValues<T extends readonly __NeoSharedToken<unknown>[]> = {
@@ -138,7 +138,7 @@ async function openCache(): Promise<Cache> {
 
 
 type __NeoToken_0d1572e9bb1dde9ef2789cfd<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_0d1572e9bb1dde9ef2789cfd<T extends readonly __NeoToken_0d1572e9bb1dde9ef2789cfd<unknown>[]> = {
@@ -683,7 +683,7 @@ declare function work(signal: AbortSignalLike): Promise<unknown>;
 
 
 type __NeoToken_aef92d26526f7c3820a45552<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_aef92d26526f7c3820a45552<T extends readonly __NeoToken_aef92d26526f7c3820a45552<unknown>[]> = {

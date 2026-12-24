@@ -6,7 +6,7 @@ import type { Pool as __neo_Type_Pool } from '../../sources/production-http-src-
 const __neoCapture_Container_5772bfd8_0: __neo_Type_Probe = pilotPorts.probe;
 
 type __NeoToken<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {
@@ -584,7 +584,7 @@ import type { Transaction as __neo_Type_Transaction } from '../../sources/produc
 
 
 type __NeoToken<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues<T extends readonly __NeoToken<unknown>[]> = {

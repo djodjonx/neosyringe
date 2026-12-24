@@ -231,7 +231,7 @@ declare const items: { __brand: 'InterfaceToken'; __type: T23Items };
 // A typed token, as a user's own source has it: resolveMany refuses a token typed \`unknown\`.
 declare const base: { __brand: 'InterfaceToken'; __type: T23Base };
 type T23Token<T = unknown> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type T23Values<T extends readonly T23Token<unknown>[]> = { -readonly [K in keyof T]: T[K] extends T23Token<infer V> ? V : never };
@@ -432,7 +432,7 @@ function consumerSource(profile: 'full' | 'minimal'): string {
     '',
     // Copy of `Token` in packages/neosyringe/src/types.ts (Constructor | InterfaceToken | PropertyToken).
     'type Token<T = unknown> =',
-    '  | (new (...args: never[]) => T)',
+    '  | (abstract new (...args: never[]) => T)',
     "  | { __brand: 'InterfaceToken'; __type: T }",
     "  | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };",
     '',

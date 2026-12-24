@@ -79,7 +79,7 @@ const sms = "Sms_4b8ce18e";
 
 
 type __NeoToken_aa012bb04df38f8bbdc2cd07<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_aa012bb04df38f8bbdc2cd07<T extends readonly __NeoToken_aa012bb04df38f8bbdc2cd07<unknown>[]> = {
@@ -317,7 +317,7 @@ class Connection {
 
 
 type __NeoToken_d8193158f1ce6738df094638<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_d8193158f1ce6738df094638<T extends readonly __NeoToken_d8193158f1ce6738df094638<unknown>[]> = {
@@ -557,7 +557,7 @@ const client = "Client_ad611069";
 
 
 type __NeoToken_cdf5a732645ae7dcdda2f459<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_cdf5a732645ae7dcdda2f459<T extends readonly __NeoToken_cdf5a732645ae7dcdda2f459<unknown>[]> = {

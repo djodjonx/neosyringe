@@ -28,7 +28,7 @@ class RequestContext {
 
 
 type __NeoToken_9584d00a4387f433d897b13c<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_9584d00a4387f433d897b13c<T extends readonly __NeoToken_9584d00a4387f433d897b13c<unknown>[]> = {

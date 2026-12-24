@@ -58,7 +58,7 @@ export const TOKENS = {
 
 
 type __NeoToken_0787056126fe12d103db8114<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_0787056126fe12d103db8114<T extends readonly __NeoToken_0787056126fe12d103db8114<unknown>[]> = {

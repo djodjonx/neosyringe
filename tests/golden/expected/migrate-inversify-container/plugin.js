@@ -58,7 +58,7 @@ class ReportService {
 
 
 type __NeoToken_ff7ea28a380c35735ed9def8<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_ff7ea28a380c35735ed9def8<T extends readonly __NeoToken_ff7ea28a380c35735ed9def8<unknown>[]> = {

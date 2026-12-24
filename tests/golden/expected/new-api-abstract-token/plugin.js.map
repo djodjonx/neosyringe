@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "sources/new-api-abstract-token/abstract-token.ts"
+  ],
+  "names": [],
+  "mappings": "AAAA,SAAS,sBAAsB,OAAO,SAAS;;AAE/C,IAAI,OAAO;;;;;;;;;;;;;;;AACX,SAAS,MAAM;AACf,EAAE,SAAS,KAAK,IAAI,SAAS;AAC7B;;AAEA,MAAM,WAAW,QAAQ;AACzB,EAAE,KAAK,IAAI,SAAS;AACpB,IAAI,QAAQ,MAAM,EAAE;AACpB;AACA;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAEA,OAAO,MAAM,oLAGX;AACF,IAAI,UAAU;;AAEd,OAAO,SAAS,OAAO;AACvB,EAAE,OAAO,UAAU,QAAQ,QAAQ,MAAM;AACzC",
+  "sourcesContent": [
+    "import { defineBuilderConfig } from '@djodjonx/neosyringe';\n\n// #region abstract\nabstract class Mailer {\n  abstract send(to: string): string;\n}\n\nclass SmtpMailer extends Mailer {\n  send(to: string): string {\n    return `smtp: ${to}`;\n  }\n}\n\nexport const container = defineBuilderConfig({\n  name: 'AbstractTokenApp',\n  injections: [{ token: Mailer, provider: SmtpMailer }],\n});\n// #endregion abstract\n\nexport function run(): string {\n  return container.resolve(Mailer).send('ana');\n}\n"
+  ]
+}

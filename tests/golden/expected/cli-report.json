@@ -372,6 +372,6 @@
       "hint": "The build cannot tell which container this receiver is. Call resolve on the const from defineBuilderConfig or on its createScope() result, annotate the receiver as typeof that const (for example c: typeof container), or pass the resolved service instead of the container."
     }
   ],
-  "filesAnalyzed": 130,
-  "containerCount": 113
+  "filesAnalyzed": 131,
+  "containerCount": 114
 }

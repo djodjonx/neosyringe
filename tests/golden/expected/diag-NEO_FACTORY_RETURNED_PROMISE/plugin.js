@@ -21,7 +21,7 @@ const lib: any = { connect: async () => ({ ping: () => 'pong' }) };
 
 
 type __NeoToken_527773facb24842482e70910<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_527773facb24842482e70910<T extends readonly __NeoToken_527773facb24842482e70910<unknown>[]> = {

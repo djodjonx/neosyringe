@@ -43,7 +43,7 @@ const logger = "Logger_c9b9fb08";
 
 
 type __NeoToken_5b37ff69941ea2399d0b923a<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_5b37ff69941ea2399d0b923a<T extends readonly __NeoToken_5b37ff69941ea2399d0b923a<unknown>[]> = {
@@ -242,7 +242,7 @@ export const parent = /* @__PURE__ */ new (NeoContainer_5b37ff69941ea2399d0b923a
 
 
 type __NeoToken_2b577af492505b37d3294e98<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_2b577af492505b37d3294e98<T extends readonly __NeoToken_2b577af492505b37d3294e98<unknown>[]> = {
@@ -481,7 +481,7 @@ export const child = /* @__PURE__ */ new (NeoContainer_2b577af492505b37d3294e98.
 
 
 type __NeoToken_451af8e72b5d4b23e55200b4<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_451af8e72b5d4b23e55200b4<T extends readonly __NeoToken_451af8e72b5d4b23e55200b4<unknown>[]> = {

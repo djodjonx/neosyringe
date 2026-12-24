@@ -23,7 +23,7 @@ function __neoSharedInstallAsyncDispose<T extends new (...args: never[]) => { de
 
 
 type __NeoToken_7fe78c3ddf093d3a280fda89<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_7fe78c3ddf093d3a280fda89<T extends readonly __NeoToken_7fe78c3ddf093d3a280fda89<unknown>[]> = {

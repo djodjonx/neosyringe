@@ -34,7 +34,7 @@ class Repo {
 
 
 type __NeoToken_50a8e619c9db5ef44d918b12<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_50a8e619c9db5ef44d918b12<T extends readonly __NeoToken_50a8e619c9db5ef44d918b12<unknown>[]> = {

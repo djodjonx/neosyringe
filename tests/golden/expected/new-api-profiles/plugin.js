@@ -25,7 +25,7 @@ class Counter {
 
 
 type __NeoToken_92f6b135943658c122946ae8<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_92f6b135943658c122946ae8<T extends readonly __NeoToken_92f6b135943658c122946ae8<unknown>[]> = {
@@ -212,7 +212,7 @@ export const full: Container = /* @__PURE__ */ new (NeoContainer_92f6b135943658c
 
 
 type __NeoToken_bdffb5b56577c9c4b3869bac<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_bdffb5b56577c9c4b3869bac<T extends readonly __NeoToken_bdffb5b56577c9c4b3869bac<unknown>[]> = {

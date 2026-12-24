@@ -73,3 +73,7 @@ union-entries.ts(33,27): error TS2769: No overload matches this call.
 union-entries.ts(34,24): error TS2769: No overload matches this call.
 declare-tokens.ts(6,48): error TS2344: Type 'string' does not satisfy the constraint 'object'.
 declare-tokens.ts(7,48): error TS2344: Type 'number' does not satisfy the constraint 'object'.
+abstract-token.ts(19,22): error TS2769: No overload matches this call.
+abstract-token.ts(24,25): error TS2769: No overload matches this call.
+abstract-token.ts(29,40): error TS2345: Argument of type 'typeof Port' is not assignable to parameter of type 'Constructor<unknown>'.
+abstract-token.ts(31,42): error TS2339: Property 'onlyImpl' does not exist on type 'Port'.

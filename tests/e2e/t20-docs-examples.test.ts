@@ -247,6 +247,7 @@ describe('T20 documentation examples', () => {
     const files = readdirSync(examplesDir).filter((name) => name.endsWith('.ts')).sort();
     // The In depth examples (#182 part 2): alias-override, how-it-works, multi, multi-containers, observability.
     expect(files).toEqual([
+      'abstract-token.ts',
       'alias-override.ts',
       'alias.ts',
       'async.ts',

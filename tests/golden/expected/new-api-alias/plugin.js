@@ -46,7 +46,7 @@ const named = "Named_33671bcb";
 
 
 type __NeoToken_967c2f808433060aee864f9e<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_967c2f808433060aee864f9e<T extends readonly __NeoToken_967c2f808433060aee864f9e<unknown>[]> = {

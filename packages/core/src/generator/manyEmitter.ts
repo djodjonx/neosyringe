@@ -50,7 +50,7 @@ export const DEFAULT_MANY_NAMES: ManyNames = {
  */
 export function emitManyAliases(names: ManyNames): string {
   return `type ${names.token}<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type ${names.values}<T extends readonly ${names.token}<unknown>[]> = {

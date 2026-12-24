@@ -30,7 +30,7 @@ class ConsoleLogger implements ILogger {
 
 
 type __NeoToken_badef34d57035838226a6fed<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_badef34d57035838226a6fed<T extends readonly __NeoToken_badef34d57035838226a6fed<unknown>[]> = {

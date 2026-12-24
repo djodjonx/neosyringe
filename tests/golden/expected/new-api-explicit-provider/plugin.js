@@ -32,7 +32,7 @@ class TestUserService extends UserService {
 
 
 type __NeoToken_f52f1e2dd8f2860ad9d5d933<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_f52f1e2dd8f2860ad9d5d933<T extends readonly __NeoToken_f52f1e2dd8f2860ad9d5d933<unknown>[]> = {

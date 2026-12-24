@@ -33,7 +33,7 @@ class ProductService {
 
 
 type __NeoToken_475213908a04582ab64d9fcb<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_475213908a04582ab64d9fcb<T extends readonly __NeoToken_475213908a04582ab64d9fcb<unknown>[]> = {
@@ -219,7 +219,7 @@ export const userContainer = /* @__PURE__ */ new (NeoContainer_475213908a04582ab
 
 
 type __NeoToken_b2fd5988a8a152dc8ff686d9<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_b2fd5988a8a152dc8ff686d9<T extends readonly __NeoToken_b2fd5988a8a152dc8ff686d9<unknown>[]> = {

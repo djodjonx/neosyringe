@@ -26,7 +26,7 @@ import { auditToken, MemoryAudit } from './shared/kit';
 type __NeoSharedSignal = { readonly aborted: boolean; readonly reason?: unknown; addEventListener(type: 'abort', listener: () => void, options?: { once?: boolean }): void; removeEventListener(type: 'abort', listener: () => void): void };
 type __NeoSharedController = { readonly signal: __NeoSharedSignal; abort(reason?: unknown): void };
 type __NeoSharedToken<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoSharedValues<T extends readonly __NeoSharedToken<unknown>[]> = {
@@ -147,7 +147,7 @@ import type { Pool as __neo_Type_Pool } from './domain';
 const __neoCapture_Container_5772bfd8_0: __neo_Type_Probe = pilotPorts.probe;
 
 type __NeoToken_da10a1e7c649912d19847a19<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_da10a1e7c649912d19847a19<T extends readonly __NeoToken_da10a1e7c649912d19847a19<unknown>[]> = {
@@ -670,7 +670,7 @@ import type { Transaction as __neo_Type_Transaction } from './domain';
 
 
 type __NeoToken_2a19e8b1b4ca69a48500c1cd<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_2a19e8b1b4ca69a48500c1cd<T extends readonly __NeoToken_2a19e8b1b4ca69a48500c1cd<unknown>[]> = {

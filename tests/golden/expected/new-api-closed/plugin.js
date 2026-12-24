@@ -4,7 +4,7 @@ import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 type __NeoSharedSignal = { readonly aborted: boolean; readonly reason?: unknown; addEventListener(type: 'abort', listener: () => void, options?: { once?: boolean }): void; removeEventListener(type: 'abort', listener: () => void): void };
 type __NeoSharedController = { readonly signal: __NeoSharedSignal; abort(reason?: unknown): void };
 type __NeoSharedToken<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoSharedValues<T extends readonly __NeoSharedToken<unknown>[]> = {
@@ -148,7 +148,7 @@ function stamp(title: string): Banner {
 const __neoCapture_Container_3973e3f5_5 = stamp('NEO_T20_SENTINEL_BANNER');
 
 type __NeoToken_70c888c6fee78fcfe6af0b9a<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_70c888c6fee78fcfe6af0b9a<T extends readonly __NeoToken_70c888c6fee78fcfe6af0b9a<unknown>[]> = {

@@ -236,9 +236,10 @@ export type PropertyToken<T, C = unknown> = {
 
 /**
  * Represents a token that can be injected.
- * Can be a Class Constructor, an Interface Token, or a Property Token.
+ * Can be a Class Constructor, an abstract class, an Interface Token, or a Property Token.
+ * An abstract class is read as a token only: it is not a provider, and it is not registered alone.
  */
-export type Token<T = unknown> = Constructor<T> | InterfaceToken<T> | PropertyToken<T, unknown>;
+export type Token<T = unknown> = Constructor<T> | (abstract new (...args: never[]) => T) | InterfaceToken<T> | PropertyToken<T, unknown>;
 
 /** Value carried by a token. `never` when the token is not a Token. */
 export type ValueOf<T> = T extends Token<infer V> ? V : never;

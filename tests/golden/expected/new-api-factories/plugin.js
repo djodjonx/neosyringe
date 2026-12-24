@@ -7,7 +7,7 @@ import type { Factory, FactoryContext } from '@djodjonx/neosyringe';
 // -- Shared helpers --
 type __NeoSharedSignal = { readonly aborted: boolean; readonly reason?: unknown; addEventListener(type: 'abort', listener: () => void, options?: { once?: boolean }): void; removeEventListener(type: 'abort', listener: () => void): void };
 type __NeoSharedToken<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoSharedValues<T extends readonly __NeoSharedToken<unknown>[]> = {
@@ -157,7 +157,7 @@ class Pipeline {
 
 
 type __NeoToken_8f72c7814bac56b00229cbc8<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_8f72c7814bac56b00229cbc8<T extends readonly __NeoToken_8f72c7814bac56b00229cbc8<unknown>[]> = {
@@ -418,7 +418,7 @@ export const arrow = /* @__PURE__ */ new (NeoContainer_8f72c7814bac56b00229cbc8.
 
 
 type __NeoToken_82ef5a7f4303f4aed17edc20<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_82ef5a7f4303f4aed17edc20<T extends readonly __NeoToken_82ef5a7f4303f4aed17edc20<unknown>[]> = {
@@ -742,7 +742,7 @@ function createDatabaseConnection(context: FactoryContext): IDatabase {
 const __neoCapture_Container_43fe82d9_0: IDbConfig = { connectionString: 'db://main' };
 
 type __NeoToken_451ffafed158138b9f050bbc<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_451ffafed158138b9f050bbc<T extends readonly __NeoToken_451ffafed158138b9f050bbc<unknown>[]> = {
@@ -1046,7 +1046,7 @@ const someInstance = new SomeConcreteClass('prebuilt');
 
 
 type __NeoToken_fc4aff45bdbfcf5424c71ee6<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_fc4aff45bdbfcf5424c71ee6<T extends readonly __NeoToken_fc4aff45bdbfcf5424c71ee6<unknown>[]> = {
@@ -1323,7 +1323,7 @@ const retryCount = "PropertyToken:ApiService.retryCount_761479b1";
 
 
 type __NeoToken_f644b93965733209da098295<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_f644b93965733209da098295<T extends readonly __NeoToken_f644b93965733209da098295<unknown>[]> = {
@@ -1647,7 +1647,7 @@ let requestCount = 0;
 
 
 type __NeoToken_01ed0982daa18d68efc65fcc<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_01ed0982daa18d68efc65fcc<T extends readonly __NeoToken_01ed0982daa18d68efc65fcc<unknown>[]> = {
@@ -1856,7 +1856,7 @@ const loggedConfig: Factory<ILoggedConfig> = (context) => ({
 
 
 type __NeoToken_d5d95b52b5a928d82fe678d4<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_d5d95b52b5a928d82fe678d4<T extends readonly __NeoToken_d5d95b52b5a928d82fe678d4<unknown>[]> = {
@@ -2149,7 +2149,7 @@ export const typedFactory = /* @__PURE__ */ new (NeoContainer_d5d95b52b5a928d82f
 
 
 type __NeoToken_2cb5adbbfebf1470fcfd2a6c<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_2cb5adbbfebf1470fcfd2a6c<T extends readonly __NeoToken_2cb5adbbfebf1470fcfd2a6c<unknown>[]> = {
@@ -2484,7 +2484,7 @@ const pause = "PropertyToken:ApiClientService.pause_d61ea638";
 
 
 type __NeoToken_5be2fceb5ec4f14c7b4c25d8<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_5be2fceb5ec4f14c7b4c25d8<T extends readonly __NeoToken_5be2fceb5ec4f14c7b4c25d8<unknown>[]> = {

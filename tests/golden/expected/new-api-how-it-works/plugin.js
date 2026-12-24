@@ -41,7 +41,7 @@ const logger = "Logger_bf244d93";
 
 
 type __NeoToken_f845d802cb098d55ce774994<T> =
-  | (new (...args: never[]) => T)
+  | (abstract new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
 type __NeoValues_f845d802cb098d55ce774994<T extends readonly __NeoToken_f845d802cb098d55ce774994<unknown>[]> = {
