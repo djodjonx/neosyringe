@@ -1,4 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, it, expect } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/index';
 import { GraphValidator } from '../../src/generator/GraphValidator';
@@ -294,3 +297,240 @@ describe('Legacy Container Integration', () => {
   });
 });
 
+
+// The old container gets a declared class itself. Every other entry that a service, a factory or an alias takes is
+// refused: the old container has no key for it.
+
+const MARKERS = [
+  'export function defineBuilderConfig(config: any): any { return config; }',
+  'export function definePartialConfig(config: any): any { return config; }',
+  'export function useInterface<T>(): any { return null; }',
+  'export function declareContainerTokens<T extends object>(container?: unknown): T { return container as T; }',
+].join('\n');
+
+const IMPORTS = `import { declareContainerTokens, defineBuilderConfig, definePartialConfig, useInterface } from '@djodjonx/neosyringe';\n`;
+
+const projects: string[] = [];
+afterEach(() => {
+  for (const dir of projects.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+/** A project on disk, so a package of `node_modules` resolves as it does in a user's build. */
+function project(files: Record<string, string>): Analyzer {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'neo-declared-')));
+  projects.push(root);
+  const sources: string[] = [];
+  for (const [name, text] of Object.entries({ 'neo.ts': MARKERS, ...files })) {
+    const full = path.join(root, name);
+    mkdirSync(path.dirname(full), { recursive: true });
+    writeFileSync(full, text);
+    if (name.endsWith('.ts') && !name.startsWith('node_modules/')) sources.push(full);
+  }
+  const program = ts.createProgram(sources, {
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    strict: true,
+    skipLibCheck: true,
+    types: [],
+    noEmit: true,
+    baseUrl: root,
+    paths: { '@djodjonx/neosyringe': ['./neo.ts'] },
+  });
+  return new Analyzer(program, analysisContext({ root }));
+}
+
+/** The errors of the whole project, as `[code, message]`. */
+function refusals(analyzer: Analyzer): { code: string | undefined; message: string }[] {
+  return analyzer.extractAllErrors().map((error) => ({ code: error.code, message: error.message }));
+}
+
+/** The code generated for the container of `app.ts` that has a parent. */
+function generated(analyzer: Analyzer): string {
+  const graph = analyzer.extractAll().find((item) => item.legacyContainers !== undefined);
+  if (!graph) throw new Error('no container with useContainer');
+  return new Generator(graph, { directSymbolNames: true }).generate();
+}
+
+function expectRefused(found: { code: string | undefined; message: string }[], fragments: string[][]): void {
+  expect(found.map((error) => error.code)).toEqual(fragments.map(() => 'NEO_TOKEN_UNSUPPORTED'));
+  fragments.forEach((wanted, index) => {
+    for (const fragment of [...wanted, 'declareContainerTokens', 'useFactory: true']) {
+      expect(found[index]?.message).toContain(fragment);
+    }
+  });
+}
+
+const PORT = 'export interface ILog { log(): void }\n';
+const DECLARE_PORT = 'const legacy = declareContainerTokens<{ ILog: ILog }>({});\n';
+
+describe('a declared entry that is not a class generated code can name', () => {
+  it('refuses an interface parameter', () => {
+    const found = refusals(project({
+      'app.ts': `${IMPORTS}${PORT}${DECLARE_PORT}
+        export class S { constructor(readonly log: ILog) {} }
+        export class O { constructor(readonly maybe?: ILog) {} }
+        export const app = defineBuilderConfig({ useContainer: legacy, injections: [{ token: S }, { token: O }] });
+      `,
+    }));
+    expectRefused(found, [
+      ["'ILog'", "'S'", "parameter 'log'"],
+      ["'ILog'", "'O'", "parameter 'maybe'"],
+    ]);
+  });
+
+  it('refuses an interface factory dependency', () => {
+    const found = refusals(project({
+      'app.ts': `${IMPORTS}${PORT}${DECLARE_PORT}
+        export interface IOne { one: number }
+        export interface IEvery { every: number }
+        export const app = defineBuilderConfig({ useContainer: legacy, injections: [
+          { token: useInterface<IOne>(), useFactory: true, dependencies: [useInterface<ILog>()], provider: () => ({ one: 1 }) },
+          { token: useInterface<IEvery>(), useFactory: true, dependencies: [{ all: useInterface<ILog>() }], provider: () => ({ every: 1 }) },
+        ] });
+      `,
+    }));
+    expectRefused(found, [
+      ["'ILog'", "'IOne'", 'dependencies'],
+      ["'ILog'", "'IEvery'", 'dependencies'],
+    ]);
+  });
+
+  it('refuses an interface alias target', () => {
+    const found = refusals(project({
+      'app.ts': `${IMPORTS}${PORT}${DECLARE_PORT}
+        export interface IOther { log(): void }
+        export const app = defineBuilderConfig({ useContainer: legacy, injections: [
+          { token: useInterface<IOther>(), useExisting: useInterface<ILog>() },
+        ] });
+      `,
+    }));
+    expectRefused(found, [["'ILog'", "'IOther'", 'alias']]);
+  });
+
+  it('refuses in an extended partial', () => {
+    const files = (host: string): Record<string, string> => ({
+      'part.ts': `${IMPORTS}${PORT}
+        export class S { constructor(readonly log: ILog) {} }
+        export const part = definePartialConfig({ expects: [useInterface<ILog>()], injections: [{ token: S }] });
+      `,
+      'app.ts': `${IMPORTS}
+        import { part, type ILog } from './part';
+        ${DECLARE_PORT}
+        ${host}
+      `,
+    });
+    const direct = refusals(project(files('export const app = defineBuilderConfig({ useContainer: legacy, extends: [part], injections: [] });')));
+    expectRefused(direct, [["'ILog'", "'S'", "parameter 'log'"]]);
+    const viaParent = refusals(project(files(`
+      const parent = defineBuilderConfig({ useContainer: legacy, injections: [] });
+      export const app = defineBuilderConfig({ useContainer: parent, extends: [part], injections: [] });
+    `)));
+    expectRefused(viaParent, [["'ILog'", "'S'", "parameter 'log'"]]);
+  });
+
+  it('refuses a generic instance', () => {
+    const found = refusals(project({
+      'app.ts': `${IMPORTS}
+        export class User { id = 1 }
+        export class Repo<T> { items: T[] = [] }
+        const legacy = declareContainerTokens<{ Users: Repo<User> }>({});
+        export class S { constructor(readonly users: Repo<User>) {} }
+        export const app = defineBuilderConfig({ useContainer: legacy, injections: [{ token: S }] });
+      `,
+    }));
+    expectRefused(found, [['Repo<User>', "'S'", "parameter 'users'", 'generic']]);
+  });
+
+  it('import by exported name', () => {
+    const analyzer = project({
+      'lib.ts': `
+        class Auth { a = 1 }
+        export { Auth as AuthService };
+        export default class Store { s = 1 }
+        class Hidden { h = 1 }
+        export type { Hidden };
+        class Secret { x = 1 }
+        export function open(): Secret { return new Secret(); }
+      `,
+      'app.ts': `${IMPORTS}
+        import Store, { open, type AuthService, type Hidden } from './lib';
+        class Own { o = 1 }
+        const legacy = declareContainerTokens<{
+          Auth: AuthService;
+          Store: Store;
+          Hidden: Hidden;
+          Secret: ReturnType<typeof open>;
+          Own: Own;
+        }>({});
+        export class Good { constructor(readonly auth: AuthService, readonly store: Store, readonly own: Own) {} }
+        export class TypeOnly { constructor(readonly hidden: Hidden) {} }
+        export class Private { constructor(readonly secret: ReturnType<typeof open>) {} }
+        export const app = defineBuilderConfig({
+          useContainer: legacy,
+          injections: [{ token: Good }, { token: TypeOnly }, { token: Private }],
+        });
+      `,
+    });
+    expectRefused(refusals(analyzer), [
+      ["'Hidden'", "'TypeOnly'", 'export'],
+      ["'Secret'", "'Private'", 'export'],
+    ]);
+    const code = generated(project({
+      'lib.ts': `
+        class Auth { a = 1 }
+        export { Auth as AuthService };
+        export default class Store { s = 1 }
+      `,
+      'app.ts': `${IMPORTS}
+        import Store, { type AuthService } from './lib';
+        class Own { o = 1 }
+        const legacy = declareContainerTokens<{ Auth: AuthService; Store: Store; Own: Own }>({});
+        export class Good { constructor(readonly auth: AuthService, readonly store: Store, readonly own: Own) {} }
+        export const app = defineBuilderConfig({ useContainer: legacy, injections: [{ token: Good }] });
+      `,
+    }));
+    const namespace = /import \* as (\w+) from '\.\/lib';/.exec(code)?.[1];
+    expect(namespace, code).toBeDefined();
+    expect(code).toContain(`>(${namespace}.AuthService)`);
+    expect(code).toContain(`>(${namespace}.default)`);
+    expect(code).toContain('>(Own)');
+  });
+
+  it('refuses only taken entries', () => {
+    const found = refusals(project({
+      'app.ts': `${IMPORTS}${PORT}
+        export interface IUnused { unused: number }
+        export class Undeclared { u = 1 }
+        const legacy = declareContainerTokens<{ ILog: ILog; IUnused: IUnused }>({});
+        export class S { constructor(readonly log: ILog) {} }
+        export class M { constructor(readonly other: Undeclared) {} }
+        export const app = defineBuilderConfig({ useContainer: legacy, injections: [{ token: S }, { token: M }] });
+        app.resolve(useInterface<IUnused>());
+      `,
+    }));
+    expect(found.map((error) => error.code).sort()).toEqual(['NEO_MISSING_PROVIDER', 'NEO_TOKEN_UNSUPPORTED']);
+    expect(found.map((error) => error.message).join('\n')).not.toContain('IUnused');
+  });
+
+  it('refuses a private package class', () => {
+    const analyzer = project({
+      'node_modules/oldlib/package.json': JSON.stringify({ name: 'oldlib', version: '1.0.0', types: 'index.d.ts' }),
+      'node_modules/oldlib/dist/mailer.d.ts': 'export declare class Mailer { sent: number; }\n',
+      'node_modules/oldlib/dist/secret.d.ts': 'export declare class Secret { key: string; }\n',
+      'node_modules/oldlib/index.d.ts': `
+        import type { Secret } from './dist/secret';
+        export { Mailer } from './dist/mailer';
+        export declare function open(): Secret;
+      `,
+      'app.ts': `${IMPORTS}
+        import { Mailer, open } from 'oldlib';
+        const legacy = declareContainerTokens<{ Mailer: Mailer; Secret: ReturnType<typeof open> }>({});
+        export class Good { constructor(readonly mailer: Mailer) {} }
+        export class Bad { constructor(readonly secret: ReturnType<typeof open>) {} }
+        export const app = defineBuilderConfig({ useContainer: legacy, injections: [{ token: Good }, { token: Bad }] });
+      `,
+    });
+    expectRefused(refusals(analyzer), [["'Secret'", "'Bad'", "parameter 'secret'"]]);
+  });
+});

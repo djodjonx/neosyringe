@@ -85,6 +85,20 @@ describe('Migrating pages (#183 part 2)', () => {
     expect(read(COMPARISON), `missing ${COMPARISON}`).not.toBe('');
   });
 
+  it('declared class constructor', () => {
+    const text = read(MIGRATE);
+    // The warning of the old behaviour is gone.
+    expect(text).not.toContain('Do not put a declared class in the constructor');
+    expect(text).not.toMatch(/`resolve` fails/);
+    // Each library shows a constructor that takes a declared class, in the region the page includes.
+    for (const [file, declared] of [['tsyringe/container.ts', 'AuthService'], ['inversify/container.ts', 'DatabaseConnection']] as const) {
+      const bridge = /\/\/ #region bridge\n([\s\S]*?)\/\/ #endregion bridge/.exec(read(`examples/migrate/${file}`))?.[1] ?? '';
+      expect(bridge, `${file}: a constructor takes ${declared}`).toMatch(new RegExp(`(?:private|readonly) \\w+: ${declared}\\b`));
+      expect(text).toContain(`<<< @/../examples/migrate/${file}#bridge`);
+    }
+    expect(text).toMatch(/declared interface needs a factory/i);
+  });
+
   it('the migrate page has no Awilix section and no package.json gains awilix', () => {
     const text = read(MIGRATE);
     expect(text, `missing ${MIGRATE}`).not.toBe('');
