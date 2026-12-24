@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { bigContainer, box, missing, reg, stateOf } from '../helpers/states';
+import { bigContainer, box, missing, reg, SHOP_NEEDS, stateOf } from '../helpers/states';
 import { closeBrowser, openBrowser, openPanel, THEMES, type Opened } from './panel';
 
 const SLOW = 60_000;
@@ -29,6 +29,17 @@ const BIG = (() => {
 })();
 
 const BROKEN = stateOf([box('app', [...['A', 'B', 'C'].map((name) => reg(name, ['Lost'])), reg('Fine')], { diagnostics: ['A', 'B', 'C'].map((name) => missing('Lost', name)) })]);
+
+/** The four containers of `examples/shop`, with names long enough to be under the lines. */
+const FOUR = (() => {
+  const parents: Record<string, string> = { backoffice: 'store', checkout: 'store', store: 'app' };
+  const namesIn = (...containers: string[]): string[] => containers.flatMap((container) => Object.keys(SHOP_NEEDS[container] ?? {}));
+  return stateOf(Object.entries(SHOP_NEEDS).reverse().map(([name, services]) => box(name, Object.entries(services).map(([service, needs]) => reg(service, needs)), {
+    variable: name,
+    name: 'A name long enough to be under the lines',
+    ...(name in parents ? { parent: parents[name], inherited: name === 'store' ? namesIn('app') : namesIn('app', 'store') } : {}),
+  })));
+})();
 
 const node = (name: string) => panel.page.locator('.box', { hasText: new RegExp(`^${name}$`) });
 const go = async (text: string): Promise<void> => {
@@ -85,6 +96,45 @@ describe('a small container', () => {
     const [top, ports] = await panel.page.evaluate(() => [document.querySelectorAll<HTMLElement>('.lane')[1]?.offsetTop, [...document.querySelectorAll('circle.port')].map((port) => Number(port.getAttribute('cy')))] as const);
     expect(ports.length).toBeGreaterThan(0);
     expect(new Set(ports)).toEqual(new Set([top]));
+  });
+
+  it('two ports side by side do not touch', { timeout: SLOW }, async () => {
+    panel = await openPanel({ width: 900, height: 900 });
+    await panel.state(FOUR);
+    const near = await panel.page.evaluate(() => {
+      const ports = [...document.querySelectorAll('circle.port')].map((port) => port.getBoundingClientRect());
+      return ports.flatMap((port, index) => ports.slice(index + 1).filter((other) => other.top === port.top).map((other) => Math.max(other.left - port.right, port.left - other.right)));
+    });
+    expect(near.length).toBeGreaterThan(0);
+    expect(Math.min(...near)).toBeGreaterThanOrEqual(0);
+  });
+
+  it('the title of a container is read over the lines', { timeout: SLOW }, async () => {
+    panel = await openPanel({ width: 560, height: 1100 });
+    await panel.state(FOUR);
+    // What is on top along each title, once the lines answer the pointer: a line, or the title.
+    const [over, under] = await panel.page.evaluate(() => {
+      const svg = document.querySelector<SVGElement>('.picture svg');
+      if (svg === null) throw new Error('no line');
+      svg.style.pointerEvents = 'none';
+      for (const path of svg.querySelectorAll<SVGPathElement>('path.ln')) path.style.pointerEvents = 'stroke';
+      const titles = [...document.querySelectorAll<HTMLElement>('.lane h2')];
+      const lines = (): number => titles.flatMap((title) => {
+        const [first, last] = [title.firstElementChild, title.lastElementChild].map((part) => part?.getBoundingClientRect());
+        if (first === undefined || last === undefined) return [];
+        return Array.from({ length: Math.floor(last.right - first.left) * 2 }, (_, index) => document.elementFromPoint(first.left + index / 2, (first.top + first.bottom) / 2));
+      }).filter((element) => element?.matches('path.ln')).length;
+      const above = lines();
+      for (const title of titles) title.style.zIndex = '-1';
+      return [above, lines()];
+    });
+    expect(under).toBeGreaterThan(0);
+    expect(over).toBe(0);
+    // Its ground hides the line behind it, and is the one of its band.
+    expect(await panel.page.evaluate(() => [...document.querySelectorAll('.lane')].map((lane, index) => {
+      const [title, band] = [lane.querySelector('h2') ?? lane, index === 0 ? document.body : lane].map((element) => getComputedStyle(element).backgroundColor);
+      return title === band ? 'same' : `${title} on ${band}`;
+    }))).toEqual(['same', 'same', 'same', 'same']);
   });
 
   it('related only leaves the services linked to the selected one', { timeout: SLOW }, async () => {
