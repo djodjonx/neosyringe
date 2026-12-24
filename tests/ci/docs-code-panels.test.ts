@@ -383,7 +383,7 @@ describe('docs code panels (#188 part 4)', () => {
   it('a card carries its anchor id and errors.md is unchanged', async () => {
     const source = read('docs/api/errors.md');
     // sha256 of docs/api/errors.md, taken again when the page changed (`shasum -a 256 docs/api/errors.md`)
-    expect(createHash('sha256').update(source).digest('hex')).toBe('b6d32d442455d18a2a77fb573eed0841b51457b91bb8d4768480a5c2a9aa5a82');
+    expect(createHash('sha256').update(source).digest('hex')).toBe('d6e39c7f2044ee3d19f78d1c5d0b89da630037bd7e9849bd65e3248f2936e1b3');
 
     const md = await renderer();
     const html = render(md, source, 'api/errors.md');

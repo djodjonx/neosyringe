@@ -111,7 +111,7 @@ export class GraphValidator {
               errors.push({
                 type: 'missing',
                 code: 'NEO_MISSING_PROVIDER',
-                message: `Missing injection: '${getSimpleName(depId)}' required by multi-registration '${getSimpleName(tokenId)}' is not registered.`,
+                message: `Missing injection: '${getSimpleName(depId)}' required by multi-registration '${nameOf(tokenId, node)}' is not registered.`,
                 ...originOf(node.service.registrationOrigin),
                 tokenId,
                 dependencyId: depId,

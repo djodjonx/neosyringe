@@ -1,6 +1,6 @@
 import type { Syntax, SymbolRef } from '../../compiler';
 import type { ts } from '../shared/plainFacts';
-import { child } from '../shared/syntaxReads';
+import { child, children } from '../shared/syntaxReads';
 import type {
   ConstructorDiagnostic,
   ConstructorSignature,
@@ -18,6 +18,7 @@ import {
   readParameters,
   providerExpressionOf,
   resolveConstructorSignature,
+  takenExpressionsOf,
   unreadableProviderDiagnostic,
 } from '../shared/registrationGraph';
 import { declarationNodes } from '../shared/plainFacts';
@@ -91,6 +92,31 @@ export class DependencyAnalyzer {
     const symbol = this.table.tokenSymbol(definition)
       ?? (definition.isInterfaceToken ? undefined : this.table.implementationSymbol(definition));
     return (symbol && this.nameOfSymbol(symbol)) ?? written ?? name;
+  }
+
+  /**
+   * The name of a default export a factory or an alias takes: it has no parameter to read, so the expression that names
+   * it is read again. `registration` is the object literal. A class with no name is called by that expression.
+   */
+  takenNameOf(registration: ts.Node, definition: ServiceDefinition, tokenId: TokenId): string | undefined {
+    for (const expression of takenExpressionsOf(this.syntax, registration)) {
+      if (this.tokenResolverService.resolveTokenId(expression) !== tokenId) continue;
+      const symbol = this.takenSymbolOf(expression);
+      return (symbol && this.nameOfSymbol(symbol)) ?? this.syntax.textOf(expression);
+    }
+    // A list the registration does not write in place: what the analysis copied of it.
+    return definition.factoryDependencies?.find((dependency) => dependency.tokenId === tokenId)?.source;
+  }
+
+  /** The symbol of the interface or of the class an expression that names a token stands for. */
+  private takenSymbolOf(expression: ts.Expression): SymbolRef | undefined {
+    const resolved = this.tokenResolverService.resolveToInitializer(expression);
+    if (this.tokenResolverService.isUseInterfaceCall(resolved)) {
+      const [typeNode] = children<ts.TypeNode>(this.syntax, resolved, 'typeArguments');
+      return typeNode && this.semantics.symbolOfType(this.semantics.typeFromTypeNode(typeNode));
+    }
+    const [construct] = this.semantics.signaturesOf(this.semantics.typeAt(expression), 'construct');
+    return construct && this.semantics.symbolOfType(this.semantics.returnTypeOf(construct));
   }
 
   private nameOfSymbol(symbol: SymbolRef): string | undefined {
