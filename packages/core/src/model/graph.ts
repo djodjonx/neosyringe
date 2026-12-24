@@ -542,6 +542,10 @@ export interface ErrorContext {
   /** Dependency chain (for cycles) */
   chain?: string[];
 
+  /** The constructor parameter nothing provides, and the class a `useProperty` can name for it. */
+  paramName?: string;
+  className?: string;
+
   /**
    * Which cause of the error's code this is, set where the analyzer knows it. The fix hint reads it: it is never
    * read back from the message.
@@ -559,6 +563,8 @@ export interface ErrorContext {
  *   `useInterface<T>()` call, at the token expression), `unresolved-import` (an import a registration needs that names no module,
  *   at its specifier), `declared-entry` (a consumer of a `declareContainerTokens` entry that is no class generated code
  *   can import). The other reasons are in the message.
+ * - `NEO_MISSING_PROVIDER` and `NEO_TOKEN_UNSUPPORTED` of a constructor parameter: `primitive`, `object-literal`, and for a
+ *   missing array of a class or an interface `array`.
  * - `NEO_UNDECLARED_FACTORY_DEP`: `undeclared-token` (a literal call on the factory context for a token outside
  *   `dependencies`), `captured-container` (a call on another container the factory captured).
  * - `NEO_MULTI_REQUIRES_RESOLVE_ALL`: `multi-only-parameter` (a required constructor parameter of a token that only has
@@ -582,7 +588,10 @@ export type DiagnosticReason =
   | 'captured-container'
   | 'multi-only-parameter'
   | 'interface-token-unfollowed'
-  | 'declared-entry';
+  | 'declared-entry'
+  | 'primitive'
+  | 'array'
+  | 'object-literal';
 
 /** Machine-readable diagnostic codes this analyzer emits. */
 export type DiagnosticCode =

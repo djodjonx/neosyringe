@@ -21,7 +21,7 @@ export function classEdges(service: ServiceDefinition): DependencyEdge[] {
  * caller already read from the symbol of a definition that holds no class reference yet (the analyzer's collection).
  */
 export function consumerNameOf(service: ServiceDefinition, implementation?: string): string {
-  return implementation ?? service.implementationClass?.name ?? getSimpleName(service.tokenId);
+  return implementation ?? service.implementationClass?.declaredName ?? service.implementationClass?.name ?? getSimpleName(service.tokenId);
 }
 
 /** One message for both paths: the class, the parameter, the token and both fixes. */

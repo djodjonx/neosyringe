@@ -38,10 +38,15 @@ export type CompilerCall = ts.CallExpression;
  * so the model imports none. `analyzer/types.ts` keeps their names.
  */
 /** Diagnostic for a constructor shape the analyzer will not treat as zero dependencies. */
+type DiagnosticReason = import('../../model/graph').DiagnosticReason;
+
 export interface ConstructorDiagnostic {
   code: 'NEO_CONFIG_UNSUPPORTED' | 'NEO_TOKEN_BOUNDARY_UNSUPPORTED' | 'NEO_TOKEN_UNSUPPORTED';
   message: string;
   paramName?: string;
+  /** The kind of a refused parameter and the class a property token can name, for the fix. */
+  reason?: DiagnosticReason;
+  className?: string;
   /** Where the error sits when it is not the registration (the `provider` expression). */
   node?: ts.Node;
   /** The parameter or the `extends` clause the refusal comes from. */

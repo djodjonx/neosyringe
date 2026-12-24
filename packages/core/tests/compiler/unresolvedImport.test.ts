@@ -296,9 +296,9 @@ describe('an import of a tsconfig project that names no module', () => {
       at('tokens', tokens, './held-type'),
       ...(['held1', 'held2', 'held3', 'held4', 'generic', 'parameters', 'inherited', 'dependencies2', 'expression'] as const)
         .map((file) => at(file, files[file], './logger')),
-      // One for each of `parameters`, `inherited` and `dependencies2`.
-      'NEO_TOKEN_UNSUPPORTED: anonymous-object',
-      'NEO_TOKEN_UNSUPPORTED: anonymous-object',
+      // One for each of `parameters`, `inherited` and `dependencies2`. A refused parameter names itself and its class.
+      "NEO_TOKEN_UNSUPPORTED: anonymous-object, parameter 'other' of 'Service'",
+      "NEO_TOKEN_UNSUPPORTED: anonymous-object, parameter 'other' of 'Service'",
       'NEO_TOKEN_UNSUPPORTED: anonymous-object',
       'NEO_TOKEN_UNSUPPORTED: class-expression',
     ]);

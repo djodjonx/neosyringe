@@ -27,7 +27,7 @@ export class CycleValidator implements IValidator {
     const members: CycleMember[] = [];
     const multiTokens = new Set<string>();
     // Same registrations and same edges as GraphValidator: a multi contribution has its own id.
-    const located = new Map<string, { tokenId: TokenId; node: InjectionInfo['node'] }>();
+    const located = new Map<string, { tokenId: TokenId; info: InjectionInfo }>();
     // Collect all registered token IDs so property tokens can be matched
     const allLocalTokens = new Set<TokenId>([
       ...config.localInjections.keys(),
@@ -36,7 +36,7 @@ export class CycleValidator implements IValidator {
     const add = (id: string, tokenId: TokenId, info: InjectionInfo): void => {
       const dependencies = this.cycleDependencies(info.definition, allLocalTokens);
       members.push({ id, tokenId, dependencies });
-      located.set(id, { tokenId, node: info.node });
+      located.set(id, { tokenId, info });
     };
     for (const [tokenId, info] of config.localInjections) add(tokenId, tokenId, info);
     if (config.multiInjections) {
@@ -53,12 +53,15 @@ export class CycleValidator implements IValidator {
       const anchorId = report.ids[report.ids.length - 2];
       const anchor = anchorId === undefined ? undefined : located.get(anchorId);
       if (!anchor) throw new Error(`NeoSyringe internal error: cycle anchor '${String(anchorId)}' is not a registration`);
-      const readableCycle = report.ids.map(id => getSimpleName(located.get(id)?.tokenId ?? id));
+      const readableCycle = report.ids.map((id) => {
+        const member = located.get(id);
+        return member ? this.dependencyAnalyzer.tokenNameOf(member.info.definition, member.info.tokenText) : getSimpleName(id);
+      });
       errors.push({
         type: 'cycle',
         code: 'NEO_CYCLE',
         message: `Circular dependency detected: ${readableCycle.join(' -> ')}`,
-        node: anchor.node,
+        node: anchor.info.node,
         sourceFile: config.sourceFile,
         context: { chain: readableCycle },
       });

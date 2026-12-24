@@ -33,10 +33,48 @@ export interface ActionableOptions {
  * What a hint may name: the token the error is about, the consumer that asked for it, and the cause of the code when
  * the analyzer recorded one (`context.reason`).
  */
-type HintInput = Pick<StableDiagnostic, 'token' | 'chain'> & { readonly reason?: DiagnosticReason };
+type HintInput = Pick<StableDiagnostic, 'token' | 'chain'> & {
+  readonly reason?: DiagnosticReason;
+  readonly paramName?: string;
+  readonly className?: string;
+};
 
 function quoted(token: string | undefined, fallback: string): string {
   return token === undefined ? fallback : `'${token}'`;
+}
+
+/** The registration of a property token. Its value comes from a factory: `useValue` is refused for a property token. */
+function propertyHint({ paramName, className }: HintInput): string {
+  if (paramName !== undefined && className === undefined) {
+    return `Declare the class with a name, then use a property token for '${paramName}' with a factory.`;
+  }
+  const token = paramName === undefined ? "useProperty(Class, 'parameter')" : `useProperty(${className}, '${paramName}')`;
+  const lead = paramName === undefined ? 'a property token for the parameter' : token;
+  return `Register ${lead} with a factory that returns the value, not useValue: { token: ${token}, useFactory: true, dependencies: [], provider: () => value }.`;
+}
+
+/** The fix of a parameter whose kind the analyzer read, `undefined` for any other cause. */
+function parameterHint(input: HintInput): string | undefined {
+  const { reason, paramName, className } = input;
+  const parameter = paramName === undefined ? 'the parameter' : `'${paramName}'`;
+  const owner = className === undefined ? 'the class' : `'${className}'`;
+  switch (reason) {
+    case 'primitive':
+      return propertyHint(input);
+    case 'array': {
+      const each = paramName === undefined ? 'each element' : `each element for '${paramName}'`;
+      return `Register ${each} with multi: true, then register ${owner} under the same token with a factory (useFactory: true) whose dependencies hold { all: ... }.`;
+    }
+    case 'object-literal': {
+      const where = paramName === undefined ? '' : ` in ${owner}`;
+      return (
+        `Declare an interface for the type of ${parameter}${where}, type the parameter with it and register it with useInterface<T>(). ` +
+        `For an array, do so for the element: register it with multi: true and give ${owner} a factory whose dependencies hold { all: ... }.`
+      );
+    }
+    default:
+      return undefined;
+  }
 }
 
 /**
@@ -44,7 +82,10 @@ function quoted(token: string | undefined, fallback: string): string {
  * `Record<DiagnosticCode, ...>` makes a new code a compile error until it has a hint.
  */
 const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
-  NEO_MISSING_PROVIDER: ({ token, chain }) => {
+  NEO_MISSING_PROVIDER: (input) => {
+    const fix = parameterHint(input);
+    if (fix !== undefined) return fix;
+    const { token, chain } = input;
     const consumer = chain?.[0];
     const where = consumer === undefined ? 'this container' : `the same container as '${consumer}'`;
     return `Register ${quoted(token, 'the missing token')} in ${where}, in a parent container (useContainer) or in an extended partial.`;
@@ -99,10 +140,12 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
     'Write the provider async, or declare its return type Promise<T>: the build awaits only a factory it can see is async.',
   NEO_TOKEN_BOUNDARY_UNSUPPORTED: () =>
     'Describe the external token in the token manifest of the package that owns it, or register it in this project.',
-  NEO_TOKEN_UNSUPPORTED: ({ reason }) =>
-    reason === 'declared-entry'
+  NEO_TOKEN_UNSUPPORTED: (input) =>
+    input.reason === 'declared-entry'
       ? 'Take the entry out of declareContainerTokens and register it with a factory (useFactory: true) that reads the old container. A class that is only not exported can be exported instead.'
-      : 'Use a token the build can identify (an exported class, useInterface<T>() or useProperty()), and check that its import resolves.',
+      // A refused array is never `array`: nothing can read `{ all: ... }` of elements with no token.
+      : (input.reason === 'array' ? undefined : parameterHint(input))
+        ?? 'Use a token the build can identify (an exported class, useInterface<T>() or useProperty()), and check that its import resolves.',
   NEO_TOKEN_COLLISION: () =>
     'Give the two tokens distinct declarations: they have the same identity.',
   NEO_ROOT_NOT_EXPORTED: ({ token }) =>
@@ -117,8 +160,8 @@ export function fixHintOf(diagnostic: Pick<StableDiagnostic, 'code'> & HintInput
 
 /** The fix of an analysis error: `fixHintOf` over its stable fields and the `context.reason` the analyzer set. */
 export function fixHintOfError(error: AnalysisError, lookup?: ContainerLookup): string | undefined {
-  const reason = error.context?.reason;
-  return fixHintOf({ ...toStableDiagnostic(error, lookup), ...(reason !== undefined ? { reason } : {}) });
+  const { reason, paramName, className } = error.context ?? {};
+  return fixHintOf({ ...toStableDiagnostic(error, lookup), reason, paramName, className });
 }
 
 /**

@@ -157,6 +157,12 @@ export function normalizeDiagnostic(error: AnalysisError): NormalizedDiagnostic 
   };
 }
 
+/** The token of a default export is `default`: its chain ends with the name the analyzer read for it. */
+function tokenNameOf(tokenText: string, chain: readonly string[] | undefined): string {
+  const name = getSimpleName(tokenText);
+  return name === 'default' ? chain?.at(-1) ?? name : name;
+}
+
 /**
  * Turns an analysis error into the diagnostic CLI JSON, LSP and devtools share.
  * The message is copied, never parsed: code and severity come from the fields.
@@ -180,7 +186,7 @@ export function toStableDiagnostic(error: AnalysisError, lookup?: ContainerLooku
     ...(containerId !== undefined ? { containerId } : {}),
     ...(owner?.containerName !== undefined ? { containerName: owner.containerName } : {}),
     ...(owner !== undefined && owner.sourceFile !== '' ? { containerFile: owner.sourceFile } : {}),
-    ...(tokenText !== undefined ? { token: getSimpleName(tokenText) } : {}),
+    ...(tokenText !== undefined ? { token: tokenNameOf(tokenText, chain) } : {}),
     ...(chain !== undefined ? { chain: [...chain] } : {}),
   };
 }

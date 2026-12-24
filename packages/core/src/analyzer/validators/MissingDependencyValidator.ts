@@ -189,15 +189,14 @@ export class MissingDependencyValidator implements IValidator {
           node: diagnostic.node ?? info.node,
           sourceFile: config.sourceFile,
           causedAt: diagnostic.causedAt,
+          ...(diagnostic.reason === undefined
+            ? {}
+            : { context: { reason: diagnostic.reason, paramName: diagnostic.paramName, className: diagnostic.className } }),
         });
       }
       const requiredDeps = this.dependencyAnalyzer.getRequiredDependencies(
         info.definition,
         availableTokens  // pass so property tokens are matched correctly
-      );
-      const optionalDeps = this.dependencyAnalyzer.getOptionalDependencyIds(
-        info.definition,
-        availableTokens,
       );
       if (info.definition.type === 'alias') {
         const multi = info.definition.dependencyEdges?.some((edge) => edge.multi) === true;
@@ -213,23 +212,7 @@ export class MissingDependencyValidator implements IValidator {
           return;
         }
       }
-      for (const depTokenId of requiredDeps) {
-        if (!availableTokens.has(depTokenId) && !optionalDeps.has(depTokenId)) {
-          const tokenNode = findTokenAssignment(this.syntax, info.node);
-          const errorNode = tokenNode || info.node;
-          errors.push({
-            type: 'missing',
-            code: 'NEO_MISSING_PROVIDER',
-            message: `Missing injection: '${getSimpleName(depTokenId)}' required by '${info.tokenText}' is not registered in this ${config.type === 'builder' ? 'builder nor its parents/extends' : 'partial config'}`,
-            node: errorNode,
-            sourceFile: config.sourceFile,
-            context: {
-              tokenText: depTokenId,
-              chain: [getSimpleName(info.definition.tokenId), getSimpleName(depTokenId)],
-            },
-          });
-        }
-      }
+      errors.push(...this.missingErrors(info, config, availableTokens));
       errors.push(...this.multiOnlyErrors(info, multiOnly, config.sourceFile, declared));
     };
 
@@ -366,11 +349,15 @@ export class MissingDependencyValidator implements IValidator {
     for (const edge of classEdges(info.definition)) {
       if (!multiOnly.has(edge.tokenId)) continue;
       if (edge.optional ? !declared.has(edge.tokenId) : reported.has(edge.tokenId)) continue;
-      const consumer = consumerNameOf(info.definition, this.dependencyAnalyzer.implementationNameOf(info.definition));
+      const consumer = consumerNameOf(info.definition, this.dependencyAnalyzer.implementationNameOf(info.definition, info.tokenText));
+      const typeName = getSimpleName(edge.tokenId) === 'default' && edge.paramName !== undefined
+        ? this.dependencyAnalyzer.parameterFacts(info.definition, edge.paramName).typeName
+        : undefined;
+      const token = this.dependencyNameOf(edge.tokenId, typeName);
       errors.push({
         type: 'unsupported',
         code: MULTI_ONLY_CODE,
-        message: multiOnlyParameterMessage(consumer, edge.paramName, edge.tokenId) + (declared.has(edge.tokenId)
+        message: multiOnlyParameterMessage(consumer, edge.paramName, getSimpleName(edge.tokenId) === 'default' ? token : edge.tokenId) + (declared.has(edge.tokenId)
           // A single provider of a declared token is a duplicate of the old container's.
           ? ` The old container is not read for it: take '${getSimpleName(edge.tokenId)}' out of declareContainerTokens before you register a single provider.`
           : ''),
@@ -378,12 +365,51 @@ export class MissingDependencyValidator implements IValidator {
         sourceFile,
         context: {
           tokenText: edge.tokenId,
-          chain: [consumer, getSimpleName(edge.tokenId)],
+          chain: [consumer, token],
           reason: MULTI_ONLY_REASON,
         },
       });
     }
     return errors;
+  }
+
+  /** One error per required dependency of the registration that nothing provides. */
+  private missingErrors(info: import('../types').InjectionInfo, config: ConfigGraph, available: Set<TokenId>): LocatedError[] {
+    const { definition } = info;
+    const requiredDeps = this.dependencyAnalyzer.getRequiredDependencies(definition, available);
+    const optionalDeps = this.dependencyAnalyzer.getOptionalDependencyIds(definition, available);
+    // The edges of a class are its required dependencies, in the same order: each one names its parameter.
+    const edges = definition.type === 'factory' || definition.type === 'alias'
+      ? []
+      : this.dependencyAnalyzer.edgesFor(definition, available);
+    const errors: LocatedError[] = [];
+    for (const [index, depTokenId] of requiredDeps.entries()) {
+      if (available.has(depTokenId) || optionalDeps.has(depTokenId)) continue;
+      const paramName = edges[index]?.paramName;
+      const facts = paramName === undefined ? undefined : this.dependencyAnalyzer.parameterFacts(definition, paramName);
+      const consumer = this.dependencyAnalyzer.tokenNameOf(definition, info.tokenText);
+      const dependency = this.dependencyNameOf(depTokenId, facts?.typeName);
+      const writtenBy = getSimpleName(definition.tokenId) === 'default' ? consumer : info.tokenText;
+      errors.push({
+        type: 'missing',
+        code: 'NEO_MISSING_PROVIDER',
+        message: `Missing injection: '${dependency}' required by '${writtenBy}' is not registered in this ${config.type === 'builder' ? 'builder nor its parents/extends' : 'partial config'}`,
+        node: findTokenAssignment(this.syntax, info.node) ?? info.node,
+        sourceFile: config.sourceFile,
+        context: {
+          tokenText: depTokenId,
+          chain: [consumer, dependency],
+          ...(facts?.kind === undefined ? {} : { reason: facts.kind, paramName, className: facts.className }),
+        },
+      });
+    }
+    return errors;
+  }
+
+  /** `typeName`: what the parameter says of a default export, whose token id only says `default`. */
+  private dependencyNameOf(tokenId: TokenId, typeName: string | undefined): string {
+    const name = getSimpleName(tokenId);
+    return name === 'default' ? typeName ?? name : name;
   }
 
   /**

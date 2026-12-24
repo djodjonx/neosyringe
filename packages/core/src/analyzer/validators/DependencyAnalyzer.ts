@@ -1,4 +1,6 @@
-import type { Syntax } from '../../compiler';
+import type { Syntax, SymbolRef } from '../../compiler';
+import type { ts } from '../shared/plainFacts';
+import { child } from '../shared/syntaxReads';
 import type {
   ConstructorDiagnostic,
   ConstructorSignature,
@@ -6,10 +8,14 @@ import type {
   TokenId,
   ServiceDefinition,
 } from '../types';
+import { getSimpleName } from '../utils/TokenUtils';
+import { declaredNameOf, parameterKindOf, type ParameterKind } from '../shared/parameterKind';
 import {
+  declarationNameOf,
   declaredFactoryEdges,
   providerClassOf,
   readConstructorsAhead,
+  readParameters,
   providerExpressionOf,
   resolveConstructorSignature,
   unreadableProviderDiagnostic,
@@ -19,6 +25,15 @@ import { TokenResolverService } from '../shared/TokenResolverService';
 import type { CompilerTable } from '../compilerTable';
 import type { Semantics } from '../../compiler';
 import { isKind } from '../shared/nodeKinds';
+
+/** What an error says of a parameter: read only once its dependency is missing. */
+export interface ParameterFacts {
+  /** The class a `useProperty` can name. */
+  className?: string;
+  kind?: ParameterKind;
+  /** The declared name of the type, else what the parameter writes. */
+  typeName?: string;
+}
 
 /**
  * Analyzes class constructors and factory functions to extract required dependencies.
@@ -60,10 +75,43 @@ export class DependencyAnalyzer {
     return this.readSignature(definition, knownTokenIds).edges.map((edge) => edge.tokenId);
   }
 
-  /** The name of the class a collected definition provides, as its symbol spells it. */
-  implementationNameOf(definition: ServiceDefinition): string | undefined {
+  /**
+   * The name of the class a collected definition provides, as its symbol spells it: the declared name for a default
+   * export, `written` (the text of its registration) when that class has none.
+   */
+  implementationNameOf(definition: ServiceDefinition, written?: string): string | undefined {
     const symbol = this.table.implementationSymbol(definition);
-    return symbol === undefined ? undefined : this.semantics.nameOf(symbol);
+    return symbol === undefined ? undefined : this.nameOfSymbol(symbol) ?? written;
+  }
+
+  /** The name a message gives the token of a registration. Only a default export reads more than the token id. */
+  tokenNameOf(definition: ServiceDefinition, written?: string): string {
+    const name = getSimpleName(definition.tokenId);
+    if (name !== 'default') return name;
+    const symbol = this.table.tokenSymbol(definition)
+      ?? (definition.isInterfaceToken ? undefined : this.table.implementationSymbol(definition));
+    return (symbol && this.nameOfSymbol(symbol)) ?? written ?? name;
+  }
+
+  private nameOfSymbol(symbol: SymbolRef): string | undefined {
+    return declaredNameOf(this.syntax, this.semantics, this.tokenResolverService.resolveSymbol(symbol));
+  }
+
+  /** Reads the constructor again for one parameter. */
+  parameterFacts(definition: ServiceDefinition, paramName: string): ParameterFacts {
+    const implementation = this.table.implementationSymbol(definition);
+    if (!implementation) return {};
+    const reading = providerClassOf(this.syntax, this.semantics, implementation);
+    if (reading.kind !== 'class') return {};
+    const facts: ParameterFacts = { className: declarationNameOf(this.syntax, reading.node) };
+    readParameters(this.syntax, this.semantics, this.tokenResolverService, reading.node, (name, type, declaration) => {
+      if (name !== paramName) return;
+      facts.kind = parameterKindOf(this.semantics, type, false);
+      const symbol = this.semantics.symbolOfType(type);
+      const annotation = declaration && child<ts.TypeNode>(this.syntax, declaration, 'type');
+      facts.typeName = (symbol && this.nameOfSymbol(symbol)) ?? (annotation && this.syntax.textOf(annotation));
+    });
+    return facts;
   }
 
   /**
