@@ -49,6 +49,8 @@
     .badge-singleton{background:#a6e3a122;color:#a6e3a1;border:1px solid #a6e3a1}
     .badge-transient{background:#89b4fa22;color:#89b4fa;border:1px solid #89b4fa}
     .badge-factory{background:#fab38722;color:#fab387;border:1px solid #fab387}
+    .badge-missing{background:#f38ba822;color:#f38ba8;border:1px dashed #f38ba8}
+    .badge-absent{background:none;color:#a6adc8;border:1px dashed #a6adc8}
     .badge-usevalue{background:#58587022;color:#a6adc8;border:1px solid #585b70}
     .detail-deps{color:#a6adc8;font-size:11px}
     .detail-close{margin-left:auto;cursor:pointer;color:#585b70;font-size:16px;background:none;border:none;padding:0 4px}
@@ -77,6 +79,7 @@
       <div class="legend-row"><span class="dot d-fa"></span> Factory</div>
       <div class="legend-row"><span class="dot d-va"></span> useValue</div>
       <div class="legend-row" style="margin-top:6px"><span class="dot" style="background:none;border:1px dashed #585b70"></span> <span style="font-style:italic">Parent / external</span></div>
+      <div class="legend-row"><span class="dot" style="background:none;border:1px dashed #f38ba8"></span> Not registered</div>
     </div>
   </aside>
   <div class="main">

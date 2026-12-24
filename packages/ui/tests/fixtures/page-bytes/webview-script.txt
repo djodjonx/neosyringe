@@ -12,11 +12,17 @@ const NODE_COLORS = {
   transient:  { bg: '#89b4fa', border: '#5b9ef7', text: '#1e1e2e' },
   factory:    { bg: '#fab387', border: '#f08040', text: '#1e1e2e' },
   value:      { bg: '#6c7086', border: '#45475a', text: '#cdd6f4' },
+  missing:    { bg: '#1e1e2e', border: '#f38ba8', text: '#f38ba8' },
+  absent:     { bg: '#1e1e2e', border: '#a6adc8', text: '#a6adc8' },
 };
+
+// A dependency nobody provides. An absent one is optional: the container builds without it.
+const UNPROVIDED = { missing: 'not registered', absent: 'optional, not registered' };
 
 function nodeColor(n) {
   if (n.type === 'factory') return NODE_COLORS.factory;
   if (n.type === 'value') return NODE_COLORS.value;
+  if (UNPROVIDED[n.type]) return NODE_COLORS[n.type];
   return NODE_COLORS[n.lifecycle] || NODE_COLORS.singleton;
 }
 
@@ -99,6 +105,7 @@ function buildCytoscape(container, c) {
       return { data: {
         id: n.id, label: n.label, lifecycle: n.lifecycle, type: n.type,
         isParent: n.isParent || false,
+        unprovided: UNPROVIDED[n.type] ? n.label + '\n' + UNPROVIDED[n.type] : undefined,
         bgColor: col.bg, borderColor: col.border, textColor: col.text,
         parent: (n.isParent && hasParents) ? parentGroupId : undefined,
       }};
@@ -141,6 +148,7 @@ function buildCytoscape(container, c) {
         'shape': 'round-rectangle',
       }},
       { selector: 'node[?isParent]', style: { 'border-style': 'dashed', 'border-width': 1.5, 'opacity': 0.7, 'font-style': 'italic' }},
+      { selector: 'node[unprovided]', style: { 'label': 'data(unprovided)', 'border-style': 'dashed' }},
       { selector: 'node:selected', style: { 'border-width': 3, 'border-color': '#f38ba8' } },
       { selector: 'edge', style: {
         'width': 1.5, 'line-color': '#45475a', 'target-arrow-color': '#45475a',
@@ -184,12 +192,13 @@ function openFile(path) { if (vscodeApi) vscodeApi.postMessage({ command: 'openF
 function showDetail(n) {
   document.getElementById('d-name').textContent = n.label;
   const badge = document.getElementById('d-badge');
-  const cls = n.type === 'factory' ? 'factory' : n.type === 'value' ? 'usevalue' : n.lifecycle;
+  const cls = UNPROVIDED[n.type] ? n.type : n.type === 'factory' ? 'factory' : n.type === 'value' ? 'usevalue' : n.lifecycle;
   badge.className = 'detail-badge badge-' + cls;
-  badge.textContent = n.type === 'alias' ? 'alias · ' + cls : cls;
+  badge.textContent = UNPROVIDED[n.type] || (n.type === 'alias' ? 'alias · ' + cls : cls);
   const outgoing = cy.edges('[source = "' + n.id + '"]').length;
   const incoming = cy.edges('[target = "' + n.id + '"]').length;
-  document.getElementById('d-deps').textContent = outgoing + ' dependenc' + (outgoing !== 1 ? 'ies' : 'y') + ' · required by ' + incoming;
+  const needs = UNPROVIDED[n.type] ? '' : outgoing + ' dependenc' + (outgoing !== 1 ? 'ies' : 'y') + ' · ';
+  document.getElementById('d-deps').textContent = needs + 'required by ' + incoming;
   document.getElementById('detail').classList.add('visible');
 }
 
@@ -209,7 +218,8 @@ function renderStats() {
     (s.transient  ? '<span class="stat">Transient: <b>' + s.transient + '</b></span>' : '') +
     (s.factory    ? '<span class="stat">Factories: <b>' + s.factory + '</b></span>' : '') +
     (s.value      ? '<span class="stat">useValue: <b>' + s.value + '</b></span>' : '') +
-    (s.parent     ? '<span class="stat" style="color:#585b70">From parent: <b style="color:#a6adc8">' + s.parent + '</b></span>' : '');
+    (s.parent     ? '<span class="stat" style="color:#585b70">From parent: <b style="color:#a6adc8">' + s.parent + '</b></span>' : '') +
+    (s.missing    ? '<span class="stat" style="color:#f38ba8">Not registered: <b>' + s.missing + '</b></span>' : '');
 }
 
 function selectPkg(i) { activePkg = i; activeTab = 0; render(); }

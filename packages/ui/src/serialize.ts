@@ -69,6 +69,18 @@ function aliasOwners(graph: DependencyGraph): Map<string, DependencyNode | null>
   return owners;
 }
 
+/** The tokens a registration asks for that no registration and no parent provides: the build reads them the same way. */
+function unresolvedDependencies(graph: DependencyGraph): string[] {
+  const unresolved = new Set<string>();
+  for (const node of [...graph.nodes.values(), ...[...(graph.multiNodes?.values() ?? [])].flat()]) {
+    for (const token of node.dependencies) {
+      if (graph.nodes.has(token) || graph.multiNodes?.has(token) || graph.parentProvidedTokens?.has(token)) continue;
+      unresolved.add(token);
+    }
+  }
+  return [...unresolved];
+}
+
 /**
  * Serializes a graph. Its diagnostics are the config-level `graph.errors`.
  * One parameter on purpose: it is safe to pass as an `Array.map` callback.
@@ -124,6 +136,7 @@ export function serializeGraphWithErrors(graph: DependencyGraph, errors: readonl
         containerId: registration.containerId,
       })),
     } : {}),
+    unresolvedDependencies: unresolvedDependencies(graph),
     // Causes come from the recorded retention. Nothing is recomputed and no node text is copied.
     ...(graph.retention !== undefined ? { retention: retentionEntries(graph) } : {}),
     ...(diagnosticErrors !== undefined ? { diagnostics: diagnosticErrors.map((error) => toStableDiagnostic(error, lookup)) } : {}),
