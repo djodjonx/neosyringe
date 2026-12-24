@@ -24,6 +24,8 @@ See, browse and debug the containers of your [NeoSyringe](https://github.com/djo
 
 The analysis starts when you open the panel, the side bar or a file with a `defineBuilderConfig` call. From then on, saving a TypeScript file analyses again the projects that include it. The panel and the side bar name each project the extension cannot read, and the NeoSyringe output channel lists them.
 
+To try it, open [examples/shop](https://github.com/djodjonx/neosyringe/tree/main/examples/shop): four containers, 20 services, and two errors to trigger.
+
 ## Requirements
 
 - VSCode `^1.85.0`
