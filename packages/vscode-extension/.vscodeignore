@@ -2,11 +2,9 @@ src/
 *.mjs
 *.ts
 dist/**/*.map
-!media/
 node_modules/
 .git/
 tests/
 .impeccable/
-# The files of the panel before the container map: a checkout may still hold them.
-media/cytoscape.js
+# The page of an older panel: a checkout may still hold it.
 media/webview.js
