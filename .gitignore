@@ -6,6 +6,9 @@ node_modules/
 dist/
 build/
 packages/vscode-extension/media/webview.js
+packages/vscode-extension/media/map.js
+packages/vscode-extension/media/map.css
+packages/vscode-extension/media/codicon.ttf
 *.tsbuildinfo
 # IDE
 .idea/

@@ -1,84 +1,86 @@
 import { randomBytes } from 'node:crypto';
 import * as path from 'node:path';
-import { Worker } from 'node:worker_threads';
 import * as vscode from 'vscode';
-// The "." entry also exports the serializer: `sideEffects: false` of the package keeps the compiler out of the host bundle.
-import { buildProjectHtml } from '@djodjonx/neosyringe-ui';
-import type { AnalysisAnswer, AnalysisFailure, AnalysisRequest, AnalysisResult, AnalysisSuccess } from './analysis';
+import type { AnalysisAnswer, AnalysisFailure, AnalysisResult, AnalysisSuccess, GenerationAnswer } from './analysis';
 import { diagnostics, outputChannel } from './hostOutput';
+import { showIn } from './panel/editors';
+import type { GeneratedRequest } from './panel/generated';
+import { GeneratedDocuments } from './panel/generatedDocuments';
+import { targetAt } from './panel/locate';
+import { pageMessage } from './panel/messages';
+import { withIds, type HostMessage, type PanelState, type PanelTarget } from './panel/protocol';
+import { shellHtml } from './panel/shell';
+import { WorkerClient } from './panel/workerClient';
 
-const ANALYZING = '<p style="font-family:system-ui;padding:24px;background:#1e1e2e;color:#cdd6f4">Analyzing…</p>';
-
-function getNonce(): string {
-  return randomBytes(16).toString('base64');
+/** Where the reader was when the panel was asked for. */
+export interface Cursor {
+  file: string;
+  /** UTF-16 offset in the file. */
+  offset?: number;
 }
+
+const TITLE = 'NeoSyringe Graph';
 
 export class GraphPanel {
   private static _instance: GraphPanel | undefined;
   private readonly _panel: vscode.WebviewPanel;
-  private readonly _extensionUri: vscode.Uri;
   private readonly _cache = new Map<string, AnalysisResult>();
   private readonly _sent = new Map<number, string[] | null>();
-  private _worker: Worker | undefined;
+  private readonly _asked = new Map<number, { request: GeneratedRequest; show: boolean }>();
+  private readonly _files = new Set<string>();
+  private readonly _generated: GeneratedDocuments;
+  private readonly _worker = new WorkerClient({
+    analysed: (answer) => this._onAnswer(answer),
+    generated: (answer) => this._onGenerated(answer),
+    stopped: (reason) => this._onStop(reason),
+  });
   private _lastId = 0;
+  private _lastGenerated = 0;
   private _inflight: string[] | null | undefined;
   private _stale = false;
-  private _disposed = false;
   private _workspaceRoot = '';
-  private readonly _sources = new Set<string>();
+  /** The page listens: a message sent before is lost. */
+  private _ready = false;
+  private _state: PanelState | undefined;
+  private _cursor: Cursor | undefined;
 
-  private constructor(extensionUri: vscode.Uri, initialFilePath?: string) {
-    this._extensionUri = extensionUri;
-    this._panel = vscode.window.createWebviewPanel(
-      'neosyringeGraph',
-      'NeoSyringe Graph',
-      vscode.ViewColumn.Beside,
-      {
-        enableScripts: true,
-        retainContextWhenHidden: true,
-        localResourceRoots: [vscode.Uri.joinPath(extensionUri, 'media')],
-      },
-    );
+  private constructor(extensionUri: vscode.Uri, generated: GeneratedDocuments, cursor?: Cursor) {
+    this._generated = generated;
+    this._cursor = cursor;
+    this._panel = vscode.window.createWebviewPanel('neosyringeGraph', TITLE, vscode.ViewColumn.Beside, {
+      enableScripts: true,
+      retainContextWhenHidden: true,
+      localResourceRoots: [vscode.Uri.joinPath(extensionUri, 'media')],
+    });
     this._panel.onDidDispose(() => {
-      this._stopWorker();
+      this._worker.dispose();
       if (GraphPanel._instance === this) GraphPanel._instance = undefined;
     });
     this._panel.onDidChangeViewState(() => {
       if (this._panel.visible && this._stale) {
         this._stale = false;
-        this._dispatch(undefined);
+        this._send(null);
       }
     });
-    this._panel.webview.onDidReceiveMessage((msg: unknown) => {
-      if (typeof msg !== 'object' || msg === null) return;
-      const command = 'command' in msg ? msg.command : undefined;
-      const file = 'path' in msg ? msg.path : undefined;
-      if (command === 'openFile' && typeof file === 'string' && this._sources.has(file)) {
-        vscode.workspace.openTextDocument(file).then((doc) => vscode.window.showTextDocument(doc)).then(undefined, (error: unknown) => {
-          outputChannel.appendLine(error instanceof Error ? error.message : String(error));
-        });
-        return;
-      }
-      if (command === 'refresh') this._dispatch(undefined);
+    this._panel.webview.onDidReceiveMessage((value: unknown) => this._onMessage(value));
+    const address = (name: string): string => this._panel.webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'media', name)).toString();
+    this._panel.webview.html = shellHtml({
+      nonce: randomBytes(16).toString('base64'),
+      source: this._panel.webview.cspSource,
+      script: address('map.js'),
+      style: address('map.css'),
     });
-    this._panel.webview.html = ANALYZING;
-    this._dispatch(undefined);
-    if (initialFilePath) {
-      setTimeout(() => {
-        this._panel.webview.postMessage({ command: 'selectByPath', path: initialFilePath });
-      }, 500);
-    }
+    this._send(null);
   }
 
-  static createOrShow(extensionUri: vscode.Uri, filePath?: string): void {
+  /** Opens the panel, or shows the one there is, on what `cursor` points at. */
+  static createOrShow(extensionUri: vscode.Uri, generated: GeneratedDocuments, cursor?: Cursor): void {
     if (GraphPanel._instance) {
       GraphPanel._instance._panel.reveal();
-      if (filePath) {
-        GraphPanel._instance._panel.webview.postMessage({ command: 'selectByPath', path: filePath });
-      }
+      if (cursor !== undefined) GraphPanel._instance._goTo(cursor);
       return;
     }
-    GraphPanel._instance = new GraphPanel(extensionUri, filePath);
+    GraphPanel._instance = new GraphPanel(extensionUri, generated, cursor);
   }
 
   static refresh(savedFiles?: readonly string[]): void {
@@ -87,12 +89,96 @@ export class GraphPanel {
 
   /** The workspace trust was granted: the next analysis selects its compiler again, and this is that analysis. */
   static trustGranted(): void {
-    GraphPanel._instance?._dispatch(undefined);
+    GraphPanel._instance?._send(null);
   }
 
   static dispose(): void {
     GraphPanel._instance?._panel.dispose();
   }
+
+  // ---- the page
+
+  private _onMessage(value: unknown): void {
+    const message = pageMessage(value);
+    if (message?.command === 'ready') {
+      this._ready = true;
+      this._publish();
+      if (this._inflight !== undefined) this._post({ command: 'analysing' });
+    }
+    if (message?.command === 'refresh') this._send(null);
+    if (message?.command === 'openFile' && this._files.has(message.path)) {
+      const { path: file, start, end } = message;
+      void this._openFile(file, start === undefined ? undefined : { start, end: end ?? start }).then(undefined, report);
+    }
+    if (message?.command === 'generated') this._askGenerated(message.container, message.registration);
+  }
+
+  private _post(message: HostMessage): void {
+    if (this._ready) void this._panel.webview.postMessage(message);
+  }
+
+  /** Sends all there is to show. The first time after the cursor was given, the page goes there. */
+  private _publish(): void {
+    if (this._state === undefined || !this._ready) return;
+    const target = this._cursor === undefined ? undefined : this._targetOf(this._cursor);
+    this._cursor = undefined;
+    this._post({ command: 'state', state: this._state, ...(target !== undefined ? { target } : {}) });
+  }
+
+  private _targetOf({ file, offset }: Cursor): PanelTarget | undefined {
+    return targetAt(this._state?.projects ?? [], file, offset);
+  }
+
+  private _goTo(cursor: Cursor): void {
+    const target = this._ready ? this._targetOf(cursor) : undefined;
+    if (target !== undefined) this._post({ command: 'select', target });
+    // Not known yet: a file saved a moment ago is in the answer to come.
+    else if (this._inflight !== undefined) this._cursor = cursor;
+  }
+
+  private async _openFile(file: string, range: { start: number; end: number } | undefined): Promise<void> {
+    const document = await vscode.workspace.openTextDocument(file);
+    await showIn(document, range === undefined ? '' : document.getText(), this._panel.viewColumn, range);
+  }
+
+  // ---- the code the build writes
+
+  private _askGenerated(container: string, registration: string): void {
+    for (const project of this._state?.projects ?? []) {
+      const shown = project.containers.find((candidate) => candidate.id === container);
+      const found = shown && withIds(shown).find(([id]) => id === registration);
+      if (shown && found) this._generate({ tsconfig: project.tsconfig, container: shown.place, registration: found[1] }, true);
+    }
+  }
+
+  private _generate(request: GeneratedRequest, show: boolean): void {
+    const id = ++this._lastGenerated;
+    this._asked.set(id, { request, show });
+    this._worker.post({ id, workspaceRoot: this._workspaceRoot, trusted: vscode.workspace.isTrusted, generate: request });
+  }
+
+  private _onGenerated(answer: GenerationAnswer): void {
+    const asked = this._asked.get(answer.id);
+    this._asked.delete(answer.id);
+    if (asked === undefined) return;
+    if (asked.show) void this._generated.show(asked.request, answer.generated, this._panel.viewColumn).then(undefined, report);
+    else this._generated.update(asked.request, answer.generated);
+  }
+
+  /** The open documents follow the analysis: each one is asked for again, from where its container is now. */
+  private _refreshGenerated(): void {
+    for (const { container, registration } of this._generated.open()) {
+      for (const project of this._state?.projects ?? []) {
+        const shown = project.containers.find((candidate) => candidate.place.file === container.file);
+        if (shown !== undefined) {
+          this._generate({ tsconfig: project.tsconfig, container: shown.place, registration }, false);
+          break;
+        }
+      }
+    }
+  }
+
+  // ---- the analysis
 
   private _refresh(savedFiles?: readonly string[]): void {
     if (!this._panel.visible) {
@@ -100,16 +186,7 @@ export class GraphPanel {
       return;
     }
     this._stale = false;
-    this._dispatch(savedFiles);
-  }
-
-  private _dispatch(savedFiles?: readonly string[]): void {
-    if (savedFiles === undefined) {
-      this._send(null);
-      return;
-    }
-    const targets = this._targetsOf(savedFiles);
-    this._send(targets);
+    this._send(savedFiles === undefined ? null : this._targetsOf(savedFiles));
   }
 
   /** Listed projects, else tsconfigs whose directory contains the file, else a full discovery. `null` wins. */
@@ -151,8 +228,7 @@ export class GraphPanel {
   private _send(tsconfigs: string[] | null): void {
     const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (!root) {
-      this._sources.clear();
-      this._panel.webview.html = errorPage('No workspace folder open.');
+      this._stop('No workspace folder open.');
       return;
     }
     this._workspaceRoot = root;
@@ -162,41 +238,8 @@ export class GraphPanel {
     const id = ++this._lastId;
     this._sent.clear();
     this._sent.set(id, this._inflight);
-    this._ensureWorker().postMessage({
-      id,
-      workspaceRoot: root,
-      tsconfigs: this._inflight,
-      trusted: vscode.workspace.isTrusted,
-    } satisfies AnalysisRequest);
-  }
-
-  private _ensureWorker(): Worker {
-    if (this._worker) return this._worker;
-    const worker = new Worker(path.join(__dirname, 'analysisWorker.js'), { execArgv: [] });
-    this._worker = worker;
-    worker.on('message', (value: unknown) => {
-      if (isAnswer(value)) this._onAnswer(value);
-    });
-    worker.on('error', (error: unknown) => {
-      if (this._disposed || this._worker !== worker) return;
-      this._worker = undefined;
-      this._sources.clear();
-      this._panel.webview.html = errorPage(error instanceof Error ? error.message : String(error));
-    });
-    worker.on('exit', (code) => {
-      if (this._disposed || this._worker !== worker) return;
-      this._worker = undefined;
-      this._sources.clear();
-      this._panel.webview.html = errorPage(`Analysis worker exited (${code})`);
-    });
-    return worker;
-  }
-
-  private _stopWorker(): void {
-    this._disposed = true;
-    const worker = this._worker;
-    this._worker = undefined;
-    worker?.terminate();
+    this._worker.post({ id, workspaceRoot: root, tsconfigs: this._inflight, trusted: vscode.workspace.isTrusted });
+    this._post({ command: 'analysing' });
   }
 
   private _onAnswer(answer: AnalysisAnswer): void {
@@ -211,51 +254,58 @@ export class GraphPanel {
       this._cache.set(result.tsconfig, result);
       diagnostics.publish(result);
     }
-    this._render();
+    this._show();
   }
 
-  private _render(): void {
+  private _onStop(reason: string): void {
+    this._inflight = undefined;
+    this._asked.clear();
+    this._stop(reason);
+  }
+
+  /** There is nothing to show but the reason. */
+  private _stop(problem: string): void {
+    this._files.clear();
+    this._panel.title = TITLE;
+    this._state = { projects: [], failures: [], problem };
+    this._publish();
+  }
+
+  private _show(): void {
     const results = [...this._cache.values()];
     const failed = results.filter(isFailure);
-    const withGraphs = results.filter(hasGraphs);
-    if (withGraphs.length > 0) {
-      this._panel.title = failed.length > 0 ? `NeoSyringe Graph (${failed.length} failed)` : 'NeoSyringe Graph';
-      for (const failure of failed) outputChannel.appendLine(`✗ ${failureLine(this._workspaceRoot, failure)}`);
-      this._panel.webview.html = this._graphHtml(withGraphs);
-      return;
-    }
-    this._panel.title = 'NeoSyringe Graph';
-    if (failed.length > 0) {
-      this._sources.clear();
-      this._panel.webview.html = errorPage(failed.map((failure) => failureLine(this._workspaceRoot, failure)).join('\n'));
-      return;
-    }
-    this._sources.clear();
-    this._panel.webview.html = noContainersPage();
+    const projects = results.filter(hasContainers);
+    this._panel.title = failed.length > 0 ? `${TITLE} (${failed.length} failed)` : TITLE;
+    for (const failure of failed) outputChannel.appendLine(`✗ ${this._nameOf(failure)}: ${failure.error}`);
+    this._state = {
+      projects: projects.map(({ tsconfig, projectName, containers, diagnostics: loose }) => ({ tsconfig, name: projectName, containers, diagnostics: loose })),
+      failures: failed.map((failure) => ({ tsconfig: failure.tsconfig, name: this._nameOf(failure), error: failure.error })),
+    };
+    this._files.clear();
+    for (const file of filesOf(this._state)) this._files.add(file);
+    this._publish();
+    this._refreshGenerated();
   }
 
-  private _graphHtml(projects: AnalysisSuccess[]): string {
-    const nonce = getNonce();
-    this._sources.clear();
-    for (const project of projects) {
-      for (const graph of project.graphs) {
-        if (typeof graph.sourceFileName === 'string') this._sources.add(graph.sourceFileName);
-      }
-    }
-    const scriptUri = this._panel.webview.asWebviewUri(
-      vscode.Uri.joinPath(this._extensionUri, 'media', 'webview.js'),
-    );
-    const cytoscapeUri = this._panel.webview.asWebviewUri(
-      vscode.Uri.joinPath(this._extensionUri, 'media', 'cytoscape.js'),
-    );
-    return buildProjectHtml(
-      projects.map((result) => ({ projectName: result.projectName, graphs: result.graphs })),
-      nonce,
-      this._panel.webview.cspSource,
-      scriptUri.toString(),
-      cytoscapeUri.toString(),
-    );
+  private _nameOf(failure: AnalysisFailure): string {
+    return path.relative(this._workspaceRoot, failure.tsconfig).split(path.sep).join('/');
   }
+}
+
+/** The files the page may ask to open: the ones the analysis names. */
+function filesOf(state: PanelState): string[] {
+  return state.projects.flatMap((project) => [
+    ...project.diagnostics.map((diagnostic) => diagnostic.place.file),
+    ...project.containers.flatMap((container) => [
+      container.place.file,
+      ...container.diagnostics.map((diagnostic) => diagnostic.place.file),
+      ...container.registrations.flatMap(({ place, providerPlace }) => [place?.file, providerPlace?.file].filter((file) => file !== undefined)),
+    ]),
+  ]);
+}
+
+function report(error: unknown): void {
+  outputChannel.appendLine(error instanceof Error ? error.message : String(error));
 }
 
 function sameFile(left: string, right: string): boolean {
@@ -275,47 +325,18 @@ function directoryContains(tsconfig: string, file: string): boolean {
     : slash.startsWith(prefix);
 }
 
-function failureLine(workspaceRoot: string, result: AnalysisFailure): string {
-  const relative = path.relative(workspaceRoot, result.tsconfig).split(path.sep).join('/');
-  return `${relative}: ${result.error}`;
-}
-
-function isAnswer(value: unknown): value is AnalysisAnswer {
-  if (typeof value !== 'object' || value === null) return false;
-  if (!('id' in value) || !('results' in value)) return false;
-  return typeof value.id === 'number' && Array.isArray(value.results);
-}
-
 function isResult(value: unknown): value is AnalysisResult {
   if (typeof value !== 'object' || value === null) return false;
   if (!('tsconfig' in value) || !('projectName' in value)) return false;
   if (typeof value.tsconfig !== 'string' || typeof value.projectName !== 'string') return false;
   if ('error' in value) return typeof value.error === 'string';
-  return 'fileNames' in value && 'graphs' in value && Array.isArray(value.fileNames) && Array.isArray(value.graphs);
+  return 'fileNames' in value && 'containers' in value && Array.isArray(value.fileNames) && Array.isArray(value.containers);
 }
 
 function isFailure(result: AnalysisResult): result is AnalysisFailure {
   return 'error' in result;
 }
 
-function hasGraphs(result: AnalysisResult): result is AnalysisSuccess {
-  return 'graphs' in result && result.graphs.length > 0;
-}
-
-function errorPage(message: string): string {
-  return `<!DOCTYPE html><html><body style="font-family:system-ui;padding:24px;background:#1a1a2e;color:#ef9a9a">
-    <h2>⚠️ NeoSyringe — Analysis Error</h2>
-    <pre style="background:#2d2d4a;padding:16px;border-radius:8px;overflow:auto">${escapeHtml(message)}</pre>
-  </body></html>`;
-}
-
-function noContainersPage(): string {
-  return `<!DOCTYPE html><html><body style="font-family:system-ui;padding:24px;background:#1a1a2e;color:#90caf9">
-    <h2>NeoSyringe — No Containers Found</h2>
-    <p>No <code>defineBuilderConfig</code> calls detected in this workspace.</p>
-  </body></html>`;
-}
-
-function escapeHtml(str: string): string {
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function hasContainers(result: AnalysisResult): result is AnalysisSuccess {
+  return 'containers' in result && result.containers.length > 0;
 }
