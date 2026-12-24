@@ -156,7 +156,9 @@ export function resolveModule(
   const probe = `${path.posix.dirname(from)}/${PROBE_NAME}${SCRIPT_EXTENSIONS.has(extension) ? extension : '.ts'}`;
   const texts = new Map([[probe, `import ${JSON.stringify(specifier)};\n`]]);
   return host.shared.run('binding.resolveModule', { files, texts }, (api) => {
-    const options = { ...(project.options as object), noLib: true, types: [] };
+    // As in `parseFile`: a probe read as JavaScript has no source file without `allowJs`, and nothing resolves from it.
+    const javaScript = JAVASCRIPT_EXTENSIONS.has(extension) ? { allowJs: true } : {};
+    const options = { ...(project.options as object), noLib: true, types: [], ...javaScript };
     const snapshot = api.createSnapshot({ createPrograms: [{ rootFiles: [probe], compilerOptions: options }] });
     try {
       const program = snapshot.operation.createdPrograms[0];
