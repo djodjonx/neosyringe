@@ -180,4 +180,19 @@ describe.each(COMPILERS)('a Vite dev server on the %s compiler', (compiler) => {
     expect({ binding: served.binding, answers: served.answers.map(({ status, message }) => ({ status, message })) })
       .toEqual({ binding: BINDINGS[compiler], answers: [{ status: 500, message: REFUSAL }] });
   }, SLOW);
+
+  it('refuses a builder imported through a local JavaScript barrel', () => {
+    // The barrel renames the builder: a callee named `defineBuilderConfig` is refused by its name alone. The calling file names the
+    // package in a comment only: a JavaScript file without that text is let through on purpose, and a call of the package itself
+    // would be refused without reading the barrel.
+    const directory = project(compiler, 'dev-barrel', {
+      'barrel.js': "export { defineBuilderConfig as buildContainer } from '@djodjonx/neosyringe';\n",
+      'caller.js': "// Built with @djodjonx/neosyringe.\nimport { buildContainer } from './barrel.js';\nclass Logger {}\nexport const container = buildContainer({ injections: [{ token: Logger }] });\n",
+    });
+
+    const served = serve(compiler, directory, '/caller.js');
+
+    expect({ binding: served.binding, answers: served.answers.map(({ status, message }) => ({ status, message })).slice(0, 1) })
+      .toEqual({ binding: BINDINGS[compiler], answers: [{ status: 500, message: REFUSAL }] });
+  }, SLOW);
 });
