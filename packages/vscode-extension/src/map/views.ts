@@ -76,10 +76,10 @@ export interface Drawn {
   bands: Array<{ id: string; top: number; bottom: number }>;
 }
 
-/** The picture of a view for a panel of `width` pixels. The page puts each box at its spot. */
-export function drawPicture(view: Extract<View, { kind: 'picture' }>, family: Family, model: Model, look: Look, width: number, sizes: Sizes): Drawn {
+/** The picture of a view for a pane of `room.width` pixels. The page puts each box at its spot. */
+export function drawPicture(view: Extract<View, { kind: 'picture' }>, family: Family, model: Model, look: Look, room: { width: number; sizes: Sizes }): Drawn {
   const items = view.ids.flatMap((id) => model.items.get(id) ?? []);
-  const picture = pictureOf(items.map(({ id, band }) => ({ id, band })), view.edges, family.bands.map(({ id }) => id), width, sizes);
+  const picture = pictureOf(items.map(({ id, band }) => ({ id, band })), view.edges, family.bands.map(({ id }) => id), room.width, room.sizes);
   const { selected } = look;
   const up = selected === undefined ? new Set<string>() : new Set([selected, ...reach(model, selected, 'users')]);
   const down = selected === undefined ? new Set<string>() : new Set([selected, ...reach(model, selected, 'needs')]);

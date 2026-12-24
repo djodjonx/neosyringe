@@ -40,8 +40,9 @@ function isAbove(child: string, parent: string, model: Model): boolean {
   return false;
 }
 
-function listOf(ids: readonly string[], model: Model, from: string, none: string, key: string, open: ReadonlySet<string>): string {
-  if (ids.length === 0) return `<p class="none">${none}</p>`;
+const none = (words: string): string => `<p class="none">${words}</p>`;
+
+function listOf(ids: readonly string[], model: Model, from: string, key: string, open: ReadonlySet<string>): string {
   const rows = itemsOf(model, ids).map((item) => row(item, model, from));
   const rest = rows.slice(LISTED);
   return rows.slice(0, LISTED).join('') + (rest.length === 0 ? '' : fold(key, `${num(rest.length)} more`, rest.join(''), open));
@@ -52,14 +53,14 @@ function listOf(ids: readonly string[], model: Model, from: string, none: string
 function serviceSheet(item: Item, family: Family, model: Model, open: ReadonlySet<string>): string {
   const causes = causesOf(item, family);
   const unknown = item.state === 'missing' ? 'Unknown until it is registered.' : item.state === 'outside' ? 'Unknown: this project does not declare it.' : 'Nothing.';
-  const absent = item.absent.length === 0 ? '' : `<p class="none">${item.absent.map(wrap).join(', ')}: optional, not registered.</p>`;
+  const absent = item.absent.length === 0 ? '' : none(`${item.absent.map(wrap).join(', ')}: optional, not registered.`);
   return [
     title(icon(kindOf(item)), wrap(item.name), actionsOf(item, family, causes), factsOf(item, model)),
     overrides(item, model),
     causes.map(causeBlock).join(''),
     '<div class="links">',
-    `<section><h3>Used by ${item.users.length === 0 ? '' : num(item.users.length)}</h3>${listOf(item.users, model, item.band, 'No service. Your code can resolve it.', 'users', open)}</section>`,
-    `<section><h3>Needs ${item.needs.length === 0 ? '' : num(item.needs.length)}</h3>${item.needs.length === 0 && absent !== '' ? '' : listOf(item.needs, model, item.band, unknown, 'needs', open)}${absent}</section>`,
+    `<section><h3>Used by ${item.users.length === 0 ? '' : num(item.users.length)}</h3>${item.users.length === 0 ? none('No service. Your code can resolve it.') : listOf(item.users, model, item.band, 'users', open)}</section>`,
+    `<section><h3>Needs ${item.needs.length === 0 ? '' : num(item.needs.length)}</h3>${item.needs.length > 0 ? listOf(item.needs, model, item.band, 'needs', open) : absent === '' ? none(unknown) : ''}${absent}</section>`,
     '</div>',
     item.registrations.map(([id, registration]) => written(id, registration, item, family)).join(''),
   ].join('');
