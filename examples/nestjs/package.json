@@ -24,10 +24,10 @@
     "@djodjonx/neosyringe-plugin": "0.8.0",
     "@nestjs/cli": "^12.1.0",
     "@nestjs/schematics": "^12.1.0",
-    "@types/express": "^5.0.1",
+    "@types/express": "^5.0.6",
     "@types/node": "^22.15.3",
     "ts-patch": "^4.0.1",
     "typescript": "~6.0.3",
-    "vitest": "~4.0.18"
+    "vitest": "~5.1.2"
   }
 }
