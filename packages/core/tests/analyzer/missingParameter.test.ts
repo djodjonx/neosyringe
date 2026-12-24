@@ -247,6 +247,68 @@ describe('a class exported as default', () => {
     ]);
   }, TIMEOUT);
 
+  it('default export a factory or an alias takes', () => {
+    const register = (name: string, owner: string): string =>
+      `Register '${name}' in the same container as '${owner}', in a parent container (useContainer) or in an extended partial.`;
+    const imports = "import Imported from './clock.js';";
+    const factory = (dependency: string): string =>
+      `{ token: useInterface<K>(), useFactory: true, dependencies: [${dependency}], provider: () => ({}) }`;
+    const taken: Array<[registration: string, fix: string]> = [
+      [factory('Imported'), register('Clock', 'K')],
+      [factory('{ all: Imported }'), register('Clock', 'K')],
+      ['{ token: useInterface<K>(), useExisting: Imported }', register('Clock', 'K')],
+    ];
+    for (const [registration, fix] of taken) {
+      expect(errorsOfFiles({ 'src/clock.ts': CLOCK, 'src/container.ts': container('interface K {}', registration, imports) }), registration).toEqual([
+        { ...missing('Clock', 'useInterface<K>()', fix), chain: ['K', 'Clock'] },
+      ]);
+    }
+
+    // A class with no name is called by the text the registration writes.
+    const unnamed = {
+      'src/anon.ts': 'export default class {}\n',
+      'src/container.ts': container('interface K {}', factory('Anon'), "import Anon from './anon.js';"),
+    };
+    expect(errorsOfFiles(unnamed).map((error) => error.chain)).toEqual([['K', 'Anon']]);
+
+    // An alias of a token that only has multi registrations.
+    const multiAlias = {
+      'src/clock.ts': CLOCK,
+      'src/container.ts': container('interface K {}', '{ token: Imported, multi: true }, { token: useInterface<K>(), useExisting: Imported }', imports),
+    };
+    expect(errorsOfFiles(multiAlias).map(({ message, chain, fix }) => ({ message, chain, fix }))).toEqual([
+      {
+        message:
+          "NEO_MULTI_REQUIRES_RESOLVE_ALL: alias 'useInterface<K>()' targets the multi token 'Clock'; an alias answers one object, use resolveAll on the target.",
+        chain: ['K', 'Clock'],
+        fix: "Use resolveAll('Clock') for a multi token: resolve() answers one object.",
+      },
+    ]);
+  }, TIMEOUT);
+
+  it('default export of a declared token taken as multi', () => {
+    const stub = [
+      'export declare function defineBuilderConfig<T>(config: T): T;',
+      'export declare function declareContainerTokens<T>(container: unknown): T;',
+      '',
+    ].join('\n');
+    const [error, ...others] = errorsOfFiles({
+      'node_modules/@djodjonx/neosyringe/index.d.ts': stub,
+      'src/clock.ts': CLOCK,
+      'src/container.ts': [
+        "import { declareContainerTokens, defineBuilderConfig } from '@djodjonx/neosyringe';",
+        "import Clock from './clock.js';",
+        'class Uses { constructor(public clock: Clock) {} }',
+        'const legacy = declareContainerTokens<{ Clock: Clock }>({});',
+        "export const app = defineBuilderConfig({ name: 'App', useContainer: legacy, injections: [{ token: Clock, multi: true }, { token: Uses }] });",
+        '',
+      ].join('\n'),
+    });
+    expect(others).toEqual([]);
+    expect(error?.message).toContain("take 'Clock' out of declareContainerTokens before you register a single provider.");
+    expect(error?.message).not.toContain("'default'");
+  }, TIMEOUT);
+
   it('graph names', () => {
     const messagesOfGraph = (files: Record<string, string>): string[] =>
       new GraphValidator().validateAll(analyzerOf(files).extract()).errors.map((error) => error.message).sort();
@@ -276,6 +338,13 @@ describe('a class exported as default', () => {
         "import First from './first.js';\nimport { Second } from './second.js';\nimport Clock from './clock.js';\nimport Foo from './foo.js';",
       ),
     });
+    expect(
+      messagesOfGraph({
+        'src/bar.ts': BAR,
+        'src/foo.ts': "import { Bar } from './bar.js';\nexport default class Foo { constructor(public bar: Bar) {} }\n",
+        'src/container.ts': container('', '{ token: Foo, multi: true }', "import Foo from './foo.js';"),
+      }),
+    ).toEqual(["Missing injection: 'Bar' required by multi-registration 'Foo' is not registered."]);
     expect(cycleAndMulti).toContain('Circular dependency detected: First -> Second -> First');
     expect(cycleAndMulti.filter((message) => message.startsWith("Constructor parameter 'clock' of 'Foo' takes 'Clock',"))).toHaveLength(1);
   }, TIMEOUT);
