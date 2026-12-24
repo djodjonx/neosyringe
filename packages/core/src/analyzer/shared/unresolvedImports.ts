@@ -1,6 +1,7 @@
 import type { NodeRef, ProgramView, Semantics, SymbolRef, Syntax } from '../../compiler';
-import { UNNAMED_ALIAS_TARGET, UNRESOLVED_MIXIN } from './constants';
+import { isFunctionLiteral } from '../parsers/syntaxReaders';
 import { resolveNeoMarkerOf } from './markerProvenance';
+import { isKind } from './nodeKinds';
 import { declarationNodes, originOf, type ConfigGraph, type LocatedError, type ts } from './plainFacts';
 import { relativeToRoot } from './projectRelative';
 import { child, children, parent } from './syntaxReads';
@@ -37,17 +38,17 @@ interface Read {
 interface Unit {
   readonly node: ts.Node;
   readonly found: LocatedError[];
-  /** One of them is named by an `extends` clause of the built class. */
-  base?: boolean;
 }
 
 /** What differs between the two kinds of project. */
 interface Rule {
   readonly reasonOf: Read['reasonOf'];
   readonly skipsMarkers: boolean;
+  /** False when no import of the program can be refused: nothing is then read. */
+  applies(): boolean;
   unitsOf(read: Read, config: ConfigGraph): Unit[];
   /** Whether the errors of the imports of a unit take the place of `error`. */
-  replaces(error: LocatedError, unit: Unit): boolean;
+  replaces(read: Read, error: LocatedError): boolean;
 }
 
 /** The `import` or `export ... from` a declaration belongs to. */
@@ -156,12 +157,21 @@ function walk(read: Read, node: NodeRef, unit: Unit): void {
   for (const part of partsOf(read, node)) walk(read, part, unit);
 }
 
+/** The class a declaration gives: a class declaration, or the class expression a variable holds. */
+function classOf(syntax: Syntax, declaration: ts.Node): ts.Node | undefined {
+  if (syntax.is(declaration, 'ClassDeclaration')) return declaration;
+  if (!syntax.is(declaration, 'VariableDeclaration')) return undefined;
+  const initializer = child<ts.Node>(syntax, declaration, 'initializer');
+  return initializer !== undefined && syntax.is(initializer, 'ClassExpression') ? initializer : undefined;
+}
+
 /** What the constructors and the base classes of a class name: what the registration injects. */
 function walkClass(read: Read, symbol: SymbolRef, unit: Unit, seen: Set<SymbolRef>): void {
   if (seen.has(symbol)) return;
   seen.add(symbol);
-  for (const declaration of declarationNodes(read.semantics, symbol)) {
-    if (!read.syntax.is(declaration, 'ClassDeclaration')) continue;
+  for (const declared of declarationNodes(read.semantics, symbol)) {
+    const declaration = classOf(read.syntax, declared);
+    if (declaration === undefined) continue;
     for (const member of children<ts.Node>(read.syntax, declaration, 'members')) {
       if (!read.syntax.is(member, 'Constructor')) continue;
       for (const parameter of children<ts.Node>(read.syntax, member, 'parameters')) {
@@ -177,9 +187,7 @@ function walkClass(read: Read, symbol: SymbolRef, unit: Unit, seen: Set<SymbolRe
 }
 
 function walkBase(read: Read, base: ts.Node, unit: Unit, seen: Set<SymbolRef>): void {
-  const before = unit.found.length;
   walk(read, base, unit);
-  if (unit.found.length > before) unit.base = true;
   const name = child<ts.Node>(read.syntax, base, 'expression');
   const symbol = name === undefined ? undefined : read.semantics.symbolAt(name);
   if (symbol !== undefined) walkClass(read, targetOf(read, symbol), unit, seen);
@@ -232,7 +240,8 @@ function runtimeRule(view: ProgramView, importFailure: NonNullable<ProgramView['
         if (!['useValue', 'useFactory', 'useExisting'].some((name) => values.has(name))) walkBuilt(read, values, unit);
         return unit;
       }),
-    replaces: (error) => error.code === 'NEO_TOKEN_UNSUPPORTED',
+    applies: () => true,
+    replaces: (_read, error) => error.code === 'NEO_TOKEN_UNSUPPORTED',
   };
 }
 
@@ -264,17 +273,69 @@ function walkNeeded(read: Read, tokens: TokenResolverService, registration: ts.N
     const value = values.get(name);
     if (value !== undefined) walkTokens(read, tokens, value, unit);
   }
-  const factory = values.get('useFactory');
-  if (factory !== undefined && !isFalse(read, factory)) return;
+  // As the parser reads it: neither a value nor a factory constructs anything from its provider.
+  if (values.has('useValue') || isFactory(read, tokens, values)) return;
   const provider = values.get('provider');
   if (provider !== undefined) walk(read, provider, unit);
-  if (!values.has('useValue') && !values.has('useExisting')) walkBuilt(read, values, unit);
+  if (!values.has('useExisting')) walkBuilt(read, values, unit);
+}
+
+/** The parser's rule: `useFactory`, a provider that is a function literal, or the provider of a property token. */
+function isFactory(read: Read, tokens: TokenResolverService, values: ReadonlyMap<string, ts.Expression>): boolean {
+  const flag = values.get('useFactory');
+  if (flag !== undefined && !isFalse(read, flag)) return true;
+  const provider = values.get('provider');
+  if (provider === undefined) return false;
+  if (isFunctionLiteral(read.syntax, provider)) return true;
+  const token = values.get('token');
+  return token !== undefined && tokens.isUsePropertyCall(tokens.resolveToInitializer(token) ?? token);
+}
+
+/** Whether what an error was read from names a refused import: the type of a parameter, a token, an `extends` clause. */
+function namesRefused(read: Read, tokens: TokenResolverService, cause: NonNullable<LocatedError['causedAt']>): boolean {
+  const probe: Unit = { node: cause, found: [] };
+  if (isKind(read.syntax, cause, 'Parameter')) {
+    const type = child<ts.TypeNode>(read.syntax, cause, 'type');
+    if (type !== undefined) walk(read, type, probe);
+  } else {
+    walkTokens(read, tokens, cause, probe);
+  }
+  return probe.found.length > 0;
+}
+
+/** The specifiers of the `import` and `export ... from` that name something, in module blocks too. A side-effect import names nothing. */
+function namingSpecifiers(syntax: Syntax, node: NodeRef, into: ts.Node[]): void {
+  if (syntax.is(node, 'ImportDeclaration') || syntax.is(node, 'ExportDeclaration')) {
+    const specifier = child<ts.Node>(syntax, node, 'moduleSpecifier');
+    const sideEffect = syntax.is(node, 'ImportDeclaration') && child(syntax, node, 'importClause') === undefined;
+    if (specifier !== undefined && !sideEffect) into.push(specifier);
+    return;
+  }
+  if (syntax.is(node, 'SourceFile') || syntax.is(node, 'ModuleDeclaration') || syntax.is(node, 'ModuleBlock')) {
+    syntax.forEachChild(node, (next) => namingSpecifiers(syntax, next, into));
+  }
+}
+
+/** Whether an import of a program names no module. A program does not change: this is read once. */
+const brokenPrograms = new WeakMap<ProgramView, boolean>();
+
+/** The symbols of all the specifiers are asked in one request: a healthy project costs the same however many registrations it has. */
+function hasBrokenImport(view: ProgramView): boolean {
+  let broken = brokenPrograms.get(view);
+  if (broken !== undefined) return broken;
+  const specifiers: ts.Node[] = [];
+  for (const file of view.sourceFiles()) namingSpecifiers(view.syntax, view.rootOf(file), specifiers);
+  const symbols = view.semantics.symbolsAt(specifiers);
+  broken = specifiers.some((specifier, index) => symbols[index] === undefined && view.resolutionOf(specifier) === 'unresolved');
+  brokenPrograms.set(view, broken);
+  return broken;
 }
 
 /** A tsconfig project: what a registration needs, with what the compiler says at the import. */
 function compilerRule(view: ProgramView, tokens: TokenResolverService, compilerFailure: NonNullable<ProgramView['compilerFailure']>): Rule {
   return {
     skipsMarkers: true,
+    applies: () => hasBrokenImport(view),
     // What the program recorded: a JavaScript file with no types is resolved, though its import stands for no symbol.
     reasonOf: (specifier) => (view.resolutionOf(specifier) === 'unresolved' ? compilerFailure.call(view, specifier) ?? NO_DIAGNOSTIC : undefined),
     unitsOf: (read, config) =>
@@ -287,10 +348,8 @@ function compilerRule(view: ProgramView, tokens: TokenResolverService, compilerF
           const neededBy = originOf(read.syntax, node);
           return { ...unit, found: unit.found.map((error) => ({ ...error, neededBy })) };
         }),
-    replaces: (error, unit) =>
-      error.code === 'NEO_TOKEN_UNSUPPORTED'
-      || error.message.endsWith(UNNAMED_ALIAS_TARGET)
-      || (unit.base === true && error.message.endsWith(UNRESOLVED_MIXIN)),
+    // Only the errors of a position that names a broken import: those of another position stay.
+    replaces: (read, error) => error.causedAt !== undefined && namesRefused(read, tokens, error.causedAt),
   };
 }
 
@@ -316,7 +375,7 @@ export function withUnresolvedImports(
   errors: readonly LocatedError[],
 ): LocatedError[] {
   const rule = ruleOf(view, tokens);
-  if (rule === undefined) return [...errors];
+  if (rule === undefined || configs.length === 0 || !rule.applies()) return [...errors];
   const { syntax, semantics } = view;
   const read: Read = { syntax, semantics, reasonOf: rule.reasonOf, root, skipsMarkers: rule.skipsMarkers, ahead: new Set() };
   const refused = configs.flatMap((config) => rule.unitsOf(read, config)).filter((unit) => unit.found.length > 0);
@@ -327,6 +386,6 @@ export function withUnresolvedImports(
     const key = `${at.file}:${at.start}`;
     if (!found.has(key)) found.set(key, error);
   }
-  const kept = errors.filter((error) => !refused.some((unit) => within(read.syntax, error, unit) && rule.replaces(error, unit)));
+  const kept = errors.filter((error) => !(refused.some((unit) => within(read.syntax, error, unit)) && rule.replaces(read, error)));
   return [...found.values(), ...kept];
 }

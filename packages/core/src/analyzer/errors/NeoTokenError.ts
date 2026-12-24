@@ -22,6 +22,8 @@ export class NeoTokenError extends Error {
   readonly reason?: string;
   /** The token expression the error is about. Only set together with {@link reason}. */
   readonly node?: ts.Node;
+  /** The expression a registration was reading when the refusal was raised, when {@link readingAt} ran the read. */
+  causedAt?: ts.Expression;
 
   constructor(code: NeoTokenErrorCode, message: string, at?: { reason: string; node?: ts.Node }) {
     super(message);
@@ -31,5 +33,15 @@ export class NeoTokenError extends Error {
       this.reason = at.reason;
       this.node = at.node;
     }
+  }
+}
+
+/** Runs `read`, and records on its refusal the expression it read. */
+export function readingAt<T>(at: ts.Expression, read: () => T): T {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof NeoTokenError) error.causedAt = at;
+    throw error;
   }
 }

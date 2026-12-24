@@ -243,8 +243,8 @@ describe('an import of a tsconfig project that names no module', () => {
       parameters: constClass('class Service { constructor(public logger: Logger, public other: { a: 1 }) {} }', 'Parameters'),
       inherited: constClass('class Base { constructor(public logger: Logger, public other: { a: 1 }) {} }\nclass Service extends Base {}', 'Inherited'),
       dependencies2: containerFile(
-        ["import { Logger } from './logger';", 'interface IMade {}', 'const odd = { a: 1 };'],
-        ['{ token: useInterface<IMade>(), provider: () => ({}), useFactory: true, dependencies: [odd, Logger] }'],
+        ["import { Logger } from './logger';", 'interface IMade {}'],
+        ['{ token: useInterface<IMade>(), provider: () => ({}), useFactory: true, dependencies: [\'key\', Logger] }'],
         'OtherDependency',
       ),
       expression: containerFile(["import { Logger } from './logger';", 'const Odd = class {};'], ['{ token: Odd, provider: Logger }'], 'OtherToken'),
@@ -405,8 +405,10 @@ describe('an import of a tsconfig project that names no module', () => {
       expect(none, kind).toEqual([]);
     }
 
-    // Classes of their own files: what 20 registrations add is what 1 adds, one request for the imports of the program.
-    expect([addedRequests(1), addedRequests(20)]).toEqual([{ getSymbolsAtLocations: 1 }, { getSymbolsAtLocations: 1 }]);
+    // Classes of their own files: what 20 registrations add is what 1 adds. One request names the imports of the whole program,
+    // one asks how the import of the JavaScript file, which has no symbol, resolved.
+    const added = { getSourceFileNames: 1, getSymbolsAtLocations: 1, getResolvedModuleFromModuleSpecifier: 1 };
+    expect([addedRequests(1), addedRequests(20)]).toEqual([added, added]);
   }, TIMEOUT);
 
   it('other file', () => {

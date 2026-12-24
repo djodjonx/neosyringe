@@ -44,6 +44,8 @@ export interface ConstructorDiagnostic {
   paramName?: string;
   /** Where the error sits when it is not the registration (the `provider` expression). */
   node?: ts.Node;
+  /** The parameter or the `extends` clause the refusal comes from. */
+  causedAt?: ts.Expression | ts.ParameterDeclaration;
 }
 
 /** Effective construct signature shared by the legacy and modular paths. */
@@ -237,6 +239,9 @@ export interface LocatedError extends Omit<AnalysisError, 'origin' | 'line' | 'c
 
   /** The source file containing the error. */
   sourceFile: SourceFileRef;
+
+  /** What was read when the error was raised: the error of a broken import takes its place when this names one. */
+  causedAt?: ts.Expression | ts.ParameterDeclaration;
 }
 
 /** A graph while the analyzer builds it: its errors still hold their compiler objects. The snapshot hands out a `DependencyGraph`. */
@@ -287,7 +292,7 @@ export function originOf(syntax: Syntax, node: ts.Node): SourceOrigin {
  * `JSON.stringify` of it loses nothing.
  */
 export function plainErrorOf(syntax: Syntax, error: LocatedError): AnalysisError {
-  const { node, sourceFile, ...rest } = error;
+  const { node, sourceFile, causedAt, ...rest } = error;
   const origin = originOf(syntax, node);
   const position = syntax.positionOf(sourceFile, origin.start);
   return { ...rest, origin, line: position.line, character: position.character };

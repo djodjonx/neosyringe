@@ -2,10 +2,9 @@ import type { ts } from '../shared/plainFacts';
 import { declarationNodes } from '../shared/plainFacts';
 import type { Syntax, SourceFileRef } from '../../compiler';
 import type { AliasTarget, AnalysisContext, TokenId, LocatedError, CopiedBinding, FactoryDependency, SourceOrigin, TypeReference } from '../types';
-import { NeoTokenError } from '../errors/NeoTokenError';
+import { NeoTokenError, readingAt } from '../errors/NeoTokenError';
 import { TokenResolverService } from '../shared/TokenResolverService';
 import { ALIAS_FORBIDDEN } from '../shared/registrationKeys';
-import { UNNAMED_ALIAS_TARGET } from '../shared/constants';
 import { child, children } from '../shared/syntaxReads';
 import { isKind } from '../shared/nodeKinds';
 import type { ProgramView, Semantics, SymbolRef, TypeRef } from '../../compiler';
@@ -281,10 +280,10 @@ export class InjectionParser {
     let isValueToken = false;
 
     if (this.tokenResolverService.isUseInterfaceCall(resolvedTokenNode)) {
-      tokenId = this.tokenResolverService.extractInterfaceTokenId(resolvedTokenNode);
+      tokenId = readingAt(tokenNode, () => this.tokenResolverService.extractInterfaceTokenId(resolvedTokenNode));
       isInterfaceToken = true;
     } else if (this.tokenResolverService.isUsePropertyCall(resolvedTokenNode)) {
-      tokenId = this.tokenResolverService.extractPropertyTokenId(resolvedTokenNode);
+      tokenId = readingAt(tokenNode, () => this.tokenResolverService.extractPropertyTokenId(resolvedTokenNode));
       isValueToken = true;
       if (!providerNode) {
         return {
@@ -303,7 +302,7 @@ export class InjectionParser {
       if (propertyTypeError) return propertyTypeError;
     } else {
       const tokenType = this.semantics.typeAt(tokenNode);
-      tokenId = this.tokenResolverService.getTypeIdFromConstructor(tokenType, tokenNode);
+      tokenId = readingAt(tokenNode, () => this.tokenResolverService.getTypeIdFromConstructor(tokenType, tokenNode));
       if (isNamedToken(this.syntax, tokenNode)) {
         tokenSymbol = this.semantics.symbolAt(tokenNode) ?? undefined;
       }
@@ -540,7 +539,8 @@ export class InjectionParser {
     }
     const targetId = namedToken(() => this.tokenResolverService.resolveTokenId(aliasNode));
     if (!tokenId || !targetId) {
-      return unsupported(UNNAMED_ALIAS_TARGET);
+      const refused = unsupported('useExisting must name a token: a class, useInterface<T>() or a variable that holds one.');
+      return { ...refused, causedAt: targetId ? tokenNode : aliasNode };
     }
     const resolvedTarget = this.tokenResolverService.resolveToInitializer(aliasNode) ?? aliasNode;
     const tokenText = this.syntax.textOf(tokenNode);

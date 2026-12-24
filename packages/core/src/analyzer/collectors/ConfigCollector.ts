@@ -509,7 +509,7 @@ export class ConfigCollector implements IConfigCollector {
       if (error instanceof NeoTokenError) {
         // The refusal of an unfollowable interface token sits at the token. Every other reason sits at the registration.
         if (error.reason !== undefined) return unfollowedTokenError(error, obj, sourceFile);
-        return { type: 'unsupported', code: error.code, message: error.message, node: obj, sourceFile };
+        return { type: 'unsupported', code: error.code, message: error.message, node: obj, sourceFile, causedAt: error.causedAt };
       }
       throw error;
     }

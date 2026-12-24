@@ -10,7 +10,6 @@ import type {
 } from '../types';
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { HashUtils } from './HashUtils';
-import { UNRESOLVED_MIXIN } from './constants';
 import { declarationOrigin } from './tokenDescriptor';
 import { child, children, parent, textOfName } from './syntaxReads';
 import { isKind } from './nodeKinds';
@@ -250,6 +249,8 @@ interface ClassReading {
   className: string;
   instanceType: TypeRef | undefined;
   knownTokenIds: Set<TokenId> | undefined;
+  /** The `extends` clause of a class that inherits its constructor. */
+  heritage?: ts.ExpressionWithTypeArguments;
 }
 
 /** What the walk over the slots of one constructor fills: where the slots come from, the class, the edges and the diagnostics. */
@@ -262,20 +263,22 @@ interface SlotWalk extends ClassReading {
 function inheritedConstructorSignature(reading: Reading, classDecl: ClassLike, facts: ClassReading): ConstructorSignature {
   const { syntax, semantics } = reading;
   const { className } = facts;
+  const heritage = heritageOf(syntax, classDecl);
   const nameNode = classNameNode(syntax, classDecl);
   const classSymbol = nameNode ? semantics.symbolAt(nameNode) : undefined;
   const staticType = classSymbol ? semantics.typeOfSymbol(classSymbol, classDecl) : undefined;
   const signature = widestSignature(semantics, staticType === undefined ? [] : semantics.signaturesOf(staticType, 'construct'));
   const declaration = signature === undefined ? undefined : semantics.declarationOfSignature(signature)?.node;
   if (signature && declaration && syntax.is(declaration, 'Constructor')) {
-    return signatureFromSlots(reading, slotsFromSignature(syntax, semantics, signature), 'inherited', facts);
+    return signatureFromSlots(reading, slotsFromSignature(syntax, semantics, signature), 'inherited', { ...facts, heritage });
   }
-  if (isUnresolvedMixin(syntax, semantics, classDecl)) {
+  if (heritage && isUnresolvedMixin(semantics, heritage)) {
     return {
       edges: [],
       diagnostics: [{
         code: 'NEO_CONFIG_UNSUPPORTED',
-        message: `Constructor '${className}' ${UNRESOLVED_MIXIN}`,
+        message: `Constructor '${className}' extends an unresolved mixin`,
+        causedAt: heritage,
       }],
     };
   }
@@ -289,12 +292,14 @@ function widestSignature(semantics: Semantics, signatures: readonly SignatureRef
   }, undefined);
 }
 
-function isUnresolvedMixin(syntax: Syntax, semantics: Semantics, classDecl: ClassLike): boolean {
+function heritageOf(syntax: Syntax, classDecl: ClassLike): ts.ExpressionWithTypeArguments | undefined {
   const extendsClause = children(syntax, classDecl, 'heritageClauses').find(
     (clause) => syntax.tokenOf(clause) === 'ExtendsKeyword',
   );
-  const heritage = extendsClause && children<ts.ExpressionWithTypeArguments>(syntax, extendsClause, 'types')[0];
-  if (!heritage) return false;
+  return extendsClause && children<ts.ExpressionWithTypeArguments>(syntax, extendsClause, 'types')[0];
+}
+
+function isUnresolvedMixin(semantics: Semantics, heritage: ts.ExpressionWithTypeArguments): boolean {
   const baseType = semantics.typeFromTypeNode(heritage);
   return semantics.typeIs(baseType, 'any') || semantics.typeIs(baseType, 'typeParameter');
 }
@@ -428,12 +433,25 @@ function pushSlot(reading: Reading, slot: ParameterSlot, walk: SlotWalk): void {
         code: 'NEO_TOKEN_UNSUPPORTED',
         message: error.message,
         paramName: name,
+        causedAt: causeOfSlot(reading, slot, walk.heritage),
       });
       return;
     }
     if (!(error instanceof NeoTokenError) || error.code !== 'NEO_TOKEN_UNSUPPORTED' || !optional) throw error;
     pushAbsentOptional(edges, className, index, origin);
   }
+}
+
+/** What a refused slot was read from: its parameter, or the `extends` clause that gives the type of a generic one. */
+function causeOfSlot(
+  reading: Reading,
+  { declaration, type }: ParameterSlot,
+  heritage: ts.ExpressionWithTypeArguments | undefined,
+): ts.ExpressionWithTypeArguments | ts.ParameterDeclaration | undefined {
+  const { syntax, semantics } = reading;
+  if (heritage === undefined || declaration === undefined) return declaration;
+  const annotation = child<ts.TypeNode>(syntax, declaration, 'type');
+  return annotation !== undefined && semantics.typeFromTypeNode(annotation) !== type ? heritage : declaration;
 }
 
 function takePropertyToken(tokens: TokenResolverService, slot: ParameterSlot, optional: boolean, walk: SlotWalk): boolean {
