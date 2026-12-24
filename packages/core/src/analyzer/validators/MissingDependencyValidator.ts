@@ -188,6 +188,7 @@ export class MissingDependencyValidator implements IValidator {
           message: diagnostic.message,
           node: diagnostic.node ?? info.node,
           sourceFile: config.sourceFile,
+          causedAt: diagnostic.causedAt,
         });
       }
       const requiredDeps = this.dependencyAnalyzer.getRequiredDependencies(

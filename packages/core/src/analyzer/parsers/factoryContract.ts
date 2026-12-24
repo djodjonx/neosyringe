@@ -2,7 +2,7 @@ import type { ts } from '../shared/plainFacts';
 import { declarationNodes } from '../shared/plainFacts';
 import type { Syntax, Semantics, SourceFileRef, SymbolRef, TypeRef } from '../../compiler';
 import type { AnalysisContext, TokenId, LocatedError, FactoryDependency } from '../types';
-import { NeoTokenError } from '../errors/NeoTokenError';
+import { NeoTokenError, readingAt } from '../errors/NeoTokenError';
 import type { TokenResolverService } from '../shared/TokenResolverService';
 import { containerKeyFor } from '../shared/registrationGraph';
 import { resolveNeoMarkerOf } from '../shared/markerProvenance';
@@ -124,12 +124,12 @@ export class FactoryContractReader {
       if (isKind(this.syntax, element, 'ObjectLiteralExpression')) {
         const tokenExpr = this.allTokenExpression(element);
         if (!tokenExpr) return this.unsupportedDependencies(tokenText, obj, sourceFile);
-        const tokenId = this.tokenResolverService.resolveTokenId(tokenExpr);
+        const tokenId = readingAt(tokenExpr, () => this.tokenResolverService.resolveTokenId(tokenExpr));
         if (!tokenId) return this.unsupportedDependencies(tokenText, obj, sourceFile);
         deps.push({ tokenId, all: true, source: this.syntax.textOf(tokenExpr), containerId });
         continue;
       }
-      const tokenId = this.tokenResolverService.resolveTokenId(element);
+      const tokenId = readingAt(element, () => this.tokenResolverService.resolveTokenId(element));
       if (!tokenId) return this.unsupportedDependencies(tokenText, obj, sourceFile);
       deps.push({ tokenId, all: false, source: this.syntax.textOf(element), containerId });
     }
