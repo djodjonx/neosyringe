@@ -100,8 +100,40 @@ function walk(dir: string, found: string[], depth: number): void {
  * root of the Vite and Nuxt templates.
  */
 export function analyseProjects(tsconfigs: readonly string[], workspaceRoot: string, chosen: SelectedBinding = selectBinding()): AnalysisResult[] {
-  return tsconfigs.map((tsconfig) => analyseProject(tsconfig, workspaceRoot, undefined, chosen));
+  const seen = new Set<string>();
+  const results: AnalysisResult[] = [];
+  const queue = [...tsconfigs];
+  for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+    const tsconfig = path.resolve(next);
+    if (seen.has(tsconfig)) continue;
+    seen.add(tsconfig);
+    const references = referencesOf(tsconfig, chosen);
+    if (references.length === 0) {
+      results.push(analyseProject(next, workspaceRoot, undefined, chosen));
+      continue;
+    }
+    queue.unshift(...references.filter((reference) => fs.existsSync(reference)));
+    const lost = references.filter((reference) => !fs.existsSync(reference)).map((reference) => slashes(path.relative(path.dirname(tsconfig), reference)));
+    if (lost.length > 0) results.push(failure(next, projectNameOf(workspaceRoot, next), `It references ${lost.join(', ')}: not found. A framework writes these files itself (Nuxt: \`nuxt prepare\`).`));
+  }
+  return results;
 }
+
+/** The projects a tsconfig stands for: none when it has files, or when it cannot be read. */
+function referencesOf(tsconfig: string, chosen: SelectedBinding): string[] {
+  if ('unsupported' in chosen) return [];
+  try {
+    // Reading a project lists its files: the text says at once that most of them reference nothing.
+    if (!fs.readFileSync(tsconfig, 'utf8').includes('"references"')) return [];
+    const { fileNames, references } = chosen.binding.resolveProject({ cwd: path.dirname(tsconfig), project: tsconfig });
+    return fileNames.length === 0 ? [...references] : [];
+  } catch {
+    // The analysis of the project says why.
+    return [];
+  }
+}
+
+const slashes = (file: string): string => file.split(path.sep).join('/');
 
 /**
  * One project. A throw or a tsconfig diagnostic becomes `error`.
@@ -166,6 +198,8 @@ function diagnosticOf(error: AnalysisError): AnalysisDiagnostic {
 }
 
 function projectNameOf(workspaceRoot: string, tsconfigPath: string): string {
+  // Two projects may share a folder (`tsconfig.app.json`, `tsconfig.node.json`): then the file names them.
+  if (path.basename(tsconfigPath) !== 'tsconfig.json') return slashes(path.relative(workspaceRoot, tsconfigPath));
   const relative = path.relative(workspaceRoot, path.dirname(tsconfigPath));
   return relative || path.basename(workspaceRoot);
 }
