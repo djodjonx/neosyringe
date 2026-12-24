@@ -27,6 +27,8 @@ Pass the plugin to `vite.plugins`. Nuxt 4 builds from `app/`, and its root `tsco
 
 <<< @/../examples/nuxt/app/composables/useProducts.ts#transient
 
+The production build checks a resolve call in a component; the dev server and the CLI do not. Put the call in a TypeScript module.
+
 ## Full example
 
 The whole app is [examples/nuxt](https://github.com/djodjonx/neosyringe/tree/main/examples/nuxt).

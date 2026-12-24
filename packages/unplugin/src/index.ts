@@ -14,7 +14,7 @@ import {
 } from './hostHooks';
 import { closeInstance, createHost, type PluginHost } from './hostState';
 import { lazyOnce } from './lazy';
-import { sessionStateKey, shouldTransformId } from './session';
+import { isRawComponent, sessionStateKey, shouldTransformId } from './session';
 
 // What `neosyringe-check build` reads: the text edits of a plan and the composition of an emitted map with them.
 export { applyMappedEdits, rewriteEmittedOutput, siblingSourceName } from './session';
@@ -111,6 +111,7 @@ function viteHooks(host: PluginHost): NonNullable<UnpluginOptions['vite']> {
   return {
     configResolved(config) {
       host.flags.foldSources = config.command === 'build';
+      host.flags.serve = config.command === 'serve';
       host.flags.bundlerRoot = config.root;
     },
     generateBundle(outputOptions, bundle) {
@@ -144,7 +145,10 @@ function loaderRules(
   data: { resource?: string; resourceQuery?: string },
   run: (loader: BundlerLoaderContext, source: string, map: unknown) => { code: string; map: unknown },
 ): { loader: string; options: { run: typeof run }; ident: string }[] {
-  if (data.resource == null || !shouldTransformId(data.resource + (data.resourceQuery ?? ''))) return [];
+  if (data.resource == null) return [];
+  const id = data.resource + (data.resourceQuery ?? '');
+  // A raw component is for Vite alone.
+  if (!shouldTransformId(id) || isRawComponent(id)) return [];
   return [{ loader: BUNDLER_LOADER, options: { run }, ident: 'neosyringe-plugin' }];
 }
 
@@ -181,7 +185,8 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
     enforce: 'pre' as const,
 
     transformInclude(id) {
-      return shouldTransformId(id);
+      // A raw component is taken under Vite `serve` alone: a build compiles its script as a module of its own.
+      return shouldTransformId(id) && (host.flags.serve || !isRawComponent(id));
     },
 
     buildStart(inputOptions?: unknown) {

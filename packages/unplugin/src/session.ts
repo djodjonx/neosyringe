@@ -31,6 +31,7 @@ export { copiesToSegments, siblingSourceName } from './text/mappings';
 export type { MappedCopy, SessionSourceMap } from './text/mappings';
 export {
   isContentQuery,
+  isRawComponent,
   moduleExtension,
   normalizeModuleId,
   plainJavaScriptExtension,
@@ -158,6 +159,11 @@ export interface SessionInput {
   keepLines?: boolean;
   /** The `register` entry: the edits import files by their extension, and suit what that runtime does with types (`directEdits.ts`). */
   direct?: DirectHost;
+  /**
+   * A component a Vite dev server compiles: `code` is its scripts alone, at their offsets, and `id` their module.
+   * The output is the component, its token calls replaced and every other byte as it was.
+   */
+  component?: { code: string; id: string };
 }
 
 export interface SessionOutput {
@@ -543,12 +549,23 @@ function applyPlan(input: SessionInput, plan: Extract<FilePlan, { kind: 'transfo
 }
 
 /**
+ * A component keeps its bytes but its token calls. One that declares a container, or whose configuration does not validate,
+ * is left as written.
+ */
+function componentOutput(component: NonNullable<SessionInput['component']>, plan: Extract<FilePlan, { kind: 'transform' }>): SessionOutput {
+  // A token call is replaced. An insertion (the PURE comment of a partial) is none.
+  const edits = plan.graphs.length > 0 ? [] : plan.edits.filter((edit) => edit.end > edit.start);
+  if (edits.length === 0) return { code: component.code, map: null };
+  return applyMappedEdits(component.code, edits, component.id);
+}
+
+/**
  * `unrooted`: a host program with no config file has no project root. The directory it was created in is not one, so the
  * artifact key stays the unrooted one.
  */
 function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | undefined, context: AnalysisContext, unrooted = false): SessionOutput {
   const key = programFileName(input.id);
-  const unchanged: SessionOutput = { code: input.code, map: null };
+  const unchanged: SessionOutput = { code: input.component?.code ?? input.code, map: null };
   if (!input.hostProgram && !callsCanReachNeoSyringe(input.filterSource ?? input.code, key, { binding: bindingOf(), files: diskFiles, project: { options: resolved?.options ?? {} }, memo: input.state.filterMemo })) {
     return unchanged;
   }
@@ -571,6 +588,7 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
     },
   });
   if (plan.kind === 'skip') return unchanged;
+  if (input.component) return componentOutput(input.component, plan);
   if (plan.diagnostics.length > 0) throw buildFailure(input, plan.diagnostics, plan.failureName);
   if (input.devtools) noteDevtoolsGraphs(input, plan.graphs);
   return plan.edits.length === 0 ? unchanged : applyPlan(input, plan);
