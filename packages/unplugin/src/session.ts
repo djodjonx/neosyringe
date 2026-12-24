@@ -30,6 +30,7 @@ export type { MapSource } from './text/edits';
 export { copiesToSegments, siblingSourceName } from './text/mappings';
 export type { MappedCopy, SessionSourceMap } from './text/mappings';
 export {
+  isComponentScript,
   isContentQuery,
   isRawComponent,
   moduleExtension,
