@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, it } from 'vitest';
 import { selectBinding } from '@djodjonx/neosyringe-core/context';
-import { analyseProject, discoverTsconfigs } from '../src/analysis';
+import { analyseProject, analyseProjects, discoverTsconfigs } from '../src/analysis';
 
 /**
  * Unit tests call `analyseProject` on real files. The Date case also runs the built worker.
@@ -249,3 +249,52 @@ it('analyseProject names why a TypeScript version is refused', () => {
   if (!('error' in result)) return;
   expect(result.errors).toEqual([]);
 }, 20_000);
+
+/** A root tsconfig of the Vite and Nuxt templates: no file of its own, one project per side. */
+function sides(root: string, references: readonly string[]): void {
+  write(path.join(root, 'tsconfig.json'), JSON.stringify({ files: [], references: references.map((reference) => ({ path: reference })) }));
+}
+
+const container = (name: string): string => `import { defineBuilderConfig } from '@djodjonx/neosyringe';\nexport class ${name} {}\nexport const container = defineBuilderConfig({ injections: [{ token: ${name} }] });\n`;
+
+it('a tsconfig that only names others gives the containers of the others', () => {
+  const root = temp('neo-refs-');
+  sides(root, ['./tsconfig.app.json', './server']);
+  write(path.join(root, 'tsconfig.app.json'), JSON.stringify({ ...CASE_TWO, include: ['app'] }));
+  write(path.join(root, 'server/tsconfig.json'), JSON.stringify({ ...CASE_TWO, include: ['.'] }));
+  write(path.join(root, 'app/container.ts'), container('Page'));
+  write(path.join(root, 'server/container.ts'), container('Route'));
+  const results = analyseProjects([path.join(root, 'tsconfig.json')], root);
+  expect(results.map((result) => [result.projectName, 'containers' in result ? result.containers.flatMap((shown) => shown.registrations.map(({ name }) => name)) : result.error])).toEqual([
+    ['tsconfig.app.json', ['Page']],
+    ['server', ['Route']],
+  ]);
+});
+
+it('a project found twice is analysed once, and references in a circle end', () => {
+  const root = temp('neo-refs-twice-');
+  sides(root, ['./a', './a', './b']);
+  sides(path.join(root, 'b'), ['..', '../a']);
+  write(path.join(root, 'a/tsconfig.json'), JSON.stringify({ ...CASE_TWO, include: ['.'] }));
+  write(path.join(root, 'a/container.ts'), container('Once'));
+  const results = analyseProjects(discoverTsconfigs(root), root);
+  expect(results.map((result) => result.projectName)).toEqual(['a']);
+});
+
+it('a tsconfig with files of its own is the project, whatever it references', () => {
+  const root = temp('neo-refs-own-');
+  write(path.join(root, 'tsconfig.json'), JSON.stringify({ ...CASE_TWO, references: [{ path: './lib' }] }));
+  write(path.join(root, 'lib/tsconfig.json'), JSON.stringify({ ...CASE_TWO, include: ['.'] }));
+  write(path.join(root, 'src/container.ts'), container('Own'));
+  write(path.join(root, 'lib/container.ts'), container('Lib'));
+  expect(analyseProjects([path.join(root, 'tsconfig.json')], root).map((result) => 'fileNames' in result && result.fileNames.map((file) => path.basename(path.dirname(file))))).toEqual([['src']]);
+});
+
+it('a reference to a file that is not there says so once, with its name', () => {
+  const root = temp('neo-refs-lost-');
+  sides(root, ['./.nuxt/tsconfig.app.json', './.nuxt/tsconfig.server.json']);
+  expect(analyseProjects([path.join(root, 'tsconfig.json')], root)).toMatchObject([{
+    tsconfig: path.join(root, 'tsconfig.json'),
+    error: 'It references .nuxt/tsconfig.app.json, .nuxt/tsconfig.server.json: not found. A framework writes these files itself (Nuxt: `nuxt prepare`).',
+  }]);
+});
