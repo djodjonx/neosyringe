@@ -172,6 +172,23 @@ describe('a raw Vue component in the Vite dev server', { timeout: TIMEOUT }, () 
     expect(captured(() => void project!.transform(vite, moduleText, 'module.ts'))).toContain('Missing');
   });
 
+  it.each(['ts', 'tsx'])('the script module of a %s component is not checked', async (lang) => {
+    project = new VueProject();
+    const vite = await project.vite('serve');
+    const id = project.greeterId(vite);
+    const calls = ['class Missing {}', 'const missing = container.resolve(Missing);', 'const other = container.resolve(useInterface<IOther>());'];
+    const source = component(RESOLVE, ...calls).replace('{ IGreeter }', '{ IGreeter, IOther }').replace('lang="ts"', `lang="${lang}"`);
+    const whole = project.transform(vite, source)?.code ?? '';
+    expect(whole).toContain(`container.resolve(${id})`);
+
+    // The Vue plugin serves a `tsx` script as a module of its own, compiled from what the component became.
+    const script = whole.slice(whole.indexOf('>\n') + 2, whole.indexOf('</script>'));
+    const name = `App.vue?vue&type=script&setup=true&lang.${lang}`;
+    expect(captured(() => void project!.transform(vite, script, name))).toBe('');
+    expect(captured(() => vite.buildEnd())).toBe('');
+    expect(project.seen.warnings).toEqual([]);
+  });
+
   it('only Vite takes a raw component', async () => {
     project = new VueProject();
     const id = project.file('App.vue');
