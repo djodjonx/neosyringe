@@ -378,6 +378,10 @@ jobs:
       - name: Test the visual check
         run: pnpm test:docs-visual
 
+      # Here for its Chromium: the page of the VS Code extension, with its script and its content policy.
+      - name: Test the page of the VS Code extension
+        run: pnpm test:webview
+
       # An overflow at 375 px exits 1 and fails the job.
       - name: Check the pages at 375 and 1440 px
         run: node scripts/docs/visual-check.mjs docs/.vitepress/dist --out docs-visual
