@@ -126,6 +126,7 @@ function viteHooks(host: PluginHost): NonNullable<UnpluginOptions['vite']> {
     },
     async configureServer(server) {
       host.flags.devServer = true;
+      host.environments = server.environments;
       if (process.env.NODE_ENV === 'production') return;
       if (host.options.devtools !== true) return;
       // Vite awaits this hook. A failed load rejects it with the load's own error, and the next call loads again.

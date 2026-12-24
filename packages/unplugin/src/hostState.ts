@@ -58,6 +58,8 @@ export interface PluginHost {
   readonly sourceTexts: Map<string, Map<string, string>>;
   /** dependency file -> module ids, per environment. Vite hard-invalidates these when the file changes. */
   readonly dependents: Map<string, Map<string, Set<string>>>;
+  /** The environments of the Vite dev server, by name: its `watchChange` runs in the client one alone. */
+  environments?: Readonly<Record<string, object>>;
 }
 
 export function createHost(options: HostOptions, framework: string): PluginHost {
@@ -172,26 +174,41 @@ function scriptModulesOf(moduleGraph: object, component: string): unknown[] {
   return [...modules].filter((mod: unknown) => typeof mod === 'object' && mod !== null && 'id' in mod && typeof mod.id === 'string' && isComponentScript(mod.id));
 }
 
-/** Vite: the modules that depend on `file` are hard-invalidated in the module graph of the environment of `context`. */
-export function hardInvalidateDependents(host: PluginHost, context: object, file: string, timestamp: number): void {
-  if (!('environment' in context)) return;
-  const environment = context.environment;
-  if (typeof environment !== 'object' || environment === null || !('moduleGraph' in environment)) return;
+/** The module graph of a Vite environment, or undefined when `environment` has none. */
+function moduleGraphOf(environment: unknown): object | undefined {
+  if (typeof environment !== 'object' || environment === null || !('moduleGraph' in environment)) return undefined;
   const moduleGraph = environment.moduleGraph;
-  if (typeof moduleGraph !== 'object' || moduleGraph === null || !('getModuleById' in moduleGraph) || !('invalidateModule' in moduleGraph)) return;
-  const getModuleById = moduleGraph.getModuleById;
-  const invalidateModule = moduleGraph.invalidateModule;
+  return typeof moduleGraph === 'object' && moduleGraph !== null ? moduleGraph : undefined;
+}
+
+/** Hard-invalidates the module of `id` in `moduleGraph`, and `scripts` with it. */
+function invalidateIn(moduleGraph: object, id: string, scripts: unknown[], seen: Set<object>, timestamp: number): void {
+  if (!('getModuleById' in moduleGraph) || !('invalidateModule' in moduleGraph)) return;
+  const { getModuleById, invalidateModule } = moduleGraph;
   if (typeof getModuleById !== 'function' || typeof invalidateModule !== 'function') return;
-  const ids = host.dependents.get(environmentName(context) ?? '')?.get(canonicalPath(file));
-  if (ids === undefined) return;
-  const seen = new Set<object>();
   // 4th argument is isHmr, 5th is softInvalidate (packages/unplugin/node_modules/vite/dist/node/chunks/node.js:36709).
   const softInvalidate = false;
-  for (const moduleId of ids) {
-    // A component goes with its script modules: the ids were written into the component, so they record no dependency.
-    const scripts = isRawComponent(moduleId) ? scriptModulesOf(moduleGraph, moduleId) : [];
-    for (const mod of [getModuleById.call(moduleGraph, moduleId) as unknown, ...scripts]) {
-      if (typeof mod === 'object' && mod !== null) invalidateModule.call(moduleGraph, mod, seen, timestamp, true, softInvalidate);
+  for (const mod of [getModuleById.call(moduleGraph, id) as unknown, ...scripts]) {
+    if (typeof mod === 'object' && mod !== null) invalidateModule.call(moduleGraph, mod, seen, timestamp, true, softInvalidate);
+  }
+}
+
+/**
+ * Vite: the modules that depend on `file` are hard-invalidated in the module graph of the environment of `context`.
+ * A component goes with its script modules (`lang="tsx"`): the ids were written into the component, so they record no
+ * dependency. Vite calls `watchChange` for the client environment alone, so in the others such a component follows here.
+ */
+export function hardInvalidateDependents(host: PluginHost, context: object, file: string, timestamp: number): void {
+  if (!('environment' in context)) return;
+  const current = environmentName(context) ?? '';
+  const seen = new Set<object>();
+  for (const [name, environment] of Object.entries({ ...host.environments, [current]: context.environment })) {
+    const moduleGraph = moduleGraphOf(environment);
+    if (moduleGraph === undefined) continue;
+    for (const id of host.dependents.get(name)?.get(canonicalPath(file)) ?? []) {
+      const scripts = isRawComponent(id) ? scriptModulesOf(moduleGraph, id) : [];
+      // In another environment only a component with script modules is invalidated here: the rest stays Vite's.
+      if (name === current || scripts.length > 0) invalidateIn(moduleGraph, id, scripts, seen, timestamp);
     }
   }
 }
