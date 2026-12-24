@@ -533,4 +533,96 @@ describe('a declared entry that is not a class generated code can name', () => {
     });
     expectRefused(refusals(analyzer), [["'Secret'", "'Bad'", "parameter 'secret'"]]);
   });
+
+  it('refuses a class behind a type-only star', () => {
+    const analyzer = project({
+      'node_modules/oldlib/package.json': JSON.stringify({ name: 'oldlib', version: '1.0.0', types: 'index.d.ts' }),
+      'node_modules/oldlib/impl.d.ts': 'export declare class Mailer { sent: number; }\n',
+      'node_modules/oldlib/sender.d.ts': 'export declare class Sender { to: string; }\n',
+      'node_modules/oldlib/clock.d.ts': 'export declare class Clock { now: number; }\n',
+      // An alias brought by `export type *`, a named re-export of what `export type *` brought, and a value star.
+      'node_modules/oldlib/mid.d.ts': "export { Mailer } from './impl';\n",
+      'node_modules/oldlib/types.d.ts': "export type * from './sender';\n",
+      'node_modules/oldlib/values.d.ts': "export { Clock } from './clock';\n",
+      'node_modules/oldlib/index.d.ts': `
+        export type * from './mid';
+        export { Sender } from './types';
+        export * from './values';
+      `,
+      'app.ts': `${IMPORTS}
+        import { type Mailer, type Sender, Clock } from 'oldlib';
+        const legacy = declareContainerTokens<{ Mailer: Mailer; Sender: Sender; Clock: Clock }>({});
+        export class M { constructor(readonly mailer: Mailer) {} }
+        export class S { constructor(readonly sender: Sender) {} }
+        export class C { constructor(readonly clock: Clock) {} }
+        export const app = defineBuilderConfig({ useContainer: legacy, injections: [{ token: M }, { token: S }, { token: C }] });
+      `,
+    });
+    expectRefused(refusals(analyzer), [["'Mailer'", "'M'", 'export'], ["'Sender'", "'S'", 'export']]);
+  });
+
+  it('refuses a single parameter of a token that only has multi registrations', () => {
+    const multi = '{ token: useInterface<ILog>(), provider: A, multi: true }';
+    const head = `${IMPORTS}${PORT}export class A implements ILog { log() {} }\n${DECLARE_PORT}`;
+    const cases: [string, string][] = [
+      ['interface', `${head}export class S { constructor(readonly log: ILog) {} }
+        export const app = defineBuilderConfig({ useContainer: legacy, injections: [${multi}, { token: S }] });`],
+      ['interface, partial', `${head}export class S { constructor(readonly log: ILog) {} }
+        const part = definePartialConfig({ injections: [${multi}] });
+        export const app = defineBuilderConfig({ useContainer: legacy, extends: [part], injections: [{ token: S }] });`],
+      ['class', `${IMPORTS}export class Log { n = 1 }
+        const legacy = declareContainerTokens<{ Log: Log }>({});
+        export class S { constructor(readonly log: Log) {} }
+        export const app = defineBuilderConfig({ useContainer: legacy, injections: [{ token: Log, multi: true }, { token: S }] });`],
+    ];
+    for (const [name, app] of cases) {
+      const found = refusals(project({ 'app.ts': app }));
+      expect(found.map((error) => error.code), name).toEqual(['NEO_MULTI_REQUIRES_RESOLVE_ALL']);
+      expect(found[0]?.message, name).toMatch(/parameter 'log' of 'S'[\s\S]*out of declareContainerTokens/);
+    }
+    // An optional parameter is read from the old container too, which has no key for an interface.
+    const optional = refusals(project({
+      'app.ts': `${head}export class S { constructor(readonly log?: ILog) {} }
+        export const app = defineBuilderConfig({ useContainer: legacy, injections: [${multi}, { token: S }] });`,
+    }));
+    expectRefused(optional, [["'ILog'", "'S'", "parameter 'log'"]]);
+  });
+
+  it('names a relative declaration file by a path on a Windows drive', () => {
+    const files = new Map([
+      ['C:/proj/neo.ts', MARKERS],
+      ['C:/proj/src/v/lib.d.ts', 'export declare class Mailer { sent: number; }\n'],
+      ['C:/proj/src/app.ts', `${IMPORTS}
+        import { Mailer } from './v/lib.js';
+        const legacy = declareContainerTokens<{ Mailer: Mailer }>({});
+        export class S { constructor(readonly mailer: Mailer) {} }
+        export const app = defineBuilderConfig({ useContainer: legacy, injections: [{ token: S }] });
+      `],
+    ]);
+    const options: ts.CompilerOptions = {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      strict: true,
+      skipLibCheck: true,
+      types: [],
+      noEmit: true,
+      baseUrl: 'C:/proj',
+      paths: { '@djodjonx/neosyringe': ['./neo.ts'] },
+    };
+    const host = ts.createCompilerHost(options);
+    const onDisk = { exists: host.fileExists.bind(host), read: host.readFile.bind(host), source: host.getSourceFile.bind(host) };
+    host.getCurrentDirectory = () => 'C:/proj';
+    host.directoryExists = undefined;
+    host.realpath = (name) => name;
+    host.fileExists = (name) => files.has(name) || onDisk.exists(name);
+    host.readFile = (name) => files.get(name) ?? onDisk.read(name);
+    host.getSourceFile = (name, version) => {
+      const text = files.get(name);
+      return text === undefined ? onDisk.source(name, version) : ts.createSourceFile(name, text, version, true);
+    };
+    const program = ts.createProgram(['C:/proj/src/app.ts'], options, host);
+    const graph = new Analyzer(program, analysisContext({ root: 'C:/proj' })).extractAll()[0];
+    expect([...(graph?.parentClassTokens?.values() ?? [])].map((reference) => reference.path)).toEqual(['C:/proj/src/v/lib.js']);
+  });
 });
