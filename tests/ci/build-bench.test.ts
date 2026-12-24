@@ -151,6 +151,15 @@ describe('build bench', () => {
     }
   });
 
+  it('the document says the job runs at night', () => {
+    const doc = readFileSync(path.join(root, 'contributing/benchmarks/build-time.md'), 'utf8');
+    const from = doc.indexOf('\n## CI\n');
+    expect(from, 'the document has the section "CI"').toBeGreaterThanOrEqual(0);
+    const section = doc.slice(from).replace(/\s+/g, ' ');
+    expect(section).toContain('every night');
+    expect(section).toContain('`workflow_dispatch`');
+  });
+
   it('the job runs and uploads the bench', () => {
     const workflow = record(parse(readFileSync(path.join(root, '.github/workflows/benchmark.yml'), 'utf8')), 'benchmark.yml');
     const job = Object.values(record(workflow.jobs, 'jobs')).map((value) => record(value, 'job')).find((value) => value.name === 'Build benchmark');

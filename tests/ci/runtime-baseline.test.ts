@@ -369,6 +369,15 @@ describe('the runtime job', () => {
     expect(ran.lines.at(-1)).toBe('verdict fail');
   });
 
+  it('runtime-cost.md says the benchmark runs at night', () => {
+    const doc = readFileSync(path.join(root, 'contributing/benchmarks/runtime-cost.md'), 'utf8');
+    const from = doc.indexOf('\n## CI\n');
+    const section = doc.slice(from, doc.indexOf('\n## ', from + 1));
+    expect(section).toContain('chaque nuit');
+    expect(section).toContain('`workflow_dispatch`');
+    expect(section).not.toContain('banc de la pull request');
+  });
+
   it('runtime-cost.md describes the measured baseline and its TypeScript limit', () => {
     const read = (file: string): string => readFileSync(path.join(root, file), 'utf8');
     const doc = read('contributing/benchmarks/runtime-cost.md');

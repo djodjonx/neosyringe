@@ -284,7 +284,22 @@ describe('analysis budget', () => {
     expect(documentProblems(budget, `Do not raise it.\n${budget.runs.map((item) => `| ${item.runId} |`).join('\n')}`)).toEqual([]);
   });
 
-  it('the budget job is not continue-on-error', async () => {
+  it('the benchmark workflow runs every night and by hand only', () => {
+    const workflow: unknown = parse(readFileSync(workflowFile, 'utf8'));
+    if (!isRecord(workflow) || !isRecord(workflow.on)) throw new Error('benchmark.yml has no triggers');
+    expect(Object.keys(workflow.on).sort()).toEqual(['schedule', 'workflow_dispatch']);
+    const crons = Array.isArray(workflow.on.schedule) ? workflow.on.schedule.filter(isRecord) : [];
+    expect(crons).toHaveLength(1);
+    const fields = String(crons[0]?.cron).split(' ');
+    expect(fields).toHaveLength(5);
+    const [minute, hour, ...days] = fields;
+    // Not on the hour, where GitHub delays scheduled runs.
+    expect(minute).toMatch(/^([1-9]|[1-5][0-9])$/);
+    expect(hour).toMatch(/^([0-9]|1[0-9]|2[0-3])$/);
+    expect(days).toEqual(['*', '*', '*']);
+  });
+
+  it('the budget job is not continue-on-error and runs nightly or by hand', async () => {
     const { ANALYSIS_BUDGET, MIN_RUNS } = await lib();
     const workflow: unknown = parse(readFileSync(workflowFile, 'utf8'));
     if (!isRecord(workflow) || !isRecord(workflow.jobs)) throw new Error('benchmark.yml has no jobs');
@@ -296,9 +311,9 @@ describe('analysis budget', () => {
     for (const step of steps) expect(step['continue-on-error'], String(step.name)).toBeUndefined();
     const check = steps.find((step) => typeof step.run === 'string' && step.run.includes('scripts/ci/analysis-budget.mjs'));
     if (check === undefined || typeof check.run !== 'string') throw new Error('the job has no step that runs scripts/ci/analysis-budget.mjs');
-    // The job runs on a pull request.
+    // The job runs every night and by hand.
     const triggers = isRecord(workflow.on) ? workflow.on : {};
-    expect(Object.keys(triggers)).toContain('pull_request');
+    expect(Object.keys(triggers)).toEqual(expect.arrayContaining(['schedule', 'workflow_dispatch']));
     // Report-only while the budget holds fewer than eight runs; failing over the budget once it holds them.
     expect(check.run.includes('--report-only'), 'report-only exactly while the budget holds fewer than eight runs').toBe(ANALYSIS_BUDGET.runs.length < MIN_RUNS);
     const manifest: unknown = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -591,6 +606,16 @@ describe('analysis budget', () => {
     expect(markdown).not.toMatch(/is not lower/i);
     expect(markdown).not.toMatch(/is not looser/i);
     expect(markdown.split('+1.7 %'), '+1.7 % is in the row of the second probe only').toHaveLength(2);
+  });
+
+  it('the document says the check runs every night and what is lost', () => {
+    // The document wraps its lines.
+    const markdown = readFileSync(docFile, 'utf8').replace(/\s+/g, ' ');
+    expect(markdown).toContain('A slower analysis is seen the next morning, not on the pull request');
+    expect(markdown).toContain('every night');
+    expect(markdown).toContain('`workflow_dispatch`');
+    expect(markdown).not.toContain('CI fails a pull request');
+    expect(markdown).not.toContain('on every pull request');
   });
 
   it('the document states the sixteen machines rule', () => {
