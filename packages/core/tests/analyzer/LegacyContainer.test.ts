@@ -561,7 +561,7 @@ describe('a declared entry that is not a class generated code can name', () => {
     expectRefused(refusals(analyzer), [["'Mailer'", "'M'", 'export'], ["'Sender'", "'S'", 'export']]);
   });
 
-  it('refuses a single parameter of a token that only has multi registrations', () => {
+  const multiCases = (): [string, string][] => {
     const multi = '{ token: useInterface<ILog>(), provider: A, multi: true }';
     const head = `${IMPORTS}${PORT}export class A implements ILog { log() {} }\n${DECLARE_PORT}`;
     const log = `${IMPORTS}export class Log { n = 1 }\nconst legacy = declareContainerTokens<{ Log: Log }>({});\n`;
@@ -586,13 +586,15 @@ describe('a declared entry that is not a class generated code can name', () => {
           export const app = defineBuilderConfig({ useContainer: legacy, extends: [part], injections: [{ token: S }] });`],
       );
     }
-    for (const [name, app] of cases) {
-      const found = refusals(project({ 'app.ts': app }));
-      expect(found.map((error) => error.code), name).toEqual(['NEO_MULTI_REQUIRES_RESOLVE_ALL']);
-      // A partial refuses its own required parameter alone, and it does not see the declaration.
-      const alone = name === 'class, taken in the partial of the multi';
-      expect(found[0]?.message, name).toMatch(alone ? /parameter 'log' of 'S'/ : /parameter 'log' of 'S'[\s\S]*out of declareContainerTokens/);
-    }
+    return cases;
+  };
+
+  it.each(multiCases())('refuses a single parameter of a token that only has multi registrations: %s', (name, app) => {
+    const found = refusals(project({ 'app.ts': app }));
+    expect(found.map((error) => error.code), name).toEqual(['NEO_MULTI_REQUIRES_RESOLVE_ALL']);
+    // A partial refuses its own required parameter alone, and it does not see the declaration.
+    const alone = name === 'class, taken in the partial of the multi';
+    expect(found[0]?.message, name).toMatch(alone ? /parameter 'log' of 'S'/ : /parameter 'log' of 'S'[\s\S]*out of declareContainerTokens/);
   });
 
   it('names a relative declaration file by a path on a Windows drive', () => {
