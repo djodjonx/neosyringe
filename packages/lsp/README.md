@@ -19,7 +19,7 @@ Add to `tsconfig.json`:
 ## IDE Configuration
 
 ### VS Code ✅
-Works automatically. Select "Use Workspace Version" for TypeScript.
+Works automatically. Select "Use Workspace Version" for TypeScript. The tsserver plugin does not load on TypeScript 7. Use the [VS Code extension](https://djodjonx.github.io/neosyringe/tools/graph#vs-code-extension) there: it reads the workspace TypeScript and shows the same errors in the Problems panel.
 
 ### IntelliJ IDEA / WebStorm ⚠️
 **Requires manual activation:**
@@ -29,7 +29,7 @@ Works automatically. Select "Use Workspace Version" for TypeScript.
 
 ⚠️ IntelliJ Community Edition NOT supported.
 
-**See [INTELLIJ.md](./INTELLIJ.md) for details.**
+**See [INTELLIJ.md](https://github.com/djodjonx/neosyringe/blob/main/packages/lsp/INTELLIJ.md) for details.**
 
 ## Documentation
 

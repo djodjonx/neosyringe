@@ -133,6 +133,8 @@ The build script runs `neosyringe-tsc-guard` first: it stops the build when Type
 - `"name"` → IDE diagnostics (missing deps, type errors at design time)
 - `"transform"` → Build-time transformation: replaces `defineBuilderConfig(...)` with generated factory code
 
+The tsserver plugin does not load on TypeScript 7. Use the [VS Code extension](https://djodjonx.github.io/neosyringe/tools/graph#vs-code-extension) there: it reads the workspace TypeScript and shows the same errors in the Problems panel.
+
 ## API
 
 | Method | Path | Description |

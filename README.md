@@ -263,7 +263,9 @@ Add to `package.json` scripts so ts-patch patches TypeScript on install, and so 
 
 ## 🛡️ IDE Support
 
-Get **the same analysis as the build** in your editor. It runs on each TypeScript program update; no latency is promised: the editor plugin has no latency measurement (the nearest one, of the build plugin's incremental session, is in [the benchmarks](contributing/benchmarks/G04-incremental-session.md)):
+The tsserver plugin does not load on TypeScript 7. Use the [VS Code extension](https://djodjonx.github.io/neosyringe/tools/graph#vs-code-extension) there: it reads the workspace TypeScript and shows the same errors in the Problems panel.
+
+Get **the same analysis as the build** in your editor. It runs on each TypeScript program update; no latency is promised: the editor plugin has no latency measurement (the nearest one, of the build plugin's incremental session, is in [the benchmarks](https://github.com/djodjonx/neosyringe/blob/main/contributing/benchmarks/G04-incremental-session.md)):
 
 ```bash
 pnpm add -D @djodjonx/neosyringe-lsp

@@ -69,6 +69,7 @@ A flag without its value, an unknown argument, a positional argument and a `--na
 ```text
 Analyzing project: /path/to/tsconfig.json
 🔍 Validating all dependency containers...
+Analysed 1 file(s), 1 container(s).
 ✅ Validation passed! No errors found.
 ```
 
@@ -77,10 +78,11 @@ Analyzing project: /path/to/tsconfig.json
 ```text
 Analyzing project: /path/to/tsconfig.json
 🔍 Validating all dependency containers...
+Analysed 1 file(s), 1 container(s).
 
 ❌ Validation failed — 1 error(s) found:
 
-container.ts:4:57 error NEO_MISSING_PROVIDER
+container.ts:4:70 error NEO_MISSING_PROVIDER
 Missing injection: 'ILogger' required by 'UserService' is not registered in this builder nor its parents/extends
 Dependency chain: UserService -> ILogger
 Fix: Register 'ILogger' in the same container as 'UserService', in a parent container (useContainer) or in an extended partial.
@@ -107,7 +109,7 @@ The text used to be one line per error, `<file>:<line>:<column>  [<type>]  <mess
 
 ## JSON schema
 
-`--json` prints a single JSON object to stdout instead of the human-readable format, and suppresses the `Analyzing project...` / `🔍 Validating...` lines:
+`--json` prints a single JSON object to stdout instead of the human-readable format, and suppresses the `Analyzing project...` / `🔍 Validating...` / `Analysed ...` lines:
 
 ```json
 {
@@ -120,18 +122,23 @@ The text used to be one line per error, `<file>:<line>:<column>  [<type>]  <mess
       "severity": "error",
       "file": "container.ts",
       "line": 4,
-      "column": 57,
+      "column": 70,
       "type": "missing",
       "message": "Missing injection: 'ILogger' required by 'UserService' is not registered in this builder nor its parents/extends",
+      "containerId": "Container_4c42150d",
+      "containerName": "App",
+      "containerFile": "container.ts",
       "token": "ILogger",
       "chain": ["UserService", "ILogger"],
       "hint": "Register 'ILogger' in the same container as 'UserService', in a parent container (useContainer) or in an extended partial."
     }
-  ]
+  ],
+  "filesAnalyzed": 1,
+  "containerCount": 1
 }
 ```
 
-`code`, `chain` and `hint` are fields: read them, do not parse the message. `hint` is the sentence the text report prints after `Fix:`. It is absent when the error has no code. `hint` was added without removing or renaming a field, so `schemaVersion` stays `1`. The language service plugin reports the same code at the same position, and puts the chain and the fix in the related information of the diagnostic.
+`containerName` is there only when the container has a name. `code`, `chain` and `hint` are fields: read them, do not parse the message. `hint` is the sentence the text report prints after `Fix:`. It is absent when the error has no code. `hint` was added without removing or renaming a field, so `schemaVersion` stays `1`. The language service plugin reports the same code at the same position, and puts the chain and the fix in the related information of the diagnostic.
 
 On success: `{"schemaVersion":1,"ok":true,"errorCount":0,"errors":[],"filesAnalyzed":1,"containerCount":1}`. `filesAnalyzed` is the number of root files and `containerCount` the number of containers. Adding them does not change `schemaVersion`. A fatal error before a tsconfig is read (e.g. no `tsconfig.json` found) instead produces `{"schemaVersion":1,"ok":false,"errorCount":0,"errors":[],"fatal":"<message>"}`. A fatal error after the tsconfig is read adds `filesAnalyzed` and, when the container count is known, `containerCount`.
 
@@ -172,8 +179,8 @@ An example (the versions and counts are illustrative):
 NeoSyringe doctor
 ok       typescript: typescript 5.9.3 (node_modules/typescript) satisfies ~5.9.3 || ~6.0.3 || ~7.1.2 by @djodjonx/neosyringe-plugin, ~5.9.3 || ~6.0.3 || ~7.1.2 by @djodjonx/neosyringe-cli.
 ok       binding: the compiler binding in use is typescript-classic.
-ok       neosyringe-packages: @djodjonx/neosyringe@0.3.0, @djodjonx/neosyringe-plugin@0.6.1. Read from the real path of each package: @djodjonx/neosyringe-plugin needs @djodjonx/neosyringe-core 0.6.1, resolved 0.6.1 (node_modules/.pnpm/...).
-ok       package-exports: all 12 export targets of 2 package(s) are on disk.
+ok       neosyringe-packages: @djodjonx/neosyringe@0.5.0, @djodjonx/neosyringe-plugin@0.8.0, @djodjonx/neosyringe-cli@0.6.0. Read from the real path of each package: @djodjonx/neosyringe-plugin needs @djodjonx/neosyringe-core 4.1.0, resolved 4.1.0 (node_modules/.pnpm/...); @djodjonx/neosyringe-plugin needs @djodjonx/neosyringe-ui 0.4.0, resolved 0.4.0 (node_modules/.pnpm/...); @djodjonx/neosyringe-cli needs @djodjonx/neosyringe-ui 0.4.0, resolved 0.4.0 (node_modules/.pnpm/...); @djodjonx/neosyringe-cli needs @djodjonx/neosyringe-plugin 0.8.0, resolved 0.8.0 (node_modules/.pnpm/...); @djodjonx/neosyringe-cli needs @djodjonx/neosyringe-core 4.1.0, resolved 4.1.0 (node_modules/.pnpm/...).
+ok       package-exports: all 22 export targets of 3 package(s) are on disk.
 ok       tsconfig: tsconfig.json is read (14 file(s) included).
 unknown  integration: vite.config.ts does not show a literal neoSyringePlugin.<bundler>() call (...): whether the plugin is declared is not proven.
   Fix: Write the call literally in the plugins of the config, or check a build.
