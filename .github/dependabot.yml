@@ -1,0 +1,62 @@
+# Once a month, the third-party tools of examples/ move to their current versions. The packages of the product follow
+# release-please. TypeScript and ts-patch move by hand: the product supports chosen lines of them.
+# Contract: tests/ci/dependabot.test.ts.
+version: 2
+updates:
+  # The setup examples are built with the bundlers of packages/unplugin: one pull request moves both.
+  - package-ecosystem: npm
+    directories:
+      - /
+      - /examples/setup/*
+      - /examples/shop
+    schedule:
+      interval: monthly
+    versioning-strategy: increase
+    commit-message:
+      prefix: chore
+      include: scope
+    allow:
+      - dependency-name: vite
+      - dependency-name: rollup
+      - dependency-name: rollup-plugin-esbuild
+      - dependency-name: rolldown
+      - dependency-name: webpack
+      - dependency-name: '@rspack/core'
+      - dependency-name: esbuild
+      - dependency-name: esbuild-loader
+    groups:
+      bundlers:
+        patterns: ['*']
+
+  - package-ecosystem: npm
+    directories:
+      - /examples/nestjs
+      - /examples/nuxt
+    schedule:
+      interval: monthly
+    versioning-strategy: increase
+    commit-message:
+      prefix: chore
+      include: scope
+    ignore:
+      - dependency-name: '@djodjonx/*'
+      - dependency-name: typescript
+      - dependency-name: ts-patch
+    groups:
+      frameworks:
+        patterns: ['*']
+
+  - package-ecosystem: deno
+    directories:
+      - /examples/setup/deno
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: chore
+      include: scope
+    ignore:
+      - dependency-name: '@djodjonx/*'
+      - dependency-name: typescript
+    groups:
+      deno:
+        patterns: ['*']
