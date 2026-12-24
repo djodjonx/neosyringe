@@ -254,6 +254,22 @@ describe('B10 changelog and migration', () => {
     expect(page).toContain('origin');
   });
 
+  it('B10 MG-49 row and breaking entry', () => {
+    const changelog = read('contributing/release/candidate-changelog.md');
+    const migration = read(TABLE);
+    // What a project reads to know whether it must act, and what it does.
+    const named = ['neosyringe-tsc-guard', 'tspc', 'npx ts-patch install'];
+    const entry = changelog.split('\n').filter((line) => line.startsWith('- ') && line.includes('**Breaking** [MG-49]'));
+    expect(entry).toHaveLength(1);
+    for (const name of [...named, '@djodjonx/neosyringe-plugin', 'ts-patch@3', 'ts-patch@4']) expect(entry[0], `changelog names ${name}`).toContain(name);
+    const row = migration.split('\n').filter((line) => line.startsWith('|') && line.includes('(MG-49)'));
+    expect(row).toHaveLength(1);
+    for (const name of named) expect(row[0], `migration row names ${name}`).toContain(name);
+    // The page of the site tells the same without the id.
+    const page = read('docs/guide/upgrading.md');
+    for (const name of named) expect(page, `upgrading.md names ${name}`).toContain(name);
+  });
+
   it('B10 MG-43 is a migration row and a breaking changelog entry', () => {
     const changelog = read('contributing/release/candidate-changelog.md');
     const migration = read(TABLE);
