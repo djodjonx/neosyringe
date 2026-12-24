@@ -304,6 +304,18 @@ describe('the native binding', () => {
     }
   });
 
+  it('parses a JavaScript file that names the package on TypeScript 7.1', async () => {
+    const native = await openNative();
+    try {
+      // The unplugin reads a plain .js file through parseFile: the compiler must give it a source file, not refuse it.
+      const parsed = native.parseFile('container.js', "import { defineBuilderConfig } from 'neosyringe';\nexport const container = defineBuilderConfig({ name: 'A', injections: [] });\n");
+      expect(parsed.syntax.kindOf(parsed.root)).toBe('SourceFile');
+      expect(kindsOf(parsed)).toContain('ImportDeclaration');
+    } finally {
+      native.close();
+    }
+  });
+
   it('a native session emits js and maps from overlays to a sink', async () => {
     // The sink is the only writer: the session writes nothing itself. Read as a capability the session adds, so the test runs on a base
     // that has none (the assertion on the files fails, not a call on `undefined`).

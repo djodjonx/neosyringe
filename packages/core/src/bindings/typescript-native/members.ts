@@ -17,6 +17,8 @@ export interface NativeHost {
 
 /** What a file parsed on its own is read with: no library, no imports followed, no type package. */
 const PARSE_OPTIONS = { noLib: true, noResolve: true, types: [] };
+/** The extensions a file parsed on its own is read as JavaScript with: without `allowJs` the compiler gives it no source file. */
+const JAVASCRIPT_EXTENSIONS: ReadonlySet<string> = new Set(['.js', '.jsx', '.mjs', '.cjs']);
 /** How many files parsed on their own stay readable: a tree dies with its snapshot, and the process keeps every snapshot until then. */
 const PARSED_KEPT = 64;
 /** The extensions a module resolution can take from the file it starts at: another one is read as `.ts`. */
@@ -109,7 +111,8 @@ export function createParser(host: NativeHost): { parseFile(fileName: string, te
     parseFile: (fileName, text) => {
       const name = slashes(path.resolve(fileName));
       const root = host.shared.run('binding.parseFile', { texts: new Map([[name, text]]) }, (api) => {
-        const snapshot = api.createSnapshot({ createPrograms: [{ rootFiles: [name], compilerOptions: PARSE_OPTIONS }] });
+        const compilerOptions = JAVASCRIPT_EXTENSIONS.has(path.extname(name)) ? { ...PARSE_OPTIONS, allowJs: true } : PARSE_OPTIONS;
+        const snapshot = api.createSnapshot({ createPrograms: [{ rootFiles: [name], compilerOptions }] });
         const file = snapshot.operation.createdPrograms[0]?.getSourceFile(name);
         if (file === undefined) {
           disposeSnapshot(snapshot);
