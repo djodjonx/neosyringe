@@ -64,7 +64,7 @@ export function pictureOf(nodes: readonly Node[], edges: readonly Edge[], bands:
   const grid = crowd > FREE_TRACKS ? place(nodes, drawn, bands, width, { ...sizes, gapY: sizes.gapY + (crowd - FREE_TRACKS) * TRACK }) : first;
   const { lines } = route(grid, drawn);
   const xs = [...grid.spots.values()].map(({ x }) => x);
-  const shift = xs.length === 0 ? 0 : Math.round((width - Math.min(...xs) - Math.max(...xs)) / 2);
+  const shift = Math.round((width - Math.min(...xs) - Math.max(...xs)) / 2);
   for (const spot of grid.spots.values()) spot.x += shift;
   for (const { points } of lines) for (const point of points) point[0] += shift;
   return { height: grid.height, spots: grid.spots, bands: grid.bands, lines };
