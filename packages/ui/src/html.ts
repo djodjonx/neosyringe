@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import type { SerializableGraph } from './types';
+import type { SerializableGraph, SerializableNode } from './types';
 
 let libraryText: string | undefined;
 
@@ -61,6 +61,16 @@ export function buildStandaloneHtml(graphs: SerializableGraph[]): string {
   return buildProjectHtml([{ projectName: 'Containers', graphs }]);
 }
 
+/**
+ * What a dependency the container does not hold is: `missing` when a service requires it and nobody provides it,
+ * `absent` when every service that asks for it does without, else `parent`.
+ */
+function ghostType(g: SerializableGraph, token: string): 'parent' | 'missing' | 'absent' {
+  if (!g.unresolvedDependencies?.includes(token)) return 'parent';
+  const required = g.nodes.some(n => n.dependencies.includes(token) && !n.optionalDependencies.includes(token));
+  return required ? 'missing' : 'absent';
+}
+
 /** The nodes of a container, then one ghost node per dependency the container does not hold. */
 function nodesData(g: SerializableGraph) {
   const nodeIds = new Set(g.nodes.map(n => n.tokenId));
@@ -69,7 +79,7 @@ function nodesData(g: SerializableGraph) {
     id: n.tokenId,
     label: stripHash(n.tokenId),
     lifecycle: n.lifecycle,
-    type: n.type,
+    type: n.type as SerializableNode['type'] | 'missing' | 'absent',
     isRoot: g.roots.includes(n.tokenId),
     isParent: n.type === 'parent',
   }));
@@ -80,16 +90,17 @@ function nodesData(g: SerializableGraph) {
     for (const dep of n.dependencies) {
       if (!nodeIds.has(dep) && !ghostIds.has(dep)) {
         ghostIds.add(dep);
-        nodes.push({ id: dep, label: stripHash(dep), lifecycle: 'singleton', type: 'parent', isRoot: false, isParent: true });
+        const type = ghostType(g, dep);
+        nodes.push({ id: dep, label: stripHash(dep), lifecycle: 'singleton', type, isRoot: false, isParent: type === 'parent' });
       }
     }
   }
-  return { nodes, ghosts: ghostIds.size };
+  return nodes;
 }
 
 /** What the page script reads for one container. */
 function containerData(g: SerializableGraph) {
-  const { nodes, ghosts } = nodesData(g);
+  const nodes = nodesData(g);
 
   const edges = g.nodes.flatMap(n =>
     n.dependencies.map(dep => ({
@@ -100,6 +111,7 @@ function containerData(g: SerializableGraph) {
   );
 
   const localNodes = g.nodes.filter(n => n.type !== 'parent');
+  const missing = nodes.filter(n => n.type === 'missing').length;
   return {
     name: containerDisplayName(g),
     appName: g.containerName ?? null,
@@ -112,7 +124,8 @@ function containerData(g: SerializableGraph) {
       transient: localNodes.filter(n => n.lifecycle === 'transient').length,
       factory: localNodes.filter(n => n.type === 'factory').length,
       value: localNodes.filter(n => n.type === 'value').length,
-      parent: g.nodes.filter(n => n.type === 'parent').length + ghosts,
+      parent: nodes.filter(n => n.isParent).length,
+      ...(missing > 0 ? { missing } : {}),
     },
   };
 }
@@ -175,6 +188,8 @@ const PAGE_STYLE = `  <style>
     .badge-singleton{background:#a6e3a122;color:#a6e3a1;border:1px solid #a6e3a1}
     .badge-transient{background:#89b4fa22;color:#89b4fa;border:1px solid #89b4fa}
     .badge-factory{background:#fab38722;color:#fab387;border:1px solid #fab387}
+    .badge-missing{background:#f38ba822;color:#f38ba8;border:1px dashed #f38ba8}
+    .badge-absent{background:none;color:#a6adc8;border:1px dashed #a6adc8}
     .badge-usevalue{background:#58587022;color:#a6adc8;border:1px solid #585b70}
     .detail-deps{color:#a6adc8;font-size:11px}
     .detail-close{margin-left:auto;cursor:pointer;color:#585b70;font-size:16px;background:none;border:none;padding:0 4px}
@@ -205,6 +220,7 @@ function pageBody(totalPackages: number, totalContainers: number): string {
       <div class="legend-row"><span class="dot d-fa"></span> Factory</div>
       <div class="legend-row"><span class="dot d-va"></span> useValue</div>
       <div class="legend-row" style="margin-top:6px"><span class="dot" style="background:none;border:1px dashed #585b70"></span> <span style="font-style:italic">Parent / external</span></div>
+      <div class="legend-row"><span class="dot" style="background:none;border:1px dashed #f38ba8"></span> Not registered</div>
     </div>
   </aside>
   <div class="main">
@@ -296,11 +312,17 @@ const NODE_COLORS = {
   transient:  { bg: '#89b4fa', border: '#5b9ef7', text: '#1e1e2e' },
   factory:    { bg: '#fab387', border: '#f08040', text: '#1e1e2e' },
   value:      { bg: '#6c7086', border: '#45475a', text: '#cdd6f4' },
+  missing:    { bg: '#1e1e2e', border: '#f38ba8', text: '#f38ba8' },
+  absent:     { bg: '#1e1e2e', border: '#a6adc8', text: '#a6adc8' },
 };
+
+// A dependency nobody provides. An absent one is optional: the container builds without it.
+const UNPROVIDED = { missing: 'not registered', absent: 'optional, not registered' };
 
 function nodeColor(n) {
   if (n.type === 'factory') return NODE_COLORS.factory;
   if (n.type === 'value') return NODE_COLORS.value;
+  if (UNPROVIDED[n.type]) return NODE_COLORS[n.type];
   return NODE_COLORS[n.lifecycle] || NODE_COLORS.singleton;
 }
 
@@ -389,6 +411,7 @@ const GRAPH_SCRIPT = `function buildCytoscape(container, c) {
       return { data: {
         id: n.id, label: n.label, lifecycle: n.lifecycle, type: n.type,
         isParent: n.isParent || false,
+        unprovided: UNPROVIDED[n.type] ? n.label + '\\n' + UNPROVIDED[n.type] : undefined,
         bgColor: col.bg, borderColor: col.border, textColor: col.text,
         parent: (n.isParent && hasParents) ? parentGroupId : undefined,
       }};
@@ -431,6 +454,7 @@ const GRAPH_SCRIPT = `function buildCytoscape(container, c) {
         'shape': 'round-rectangle',
       }},
       { selector: 'node[?isParent]', style: { 'border-style': 'dashed', 'border-width': 1.5, 'opacity': 0.7, 'font-style': 'italic' }},
+      { selector: 'node[unprovided]', style: { 'label': 'data(unprovided)', 'border-style': 'dashed' }},
       { selector: 'node:selected', style: { 'border-width': 3, 'border-color': '#f38ba8' } },
       { selector: 'edge', style: {
         'width': 1.5, 'line-color': '#45475a', 'target-arrow-color': '#45475a',
@@ -477,12 +501,13 @@ function openFile(path) { if (vscodeApi) vscodeApi.postMessage({ command: 'openF
 function showDetail(n) {
   document.getElementById('d-name').textContent = n.label;
   const badge = document.getElementById('d-badge');
-  const cls = n.type === 'factory' ? 'factory' : n.type === 'value' ? 'usevalue' : n.lifecycle;
+  const cls = UNPROVIDED[n.type] ? n.type : n.type === 'factory' ? 'factory' : n.type === 'value' ? 'usevalue' : n.lifecycle;
   badge.className = 'detail-badge badge-' + cls;
-  badge.textContent = n.type === 'alias' ? 'alias \u00B7 ' + cls : cls;
+  badge.textContent = UNPROVIDED[n.type] || (n.type === 'alias' ? 'alias \u00B7 ' + cls : cls);
   const outgoing = cy.edges('[source = "' + n.id + '"]').length;
   const incoming = cy.edges('[target = "' + n.id + '"]').length;
-  document.getElementById('d-deps').textContent = outgoing + ' dependenc' + (outgoing !== 1 ? 'ies' : 'y') + ' \u00B7 required by ' + incoming;
+  const needs = UNPROVIDED[n.type] ? '' : outgoing + ' dependenc' + (outgoing !== 1 ? 'ies' : 'y') + ' \u00B7 ';
+  document.getElementById('d-deps').textContent = needs + 'required by ' + incoming;
   document.getElementById('detail').classList.add('visible');
 }
 
@@ -502,7 +527,8 @@ function renderStats() {
     (s.transient  ? '<span class="stat">Transient: <b>' + s.transient + '</b></span>' : '') +
     (s.factory    ? '<span class="stat">Factories: <b>' + s.factory + '</b></span>' : '') +
     (s.value      ? '<span class="stat">useValue: <b>' + s.value + '</b></span>' : '') +
-    (s.parent     ? '<span class="stat" style="color:#585b70">From parent: <b style="color:#a6adc8">' + s.parent + '</b></span>' : '');
+    (s.parent     ? '<span class="stat" style="color:#585b70">From parent: <b style="color:#a6adc8">' + s.parent + '</b></span>' : '') +
+    (s.missing    ? '<span class="stat" style="color:#f38ba8">Not registered: <b>' + s.missing + '</b></span>' : '');
 }
 
 function selectPkg(i) { activePkg = i; activeTab = 0; render(); }

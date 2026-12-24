@@ -139,12 +139,13 @@ describe('the graph draws a dependency nobody provides', () => {
     }
   });
 
-  it('the detail of a missing dependency names no lifecycle', () => {
+  it('the detail of a missing dependency names no lifecycle and no dependency count', () => {
     const { cy, text } = draw(container({ nodes: [auditor], unresolvedDependencies: ['Audit_a1b2c3d4'] }));
     try {
       cy.getElementById('Audit_a1b2c3d4').emit('tap');
       expect(text('d-name')).toBe('Audit');
       expect(text('d-badge')).toBe('not registered');
+      expect(text('d-deps')).toBe('required by 1');
     } finally {
       cy.destroy();
     }

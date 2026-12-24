@@ -13,7 +13,7 @@ Open the file in any browser. The diagram is rendered with Cytoscape and its dag
 
 `--graph` runs next to the validation: you get the page and the usual error report in one command.
 
-Node colors show the kind of registration: green for a singleton, blue for a transient, orange for a factory and grey for a value. A solid arrow is a required dependency and a dashed arrow an optional one.
+Node colors show the kind of registration: green singleton, blue transient, orange factory, grey value. A solid arrow is a required dependency and a dashed arrow an optional one. A dashed red box: nobody provides that dependency.
 
 ## Print Mermaid
 
