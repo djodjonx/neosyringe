@@ -130,6 +130,12 @@ const CHECKOUT = 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262';
 const WINDOWS_CORE_TEST = 'pnpm --filter @djodjonx/neosyringe-core run test';
 const WINDOWS_PACKAGES_TEST = 'pnpm -r --workspace-concurrency=1 --no-bail --filter "!@djodjonx/neosyringe-core" run test';
 const WINDOWS_JOBS = ['windows-core', 'windows-packages', 'windows-e2e'];
+/** The coverage suite of ci.yml, cut by package: core alone in `test-core`, every other package in `test`. */
+const CORE_COVERAGE = 'pnpm --filter @djodjonx/neosyringe-core run test --coverage';
+const PACKAGES_COVERAGE = 'pnpm -r --workspace-concurrency=1 --filter "!@djodjonx/neosyringe-core" run test --coverage';
+const COVERAGE_JOBS = ['test', 'test-core'];
+const CODECOV = 'codecov/codecov-action@b9fd7d16f6d7d1b5d2bec1a2887e65ceed900238';
+const REQUIRED_NEEDS = ['test', 'test-core', 'test-ci', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'typescript-7-1', 'workflow-lint', 'pr-title', ...WINDOWS_JOBS, 'direct-run', 'bun', 'docs'];
 /** How the runtime jobs get TypeScript 6.0.3, which is in no lockfile entry, and the package folder their suites are given. */
 const INSTALL_TYPESCRIPT_6 = 'npm install --prefix "$RUNNER_TEMP/typescript-6" typescript@6.0.3';
 const TYPESCRIPT_6_FOLDER = '${{ runner.temp }}/typescript-6/node_modules/typescript';
@@ -165,6 +171,20 @@ function jobLines(key: string): string {
     if ((lines[at] ?? '').trim() !== '') end = at;
   }
   return `${start + 1}-${end + 1}`;
+}
+
+/** The 1-based line of ci.yml, inside the job `key`, that reads `text` once trimmed; 0 when there is none. */
+function ciLine(key: string, text: string): number {
+  const [from = 0, to = 0] = jobLines(key).split('-').map(Number);
+  const lines = readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8').split('\n');
+  return lines.findIndex((line, index) => index + 1 >= from && index + 1 <= to && line.trim() === text) + 1;
+}
+
+/** The one line of a page that holds `marker`. */
+function pageLine(file: string, marker: string): string {
+  const found = readFileSync(path.join(root, file), 'utf8').split('\n').filter((line) => line.includes(marker));
+  expect(found, `${file}: one line holds "${marker}"`).toHaveLength(1);
+  return found[0] ?? '';
 }
 
 /** What the compatibility page gets wrong about the jobs that run on windows-latest: a denial, or a step it does not name. */
@@ -271,13 +291,15 @@ describe('CI workflows', () => {
     expect(publish?.permissions['id-token']).toBe('write');
     const verifyCommands = releaseCommands();
     expect(verifyCommands).toContain('pnpm build');
-    const sourceCi = runs(loadJobs('.github/workflows/ci.yml').test!);
+    const ci = loadJobs('.github/workflows/ci.yml');
+    const sourceCi = runs(ci.test!);
     expect(sourceCi.some(command => command.includes('pnpm lint'))).toBe(true);
     expect(sourceCi).toContain('pnpm typecheck');
-    expect(sourceCi).toContain('pnpm test:coverage');
-    expect(sourceCi).toContain('pnpm test:ci');
-    expect(runs(loadJobs('.github/workflows/ci.yml').e2e!)).toContain('pnpm test:e2e');
-    for (const repeated of ['pnpm lint', 'pnpm typecheck', 'pnpm test:coverage', 'pnpm test:ci', 'pnpm test:e2e']) {
+    expect(sourceCi).toContain(PACKAGES_COVERAGE);
+    expect(runs(ci['test-core']!)).toContain(CORE_COVERAGE);
+    expect(runs(ci['test-ci']!)).toContain('pnpm test:ci');
+    expect(runs(ci.e2e!)).toContain('pnpm test:e2e');
+    for (const repeated of ['pnpm lint', 'pnpm typecheck', 'pnpm test:coverage', CORE_COVERAGE, PACKAGES_COVERAGE, 'pnpm test:ci', 'pnpm test:e2e']) {
       expect(verifyCommands).not.toContain(repeated);
     }
     expect(verifyCommands.some(command => command.includes('--measure') || command.includes('prepare-performance-baselines'))).toBe(false);
@@ -547,10 +569,10 @@ describe('CI workflows', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     const required = jobs.required;
     expect(required?.if).toBe('always()');
-    expect(required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'typescript-7-1', 'workflow-lint', 'pr-title', ...WINDOWS_JOBS, 'direct-run', 'bun', 'docs']);
+    expect(required?.needs).toEqual(REQUIRED_NEEDS);
     expect(runs(required!)).toContain('node scripts/ci/required-results.mjs');
     expect(runs(jobs['workflow-lint']!)).toContain('go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes=');
-    expect(runs(jobs.test!)).toContain('pnpm test:ci');
+    expect(runs(jobs['test-ci']!)).toContain('pnpm test:ci');
     // The check sits in the Lint step, not in a step of its own: a new line would move every line of ci.yml that the docs cite (B9 below).
     expect(runs(jobs.test!).some((command) => command.includes('node scripts/ci/no-unsafe-types.mjs --candidate-sources'))).toBe(true);
 
@@ -806,9 +828,11 @@ describe('CI workflows', () => {
   });
 
   it('B9 coverage is uploaded from Node 22', () => {
-    const test = loadJobs('.github/workflows/ci.yml').test;
-    const upload = test?.steps.find((step) => step.uses?.startsWith('codecov/codecov-action') === true);
-    expect(upload?.if).toBe('matrix.node-version == 22');
+    const jobs = loadJobs('.github/workflows/ci.yml');
+    for (const key of COVERAGE_JOBS) {
+      const upload = jobs[key]?.steps.find((step) => step.uses?.startsWith('codecov/codecov-action') === true);
+      expect(upload?.if, key).toBe('matrix.node-version == 22');
+    }
   });
 
   it('B9 no current page states a Node 20 CI matrix or floor', () => {
@@ -928,7 +952,7 @@ describe('CI workflows', () => {
 
   it('required needs every windows job and fails when one of them fails', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
-    expect(jobs.required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'typescript-7-1', 'workflow-lint', 'pr-title', ...WINDOWS_JOBS, 'direct-run', 'bun', 'docs']);
+    expect(jobs.required?.needs).toEqual(REQUIRED_NEEDS);
     const needs = jobs.required?.needs ?? [];
     const results = (override: Record<string, string>): string =>
       JSON.stringify(Object.fromEntries(needs.map((key) => [key, { result: override[key] ?? 'success' }])));
@@ -1133,6 +1157,140 @@ describe('CI workflows', () => {
   it('required.needs ends with docs', () => {
     const needs = loadJobs('.github/workflows/ci.yml').required?.needs ?? [];
     expect(needs.at(-1)).toBe('docs');
+  });
+
+  it('test:ci runs in one job, on Node 22, after the build, with no condition', () => {
+    const jobs = loadJobs('.github/workflows/ci.yml');
+    const found = Object.entries(jobs).flatMap(([key, job]) => runs(job).filter((run) => run.includes('test:ci')).map((run) => [key, run]));
+    expect(found).toEqual([['test-ci', 'pnpm test:ci']]);
+    const job = jobs['test-ci']!;
+    expect(job.if, 'job condition').toBeUndefined();
+    expect(job.continueOnError, 'job continue-on-error').toBe(false);
+    expect(job.steps.filter((step) => step.if !== undefined || step.continueOnError), 'conditional steps').toEqual([]);
+    expect(String(job.steps.find((step) => step.uses === './.github/actions/setup-node-pnpm')?.with['node-version'])).toBe('22');
+    const commands = runs(job);
+    expect(commands.indexOf('pnpm build')).toBeGreaterThanOrEqual(0);
+    expect(commands.indexOf('pnpm test:ci')).toBeGreaterThan(commands.indexOf('pnpm build'));
+  });
+
+  it('the two coverage jobs select each package once on Node 22, 24 and 26', () => {
+    const jobs = loadJobs('.github/workflows/ci.yml');
+    const covering = Object.entries(jobs).flatMap(([key, job]) => runs(job).filter((run) => /--coverage|test:coverage/.test(run)).map((run) => [key, run]));
+    expect(covering).toEqual([['test', PACKAGES_COVERAGE], ['test-core', CORE_COVERAGE]]);
+    const names = packageNames();
+    expect(names).toContain('@djodjonx/neosyringe-core');
+    for (const name of names) {
+      const selectedBy = covering.filter(([, run]) => filterSelects(run ?? '', name)).map(([key]) => key);
+      expect(selectedBy, name).toEqual([name === '@djodjonx/neosyringe-core' ? 'test-core' : 'test']);
+    }
+    const raw = rawWorkflow('.github/workflows/ci.yml').jobs as Record<string, { strategy?: unknown }>;
+    for (const key of COVERAGE_JOBS) {
+      const job = jobs[key]!;
+      expect(raw[key]?.strategy, key).toEqual({ matrix: { 'node-version': [22, 24, 26] }, 'fail-fast': false });
+      expect(job.if, `${key}: job condition`).toBeUndefined();
+      expect(job.continueOnError, `${key}: job continue-on-error`).toBe(false);
+      const setup = job.steps.find((step) => step.uses === './.github/actions/setup-node-pnpm');
+      expect(setup?.with['node-version'], key).toBe('${{ matrix.node-version }}');
+      const coverage = job.steps.find((step) => step.run === (key === 'test' ? PACKAGES_COVERAGE : CORE_COVERAGE));
+      expect([coverage?.if, coverage?.continueOnError], `${key}: coverage step`).toEqual([undefined, false]);
+      const buildAt = runs(job).indexOf('pnpm build');
+      expect(buildAt, `${key}: build`).toBeGreaterThanOrEqual(0);
+      expect(runs(job).indexOf(coverage?.run ?? ''), `${key}: coverage after the build`).toBeGreaterThan(buildAt);
+    }
+    expect(runs(jobs.test!)).toEqual([
+      'pnpm build',
+      'pnpm --filter @djodjonx/neosyringe-core exec vitest run tests/compiler',
+      'pnpm lint && node scripts/ci/no-unsafe-types.mjs --candidate-sources',
+      'pnpm typecheck',
+      PACKAGES_COVERAGE,
+    ]);
+  });
+
+  it('both coverage jobs upload to Codecov from Node 22 with no files input', () => {
+    const raw = rawWorkflow('.github/workflows/ci.yml').jobs as Record<string, { steps: Array<{ run?: string; uses?: string; if?: string; with?: unknown }> }>;
+    const uploading = Object.entries(raw).flatMap(([key, job]) => job.steps.filter((step) => step.uses?.startsWith('codecov/')).map(() => key));
+    expect(uploading).toEqual(COVERAGE_JOBS);
+    for (const key of COVERAGE_JOBS) {
+      const steps = raw[key]!.steps;
+      const at = steps.findIndex((step) => step.uses?.startsWith('codecov/'));
+      expect(steps[at]?.uses, key).toBe(CODECOV);
+      expect(steps[at]?.if, key).toBe('matrix.node-version == 22');
+      expect(steps[at]?.with, key).toEqual({ fail_ci_if_error: false });
+      expect(at, `${key}: after the coverage run`).toBeGreaterThan(steps.findIndex((step) => step.run?.endsWith(' run test --coverage')));
+    }
+  });
+
+  it('required needs every job but the informative ones, test-core and test-ci included', () => {
+    const jobs = loadJobs('.github/workflows/ci.yml');
+    const needs = jobs.required?.needs ?? [];
+    expect(needs).toContain('test-core');
+    expect(needs).toContain('test-ci');
+    const needed = Object.keys(jobs).filter((key) => !['historical-migration', 'examples', 'required'].includes(key));
+    expect([...needs].sort()).toEqual(needed.sort());
+    expect(needs.at(-1)).toBe('docs');
+    expect(jobs.required?.if).toBe('always()');
+    const run = (override: Record<string, string>) =>
+      spawnSync(process.execPath, ['scripts/ci/required-results.mjs'], {
+        cwd: root,
+        encoding: 'utf8',
+        env: { ...process.env, JOB_RESULTS: JSON.stringify(Object.fromEntries(needs.map((key) => [key, { result: override[key] ?? 'success' }]))) },
+      });
+    expect(run({}).status).toBe(0);
+    for (const key of needs) {
+      for (const result of ['failure', 'cancelled', 'skipped']) {
+        const ran = run({ [key]: result });
+        expect(ran.status, `${key} ${result}`).toBe(1);
+        expect(ran.stderr, `${key} ${result}`).toContain(`${key}=${result}`);
+      }
+    }
+  });
+
+  it('one run per pull request head, a push to main is never cancelled', () => {
+    const workflow = rawWorkflow('.github/workflows/ci.yml');
+    // A push has no pull request number: its group is its own run id, so nothing cancels or queues it.
+    expect(workflow.concurrency).toEqual({ group: 'ci-${{ github.event.pull_request.number || github.run_id }}', 'cancel-in-progress': true });
+    const on = workflow.on as { pull_request: { types: string[] } };
+    expect(on.pull_request.types).toContain('edited');
+  });
+
+  it('the pages name the jobs that run the coverage suites and test:ci', () => {
+    const compatibility = 'contributing/release/compatibility.md';
+    const ledger = JSON.parse(readFileSync(path.join(root, 'contributing/release/qualification-ledger.json'), 'utf8')) as { entries: Array<{ id: string; missing?: string }> };
+    const cite = (key: string, text: string) => `.github/workflows/ci.yml:${ciLine(key, text)}\``;
+    const packagesRun = () => cite('test', `run: ${PACKAGES_COVERAGE}`);
+    const coreRun = () => cite('test-core', `run: ${CORE_COVERAGE}`);
+    const contracts = () => cite('test-ci', 'run: pnpm test:ci');
+
+    const tested = pageLine(compatibility, '- Node 22, Node 24 and Node 26 on `ubuntu-latest`');
+    const whatRuns = pageLine(compatibility, '- What CI runs.');
+    for (const line of [tested, whatRuns]) {
+      for (const key of ['test', 'test-core', 'test-ci']) expect(line).toContain(`\`${key}\``);
+      expect(line).toContain(coreRun());
+    }
+    expect(tested).toContain(packagesRun());
+    expect(tested).toContain(contracts());
+
+    const runtime = pageLine(compatibility, '- What the runtime needs. `await using` itself');
+    expect(runtime).toContain('`test-core`');
+    expect(runtime).toContain(cite('test-core', 'node-version: [22, 24, 26]'));
+
+    const size = pageLine('contributing/benchmarks/size-budget.md', 'It runs in the required job');
+    expect(size).toContain('`test-ci`');
+
+    const coldImport = pageLine('contributing/benchmarks/G15-light-loading.md', 'The cold-import test loads the plugin');
+    expect(coldImport).toContain('`test-ci`');
+    expect(coldImport).toContain('Node 22 only');
+    expect(coldImport).not.toContain('Node 22, 24 and 26');
+
+    const composition = pageLine('contributing/release/qualification.md', 'The proof `integration-composition` runs');
+    expect(composition).toContain('`test-core`');
+    expect(composition).toContain(coreRun());
+
+    const unit = ledger.entries.find((entry) => entry.id === 'unit')?.missing ?? '';
+    expect(unit).toContain('`test-core`');
+    expect(unit).toContain('`test`');
+    expect(unit).toContain(`.github/workflows/ci.yml:${ciLine('test-core', `run: ${CORE_COVERAGE}`)}`);
+    expect(unit).toContain(`.github/workflows/ci.yml:${ciLine('test', `run: ${PACKAGES_COVERAGE}`)}`);
   });
 
   it('pr-title push step passes --push to the script', () => {
