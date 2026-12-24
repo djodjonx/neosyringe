@@ -54,6 +54,7 @@ The plugin reads your compiler options from a `tsconfig.json`: the one its `proj
 - [TypeScript alone (tsc)](/guide/setup/tsc)
 - [Bun](/guide/setup/bun)
 - [Deno](/guide/setup/deno)
+- [Development tools](/guide/setup/development)
 
 ## Next
 

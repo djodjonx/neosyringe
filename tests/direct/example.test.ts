@@ -411,8 +411,9 @@ console.log(container.resolve(Command).name());
 
           rewrite(directory, 'src/main.ts', "createUser('John Doe')", "createUser('Jane Doe')");
 
-          await watcher.printed('[LOG] Creating user: Jane Doe');
-          expect(watcher.output()).toContain("name: 'Jane Doe'");
+          // The user is printed after the log line: wait for it.
+          await watcher.printed("name: 'Jane Doe'");
+          expect(watcher.output()).toContain('[LOG] Creating user: Jane Doe');
         } finally {
           await watcher.stop();
         }
