@@ -123,12 +123,17 @@ const TEMPLATE: Record<string, string> = {
     'const mode = process.argv[2];',
     "const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' });",
     "const served = async (url) => (await server.transformRequest(url)).code;",
-    '/** `app` is the module that holds the script: `App.vue`, or for `tsx` the script module it imports. */',
+    '/** The module that holds the script, in one environment: `App.vue`, or for `tsx` the script module it imports. */',
+    'async function scriptOf(environment) {',
+    "  const code = async (url) => (await server.environments[environment].transformRequest(url)).code;",
+    "  const main = await code('/src/App.vue');",
+    // The browser code imports with `from "…"`, the SSR code with a call. After an update the url starts with a timestamp.
+    '  const url = /"(\\/src\\/App\\.vue\\?[^"]*type=script[^"]*)"/.exec(main)?.[1];',
+    '  return { code: url === undefined ? main : await code(url), url };',
+    '}',
     'async function snapshot() {',
-    "  const main = await served('/src/App.vue');",
-    // After an update the url starts with a timestamp: `App.vue?t=1&vue&type=script…`.
-    '  const script = /from "(\\/src\\/App\\.vue\\?[^"]*type=script[^"]*)"/.exec(main)?.[1];',
-    "  return { app: script === undefined ? main : await served(script), script, container: await served('/src/di/container.ts') };",
+    "  const [client, ssr] = [await scriptOf('client'), await scriptOf('ssr')];",
+    "  return { app: client.code, script: client.url, ssr: ssr.code, container: await served('/src/di/container.ts') };",
     '}',
     '/** Writes the file, then asks until the watcher made the server answer something else, for 20 s at most. */',
     'async function edit(file, text, done) {',
@@ -156,7 +161,7 @@ const TEMPLATE: Record<string, string> = {
     "    result.two = await edit('src/App.vue', source.replace('title one', 'title three'), ({ app }) => app.includes('title three'));",
     "    const id = (code) => /IGreeter_[0-9a-f]+/.exec(code)?.[0];",
     '    const before = id(result.two.container);',
-    "    result.moved = await edit('src/types.ts', \"export type { IGreeter } from './b';\\n\", ({ app, container }) => id(container) !== before && id(app) === id(container));",
+    "    result.moved = await edit('src/types.ts', \"export type { IGreeter } from './b';\\n\", ({ app, ssr, container }) => id(container) !== before && id(app) === id(container) && id(ssr) === id(container));",
     '  }',
     "  writeFileSync('dev.json', JSON.stringify(result));",
     '} finally {',
@@ -223,6 +228,8 @@ interface Served {
   app: string;
   /** The url of the script module of the component, when it has one of its own. */
   script?: string;
+  /** What the SSR environment serves for `app`. */
+  ssr?: string;
   container: string;
 }
 
@@ -334,6 +341,8 @@ describe('the official Vue template on the packed packages of the commit', () =>
       expect(expectServed(two!, lang), lang).toBe(before);
       // `types.ts` now re-exports the interface of `b.ts`: `App.vue` did not change, the id it is served with did.
       expect(expectServed(moved!, lang), lang).not.toBe(before);
+      // Vite tells the plugin about a changed file in the browser environment alone: SSR must follow too.
+      expectServed({ ...moved!, app: moved!.ssr! }, `${lang}, ssr`);
     }
   });
 });
