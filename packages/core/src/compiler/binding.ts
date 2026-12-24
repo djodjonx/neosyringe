@@ -8,6 +8,8 @@ import type { CompilerSession, SessionOptions } from './session';
 export interface SourceFiles {
   read(fileName: string): string | undefined;
   exists(fileName: string): boolean;
+  /** Asked by the native binding, whose process looks at no file of a folder that is not there. Absent: the process reads the disk. */
+  directoryExists?(directoryName: string): boolean;
 }
 
 /** One tsconfig, read. `options` is the compiler's own object: only the binding that read it opens it. */
