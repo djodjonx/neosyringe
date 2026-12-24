@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { CatsService } from '../src/domain/cats.service';
-import type { ICatRepository } from '../src/domain/i-cat-repository';
-import type { Cat } from '../src/domain/cat.entity';
+import { CatsService } from '../src/domain/cats.service.js';
+import type { ICatRepository } from '../src/domain/i-cat-repository.js';
+import type { Cat } from '../src/domain/cat.entity.js';
 
 // Minimal in-memory stub — no mocking framework needed
 class StubCatRepository implements ICatRepository {

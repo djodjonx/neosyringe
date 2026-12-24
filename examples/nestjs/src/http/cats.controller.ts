@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Post } from '@nestjs/common';
-import { CatsService } from '../domain/cats.service';
-import { CreateCatDto } from './dto/create-cat.dto';
+import { CatsService } from '../domain/cats.service.js';
+import { CreateCatDto } from './dto/create-cat.dto.js';
 
 @Controller('cats')
 export class CatsController {

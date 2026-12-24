@@ -1,6 +1,6 @@
-import { Cat } from './cat.entity';
-import type { CreateCatInput } from './cat.entity';
-import type { ICatRepository } from './i-cat-repository';
+import { Cat } from './cat.entity.js';
+import type { CreateCatInput } from './cat.entity.js';
+import type { ICatRepository } from './i-cat-repository.js';
 
 export class CatsService {
   constructor(private readonly repository: ICatRepository) {}

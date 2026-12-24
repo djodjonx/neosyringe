@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
-import { container } from './container';
-import { CatsService } from '../domain/cats.service';
+import { container } from './container.js';
+import { CatsService } from '../domain/cats.service.js';
 
 @Module({
   providers: [

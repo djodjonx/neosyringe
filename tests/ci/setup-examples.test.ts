@@ -242,6 +242,30 @@ const EXPECTED_BINDING = process.env.NEOSYRINGE_EXPECT_BINDING;
 const NATIVE = EXPECTED_BINDING === 'typescript-native';
 const BUILT = EXAMPLES;
 
+/** `ts-patch install -s` on `typescript`, a copy: ts-patch writes into the folder it is given. */
+function patchCopy(typescript: string, cwd: string): void {
+  const patched = run(process.execPath, [path.join(modules('ts-patch'), 'bin/ts-patch.js'), 'install', '-s', '--no-cache', '--dir', typescript], cwd);
+  expect(patched.status, `ts-patch install\n${patched.stdout}\n${patched.stderr}`).toBe(0);
+}
+
+const patchedCopies = new Map<string, string>();
+
+/**
+ * A patched copy of the TypeScript of `source`, made once: what a workspace links as `typescript`. The plugin resolves it, and
+ * `neosyringe-tsc-guard` stops an unpatched one; the repository's `node_modules` stays unpatched.
+ */
+function patchedTypescript(source: string): string {
+  const known = patchedCopies.get(source);
+  if (known !== undefined) return known;
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'neosyringe-setup-examples-typescript-')));
+  otherWorkspaces.push(dir);
+  const copy = path.join(dir, 'typescript');
+  cpSync(source, copy, { recursive: true, dereference: true });
+  patchCopy(copy, dir);
+  patchedCopies.set(source, copy);
+  return copy;
+}
+
 /** The toolchains linked from this repository, by package name. TypeScript is the repository's own, copied into the tsc project. */
 function linkedToolchains(): Record<string, string> {
   return {
@@ -258,7 +282,8 @@ function linkedToolchains(): Record<string, string> {
   };
 }
 
-function workspaceInput(dir: string, typescript?: string): WorkspaceInput {
+/** `typescript`, the repository's own by default, is linked as a patched copy; 7.1.2 takes no ts-patch and is linked as it is. */
+function workspaceInput(dir: string, typescript: string = linkedToolchains().typescript ?? ''): WorkspaceInput {
   const prefixes: Record<string, string> = {
     neosyringe: 'djodjonx-neosyringe-0',
     core: 'djodjonx-neosyringe-core-',
@@ -277,7 +302,7 @@ function workspaceInput(dir: string, typescript?: string): WorkspaceInput {
       '@djodjonx/neosyringe-cli': archive('cli'),
       '@djodjonx/neosyringe-plugin': archive('unplugin'),
     },
-    linked: typescript === undefined ? linkedToolchains() : { ...linkedToolchains(), typescript },
+    linked: { ...linkedToolchains(), typescript: versionOf(typescript).startsWith('7.') ? typescript : patchedTypescript(typescript) },
     workspaces: ['packages/*'],
   };
 }
@@ -321,8 +346,7 @@ function outputOf(dist: string): string {
 function patchTypescript(project: string, source: string): void {
   const copy = path.join(project, 'node_modules/typescript');
   cpSync(source, copy, { recursive: true, dereference: true });
-  const patched = run(process.execPath, [path.join(modules('ts-patch'), 'bin/ts-patch.js'), 'install', '-s', '--no-cache', '--dir', copy], project);
-  expect(patched.status, `ts-patch install\n${patched.stdout}\n${patched.stderr}`).toBe(0);
+  patchCopy(copy, project);
   mkdirSync(path.join(project, 'node_modules/.bin'), { recursive: true });
   symlinkSync('../typescript/bin/tsc', path.join(project, 'node_modules/.bin/tsc'));
   expect(realpathSync(path.join(project, 'node_modules/.bin/tsc'))).toBe(realpathSync(path.join(copy, 'bin/tsc')));

@@ -194,6 +194,32 @@ describe('golden corpus', () => {
     expect(misses, 'corpus misses').toEqual([]);
   });
 
+  // The NestJS example is an ES module: its imports name `.js` files, and the case still holds the `.ts` files behind them.
+  it('NestJS case keeps five files', () => {
+    const golden = goldenCases().find((item) => item.name === 'nestjs-src-di-container');
+    const files = [
+      'di/container.ts',
+      'domain/cat.entity.ts',
+      'domain/cats.service.ts',
+      'domain/i-cat-repository.ts',
+      'infrastructure/in-memory-cat.repository.ts',
+    ];
+    expect([...(golden?.closure ?? [])].sort()).toEqual(files.map((file) => `examples/nestjs/src/${file}`));
+    if (golden === undefined) return;
+    let imports = 0;
+    for (const file of files) {
+      const text = readFileSync(path.join(sourceDirOf(golden), file), 'utf8');
+      for (const match of text.matchAll(/^import\b[^\n]*\bfrom '(\.{1,2}\/[^'\n]*)';$/gm)) {
+        const specifier = match[1] ?? '';
+        imports += 1;
+        expect(specifier, `${file}: ${specifier}`).toMatch(/\.js$/);
+        expect(files, `${file}: ${specifier}`).toContain(path.posix.join(path.posix.dirname(file), specifier.replace(/\.js$/, '.ts')));
+      }
+    }
+    expect(imports, 'the case imports its own files').toBeGreaterThanOrEqual(4);
+    expect(readFileSync(stored(golden, 'diagnostics.json'), 'utf8').trim()).toBe('[]');
+  });
+
   // The container of the Deno example imports with `.ts`: its case holds what it imports, like the one of Bun.
   it('the Bun and Deno containers are cases of the corpus', () => {
     const cases = goldenCases();

@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
-import { CatsController } from './cats.controller';
-import { NeoSyringeModule } from '../di/neosyringe.module';
+import { CatsController } from './cats.controller.js';
+import { NeoSyringeModule } from '../di/neosyringe.module.js';
 
 @Module({
   imports: [NeoSyringeModule],

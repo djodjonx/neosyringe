@@ -4,8 +4,8 @@
     "sources/nestjs-src-di-container/di/container.ts"
   ],
   "names": [],
-  "mappings": "AAAA,SAAS,qBAAqB,eAAe,OAAO,SAAS;AAC7D,OAAO,OAAO,iBAAiB,SAAS,OAAO,EAAE,IAAI;AACrD,SAAS,wBAAwB,SAAS,eAAe,GAAG,OAAO,IAAI;AACvE,SAAS,cAAc,SAAS,OAAO,KAAK;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAE5C,OAAO,MAAM,iLAMX",
+  "mappings": "AAAA,SAAS,qBAAqB,eAAe,OAAO,SAAS;AAC7D,OAAO,OAAO,iBAAiB,SAAS,OAAO,EAAE,IAAI,WAAW;AAChE,SAAS,wBAAwB,SAAS,eAAe,GAAG,OAAO,IAAI,WAAW;AAClF,SAAS,cAAc,SAAS,OAAO,KAAK,QAAQ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAEpD,OAAO,MAAM,iLAMX",
   "sourcesContent": [
-    "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';\nimport type { ICatRepository } from '../domain/i-cat-repository';\nimport { InMemoryCatRepository } from '../infrastructure/in-memory-cat.repository';\nimport { CatsService } from '../domain/cats.service';\n\nexport const container = defineBuilderConfig({\n  name: 'CatsContainer',\n  injections: [\n    { token: useInterface<ICatRepository>(), provider: InMemoryCatRepository },\n    { token: CatsService },\n  ],\n});\n"
+    "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';\nimport type { ICatRepository } from '../domain/i-cat-repository.js';\nimport { InMemoryCatRepository } from '../infrastructure/in-memory-cat.repository.js';\nimport { CatsService } from '../domain/cats.service.js';\n\nexport const container = defineBuilderConfig({\n  name: 'CatsContainer',\n  injections: [\n    { token: useInterface<ICatRepository>(), provider: InMemoryCatRepository },\n    { token: CatsService },\n  ],\n});\n"
   ]
 }
