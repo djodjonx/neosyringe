@@ -381,7 +381,8 @@ export const c = defineBuilderConfig({
 });
 
 export async function run() {
-  const value = c.resolve(Base) instanceof Impl;
+  const first = c.resolve(Base);
+  const value = first instanceof Impl && c.resolve(Base) === first;
   await c.destroy();
   return value;
 }
