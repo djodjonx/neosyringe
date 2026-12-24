@@ -19,6 +19,11 @@ export interface SerializableGraph {
   multiNodes?: SerializableMultiRegistration[];
   /** Parent registrations borrowed by this container. `containerId` is the parent containerKey. */
   borrowedRegistrations?: SerializableBorrowedRegistration[];
+  /**
+   * Tokens a registration of this container asks for and nobody provides: no registration here, no parent. An optional
+   * dependency is listed too. Absent in a graph written before this field: whether a parent provides a token is unknown.
+   */
+  unresolvedDependencies?: string[];
   /** Why each registration is kept, read from the analyzer. Absent when the graph recorded none. Causes and paths only: no size. */
   retention?: SerializableRetentionEntry[];
   /** The stable diagnostics of this container. Same `code` and `severity` as the CLI JSON and the LSP. */

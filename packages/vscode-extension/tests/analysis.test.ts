@@ -208,6 +208,27 @@ it('analyseProject lists the analyzer errors of a project and still returns its 
   }]);
 }, 20_000);
 
+it('analyseProject tells a dependency the parent provides from one nobody provides', () => {
+  const root = temp('neo-unresolved-');
+  const tsconfig = project(root, [
+    "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+    'export class Pool {}',
+    'export class Audit {}',
+    'export class Service { constructor(public readonly pool: Pool, public readonly audit: Audit) {} }',
+    'export const app = defineBuilderConfig({ injections: [{ token: Pool }] });',
+    'export const requests = defineBuilderConfig({ useContainer: app, injections: [{ token: Service }] });',
+    '',
+  ].join('\n'));
+  const result = analyseProject(tsconfig, root);
+  expect('error' in result).toBe(false);
+  if ('error' in result) return;
+  const unresolved = result.graphs.map((graph) => [
+    graph.exportedVariableName,
+    graph.unresolvedDependencies?.map((token) => token.replace(/_[a-f0-9]{8}$/, '')),
+  ]);
+  expect(unresolved).toEqual([['app', []], ['requests', ['Audit']]]);
+}, 20_000);
+
 it('analyseProject lists no error for a clean project', () => {
   const root = temp('neo-clean-');
   const tsconfig = project(root, DATE_CONTAINER);
