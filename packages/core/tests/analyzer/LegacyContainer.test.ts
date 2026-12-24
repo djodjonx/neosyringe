@@ -564,28 +564,35 @@ describe('a declared entry that is not a class generated code can name', () => {
   it('refuses a single parameter of a token that only has multi registrations', () => {
     const multi = '{ token: useInterface<ILog>(), provider: A, multi: true }';
     const head = `${IMPORTS}${PORT}export class A implements ILog { log() {} }\n${DECLARE_PORT}`;
-    const cases: [string, string][] = [
-      ['interface', `${head}export class S { constructor(readonly log: ILog) {} }
-        export const app = defineBuilderConfig({ useContainer: legacy, injections: [${multi}, { token: S }] });`],
-      ['interface, partial', `${head}export class S { constructor(readonly log: ILog) {} }
-        const part = definePartialConfig({ injections: [${multi}] });
-        export const app = defineBuilderConfig({ useContainer: legacy, extends: [part], injections: [{ token: S }] });`],
-      ['class', `${IMPORTS}export class Log { n = 1 }
-        const legacy = declareContainerTokens<{ Log: Log }>({});
-        export class S { constructor(readonly log: Log) {} }
-        export const app = defineBuilderConfig({ useContainer: legacy, injections: [{ token: Log, multi: true }, { token: S }] });`],
-    ];
+    const log = `${IMPORTS}export class Log { n = 1 }\nconst legacy = declareContainerTokens<{ Log: Log }>({});\n`;
+    const ofLog = '{ token: Log, multi: true }';
+    const cases: [string, string][] = [];
+    // An optional parameter is read like a required one: the generated read of a multi token throws.
+    for (const mark of ['', '?']) {
+      const taking = (type: string): string => `export class S { constructor(readonly log${mark}: ${type}) {} }\n`;
+      cases.push(
+        [`class${mark}`, `${log}${taking('Log')}
+          export const app = defineBuilderConfig({ useContainer: legacy, injections: [${ofLog}, { token: S }] });`],
+        [`class${mark}, taken in the partial of the multi`, `${log}${taking('Log')}
+          const part = definePartialConfig({ injections: [${ofLog}, { token: S }] });
+          export const app = defineBuilderConfig({ useContainer: legacy, extends: [part], injections: [] });`],
+        [`class${mark}, child of the declared container`, `${log}${taking('Log')}
+          const parent = defineBuilderConfig({ useContainer: legacy, injections: [] });
+          export const app = defineBuilderConfig({ useContainer: parent, injections: [${ofLog}, { token: S }] });`],
+        [`interface${mark}`, `${head}${taking('ILog')}
+          export const app = defineBuilderConfig({ useContainer: legacy, injections: [${multi}, { token: S }] });`],
+        [`interface${mark}, multi in a partial`, `${head}${taking('ILog')}
+          const part = definePartialConfig({ injections: [${multi}] });
+          export const app = defineBuilderConfig({ useContainer: legacy, extends: [part], injections: [{ token: S }] });`],
+      );
+    }
     for (const [name, app] of cases) {
       const found = refusals(project({ 'app.ts': app }));
       expect(found.map((error) => error.code), name).toEqual(['NEO_MULTI_REQUIRES_RESOLVE_ALL']);
-      expect(found[0]?.message, name).toMatch(/parameter 'log' of 'S'[\s\S]*out of declareContainerTokens/);
+      // A partial refuses its own required parameter alone, and it does not see the declaration.
+      const alone = name === 'class, taken in the partial of the multi';
+      expect(found[0]?.message, name).toMatch(alone ? /parameter 'log' of 'S'/ : /parameter 'log' of 'S'[\s\S]*out of declareContainerTokens/);
     }
-    // An optional parameter is read from the old container too, which has no key for an interface.
-    const optional = refusals(project({
-      'app.ts': `${head}export class S { constructor(readonly log?: ILog) {} }
-        export const app = defineBuilderConfig({ useContainer: legacy, injections: [${multi}, { token: S }] });`,
-    }));
-    expectRefused(optional, [["'ILog'", "'S'", "parameter 'log'"]]);
   });
 
   it('names a relative declaration file by a path on a Windows drive', () => {
