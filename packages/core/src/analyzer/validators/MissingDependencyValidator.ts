@@ -1,6 +1,8 @@
 import type { ts } from '../shared/plainFacts';
 import type { Syntax, SourceFileRef } from '../../compiler';
 import type { LocatedError, ConfigGraph, TokenId } from '../types';
+import type { DeclaredEntry } from '../shared/plainFacts';
+import type { ServiceDefinition } from '../../model/graph';
 import type { AnalysisContext } from '../../model/analysisContext';
 import type { IValidator, ValidationContext } from './Validator';
 import type { IErrorFormatter } from '../errors/ErrorFormatter';
@@ -171,7 +173,11 @@ export class MissingDependencyValidator implements IValidator {
   validate(config: ConfigGraph, context: ValidationContext): LocatedError[] {
     const errors: LocatedError[] = [];
 
+    const declared = this.declaredEntries(config, context.allConfigs, new Set());
     const availableTokens = this.collectAvailableTokens(config, context);
+    // A declared entry is provided through a NeoSyringe parent too.
+    for (const tokenId of declared.keys()) availableTokens.add(tokenId);
+    errors.push(...this.declaredEntryErrors(config, context.allConfigs, declared, availableTokens));
     const multiOnly = this.multiOnlyTokens(config, context);
 
     const checkInfo = (info: import('../types').InjectionInfo) => {
@@ -257,6 +263,91 @@ export class MissingDependencyValidator implements IValidator {
     }
 
     return errors;
+  }
+
+  /**
+   * The `declareContainerTokens` entries a builder reads from the old container: its own, or those of the NeoSyringe
+   * parents above it. A token one of them registers is read from that parent. A closed parent gives its roots only.
+   */
+  private declaredEntries(
+    config: ConfigGraph,
+    allConfigs: Map<string, ConfigGraph>,
+    seen: Set<string>,
+  ): Map<TokenId, DeclaredEntry> {
+    if (config.type !== 'builder') return new Map();
+    if (config.useContainerKind === 'declared') return new Map(config.legacyParentEntries);
+    const key = config.useContainerKind === 'config' ? config.useContainerKey : undefined;
+    const parent = key === undefined ? undefined : allConfigs.get(key);
+    if (key === undefined || !parent || parent.optimizationMode === 'closed' || seen.has(key)) return new Map();
+    seen.add(key);
+    const entries = this.declaredEntries(parent, allConfigs, seen);
+    for (const tokenId of this.registeredTokens(parent, allConfigs)) entries.delete(tokenId);
+    return entries;
+  }
+
+  /** What a builder registers itself, in its own lists and in those of the partials it extends. */
+  private registeredTokens(config: ConfigGraph, allConfigs: Map<string, ConfigGraph>): Set<TokenId> {
+    const sources = [config, ...this.extendedPartials(config, allConfigs).map(({ partial }) => partial)];
+    return new Set(sources.flatMap((source) => [...source.localInjections.keys(), ...(source.multiInjections?.keys() ?? [])]));
+  }
+
+  /**
+   * One error per take of a declared entry the old container cannot be asked for: a constructor parameter, a factory
+   * dependency or an alias target, of the builder or of a partial it extends. An entry only resolved is not taken.
+   */
+  private declaredEntryErrors(
+    config: ConfigGraph,
+    allConfigs: Map<string, ConfigGraph>,
+    declared: ReadonlyMap<TokenId, DeclaredEntry>,
+    available: Set<TokenId>,
+  ): LocatedError[] {
+    if (declared.size === 0) return [];
+    const errors: LocatedError[] = [];
+    // The generated code of the partials goes in the file of the builder too.
+    const file = this.syntax.fileNameOf(config.sourceFile);
+    const own = this.registeredTokens(config, allConfigs);
+    for (const input of config.scopeInputs ?? []) own.add(input.tokenId);
+    const sources = [config, ...this.extendedPartials(config, allConfigs).map(({ partial }) => partial)];
+    for (const source of sources) {
+      for (const info of [...source.localInjections.values(), ...[...(source.multiInjections?.values() ?? [])].flat()]) {
+        for (const take of this.takesOf(info.definition, available)) {
+          const entry = own.has(take.tokenId) ? undefined : declared.get(take.tokenId);
+          const why = entry && declaredRefusalOf(entry, file);
+          if (!entry || why === undefined) continue;
+          errors.push({
+            type: 'unsupported',
+            code: 'NEO_TOKEN_UNSUPPORTED',
+            message:
+              `NEO_TOKEN_UNSUPPORTED: ${take.by} '${entry.name}', ${why} ` +
+              `Take '${entry.name}' out of declareContainerTokens and register it with a factory (useFactory: true) ` +
+              `that reads the old container.`,
+            node: findTokenAssignment(this.syntax, info.node) ?? info.node,
+            sourceFile: source.sourceFile,
+            context: { tokenText: take.tokenId, reason: 'declared-entry' },
+          });
+        }
+      }
+    }
+    return errors;
+  }
+
+  /** The tokens a registration takes, each with the words that name who takes it. */
+  private takesOf(definition: ServiceDefinition, available: Set<TokenId>): { tokenId: TokenId; by: string }[] {
+    const name = getSimpleName(definition.tokenId);
+    if (definition.type === 'alias') {
+      const target = definition.aliasTarget?.tokenId;
+      return target === undefined ? [] : [{ tokenId: target, by: `alias '${name}' (useExisting) targets` }];
+    }
+    if (definition.type === 'factory') {
+      return this.dependencyAnalyzer
+        .getRequiredDependencies(definition)
+        .map((tokenId) => ({ tokenId, by: `the dependencies of the factory of '${name}' take` }));
+    }
+    // An optional parameter is read from the old container too.
+    const consumer = consumerNameOf(definition, this.dependencyAnalyzer.implementationNameOf(definition));
+    return this.dependencyAnalyzer
+      .edgesFor(definition, available)
+      .map((edge) => ({ tokenId: edge.tokenId, by: `constructor parameter '${edge.paramName}' of '${consumer}' takes` }));
   }
 
   /** One error per required parameter of the registration whose token is multi-only. At the `token` property. */
@@ -436,4 +527,12 @@ export class MissingDependencyValidator implements IValidator {
     }
     return undefined;
   }
+}
+
+/** Why generated code of `file` cannot hand the old container this entry, or `undefined` when it can. */
+function declaredRefusalOf(entry: DeclaredEntry, file: string): string | undefined {
+  if (entry.refusal === 'not-a-class') return 'an interface or a type, not a class: the old container gets no key for it.';
+  if (entry.refusal === 'generic') return 'an instance of a generic class: the old container has one class for every instance.';
+  if (entry.importedBy || entry.localFile === file) return undefined;
+  return 'a class that generated code cannot import: no module exports it as a value (an export from its module keeps the entry).';
 }

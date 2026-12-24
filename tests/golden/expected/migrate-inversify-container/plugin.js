@@ -41,8 +41,12 @@ interface Database {
   query(sql: string): string[];
 }
 
+class HealthService {
+  constructor(readonly connection: DatabaseConnection) {} // a declared class: the InversifyJS instance itself
+}
+
 class ReportService {
-  constructor(private db: Database) {} // an InversifyJS instance, given by the factory below
+  constructor(private db: Database) {} // an interface: the factory below reads it from InversifyJS
 
   render(table: string): string {
     return this.db.query(`select * from ${table}`).join(', ');
@@ -53,38 +57,38 @@ class ReportService {
 
 
 
-type __NeoToken_24bee58ab91245688d18dea5<T> =
+type __NeoToken_ff7ea28a380c35735ed9def8<T> =
   | (new (...args: never[]) => T)
   | { __brand: 'InterfaceToken'; __type: T }
   | { __brand: 'PropertyToken'; __type: T; __class: unknown; __name: string };
-type __NeoValues_24bee58ab91245688d18dea5<T extends readonly __NeoToken_24bee58ab91245688d18dea5<unknown>[]> = {
-  -readonly [K in keyof T]: T[K] extends __NeoToken_24bee58ab91245688d18dea5<infer V> ? V : never;
+type __NeoValues_ff7ea28a380c35735ed9def8<T extends readonly __NeoToken_ff7ea28a380c35735ed9def8<unknown>[]> = {
+  -readonly [K in keyof T]: T[K] extends __NeoToken_ff7ea28a380c35735ed9def8<infer V> ? V : never;
 };
-type __NeoOverrideEntry_24bee58ab91245688d18dea5 = readonly [__NeoToken_24bee58ab91245688d18dea5<unknown>, () => unknown];
-type __NeoOverrideInvalid_24bee58ab91245688d18dea5<E> = E extends __NeoOverrideEntry_24bee58ab91245688d18dea5
-  ? [ReturnType<E[1]>] extends [E[0] extends __NeoToken_24bee58ab91245688d18dea5<infer V> ? V : never] ? never : E
+type __NeoOverrideEntry_ff7ea28a380c35735ed9def8 = readonly [__NeoToken_ff7ea28a380c35735ed9def8<unknown>, () => unknown];
+type __NeoOverrideInvalid_ff7ea28a380c35735ed9def8<E> = E extends __NeoOverrideEntry_ff7ea28a380c35735ed9def8
+  ? [ReturnType<E[1]>] extends [E[0] extends __NeoToken_ff7ea28a380c35735ed9def8<infer V> ? V : never] ? never : E
   : E;
-type __NeoOverrideGuard_24bee58ab91245688d18dea5<E extends readonly __NeoOverrideEntry_24bee58ab91245688d18dea5[]> =
-  [{ [K in keyof E]: [__NeoOverrideInvalid_24bee58ab91245688d18dea5<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
+type __NeoOverrideGuard_ff7ea28a380c35735ed9def8<E extends readonly __NeoOverrideEntry_ff7ea28a380c35735ed9def8[]> =
+  [{ [K in keyof E]: [__NeoOverrideInvalid_ff7ea28a380c35735ed9def8<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
 
-interface NeoLegacyParent_24bee58ab91245688d18dea5 {
+interface NeoLegacyParent_ff7ea28a380c35735ed9def8 {
   resolve?(token: unknown): unknown;
   resolveAll?(token: unknown): unknown;
   initialize?(): unknown;
 }
 
-class NeoServiceNotFoundError_24bee58ab91245688d18dea5 extends Error {
+class NeoServiceNotFoundError_ff7ea28a380c35735ed9def8 extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 
 // -- Container --
-class NeoContainer_24bee58ab91245688d18dea5 {
-  static __neoInstalled?: typeof NeoContainer_24bee58ab91245688d18dea5;
+class NeoContainer_ff7ea28a380c35735ed9def8 {
+  static __neoInstalled?: typeof NeoContainer_ff7ea28a380c35735ed9def8;
   private instances = new Map<unknown, unknown>();
   private static readonly __neoNoListeners = new Set<(token: unknown, instance: unknown) => void>();
   private static readonly __neoNoOverrides = new Map<unknown, () => unknown>();
-  private overrides: Map<unknown, () => unknown> = NeoContainer_24bee58ab91245688d18dea5.__neoNoOverrides;
-  private resolveListeners: Set<(token: unknown, instance: unknown) => void> = NeoContainer_24bee58ab91245688d18dea5.__neoNoListeners;
+  private overrides: Map<unknown, () => unknown> = NeoContainer_ff7ea28a380c35735ed9def8.__neoNoOverrides;
+  private resolveListeners: Set<(token: unknown, instance: unknown) => void> = NeoContainer_ff7ea28a380c35735ed9def8.__neoNoListeners;
   private _failure?: unknown;
   private _closed = false;
   private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } | undefined = undefined;
@@ -132,9 +136,19 @@ class NeoContainer_24bee58ab91245688d18dea5 {
     this.notifyResolve(ReportService, __neoValue);
     return __neoValue;
   }
+  
+  private $c(): InstanceType<typeof HealthService> {
+    let __neoValue: InstanceType<typeof HealthService> = this.instances.get(HealthService) as InstanceType<typeof HealthService>;
+    if (__neoValue === undefined) {
+      __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof HealthService>[0]>(DatabaseConnection); const __neoBuilt = new HealthService(__neoArg0); if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
+      this.instances.set(HealthService, __neoValue);
+    }
+    this.notifyResolve(HealthService, __neoValue);
+    return __neoValue;
+  }
 
   constructor(
-    private legacy?: NeoLegacyParent_24bee58ab91245688d18dea5[],
+    private legacy?: NeoLegacyParent_ff7ea28a380c35735ed9def8[],
     private name: string = 'NeoContainer'
   ) {}
 
@@ -174,11 +188,11 @@ class NeoContainer_24bee58ab91245688d18dea5 {
     return undefined;
   }
 
-  private static __neoIdleSignal?: NeoContainer_24bee58ab91245688d18dea5Signal;
+  private static __neoIdleSignal?: NeoContainer_ff7ea28a380c35735ed9def8Signal;
 
-  private _neoSignal(): NeoContainer_24bee58ab91245688d18dea5Signal {
-    const __neoNative = (globalThis as { AbortController?: new () => { readonly signal: NeoContainer_24bee58ab91245688d18dea5Signal } }).AbortController;
-    return NeoContainer_24bee58ab91245688d18dea5.__neoIdleSignal ??= __neoNative !== undefined ? new __neoNative().signal : { aborted: false, addEventListener() {}, removeEventListener() {} };
+  private _neoSignal(): NeoContainer_ff7ea28a380c35735ed9def8Signal {
+    const __neoNative = (globalThis as { AbortController?: new () => { readonly signal: NeoContainer_ff7ea28a380c35735ed9def8Signal } }).AbortController;
+    return NeoContainer_ff7ea28a380c35735ed9def8.__neoIdleSignal ??= __neoNative !== undefined ? new __neoNative().signal : { aborted: false, addEventListener() {}, removeEventListener() {} };
   }
 
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
@@ -188,22 +202,22 @@ class NeoContainer_24bee58ab91245688d18dea5 {
     return Promise.resolve();
   }
 
-  public createScope(): NeoContainer_24bee58ab91245688d18dea5 {
+  public createScope(): NeoContainer_ff7ea28a380c35735ed9def8 {
     if (this._failure !== undefined) {
     throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
   }
   if (this._touchClosed(false)) {
     throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
   }
-    return new NeoContainer_24bee58ab91245688d18dea5(this.legacy, this.name);
+    return new NeoContainer_ff7ea28a380c35735ed9def8(this.legacy, this.name);
   }
 
-  public override<T>(token: __NeoToken_24bee58ab91245688d18dea5<T>, factory: () => T): Promise<void>;
+  public override<T>(token: __NeoToken_ff7ea28a380c35735ed9def8<T>, factory: () => T): Promise<void>;
   public override(_token: unknown, _factory: () => unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
 
-  public overrideMany<const E extends readonly (readonly [__NeoToken_24bee58ab91245688d18dea5<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard_24bee58ab91245688d18dea5<E>): Promise<void>;
+  public overrideMany<const E extends readonly (readonly [__NeoToken_ff7ea28a380c35735ed9def8<unknown>, () => unknown])[]>(entries: E & __NeoOverrideGuard_ff7ea28a380c35735ed9def8<E>): Promise<void>;
   public overrideMany(_entries: unknown): Promise<void> {
     return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
   }
@@ -221,7 +235,7 @@ class NeoContainer_24bee58ab91245688d18dea5 {
    */
   public on<K>(event: 'resolve', listener: (token: K, instance: unknown) => void): () => void;
   public on(event: 'resolve', listener: (token: unknown, instance: unknown) => void): () => void {
-    if (this.resolveListeners === NeoContainer_24bee58ab91245688d18dea5.__neoNoListeners) this.resolveListeners = new Set();
+    if (this.resolveListeners === NeoContainer_ff7ea28a380c35735ed9def8.__neoNoListeners) this.resolveListeners = new Set();
     this.resolveListeners.add(listener);
     return () => { this.resolveListeners.delete(listener); };
   }
@@ -237,7 +251,7 @@ class NeoContainer_24bee58ab91245688d18dea5 {
     }
   }
 
-  public resolve<T>(token: __NeoToken_24bee58ab91245688d18dea5<T>): T;
+  public resolve<T>(token: __NeoToken_ff7ea28a380c35735ed9def8<T>): T;
   public resolve(token: unknown): unknown;
   public resolve(token: unknown): unknown {
     return this._resolveInternal(token);
@@ -252,6 +266,7 @@ class NeoContainer_24bee58ab91245688d18dea5 {
     
     if (token === "Database_1e174632") return this.$a();
     if (token === ReportService) return this.$b();
+    if (token === HealthService) return this.$c();
     if (this.legacy) {
         for (const legacyContainer of this.legacy) {
             try {
@@ -267,7 +282,7 @@ class NeoContainer_24bee58ab91245688d18dea5 {
         }
     }
 
-    throw new NeoServiceNotFoundError_24bee58ab91245688d18dea5(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
+    throw new NeoServiceNotFoundError_ff7ea28a380c35735ed9def8(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
   }
 
   public async destroy(): Promise<void> {
@@ -316,14 +331,38 @@ class NeoContainer_24bee58ab91245688d18dea5 {
     }
   }
 
-  public resolveAll<T>(token: __NeoToken_24bee58ab91245688d18dea5<T>): T[];
+  public resolveAll<T>(token: __NeoToken_ff7ea28a380c35735ed9def8<T>): T[];
   public resolveAll(token: unknown): unknown[];
   public resolveAll(token: unknown): unknown[] {
     return this._resolveAllInternal(token);
   }
 
-  public resolveMany<const T extends readonly __NeoToken_24bee58ab91245688d18dea5<unknown>[]>(tokens: T): __NeoValues_24bee58ab91245688d18dea5<T>;
-  public resolveMany(tokens: readonly __NeoToken_24bee58ab91245688d18dea5<unknown>[]): unknown[] {
+  private _neoCtorArg<T>(token: unknown): T;
+  private _neoCtorArg(token: unknown): unknown {
+    if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
+    if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
+    this._assertParents();
+    
+    
+    if (this.legacy) {
+        for (const legacyContainer of this.legacy) {
+            try {
+                if (legacyContainer.resolve) {
+                    const legacyResult = legacyContainer.resolve(token);
+                    this.notifyResolve(token, legacyResult);
+                    return legacyResult;
+                }
+            } catch (e) {
+                if (!(e instanceof Error && e.name === 'NeoServiceNotFoundError')) throw e;
+            }
+        }
+    }
+
+    throw new NeoServiceNotFoundError_ff7ea28a380c35735ed9def8(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
+  }
+
+  public resolveMany<const T extends readonly __NeoToken_ff7ea28a380c35735ed9def8<unknown>[]>(tokens: T): __NeoValues_ff7ea28a380c35735ed9def8<T>;
+  public resolveMany(tokens: readonly __NeoToken_ff7ea28a380c35735ed9def8<unknown>[]): unknown[] {
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
@@ -354,12 +393,12 @@ class NeoContainer_24bee58ab91245688d18dea5 {
   public get _graph() { return []; }
   public get _dependencyGraph() { return []; }
 }
-type NeoContainer_24bee58ab91245688d18dea5AsyncDisposal = SymbolConstructor extends { readonly asyncDispose: infer K extends symbol } ? { [P in K]: () => Promise<void> } : Record<never, never>;
-interface NeoContainer_24bee58ab91245688d18dea5 extends NeoContainer_24bee58ab91245688d18dea5AsyncDisposal {}
-type NeoContainer_24bee58ab91245688d18dea5Signal = { readonly aborted: boolean; readonly reason?: unknown; addEventListener(type: 'abort', listener: () => void, options?: { once?: boolean }): void; removeEventListener(type: 'abort', listener: () => void): void };
-type NeoContainer_24bee58ab91245688d18dea5FactoryContext = { readonly signal: NeoContainer_24bee58ab91245688d18dea5Signal; resolve<T>(token: __NeoToken_24bee58ab91245688d18dea5<T>): T; resolveAll<T>(token: __NeoToken_24bee58ab91245688d18dea5<T>): T[]; resolveMany<const T extends readonly __NeoToken_24bee58ab91245688d18dea5<unknown>[]>(tokens: T): __NeoValues_24bee58ab91245688d18dea5<T>; };
+type NeoContainer_ff7ea28a380c35735ed9def8AsyncDisposal = SymbolConstructor extends { readonly asyncDispose: infer K extends symbol } ? { [P in K]: () => Promise<void> } : Record<never, never>;
+interface NeoContainer_ff7ea28a380c35735ed9def8 extends NeoContainer_ff7ea28a380c35735ed9def8AsyncDisposal {}
+type NeoContainer_ff7ea28a380c35735ed9def8Signal = { readonly aborted: boolean; readonly reason?: unknown; addEventListener(type: 'abort', listener: () => void, options?: { once?: boolean }): void; removeEventListener(type: 'abort', listener: () => void): void };
+type NeoContainer_ff7ea28a380c35735ed9def8FactoryContext = { readonly signal: NeoContainer_ff7ea28a380c35735ed9def8Signal; resolve<T>(token: __NeoToken_ff7ea28a380c35735ed9def8<T>): T; resolveAll<T>(token: __NeoToken_ff7ea28a380c35735ed9def8<T>): T[]; resolveMany<const T extends readonly __NeoToken_ff7ea28a380c35735ed9def8<unknown>[]>(tokens: T): __NeoValues_ff7ea28a380c35735ed9def8<T>; };
 
-export const container = /* @__PURE__ */ new (NeoContainer_24bee58ab91245688d18dea5.__neoInstalled ??= __neoSharedInstallAsyncDispose(NeoContainer_24bee58ab91245688d18dea5))([legacy], "ReportingApp");
+export const container = /* @__PURE__ */ new (NeoContainer_ff7ea28a380c35735ed9def8.__neoInstalled ??= __neoSharedInstallAsyncDispose(NeoContainer_ff7ea28a380c35735ed9def8))([legacy], "ReportingApp");
 // #endregion bridge
 
 // #region run
@@ -372,6 +411,7 @@ container.resolve(ReportService).render('orders'); // 'rows for select * from or
 export function run() {
   return {
     sameInstance: container.resolve(DatabaseConnection) === inversifyContainer.get(DatabaseConnection),
+    sameInService: container.resolve(HealthService).connection === inversifyContainer.get(DatabaseConnection),
     rows: container.resolve(DatabaseConnection).query('orders'),
     report: container.resolve(ReportService).render('orders'),
   };

@@ -2539,7 +2539,7 @@ class NeoContainer {
   private _get_NewService_4f96ffdd(): InstanceType<typeof Import_0.NewService> {
     let __neoValue: InstanceType<typeof Import_0.NewService> = this.instances.get(Import_0.NewService) as InstanceType<typeof Import_0.NewService>;
     if (__neoValue === undefined) {
-      __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof Import_0.NewService>[0]>("LegacyService_46f42bdb"); const __neoBuilt = new Import_0.NewService(__neoArg0); if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
+      __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof Import_0.NewService>[0]>(Import_0.LegacyService); const __neoBuilt = new Import_0.NewService(__neoArg0); if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
       this.instances.set(Import_0.NewService, __neoValue);
     }
     this.notifyResolve(Import_0.NewService, __neoValue);

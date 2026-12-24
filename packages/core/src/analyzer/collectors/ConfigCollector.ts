@@ -1,5 +1,5 @@
 import type { ts } from '../shared/plainFacts';
-import { declarationNodes, valueDeclarationNode } from '../shared/plainFacts';
+import { declarationNodes, valueDeclarationNode, type DeclaredEntry } from '../shared/plainFacts';
 import { basename } from 'node:path';
 import type { NodeRef, Syntax, SourceFileRef } from '../../compiler';
 import type { ConfigCollection, ConfigGraph, ExtendsLink, RejectedBuilder, ServiceDefinition, InjectionInfo, ConfigType, TokenId, LocatedError, DiagnosticReason } from '../types';
@@ -324,7 +324,8 @@ export class ConfigCollector implements IConfigCollector {
     const { links: extendsLinks, errors: extendsErrors } = this.extendsLinksOf(configArg, type, sourceFile);
 
     // Get legacy parent tokens (for builders with declareContainerTokens parent)
-    const legacyParentTokens = parent?.kind === 'declared' ? parent.tokens : undefined;
+    const legacyParentEntries = parent?.kind === 'declared' ? parent.entries : undefined;
+    const legacyParentTokens = legacyParentEntries && new Set(legacyParentEntries.keys());
 
     // Collect expected external tokens (for partials only)
     const { tokens: expectedExternalTokens, errors: expectedErrors } = type === 'partial'
@@ -348,6 +349,7 @@ export class ConfigCollector implements IConfigCollector {
       extendsRefs,
       useContainerRef,
       legacyParentTokens,
+      legacyParentEntries,
       expectedExternalTokens,
       containerName,
       valueErrors: mergedValueErrors.length > 0 ? mergedValueErrors : undefined,
@@ -678,7 +680,7 @@ export class ConfigCollector implements IConfigCollector {
    */
   private resolveUseContainer(
     configObj: ts.ObjectLiteralExpression,
-  ): { kind: 'config'; key: string } | { kind: 'declared'; tokens: Set<string> | undefined } | undefined {
+  ): { kind: 'config'; key: string } | { kind: 'declared'; entries: Map<string, DeclaredEntry> | undefined } | undefined {
     const useContainer = propertyInitializer(this.syntax, configObj, 'useContainer');
     if (!useContainer || !this.syntax.is(useContainer, 'Identifier')) return undefined;
     const symbol = this.semantics.symbolAt(useContainer);
@@ -691,7 +693,7 @@ export class ConfigCollector implements IConfigCollector {
       return { kind: 'config', key: containerKeyFor(this.syntax, call, this.context.root) };
     }
     if (marker === 'declareContainerTokens') {
-      return { kind: 'declared', tokens: extractDeclaredTokens(this.syntax, this.semantics, this.tokenResolverService, call) };
+      return { kind: 'declared', entries: extractDeclaredTokens(this.syntax, this.semantics, this.tokenResolverService, call, configObj) };
     }
     return undefined;
   }

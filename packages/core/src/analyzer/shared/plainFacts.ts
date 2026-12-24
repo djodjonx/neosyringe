@@ -53,6 +53,26 @@ export interface ConstructorSignature {
 }
 
 /**
+ * One entry of `declareContainerTokens<{ ... }>`, as what generated code can hand the old container for it. A class is
+ * handed as itself. A consumer of any other entry is refused.
+ */
+export interface DeclaredEntry {
+  /** The declared type as written, for a message. */
+  name: string;
+  /** The entry names no class (`not-a-class`), or one instance of a generic class (`generic`). */
+  refusal?: 'not-a-class' | 'generic';
+  /** The class of the entry. Absent on a refused one. */
+  symbol?: SymbolRef;
+  /** The file that names the class without an import. Absent for a class of a declaration file, or a nested one. */
+  localFile?: string;
+  /**
+   * How another file imports the class: the name its module exports it under, and for a class of a declaration file the
+   * specifier the user wrote, or the module that specifier names. Absent: no file can import it.
+   */
+  importedBy?: { exportedAs: string; specifier?: string; path?: string };
+}
+
+/**
  * Represents a collected configuration (defineBuilderConfig or definePartialConfig).
  */
 export interface ConfigGraph {
@@ -91,6 +111,9 @@ export interface ConfigGraph {
 
   /** Tokens provided by legacy parent containers (declareContainerTokens) - BUILDER ONLY */
   legacyParentTokens?: Set<TokenId>;
+
+  /** What generated code can hand the old container for each of `legacyParentTokens` - BUILDER ONLY */
+  legacyParentEntries?: Map<TokenId, DeclaredEntry>;
 
   /**
    * Token IDs declared as external dependencies by a partial config (via `expects`).

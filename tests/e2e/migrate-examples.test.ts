@@ -64,6 +64,7 @@ describe('the migrate examples', () => {
       validToken: true,
       wrongToken: false,
       sameInstance: true,
+      sameInService: true,
       greeting: 'console: hello John',
     });
   });
@@ -89,6 +90,7 @@ describe('the migrate examples', () => {
 
     expect(await run('inversify/container.ts')).toEqual({
       sameInstance: true,
+      sameInService: true,
       rows: ['rows for orders'],
       report: 'rows for select * from orders',
     });

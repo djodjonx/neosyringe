@@ -1,4 +1,6 @@
-import type { BorrowedRegistration, ConfigGraph, LocatedGraph, DependencyNode, ServiceDefinition, TokenId } from '../types';
+import type { BorrowedRegistration, ClassReference, ConfigGraph, LocatedGraph, DependencyNode, ServiceDefinition, TokenId } from '../types';
+import type { DeclaredEntry } from '../shared/plainFacts';
+import type { SymbolRef } from '../../compiler';
 import { exportedRootIds } from '../parsers/ConfigParser';
 import type { CompilerTableWriter } from '../compilerTable';
 
@@ -46,6 +48,8 @@ export class ParentContainerResolver {
     /** Builds the unresolved graph of a parent config from the snapshot. The same parent may be asked for many times. */
     private parentGraphOf: (parent: ConfigGraph) => LocatedGraph,
     private readonly table: CompilerTableWriter,
+    /** The plain reference of a class of a declared entry. */
+    private readonly referenceOf: (symbol: SymbolRef) => ClassReference,
     private resolveParentGraph?: (graph: LocatedGraph) => void,
   ) {}
 
@@ -236,23 +240,32 @@ export class ParentContainerResolver {
   /**
    * Takes the tokens of a legacy container declared with declareContainerTokens<{ Token: Type }>().
    *
-   * declareContainerTokens() bridges to a legacy container that is always resolved
-   * by string key (that's the whole point of the shim), regardless of whether the
-   * declared type is a class or an interface, so every entry is resolvable.
+   * The old container gets a declared class itself. It has no key for any other entry: such a token is only provided,
+   * so a `resolve()` of it still reaches the old container, and the analyzer refuses a consumer of it.
    *
-   * @param tokens - Token ids read from the declared type by the collector
+   * @param entries - The entries read from the declared type by the collector
    * @param graph - The graph to populate with declared tokens
    */
-  extractFromDeclaredTokens(tokens: ReadonlySet<TokenId> | undefined, graph: LocatedGraph): void {
-    if (!tokens) return;
+  extractFromDeclaredTokens(entries: ReadonlyMap<TokenId, DeclaredEntry> | undefined, graph: LocatedGraph): void {
+    if (!entries) return;
 
     graph.parentProvidedTokens ??= new Set();
-    graph.parentResolvableTokens ??= new Set();
 
-    for (const tokenId of tokens) {
+    for (const [tokenId, entry] of entries) {
       graph.parentProvidedTokens.add(tokenId);
-      graph.parentResolvableTokens.add(tokenId);
+      if (!entry.symbol) continue;
+      this.table.recordParentClassToken(graph, tokenId, entry.symbol);
+      graph.parentClassTokens ??= new Map();
+      graph.parentClassTokens.set(tokenId, this.importedReference(entry.symbol, entry.importedBy));
     }
+  }
+
+  /** The reference of the class table, unless another file imports the class by another name or specifier. */
+  private importedReference(symbol: SymbolRef, importedBy: DeclaredEntry['importedBy']): ClassReference {
+    const reference = this.referenceOf(symbol);
+    const own = !importedBy
+      || (importedBy.specifier === undefined && importedBy.path === undefined && importedBy.exportedAs === reference.name);
+    return own ? reference : { ...reference, ...importedBy };
   }
 
 }

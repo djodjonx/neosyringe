@@ -333,7 +333,7 @@ describe('T16 elagage', () => {
         export class LegacyHeavy { payload(): string { return 'NEO_T16_LEGACY_HEAVY'; } }
         export const legacyParent = {
           resolve(token: unknown): OpaqueExtra | LegacyHeavy {
-            if (typeof token === 'string' && token.startsWith('LegacyHeavy_')) return new LegacyHeavy();
+            if (token === LegacyHeavy) return new LegacyHeavy();
             return new OpaqueExtra();
           },
         };

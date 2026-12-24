@@ -132,6 +132,8 @@ export class Generator {
   private emittedParents?: boolean;
   /** The names of the file that a generated local would capture, read through a holder instead (issue #277). */
   private readonly keyRefs = new Set<string>();
+  /** The imports of the build named by a module specifier of the user, not by a file: written as they are. */
+  private readonly specifiers = new Set<string>();
 
   private readonly useDirectSymbolNames: boolean;
   private readonly outputDir: string | undefined;
@@ -243,6 +245,7 @@ export class Generator {
       ? (sourceGraph.sourceFileName ? dirname(sourceGraph.sourceFileName) : process.cwd())
       : (this.outputDir ?? process.cwd());
     const specifierFor = (filePath: string): string => {
+      if (this.specifiers.has(filePath)) return filePath;
       // A file of jsr.io is imported by its URL, extension included: it gives the same module as the `jsr:` import.
       const url = urlOfCacheName(filePath);
       if (url !== undefined) return url;
@@ -355,6 +358,7 @@ export class Generator {
 
   private build(copy: UserCopy): Fragment {
     this.keyRefs.clear();
+    this.specifiers.clear();
     const body = withRealm(this.names, () => this.buildBody(copy));
     if (this.keyRefs.size === 0) return body;
     return fragment`${this.keyRefsDeclaration()}\n${body}`;
@@ -547,7 +551,9 @@ export class Generator {
       if (this.useDirectSymbolNames && containerFile !== undefined && normalizeFile(filePath) === containerFile) {
         return nameOf(reference);
       }
-      return `${namespaceOf(filePath)}.${reference.name}`;
+      // A class of a declaration file is imported by the specifier the user wrote, which is written as it is.
+      if (reference.specifier !== undefined) this.specifiers.add(reference.specifier);
+      return `${namespaceOf(reference.specifier ?? filePath)}.${reference.exportedAs ?? reference.name}`;
     };
     return { getImport, getForeignImport, namespaceOf };
   }

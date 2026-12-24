@@ -23,6 +23,7 @@ This release is breaking. It ships as neosyringe 0.4.0, core 4.0.0, plugin 0.7.0
 | The whole API was available implicitly. | `runtime: { profile: 'minimal' }` is opt-in and narrows the type. | Keep `full` if you use events or overrides. |
 | Packages that share tokens used the ids of the previous scheme. | Token descriptors are versioned. | Rebuild every package that shares tokens together. |
 | A singleton could capture a disposable transient, with or without a symbol disposer. | A strict build fails with `NEO_DISPOSABLE_TRANSIENT_CAPTURED`. | Register it as a singleton, or close it from the singleton's `dispose`. |
+| `declareContainerTokens` asked for a text id. | It asks for the declared class; an interface is refused: `NEO_TOKEN_UNSUPPORTED`. | Match classes; `useFactory` for interfaces. |
 
 Core API callers:
 
@@ -53,11 +54,11 @@ With `neosyringe-tsc-guard`, patch first:
 npx ts-patch install
 ```
 
-Every breaking change, with its tests, is in the [table of breaking changes](https://github.com/djodjonx/neosyringe/blob/main/contributing/release/breaking-changes.md).
+Every breaking change is in the [table of breaking changes](https://github.com/djodjonx/neosyringe/blob/main/contributing/release/breaking-changes.md).
 
 ## Before and after
 
-Both hold a singleton, a test override, an async factory, a parent and child. They give the same values. The changes: `dependencies: [Database]`, and `await` on `override` and `clearOverrides`.
+Both build one graph. They give the same values. The changes: `dependencies: [Database]`, and `await` on `override` and `clearOverrides`.
 
 ### Before
 
@@ -71,7 +72,7 @@ Both hold a singleton, a test override, an async factory, a parent and child. Th
 
 <<< @/../examples/new-api/migration-after.ts#run
 
-With the default plugin options the old file is refused:
+By default the old file is refused:
 
 ```
 NEO_FACTORY_DEPENDENCIES_REQUIRED: factory 'Report' requires a dependencies list.
@@ -83,9 +84,9 @@ Add `dependencies` first: the old shape accepts it.
 
 1. Run a small consumer on the previous version.
 2. Install the new version and apply the table.
-3. Build, run your workflows, and compare values and resources with step 1.
+3. Build, run, and compare values and resources with step 1.
 4. Then, as a separate change, consider [closed mode](./profiles.md#open-and-closed).
 
-With `scopeInputs`, a holder typed `CoreContainer` or `Container` that receives a `ContainerTemplate` or a `BoundContainer` stops compiling. Type it as one of them, or `Pick<CoreContainer, 'resolve'>` if it only resolves.
+With `scopeInputs`, a holder typed `CoreContainer` or `Container` that receives a `ContainerTemplate` or a `BoundContainer` stops compiling. Type it as one of them, or `Pick<CoreContainer, 'resolve'>`.
 
 To roll back, keep the previous archives and the lockfile, and restore one consistent set of packages.
