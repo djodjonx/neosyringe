@@ -123,7 +123,13 @@ const TEMPLATE: Record<string, string> = {
     'const mode = process.argv[2];',
     "const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' });",
     "const served = async (url) => (await server.transformRequest(url)).code;",
-    "const snapshot = async () => ({ app: await served('/src/App.vue'), container: await served('/src/di/container.ts') });",
+    '/** `app` is the module that holds the script: `App.vue`, or for `tsx` the script module it imports. */',
+    'async function snapshot() {',
+    "  const main = await served('/src/App.vue');",
+    // After an update the url starts with a timestamp: `App.vue?t=1&vue&type=script…`.
+    '  const script = /from "(\\/src\\/App\\.vue\\?[^"]*type=script[^"]*)"/.exec(main)?.[1];',
+    "  return { app: script === undefined ? main : await served(script), script, container: await served('/src/di/container.ts') };",
+    '}',
     '/** Writes the file, then asks until the watcher made the server answer something else, for 20 s at most. */',
     'async function edit(file, text, done) {',
     '  writeFileSync(file, text);',
@@ -215,6 +221,8 @@ function project(typescript: string, component: string): string {
 
 interface Served {
   app: string;
+  /** The url of the script module of the component, when it has one of its own. */
+  script?: string;
   container: string;
 }
 
@@ -241,10 +249,10 @@ function greeterId(code: string): string {
 }
 
 /** The served component holds the id the container file registers, and no call of the marker. */
-function expectServed({ app, container }: Served): string {
+function expectServed({ app, container }: Served, label?: string): string {
   const id = greeterId(container);
-  expect(app).not.toContain('useInterface(');
-  expect(app).toContain(id);
+  expect(app, label).not.toContain('useInterface(');
+  expect(app, label).toContain(id);
   return id;
 }
 
@@ -313,15 +321,19 @@ describe('the official Vue template on the packed packages of the commit', () =>
   });
 
   it('edits are served', { timeout: MINUTES }, () => {
-    const dir = project(TS6, SCRIPT_SETUP);
-    const { first, one, two, moved } = dev(dir, 'edits');
+    // The Vue plugin serves a `tsx` script as a module of its own: that module follows the edits too.
+    for (const lang of ['ts', 'tsx']) {
+      const dir = project(TS6, SCRIPT_SETUP.replace('lang="ts"', `lang="${lang}"`));
+      const { first, one, two, moved } = dev(dir, 'edits');
 
-    const before = expectServed(first);
-    expect(one?.app).toContain('title two');
-    expect(expectServed(one!)).toBe(before);
-    expect(two?.app).toContain('title three');
-    expect(expectServed(two!)).toBe(before);
-    // `types.ts` now re-exports the interface of `b.ts`: `App.vue` did not change, the id it is served with did.
-    expect(expectServed(moved!)).not.toBe(before);
+      const before = expectServed(first, lang);
+      expect(first.script?.includes(`lang.${lang}`) ?? false, lang).toBe(lang === 'tsx');
+      expect(one?.app, lang).toContain('title two');
+      expect(expectServed(one!, lang), lang).toBe(before);
+      expect(two?.app, lang).toContain('title three');
+      expect(expectServed(two!, lang), lang).toBe(before);
+      // `types.ts` now re-exports the interface of `b.ts`: `App.vue` did not change, the id it is served with did.
+      expect(expectServed(moved!, lang), lang).not.toBe(before);
+    }
   });
 });
