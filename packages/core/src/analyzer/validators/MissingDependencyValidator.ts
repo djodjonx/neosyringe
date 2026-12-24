@@ -201,14 +201,7 @@ export class MissingDependencyValidator implements IValidator {
       if (info.definition.type === 'alias') {
         const multi = info.definition.dependencyEdges?.some((edge) => edge.multi) === true;
         if (multi) {
-          errors.push({
-            type: 'unsupported',
-            code: 'NEO_MULTI_REQUIRES_RESOLVE_ALL',
-            message: `NEO_MULTI_REQUIRES_RESOLVE_ALL: alias '${info.tokenText}' targets the multi token '${getSimpleName(requiredDeps[0] ?? '')}'; an alias answers one object, use resolveAll on the target.`,
-            node: findTokenAssignment(this.syntax, info.node) ?? info.node,
-            sourceFile: config.sourceFile,
-            context: { tokenText: requiredDeps[0] },
-          });
+          errors.push(this.aliasOfMultiError(info, requiredDeps[0] ?? '', config.sourceFile));
           return;
         }
       }
@@ -359,7 +352,7 @@ export class MissingDependencyValidator implements IValidator {
         code: MULTI_ONLY_CODE,
         message: multiOnlyParameterMessage(consumer, edge.paramName, getSimpleName(edge.tokenId) === 'default' ? token : edge.tokenId) + (declared.has(edge.tokenId)
           // A single provider of a declared token is a duplicate of the old container's.
-          ? ` The old container is not read for it: take '${getSimpleName(edge.tokenId)}' out of declareContainerTokens before you register a single provider.`
+          ? ` The old container is not read for it: take '${token}' out of declareContainerTokens before you register a single provider.`
           : ''),
         node: findTokenAssignment(this.syntax, info.node) ?? info.node,
         sourceFile,
@@ -388,7 +381,7 @@ export class MissingDependencyValidator implements IValidator {
       const paramName = edges[index]?.paramName;
       const facts = paramName === undefined ? undefined : this.dependencyAnalyzer.parameterFacts(definition, paramName);
       const consumer = this.dependencyAnalyzer.tokenNameOf(definition, info.tokenText);
-      const dependency = this.dependencyNameOf(depTokenId, facts?.typeName);
+      const dependency = this.dependencyNameOf(depTokenId, facts ? facts.typeName : this.takenName(info, depTokenId));
       const writtenBy = getSimpleName(definition.tokenId) === 'default' ? consumer : info.tokenText;
       errors.push({
         type: 'missing',
@@ -404,6 +397,27 @@ export class MissingDependencyValidator implements IValidator {
       });
     }
     return errors;
+  }
+
+  private aliasOfMultiError(info: import('../types').InjectionInfo, target: TokenId, sourceFile: SourceFileRef): LocatedError {
+    const name = this.dependencyNameOf(target, this.takenName(info, target));
+    // The id of a default export says `default`: the chain carries its name to the fix.
+    const chain = name === getSimpleName(target) ? undefined : [this.dependencyAnalyzer.tokenNameOf(info.definition, info.tokenText), name];
+    return {
+      type: 'unsupported',
+      code: 'NEO_MULTI_REQUIRES_RESOLVE_ALL',
+      message: `NEO_MULTI_REQUIRES_RESOLVE_ALL: alias '${info.tokenText}' targets the multi token '${name}'; an alias answers one object, use resolveAll on the target.`,
+      node: findTokenAssignment(this.syntax, info.node) ?? info.node,
+      sourceFile,
+      context: { tokenText: target, ...(chain ? { chain } : {}) },
+    };
+  }
+
+  /** What a factory or an alias writes of a default export: only such a token id needs the expression read again. */
+  private takenName(info: import('../types').InjectionInfo, tokenId: TokenId): string | undefined {
+    return getSimpleName(tokenId) === 'default'
+      ? this.dependencyAnalyzer.takenNameOf(info.node, info.definition, tokenId)
+      : undefined;
   }
 
   /** `typeName`: what the parameter says of a default export, whose token id only says `default`. */

@@ -190,15 +190,29 @@ export function providerClassOf(syntax: Syntax, semantics: Semantics, symbol: Sy
 
 /** The `provider` expression of a registration object literal. */
 export function providerExpressionOf(syntax: Syntax, registration: ts.Node): ts.Expression | undefined {
-  if (!syntax.is(registration, 'ObjectLiteralExpression')) return undefined;
-  for (const property of children(syntax, registration, 'properties')) {
+  return propertyExpressionOf(syntax, registration, 'provider');
+}
+
+/** The expression an object literal writes for `key`. */
+function propertyExpressionOf(syntax: Syntax, literal: ts.Node, key: string): ts.Expression | undefined {
+  if (!syntax.is(literal, 'ObjectLiteralExpression')) return undefined;
+  for (const property of children(syntax, literal, 'properties')) {
     if (!syntax.is(property, 'PropertyAssignment')) continue;
     const name = child(syntax, property, 'name');
-    if (name !== undefined && syntax.is(name, 'Identifier') && syntax.literalTextOf(name) === 'provider') {
+    if (name !== undefined && syntax.is(name, 'Identifier') && syntax.literalTextOf(name) === key) {
       return child<ts.Expression>(syntax, property, 'initializer');
     }
   }
   return undefined;
+}
+
+/** The expressions that name the tokens a factory or an alias takes: each `dependencies` element, or `useExisting`. */
+export function takenExpressionsOf(syntax: Syntax, registration: ts.Node): ts.Expression[] {
+  const target = propertyExpressionOf(syntax, registration, 'useExisting');
+  if (target) return [target];
+  const list = propertyExpressionOf(syntax, registration, 'dependencies');
+  if (!list || !syntax.is(list, 'ArrayLiteralExpression')) return [];
+  return children<ts.Expression>(syntax, list, 'elements').map((element) => propertyExpressionOf(syntax, element, 'all') ?? element);
 }
 
 /** The refusal of a provider whose constructor the build cannot read. The node is the `provider` expression. */
