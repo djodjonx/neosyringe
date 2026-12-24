@@ -45,6 +45,12 @@ export interface ProgramView {
    * such a runtime (Deno) has this.
    */
   importFailure?(fileName: string, specifier: string): string | undefined;
+  /**
+   * What the compiler says of an import it resolved to no file: the head text of the semantic diagnostic at that specifier,
+   * or `undefined` when it has none there (`@ts-ignore`, a program that gives no diagnostics). It asks for the diagnostics
+   * of that one file. A project without `importFailure` has this.
+   */
+  compilerFailure?(specifier: NodeRef): string | undefined;
   /** A second call does nothing. */
   close(): void;
 }

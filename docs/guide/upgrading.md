@@ -2,7 +2,7 @@
 
 What changes in your code in this release, and what you do. Coming from tsyringe or InversifyJS? See [Migrate from another DI library](./migrate-from-other-di.md).
 
-This release is breaking. It ships as neosyringe 0.4.0, core 4.0.0, plugin 0.7.0, CLI 0.5.0 and LSP 0.5.0. Changelogs: [neosyringe](https://github.com/djodjonx/neosyringe/blob/main/packages/neosyringe/CHANGELOG.md), [core](https://github.com/djodjonx/neosyringe/blob/main/packages/core/CHANGELOG.md), [plugin](https://github.com/djodjonx/neosyringe/blob/main/packages/unplugin/CHANGELOG.md), [cli](https://github.com/djodjonx/neosyringe/blob/main/packages/cli/CHANGELOG.md), [lsp](https://github.com/djodjonx/neosyringe/blob/main/packages/lsp/CHANGELOG.md).
+This breaking release ships as neosyringe 0.4.0, core 4.0.0, plugin 0.7.0, CLI 0.5.0 and LSP 0.5.0. Changelogs: [neosyringe](https://github.com/djodjonx/neosyringe/blob/main/packages/neosyringe/CHANGELOG.md), [core](https://github.com/djodjonx/neosyringe/blob/main/packages/core/CHANGELOG.md), [plugin](https://github.com/djodjonx/neosyringe/blob/main/packages/unplugin/CHANGELOG.md), [cli](https://github.com/djodjonx/neosyringe/blob/main/packages/cli/CHANGELOG.md), [lsp](https://github.com/djodjonx/neosyringe/blob/main/packages/lsp/CHANGELOG.md).
 
 ## 0.3 → 0.4
 
@@ -10,7 +10,7 @@ This release is breaking. It ships as neosyringe 0.4.0, core 4.0.0, plugin 0.7.0
 |--------|-------|-------------|
 | A sync container has no `initialize`. | `initialize()` is on every container. | Await it before the first `resolve` when the graph has async work. |
 | `destroy()` then `resolve` raised no error. | `destroy()` is final: `resolve`, `initialize` and `createScope` throw `NEO_CONTAINER_DESTROYED`. | Take scopes from a container you keep alive. Destroy the scope, not the root. |
-| `override` replaced only the overridden token, and cached services kept the old one. | Both return `Promise<void>` and reset every cache of the container. | Add `await`. Drop objects resolved before the call. |
+| `override` replaced one token; cached services kept the old one. | Both return `Promise<void>` and reset every cache of the container. | Add `await`. Drop objects resolved before the call. |
 | A factory without `dependencies` was accepted. | `dependencies` is required, even `[]`: the build says `NEO_FACTORY_DEPENDENCIES_REQUIRED`. | List every token the factory resolves. `validation: 'compatible'` does not lift this in the plugin. |
 | A factory received the whole container. | It receives a `FactoryContext`: `resolve`, `resolveAll`, `resolveMany` and `signal` only. | Move `initialize`, `destroy`, `override` and `createScope` calls out of factories. |
 | `{ ...ctx }` and `Object.keys(ctx)` saw `signal`. | `signal` is an accessor of the context prototype: a copy does not have it. | Read `ctx.signal`, or copy it by name. |
@@ -19,11 +19,12 @@ This release is breaking. It ships as neosyringe 0.4.0, core 4.0.0, plugin 0.7.0
 | `destroy()` finished before it returned. | It is `async`: `override` meanwhile answers `NEO_CONTAINER_BUSY`. | Await `destroy()`. |
 | Changing a parent was assumed to rewire the child. | A parent-owned service keeps the parent's dependencies. | Register the consumer in the container whose dependency you changed. |
 | `override` depended on a runtime check of `process`. | `testOverrides: true` is a build option, refused when `NODE_ENV=production`. | Set it in the test build. |
-| A `useValue` expression could be moved by generation. | It is evaluated once, then shared by reference. | Use a factory for a value that is deferred or differs per scope. |
+| A `useValue` expression could be moved by generation. | It is evaluated once, then shared by reference. | Use a factory for a deferred or per-scope value. |
 | The whole API was available implicitly. | `runtime: { profile: 'minimal' }` is opt-in and narrows the type. | Keep `full` if you use events or overrides. |
 | Packages that share tokens used the ids of the previous scheme. | Token descriptors are versioned. | Rebuild every package that shares tokens together. |
 | A singleton could capture a disposable transient, with or without a symbol disposer. | A strict build fails with `NEO_DISPOSABLE_TRANSIENT_CAPTURED`. | Register it as a singleton, or close it from the singleton's `dispose`. |
 | `declareContainerTokens` asked for a text id. | It asks for the declared class; an interface is refused: `NEO_TOKEN_UNSUPPORTED`. | Match classes; `useFactory` for interfaces. |
+| An unresolved `provider`, optional parameter or base could pass on tsconfig.json. | It fails: `unresolved-import`. | Fix the import. |
 
 Core API callers:
 
@@ -54,7 +55,7 @@ With `neosyringe-tsc-guard`, patch first:
 npx ts-patch install
 ```
 
-Every breaking change is in the [table of breaking changes](https://github.com/djodjonx/neosyringe/blob/main/contributing/release/breaking-changes.md).
+See the [table of breaking changes](https://github.com/djodjonx/neosyringe/blob/main/contributing/release/breaking-changes.md).
 
 ## Before and after
 
@@ -85,7 +86,7 @@ Add `dependencies` first: the old shape accepts it.
 1. Run a small consumer on the previous version.
 2. Install the new version and apply the table.
 3. Build, run, and compare values and resources with step 1.
-4. Then, as a separate change, consider [closed mode](./profiles.md#open-and-closed).
+4. Later, consider [closed mode](./profiles.md#open-and-closed).
 
 With `scopeInputs`, a holder typed `CoreContainer` or `Container` that receives a `ContainerTemplate` or a `BoundContainer` stops compiling. Type it as one of them, or `Pick<CoreContainer, 'resolve'>`.
 

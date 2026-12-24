@@ -63,9 +63,13 @@
         "Message": 1,
         "Warning": 1
       },
+      "DiagnosticMessageChain": {
+        "messageText": 1
+      },
       "DiagnosticRelatedInformation": {
         "code": 1,
-        "messageText": 2
+        "messageText": 2,
+        "start": 1
       },
       "Extension": {
         "Ts": 1,
@@ -108,6 +112,7 @@
       },
       "Program": {
         "getModeForUsageLocation": 1,
+        "getSemanticDiagnostics": 1,
         "getSourceFiles": 4,
         "getTypeChecker": 1,
         "isSourceFileDefaultLibrary": 1

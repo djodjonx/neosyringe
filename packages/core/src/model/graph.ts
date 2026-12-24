@@ -556,7 +556,7 @@ export interface ErrorContext {
  * - `NEO_DUPLICATE_PROVIDER`: `parent-override` (a token the parent container already registers).
  * - `NEO_UNKNOWN_CONTAINER`: `unknown-receiver`, `dynamic-list` (a `resolveMany` list that is not a literal).
  * - `NEO_TOKEN_UNSUPPORTED`: `interface-token-unfollowed` (an interface token the build cannot follow to its
- *   `useInterface<T>()` call, at the token expression), `unresolved-import` (an import of a Deno project that names no file,
+ *   `useInterface<T>()` call, at the token expression), `unresolved-import` (an import a registration needs that names no module,
  *   at its specifier), `declared-entry` (a consumer of a `declareContainerTokens` entry that is no class generated code
  *   can import). The other reasons are in the message.
  * - `NEO_UNDECLARED_FACTORY_DEP`: `undeclared-token` (a literal call on the factory context for a token outside
@@ -648,4 +648,10 @@ export interface AnalysisError {
 
   /** `containerKey` of the container the resolve call was checked against. */
   containerId?: string;
+
+  /**
+   * On `unresolved-import` in a tsconfig project: the first registration that needs the import. The editor shows the error
+   * there when the import is in another file.
+   */
+  neededBy?: SourceOrigin;
 }

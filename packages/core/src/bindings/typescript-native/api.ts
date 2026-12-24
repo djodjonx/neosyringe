@@ -92,6 +92,8 @@ export interface NativeProgram {
   isSourceFileDefaultLibrary(file: NativeFile): boolean;
   /** A program a caller made may have none: a view of it records no resolution. */
   getResolvedModuleFromModuleSpecifier?(specifier: NativeNode, fileName: string): { readonly resolvedFileName?: string } | undefined;
+  /** Of one file, or of the whole program. A program a caller made may have none: an unresolved import then has no text of the compiler. */
+  getSemanticDiagnostics?(fileName?: string): readonly NativeDiagnostic[];
   /** The options of the project: the tokens manifest reads its emit folders. */
   getCompilerOptions?(): object;
 }
@@ -127,7 +129,7 @@ export interface NativeSessionProgram extends NativeProgram {
   getProgramDiagnostics(): readonly NativeDiagnostic[];
   getSyntacticDiagnostics(): readonly NativeDiagnostic[];
   getGlobalDiagnostics(): readonly NativeDiagnostic[];
-  getSemanticDiagnostics(): readonly NativeDiagnostic[];
+  getSemanticDiagnostics(fileName?: string): readonly NativeDiagnostic[];
   /** The files the project options say to emit, from the texts the process reads. Nothing is written. */
   emitToString(): NativeEmitOutput;
   getResolvedModuleFromModuleSpecifier(specifier: NativeNode, fileName: string): { readonly resolvedFileName?: string } | undefined;

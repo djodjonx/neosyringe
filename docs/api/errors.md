@@ -329,13 +329,16 @@ NEO_TOKEN_UNSUPPORTED: <reason>
 
 The reason `declared-entry` is reported on a consumer of a `declareContainerTokens` entry that the old container cannot be asked for: a constructor parameter (optional too), a factory `dependencies` entry (also `{ all: T }`) or a `useExisting` target. The entry is an interface or a type, an instance of a generic class (`Repo<User>`), or a class that generated code cannot import: no module exports it as a value. A declared class is handed to the old container as itself, and a class of the container's own file needs no export. An entry that is only resolved is accepted.
 
-On a project of a `deno.json`, the reason `unresolved-import` is reported at an import that a registration needs (a token, a provider, or what a constructor takes) and that Deno does not resolve, with the reason Deno gives:
+The reason `unresolved-import` is reported at an import that a registration needs and that names no module: its token (a `useInterface<T>()` type argument too), its provider class, a `dependencies` entry, a `useExisting` target, or what the constructor and the base class of the built class take. A tsconfig.json project gives the reason of the compiler, and a project of a `deno.json` the reason Deno gives:
 
 ```text
+NEO_TOKEN_UNSUPPORTED: unresolved-import "<specifier>" at <file>:<line>:<column>. <reason of the compiler>
 NEO_TOKEN_UNSUPPORTED: unresolved-import "<specifier>" at <file>:<line>:<column>. <reason of Deno>
 ```
 
-An import that no registration needs is accepted. An `https:` module is not read, and is never reported as unresolved.
+When the compiler reports nothing at the import (`@ts-ignore`), the reason is one sentence that names `module` and `moduleResolution` of the tsconfig.
+
+An import that no registration needs is accepted. On a tsconfig.json project, so is one used only in a factory body or in a `useValue` expression. An `https:` module is not read, and is never reported as unresolved.
 
 **Fix**: Use a token the build can identify (an exported class, useInterface\<T>() or useProperty()), and check that its import resolves.
 **Fix** (reason `declared-entry`): Take the entry out of declareContainerTokens and register it with a factory (useFactory: true) that reads the old container. A class that is only not exported can be exported instead.
