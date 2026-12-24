@@ -10,7 +10,7 @@
   },
   "devDependencies": {
     "@djodjonx/neosyringe-plugin": "^0.8.0",
-    "@rspack/core": "2.3.1",
+    "@rspack/core": "2.3.7",
     "typescript": "^5.9.3"
   }
 }
