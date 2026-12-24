@@ -1,5 +1,4 @@
 import * as esbuild from 'esbuild';
-import { buildWebviewScript } from '@djodjonx/neosyringe-ui';
 import { createRequire } from 'node:module';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -30,24 +29,25 @@ const workerConfig = {
   logLevel: 'info',
 };
 
-// Browser bundle: cytoscape + dagre + cytoscape-dagre for the WebView
-const cytoscapeConfig = {
-  entryPoints: ['src/cytoscape-bundle.js'],
+// Browser bundle: the page of the panel
+const pageConfig = {
+  entryPoints: ['src/map/main.ts'],
   bundle: true,
-  outfile: 'media/cytoscape.js',
+  outfile: 'media/map.js',
   platform: 'browser',
+  target: 'es2022',
   format: 'iife',
   minify: true,
   logLevel: 'info',
 };
 
-/** Ships the panel script with the extension so a load never writes it. */
-function writeWebviewScript() {
-  const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'media');
-  fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, 'webview.js');
-  fs.rmSync(file, { force: true });
-  fs.writeFileSync(file, buildWebviewScript(), 'utf8');
+/** The style sheet and the icon font of the page. The font is the one VS Code draws its own icons with. */
+function copyPageAssets() {
+  const root = path.dirname(fileURLToPath(import.meta.url));
+  const to = path.join(root, 'media');
+  fs.mkdirSync(to, { recursive: true });
+  fs.copyFileSync(path.join(root, 'src/map/map.css'), path.join(to, 'map.css'));
+  fs.copyFileSync(createRequire(import.meta.url).resolve('@vscode/codicons/dist/codicon.ttf'), path.join(to, 'codicon.ttf'));
 }
 
 /** The bundled compiler looks for `lib.*.d.ts` next to the file it runs from. */
@@ -65,16 +65,17 @@ function copyTypeScriptLibs() {
 if (isWatch) {
   const extension = await esbuild.context(extensionConfig);
   const worker = await esbuild.context(workerConfig);
-  await Promise.all([extension.watch(), worker.watch()]);
+  const page = await esbuild.context(pageConfig);
+  await Promise.all([extension.watch(), worker.watch(), page.watch()]);
   copyTypeScriptLibs();
-  writeWebviewScript();
+  copyPageAssets();
   console.log('Watching...');
 } else {
   await Promise.all([
     esbuild.build(extensionConfig),
-    esbuild.build(cytoscapeConfig),
+    esbuild.build(pageConfig),
     esbuild.build(workerConfig),
   ]);
   copyTypeScriptLibs();
-  writeWebviewScript();
+  copyPageAssets();
 }

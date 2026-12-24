@@ -50,7 +50,7 @@ function readText(file: string): string | undefined {
 }
 
 /** 0-based line and character of an offset, as an editor counts them (`\n` ends a line). */
-function positionOf(text: string, offset: number): { line: number; character: number } {
+export function positionOf(text: string, offset: number): { line: number; character: number } {
   const before = text.slice(0, offset).split('\n');
   return { line: before.length - 1, character: (before.at(-1) ?? '').length };
 }

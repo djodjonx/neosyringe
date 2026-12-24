@@ -2,7 +2,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Analyzer, toStableDiagnostic, type AnalysisError } from '@djodjonx/neosyringe-core/analyzer';
 import { selectBinding, type SelectedBinding, type ViewHooks } from '@djodjonx/neosyringe-core/context';
-import { serializeGraph, type SerializableGraph } from '@djodjonx/neosyringe-ui';
+import { panelContainers } from './panel/containers';
+import type { GeneratedAnswer, GeneratedRequest } from './panel/generated';
 import type { PanelContainer, PanelDiagnostic } from './panel/protocol';
 
 /** `null` asks the worker to discover every tsconfig under `workspaceRoot`. */
@@ -31,11 +32,10 @@ export interface AnalysisSuccess {
   tsconfig: string;
   projectName: string;
   fileNames: string[];
-  graphs: SerializableGraph[];
   containers: PanelContainer[];
   /** The diagnostics no container owns. */
   diagnostics: PanelDiagnostic[];
-  /** What `extractAllErrors()` found; the graphs are still shown. */
+  /** What `extractAllErrors()` found; the containers are still shown. */
   errors: AnalysisDiagnostic[];
 }
 
@@ -54,6 +54,19 @@ export interface AnalysisAnswer {
   results: AnalysisResult[];
   /** The `compiler:` and `why:` lines of this analysis. */
   compiler?: string[];
+}
+
+/** Asks for the code the build writes for one container. */
+export interface GenerationRequest {
+  id: number;
+  workspaceRoot: string;
+  trusted?: boolean;
+  generate: GeneratedRequest;
+}
+
+export interface GenerationAnswer {
+  id: number;
+  generated: GeneratedAnswer;
 }
 
 const SKIP = new Set(['node_modules', 'dist', '.git']);
@@ -102,15 +115,20 @@ export function analyseProject(
       return failure(tsconfigPath, projectName, diagnosticText(blocking));
     }
     if (resolved.fileNames.length === 0) {
-      return { tsconfig: tsconfigPath, projectName, fileNames: [], graphs: [], containers: [], diagnostics: [], errors: [] };
+      return { tsconfig: tsconfigPath, projectName, fileNames: [], containers: [], diagnostics: [], errors: [] };
     }
     const view = binding.openView(resolved);
     try {
       hooks?.viewOpened(view);
       const analyzer = new Analyzer(view, { root: resolved.root, validation: 'strict' });
-      const graphs = analyzer.extractAll().map((graph) => serializeGraph(graph));
-      const errors = analyzer.extractAllErrors().map(diagnosticOf);
-      return { tsconfig: tsconfigPath, projectName, fileNames: resolved.fileNames, graphs, containers: [], diagnostics: [], errors };
+      const graphs = analyzer.extractAll();
+      const errors = analyzer.extractAllErrors();
+      const textOf = (file: string): string | undefined => {
+        const source = view.sourceFile(file);
+        return source === undefined ? undefined : view.syntax.fullTextOf(source);
+      };
+      const shown = panelContainers({ tsconfig: tsconfigPath, root: resolved.root, graphs, errors, textOf });
+      return { tsconfig: tsconfigPath, projectName, fileNames: resolved.fileNames, ...shown, errors: errors.map(diagnosticOf) };
     } finally {
       view.close();
     }
