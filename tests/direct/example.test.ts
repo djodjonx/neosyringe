@@ -109,6 +109,33 @@ function configure(directory: string, change: (config: DenoConfig) => void): voi
   writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
 }
 
+/** The text of `file` of `directory`, with `from` replaced by `to`. `from` must be in it. */
+function rewrite(directory: string, file: string, from: string, to: string): void {
+  const target = path.join(directory, file);
+  const text = readFileSync(target, 'utf8');
+  expect(text, `${file} holds ${from}`).toContain(from);
+  writeFileSync(target, text.replaceAll(from, to));
+}
+
+/** The inline code of the `## Limits` of the Deno setup page that starts with `start`: a value a reader copies. */
+function fromLimits(start: string): string {
+  const page = readFileSync(path.join(root, 'docs/guide/setup/deno.md'), 'utf8');
+  const limits = page.split(/^## /m).find((section) => section.startsWith('Limits\n')) ?? '';
+  const found = [...limits.matchAll(/`([^`\n]+)`/g)].map((match) => match[1] ?? '').find((code) => code.startsWith(start));
+  expect(found, `## Limits of the Deno page gives ${start}`).toBeDefined();
+  return found ?? '';
+}
+
+/** `"key": "value"`, as the page writes an entry of `deno.json`. */
+const entryOf = (code: string): Record<string, string> => JSON.parse(`{${code}}`) as Record<string, string>;
+
+/** `deno task build` of `directory` fails: esbuild does not find `specifier`. */
+async function buildDoesNotResolve(directory: string, specifier: string): Promise<void> {
+  const ran = await runtimeIn(directory, ['task', 'build']);
+  expect(ran.status, said(ran)).not.toBe(0);
+  expect(ran.stderr).toContain(`Could not resolve "${specifier}"`);
+}
+
 /** The `tsconfig.json` of `directory` and of each folder above it, and the `node_modules` of `directory`. */
 function tsconfigAndModules(directory: string): string[] {
   const found = [path.join(directory, 'node_modules')];
@@ -194,6 +221,40 @@ console.log(container.resolve(Command).name());
         await install(directory);
 
         await task(directory, 'build');
+      }, TIMEOUT);
+
+      it('an alias builds with the alias of the page', async () => {
+        const directory = copied('alias');
+        rewrite(directory, 'src/main.ts', "from './", "from '@app/");
+        rewrite(directory, 'src/container.ts', "from './", "from '@app/");
+        configure(directory, (config) => { Object.assign(config.imports, entryOf(fromLimits('"@app/": '))); });
+        await install(directory);
+        await buildDoesNotResolve(directory, '@app/container.ts');
+
+        rewrite(directory, 'build.ts', '  bundle: true,\n', `  bundle: true,\n  ${fromLimits('alias: ')},\n`);
+        await task(directory, 'build');
+
+        expect((await task(directory, 'start')).stdout, 'deno task start').toContain(ANSWER);
+      }, TIMEOUT);
+
+      it('a JSR import builds with the values of the page', async () => {
+        const directory = copied('jsr');
+        configure(directory, (config) => { config.imports['@std/text'] = 'jsr:@std/text@^1.0.0'; });
+        rewrite(directory, 'src/main.ts', "createUser('John Doe')", "createUser(toPascalCase('john doe'))");
+        rewrite(directory, 'src/main.ts', '// main.ts\n', "// main.ts\nimport { toPascalCase } from '@std/text';\n");
+        await install(directory);
+        await buildDoesNotResolve(directory, '@std/text');
+
+        configure(directory, (config) => {
+          Object.assign(config.imports, entryOf(fromLimits('"@std/text": ')));
+          Object.assign(config, entryOf(fromLimits('"nodeModulesDir": ')));
+        });
+        writeFileSync(path.join(directory, '.npmrc'), `${fromLimits('@jsr:registry=')}\n`);
+        rewrite(directory, 'build.ts', '  bundle: true,\n', `  bundle: true,\n  alias: { ${fromLimits("'@std/text': ")} },\n`);
+        await install(directory);
+        await task(directory, 'build');
+
+        expect((await task(directory, 'start')).stdout, 'deno task start').toContain('[LOG] Creating user: JohnDoe');
       }, TIMEOUT);
 
       it('a linked deno needs the path of the error in --allow-run', async () => {
