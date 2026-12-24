@@ -100,7 +100,7 @@ export function drawPicture(view: Extract<View, { kind: 'picture' }>, family: Fa
     return `<div class="lane" data-lane="${h(id)}"><h2>${band === undefined ? '' : headOf(band, model)}</h2></div>`;
   });
   return {
-    html: `${heads.join('')}<svg aria-hidden="true">${TIPS}${layers.join('')}${[...ports].map(([at, lit]) => `<circle class="port${lit ? ' lit' : ''}" ${at} r="3.5"/>`).join('')}</svg>${items.map((item) => box(item, look)).join('')}`,
+    html: `${heads.join('')}<svg aria-hidden="true">${TIPS}${layers.join('')}${[...ports].map(([at, lit]) => `<circle class="port${lit ? ' lit' : ''}" ${at} r="2.5"/>`).join('')}</svg>${items.map((item) => box(item, look)).join('')}`,
     height: picture.height,
     spots: picture.spots,
     bands,
