@@ -33,6 +33,14 @@ Vite reads TypeScript itself, so you add no other step. The plugin reads the `ts
 
 In a Vue component, `useInterface` works in a `lang="ts"` or `lang="tsx"` script. The production build checks a resolve call in a component; the dev server and the CLI do not. Put the call in a TypeScript module.
 
+Add this `tsconfig.json` at the root of the app. The file `tsc --init` writes does not fit as it is.
+
+<<< @/../examples/setup/vite/tsconfig.json
+
+Put your sources in a `src` folder, like the ones of the [Quick start](/guide/quick-start). Vite starts from this `index.html`, at the root too.
+
+<<< @/../examples/setup/vite/index.html
+
 ## Scripts
 
 <<< @/../examples/setup/vite/package.json

@@ -31,6 +31,12 @@ Check the requirements on [Installation](/guide/installation).
 
 esbuild reads TypeScript itself, so you add no other step.
 
+Add this `tsconfig.json` at the root of the project. The file `tsc --init` writes does not fit as it is.
+
+<<< @/../examples/setup/esbuild/tsconfig.json
+
+Put your sources in a `src` folder, like the ones of the [Quick start](/guide/quick-start).
+
 ## Scripts
 
 <<< @/../examples/setup/esbuild/package.json
