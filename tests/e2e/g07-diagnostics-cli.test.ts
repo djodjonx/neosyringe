@@ -356,4 +356,70 @@ export const app = defineBuilderConfig({ injections: [{ token: Repo }] });
     expect(groups.length).toBeGreaterThanOrEqual(3);
     expect(groups.filter((group) => group.split('\n').slice(1).join('').trim() === '')).toEqual([]);
   });
+
+  // The project the samples of the CLI reference come from. `container.ts` is at its root, as the samples name it.
+  const SAMPLE_BROKEN = `import { defineBuilderConfig } from '@djodjonx/neosyringe';
+interface ILogger { log(message: string): void }
+class UserService { constructor(logger: ILogger) {} }
+export const app = defineBuilderConfig({ name: 'App', injections: [{ token: UserService }] });
+`;
+  // The same project with the provider the error asks for.
+  const SAMPLE_VALID = `import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+interface ILogger { log(message: string): void }
+class ConsoleLogger implements ILogger { log(): void {} }
+class UserService { constructor(logger: ILogger) {} }
+export const app = defineBuilderConfig({ name: 'App', injections: [{ token: useInterface<ILogger>(), provider: ConsoleLogger }, { token: UserService }] });
+`;
+
+  function sampleProject(name: string, source: string): string {
+    const dir = path.join(guideScratch, name);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, 'tsconfig.json'), JSON.stringify({ ...JSON.parse(GUIDE_TSCONFIG) as object, include: ['*.ts'] }));
+    writeFileSync(path.join(dir, 'container.ts'), source);
+    return dir;
+  }
+
+  /** The first `language` block under `heading` of the CLI reference. */
+  function sampleOf(heading: string, language: string): string {
+    const block = new RegExp(`\`\`\`${language}\\n([\\s\\S]*?)\`\`\``).exec(sectionOf(docsText('api/cli.md'), heading))?.[1];
+    expect(block, `a ${language} block under ${heading}`).toBeDefined();
+    return (block ?? '').trimEnd();
+  }
+
+  /** What a run prints, as the page shows it: stdout then stderr, and the path of the tsconfig replaced. */
+  function transcriptOf(run: { stdout: string; stderr: string }): string {
+    return `${run.stdout}${run.stderr}`.trimEnd().replace(/^Analyzing project: .*$/m, 'Analyzing project: /path/to/tsconfig.json');
+  }
+
+  function membersOf(name: string): string[] {
+    const file = path.join(repoRoot, 'packages/cli/src/report.ts');
+    const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.ES2022, true);
+    const declared = source.statements.find((node): node is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(node) && node.name.text === name);
+    return (declared?.members ?? []).map((member) => member.name?.getText(source) ?? '');
+  }
+
+  it('G07-P9 the success and error samples of the CLI reference are what the CLI prints', () => {
+    const success = runIn(sampleProject('sample-success', SAMPLE_VALID), []);
+    const failure = runIn(sampleProject('sample-errors', SAMPLE_BROKEN), []);
+
+    expect(success.status, success.stderr).toBe(0);
+    expect(failure.status, failure.stderr).toBe(1);
+    expect(sampleOf('### Success', 'text').split('\n')).toEqual(transcriptOf(success).split('\n'));
+    expect(sampleOf('### Errors found', 'text').split('\n')).toEqual(transcriptOf(failure).split('\n'));
+  }, 20_000);
+
+  it('G07-P10 the JSON sample of the CLI reference is the report with every field', () => {
+    const run = runIn(sampleProject('sample-json', SAMPLE_BROKEN), ['--json']);
+    const printed = JSON.parse(run.stdout) as JsonReport;
+    const sample = JSON.parse(sampleOf('## JSON schema', 'json')) as JsonReport;
+    const section = sectionOf(docsText('api/cli.md'), '## JSON schema');
+    const fields = membersOf('JsonReportError');
+
+    expect(run.status, run.stderr).toBe(1);
+    expect(sample).toEqual(printed);
+    expect(fields.length).toBeGreaterThanOrEqual(13);
+    expect(Object.keys(sample.errors[0] ?? {}).sort()).toEqual(fields.sort());
+    expect(section).toContain('`containerName` is there only when the container has a name');
+    expect(section.split('\n').find((line) => line.includes('suppresses')) ?? '').toContain('`Analysed');
+  }, 20_000);
 });
