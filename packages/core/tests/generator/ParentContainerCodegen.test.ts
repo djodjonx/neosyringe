@@ -92,18 +92,20 @@ describe('FactoryEmitter — parent/legacy container wiring', () => {
         });
       `],
     ]));
-    const graph = new Analyzer(program, analysisContext({ root: captureRoot('') })).extract();
+    // The graph of one file knows that file, as in a build: imports are relative to it, and its classes read by name.
+    const [graph] = new Analyzer(program, analysisContext({ root: captureRoot('') })).extractAll();
+    if (!graph) throw new Error('no container');
 
     new GraphValidator().validate(graph);
 
-    const code = new Generator(graph, { directSymbolNames: true, debugHelpers: true, testOverrides: false, emitter: 'reference' }).generate();
+    const code = new Generator(graph, { directSymbolNames: true, debugHelpers: false, testOverrides: false, emitter: 'reference' }).generate();
 
     // The old container gets the class itself: its own file is imported, the container file's class is read by name.
     expect(code).toMatch(/import \* as __neo_Import_\d+ from '\.\/auth';/);
     expect(code).toMatch(/this\._neoCtorArg<ConstructorParameters<typeof UserService>\[0\]>\(__neo_Import_\d+\.AuthService\)/);
     expect(code).toMatch(/this\._neoCtorArg<ConstructorParameters<typeof UserService>\[1\]>\(Local\)/);
     expect(code).not.toMatch(/"(AuthService|Local)_[a-f0-9]+"/);
-    expect(code).toContain('if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt);');
+    expect(code).toContain('=== __neoArg1) this._neoBorrow(__neoBuilt);');
   });
 
   it('wires a bare class token from the parent via this.resolve(<the class>), not undefined', () => {

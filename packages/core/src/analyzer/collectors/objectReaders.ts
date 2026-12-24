@@ -1,6 +1,8 @@
 import type { ts } from '../shared/plainFacts';
+import { declarationNodes, type DeclaredEntry } from '../shared/plainFacts';
 import type { Semantics, Syntax } from '../../compiler';
 import type { TokenResolverService } from '../shared';
+import { DeclaredEntryReader } from './declaredEntries';
 import { child, children } from '../shared/syntaxReads';
 import { isKind } from '../shared/nodeKinds';
 
@@ -24,14 +26,16 @@ export function namedValue(syntax: Syntax, obj: ts.ObjectLiteralExpression, name
  * Extracts tokens from declareContainerTokens<{ Token: Type }>().
  *
  * @param node - The declareContainerTokens call expression
- * @returns Set of token IDs or undefined if empty
+ * @param container - The configuration that names it in `useContainer`: its imports are read too
+ * @returns Each token ID with what can be handed to the old container for it, or undefined if empty
  */
 export function extractDeclaredTokens(
   syntax: Syntax,
   semantics: Semantics,
   tokenResolverService: TokenResolverService,
   node: ts.CallExpression,
-): Set<string> | undefined {
+  container: ts.Node,
+): Map<string, DeclaredEntry> | undefined {
   const typeArguments = children<ts.TypeNode>(syntax, node, 'typeArguments');
   if (typeArguments.length === 0) {
     return undefined;
@@ -40,14 +44,17 @@ export function extractDeclaredTokens(
   const typeArg = typeArguments[0];
   const type = semantics.typeFromTypeNode(typeArg);
 
-  const tokens = new Set<string>();
+  const tokens = new Map<string, DeclaredEntry>();
   const properties = semantics.propertiesOf(type);
+  const reader = new DeclaredEntryReader(syntax, semantics, tokenResolverService);
+  const written = [syntax.sourceFileOf(node), syntax.sourceFileOf(container)];
 
   for (const prop of properties) {
     const propType = semantics.typeOfSymbol(prop);
     if (propType) {
       const tokenId = tokenResolverService.getTypeId(propType);
-      tokens.add(tokenId);
+      const declared = declarationNodes(semantics, prop).map((declaration) => syntax.sourceFileOf(declaration));
+      tokens.set(tokenId, reader.read(propType, [...written, ...declared]));
     }
   }
 

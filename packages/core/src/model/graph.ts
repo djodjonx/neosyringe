@@ -60,6 +60,13 @@ export interface ClassReference {
   classBinding?: true;
   /** The declaring file runs code when it is loaded. */
   loadEffect?: true;
+  /** The name the declaring module exports the class under, when an import of it has to read another name than `name`. */
+  exportedAs?: string;
+  /**
+   * The module specifier the user wrote for a class of a declaration file (`oldlib`): the output imports this, never
+   * `path`, which has no JavaScript.
+   */
+  specifier?: string;
 }
 
 /**
@@ -468,9 +475,10 @@ export interface DependencyGraph<E = AnalysisError> {
 
   /**
    * Subset of `parentProvidedTokens` that codegen can safely delegate to at
-   * runtime via a string-keyed `this.resolve(tokenId)` call: interface tokens
-   * (`useInterface<T>()`) and `declareContainerTokens` entries, both of which
-   * are resolved by string comparison in the generated `resolveLocal()`.
+   * runtime via a string-keyed `this.resolve(tokenId)` call: the interface and
+   * value tokens of a NeoSyringe parent, which its generated `resolveLocal()`
+   * compares as strings. A `declareContainerTokens` entry is never one: the old
+   * container knows no string key.
    *
    * Bare class-based tokens registered in a parent (e.g. `{ token: SomeClass }`)
    * are deliberately excluded — the parent's own `resolveLocal()` compares by
@@ -483,7 +491,8 @@ export interface DependencyGraph<E = AnalysisError> {
 
   /**
    * For parent-provided tokens that are bare class registrations (not interface
-   * tokens, so absent from `parentResolvableTokens`), the class needed to
+   * tokens, so absent from `parentResolvableTokens`), and for the classes a
+   * `declareContainerTokens` entry names, the class needed to
    * reference it from the child's generated code (passed to
    * Generator's import-resolution so the child can emit
    * `this.resolve(TheClass)` instead of failing to wire it). Populated only
@@ -548,7 +557,8 @@ export interface ErrorContext {
  * - `NEO_UNKNOWN_CONTAINER`: `unknown-receiver`, `dynamic-list` (a `resolveMany` list that is not a literal).
  * - `NEO_TOKEN_UNSUPPORTED`: `interface-token-unfollowed` (an interface token the build cannot follow to its
  *   `useInterface<T>()` call, at the token expression), `unresolved-import` (an import of a Deno project that names no file,
- *   at its specifier). The other reasons are in the message.
+ *   at its specifier), `declared-entry` (a consumer of a `declareContainerTokens` entry that is no class generated code
+ *   can import). The other reasons are in the message.
  * - `NEO_UNDECLARED_FACTORY_DEP`: `undeclared-token` (a literal call on the factory context for a token outside
  *   `dependencies`), `captured-container` (a call on another container the factory captured).
  * - `NEO_MULTI_REQUIRES_RESOLVE_ALL`: `multi-only-parameter` (a required constructor parameter of a token that only has
@@ -571,7 +581,8 @@ export type DiagnosticReason =
   | 'undeclared-token'
   | 'captured-container'
   | 'multi-only-parameter'
-  | 'interface-token-unfollowed';
+  | 'interface-token-unfollowed'
+  | 'declared-entry';
 
 /** Machine-readable diagnostic codes this analyzer emits. */
 export type DiagnosticCode =

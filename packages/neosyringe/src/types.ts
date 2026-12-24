@@ -805,6 +805,8 @@ export function useProperty<T, C extends Constructor<unknown> = Constructor<unkn
 /**
  * Declares the tokens provided by a legacy container.
  * This is a type-level helper; it returns the container instance as-is at runtime.
+ * The generated code asks the legacy container for a declared class by the class itself. A service, a factory or an
+ * alias that takes another entry, such as an interface, is refused by the build (`NEO_TOKEN_UNSUPPORTED`).
  *
  * Unvalidated trust boundary: `T` is not checked against the runtime value.
  * A lying annotation still compiles. Callers own that claim. The signature is an overload over an

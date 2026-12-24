@@ -93,7 +93,7 @@ class NeoContainer {
   private _get_UserService_d95d4d9c(): InstanceType<typeof Import_0.UserService> {
     let __neoValue: InstanceType<typeof Import_0.UserService> = this.instances.get(Import_0.UserService) as InstanceType<typeof Import_0.UserService>;
     if (__neoValue === undefined) {
-      __neoValue = new Import_0.UserService(this._get_UserRepository_d5e87a45() as ConstructorParameters<typeof Import_0.UserService>[0], this._get_Logger_f435351c());
+      __neoValue = (() => { const __neoArg2 = this._neoCtorArg<ConstructorParameters<typeof Import_0.UserService>[2]>(Import_0.AuthService); const __neoBuilt = new Import_0.UserService(this._get_UserRepository_d5e87a45() as ConstructorParameters<typeof Import_0.UserService>[0], this._get_Logger_f435351c(), __neoArg2); if ((__neoBuilt as unknown) === __neoArg2) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
       this.instances.set(Import_0.UserService, __neoValue);
     }
     this.notifyResolve(Import_0.UserService, __neoValue);
@@ -296,6 +296,30 @@ class NeoContainer {
     return this._resolveAllInternal(token);
   }
 
+  private _neoCtorArg<T>(token: unknown): T;
+  private _neoCtorArg(token: unknown): unknown {
+    if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
+    if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
+    this._assertParents();
+    
+    
+    if (this.legacy) {
+        for (const legacyContainer of this.legacy) {
+            try {
+                if (legacyContainer.resolve) {
+                    const legacyResult = legacyContainer.resolve(token);
+                    this.notifyResolve(token, legacyResult);
+                    return legacyResult;
+                }
+            } catch (e) {
+                if (!(e instanceof Error && e.name === 'NeoServiceNotFoundError')) throw e;
+            }
+        }
+    }
+
+    throw new NeoServiceNotFoundError(`[${this.name}] Service not found or token not registered: ${NeoContainer.formatToken(token)}`);
+  }
+
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;
   public resolveMany(tokens: readonly __NeoToken<unknown>[]): unknown[] {
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
@@ -335,7 +359,7 @@ class NeoContainer {
   // instead of just a flat list. Stripped by DCE in production, same as _graph.
   public get _dependencyGraph() {
     if (typeof process !== 'undefined' && process.env?.['NODE_ENV'] === 'production') return [];
-    return [{"token":"UserRepository_d5e87a45","dependencies":[]},{"token":"Logger_f435351c","dependencies":[]},{"token":"UserService_d95d4d9c","dependencies":["UserRepository_d5e87a45","Logger_f435351c"]}];
+    return [{"token":"UserRepository_d5e87a45","dependencies":[]},{"token":"Logger_f435351c","dependencies":[]},{"token":"UserService_d95d4d9c","dependencies":["UserRepository_d5e87a45","Logger_f435351c","AuthService_3e42965d"]}];
   }
 }
 type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispose: infer K extends symbol } ? { [P in K]: () => Promise<void> } : Record<never, never>;

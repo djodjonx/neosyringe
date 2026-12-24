@@ -68,6 +68,13 @@ class NeoContainer {
   private create_ReportService_fc791a98(): InstanceType<typeof Import_0.ReportService> {
     return new Import_0.ReportService(this.resolve("Database_1e174632") as ConstructorParameters<typeof Import_0.ReportService>[0]);
   }
+  
+  private create_HealthService_c0a9da32(): InstanceType<typeof Import_0.HealthService> {
+    const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof Import_0.HealthService>[0]>(Import_0.DatabaseConnection);
+    const __neoBuilt = new Import_0.HealthService(__neoArg0);
+    if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt);
+    return __neoBuilt;
+  }
 
   constructor(
     private legacy?: NeoLegacyParent[],
@@ -170,6 +177,39 @@ class NeoContainer {
         // A listener's own bug must never break the resolution it's observing.
       }
     }
+  }
+
+  private _neoCtorArg<T>(token: unknown): T;
+  private _neoCtorArg(token: unknown): unknown {
+    if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
+    if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
+    this._assertParents();
+    
+    if (this.overrides.has(token)) {
+      if (!this.instances.has(token)) {
+        const __neoStandIn = this.overrides.get(token)!();
+        this.instances.set(token, __neoStandIn);
+        this._neoBorrow(__neoStandIn);
+      }
+      const overridden = this.instances.get(token);
+      this.notifyResolve(token, overridden);
+      return overridden;
+    }
+    if (this.legacy) {
+        for (const legacyContainer of this.legacy) {
+            try {
+                if (legacyContainer.resolve) {
+                    const legacyResult = legacyContainer.resolve(token);
+                    this.notifyResolve(token, legacyResult);
+                    return legacyResult;
+                }
+            } catch (e) {
+                if (!(e instanceof Error && e.name === 'NeoServiceNotFoundError')) throw e;
+            }
+        }
+    }
+
+    throw new NeoServiceNotFoundError(`[${this.name}] Service not found or token not registered: ${NeoContainer.formatToken(token)}`);
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
@@ -322,13 +362,21 @@ class NeoContainer {
             }
             return this.instances.get(Import_0.ReportService);
            }
+    if (token === Import_0.HealthService) { 
+            if (!this.instances.has(Import_0.HealthService)) {
+                const instance = this.create_HealthService_c0a9da32();
+                this.instances.set(Import_0.HealthService, instance);
+                return instance;
+            }
+            return this.instances.get(Import_0.HealthService);
+           }
     return undefined;
   }
 
   // For debugging/inspection — token IDs are stripped by DCE in production
   public get _graph() {
     if (typeof process !== 'undefined' && process.env?.['NODE_ENV'] === 'production') return [];
-    return ["Database_1e174632","ReportService_fc791a98"];
+    return ["Database_1e174632","ReportService_fc791a98","HealthService_c0a9da32"];
   }
 
   // Same token list as _graph, but with each token's own dependency edges —
@@ -336,7 +384,7 @@ class NeoContainer {
   // instead of just a flat list. Stripped by DCE in production, same as _graph.
   public get _dependencyGraph() {
     if (typeof process !== 'undefined' && process.env?.['NODE_ENV'] === 'production') return [];
-    return [{"token":"Database_1e174632","dependencies":[]},{"token":"ReportService_fc791a98","dependencies":["Database_1e174632"]}];
+    return [{"token":"Database_1e174632","dependencies":[]},{"token":"ReportService_fc791a98","dependencies":["Database_1e174632"]},{"token":"HealthService_c0a9da32","dependencies":["DatabaseConnection_8697d2ae"]}];
   }
 }
 type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispose: infer K extends symbol } ? { [P in K]: () => Promise<void> } : Record<never, never>;

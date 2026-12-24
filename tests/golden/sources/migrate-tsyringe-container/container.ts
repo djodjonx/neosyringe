@@ -47,8 +47,9 @@ class ConsoleLogger implements Logger {
 
 class UserService {
   constructor(
-    private repo: UserRepository, // a tsyringe instance, given by the factory below
+    private repo: UserRepository, // an interface: the factory below reads it from tsyringe
     private logger: Logger,
+    readonly auth: AuthService, // a declared class: the tsyringe instance itself
   ) {}
 
   greet(id: string): string {
@@ -85,6 +86,7 @@ export function run() {
     validToken: appContainer.resolve(AuthService).validateToken('valid-token'),
     wrongToken: appContainer.resolve(AuthService).validateToken('wrong-token'),
     sameInstance: appContainer.resolve(AuthService) === legacyContainer.resolve(AuthService),
+    sameInService: appContainer.resolve(UserService).auth === legacyContainer.resolve(AuthService),
     greeting: appContainer.resolve(UserService).greet('1'),
   };
 }

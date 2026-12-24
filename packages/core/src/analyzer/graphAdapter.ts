@@ -179,6 +179,7 @@ export class GraphAdapter {
     this.parentResolver = new ParentContainerResolver(
       (parent) => this.parentGraphOf(parent),
       env.table,
+      (symbol) => this.classes.of(symbol),
       (graph) => this.resolve(graph, false),
     );
   }
@@ -277,7 +278,7 @@ export class GraphAdapter {
       return;
     }
     if (config.useContainerKind === 'declared') {
-      this.parentResolver.extractFromDeclaredTokens(config.legacyParentTokens, graph);
+      this.parentResolver.extractFromDeclaredTokens(config.legacyParentEntries, graph);
     }
   }
 

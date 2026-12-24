@@ -89,6 +89,16 @@ class NeoContainer {
     this.notifyResolve(Import_0.ReportService, __neoValue);
     return __neoValue;
   }
+  
+  private $c(): InstanceType<typeof Import_0.HealthService> {
+    let __neoValue: InstanceType<typeof Import_0.HealthService> = this.instances.get(Import_0.HealthService) as InstanceType<typeof Import_0.HealthService>;
+    if (__neoValue === undefined) {
+      __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof Import_0.HealthService>[0]>(Import_0.DatabaseConnection); const __neoBuilt = new Import_0.HealthService(__neoArg0); if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
+      this.instances.set(Import_0.HealthService, __neoValue);
+    }
+    this.notifyResolve(Import_0.HealthService, __neoValue);
+    return __neoValue;
+  }
 
   constructor(
     private legacy?: NeoLegacyParent[],
@@ -209,6 +219,7 @@ class NeoContainer {
     
     if (token === "Database_1e174632") return this.$a();
     if (token === Import_0.ReportService) return this.$b();
+    if (token === Import_0.HealthService) return this.$c();
     if (this.legacy) {
         for (const legacyContainer of this.legacy) {
             try {
@@ -283,6 +294,30 @@ class NeoContainer {
   public resolveAll(token: unknown): unknown[];
   public resolveAll(token: unknown): unknown[] {
     return this._resolveAllInternal(token);
+  }
+
+  private _neoCtorArg<T>(token: unknown): T;
+  private _neoCtorArg(token: unknown): unknown {
+    if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
+    if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
+    this._assertParents();
+    
+    
+    if (this.legacy) {
+        for (const legacyContainer of this.legacy) {
+            try {
+                if (legacyContainer.resolve) {
+                    const legacyResult = legacyContainer.resolve(token);
+                    this.notifyResolve(token, legacyResult);
+                    return legacyResult;
+                }
+            } catch (e) {
+                if (!(e instanceof Error && e.name === 'NeoServiceNotFoundError')) throw e;
+            }
+        }
+    }
+
+    throw new NeoServiceNotFoundError(`[${this.name}] Service not found or token not registered: ${NeoContainer.formatToken(token)}`);
   }
 
   public resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>;

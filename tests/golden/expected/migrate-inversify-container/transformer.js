@@ -38,28 +38,34 @@ inversifyContainer.bind(DatabaseConnection).toSelf().inSingletonScope();
 // #region declare
 // NeoSyringe calls resolve(token) and InversifyJS reads with get(token): wrap it once.
 const legacy = declareContainerTokens({ resolve: (token) => inversifyContainer.get(token) });
+class HealthService {
+    connection;
+    constructor(connection) {
+        this.connection = connection;
+    } // a declared class: the InversifyJS instance itself
+}
 class ReportService {
     db;
     constructor(db) {
         this.db = db;
-    } // an InversifyJS instance, given by the factory below
+    } // an interface: the factory below reads it from InversifyJS
     render(table) {
         return this.db.query(`select * from ${table}`).join(', ');
     }
 }
-class NeoServiceNotFoundError_24bee58ab91245688d18dea5 extends Error {
+class NeoServiceNotFoundError_ff7ea28a380c35735ed9def8 extends Error {
     constructor(msg) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 // -- Container --
-class NeoContainer_24bee58ab91245688d18dea5 {
+class NeoContainer_ff7ea28a380c35735ed9def8 {
     legacy;
     name;
     static __neoInstalled;
     instances = new Map();
     static __neoNoListeners = new Set();
     static __neoNoOverrides = new Map();
-    overrides = NeoContainer_24bee58ab91245688d18dea5.__neoNoOverrides;
-    resolveListeners = NeoContainer_24bee58ab91245688d18dea5.__neoNoListeners;
+    overrides = NeoContainer_ff7ea28a380c35735ed9def8.__neoNoOverrides;
+    resolveListeners = NeoContainer_ff7ea28a380c35735ed9def8.__neoNoListeners;
     _failure;
     _closed = false;
     _borrowed = undefined;
@@ -101,6 +107,16 @@ class NeoContainer_24bee58ab91245688d18dea5 {
             this.instances.set(ReportService, __neoValue);
         }
         this.notifyResolve(ReportService, __neoValue);
+        return __neoValue;
+    }
+    $c() {
+        let __neoValue = this.instances.get(HealthService);
+        if (__neoValue === undefined) {
+            __neoValue = (() => { const __neoArg0 = this._neoCtorArg(DatabaseConnection); const __neoBuilt = new HealthService(__neoArg0); if (__neoBuilt === __neoArg0)
+                this._neoBorrow(__neoBuilt); return __neoBuilt; })();
+            this.instances.set(HealthService, __neoValue);
+        }
+        this.notifyResolve(HealthService, __neoValue);
         return __neoValue;
     }
     constructor(legacy, name = 'NeoContainer') {
@@ -151,7 +167,7 @@ class NeoContainer_24bee58ab91245688d18dea5 {
     static __neoIdleSignal;
     _neoSignal() {
         const __neoNative = globalThis.AbortController;
-        return NeoContainer_24bee58ab91245688d18dea5.__neoIdleSignal ??= __neoNative !== undefined ? new __neoNative().signal : { aborted: false, addEventListener() { }, removeEventListener() { } };
+        return NeoContainer_ff7ea28a380c35735ed9def8.__neoIdleSignal ??= __neoNative !== undefined ? new __neoNative().signal : { aborted: false, addEventListener() { }, removeEventListener() { } };
     }
     initialize(options) {
         if (this._touchClosed(false))
@@ -169,7 +185,7 @@ class NeoContainer_24bee58ab91245688d18dea5 {
         if (this._touchClosed(false)) {
             throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
         }
-        return new NeoContainer_24bee58ab91245688d18dea5(this.legacy, this.name);
+        return new NeoContainer_ff7ea28a380c35735ed9def8(this.legacy, this.name);
     }
     override(_token, _factory) {
         return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
@@ -181,7 +197,7 @@ class NeoContainer_24bee58ab91245688d18dea5 {
         return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
     }
     on(event, listener) {
-        if (this.resolveListeners === NeoContainer_24bee58ab91245688d18dea5.__neoNoListeners)
+        if (this.resolveListeners === NeoContainer_ff7ea28a380c35735ed9def8.__neoNoListeners)
             this.resolveListeners = new Set();
         this.resolveListeners.add(listener);
         return () => { this.resolveListeners.delete(listener); };
@@ -211,6 +227,8 @@ class NeoContainer_24bee58ab91245688d18dea5 {
             return this.$a();
         if (token === ReportService)
             return this.$b();
+        if (token === HealthService)
+            return this.$c();
         if (this.legacy) {
             for (const legacyContainer of this.legacy) {
                 try {
@@ -227,7 +245,7 @@ class NeoContainer_24bee58ab91245688d18dea5 {
                 }
             }
         }
-        throw new NeoServiceNotFoundError_24bee58ab91245688d18dea5(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
+        throw new NeoServiceNotFoundError_ff7ea28a380c35735ed9def8(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
     }
     async destroy() {
         if (this._destroyWork)
@@ -303,6 +321,29 @@ class NeoContainer_24bee58ab91245688d18dea5 {
     resolveAll(token) {
         return this._resolveAllInternal(token);
     }
+    _neoCtorArg(token) {
+        if (this._failure !== undefined)
+            throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
+        if (this._touchClosed(false))
+            throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
+        this._assertParents();
+        if (this.legacy) {
+            for (const legacyContainer of this.legacy) {
+                try {
+                    if (legacyContainer.resolve) {
+                        const legacyResult = legacyContainer.resolve(token);
+                        this.notifyResolve(token, legacyResult);
+                        return legacyResult;
+                    }
+                }
+                catch (e) {
+                    if (!(e instanceof Error && e.name === 'NeoServiceNotFoundError'))
+                        throw e;
+                }
+            }
+        }
+        throw new NeoServiceNotFoundError_ff7ea28a380c35735ed9def8(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
+    }
     resolveMany(tokens) {
         if (this._failure !== undefined)
             throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
@@ -341,7 +382,7 @@ class NeoContainer_24bee58ab91245688d18dea5 {
     get _graph() { return []; }
     get _dependencyGraph() { return []; }
 }
-export const container = /* @__PURE__ */ new (NeoContainer_24bee58ab91245688d18dea5.__neoInstalled ??= __neoSharedInstallAsyncDispose(NeoContainer_24bee58ab91245688d18dea5))([legacy], "ReportingApp");
+export const container = /* @__PURE__ */ new (NeoContainer_ff7ea28a380c35735ed9def8.__neoInstalled ??= __neoSharedInstallAsyncDispose(NeoContainer_ff7ea28a380c35735ed9def8))([legacy], "ReportingApp");
 // #endregion bridge
 // #region run
 const connection = container.resolve(DatabaseConnection); // the InversifyJS instance
@@ -351,6 +392,7 @@ container.resolve(ReportService).render('orders'); // 'rows for select * from or
 export function run() {
     return {
         sameInstance: container.resolve(DatabaseConnection) === inversifyContainer.get(DatabaseConnection),
+        sameInService: container.resolve(HealthService).connection === inversifyContainer.get(DatabaseConnection),
         rows: container.resolve(DatabaseConnection).query('orders'),
         report: container.resolve(ReportService).render('orders'),
     };

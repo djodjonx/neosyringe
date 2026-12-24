@@ -27,8 +27,12 @@ interface Database {
   query(sql: string): string[];
 }
 
+class HealthService {
+  constructor(readonly connection: DatabaseConnection) {} // a declared class: the InversifyJS instance itself
+}
+
 class ReportService {
-  constructor(private db: Database) {} // an InversifyJS instance, given by the factory below
+  constructor(private db: Database) {} // an interface: the factory below reads it from InversifyJS
 
   render(table: string): string {
     return this.db.query(`select * from ${table}`).join(', ');
@@ -46,6 +50,7 @@ export const container = defineBuilderConfig({
       provider: () => inversifyContainer.get(DatabaseConnection),
     },
     { token: ReportService },
+    { token: HealthService },
   ],
 });
 // #endregion bridge
@@ -60,6 +65,7 @@ container.resolve(ReportService).render('orders'); // 'rows for select * from or
 export function run() {
   return {
     sameInstance: container.resolve(DatabaseConnection) === inversifyContainer.get(DatabaseConnection),
+    sameInService: container.resolve(HealthService).connection === inversifyContainer.get(DatabaseConnection),
     rows: container.resolve(DatabaseConnection).query('orders'),
     report: container.resolve(ReportService).render('orders'),
   };

@@ -99,8 +99,10 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
     'Write the provider async, or declare its return type Promise<T>: the build awaits only a factory it can see is async.',
   NEO_TOKEN_BOUNDARY_UNSUPPORTED: () =>
     'Describe the external token in the token manifest of the package that owns it, or register it in this project.',
-  NEO_TOKEN_UNSUPPORTED: () =>
-    'Use a token the build can identify (an exported class, useInterface<T>() or useProperty()), and check that its import resolves.',
+  NEO_TOKEN_UNSUPPORTED: ({ reason }) =>
+    reason === 'declared-entry'
+      ? 'Take the entry out of declareContainerTokens and register it with a factory (useFactory: true) that reads the old container. A class that is only not exported can be exported instead.'
+      : 'Use a token the build can identify (an exported class, useInterface<T>() or useProperty()), and check that its import resolves.',
   NEO_TOKEN_COLLISION: () =>
     'Give the two tokens distinct declarations: they have the same identity.',
   NEO_ROOT_NOT_EXPORTED: ({ token }) =>

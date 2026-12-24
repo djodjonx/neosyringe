@@ -180,7 +180,7 @@ function declareContainerTokens<T extends object>(container: unknown): T
 
 **Details**
 
-Declares the tokens that a legacy container provides, so the build can check a dependency on them. It returns the container as it is. `T` is not checked against the run-time value: a wrong claim compiles, and you own it.
+Declares the tokens that a legacy container provides, so the build can check a dependency on them. The legacy container receives a declared class itself; a consumer of another entry, such as an interface, is refused with [`NEO_TOKEN_UNSUPPORTED`](/api/errors#neo-token-unsupported). It returns the container as it is. `T` is not checked against the run-time value: a wrong claim compiles, and you own it.
 
 | Name | Description |
 |------|-------------|

@@ -18,7 +18,9 @@ Keep your tsyringe or InversifyJS container. NeoSyringe reads from it through `u
 
 Pass the list to `useContainer`. `appContainer.resolve(AuthService)` then returns the tsyringe instance.
 
-Do not put a declared class in the constructor of a NeoSyringe service: the build accepts it, and `resolve` fails. Register an interface instead, with a factory that reads the old container.
+A NeoSyringe constructor can take a declared class, here `AuthService`: it receives the old container's instance, and NeoSyringe never closes it. A factory `dependencies` entry and a `useExisting` alias read it too.
+
+A declared interface needs a factory: the old container has no key for it. Take it out of the declaration, and register it with a factory that reads the old container, as `UserRepository` below. The build refuses a constructor that takes a declared interface, a generic class instance (`Repo<User>`), or a class that no module exports.
 
 <<< @/../examples/migrate/tsyringe/container.ts#bridge
 
