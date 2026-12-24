@@ -74,6 +74,17 @@ function kindsOf(parsed: ParsedFile): string[] {
   return kinds;
 }
 
+/** The tree of `text` under each script extension, or what a refusal says: the assertion then shows it in its diff. */
+function treesOf(binding: Pick<CompilerBinding, 'parseFile'>, text: string): Record<string, string[] | string> {
+  return Object.fromEntries(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'].map((extension) => {
+    try {
+      return [extension, kindsOf(binding.parseFile(`box${extension}`, text))];
+    } catch (error) {
+      return [extension, error instanceof Error ? error.message : String(error)];
+    }
+  }));
+}
+
 /** The ids of the processes started while `body` runs: `readProject` names none. */
 function startedBy(body: () => void): number[] {
   // The 7.1 client takes `spawn` from the built-in module at each start: the object `require` gives.
@@ -311,6 +322,26 @@ describe('the native binding', () => {
       const parsed = native.parseFile('container.js', "import { defineBuilderConfig } from 'neosyringe';\nexport const container = defineBuilderConfig({ name: 'A', injections: [] });\n");
       expect(parsed.syntax.kindOf(parsed.root)).toBe('SourceFile');
       expect(kindsOf(parsed)).toContain('ImportDeclaration');
+    } finally {
+      native.close();
+    }
+  });
+
+  it('gives the same tree for one text under the eight script extensions', async () => {
+    const native = await openNative();
+    try {
+      // Plain JavaScript, with no JSDoc type: the parser of TypeScript 7 adds type nodes for those in a JavaScript file.
+      const text = "import { a } from './a';\nexport class Box { get a() { return a; } }\nexport const box = new Box();\n";
+      expect(treesOf(native, text)).toEqual(treesOf(createClassicBinding(ts), text));
+    } finally {
+      native.close();
+    }
+  });
+
+  it('gives the same tree for an empty file under the eight script extensions', async () => {
+    const native = await openNative();
+    try {
+      expect(treesOf(native, '')).toEqual(treesOf(createClassicBinding(ts), ''));
     } finally {
       native.close();
     }
