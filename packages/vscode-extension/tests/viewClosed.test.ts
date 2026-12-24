@@ -55,7 +55,7 @@ describe('analyseProject closes view once', () => {
     const root = projectWith({ 'a.ts': 'export const a = 1;\n' });
     const probe = counting();
     const result = analyseProject(path.join(root, 'tsconfig.json'), root, probe.hooks);
-    expect(result).toMatchObject({ graphs: [] });
+    expect(result).toMatchObject({ containers: [] });
     expect(probe.opened).toBe(1);
     expect(probe.closed()).toBe(1);
   });
@@ -71,7 +71,7 @@ describe('analyseProject closes view once', () => {
   it('a project with no input opens no view', () => {
     const root = projectWith({});
     const probe = counting();
-    expect(analyseProject(path.join(root, 'tsconfig.json'), root, probe.hooks)).toMatchObject({ fileNames: [], graphs: [] });
+    expect(analyseProject(path.join(root, 'tsconfig.json'), root, probe.hooks)).toMatchObject({ fileNames: [], containers: [] });
     expect(probe.opened).toBe(0);
   });
 });

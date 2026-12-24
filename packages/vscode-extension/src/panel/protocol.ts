@@ -95,7 +95,10 @@ export interface PanelState {
 }
 
 /** A page the host asks for: a service, or a container. */
-export type PanelTarget = { registration: string; container: string } | { container: string };
+export interface PanelTarget {
+  container: string;
+  registration?: string;
+}
 
 export type HostMessage =
   | { command: 'state'; state: PanelState; target?: PanelTarget }
@@ -105,7 +108,7 @@ export type HostMessage =
 export type PageMessage =
   | { command: 'ready' }
   | { command: 'refresh' }
-  | { command: 'openFile'; path: string; start: number; end: number }
+  | { command: 'openFile'; path: string; start?: number; end?: number }
   | { command: 'generated'; container: string; registration: string };
 
 /** The id of a registration in its container. Stable while the token keeps its declaration and its rank. */

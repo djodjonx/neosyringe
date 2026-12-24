@@ -146,6 +146,7 @@ export interface PublishedDiagnostic {
 
 export interface Host {
   outputLines: string[];
+  /** What the page was given to show, one text per analysis. */
   pages: string[];
   /** The diagnostics the collection holds now, all files. */
   diagnostics(): PublishedDiagnostic[];
@@ -156,7 +157,7 @@ export interface Host {
   grantTrust(): void;
   removeFolder(): void;
   deactivate(): void;
-  /** Resolves once `count` more pages were written and the last is not the placeholder. */
+  /** Resolves once more pages than `before` were sent. */
   nextPage(before: number): Promise<void>;
 }
 
@@ -173,8 +174,7 @@ function copyExtension(target: string): void {
   for (const name of readdirSync(path.join(PACKAGE, 'dist'))) {
     if (/^lib\..*\.d\.ts$/.test(name)) cpSync(path.join(PACKAGE, 'dist', name), path.join(target, 'dist', name));
   }
-  cpSync(path.join(PACKAGE, 'media/cytoscape.js'), path.join(target, 'media/cytoscape.js'));
-  if (existsSync(path.join(PACKAGE, 'media/webview.js'))) cpSync(path.join(PACKAGE, 'media/webview.js'), path.join(target, 'media/webview.js'));
+  for (const name of ['map.js', 'map.css', 'codicon.ttf']) cpSync(path.join(PACKAGE, 'media', name), path.join(target, 'media', name));
   mkdirSync(path.join(target, 'node_modules/vscode'), { recursive: true });
   writeFileSync(path.join(target, 'node_modules/vscode/index.js'), 'module.exports = globalThis.__neosyringeVscode;\n');
 }
@@ -227,6 +227,7 @@ export function loadExtension(workspace: string, trusted: boolean): Host {
   const folderChanges: Array<(event: { added: Folder[]; removed: Folder[] }) => void> = [];
   const commands = new Map<string, (file?: string) => void>();
   const disposers: Array<() => void> = [];
+  const listeners: Array<(message: unknown) => void> = [];
   const state = { trusted };
   const folder: Folder = { uri: { fsPath: workspace } };
   const uri = {
@@ -236,13 +237,19 @@ export function loadExtension(workspace: string, trusted: boolean): Host {
   const webview = {
     cspSource: 'https://webview.test',
     asWebviewUri: (resource: { fsPath: string }) => ({ toString: () => `https://webview.test${resource.fsPath}`, fsPath: resource.fsPath }),
-    postMessage: () => Promise.resolve(true),
-    onDidReceiveMessage: () => ({ dispose() {} }),
-    set html(value: string) {
-      pages.push(value);
+    postMessage(message: { command: string; state?: unknown }) {
+      if (message.command === 'state') pages.push(JSON.stringify(message.state));
+      return Promise.resolve(true);
     },
-    get html() {
-      return pages.at(-1) ?? '';
+    onDidReceiveMessage(handler: (message: unknown) => void) {
+      listeners.push(handler);
+      return { dispose() {} };
+    },
+    // The page says it listens once it is loaded: later than the call that wrote it.
+    set html(_value: string) {
+      queueMicrotask(() => {
+        for (const handler of listeners) handler({ command: 'ready' });
+      });
     },
   };
   const panel = {
@@ -252,6 +259,7 @@ export function loadExtension(workspace: string, trusted: boolean): Host {
     reveal() {},
     dispose() {
       for (const listener of disposers.splice(0)) listener();
+      listeners.length = 0;
     },
     onDidDispose(listener: () => void) {
       disposers.push(listener);
@@ -261,7 +269,11 @@ export function loadExtension(workspace: string, trusted: boolean): Host {
   };
   const api = {
     Uri: uri,
-    ViewColumn: { Beside: -2 },
+    ViewColumn: { Beside: -2, One: 1 },
+    EventEmitter: class EventEmitter {
+      readonly event = () => ({ dispose() {} });
+      fire() {}
+    },
     RelativePattern: class RelativePattern {},
     Range: class Range {
       readonly start: Position;
@@ -282,6 +294,8 @@ export function loadExtension(workspace: string, trusted: boolean): Host {
       createOutputChannel: () => ({ appendLine: (line: string) => outputLines.push(line), dispose() {} }),
       createWebviewPanel: () => panel,
       showTextDocument: () => Promise.resolve(),
+      activeTextEditor: undefined,
+      visibleTextEditors: [],
     },
     commands: {
       registerCommand(name: string, handler: (file?: string) => void) {
@@ -313,6 +327,8 @@ export function loadExtension(workspace: string, trusted: boolean): Host {
       workspaceFolders: [folder],
       findFiles: () => Promise.resolve([]),
       openTextDocument: () => Promise.resolve(),
+      textDocuments: [],
+      registerTextDocumentContentProvider: () => ({ dispose() {} }),
       onDidSaveTextDocument(handler: (document: { languageId: string; uri: { fsPath: string } }) => void) {
         saves.push(handler);
         return { dispose() {} };
@@ -344,8 +360,9 @@ export function loadExtension(workspace: string, trusted: boolean): Host {
       open();
     },
     async show() {
+      const before = pages.length;
       host.open();
-      await vi.waitFor(() => expect(pages.at(-1)?.includes('Analyzing')).toBe(false), { timeout: 60_000, interval: 50 });
+      await vi.waitFor(() => expect(pages.length).toBeGreaterThan(before), { timeout: 60_000, interval: 50 });
     },
     save(file) {
       const handler = saves[0];
@@ -361,7 +378,7 @@ export function loadExtension(workspace: string, trusted: boolean): Host {
     },
     deactivate: () => extension.deactivate(),
     async nextPage(before) {
-      await vi.waitFor(() => expect(pages.length > before && pages.at(-1)?.includes('Analyzing') === false).toBe(true), { timeout: 60_000, interval: 50 });
+      await vi.waitFor(() => expect(pages.length).toBeGreaterThan(before), { timeout: 60_000, interval: 50 });
     },
   };
   current = host;

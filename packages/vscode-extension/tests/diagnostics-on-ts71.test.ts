@@ -122,9 +122,9 @@ it.skipIf(process.platform === 'win32')('an analysis in flight ends with deactiv
     await vi.waitFor(() => expect(descendantsRunning(NATIVE).length, 'the analysis is in flight').toBeGreaterThan(0), { timeout: 60_000, interval: 5 });
     host[ending]();
     await vi.waitFor(() => expect(descendantsRunning(NATIVE), `after ${ending} in flight`).toEqual([]), { timeout: 10_000, interval: 50 });
-    // The analysis would end by itself in half a second: a worker that was not stopped answers, and the panel leaves 'Analyzing'.
+    // The analysis would end by itself in half a second: a worker that was not stopped answers, and the page gets something to show.
     await new Promise((resolve) => setTimeout(resolve, 2_000));
-    expect(host.pages.at(-1), `${ending}: the page`).toContain('Analyzing');
+    expect(host.pages, `${ending}: the page`).toEqual([]);
     expect(host.diagnostics(), `${ending}: the diagnostics`).toEqual([]);
     await endTest();
   }

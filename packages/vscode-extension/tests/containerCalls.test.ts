@@ -68,7 +68,7 @@ it('one call among an import, a comment and a string', () => {
   if (!lens) throw new Error('missing lens');
   expect(lens.range.start.character).toBe(call);
   expect(lens.command?.command).toBe('neosyringe.showGraph');
-  expect(lens.command?.arguments).toEqual(['/x/a.ts']);
+  expect(lens.command?.arguments).toEqual(['/x/a.ts', call]);
 });
 
 it('block comment, single-quoted string and template hide no call', () => {
