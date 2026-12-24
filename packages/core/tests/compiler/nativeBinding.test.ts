@@ -74,6 +74,35 @@ function kindsOf(parsed: ParsedFile): string[] {
   return kinds;
 }
 
+interface Tree {
+  readonly kind: string;
+  readonly text: string;
+  readonly children: readonly Tree[];
+}
+
+/** The nesting of a parsed file, with the kind and the text of each node. */
+function treeOf(parsed: ParsedFile): Tree {
+  const visit = (node: NodeRef): Tree => {
+    const children: Tree[] = [];
+    parsed.syntax.forEachChild(node, (child) => {
+      children.push(visit(child));
+    });
+    return { kind: parsed.syntax.kindOf(node), text: parsed.syntax.textOf(node), children };
+  };
+  return visit(parsed.root);
+}
+
+/** The tree of `text` under each script extension, or what a refusal says: the assertion then shows it in its diff. */
+function treesOf(binding: Pick<CompilerBinding, 'parseFile'>, text: string): Record<string, Tree | string> {
+  return Object.fromEntries(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'].map((extension) => {
+    try {
+      return [extension, treeOf(binding.parseFile(`box${extension}`, text))];
+    } catch (error) {
+      return [extension, error instanceof Error ? error.message : String(error)];
+    }
+  }));
+}
+
 /** The ids of the processes started while `body` runs: `readProject` names none. */
 function startedBy(body: () => void): number[] {
   // The 7.1 client takes `spawn` from the built-in module at each start: the object `require` gives.
@@ -299,6 +328,40 @@ describe('the native binding', () => {
       } finally {
         session.close();
       }
+    } finally {
+      native.close();
+    }
+  });
+
+  it('gives the same tree for one text under the eight script extensions', async () => {
+    const native = await openNative();
+    try {
+      // Plain JavaScript, with no JSDoc type: the parser of TypeScript 7 adds type nodes for those in a JavaScript file.
+      const text = "import { a } from './a';\nexport class Box { get a() { return a; } }\nexport const box = new Box();\n";
+      expect(treesOf(native, text)).toEqual(treesOf(createClassicBinding(ts), text));
+    } finally {
+      native.close();
+    }
+  });
+
+  it('gives the same tree for an empty file under the eight script extensions', async () => {
+    const native = await openNative();
+    try {
+      expect(treesOf(native, '')).toEqual(treesOf(createClassicBinding(ts), ''));
+    } finally {
+      native.close();
+    }
+  });
+
+  it('resolves the import of a file of each JavaScript extension', async () => {
+    const dir = project({ 'lib.ts': 'export const a = 1;\n' });
+    const native = await openNative();
+    try {
+      // The options of a lone file: `moduleResolution` is `bundler`, which reads './lib' without its extension.
+      const options = native.defaultOptions();
+      const resolved = Object.fromEntries(['.js', '.jsx', '.mjs', '.cjs'].map((extension) => [extension, native.resolveModule('./lib', `${dir}/main${extension}`, { options })]));
+
+      expect(resolved).toEqual({ '.js': `${dir}/lib.ts`, '.jsx': `${dir}/lib.ts`, '.mjs': `${dir}/lib.ts`, '.cjs': `${dir}/lib.ts` });
     } finally {
       native.close();
     }

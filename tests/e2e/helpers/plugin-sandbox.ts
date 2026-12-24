@@ -60,7 +60,7 @@ export function buildSandbox(compiler: Compiler): Sandbox {
       cpSync(path.join(source, 'dist'), path.join(target, 'dist'), { recursive: true });
     }
     const own = path.join(REPO, 'packages/unplugin/node_modules');
-    for (const name of ['unplugin', 'vite', 'rollup', 'esbuild', '@jridgewell/trace-mapping']) {
+    for (const name of ['unplugin', 'vite', 'rollup', 'esbuild', '@jridgewell/trace-mapping', '@vitejs/plugin-react', 'react', 'react-dom']) {
       mkdirSync(path.dirname(path.join(modules, name)), { recursive: true });
       symlinkSync(realpathSync(path.join(own, name)), path.join(modules, name), 'dir');
     }
@@ -99,7 +99,10 @@ export function projectIn(sandbox: Sandbox, name: string, files: Readonly<Record
     compilerOptions: { target: 'ESNext', module: 'ESNext', moduleResolution: 'bundler', experimentalDecorators: true, strict: true, skipLibCheck: true, noEmit: true },
     include: ['*.ts'],
   }, null, 2)}\n`);
-  for (const [file, text] of Object.entries(files)) writeFileSync(path.join(directory, file), text);
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(directory, file)), { recursive: true });
+    writeFileSync(path.join(directory, file), text);
+  }
   return directory;
 }
 
