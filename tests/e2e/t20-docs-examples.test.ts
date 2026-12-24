@@ -417,9 +417,9 @@ describe('T20 documentation examples', () => {
     expect(testing).not.toContain('// UserService uses mocked dependencies');
   });
 
-  it('T20-A02 the smallest test the Testing page opens with passes with testOverrides', async () => {
+  it('T20-A02 the testing.ts file the Testing page includes passes with testOverrides', async () => {
     const text = guideText('guide/testing.md');
-    expect(text, 'testing.md opens with testing.ts').toMatch(/^<<< @\/\.\.\/examples\/new-api\/testing\.ts#smallest/m);
+    expect(text, 'testing.md includes testing.ts').toMatch(/^<<< @\/\.\.\/examples\/new-api\/testing\.ts#reset/m);
     const value = await runExample('testing.ts', WITH_TEST_API);
     expect(value).toEqual({
       smallest: 'fake:ana',

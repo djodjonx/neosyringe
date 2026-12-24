@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -185,6 +185,39 @@ describe('reader facts (#392)', () => {
     ];
 
     expect(internal.filter((word) => page.includes(word.toLowerCase()))).toEqual([]);
+  });
+
+  /** The text the package throws when a source runs without the build plugin. */
+  function missingPluginText(): string {
+    const text = /throw new Error\('(NeoSyringe: useInterface<T>\(\) called at runtime[^']*)'\)/.exec(read('packages/neosyringe/src/types.ts'))?.[1];
+    expect(text, 'types.ts throws the text').toBeDefined();
+    return text ?? '';
+  }
+
+  it('one entry of the error reference holds the missing plugin text and names the test config', () => {
+    const text = missingPluginText();
+    const page = read('docs/api/errors.md');
+    const entries = page.split(/^(?=#{2,3} )/m).filter((entry) => entry.includes(text));
+    expect(entries, 'the entries that hold the text').toHaveLength(1);
+    const entry = entries[0] ?? '';
+    expect(entry).toMatch(/^### /);
+    expect(section(page, '## Rules and errors with no code')).toContain(entry.trimEnd());
+    expect(entry).toContain('build config');
+    expect(entry).toContain('`vitest.config.ts`');
+    expect(entry).toContain('](/guide/testing)');
+  });
+
+  it('USAGE.md holds the Vitest config of the example and names the test config for the missing plugin', () => {
+    const file = 'examples/setup/vitest/vitest.config.ts';
+    expect(existsSync(path.join(root, file)), `${file} exists`).toBe(true);
+    const usage = read('packages/neosyringe/USAGE.md');
+    const blocks = [...usage.matchAll(/^```[^\n]*\n([\s\S]*?)^```/gm)].map((match) => match[1] ?? '');
+    expect(blocks).toContain(read(file));
+
+    const key = missingPluginText().replace('NeoSyringe: ', '').split('.')[0] ?? '';
+    const rows = tableRows(section(usage, '## Troubleshooting \u2014 Error Text \u2192 Cause \u2192 Fix')).filter(([first = '']) => first.includes(key));
+    expect(rows, 'one troubleshooting row for the error').toHaveLength(1);
+    expect(rows[0]?.join(' ')).toContain('`vitest.config.ts`');
   });
 
   it('the error reference states the limits a user can see', () => {

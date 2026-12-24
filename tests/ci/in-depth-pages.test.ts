@@ -127,9 +127,21 @@ function fencedBlocks(markdown: string): { info: string; text: string }[] {
   return [...markdown.matchAll(/^```([^\n]*)\n([\s\S]*?)^```/gm)].map((match) => ({ info: (match[1] ?? '').trim(), text: match[2] ?? '' }));
 }
 
+/** The `<<< @/../examples/setup/vitest/<file>` lines of a page. */
+function vitestIncludesOf(markdown: string): { file: string; line: number }[] {
+  return markdown.split('\n').flatMap((text, index) => {
+    const match = /^<<< @\/\.\.\/examples\/setup\/vitest\/([\w./-]+?)(?:[\s{]|$)/.exec(text);
+    return match ? [{ file: match[1] ?? '', line: index + 1 }] : [];
+  });
+}
+
 /** What a reader sees as code on a page: its fences, then every included file or region. */
 function blocksOf(markdown: string): string[] {
-  return [...fencedBlocks(markdown).map((block) => block.text), ...includesOf(markdown).map((entry) => regionText(entry.file, entry.region))];
+  return [
+    ...fencedBlocks(markdown).map((block) => block.text),
+    ...includesOf(markdown).map((entry) => regionText(entry.file, entry.region)),
+    ...vitestIncludesOf(markdown).map((entry) => read(`examples/setup/vitest/${entry.file}`)),
+  ];
 }
 
 /** The slug VitePress gives a heading: no Badge, no code marks, lower case, words joined by `-`. */
@@ -208,16 +220,42 @@ describe('In depth pages (#182)', () => {
     expect(REMOVED.filter((name) => existsSync(path.join(root, `docs/guide/${name}.md`))), 'a removed page still holds override blocks').toEqual([]);
   });
 
+  it('Testing opens with the Vitest config and says the option beside it', () => {
+    for (const file of ['vitest.config.ts', 'container.ts', 'service.test.ts']) {
+      expect(read(`examples/setup/vitest/${file}`), `examples/setup/vitest/${file} exists`).not.toBe('');
+    }
+    const text = page('testing');
+    const lines = text.split('\n');
+    // The config, the container, then the first test: the first code of the page.
+    const includes = vitestIncludesOf(text);
+    expect(includes.map((entry) => entry.file)).toEqual(['vitest.config.ts', 'container.ts', 'service.test.ts']);
+    const [config, container, test] = includes;
+    expect(config?.line, 'the config is at or before line 12').toBeLessThanOrEqual(12);
+    expect(firstCodeBlockLine(text), 'the config is the first block').toBe(config?.line);
+    expect(includesOf(text).filter((entry) => entry.line < (test?.line ?? 0)), 'no other include before the first test').toEqual([]);
+    // The option is explained beside the config, before the container.
+    const beside = lines.slice(0, (container?.line ?? 1) - 1).join('\n');
+    for (const word of ['`testOverrides: true`', '`NEO_TEST_API_DISABLED`', '`project`', 'tsconfig']) expect(beside, `beside the config: ${word}`).toContain(word);
+    // The first test awaits its override and its reset.
+    const opening = read(`examples/setup/vitest/${test?.file}`);
+    expect(opening, 'the first test awaits an override').toMatch(/\bawait\b[^\n]*\.override\(/);
+    expect(opening, 'the first test awaits the reset').toMatch(/\bawait\b[^\n]*\.clearOverrides\(/);
+
+    // The smallest test of testing.ts left the page: the reset block says what its names are.
+    expect(includesOf(text).filter((entry) => entry.region === 'smallest'), 'the include of #smallest').toEqual([]);
+    const reset = includesOf(text).find((entry) => entry.region === 'reset');
+    expect(reset, 'the page includes testing.ts#reset').toBeDefined();
+    const above = lines.slice(0, (reset?.line ?? 1) - 1).join('\n');
+    const intro = above.slice(above.lastIndexOf('\n## '));
+    for (const word of ['`mailer`', '`sms`', '`container`', 'interface tokens']) expect(intro, `before #reset: ${word}`).toContain(word);
+  });
+
+  it('Testing says Jest is not supported and names Vitest', () => {
+    expect(page('testing')).toMatch(/Jest is not supported\b[^\n]*\bVitest\b/);
+  });
+
   it('Testing shows disposable, async service, awaited overrides', () => {
     const text = page('testing');
-    const includes = includesOf(text);
-    // It opens with an included example: a testOverrides build, one awaited override.
-    const first = includes[0];
-    expect(first?.line, 'the first include of testing.md is at or before line 12').toBeLessThanOrEqual(12);
-    expect(firstCodeBlockLine(text), 'testing.md opens with an include').toBe(first?.line);
-    const opening = regionText(first?.file ?? '', first?.region);
-    expect(opening, 'the opening example awaits').toMatch(/\bawait\b/);
-    expect(opening, 'the opening example overrides').toMatch(/\.override\(/);
 
     const blocks = blocksOf(text);
     // Every call of the test API in a fence or an included region (a file without a region counts whole) is awaited.
