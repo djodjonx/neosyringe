@@ -165,6 +165,9 @@ NEO_MISSING_PROVIDER: root 'IReport' is not registered.
 **Cause**: A dependency is not in the view of the container: not registered in this builder, its parents or its partials. The target of an alias is a dependency: an alias of a token nothing provides, or of a private root of a closed parent, is reported at the token of the alias.
 
 **Fix**: Register 'IDatabase' in this container, in a parent container (useContainer) or in an extended partial.
+**Fix** (reason `primitive`): Register a property token for the parameter with a factory that returns the value, not useValue: { token: useProperty(Class, 'parameter'), useFactory: true, dependencies: [], provider: () => value }.
+**Fix** (reason `array`): Register each element with multi: true, then register the class under the same token with a factory (useFactory: true) whose dependencies hold { all: ... }.
+**Fix** (reason `object-literal`): Declare an interface for the type of the parameter, type the parameter with it and register it with useInterface<T>(). For an array, do so for the element: register it with multi: true and give the class a factory whose dependencies hold { all: ... }.
 
 **Example**
 
@@ -342,6 +345,8 @@ An import that no registration needs is accepted. On a tsconfig.json project, so
 
 **Fix**: Use a token the build can identify (an exported class, useInterface\<T>() or useProperty()), and check that its import resolves.
 **Fix** (reason `declared-entry`): Take the entry out of declareContainerTokens and register it with a factory (useFactory: true) that reads the old container. A class that is only not exported can be exported instead.
+**Fix** (reason `primitive`): Register a property token for the parameter with a factory that returns the value, not useValue: { token: useProperty(Class, 'parameter'), useFactory: true, dependencies: [], provider: () => value }.
+**Fix** (reason `object-literal`): Declare an interface for the type of the parameter, type the parameter with it and register it with useInterface<T>(). For an array, do so for the element: register it with multi: true and give the class a factory whose dependencies hold { all: ... }.
 
 **Example**
 

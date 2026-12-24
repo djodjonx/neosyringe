@@ -246,9 +246,9 @@ describe('docs code panels (#188 part 4)', () => {
     expect(many).not.toContain('<br>');
 
     // an entry with one Fix has one pair, with no label in the text of its block
-    const one = card('NEO_MISSING_PROVIDER');
+    const one = card('NEO_CYCLE');
     expect(fixes(one)).toHaveLength(1);
-    expect(fixes(one)[0]).toMatch(/^\s*<p>Register /);
+    expect(fixes(one)[0]).toMatch(/^\s*<p>Break /);
 
     // the lines that are no card keep their soft breaks: the section with no code, and the intro line that says "The Fix is"
     const rest = html.slice(html.indexOf('id="rules-and-errors-with-no-code"'));
@@ -372,7 +372,7 @@ describe('docs code panels (#188 part 4)', () => {
   it('a card carries its anchor id and errors.md is unchanged', async () => {
     const source = read('docs/api/errors.md');
     // sha256 of docs/api/errors.md, taken again when the page changed (`shasum -a 256 docs/api/errors.md`)
-    expect(createHash('sha256').update(source).digest('hex')).toBe('8109295de195a399c696c4cd46b6607eedf834a4630c0045028244a57d76247e');
+    expect(createHash('sha256').update(source).digest('hex')).toBe('b6d32d442455d18a2a77fb573eed0841b51457b91bb8d4768480a5c2a9aa5a82');
 
     const md = await renderer();
     const html = render(md, source, 'api/errors.md');

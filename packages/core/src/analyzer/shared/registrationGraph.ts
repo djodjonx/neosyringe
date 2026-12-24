@@ -11,6 +11,7 @@ import type {
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { HashUtils } from './HashUtils';
 import { declarationOrigin } from './tokenDescriptor';
+import { parameterKindOf } from './parameterKind';
 import { child, children, parent, textOfName } from './syntaxReads';
 import { isKind } from './nodeKinds';
 import type { TokenResolverService } from './TokenResolverService';
@@ -222,18 +223,51 @@ export function resolveConstructorSignature(
   classDecl: ClassLike,
   knownTokenIds?: Set<TokenId>,
 ): ConstructorSignature {
+  return constructorSignatureOf({ syntax, semantics, tokens }, classDecl, knownTokenIds);
+}
+
+/** Told the type of each parameter whose token is read from it. */
+export type ParameterReader = (name: string, type: TypeRef, declaration: ts.ParameterDeclaration | undefined) => void;
+
+/** Reads the constructor again for an error: `onParameter` is told what each parameter is typed with. */
+export function readParameters(
+  syntax: Syntax,
+  semantics: Semantics,
+  tokens: TokenResolverService,
+  classDecl: ClassLike,
+  onParameter: ParameterReader,
+): void {
+  constructorSignatureOf({ syntax, semantics, tokens }, classDecl, undefined, onParameter);
+}
+
+function constructorSignatureOf(
+  reading: Reading,
+  classDecl: ClassLike,
+  knownTokenIds: Set<TokenId> | undefined,
+  onParameter?: ParameterReader,
+): ConstructorSignature {
+  const { syntax, semantics } = reading;
   const className = classNameOf(syntax, classDecl);
+  const declaredClassName = declarationNameOf(syntax, classDecl);
   const instanceType = instanceTypeOf(syntax, semantics, classDecl);
   const ownCtor = implementationConstructor(syntax, classDecl);
-  const reading: Reading = { syntax, semantics, tokens };
   if (!ownCtor) {
-    return inheritedConstructorSignature(reading, classDecl, { className, instanceType, knownTokenIds });
+    return inheritedConstructorSignature(reading, classDecl, { className, declaredClassName, instanceType, knownTokenIds, onParameter });
   }
   return signatureFromSlots(reading, slotsFromConstructor(syntax, semantics, ownCtor), 'declared', {
     className,
+    declaredClassName,
     instanceType,
     knownTokenIds,
+    onParameter,
   });
+}
+
+/** The name a `useProperty` can write for the class: a class expression and an unnamed default class have none. */
+export function declarationNameOf(syntax: Syntax, classDecl: ClassLike): string | undefined {
+  if (syntax.is(classDecl, 'ClassExpression')) return undefined;
+  const own = child(syntax, classDecl, 'name');
+  return own === undefined ? undefined : syntax.literalTextOf(own);
 }
 
 function implementationConstructor(syntax: Syntax, classDecl: ClassLike): ts.ConstructorDeclaration | undefined {
@@ -247,6 +281,8 @@ function implementationConstructor(syntax: Syntax, classDecl: ClassLike): ts.Con
 /** The class whose constructor is read: its name, its instance type, and the tokens a property may stand for. */
 interface ClassReading {
   className: string;
+  declaredClassName: string | undefined;
+  onParameter: ParameterReader | undefined;
   instanceType: TypeRef | undefined;
   knownTokenIds: Set<TokenId> | undefined;
   /** The `extends` clause of a class that inherits its constructor. */
@@ -416,6 +452,7 @@ function pushSlot(reading: Reading, slot: ParameterSlot, walk: SlotWalk): void {
     pushAbsentOptional(edges, className, index, origin);
     return;
   }
+  walk.onParameter?.(name, tokenType, declaration);
   try {
     const tokenId = tokens.getTypeId(tokenType);
     edges.push({ tokenId, paramIndex: index, paramName: name, optional, multi: false, origin });
@@ -429,11 +466,15 @@ function pushSlot(reading: Reading, slot: ParameterSlot, walk: SlotWalk): void {
       return;
     }
     if (error instanceof NeoTokenError && error.code === 'NEO_TOKEN_UNSUPPORTED' && !optional) {
+      // Only an object shape has a fix of its own here: a function, a mapped or a generic type keeps the bare refusal.
+      const kind = error.message === 'NEO_TOKEN_UNSUPPORTED: anonymous-object' ? parameterKindOf(semantics, tokenType, true) : undefined;
+      const owner = className === 'Anonymous' ? '' : ` of '${className}'`;
       diagnostics.push({
         code: 'NEO_TOKEN_UNSUPPORTED',
-        message: error.message,
+        message: kind === undefined ? error.message : `${error.message}, parameter '${name}'${owner}`,
         paramName: name,
         causedAt: causeOfSlot(reading, slot, walk.heritage),
+        ...(kind === undefined ? {} : { reason: kind, className: walk.declaredClassName }),
       });
       return;
     }

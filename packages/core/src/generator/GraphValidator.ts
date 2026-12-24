@@ -90,7 +90,7 @@ export class GraphValidator {
           errors.push({
             type: 'missing',
             code: 'NEO_MISSING_PROVIDER',
-            message: `Missing injection: '${getSimpleName(depId)}' required by '${getSimpleName(nodeId)}' is not registered.`,
+            message: `Missing injection: '${getSimpleName(depId)}' required by '${nameOf(nodeId, node)}' is not registered.`,
             ...originOf(node.service.registrationOrigin),
             tokenId: nodeId,
             dependencyId: depId,
@@ -149,15 +149,17 @@ export class GraphValidator {
         const multiOnly = multiNodes.has(edge.tokenId) && !graph.nodes.has(edge.tokenId) && !parentTokens.has(edge.tokenId);
         if (!multiOnly) continue;
         const consumer = consumerNameOf(node.service);
+        const target = multiNodes.get(edge.tokenId)?.[0];
+        const token = target ? nameOf(edge.tokenId, target) : getSimpleName(edge.tokenId);
         errors.push({
           type: 'unsupported',
           code: MULTI_ONLY_CODE,
           reason: MULTI_ONLY_REASON,
-          message: multiOnlyParameterMessage(consumer, edge.paramName, edge.tokenId),
+          message: multiOnlyParameterMessage(consumer, edge.paramName, getSimpleName(edge.tokenId) === 'default' ? token : edge.tokenId),
           ...originOf(node.service.tokenPropertyOrigin ?? node.service.registrationOrigin),
           tokenId: nodeId,
           dependencyId: edge.tokenId,
-          chain: [consumer, getSimpleName(edge.tokenId)],
+          chain: [consumer, token],
         });
       }
     }
@@ -192,7 +194,7 @@ export class GraphValidator {
       members.push({ id, tokenId, dependencies: node.dependencies });
       located.set(id, {
         tokenId,
-        name: getSimpleName(tokenId),
+        name: nameOf(tokenId, node),
         origin: node.service.registrationOrigin,
       });
       if (multiIndex !== undefined) multiTokens.add(tokenId);
@@ -221,6 +223,17 @@ export class GraphValidator {
     }
   }
 
+}
+
+/**
+ * The name of a registered token. The id of a default export says `default`: the class of the registration keeps the
+ * name written at its declaration.
+ */
+function nameOf(tokenId: TokenId, node: DependencyNode): string {
+  const name = getSimpleName(tokenId);
+  if (name !== 'default') return name;
+  const { tokenClass, implementationClass, type } = node.service;
+  return tokenClass?.declaredName ?? (type === 'autowire' ? implementationClass?.declaredName : undefined) ?? name;
 }
 
 /** The `origin` key of an error, absent when the service has none. */
