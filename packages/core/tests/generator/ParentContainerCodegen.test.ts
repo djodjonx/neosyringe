@@ -5,6 +5,7 @@ import { Analyzer } from '../../src/analyzer/index';
 import { GraphValidator } from '../../src/generator/GraphValidator';
 import { Generator } from '../../src/generator/Generator';
 import { analysisContext } from '../helpers/analysisContext';
+import { captureRoot, memoryProgram } from '../helpers/memoryModules';
 
 /**
  * Regression tests for: a constructor dependency satisfied by a `useContainer`
@@ -69,40 +70,39 @@ describe('FactoryEmitter — parent/legacy container wiring', () => {
     expect(code).toContain('if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt);');
   });
 
-  it('wires a dependency satisfied by a declareContainerTokens legacy container via this.resolve()', () => {
-    const fileName = 'legacy-wiring.ts';
-    const fileContent = `
-      import { defineBuilderConfig, declareContainerTokens } from '@djodjonx/neosyringe';
-      function defineBuilderConfig(config: any) { return config; }
-      function declareContainerTokens<T>(container: any): T { return container; }
+  it('declared class import', () => {
+    const program = memoryProgram(new Map([
+      [captureRoot('auth.ts'), 'export class AuthService { validate() { return true; } }\n'],
+      [captureRoot('app.ts'), `
+        import { defineBuilderConfig, declareContainerTokens } from '@djodjonx/neosyringe';
+        import { type AuthService } from './auth';
 
-      class AuthService { validate() { return true; } }
+        class Local { one = 1; }
+        const legacy = declareContainerTokens<{ AuthService: AuthService; Local: Local }>({});
 
-      const legacyContainer = {};
-      const legacy = declareContainerTokens<{ AuthService: AuthService }>(legacyContainer);
+        class UserService {
+          constructor(private auth: AuthService, private local: Local) {}
+        }
 
-      class UserService {
-        constructor(private auth: AuthService) {}
-      }
-
-      export const app = defineBuilderConfig({
-        useContainer: legacy,
-        injections: [
-          { token: UserService }
-        ]
-      });
-    `;
-
-    const program = createProgram(fileName, fileContent);
-    const analyzer = new Analyzer(program, analysisContext());
-    const graph = analyzer.extract();
+        export const app = defineBuilderConfig({
+          useContainer: legacy,
+          injections: [
+            { token: UserService }
+          ]
+        });
+      `],
+    ]));
+    const graph = new Analyzer(program, analysisContext({ root: captureRoot('') })).extract();
 
     new GraphValidator().validate(graph);
 
     const code = new Generator(graph, { directSymbolNames: true, debugHelpers: true, testOverrides: false, emitter: 'reference' }).generate();
 
-    expect(code).not.toContain('new UserService(undefined)');
-    expect(code).toMatch(/this\._neoCtorArg<ConstructorParameters<typeof UserService>\[0\]>\("AuthService_[a-f0-9]+"\)/);
+    // The old container gets the class itself: its own file is imported, the container file's class is read by name.
+    expect(code).toMatch(/import \* as __neo_Import_\d+ from '\.\/auth';/);
+    expect(code).toMatch(/this\._neoCtorArg<ConstructorParameters<typeof UserService>\[0\]>\(__neo_Import_\d+\.AuthService\)/);
+    expect(code).toMatch(/this\._neoCtorArg<ConstructorParameters<typeof UserService>\[1\]>\(Local\)/);
+    expect(code).not.toMatch(/"(AuthService|Local)_[a-f0-9]+"/);
     expect(code).toContain('if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt);');
   });
 
