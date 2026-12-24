@@ -45,8 +45,10 @@ afterEach(() => {
 const BINDINGS = ['classic', 'native'] as const;
 type Kind = (typeof BINDINGS)[number];
 
+const bindingOf = (kind: Kind) => (kind === 'classic' ? createClassicBinding(ts) : native);
+
 function open(kind: Kind, root: string): ProgramView {
-  const binding = kind === 'classic' ? createClassicBinding(ts) : native;
+  const binding = bindingOf(kind);
   const view = binding.openView(binding.resolveProject({ cwd: root }));
   opened.push(view);
   return view;
@@ -301,6 +303,15 @@ describe('an import of a tsconfig project that names no module', () => {
         return [unresolvedAt(file, source, specifier, needsExtension(specifier)), `${root}/${file}`, start, length];
       };
       expect(found, kind).toEqual([at('src/barrel.ts', barrel, './dep'), at('src/service.ts', service, './logger')].sort());
+
+      // The view a build asks a session for, of one entry, gives the compiler's reason too.
+      const binding = bindingOf(kind);
+      const session = binding.openSession(binding.resolveProject({ cwd: root }));
+      try {
+        expect(messagesOf(session.view({ entry: `${root}/src/container.ts` }), root), kind).toEqual(found.map(([message]) => message));
+      } finally {
+        session.close();
+      }
     }
   }, TIMEOUT);
 });
