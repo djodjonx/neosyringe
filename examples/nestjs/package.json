@@ -25,7 +25,7 @@
     "@nestjs/cli": "^12.1.0",
     "@nestjs/schematics": "^12.1.0",
     "@types/express": "^5.0.6",
-    "@types/node": "^22.15.3",
+    "@types/node": "^26.6.12",
     "ts-patch": "^4.0.1",
     "typescript": "~6.0.3",
     "vitest": "~5.1.2"
