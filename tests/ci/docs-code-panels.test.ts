@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createMarkdownRenderer } from 'vitepress';
@@ -228,6 +229,16 @@ describe('docs code panels (#188 part 4)', () => {
     // a code in neither list throws, a code in both lists throws
     expect(() => render(md, `${lists('[`NEO_A`](#neo-a)', '[`NEO_B`](#neo-b)')}## NEO_C\n\ntext\n`)).toThrow(/NEO_C/);
     expect(() => render(md, `${lists('[`NEO_A`](#neo-a)', '[`NEO_A`](#neo-a)')}## NEO_A\n\ntext\n`)).toThrow(/NEO_A/);
+  });
+
+  // VitePress compiles the rendered page as a Vue template: a bare `<T>` is a tag with no end, and the site does not build.
+  it('the errors page compiles as a Vue template', async () => {
+    const vitepress = createRequire(import.meta.url).resolve('vitepress');
+    const { compileTemplate } = createRequire(vitepress)('vue/compiler-sfc') as {
+      compileTemplate: (options: { source: string; filename: string; id: string }) => { errors: unknown[] };
+    };
+    const html = render(await renderer(), read('docs/api/errors.md'), 'api/errors.md');
+    expect(compileTemplate({ source: html, filename: 'errors.md', id: 'errors' }).errors.map(String)).toEqual([]);
   });
 
   // #188 part 5, A4; rewritten in part 6 (A6): the Fix lines are the pairs of a definition list, `<p><strong>Fix</strong>: ` is gone
