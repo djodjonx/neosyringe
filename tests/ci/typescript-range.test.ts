@@ -52,6 +52,38 @@ function checkReadmeRange(file: string, text: string, heading: string): string[]
   return problems;
 }
 
+const TSC_PAGE = 'docs/guide/setup/tsc.md';
+/** The install tabs of the tsc page, each with the TypeScript line it is named after. */
+const TSC_TABS: [string, string][] = [['TypeScript 5.9', '5.9'], ['TypeScript 6', '6'], ['TypeScript 7.1', '7.1']];
+
+/** The command lines of each tab of a page, comment lines left out. */
+function tabCommands(page: string): Record<string, string[]> {
+  const tabs: Record<string, string[]> = {};
+  for (const [, title = '', body = ''] of page.matchAll(/^```bash \[(.+)\]\n([\s\S]*?)^```/gm)) {
+    tabs[title] = body.split('\n').map((line) => line.trim()).filter((line) => line !== '' && !line.startsWith('#'));
+  }
+  return tabs;
+}
+
+/** Problems of the tsc page: each tab names `typescript` pinned exactly to the part of `SUPPORTED_TYPESCRIPT` of its line. */
+function checkTscInstall(page: string): string[] {
+  const tabs = tabCommands(page);
+  const problems: string[] = [];
+  for (const [tab, line] of TSC_TABS) {
+    const commands = tabs[tab];
+    if (commands === undefined) {
+      problems.push(`${tab}: the tab is missing`);
+      continue;
+    }
+    const part = SUPPORTED_TYPESCRIPT.split('||').map((each) => each.trim()).find((each) => each.replace(/^[^\d]*/, '').startsWith(`${line}.`));
+    const expected = `typescript@${part}`;
+    const named = commands.flatMap((command) => command.split(/\s+/)).filter((word) => word === 'typescript' || word.startsWith('typescript@'));
+    if (named.length === 0) problems.push(`${tab}: no command installs ${expected}`);
+    for (const word of named) if (word !== expected) problems.push(`${tab}: "${word}" is not "${expected}"`);
+  }
+  return problems;
+}
+
 const NOTICE = (range: string, ts6: string): string =>
   `Requires TypeScript \`${range}\`. Other TypeScript 7 versions are not supported ([status](${STATUS_PAGE})): on a TypeScript 7.0 template, run \`npm install -D typescript@${ts6}\` first.`;
 const INSTALL_BLOCK = '```bash\nnpm install @djodjonx/neosyringe\n```';
@@ -123,6 +155,47 @@ describe('typescript range claims', () => {
     expect(page).toContain('pnpm add -D ts-patch@3 @djodjonx/neosyringe-plugin');
     expect(page).toContain('pnpm add -D ts-patch@4 @djodjonx/neosyringe-plugin');
     expect(page).toContain('Node 22.15');
+  });
+
+  it('each tsc install tab pins its TypeScript line, with the plugin and the CLI', () => {
+    const library = 'pnpm add @djodjonx/neosyringe';
+    const tools = '@djodjonx/neosyringe-plugin @djodjonx/neosyringe-cli';
+    expect(tabCommands(read(TSC_PAGE))).toEqual({
+      'TypeScript 5.9': [library, `pnpm add -D ts-patch@3 ${tools} typescript@~5.9.3`],
+      'TypeScript 6': [library, `pnpm add -D ts-patch@4 ${tools} typescript@~6.0.3`],
+      'TypeScript 7.1': [library, `pnpm add -D ${tools} typescript@~7.1.2`],
+    });
+  });
+
+  it('the tsc install check refuses a bare, wrong, caret or absent TypeScript and a missing tab', () => {
+    // The real page first, then the check itself on synthetic pages.
+    expect(checkTscInstall(read(TSC_PAGE))).toEqual([]);
+
+    const tab = (title: string, typescript: string): string => `\`\`\`bash [${title}]\npnpm add -D @djodjonx/neosyringe-cli ${typescript}\n\`\`\`\n`;
+    const five = tab('TypeScript 5.9', 'typescript@~5.9.3');
+    const six = tab('TypeScript 6', 'typescript@~6.0.3');
+    const seven = tab('TypeScript 7.1', 'typescript@~7.1.2');
+    expect(checkTscInstall(five + six + seven)).toEqual([]);
+
+    const cases: [string, string, string][] = [
+      ['bare', five + tab('TypeScript 6', 'typescript') + seven, 'TypeScript 6: "typescript" is not "typescript@~6.0.3"'],
+      ['the part of another line', tab('TypeScript 5.9', 'typescript@~6.0.3') + six + seven, 'TypeScript 5.9: "typescript@~6.0.3" is not "typescript@~5.9.3"'],
+      ['caret', five + tab('TypeScript 6', 'typescript@^6.0.3') + seven, 'TypeScript 6: "typescript@^6.0.3" is not "typescript@~6.0.3"'],
+      ['no TypeScript', five + six + tab('TypeScript 7.1', ''), 'TypeScript 7.1: no command installs typescript@~7.1.2'],
+      ['missing tab', five + six, 'TypeScript 7.1: the tab is missing'],
+    ];
+    for (const [label, text, problem] of cases) expect(checkTscInstall(text), label).toEqual([problem]);
+  });
+
+  it('the README tsc install lines match the three tabs', () => {
+    const readme = Object.fromEntries(
+      [...read('README.md').matchAll(/^(pnpm add -D .+?)\s+# (TypeScript [\d.]+)$/gm)].map((match) => [match[2], match[1]]),
+    );
+    const tabs = Object.fromEntries(
+      Object.entries(tabCommands(read(TSC_PAGE))).map(([title, commands]) => [title, commands.find((command) => command.startsWith('pnpm add -D '))]),
+    );
+    expect(Object.keys(tabs)).toEqual(TSC_TABS.map(([title]) => title));
+    expect(readme).toEqual(tabs);
   });
 
   it('the compatibility page lists each version of SUPPORTED_TYPESCRIPT under Tested with jobs distribution, typescript-6 and typescript-7-1', () => {
