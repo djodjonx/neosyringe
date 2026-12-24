@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 /**
  * The plugin loads the HTML renderer only when the dev server serves the devtools. A process that imports the
  * published plugin with `devtools: false` and transforms one container must not load a module that holds the renderer.
- * Needs `pnpm build`. The load hook below is `module.register`, available from Node 20.6, so it runs on the whole CI matrix.
+ * Needs `pnpm build`. The load hook below is `module.register`, available from Node 20.6. CI runs it on Node 22 only (job `test-ci`).
  */
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');

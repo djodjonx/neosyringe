@@ -782,7 +782,7 @@
       "commands": [
         "unit"
       ],
-      "missing": "The command is its own evidence, the `proof` is empty and the full profile refuses it (#244): `pnpm test` is the command itself, the command that `qualify --run` runs (scripts/ci/lib/qualification.mjs:69). CI runs `pnpm test:coverage` (.github/workflows/ci.yml:34), which runs the same suites with coverage: Node 20, 22 and 24 ran it green in run 46252833589. Windows has no run.",
+      "missing": "The command is its own evidence, the `proof` is empty and the full profile refuses it (#244): `pnpm test` is the command itself, the command that `qualify --run` runs (scripts/ci/lib/qualification.mjs:69). CI runs the same suites with coverage, in two jobs: `test-core` runs `pnpm --filter @djodjonx/neosyringe-core run test --coverage` (.github/workflows/ci.yml:470) and `test` runs `pnpm -r --workspace-concurrency=1 --filter \"!@djodjonx/neosyringe-core\" run test --coverage` (.github/workflows/ci.yml:37). Node 20, 22 and 24 ran them green as one `pnpm test:coverage` in run 46252833589. Windows has no run.",
       "note": "Pending at 8c988f1 (full qualification run 49032332363): the command exited 0 (`pnpm test`, `results.json`), but the full profile refuses the empty proof of this row: `REFUSED: MISSING_EVIDENCE: empty execution contract: unit` (scripts/ci/lib/qualification.mjs:417, #244). The `proof` of `unit` and `e2e` is `[]` and no proof is invented here. The run wrote no ledger. CI ran `pnpm test:coverage`, not `pnpm test`: same suites, not the same command; `qualify --run` records `pnpm test`.",
       "ci": {
         "run": "49031338073",

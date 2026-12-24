@@ -34,16 +34,16 @@ jobs:
         run: pnpm typecheck
 
       - name: Test with coverage
-        run: pnpm test:coverage
+        run: pnpm -r --workspace-concurrency=1 --filter "!@djodjonx/neosyringe-core" run test --coverage
 
-      - name: Test CI contracts
-        run: pnpm test:ci
+      # `test-core` runs core and `test-ci` runs `pnpm test:ci`, both further down this file.
+      # A package is never cut, so its thresholds are checked on its whole result.
+      # No `files` input: Codecov finds the report of each package in the checkout.
 
       - name: Upload coverage to Codecov
         if: matrix.node-version == 22
         uses: codecov/codecov-action@b9fd7d16f6d7d1b5d2bec1a2887e65ceed900238 # v4
         with:
-          files: ./coverage/clover.xml
           fail_ci_if_error: false
 
   security:
@@ -303,7 +303,7 @@ jobs:
     name: Required checks
     runs-on: ubuntu-latest
     if: always()
-    needs: [test, security, e2e, consumer-types, distribution, typescript-6, typescript-7-1, workflow-lint, pr-title, windows-core, windows-packages, windows-e2e, direct-run, bun, docs]
+    needs: [test, test-core, test-ci, security, e2e, consumer-types, distribution, typescript-6, typescript-7-1, workflow-lint, pr-title, windows-core, windows-packages, windows-e2e, direct-run, bun, docs]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -449,6 +449,49 @@ jobs:
       - name: Run the e2e suite on TypeScript 7.1.2
         run: NEOSYRINGE_EXPECT_BINDING=typescript-native pnpm test:e2e
 
+  test-core:
+    name: Test core (Node ${{ matrix.node-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [22, 24, 26]
+      fail-fast: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Build packages
+        run: pnpm build
+
+      - name: Test core with coverage
+        run: pnpm --filter @djodjonx/neosyringe-core run test --coverage
+
+      - name: Upload coverage to Codecov
+        if: matrix.node-version == 22
+        uses: codecov/codecov-action@b9fd7d16f6d7d1b5d2bec1a2887e65ceed900238 # v4
+        with:
+          fail_ci_if_error: false
+
+  # Node 22 only: these contracts check the repository, not the Node that runs a package.
+  test-ci:
+    name: Test CI contracts (Node 22)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: 22
+
+      - name: Build packages
+        run: pnpm build
+
+      - name: Test CI contracts
+        run: pnpm test:ci
+
   direct-run:
     name: Direct run (${{ matrix.runtime }})
     runs-on: ubuntu-latest
@@ -539,3 +582,9 @@ jobs:
 
       - name: Build the examples on the packed packages
         run: pnpm test:examples
+
+# One run per head of a pull request: a newer event of the same pull request cancels the older run.
+# A push has no pull request number, so its group is its run id: never cancelled, never queued.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
