@@ -66,7 +66,7 @@ describe('entry pages (#180)', () => {
     const headings = [...page.matchAll(/^## (.+)$/gm)].map((match) => match[1] ?? '');
     const next = headings.indexOf('Next');
     expect(next, 'no ## Next').toBeGreaterThanOrEqual(0);
-    expect(headings.slice(0, next).map((heading) => /^(\d+)\. /.exec(heading)?.[1])).toEqual(['1', '2', '3']);
+    expect(headings.slice(0, next).map((heading) => /^(\d+)\. /.exec(heading)?.[1])).toEqual(['1', '2', '3', '4']);
 
     const body = beforeNext(page);
     const fences = [...body.matchAll(/^```(\S*)\n[\s\S]*?^```$/gm)].map((match) => match[1] ?? '');
