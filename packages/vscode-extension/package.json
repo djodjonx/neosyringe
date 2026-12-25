@@ -1,7 +1,7 @@
 {
   "name": "neosyringe-vscode",
   "displayName": "NeoSyringe",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "See, browse and debug the containers NeoSyringe generates",
   "icon": "images/logo.png",
   "license": "MIT",

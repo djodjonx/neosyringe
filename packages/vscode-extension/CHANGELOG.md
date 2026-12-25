@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.5.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-vscode-v0.4.0...neosyringe-vscode-v0.5.0) (2026-12-25)
+
+
+### Features
+
+* **vscode:** a map of boxes, the containers in the side bar and the errors in the status bar ([7d1fbd6](https://github.com/djodjonx/neosyringe/commit/7d1fbd6c38893376f66c3ec05245eee281bc048a))
+* **vscode:** the panel draws the containers as a map, from the service under the cursor ([16642ae](https://github.com/djodjonx/neosyringe/commit/16642aeff1e9ddca8ffed7a70c22256eed03a856))
+
+
+### Bug Fixes
+
+* **docs:** install the VS Code extension from its file in VS Code ([33c2d99](https://github.com/djodjonx/neosyringe/commit/33c2d991c0399848fabde966d2b64f641749e504))
+* **ui:** a dependency nobody provides is shown as not registered, not as a parent's ([fb751ed](https://github.com/djodjonx/neosyringe/commit/fb751ed8d547c1c5563930c51b7d4c535c362e3d))
+* **vscode:** a tsconfig that only references others stands for them ([46d7330](https://github.com/djodjonx/neosyringe/commit/46d7330461ac410ca51059dd001ca87830db2ba8))
+* **vscode:** give each line of the map its own track, and keep the titles over the lines ([a082c52](https://github.com/djodjonx/neosyringe/commit/a082c52da0c914b19f87b081dfb777ef73c7e85d))
+* **vscode:** the generated code opens at the start of the line, not scrolled sideways ([4903ee2](https://github.com/djodjonx/neosyringe/commit/4903ee298dbc103e36b50b9e52f2dc76ce337753))
+* **vscode:** the package leaves out the graph library nothing loads ([122288b](https://github.com/djodjonx/neosyringe/commit/122288ba492d923df0b0c23354cca00a39917a1c))
+* **vscode:** the whole line of a service opens the panel on it ([70e0eb6](https://github.com/djodjonx/neosyringe/commit/70e0eb6f7b7bb4272b9ca884be9a53a8ede4fc62))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.2.0
+    * @djodjonx/neosyringe-ui bumped to 0.4.1
+
 ## [0.4.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-vscode-v0.3.0...neosyringe-vscode-v0.4.0) (2026-12-23)
 
 

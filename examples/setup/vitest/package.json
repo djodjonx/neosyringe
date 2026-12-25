@@ -6,10 +6,10 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@djodjonx/neosyringe": "^0.5.0"
+    "@djodjonx/neosyringe": "^0.6.0"
   },
   "devDependencies": {
-    "@djodjonx/neosyringe-plugin": "^0.8.0",
+    "@djodjonx/neosyringe-plugin": "^0.9.0",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
   }

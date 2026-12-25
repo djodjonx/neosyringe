@@ -11,15 +11,15 @@
     "postinstall": "nuxt prepare"
   },
   "dependencies": {
-    "@djodjonx/neosyringe": "0.5.0",
+    "@djodjonx/neosyringe": "0.6.0",
     "nuxt": "^4.7.1",
     "vue": "^3.5.48",
     "vue-router": "^5.7.6"
   },
   "devDependencies": {
-    "@djodjonx/neosyringe-cli": "0.6.0",
-    "@djodjonx/neosyringe-lsp": "0.6.0",
-    "@djodjonx/neosyringe-plugin": "0.8.0",
+    "@djodjonx/neosyringe-cli": "0.7.0",
+    "@djodjonx/neosyringe-lsp": "0.7.0",
+    "@djodjonx/neosyringe-plugin": "0.9.0",
     "@nuxt/devtools": "^4.4.0",
     "typescript": "~6.0.3",
     "vue-tsc": "^3.4.4"
