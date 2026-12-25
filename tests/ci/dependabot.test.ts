@@ -75,6 +75,17 @@ function commentAboveIgnored(name: string): string {
   return above.slice(above.findLastIndex((line) => !line.trim().startsWith('#')) + 1).map((line) => line.trim().replace(/^#\s*/, '')).join(' ');
 }
 
+/** Each example that asks for `tool` has one ignore rule for it, limited to its major versions. */
+function expectMajorsIgnored(tool: string): void {
+  const asking = folders('package.json').filter((directory) => toolsOf(directory).includes(tool));
+  expect(asking.length).toBeGreaterThan(0);
+  for (const directory of asking) {
+    const entry = entries().find(({ ecosystem, directories }) => ecosystem === 'npm' && directories.some((pattern) => covers(pattern, directory)));
+    const rules = (entry?.ignoreRules ?? []).filter((rule) => matches(String(rule['dependency-name']), tool));
+    expect(rules, directory).toEqual([{ 'dependency-name': tool, 'update-types': MAJORS }]);
+  }
+}
+
 describe('the monthly update of the examples', () => {
   it('every example is in one entry', () => {
     const all = entries();
@@ -114,17 +125,9 @@ describe('the monthly update of the examples', () => {
   });
 
   // The types of Node follow the lowest one we support. Rollup 5 needs a newer Node, and rollup-plugin-esbuild does not take it.
-  for (const tool of ['@types/node', 'rollup']) {
-    it(`the major updates of ${tool} are ignored, and only them`, () => {
-      const asking = folders('package.json').filter((directory) => toolsOf(directory).includes(tool));
-      expect(asking.length).toBeGreaterThan(0);
-      for (const directory of asking) {
-        const entry = entries().find(({ ecosystem, directories }) => ecosystem === 'npm' && directories.some((pattern) => covers(pattern, directory)));
-        const rules = (entry?.ignoreRules ?? []).filter((rule) => matches(String(rule['dependency-name']), tool));
-        expect(rules, directory).toEqual([{ 'dependency-name': tool, 'update-types': MAJORS }]);
-      }
-    });
-  }
+  it('the major updates of @types/node are ignored, and only them', () => expectMajorsIgnored('@types/node'));
+
+  it('the major updates of rollup are ignored, and only them', () => expectMajorsIgnored('rollup'));
 
   it('a comment says when to lift the Rollup rule', () => {
     const comment = commentAboveIgnored('rollup');
