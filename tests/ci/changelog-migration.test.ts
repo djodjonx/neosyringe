@@ -80,12 +80,12 @@ describe('B10 changelog and migration', () => {
     expect(stageText(changelog, 'H')).toContain('node:http');
   });
 
-  it('B10 breaking-changes.md holds MG-01 to MG-51', () => {
+  it('B10 breaking-changes.md holds MG-01 to MG-52', () => {
     const ids = [...new Set([...read(TABLE).matchAll(/MG-\d+/g)].map((match) => match[0]))].sort();
-    expect(ids).toEqual(Array.from({ length: 51 }, (_, index) => `MG-${String(index + 1).padStart(2, '0')}`));
+    expect(ids).toEqual(Array.from({ length: 52 }, (_, index) => `MG-${String(index + 1).padStart(2, '0')}`));
   });
 
-  it('B10 every breaking MG entry has a migration row and back, MG-01 to MG-51', () => {
+  it('B10 every breaking MG entry has a migration row and back, MG-01 to MG-52', () => {
     const changelog = read('contributing/release/candidate-changelog.md');
     const migration = read(TABLE);
     const entries = breakingIds(changelog);
@@ -94,7 +94,7 @@ describe('B10 changelog and migration', () => {
     expect(new Set(entries).size).toBe(entries.length);
     expect(new Set(rows).size).toBe(rows.length);
     expect([...entries].sort()).toEqual([...rows].sort());
-    expect(entries.sort()).toEqual(['MG-01', 'MG-02', 'MG-03', 'MG-04', 'MG-05', 'MG-06', 'MG-07', 'MG-08', 'MG-09', 'MG-10', 'MG-11', 'MG-12', 'MG-13', 'MG-14', 'MG-15', 'MG-16', 'MG-17', 'MG-18', 'MG-19', 'MG-20', 'MG-21', 'MG-22', 'MG-23', 'MG-24', 'MG-25', 'MG-26', 'MG-27', 'MG-28', 'MG-29', 'MG-30', 'MG-31', 'MG-32', 'MG-33', 'MG-34', 'MG-35', 'MG-36', 'MG-37', 'MG-38', 'MG-39', 'MG-40', 'MG-41', 'MG-42', 'MG-43', 'MG-44', 'MG-45', 'MG-46', 'MG-47', 'MG-48', 'MG-49', 'MG-50', 'MG-51']);
+    expect(entries.sort()).toEqual(['MG-01', 'MG-02', 'MG-03', 'MG-04', 'MG-05', 'MG-06', 'MG-07', 'MG-08', 'MG-09', 'MG-10', 'MG-11', 'MG-12', 'MG-13', 'MG-14', 'MG-15', 'MG-16', 'MG-17', 'MG-18', 'MG-19', 'MG-20', 'MG-21', 'MG-22', 'MG-23', 'MG-24', 'MG-25', 'MG-26', 'MG-27', 'MG-28', 'MG-29', 'MG-30', 'MG-31', 'MG-32', 'MG-33', 'MG-34', 'MG-35', 'MG-36', 'MG-37', 'MG-38', 'MG-39', 'MG-40', 'MG-41', 'MG-42', 'MG-43', 'MG-44', 'MG-45', 'MG-46', 'MG-47', 'MG-48', 'MG-49', 'MG-50', 'MG-51', 'MG-52']);
   });
 
   it('B10 MG-38 is a migration row and a breaking changelog entry', () => {
@@ -298,6 +298,30 @@ describe('B10 changelog and migration', () => {
     // The page of the site tells the same without the id.
     const page = read('docs/guide/upgrading.md');
     for (const name of ['unresolved-import', 'tsconfig', 'provider']) expect(page, `upgrading.md names ${name}`).toContain(name);
+  });
+
+  it('B10 MG-52', () => {
+    const changelog = read('contributing/release/candidate-changelog.md');
+    const migration = read(TABLE);
+    const named = ['abstract class', 'type-mismatch', 'provider', 'type parameters', 'private'];
+    const entry = changelog.split('\n').filter((line) => line.startsWith('- ') && line.includes('**Breaking** [MG-52]'));
+    expect(entry).toHaveLength(1);
+    for (const name of [...named, '@djodjonx/neosyringe-core']) expect(entry[0], `changelog names ${name}`).toContain(name);
+    const row = migration.split('\n').filter((line) => line.startsWith('|') && line.includes('(MG-52)'));
+    expect(row).toHaveLength(1);
+    for (const name of named) expect(row[0], `migration row names ${name}`).toContain(name);
+    // The page of the site tells the same without the id.
+    const page = read('docs/guide/upgrading.md');
+    for (const name of ['abstract class', 'type-mismatch']) expect(page, `upgrading.md names ${name}`).toContain(name);
+  });
+
+  it('errors.md names the abstract token mismatch', () => {
+    const page = read('docs/api/errors.md');
+    const start = page.indexOf('### Provider does not implement the interface');
+    const section = page.slice(start, page.indexOf('\n### ', start + 4));
+    for (const name of ['abstract class', 'private', 'protected', 'type parameters', 'factory']) {
+      expect(section, `the section names ${name}`).toContain(name);
+    }
   });
 
   it('errors.md every project', () => {

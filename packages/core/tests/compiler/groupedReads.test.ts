@@ -486,6 +486,37 @@ describe('grouped reads on the native binding', { timeout: 120_000 }, () => {
     }
   });
 
+  it('native view checks the shape of an abstract token', async () => {
+    const registration = (name: string, token: string, provider: string): string =>
+      `export const ${name} = defineBuilderConfig({ name: '${name}', injections: [{ token: ${token}, provider: ${provider} }] });`;
+    const opened = await openCounted([
+      NEO,
+      'export abstract class Port { abstract go(): string; abstract stop(): void }',
+      'export class Half { go() { return \'ok\' } }',
+      'export abstract class Repo<T> { abstract get(): T }',
+      'export class UserRepo extends Repo<string> { get() { return \'ok\' } }',
+      'export abstract class Guarded { private secret = 1; protected n = 2; abstract go(): string; hint?(): void; later?: string; use() { return this.secret; } }',
+      'export abstract class GuardedToo extends Guarded {}',
+      'export class Alike { go() { return 1 } use() { return 1 } }',
+      'export class Short { go() { return \'ok\' } }',
+      registration('wrong', 'Port', 'Half'),
+      registration('generic', 'Repo', 'UserRepo'),
+      registration('alike', 'Guarded', 'Alike'),
+      registration('short', 'GuardedToo', 'Short'),
+    ].join('\n'));
+    try {
+      const analyzer = new Analyzer(opened.view, { root: opened.root, validation: 'strict' });
+      const refused = [
+        "Type mismatch: Provider 'Half' is not assignable to token type 'Port'.",
+        "Type mismatch: Provider 'Short' is not assignable to token type 'GuardedToo'.",
+      ];
+      expect(analyzer.extractForFile(opened.file).errors.map((error) => error.message).sort()).toEqual(refused);
+      expect((analyzer.extract().errors ?? []).map((error) => error.message).sort()).toEqual(refused);
+    } finally {
+      opened.close();
+    }
+  });
+
   describe('native view keeps the single reads that still sent a request', () => {
     const SOURCE = [
       'export class Base {}',
