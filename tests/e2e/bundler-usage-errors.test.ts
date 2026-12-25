@@ -132,6 +132,7 @@ const DEADLINE_MS = 20_000;
  */
 function watchBuild(kind: Kind, dir: string): {
   first: () => Promise<Result>;
+  quiet: () => Promise<void>;
   until: (files: Record<string, string>, accepts: (result: Result) => boolean) => Promise<Result>;
 } {
   const compiler = compilerOf(kind, dir);
@@ -150,6 +151,13 @@ function watchBuild(kind: Kind, dir: string): {
   };
   return {
     first: () => poll('the first build', () => true, 0, () => {}),
+    quiet: async () => {
+      let seen = -1;
+      while (seen !== results.length) {
+        seen = results.length;
+        await new Promise((resolve) => setTimeout(resolve, 2_000));
+      }
+    },
     until: (files, accepts) => poll('the build after an edit', accepts, results.length, (round) => {
       write(dir, Object.fromEntries(Object.entries(files).map(([name, text]) => [name, `${text}// ${round}\n`])));
     }),
@@ -213,6 +221,8 @@ for (const kind of KINDS) {
       const watch = watchBuild(kind, dir);
       const first = await watch.first();
       expect(first.errors.map((error) => error.message).join('\n')).toContain("Missing injection: 'A' required by 'NeedsA'");
+      // A watch may build again for files written just before it started: that build would read the new parent by chance.
+      await watch.quiet();
       expect(clean(await watch.until({ 'parent.ts': parent('A') }, clean))).toBe(true);
     }, 60_000);
 
