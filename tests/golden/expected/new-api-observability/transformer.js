@@ -1,4 +1,5 @@
 import { observationChannel } from '@djodjonx/neosyringe';
+// #region container
 // -- Shared helpers --
 function __neoSharedFormatToken(token) {
     if (typeof token === 'function')
@@ -19,18 +20,18 @@ class Mailer {
         return 'sent';
     }
 }
-class NeoServiceNotFoundError_8c7349e45ffb167018a81e68 extends Error {
+class NeoServiceNotFoundError_caf8684150212548b70b7f43 extends Error {
     constructor(msg) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 // -- Container --
-class NeoContainer_8c7349e45ffb167018a81e68 {
+class NeoContainer_caf8684150212548b70b7f43 {
     name;
     static __neoInstalled;
     instances = new Map();
     static __neoNoListeners = new Set();
     static __neoNoOverrides = new Map();
-    overrides = NeoContainer_8c7349e45ffb167018a81e68.__neoNoOverrides;
-    resolveListeners = NeoContainer_8c7349e45ffb167018a81e68.__neoNoListeners;
+    overrides = NeoContainer_caf8684150212548b70b7f43.__neoNoOverrides;
+    resolveListeners = NeoContainer_caf8684150212548b70b7f43.__neoNoListeners;
     _failure;
     _closed = false;
     _borrowed = undefined;
@@ -84,7 +85,7 @@ class NeoContainer_8c7349e45ffb167018a81e68 {
         if (this._touchClosed(false)) {
             throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
         }
-        return new NeoContainer_8c7349e45ffb167018a81e68(this.name);
+        return new NeoContainer_caf8684150212548b70b7f43(this.name);
     }
     override(_token, _factory) {
         return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
@@ -96,7 +97,7 @@ class NeoContainer_8c7349e45ffb167018a81e68 {
         return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
     }
     on(event, listener) {
-        if (this.resolveListeners === NeoContainer_8c7349e45ffb167018a81e68.__neoNoListeners)
+        if (this.resolveListeners === NeoContainer_caf8684150212548b70b7f43.__neoNoListeners)
             this.resolveListeners = new Set();
         this.resolveListeners.add(listener);
         return () => { this.resolveListeners.delete(listener); };
@@ -123,7 +124,7 @@ class NeoContainer_8c7349e45ffb167018a81e68 {
             throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
         if (token === Mailer)
             return this.$a();
-        throw new NeoServiceNotFoundError_8c7349e45ffb167018a81e68(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
+        throw new NeoServiceNotFoundError_caf8684150212548b70b7f43(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
     }
     destroy() {
         if (this._destroyWork)
@@ -161,9 +162,8 @@ class NeoContainer_8c7349e45ffb167018a81e68 {
     get _graph() { return []; }
     get _dependencyGraph() { return []; }
 }
-export const container = /* @__PURE__ */ new (NeoContainer_8c7349e45ffb167018a81e68.__neoInstalled ??= __neoSharedInstallAsyncDispose(NeoContainer_8c7349e45ffb167018a81e68))("ObservedApp");
-/** Anything with `publish(message)` is a channel. A Node `diagnostics_channel` channel is one. */
-const channel = { messages: [], publish(message) { this.messages.push(message); } };
+export const container = /* @__PURE__ */ new (NeoContainer_caf8684150212548b70b7f43.__neoInstalled ??= __neoSharedInstallAsyncDispose(NeoContainer_caf8684150212548b70b7f43))("ObservedApp");
+// #endregion container
 export async function run() {
     // #region subscribe
     // Both members exist only in a build with the option `observation`: write `observe?.` and `stateSnapshot?.`.
@@ -175,6 +175,7 @@ export async function run() {
     // #endregion subscribe
     // #region trace
     // The adapter forwards each event, as it is, to anything with `publish(message)`.
+    const channel = { messages: [], publish(message) { this.messages.push(message); } };
     const stopTrace = container.observe?.(observationChannel(channel));
     // #endregion trace
     container.resolve(Mailer).send();

@@ -1,6 +1,7 @@
 /// <reference lib="esnext.disposable" />
 import { defineBuilderConfig } from '@djodjonx/neosyringe';
 
+// #region services
 const closed: string[] = [];
 
 class Connection {
@@ -20,6 +21,7 @@ class Repo {
     closed.push(this.name);
   }
 }
+// #endregion services
 
 // #region container
 // The container owns what it builds. `destroy()` calls `dispose()` once per instance, in the reverse order of construction.

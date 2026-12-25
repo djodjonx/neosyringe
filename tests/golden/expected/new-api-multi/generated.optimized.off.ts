@@ -64,7 +64,7 @@ class NeoContainer {
   // -- Accessors --
   
   private $u(): InstanceType<typeof Import_0.AuthPlugin> {
-    const k = "sources/new-api-multi/multi.ts:572#0";
+    const k = "sources/new-api-multi/multi.ts:615#0";
     if (this.instances.has(k)) return this.instances.get(k) as InstanceType<typeof Import_0.AuthPlugin>;
     const inst = this.$O();
     this.instances.set(k, inst);
@@ -72,7 +72,7 @@ class NeoContainer {
   }
   
   private $v(): InstanceType<typeof Import_0.LogPlugin> {
-    const k = "sources/new-api-multi/multi.ts:630#1";
+    const k = "sources/new-api-multi/multi.ts:673#1";
     if (this.instances.has(k)) return this.instances.get(k) as InstanceType<typeof Import_0.LogPlugin>;
     const inst = this.$P();
     this.instances.set(k, inst);
@@ -80,7 +80,7 @@ class NeoContainer {
   }
   
   private $w(): InstanceType<typeof Import_0.MetricsPlugin> {
-    const k = "sources/new-api-multi/multi.ts:687#2";
+    const k = "sources/new-api-multi/multi.ts:730#2";
     if (this.instances.has(k)) return this.instances.get(k) as InstanceType<typeof Import_0.MetricsPlugin>;
     const inst = this.$Q();
     this.instances.set(k, inst);

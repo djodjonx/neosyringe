@@ -1,5 +1,6 @@
 import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 
+// #region container
 // -- Shared helpers --
 function __neoSharedFormatToken(token: unknown): string {
     if (typeof token === 'function') return token.name || '(anonymous)';
@@ -29,7 +30,6 @@ class Handler {
 
 const request = "Request_4d796954";
 
-// #region container
 // `scopeInputs` declares what each scope receives. The builder is then a model: it makes scopes, it does not resolve.
 
 

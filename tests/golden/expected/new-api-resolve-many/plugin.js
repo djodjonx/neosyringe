@@ -1,5 +1,6 @@
 import { defineBuilderConfig, useInterface, useProperty } from '@djodjonx/neosyringe';
 
+// #region container
 // -- Shared helpers --
 function __neoSharedFormatToken(token: unknown): string {
     if (typeof token === 'function') return token.name || '(anonymous)';
@@ -27,7 +28,6 @@ interface Clock {
 const clock = "Clock_6ae24581";
 const retries = "PropertyToken:Mailer.retries_29b58b1f";
 
-// #region container
 
 
 

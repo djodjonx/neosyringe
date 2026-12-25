@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "sources/nuxt-server-di-container/container.ts"
+  ],
+  "names": [],
+  "mappings": "AAAA,IAAI,OAAO;AACX,SAAS,qBAAqB,eAAe,OAAO,SAAS;;;;;;;;;;;;;;;;AAE7D,OAAO,UAAU,SAAS,OAAO;;AAEjC,MAAM,YAAY,WAAW;AAC7B,EAAE,OAAO,SAAS,OAAO,IAAI,OAAO;AACpC;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAEA,OAAO,MAAM,yLAGX;AACF,IAAI,UAAU",
+  "sourcesContent": [
+    "// #region container\nimport { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';\n\nexport interface IClock { now(): string }\n\nclass SystemClock implements IClock {\n  now(): string { return new Date().toISOString(); }\n}\n\nexport const serverContainer = defineBuilderConfig({\n  name: 'ServerContainer',\n  injections: [{ token: useInterface<IClock>(), provider: SystemClock }],\n});\n// #endregion container\n"
+  ]
+}

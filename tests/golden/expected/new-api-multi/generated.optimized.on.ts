@@ -64,7 +64,7 @@ class NeoContainer {
   // -- Accessors --
   
   private _direct_Plugin_b5800c84_0(): InstanceType<typeof Import_0.AuthPlugin> {
-    const k = "sources/new-api-multi/multi.ts:572#0";
+    const k = "sources/new-api-multi/multi.ts:615#0";
     if (this.instances.has(k)) return this.instances.get(k) as InstanceType<typeof Import_0.AuthPlugin>;
     const inst = this.create_Plugin_b5800c84_0();
     this.instances.set(k, inst);
@@ -72,7 +72,7 @@ class NeoContainer {
   }
   
   private _direct_Plugin_b5800c84_1(): InstanceType<typeof Import_0.LogPlugin> {
-    const k = "sources/new-api-multi/multi.ts:630#1";
+    const k = "sources/new-api-multi/multi.ts:673#1";
     if (this.instances.has(k)) return this.instances.get(k) as InstanceType<typeof Import_0.LogPlugin>;
     const inst = this.create_Plugin_b5800c84_1();
     this.instances.set(k, inst);
@@ -80,7 +80,7 @@ class NeoContainer {
   }
   
   private _direct_Plugin_b5800c84_2(): InstanceType<typeof Import_0.MetricsPlugin> {
-    const k = "sources/new-api-multi/multi.ts:687#2";
+    const k = "sources/new-api-multi/multi.ts:730#2";
     if (this.instances.has(k)) return this.instances.get(k) as InstanceType<typeof Import_0.MetricsPlugin>;
     const inst = this.create_Plugin_b5800c84_2();
     this.instances.set(k, inst);

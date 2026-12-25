@@ -1,5 +1,6 @@
 import { defineBuilderConfig } from '@djodjonx/neosyringe';
 
+// #region containers
 // -- Shared helpers --
 function __neoSharedFormatToken(token: unknown): string {
     if (typeof token === 'function') return token.name || '(anonymous)';
@@ -26,7 +27,6 @@ class ProductService {
   }
 }
 
-// #region containers
 // Two containers in one file. Each call site gets its own generated class, with or without a `name`.
 
 
