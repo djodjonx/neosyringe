@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -400,4 +400,29 @@ describe('t24 vite dev invalidation', () => {
       process.chdir(originalCwd);
     }
   }, 60_000);
+
+  // The page asks for main.ts first, and nothing asks for the container while main.ts is refused.
+  for (const order of ['together', 'container first'] as const) {
+    it(`t24 a file with a resolve call is checked with the new paths of the tsconfig, changed with the container (${order})`, async () => {
+      const main = (name: string): string => `import { container } from './container';\nimport { UserService } from './services';\nexport const ${name} = container.resolve(UserService);\n`;
+      const { dir, project: config } = project({ 'main.ts': main('first'), 'container.ts': CONTAINER, 'services.ts': SERVICES });
+      process.chdir(dir);
+      try {
+        const { server } = await open(dir, config, false, 'watchChange');
+        const served = async (): Promise<string> => (await server.environments.client.transformRequest('/main.ts'))?.code ?? '';
+        expect(await served()).toContain('const first = container.resolve(UserService)');
+        await server.environments.client.transformRequest('/container.ts');
+        await settled(server);
+        const tsconfig: { compilerOptions: { paths: Record<string, string[]> } } = JSON.parse(readFileSync(config, 'utf8'));
+        tsconfig.compilerOptions.paths['@app/*'] = ['./*'];
+        place(dir, 'container.ts', CONTAINER.replace("'./services'", "'@app/services'"));
+        place(dir, 'main.ts', main('second'));
+        if (order === 'container first') await vi.waitFor(() => expect(served()).rejects.toThrow('NEO_MISSING_PROVIDER'), { timeout: 10_000, interval: 100 });
+        place(dir, 'tsconfig.json', JSON.stringify(tsconfig));
+        await vi.waitFor(async () => expect(await served()).toContain('const second = container.resolve(UserService)'), { timeout: 10_000, interval: 100 });
+      } finally {
+        process.chdir(originalCwd);
+      }
+    }, 60_000);
+  }
 });
