@@ -1,5 +1,27 @@
 # @djodjonx/neosyringe-cli
 
+## [0.7.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-cli-v0.6.0...neosyringe-cli-v0.7.0) (2026-12-25)
+
+
+### Features
+
+* **types:** accept an abstract class where a token is read ([97c22d4](https://github.com/djodjonx/neosyringe/commit/97c22d4cc06582ab8920844ac55af4f71a2ef5e0))
+
+
+### Bug Fixes
+
+* **lint:** run the type-aware rules the configuration lists ([2e2d4aa](https://github.com/djodjonx/neosyringe/commit/2e2d4aa7f670f6ae919fc50a9d43b653676fd7d4))
+* **packaging:** true CLI samples, README links that open and Node 22.12 as the one minimum ([cc59045](https://github.com/djodjonx/neosyringe/commit/cc5904594482ee2458e12660c9779b0729f5b007))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.2.0
+    * @djodjonx/neosyringe-plugin bumped to 0.9.0
+    * @djodjonx/neosyringe-ui bumped to 0.4.1
+
 ## [0.6.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-cli-v0.5.0...neosyringe-cli-v0.6.0) (2026-12-23)
 
 

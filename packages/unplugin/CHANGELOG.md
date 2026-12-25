@@ -1,5 +1,39 @@
 # @djodjonx/neosyringe-plugin
 
+## [0.9.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-plugin-v0.8.0...neosyringe-plugin-v0.9.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **unplugin:** [MG-49] neosyringe-tsc-guard also exits 1 while ts-patch has not patched TypeScript. Run npx ts-patch install before the build.
+
+### Bug Fixes
+
+* **lint:** run the type-aware rules the configuration lists ([2e2d4aa](https://github.com/djodjonx/neosyringe/commit/2e2d4aa7f670f6ae919fc50a9d43b653676fd7d4))
+* **plugin:** ask the classic binding again for a resolution at each build ([aa19e4a](https://github.com/djodjonx/neosyringe/commit/aa19e4a3d7122c3cc4ab6e61c935dce9917f1f50))
+* **unplugin:** [MG-49] state in the README that the guard stops an unpatched compiler ([16ba212](https://github.com/djodjonx/neosyringe/commit/16ba21210ffec30ad7caf908626edd72f66987da))
+* **unplugin:** check no resolve call of a component script module in the Vite dev server ([512c818](https://github.com/djodjonx/neosyringe/commit/512c81820acfe3acfb774b3506391673b4e1328d))
+* **unplugin:** invalidate the script modules of a component with it in the Vite dev server ([b966fcc](https://github.com/djodjonx/neosyringe/commit/b966fcc3ee61a729736fb28a573b87dfc9b7993b))
+* **unplugin:** print the path of a build error below the root on Windows with Vite 8.4 ([70e04c9](https://github.com/djodjonx/neosyringe/commit/70e04c95bf708934384a519cdb725fc83e32c6fb))
+* **unplugin:** replace the token calls of a Vue component in the Vite dev server ([cdc08ec](https://github.com/djodjonx/neosyringe/commit/cdc08ec4f7b497046fcb5858f8c9728faa2fd5c6))
+* **unplugin:** stop an unpatched compiler, and move the NestJS recipe to NestJS 12 ([a3353f1](https://github.com/djodjonx/neosyringe/commit/a3353f1076e40b26a76414769a93143b87bebccd))
+* **unplugin:** the script module of a tsx component follows a dependency change in every environment ([4ae535d](https://github.com/djodjonx/neosyringe/commit/4ae535d411d301e40ca2211b00756d23693975fc))
+
+
+### Performance Improvements
+
+* **plugin:** keep module resolutions and facts between builds, and read no source to resolve ([5aa3510](https://github.com/djodjonx/neosyringe/commit/5aa35104c725d2eab6271000081f3b9b302d94a1))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.2.0
+    * @djodjonx/neosyringe-ui bumped to 0.4.1
+  * peerDependencies
+    * @djodjonx/neosyringe bumped to 0.6.0
+
 ## [0.8.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-plugin-v0.7.0...neosyringe-plugin-v0.8.0) (2026-12-23)
 
 

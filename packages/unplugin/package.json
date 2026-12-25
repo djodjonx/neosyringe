@@ -1,6 +1,6 @@
 {
   "name": "@djodjonx/neosyringe-plugin",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "NeoSyringe build plugin (Vite, Rollup, Rolldown, Webpack)",
   "type": "module",
   "license": "MIT",

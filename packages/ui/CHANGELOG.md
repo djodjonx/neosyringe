@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.1](https://github.com/djodjonx/neosyringe/compare/neosyringe-ui-v0.4.0...neosyringe-ui-v0.4.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **packaging:** true CLI samples, README links that open and Node 22.12 as the one minimum ([cc59045](https://github.com/djodjonx/neosyringe/commit/cc5904594482ee2458e12660c9779b0729f5b007))
+* **ui:** a dependency nobody provides is shown as not registered, not as a parent's ([fb751ed](https://github.com/djodjonx/neosyringe/commit/fb751ed8d547c1c5563930c51b7d4c535c362e3d))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.2.0
+
 ## [0.4.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-ui-v0.3.0...neosyringe-ui-v0.4.0) (2026-12-23)
 
 

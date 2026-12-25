@@ -1,5 +1,24 @@
 # @djodjonx/neosyringe-lsp
 
+## [0.7.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-lsp-v0.6.0...neosyringe-lsp-v0.7.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** a registration whose provider class is an import that names no module passed the build, and is now refused.
+
+### Bug Fixes
+
+* **core:** [MG-51] name the unresolved import a registration needs in a tsconfig project ([e6e9606](https://github.com/djodjonx/neosyringe/commit/e6e9606f3c3dca415dfce4106386f8a10121449f))
+* **packaging:** true CLI samples, README links that open and Node 22.12 as the one minimum ([cc59045](https://github.com/djodjonx/neosyringe/commit/cc5904594482ee2458e12660c9779b0729f5b007))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.2.0
+
 ## [0.6.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-lsp-v0.5.0...neosyringe-lsp-v0.6.0) (2026-12-23)
 
 

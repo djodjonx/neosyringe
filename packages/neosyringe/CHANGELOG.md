@@ -1,5 +1,22 @@
 # @djodjonx/neosyringe
 
+## [0.6.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-v0.5.0...neosyringe-v0.6.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** a constructor parameter, a factory dependency or a useExisting alias that takes an entry which is no importable class now fails the build.
+
+### Features
+
+* **core:** [MG-50] hand the old container a declared class itself ([84ee85f](https://github.com/djodjonx/neosyringe/commit/84ee85f78f7d743f5a75ee35f36ca30db30cd01c))
+* **types:** accept an abstract class where a token is read ([97c22d4](https://github.com/djodjonx/neosyringe/commit/97c22d4cc06582ab8920844ac55af4f71a2ef5e0))
+
+
+### Bug Fixes
+
+* **packaging:** true CLI samples, README links that open and Node 22.12 as the one minimum ([cc59045](https://github.com/djodjonx/neosyringe/commit/cc5904594482ee2458e12660c9779b0729f5b007))
+
 ## [0.5.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-v0.4.0...neosyringe-v0.5.0) (2026-12-23)
 
 

@@ -1,5 +1,43 @@
 # @djodjonx/neosyringe-core
 
+## [4.2.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-core-v4.1.0...neosyringe-core-v4.2.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** check the shape of an abstract class token
+* **core:** a registration whose provider class is an import that names no module passed the build, and is now refused.
+* **core:** a constructor parameter, a factory dependency or a useExisting alias that takes an entry which is no importable class now fails the build.
+
+### Features
+
+* **core:** [MG-50] hand the old container a declared class itself ([84ee85f](https://github.com/djodjonx/neosyringe/commit/84ee85f78f7d743f5a75ee35f36ca30db30cd01c))
+* **types:** accept an abstract class where a token is read ([97c22d4](https://github.com/djodjonx/neosyringe/commit/97c22d4cc06582ab8920844ac55af4f71a2ef5e0))
+
+
+### Bug Fixes
+
+* **core:** [MG-51] name the unresolved import a registration needs in a tsconfig project ([e6e9606](https://github.com/djodjonx/neosyringe/commit/e6e9606f3c3dca415dfce4106386f8a10121449f))
+* **core:** bound each deno command of the deno.json read to 60 seconds ([61e3f42](https://github.com/djodjonx/neosyringe/commit/61e3f42367b32ab3af332d8c571b701609e6baa1))
+* **core:** check a class expression provider of an abstract token ([b9811ff](https://github.com/djodjonx/neosyringe/commit/b9811ff10139a63e8eadb40026db04d55f6612d7))
+* **core:** check the shape of an abstract class token ([3153965](https://github.com/djodjonx/neosyringe/commit/31539652a70e79f089b1a2b7baced92f57c410c2))
+* **core:** keep default export names in every message and escape &lt;T&gt; on the errors page ([647668c](https://github.com/djodjonx/neosyringe/commit/647668c40d29b0abdc5696a309efa64af875ca89))
+* **core:** name the missing or refused parameter and give a fix that works ([301449b](https://github.com/djodjonx/neosyringe/commit/301449b95be14295216300d5c94878c25f488101))
+* **core:** parse a JavaScript file on TypeScript 7.1 ([91a46c2](https://github.com/djodjonx/neosyringe/commit/91a46c29adf413b64921349532adeb672389869f))
+* **core:** refuse a class behind a type-only star or a multi token, and join a relative d.ts path ([39231af](https://github.com/djodjonx/neosyringe/commit/39231af5748dd4c1048c0bcb04de6688c871c55e))
+* **core:** refuse an optional parameter of a declared token that only has multi registrations ([edef965](https://github.com/djodjonx/neosyringe/commit/edef965d53e80c92df26ad7a7d95c2acfeb96ee0))
+* **core:** replace the error of an alias token by the unresolved import that causes it ([012156a](https://github.com/djodjonx/neosyringe/commit/012156aff3a519cbac50657d46e8f22bb408df1e))
+* **core:** resolve the imports of a JavaScript file on TypeScript 7.1 ([6660436](https://github.com/djodjonx/neosyringe/commit/6660436713a75e451e7b649c98f65c3a7541be08))
+* **core:** spare factories and other errors from a broken import, and read const classes ([216e09b](https://github.com/djodjonx/neosyringe/commit/216e09bb61e8fa877b7ed49db9ecd802bf28112d))
+* **docs:** install the VS Code extension from its file in VS Code ([33c2d99](https://github.com/djodjonx/neosyringe/commit/33c2d991c0399848fabde966d2b64f641749e504))
+* **lint:** run the type-aware rules the configuration lists ([2e2d4aa](https://github.com/djodjonx/neosyringe/commit/2e2d4aa7f670f6ae919fc50a9d43b653676fd7d4))
+* **packaging:** true CLI samples, README links that open and Node 22.12 as the one minimum ([cc59045](https://github.com/djodjonx/neosyringe/commit/cc5904594482ee2458e12660c9779b0729f5b007))
+
+
+### Performance Improvements
+
+* **plugin:** keep module resolutions and facts between builds, and read no source to resolve ([5aa3510](https://github.com/djodjonx/neosyringe/commit/5aa35104c725d2eab6271000081f3b9b302d94a1))
+
 ## [4.1.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-core-v4.0.0...neosyringe-core-v4.1.0) (2026-12-23)
 
 
