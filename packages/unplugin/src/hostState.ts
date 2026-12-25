@@ -1,4 +1,4 @@
-import type { ValidationMode } from '@djodjonx/neosyringe-core/analyzer';
+import type { AnalysisError, ValidationMode } from '@djodjonx/neosyringe-core/analyzer';
 import { resolveDebugFlag, resolveTestOverridesFlag } from '@djodjonx/neosyringe-core/generator';
 import { canonicalPath } from './analysisCache';
 import { selectedBinding } from './compilerBinding';
@@ -60,6 +60,19 @@ export interface PluginHost {
   readonly dependents: Map<string, Map<string, Set<string>>>;
   /** Each environment of a Vite dev server -> every environment of that server, by name. Two servers may share one instance. */
   readonly servers: WeakMap<object, Readonly<Record<string, object>>>;
+  /** webpack and Rspack: the files the loader read, or the check of the resolve calls. Cleared with `sourceTexts`. */
+  readonly readFiles: Set<string>;
+  /** webpack and Rspack: the compilation of the build in progress (bundlerCompilation.ts). */
+  compiled?: CompiledBuild;
+}
+
+/** What the plugin follows of one compilation. */
+export interface CompiledBuild {
+  /** The module of each TypeScript file, taken from a cache or not. */
+  readonly modules: Map<string, object>;
+  /** The check of the resolve calls gave errors to the compilation. */
+  failed: boolean;
+  fail(findings: readonly AnalysisError[]): void;
 }
 
 export function createHost(options: HostOptions, framework: string): PluginHost {
@@ -101,6 +114,7 @@ export function createHost(options: HostOptions, framework: string): PluginHost 
     sourceTexts: new Map(),
     dependents: new Map(),
     servers: new WeakMap(),
+    readFiles: new Set(),
   };
 }
 
@@ -160,6 +174,7 @@ export function closeSession(host: PluginHost, declarations: 'keep' | 'free'): v
   // What the filter keeps is checked against the disk before reuse: esbuild, which rebuilds after this, keeps it.
   if (declarations === 'free' || host.state.projectSources === undefined) host.state.filterMemo = undefined;
   host.sourceTexts.clear();
+  host.readFiles.clear();
   host.dependents.clear();
 }
 
