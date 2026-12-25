@@ -124,7 +124,8 @@ export const run = async () => { ${run} };
   { token: useInterface<Ids>(), useFactory: true, dependencies: [], provider: () => ({ next: () => helper(joined('a', createHash('md5').digest('hex').slice(0, 4))) }) },
 ] });`),
       ...container('return container.resolve(useInterface<Ids>()).next();'),
-    })).toBe('id:a/d41d');
+    // The factory joins with the `node:path` of the platform it runs on.
+    })).toBe(`id:${path.join('a', 'd41d')}`);
   });
 
   it('a named function, a function expression and an async factory, with their dependencies', async () => {
