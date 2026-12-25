@@ -7,7 +7,6 @@
     "lib": ["ES2022", "ESNext.Disposable"],
     "noEmit": true,
     "skipLibCheck": true,
-    "baseUrl": ".",
     "paths": {
       "@djodjonx/neosyringe": ["../../../packages/neosyringe"]
     }

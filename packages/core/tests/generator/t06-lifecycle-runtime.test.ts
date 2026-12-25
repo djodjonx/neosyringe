@@ -838,8 +838,8 @@ describe('T06 lifecycle runtime', () => {
       const onceToken = loaded.token(loaded.graph('onceBox'), 'OncePort');
       const first = once.initialize();
       const second = once.initialize();
-      remember(first);
-      remember(second);
+      void remember(first);
+      void remember(second);
       expect(slot.calls, emitter).toBe(1);
       const pending = await settle(() => first);
       const pendingSecond = await settle(() => second);
@@ -859,8 +859,8 @@ describe('T06 lifecycle runtime', () => {
       const boomToken = loaded.token(loaded.graph('failBox'), 'BoomPort');
       const failed = fail.initialize();
       const joined = fail.initialize();
-      remember(failed);
-      remember(joined);
+      void remember(failed);
+      void remember(joined);
       slot.openGate();
       expect(await rejected(() => failed), emitter).toBe(slot.boom);
       expect(await rejected(() => joined), emitter).toBe(slot.boom);
@@ -882,7 +882,7 @@ describe('T06 lifecycle runtime', () => {
       arm('disposeGate');
       const first = join.destroy();
       const second = join.destroy();
-      remember(first);
+      void remember(first);
       expect(second, emitter).toBe(first);
       await flush();
       expect(slot.disposals, emitter).toBe(1);
@@ -908,11 +908,11 @@ describe('T06 lifecycle runtime', () => {
       const lateToken = loaded.token(loaded.graph('lateBox'), 'LatePort');
       const gateToken = loaded.token(loaded.graph('lateBox'), 'GatePort');
       const init = late.initialize();
-      remember(init);
+      void remember(init);
       await flush();
       expect(slot.created, emitter).toBe(0);
       const closing = late.destroy();
-      remember(closing);
+      void remember(closing);
       const early = await settle(() => closing);
       expect(early.kind, emitter).toBe('pending');
       slot.openGate();
@@ -940,7 +940,7 @@ describe('T06 lifecycle runtime', () => {
       arm('gate');
       const roll = openNamed('rollBox', { emitter });
       const failed = roll.initialize();
-      remember(failed);
+      void remember(failed);
       slot.openGate();
       const wrapped = await rejected(() => failed);
       expect(wrapped, emitter).toBeInstanceOf(Error);
@@ -1220,7 +1220,7 @@ describe('T06 lifecycle runtime', () => {
       slot.box = box;
       slot.other = asyncToken;
       const init = box.initialize();
-      remember(init);
+      void remember(init);
       await flush();
       const reentry = await settle(() => slot.reentry);
       expect(reentry.kind, emitter).toBe('reject');
@@ -1250,7 +1250,7 @@ describe('T06 lifecycle runtime', () => {
         slot.mocks += 1;
         return { n: 7 };
       });
-      remember(override);
+      void remember(override);
       const clear = await settle(() => box.clearOverrides());
       expect(clear.kind, emitter).toBe('reject');
       expect(errorCode(clear.error), emitter).toBe('NEO_CONTAINER_BUSY');
@@ -1302,7 +1302,7 @@ describe('T06 lifecycle runtime', () => {
         slot.mocks += 1;
         return { n: 2, dispose() { slot.mockDisposals += 1; } };
       });
-      remember(override);
+      void remember(override);
       await flush();
       expect(slot.disposals, emitter).toBe(1);
       const closing = await settle(() => life.destroy());
@@ -1374,7 +1374,7 @@ async function runTable(
     const jobs: Promise<unknown>[] = [];
     const keep = (job: Promise<unknown>): Promise<unknown> => {
       jobs.push(job);
-      remember(job);
+      void remember(job);
       return job;
     };
     try {
@@ -1402,7 +1402,7 @@ async function reach(
   }
   if (state === 'initializing') {
     arm('gate');
-    keep(container.initialize());
+    void keep(container.initialize());
     return;
   }
   if (state === 'failed') {
@@ -1419,10 +1419,10 @@ async function reach(
   }
   arm('disposeGate');
   if (state === 'reconfiguring') {
-    keep(container.override(token, () => ({ n: 2 })));
+    void keep(container.override(token, () => ({ n: 2 })));
     return;
   }
-  keep(container.destroy());
+  void keep(container.destroy());
 }
 
 async function probe(

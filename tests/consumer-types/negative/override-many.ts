@@ -21,11 +21,11 @@ export const minimal = defineBuilderConfig({
 });
 
 // A factory that returns the wrong type for its token.
-box.overrideMany([[Mail, () => 42]]);
+void box.overrideMany([[Mail, () => 42]]);
 // A union of pairs, one of them incoherent: a token of Clock with a factory of Mail.
 declare const incoherent: ReadonlyArray<readonly [typeof Mail, () => Mail] | readonly [Token<Clock>, () => Mail]>;
-box.overrideMany(incoherent);
+void box.overrideMany(incoherent);
 // A value that is not a token.
-box.overrideMany([[42, () => 1]]);
+void box.overrideMany([[42, () => 1]]);
 // The minimal profile has no overrideMany.
 minimal.overrideMany([]);

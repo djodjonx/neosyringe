@@ -34,7 +34,7 @@ declare const context: FactoryContext;
 const values = full.resolveMany([Service, count]);
 export type Tuple = Assert<Equal<typeof values, [Service, number]>>;
 export type Safe = Assert<Equal<IsUnsafe<(typeof values)[0]>, false>>;
-full.overrideMany([
+void full.overrideMany([
   [Service, () => new Service('mock')],
   [count, () => 3],
 ]);
@@ -77,7 +77,7 @@ type GoodOverrideUnion =
   | readonly [typeof count, () => number]
   | readonly [typeof request, () => { requestId: string }];
 declare const goodOverrideUnion: readonly GoodOverrideUnion[];
-full.overrideMany(goodOverrideUnion);
+void full.overrideMany(goodOverrideUnion);
 type GoodInputUnion =
   | { readonly token: typeof count; readonly useValue: number }
   | { readonly token: typeof request; readonly useValue: { requestId: string } };
