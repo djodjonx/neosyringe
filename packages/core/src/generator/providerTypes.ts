@@ -27,7 +27,8 @@ export const noProviderTypes: GetProviderTypes = () => ({});
 /** Names a type the output can refer to, or `undefined` when no import or name reaches it. */
 export type NameType = (reference: TypeReference) => string | undefined;
 
-type GetImport = (reference: ClassReference) => string;
+/** The text a type names a class with, or `undefined` when the output only reads the class as a value. */
+type NameClass = (reference: ClassReference) => string | undefined;
 
 /**
  * A generic class has no single instance type to name: `InstanceType<typeof Box>` is `Box<unknown>`, which a
@@ -38,11 +39,12 @@ function isGenericClass(reference: ClassReference): boolean {
 }
 
 /** A provider is built with `new`, so its constructor is public: `InstanceType` accepts it. */
-function instanceOf(reference: ClassReference, getImport: GetImport): string | undefined {
+function instanceOf(reference: ClassReference, nameClass: NameClass): string | undefined {
   if (isGenericClass(reference)) return undefined;
+  const name = nameClass(reference);
   // `InstanceType<typeof C>` and not `C`: `typeof C` is the value the generated code constructs, so the type
   // follows the same name (a renamed import, a namespace member).
-  return `InstanceType<typeof ${getImport(reference)}>`;
+  return name === undefined ? undefined : `InstanceType<typeof ${name}>`;
 }
 
 /**
@@ -52,14 +54,14 @@ function instanceOf(reference: ClassReference, getImport: GetImport): string | u
  * is not bound to a class declaration (a value alias of one: a local `const Alias = Clock`, a `let` or a property)
  * has no type name: `undefined`, the getter answers `unknown`.
  */
-function tokenInstance(reference: ClassReference, getImport: GetImport): string | undefined {
+function tokenInstance(reference: ClassReference, nameClass: NameClass): string | undefined {
   if (reference.classBinding !== true || isGenericClass(reference)) return undefined;
-  return getImport(reference);
+  return nameClass(reference);
 }
 
 /** The type a factory or a value registration is declared under, when the output can name it. */
-function declaredType(service: ServiceDefinition, getImport: GetImport, nameType: NameType): string | undefined {
-  if (service.tokenClass) return tokenInstance(service.tokenClass, getImport);
+function declaredType(service: ServiceDefinition, nameClass: NameClass, nameType: NameType): string | undefined {
+  if (service.tokenClass) return tokenInstance(service.tokenClass, nameClass);
   if (service.tokenType) return nameType(service.tokenType);
   return undefined;
 }
@@ -70,14 +72,14 @@ function declaredType(service: ServiceDefinition, getImport: GetImport, nameType
  * (the class token, or the interface of `useInterface<T>()` through an `import type` where it lives in another
  * file). A hoisted useValue constant is annotated with that same type.
  */
-export function providerTypesOf(service: ServiceDefinition, getImport: GetImport, nameType: NameType): ProviderTypes {
+export function providerTypesOf(service: ServiceDefinition, nameClass: NameClass, nameType: NameType): ProviderTypes {
   if (service.type === 'explicit' || service.type === 'autowire') {
     if (!service.implementationClass) return {};
-    const type = instanceOf(service.implementationClass, getImport);
+    const type = instanceOf(service.implementationClass, nameClass);
     return type === undefined ? {} : { creator: type, accessor: type };
   }
   if (service.type === 'value') {
-    const declared = declaredType(service, getImport, nameType);
+    const declared = declaredType(service, nameClass, nameType);
     if (declared === undefined) return {};
     // A hoisted constant carries the declared type (Generator `captureHoists`), so it is that type whatever
     // its literals say; a value the output only reads from a partial is typed by the declaration alone.
@@ -86,7 +88,7 @@ export function providerTypesOf(service: ServiceDefinition, getImport: GetImport
   }
   if (service.type === 'factory' || service.type === 'alias') {
     // An alias has no creator: its accessor answers the type its token is declared under.
-    const declared = declaredType(service, getImport, nameType);
+    const declared = declaredType(service, nameClass, nameType);
     return declared === undefined ? {} : { accessor: declared };
   }
   return {};

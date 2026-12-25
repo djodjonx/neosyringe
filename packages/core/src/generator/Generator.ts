@@ -8,7 +8,7 @@ import { generateFactories, generateMultiFactories, readsParentConstructorArg } 
 import type { EmitContext, GetImport } from './emitContext';
 import { generateAliasMembers, generateResolveCases, transientTokenTest, generateResolveAllMethod, generateMultiResolveGuard, buildAsyncResolveGuard, containerHasParent, ctorArgReadMethod, legacyParentInterface, manyEntryGuard, parentOpenCheck, resolveListenerOverload, singleOverload } from './ResolveEmitter';
 import { emitManyAliases, emitOverrideAliases, emitResolveMany, type ManyNames } from './manyEmitter';
-import { hasAsyncFactories, generateInitializeMethod, generateSyncInitializeMethod, generateEagerSyncInitialize, generateScopeMethod, asyncDisposalTypes, asyncDisposalBase, pureInstalledNew, installedCacheField } from './LifecycleEmitter';
+import { hasAsyncFactories, generateInitializeMethod, generateSyncInitializeMethod, generateEagerSyncInitialize, generateScopeMethod, asyncDisposalTypes, asyncDisposalBase, parentListText, pureInstalledNew, installedCacheField } from './LifecycleEmitter';
 import { generateDestroyMethod, generateOverrideMethods, needsDisposer } from './disposalEmitter';
 import { emitOptimizedContainer } from './DirectEmitter';
 import { DISPATCH_LINEAR_MAX } from './dispatchEmitter';
@@ -441,7 +441,9 @@ export class Generator {
       if (reference.exportName === undefined || /\.d\.[cm]?ts$/.test(reference.file)) return undefined;
       return typeAliasOf(reference.file, reference.exportName, reference.name);
     };
-    const providerTypes: GetProviderTypes = (node) => providerTypesOf(node.service, getImport, nameType);
+    // A class read from its partial is a value of the output, not a name a type can be written with.
+    const nameClass = (reference: ClassReference): string | undefined => (bindings.partialTexts.has(reference.id) ? undefined : getImport(reference));
+    const providerTypes: GetProviderTypes = (node) => providerTypesOf(node.service, nameClass, nameType);
 
     const hoistTypes = hoistedTypes(sourceGraph, providerTypes);
 
@@ -856,7 +858,7 @@ ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
     const nameArg = this.graph.containerName ? JSON.stringify(this.graph.containerName) : 'undefined';
     const parents = this.emittedParents ?? containerHasParent(this.graph);
     const args = parents
-      ? `${this.graph.legacyContainers ? `[${this.graph.legacyContainers.join(', ')}]` : 'undefined'}, ${nameArg}`
+      ? `${parentListText(this.graph, this.typed)}, ${nameArg}`
       : nameArg;
     return pureInstalledNew(this.asyncDisposalBaseName(), this.containerClassName, args);
   }
