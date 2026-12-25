@@ -59,7 +59,7 @@ The last command prints `[LOG] Creating user: John Doe`.
 | `npm run build:ts7` | refused | refused | builds |
 | `tsc` | builds | builds | broken: exit 0, the program throws |
 
-The imports the build adds to a file follow the ones you wrote there: `./logger.js` if yours name the extension, `./logger` if they do not. A file with no relative import follows `moduleResolution`.
+The imports the build adds to a file follow yours: `./logger.js` or `./logger`. With no relative import, they follow `moduleResolution`.
 
 The CLI, the bundler plugin, Vitest and the editor also work on the patched TypeScript.
 
@@ -68,7 +68,7 @@ The CLI, the bundler plugin, Vitest and the editor also work on the patched Type
 - On TypeScript 5.9 and 6, run `npm run build`, not a bare `tsc`. `neosyringe-tsc-guard` stops the build on a TypeScript outside the supported range.
 - On TypeScript 7, `tsc` is a native program that never loads the transformer, so a bare `tsc` still exits 0 and emits a program that throws `useInterface<T>() called at runtime`. Run `npm run build:ts7`.
 - Set `rootDir` in the tsconfig: TypeScript 7 no longer infers it, so the output would move under `dist/src`.
-- A container error stops `tsc` as a type error does under `noEmitOnError`: exit 1, and no file is written. With `incremental`, `composite` or `--watch`, the build after the fix writes every file changed meanwhile. Plugin 0.9.0 and older skipped those files: if your output is stale, delete the `.tsbuildinfo` once.
+- A container error stops `tsc` with exit 1, and no file is written. Plugin 0.9.0 left stale files after the fix with `incremental`: delete the `.tsbuildinfo` once.
 - A container error stops `neosyringe-check build` with the report of `neosyringe-check`, and nothing is written.
 
 ## Next
