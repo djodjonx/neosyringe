@@ -15,6 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
+import * as ratchetLibrary from '../../scripts/ci/lib/architecture.mjs';
 import { type ArchitectureReport, check, checkRecord, measure } from '../../scripts/ci/lib/architecture.mjs';
 import type { NodeRef, Syntax } from '../../packages/core/src/compiler';
 import { TSContext } from '../../packages/core/src/TSContext';
@@ -50,6 +51,15 @@ import { TSContext } from '../../packages/core/src/TSContext';
 // layers-record A8 architecture ratchet of the record and the tests::the stored test imports are the measured ones of the repo
 // layers-record A9 architecture ratchet of the record and the tests::the record, the types and the library head say how test imports are measured
 //
+// #488 A1 architecture ratchet::lists compiler types taken by re-export or alias
+// #488 A2 architecture ratchet::lists no port, holder or outside importer
+// #488 A3 architecture ratchet::counts compiler type helper calls
+// #488 A4 architecture ratchet::check fails on a helper cast count off by one
+// #488 A5 architecture ratchet::the baseline holds re-export importers and helper casts
+// #488 A6 architecture ratchet::direct importers are told apart
+// #488 A7 architecture ratchet::the analyzer caps helper casts
+// #488 A8 architecture ratchet::the docs say the compiler type rules
+//
 // A temp root holds `architecture/map.json` (a copy of the real one) and the sources a test writes. `measure(root)`
 // reads `<root>/architecture/map.json` and scans `<root>/packages/*/src/**/*.ts`.
 
@@ -84,6 +94,28 @@ function readBaseline(): ArchitectureReport {
 const CORE = 'packages/core/src';
 const GENERATOR = `${CORE}/generator/g.ts`;
 const PARSER = `${CORE}/analyzer/parsers/p.ts`;
+
+const FACTS = `${CORE}/analyzer/shared/facts.ts`;
+const READS = `${CORE}/analyzer/shared/reads.ts`;
+
+/** A module that names the compiler: its namespace, an alias, a union and one port type. */
+const FACTS_SOURCE = [
+  "import type * as ts from 'typescript';",
+  'export type { ts };',
+  'export type CompilerNode = ts.Node;',
+  'export type MaybeNode = CompilerNode | undefined;',
+  'export interface PortNode { readonly id: number }',
+  'export type Label = string;',
+].join('\n');
+
+/** Two helpers found by shape, and two functions that are none: no type parameter asserted. */
+const READS_SOURCE = [
+  'export function child<T extends object = object>(node: unknown): T | undefined { return node as T | undefined; }',
+  'export function parent<T extends object = object>(node: unknown): T | undefined { return node as T | undefined; }',
+  'export const items = <T,>(node: unknown): readonly T[] => node as readonly T[];',
+  'export function keep<T>(node: T): T { return node; }',
+  'export function text<T>(node: unknown): string { return node as string; }',
+].join('\n');
 
 /** A function of exactly `lines` lines. */
 function functionOf(name: string, lines: number): string {
@@ -380,7 +412,191 @@ describe('architecture ratchet', () => {
     const printed = execFileSync('node', [command, '--surface', root], { encoding: 'utf8' });
     expect(printed.split('\n')).toContain('analyzer Program getTypeChecker 1');
   });
+
+  it('lists compiler types taken by re-export or alias', () => {
+    const at = (name: string): string => `${CORE}/analyzer/${name}.ts`;
+    const base = { [FACTS]: FACTS_SOURCE, [at('none')]: 'export const none = 1;\n' };
+    const baseReport = measure(makeRoot(base));
+    expect(baseReport.typescriptImports).toEqual([FACTS]);
+
+    const one = { ...base, [at('one')]: "import type { CompilerNode } from './shared/facts';\nexport let a: CompilerNode;\n" };
+    expect(measure(makeRoot(one)).typescriptImports).toEqual([at('one'), FACTS]);
+    const two = { ...one, [at('two')]: "import type { ts } from './shared/facts';\nexport let b: ts.Node;\n" };
+    const messages = check(measure(makeRoot(two)), measure(makeRoot(one)));
+    expect(messages).toEqual([`new typescriptImports: ${at('two')}`]);
+
+    const takers = {
+      [at('renamed')]: "export type { CompilerNode as Renamed, ts as compiler } from './shared/facts';\n",
+      [at('chained')]: "import type { Renamed } from './renamed';\nexport let c: Renamed;\n",
+      [at('chainedNamespace')]: "import type { compiler } from './renamed';\nexport let d: compiler.Node;\n",
+      [at('barrel')]: "export * from './shared/facts';\n",
+      [at('starred')]: "import type { MaybeNode } from './barrel';\nexport let e: MaybeNode;\n",
+      [at('typeOnly')]: "import { type MaybeNode } from './shared/facts';\nexport let f: MaybeNode;\n",
+      [at('namespaced')]: "import type * as facts from './shared/facts';\nexport let g: facts.CompilerNode;\n",
+      [at('namespacedCompiler')]: "import * as facts from './shared/facts';\nexport let h: facts.ts.Node;\n",
+      [at('importType')]: "export let i: import('./shared/facts').CompilerNode;\n",
+      [at('direct')]: "export type { Node as Direct } from 'typescript';\n",
+      [at('ofDirect')]: "import type { Direct } from './direct';\nexport let j: Direct;\n",
+      [at('local')]: "import type { ts } from './shared/facts';\ntype Own = ts.Node | string;\nexport type { Own };\n",
+      [at('ofLocal')]: "import type { Own } from './local';\nexport let k: Own;\n",
+    };
+    const listed = measure(makeRoot({ ...base, ...takers })).typescriptImports;
+    // A bare `export *` names nothing.
+    const named = Object.keys(takers).filter((file) => file !== at('barrel'));
+    expect(listed).toEqual([FACTS, ...named].sort());
+  });
+
+  it('lists no port, holder or outside importer', () => {
+    const at = (name: string): string => `${CORE}/analyzer/${name}.ts`;
+    const holders = [
+      "import type * as ts from 'typescript';",
+      'export type Held = { node: ts.Node };',
+      'export type Reader = (node: ts.Node) => void;',
+      'export interface Holder { node: ts.Node }',
+      'export type Many = ts.Node[];',
+      'export type HeldOrNot = Held | Reader | Holder | undefined;',
+    ].join('\n');
+    const report = measure(
+      makeRoot({
+        [FACTS]: FACTS_SOURCE,
+        // It names the compiler itself, so it is listed; what it exports only holds a compiler type.
+        [at('holders')]: holders,
+        [at('taker')]: "import type { CompilerNode } from './shared/facts';\nexport let a: CompilerNode;\n",
+        [at('port')]: "import type { PortNode } from './shared/facts';\nexport let b: PortNode;\n",
+        [at('other')]: "import type { Label } from './shared/facts';\nexport let c: Label;\n",
+        [at('namespacedPort')]: "import type * as facts from './shared/facts';\nexport let d: facts.PortNode;\n",
+        [at('importTypePort')]: "export let e: import('./shared/facts').PortNode;\n",
+        [at('held')]: "import type { Held, Reader, Holder, Many, HeldOrNot } from './holders';\nexport let f: [Held, Reader, Holder, Many, HeldOrNot];\n",
+        [`${CORE}/generator/outside.ts`]: "import type { CompilerNode } from '../analyzer/shared/facts';\nexport let g: CompilerNode;\n",
+        'packages/unplugin/src/outside.ts': "export type { CompilerNode } from '../../core/src/analyzer/shared/facts';\n",
+      }),
+    );
+    expect(report.typescriptImports).toEqual([at('holders'), FACTS, at('taker')].sort());
+  });
+
+  it('counts compiler type helper calls', () => {
+    const caller = `${CORE}/analyzer/caller.ts`;
+    const base = { [FACTS]: FACTS_SOURCE, [READS]: READS_SOURCE };
+    // Three helpers assert to their type parameter: they are the three plain casts.
+    expect(castsOf(measure(makeRoot(base)))).toEqual({ analyzer: 4, analyzerHelpers: 0 });
+
+    const calls = source(
+      "import type { ts, CompilerNode, PortNode } from './shared/facts';",
+      "import { child, keep, text } from './shared/reads';",
+      'declare const n: unknown;',
+      'export const a = child<ts.Node>(n);',
+      'export const b = child<CompilerNode>(n);',
+      'export const c = child<PortNode>(n);',
+      'export const d = child(n);',
+      'export const e = keep<ts.Node>(n as never);',
+      'export const f = text<ts.Node>(n);',
+    );
+    expect(castsOf(measure(makeRoot({ ...base, [caller]: calls })))?.analyzerHelpers).toBe(2);
+
+    const others = source(
+      "import type { ts } from './shared/facts';",
+      "import { items, parent as parentOf } from './shared/reads';",
+      "import * as reads from './shared/reads';",
+      'declare const n: unknown;',
+      'type Named = ts.Identifier | ts.StringLiteral;',
+      'export const g = items<ts.Node>(n);',
+      'export const h = parentOf<Named>(n);',
+      "export const i = reads.child<import('typescript').Node>(n);",
+      'function narrow<U>(value: unknown): U { return <U>value; }',
+      'export const j = narrow<ts.Node>(n);',
+    );
+    const report = measure(
+      makeRoot({
+        ...base,
+        [caller]: calls,
+        [`${CORE}/analyzer/others.ts`]: others,
+        [`${CORE}/bindings/b.ts`]: source(
+          "import type * as ts from 'typescript';",
+          "import { child } from '../analyzer/shared/reads';",
+          'export const k = child<ts.Node>(1);',
+        ),
+      }),
+    );
+    expect(castsOf(report)).toEqual({ analyzer: 6, analyzerHelpers: 6 });
+  });
+
+  it('check fails on a helper cast count off by one', () => {
+    const tree = (count: number): Record<string, string> => ({
+      [FACTS]: FACTS_SOURCE,
+      [READS]: READS_SOURCE,
+      [PARSER]: source(
+        "import type { CompilerNode } from '../shared/facts';",
+        "import { child } from '../shared/reads';",
+        ...Array.from({ length: count }, (_, index) => `export const c${index} = child<CompilerNode>(${index});`),
+      ),
+    });
+    const stored = measure(makeRoot(tree(2)));
+    expect(castsOf(stored)).toEqual({ analyzer: 4, analyzerHelpers: 2 });
+    expect(check(measure(makeRoot(tree(2))), stored)).toEqual([]);
+    expect(check(measure(makeRoot(tree(3))), stored)).toContain('casts.analyzerHelpers: stored 2, measured 3');
+    expect(check(measure(makeRoot(tree(1))), stored)).toContain('casts.analyzerHelpers: stored 2, measured 1');
+  });
+
+  it('the baseline holds re-export importers and helper casts', { timeout: SLOW }, () => {
+    const stored = readBaseline();
+    // Both name a compiler type through the aliases of `plainFacts.ts` only.
+    expect(stored.typescriptImports).toContain(`${CORE}/analyzer/compilerTable.ts`);
+    expect(stored.typescriptImports).toContain(`${CORE}/analyzer/tokensManifestEntries.ts`);
+    const measured = measure(repo);
+    expect(stored.typescriptImports).toEqual(measured.typescriptImports);
+    expect(castsOf(stored)).toHaveProperty('analyzerHelpers', expect.any(Number));
+    expect(castsOf(stored)).toEqual(castsOf(measured));
+  });
+
+  it('direct importers are told apart', { timeout: SLOW }, () => {
+    const direct = Reflect.get(ratchetLibrary, 'directTypescriptImports') as ((root: string) => string[]) | undefined;
+    expect(direct).toBeTypeOf('function');
+    const taker = `${CORE}/analyzer/taker.ts`;
+    const loader = `${CORE}/generator/loader.ts`;
+    const root = makeRoot({
+      [FACTS]: FACTS_SOURCE,
+      [taker]: "import type { CompilerNode } from './shared/facts';\nexport let a: CompilerNode;\n",
+      [loader]: "export const k = require('typescript');\n",
+      [`${CORE}/bindings/b.ts`]: "import * as ts from 'typescript';\nexport const v = ts.version;\n",
+    });
+    expect(direct?.(root)).toEqual([FACTS, loader]);
+    expect(measure(root).typescriptImports).toEqual([FACTS, taker, loader].sort());
+
+    // The repository: the direct importers of the analyzer stay the pinned ones, the others reach a type through them.
+    const pinned = direct?.(repo).filter((file) => file.startsWith(`${ANALYZER}/`)) ?? [];
+    expect(pinned).toContain(`${ANALYZER}/shared/plainFacts.ts`);
+    expect(pinned.filter((file) => !PINNED_IMPORTS.includes(file))).toEqual([]);
+    expect(measure(repo).typescriptImports).not.toEqual(direct?.(repo));
+  });
+
+  it('the analyzer caps helper casts', { timeout: SLOW }, () => {
+    for (const report of [measure(repo), readBaseline()]) {
+      expect(castsOf(report)).toHaveProperty('analyzerHelpers', expect.any(Number));
+      expect(castsOf(report)?.analyzerHelpers).toBeLessThanOrEqual(HELPER_CAP);
+    }
+  });
+
+  it('the docs say the compiler type rules', () => {
+    const read = (file: string): string => readFileSync(path.join(repo, file), 'utf8');
+    const prose = (text: string): string => text.replace(/^\s*(?:\/\/|\/?\*+\/?)/gm, '').replace(/\s+/g, ' ');
+    const record = read('contributing/adr/0001-core-layers.md');
+    const library = read('scripts/ci/lib/architecture.mjs');
+    const texts = {
+      head: prose(library.slice(0, library.indexOf('\nimport '))),
+      types: prose(read('scripts/ci/lib/architecture.d.mts')),
+      record: prose(record.slice(record.indexOf('## How it is measured'), record.indexOf('## The ratchet'))),
+    };
+    for (const [name, text] of Object.entries(texts)) {
+      expect(text, name).toContain('names a compiler type through another module');
+      expect(text, name).toContain('`casts.analyzerHelpers`');
+      expect(text, name).toContain('asserts to its own type parameter');
+      expect(text, name).toMatch(/Not seen[^.]*only holds a compiler type/);
+    }
+  });
 });
+
+/** The helper casts measured when the counter was added (#488). It only goes down. */
+const HELPER_CAP = 171;
 
 /** A stored baseline entry of `file` and `name`: a function entry keeps its identity when its size moves down. */
 type Sized = { readonly file: string; readonly name: string; readonly lines?: number; readonly parameters?: number };
@@ -1007,8 +1223,8 @@ const linesOf = (diagnostics: readonly string[]): number[] => [...new Set(diagno
 const EQUALS = 'type Equals<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;';
 
 /** The cast count of a report, read by name: a report that holds none answers `undefined`, and the assertion on it fails. */
-function castsOf(report: ArchitectureReport): { analyzer?: number } | undefined {
-  return Reflect.get(report, 'casts') as { analyzer?: number } | undefined;
+function castsOf(report: ArchitectureReport): { analyzer?: number; analyzerHelpers?: number } | undefined {
+  return Reflect.get(report, 'casts') as { analyzer?: number; analyzerHelpers?: number } | undefined;
 }
 
 describe('architecture ratchet of the analyzer casts', () => {
