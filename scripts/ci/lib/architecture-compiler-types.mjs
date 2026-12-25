@@ -6,6 +6,10 @@ export const isTypescriptSpecifier = (specifier) => specifier === 'typescript' |
 
 /** A name stands for this, `{module}` (a namespace), `{helper}` (the indexes of its asserted type parameters) or null. */
 const COMPILER = Object.freeze({ compiler: true });
+/** A module exports the name, and it stands for nothing above: no `export *` is asked further. */
+const OTHER = Object.freeze({});
+/** Only an `export * from 'typescript'` answers for the name: a guess, that a declaration of another star beats. */
+const GUESS = Object.freeze({});
 
 const isExported = (node) => ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) ?? false;
 const isDefault = (node) => ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword) ?? false;
@@ -65,21 +69,24 @@ export function compilerTypes(sourceOf, resolve) {
 
   const local = (file, name) => once(`local\n${file}\n${name}`, () => tableOf(file).locals.get(name)?.() ?? null);
 
+  /** What a module exports under `name`: null when it does not. */
   const exportOf = (file, name) => once(`export\n${file}\n${name}`, () => {
     const { exports, stars } = tableOf(file);
-    if (exports.has(name)) return exports.get(name)();
+    if (exports.has(name)) return exports.get(name)() ?? OTHER;
     if (name === 'default') return null;
-    // The scanned modules first: `export * from 'typescript'` answers for any name.
-    for (const star of [...stars.filter((one) => one !== COMPILER), ...stars.filter((one) => one === COMPILER)]) {
-      const found = member(star, name);
-      if (found) return found;
+    let guess = null;
+    for (const star of stars) {
+      const found = star?.module ? exportOf(star.module, name) : star === COMPILER ? GUESS : null;
+      if (found && found !== GUESS) return found;
+      guess ??= found;
     }
-    return null;
+    return guess;
   });
 
   const member = (symbol, name) => {
     if (symbol === COMPILER) return COMPILER;
-    return symbol?.module ? exportOf(symbol.module, name) : null;
+    const found = symbol?.module ? exportOf(symbol.module, name) : null;
+    return found === GUESS ? COMPILER : found;
   };
 
   /** `a`, `a.b` in a type (a qualified name) or in a value (a property access). */
@@ -123,10 +130,16 @@ export function compilerTypes(sourceOf, resolve) {
     return table;
   }
 
+  /** One name may have several declarations, a type and a value: the first that stands for something answers. */
+  function add(names, name, read) {
+    const earlier = names.get(name);
+    names.set(name, earlier ? () => earlier() ?? read() : read);
+  }
+
   /** A local name of a declaration, exported or not. */
   function define(table, statement, name, read) {
-    table.locals.set(name, read);
-    if (isExported(statement)) table.exports.set(isDefault(statement) ? 'default' : name, read);
+    add(table.locals, name, read);
+    if (isExported(statement)) add(table.exports, isDefault(statement) ? 'default' : name, read);
   }
 
   function declareImport(file, statement, table) {
