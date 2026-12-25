@@ -141,7 +141,7 @@ const CORE_MERGE = 'pnpm --filter @djodjonx/neosyringe-core exec vitest run --me
 const PACKAGES_COVERAGE = 'pnpm -r --workspace-concurrency=1 --filter "!@djodjonx/neosyringe-core" run test --coverage';
 const COVERAGE_JOBS = ['test', 'test-core-coverage'];
 const CODECOV = 'codecov/codecov-action@b9fd7d16f6d7d1b5d2bec1a2887e65ceed900238';
-const REQUIRED_NEEDS = ['test', 'test-core', 'test-ci', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'typescript-7-1', 'workflow-lint', 'pr-title', ...WINDOWS_JOBS, 'test-core-coverage', 'typescript-6-e2e', 'direct-run', 'bun', 'docs'];
+const REQUIRED_NEEDS = ['test', 'test-core', 'test-ci', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'typescript-7-1', 'workflow-lint', 'pr-title', ...WINDOWS_JOBS, 'test-core-coverage', 'typescript-6-e2e', 'official-templates', 'direct-run', 'bun', 'docs'];
 /** How the runtime jobs get TypeScript 6.0.3, which is in no lockfile entry, and the package folder their suites are given. */
 const INSTALL_TYPESCRIPT_6 = 'npm install --prefix "$RUNNER_TEMP/typescript-6" typescript@6.0.3';
 const TYPESCRIPT_6_FOLDER = '${{ runner.temp }}/typescript-6/node_modules/typescript';
@@ -2566,5 +2566,54 @@ describe('CI core shards and TypeScript 6 jobs', () => {
     expect(pageLine('contributing/benchmarks/G15-light-loading.md', 'The cold-import test loads the plugin')).toContain(
       `\`.github/workflows/ci.yml:${ciLine('test-ci', 'run: pnpm test:ci')}\``,
     );
+  });
+});
+
+describe('official templates', () => {
+  it('the official templates job is required', () => {
+    const jobs = loadJobs('.github/workflows/ci.yml');
+    const job = jobs['official-templates'];
+    expect(job, 'ci.yml has no job official-templates').toBeDefined();
+    if (!job) return;
+    expect(job.name).toBe('Official templates');
+    expect(job.timeoutMinutes).toBeDefined();
+    expect(job.if).toBeUndefined();
+    expect(job.continueOnError).toBe(false);
+    expect(job.steps.find((step) => step.uses === SETUP)?.with['node-version']).toBe(22);
+    expect(runs(job)).toEqual([
+      'pnpm build',
+      'pnpm exec playwright install --with-deps chromium',
+      'pnpm test:templates',
+      'pnpm templates:check pinned',
+    ]);
+    for (const step of job.steps) {
+      expect(step.if, step.run).toBeUndefined();
+      expect(step.continueOnError, step.run).toBe(false);
+    }
+    const needs = jobs.required?.needs ?? [];
+    expect(needs[needs.indexOf('direct-run') - 1]).toBe('official-templates');
+    expect(needs.at(-1)).toBe('docs');
+    const order = Object.keys(jobs);
+    expect(order[order.indexOf('direct-run') - 1]).toBe('official-templates');
+    const manifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
+    expect(manifest.scripts['templates:check']).toBe('node scripts/ci/official-templates.mjs');
+    expect(manifest.scripts['test:templates']).toBe('vitest run tests/templates/checker.test.ts tests/templates/installed.test.ts');
+  });
+
+  it('the scheduled templates run blocks nothing', () => {
+    const file = '.github/workflows/official-templates.yml';
+    const on = workflowOn(file);
+    expect(Object.keys(on).toSorted(), `${file} runs weekly and on demand only`).toEqual(['schedule', 'workflow_dispatch']);
+    expect(JSON.stringify(on.schedule)).toMatch(/"cron":"\S+ \S+ \* \* \d"/);
+    const jobs = Object.entries(loadJobs(file));
+    expect(jobs).toHaveLength(1);
+    for (const [key, job] of jobs) {
+      expect(job.continueOnError, key).toBe(false);
+      expect(job.if, key).toBeUndefined();
+      expect(job.timeoutMinutes, key).toBeDefined();
+      expect(runs(job).at(-1)).toBe('pnpm templates:check latest');
+      for (const step of job.steps) expect(step.continueOnError || step.if !== undefined, step.run).toBe(false);
+      expect(loadJobs('.github/workflows/ci.yml').required?.needs).not.toContain(key);
+    }
   });
 });
