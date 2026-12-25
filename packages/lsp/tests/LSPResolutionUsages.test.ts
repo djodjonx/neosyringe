@@ -184,7 +184,7 @@ describe('LSP resolution usages', () => {
     expect(ok.map(message)).toEqual([]);
     expect(bad).toHaveLength(1);
     expect(bad[0]?.category).toBe(ts.DiagnosticCategory.Error);
-    expect(message(bad[0]!)).toMatch(/NEO_MISSING_PROVIDER: 'B' is not in container 'Container_[0-9a-f]+'/);
+    expect(message(bad[0]!)).toMatch(/NEO_MISSING_PROVIDER: 'B' is not in container 'container'/);
     expect(bad[0]?.start).toBe(text.indexOf('c.resolve(B)'));
   });
 

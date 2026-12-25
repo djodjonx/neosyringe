@@ -293,7 +293,7 @@ describe('T06 plugin usages', () => {
       refused.transform(defs, path.join(dir, 'defs.ts'));
       refused.transform(bad, path.join(dir, 'bad.ts'));
       const message = thrownMessage(refused.buildEnd);
-      expect(message).toMatch(/NEO_MISSING_PROVIDER: 'B' is not in container 'Container_[0-9a-f]+'/);
+      expect(message).toMatch(/NEO_MISSING_PROVIDER: 'B' is not in container 'container'/);
       expect(message).toMatch(/bad\.ts:3:\d+/);
       expect(message).not.toContain('NEO_UNKNOWN_CONTAINER');
     } finally {
