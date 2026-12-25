@@ -871,7 +871,7 @@ describe('T12 production-http: the built bundle', () => {
 });
 
 // #107: the guide gives the commands that build and start the example. They run here on a copy of the folder, with the
-// workspace packages in its node_modules (the published versions lack the main-only APIs the pilot uses).
+// workspace packages in its node_modules, so that the run proves the code of the branch.
 describe('T12 production-http: the run commands of the guide', () => {
   let copy = '';
   let build: { status: number | null; output: string } = { status: null, output: 'not built' };

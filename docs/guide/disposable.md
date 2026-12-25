@@ -18,6 +18,8 @@ A scope is an `await using` resource. When the block ends, the scope is destroye
 
 Resolving a `Repo` in that scope closes `repo, connection`: the repo first, then the connection. Your TypeScript `lib` must declare `ESNext.Disposable`. There is no synchronous `using`.
 
+`await using` runs as it is from Node 24. For Node 22, your bundler must compile it down, for example esbuild with `target: 'node22'`.
+
 ## Dispose order
 
 Services close in reverse dependency order. A service that needs another one closes before it. Here `Repo` needs `Connection`, so the repo closes first.

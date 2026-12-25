@@ -5,7 +5,7 @@ Open one scope per request on a plain `node:http` server, then drain it and stop
 Requirements:
 
 - A TypeScript project bundled with esbuild.
-- `@djodjonx/neosyringe` and `@djodjonx/neosyringe-plugin` built from this repository. The example uses `scopeInputs` and `observationChannel`, which the published versions do not have yet.
+- `@djodjonx/neosyringe` and `@djodjonx/neosyringe-plugin` from npm.
 
 ## 1. Declare two containers
 
@@ -63,7 +63,7 @@ No event marks a scope: the example reads `activeScopes` through one observer sc
 
 ## 6. Build and run
 
-Copy the folder `examples/production-http`, then run in the copy. Put the packages of this repository in `node_modules` instead of the npm ones, until a published version has the APIs above.
+Copy the folder `examples/production-http`, then run in the copy.
 
 ```bash
 npm install -D esbuild @types/node @djodjonx/neosyringe @djodjonx/neosyringe-plugin

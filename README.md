@@ -148,13 +148,11 @@ No network access (offline, sandboxed CI, agent environments)? `@djodjonx/neosyr
 | [Injection Types](https://djodjonx.github.io/neosyringe/guide/registering) | Classes, interfaces, factories, primitives |
 | [Lifecycle](https://djodjonx.github.io/neosyringe/guide/lifecycle) | Singleton vs transient |
 | [Multiple Containers](https://djodjonx.github.io/neosyringe/guide/multi-containers) | Organize multiple containers per file |
-| [Scoped Injections](https://djodjonx.github.io/neosyringe/guide/parent-container) | Override parent container tokens |
-| [Parent Container](https://djodjonx.github.io/neosyringe/guide/parent-container) | SharedKernel architecture |
+| [Scoped Injections](https://djodjonx.github.io/neosyringe/guide/parent-container) | Parent container: override its tokens, SharedKernel architecture |
 | [Legacy Migration](https://djodjonx.github.io/neosyringe/guide/migrate-from-other-di) | Bridge tsyringe, InversifyJS |
 | [Migrating to Strict Contracts](https://djodjonx.github.io/neosyringe/guide/upgrading) | Before/after for factories, overrides, destroy |
 | [States, Scopes and Ownership](https://djodjonx.github.io/neosyringe/guide/container-states) | Who closes what, factory limits |
-| [From Open to Closed](https://djodjonx.github.io/neosyringe/guide/profiles) | Roots, eager, multi, parent boundaries |
-| [Profiles and Capabilities](https://djodjonx.github.io/neosyringe/guide/profiles) | Full and minimal, measured sizes |
+| [From Open to Closed](https://djodjonx.github.io/neosyringe/guide/profiles) | Profiles and capabilities: roots, eager, multi, parent boundaries, full and minimal, measured sizes |
 | [Alternatives](https://djodjonx.github.io/neosyringe/guide/comparison) | Documented capabilities, dated and sourced |
 | [Generated Code](https://djodjonx.github.io/neosyringe/guide/how-it-works) | What the compiler produces |
 | [CLI Validator](https://djodjonx.github.io/neosyringe/tools/cli) | Validate in CI/CD |

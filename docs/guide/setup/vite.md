@@ -61,6 +61,7 @@ The last command prints `[LOG] Creating user: John Doe`.
 ## Common mistakes
 
 - The build stops with `Could not find tsconfig.json`: add a `tsconfig.json` at the root of the app, or pass `project` to the plugin.
+- The build stops with `NEO_PROJECT_REFERENCES_UNSUPPORTED`: the root `tsconfig.json` only holds references, as in the React and Vue templates of Vite. Keep it and pass `project: 'tsconfig.app.json'` to the plugin.
 - `npm start` finds no file: run `npm run build` first, because `run.mjs` reads `dist/assets`. A real app opens `index.html` in a browser instead.
 
 ## Next
