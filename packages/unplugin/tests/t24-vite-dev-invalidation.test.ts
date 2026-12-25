@@ -402,7 +402,7 @@ describe('t24 vite dev invalidation', () => {
   }, 60_000);
 
   // The page asks for main.ts first, and nothing asks for the container while main.ts is refused.
-  for (const order of ['together', 'container first'] as const) {
+  for (const order of ['together', 'container first', 'alias first'] as const) {
     it(`t24 a file with a resolve call is checked with the new paths of the tsconfig, changed with the container (${order})`, async () => {
       const main = (name: string): string => `import { container } from './container';\nimport { UserService } from './services';\nexport const ${name} = container.resolve(UserService);\n`;
       const { dir, project: config } = project({ 'main.ts': main('first'), 'container.ts': CONTAINER, 'services.ts': SERVICES });
@@ -415,10 +415,22 @@ describe('t24 vite dev invalidation', () => {
         await settled(server);
         const tsconfig: { compilerOptions: { paths: Record<string, string[]> } } = JSON.parse(readFileSync(config, 'utf8'));
         tsconfig.compilerOptions.paths['@app/*'] = ['./*'];
+        const saveAlias = (): void => place(dir, 'tsconfig.json', JSON.stringify(tsconfig));
+        if (order === 'alias first') {
+          // Seen by the watcher alone: nothing asks for a module between the two saves.
+          const seen = new Promise<void>((resolve) => {
+            server.watcher.on('change', (file) => {
+              if (file.endsWith('tsconfig.json')) resolve();
+            });
+          });
+          saveAlias();
+          await seen;
+          await settled(server);
+        }
         place(dir, 'container.ts', CONTAINER.replace("'./services'", "'@app/services'"));
         place(dir, 'main.ts', main('second'));
         if (order === 'container first') await vi.waitFor(() => expect(served()).rejects.toThrow('NEO_MISSING_PROVIDER'), { timeout: 10_000, interval: 100 });
-        place(dir, 'tsconfig.json', JSON.stringify(tsconfig));
+        if (order !== 'alias first') saveAlias();
         await vi.waitFor(async () => expect(await served()).toContain('const second = container.resolve(UserService)'), { timeout: 10_000, interval: 100 });
       } finally {
         process.chdir(originalCwd);
