@@ -16,6 +16,10 @@ export default defineNuxtConfig({
     }
   },
   nitro: {
+    // #region server
+    // Nitro builds server/, not Vite. Its tsconfig is .nuxt/tsconfig.server.json.
+    rollupConfig: { plugins: [neoSyringePlugin.rollup({ project: '.nuxt/tsconfig.server.json' })] },
+    // #endregion server
     minify: false,
   },
   typescript: {
