@@ -5,7 +5,7 @@ import type { LocatedError, ConfigGraph, InjectionInfo } from '../types';
 import type { IValidator, ValidationContext } from './Validator';
 import type { IErrorFormatter } from '../errors/ErrorFormatter';
 import { findProperty, findTokenAssignment } from '../utils/PropertyFinder';
-import { aliasTargetNode, aliasTypeMismatch } from '../shared/aliasLinks';
+import { abstractTokenMismatch, aliasTargetNode, aliasTypeMismatch } from '../shared/aliasLinks';
 import type { TokenResolverService } from '../shared/TokenResolverService';
 import { child, children } from '../shared/syntaxReads';
 import { isKind } from '../shared/nodeKinds';
@@ -55,8 +55,8 @@ export class TypeValidator implements IValidator {
     if (definition.type === 'factory') return this.checkFactoryReturn(info);
     if (definition.type === 'alias') return this.checkAlias(info);
     if (!this.table.implementationSymbol(definition)) return null;
-    if (!definition.isInterfaceToken) return null;
     if (definition.type === 'value') return null; // no class to type-check
+    if (!definition.isInterfaceToken) return this.checkAbstractToken(info);
 
     const tokenType = this.getTokenType(info);
     if (!tokenType) return null;
@@ -71,6 +71,18 @@ export class TypeValidator implements IValidator {
     }
 
     return null;
+  }
+
+  /** A class provider must have the shape of its abstract class token. */
+  private checkAbstractToken(info: InjectionInfo): LocatedError | null {
+    if (!isKind(this.syntax, info.node, 'ObjectLiteralExpression')) return null;
+    const token = findTokenAssignment(this.syntax, info.node);
+    const provider = findProperty(this.syntax, info.node, 'provider');
+    const tokenValue = token && child<ts.Expression>(this.syntax, token, 'initializer');
+    const providerValue = provider && child<ts.Expression>(this.syntax, provider, 'initializer');
+    if (!tokenValue || !providerValue) return null;
+    const mismatch = abstractTokenMismatch(this.syntax, this.semantics, tokenValue, providerValue);
+    return mismatch ? this.errorFormatter.formatTypeMismatchError(info, mismatch.expected, mismatch.actual) : null;
   }
 
   private abstractClassError(info: InjectionInfo): LocatedError | null {
