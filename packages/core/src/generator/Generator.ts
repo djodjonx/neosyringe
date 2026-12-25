@@ -1,5 +1,5 @@
 import { dirname } from 'node:path';
-import { moduleSpecifier } from './moduleSpecifier';
+import { moduleSpecifier, withEmittedExtension } from './moduleSpecifier';
 import { urlOfCacheName } from '../model/mappedFiles';
 import { ClassReference, DependencyGraph, DependencyNode, TokenId, TypeReference } from '../model/graph';
 import { DuplicateRegistrationError, TypeMismatchError } from '../model/registrationErrors';
@@ -139,6 +139,7 @@ export class Generator {
   private readonly useDirectSymbolNames: boolean;
   private readonly outputDir: string | undefined;
   private readonly typed: boolean;
+  private readonly importExtension: GeneratorOptions['importExtension'];
   private readonly emitDebugHelpers: boolean;
   private readonly testOverrides: boolean;
   private readonly emitter: 'reference' | 'optimized' | undefined;
@@ -160,6 +161,7 @@ export class Generator {
     this.useDirectSymbolNames = options.directSymbolNames ?? false;
     this.outputDir = options.outputDir;
     this.typed = options.typed === true;
+    this.importExtension = options.importExtension;
     this.emitDebugHelpers = options.debugHelpers ?? true;
     this.testOverrides = options.testOverrides ?? false;
     this.emitter = options.emitter;
@@ -252,15 +254,10 @@ export class Generator {
       // A file of jsr.io is imported by its URL, extension included: it gives the same module as the `jsr:` import.
       const url = urlOfCacheName(filePath);
       if (url !== undefined) return url;
-      let importPath = moduleSpecifier(base, filePath);
-      // Strip TS/TSX extensions in inline mode: the user's own import of the same file
-      // typically uses no extension (or .js). Using './login.ts' alongside './login'
-      // risks two distinct module specifiers which some toolchains won't deduplicate,
-      // breaking the identity comparison token === Import_N.default.
-      if (this.useDirectSymbolNames) {
-        importPath = importPath.replace(/\.(ts|tsx|mts|cts)$/, '');
-      }
-      return importPath;
+      const importPath = moduleSpecifier(base, filePath);
+      // Inline, './login.ts' beside the './login' of the user can be two modules for a toolchain, and
+      // `token === Import_N.default` is then false: the import is written the way the file writes its own.
+      return this.useDirectSymbolNames ? withEmittedExtension(importPath, this.importExtension) : importPath;
     };
     if (imports.size > 0) {
       for (const [filePath, alias] of imports) {

@@ -11,6 +11,7 @@ import type { PlannedCopy, PlannedEdit, SourceEdit, UsedTokenEntry } from '../mo
 import { blockingErrors } from './blockingErrors';
 import { cloneGraph } from './cloneGraph';
 import { assertNoOverlappingContainerEdits, copiesToSegments } from './copies';
+import { importExtension } from './importStyle';
 import { analysisSnapshot, attachRewrites } from './rewrites';
 import { collectDefinePartialConfigPureEdits, collectUseSiteEdits } from './useSiteEdits';
 
@@ -41,6 +42,8 @@ export interface PlanOptions {
   observation?: boolean;
   /** ts-patch Program only: an interface or property id is written as a typed expression, not a bare string. */
   typed?: boolean;
+  /** The options the output is compiled with, when the host hands it to `tsc`: they say how a generated import names a file. */
+  compilerOptions?: unknown;
   /** Names the tsconfig in the text of an unresolved marker. */
   tsconfig: string;
   /** The files the transform of a file was computed from. A host program has no session: it answers `[]`. */
@@ -256,12 +259,14 @@ function renderEdits(plan: Plan, graphs: readonly DependencyGraph[], found: { pu
   // The texts every container of this file copies from. The first source of the map is this file.
   const snapshot = analysisSnapshot(graphs, view);
   const mapFiles: string[] = [source ? view.syntax.fileNameOf(source) : key];
+  const extension = source && importExtension(view, source, options.compilerOptions);
   const foreign = new Map<SourceFileRef, readonly SourceEdit[]>();
   for (const graph of graphs) {
     if (source) attachRewrites(graph, { view, file: source, edits: found.use, root: plan.context.root, typed: options.typed, usedTokens: state.usedTokens, foreign });
     const generator = new Generator(graph, {
       directSymbolNames: true,
       typed: options.typed,
+      importExtension: extension,
       debugHelpers: options.debugHelpers,
       testOverrides: options.testOverrides,
       identity: { collisions: state.collisions, hash: state.artifactHash, root: options.unrooted ? undefined : plan.context.root },
