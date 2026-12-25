@@ -12,3 +12,12 @@ export function moduleSpecifier(fromDirectory: string, file: string): string {
   const relative = paths.relative(fromDirectory, file).replace(/\\/g, '/');
   return paths.isAbsolute(relative) || relative.startsWith('.') ? relative : `./${relative}`;
 }
+
+/** `path` of a TypeScript file as another file imports it: with no extension, or with the one of the JavaScript `tsc` emits. */
+export function withEmittedExtension(path: string, extension: 'js' | 'jsx' | undefined): string {
+  return path.replace(/\.(?:(ts)|(tsx)|([mc])ts)$/, (_, ts: string | undefined, _tsx: string | undefined, kind: string | undefined) => {
+    if (extension === undefined) return '';
+    if (kind !== undefined) return `.${kind}js`;
+    return ts === undefined ? `.${extension}` : '.js';
+  });
+}

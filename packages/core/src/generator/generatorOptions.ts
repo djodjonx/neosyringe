@@ -29,6 +29,11 @@ export interface GeneratorOptions {
    */
   typed?: boolean;
   /**
+   * The extension a generated import of a `.tsx` file takes in a file `tsc` compiles (`jsx` when it is emitted as `.jsx`). A `.ts`
+   * file is then imported as `.js`, `.mts` as `.mjs` and `.cts` as `.cjs`. Absent: no extension, the form every bundler resolves.
+   */
+  importExtension?: 'js' | 'jsx';
+  /**
    * Directory where the generated file will be written. Used to compute relative import paths when `directSymbolNames` is
    * false. Defaults to `process.cwd()` when not provided.
    */

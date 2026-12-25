@@ -88,8 +88,9 @@ function planProject(view: ProgramView, project: ResolvedProject, plugin: Awaite
       view,
       file,
       context: { root: project.root, validation: 'strict' },
-      // `typed`: the compiler type-checks the generated text, as it does the Program of the ts-patch transformer.
-      options: { debugHelpers: false, testOverrides: false, typed: true, tsconfig: project.configPath, dependenciesOf: () => [], state, text },
+      // `typed`: the compiler type-checks the generated text, as it does the Program of the ts-patch transformer. Its options say how
+      // an import names a file.
+      options: { debugHelpers: false, testOverrides: false, typed: true, compilerOptions: project.options, tsconfig: project.configPath, dependenciesOf: () => [], state, text },
     });
     if (plan.kind === 'skip') continue;
     if (plan.diagnostics.length > 0) {

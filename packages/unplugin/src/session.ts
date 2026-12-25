@@ -156,6 +156,8 @@ export interface SessionInput {
   hostProgram?: ClassicProgram;
   /** ts-patch Program only: an interface or property id is written as a typed expression, not a bare string. */
   typedTokens?: boolean;
+  /** ts-patch Program only: the options the output is compiled with. */
+  compilerOptions?: unknown;
   /** Rollup and Vite builds: the map carries ONE source, the sources of other files are folded into it (`foldedMap.ts`). */
   foldSources?: boolean;
   /** The SourceFile `transform` already parsed. The import filter does not parse this file again. */
@@ -584,6 +586,7 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
       testOverrides: input.testOverrides,
       observation: input.observation,
       typed: input.typedTokens,
+      compilerOptions: input.compilerOptions,
       tsconfig: analysis.tsconfig,
       dependenciesOf: analysis.dependenciesOf,
       state: input.state,

@@ -142,6 +142,7 @@ export default function neoSyringeTransformer(
         errorPrefix: '[neosyringe-transformer]',
         hostProgram: analysisProgram,
         typedTokens: true,
+        compilerOptions,
       });
     } catch (error: unknown) {
       if (referencesOnly) throw error;
