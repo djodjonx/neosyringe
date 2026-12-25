@@ -317,6 +317,16 @@ describe('Recipes pages (#184)', () => {
     expect(page).toMatch(/\]\((?:\.\.\/|\/)guide\/setup\/vite(?:\.md)?[)#]/);
   });
 
+  it('nuxt shows the plugin and a container for server/', () => {
+    const page = read(NUXT);
+    const shown = includes(page).map((entry) => (entry.region === undefined ? '' : regionText(entry.file, entry.region))).join('\n');
+    // Nitro builds server/, not Vite: without its own plugin a container there builds and then throws in the route.
+    expect(shown).toMatch(/rollupConfig:[\s\S]*neoSyringePlugin\.rollup\(\{ project: '\.nuxt\/tsconfig\.server\.json' \}\)/);
+    const files = includes(page).map((entry) => entry.file);
+    expect(files).toEqual(expect.arrayContaining(['examples/nuxt/server/di/container.ts', 'examples/nuxt/server/api/time.get.ts']));
+    expect(proseLines(page).some(({ text }) => text.includes('`server/`') && /Nitro/.test(text)), 'a sentence says who builds server/').toBe(true);
+  });
+
   it('production holds the checklist items', () => {
     const page = read(PRODUCTION);
     const prose = proseLines(page).map(({ text }) => text).join('\n');
