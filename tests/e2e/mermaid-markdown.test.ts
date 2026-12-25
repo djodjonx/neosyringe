@@ -1,0 +1,92 @@
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { afterEach, describe, expect, it } from 'vitest';
+
+// The Mermaid command of docs/tools/graph.md writes a Markdown file: every diagram in it is a ```mermaid block that the
+// parser of the mermaid package accepts. Needs a fresh `pnpm build`.
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const cli = path.join(repoRoot, 'packages/cli/dist/index.mjs');
+let scratch: string[] = [];
+
+afterEach(() => {
+  for (const dir of scratch) rmSync(dir, { recursive: true, force: true });
+  scratch = [];
+});
+
+const SOURCE = `import { defineBuilderConfig, useInterface, useProperty } from '@djodjonx/neosyringe';
+export interface HttpClient { get(): string }
+export class FetchClient implements HttpClient { get(): string { return 'ok'; } }
+export class Api { constructor(readonly http: HttpClient, readonly url: string) {} }
+export const appContainer = defineBuilderConfig({
+  name: 'App',
+  injections: [
+    { token: useInterface<HttpClient>(), provider: FetchClient },
+    { token: useProperty(Api, 'url'), useFactory: true, dependencies: [], provider: () => '/api' },
+    { token: Api },
+  ],
+});
+export class Clock {}
+export const unnamed = defineBuilderConfig({ injections: [{ token: Clock, lifecycle: 'transient' }] });
+`;
+
+/** A project with a named and an unnamed container, and the command of the page run in it by a shell. */
+function followPage(): string {
+  const dir = mkdtempSync(path.join(tmpdir(), 'mermaid-markdown-'));
+  scratch.push(dir);
+  mkdirSync(path.join(dir, 'src'));
+  mkdirSync(path.join(dir, 'docs'));
+  writeFileSync(path.join(dir, 'src/container.ts'), SOURCE);
+  const runtime = path.join(repoRoot, 'packages/neosyringe').replace(/\\/g, '/');
+  writeFileSync(path.join(dir, 'tsconfig.json'), JSON.stringify({
+    compilerOptions: { strict: true, target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler', noEmit: true, skipLibCheck: true, types: [], paths: { '@djodjonx/neosyringe': [runtime] } },
+    include: ['src'],
+  }));
+  const page = readFileSync(path.join(repoRoot, 'docs/tools/graph.md'), 'utf8');
+  const [, args = '', file = ''] = /^neosyringe-check (--mermaid) >>? (\S+)$/m.exec(page) ?? [];
+  expect(args, 'the page shows the command').toBe('--mermaid');
+  const ran = spawnSync(process.execPath, [cli, args], { cwd: dir, encoding: 'utf8' });
+  expect(ran.status, ran.stderr).toBe(0);
+  writeFileSync(path.join(dir, file), ran.stdout);
+  return readFileSync(path.join(dir, file), 'utf8');
+}
+
+interface FlowDb { getVertices(): Map<string, { text?: string }>; getEdges(): { start: string; end: string }[] }
+
+/** The names in the boxes and the arrows between them, as the mermaid package reads the text. */
+async function readDiagram(text: string): Promise<{ boxes: string[]; arrows: string[] }> {
+  // mermaid cleans labels with DOMPurify, which needs a browser. Labels are read as they are here: the parser is the real one.
+  const fromMermaid = createRequire(createRequire(import.meta.url).resolve('mermaid'));
+  const purify = path.join(path.dirname(fromMermaid.resolve('dompurify')), 'purify.es.mjs');
+  const { default: DOMPurify } = (await import(pathToFileURL(purify).href)) as { default: { addHook?: unknown; sanitize?: unknown } };
+  Object.assign(DOMPurify, { addHook: () => {}, sanitize: (label: string) => label });
+  const { default: mermaid } = await import('mermaid');
+  // `parse` throws on a text the package refuses.
+  await mermaid.parse(text);
+  const diagram = await mermaid.mermaidAPI.getDiagramFromText(text);
+  const db = diagram.db as unknown as FlowDb;
+  const box = (id: string): string => (db.getVertices().get(id)?.text ?? id).split(/\\n|<br\s*\/?>/)[0] ?? id;
+  return {
+    boxes: [...db.getVertices().keys()].map(box).sort(),
+    arrows: db.getEdges().map(({ start, end }) => `${box(start)} -> ${box(end)}`).sort(),
+  };
+}
+
+describe('neosyringe-check --mermaid', () => {
+  it('writes Markdown whose diagrams the mermaid package reads', async () => {
+    const markdown = followPage();
+    const blocks = [...markdown.matchAll(/^```mermaid\n([\s\S]*?)^```$/gm)].map((match) => match[1] ?? '');
+    expect(blocks, markdown).toHaveLength(2);
+    expect(await readDiagram(blocks[0]!)).toEqual({
+      boxes: ['Api', 'Api.url', 'HttpClient'],
+      arrows: ['Api -> Api.url', 'Api -> HttpClient'],
+    });
+    // A diagram outside a block is text on GitHub: nothing is left but the titles, which name each container.
+    const rest = markdown.replace(/^```mermaid\n[\s\S]*?^```$/gm, '').split('\n').filter((line) => line !== '' && line !== '---');
+    expect(rest).toEqual(['## App', '## unnamed']);
+  });
+});
