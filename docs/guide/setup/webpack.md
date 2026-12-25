@@ -31,6 +31,12 @@ Check the requirements on [Installation](/guide/installation).
 
 `ts-loader` with `transpileOnly: true` also works in place of `esbuild-loader`.
 
+Add this `tsconfig.json` at the root of the project.
+
+<<< @/../examples/setup/webpack/tsconfig.json
+
+Put your sources in a `src` folder, like the ones of the [Quick start](/guide/quick-start).
+
 ## Scripts
 
 <<< @/../examples/setup/webpack/package.json
@@ -50,7 +56,7 @@ The last command prints `[LOG] Creating user: John Doe`.
 
 ## Rspack
 
-Rspack reads TypeScript with its built-in `builtin:swc-loader`, and `@rspack/core` is the only package to install besides the plugin.
+Rspack reads TypeScript with its built-in `builtin:swc-loader`, and `@rspack/core` is the only package to install besides the plugin. The `tsconfig.json` and the `src` folder stay the same.
 
 ```bash
 npm install -D @djodjonx/neosyringe-plugin @rspack/core typescript
