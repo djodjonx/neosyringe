@@ -64,6 +64,7 @@ npm install -D @djodjonx/neosyringe-plugin @rspack/core typescript
 
 ## Common mistakes
 
+- A build script that reads only the `error` of the callback misses a wrong container or `resolve` call. It is an error of the compilation: read `stats.hasErrors()` too, as `build.js` does. In watch mode the process goes on, and the error leaves at the next good build.
 - A build with no TypeScript loader fails: NeoSyringe needs a step that reads TypeScript after it. Keep the loader of `rules`.
 - Both configs are CommonJS files, so `package.json` has no `"type": "module"`.
 
