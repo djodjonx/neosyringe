@@ -8,13 +8,19 @@ A file may hold several `defineBuilderConfig` calls. Each container is validated
 
 Every call gets its own generated class, with a hash of its file and position in the class name. Two containers never collide, with a `name` or without one.
 
-`name` is not part of the class identity. It is the label that error messages carry:
+`name` is not part of the class name. It is the label that run time messages carry:
 
 ```text
 [UserModule] Service not found or token not registered: SomeToken
 ```
 
-Nothing checks the name. Two containers may share one, in one file or across files, and both are generated correctly. The only cost is an ambiguous message: `[MyContainer] Service not found` does not say which `MyContainer` threw. Give each container a distinct, descriptive name, such as `UserModule` or `AuthModule`, and not `Container1`.
+A name is unique in its file. Two containers of one file with the same name stop the build with [`NEO_DUPLICATE_PROVIDER`](/api/errors#neo-duplicate-provider):
+
+```text
+Duplicate container name 'UserModule' in this file.
+```
+
+Containers of two files may share a name. The build accepts both, but `[UserModule] Service not found` does not say which one threw. Give each container a distinct, descriptive name, such as `UserModule` or `AuthModule`, and not `Container1`.
 
 ## Independent validation
 
