@@ -107,7 +107,8 @@ const check = (dir: string, ...args: string[]): { status: number | null; output:
 
 /** An output without what differs between two runs: the folder of the app, the durations, the nonce and the time stamp of the graph page. */
 const stable = (text: string): string =>
-  text.replace(/app-\d+/g, 'app').replaceAll(`${path.sep}patched${path.sep}`, `${path.sep}plain${path.sep}`)
+  // Both separators: on Windows the compiler prints a path with `/`, Node with `\`, and JSON doubles the last one.
+  text.replace(/app-\d+/g, 'app').replace(/([\\/])patched(?=[\\/])/g, '$1plain')
     .replace(/\d+(\.\d+)? ?ms/g, 'N ms').replace(/nonce([-=]"?)[\w+/=]+/g, 'nonce$1N').replace(/>v\d+</g, '>vN<');
 
 /** The file a run of the CLI wrote in the app. */
