@@ -132,6 +132,18 @@ void [definePartialConfig, useInterface, UserRepo];
     expect(answer).toContain(fix);
   });
 
+  it('a dependency list that takes other type arguments gets the same message', async () => {
+    const { check } = await read(`${REPO}export const container = defineBuilderConfig({ injections: [
+  { token: Repo },
+  { token: Service, useFactory: true, provider: (repo) => new Service(repo), dependencies: [useInterface<Repo<User>>()] },
+] });
+void [definePartialConfig, UserRepo];
+`);
+    expect(check).toHaveLength(1);
+    expect(check[0]).toContain(`'Repo' is registered, and a class token stands for the class with no type argument: 'Repo<User>' is another token`);
+    expect(check[0]).toContain('Fix: Register useInterface<Repo<User>>() with its own provider');
+  });
+
   it.each(['UserRepo', 'Repo'])('the fix works: useInterface<Repo<User>>() with its own provider, %s', async (provider) => {
     const refused = (await read(wrongRepo)).check.join('\n');
     expect(refused).toContain(`'Repo<User>' is another token`);

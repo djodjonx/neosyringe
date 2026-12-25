@@ -154,6 +154,15 @@ describe('workspace link', () => {
     expect(message).not.toContain('--tokens-manifest');
   });
 
+  it('T10-W12 the TypeScript source of a linked package has one id, whether the compiler keeps the link or follows it', () => {
+    const { app, producer } = workspace({ dependencies: { '@djodjonx/neosyringe': '*' } });
+    mkdirSync(path.join(producer, 'src'));
+    writeFileSync(path.join(producer, 'src/user.ts'), USER_DTS);
+    const followed = typeId(app, {}, '@acme/unit/src/user');
+    expect(followed).toMatch(/^User_[0-9a-f]{8}$/);
+    expect(typeId(app, { preserveSymlinks: true }, '@acme/unit/src/user')).toBe(followed);
+  });
+
   it('T10-W4 a declaration file of the project itself is not a workspace link', () => {
     const { producer } = workspace(PRODUCER);
     // the producer analysing its own declarations: the package.json that owns the file is the project's own
