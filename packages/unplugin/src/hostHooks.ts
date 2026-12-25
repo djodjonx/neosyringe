@@ -29,6 +29,7 @@ import {
   forgetDevtoolsFile,
   hardInvalidateDependents,
   rootDir,
+  serverEnvironments,
   textsOf,
   type PluginHost,
 } from './hostState';
@@ -178,7 +179,13 @@ function forgetDeletedFile(host: PluginHost, id: string): void {
   for (const texts of host.sourceTexts.values()) texts.delete(programFileName(id));
 }
 
+/**
+ * A Vite dev server calls the hook for its client environment alone, or for each one with
+ * `server.perEnvironmentWatchChangeDuringDev`: the client call does the work of every environment, another does nothing.
+ */
 export function handleWatchChange(host: PluginHost, context: object, id: string, change: { event: Parameters<typeof applyWatchChange>[2] }): void {
+  const environments = serverEnvironments(host, context);
+  if ('client' in environments && environmentName(context) !== 'client') return;
   host.flags.watching = true;
   if (change.event === 'delete') forgetDeletedFile(host, id);
   // A file that appears or goes can change an answer in a folder no lookup named.
@@ -186,7 +193,7 @@ export function handleWatchChange(host: PluginHost, context: object, id: string,
   applyWatchChange(host.state, normalizeModuleId(id), change.event, rootDir(host), host.project);
   // Vite runs watchChange before hotUpdate, and also when hmr is false
   // (packages/unplugin/node_modules/vite/dist/node/chunks/node.js:24955, :24979).
-  hardInvalidateDependents(host, context, id, Date.now());
+  hardInvalidateDependents(host, environments, id, Date.now());
 }
 
 // ---------------------------------------------------------------------------
