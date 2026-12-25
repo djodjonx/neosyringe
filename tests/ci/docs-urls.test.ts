@@ -708,7 +708,7 @@ describe('READMEs and the site config', () => {
       ['README.md', 289, 'IDE Plugin Guide', '/guide/ide-plugin'],
       ['README.md', 302, 'CLI Guide', '/guide/cli'],
       ['packages/cli/README.md', 11, 'Documentation', '/guide/cli'],
-      ['packages/lsp/README.md', 36, 'IDE Plugin Guide', '/guide/ide-plugin'],
+      ['packages/lsp/README.md', 40, 'IDE Plugin Guide', '/guide/ide-plugin'],
       ['packages/ui/README.md', 10, 'Guide', '/guide/graph-visualization'],
       ['packages/unplugin/README.md', 13, 'Documentation', '/guide/getting-started'],
     ];
