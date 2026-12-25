@@ -446,6 +446,10 @@ describe('shape of an abstract class token', () => {
         injections: [{ token: Port, provider: () => new Lost(), useFactory: true, dependencies: [] }],
       });
       export const wrong = defineBuilderConfig({ name: 'c', injections: [{ token: Other, provider: Lost }] });
+      // A value of an abstract class is not the class: it is no abstract class token.
+      abstract class Held { abstract go(): string }
+      declare const held: Held;
+      export const value = defineBuilderConfig({ name: 'd', injections: [{ token: held, provider: Lost }] });
     `, [['name: \'c\'', 'Lost', 'Other']]);
   });
 
