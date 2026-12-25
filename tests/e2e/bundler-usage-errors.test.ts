@@ -190,6 +190,32 @@ for (const kind of KINDS) {
       expect(clean(await watch.until({ 'app.ts': 'export const app = 1;\n' }, clean))).toBe(true);
     }, 60_000);
 
+    it('a watch build that starts on a refused container builds it again once a file it reads is right', async () => {
+      const parent = (...tokens: string[]): string => [
+        "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+        "import { A } from './services';",
+        `export const parent = defineBuilderConfig({ name: 'Parent', injections: [${tokens.map((token) => `{ token: ${token} }`).join(', ')}] });`,
+        '',
+      ].join('\n');
+      // The container alone imports the parent: a loader that fails leaves its module with no import to follow.
+      const dir = project({
+        ...FILES,
+        'services.ts': `${SERVICES}export class NeedsA { constructor(readonly a: A) {} }\n`,
+        'parent.ts': parent(),
+        'container.ts': [
+          "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+          "import { B, NeedsA } from './services';",
+          "import { parent } from './parent';",
+          "export const container = defineBuilderConfig({ name: 'App', useContainer: parent, injections: [{ token: B }, { token: NeedsA }] });",
+          '',
+        ].join('\n'),
+      });
+      const watch = watchBuild(kind, dir);
+      const first = await watch.first();
+      expect(first.errors.map((error) => error.message).join('\n')).toContain("Missing injection: 'A' required by 'NeedsA'");
+      expect(clean(await watch.until({ 'parent.ts': parent('A') }, clean))).toBe(true);
+    }, 60_000);
+
     it('a one-shot build reports them as errors of the compilation and writes no file', async () => {
       const dir = project({ ...FILES, 'container.ts': container('A') });
       expectMissing(await build(kind, dir));
