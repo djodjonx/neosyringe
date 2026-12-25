@@ -117,6 +117,11 @@ export function startBuild(host: PluginHost, context: object | undefined, inputO
   host.flags.transformFailed = false;
   // One revalidation of every file per build: the watcher events are not trusted alone.
   revalidateSessions(host.state);
+  endResolutionBuild(host);
+}
+
+/** The resolutions that last one build (`filterResolutions.ts`) are asked of the compiler again after this. */
+function endResolutionBuild(host: PluginHost): void {
   const resolutions = host.state.filterMemo?.resolutions;
   if (resolutions) resolutions.build += 1;
 }
@@ -351,6 +356,8 @@ function transformComponent(host: PluginHost, context: TransformHost, code: stri
 }
 
 export function transformModule(host: PluginHost, context: TransformHost, code: string, id: string) {
+  // A dev server starts one build for its whole life: each of its transforms counts as one.
+  if (host.flags.devServer) endResolutionBuild(host);
   if (isRawComponent(id)) return transformComponent(host, context, code, id);
   const extension = moduleExtension(id);
   if (refusedScriptExtension(extension)) return refuseScript(host, code, id, extension);
