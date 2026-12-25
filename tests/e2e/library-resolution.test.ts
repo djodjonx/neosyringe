@@ -25,7 +25,7 @@ import { REPO, assertBuilt, buildSandbox, release, type Sandbox } from './helper
 // A4 re-exported container
 // A5 namespace hops
 // A6 created and shadowing files; folder created later; package installed after not found; changed paths and exports;
-//    symlinked package retargeted
+//    symlinked package retargeted; a types folder built later on the classic binding
 //
 // The plugin of the built dist runs on the real TypeScript 7.1.2 (helpers/plugin-sandbox.ts). Needs `pnpm build`.
 
@@ -224,5 +224,27 @@ describe('a changed answer is used at the next build, with no watcher event', ()
     symlinkSync(path.join(project, 'packages/plain'), path.join(project, 'node_modules/linked'), 'dir');
     const steps: Step[] = [{ link: { 'node_modules/linked': 'packages/neo' } }, {}];
     expect(answers(all(buildsOf(native(), project, 'app.ts', steps)))).toEqual({ generated: [false, true, true], resolutionsOfTheLast: 0 });
+  }, SLOW);
+});
+
+// The classic binding does not say which folders it asked for: the folder here is named by `package.json`, not by the import.
+describe('a changed answer on the classic binding', () => {
+  let classic: Sandbox | undefined;
+
+  beforeAll(() => {
+    classic = buildSandbox('classic');
+  });
+
+  afterAll(() => release(classic));
+
+  it('a types folder built later', () => {
+    if (classic === undefined) throw new Error('no sandbox');
+    const project = projectIn(classic, 'types-later', {
+      'app.ts': appOf('pkg'),
+      'node_modules/pkg/package.json': JSON.stringify({ name: 'pkg', type: 'module', types: './dist/index.d.ts', main: './index.js' }),
+      'node_modules/pkg/index.js': 'export function make(config) { return config; }\n',
+    });
+    const steps: Step[] = [{ write: { 'node_modules/pkg/dist/index.d.ts': NEO_MAKE } }, {}];
+    expect(all(buildsOf(classic, project, 'app.ts', steps)).map(generated)).toEqual([false, true, true]);
   }, SLOW);
 });
