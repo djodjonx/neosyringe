@@ -4,6 +4,25 @@ What changes in your code in this release, and what you do. Coming from tsyringe
 
 Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github.com/djodjonx/neosyringe/blob/main/packages/neosyringe/CHANGELOG.md), [core](https://github.com/djodjonx/neosyringe/blob/main/packages/core/CHANGELOG.md), [plugin](https://github.com/djodjonx/neosyringe/blob/main/packages/unplugin/CHANGELOG.md), [cli](https://github.com/djodjonx/neosyringe/blob/main/packages/cli/CHANGELOG.md), [lsp](https://github.com/djodjonx/neosyringe/blob/main/packages/lsp/CHANGELOG.md).
 
+## 0.5 → 0.6
+
+Upgrade runtime and plugin together, on Node 22.12+. Now refused:
+
+- Unresolved `provider`, optional parameter or base on tsconfig.json: `unresolved-import`. Fix the import.
+- A `declareContainerTokens` interface a service takes: `NEO_TOKEN_UNSUPPORTED`. Use `useFactory`. Adapters receive classes, not text ids.
+
+```text
+# A class provider of an abstract class token must have its shape, or the build fails with type-mismatch.
+# Extend the class, or add the missing members to the provider.
+```
+
+With `neosyringe-tsc-guard`, patch first:
+
+```sh
+# The guard also exits 1 while ts-patch has not patched TypeScript, even before tspc.
+npx ts-patch install
+```
+
 ## 0.4 → 0.5
 
 Nothing to change in application code.
@@ -34,20 +53,6 @@ Upgrade runtime and plugin together: neosyringe 0.5.0 with plugin 0.8.0.
 | The whole API was available implicitly. | `runtime: { profile: 'minimal' }` is opt-in and narrows the type. | Keep `full` if you use events or overrides. |
 | Packages that share tokens used the ids of the previous scheme. | Token descriptors are versioned. | Rebuild every package that shares tokens together. |
 | A singleton could capture a disposable transient, with or without a symbol disposer. | A strict build fails with `NEO_DISPOSABLE_TRANSIENT_CAPTURED`. | Register it as a singleton, or close it from the singleton's `dispose`. |
-| `declareContainerTokens` asked for a text id. | It asks for the declared class; an interface is refused: `NEO_TOKEN_UNSUPPORTED`. | Match classes; `useFactory` for interfaces. |
-| An unresolved `provider`, optional parameter or base could pass on tsconfig.json. | It fails: `unresolved-import`. | Fix the import. |
-
-```text
-# A class provider of an abstract class token must have its shape, or the build fails with type-mismatch.
-# Extend the class, or add the missing members to the provider.
-```
-
-With `neosyringe-tsc-guard`, patch first:
-
-```sh
-# After plugin 0.8.0, the guard also exits 1 while ts-patch has not patched TypeScript, even before tspc.
-npx ts-patch install
-```
 
 See the [table of breaking changes](https://github.com/djodjonx/neosyringe/blob/main/contributing/release/breaking-changes.md).
 
