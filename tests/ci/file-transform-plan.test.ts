@@ -132,6 +132,8 @@ describe('file transform plan', () => {
     // one at the import, and `DiagnosticMessageChain.messageText` reads the head of a chained message.
     // One more is NEW: the transformer reads `ts.sys` to know the TypeScript server of an editor, where it must not run
     // (tests/e2e/patched-typescript.test.ts).
+    // One more read is NEW: the file an import resolves to, which the classic session gives at its real path when it is the source of
+    // a linked workspace package.
     const allowed: Record<string, number> = {
       'unplugin ts.sys': 1,
       'bindings Node.getSourceFile': 6,
@@ -146,6 +148,7 @@ describe('file transform plan', () => {
       'bindings Program.getSemanticDiagnostics': 1,
       'bindings DiagnosticRelatedInformation.start': 1,
       'bindings DiagnosticMessageChain.messageText': 1,
+      'bindings ResolvedModule.resolvedFileName': 3,
     };
     expect(stored, 'the stored surface is the measured one').toEqual(measured);
     for (const [label, surface] of [['baseline.json', stored], ['measure()', measured]] as const) {

@@ -21,18 +21,11 @@ The identity of an interface token comes from the file that declares it. A file 
 | a `workspace:*` link to the declarations of a producer with a manifest | no: `NEO_TOKEN_BOUNDARY_UNSUPPORTED: workspace-link <package> <name>` |
 | the same link, with `preserveSymlinks: true` in `compilerOptions` | yes |
 
-The first link row is the usual layout of an application and its private packages: the build, the CLI and the editor follow the link and read one source, with one key. The bundler must compile that source, so do not mark the package as external.
+The first link row is an application and its private packages. The bundler must compile their source: do not mark them as external.
 
 For the declarations of a producer with a manifest, a relative import or a tsconfig `paths` entry is refused with the same code. Install the producer from its archive, which covers a link, a relative import and a `paths` entry. `preserveSymlinks` covers a link only. The plugin session is not concerned: linked declarations keep their `node_modules` path there.
 
-A linked package that ships built declarations, depends on `@djodjonx/neosyringe` and has no manifest is refused by the build, the CLI and the editor: `NEO_TOKEN_BOUNDARY_UNSUPPORTED: manifest-absent <package> <name>`. Point its `exports` to the TypeScript source, publish a manifest for its interface tokens, or declare the token in the application. A manifest lists no class, so for a class the application declares its own:
-
-```ts
-class AppDatabase extends Database {}
-interface AppLogger extends Logger {}
-```
-
-Use `AppDatabase` and `useInterface<AppLogger>()` as the tokens, and the same names as the parameter types.
+Linked declarations of a package that depends on `@djodjonx/neosyringe` and has no manifest are refused: `manifest-absent`. Point its `exports` to the TypeScript source, publish a manifest, or declare the token in the application: [error reference](/api/errors#neo-token-boundary-unsupported).
 
 ## Contract versions
 
