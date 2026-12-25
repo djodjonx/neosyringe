@@ -1,10 +1,12 @@
-## Container_75f52f6c
+## container
 
+```mermaid
 flowchart TD
   classDef singleton fill:#4CAF50,color:#fff,stroke:#388E3C
   classDef transient fill:#2196F3,color:#fff,stroke:#1565C0
   classDef factory fill:#FF9800,color:#fff,stroke:#E65100
   classDef value fill:#9E9E9E,color:#fff,stroke:#616161
-  Service_72a2b6eb["Service_72a2b6eb\n[singleton]"]:::singleton
-  Repository_2608d0bd["Repository_2608d0bd\n[singleton]"]:::singleton
+  Service_72a2b6eb["Service\n[singleton]"]:::singleton
+  Repository_2608d0bd["Repository\n[singleton]"]:::singleton
   Service_72a2b6eb --> Repository_2608d0bd
+```

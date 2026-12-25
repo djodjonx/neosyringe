@@ -18,10 +18,10 @@ Node colors show the kind of registration: green singleton, blue transient, oran
 ## Print Mermaid
 
 ```bash
-neosyringe-check --mermaid >> docs/architecture.md
+neosyringe-check --mermaid > docs/graph.md
 ```
 
-`--mermaid` prints the Mermaid flowchart on stdout and nothing else, so you can embed it in Markdown or feed another tool. Progress lines go to stderr, then the text error report when there are errors. The run exits 1 when the graph has errors, otherwise 0. `--json` cannot be combined with `--mermaid`: that is a usage error (exit 2), because both would share stdout.
+`--mermaid` prints Markdown on stdout and nothing else: a `mermaid` block per container, which GitHub renders. Another Mermaid tool takes the text of one block. Progress lines go to stderr, then the text error report when there are errors. The run exits 1 when the graph has errors, otherwise 0. `--json` cannot be combined with `--mermaid`: that is a usage error (exit 2).
 
 ## Vite dev server
 

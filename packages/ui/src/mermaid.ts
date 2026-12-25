@@ -1,3 +1,4 @@
+import { tokenName } from './tokenName';
 import type { SerializableGraph, SerializableNode } from './types';
 
 /** Replaces characters that are invalid in Mermaid node IDs. */
@@ -30,9 +31,14 @@ export function graphToMermaid(graph: SerializableGraph): string {
 
   for (const node of graph.nodes) {
     const sid = sanitizeId(node.tokenId);
-    const label = `${node.tokenId}\\n[${node.type === 'alias' ? 'alias, ' : ''}${node.lifecycle}]`;
+    const label = `${tokenName(node.tokenId)}\\n[${node.type === 'alias' ? 'alias, ' : ''}${node.lifecycle}]`;
     lines.push(`  ${sid}["${label}"]:::${nodeClass(node)}`);
   }
+
+  // A dependency this container does not hold has no box of its own: Mermaid would print its id.
+  const held = new Set(graph.nodes.map((node) => node.tokenId));
+  const outside = new Set(graph.nodes.flatMap((node) => node.dependencies).filter((dep) => !held.has(dep)));
+  for (const dep of outside) lines.push(`  ${sanitizeId(dep)}["${tokenName(dep)}"]`);
 
   for (const node of graph.nodes) {
     const sid = sanitizeId(node.tokenId);

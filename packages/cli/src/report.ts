@@ -32,7 +32,7 @@ Options:
   --json                        machine-readable output, schemaVersion 1
   --allow-empty                 exit 0 when the project holds no container
   --graph [path]                write the HTML dependency graph
-  --mermaid                     print the Mermaid diagram on stdout (validation still runs)
+  --mermaid                     print the Mermaid diagrams on stdout, as Markdown (validation still runs)
   --tokens-manifest <path>      write the tokens manifest (needs --contract-version)
   --contract-version <version>  explicit token contract version
   --explain <token>             tell why a token is kept (simple name or full token id)
@@ -60,7 +60,8 @@ Commands:
 --mermaid it is a usage error (exit 2).
 --retention-report <path> writes the file and still validates. --retention-report alone prints only the
 report on stdout (banner and errors go to stderr) and cannot be combined with --json or --mermaid.
---mermaid prints the diagram on stdout. Validation still runs (exit 1 on errors, else 0).
+--mermaid prints Markdown on stdout: one title and one Mermaid code block per container.
+Validation still runs (exit 1 on errors, else 0).
 --mermaid cannot be combined with --json (exit 2).
 A flag without its value, or --container without --explain, is a usage error (exit 2).
 An unknown argument, a positional argument or a --name=value form is a usage error (exit 2).
