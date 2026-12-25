@@ -150,5 +150,5 @@
       "rules": { "typescript/no-implied-eval": "off" }
     }
   ],
-  "ignorePatterns": ["tests/golden/**"]
+  "ignorePatterns": ["tests/golden/**", "tests/templates/pinned/**"]
 }

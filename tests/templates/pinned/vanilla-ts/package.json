@@ -1,0 +1,27 @@
+{
+  "name": "vanilla-ts",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "~7.1.2",
+    "vite": "^8.4.5",
+    "@djodjonx/neosyringe-plugin": "file:../archives/djodjonx-neosyringe-plugin.tgz",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@djodjonx/neosyringe": "file:../archives/djodjonx-neosyringe.tgz",
+    "zod": "^4.6.7"
+  },
+  "overrides": {
+    "@djodjonx/neosyringe": "$@djodjonx/neosyringe",
+    "@djodjonx/neosyringe-core": "file:../archives/djodjonx-neosyringe-core.tgz",
+    "@djodjonx/neosyringe-ui": "file:../archives/djodjonx-neosyringe-ui.tgz"
+  }
+}

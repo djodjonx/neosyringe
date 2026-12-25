@@ -163,8 +163,12 @@ describe('official templates', () => {
       expect(products.length, `${project}: no product in the lockfile`).toBeGreaterThan(1);
       for (const [key, entry] of products) {
         expect({ version: entry.version, integrity: entry.integrity }, `${project}: ${key}`).toEqual({ version: undefined, integrity: undefined });
-        expect(Object.keys(record(manifest.overrides)), `${project}: ${key} has no override`).toContain(nameOf(key));
       }
+      // A product another one depends on needs an override, else `npm ci` asks the registry for it.
+      const needed = products.flatMap(([, entry]) => [...Object.keys(record(entry.dependencies)), ...Object.keys(record(entry.peerDependencies))])
+        .filter((name) => name.startsWith(PRODUCT));
+      expect(needed.length, project).toBeGreaterThan(0);
+      expect(needed.filter((name) => record(manifest.overrides)[name] === undefined), `${project}: no override`).toEqual([]);
     }
   });
 

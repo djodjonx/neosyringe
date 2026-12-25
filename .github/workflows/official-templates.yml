@@ -1,0 +1,33 @@
+name: Official templates latest
+
+# Weekly, and on demand. The job `Official templates` of ci.yml checks the committed projects; this one asks
+# `create-vite@latest` and `@nestjs/cli@latest` for theirs and checks what they write today. A red run alerts:
+# it is not in `required` and blocks no merge and no release.
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  official-templates-latest:
+    name: Official templates (latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: 22
+
+      - name: Build packages
+        run: pnpm build
+
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Check the latest templates
+        run: pnpm templates:check latest
