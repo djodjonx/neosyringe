@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -415,6 +415,15 @@ function standardTsconfig(): string {
   });
 }
 
+/**
+ * The deadline of each webpack watch wait, in milliseconds. Two waits per test, so a hung run is named by its
+ * own message at 40_000 ms at the latest, inside the 60_000 ms test timeout.
+ */
+const WEBPACK_WATCH_DEADLINE_MS = 20_000;
+
+/** The pause between two writes of the file, while the written bundle does not show the edit. */
+const WEBPACK_WATCH_ROUND_MS = 1_000;
+
 interface WebpackStats {
   hasErrors: () => boolean;
   toString: () => string;
@@ -433,7 +442,11 @@ type WebpackWatch = (config: object) => {
 interface WatchedWebpack {
   /** The first build: its bundle is written. */
   ready: () => Promise<void>;
-  /** The edit `write(round)` makes is in the written bundle: `UserService` is wired to the Db. */
+  /**
+   * The edit `write(round)` makes is in the written bundle: `UserService` is wired to the Db. The number of builds
+   * says nothing: webpack may build the old files once more, and its watcher may then lose the edit. So `write` is
+   * called at once, then at intervals, with a different round each time, until a written bundle shows the edit.
+   */
   rebuilt: (write: (round: number) => void) => Promise<void>;
   /** The text of the written bundle. */
   output: () => string;
@@ -448,6 +461,9 @@ async function inWebpackWatch(dir: string, options: { extraDone?: boolean }, bod
   place(dir, 'container.ts', CONTAINER);
   place(dir, 'services.ts', SERVICES);
   const project = writeTsconfig(dir, standardTsconfig());
+  // Files written just before a watch starts can be reported as changed: that build would hide a missing dependency.
+  const old = new Date(Date.now() - 60_000);
+  for (const name of ['app.ts', 'container.ts', 'services.ts', 'tsconfig.json']) utimesSync(path.join(dir, name), old, old);
   let watching: WebpackWatching | undefined;
   try {
     vi.stubEnv('NODE_ENV', 'production');
@@ -468,43 +484,42 @@ async function inWebpackWatch(dir: string, options: { extraDone?: boolean }, bod
       cache: { type: 'memory' },
       experiments: { cacheUnaffected: true },
     });
+    const output = (): string => readFileSync(path.join(dir, 'dist', 'app.cjs'), 'utf8');
     let builds = 0;
-    let pending = 0;
     let failure: Error | undefined;
-    const waiters: Array<(error?: Error) => void> = [];
+    // the text the last build without errors wrote, read at its `done`: nothing is being written then
+    let written: string | undefined;
     compiler.hooks.done.tap('t24', (stats) => {
       builds += 1;
+      if (stats.hasErrors()) failure ??= new Error(stats.toString());
+      else written = output();
       if (options.extraDone && builds === 1) watching?.invalidate();
-      const error = stats.hasErrors() ? new Error(stats.toString()) : failure;
-      const waiter = waiters.shift();
-      if (waiter) waiter(error);
-      else if (error) failure = error;
-      else pending += 1;
     });
-    const nextDone = (): Promise<void> => new Promise((resolve, reject) => {
-      const settle = (error?: Error): void => {
-        if (error) reject(error);
-        else resolve();
-      };
-      if (failure) {
-        reject(failure);
-        return;
-      }
-      if (pending > 0) {
-        pending -= 1;
-        settle();
-        return;
-      }
-      waiters.push(settle);
+    watching = compiler.watch({}, (error) => {
+      failure ??= error ?? undefined;
     });
-    watching = compiler.watch({}, () => {});
+    const wait = async (what: string, shows: (code: string) => boolean, write?: (round: number) => void): Promise<void> => {
+      const deadlineAt = Date.now() + WEBPACK_WATCH_DEADLINE_MS;
+      let writes = 0;
+      let writeAt = 0;
+      for (;;) {
+        if (failure) throw failure;
+        if (written !== undefined && shows(written)) return;
+        if (Date.now() >= deadlineAt) {
+          throw new Error(`webpack watch: ${what} did not arrive within ${WEBPACK_WATCH_DEADLINE_MS} ms (${builds} builds, ${writes} writes)`);
+        }
+        if (write && Date.now() >= writeAt) {
+          write(writes);
+          writes += 1;
+          writeAt = Date.now() + WEBPACK_WATCH_ROUND_MS;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    };
     await body({
-      ready: nextDone,
-      rebuilt: async (write) => {
-        write(0);
-        await nextDone();
-      },
-      output: () => readFileSync(path.join(dir, 'dist', 'app.cjs'), 'utf8'),
+      ready: () => wait('the first bundle', () => true),
+      rebuilt: (write) => wait('a bundle that wires UserService to the Db', (code) => wiresTo(code, 'UserService', 'Db'), write),
+      output,
     });
   } finally {
     try {
@@ -697,76 +712,13 @@ describe('t24 dependency invalidation', () => {
 
   it('t24 webpack watch rebuild writes the new call', async () => {
     const dir = keep();
-    place(dir, 'app.ts', APP);
-    place(dir, 'container.ts', CONTAINER);
-    place(dir, 'services.ts', SERVICES);
-    const project = writeTsconfig(dir, standardTsconfig());
-    let watching: { close: (callback: () => void) => void } | undefined;
-    try {
-      vi.stubEnv('NODE_ENV', 'production');
-      const plugin = pluginRequire('./dist/index.cjs') as PluginApi;
-      const webpack = pluginRequire('webpack') as (config: object) => {
-        hooks: {
-          done: { tap: (name: string, handler: (stats: { hasErrors: () => boolean; toString: () => string }) => void) => void };
-        };
-        watch: (options: object, callback: (error: Error | null) => void) => { close: (callback: () => void) => void };
-      };
-      const compiler = webpack({
-        mode: 'production',
-        target: 'node',
-        context: dir,
-        entry: path.join(dir, 'app.ts'),
-        output: { path: path.join(dir, 'dist'), filename: 'app.cjs', library: { type: 'commonjs2' } },
-        resolve: { extensions: ['.ts', '.js'] },
-        module: { rules: [{ test: /\.ts$/, use: [loaderPath] }] },
-        plugins: [plugin.neoSyringePlugin.webpack({ project })],
-        infrastructureLogging: { level: 'error' },
-        optimization: { minimize: false },
-        // Without a declared file dependency, an unaffected module is restored and its loader does not run again.
-        cache: { type: 'memory' },
-        experiments: { cacheUnaffected: true },
+    await inWebpackWatch(dir, {}, async (watched) => {
+      await watched.ready();
+      await watched.rebuilt((number) => {
+        place(dir, 'services.ts', round(SERVICES_DB, number));
       });
-      let pending = 0;
-      let failure: Error | undefined;
-      const waiters: Array<(error?: Error) => void> = [];
-      compiler.hooks.done.tap('t24', (stats) => {
-        const error = stats.hasErrors() ? new Error(stats.toString()) : failure;
-        const waiter = waiters.shift();
-        if (waiter) waiter(error);
-        else if (error) failure = error;
-        else pending += 1;
-      });
-      const nextDone = (): Promise<void> => new Promise((resolve, reject) => {
-        const settle = (error?: Error): void => {
-          if (error) reject(error);
-          else resolve();
-        };
-        if (failure) {
-          reject(failure);
-          return;
-        }
-        if (pending > 0) {
-          pending -= 1;
-          settle();
-          return;
-        }
-        waiters.push(settle);
-      });
-      watching = compiler.watch({}, () => {});
-      await nextDone();
-      place(dir, 'services.ts', SERVICES_DB);
-      await nextDone();
-      expect(wiresTo(readFileSync(path.join(dir, 'dist', 'app.cjs'), 'utf8'), 'UserService', 'Db'), 'UserService is wired to the Db').toBe(true);
-    } finally {
-      try {
-        if (watching) {
-          const opened = watching;
-          await new Promise<void>((resolve) => opened.close(() => resolve()));
-        }
-      } finally {
-        vi.unstubAllEnvs();
-      }
-    }
+      expect(wiresTo(watched.output(), 'UserService', 'Db'), 'UserService is wired to the Db').toBe(true);
+    });
   }, 60_000);
 
   it('t24 webpack watch rebuild waits for the new call past an extra done', async () => {
