@@ -170,7 +170,7 @@ A class with type parameters used as a token (`{ token: Repo }`) stands for the 
 **Fix** (reason `primitive`): Register a property token for the parameter with a factory that returns the value, not useValue: { token: useProperty(Class, 'parameter'), useFactory: true, dependencies: [], provider: () => value }.
 **Fix** (reason `array`): Register each element with multi: true, then register the class under the same token with a factory (useFactory: true) whose dependencies hold { all: ... }.
 **Fix** (reason `object-literal`): Declare an interface for the type of the parameter, type the parameter with it and register it with useInterface\<T>(). For an array, do so for the element: register it with multi: true and give the class a factory whose dependencies hold { all: ... }.
-**Fix** (reason `type-arguments`): Register useInterface\<Repo\<User>>() with its own provider in this container, in a parent container (useContainer) or in an extended partial.
+**Fix** (reason `type-arguments`): Register useInterface\<T>() with its own provider in this container, in a parent container (useContainer) or in an extended partial.
 
 **Example**
 
@@ -425,6 +425,7 @@ NEO_TOKEN_BOUNDARY_UNSUPPORTED: <reason>
 // ✅ An interface: list its useInterface const in the token manifest of the package that owns it
 // ✅ A class, or a package with no manifest: a declaration of this project, used as the token and as the parameter type
 interface AppLogger extends ExternalLogger {}
+class AppDatabase extends ExternalDatabase {}
 { token: useInterface<AppLogger>(), provider: ConsoleLogger }
 ```
 
