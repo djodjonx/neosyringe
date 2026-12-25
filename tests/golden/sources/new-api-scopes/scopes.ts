@@ -1,9 +1,8 @@
 import { defineBuilderConfig } from '@djodjonx/neosyringe';
 
+// #region container
 class Connection {
-  static opened = 0;
   static closed = 0;
-  readonly id = ++Connection.opened;
 
   dispose(): void {
     Connection.closed += 1;
@@ -14,7 +13,6 @@ class Repo {
   constructor(readonly connection: Connection) {}
 }
 
-// #region container
 export const container = defineBuilderConfig({
   name: 'ScopedApp',
   injections: [{ token: Connection }, { token: Repo }],

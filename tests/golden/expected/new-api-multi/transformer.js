@@ -1,3 +1,4 @@
+// #region services
 // -- Shared helpers --
 function __neoSharedFormatToken(token) {
     if (typeof token === 'function')
@@ -29,18 +30,18 @@ class MetricsPlugin {
     }
 }
 const plugin = "Plugin_b5800c84";
-class NeoServiceNotFoundError_0c4896ff2265191399fc9ea8 extends Error {
+class NeoServiceNotFoundError_376bacfa13e3b339dc994657 extends Error {
     constructor(msg) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 // -- Container --
-class NeoContainer_0c4896ff2265191399fc9ea8 {
+class NeoContainer_376bacfa13e3b339dc994657 {
     name;
     static __neoInstalled;
     instances = new Map();
     static __neoNoListeners = new Set();
     static __neoNoOverrides = new Map();
-    overrides = NeoContainer_0c4896ff2265191399fc9ea8.__neoNoOverrides;
-    resolveListeners = NeoContainer_0c4896ff2265191399fc9ea8.__neoNoListeners;
+    overrides = NeoContainer_376bacfa13e3b339dc994657.__neoNoOverrides;
+    resolveListeners = NeoContainer_376bacfa13e3b339dc994657.__neoNoListeners;
     _failure;
     _closed = false;
     _borrowed = undefined;
@@ -64,7 +65,7 @@ class NeoContainer_0c4896ff2265191399fc9ea8 {
     }
     // -- Accessors --
     $u() {
-        const k = "sources/new-api-multi/multi.ts:572#0";
+        const k = "sources/new-api-multi/multi.ts:615#0";
         if (this.instances.has(k))
             return this.instances.get(k);
         const inst = this.$O();
@@ -72,7 +73,7 @@ class NeoContainer_0c4896ff2265191399fc9ea8 {
         return inst;
     }
     $v() {
-        const k = "sources/new-api-multi/multi.ts:630#1";
+        const k = "sources/new-api-multi/multi.ts:673#1";
         if (this.instances.has(k))
             return this.instances.get(k);
         const inst = this.$P();
@@ -80,7 +81,7 @@ class NeoContainer_0c4896ff2265191399fc9ea8 {
         return inst;
     }
     $w() {
-        const k = "sources/new-api-multi/multi.ts:687#2";
+        const k = "sources/new-api-multi/multi.ts:730#2";
         if (this.instances.has(k))
             return this.instances.get(k);
         const inst = this.$Q();
@@ -118,7 +119,7 @@ class NeoContainer_0c4896ff2265191399fc9ea8 {
         if (this._touchClosed(false)) {
             throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
         }
-        return new NeoContainer_0c4896ff2265191399fc9ea8(this.name);
+        return new NeoContainer_376bacfa13e3b339dc994657(this.name);
     }
     override(_token, _factory) {
         return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
@@ -130,7 +131,7 @@ class NeoContainer_0c4896ff2265191399fc9ea8 {
         return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
     }
     on(event, listener) {
-        if (this.resolveListeners === NeoContainer_0c4896ff2265191399fc9ea8.__neoNoListeners)
+        if (this.resolveListeners === NeoContainer_376bacfa13e3b339dc994657.__neoNoListeners)
             this.resolveListeners = new Set();
         this.resolveListeners.add(listener);
         return () => { this.resolveListeners.delete(listener); };
@@ -160,7 +161,7 @@ class NeoContainer_0c4896ff2265191399fc9ea8 {
             __neoMulti.code = 'NEO_MULTI_REQUIRES_RESOLVE_ALL';
             throw __neoMulti;
         }
-        throw new NeoServiceNotFoundError_0c4896ff2265191399fc9ea8(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
+        throw new NeoServiceNotFoundError_376bacfa13e3b339dc994657(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
     }
     destroy() {
         if (this._destroyWork)
@@ -204,7 +205,7 @@ class NeoContainer_0c4896ff2265191399fc9ea8 {
     get _graph() { return []; }
     get _dependencyGraph() { return []; }
 }
-export const container = /* @__PURE__ */ new (NeoContainer_0c4896ff2265191399fc9ea8.__neoInstalled ??= __neoSharedInstallAsyncDispose(NeoContainer_0c4896ff2265191399fc9ea8))("PluginApp");
+export const container = /* @__PURE__ */ new (NeoContainer_376bacfa13e3b339dc994657.__neoInstalled ??= __neoSharedInstallAsyncDispose(NeoContainer_376bacfa13e3b339dc994657))("PluginApp");
 // #endregion container
 export async function run() {
     // #region resolve-all

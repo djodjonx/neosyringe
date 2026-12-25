@@ -1,3 +1,4 @@
+// #region containers
 // -- Shared helpers --
 function __neoSharedFormatToken(token) {
     if (typeof token === 'function')

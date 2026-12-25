@@ -1,5 +1,6 @@
 import { defineBuilderConfig } from '@djodjonx/neosyringe';
 
+// #region containers
 class UserService {
   label(): string {
     return 'users';
@@ -12,7 +13,6 @@ class ProductService {
   }
 }
 
-// #region containers
 // Two containers in one file. Each call site gets its own generated class, with or without a `name`.
 export const userContainer = defineBuilderConfig({
   name: 'UserModule',
@@ -20,7 +20,7 @@ export const userContainer = defineBuilderConfig({
 });
 
 export const productContainer = defineBuilderConfig({
-  // The name is a label for error messages. Two containers may even share it.
+  // The name is a label for error messages. Two containers of one file cannot share it.
   name: 'ProductModule',
   injections: [{ token: ProductService }],
 });

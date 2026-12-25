@@ -1,5 +1,6 @@
 import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 
+// #region container
 interface Request {
   id: string;
   tenant: string;
@@ -15,7 +16,6 @@ class Handler {
 
 const request = useInterface<Request>();
 
-// #region container
 // `scopeInputs` declares what each scope receives. The builder is then a model: it makes scopes, it does not resolve.
 export const requests = defineBuilderConfig({
   name: 'ScopeInputsApp',
