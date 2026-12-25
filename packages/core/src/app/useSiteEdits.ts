@@ -1,4 +1,4 @@
-import { NeoTokenError } from '../analyzer/errors/NeoTokenError';
+import { NeoTokenError, readingArgument } from '../analyzer/errors/NeoTokenError';
 import { formatUnsupportedMarker, resolveNeoMarkerOf, type NeoMarkerName } from '../analyzer/shared/markerProvenance';
 import { TokenResolverService } from '../analyzer/shared/TokenResolverService';
 import type { AnalysisError } from '../analyzer/types';
@@ -164,7 +164,7 @@ function recordInterface(collector: Collector, node: NodeRef, typeArg: NodeRef):
   const type = view.semantics.typeFromTypeNode(typeArg);
   let id: string;
   try {
-    id = collector.resolver.typeIdOfArgument(typeArg);
+    id = readingArgument(() => view.syntax.textOf(typeArg), () => collector.resolver.getTypeId(type));
   } catch (error: unknown) {
     if (!(error instanceof NeoTokenError)) throw error;
     throw tokenErrorAt(collector, error, node);

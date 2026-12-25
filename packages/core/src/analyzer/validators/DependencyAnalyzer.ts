@@ -1,4 +1,4 @@
-import type { Syntax, SymbolRef } from '../../compiler';
+import type { Syntax, SymbolRef, TypeRef } from '../../compiler';
 import type { ts } from '../shared/plainFacts';
 import { child, children } from '../shared/syntaxReads';
 import type {
@@ -22,6 +22,7 @@ import {
   unreadableProviderDiagnostic,
 } from '../shared/registrationGraph';
 import { declarationNodes } from '../shared/plainFacts';
+import { NeoTokenError } from '../errors/NeoTokenError';
 import { TokenResolverService } from '../shared/TokenResolverService';
 import type { CompilerTable } from '../compilerTable';
 import type { Semantics } from '../../compiler';
@@ -34,8 +35,16 @@ export interface ParameterFacts {
   kind?: ParameterKind;
   /** The declared name of the type, else what the parameter writes. */
   typeName?: string;
+  /** The type, when it is a class. */
+  classType?: ClassTypeFacts;
+}
+
+/** A dependency whose type is a class. */
+export interface ClassTypeFacts {
   /** The type as the compiler prints it, with its type arguments. */
-  typeText?: string;
+  text: string;
+  /** The token of the class itself, with no type argument. */
+  token: TokenId;
 }
 
 /**
@@ -116,24 +125,47 @@ export class DependencyAnalyzer {
     return definition.factoryDependencies?.find((dependency) => dependency.tokenId === tokenId)?.source;
   }
 
-  /** The symbol of the interface or of the class an expression that names a token stands for. */
+  /** The class a factory or an alias takes under `tokenId`, read from the expression that names it. */
+  takenClassOf(registration: ts.Node, tokenId: TokenId): ClassTypeFacts | undefined {
+    const expression = takenExpressionsOf(this.syntax, registration)
+      .find((candidate) => this.tokenResolverService.resolveTokenId(candidate) === tokenId);
+    const type = expression && this.takenTypeOf(expression);
+    return type && this.classTypeOf(type);
+  }
+
   private takenSymbolOf(expression: ts.Expression): SymbolRef | undefined {
+    const type = this.takenTypeOf(expression);
+    return type && this.semantics.symbolOfType(type);
+  }
+
+  /** The type of the interface or of the class an expression that names a token stands for. */
+  private takenTypeOf(expression: ts.Expression): TypeRef | undefined {
     const resolved = this.tokenResolverService.resolveToInitializer(expression);
     if (this.tokenResolverService.isUseInterfaceCall(resolved)) {
       const [typeNode] = children<ts.TypeNode>(this.syntax, resolved, 'typeArguments');
-      return typeNode && this.semantics.symbolOfType(this.semantics.typeFromTypeNode(typeNode));
+      return typeNode && this.semantics.typeFromTypeNode(typeNode);
     }
     const [construct] = this.semantics.signaturesOf(this.semantics.typeAt(expression), 'construct');
-    return construct && this.semantics.symbolOfType(this.semantics.returnTypeOf(construct));
+    return construct && this.semantics.returnTypeOf(construct);
   }
 
   private nameOfSymbol(symbol: SymbolRef): string | undefined {
     return declaredNameOf(this.syntax, this.semantics, this.tokenResolverService.resolveSymbol(symbol));
   }
 
-  /** The class token of the same declaration, for the token of a type with type arguments. */
-  bareClassTokenOf(tokenId: TokenId): TokenId | undefined {
-    return this.tokenResolverService.classTokenOf(tokenId);
+  private classTypeOf(type: TypeRef): ClassTypeFacts | undefined {
+    const symbol = this.semantics.symbolOfType(this.semantics.nonNullable(type));
+    if (!symbol || !this.semantics.symbolIs(symbol, 'class')) return undefined;
+    try {
+      return {
+        text: this.semantics.typeText(type),
+        token: this.tokenResolverService.getTypeIdFromConstructor(this.semantics.typeOfSymbol(symbol)),
+      };
+    } catch (error) {
+      // A package can publish `useInterface<Repo<User>>()`, never the class: it is no token here.
+      if (error instanceof NeoTokenError) return undefined;
+      throw error;
+    }
   }
 
   /** Reads the constructor again for one parameter. */
@@ -146,7 +178,7 @@ export class DependencyAnalyzer {
     readParameters(this.syntax, this.semantics, this.tokenResolverService, reading.node, (name, type, declaration) => {
       if (name !== paramName) return;
       facts.kind = parameterKindOf(this.semantics, type, false);
-      facts.typeText = this.semantics.typeText(type);
+      facts.classType = this.classTypeOf(type);
       const symbol = this.semantics.symbolOfType(type);
       const annotation = declaration && child<ts.TypeNode>(this.syntax, declaration, 'type');
       facts.typeName = (symbol && this.nameOfSymbol(symbol)) ?? (annotation && this.syntax.textOf(annotation));

@@ -1,6 +1,6 @@
 import type { ts } from '../shared/plainFacts';
 import type { Syntax, SourceFileRef, SymbolRef } from '../../compiler';
-import type { LocatedError, ConfigGraph, DiagnosticReason, TokenId } from '../types';
+import type { LocatedError, ConfigGraph, TokenId } from '../types';
 import { createClassReferences, type DeclaredEntry, type InjectionInfo } from '../shared/plainFacts';
 import { ClassImports } from '../shared/classImports';
 import { TokenResolverService } from '../shared/TokenResolverService';
@@ -10,6 +10,7 @@ import type { IValidator, ValidationContext } from './Validator';
 import type { IErrorFormatter } from '../errors/ErrorFormatter';
 import { containerLabel } from '../collectors/containerIdentity';
 import { buildContainerTokenView, collectResolutionUsagesWith, type ContainerTokenView, type ResolutionUsage } from '../collectors/resolutionUsages';
+import { INTERFACE_TOKEN_UNFOLLOWED, UNNAMED_TYPE } from '../errors/NeoTokenError';
 import { DependencyAnalyzer } from './DependencyAnalyzer';
 import { findTokenAssignment } from '../utils/PropertyFinder';
 import { getSimpleName } from '../utils/TokenUtils';
@@ -88,7 +89,7 @@ export class MissingDependencyValidator implements IValidator {
           node: usage.refused.node ?? usage.refused.causedAt ?? usage.at,
           sourceFile,
           containerId: usage.containerKey,
-          context: { reason: usage.refused.reason as DiagnosticReason },
+          context: { reason: usage.refused.reason === UNNAMED_TYPE ? UNNAMED_TYPE : INTERFACE_TOKEN_UNFOLLOWED },
         });
         continue;
       }
@@ -447,9 +448,9 @@ export class MissingDependencyValidator implements IValidator {
       const consumer = this.dependencyAnalyzer.tokenNameOf(definition, info.tokenText);
       const name = this.dependencyNameOf(depTokenId, facts ? facts.typeName : this.takenName(info, depTokenId));
       // The class is registered, and the parameter asks for it with type arguments: to say it is not registered misleads.
-      const classToken = this.dependencyAnalyzer.bareClassTokenOf(depTokenId);
-      const otherArguments = classToken !== undefined && available.has(classToken);
-      const dependency = otherArguments ? facts?.typeText ?? `${name}<...>` : name;
+      const classType = facts ? facts.classType : this.dependencyAnalyzer.takenClassOf(info.node, depTokenId);
+      const otherArguments = classType !== undefined && available.has(classType.token);
+      const dependency = otherArguments ? classType.text : name;
       const writtenBy = getSimpleName(definition.tokenId) === 'default' ? consumer : info.tokenText;
       errors.push({
         type: 'missing',
