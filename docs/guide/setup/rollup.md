@@ -31,6 +31,12 @@ Check the requirements on [Installation](/guide/installation).
 
 Rollup reads no TypeScript on its own, and NeoSyringe runs before the esbuild plugin: keep the NeoSyringe plugin first.
 
+Add this `tsconfig.json` at the root of the project. The file `tsc --init` writes does not fit as it is.
+
+<<< @/../examples/setup/rollup/tsconfig.json
+
+Put your sources in a `src` folder, like the ones of the [Quick start](/guide/quick-start).
+
 ## Scripts
 
 <<< @/../examples/setup/rollup/package.json
@@ -46,7 +52,7 @@ The last command prints `[LOG] Creating user: John Doe`.
 
 ## Rolldown
 
-Rolldown reads TypeScript itself: install it and keep the plugin alone in `plugins`.
+Rolldown reads TypeScript itself: install it and keep the plugin alone in `plugins`. The `tsconfig.json` and the `src` folder stay the same.
 
 ```bash
 npm install -D @djodjonx/neosyringe-plugin rolldown typescript
