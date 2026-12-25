@@ -8,7 +8,7 @@ import type {
   ServiceDefinition,
   TokenId,
 } from '../types';
-import { NeoTokenError } from '../errors/NeoTokenError';
+import { NeoTokenError, UNNAMED_TYPE, isUnnamedType } from '../errors/NeoTokenError';
 import { HashUtils } from './HashUtils';
 import { declarationOrigin } from './tokenDescriptor';
 import { parameterKindOf } from './parameterKind';
@@ -480,7 +480,7 @@ function pushSlot(reading: Reading, slot: ParameterSlot, walk: SlotWalk): void {
       return;
     }
     if (error instanceof NeoTokenError && error.code === 'NEO_TOKEN_UNSUPPORTED' && !optional) {
-      // Only an object shape has a fix of its own here: a function, a mapped or a generic type keeps the bare refusal.
+      // Only an object shape is named by its parameter: a function, a mapped or a generic type keeps the bare message.
       const kind = error.message === 'NEO_TOKEN_UNSUPPORTED: anonymous-object' ? parameterKindOf(semantics, tokenType, true) : undefined;
       const owner = className === 'Anonymous' ? '' : ` of '${className}'`;
       diagnostics.push({
@@ -488,7 +488,7 @@ function pushSlot(reading: Reading, slot: ParameterSlot, walk: SlotWalk): void {
         message: kind === undefined ? error.message : `${error.message}, parameter '${name}'${owner}`,
         paramName: name,
         causedAt: causeOfSlot(reading, slot, walk.heritage),
-        ...(kind === undefined ? {} : { reason: kind, className: walk.declaredClassName }),
+        ...(kind === undefined ? (isUnnamedType(error) ? { reason: UNNAMED_TYPE } : {}) : { reason: kind, className: walk.declaredClassName }),
       });
       return;
     }

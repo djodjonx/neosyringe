@@ -2,7 +2,7 @@ import path from 'node:path';
 import type * as ts from 'typescript';
 import type { NodeRef, Syntax, SourceFileRef } from '../../compiler';
 import { assertAnalysisContext, type AnalysisContext } from '../../model/analysisContext';
-import { NeoTokenError } from '../errors/NeoTokenError';
+import { NeoTokenError, readingAt } from '../errors/NeoTokenError';
 import { containerKeyFor } from '../shared/registrationGraph';
 import { literalTokenList } from '../shared/literalTokenList';
 import { NEO_SYRINGE_SPECIFIER, resolveNeoMarkerOf } from '../shared/markerProvenance';
@@ -126,7 +126,7 @@ export function buildContainerTokenView(
  */
 function readToken(expression: ts.Expression, tokens: TokenResolverService): Pick<ResolutionUsage, 'tokenId' | 'refused'> {
   try {
-    return { tokenId: tokens.resolveTokenId(expression) ?? undefined };
+    return { tokenId: readingAt(expression, () => tokens.resolveTokenId(expression)) ?? undefined };
   } catch (error) {
     if (!(error instanceof NeoTokenError)) throw error;
     return error.reason !== undefined ? { refused: error } : {};

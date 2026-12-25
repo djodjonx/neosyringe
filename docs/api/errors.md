@@ -333,6 +333,23 @@ NEO_TOKEN_UNSUPPORTED: <reason>
 
 **Cause**: A token the build cannot identify safely. It is reported as a diagnostic at the registration on an injection token, and on a required constructor parameter. The reason follows the code: `manifest-absent`, `schema-version`, `runtime-key`, `token-not-listed`, `contract-version`, `workspace-link` (a producer read through a `workspace:*` link as local source: set `preserveSymlinks` or install it from its archive, [monorepos](/guide/monorepos)), and `package-version` (the same type from two installed versions of one package). The reason `interface-token-unfollowed` is reported at the token, on a registration, `dependencies`, `{ all }`, `expects`, `useExisting`, `optimization.roots` and on a `resolve`, `resolveAll` or `resolveMany` call: an interface token the build cannot follow to its `useInterface<T>()` call, such as a destructured member of a token object, a static class member, or a member a later spread may overwrite ([token objects](/guide/registering#token-object)).
 
+The reason `anonymous-object` or `intersection` names a type that no interface or class declares: a type inferred from a schema (`z.infer<typeof schema>`), a mapped type (`Pick<User, 'id'>`), a function type or `A & B`. A token takes its name from a declaration, and a `type` alias gives one only to an object literal type. The message shows the type as it is written:
+
+```text
+NEO_TOKEN_UNSUPPORTED: anonymous-object 'z.infer<typeof schema>': it is or holds a type that no interface or class declares, so the token has no name
+```
+
+Declare the interface once, and use it in the token and in the constructor:
+
+```ts
+interface Config extends z.infer<typeof schema> {}
+
+class Server { constructor(private readonly config: Config) {} }
+const injections = [{ token: useInterface<Config>(), useFactory: true, dependencies: [], provider: () => schema.parse(process.env) }];
+```
+
+An interface cannot extend a union: put it in a member (`interface Config { value: z.infer<typeof schema> }`).
+
 The reason `declared-entry` is reported on a consumer of a `declareContainerTokens` entry that the old container cannot be asked for: a constructor parameter (optional too), a factory `dependencies` entry (also `{ all: T }`) or a `useExisting` target. The entry is an interface or a type, an instance of a generic class (`Repo<User>`), or a class that generated code cannot import: no module exports it as a value. A declared class is handed to the old container as itself, and a class of the container's own file needs no export. An entry that is only resolved is accepted.
 
 The reason `unresolved-import` is reported at an import that a registration needs and that names no module: its token (a `useInterface<T>()` type argument too), its provider class, a `dependencies` entry, a `useExisting` target, or what the constructor and the base class of the built class take. A tsconfig.json project gives the reason of the compiler, and a project of a `deno.json` the reason Deno gives:
@@ -353,6 +370,7 @@ NEO_TOKEN_UNSUPPORTED: constructor parameter '<name>' of '<class>' takes '<token
 An import that no registration needs is accepted. On a tsconfig.json project, so is one used only in a factory body or in a `useValue` expression. An `https:` module is not read, and is never reported as unresolved.
 
 **Fix**: Use a token the build can identify (an exported class, useInterface\<T>() or useProperty()), and check that its import resolves.
+**Fix** (reason `unnamed-type`): Declare an interface over the type, then use it in useInterface\<T>() and as the parameter type: interface Config extends z.infer\<typeof schema> {}. For a function: interface Handler { (event: string): void }.
 **Fix** (reason `declared-entry`): Take the entry out of declareContainerTokens and register it with a factory (useFactory: true) that reads the old container. A class that is only not exported can be exported instead.
 **Fix** (reason `primitive`): Register a property token for the parameter with a factory that returns the value, not useValue: { token: useProperty(Class, 'parameter'), useFactory: true, dependencies: [], provider: () => value }.
 **Fix** (reason `object-literal`): Declare an interface for the type of the parameter, type the parameter with it and register it with useInterface\<T>(). For an array, do so for the element: register it with multi: true and give the class a factory whose dependencies hold { all: ... }.

@@ -164,7 +164,7 @@ function recordInterface(collector: Collector, node: NodeRef, typeArg: NodeRef):
   const type = view.semantics.typeFromTypeNode(typeArg);
   let id: string;
   try {
-    id = collector.resolver.getTypeId(type);
+    id = collector.resolver.typeIdOfArgument(typeArg);
   } catch (error: unknown) {
     if (!(error instanceof NeoTokenError)) throw error;
     throw tokenErrorAt(collector, error, node);

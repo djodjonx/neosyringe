@@ -1,6 +1,6 @@
 import type * as ts from 'typescript';
 import type { Syntax } from '../../compiler';
-import { INTERFACE_TOKEN_UNFOLLOWED, NeoTokenError } from '../errors/NeoTokenError';
+import { INTERFACE_TOKEN_UNFOLLOWED, NeoTokenError, UNNAMED_TYPE, isUnnamedType } from '../errors/NeoTokenError';
 import type { TokenId } from '../types';
 import { HashUtils } from './HashUtils';
 import { type ILogger, consoleLogger } from './Logger';
@@ -11,7 +11,7 @@ import { isKind } from './nodeKinds';
 import { TOKEN_DESCRIPTOR_SCHEMA, canonicalDescriptorWith, canonicalPartsWith } from './tokenDescriptor';
 import { boundaryUnsupported, publishedValueToken } from './tokensManifest';
 import type { ManifestCache, PackageCopies, PublishedTokenRef } from './tokensManifest';
-import type { Semantics, SymbolRef, TypeRef } from '../../compiler';
+import type { NodeRef, Semantics, SymbolRef, TypeRef } from '../../compiler';
 import { declarationNodes, valueDeclarationNode } from './plainFacts';
 
 export interface TokenResolverOptions {
@@ -412,9 +412,21 @@ export class TokenResolverService {
       );
     }
 
-    const typeNode = typeArguments[0];
-    const type = this.semantics.typeFromTypeNode(typeNode);
-    return this.getTypeId(type);
+    return this.typeIdOfArgument(typeArguments[0]);
+  }
+
+  /** The id of the `T` written in `useInterface<T>()`. Its refusal names what is written: the caller knows no more of it. */
+  typeIdOfArgument(typeNode: NodeRef): TokenId {
+    try {
+      return this.getTypeId(this.semantics.typeFromTypeNode(typeNode));
+    } catch (error) {
+      if (!(error instanceof NeoTokenError) || !isUnnamedType(error)) throw error;
+      throw new NeoTokenError(
+        error.code,
+        `${error.message} '${this.syntax.textOf(typeNode)}': it is or holds a type that no interface or class declares, so the token has no name`,
+        { reason: UNNAMED_TYPE },
+      );
+    }
   }
 
   /**
