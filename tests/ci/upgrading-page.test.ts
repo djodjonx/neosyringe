@@ -169,6 +169,23 @@ describe('the Upgrading page and the breaking changes table', () => {
     expect(note).toContain('Read origin, line and character instead.');
   });
 
+  it('0.5 to 0.6 gives one install command with every package', () => {
+    const commands = [...section(read(UPGRADING), '0.5 → 0.6').matchAll(/^npm install .*$/gm)].map(([line]) => line);
+    expect(commands, 'npm refuses one package at a time with ERESOLVE').toHaveLength(1);
+    // The published packages a project installs by name.
+    const installed = ['neosyringe', 'unplugin', 'cli', 'lsp'].map((folder) => (JSON.parse(read(`packages/${folder}/package.json`)) as { name: string }).name);
+    for (const name of installed) expect(commands[0]?.split(' '), name).toContain(`${name}@latest`);
+    expect(section(read(UPGRADING), '0.5 → 0.6')).toContain('ERESOLVE');
+  });
+
+  it('0.5 to 0.6 names the three declared entries a service cannot take', () => {
+    const line = section(read(UPGRADING), '0.5 → 0.6').split('\n').find((text) => text.includes('`declareContainerTokens`')) ?? '';
+    expect(line).toContain('`NEO_TOKEN_UNSUPPORTED`');
+    for (const entry of ['an interface', 'a generic instance (`Repo<User>`)', 'a class you do not export']) expect(line, entry).toContain(entry);
+    // The factory that takes its place is shown on the migration page.
+    expect(line).toMatch(/\[[^\]]*factory[^\]]*\]\(\.\/migrate-from-other-di\.md#_3-bridge-and-extend\)/);
+  });
+
   // #479 A5
   it('the page imports no core package', () => {
     const text = read(UPGRADING);

@@ -333,6 +333,35 @@ describe('framework examples on the packed packages of the commit', () => {
     expect(answer.status).toBe(200);
   });
 
+  it('the install command of the Upgrading page moves a 0.5 project to the packages of the commit', { timeout: MINUTES }, () => {
+    const page = readFileSync(path.join(root, 'docs/guide/upgrading.md'), 'utf8');
+    const command = /^npm install @djodjonx\/neosyringe@latest .*$/m.exec(page)?.[0];
+    expect(command, 'the page gives the command').toBeDefined();
+    const dir = path.join(scratch, 'upgrade');
+    mkdirSync(dir, { recursive: true });
+    const before = {
+      name: 'upgrade', private: true, type: 'module',
+      dependencies: { '@djodjonx/neosyringe': '0.5.0' },
+      devDependencies: { '@djodjonx/neosyringe-plugin': '0.8.0', '@djodjonx/neosyringe-cli': '0.6.0', '@djodjonx/neosyringe-lsp': '0.6.0', typescript: '~6.0.3' },
+    };
+    writeFileSync(path.join(dir, 'package.json'), JSON.stringify(before));
+    const old = run('npm', ['install', '--no-audit', '--no-fund'], dir);
+    expect(old.status, old.output.slice(-3000)).toBe(0);
+
+    const archives = archivesOfCommit();
+    const named = new Set(command?.match(/@djodjonx\/[\w-]+/g));
+    const overrides = Object.fromEntries(Object.entries(archives).filter(([name]) => !named.has(name)).map(([name, file]) => [name, `file:${file}`]));
+    writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ ...before, overrides }));
+    const line = (command ?? '').replace(/(@djodjonx\/[\w-]+)@latest/g, (_all, name: string) => `file:${archives[name] ?? name}`);
+    const moved = run('sh', ['-c', line], dir);
+    expect(moved.status, `${line}\n${moved.output.slice(-3000)}`).toBe(0);
+    for (const { name, file, resolved } of installedDjodjonx(dir)) expect(resolved.endsWith(path.basename(file)), `${name} resolved to ${resolved}`).toBe(true);
+    // Each package stays in the list it was in.
+    const after = readJson(path.join(dir, 'package.json'));
+    expect(Object.keys(after.dependencies ?? {})).toEqual(['@djodjonx/neosyringe']);
+    expect(Object.keys(after.devDependencies ?? {})).toEqual(expect.arrayContaining(Object.keys(before.devDependencies)));
+  });
+
   it.each(['nestjs', 'nuxt'] as const)('installed djodjonx files equal the archives, not npm (%s)', { timeout: MINUTES }, (example) => {
     const { dir } = installedOk(example);
     const extractedRoot = path.join(scratch, `extracted-${example}`);
