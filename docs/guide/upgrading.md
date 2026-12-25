@@ -2,7 +2,18 @@
 
 What changes in your code in this release, and what you do. Coming from tsyringe or InversifyJS? See [Migrate from another DI library](./migrate-from-other-di.md).
 
-This breaking release ships as neosyringe 0.4.0, core 4.0.0, plugin 0.7.0, CLI 0.5.0 and LSP 0.5.0. Changelogs: [neosyringe](https://github.com/djodjonx/neosyringe/blob/main/packages/neosyringe/CHANGELOG.md), [core](https://github.com/djodjonx/neosyringe/blob/main/packages/core/CHANGELOG.md), [plugin](https://github.com/djodjonx/neosyringe/blob/main/packages/unplugin/CHANGELOG.md), [cli](https://github.com/djodjonx/neosyringe/blob/main/packages/cli/CHANGELOG.md), [lsp](https://github.com/djodjonx/neosyringe/blob/main/packages/lsp/CHANGELOG.md).
+Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github.com/djodjonx/neosyringe/blob/main/packages/neosyringe/CHANGELOG.md), [core](https://github.com/djodjonx/neosyringe/blob/main/packages/core/CHANGELOG.md), [plugin](https://github.com/djodjonx/neosyringe/blob/main/packages/unplugin/CHANGELOG.md), [cli](https://github.com/djodjonx/neosyringe/blob/main/packages/cli/CHANGELOG.md), [lsp](https://github.com/djodjonx/neosyringe/blob/main/packages/lsp/CHANGELOG.md).
+
+## 0.4 → 0.5
+
+Nothing to change in application code.
+
+Upgrade runtime and plugin together: neosyringe 0.5.0 with plugin 0.8.0.
+
+```text
+# Plugin 0.8.0 changed NeoBuildError.analysisErrors: node and sourceFile are gone.
+# Read origin, line and character instead.
+```
 
 ## 0.3 → 0.4
 
@@ -29,28 +40,6 @@ This breaking release ships as neosyringe 0.4.0, core 4.0.0, plugin 0.7.0, CLI 0
 ```text
 # A class provider of an abstract class token must have its shape, or the build fails with type-mismatch.
 # Extend the class, or add the missing members to the provider.
-```
-
-Core API callers:
-
-```ts
-// reservedNamesOf moves from core/generator to core/analyzer, next to collectTokenEntries.
-import { collectTokenEntries, reservedNamesOf } from '@djodjonx/neosyringe-core/analyzer';
-
-// writeTokensManifest takes the entries, not a program: collect first, then write.
-const entries = collectTokenEntries(program, packageRoot, root);
-writeTokensManifest({ entries, packageRoot, contractVersion });
-
-// GetImport takes a ClassReference, not a ts.Symbol.
-// GraphValidationError has origin, not node and sourceFile; a registration error has origin, not fileName.
-
-// An AnalysisError is plain data: origin, line and character, no node and no sourceFile. NeoBuildError.analysisErrors holds them.
-// before: error.sourceFile.fileName, error.node.getStart()
-const { origin, line, character } = error; // origin.file, origin.start, origin.length; line and character are 0-based
-
-// new Generator takes the graph and one GeneratorOptions object. Each option has a name; no flag is positional.
-// before: new Generator(graph, false, outputDir, true)
-const generator = new Generator(graph, { outputDir, debugHelpers: true });
 ```
 
 With `neosyringe-tsc-guard`, patch first:

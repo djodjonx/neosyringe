@@ -58,6 +58,8 @@ Tant que la pull request de release n'est pas fusionnée, release-please ouvre u
 
 release-please écrit aussi les versions des exemples dans la pull request de release, par les `extra-files` de `release-please-config.json`. Personne ne les modifie à la main. Un nouvel exemple demande ses entrées `extra-files` : `tests/ci/example-pins.test.ts` nomme celle qui manque.
 
+Une release qui monte la version mineure du runtime (`@djodjonx/neosyringe`) demande sa section `## X.Y → X.Y` sur la page `docs/guide/upgrading.md`. Elle s'écrit sur la pull request de release, juste avant la fusion, car release-please met cette pull request à jour à chaque push sur `main`.
+
 `packages/core` porte `"versioning": "always-bump-minor"` dans `release-please-config.json` : un `!` ou un `feat` donne une version mineure, et un `fix` donne aussi une version mineure (`5.0.0` -> `5.1.0`). Core ne promet aucune compatibilité entre deux versions : les paquets qui l'utilisent épinglent une version exacte (`workspace:*`, vérifié par `scripts/ci/core-pin.mjs`).
 
 Règle de version des six autres paquets, avec `"bump-minor-pre-major": true` à la racine de `release-please-config.json` :

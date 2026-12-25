@@ -213,3 +213,25 @@ A change that breaks only the inside of this repository gets an `IN-nn` row here
 
 | Id | Change |
 |----|--------|
+
+Core API callers:
+
+```ts
+// reservedNamesOf moves from core/generator to core/analyzer, next to collectTokenEntries.
+import { collectTokenEntries, reservedNamesOf } from '@djodjonx/neosyringe-core/analyzer';
+
+// writeTokensManifest takes the entries, not a program: collect first, then write.
+const entries = collectTokenEntries(program, packageRoot, root);
+writeTokensManifest({ entries, packageRoot, contractVersion });
+
+// GetImport takes a ClassReference, not a ts.Symbol.
+// GraphValidationError has origin, not node and sourceFile; a registration error has origin, not fileName.
+
+// An AnalysisError is plain data: origin, line and character, no node and no sourceFile. NeoBuildError.analysisErrors holds them.
+// before: error.sourceFile.fileName, error.node.getStart()
+const { origin, line, character } = error; // origin.file, origin.start, origin.length; line and character are 0-based
+
+// new Generator takes the graph and one GeneratorOptions object. Each option has a name; no flag is positional.
+// before: new Generator(graph, false, outputDir, true)
+const generator = new Generator(graph, { outputDir, debugHelpers: true });
+```
