@@ -49,7 +49,7 @@ describe('parent text on a graph with no parent', () => {
   });
 
   it('P5 emits no legacy parent interface', async () => {
-    for (const source of await sources()) expect(source).not.toContain('interface NeoLegacyParent');
+    for (const source of await sources()) expect(source).not.toContain('NeoLegacyParent');
   });
 
   it('P6 emits no legacy resolve loop', async () => {
