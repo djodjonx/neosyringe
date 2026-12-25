@@ -439,10 +439,23 @@ describe('architecture ratchet', () => {
       [at('ofDirect')]: "import type { Direct } from './direct';\nexport let j: Direct;\n",
       [at('local')]: "import type { ts } from './shared/facts';\ntype Own = ts.Node | string;\nexport type { Own };\n",
       [at('ofLocal')]: "import type { Own } from './local';\nexport let k: Own;\n",
+      // A type and a value of one name, in both orders.
+      [at('twins')]: source(
+        "import type * as ts from 'typescript';",
+        'export type Kind = ts.SyntaxKind;',
+        'export const Kind = { a: 1 };',
+        'export const Flags = { b: 2 };',
+        'export type Flags = ts.NodeFlags;',
+      ),
+      [at('ofTypeFirst')]: "import type { Kind } from './twins';\nexport let l: Kind;\n",
+      [at('ofValueFirst')]: "import type { Flags } from './twins';\nexport let m: Flags;\n",
+      [at('everything')]: "export * from 'typescript';\n",
+      [at('wrapper')]: "export * from './everything';\n",
+      [at('ofEverything')]: "import type { Node } from './wrapper';\nexport let n: Node;\n",
     };
     const listed = measure(makeRoot({ ...base, ...takers })).typescriptImports;
-    // A bare `export *` names nothing.
-    const named = Object.keys(takers).filter((file) => file !== at('barrel'));
+    // A bare `export *` names nothing, unless it is one of `typescript` itself.
+    const named = Object.keys(takers).filter((file) => file !== at('barrel') && file !== at('wrapper'));
     expect(listed).toEqual([FACTS, ...named].sort());
   });
 
@@ -469,9 +482,17 @@ describe('architecture ratchet', () => {
         [at('held')]: "import type { Held, Reader, Holder, Many, HeldOrNot } from './holders';\nexport let f: [Held, Reader, Holder, Many, HeldOrNot];\n",
         [`${CORE}/generator/outside.ts`]: "import type { CompilerNode } from '../analyzer/shared/facts';\nexport let g: CompilerNode;\n",
         'packages/unplugin/src/outside.ts': "export type { CompilerNode } from '../../core/src/analyzer/shared/facts';\n",
+        // A port type through a barrel that also has all of `typescript`, at the same level and one module deeper.
+        [at('ports')]: 'export interface Port { readonly id: number }\n',
+        [at('bar')]: "export * from './ports';\nexport * from 'typescript';\n",
+        [at('throughBar')]: "import type { Port } from './bar';\nexport let h: Port;\n",
+        [at('everything')]: "export * from 'typescript';\n",
+        [at('outer')]: "export * from './everything';\nexport * from './ports';\n",
+        [at('throughOuter')]: "import type { Port } from './outer';\nexport let i: Port;\n",
       }),
     );
-    expect(report.typescriptImports).toEqual([at('holders'), FACTS, at('taker')].sort());
+    // `bar` and `everything` import `typescript` themselves.
+    expect(report.typescriptImports).toEqual([at('bar'), at('everything'), at('holders'), FACTS, at('taker')].sort());
   });
 
   it('counts compiler type helper calls', () => {
