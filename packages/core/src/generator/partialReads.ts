@@ -57,11 +57,15 @@ export function withPartialReads(graph: DependencyGraph, containerFile: string |
   return { ...graph, nodes, multiNodes };
 }
 
-/** The classes no import gives and a partial registers: the text that reads each one from the partial, by class id. */
-export function partialClasses(graph: DependencyGraph, typed: boolean): Map<string, string> {
+/**
+ * The classes no import gives and a partial registers: the text that reads each one from the partial, by class id. A class the file
+ * of the container declares, or binds to a name (`bound`), is read by that name.
+ */
+export function partialClasses(graph: DependencyGraph, containerFile: string | undefined, bound: ReadonlyMap<string, string>, typed: boolean): Map<string, string> {
   const texts = new Map<string, string>();
   const note = (reference: ClassReference | undefined, read: PartialRead, key: 'provider' | 'token'): void => {
-    if (!reference?.unimportable || texts.has(reference.id)) return;
+    if (!reference?.unimportable || texts.has(reference.id) || bound.has(reference.id)) return;
+    if (normalizeFile(reference.path) === containerFile) return;
     const text = partialMember(read, key, typed);
     texts.set(reference.id, typed ? `${text} as new (...args: any[]) => unknown` : text);
   };

@@ -401,8 +401,9 @@ export class Generator {
     const imports = new Map<string, string>(); // filePath -> importAliasPrefix
     const defaultExports = indexDefaultExports(retained);
     this.registerDefaultImports(defaultExports, imports);
-    const bindings = { ...bindingsOf(retained, containerFile), partialTexts: partialClasses(retained, this.typed) };
-    const { getImport, getForeignImport, namespaceOf } = this.importResolvers(imports, defaultExports, bindings, containerFile);
+    const names = bindingsOf(retained, containerFile);
+    const partialTexts = this.useDirectSymbolNames ? partialClasses(retained, containerFile, names.bindingById, this.typed) : new Map<string, string>();
+    const { getImport, getForeignImport, namespaceOf } = this.importResolvers(imports, defaultExports, { ...names, partialTexts }, containerFile);
 
     // A type in another file is named through an `import type`, kept in `typeImports` until the import lines
     // are written (after every emitter ran). `exportName` undefined is the whole module (`import type * as`).
@@ -439,7 +440,7 @@ export class Generator {
       return typeAliasOf(reference.file, reference.exportName, reference.name);
     };
     // A class read from its partial is a value of the output, not a name a type can be written with.
-    const nameClass = (reference: ClassReference): string | undefined => (bindings.partialTexts.has(reference.id) ? undefined : getImport(reference));
+    const nameClass = (reference: ClassReference): string | undefined => (partialTexts.has(reference.id) ? undefined : getImport(reference));
     const providerTypes: GetProviderTypes = (node) => providerTypesOf(node.service, nameClass, nameType);
 
     const hoistTypes = hoistedTypes(sourceGraph, providerTypes);
@@ -514,7 +515,7 @@ export class Generator {
         if (bound !== undefined) return bound;
         const declared = normalizeFile(reference.path);
         const partialText = partialTexts.get(reference.id);
-        if (partialText !== undefined && declared !== containerFile) return this.held(nameOf(reference), partialText);
+        if (partialText !== undefined) return this.held(nameOf(reference), partialText);
         if (unboundIds.has(reference.id) && declared !== undefined && declared !== containerFile) {
           return getForeignImport(reference);
         }
