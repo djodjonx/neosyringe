@@ -87,7 +87,7 @@ describe('an ESM project of several files compiled by tsc', () => {
 
   it('writes declaration files another project reads', () => {
     const directory = project(ESM_PROJECT, ESM_OPTIONS);
-    compile(directory);
+    expect(compile(directory).errors).toEqual([]);
     const consumer = `${directory}/consumer.ts`;
     writeFileSync(consumer, `import { container } from './dist/container.js';
 import { Greeter } from './dist/greeter.js';
@@ -95,6 +95,8 @@ import { jobs } from './dist/jobs.js';
 import { Job } from './dist/job.js';
 export const hello: string = container.resolve(Greeter).hello();
 export const now: number = jobs.resolve(Job).clock.now();
+// @ts-expect-error a declaration that types the service as \`any\` accepts this line
+export const wrong: number = container.resolve(Greeter).hello();
 `);
     const program = ts.createProgram([consumer], {
       target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext, strict: true, noEmit: true, types: [],
