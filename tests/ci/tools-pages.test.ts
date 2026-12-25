@@ -196,6 +196,35 @@ describe('Tools pages (#184)', () => {
     expect(second).not.toContain('.vsix');
   });
 
+  it('the editor page and the LSP README install the package they set up', () => {
+    const { name } = JSON.parse(read('packages/lsp/package.json')) as { name: string };
+    for (const [file, heading] of [[EDITOR, '## Set up'], ['packages/lsp/README.md', '## Setup']] as const) {
+      const setUp = commands(sectionOf(read(file), heading));
+      const installed = setUp.indexOf(`npm install -D ${name}`);
+      expect(installed, `${file} installs ${name}`).toBeGreaterThanOrEqual(0);
+      expect(setUp.findIndex((line) => line.includes(`{ "name": "${name}" }`)), `${file} names it after`).toBeGreaterThan(installed);
+    }
+  });
+
+  it('Installation lists the packages of the CLI and the editor, with their page', () => {
+    const packages = sectionOf(read('docs/guide/installation.md'), '## Packages');
+    for (const [folder, link] of [['cli', '/tools/cli'], ['lsp', '/tools/editor']] as const) {
+      const { name } = JSON.parse(read(`packages/${folder}/package.json`)) as { name: string };
+      const rows = packages.split('\n').filter((line) => line.startsWith(`| \`${name}\` |`));
+      expect(rows, name).toHaveLength(1);
+      expect(rows[0], name).toContain(`](${link})`);
+    }
+  });
+
+  it('the editor plugin and the extension say to keep one of them', () => {
+    for (const [file, other] of [[EDITOR, '/tools/graph#vs-code-extension'], [README, 'tools/editor']] as const) {
+      const said = read(file).split('\n').filter((line) => line.includes('twice'));
+      expect(said, file).toHaveLength(1);
+      expect(said[0], file).toContain(other);
+      expect(said[0], file).toMatch(/one of them/i);
+    }
+  });
+
   it('tools/cli lists no flag in a table', () => {
     const rows = proseLines(read(CLI)).filter((entry: { text: string }) => entry.text.trimStart().startsWith('|'));
     expect(rows.filter((entry: { text: string }) => /(?<![\w-])--[a-z]/.test(entry.text))).toEqual([]);
