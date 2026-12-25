@@ -36,8 +36,8 @@ const H2: Record<(typeof PAGES)[number], string[]> = {
 /** The files of an example that a page includes, by page. */
 const INCLUDED: Record<(typeof PAGES)[number], string[]> = {
   vite: ['vite/vite.config.ts', 'vite/package.json', 'vite/run.mjs', 'vite/index.html', 'vite/tsconfig.json'],
-  rollup: ['rollup/rollup.config.js', 'rollup/package.json', 'rolldown/rolldown.config.js', 'rolldown/package.json'],
-  webpack: ['webpack/webpack.config.js', 'webpack/package.json', 'rspack/rspack.config.js', 'rspack/package.json'],
+  rollup: ['rollup/rollup.config.js', 'rollup/package.json', 'rollup/tsconfig.json', 'rolldown/rolldown.config.js', 'rolldown/package.json'],
+  webpack: ['webpack/webpack.config.js', 'webpack/package.json', 'webpack/tsconfig.json', 'webpack/build.js', 'rspack/rspack.config.js', 'rspack/package.json', 'rspack/build.js'],
   esbuild: ['esbuild/esbuild.config.js', 'esbuild/package.json', 'esbuild/tsconfig.json'],
   tsc: ['tsc/tsconfig.json', 'tsc/package.json', 'tsc/prepare.mjs'],
 };
@@ -377,17 +377,37 @@ function providedVersions(): Record<string, string> {
 
 /**
  * A project of the files the page includes and no other file of its example, with the sources of the quick start in the folder
- * the page names (`src` while it names none), in `pages/<folder>` of the workspace.
+ * the page names (`src` while it names none), in `pages/<folder>` of the workspace. `example` is the second toolchain of a page:
+ * it keeps the `tsconfig.json` the page shows for the first one.
  */
-function projectOfPage(name: 'vite' | 'esbuild', folder: string = name): string {
+function projectOfPage(name: 'vite' | 'esbuild' | 'rollup' | 'webpack', folder: string = name, example: string = name): string {
   installWorkspaceOnce();
   const project = path.join(ws, 'pages', folder);
   for (const target of includesOf(page(name))) {
     const file = includeFile(target, root);
-    cpSync(file, path.join(project, path.relative(path.join(root, SETUP, name), file)));
+    const shown = path.relative(path.join(root, SETUP), file).split(path.sep);
+    if (shown[0] === example || shown[1] === 'tsconfig.json') cpSync(file, path.join(project, ...shown.slice(1)));
   }
   cpSync(path.join(root, BASE), path.join(project, sourcesFoldersOf(page(name))[0] ?? 'src'), { recursive: true });
   return project;
+}
+
+/** The lines of an included file: the whole file, or its region, as VitePress shows it. */
+function shownText(target: string): string {
+  const [file = '', region] = target.split('#');
+  const text = readFileSync(includeFile(file, root), 'utf8');
+  if (region === undefined) return text;
+  return new RegExp(`// #region ${region}\\n([\\s\\S]*?)// #endregion ${region}\\n`).exec(text)?.[1] ?? '';
+}
+
+/** The files a page shows under a line that is their path (`` `src/main.ts`: ``), by path. */
+function namedFilesOf(markdown: string): Record<string, string> {
+  return Object.fromEntries([...markdown.matchAll(/^`([^`\n]+)`:\n\n<<< (\S+)$/gm)].map((match) => [match[1] ?? '', shownText(match[2] ?? '')]));
+}
+
+/** The lines of the shell blocks of a page, in order. */
+function commandsOf(markdown: string): string[] {
+  return [...markdown.matchAll(/^```bash\n([\s\S]*?)^```$/gm)].flatMap((match) => (match[1] ?? '').trimEnd().split('\n'));
 }
 
 /** `npm run build` and `npm start` in `project`, as the page writes them, and the line of the container. */
@@ -518,6 +538,8 @@ describe('setup examples', () => {
       ['vite', 'vite/tsconfig.json'],
       ['vite', 'vite/index.html'],
       ['esbuild', 'esbuild/tsconfig.json'],
+      ['rollup', 'rollup/tsconfig.json'],
+      ['webpack', 'webpack/tsconfig.json'],
     ] as const;
     for (const [name, file] of needed) {
       const include = `<<< @/../${SETUP}/${file}`;
@@ -529,24 +551,24 @@ describe('setup examples', () => {
   });
 
   it('each setup page shows its tsconfig and names its sources folder', () => {
-    for (const name of ['vite', 'esbuild'] as const) {
+    for (const name of ['vite', 'esbuild', 'rollup', 'webpack'] as const) {
       expect(includesOf(page(name)), name).toContain(`@/../${SETUP}/${name}/tsconfig.json`);
       expect(sourcesFoldersOf(page(name)), name).toEqual(['src']);
     }
   });
 
   it('each setup page says the tsc init file does not fit', () => {
-    for (const name of ['vite', 'esbuild'] as const) {
+    // On webpack the file fits: the package is CommonJS, so TypeScript asks no extension of an import.
+    for (const name of ['vite', 'esbuild', 'rollup'] as const) {
       const said = sentencesOf(page(name)).filter((sentence) => sentence.includes('`tsc --init`') && sentence.includes('does not fit'));
       expect(said, name).toHaveLength(1);
     }
   });
 
-  it('the quick start links the tsconfig of the Vite page', () => {
-    const said = sentencesOf(read('docs/guide/quick-start.md')).filter((sentence) => sentence.includes('`tsconfig.json`'));
-    expect(said).toHaveLength(1);
-    expect(said[0]).toContain('](/guide/setup/vite#configure)');
-    expect(includesOf(sectionOf(page('vite'), 'Configure'))).toContain(`@/../${SETUP}/vite/tsconfig.json`);
+  it('the quick start shows the tsconfig of the Vite page', () => {
+    const include = `@/../${SETUP}/vite/tsconfig.json`;
+    expect(includesOf(read('docs/guide/quick-start.md'))).toContain(include);
+    expect(includesOf(sectionOf(page('vite'), 'Configure'))).toContain(include);
   });
 
   it('page limits', () => {
@@ -614,6 +636,39 @@ describe('setup examples', () => {
 
   it('each example page builds from the files it shows: esbuild', () => {
     buildsAndStarts('esbuild', projectOfPage('esbuild'));
+  }, 20 * BUILD_TIMEOUT);
+
+  it('each example page builds from the files it shows: Rollup and Rolldown', () => {
+    buildsAndStarts('rollup', projectOfPage('rollup'));
+    buildsAndStarts('rolldown', projectOfPage('rollup', 'rolldown', 'rolldown'));
+  }, 20 * BUILD_TIMEOUT);
+
+  it('each example page builds from the files it shows: webpack and Rspack', () => {
+    buildsAndStarts('webpack', projectOfPage('webpack'));
+    buildsAndStarts('rspack', projectOfPage('webpack', 'rspack', 'rspack'));
+  }, 20 * BUILD_TIMEOUT);
+
+  // The page alone, in an empty folder: its files at the paths it names, its commands in their order. The install lines are read,
+  // not run: the workspace holds the packed packages.
+  it('the quick start page builds and runs from the files it shows', () => {
+    const markdown = read('docs/guide/quick-start.md');
+    installWorkspaceOnce();
+    const project = path.join(ws, 'pages/quick-start');
+    mkdirSync(project, { recursive: true });
+    for (const [file, text] of Object.entries(namedFilesOf(markdown))) write(path.join(project, file), text);
+
+    const commands = commandsOf(markdown);
+    const installed = commands.filter((command) => command.startsWith('npm install')).flatMap((command) => command.split(/\s+/).slice(2));
+    expect(installed.filter((word) => !word.startsWith('-')).sort()).toEqual(['@djodjonx/neosyringe', '@djodjonx/neosyringe-plugin', 'typescript', 'vite']);
+
+    const outputs = commands.filter((command) => !command.startsWith('npm install')).map((command) => {
+      const [tool = '', ...args] = command.split(/\s+/);
+      const ran = run(tool, args, project, { npm_config_offline: 'true' });
+      expect(ran.status, `${command}\n${ran.stdout}\n${ran.stderr}`).toBe(0);
+      return ran.stdout;
+    });
+    expect(outputs.at(-1), 'the last command prints the line of the container').toContain(ANSWER);
+    expect(markdown, 'the page says what it prints').toContain(`\`${ANSWER}\``);
   }, 20 * BUILD_TIMEOUT);
 
   // Two builds of the tsc example. The first is the ts-patch build, in a workspace of its own whose `typescript` is the one of the
