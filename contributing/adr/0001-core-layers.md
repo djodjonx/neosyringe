@@ -78,6 +78,15 @@ Run-time loads feed the typescript rule only, not the layer rules or the cycles:
 Not seen: any other form of load or read (a later assignment of the loader, a loader passed around or wrapped), a
 computed specifier, and reflective reads (`Reflect.get`, element access).
 
+The `analyzer` layer has a second typescript rule. A file of this layer that names a compiler type through another module
+is listed too: a re-export (plain, renamed, chained, `export *`, `import type`, a namespace, `import('./x').T`) or an
+exported alias that is a compiler type or a union with one as a member. A file that takes only a port type or another
+name from such a module is not listed. A bare `export *` names nothing. Outside `analyzer` only the direct rule counts.
+A module is followed by a relative specifier only.
+
+Not seen by this rule: an object, function, array or interface type that only holds a compiler type (even in a union), an
+intersection or a generic alias of one, a module reached by a package name, and a dynamic `import()`.
+
 `architecture/map.json`: `record` (path of this record), `layers[]` (`name`, `paths`, `imports`, lowest first),
 `typescript.allowed` (files or folders), `hosts` (`packages`, `corePackage`, `corePublic`: sub-path -> core file).
 
@@ -85,7 +94,8 @@ Report (`measure(root)`, printed by `--json`, stored sorted in `architecture/bas
 
 - `layerViolations`: `{from, to, rule}`, `rule` is `<layer> -> <layer>` (a side in no layer reads `unlayered`),
   `host -> core internals` or `package -> package by path`.
-- `typescriptImports`, `unlayeredFiles`: files.
+- `typescriptImports`, `unlayeredFiles`: files. The guards on direct imports (`directTypescriptImports(root)`) read the
+  direct rule alone.
 - `globalCompilerReads`: `TSContext.ts` property reads (the class imported from `TSContext.ts` or from
   `@djodjonx/neosyringe-core/context`, local alias followed), and each destructuring that takes `ts` out of it
   (`const { ts } = TSContext`, `({ ts: compiler } = TSContext)`), one read each. `ambientRootReads`: `projectRoot`,
@@ -94,6 +104,11 @@ Report (`measure(root)`, printed by `--json`, stored sorted in `architecture/bas
 - `casts.analyzer`: the type assertions of the files of the `analyzer` layer, `x as T` and `<T>x` whose `T` is not
   `const`. A nested assertion counts once per level. `as const`, `<const>`, `satisfies` and `!` do not count. The other
   layers are not counted: `analyzer/index.ts` is in `bindings`.
+- `casts.analyzerHelpers`: one per call, in the `analyzer` layer, of a helper whose type argument names a compiler type.
+  A helper is found by its shape, whatever its name: a top-level function that asserts to its own type parameter (`T`,
+  `T | undefined`, `readonly T[]`). It is followed through imports, their aliases and re-exports. Not seen: a declared type
+  that only holds a compiler type (written inline, the compiler type is named and counts), a type argument left to inference, a type argument that is itself a type parameter or a
+  type declared inside a function, a method, and a helper passed around as a value.
 - `longFiles`: more than 900 lines, counted as `wc -l` counts, plus a last line with no newline. `{file, lines}`, from the
   same scan as `longFunctions`: all packages, no test and no declaration file.
 - `longFunctions`: more than 100 lines, from the first token (JSDoc and trivia out, decorators in) to the end.

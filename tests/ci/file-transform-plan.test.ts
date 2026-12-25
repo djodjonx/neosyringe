@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { measure, type ArchitectureReport } from '../../scripts/ci/lib/architecture.mjs';
+import { directTypescriptImports, measure, type ArchitectureReport } from '../../scripts/ci/lib/architecture.mjs';
 import { recordOf } from './helpers/json';
 
 // Acceptance line -> test:
@@ -87,9 +87,11 @@ describe('file transform plan', () => {
     const measured = measure(root);
     const baseReport = base as unknown as ArchitectureReport;
     const storedReport = stored as unknown as ArchitectureReport;
+    // The base predates the re-export rule of the analyzer: a new entry is a new direct import.
+    const direct = directTypescriptImports(root);
 
     for (const [label, report] of [['baseline.json', storedReport], ['measure()', measured]] as const) {
-      expect(report.typescriptImports.filter((file) => !baseReport.typescriptImports.includes(file)), `${label}: new typescriptImports`).toEqual([]);
+      expect(report.typescriptImports.filter((file) => direct.includes(file) && !baseReport.typescriptImports.includes(file)), `${label}: new typescriptImports`).toEqual([]);
       expect(report.unlayeredFiles.filter((file) => !baseReport.unlayeredFiles.includes(file)), `${label}: new unlayeredFiles`).toEqual([]);
       expect(report.layerViolations, `${label}: layerViolations`).toEqual([]);
       const longer = report.longFunctions.filter((entry) => {

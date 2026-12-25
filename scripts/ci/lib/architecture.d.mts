@@ -38,11 +38,24 @@ export type CompilerSurface = Record<string, Record<string, Record<string, numbe
 
 export interface ArchitectureReport {
   layerViolations: LayerViolation[];
+  /**
+   * The files that import or load `typescript` themselves, and each file of the `analyzer` layer that names a compiler
+   * type through another module: a re-export or an exported alias that is a compiler type or a union with one as a
+   * member. Not seen: an object, function, array or interface type that only holds a compiler type, a module reached by
+   * a package name or a dynamic `import()`.
+   */
   typescriptImports: string[];
   unlayeredFiles: string[];
   globalCompilerReads: number;
   ambientRootReads: number;
-  casts: { analyzer: number };
+  /**
+   * `analyzer`: the type assertions of the `analyzer` layer. `analyzerHelpers` (`casts.analyzerHelpers`): the calls
+   * there of a helper whose type argument names a compiler type. A helper is a top-level function that asserts to its own
+   * type parameter, whatever its name, followed through import aliases. Not seen: a declared type that only holds a
+   * compiler type, a type argument left to inference or that is a type parameter, a method, a helper passed around as a
+   * value.
+   */
+  casts: { analyzer: number; analyzerHelpers: number };
   longFiles: LongFile[];
   longFunctions: LongFunction[];
   wideFunctions: WideFunction[];
@@ -53,6 +66,8 @@ export interface ArchitectureReport {
 }
 
 export function measure(root: string): ArchitectureReport;
+/** The direct rule alone: the files, outside the places the map allows, that import or load `typescript` themselves. */
+export function directTypescriptImports(root: string): string[];
 export function check(report: ArchitectureReport, baseline: ArchitectureReport): string[];
 export function checkRecord(root: string): string[];
 export function formatSurface(surface: CompilerSurface): string;

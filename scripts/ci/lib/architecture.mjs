@@ -16,8 +16,22 @@
 // read is a `TSContext.ts` property access or a destructuring that takes `ts`.
 // Not seen: any other form of load or read, a computed specifier, reflective reads.
 //
+// `typescriptImports` lists a file that imports or loads `typescript` itself. In the `analyzer` layer it also lists a
+// file that names a compiler type through another module: a re-export (plain, renamed, chained, `export *`,
+// `import type`, a namespace, `import('./x').T`) or an exported alias that is a compiler type or a union with one as a
+// member. A module is followed by a relative specifier only. Outside `analyzer` the direct rule stays.
+// Not seen: an object, function, array or interface type that only holds a compiler type, an intersection or a generic
+// alias of one, a bare `export *` (it names nothing), a module reached by a package name or a dynamic `import()`.
+//
 // `casts.analyzer` counts the type assertions of the files of the `analyzer` layer: `x as T` and `<T>x` whose `T` is not
 // `const`, nested ones each. `satisfies` and `!` are not assertions.
+//
+// `casts.analyzerHelpers` counts the calls, in the `analyzer` layer, of a helper whose type argument names a compiler
+// type. A helper is found by its shape, whatever its name: a top-level function that asserts to its own type parameter
+// (`x as T`, `T | undefined`, `readonly T[]`). It is followed through imports, their aliases and re-exports.
+// Not seen: a type argument left to inference, a type argument that is itself a type parameter or a type declared
+// inside a function, a declared type that only holds a compiler type (written inline, the compiler type is named and
+// counts), a method, and a helper passed around as a value.
 //
 // `testImports` counts, per test folder, the files that import another package's source by path. A test folder is
 // `packages/<name>/tests` or `tests/<name>`; its `.ts .tsx .mts .cts .js .mjs .cjs` files are read, helpers included,
@@ -28,6 +42,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import * as ts from 'typescript';
+import { compilerTypes, isTypescriptSpecifier } from './architecture-compiler-types.mjs';
 
 const TS_CONTEXT = 'packages/core/src/TSContext.ts';
 const AMBIENT_MEMBERS = new Set(['projectRoot', 'knownProjectRoot', 'runWithProjectRoot']);
@@ -142,7 +157,19 @@ function resolveRelative(from, specifier, fileSet) {
   return candidates.find((candidate) => fileSet.has(candidate)) ?? null;
 }
 
-const isTypescriptSpecifier = (specifier) => specifier === 'typescript' || specifier.startsWith('typescript/');
+const parseSource = (file, text) => ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+
+/** The file imports or loads `typescript` itself. */
+const importsTypescriptItself = (sourceFile) => loadsTypescript(sourceFile) || moduleSpecifiers(sourceFile).some(isTypescriptSpecifier);
+
+const mayImportTypescript = (map, file) => map.typescript.allowed.some((place) => underPath(file, place));
+
+/** The files, outside the places the map allows, that import or load `typescript` themselves, sorted. */
+export function directTypescriptImports(root) {
+  const map = readMap(root);
+  return scanSources(root).filter((file) => !mayImportTypescript(map, file)
+    && importsTypescriptItself(parseSource(file, readFileSync(path.join(root, file), 'utf8'))));
+}
 
 function packageOf(file) {
   return file.split('/')[1];
@@ -484,27 +511,30 @@ export function measure(root) {
   const edgesByPackage = new Map();
   let globalCompilerReads = 0;
   let ambientRootReads = 0;
-  const casts = { analyzer: 0 };
+  const casts = { analyzer: 0, analyzerHelpers: 0 };
+  const parsed = new Map();
+  const sourceOf = (file) => {
+    if (!parsed.has(file)) parsed.set(file, parseSource(file, readFileSync(path.join(root, file), 'utf8')));
+    return parsed.get(file);
+  };
+  const types = compilerTypes(sourceOf, (from, specifier) => (specifier.startsWith('.') ? resolveRelative(from, specifier, fileSet) : null));
 
   for (const file of files) {
     const text = readFileSync(path.join(root, file), 'utf8');
     const lines = lineCount(text);
     if (lines > MAX_FILE_LINES) longFiles.push({ file, lines });
-    const sourceFile = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const sourceFile = sourceOf(file);
     const pack = packageOf(file);
     const isCore = pack === 'core';
     const isHost = map.hosts.packages.includes(pack);
     const layer = isCore ? layerOf(map, file) : null;
     if (isCore && !layer) unlayeredFiles.push(file);
 
-    let importsTypescript = loadsTypescript(sourceFile);
     // Targets of the path rule: two spellings of one module are one entry.
     const byPath = new Set();
     // One edge per imported module, however many statements import it.
     for (const specifier of new Set(moduleSpecifiers(sourceFile))) {
-      if (isTypescriptSpecifier(specifier)) {
-        importsTypescript = true;
-      } else if (specifier.startsWith('.')) {
+      if (specifier.startsWith('.')) {
         const target = resolveRelative(file, specifier, fileSet);
         const reached = target ?? relativePath(file, specifier);
         const coreInternals = isHost && target !== null && packageOf(target) === 'core' && !publicFiles.has(target);
@@ -531,12 +561,17 @@ export function measure(root) {
       }
     }
     for (const to of byPath) layerViolations.push({ from: file, to, rule: 'package -> package by path' });
-    if (importsTypescript && !map.typescript.allowed.some((place) => underPath(file, place))) typescriptImports.push(file);
+    const namesCompiler = importsTypescriptItself(sourceFile)
+      || (layer?.name === 'analyzer' && types.namesCompilerThroughModules(file));
+    if (namesCompiler && !mayImportTypescript(map, file)) typescriptImports.push(file);
 
     const reads = contextReads(contextNames(file, sourceFile, map, fileSet), sourceFile);
     globalCompilerReads += reads.global;
     ambientRootReads += reads.ambient;
-    if (layer?.name === 'analyzer') casts.analyzer += assertionsOf(sourceFile);
+    if (layer?.name === 'analyzer') {
+      casts.analyzer += assertionsOf(sourceFile);
+      casts.analyzerHelpers += types.compilerHelperCalls(file);
+    }
 
     const sizes = functionSizes(file, sourceFile);
     longFunctions.push(...sizes.long);
@@ -591,6 +626,7 @@ const COUNTERS = {
   globalCompilerReads: (report) => report.globalCompilerReads,
   ambientRootReads: (report) => report.ambientRootReads,
   'casts.analyzer': (report) => report.casts?.analyzer,
+  'casts.analyzerHelpers': (report) => report.casts?.analyzerHelpers,
 };
 
 function tally(entries, key) {
