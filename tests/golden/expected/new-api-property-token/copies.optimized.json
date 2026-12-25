@@ -1,14 +1,14 @@
 [
   {
-    "generatedStart": 2601,
+    "generatedStart": 127,
+    "sourceFile": "sources/new-api-property-token/property-token.ts",
+    "sourceStart": 547,
+    "length": 4
+  },
+  {
+    "generatedStart": 2878,
     "sourceFile": "sources/new-api-property-token/property-token.ts",
     "sourceStart": 480,
     "length": 31
-  },
-  {
-    "generatedStart": 3188,
-    "sourceFile": "sources/new-api-property-token/property-token.ts",
-    "sourceStart": 583,
-    "length": 10
   }
 ]

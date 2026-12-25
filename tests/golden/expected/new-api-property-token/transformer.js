@@ -24,6 +24,7 @@ class ApiService {
 }
 const apiUrl = "PropertyToken:ApiService.apiUrl_9f0ec228";
 const timeout = "PropertyToken:ApiService.timeout_aa2acf96";
+const __neoCapture_Container_16a7219e_1 = 5000;
 class NeoServiceNotFoundError_a289110f4f1c69fcf74a79fe extends Error {
     constructor(msg) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
@@ -38,7 +39,7 @@ class NeoContainer_a289110f4f1c69fcf74a79fe {
     resolveListeners = NeoContainer_a289110f4f1c69fcf74a79fe.__neoNoListeners;
     _failure;
     _closed = false;
-    _borrowed = undefined;
+    _borrowed = new WeakSet(((__neoSeeds) => __neoSeeds.filter((__neoHeld) => (typeof __neoHeld === 'object' && __neoHeld !== null) || typeof __neoHeld === 'function'))([__neoCapture_Container_16a7219e_1]));
     _neoBorrow(__neoHeld) {
         if (typeof __neoHeld === 'function' || (typeof __neoHeld === 'object' && __neoHeld !== null)) {
             if (this._borrowed === undefined)
@@ -59,14 +60,7 @@ class NeoContainer_a289110f4f1c69fcf74a79fe {
         return __neoResult;
     }
     $P() {
-        const userFactory = () => 5000;
-        const __neoResult = userFactory();
-        if (__neoResult instanceof Promise) {
-            const __neoRefused = new Error('NEO_FACTORY_RETURNED_PROMISE: factory ' + "PropertyToken:ApiService.timeout" + ' returned a promise, but the build does not flag it async: write the provider async or declare its return type Promise<T>');
-            __neoRefused.code = 'NEO_FACTORY_RETURNED_PROMISE';
-            throw __neoRefused;
-        }
-        return __neoResult;
+        return __neoCapture_Container_16a7219e_1;
     }
     // -- Accessors --
     $a() {
@@ -87,6 +81,7 @@ class NeoContainer_a289110f4f1c69fcf74a79fe {
         else {
             __neoValue = this.$P();
             this.instances.set("PropertyToken:ApiService.timeout_aa2acf96", __neoValue);
+            this._neoBorrow(__neoValue);
         }
         this.notifyResolve("PropertyToken:ApiService.timeout_aa2acf96", __neoValue);
         return __neoValue;
@@ -222,20 +217,6 @@ class NeoContainer_a289110f4f1c69fcf74a79fe {
         const __neoLost = [];
         let __neoK;
         const __neoPending = [];
-        try {
-            const __neoG = this._neoTake(__neoK = "PropertyToken:ApiService.timeout_aa2acf96", __neoSeen);
-            if (__neoG !== __neoSeen) {
-                const __neoD = this._neoDisposer(__neoG);
-                if (__neoD) {
-                    const __neoR = __neoD();
-                    if (__neoR)
-                        this._neoPend(__neoR, __neoPending, __neoK);
-                }
-            }
-        }
-        catch (__neoE) {
-            this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK);
-        }
         try {
             const __neoG = this._neoTake(__neoK = "PropertyToken:ApiService.apiUrl_9f0ec228", __neoSeen);
             if (__neoG !== __neoSeen) {

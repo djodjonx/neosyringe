@@ -52,10 +52,9 @@ const errorsOf = (declarations: string, registrations: string): Seen[] =>
   errorsOfFiles({ 'src/container.ts': container(declarations, registrations) });
 
 const propertyFix = (owner: string, param: string): string =>
-  `Register useProperty(${owner}, '${param}') with a factory that returns the value, not useValue: ` +
-  `{ token: useProperty(${owner}, '${param}'), useFactory: true, dependencies: [], provider: () => value }.`;
+  `Register useProperty(${owner}, '${param}') with its value: { token: useProperty(${owner}, '${param}'), useValue: value }.`;
 
-const unnamedFix = (param: string): string => `Declare the class with a name, then use a property token for '${param}' with a factory.`;
+const unnamedFix = (param: string): string => `Declare the class with a name, then use a property token for '${param}' with useValue.`;
 
 const arrayFix = (owner: string, param: string): string =>
   `Register each element for '${param}' with multi: true, then register '${owner}' under the same token with a factory ` +
@@ -174,9 +173,9 @@ describe('a parameter nothing provides', () => {
     ];
     for (const [declarations, registration] of properties) {
       const [before] = errorsOf(declarations, registration);
-      const advised = /\{ token: useProperty\(.*provider: \(\) => value \}/.exec(before?.fix ?? '')?.[0];
+      const advised = /\{ token: useProperty\(.*useValue: value \}/.exec(before?.fix ?? '')?.[0];
       expect(advised, `${declarations}: ${before?.fix}`).toBeDefined();
-      const applied = advised!.replace('() => value', '() => null as never');
+      const applied = advised!.replace('useValue: value', 'useValue: null as never');
       expect(errorsOf(declarations, `${applied}, ${registration}`), declarations).toEqual([]);
     }
 
@@ -353,8 +352,7 @@ describe('a class exported as default', () => {
 describe('the fix of each reason', () => {
   it('Fix lines', () => {
     const property =
-      'Register a property token for the parameter with a factory that returns the value, not useValue: ' +
-      "{ token: useProperty(Class, 'parameter'), useFactory: true, dependencies: [], provider: () => value }.";
+      "Register a property token for the parameter with its value: { token: useProperty(Class, 'parameter'), useValue: value }.";
     const object =
       'Declare an interface for the type of the parameter, type the parameter with it and register it with useInterface<T>(). ' +
       'For an array, do so for the element: register it with multi: true and give the class a factory whose dependencies hold { all: ... }.';

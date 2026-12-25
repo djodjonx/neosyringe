@@ -15,7 +15,7 @@ export const container = defineBuilderConfig({
   name: 'PropertyTokenApp',
   injections: [
     { token: apiUrl, useFactory: true, dependencies: [], provider: () => 'https://api.example.com' },
-    { token: timeout, useFactory: true, dependencies: [], provider: () => 5000 },
+    { token: timeout, useValue: 5000 },
     { token: ApiService },
   ],
 });
