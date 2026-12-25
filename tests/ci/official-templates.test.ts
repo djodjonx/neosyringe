@@ -138,9 +138,9 @@ describe('official templates', () => {
         // Every platform binding too: the lockfile written on one system installs on the CI.
         expect(Object.keys(record(entry.optionalDependencies)).filter((name) => !names.has(name)), `${project}: ${key}`).toEqual([]);
         if (nameOf(key).startsWith(PRODUCT) || entry.inBundle === true) continue;
-        expect(entry.version, `${project}: ${key}`).toMatch(/^\d+\./);
-        expect(entry.resolved, `${project}: ${key}`).toMatch(/^https:\/\/registry\.npmjs\.org\//);
-        expect(entry.integrity, `${project}: ${key}`).toMatch(/^sha(1|512)-/);
+        expect(entry.version, `${project}: ${key}`).toEqual(expect.stringMatching(/^\d+\./));
+        expect(entry.resolved, `${project}: ${key}`).toEqual(expect.stringMatching(/^https:\/\/registry\.npmjs\.org\//));
+        expect(entry.integrity, `${project}: ${key}`).toEqual(expect.stringMatching(/^sha(1|512)-/));
       }
     }
   });
