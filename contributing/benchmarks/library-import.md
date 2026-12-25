@@ -23,19 +23,19 @@ resolution loaded every file of the library.
 | before | 7.1.2 | first | 5 | 2120 |
 | before | 7.1.2 | unedited | 5 | 2176 |
 | before | 7.1.2 | edited | 5 | 2460 |
-| after | 6.0.3 | first | 5 | 454 |
-| after | 6.0.3 | unedited | 5 | 88 |
-| after | 6.0.3 | edited | 5 | 88 |
-| after | 7.1.2 | first | 5 | 435 |
-| after | 7.1.2 | unedited | 5 | 210 |
-| after | 7.1.2 | edited | 5 | 195 |
+| after | 6.0.3 | first | 5 | 302 |
+| after | 6.0.3 | unedited | 5 | 56 |
+| after | 6.0.3 | edited | 5 | 51 |
+| after | 7.1.2 | first | 5 | 343 |
+| after | 7.1.2 | unedited | 5 | 174 |
+| after | 7.1.2 | edited | 5 | 166 |
 
 ## 7.1.2 over 6.0.3, after
 
 | build | ratio | limit |
 | --- | --- | --- |
-| first | 0.96 | 2 |
-| unedited | 2.39 | 4 |
-| edited | 2.22 | 4 |
+| first | 1.14 | 2 |
+| unedited | 3.11 | 4 |
+| edited | 3.25 | 4 |
 
-The first build on 6.0.3 reads 334 ms before and 454 ms after, on one series each.
+The `before` and `after` rows come from two sessions on the shared machine.
