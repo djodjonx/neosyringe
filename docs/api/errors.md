@@ -341,7 +341,7 @@ NEO_TOKEN_UNSUPPORTED: unresolved-import "<specifier>" at <file>:<line>:<column>
 
 When the compiler reports nothing at the import (`@ts-ignore`), the reason is one sentence that names `module` and `moduleResolution` of the tsconfig.
 
-A constructor parameter that takes a class of the parent container is refused when generated code cannot import that class: its module does not export it as a value.
+A constructor parameter, a factory dependency or a `useExisting` alias that takes a class of the parent container is refused when generated code cannot import that class: its module does not export it as a value.
 
 ```text
 NEO_TOKEN_UNSUPPORTED: constructor parameter '<name>' of '<class>' takes '<token>', a class of the parent container that generated code cannot import: its module does not export it as a value. Export '<token>' from its module, or register it in the parent under useInterface<T>().

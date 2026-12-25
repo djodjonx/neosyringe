@@ -4,6 +4,13 @@ What changes in your code in this release, and what you do. Coming from tsyringe
 
 Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github.com/djodjonx/neosyringe/blob/main/packages/neosyringe/CHANGELOG.md), [core](https://github.com/djodjonx/neosyringe/blob/main/packages/core/CHANGELOG.md), [plugin](https://github.com/djodjonx/neosyringe/blob/main/packages/unplugin/CHANGELOG.md), [cli](https://github.com/djodjonx/neosyringe/blob/main/packages/cli/CHANGELOG.md), [lsp](https://github.com/djodjonx/neosyringe/blob/main/packages/lsp/CHANGELOG.md).
 
+## Next release
+
+```text
+# A class of a parent container that its module exports as a type only fails the build: NEO_TOKEN_UNSUPPORTED.
+# Export it as a value, or register it in the parent under useInterface<T>().
+```
+
 ## 0.5 → 0.6
 
 Upgrade runtime and plugin together, on Node 22.12+. Now refused:
@@ -56,7 +63,7 @@ Upgrade runtime and plugin together: neosyringe 0.5.0 with plugin 0.8.0.
 
 See the [table of breaking changes](https://github.com/djodjonx/neosyringe/blob/main/contributing/release/breaking-changes.md).
 
-## Before and after
+## Example
 
 Both build one graph. They give the same values. The changes: `dependencies: [Database]`, and `await` on `override` and `clearOverrides`.
 
