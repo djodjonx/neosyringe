@@ -342,7 +342,11 @@ export const container = defineBuilderConfig({ name: 'C', useContainer: parent, 
 export const run = () => container.resolve(Repo).secret.text;
 `,
     };
-    const answer = await outcome(files).catch((error: unknown) => String(error));
-    expect(answer).toContain("NEO_TOKEN_UNSUPPORTED: constructor parameter 'secret' of 'Repo' takes 'Secret', a class of the parent container that generated code cannot import");
+    type Refused = Error & { analysisErrors?: { code?: string; message: string; line: number; origin: { file: string } }[] };
+    const failure = await bundle(files, false).then(() => undefined, (error: unknown) => error as Refused);
+    const registration = files['container.ts'].split('\n').findIndex((line) => line.includes('{ token: Repo }'));
+    expect(failure?.analysisErrors?.map((error) => ({ code: error.code, file: path.basename(error.origin.file), line: error.line })))
+      .toEqual([{ code: 'NEO_TOKEN_UNSUPPORTED', file: 'container.ts', line: registration }]);
+    expect(failure?.analysisErrors?.[0]?.message).toContain("NEO_TOKEN_UNSUPPORTED: constructor parameter 'secret' of 'Repo' takes 'Secret', a class of the parent container that generated code cannot import");
   });
 });
