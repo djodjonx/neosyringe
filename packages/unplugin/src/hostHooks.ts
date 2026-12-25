@@ -306,7 +306,20 @@ function watchConfiguration(host: PluginHost, context: TransformHost): void {
   for (const file of files) context?.addWatchFile?.(canonicalPath(file));
 }
 
-/** The compilation of a module that carries a marker. A failure watches the configuration. */
+/**
+ * What a module that failed was read from: the configuration, and the files of its container. The bundler follows no import of
+ * it, so it knows none of these files, and an edit of one of them would not build the module again.
+ */
+function watchFailed(host: PluginHost, context: TransformHost, id: string, environment: string | undefined, moduleName?: string): void {
+  watchConfiguration(host, context);
+  try {
+    recordDependencies(host, context, id, environment, moduleName);
+  } catch {
+    // A configuration that does not read names no chain, and a compiler process that ended no file. The first error is the one to report.
+  }
+}
+
+/** The compilation of a module that carries a marker. A failure watches what the module is read from. */
 function compileFile(
   host: PluginHost,
   context: TransformHost,
@@ -339,7 +352,7 @@ function compileFile(
   try {
     return compile();
   } catch (error) {
-    watchConfiguration(host, context);
+    watchFailed(host, context, component?.id ?? id, file.environment, component && id);
     throw error;
   }
 }
