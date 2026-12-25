@@ -65,7 +65,7 @@ export function buildContainer() {
 NEO_FACTORY_DEPENDENCIES_REQUIRED: factory 'IConfig' requires a dependencies list.
 ```
 
-**Cause**: A factory has no `dependencies` list in strict validation. In `compatible` it is a warning (the factory is opaque).
+**Cause**: A factory has no `dependencies` list. The plugin option `validation: 'compatible'` changes nothing here: it is an error in every tool.
 
 **Fix**: Add a dependencies list to the factory: dependencies: [] when it needs nothing, else the tokens it reads from its context.
 
@@ -289,18 +289,18 @@ export const container = defineBuilderConfig({
 NEO_CLOSED_REQUIRES_STRICT: closed mode requires validation: 'strict'.
 ```
 
-**Cause**: Closed mode with `validation: 'compatible'`.
+**Cause**: Closed mode analysed with `validation: 'compatible'`. The plugin, the CLI and the editor never give it: they read every container in strict mode, and the [`validation`](/api/plugin-options#validation) option of the plugin acts on the resolve calls only. A `validation` key in `defineBuilderConfig` is not read. Only a program that calls the analyzer itself can meet this code.
 
 **Fix**: Use validation: 'strict' with a closed container, or set optimization.mode to 'open'.
 
 **Example**
 
 ```ts
-// ❌
-defineBuilderConfig({ validation: 'compatible', optimization: { mode: 'closed', roots: [App] }, injections: [] });
+// ❌ with a closed container in the program
+new Analyzer(program, { root, validation: 'compatible' }).extract();
 
 // ✅
-defineBuilderConfig({ validation: 'strict', optimization: { mode: 'closed', roots: [App] }, injections: [] });
+new Analyzer(program, { root, validation: 'strict' }).extract();
 ```
 
 ## NEO_UNDECLARED_FACTORY_DEP
@@ -311,7 +311,7 @@ defineBuilderConfig({ validation: 'strict', optimization: { mode: 'closed', root
 NEO_UNDECLARED_FACTORY_DEP: factory <label> cannot resolve an undeclared dependency: <token>
 ```
 
-**Cause**: At build time, in strict validation: a factory calls `resolve` or `resolveAll` directly on a captured container instead of its context (`NEO_UNDECLARED_FACTORY_DEP: factory 'Report' resolves a captured container instead of its context.`); or a literal `resolve(T)`, `resolveAll(T)` or an element of a literal `resolveMany([...])` made on the parameter of an inline factory names a token its `dependencies` does not allow, or lists in the other spelling (`Box` and `useInterface<Box>()`), reported at the call (`factory 'Report' resolves 'Logger', which is not in its dependencies.`). `resolveAll(T)` needs `{ all: T }`. The build does not see a helper, a destructured parameter, an alias of the context, a provider that is not written inline, a token it cannot read or a list that is not a literal, and `validation: 'compatible'` does not check: the run time guard catches those. At run time the message is the one above, or `cannot resolveAll an undeclared dependency: <token>`. Its message ends with `: <token>`.
+**Cause**: At build time: a factory calls `resolve` or `resolveAll` directly on a captured container instead of its context (`NEO_UNDECLARED_FACTORY_DEP: factory 'Report' resolves a captured container instead of its context.`); or a literal `resolve(T)`, `resolveAll(T)` or an element of a literal `resolveMany([...])` made on the parameter of an inline factory names a token its `dependencies` does not allow, or lists in the other spelling (`Box` and `useInterface<Box>()`), reported at the call (`factory 'Report' resolves 'Logger', which is not in its dependencies.`). `resolveAll(T)` needs `{ all: T }`. The build does not see a helper, a destructured parameter, an alias of the context, a provider that is not written inline, a token it cannot read or a list that is not a literal: the run time guard catches those. The plugin option `validation: 'compatible'` changes nothing here. At run time the message is the one above, or `cannot resolveAll an undeclared dependency: <token>`. Its message ends with `: <token>`.
 
 **Fix**: Resolve through the factory context and list the token in dependencies: do not call resolve on a captured container.
 **Fix** (reason `undeclared-token`): Add the token to dependencies, or { all: the token } for resolveAll.
@@ -959,7 +959,7 @@ const apiUrl = useProperty<string>(ApiService, 'apiUrl');
 useValue cannot be used with a class token. Use provider: MyClass to register a class, or useInterface<T>() with useValue for an interface token.
 ```
 
-`useValue` only works for interface tokens (`useInterface<T>()`) and property tokens (`useProperty<T>()`) — both are resolved by string comparison. A class-constructor token is resolved by class identity, which a pre-built value has no way to satisfy.
+`useValue` only works for interface tokens (`useInterface<T>()`), which are resolved by string comparison. A property token (`useProperty<T>()`) takes a factory. A class-constructor token is resolved by class identity, which a pre-built value has no way to satisfy.
 
 **Fix:** For a plain registration, use `provider: MyClass`. For a pre-built instance under a class token, use a factory instead of `useValue`:
 
@@ -973,7 +973,7 @@ useValue cannot be used with a class token. Use provider: MyClass to register a 
 
 ### Service not found
 
-Unlike every error above, this one is thrown by the **generated container itself**, at `resolve()` time — not by the build plugin. It has no `NEO_*` code, and it is not a build-time diagnostic.
+Unlike every error above, this one is thrown by the **generated container itself**, at `resolve()` time. It has no `NEO_*` code. The build reports most of these calls first, as [`NEO_MISSING_PROVIDER`](#neo-missing-provider).
 
 ```
 NeoServiceNotFoundError: [ContainerName] Service not found or token not registered: <token>
@@ -985,7 +985,7 @@ A function or class used as a token with no name is printed as `(anonymous)`. Th
 
 **Fix:**
 - Double-check you're resolving from the right container — a token registered in a sibling module's container is not visible unless shared through `useContainer` (see [Composing Containers Across Modules](../guide/parent-container.md)).
-- If this is meant to come from a parent/legacy container, confirm the token was actually registered there — a build-time "Missing injection" error would normally catch this first, but a token resolved manually at runtime (not via a typed constructor parameter) isn't checked at build time.
+- If this is meant to come from a parent/legacy container, confirm the token was actually registered there. The build checks the constructor parameters, and each `resolve` call whose container it can follow: see [Where the build checks `resolve`](/guide/resolving#where-the-build-checks-resolve). The calls it cannot follow reach this error: a container passed through untyped code, or a receiver accepted with `validation: 'compatible'`.
 
 ## Legacy numbered codes
 
