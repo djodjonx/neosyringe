@@ -16,6 +16,26 @@ const GRAPH = 'docs/tools/graph.md';
 const REFERENCE = 'docs/api/cli.md';
 const OLD_PAGES = ['docs/guide/cli.md', 'docs/guide/ide-plugin.md', 'docs/guide/graph-visualization.md'];
 
+// The install steps of the VS Code extension (#473): a file in VS Code, the name in the editors that use Open VSX.
+const README = 'packages/vscode-extension/README.md';
+const EXTENSION = JSON.parse(readFileSync(path.join(root, 'packages/vscode-extension/package.json'), 'utf8')) as {
+  publisher: string;
+  name: string;
+};
+const ID = `${EXTENSION.publisher}.${EXTENSION.name}`;
+const OPEN_VSX_PAGE = `https://open-vsx.org/extension/${EXTENSION.publisher}/${EXTENSION.name}`;
+/** VS Code asks the Marketplace for this name, and does not find it. */
+const BY_NAME = `code --install-extension ${ID}`;
+const VS_CODE = '### VS Code';
+const OPEN_VSX_EDITORS = '### Editors that use Open VSX';
+const VERSION = /\d+\.\d+/;
+
+const subheadings = (markdown: string): string[] => markdown.split('\n').filter((line) => line.startsWith('### '));
+const links = (markdown: string): string[] => markdown.match(/https?:\/\/[^\s)>`"]+/g) ?? [];
+/** The lines of the fenced code blocks. */
+const commands = (markdown: string): string[] =>
+  [...markdown.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].flatMap((match) => (match[1] ?? '').trim().split('\n'));
+
 /** The text of a page. A missing page fails the test that reads it. */
 function read(file: string): string {
   expect(existsSync(path.join(root, file)), `${file} is missing`).toBe(true);
@@ -92,14 +112,79 @@ describe('Tools pages (#184)', () => {
     for (const file of [EDITOR, CLI, GRAPH]) expect(proseWords(read(file)), file).toBeGreaterThan(100);
   });
 
-  it('graph.md names no versioned vsix file and lists Open VSX first', () => {
+  it('graph.md installs in VS Code from the Open VSX file, first', () => {
     const graph = read(GRAPH);
-    expect(graph.match(/[\w./-]*\d+\.\d+\.\d+[\w.-]*\.vsix/g) ?? []).toEqual([]);
-    const openVsx = graph.indexOf('djodjonx.neosyringe-vscode');
-    const release = graph.indexOf('.vsix');
-    expect(openVsx, 'the page names the Open VSX extension').toBeGreaterThanOrEqual(0);
-    expect(release, 'the page names the .vsix of the release').toBeGreaterThanOrEqual(0);
-    expect(openVsx, 'Open VSX comes before the .vsix').toBeLessThan(release);
+    expect(graph).not.toContain(BY_NAME);
+    const section = sectionOf(graph, '## VS Code extension');
+    expect(section.trimStart().split('\n')[0]).toBe(VS_CODE);
+    const part = sectionOf(section, VS_CODE);
+    expect(links(part)).toEqual([OPEN_VSX_PAGE]);
+    expect(commands(part)).toEqual(['code --install-extension <file>.vsix']);
+    expect(part.indexOf(OPEN_VSX_PAGE), 'the download comes before the command').toBeLessThan(part.indexOf('code --install-extension'));
+    // VS Code finds no name: neither the command nor the Extensions panel installs by name here.
+    expect(part).not.toContain(ID);
+    expect(part).not.toContain('Extensions panel');
+  });
+
+  it('graph.md installs by name in the Open VSX editors', () => {
+    const graph = read(GRAPH);
+    expect(graph).not.toContain(BY_NAME);
+    expect(read(README)).not.toContain(BY_NAME);
+    const section = sectionOf(graph, '## VS Code extension');
+    expect(subheadings(section).slice(0, 2)).toEqual([VS_CODE, OPEN_VSX_EDITORS]);
+    const part = sectionOf(section, OPEN_VSX_EDITORS);
+    expect(part).toContain(`\`${ID}\``);
+    expect(part).toContain('Extensions panel');
+    expect(commands(part)).toEqual([`codium --install-extension ${ID}`]);
+  });
+
+  it('the extension README gives the install steps of graph.md', () => {
+    const readme = read(README);
+    expect(readme).not.toContain(BY_NAME);
+    const install = sectionOf(readme, '## Installation');
+    const graph = sectionOf(read(GRAPH), '## VS Code extension');
+    expect(subheadings(install)).toEqual([VS_CODE, OPEN_VSX_EDITORS]);
+    for (const heading of [VS_CODE, OPEN_VSX_EDITORS]) {
+      const [here, there] = [sectionOf(install, heading), sectionOf(graph, heading)];
+      expect(commands(here), heading).toEqual(commands(there));
+      expect(links(here), heading).toEqual(links(there));
+      for (const part of [here, there]) expect(part, heading).not.toMatch(VERSION);
+    }
+    expect(commands(sectionOf(install, VS_CODE))).toEqual(['code --install-extension <file>.vsix']);
+    expect(links(sectionOf(install, VS_CODE))).toEqual([OPEN_VSX_PAGE]);
+    expect(sectionOf(install, VS_CODE)).not.toContain(ID);
+    expect(commands(sectionOf(install, OPEN_VSX_EDITORS))).toEqual([`codium --install-extension ${ID}`]);
+    expect(sectionOf(install, OPEN_VSX_EDITORS)).toContain('Extensions panel');
+  });
+
+  it('graph.md says the errors show in the Problems panel', () => {
+    const section = sectionOf(read(GRAPH), '## VS Code extension');
+    expect(subheadings(section)).toEqual([VS_CODE, OPEN_VSX_EDITORS, '### Use it']);
+    const use = sectionOf(section, '### Use it');
+    expect(use).toMatch(/errors[^.\n]*Problems panel/i);
+    // The rest of the section is here, and none of it is a step of an install part.
+    const rest = ['Show Dependency Graph', '**Generated code**', '**Path to…**', 'side bar', 'status bar', 'The analysis starts when', '`^1.85.0`'];
+    expect(rest.filter((text) => !use.includes(text))).toEqual([]);
+  });
+
+  it('the release notes give both install cases', () => {
+    const notes = /--notes "([^"]*)"/.exec(read('.github/workflows/vscode-release.yml'))?.[1] ?? '';
+    // bash runs a backtick and reads `$` inside these double quotes.
+    expect(notes).not.toMatch(/[`$]/);
+    expect(notes).not.toMatch(VERSION);
+    expect(notes).not.toContain(BY_NAME);
+    const vsCode = notes.indexOf('VS Code:');
+    const openVsx = notes.indexOf('Editors that use Open VSX:');
+    expect(vsCode, 'the notes give the VS Code case').toBeGreaterThanOrEqual(0);
+    expect(openVsx, 'then the Open VSX case').toBeGreaterThan(vsCode);
+    const first = notes.slice(vsCode, openVsx);
+    expect(first).toContain(`${OPEN_VSX_PAGE} `);
+    expect(first).toContain('code --install-extension <file>.vsix');
+    expect(first).not.toContain(ID);
+    const second = notes.slice(openVsx);
+    expect(second).toContain('Extensions panel');
+    expect(second).toContain(`codium --install-extension ${ID}`);
+    expect(second).not.toContain('.vsix');
   });
 
   it('tools/cli lists no flag in a table', () => {

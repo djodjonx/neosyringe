@@ -106,7 +106,7 @@ describe('editor typescript range', () => {
     expect(syntax).toEqual(bareSyntax);
   });
 
-  it('tsserver on 7.1.2 stops', () => {
+  it('tsserver on 7.1 names the guide', () => {
     const root = mkdtempSync(path.join(tmpdir(), 'neo-lsp-ts71-'));
     scratch.push(root);
     const container = path.join(root, 'container.ts');
@@ -136,7 +136,7 @@ describe('editor typescript range', () => {
       const added = proxy.getSemanticDiagnostics(container).filter((diagnostic) => diagnostic.code === 9994);
       expect(added, version).toHaveLength(1);
       expect(textOf(added[0] ?? { messageText: '' }), version).toBe(
-        `NEO_TYPESCRIPT_UNSUPPORTED: typescript ${version} runs through the NeoSyringe VS Code extension only: install "NeoSyringe" (djodjonx.neosyringe-vscode).`,
+        `NEO_TYPESCRIPT_UNSUPPORTED: typescript ${version} runs through the NeoSyringe VS Code extension only: install "NeoSyringe" (djodjonx.neosyringe-vscode): https://djodjonx.github.io/neosyringe/tools/graph#vs-code-extension`,
       );
     }
   });
