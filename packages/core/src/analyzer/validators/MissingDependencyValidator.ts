@@ -8,6 +8,7 @@ import type { ServiceDefinition } from '../../model/graph';
 import type { AnalysisContext } from '../../model/analysisContext';
 import type { IValidator, ValidationContext } from './Validator';
 import type { IErrorFormatter } from '../errors/ErrorFormatter';
+import { containerLabel } from '../collectors/containerIdentity';
 import { buildContainerTokenView, collectResolutionUsagesWith, type ContainerTokenView, type ResolutionUsage } from '../collectors/resolutionUsages';
 import { DependencyAnalyzer } from './DependencyAnalyzer';
 import { INTERFACE_TOKEN_UNFOLLOWED } from '../errors/NeoTokenError';
@@ -73,7 +74,8 @@ export class MissingDependencyValidator implements IValidator {
         errors.push(this.unknownContainer(usage.at, sourceFile, usage.dynamicList === true));
         continue;
       }
-      const view = this.viewFor(allConfigs, usage.containerKey, views);
+      const config = allConfigs.get(usage.containerKey);
+      const view = config && this.viewFor(allConfigs, config, usage.containerKey, views);
       if (!view) {
         errors.push(this.unknownContainer(usage.at, sourceFile));
         continue;
@@ -109,7 +111,7 @@ export class MissingDependencyValidator implements IValidator {
       if (allowed.has(usage.tokenId)) {
         // The token exists. A closed container still refuses it outside its roots.
         // ADR006 lines 29-31. Factory context is not this path.
-        const denied = this.privateRoot(allConfigs.get(usage.containerKey), usage, usage.tokenId, sourceFile);
+        const denied = this.privateRoot(config, usage, usage.tokenId, sourceFile);
         if (denied) errors.push(denied);
         continue;
       }
@@ -132,7 +134,7 @@ export class MissingDependencyValidator implements IValidator {
         type: 'missing',
         code: 'NEO_MISSING_PROVIDER',
         severity: 'error',
-        message: `NEO_MISSING_PROVIDER: '${getSimpleName(usage.tokenId)}' is not in container '${usage.containerKey}'`,
+        message: `NEO_MISSING_PROVIDER: '${getSimpleName(usage.tokenId)}' is not in container '${containerLabel(this.syntax, config)}'`,
         node: usage.at,
         sourceFile,
         containerId: usage.containerKey,
@@ -144,13 +146,12 @@ export class MissingDependencyValidator implements IValidator {
 
   private viewFor(
     allConfigs: Map<string, ConfigGraph>,
+    config: ConfigGraph,
     key: string,
     cache: Map<string, ContainerTokenView>,
-  ): ContainerTokenView | undefined {
+  ): ContainerTokenView {
     const cached = cache.get(key);
     if (cached) return cached;
-    const config = allConfigs.get(key);
-    if (!config) return undefined;
     const view = buildContainerTokenView(this.syntax, config, allConfigs, { semantics: this.semantics, root: this.context.root });
     cache.set(key, view);
     return view;
@@ -158,13 +159,13 @@ export class MissingDependencyValidator implements IValidator {
 
   /** resolve of a retained private token. ADR006 lines 29-31. */
   private privateRoot(
-    config: ConfigGraph | undefined,
+    config: ConfigGraph,
     usage: ResolutionUsage,
     tokenId: TokenId,
     sourceFile: SourceFileRef,
   ): LocatedError | undefined {
     const { kind, at: node, containerKey: containerId } = usage;
-    if (!config || config.optimizationMode !== 'closed') return undefined;
+    if (config.optimizationMode !== 'closed') return undefined;
     const roots = kind === 'resolveAll' ? config.publicMultiRoots : config.publicRoots;
     if (roots?.includes(tokenId)) return undefined;
     return {

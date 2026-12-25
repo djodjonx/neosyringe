@@ -97,39 +97,39 @@ NEO_FACTORY_DEPENDENCIES_REQUIRED: factory 'Handler' requires a dependencies lis
 Fix: Add a dependencies list to the factory: dependencies: [] when it needs nothing, else the tokens it reads from its context.
 
 sources/new-api-migration-before/migration-before.ts:111:16 error NEO_MISSING_PROVIDER
-NEO_MISSING_PROVIDER: 'Report' is not in container 'Container_23d60b58'
+NEO_MISSING_PROVIDER: 'Report' is not in container 'LegacyApp'
 Fix: Register 'Report' in this container, in a parent container (useContainer) or in an extended partial.
 
 sources/new-api-migration-before/migration-before.ts:115:18 error NEO_MISSING_PROVIDER
-NEO_MISSING_PROVIDER: 'Report' is not in container 'Container_23d60b58'
+NEO_MISSING_PROVIDER: 'Report' is not in container 'LegacyApp'
 Fix: Register 'Report' in this container, in a parent container (useContainer) or in an extended partial.
 
 sources/new-api-migration-before/migration-before.ts:117:20 error NEO_MISSING_PROVIDER
-NEO_MISSING_PROVIDER: 'Report' is not in container 'Container_23d60b58'
+NEO_MISSING_PROVIDER: 'Report' is not in container 'LegacyApp'
 Fix: Register 'Report' in this container, in a parent container (useContainer) or in an extended partial.
 
 sources/new-api-migration-before/migration-before.ts:121:5 error NEO_MISSING_PROVIDER
-NEO_MISSING_PROVIDER: 'Report' is not in container 'Container_23d60b58'
+NEO_MISSING_PROVIDER: 'Report' is not in container 'LegacyApp'
 Fix: Register 'Report' in this container, in a parent container (useContainer) or in an extended partial.
 
 sources/new-api-migration-before/migration-before.ts:129:5 error NEO_MISSING_PROVIDER
-NEO_MISSING_PROVIDER: 'Client' is not in container 'Container_18e7452a'
+NEO_MISSING_PROVIDER: 'Client' is not in container 'LegacyAsync'
 Fix: Register 'Client' in this container, in a parent container (useContainer) or in an extended partial.
 
 sources/new-api-migration-before/migration-before.ts:134:25 error NEO_MISSING_PROVIDER
-NEO_MISSING_PROVIDER: 'Client' is not in container 'Container_18e7452a'
+NEO_MISSING_PROVIDER: 'Client' is not in container 'LegacyAsync'
 Fix: Register 'Client' in this container, in a parent container (useContainer) or in an extended partial.
 
 sources/new-api-migration-before/migration-before.ts:138:5 error NEO_MISSING_PROVIDER
-NEO_MISSING_PROVIDER: 'Client' is not in container 'Container_18e7452a'
+NEO_MISSING_PROVIDER: 'Client' is not in container 'LegacyAsync'
 Fix: Register 'Client' in this container, in a parent container (useContainer) or in an extended partial.
 
 sources/new-api-migration-before/migration-before.ts:144:24 error NEO_MISSING_PROVIDER
-NEO_MISSING_PROVIDER: 'Handler' is not in container 'Container_1a406106'
+NEO_MISSING_PROVIDER: 'Handler' is not in container 'LegacyChild'
 Fix: Register 'Handler' in this container, in a parent container (useContainer) or in an extended partial.
 
 sources/new-api-migration-before/migration-before.ts:145:21 error NEO_MISSING_PROVIDER
-NEO_MISSING_PROVIDER: 'Handler' is not in container 'Container_1a406106'
+NEO_MISSING_PROVIDER: 'Handler' is not in container 'LegacyChild'
 Fix: Register 'Handler' in this container, in a parent container (useContainer) or in an extended partial.
 
 sources/new-api-receiver-compatible/receiver-compatible.ts:8:10 error NEO_UNKNOWN_CONTAINER
