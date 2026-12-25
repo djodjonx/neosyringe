@@ -1,7 +1,7 @@
 import type { ts } from './plainFacts';
 import { declarationNodes, valueDeclarationNode } from './plainFacts';
 import type { Syntax } from '../../compiler';
-import { child, children } from './syntaxReads';
+import { child, children, parent } from './syntaxReads';
 import type { TokenResolverService } from './TokenResolverService';
 import type { Semantics, SymbolRef, TypeRef } from '../../compiler';
 
@@ -70,8 +70,7 @@ export function abstractTokenMismatch(
   if (!abstract || !syntax.hasModifier(abstract.declaration, 'abstract')) return undefined;
   const implementation = classOf(syntax, semantics, provider);
   if (!implementation) return undefined;
-  const generic = (declaration: ts.Declaration): boolean => children(syntax, declaration, 'typeParameters').length > 0;
-  if (generic(abstract.declaration) || generic(implementation.declaration)) return undefined;
+  if (isGeneric(syntax, abstract.declaration) || isGeneric(syntax, implementation.declaration)) return undefined;
   const expected = semantics.declaredTypeOf(abstract.symbol);
   const actual = semantics.declaredTypeOf(implementation.symbol);
   if (semantics.isAssignable(actual, expected)) return undefined;
@@ -88,8 +87,18 @@ function classOf(
   const type = semantics.typeAt(expression);
   const symbol = semantics.symbolOfType(type);
   const declaration = symbol === undefined ? undefined : valueDeclarationNode(semantics, symbol);
-  if (!symbol || !declaration || !syntax.is(declaration, 'ClassDeclaration')) return undefined;
+  if (!symbol || !declaration || !(syntax.is(declaration, 'ClassDeclaration') || syntax.is(declaration, 'ClassExpression'))) {
+    return undefined;
+  }
   return semantics.signaturesOf(type, 'construct').length === 0 ? undefined : { symbol, declaration };
+}
+
+/** True when the class, or anything written around it, has type parameters: its declared type may hold a free one. */
+function isGeneric(syntax: Syntax, declaration: ts.Declaration): boolean {
+  for (let node: ts.Node | undefined = declaration; node; node = parent<ts.Node>(syntax, node)) {
+    if (children(syntax, node, 'typeParameters').length > 0) return true;
+  }
+  return false;
 }
 
 /** True when `expected` has a non-public member, own or inherited, and `actual` has each of its required public names. */
