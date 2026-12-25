@@ -12,6 +12,16 @@ npm install -D @djodjonx/neosyringe-plugin
 
 See [Documentation](https://djodjonx.github.io/neosyringe/guide/quick-start).
 
+## `tsc` and `nest build`
+
+On TypeScript 5.9 and 6.0, `tsc` runs the plugin through [ts-patch](https://github.com/nonara/ts-patch). Put `neosyringe-tsc-guard` before the compiler:
+
+```json
+{ "scripts": { "prepare": "ts-patch install -s", "build": "neosyringe-tsc-guard && tsc" } }
+```
+
+The guard exits 1 while ts-patch has not patched TypeScript: without the patch, `tsc` exits 0 and the program throws at start. Run `npx ts-patch install` after an install with `--ignore-scripts`, which skips `prepare`.
+
 ## Bun without a build
 
 `bun run` and `bun test` run containers with the preload, from Bun 1.5.0. Declare it in `bunfig.toml`, in the folder you start Bun from:
