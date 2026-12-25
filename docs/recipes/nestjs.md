@@ -32,6 +32,12 @@ npm run prepare
 
 ## 2. Register the transformer in tsconfig
 
+`nest build` reads `tsconfig.build.json`. The transformer goes there, and only there: in `tsconfig.json` it would run in the tests too, before the plugin of Vitest.
+
+`tsconfig.build.json`:
+
+<<< @/../examples/nestjs/tsconfig.build.json
+
 `tsconfig.json`:
 
 <<< @/../examples/nestjs/tsconfig.json
@@ -98,7 +104,30 @@ The root module also serves a home page:
 
 :::
 
-## 5. Build and start
+## 5. Add the plugin to the tests
+
+Vitest does not run ts-patch, and `nest new` writes two Vitest configs. Without the plugin, a test that loads the container fails with `useInterface<T>() called at runtime. The build plugin is missing.` Add it to both.
+
+`vitest.config.ts`:
+
+<<< @/../examples/nestjs/vitest.config.ts
+
+`vitest.config.e2e.ts`:
+
+<<< @/../examples/nestjs/vitest.config.e2e.ts
+
+The home page of the new project is gone, so replace its end-to-end test.
+
+`test/app.e2e-spec.ts`:
+
+<<< @/../examples/nestjs/test/app.e2e-spec.ts
+
+```bash
+npm test
+npm run test:e2e
+```
+
+## 6. Build and start
 
 ```bash
 npm run build

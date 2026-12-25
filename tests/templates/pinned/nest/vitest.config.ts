@@ -1,8 +1,8 @@
 import { defineConfig } from 'vitest/config';
+import { neoSyringePlugin } from '@djodjonx/neosyringe-plugin';
 
 export default defineConfig({
-  // Resolves the path aliases declared in tsconfig.json, including the ones
-  // added by `nest g library`. Requires Vite 8, which ships this option.
+  plugins: [neoSyringePlugin.vite()],
   resolve: { tsconfigPaths: true },
   test: {
     globals: true,
