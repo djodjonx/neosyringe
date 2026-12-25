@@ -452,6 +452,28 @@ it('build compiles the tsc example on TypeScript 7.1.2 and it runs', { timeout: 
   expect(ran.stdout.replace(UUID, '<uuid>')).toBe("[LOG] Creating user: John Doe\n{ id: '<uuid>', name: 'John Doe' }\n");
 });
 
+// The samples of docs/guide/migrate-from-other-di.md. Only a build that checks types reads the type of the `useContainer` parent.
+it.each([
+  ['tsyringe/container.ts', { validToken: true, wrongToken: false, sameInstance: true, sameInService: true, greeting: 'console: hello John' }],
+  ['tsyringe/phases.ts', { phase1: true, phase2: true, phase3Moved: true, phase3Legacy: true, phase4: 'ServiceB' }],
+  ['inversify/container.ts', { sameInstance: true, sameInService: true, rows: ['rows for orders'], report: 'rows for select * from orders' }],
+])('build compiles the migrate example %s and it runs', { timeout: SLOW }, (example, answer) => {
+  const directory = application({
+    'package.json': '{ "name": "app", "type": "module" }',
+    'tsconfig.json': tsconfig({ lib: ['ES2022', 'DOM'], skipLibCheck: true, experimentalDecorators: true, emitDecoratorMetadata: true }),
+    'src/container.ts': readFileSync(path.join(REPO, 'examples/migrate', example), 'utf8'),
+    'src/main.ts': "import { run } from './container.js';\nconsole.log(JSON.stringify(run()));\n",
+  });
+  for (const library of ['tsyringe', 'inversify', 'reflect-metadata']) {
+    symlinkSync(realpathSync(path.join(REPO, 'node_modules', library)), path.join(directory, 'node_modules', library), 'dir');
+  }
+  const built = build(directory);
+  expect(built.status, `build\n${built.stdout}\n${built.stderr}`).toBe(0);
+  const ran = spawnSync(process.execPath, ['dist/main.js'], { cwd: directory, encoding: 'utf8', timeout: ENDS_BEFORE });
+  expect(ran.status, `node dist/main.js\n${ran.stderr}`).toBe(0);
+  expect(JSON.parse(ran.stdout)).toEqual(answer);
+});
+
 // Contract name: a stack trace names the original line (fixture packages/cli/tests/fixtures/build-sourcemap/)
 it('build compiles an ESM project of several files, partial and parents included, and it runs', { timeout: SLOW }, () => {
   const directory = application({ ...ESM_PROJECT, 'tsconfig.json': JSON.stringify({ compilerOptions: ESM_OPTIONS, include: ['src'] }) });
