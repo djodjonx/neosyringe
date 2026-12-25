@@ -57,11 +57,11 @@ export { EventEmitter };
     expect({ check: checkOf(app), answer: await answerOf(app, 'esbuild') }).toEqual({ check: [], answer: true });
   });
 
-  it('useInterface<Box>() names the same token as Box, as it does for a class with no type parameter', async () => {
+  it('a registration of useInterface<Box>() with the class itself is taken by a parameter of its type', async () => {
     const { check, answer } = await read(`class Box<T = number> { value?: T }
 class Holder { constructor(readonly box: Box) {} }
 const container = defineBuilderConfig({ injections: [{ token: useInterface<Box>(), provider: Box }, { token: Holder }] });
-export const answer = container.resolve(Holder).box === container.resolve(Box) && container.resolve(Box) === container.resolve(useInterface<Box>());
+export const answer = container.resolve(Holder).box === container.resolve(useInterface<Box>());
 void definePartialConfig;
 `);
     expect({ check, answer }).toEqual({ check: [], answer: true });
@@ -108,10 +108,20 @@ void [definePartialConfig, useInterface, UserRepo];
     expect(answer).toContain(fix);
   });
 
-  it('the fix works: useInterface<Repo<User>>() with its own provider', async () => {
-    expect(await read(`${REPO}const container = defineBuilderConfig({ injections: [{ token: Repo }, { token: useInterface<Repo<User>>(), provider: UserRepo }, { token: Service }] });
-export const answer = container.resolve(Service).repo instanceof UserRepo;
-void definePartialConfig;
+  it.each(['UserRepo', 'Repo'])('the fix works: useInterface<Repo<User>>() with its own provider, %s', async (provider) => {
+    expect(await read(`${REPO}const container = defineBuilderConfig({ injections: [{ token: Repo }, { token: useInterface<Repo<User>>(), provider: ${provider} }, { token: Service }] });
+const { repo } = container.resolve(Service);
+export const answer = repo instanceof ${provider} && repo !== container.resolve(Repo);
+void [definePartialConfig, UserRepo];
 `)).toEqual({ check: [], answer: true });
+  });
+
+  it('a class made for one type argument is no provider of another one', async () => {
+    const { check } = await read(`${REPO}class Order { total = 1 }
+export const container = defineBuilderConfig({ injections: [{ token: useInterface<Repo<Order>>(), provider: UserRepo }] });
+void [definePartialConfig, Service];
+`);
+    expect(check).toHaveLength(1);
+    expect(check[0]).toContain("Type mismatch: Provider 'UserRepo' is not assignable to token type 'Repo<Order>'");
   });
 });
