@@ -20,6 +20,9 @@ import { ESM_OPTIONS, ESM_OUTPUT, ESM_PROJECT } from '../../cli/tests/helpers/es
 const REPO = fileURLToPath(new URL('../../..', import.meta.url));
 const slashes = (name: string): string => name.replace(/\\/g, '/');
 
+/** TypeScript 6 deprecates `node10` and reports it until the project says so. 5.9 refuses the value that says so. */
+const NODE10 = { moduleResolution: 'Node10', ...(Number.parseInt(ts.version, 10) >= 6 ? { ignoreDeprecations: '6.0' } : {}) };
+
 vi.setConfig({ testTimeout: 60_000 });
 
 const dirs: string[] = [];
@@ -156,7 +159,7 @@ console.log(container.resolve(Clock).now());
   });
 
   it('stays out when the project writes none', () => {
-    expect(built({ ...CJS, ...SMALL('') }, { ...BASE, module: 'CommonJS', moduleResolution: 'Node10' })).toEqual({ errors: [], imports: ['./parts/clock'], printed: '7\n' });
+    expect(built({ ...CJS, ...SMALL('') }, { ...BASE, module: 'CommonJS', ...NODE10 })).toEqual({ errors: [], imports: ['./parts/clock'], printed: '7\n' });
     expect(built({ ...CJS, ...SMALL('') }, NODE)).toEqual({ errors: [], imports: ['./parts/clock'], printed: '7\n' });
     expect(built({ ...ESM, ...SMALL('') }, { ...BASE, module: 'Preserve', moduleResolution: 'Bundler' })).toMatchObject({ errors: [], imports: ['./parts/clock'] });
   });
@@ -195,7 +198,7 @@ import { Client } from './types';
 export const container = defineBuilderConfig({ name: 'C', extends: [part], injections: [{ token: Client }] });
 console.log(container.resolve(Client).config.url);
 `,
-    }, { target: 'ES2022', module: 'CommonJS', moduleResolution: 'Node10', rootDir: 'src', outDir: 'dist', strict: true, noUncheckedIndexedAccess: true, types: [] });
+    }, { target: 'ES2022', module: 'CommonJS', ...NODE10, rootDir: 'src', outDir: 'dist', strict: true, noUncheckedIndexedAccess: true, types: [] });
     expect(compile(directory).errors).toEqual([]);
     expect(readFileSync(path.join(directory, 'dist/main.js'), 'utf8')).toContain('part_1.part.injections[0].useValue');
     expect(run(directory)).toBe('/api\n');
