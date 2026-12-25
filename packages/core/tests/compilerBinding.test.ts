@@ -74,7 +74,7 @@ describe('resolveProject messages', () => {
     expect(binding.resolveProject({ cwd: withReferences })).toEqual({
       configPath: compilerPath(withReferences, 'tsconfig.json'),
       root: compilerPath(withReferences),
-      options: {},
+      options: { plugins: [] },
       fileNames: [],
       parseErrors: [],
       references: [path.join(withReferences, 'a', 'tsconfig.json')],
@@ -83,7 +83,7 @@ describe('resolveProject messages', () => {
     expect(binding.resolveProject({ cwd: empty })).toEqual({
       configPath: compilerPath(empty, 'tsconfig.json'),
       root: compilerPath(empty),
-      options: {},
+      options: { plugins: [] },
       fileNames: [],
       parseErrors: [
         {

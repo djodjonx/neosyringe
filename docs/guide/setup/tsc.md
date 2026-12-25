@@ -61,6 +61,8 @@ The last command prints `[LOG] Creating user: John Doe`.
 
 The imports the build adds to a file follow the ones you wrote there: `./logger.js` if yours name the extension, `./logger` if they do not. A file with no relative import follows `moduleResolution`.
 
+The CLI, the bundler plugin, Vitest and the editor also work on the patched TypeScript.
+
 ## Common mistakes
 
 - On TypeScript 5.9 and 6, run `npm run build`, not a bare `tsc`. `neosyringe-tsc-guard` stops the build on a TypeScript outside the supported range.
