@@ -44,6 +44,20 @@ export class NeoTokenError extends Error {
   }
 }
 
+/** Runs `read`, the id of the `T` of `useInterface<T>()`. The refusal of an unnamed type names what is `written`: the caller knows no more of it. */
+export function readingArgument<T>(written: () => string, read: () => T): T {
+  try {
+    return read();
+  } catch (error) {
+    if (!(error instanceof NeoTokenError) || !isUnnamedType(error)) throw error;
+    throw new NeoTokenError(
+      error.code,
+      `${error.message} '${written()}': it is or holds a type that no interface or class declares, so the token has no name`,
+      { reason: UNNAMED_TYPE },
+    );
+  }
+}
+
 /** Runs `read`, and records on its refusal the expression it read. */
 export function readingAt<T>(at: ts.Expression, read: () => T): T {
   try {

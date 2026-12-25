@@ -1,6 +1,6 @@
 import type * as ts from 'typescript';
 import type { Syntax } from '../../compiler';
-import { INTERFACE_TOKEN_UNFOLLOWED, NeoTokenError, UNNAMED_TYPE, isUnnamedType } from '../errors/NeoTokenError';
+import { INTERFACE_TOKEN_UNFOLLOWED, NeoTokenError, readingArgument } from '../errors/NeoTokenError';
 import type { TokenId } from '../types';
 import { HashUtils } from './HashUtils';
 import { type ILogger, consoleLogger } from './Logger';
@@ -11,7 +11,7 @@ import { isKind } from './nodeKinds';
 import { TOKEN_DESCRIPTOR_SCHEMA, canonicalDescriptorWith, canonicalPartsWith } from './tokenDescriptor';
 import { boundaryUnsupported, publishedValueToken } from './tokensManifest';
 import type { ManifestCache, PackageCopies, PublishedTokenRef } from './tokensManifest';
-import type { NodeRef, Semantics, SymbolRef, TypeRef } from '../../compiler';
+import type { Semantics, SymbolRef, TypeRef } from '../../compiler';
 import { declarationNodes, valueDeclarationNode } from './plainFacts';
 
 export interface TokenResolverOptions {
@@ -102,17 +102,6 @@ export class TokenResolverService {
     }
     if (previous === owner) return;
     throw new NeoTokenError('NEO_TOKEN_COLLISION', `NEO_TOKEN_COLLISION: ${previous} <> ${owner}`);
-  }
-
-  /**
-   * The id of the class token of the same declaration, for the id of a type with type arguments: `Repo` for `Repo<User>`.
-   * `undefined` for any other id. The field separator of a descriptor is escaped inside its names.
-   */
-  classTokenOf(id: TokenId): TokenId | undefined {
-    const bare = /^((?:(?:\\.|[^\\|])*\|){4})<\d+>\[/.exec(this.descriptors.get(id) ?? '')?.[1];
-    return bare === undefined || !bare.startsWith(`${TOKEN_DESCRIPTOR_SCHEMA}|named|`)
-      ? undefined
-      : `${id.slice(0, id.lastIndexOf('_'))}_${HashUtils.hashDescriptor(bare, this.hashFn)}`;
   }
 
   /** Canonical descriptor. Same text as `canonicalDescriptorWith`, and nothing is claimed. */
@@ -412,21 +401,8 @@ export class TokenResolverService {
       );
     }
 
-    return this.typeIdOfArgument(typeArguments[0]);
-  }
-
-  /** The id of the `T` written in `useInterface<T>()`. Its refusal names what is written: the caller knows no more of it. */
-  typeIdOfArgument(typeNode: NodeRef): TokenId {
-    try {
-      return this.getTypeId(this.semantics.typeFromTypeNode(typeNode));
-    } catch (error) {
-      if (!(error instanceof NeoTokenError) || !isUnnamedType(error)) throw error;
-      throw new NeoTokenError(
-        error.code,
-        `${error.message} '${this.syntax.textOf(typeNode)}': it is or holds a type that no interface or class declares, so the token has no name`,
-        { reason: UNNAMED_TYPE },
-      );
-    }
+    const typeNode = typeArguments[0];
+    return readingArgument(() => this.syntax.textOf(typeNode), () => this.getTypeId(this.semantics.typeFromTypeNode(typeNode)));
   }
 
   /**

@@ -299,18 +299,18 @@ function hasOnlyDefaults(semantics: Semantics, symbol: SymbolRef, given: readonl
   if (given.length === 0 || !semantics.symbolIs(symbol, 'class')) return false;
   const { syntax } = state;
   const declaration = declarationNodes(semantics, symbol).find((node) => syntax.is(node, 'ClassDeclaration'));
-  const parameters = declaration === undefined ? [] : children<ts.TypeParameterDeclaration>(syntax, declaration, 'typeParameters');
+  const parameters = declaration === undefined ? [] : children(syntax, declaration, 'typeParameters');
   if (parameters.length !== given.length) return false;
   const bound = new Map<SymbolRef, string>();
   return parameters.every((parameter, index) => {
-    const written = child<ts.TypeNode>(syntax, parameter, 'defaultType');
+    const written = child(syntax, parameter, 'defaultType');
     const argument = given[index];
     if (written === undefined || argument === undefined) return false;
     const byDefault = semantics.typeFromTypeNode(written);
     const text = textOf(semantics, argument, state);
     const same = byDefault === argument || bothAre(semantics, byDefault, argument)
       || (text !== undefined && text === textOf(semantics, byDefault, { ...state, bound }));
-    const name = child<ts.Node>(syntax, parameter, 'name');
+    const name = child(syntax, parameter, 'name');
     const own = name === undefined ? undefined : semantics.symbolAt(name);
     if (own !== undefined && text !== undefined) bound.set(own, text);
     return same;
