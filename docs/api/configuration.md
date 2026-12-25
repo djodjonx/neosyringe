@@ -329,7 +329,7 @@ Register a pre-built value directly. The value is embedded in the generated cont
 ```
 
 - Always singleton — `resolve()` always returns the same object
-- Cannot be used with primitive types (string, number, boolean) — use `useProperty` instead
+- For a string, a number or a boolean, the token is a property token: `{ token: useProperty<string>(ApiService, 'apiUrl'), useValue: '...' }`
 
 ### useExisting
 

@@ -276,7 +276,7 @@ export class InjectionParser {
     props: RegistrationProps,
     tokenNode: ts.Expression,
   ): TokenRead | LocatedError | null {
-    const { providerNode } = props;
+    const { providerNode, valueNode } = props;
     const resolvedTokenNode = this.tokenResolverService.resolveToInitializer(tokenNode) ?? tokenNode;
     let tokenId: TokenId | null = null;
     let tokenSymbol: SymbolRef | undefined;
@@ -289,7 +289,7 @@ export class InjectionParser {
     } else if (this.tokenResolverService.isUsePropertyCall(resolvedTokenNode)) {
       tokenId = readingAt(tokenNode, () => this.tokenResolverService.extractPropertyTokenId(resolvedTokenNode));
       isValueToken = true;
-      if (!providerNode) {
+      if (!valueNode && !providerNode) {
         return {
           type: 'type-mismatch',
           message: `useProperty() requires a provider (factory). Add 'provider: () => ...' to the registration.`,
@@ -297,12 +297,9 @@ export class InjectionParser {
           sourceFile,
         };
       }
-      const propertyTypeError = this.checkPropertyProviderType(
-        resolvedTokenNode,
-        providerNode,
-        obj,
-        sourceFile
-      );
+      const propertyTypeError = valueNode
+        ? this.checkPropertyValueType(resolvedTokenNode, valueNode, obj, sourceFile)
+        : providerNode && this.checkPropertyProviderType(resolvedTokenNode, providerNode, obj, sourceFile);
       if (propertyTypeError) return propertyTypeError;
     } else {
       const tokenType = this.semantics.typeAt(tokenNode);
@@ -316,19 +313,19 @@ export class InjectionParser {
     return { tokenNode, resolvedTokenNode, tokenId, tokenSymbol, isInterfaceToken, isValueToken, tokenText: this.syntax.textOf(tokenNode) };
   }
 
-  /** `useValue`: an interface token and a value, never owned. A class token has no value to register. */
+  /** `useValue`: an interface or property token and a value, never owned. A class token has no value to register. */
   private parseValue(
     obj: ts.ObjectLiteralExpression,
     sourceFile: SourceFileRef,
     props: RegistrationProps,
     read: TokenRead,
   ): ParsedInjection | LocatedError {
-    const { tokenNode, resolvedTokenNode, tokenId, tokenText, tokenSymbol, isInterfaceToken } = read;
+    const { tokenNode, resolvedTokenNode, tokenId, tokenText, tokenSymbol, isInterfaceToken, isValueToken } = read;
     const valueNode = props.valueNode as ts.Expression;
     if (isInterfaceToken) {
       const primitiveError = this.checkPrimitiveTokenForValue(resolvedTokenNode, obj, sourceFile);
       if (primitiveError) return primitiveError;
-    } else {
+    } else if (!isValueToken) {
       // useValue with class token is not supported (bug fix: was missing in ConfigCollector)
       return {
         type: 'type-mismatch',
@@ -358,7 +355,7 @@ export class InjectionParser {
       tokenText,
       tokenSymbol,
       isInterfaceToken,
-      isValueToken: false,
+      isValueToken,
       isMulti: props.isMulti,
       isScoped: props.isScoped,
       lifecycle: 'singleton',
@@ -660,6 +657,37 @@ export class InjectionParser {
     };
   }
 
+  /** The `T` of `useProperty<T>(...)`, or null when it is not written or cannot be read. */
+  private propertyTokenType(tokenCall: ts.CallExpression): TypeRef | null {
+    const typeArguments = children<ts.TypeNode>(this.syntax, tokenCall, 'typeArguments');
+    if (typeArguments.length === 0) return null;
+    try {
+      return this.semantics.typeFromTypeNode(typeArguments[0]);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Validates that a `useValue` is assignable to the T in useProperty<T>, as a factory result is. */
+  private checkPropertyValueType(
+    tokenCall: ts.CallExpression,
+    valueNode: ts.Expression,
+    registrationNode: ts.ObjectLiteralExpression,
+    sourceFile: SourceFileRef
+  ): LocatedError | null {
+    const expectedType = this.propertyTokenType(tokenCall);
+    if (!expectedType) return null;
+    const valueType = this.semantics.typeAt(valueNode);
+    if (this.semantics.isAssignable(valueType, expectedType)) return null;
+    const expectedName = this.semantics.typeText(expectedType);
+    return {
+      type: 'type-mismatch',
+      message: `Type mismatch: useValue for useProperty<${expectedName}> is '${this.semantics.typeText(valueType)}', but '${expectedName}' is expected.`,
+      node: registrationNode,
+      sourceFile,
+    };
+  }
+
   /**
    * Validates that the factory provider's return type is assignable to the T in useProperty<T>.
    * Example: useProperty<number>(...) with provider: () => 'a string' → type-mismatch error.
@@ -670,15 +698,8 @@ export class InjectionParser {
     registrationNode: ts.ObjectLiteralExpression,
     sourceFile: SourceFileRef
   ): LocatedError | null {
-    const typeArguments = children<ts.TypeNode>(this.syntax, tokenCall, 'typeArguments');
-    if (typeArguments.length === 0) return null;
-
-    let expectedType: TypeRef;
-    try {
-      expectedType = this.semantics.typeFromTypeNode(typeArguments[0]);
-    } catch {
-      return null;
-    }
+    const expectedType = this.propertyTokenType(tokenCall);
+    if (!expectedType) return null;
 
     const providerType = this.semantics.typeAt(providerNode);
     const signatures = this.semantics.signaturesOf(providerType, 'call');

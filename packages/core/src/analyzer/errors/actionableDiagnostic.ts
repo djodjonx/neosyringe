@@ -43,14 +43,14 @@ function quoted(token: string | undefined, fallback: string): string {
   return token === undefined ? fallback : `'${token}'`;
 }
 
-/** The registration of a property token. Its value comes from a factory: `useValue` is refused for a property token. */
+/** The registration of a property token with its value. */
 function propertyHint({ paramName, className }: HintInput): string {
   if (paramName !== undefined && className === undefined) {
-    return `Declare the class with a name, then use a property token for '${paramName}' with a factory.`;
+    return `Declare the class with a name, then use a property token for '${paramName}' with useValue.`;
   }
   const token = paramName === undefined ? "useProperty(Class, 'parameter')" : `useProperty(${className}, '${paramName}')`;
   const lead = paramName === undefined ? 'a property token for the parameter' : token;
-  return `Register ${lead} with a factory that returns the value, not useValue: { token: ${token}, useFactory: true, dependencies: [], provider: () => value }.`;
+  return `Register ${lead} with its value: { token: ${token}, useValue: value }.`;
 }
 
 /** The fix of a parameter whose kind the analyzer read, `undefined` for any other cause. */

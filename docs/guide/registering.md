@@ -63,7 +63,7 @@ A value is always a singleton. `first` and `second` are the same object, and `fi
 
 <<< @/../examples/new-api/value.ts#resolve
 
-`useValue` takes an interface token. It does not take a string, a number or a boolean: use a [property token](#property-token), with a factory. It does not take a class token either. For an instance you built yourself, use a [factory](./factories.md). The [error reference](/api/errors#usevalue-with-a-class-token) shows the message.
+`useValue` takes an interface token or a [property token](#property-token). Give a string, a number or a boolean to a property token. It does not take a class token. For an instance you built yourself, use a [factory](./factories.md). The [error reference](/api/errors#usevalue-with-a-class-token) shows the message.
 
 ## Property token
 
@@ -71,7 +71,7 @@ A property token injects a string, a number or a boolean into a constructor para
 
 <<< @/../examples/new-api/property-token.ts#property-token
 
-`useProperty(ApiService, 'apiUrl')` belongs to that parameter of that class. `useProperty(OtherService, 'apiUrl')` is another token. A [factory](./factories.md) gives each token its value. The service receives both values.
+`useProperty(ApiService, 'apiUrl')` belongs to that parameter of that class. `useProperty(OtherService, 'apiUrl')` is another token. `useValue` or a [factory](./factories.md) gives each token its value. The service receives both values.
 
 <<< @/../examples/new-api/property-token.ts#resolve
 

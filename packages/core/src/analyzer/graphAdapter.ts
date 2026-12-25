@@ -464,6 +464,7 @@ export class GraphAdapter {
         type: 'value',
         lifecycle: 'singleton',
         isInterfaceToken: collected.isInterfaceToken === true,
+        isValueToken: collected.isValueToken,
         valueSource: collected.valueSource,
         valueOrigin: collected.valueOrigin,
         tokenType: collected.tokenType,

@@ -27,8 +27,7 @@ const EXPECTED = [
   {
     chain: 'Api -> string',
     fix:
-      "Register useProperty(Api, 'url') with a factory that returns the value, not useValue: " +
-      "{ token: useProperty(Api, 'url'), useFactory: true, dependencies: [], provider: () => value }.",
+      "Register useProperty(Api, 'url') with its value: { token: useProperty(Api, 'url'), useValue: value }.",
   },
   {
     chain: 'Dated -> Clock',
