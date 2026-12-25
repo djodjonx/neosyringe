@@ -110,6 +110,7 @@ pnpm start            # http://localhost:3000, or PORT=4000 pnpm start
 
 ```bash
 pnpm test             # 6 unit tests — no NestJS bootstrap needed
+pnpm test:e2e         # starts the app and calls /cats
 ```
 
 ## How It Works
@@ -119,11 +120,14 @@ NeoSyringe hooks into the TypeScript compiler via [ts-patch](https://github.com/
 The build script runs `neosyringe-tsc-guard` first: it stops the build when TypeScript is not patched, instead of emitting an app that throws at start. TypeScript 5.9 takes `ts-patch@3`.
 
 ```json
-// tsconfig.json
+// tsconfig.json: the editor and Vitest
+{ "compilerOptions": { "plugins": [{ "name": "@djodjonx/neosyringe-lsp" }] } }
+
+// tsconfig.build.json: `nest build`
 {
+  "extends": "./tsconfig.json",
   "compilerOptions": {
     "plugins": [
-      { "name": "@djodjonx/neosyringe-lsp" },
       { "transform": "@djodjonx/neosyringe-plugin/transformer", "transformProgram": true }
     ]
   }
@@ -131,7 +135,7 @@ The build script runs `neosyringe-tsc-guard` first: it stops the build when Type
 ```
 
 - `"name"` → IDE diagnostics (missing deps, type errors at design time)
-- `"transform"` → Build-time transformation: replaces `defineBuilderConfig(...)` with generated factory code
+- `"transform"` → Build-time transformation: replaces `defineBuilderConfig(...)` with generated factory code. It stays out of `tsconfig.json`: the patched compiler would run it inside Vitest too, before the plugin of `vitest.config.ts` reads your code
 
 The tsserver plugin does not load on TypeScript 7. Use the [VS Code extension](https://djodjonx.github.io/neosyringe/tools/graph#vs-code-extension) there: it reads the workspace TypeScript and shows the same errors in the Problems panel.
 

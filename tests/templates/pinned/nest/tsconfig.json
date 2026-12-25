@@ -21,8 +21,7 @@
     "strictPropertyInitialization": false,
     "types": ["vitest/globals", "node"],
     "plugins": [
-      { "name": "@djodjonx/neosyringe-lsp" },
-      { "transform": "@djodjonx/neosyringe-plugin/transformer", "transformProgram": true }
+      { "name": "@djodjonx/neosyringe-lsp" }
     ]
   },
   "include": ["src/**/*"]

@@ -252,6 +252,8 @@ describe('framework examples on the packed packages of the commit', () => {
     const { dir } = installedOk('nestjs');
     const tests = run('npm', ['test'], dir);
     expect(tests.status, `npm test\n${tests.output.slice(-3000)}`).toBe(0);
+    const served = run('npm', ['run', 'test:e2e'], dir);
+    expect(served.status, `npm run test:e2e\n${served.output.slice(-3000)}`).toBe(0);
     const built = run('npm', ['run', 'build'], dir);
     expect(built.status, `npm run build\n${built.output.slice(-3000)}`).toBe(0);
     const container = readFileSync(path.join(dir, 'dist/di/container.js'), 'utf8');

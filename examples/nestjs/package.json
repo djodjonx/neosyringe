@@ -8,7 +8,8 @@
     "build": "neosyringe-tsc-guard && nest build",
     "start": "node dist/main",
     "start:dev": "nest start --watch",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "vitest run --config ./vitest.config.e2e.ts"
   },
   "dependencies": {
     "@djodjonx/neosyringe": "0.6.0",
