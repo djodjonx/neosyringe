@@ -295,7 +295,6 @@ export class GraphAdapter {
       return;
     }
     if (config.useContainerKind === 'declared') {
-      graph.declaredParent = true;
       this.parentResolver.extractFromDeclaredTokens(config.legacyParentEntries, graph);
     }
   }
