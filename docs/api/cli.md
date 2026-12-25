@@ -12,7 +12,7 @@ Options:
   --json                        machine-readable output, schemaVersion 1
   --allow-empty                 exit 0 when the project holds no container
   --graph [path]                write the HTML dependency graph
-  --mermaid                     print the Mermaid diagram on stdout (validation still runs)
+  --mermaid                     print the Mermaid diagrams on stdout, as Markdown (validation still runs)
   --tokens-manifest <path>      write the tokens manifest (needs --contract-version)
   --contract-version <version>  explicit token contract version
   --explain <token>             tell why a token is kept (simple name or full token id)
@@ -37,7 +37,7 @@ This is the `Options` section that `neosyringe-check --help` prints.
 |------|-------|---------|---------|
 | `--json` | switch | off | Print one JSON object on stdout instead of the text report. See [JSON schema](#json-schema). |
 | `--graph [path]` | path, optional | off | Write the HTML graph. With no path, the file is `neosyringe-graph.html`. See [Graph viewer](/tools/graph). |
-| `--mermaid` | switch | off | Print the Mermaid diagram on stdout. Validation still runs. It cannot be combined with `--json`: exit 2. See [Graph viewer](/tools/graph). |
+| `--mermaid` | switch | off | Print the Mermaid diagrams on stdout, as Markdown. Validation still runs. It cannot be combined with `--json`: exit 2. See [Graph viewer](/tools/graph). |
 
 ### Token manifest
 

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { tokenName } from './tokenName';
 import type { SerializableGraph, SerializableNode } from './types';
 
 let libraryText: string | undefined;
@@ -46,13 +47,6 @@ function containerDisplayName(g: SerializableGraph): string {
   return g.exportedVariableName ?? g.containerName ?? g.containerId;
 }
 
-/** Strips hash prefixes/suffixes from token IDs (e.g. `a1b2c3d4_UserService` or `UserService_d6f15683` → `UserService`). */
-function stripHash(id: string): string {
-  return id
-    .replace(/^[a-f0-9]{6,}_/, '')   // remove leading hash prefix
-    .replace(/_[a-f0-9]{6,}$/, '');  // remove trailing hash suffix
-}
-
 /**
  * Builds a self-contained HTML page that renders one Cytoscape diagram per graph.
  * Suitable for writing to disk (CLI --graph) or serving from a dev-server.
@@ -77,7 +71,7 @@ function nodesData(g: SerializableGraph) {
 
   const nodes = g.nodes.map(n => ({
     id: n.tokenId,
-    label: stripHash(n.tokenId),
+    label: tokenName(n.tokenId),
     lifecycle: n.lifecycle,
     type: n.type as SerializableNode['type'] | 'missing' | 'absent',
     isRoot: g.roots.includes(n.tokenId),
@@ -91,7 +85,7 @@ function nodesData(g: SerializableGraph) {
       if (!nodeIds.has(dep) && !ghostIds.has(dep)) {
         ghostIds.add(dep);
         const type = ghostType(g, dep);
-        nodes.push({ id: dep, label: stripHash(dep), lifecycle: 'singleton', type, isRoot: false, isParent: type === 'parent' });
+        nodes.push({ id: dep, label: tokenName(dep), lifecycle: 'singleton', type, isRoot: false, isParent: type === 'parent' });
       }
     }
   }

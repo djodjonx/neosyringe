@@ -53,13 +53,14 @@ export function exportGraphHtml(
 }
 
 /**
- * Returns Mermaid diagrams for all graphs, one per container, separated by newlines.
+ * Returns Markdown: per container, its name as a title and its diagram in a `mermaid` block.
+ * A Mermaid text holds one diagram only, so several containers need a document around them.
  */
 export function exportMermaid(graphs: DependencyGraph[]): string {
   return graphs
     .map(g => {
-      const header = `## ${g.containerName ?? g.containerId}`;
-      return `${header}\n\n${graphToMermaid(serializeGraph(g))}`;
+      const name = g.containerName ?? g.exportedVariableName ?? g.containerId;
+      return `## ${name}\n\n\`\`\`mermaid\n${graphToMermaid(serializeGraph(g))}\n\`\`\``;
     })
     .join('\n\n---\n\n');
 }
