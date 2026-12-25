@@ -63,7 +63,7 @@ A value is always a singleton. `first` and `second` are the same object, and `fi
 
 <<< @/../examples/new-api/value.ts#resolve
 
-`useValue` takes an interface token or a property token. It does not take a string, a number or a boolean: use a [property token](#property-token). It does not take a class token either. For an instance you built yourself, use a [factory](./factories.md). The [error reference](/api/errors#usevalue-with-a-class-token) shows the message.
+`useValue` takes an interface token. It does not take a string, a number or a boolean: use a [property token](#property-token), with a factory. It does not take a class token either. For an instance you built yourself, use a [factory](./factories.md). The [error reference](/api/errors#usevalue-with-a-class-token) shows the message.
 
 ## Property token
 
