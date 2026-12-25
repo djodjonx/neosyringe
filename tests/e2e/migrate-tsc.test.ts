@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { skipOnNative } from './helpers/native-skip';
 import { removeTree } from './helpers/remove-tree';
 
 // The samples of "Migrate from another DI library" built by `tsc` with the ts-patch transformer, then run by Node with the
@@ -55,7 +56,8 @@ function builtByTsc(example: string): unknown {
   return JSON.parse(ran.output);
 }
 
-describe('the migrate examples built by tsc', () => {
+// On 7.1 the built core reads the native package, and the transformer of ts-patch stops on the classic program it is given.
+describe.skipIf(skipOnNative('the tsc transformer (ts-patch) is refused on 7.1: cli-on-ts71.test.ts builds these examples there'))('the migrate examples built by tsc', () => {
   it('the tsyringe example', { timeout: 60_000 }, () => {
     expect(builtByTsc('tsyringe/container.ts')).toEqual({
       validToken: true, wrongToken: false, sameInstance: true, sameInService: true, greeting: 'console: hello John',
