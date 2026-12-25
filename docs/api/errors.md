@@ -879,6 +879,8 @@ NeoSyringe: useInterface<T>() called at runtime. The build plugin is missing.
 
 **Fix:** Add the plugin to the config that runs the code: the build config, and `vitest.config.ts` for the tests. See [Testing](/guide/testing).
 
+tsx, ts-node and Next.js with Turbopack run no plugin. See [Development tools](/guide/setup/development) for what to use.
+
 ### Provider does not implement the interface
 
 ```
