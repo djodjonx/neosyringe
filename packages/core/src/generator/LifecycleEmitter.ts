@@ -73,15 +73,6 @@ export function pureInstalledNew(installer: string, className: string, args: str
   return `/* @__PURE__ */ new (${className}.__neoInstalled ??= ${installer}(${className}))(${args})`;
 }
 
-/**
- * The parents the generated class is built with, as text. `typed`: an old container behind `declareContainerTokens` has the type of
- * its tokens, which shares no member with the one of a parent, and tsc refuses it as it is.
- */
-export function parentListText({ legacyContainers, declaredParent }: DependencyGraph, typed: boolean): string {
-  if (legacyContainers === undefined) return 'undefined';
-  return `[${legacyContainers.map((parent) => (typed && declaredParent ? `${parent} as object` : parent)).join(', ')}]`;
-}
-
 /** The cache `pureInstalledNew` reads. One static field, not an own field of an instance. */
 export function installedCacheField(className: string): string {
   return `static __neoInstalled?: typeof ${className};`;

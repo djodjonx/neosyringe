@@ -8,7 +8,7 @@ import { generateFactories, generateMultiFactories, readsParentConstructorArg } 
 import type { EmitContext, GetImport } from './emitContext';
 import { generateAliasMembers, generateResolveCases, transientTokenTest, generateResolveAllMethod, generateMultiResolveGuard, buildAsyncResolveGuard, containerHasParent, ctorArgReadMethod, legacyParentInterface, manyEntryGuard, parentOpenCheck, resolveListenerOverload, singleOverload } from './ResolveEmitter';
 import { emitManyAliases, emitOverrideAliases, emitResolveMany, type ManyNames } from './manyEmitter';
-import { hasAsyncFactories, generateInitializeMethod, generateSyncInitializeMethod, generateEagerSyncInitialize, generateScopeMethod, asyncDisposalTypes, asyncDisposalBase, parentListText, pureInstalledNew, installedCacheField } from './LifecycleEmitter';
+import { hasAsyncFactories, generateInitializeMethod, generateSyncInitializeMethod, generateEagerSyncInitialize, generateScopeMethod, asyncDisposalTypes, asyncDisposalBase, pureInstalledNew, installedCacheField } from './LifecycleEmitter';
 import { generateDestroyMethod, generateOverrideMethods, needsDisposer } from './disposalEmitter';
 import { emitOptimizedContainer } from './DirectEmitter';
 import { DISPATCH_LINEAR_MAX } from './dispatchEmitter';
@@ -856,7 +856,7 @@ ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
     const nameArg = this.graph.containerName ? JSON.stringify(this.graph.containerName) : 'undefined';
     const parents = this.emittedParents ?? containerHasParent(this.graph);
     const args = parents
-      ? `${parentListText(this.graph, this.typed)}, ${nameArg}`
+      ? `${this.graph.legacyContainers ? `[${this.graph.legacyContainers.join(', ')}]` : 'undefined'}, ${nameArg}`
       : nameArg;
     return pureInstalledNew(this.asyncDisposalBaseName(), this.containerClassName, args);
   }
