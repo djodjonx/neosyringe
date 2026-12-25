@@ -4,7 +4,7 @@ import { declarationNodes, valueDeclarationNode } from './plainFacts';
 import type { Syntax, SourceFileRef } from '../../compiler';
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { fileExists, readText } from '../../model/mappedFiles';
-import { canonicalPath } from './projectRelative';
+import { canonicalPath, linkedSource } from './projectRelative';
 import { child, textOfName } from './syntaxReads';
 import { TOKENS_MANIFEST_SCHEMA_VERSION } from '../../model/tokensManifest';
 import type { TokenManifestEntry, TokenManifestTypeExport, TokensManifest } from '../../model/tokensManifest';
@@ -164,8 +164,11 @@ export interface LocatedPackage {
  * Package root immediately after the last `node_modules/<name>`
  * (or `node_modules/@scope/<name>`, including a `.pnpm` path).
  * A nested `package.json` such as `dist/esm/package.json` is not the root.
+ * The source of a linked package is no installed package: it is source of the workspace, with or without a tokens manifest (the
+ * manifest lists the declaration files of the published package).
  */
 export function locatePackage(fileName: string): LocatedPackage | undefined {
+  if (linkedSource(fileName) !== undefined) return undefined;
   const normalized = fileName.replace(/\\/g, '/');
   const marker = '/node_modules/';
   const index = normalized.lastIndexOf(marker);
