@@ -384,7 +384,8 @@ describe('shape of an abstract class token', () => {
       .map((error): Found => [error.type, error.message, error.origin.file.replace(/\\/g, '/'), error.line]);
     expect(reported).toEqual([inPartial]);
     expect(bothPaths(files, 'partial.ts').forFile).toEqual([inPartial]);
-    const graphErrors = bothPaths(files, 'main.ts').extract;
+    // `extract` reads the two builders as one graph: the second registration of the partial is also a duplicate.
+    const graphErrors = bothPaths(files, 'main.ts').extract.filter(([type]) => type !== 'duplicate');
     expect(graphErrors.length).toBeGreaterThan(0);
     for (const error of graphErrors) expect(error).toEqual(inPartial);
 

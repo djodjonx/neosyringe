@@ -885,7 +885,16 @@ NeoSyringe: useInterface<T>() called at runtime. The build plugin is missing.
 Type mismatch: Provider 'LogService' is not assignable to token type 'IUserRepository'.
 ```
 
-**Fix:** Use a provider that implements the token's interface.
+An abstract class token gets the same error when its class provider does not have its shape. The provider does not have to extend the class. `tsc` accepts any two classes here, so only the build reports it.
+
+```
+Type mismatch: Provider 'MemoryCache' is not assignable to token type 'Cache'.
+```
+
+- A token class with a `private`, `protected` or `#` member, own or inherited, cannot be matched by a class that does not extend it. Such a provider is refused only when it lacks the name of a required public member. Types are not compared.
+- Not checked: a token class or a provider class with type parameters, a concrete class token, and a factory, whose return the types check.
+
+**Fix:** Use a provider that implements the token's interface, or that has the members of its abstract class.
 
 ### `useValue` with a primitive type
 

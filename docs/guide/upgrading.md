@@ -26,6 +26,11 @@ This breaking release ships as neosyringe 0.4.0, core 4.0.0, plugin 0.7.0, CLI 0
 | `declareContainerTokens` asked for a text id. | It asks for the declared class; an interface is refused: `NEO_TOKEN_UNSUPPORTED`. | Match classes; `useFactory` for interfaces. |
 | An unresolved `provider`, optional parameter or base could pass on tsconfig.json. | It fails: `unresolved-import`. | Fix the import. |
 
+```text
+# A class provider of an abstract class token must have its shape, or the build fails with type-mismatch.
+# Extend the class, or add the missing members to the provider.
+```
+
 Core API callers:
 
 ```ts

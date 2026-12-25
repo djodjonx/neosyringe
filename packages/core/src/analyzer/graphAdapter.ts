@@ -28,7 +28,7 @@ import { HashUtils } from './shared/HashUtils';
 import { getSimpleName } from './utils/TokenUtils';
 import type { TokenResolverService } from './shared/TokenResolverService';
 import { declaredFactoryEdges, stampRegistration, valueCaptureFor } from './shared/registrationGraph';
-import { aliasMismatchMessage, aliasTypeMismatch } from './shared/aliasLinks';
+import { aliasMismatchMessage, abstractTokenMismatch, aliasTypeMismatch } from './shared/aliasLinks';
 import { createClassReferences, originOf, type ClassReferences } from './shared/plainFacts';
 import { isRegistrationKeyNode } from './shared/registrationKeys';
 import { child, children, parent as parentOf, textOfName } from './shared/syntaxReads';
@@ -501,8 +501,11 @@ export class GraphAdapter {
 
     const tokenProperty = propertyAssignment(this.syntax, obj, 'token');
     const providerProperty = propertyAssignment(this.syntax, obj, 'provider');
-    if (collected.type === 'explicit' && collected.isInterfaceToken && tokenProperty && providerProperty) {
-      this.validateTypeCompatibility(this.initializerOf(tokenProperty), this.initializerOf(providerProperty), obj, graph);
+    if (collected.type === 'explicit' && tokenProperty && providerProperty) {
+      const token = this.initializerOf(tokenProperty);
+      const provider = this.initializerOf(providerProperty);
+      if (collected.isInterfaceToken) this.validateTypeCompatibility(token, provider, obj, graph);
+      else this.validateAbstractShape(token, provider, obj, graph);
     }
 
     const definition: ServiceDefinition = {
@@ -665,6 +668,22 @@ export class GraphAdapter {
   }
 
   /** Type compatibility between an interface token and its explicit provider. */
+  private validateAbstractShape(
+    tokenNode: ts.Expression,
+    providerNode: ts.Expression,
+    registrationNode: ts.Node,
+    graph: LocatedGraph,
+  ): void {
+    const mismatch = abstractTokenMismatch(this.syntax, this.env.semantics, tokenNode, providerNode);
+    if (!mismatch) return;
+    this.pushError(graph, {
+      type: 'type-mismatch',
+      message: aliasMismatchMessage(mismatch),
+      node: registrationNode,
+      sourceFile: this.sourceFileOf(registrationNode),
+    });
+  }
+
   private validateTypeCompatibility(
     tokenNode: ts.Node,
     providerNode: ts.Node,
