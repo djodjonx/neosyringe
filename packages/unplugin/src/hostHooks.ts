@@ -313,9 +313,18 @@ function watchConfiguration(host: PluginHost, context: TransformHost): void {
  * it, so it knows none of these files, and an edit of one of them would not build the module again.
  */
 function watchFailed(host: PluginHost, context: TransformHost, id: string, environment: string | undefined, moduleName?: string): void {
-  watchConfiguration(host, context);
+  const watched = new Set<string>();
+  // Both lists hold the configuration: each file is given once.
+  const once: TransformHost = {
+    addWatchFile(file) {
+      if (watched.has(file)) return;
+      watched.add(file);
+      context?.addWatchFile?.(file);
+    },
+  };
+  watchConfiguration(host, once);
   try {
-    recordDependencies(host, context, id, environment, moduleName);
+    recordDependencies(host, once, id, environment, moduleName);
   } catch {
     // A configuration that does not read names no chain, and a compiler process that ended no file. The first error is the one to report.
   }
