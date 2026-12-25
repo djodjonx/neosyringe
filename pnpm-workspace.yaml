@@ -1,2 +1,4 @@
 packages:
   - 'packages/*'
+  # Vitest 5 for the module cache tests. A package of its own: two versions in one package share the command `vitest`.
+  - 'packages/unplugin/tests/hosts/*'

@@ -9,11 +9,19 @@ import { neoSyringePlugin } from '../src/index';
 
 // Vitest keeps the transformed modules on the disk between two runs: `fsModuleCache`, on by default in Vitest 5 and
 // `experimental.fsModuleCache` in Vitest 4. Its key holds the text of the module, not the files a container is made of.
-// Each run here is a process of its own, on the built plugin (packages/unplugin/dist).
+// Each run here is a process of its own, on the built plugin (packages/unplugin/dist), on Vitest 4 and on Vitest 5.
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const packageRequire = createRequire(path.join(packageRoot, 'package.json'));
-const vitestCli = path.join(path.dirname(packageRequire.resolve('vitest/package.json')), 'vitest.mjs');
+/** The folder each Vitest is read from. Vitest 5 has a package of its own: one package holds one command `vitest`. */
+const HOSTS = [
+  { major: 4, root: packageRoot },
+  { major: 5, root: path.join(packageRoot, 'tests/hosts/vitest5') },
+];
+
+function vitestCliOf(root: string): string {
+  const hostRequire = createRequire(path.join(root, 'package.json'));
+  return path.join(path.dirname(hostRequire.resolve('vitest/package.json')), 'vitest.mjs');
+}
 const pluginEntry = pathToFileURL(path.join(packageRoot, 'dist/index.mjs')).href;
 const syringe = path.resolve(packageRoot, '../neosyringe').replace(/\\/g, '/');
 
@@ -90,9 +98,10 @@ function project(files: Record<string, string>): string {
 }
 
 /** One `vitest run`: its exit code, its output and the names of the modules it transformed. */
-function runVitest(dir: string): { status: number | null; output: string; transformed: string[] } {
+function runVitest(vitestCli: string, dir: string): { status: number | null; output: string; transformed: string[] } {
   writeFileSync(path.join(dir, 'seen.txt'), '');
-  const { VITEST: _vitest, VITEST_MODE: _mode, NODE_ENV: _env, ...env } = process.env;
+  const { VITEST: _vitest, VITEST_MODE: _mode, NODE_ENV: _env, FORCE_COLOR: _color, ...inherited } = process.env;
+  const env = { ...inherited, NO_COLOR: '1' };
   const ran = spawnSync(process.execPath, [vitestCli, 'run', '--root', dir], { cwd: dir, encoding: 'utf8', env });
   const transformed = readFileSync(path.join(dir, 'seen.txt'), 'utf8').split('\n').filter(Boolean).map((id) => path.basename(id));
   return { status: ran.status, output: ran.stdout + ran.stderr, transformed };
@@ -119,37 +128,62 @@ const RENAMED = {
   'types.ts': "export class IdSource { next(): string { return 'abc'; } }\nexport class AppConfig { url = '/api'; }\n",
 };
 
-describe('the module cache Vitest keeps on the disk', () => {
-  for (const [name, files] of Object.entries({ 'by its name': FILES, 'by the name a barrel gives it': RENAMED })) {
-    it(`a second run after a constructor changed builds the container again, the marker called ${name}`, () => {
-      const dir = project({ ...files, 'greeter.ts': CONFIG_THEN_IDS });
-      const first = runVitest(dir);
-      expect(first.status, first.output).toBe(0);
-      writeFileSync(path.join(dir, 'greeter.ts'), IDS_THEN_CONFIG);
-      const second = runVitest(dir);
-      expect(second.output).not.toContain('is not a function');
+for (const { major, root } of HOSTS) {
+  describe(`the module cache Vitest ${major} keeps on the disk`, () => {
+    const vitestCli = vitestCliOf(root);
+
+    for (const [name, files] of Object.entries({ 'by its name': FILES, 'by the name a barrel gives it': RENAMED })) {
+      it(`on Vitest ${major}, a second run after a constructor changed builds the container again, the marker called ${name}`, () => {
+        const dir = project({ ...files, 'greeter.ts': CONFIG_THEN_IDS });
+        const first = runVitest(vitestCli, dir);
+        expect(first.status, first.output).toBe(0);
+        expect(first.output).toMatch(new RegExp(`\\bRUN\\s+v${major}\\.`));
+        writeFileSync(path.join(dir, 'greeter.ts'), IDS_THEN_CONFIG);
+        const second = runVitest(vitestCli, dir);
+        expect(second.output).not.toContain('is not a function');
+        expect(second.status, second.output).toBe(0);
+      }, 120_000);
+    }
+
+    it('a second run with no change transforms the container alone', () => {
+      const dir = project({ ...FILES, 'greeter.ts': CONFIG_THEN_IDS });
+      const first = runVitest(vitestCli, dir);
+      expect(first.transformed).toEqual(expect.arrayContaining(['app.test.ts', 'container.ts', 'greeter.ts', 'plain.ts']));
+      const second = runVitest(vitestCli, dir);
       expect(second.status, second.output).toBe(0);
+      expect(second.transformed).toEqual(['container.ts']);
     }, 120_000);
-  }
 
-  it('a second run with no change transforms the container alone', () => {
-    const dir = project({ ...FILES, 'greeter.ts': CONFIG_THEN_IDS });
-    const first = runVitest(dir);
-    expect(first.transformed).toEqual(expect.arrayContaining(['app.test.ts', 'container.ts', 'greeter.ts', 'plain.ts']));
-    const second = runVitest(dir);
-    expect(second.status, second.output).toBe(0);
-    expect(second.transformed).toEqual(['container.ts']);
-  }, 120_000);
+    it('a second run after a registration was removed fails and names the service', () => {
+      const dir = project({ ...FILES, 'greeter.ts': CONFIG_THEN_IDS });
+      expect(runVitest(vitestCli, dir).status).toBe(0);
+      writeFileSync(path.join(dir, 'container.ts'), CONTAINER.replace('  { token: Greeter },\n', ''));
+      const second = runVitest(vitestCli, dir);
+      expect(second.status).toBe(1);
+      expect(second.output).toMatch(/\bGreeter\b.*\bApp\b|\bApp\b.*\bGreeter\b/);
+    }, 120_000);
 
-  it('a second run after a registration was removed fails and names the service', () => {
-    const dir = project({ ...FILES, 'greeter.ts': CONFIG_THEN_IDS });
-    expect(runVitest(dir).status).toBe(0);
-    writeFileSync(path.join(dir, 'container.ts'), CONTAINER.replace('  { token: Greeter },\n', ''));
-    const second = runVitest(dir);
-    expect(second.status).toBe(1);
-    expect(second.output).toMatch(/\bGreeter\b.*\bApp\b|\bApp\b.*\bGreeter\b/);
-  }, 120_000);
-});
+    it('a second run after a partial lost a registration fails', () => {
+      const partial = [
+        "import { definePartialConfig } from '@djodjonx/neosyringe';",
+        "import { Greeter } from './greeter';",
+        "export const services = definePartialConfig({ injections: [{ token: Greeter }] });",
+        '',
+      ].join('\n');
+      const extending = CONTAINER
+        .replace("import { Greeter } from './greeter';", "import { Greeter } from './greeter';\nimport { services } from './partial';")
+        .replace("{ name: 'App', injections: [", "{ name: 'App', extends: [services], injections: [")
+        .replace('  { token: Greeter },\n', '');
+      const dir = project({ ...FILES, 'container.ts': extending, 'partial.ts': partial, 'greeter.ts': CONFIG_THEN_IDS });
+      const first = runVitest(vitestCli, dir);
+      expect(first.status, first.output).toBe(0);
+      writeFileSync(path.join(dir, 'partial.ts'), partial.replace('{ token: Greeter }', ''));
+      const second = runVitest(vitestCli, dir);
+      expect(second.status, second.output).toBe(1);
+      expect(second.output).toContain('Greeter');
+    }, 120_000);
+  });
+}
 
 /** The generator the plugin gives to Vitest 5, whose context has both names: the second one prints a deprecation. */
 function generatorOf(dir: string): (module: { id: string; sourceCode: string }) => unknown {
