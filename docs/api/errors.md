@@ -391,9 +391,9 @@ NEO_TOKEN_COLLISION: <descriptor> <> <descriptor>
 NEO_TOKEN_BOUNDARY_UNSUPPORTED: <reason>
 ```
 
-**Cause**: An external token not described by the token manifest. The reason follows the code, as for `NEO_TOKEN_UNSUPPORTED`.
+**Cause**: An external token not described by the token manifest. The reason follows the code, as for `NEO_TOKEN_UNSUPPORTED`. A manifest lists `useInterface` consts, never classes. In a workspace, a linked package whose `exports` point to TypeScript source is read as source of the project and needs no manifest ([monorepos](/guide/monorepos)).
 
-**Fix**: Describe the external token in the token manifest of the package that owns it, or register it in this project.
+**Fix**: Publish an interface token in the token manifest of the package that owns it. For a class, or without a manifest, declare a class or an interface of this project over the type and use it as the token.
 
 **Example**
 
@@ -401,7 +401,10 @@ NEO_TOKEN_BOUNDARY_UNSUPPORTED: <reason>
 // ❌ A token of another package the manifest does not list
 { token: ExternalLogger, provider: ConsoleLogger }
 
-// ✅ Describe it in the token manifest of the package that owns it, or register it in this project
+// ✅ An interface: list its useInterface const in the token manifest of the package that owns it
+// ✅ A class, or a package with no manifest: a declaration of this project, used as the token and as the parameter type
+interface AppLogger extends ExternalLogger {}
+{ token: useInterface<AppLogger>(), provider: ConsoleLogger }
 ```
 
 ## NEO_PROJECT_REFERENCES_UNSUPPORTED

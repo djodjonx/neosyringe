@@ -146,6 +146,14 @@ describe('workspace link', () => {
     expect(typeId(app, {}, '../unit/dist/user')).toMatch(/^User_[0-9a-f]{8}$/);
   });
 
+  it('T10-W11 a class the manifest does not list is not sent back to the manifest, which lists no class', () => {
+    const { app, producer } = workspace(PRODUCER);
+    writeFileSync(path.join(producer, 'dist/service.d.ts'), 'export declare class User { id: string }\n');
+    const { message } = typeId(app, { preserveSymlinks: true }, '@acme/unit/dist/service') as NeoTokenError;
+    expect(message).toContain('NEO_TOKEN_BOUNDARY_UNSUPPORTED: token-not-listed @acme/unit User. a tokens manifest lists no class');
+    expect(message).not.toContain('--tokens-manifest');
+  });
+
   it('T10-W4 a declaration file of the project itself is not a workspace link', () => {
     const { producer } = workspace(PRODUCER);
     // the producer analysing its own declarations: the package.json that owns the file is the project's own
