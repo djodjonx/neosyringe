@@ -216,9 +216,6 @@ describe('B10 changelog and migration', () => {
     const row = migration.split('\n').filter((line) => line.startsWith('|') && line.includes('(MG-46)'));
     expect(row).toHaveLength(1);
     for (const name of named) expect(row[0], `migration row names ${name}`).toContain(name);
-    // The page of the site tells the same without the id: the entry moved, the callback and the error changed shape.
-    const page = read('docs/guide/upgrading.md');
-    for (const name of named) expect(page, `upgrading.md names ${name}`).toContain(name);
   });
 
   it('B10 MG-47 is a migration row and a breaking changelog entry', () => {
@@ -232,9 +229,6 @@ describe('B10 changelog and migration', () => {
     const row = migration.split('\n').filter((line) => line.startsWith('|') && line.includes('(MG-47)'));
     expect(row).toHaveLength(1);
     for (const name of named.slice(0, 4)) expect(row[0], `migration row names ${name}`).toContain(name);
-    // The page of the site tells the same without the id: the constructor takes the graph and one object.
-    const page = read('docs/guide/upgrading.md');
-    expect(page).toContain('GeneratorOptions');
   });
 
   it('B10 MG-48 is a migration row and a breaking changelog entry', () => {

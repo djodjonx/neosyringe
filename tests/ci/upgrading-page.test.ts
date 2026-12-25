@@ -1,7 +1,10 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import versionsLoader, { loadPackageVersions } from '../../docs/.vitepress/package-versions.data';
 import { proseWords } from '../../scripts/docs/prose-words.mjs';
 
 // #183 part 1: the page "Upgrading NeoSyringe" holds what a user does. The table of the breaking changes, with its ids, its
@@ -31,6 +34,46 @@ function textFiles(dir: string): string[] {
     }
   }
   return found;
+}
+
+/**
+ * The HTML a reader gets from `docs/.vitepress/theme/components/<name>.vue`, rendered by the Vue of VitePress. The data is
+ * the one the loader of the site build answers. A component that is not there renders as nothing.
+ */
+async function renderThemeComponent(name: string): Promise<string> {
+  const source = read(`docs/.vitepress/theme/components/${name}.vue`);
+  if (source === '') return '';
+  const fromVitepress = createRequire(createRequire(import.meta.url).resolve('vitepress'));
+  const { parse, compileScript } = fromVitepress('vue/compiler-sfc') as {
+    parse: (source: string) => { descriptor: unknown };
+    compileScript: (descriptor: unknown, options: { id: string; inlineTemplate: boolean }) => { content: string };
+  };
+  const { createSSRApp } = fromVitepress('vue') as { createSSRApp: (component: unknown) => unknown };
+  const { renderToString } = fromVitepress('vue/server-renderer') as { renderToString: (app: unknown) => Promise<string> };
+  const { content } = compileScript(parse(source).descriptor, { id: name, inlineTemplate: true });
+  const compiled = ts.transpileModule(content, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
+  const data = versionsLoader.load();
+  const resolve = (id: string): unknown => (id.endsWith('/package-versions.data') ? { data } : fromVitepress(id));
+  const exports: { default?: unknown } = {};
+  new Function('require', 'exports', compiled.outputText)(resolve, exports);
+  return renderToString(createSSRApp(exports.default));
+}
+
+/** The `## <heading>` section of a page, its heading line included, up to the next level-2 heading. */
+function section(text: string, heading: string): string {
+  const start = text.indexOf(`\n## ${heading}\n`);
+  if (start < 0) return '';
+  const end = text.indexOf('\n## ', start + 1);
+  return text.slice(start + 1, end < 0 ? undefined : end);
+}
+
+type CheckUpgrading = (page: string, runtimeVersion: string) => string[];
+
+/** `checkUpgrading` of the script, or undefined while the script is not there. */
+async function versionCheck(): Promise<CheckUpgrading | undefined> {
+  const file = path.join(root, 'scripts/docs/check-upgrading.mjs');
+  if (!existsSync(file)) return undefined;
+  return ((await import(/* @vite-ignore */ pathToFileURL(file).href)) as { checkUpgrading?: CheckUpgrading }).checkUpgrading;
 }
 
 describe('the Upgrading page and the breaking changes table', () => {
@@ -76,33 +119,124 @@ describe('the Upgrading page and the breaking changes table', () => {
     }
   });
 
-  it('upgrading.md shows the old and the new Generator call', () => {
-    const text = read(UPGRADING);
-    // The note sits in the fenced "Core API callers" block, and nowhere else on the page.
-    const block = text.split('Core API callers:')[1]?.split('```')[1] ?? '';
-    expect(block, 'the Core API callers block').not.toBe('');
-    expect(block).toContain('new Generator(graph, false, outputDir, true)');
-    expect(block).toContain('new Generator(graph, { outputDir, debugHelpers: true })');
-    expect(text.split('new Generator(').length - 1, 'the call is written in that block only').toBe(2);
+  // #479 A1
+  it('the page shows each package with the version of its manifest', async () => {
+    const line = read(UPGRADING).split('\n').find((text) => text.includes('Changelogs:')) ?? '';
+    const sentence = line.split('Changelogs:')[0] ?? '';
+    expect(sentence, 'no version is typed in the sentence').not.toMatch(/\d+\.\d+\.\d+/);
+
+    let shown = sentence;
+    for (const [tag, name = ''] of sentence.matchAll(/<([A-Z]\w*)\s*\/>/g)) shown = shown.replace(tag, await renderThemeComponent(name));
+    shown = shown.replace(/<[^>]*>/g, '');
+
+    const manifests = loadPackageVersions();
+    const labels = [
+      ['neosyringe', '@djodjonx/neosyringe'],
+      ['core', '@djodjonx/neosyringe-core'],
+      ['plugin', '@djodjonx/neosyringe-plugin'],
+      ['CLI', '@djodjonx/neosyringe-cli'],
+      ['LSP', '@djodjonx/neosyringe-lsp'],
+    ] as const;
+    const missing = labels
+      .map(([label, name]) => `${label} ${manifests.find((entry) => entry.name === name)?.version}`)
+      .filter((pair) => !new RegExp(`\\b${pair.replaceAll('.', '\\.')}(?!\\.?\\d)`).test(shown));
+    expect(missing, `the reader sees: ${shown}`).toEqual([]);
+
+    for (const folder of ['neosyringe', 'core', 'unplugin', 'cli', 'lsp']) {
+      expect(line, folder).toContain(`(https://github.com/djodjonx/neosyringe/blob/main/packages/${folder}/CHANGELOG.md)`);
+    }
   });
 
-  it('upgrading.md names the five name-version pairs and fixes no version later', () => {
+  // #479 A2
+  it('0.4 to 0.5 sits above 0.3 to 0.4 and asks no code change', () => {
     const text = read(UPGRADING);
-    expect(text).not.toMatch(/No version number is fixed yet/);
-    const pairs: ReadonlyArray<readonly [string, string]> = [
-      ['neosyringe', '0.4.0'],
-      ['core', '4.0.0'],
-      ['plugin', '0.7.0'],
-      ['CLI', '0.5.0'],
-      ['LSP', '0.5.0'],
-    ];
-    const missing = pairs.filter(([name, version]) => !new RegExp(`\\b${name}\\W+${version.replaceAll('.', '\\.')}\\b`).test(text));
-    expect(missing).toEqual([]);
+    const headings = text.split('\n').filter((line) => line.startsWith('## '));
+    expect(headings[headings.indexOf('## 0.3 → 0.4') - 1]).toBe('## 0.4 → 0.5');
+    expect(section(text, '0.4 → 0.5')).toContain('Nothing to change in application code.');
   });
 
-  it('the upgrading heading is 0.3 to 0.4', () => {
-    const headings = read(UPGRADING).split('\n').filter((line) => line.startsWith('## '));
-    expect(headings).toEqual(['## 0.3 → 0.4', '## Before and after', '## Steps']);
+  // #479 A3
+  it('0.4 to 0.5 moves the runtime and the plugin together', () => {
+    const line = section(read(UPGRADING), '0.4 → 0.5').split('\n').find((text) => text.includes('together')) ?? '';
+    expect(line).toContain('Upgrade runtime and plugin together: neosyringe 0.5.0 with plugin 0.8.0.');
+  });
+
+  // #479 A4
+  it('0.4 to 0.5 tells a reader of analysisErrors what changed', () => {
+    // The note may wrap over comment lines of a fenced block: they are read as one sentence.
+    const note = section(read(UPGRADING), '0.4 → 0.5').replace(/\n#?\s*/g, ' ');
+    expect(note).toContain('Plugin 0.8.0 changed NeoBuildError.analysisErrors: node and sourceFile are gone.');
+    expect(note).toContain('Read origin, line and character instead.');
+  });
+
+  // #479 A5
+  it('the page imports no core package', () => {
+    const text = read(UPGRADING);
+    expect(text).not.toBe('');
+    expect(text).not.toMatch(/(?:\bfrom|\bimport|\bimport\(|\brequire\()\s*['"]@djodjonx\/neosyringe-core/);
+  });
+
+  // #479 A6
+  it('the Core API callers block is in the internal rows', () => {
+    const table = read('contributing/release/breaking-changes.md');
+    const internal = table.slice(table.lastIndexOf('\n## ') + 1);
+    expect(internal.split('\n')[0]).toBe('## Internal rows');
+    const block = internal.split('Core API callers:')[1]?.split('```')[1] ?? '';
+    for (const moved of [
+      '// reservedNamesOf moves from core/generator to core/analyzer, next to collectTokenEntries.',
+      "import { collectTokenEntries, reservedNamesOf } from '@djodjonx/neosyringe-core/analyzer';",
+      'writeTokensManifest({ entries, packageRoot, contractVersion });',
+      '// GetImport takes a ClassReference, not a ts.Symbol.',
+      '// An AnalysisError is plain data: origin, line and character, no node and no sourceFile.',
+      '// before: new Generator(graph, false, outputDir, true)',
+      'const generator = new Generator(graph, { outputDir, debugHelpers: true });',
+    ]) {
+      expect(block, moved).toContain(moved);
+    }
+    const page = read(UPGRADING);
+    expect(page).not.toContain('Core API callers');
+    expect(page).not.toContain('new Generator(');
+  });
+
+  // #479 A7
+  it('the version check names the missing step', async () => {
+    const check = await versionCheck();
+    const page = '# Upgrading\n\n```md\n## 0.5 → 0.6\n```\n\n## 0.4 → 0.5\n\n## 0.3 → 0.4\n\n## Steps\n';
+
+    // The current minor, at any patch: nothing to say. The heading in the fence does not count.
+    expect(check?.(page, '0.5.0')).toEqual([]);
+    expect(check?.(page, '0.5.7')).toEqual([]);
+
+    const next = check?.(page, '0.6.0');
+    expect(next).toHaveLength(1);
+    expect(next?.[0]).toContain('0.5 → 0.6');
+    expect(next?.[0]).toContain(UPGRADING);
+
+    // A manifest behind the newest section, a new major, and a page with no version heading.
+    expect(check?.(page, '0.4.0')).toHaveLength(1);
+    expect(check?.('## 0.8 → 0.9\n', '1.0.0')?.[0]).toContain('0.9 → 1.0');
+    for (const empty of ['', '# Upgrading\n\n## Steps\n']) {
+      const problems = check?.(empty, '0.5.0');
+      expect(problems).toHaveLength(1);
+      expect(problems?.[0]).toContain(UPGRADING);
+    }
+  });
+
+  // #479 A7
+  it('the newest section reaches the minor of the runtime manifest', async () => {
+    const check = await versionCheck();
+    const manifest = JSON.parse(read('packages/neosyringe/package.json')) as { version: string };
+    expect(check?.(read(UPGRADING), manifest.version)).toEqual([]);
+  });
+
+  // #479 A8
+  it('the release guide asks for the upgrading section on a new minor', () => {
+    const release = read('RELEASE.md');
+    const guide = release.slice(release.indexOf('\n## 3.'), release.indexOf('\n## 4.'));
+    const paragraph = guide.split('\n\n').find((text) => text.includes(UPGRADING)) ?? '';
+    expect(paragraph).toContain('monte la version mineure du runtime');
+    expect(paragraph).toContain('pull request de release');
+    expect(paragraph).toContain('juste avant la fusion');
   });
 
   it('the sidebar links Upgrading', async () => {
