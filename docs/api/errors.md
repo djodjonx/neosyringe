@@ -341,6 +341,12 @@ NEO_TOKEN_UNSUPPORTED: unresolved-import "<specifier>" at <file>:<line>:<column>
 
 When the compiler reports nothing at the import (`@ts-ignore`), the reason is one sentence that names `module` and `moduleResolution` of the tsconfig.
 
+A constructor parameter that takes a class of the parent container is refused when generated code cannot import that class: its module does not export it as a value.
+
+```text
+NEO_TOKEN_UNSUPPORTED: constructor parameter '<name>' of '<class>' takes '<token>', a class of the parent container that generated code cannot import: its module does not export it as a value. Export '<token>' from its module, or register it in the parent under useInterface<T>().
+```
+
 An import that no registration needs is accepted. On a tsconfig.json project, so is one used only in a factory body or in a `useValue` expression. An `https:` module is not read, and is never reported as unresolved.
 
 **Fix**: Use a token the build can identify (an exported class, useInterface\<T>() or useProperty()), and check that its import resolves.
