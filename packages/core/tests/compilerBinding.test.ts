@@ -95,6 +95,18 @@ describe('resolveProject messages', () => {
     });
   });
 
+  it('the plugins of a tsconfig are left out, its own and those it extends', () => {
+    // A TypeScript patched by ts-patch runs them in every program: tests/e2e/patched-typescript.test.ts.
+    const cwd = directoryWith({
+      'base.json': '{ "compilerOptions": { "strict": true, "plugins": [{ "transform": "./a.cjs", "transformProgram": true }] } }',
+      'tsconfig.json': '{ "extends": "./base.json", "files": ["x.ts"] }',
+      'tsconfig.own.json': '{ "files": ["x.ts"], "compilerOptions": { "strict": true, "plugins": [{ "name": "b" }] } }',
+      'x.ts': 'export {};\n',
+    });
+    expect(binding.resolveProject({ cwd }).options).toEqual({ strict: true, plugins: [] });
+    expect(binding.resolveProject({ cwd, project: 'tsconfig.own.json' }).options).toEqual({ strict: true, plugins: [] });
+  });
+
   it('fallback gives the probe options when no tsconfig is found', () => {
     const cwd = directoryWith({ 'src/a.ts': 'export const a = 1;\n' });
     expect(binding.resolveProject({ cwd, fallback: true })).toEqual({
