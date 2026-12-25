@@ -42,7 +42,7 @@ Fix: Add the token to optimization.roots of the closed container, or resolve one
 
 sources/diag-NEO_TOKEN_BOUNDARY_UNSUPPORTED/container.ts:4:77 error NEO_TOKEN_BOUNDARY_UNSUPPORTED
 NEO_TOKEN_BOUNDARY_UNSUPPORTED: manifest-absent @acme/tokens Greeter. publish the token through a tokens manifest: neosyringe-check --tokens-manifest <file> --contract-version <v>, and reference it in package.json neosyringe.tokensManifest
-Fix: Describe the external token in the token manifest of the package that owns it, or register it in this project.
+Fix: Publish an interface token in the token manifest of the package that owns it. For a class, or without a manifest, declare a class or an interface of this project over the type and use it as the token.
 
 sources/diag-NEO_TOKEN_COLLISION/container.ts:8:3 error NEO_TOKEN_COLLISION
 NEO_TOKEN_COLLISION: local <> @acme/a
