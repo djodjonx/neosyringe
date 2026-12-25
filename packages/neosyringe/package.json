@@ -47,5 +47,14 @@
   },
   "engines": {
     "node": ">=22.12.0"
-  }
+  },
+  "keywords": [
+    "typescript",
+    "dependency-injection",
+    "di",
+    "ioc",
+    "inversion-of-control",
+    "container",
+    "compile-time"
+  ]
 }

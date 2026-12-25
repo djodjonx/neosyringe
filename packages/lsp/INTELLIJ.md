@@ -6,8 +6,6 @@
 
 Cela est dû à l'architecture de JetBrains qui utilise son propre moteur PSI (Program Structure Interface) pour afficher les erreurs, et non les diagnostics du tsserver.
 
-> 📄 Voir `INTELLIJ-DEBUG-REPORT.md` pour l'analyse technique complète.
-
 ---
 
 ## Ce qui Fonctionne ✅
@@ -134,7 +132,6 @@ Demandez le support des diagnostics personnalisés via `getSemanticDiagnostics()
 
 ## Ressources
 
-- `INTELLIJ-DEBUG-REPORT.md` - Rapport technique complet de débogage
 - [TypeScript Language Service Plugin API](https://github.com/microsoft/TypeScript/wiki/Writing-a-Language-Service-Plugin)
 - [JetBrains YouTrack](https://youtrack.jetbrains.com/issues/WEB)
 
