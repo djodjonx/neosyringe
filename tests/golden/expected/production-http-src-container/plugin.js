@@ -683,11 +683,11 @@ type __NeoOverrideInvalid_2a19e8b1b4ca69a48500c1cd<E> = E extends __NeoOverrideE
 type __NeoOverrideGuard_2a19e8b1b4ca69a48500c1cd<E extends readonly __NeoOverrideEntry_2a19e8b1b4ca69a48500c1cd[]> =
   [{ [K in keyof E]: [__NeoOverrideInvalid_2a19e8b1b4ca69a48500c1cd<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
 
-interface NeoLegacyParent_2a19e8b1b4ca69a48500c1cd {
+type NeoLegacyParent_2a19e8b1b4ca69a48500c1cd = object & {
   resolve?(token: unknown): unknown;
   resolveAll?(token: unknown): unknown;
   initialize?(): unknown;
-}
+};
 
 class NeoServiceNotFoundError_2a19e8b1b4ca69a48500c1cd extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
