@@ -1,5 +1,6 @@
 import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 
+// #region services
 interface Logger {
   log(message: string): string;
 }
@@ -25,6 +26,7 @@ class Reporter {
 
 const logger = useInterface<Logger>();
 const named = useInterface<Named>();
+// #endregion services
 
 // #region container
 export const container = defineBuilderConfig({

@@ -1,6 +1,6 @@
 # Resolving
 
-`container.resolve(token)` returns the service. Its type comes from the token, so no cast is needed.
+`container.resolve(token)` returns the service. Its type comes from the token, so no cast is needed. The first two samples read the containers of [Registering services](./registering.md#class).
 
 <<< @/../examples/new-api/class.ts#resolve
 
@@ -34,7 +34,7 @@ It follows:
 
 The build trusts the annotation. It does not check what the caller passes. The run time still throws for a token the container passed does not have.
 
-Bind a scope to the data of the request, and resolve on the scope:
+Bind a scope to the data of the request, and resolve on the scope. This one is cut out of the [HTTP recipe](/recipes/node-http): `requests` is its container, `tenantRequest` and `hook` are two of its tokens, and `RequestHandle` is its own type.
 
 <<< @/../examples/production-http/src/container.ts#bind
 

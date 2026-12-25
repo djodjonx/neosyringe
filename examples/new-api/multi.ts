@@ -1,5 +1,6 @@
 import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 
+// #region services
 interface Plugin {
   name(): string;
 }
@@ -23,6 +24,7 @@ class MetricsPlugin implements Plugin {
 }
 
 const plugin = useInterface<Plugin>();
+// #endregion services
 
 // #region container
 // One token, three contributions, in registration order.

@@ -18,6 +18,8 @@ The option is `observation`. It is its own switch: it does not turn on `debug` o
 
 A container built with the option has two members, `observe(sink, options?)` and `stateSnapshot()`. TypeScript cannot see the build option, so both are optional on the type: write `observe?.` and `stateSnapshot?.`. Without the option they are `undefined`. Both profiles have them.
 
+<<< @/../examples/new-api/observability.ts#container
+
 <<< @/../examples/new-api/observability.ts#subscribe
 
 - A sink sees the events of the whole tree: the container and every scope made from it, also when it subscribed through a scope.

@@ -1,5 +1,6 @@
 import { defineBuilderConfig, observationChannel } from '@djodjonx/neosyringe';
 
+// #region container
 class Mailer {
   send(): string {
     return 'sent';
@@ -10,9 +11,7 @@ export const container = defineBuilderConfig({
   name: 'ObservedApp',
   injections: [{ token: Mailer }],
 });
-
-/** Anything with `publish(message)` is a channel. A Node `diagnostics_channel` channel is one. */
-const channel = { messages: [] as unknown[], publish(message: unknown): void { this.messages.push(message); } };
+// #endregion container
 
 export async function run() {
   // #region subscribe
@@ -25,6 +24,7 @@ export async function run() {
 
   // #region trace
   // The adapter forwards each event, as it is, to anything with `publish(message)`.
+  const channel = { messages: [] as unknown[], publish(message: unknown): void { this.messages.push(message); } };
   const stopTrace = container.observe?.(observationChannel(channel));
   // #endregion trace
 

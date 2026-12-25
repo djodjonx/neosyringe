@@ -1,5 +1,6 @@
 import { defineBuilderConfig, useInterface, useProperty } from '@djodjonx/neosyringe';
 
+// #region container
 class Mailer {
   send(to: string): string {
     return `mail to ${to}`;
@@ -13,7 +14,6 @@ interface Clock {
 const clock = useInterface<Clock>();
 const retries = useProperty<number>(Mailer, 'retries');
 
-// #region container
 export const container = defineBuilderConfig({
   name: 'ResolveManyApp',
   injections: [
