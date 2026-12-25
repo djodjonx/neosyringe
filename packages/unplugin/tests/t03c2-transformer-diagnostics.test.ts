@@ -172,8 +172,8 @@ describe('t03c2 transformer diagnostics', () => {
     expect(first.stdout).toMatch(/^container\.ts\(3,89\): error TS9995: \[NeoSyringe\]/m);
     expect(first.status).toBe(1);
     expect(second.stdout).toMatch(/^container\.ts\(3,89\): error TS9995: \[NeoSyringe\]/m);
-    // The second run still prints the line. tsc reports status 2 because the tsbuildinfo is an output; no .js is written.
-    expect(second.status).toBe(2);
+    // The files of the refused build are still owed, so the second run is refused in the same way: status 1, no .js written.
+    expect(second.status).toBe(1);
     expect(existsSync(path.join(dir, 'out/container.js'))).toBe(false);
   }, 60_000);
 

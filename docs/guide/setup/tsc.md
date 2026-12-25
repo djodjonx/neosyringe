@@ -66,6 +66,7 @@ The imports the build adds to a file follow the ones you wrote there: `./logger.
 - On TypeScript 5.9 and 6, run `npm run build`, not a bare `tsc`. `neosyringe-tsc-guard` stops the build on a TypeScript outside the supported range.
 - On TypeScript 7, `tsc` is a native program that never loads the transformer, so a bare `tsc` still exits 0 and emits a program that throws `useInterface<T>() called at runtime`. Run `npm run build:ts7`.
 - Set `rootDir` in the tsconfig: TypeScript 7 no longer infers it, so the output would move under `dist/src`.
+- A container error stops `tsc` as a type error does under `noEmitOnError`: exit 1, and no file is written. With `incremental`, `composite` or `--watch`, the build after the fix writes every file changed meanwhile. Plugin 0.9.0 and older skipped those files: if your output is stale, delete the `.tsbuildinfo` once.
 - A container error stops `neosyringe-check build` with the report of `neosyringe-check`, and nothing is written.
 
 ## Next
