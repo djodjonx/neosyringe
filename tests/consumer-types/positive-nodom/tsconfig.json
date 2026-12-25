@@ -8,7 +8,6 @@
     "types": [],
     "noEmit": true,
     "skipLibCheck": true,
-    "baseUrl": ".",
     "paths": {
       "@djodjonx/neosyringe": ["../../../packages/neosyringe"]
     }

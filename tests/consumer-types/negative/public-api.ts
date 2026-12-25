@@ -41,7 +41,7 @@ const newScope = scope.createScope({
 });
 
 // A wrong value for the token.
-full.overrideMany([[count, () => 'wrong']]);
+void full.overrideMany([[count, () => 'wrong']]);
 // The minimal profile has no overrides.
 minimal.overrideMany([]);
 // Not a token.
@@ -77,7 +77,7 @@ type BadOverrideUnion =
   | readonly [typeof request, () => number];
 declare const badOverrideUnion: readonly BadOverrideUnion[];
 // Each union member must keep its token/factory correlation.
-full.overrideMany(badOverrideUnion);
+void full.overrideMany(badOverrideUnion);
 type BadInputUnion =
   | { readonly token: typeof count; readonly useValue: { requestId: string } }
   | { readonly token: typeof request; readonly useValue: number };

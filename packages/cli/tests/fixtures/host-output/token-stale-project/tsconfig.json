@@ -9,6 +9,7 @@
     "types": [],
     "rootDir": "src",
     "declarationDir": "types",
+    "declaration": true,
     "paths": {
       "@djodjonx/neosyringe": ["../../../../../neosyringe/src"]
     }

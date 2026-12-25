@@ -144,5 +144,11 @@
     "builtin": true
   },
   "globals": {},
+  "overrides": [
+    {
+      "files": ["**/tests/**", "audit/historical/**", "scripts/measure-t17-size.mjs"],
+      "rules": { "typescript/no-implied-eval": "off" }
+    }
+  ],
   "ignorePatterns": ["tests/golden/**"]
 }

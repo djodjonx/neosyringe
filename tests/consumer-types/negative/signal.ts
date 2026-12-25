@@ -12,11 +12,11 @@ const box = defineBuilderConfig({
 });
 
 // The signal is a signal, not a string.
-box.initialize({ signal: 'x' });
+void box.initialize({ signal: 'x' });
 // The options have one member.
-box.initialize({ timeout: 1000 });
+void box.initialize({ timeout: 1000 });
 // The options are an object.
-box.initialize(3);
+void box.initialize(3);
 // A context that a test builds by hand has a signal too.
 export const fake: FactoryContext = {
   resolve: () => { throw new Error('no context'); },

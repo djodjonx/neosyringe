@@ -68,8 +68,8 @@ async function watchFilesOfBuild(root: string, entry: string): Promise<string[][
   const real = neoSyringePlugin.esbuild({ project: path.join(root, 'tsconfig.json') });
   const recorder: esbuild.Plugin = {
     name: 'watch-files-recorder',
-    setup(build) {
-      real.setup({
+    async setup(build) {
+      await real.setup({
         ...build,
         initialOptions: build.initialOptions,
         esbuild: build.esbuild,
