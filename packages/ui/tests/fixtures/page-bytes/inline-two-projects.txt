@@ -64,7 +64,6 @@
   <div class="topbar-logo">N</div>
   <div class="topbar-title">NeoSyringe</div>
   <div class="topbar-meta">2 packages · 5 containers</div>
-  <span style="font-size:10px;color:#45475a;margin-left:8px">v1234</span>
   <button class="btn" data-action="fit">⤢ Fit</button>
   <button class="btn" data-action="refresh">↺ Refresh</button>
 </div>
@@ -158,9 +157,10 @@ function renderGraph() {
   }
 
   const shortPath = c.sourcePath ? c.sourcePath.replace(/.*\/(packages|src|apps)\//, '$1/') : null;
-  const fileLink = c.sourcePath
+  // Only VS Code can open the file: in a browser the path is plain text.
+  const fileLink = !c.sourcePath ? '' : vscodeApi
     ? '<span class="file-link" data-path="' + esc(c.sourcePath) + '" data-action="openFile">' + esc(shortPath) + ' ↗</span>'
-    : '';
+    : '<span class="file-path">' + esc(shortPath) + '</span>';
   const localCount = c.nodes.filter(n => !n.isParent).length;
   const titleHtml =
     '<div class="graph-card-title">' +

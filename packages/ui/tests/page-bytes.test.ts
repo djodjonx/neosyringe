@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { afterEach, expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import { buildProjectHtml, buildWebviewScript, type ProjectGraphs } from '../src/html';
 import type { SerializableNode } from '../src/types';
 
@@ -7,7 +7,6 @@ import type { SerializableNode } from '../src/types';
 // in a template fails here. A change of the page on purpose replaces the fixtures in the same pull request.
 
 const NONCE = 'fixed-nonce';
-const NOW = 1_700_000_001_234;
 const LIBRARY = '<<GRAPH-LIBRARY>>';
 
 function node(tokenId: string, fields: Partial<SerializableNode> = {}): SerializableNode {
@@ -68,12 +67,7 @@ function inlinedPage(projects: ProjectGraphs[]): string {
   return parts.join(LIBRARY);
 }
 
-afterEach(() => {
-  vi.restoreAllMocks();
-});
-
 it('the page equals the bytes of the unchanged source', () => {
-  vi.spyOn(Date, 'now').mockReturnValue(NOW);
   const pages = {
     'uri-two-projects': uriPage(TWO_PROJECTS),
     'uri-one-container': uriPage(ONE_CONTAINER),

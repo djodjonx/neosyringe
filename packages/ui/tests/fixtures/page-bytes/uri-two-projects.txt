@@ -64,7 +64,6 @@
   <div class="topbar-logo">N</div>
   <div class="topbar-title">NeoSyringe</div>
   <div class="topbar-meta">2 packages · 5 containers</div>
-  <span style="font-size:10px;color:#45475a;margin-left:8px">v1234</span>
   <button class="btn" data-action="fit">⤢ Fit</button>
   <button class="btn" data-action="refresh">↺ Refresh</button>
 </div>

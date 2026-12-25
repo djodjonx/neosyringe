@@ -199,7 +199,6 @@ function pageBody(totalPackages: number, totalContainers: number): string {
   <div class="topbar-logo">N</div>
   <div class="topbar-title">NeoSyringe</div>
   <div class="topbar-meta">${totalPackages} package${totalPackages !== 1 ? 's' : ''} · ${totalContainers} container${totalContainers !== 1 ? 's' : ''}</div>
-  <span style="font-size:10px;color:#45475a;margin-left:8px">v${Date.now().toString().slice(-4)}</span>
   <button class="btn" data-action="fit">⤢ Fit</button>
   <button class="btn" data-action="refresh">↺ Refresh</button>
 </div>
@@ -356,9 +355,10 @@ function renderGraph() {
   }
 
   const shortPath = c.sourcePath ? c.sourcePath.replace(/.*\\/(packages|src|apps)\\//, '$1/') : null;
-  const fileLink = c.sourcePath
+  // Only VS Code can open the file: in a browser the path is plain text.
+  const fileLink = !c.sourcePath ? '' : vscodeApi
     ? '<span class="file-link" data-path="' + esc(c.sourcePath) + '" data-action="openFile">' + esc(shortPath) + ' \u2197</span>'
-    : '';
+    : '<span class="file-path">' + esc(shortPath) + '</span>';
   const localCount = c.nodes.filter(n => !n.isParent).length;
   const titleHtml =
     '<div class="graph-card-title">' +

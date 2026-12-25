@@ -59,9 +59,10 @@ function renderGraph() {
   }
 
   const shortPath = c.sourcePath ? c.sourcePath.replace(/.*\/(packages|src|apps)\//, '$1/') : null;
-  const fileLink = c.sourcePath
+  // Only VS Code can open the file: in a browser the path is plain text.
+  const fileLink = !c.sourcePath ? '' : vscodeApi
     ? '<span class="file-link" data-path="' + esc(c.sourcePath) + '" data-action="openFile">' + esc(shortPath) + ' ↗</span>'
-    : '';
+    : '<span class="file-path">' + esc(shortPath) + '</span>';
   const localCount = c.nodes.filter(n => !n.isParent).length;
   const titleHtml =
     '<div class="graph-card-title">' +
