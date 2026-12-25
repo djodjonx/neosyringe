@@ -46,6 +46,9 @@ const TQ2 = path.join(ROOT, 'tq2.ts');
 const TQ3 = path.join(ROOT, 'tq3.ts');
 const TQ4 = path.join(ROOT, 'tq4.ts');
 const TQ5 = path.join(ROOT, 'tq5.ts');
+const LABEL_NAMED = path.join(ROOT, 'label-named.ts');
+const LABEL_DEFAULT = path.join(ROOT, 'label-default.ts');
+const LABEL_DEFAULT_USE = path.join(ROOT, 'label-default-use.ts');
 
 const IMPORTS = `import { defineBuilderConfig, definePartialConfig, declareContainerTokens, useInterface, type Container, type FactoryContext } from '@djodjonx/neosyringe';`;
 
@@ -423,6 +426,23 @@ const files = new Map<string, string>([
     export function full(c: Container) { return c.resolve(A); }
     export function core(c: CoreContainer) { return c.resolve(A); }
   `],
+  [LABEL_NAMED, `
+    ${IMPORTS}
+    export class A {}
+    export class B {}
+    const variable = defineBuilderConfig({ name: 'App', injections: [{ token: A }] });
+    variable.resolve(B);
+  `],
+  [LABEL_DEFAULT, `
+    ${IMPORTS}
+    export class A {}
+    export class B {}
+    export default defineBuilderConfig({ injections: [{ token: A }] });
+  `],
+  [LABEL_DEFAULT_USE, `
+    import container, { B } from './label-default';
+    container.resolve(B);
+  `],
 ]);
 
 function createProgram(sources: Map<string, string>): ts.Program {
@@ -482,7 +502,7 @@ describe('T06 usages par conteneur', () => {
     expect(missing).toHaveLength(1);
     expect(missing[0]?.code).toBe('NEO_MISSING_PROVIDER');
     expect(missing[0]?.message).toBe(
-      `NEO_MISSING_PROVIDER: 'IFoo' is not in container '${containerB.containerKey}'`,
+      "NEO_MISSING_PROVIDER: 'IFoo' is not in container 'containerB'",
     );
     expect(missing[0]?.containerId).toBe(containerB.containerKey);
     expect(tsPath(missing[0].origin.file ?? '')).toBe(tsPath(A01_B));
@@ -542,7 +562,7 @@ describe('T06 usages par conteneur', () => {
     expect(alias?.code).toBe('NEO_MISSING_PROVIDER');
     expect(alias?.containerId).toBe(containerB.containerKey);
     expect(alias?.message).toBe(
-      `NEO_MISSING_PROVIDER: 'IFoo' is not in container '${containerB.containerKey}'`,
+      "NEO_MISSING_PROVIDER: 'IFoo' is not in container 'containerB'",
     );
     expect(followed?.code).toBe('NEO_MISSING_PROVIDER');
     expect(followed?.containerId).toBe(containerB.containerKey);
@@ -640,6 +660,14 @@ describe('T06 usages par conteneur', () => {
     return config.containerKey;
   }
 
+  it('the message names the container: its name, else its variable, else its file', () => {
+    const messages = (file: string): string[] => usageErrors(analyzer.extractForFile(file).errors).map((error) => error.message);
+
+    expect(messages(LABEL_NAMED)).toEqual(["NEO_MISSING_PROVIDER: 'B' is not in container 'App'"]);
+    expect(messages(A01_B)[0]).toBe("NEO_MISSING_PROVIDER: 'IFoo' is not in container 'containerB'");
+    expect(messages(LABEL_DEFAULT_USE)).toEqual(["NEO_MISSING_PROVIDER: 'B' is not in container 'default export of label-default.ts'"]);
+  });
+
   it('T06-TQ1 typeof parameter, same file, imported', () => {
     const same = analyzer.extractForFile(TQ1);
     const sameErrors = usageErrors(same.errors);
@@ -651,11 +679,11 @@ describe('T06 usages par conteneur', () => {
     expect(sameErrors.map((error) => spanTextOf(error))).toEqual(['c.resolve(B)']);
     expect(sameErrors[0]?.code).toBe('NEO_MISSING_PROVIDER');
     expect(sameErrors[0]?.severity).toBe('error');
-    expect(sameErrors[0]?.message).toBe(`NEO_MISSING_PROVIDER: 'B' is not in container '${sameKey}'`);
+    expect(sameErrors[0]?.message).toBe("NEO_MISSING_PROVIDER: 'B' is not in container 'container'");
     expect(sameErrors[0]?.containerId).toBe(sameKey);
     expect(importedErrors.map((error) => spanTextOf(error))).toEqual(['c.resolve(B)']);
     expect(importedErrors[0]?.code).toBe('NEO_MISSING_PROVIDER');
-    expect(importedErrors[0]?.message).toBe(`NEO_MISSING_PROVIDER: 'B' is not in container '${importedKey}'`);
+    expect(importedErrors[0]?.message).toBe("NEO_MISSING_PROVIDER: 'B' is not in container 'container'");
     expect(importedErrors[0]?.containerId).toBe(importedKey);
   });
 
@@ -679,7 +707,7 @@ describe('T06 usages par conteneur', () => {
     expect(errors.every((error) => error.code === 'NEO_MISSING_PROVIDER')).toBe(true);
     expect(errors.slice(0, 8).every((error) => error.containerId === local)).toBe(true);
     expect(errors[8]?.containerId).toBe(qualified);
-    expect(errors[8]?.message).toBe(`NEO_MISSING_PROVIDER: 'B' is not in container '${qualified}'`);
+    expect(errors[8]?.message).toBe("NEO_MISSING_PROVIDER: 'B' is not in container 'container'");
   });
 
   it('T06-TQ3 annotation wins, two keys kept', () => {

@@ -110,7 +110,7 @@ describe('neosyringe-check usage errors', { timeout: TEST_TIMEOUT }, () => {
     const ran = run(root, []);
     expect(ran.status).toBe(1);
     const output = ran.stdout + ran.stderr;
-    expect(output).toMatch(/NEO_MISSING_PROVIDER: 'B' is not in container 'Container_[0-9a-f]+'/);
+    expect(output).toMatch(/NEO_MISSING_PROVIDER: 'B' is not in container 'container'/);
     expect(output).toMatch(/bad\.ts:2:\d+/);
     expect(output).not.toContain('NEO_UNKNOWN_CONTAINER');
   });
