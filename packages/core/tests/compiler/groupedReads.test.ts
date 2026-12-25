@@ -499,6 +499,9 @@ describe('grouped reads on the native binding', { timeout: 120_000 }, () => {
       'export abstract class GuardedToo extends Guarded {}',
       'export class Alike { go() { return 1 } use() { return 1 } }',
       'export class Short { go() { return \'ok\' } }',
+      'export abstract class Held { abstract go(): string }',
+      'export const Expr = class { run() { return 1 } };',
+      registration('expression', 'Held', 'Expr'),
       registration('wrong', 'Port', 'Half'),
       registration('generic', 'Repo', 'UserRepo'),
       registration('alike', 'Guarded', 'Alike'),
@@ -507,6 +510,7 @@ describe('grouped reads on the native binding', { timeout: 120_000 }, () => {
     try {
       const analyzer = new Analyzer(opened.view, { root: opened.root, validation: 'strict' });
       const refused = [
+        "Type mismatch: Provider 'Expr' is not assignable to token type 'Held'.",
         "Type mismatch: Provider 'Half' is not assignable to token type 'Port'.",
         "Type mismatch: Provider 'Short' is not assignable to token type 'GuardedToo'.",
       ];
