@@ -265,6 +265,23 @@ export function openedSession(state: SessionState, cwd: string, project: string 
 }
 
 /**
+ * The open session of an environment takes the options and the roots its tsconfig has now. Only a file with a marker does it on
+ * its own (`projectFor`), and a dev server may check a file with only a resolve call before it asks for the container.
+ */
+export function refreshSession(state: SessionState, cwd: string, project: string | undefined, environment: string | undefined): void {
+  const slot = state.projects?.get(environment ?? '');
+  if (!slot) return;
+  let resolved: ResolvedSessionConfig;
+  try {
+    resolved = resolvedProject(state, cwd, project);
+  } catch {
+    // A tsconfig that does not read: the transform of the container reports it.
+    return;
+  }
+  if (slot.config !== resolved) projectFor({ state, cwd, environment }, resolved);
+}
+
+/**
  * Opens a session in the slot of an environment. It takes the texts and the extra roots of the session it replaces, which
  * stays in the slot until then: an opening that fails loses nothing.
  */
