@@ -14,14 +14,20 @@ export function readConfigObject(compiler: Compiler, configPath: string): unknow
   return read.config;
 }
 
-/** The project of the content of a configuration file, parsed from the directory of that file. */
+/**
+ * The project of the content of a configuration file, parsed from the directory of that file.
+ *
+ * Its options list no plugin. A TypeScript patched by ts-patch runs the program transformers of `plugins` in each
+ * `createProgram`: the analysis would read the code the NeoSyringe transformer, or another tool, generates, and not the source.
+ * The list is empty and not absent: inside a patched `tsc`, ts-patch fills an absent one from the nearest tsconfig.
+ */
 export function parseProject(compiler: Compiler, configPath: string, config: unknown, configFileName?: string): ClassicProject {
   const root = path.dirname(configPath);
   const parsed = compiler.parseJsonConfigFileContent(config, compiler.sys, root, undefined, configFileName);
   return {
     configPath,
     root,
-    options: parsed.options,
+    options: { ...parsed.options, plugins: [] },
     fileNames: parsed.fileNames,
     parseErrors: parsed.errors,
     references: (parsed.projectReferences ?? []).map((reference) => path.resolve(compiler.resolveProjectReferencePath(reference))),
