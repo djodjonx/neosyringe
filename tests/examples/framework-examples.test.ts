@@ -318,6 +318,11 @@ describe('framework examples on the packed packages of the commit', () => {
     expect(versionIn(dir, 'typescript')).toMatch(/^6\.0\./);
     expect(versionIn(dir, 'ts-patch')).toMatch(/^4\./);
     expect(versionIn(dir, '@nestjs/core')).toMatch(/^12\./);
+    // The two test runs `nest new` writes, one config each, still pass on the module of the page.
+    for (const script of ['test', 'test:e2e']) {
+      const tests = run('npm', ['run', script], dir);
+      expect(tests.status, `npm run ${script}\n${tests.output.slice(-3000)}`).toBe(0);
+    }
     await answersAndStops(dir, main);
   });
 
