@@ -227,4 +227,27 @@ describe('a refused registration of a partial', () => {
     const result = outcome(() => workspace.vite(project).transform(path.join(dir, 'app.ts')));
     expect(result).toMatch(/^error: partial\.ts:4:\d+ error NEO_TOKEN_UNSUPPORTED\n.*\nFix: /s);
   });
+
+  // The partial registers nothing the build can write, so its import is unused in the generated file and esbuild drops it.
+  it('fails the bundle even when no module imports the partial any more, and says it once', async () => {
+    const app = monorepo({
+      'src/part.ts': "import { definePartialConfig } from '@djodjonx/neosyringe';\nexport class Known {}\nexport const part = definePartialConfig({ injections: [{ token: 'config' as never, provider: Known }] });\n",
+      'src/main.ts': "import { defineBuilderConfig } from '@djodjonx/neosyringe';\nimport { part } from './part';\nexport const container = defineBuilderConfig({ extends: [part] });\nexport const answer = 'an empty container';\n",
+    }, {});
+    const answer = String(await answerOf(app, 'esbuild'));
+    expect(answer.match(/src\/part\.ts:3:\d+ error NEO_TOKEN_UNSUPPORTED/g)).toHaveLength(1);
+  });
+
+  it('is watched by the module that reports it', () => {
+    const dir = workspace.tempDir('neosyringe-watched-partial-');
+    const project = workspace.writeTsconfig(dir);
+    workspace.writeFiles(dir, {
+      'partial.ts': "import { definePartialConfig } from '@djodjonx/neosyringe';\nexport class Known {}\nexport const part = definePartialConfig({ injections: [{ token: 'config' as never, provider: Known }] });\n",
+      'app.ts': "import { defineBuilderConfig } from '@djodjonx/neosyringe';\nimport { part } from './partial';\nexport const container = defineBuilderConfig({ extends: [part] });\n",
+    });
+    workspace.chdir(dir);
+    const watched: string[] = [];
+    outcome(() => workspace.vite(project).transform(path.join(dir, 'app.ts'), undefined, { addWatchFile: (file: string) => watched.push(path.basename(file)) }));
+    expect(watched).toEqual(['tsconfig.json', 'partial.ts']);
+  });
 });
