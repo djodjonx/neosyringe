@@ -8,8 +8,10 @@ import type {
   ConfigGraph,
   LocatedGraph,
   AnyGraph,
+  ClassReference,
   DependencyNode,
   InjectionInfo,
+  PartialRead,
   RejectedBuilder,
   ServiceDefinition,
   TokenId,
@@ -29,12 +31,13 @@ import { getSimpleName } from './utils/TokenUtils';
 import type { TokenResolverService } from './shared/TokenResolverService';
 import { declaredFactoryEdges, stampRegistration, valueCaptureFor } from './shared/registrationGraph';
 import { aliasMismatchMessage, abstractTokenMismatch, aliasTypeMismatch } from './shared/aliasLinks';
+import { ClassImports } from './shared/classImports';
 import { createClassReferences, originOf, type ClassReferences } from './shared/plainFacts';
 import { isRegistrationKeyNode } from './shared/registrationKeys';
 import { child, children, parent as parentOf, textOfName } from './shared/syntaxReads';
 import { isIn, isKind } from './shared/nodeKinds';
 import { SHARED_STATEMENT_MESSAGE, UNSUPPORTED_SHAPE_MESSAGE, UnsupportedContainerShapeError } from './errors/registrationErrors';
-import type { Semantics, TypeRef } from '../compiler';
+import type { Semantics, SymbolRef, TypeRef } from '../compiler';
 
 /** What the adapter needs from the analyzer: the semantics, the shared token service, the validation mode and the root. */
 export interface AdapterEnv {
@@ -163,11 +166,23 @@ interface ReplaySite {
   merge: boolean;
 }
 
+/** Where the registration is read at run time when it comes from a partial. */
+function partialReadOf({ binding, index }: ReplaySite): PartialRead | undefined {
+  return binding === undefined ? undefined : { binding, index };
+}
+
+/** A partial folded into its host: the expression that names the partial in the file of the host, and that file. */
+interface Fold {
+  binding: string;
+  host: SourceFileRef;
+}
+
 export class GraphAdapter {
   private readonly dependencyResolver: DependencyResolver;
   private readonly parentResolver: ParentContainerResolver;
   private readonly parentGraphs = new Map<string, LocatedGraph>();
   private readonly classes: ClassReferences;
+  private readonly classImports: ClassImports;
 
   constructor(
     private readonly syntax: Syntax,
@@ -175,11 +190,13 @@ export class GraphAdapter {
     private readonly collection: ConfigCollection,
   ) {
     this.classes = createClassReferences(syntax, env.semantics, env.root);
+    this.classImports = new ClassImports(syntax, env.semantics, this.classes, (symbol) => env.tokens.resolveSymbol(symbol));
     this.dependencyResolver = new DependencyResolver(syntax, env.semantics, env.tokens, env.table);
     this.parentResolver = new ParentContainerResolver(
       (parent) => this.parentGraphOf(parent),
       env.table,
       (symbol) => this.classes.of(symbol),
+      (service, symbol) => this.classImports.ofParent(symbol, this.syntax.sourceFileOf(this.registrationOf(service))),
       (graph) => this.resolve(graph, false),
     );
   }
@@ -254,7 +271,7 @@ export class GraphAdapter {
 
   /** Parses one config into `graph`, takes its parent tokens and remembers its capture sites. */
   private build(graph: LocatedGraph, config: ConfigGraph): void {
-    this.parseInto(graph, config, false, undefined, new Set([config.containerKey ?? '']));
+    this.parseInto(graph, config, new Set([config.containerKey ?? '']));
     this.attachParent(graph, config);
     rememberCaptureSites(graph, this.env.table);
   }
@@ -285,15 +302,10 @@ export class GraphAdapter {
   /**
    * Replays one config the way the legacy parser built a graph: extended partials first, then the
    * config's own injections, then `useContainer`, then (for a host only) the optimization block.
-   * `merge` is true for a partial folded into its host: it keeps the host's name, id and key.
+   * `fold` is given for a partial folded into its host: the graph keeps the host's name, id and key.
    */
-  private parseInto(
-    graph: LocatedGraph,
-    config: ConfigGraph,
-    merge: boolean,
-    binding: string | undefined,
-    active: Set<string>,
-  ): void {
+  private parseInto(graph: LocatedGraph, config: ConfigGraph, active: Set<string>, fold?: Fold): void {
+    const merge = fold !== undefined;
     const configArg = configObject(this.syntax, config);
     if (!configArg) return;
 
@@ -315,11 +327,13 @@ export class GraphAdapter {
       const partial = this.collection.configs.get(link.key);
       if (!partial || active.has(link.key)) continue;
       active.add(link.key);
-      this.parseInto(graph, partial, true, link.binding, active);
+      // The text of an `extends` list is in scope in its own file only: from another file, the list itself is read.
+      const reach = fold !== undefined && config.sourceFile !== fold.host ? `${fold.binding}.extends[${link.index}]` : link.binding;
+      this.parseInto(graph, partial, active, { binding: reach, host: fold?.host ?? config.sourceFile });
       active.delete(link.key);
     }
 
-    this.replayInjections(graph, config, binding, merge);
+    this.replayInjections(graph, config, fold?.binding, merge);
 
     // What a folded partial expects from its host, in fold order (nested partials were folded above).
     if (merge && config.expectedExternalTokens && config.expectedExternalTokens.size > 0) {
@@ -433,12 +447,13 @@ export class GraphAdapter {
   /** The registration, built the way the legacy parser built it for this type and host. */
   private replay(info: InjectionInfo, obj: ts.ObjectLiteralExpression, graph: LocatedGraph, site: ReplaySite): void {
     const { binding, index, merge } = site;
+    const partialRead = partialReadOf(site);
     const collected = info.definition;
     const { tokenId } = collected;
     const { isMulti, isScoped, tokenText } = info;
 
     if (collected.type === 'alias') {
-      this.replayAlias(info, obj, graph);
+      this.replayAlias(info, obj, graph, site);
       return;
     }
 
@@ -455,6 +470,7 @@ export class GraphAdapter {
         // A direct useValue is hoisted once. A partial reads the property from the expression written in `extends`.
         valueCapture: !binding && merge ? undefined : valueCaptureFor(graph.containerKey, index, binding),
         valueCaptureRead: binding ? true : undefined,
+        partialRead,
         ownership: collected.ownership,
         isScoped,
       };
@@ -478,6 +494,8 @@ export class GraphAdapter {
         factorySource: collected.factorySource,
         factoryOrigin: collected.factoryOrigin,
         factoryBindings: collected.factoryBindings,
+        factoryUnbound: collected.factoryUnbound,
+        partialRead,
         isScoped,
         isAsync: collected.isAsync,
         isDisposable: collected.isDisposable,
@@ -511,6 +529,7 @@ export class GraphAdapter {
     const definition: ServiceDefinition = {
       tokenId,
       type: collected.type,
+      partialRead,
       lifecycle: collected.lifecycle,
       isInterfaceToken: collected.isInterfaceToken === true,
       isScoped,
@@ -531,9 +550,10 @@ export class GraphAdapter {
    * the value of the token (the same refusal as the diagnostics, with the same text). Its only dependency is added once
    * every registration is known, when the dependencies are resolved.
    */
-  private replayAlias(info: InjectionInfo, obj: ts.ObjectLiteralExpression, graph: LocatedGraph): void {
+  private replayAlias(info: InjectionInfo, obj: ts.ObjectLiteralExpression, graph: LocatedGraph, site: ReplaySite): void {
     const collected = info.definition;
     const { tokenText, isScoped } = info;
+    const partialRead = partialReadOf(site);
     const { tokenId } = collected;
     if (this.emitMixedMultiError(false, tokenId, tokenText, obj, graph)) return;
     if (this.emitDuplicate(graph, info, obj)) return;
@@ -560,6 +580,7 @@ export class GraphAdapter {
       lifecycle: 'singleton',
       isInterfaceToken: collected.isInterfaceToken === true,
       aliasTarget: collected.aliasTarget,
+      partialRead,
       isScoped,
     };
     this.remember(definition, obj, collected, 'token');
@@ -625,13 +646,33 @@ export class GraphAdapter {
     const implementationSymbol = table.implementationSymbol(service);
     const tokenSymbol = table.tokenSymbol(service);
     const registrationNode = this.registrationOf(service);
-    if (implementationSymbol) service.implementationClass = this.classes.of(implementationSymbol);
-    if (tokenSymbol) service.tokenClass = this.classes.of(tokenSymbol);
+    const written = isKind(this.syntax, registrationNode, 'ObjectLiteralExpression') ? registrationNode : undefined;
+    const property = written && propertyAssignment(this.syntax, written, 'token');
+    const provider = (written && propertyAssignment(this.syntax, written, 'provider')) ?? property;
+    if (implementationSymbol) {
+      service.implementationClass = this.classOf(implementationSymbol, service, service.implementationBinding);
+      service.implementationBinding ??= this.memberTextOf(service, service.implementationClass, provider);
+    }
+    if (tokenSymbol) {
+      service.tokenClass = this.classOf(tokenSymbol, service, service.tokenBinding);
+      service.tokenBinding ??= this.memberTextOf(service, service.tokenClass, property);
+    }
     service.registrationOrigin = originOf(this.syntax, registrationNode);
-    const property = isKind(this.syntax, registrationNode, 'ObjectLiteralExpression')
-      ? propertyAssignment(this.syntax, registrationNode, 'token')
-      : undefined;
     if (property) service.tokenPropertyOrigin = originOf(this.syntax, property);
+  }
+
+  /** `db.Pool`, for a class no import gives: the file of the container binds `db`, so the member is read as it is written. */
+  private memberTextOf(service: ServiceDefinition, reference: ClassReference, property: ts.PropertyAssignment | undefined): string | undefined {
+    if (service.partialRead !== undefined || !reference.unimportable || property === undefined) return undefined;
+    const written = this.initializerOf(property);
+    let root: ts.Node | undefined = written;
+    while (root && this.syntax.is(root, 'PropertyAccessExpression')) root = child<ts.Node>(this.syntax, root, 'expression');
+    return root !== undefined && root !== written && this.syntax.is(root, 'Identifier') ? this.syntax.textOf(written) : undefined;
+  }
+
+  /** The class of a registration. The file of the container reads a class it binds by that name: how to import it is not asked. */
+  private classOf(symbol: SymbolRef, service: ServiceDefinition, binding: string | undefined): ClassReference {
+    return service.partialRead === undefined && binding !== undefined ? this.classes.of(symbol) : this.classImports.of(symbol);
   }
 
   private addToGraph(isMulti: boolean, tokenId: TokenId, node: DependencyNode, graph: LocatedGraph): void {

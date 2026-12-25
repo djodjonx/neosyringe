@@ -1,7 +1,8 @@
 import type { ts } from '../shared/plainFacts';
 import { declarationNodes } from '../shared/plainFacts';
 import type { Syntax, Semantics, SourceFileRef, SymbolRef } from '../../compiler';
-import type { CopiedBinding } from '../types';
+import type { CopiedBinding, UnboundReads } from '../types';
+import type { ModuleExports } from '../shared/moduleExports';
 import { child, parent as optionalParent } from '../shared/syntaxReads';
 import { isKind } from '../shared/nodeKinds';
 import { eachChild, sourceFileOf } from './syntaxReaders';
@@ -12,12 +13,25 @@ function parentOf(syntax: Syntax, node: ts.Node): ts.Node {
 }
 
 /**
- * The names `expression` reads that its own file binds and that it does not declare itself, with the module
- * that exports each one. A module-less name (a global, a lib type), a package or declaration file (no
- * specifier can be written from here), and a top-level declaration the file keeps to itself are left out:
- * nothing in another file could import them.
+ * Text whose meaning is the place it is written in: a relative `import()` or `require()`, `import.meta` and the CommonJS names
+ * of the file. The environment of Vite (`import.meta.env`) is the same everywhere. A match inside a string or a comment is harmless:
+ * the function is then read from its partial, which is right for every function.
  */
-export function copiedBindings(syntax: Syntax, semantics: Semantics, expression: ts.Expression): CopiedBinding[] | undefined {
+const PLACE_READ = /\b(?:import|require)\s*\(\s*(?:\/\*[^]*?\*\/\s*)*["'`]\.|\bimport\s*\.\s*meta\b(?!\s*\.\s*env\b)|\b__(?:dirname|filename)\b/;
+
+/** What a factory reads outside its own text: the names another file can import, and what none can. */
+export interface CopiedReads {
+  bindings?: CopiedBinding[];
+  unbound?: UnboundReads;
+}
+
+/**
+ * The names `expression` reads that its own file binds and that it does not declare itself, with the module
+ * that exports each one. A name its file binds and that no module of the project exports (a package, a `node:` module, a
+ * declaration the file keeps to itself) goes to `unbound`: a copy of the text in another file cannot read it. A module-less
+ * name (a global, a lib type) is in scope everywhere: it is neither.
+ */
+export function copiedReads(syntax: Syntax, semantics: Semantics, exports: ModuleExports, expression: ts.Expression): CopiedReads {
   const sourceFile = sourceFileOf(syntax, expression);
   const { start, end } = syntax.spanOf(expression);
   const found = new Map<string, {
@@ -26,6 +40,7 @@ export function copiedBindings(syntax: Syntax, semantics: Semantics, expression:
     localName?: string;
     ranges: Array<{ start: number; end: number; shorthand?: string; type?: true }>;
   }>();
+  const unbound: Array<{ start: number; end: number; type?: true }> = [];
   /** A read in a position TypeScript erases: a type reference, a `typeof` query, an `implements` or interface `extends` clause. */
   const inTypePosition = (node: ts.Identifier): boolean => {
     let current: ts.Node = node;
@@ -68,45 +83,57 @@ export function copiedBindings(syntax: Syntax, semantics: Semantics, expression:
     }
     return undefined;
   };
+  /** The export a copy can import `target` by. A type is given by any export, a value by one that is not written `type`. */
+  const importableName = (file: SourceFileRef, declaration: ts.Declaration, target: SymbolRef, type: boolean): string | undefined => {
+    if (!topLevel(declaration)) return undefined;
+    const name = exportNameOf(file, target);
+    if (name === undefined || type) return name;
+    return exports.valueName(semantics.symbolAt(file), target, name);
+  };
   const visit = (node: ts.Node): void => {
-    if (isKind(syntax, node, 'Identifier') && !isNameOnly(node)) {
-      const shorthand = syntax.is(parentOf(syntax, node), 'ShorthandPropertyAssignment') && child(syntax, parentOf(syntax, node), 'name') === node;
-      const symbol = shorthand
-        ? semantics.shorthandValueSymbol(parentOf(syntax, node))
-        : semantics.symbolAt(node);
-      const declaredInside = symbol && declarationNodes(semantics, symbol).some((declaration) =>
-        sourceFileOf(syntax, declaration) === sourceFile && syntax.spanOf(declaration).start >= start && syntax.spanOf(declaration).end <= end);
-      if (symbol && !declaredInside) {
-        const alias = semantics.symbolIs(symbol, 'alias');
-        const target = alias ? semantics.aliasedSymbol(symbol) : symbol;
-        const declaration = declarationNodes(semantics, target)[0];
-        const declaringFile = declaration && isKind(syntax, declaration, 'SourceFile') ? declaration : declaration && sourceFileOf(syntax, declaration);
-        const usable = declaration !== undefined && declaringFile !== undefined
-          && !syntax.hasFact(declaringFile, 'isDeclarationFile')
-          && !syntax.fileNameOf(declaringFile).includes('/node_modules/')
-          && syntax.hasFact(declaringFile, 'isExternalModule');
-        if (usable && declaration && declaringFile) {
-          const wholeModule = syntax.is(declaration, 'SourceFile');
-          const exportName = wholeModule ? undefined : (topLevel(declaration) ? exportNameOf(declaringFile, target) : undefined);
-          if (wholeModule || exportName !== undefined) {
-            const key = `${syntax.fileNameOf(declaringFile)}\0${exportName ?? ''}`;
-            const declared = wholeModule ? undefined : syntax.nameOfDeclaration(declaration);
-            const localName = declared !== undefined && syntax.is(declared, 'Identifier') ? syntax.literalTextOf(declared) : undefined;
-            const entry = found.get(key) ?? { file: syntax.fileNameOf(declaringFile), exportName, ...(localName === undefined ? {} : { localName }), ranges: [] };
-            const range: { start: number; end: number; shorthand?: string; type?: true } = {
-              start: syntax.spanOf(node).start,
-              end: syntax.spanOf(node).end,
-            };
-            if (shorthand) range.shorthand = syntax.literalTextOf(node);
-            if (inTypePosition(node)) range.type = true;
-            entry.ranges.push(range);
-            found.set(key, entry);
-          }
-        }
-      }
-    }
+    if (isKind(syntax, node, 'Identifier') && !isNameOnly(node)) read(node);
     eachChild(syntax, node, visit);
   };
+  const read = (node: ts.Identifier): void => {
+    const shorthand = syntax.is(parentOf(syntax, node), 'ShorthandPropertyAssignment') && child(syntax, parentOf(syntax, node), 'name') === node;
+    const symbol = shorthand
+      ? semantics.shorthandValueSymbol(parentOf(syntax, node))
+      : semantics.symbolAt(node);
+    if (!symbol) return;
+    const here = declarationNodes(semantics, symbol).filter((declaration) => sourceFileOf(syntax, declaration) === sourceFile);
+    if (here.some((declaration) => syntax.spanOf(declaration).start >= start && syntax.spanOf(declaration).end <= end)) return;
+    const type = inTypePosition(node);
+    const target = semantics.symbolIs(symbol, 'alias') ? semantics.aliasedSymbol(symbol) : symbol;
+    const declaration = declarationNodes(semantics, target)[0];
+    const declaringFile = declaration && (isKind(syntax, declaration, 'SourceFile') ? declaration : sourceFileOf(syntax, declaration));
+    const usable = declaration !== undefined && declaringFile !== undefined
+      && !syntax.hasFact(declaringFile, 'isDeclarationFile')
+      && !syntax.fileNameOf(declaringFile).includes('/node_modules/')
+      && syntax.hasFact(declaringFile, 'isExternalModule');
+    const wholeModule = usable && syntax.is(declaration, 'SourceFile');
+    const exportName = usable && !wholeModule ? importableName(declaringFile, declaration, target, type) : undefined;
+    if (!usable || (!wholeModule && exportName === undefined)) {
+      // Bound by the file of the text (an import, a declaration) and by nothing the copy could import.
+      if (here.length > 0) unbound.push({ ...syntax.spanOf(node), ...(type ? { type } : {}) });
+      return;
+    }
+    const key = `${syntax.fileNameOf(declaringFile)}\0${exportName ?? ''}`;
+    const declared = wholeModule ? undefined : syntax.nameOfDeclaration(declaration);
+    const localName = declared !== undefined && syntax.is(declared, 'Identifier') ? syntax.literalTextOf(declared) : undefined;
+    const entry = found.get(key) ?? { file: syntax.fileNameOf(declaringFile), exportName, ...(localName === undefined ? {} : { localName }), ranges: [] };
+    const range: { start: number; end: number; shorthand?: string; type?: true } = {
+      start: syntax.spanOf(node).start,
+      end: syntax.spanOf(node).end,
+    };
+    if (shorthand) range.shorthand = syntax.literalTextOf(node);
+    if (type) range.type = true;
+    entry.ranges.push(range);
+    found.set(key, entry);
+  };
   visit(expression);
-  return found.size === 0 ? undefined : [...found.values()];
+  const place = PLACE_READ.test(syntax.textOf(expression));
+  return {
+    ...(found.size === 0 ? {} : { bindings: [...found.values()] }),
+    ...(unbound.length === 0 && !place ? {} : { unbound: { names: unbound, ...(place ? { place } : {}) } }),
+  };
 }

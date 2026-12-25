@@ -1,14 +1,15 @@
 import type { ts } from '../shared/plainFacts';
 import { declarationNodes } from '../shared/plainFacts';
 import type { Syntax, SourceFileRef } from '../../compiler';
-import type { AliasTarget, AnalysisContext, TokenId, LocatedError, CopiedBinding, FactoryDependency, SourceOrigin, TypeReference } from '../types';
+import type { AliasTarget, AnalysisContext, TokenId, LocatedError, CopiedBinding, FactoryDependency, SourceOrigin, TypeReference, UnboundReads } from '../types';
 import { NeoTokenError, readingAt } from '../errors/NeoTokenError';
 import { TokenResolverService } from '../shared/TokenResolverService';
 import { ALIAS_FORBIDDEN } from '../shared/registrationKeys';
 import { child, children } from '../shared/syntaxReads';
 import { isKind } from '../shared/nodeKinds';
 import type { ProgramView, Semantics, SymbolRef, TypeRef } from '../../compiler';
-import { copiedBindings } from './copiedBindings';
+import { copiedReads } from './copiedBindings';
+import { ModuleExports } from '../shared/moduleExports';
 import { DisposableDetector, type DisposableFlags, type ParsedRegistrationType } from './disposableDetection';
 import { FactoryContractReader, type FactoryContract } from './factoryContract';
 import { expressionOf, isFunctionLiteral, plainAssignment, sourceFileOf } from './syntaxReaders';
@@ -52,6 +53,7 @@ export interface ParsedInjection {
   factorySource?: string;
   factoryOrigin?: SourceOrigin;
   factoryBindings?: readonly CopiedBinding[];
+  factoryUnbound?: UnboundReads;
   isAsync: boolean;
   implementationSymbol?: SymbolRef;
   registrationType: ParsedRegistrationType;
@@ -136,6 +138,7 @@ export class InjectionParser {
   private readonly semantics: Semantics;
   private readonly disposal: DisposableDetector;
   private readonly factory: FactoryContractReader;
+  private readonly exports: ModuleExports;
 
   constructor(
     view: ProgramView,
@@ -145,6 +148,7 @@ export class InjectionParser {
     this.syntax = view.syntax;
     this.semantics = view.semantics;
     this.disposal = new DisposableDetector(this.syntax, this.semantics);
+    this.exports = new ModuleExports(this.syntax, this.semantics, (symbol) => tokenResolverService.resolveSymbol(symbol));
     this.factory = new FactoryContractReader(this.syntax, this.semantics, tokenResolverService, context);
   }
 
@@ -418,6 +422,7 @@ export class InjectionParser {
     );
 
     const isFactory = registrationType === 'factory' && providerNode !== undefined;
+    const reads = isFactory ? copiedReads(this.syntax, this.semantics, this.exports, providerNode) : undefined;
 
     // 9. Capture local identifier names for default exports.
     // When `import Auth from './AuthService'` is used, getSymbolAtLocation returns an alias
@@ -450,7 +455,8 @@ export class InjectionParser {
       useFactory,
       factorySource: isFactory ? this.syntax.textOf(providerNode) : undefined,
       factoryOrigin: isFactory ? originOf(this.syntax, providerNode, sourceFile) : undefined,
-      factoryBindings: isFactory ? copiedBindings(this.syntax, this.semantics, providerNode) : undefined,
+      factoryBindings: reads?.bindings,
+      factoryUnbound: reads?.unbound,
       isAsync,
       implementationSymbol,
       registrationType,

@@ -85,6 +85,12 @@ export class DependencyAnalyzer {
     return symbol === undefined ? undefined : this.nameOfSymbol(symbol) ?? written;
   }
 
+  /** The class a container asks its parent for: the token, else the provider. `undefined` for a token that is an id. */
+  classTokenOf(definition: ServiceDefinition): SymbolRef | undefined {
+    if (definition.isInterfaceToken || definition.isValueToken) return undefined;
+    return this.table.tokenSymbol(definition) ?? this.table.implementationSymbol(definition);
+  }
+
   /** The name a message gives the token of a registration. Only a default export reads more than the token id. */
   tokenNameOf(definition: ServiceDefinition, written?: string): string {
     const name = getSimpleName(definition.tokenId);

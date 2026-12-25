@@ -530,6 +530,7 @@ export class ConfigCollector implements IConfigCollector {
       factorySource: parsed.factorySource,
       factoryOrigin: parsed.factoryOrigin,
       factoryBindings: parsed.factoryBindings,
+      factoryUnbound: parsed.factoryUnbound,
       isScoped: parsed.isScoped,
       isAsync: parsed.isAsync || undefined,
       isDisposable: parsed.isDisposable || undefined,
@@ -713,7 +714,7 @@ export class ConfigCollector implements IConfigCollector {
       errors.push(inlineShapeError(extendsBinding.value, sourceFile, 'extends', marker));
       return { links, errors };
     }
-    for (const element of children<ts.Expression>(this.syntax, extendsBinding.value, 'elements')) {
+    for (const [index, element] of children<ts.Expression>(this.syntax, extendsBinding.value, 'elements').entries()) {
       if (this.syntax.is(element, 'SpreadElement')) {
         errors.push(inlineShapeError(element, sourceFile, 'an extends element', marker));
         continue;
@@ -741,7 +742,7 @@ export class ConfigCollector implements IConfigCollector {
         errors.push(inlineShapeError(element, sourceFile, 'an extends element', marker));
         continue;
       }
-      links.push({ key: containerKeyFor(this.syntax, call, this.context.root), binding });
+      links.push({ key: containerKeyFor(this.syntax, call, this.context.root), binding, index });
     }
     return { links, errors };
   }

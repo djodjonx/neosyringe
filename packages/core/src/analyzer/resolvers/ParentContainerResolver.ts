@@ -5,25 +5,6 @@ import { exportedRootIds } from '../parsers/ConfigParser';
 import type { CompilerTableWriter } from '../compilerTable';
 
 /**
- * Records a parent class token: its symbol, and beside it the plain reference of that class (same key).
- * The token is the class of the token, else the class of the implementation.
- */
-function recordClassToken(
-  table: CompilerTableWriter,
-  graph: LocatedGraph,
-  tokenId: TokenId,
-  service: ServiceDefinition | undefined,
-): void {
-  const symbol = service ? table.tokenSymbol(service) ?? table.implementationSymbol(service) : undefined;
-  if (!symbol) return;
-  table.recordParentClassToken(graph, tokenId, symbol);
-  const reference = service?.tokenClass ?? service?.implementationClass;
-  if (!reference) return;
-  graph.parentClassTokens ??= new Map();
-  graph.parentClassTokens.set(tokenId, reference);
-}
-
-/**
  * Resolves parent container tokens and manages container hierarchy.
  *
  * This service handles the extraction of tokens from parent containers,
@@ -50,6 +31,8 @@ export class ParentContainerResolver {
     private readonly table: CompilerTableWriter,
     /** The plain reference of a class of a declared entry. */
     private readonly referenceOf: (symbol: SymbolRef) => ClassReference,
+    /** The class of a registration of a parent, as another file imports it. */
+    private readonly importedClassOf: (service: ServiceDefinition, symbol: SymbolRef) => ClassReference,
     private resolveParentGraph?: (graph: LocatedGraph) => void,
   ) {}
 
@@ -77,6 +60,18 @@ export class ParentContainerResolver {
       host = parent;
     }
     return nodes;
+  }
+
+  /**
+   * Records a parent class token: its symbol, and beside it the plain reference of that class (same key).
+   * The token is the class of the token, else the class of the implementation.
+   */
+  private recordClassToken(graph: LocatedGraph, tokenId: TokenId, service: ServiceDefinition | undefined): void {
+    const symbol = service ? this.table.tokenSymbol(service) ?? this.table.implementationSymbol(service) : undefined;
+    if (!service || !symbol) return;
+    this.table.recordParentClassToken(graph, tokenId, symbol);
+    graph.parentClassTokens ??= new Map();
+    graph.parentClassTokens.set(tokenId, this.importedClassOf(service, symbol));
   }
 
   private linkParent(child: LocatedGraph, parent: LocatedGraph): void {
@@ -121,7 +116,7 @@ export class ParentContainerResolver {
       if (node.service.isInterfaceToken || node.service.isValueToken) {
         graph.parentResolvableTokens.add(tokenId);
       } else {
-        recordClassToken(this.table, graph, tokenId, node.service);
+        this.recordClassToken(graph, tokenId, node.service);
       }
     }
 
@@ -133,7 +128,7 @@ export class ParentContainerResolver {
         if (node?.service.isInterfaceToken || node?.service.isValueToken) {
           graph.parentResolvableTokens.add(tokenId);
         } else {
-          recordClassToken(this.table, graph, tokenId, node?.service);
+          this.recordClassToken(graph, tokenId, node?.service);
         }
       }
     }
@@ -180,7 +175,7 @@ export class ParentContainerResolver {
         graph.parentResolvableTokens?.add(tokenId);
         return;
       }
-      recordClassToken(this.table, graph, tokenId, node?.service);
+      this.recordClassToken(graph, tokenId, node?.service);
     };
     for (const [tokenId, node] of parentGraph.nodes) take(tokenId, node);
     if (parentGraph.multiNodes) {
@@ -265,7 +260,7 @@ export class ParentContainerResolver {
     const reference = this.referenceOf(symbol);
     const own = !importedBy
       || (importedBy.specifier === undefined && importedBy.path === undefined && importedBy.exportedAs === reference.name);
-    return own ? reference : { ...reference, ...importedBy };
+    return own ? reference : { ...reference, unimportable: undefined, ...importedBy };
   }
 
 }
