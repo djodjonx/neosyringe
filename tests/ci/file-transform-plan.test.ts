@@ -130,7 +130,10 @@ describe('file transform plan', () => {
     // Three reads are NEW, not moved from the analyzer: the reason of the compiler for an unresolved import needs them (#480,
     // Acceptance 2). `getSemanticDiagnostics` asks for the diagnostics of the file, `DiagnosticRelatedInformation.start` finds the
     // one at the import, and `DiagnosticMessageChain.messageText` reads the head of a chained message.
+    // One more is NEW: the transformer reads `ts.sys` to know the TypeScript server of an editor, where it must not run
+    // (tests/e2e/patched-typescript.test.ts).
     const allowed: Record<string, number> = {
+      'unplugin ts.sys': 1,
       'bindings Node.getSourceFile': 6,
       'bindings Node.getStart': 3,
       'bindings TypeChecker.typeToString': 2,
