@@ -2,6 +2,8 @@
 
 A service that holds a connection, a file handle or a subscription must release it. Give its class a `dispose()` method. The container calls it for you.
 
+<<< @/../examples/new-api/disposal.ts#services
+
 <<< @/../examples/new-api/disposal.ts#container
 
 ## `dispose`

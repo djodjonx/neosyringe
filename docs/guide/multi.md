@@ -2,6 +2,8 @@
 
 Register several providers for one token with `multi: true`, then read them all with `resolveAll`.
 
+<<< @/../examples/new-api/multi.ts#services
+
 <<< @/../examples/new-api/multi.ts#container
 
 <<< @/../examples/new-api/multi.ts#resolve-all

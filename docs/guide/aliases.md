@@ -2,6 +2,8 @@
 
 An alias gives a second token to a service that is already registered. `{ token, useExisting }` builds nothing, caches nothing and owns nothing.
 
+<<< @/../examples/new-api/alias.ts#services
+
 <<< @/../examples/new-api/alias.ts#container
 
 <<< @/../examples/new-api/alias.ts#reads
