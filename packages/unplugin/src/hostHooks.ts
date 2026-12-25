@@ -17,6 +17,7 @@ import {
   normalizeModuleId,
   plainJavaScriptExtension,
   programFileName,
+  refreshSession,
   refusedScriptExtension,
   revalidateSessions,
   runCompilationSession,
@@ -255,6 +256,7 @@ function readSourceFile(host: PluginHost, context: TransformHost, code: string, 
  */
 function guardDevUsage(host: PluginHost, context: TransformHost, file: SourceFileRead): void {
   if (!host.flags.devServer || !file.usageFile) return;
+  refreshSession(host.state, rootDir(host), host.project, file.environment);
   const report = usageErrorsAtBuildEnd(
     new Map([[file.fileName, file.code]]),
     host.state,
