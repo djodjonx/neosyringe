@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createServer, type Plugin, type ViteDevServer } from 'vite';
 import { memberBuilding } from './helpers/short-members';
 
@@ -33,6 +33,11 @@ function expectWiresDb(code: string): void {
   const db = memberBuilding(code, 'Db');
   expect(db, 'an accessor builds the Db').toBeDefined();
   expect(constructorCall(code, 'UserService')).toContain(`this.${db ?? ''}(`);
+}
+/** The code an environment serves for the container. A server one names an import through an object of its own. */
+async function servedContainer(server: ViteDevServer | undefined, environment: string): Promise<string> {
+  const served = await server?.environments[environment]?.transformRequest('/container.ts');
+  return (served?.code ?? '').replace(/\(0,__vite_ssr_import_\d+__\.(\w+)\)|__vite_ssr_import_\d+__\./g, '$1');
 }
 const dirs: string[] = [];
 const servers: ViteDevServer[] = [];
@@ -154,26 +159,44 @@ interface PluginFactory {
   neoSyringePlugin: { vite: (options: { project: string }) => Plugin };
 }
 
-async function open(dir: string, config: string, hmr: boolean, kind: 'watchChange' | 'hotUpdate'): Promise<{
+interface Opened {
   server: ViteDevServer;
   done: Promise<void>;
   arm: () => void;
   code: () => string;
-}> {
+}
+
+interface OpenOptions {
+  /** The environment the container is read in. `worker` is one of the project, as a framework adds them. */
+  environment?: 'client' | 'ssr' | 'worker';
+  /** The plugin instance, when two servers share it. */
+  plugin?: Plugin;
+  perEnvironmentWatchChangeDuringDev?: boolean;
+}
+
+function syringePlugin(config: string): Plugin {
   const loaded = pluginRequire('./dist/index.cjs') as PluginFactory;
+  return loaded.neoSyringePlugin.vite({ project: config });
+}
+
+async function open(
+  dir: string,
+  config: string,
+  hmr: boolean,
+  kind: 'watchChange' | 'hotUpdate',
+  { environment = 'client', plugin = syringePlugin(config), perEnvironmentWatchChangeDuringDev = false }: OpenOptions = {},
+): Promise<Opened> {
   let server: ViteDevServer | undefined;
-  const recorded = recorder(kind, async () => {
-    const served = await server?.environments.client.transformRequest('/container.ts');
-    return served?.code ?? '';
-  });
+  const recorded = recorder(kind, () => servedContainer(server, environment));
   server = await createServer({
     root: dir,
     configFile: false,
     logLevel: 'silent',
     appType: 'custom',
-    server: { middlewareMode: true, hmr, ws: false, watch: {} },
+    server: { middlewareMode: true, hmr, ws: false, watch: {}, perEnvironmentWatchChangeDuringDev },
+    environments: { worker: {} },
     optimizeDeps: { noDiscovery: true },
-    plugins: [loaded.neoSyringePlugin.vite({ project: config }), recorded.plugin],
+    plugins: [plugin, recorded.plugin],
   });
   servers.push(server);
   return { server, done: recorded.done, arm: recorded.arm, code: recorded.code };
@@ -269,6 +292,110 @@ describe('t24 vite dev invalidation', () => {
       place(dir, 'partial.ts', PARTIAL_MAIL);
       await untilHook(done, 'partial.ts', 'watchChange');
       expect(memberBuilding(code(), 'Mailer'), 'an accessor builds the Mailer of the partial').toBeDefined();
+    } finally {
+      process.chdir(originalCwd);
+    }
+  }, 60_000);
+
+  for (const environment of ['ssr', 'worker'] as const) {
+    it(`t24 the ${environment} environment serves the new container`, async () => {
+      const { dir, project: config } = project({ 'container.ts': CONTAINER, 'services.ts': SERVICES });
+      process.chdir(dir);
+      try {
+        const { server, done, arm, code } = await open(dir, config, false, 'watchChange', { environment });
+        expect(await servedContainer(server, environment)).toContain('new UserService(');
+        await settled(server);
+        arm();
+        place(dir, 'services.ts', SERVICES_DB);
+        await untilHook(done, 'services.ts', 'watchChange');
+        expectWiresDb(code());
+      } finally {
+        process.chdir(originalCwd);
+      }
+    }, 60_000);
+  }
+
+  it('t24 the server runs the new container after a constructor changed', async () => {
+    const user = (parameters: string, first: string): string => [
+      "import type { Cat, Dog } from './animals';",
+      `export class User { constructor(${parameters}) {} says() { return '${first} ' + this.cat.says() + this.dog.says(); } }`,
+      '',
+    ].join('\n');
+    const { dir, project: config } = project({
+      'main.ts': "import { container } from './container';\nimport { User } from './user';\nexport const said = () => container.resolve(User).says();\n",
+      'container.ts': [
+        "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+        "import { Cat, Dog } from './animals';",
+        "import { User } from './user';",
+        "export const container = defineBuilderConfig({ name: 'App', injections: [{ token: Cat }, { token: Dog }, { token: User }] });",
+        '',
+      ].join('\n'),
+      'animals.ts': "export class Cat { cat = 1; says() { return 'cat'; } }\nexport class Dog { dog = 1; says() { return 'dog'; } }\n",
+      'user.ts': user('private cat: Cat, private dog: Dog', 'old'),
+    });
+    process.chdir(dir);
+    try {
+      const { server, done, arm } = await open(dir, config, false, 'watchChange');
+      const said = async (): Promise<unknown> => {
+        const main = await server.ssrLoadModule('/main.ts');
+        return main.said();
+      };
+      expect(await said()).toBe('old catdog');
+      await settled(server);
+      arm();
+      place(dir, 'user.ts', user('private dog: Dog, private cat: Cat', 'new'));
+      await untilHook(done, 'user.ts', 'watchChange');
+      await vi.waitFor(async () => expect(await said()).toBe('new catdog'), { timeout: 10_000, interval: 100 });
+    } finally {
+      process.chdir(originalCwd);
+    }
+  }, 60_000);
+
+  it('t24 a hook Vite calls once per environment invalidates each container once', async () => {
+    const { dir, project: config } = project({ 'container.ts': CONTAINER, 'services.ts': SERVICES });
+    process.chdir(dir);
+    try {
+      const { server, done, arm, code } = await open(dir, config, false, 'watchChange', { environment: 'ssr', perEnvironmentWatchChangeDuringDev: true });
+      const invalidated: string[] = [];
+      for (const environment of Object.values(server.environments)) {
+        await environment.transformRequest('/container.ts');
+        const graph = environment.moduleGraph;
+        const invalidate = graph.invalidateModule.bind(graph);
+        // The real call, and its name when the plugin makes it: a hard invalidation of the container with a timestamp of its own.
+        graph.invalidateModule = (mod, ...rest) => {
+          if (mod.url === '/container.ts') invalidated.push(environment.name);
+          invalidate(mod, ...rest);
+        };
+      }
+      await settled(server);
+      arm();
+      place(dir, 'services.ts', SERVICES_DB);
+      await untilHook(done, 'services.ts', 'watchChange');
+      expectWiresDb(code());
+      expect(invalidated.toSorted()).toEqual(['client', 'ssr', 'worker']);
+    } finally {
+      process.chdir(originalCwd);
+    }
+  }, 60_000);
+
+  it('t24 two servers on one plugin instance each serve the new container', async () => {
+    const { dir, project: config } = project({ 'container.ts': CONTAINER, 'services.ts': SERVICES });
+    process.chdir(dir);
+    try {
+      const plugin = syringePlugin(config);
+      const opened: Opened[] = [];
+      // Nuxt opens one server for the page and one for the server code.
+      for (const environment of ['ssr', 'client'] as const) opened.push(await open(dir, config, false, 'watchChange', { environment, plugin }));
+      for (const { server } of opened) {
+        for (const environment of [server.environments.client, server.environments.ssr]) await environment.transformRequest('/container.ts');
+        await settled(server);
+      }
+      for (const { arm } of opened) arm();
+      place(dir, 'services.ts', SERVICES_DB);
+      for (const { done, code } of opened) {
+        await untilHook(done, 'services.ts', 'watchChange');
+        expectWiresDb(code());
+      }
     } finally {
       process.chdir(originalCwd);
     }
