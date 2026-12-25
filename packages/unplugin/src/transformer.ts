@@ -163,7 +163,7 @@ export default function neoSyringeTransformer(
   }
 
   if (diagnostics.length > 0) {
-    return withNeoDiagnostics(program, diagnostics);
+    return withNeoDiagnostics(program, compilerOptions, diagnostics);
   }
 
   if (transformedSources.size === 0) {
@@ -258,15 +258,21 @@ function positionedDiagnostic(
   };
 }
 
-function withNeoDiagnostics(program: ts.Program, list: readonly ts.Diagnostic[]): ts.Program {
+/**
+ * The program that reports `list` and writes nothing. `noEmitOnError` leaves the refusal to the compiler: a builder program
+ * (`incremental`, `--watch`) then keeps the files it owes, and the build after the fix writes them. An `emit` of our own that
+ * writes nothing would tell it those files are up to date.
+ */
+function withNeoDiagnostics(program: ts.Program, compilerOptions: ts.CompilerOptions, list: readonly ts.Diagnostic[]): ts.Program {
   const readGlobalDiagnostics = program.getGlobalDiagnostics.bind(program);
-  const skippedEmit: ts.Program['emit'] = () => ({ emitSkipped: true, diagnostics: [], emittedFiles: [] });
+  // A copy: the caller holds the options of the program, and reads them again for its next build.
+  const options: ts.CompilerOptions = { ...compilerOptions, noEmitOnError: true };
   Object.assign(program, {
+    getCompilerOptions: () => options,
     getGlobalDiagnostics: (cancellationToken?: ts.CancellationToken) => [
       ...readGlobalDiagnostics(cancellationToken),
       ...list,
     ],
-    emit: skippedEmit,
   });
   return program;
 }
