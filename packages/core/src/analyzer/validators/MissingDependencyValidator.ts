@@ -1,6 +1,6 @@
 import type { ts } from '../shared/plainFacts';
 import type { Syntax, SourceFileRef, SymbolRef } from '../../compiler';
-import type { LocatedError, ConfigGraph, TokenId } from '../types';
+import type { LocatedError, ConfigGraph, DiagnosticReason, TokenId } from '../types';
 import { createClassReferences, type DeclaredEntry, type InjectionInfo } from '../shared/plainFacts';
 import { ClassImports } from '../shared/classImports';
 import { TokenResolverService } from '../shared/TokenResolverService';
@@ -11,7 +11,6 @@ import type { IErrorFormatter } from '../errors/ErrorFormatter';
 import { containerLabel } from '../collectors/containerIdentity';
 import { buildContainerTokenView, collectResolutionUsagesWith, type ContainerTokenView, type ResolutionUsage } from '../collectors/resolutionUsages';
 import { DependencyAnalyzer } from './DependencyAnalyzer';
-import { INTERFACE_TOKEN_UNFOLLOWED } from '../errors/NeoTokenError';
 import { findTokenAssignment } from '../utils/PropertyFinder';
 import { getSimpleName } from '../utils/TokenUtils';
 import {
@@ -86,10 +85,10 @@ export class MissingDependencyValidator implements IValidator {
           code: 'NEO_TOKEN_UNSUPPORTED',
           severity: 'error',
           message: usage.refused.message,
-          node: usage.refused.node ?? usage.at,
+          node: usage.refused.node ?? usage.refused.causedAt ?? usage.at,
           sourceFile,
           containerId: usage.containerKey,
-          context: { reason: INTERFACE_TOKEN_UNFOLLOWED },
+          context: { reason: usage.refused.reason as DiagnosticReason },
         });
         continue;
       }

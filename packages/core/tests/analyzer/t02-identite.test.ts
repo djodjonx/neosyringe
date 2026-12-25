@@ -374,7 +374,11 @@ describe('T02 identité des tokens', () => {
     };
     for (const [type, call, reason] of cases) {
       assertReason(() => service.getTypeId(type), reason);
-      assertReason(() => service.extractInterfaceTokenId(call), reason);
+      // The call names the type it holds: an interface declared over it is the fix.
+      const written = reason === 'anonymous-object'
+        ? `${reason} '{ y: string }': it is or holds a type that no interface or class declares, so the token has no name`
+        : reason;
+      assertReason(() => service.extractInterfaceTokenId(call), written);
       assertReason(() => canonicalPartsWith(TSContext.syntax(), TSContext.semantics(checker), type, { root: process.cwd() }), reason);
       assertReason(() => service.describeType(type), reason);
     }

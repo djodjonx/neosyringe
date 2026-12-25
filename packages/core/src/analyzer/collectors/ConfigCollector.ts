@@ -884,14 +884,15 @@ export class ConfigCollector implements IConfigCollector {
   }
 }
 
-/** The refusal of an interface token the build cannot follow: at the token expression, `fallback` when it has none. */
+/** The refusal of a token that has a reason of its own: at the token expression, `fallback` when it has none. */
 function unfollowedTokenError(error: NeoTokenError, fallback: ts.Node, sourceFile: SourceFileRef): LocatedError {
   return {
     type: 'unsupported',
     code: error.code,
     message: error.message,
-    node: error.node ?? fallback,
+    node: error.node ?? error.causedAt ?? fallback,
     sourceFile,
+    causedAt: error.causedAt,
     context: { reason: error.reason as DiagnosticReason },
   };
 }

@@ -143,12 +143,16 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
     'Write the provider async, or declare its return type Promise<T>: the build awaits only a factory it can see is async.',
   NEO_TOKEN_BOUNDARY_UNSUPPORTED: () =>
     'Publish an interface token in the token manifest of the package that owns it. For a class, or without a manifest, declare a class or an interface of this project over the type and use it as the token.',
-  NEO_TOKEN_UNSUPPORTED: (input) =>
-    input.reason === 'declared-entry'
+  NEO_TOKEN_UNSUPPORTED: (input) => {
+    if (input.reason === 'unnamed-type') {
+      return 'Declare an interface over the type, then use it in useInterface<T>() and as the parameter type: interface Config extends z.infer<typeof schema> {}. For a function: interface Handler { (event: string): void }.';
+    }
+    return input.reason === 'declared-entry'
       ? 'Take the entry out of declareContainerTokens and register it with a factory (useFactory: true) that reads the old container. A class that is only not exported can be exported instead.'
       // A refused array is never `array`: nothing can read `{ all: ... }` of elements with no token.
       : (input.reason === 'array' ? undefined : parameterHint(input))
-        ?? 'Use a token the build can identify (an exported class, useInterface<T>() or useProperty()), and check that its import resolves.',
+        ?? 'Use a token the build can identify (an exported class, useInterface<T>() or useProperty()), and check that its import resolves.';
+  },
   NEO_TOKEN_COLLISION: () =>
     'Give the two tokens distinct declarations: they have the same identity.',
   NEO_ROOT_NOT_EXPORTED: ({ token }) =>

@@ -155,7 +155,7 @@ describe('a parameter nothing provides', () => {
           code: 'NEO_TOKEN_UNSUPPORTED',
           message: 'NEO_TOKEN_UNSUPPORTED: anonymous-object',
           chain: undefined,
-          fix: fixHintOf({ code: 'NEO_TOKEN_UNSUPPORTED' }),
+          fix: expect.stringContaining('interface Handler { (event: string): void }'),
         },
       ]);
     }

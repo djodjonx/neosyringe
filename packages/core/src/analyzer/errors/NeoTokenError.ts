@@ -16,6 +16,14 @@ export type NeoTokenErrorCode =
  */
 export const INTERFACE_TOKEN_UNFOLLOWED = 'interface-token-unfollowed';
 
+/** The reason of a type that is no token because no declaration names it: a mapped, inferred or function type, an intersection. */
+export const UNNAMED_TYPE = 'unnamed-type';
+
+/** True for a refusal an interface declared over the type removes. The message holds no more than the code and the form. */
+export function isUnnamedType(error: NeoTokenError): boolean {
+  return /^NEO_TOKEN_UNSUPPORTED: (?:anonymous-object|intersection)$/.test(error.message);
+}
+
 export class NeoTokenError extends Error {
   readonly code: NeoTokenErrorCode;
   /** Set on a refusal that sits at a token expression, not at the registration around it. */
