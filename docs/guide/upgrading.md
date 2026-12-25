@@ -1,6 +1,6 @@
 # Upgrading NeoSyringe
 
-What changes in your code in this release, and what you do. Coming from tsyringe or InversifyJS? See [Migrate from another DI library](./migrate-from-other-di.md).
+What changes in your code in this release, and what you do.
 
 Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github.com/djodjonx/neosyringe/blob/main/packages/neosyringe/CHANGELOG.md), [core](https://github.com/djodjonx/neosyringe/blob/main/packages/core/CHANGELOG.md), [plugin](https://github.com/djodjonx/neosyringe/blob/main/packages/unplugin/CHANGELOG.md), [cli](https://github.com/djodjonx/neosyringe/blob/main/packages/cli/CHANGELOG.md), [lsp](https://github.com/djodjonx/neosyringe/blob/main/packages/lsp/CHANGELOG.md).
 
@@ -26,17 +26,26 @@ Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github
 
 ## 0.5 → 0.6
 
-Upgrade runtime and plugin together, on Node 22.12+. Now refused:
+On Node 22.12+, upgrade every package in one command. One by one, npm stops with `ERESOLVE`:
 
-- Unresolved `provider`, optional parameter or base on tsconfig.json: `unresolved-import`. Fix the import.
-- A `declareContainerTokens` interface a service takes: `NEO_TOKEN_UNSUPPORTED`. Use `useFactory`. Adapters receive classes, not text ids.
+```sh
+# Leave out the packages you do not use. npm keeps each one in its dependency list.
+npm install @djodjonx/neosyringe@latest @djodjonx/neosyringe-plugin@latest @djodjonx/neosyringe-cli@latest @djodjonx/neosyringe-lsp@latest
+```
+
+The build now refuses:
+
+- A broken import a registration needs: `unresolved-import`. Fix the import, or `paths` in your tsconfig.
+- A service that takes a `declareContainerTokens` entry which is an interface, a generic instance (`Repo<User>`) or a class you do not export: `NEO_TOKEN_UNSUPPORTED`. Export the class, or use [a `useFactory` provider](./migrate-from-other-di.md#_3-bridge-and-extend).
+
+A hand-written adapter receives the class, not a text id.
 
 ```text
 # A class provider of an abstract class token must have its shape, or the build fails with type-mismatch.
 # Extend the class, or add the missing members to the provider.
 ```
 
-With `neosyringe-tsc-guard`, patch first:
+Before `neosyringe-tsc-guard`:
 
 ```sh
 # The guard also exits 1 while ts-patch has not patched TypeScript, even before tspc.
@@ -61,7 +70,7 @@ Upgrade runtime and plugin together: neosyringe 0.5.0 with plugin 0.8.0.
 | A sync container has no `initialize`. | `initialize()` is on every container. | Await it before the first `resolve` when the graph has async work. |
 | `destroy()` then `resolve` raised no error. | `destroy()` is final: `resolve`, `initialize` and `createScope` throw `NEO_CONTAINER_DESTROYED`. | Take scopes from a container you keep alive. Destroy the scope, not the root. |
 | `override` replaced one token; cached services kept the old one. | Both return `Promise<void>` and reset every cache of the container. | Add `await`. Drop objects resolved before the call. |
-| A factory without `dependencies` was accepted. | `dependencies` is required, even `[]`: the build says `NEO_FACTORY_DEPENDENCIES_REQUIRED`. | List every token the factory resolves. `validation: 'compatible'` does not lift this in the plugin. |
+| A factory without `dependencies` was accepted. | `dependencies` is required, even `[]`: `NEO_FACTORY_DEPENDENCIES_REQUIRED`. | List every token the factory resolves. `validation: 'compatible'` does not lift this in the plugin. |
 | A factory received the whole container. | It receives a `FactoryContext`: `resolve`, `resolveAll`, `resolveMany` and `signal` only. | Move `initialize`, `destroy`, `override` and `createScope` calls out of factories. |
 | `{ ...ctx }` and `Object.keys(ctx)` saw `signal`. | `signal` is an accessor of the context prototype: a copy does not have it. | Read `ctx.signal`, or copy it by name. |
 | A hand-built `CoreContainer`, `Container`, `AsyncContainer`, `ContainerTemplate`, `BoundContainer` or `FactoryContext`. | `resolveMany`, `[Symbol.asyncDispose]` and, on a `FactoryContext`, `signal` are required: `TS2741` otherwise. | Add them: `async [Symbol.asyncDispose]() { await this.destroy(); }`. |
@@ -74,11 +83,11 @@ Upgrade runtime and plugin together: neosyringe 0.5.0 with plugin 0.8.0.
 | Packages that share tokens used the ids of the previous scheme. | Token descriptors are versioned. | Rebuild every package that shares tokens together. |
 | A singleton could capture a disposable transient, with or without a symbol disposer. | A strict build fails with `NEO_DISPOSABLE_TRANSIENT_CAPTURED`. | Register it as a singleton, or close it from the singleton's `dispose`. |
 
-See the [table of breaking changes](https://github.com/djodjonx/neosyringe/blob/main/contributing/release/breaking-changes.md).
+[All breaking changes](https://github.com/djodjonx/neosyringe/blob/main/contributing/release/breaking-changes.md).
 
 ## Example
 
-Both build one graph. They give the same values. The changes: `dependencies: [Database]`, and `await` on `override` and `clearOverrides`.
+Both build one graph. They give the same values.
 
 ### Before
 
@@ -104,9 +113,8 @@ Add `dependencies` first: the old shape accepts it.
 
 1. Run a small consumer on the previous version.
 2. Install the new version and apply the table.
-3. Build, run, and compare values and resources with step 1.
-4. Later, consider [closed mode](./profiles.md#open-and-closed).
+3. Build, run, and compare with step 1.
 
-With `scopeInputs`, a holder typed `CoreContainer` or `Container` that receives a `ContainerTemplate` or a `BoundContainer` stops compiling. Type it as one of them, or `Pick<CoreContainer, 'resolve'>`.
+With `scopeInputs`, a `CoreContainer` or `Container` variable no longer accepts a `ContainerTemplate` or `BoundContainer`. Type it as one of them, or `Pick<CoreContainer, 'resolve'>`.
 
 To roll back, keep the previous archives and the lockfile, and restore one consistent set of packages.

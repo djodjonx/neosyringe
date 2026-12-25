@@ -183,7 +183,7 @@ describe('the Upgrading page and the breaking changes table', () => {
     expect(line).toContain('`NEO_TOKEN_UNSUPPORTED`');
     for (const entry of ['an interface', 'a generic instance (`Repo<User>`)', 'a class you do not export']) expect(line, entry).toContain(entry);
     // The factory that takes its place is shown on the migration page.
-    expect(line).toMatch(/\[[^\]]*factory[^\]]*\]\(\.\/migrate-from-other-di\.md#_3-bridge-and-extend\)/);
+    expect(line).toMatch(/\[[^\]]*useFactory[^\]]*\]\(\.\/migrate-from-other-di\.md#_3-bridge-and-extend\)/);
   });
 
   // #479 A5
