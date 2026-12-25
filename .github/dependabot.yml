@@ -27,6 +27,11 @@ updates:
       - dependency-name: esbuild-loader
       - dependency-name: vitest
       - dependency-name: '@vitest/coverage-v8'
+    ignore:
+      # Rollup 5 needs a newer Node than our minimum, and rollup-plugin-esbuild takes Rollup 1 to 4 only.
+      # Lift this rule when rollup-plugin-esbuild accepts Rollup 5 and the minimum Node allows it.
+      - dependency-name: rollup
+        update-types: ['version-update:semver-major']
     groups:
       bundlers:
         patterns: ['*']
@@ -45,6 +50,9 @@ updates:
       - dependency-name: '@djodjonx/*'
       - dependency-name: typescript
       - dependency-name: ts-patch
+      # The types follow the lowest Node we support.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
     groups:
       frameworks:
         patterns: ['*']
