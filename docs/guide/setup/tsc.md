@@ -59,6 +59,8 @@ The last command prints `[LOG] Creating user: John Doe`.
 | `npm run build:ts7` | refused | refused | builds |
 | `tsc` | builds | builds | broken: exit 0, the program throws |
 
+The imports the build adds to a file follow the ones you wrote there: `./logger.js` if yours name the extension, `./logger` if they do not. A file with no relative import follows `moduleResolution`.
+
 ## Common mistakes
 
 - On TypeScript 5.9 and 6, run `npm run build`, not a bare `tsc`. `neosyringe-tsc-guard` stops the build on a TypeScript outside the supported range.

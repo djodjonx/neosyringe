@@ -10,6 +10,8 @@ A partial holds registrations you reuse in several containers.
 
 `OrderService` asks for an `ILogger` and the partial provides it, so `place()` returns `console: order placed`. Declare each partial in a const, and list the const: a `definePartialConfig` call written inside `extends` fails with `NEO_CONFIG_UNSUPPORTED`.
 
+A partial can live in its own file. Export the partial: a provider it holds reads the imports and the helpers of that file, and they need no export.
+
 ## Declare what the host provides
 
 A partial often depends on tokens that live in a shared kernel or a parent container. List them in `expects`. The build then accepts those tokens as external when it checks the partial.
