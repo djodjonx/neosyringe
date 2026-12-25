@@ -86,4 +86,15 @@ describe('graphToMermaid', () => {
     expect(result).toContain('  Logger["Logger\\n[alias, transient]"]:::transient');
     expect(result).toContain('  Logger --> Engine');
   });
+
+  it('labels show the name of a token, not its id', () => {
+    const result = graphToMermaid(graph([
+      { tokenId: 'Api_18d87c22', deps: ['HttpClient_9de5c48c', 'PropertyToken:Api.url_ab37608d', 'Missing_bffa64e1'] },
+      { tokenId: 'HttpClient_9de5c48c' },
+      { tokenId: 'PropertyToken:Api.url_ab37608d', type: 'factory' },
+    ]));
+    const labels = [...result.matchAll(/\["([^"]*)"\]/g)].map((match) => match[1]);
+    // The last box is a dependency this container does not hold: without a label, Mermaid prints its id.
+    expect(labels).toEqual(['Api\\n[singleton]', 'HttpClient\\n[singleton]', 'Api.url\\n[singleton]', 'Missing']);
+  });
 });
