@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { isRecord, recordOf } from './helpers/json';
@@ -17,12 +18,17 @@ interface Entry {
   interval: string;
   groups: unknown[];
   allow: string[] | undefined;
+  /** The names ignored beyond their major versions. */
   ignore: string[];
+  ignoreRules: Record<string, unknown>[];
   prefix: string;
 }
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []);
-const names = (value: unknown): string[] => (Array.isArray(value) ? value.flatMap((item: unknown) => (isRecord(item) && typeof item['dependency-name'] === 'string' ? [item['dependency-name']] : [])) : []);
+const records = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter(isRecord) : []);
+const names = (value: unknown): string[] => strings(records(value).map((item) => item['dependency-name']));
+const MAJORS = ['version-update:semver-major'];
+const majorsOnly = (rule: Record<string, unknown>): boolean => isDeepStrictEqual(rule['update-types'], MAJORS);
 
 function entries(): Entry[] {
   const file = path.join(root, FILE);
@@ -34,7 +40,8 @@ function entries(): Entry[] {
     interval: isRecord(update.schedule) ? String(update.schedule.interval) : '',
     groups: isRecord(update.groups) ? Object.values(update.groups) : [],
     allow: update.allow === undefined ? undefined : names(update.allow),
-    ignore: names(update.ignore),
+    ignore: names(records(update.ignore).filter((rule) => !majorsOnly(rule))),
+    ignoreRules: records(update.ignore),
     prefix: isRecord(update['commit-message']) ? String(update['commit-message'].prefix) : '',
   }));
 }
@@ -59,6 +66,14 @@ function toolsOf(directory: string): string[] {
 
 /** Moved by hand: the supported lines of TypeScript, and the ts-patch each one needs. */
 const BY_HAND = ['typescript', 'ts-patch'];
+
+/** The `#` lines directly above the `name` item under `ignore:`, as one sentence. */
+function commentAboveIgnored(name: string): string {
+  const lines = readFileSync(path.join(root, FILE), 'utf8').split('\n');
+  const item = lines.findIndex((line, index) => line.trim() === `- dependency-name: ${name}` && lines.slice(0, index).findLast((above) => /^\s*(allow|ignore):/.test(above))?.trim() === 'ignore:');
+  const above = lines.slice(0, Math.max(item, 0));
+  return above.slice(above.findLastIndex((line) => !line.trim().startsWith('#')) + 1).map((line) => line.trim().replace(/^#\s*/, '')).join(' ');
+}
 
 describe('the monthly update of the examples', () => {
   it('every example is in one entry', () => {
@@ -96,6 +111,24 @@ describe('the monthly update of the examples', () => {
         expect(moved, `${directory}: ${tool}`).toBe(!BY_HAND.includes(tool));
       }
     }
+  });
+
+  // The types of Node follow the lowest one we support. Rollup 5 needs a newer Node, and rollup-plugin-esbuild does not take it.
+  for (const tool of ['@types/node', 'rollup']) {
+    it(`the major updates of ${tool} are ignored, and only them`, () => {
+      const asking = folders('package.json').filter((directory) => toolsOf(directory).includes(tool));
+      expect(asking.length).toBeGreaterThan(0);
+      for (const directory of asking) {
+        const entry = entries().find(({ ecosystem, directories }) => ecosystem === 'npm' && directories.some((pattern) => covers(pattern, directory)));
+        const rules = (entry?.ignoreRules ?? []).filter((rule) => matches(String(rule['dependency-name']), tool));
+        expect(rules, directory).toEqual([{ 'dependency-name': tool, 'update-types': MAJORS }]);
+      }
+    });
+  }
+
+  it('a comment says when to lift the Rollup rule', () => {
+    const comment = commentAboveIgnored('rollup');
+    for (const word of ['rollup-plugin-esbuild', 'Rollup 5', 'Node']) expect(comment).toContain(word);
   });
 
   it('no entry moves a package of the product: release-please does', () => {
