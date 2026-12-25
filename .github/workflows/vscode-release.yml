@@ -46,7 +46,7 @@ jobs:
           git push origin --delete "refs/tags/$TAG" 2>/dev/null || true
           gh release create "$TAG" "$VSIX" \
             --title "VSCode Extension v${{ github.event.inputs.version }}" \
-            --notes "NeoSyringe VSCode extension. Install from the Extensions panel (search NeoSyringe via Open VSX) or download the .vsix and run: code --install-extension $VSIX"
+            --notes "NeoSyringe VSCode extension. VS Code: download the .vsix file from https://open-vsx.org/extension/djodjonx/neosyringe-vscode , then run: code --install-extension <file>.vsix . Editors that use Open VSX: install djodjonx.neosyringe-vscode from the Extensions panel, or run: codium --install-extension djodjonx.neosyringe-vscode"
           echo "Uploaded $VSIX to $TAG"
 
       - name: Publish to Open VSX Registry

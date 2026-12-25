@@ -436,7 +436,7 @@ On Bun and Deno, the range is `~5.9.3 || ~6.0.3`: TypeScript 7 is refused there,
 
 Inside the range, this code also stops a TypeScript 7.1 whose compiler client lacks a part NeoSyringe reads. That message names the part, the version and the range; use another version of the range.
 
-TypeScript 7.0 is not supported: it is outside the range and gets this code. On TypeScript 7.1, which is inside the range, the tsc guard and the ts-patch transformer stop with ``typescript <version> runs through the NeoSyringe bundler plugin or `neosyringe-check build` only: use @djodjonx/neosyringe-plugin with Vite, Rollup, webpack or esbuild, or run `neosyringe-check build` in a project that builds with tsc only.``, and the editor adds one diagnostic with `typescript <version> runs through the NeoSyringe VS Code extension only: install "NeoSyringe" (djodjonx.neosyringe-vscode).`
+TypeScript 7.0 is not supported: it is outside the range and gets this code. On TypeScript 7.1, which is inside the range, the tsc guard and the ts-patch transformer stop with ``typescript <version> runs through the NeoSyringe bundler plugin or `neosyringe-check build` only: use @djodjonx/neosyringe-plugin with Vite, Rollup, webpack or esbuild, or run `neosyringe-check build` in a project that builds with tsc only.``, and the editor adds one diagnostic with `typescript <version> runs through the NeoSyringe VS Code extension only: install "NeoSyringe" (djodjonx.neosyringe-vscode): https://djodjonx.github.io/neosyringe/tools/graph#vs-code-extension`
 
 **Fix**: Install a TypeScript inside the supported range, as the message says.
 

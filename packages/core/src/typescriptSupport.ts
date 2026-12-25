@@ -130,7 +130,7 @@ const NATIVE_ONLY: Record<NativeOnlyHost, { name: string; use: string }> = {
     name: 'bundler plugin or `neosyringe-check build`',
     use: 'use @djodjonx/neosyringe-plugin with Vite, Rollup, webpack or esbuild, or run `neosyringe-check build` in a project that builds with tsc only.',
   },
-  'vscode-extension': { name: 'VS Code extension', use: 'install "NeoSyringe" (djodjonx.neosyringe-vscode).' },
+  'vscode-extension': { name: 'VS Code extension', use: 'install "NeoSyringe" (djodjonx.neosyringe-vscode): https://djodjonx.github.io/neosyringe/tools/graph#vs-code-extension' },
 };
 
 /** The refusal of a host that cannot run on TypeScript 7.1 (the tsc guard, the ts-patch transformer, tsserver) and names the one that can. */

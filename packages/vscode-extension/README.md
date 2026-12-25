@@ -34,20 +34,20 @@ To try it, open [examples/shop](https://github.com/djodjonx/neosyringe/tree/main
 
 ## Installation
 
-### From Open VSX (recommended)
+### VS Code
 
-Search **NeoSyringe** in the Extensions panel, or download the `.vsix` from [GitHub Releases](https://github.com/djodjonx/neosyringe/releases) and install via:
-
-```
-Extensions → ··· → Install from VSIX...
-```
-
-### From command line
+Download the `.vsix` file from [Open VSX](https://open-vsx.org/extension/djodjonx/neosyringe-vscode), then run:
 
 ```bash
-curl -L "https://open-vsx.org/api/djodjonx/neosyringe-vscode/latest/file/djodjonx.neosyringe-vscode-latest.vsix" \
-  -o neosyringe-vscode.vsix
-code --install-extension neosyringe-vscode.vsix
+code --install-extension <file>.vsix
+```
+
+### Editors that use Open VSX
+
+Install `djodjonx.neosyringe-vscode` from the Extensions panel, or run:
+
+```bash
+codium --install-extension djodjonx.neosyringe-vscode
 ```
 
 ## Related
