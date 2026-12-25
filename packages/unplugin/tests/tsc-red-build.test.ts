@@ -162,3 +162,11 @@ describe('tsc after a build NeoSyringe refused', () => {
     expect(emitted(dir, 'greeter.js')).toContain('after');
   });
 });
+
+describe('the tsc page', () => {
+  // Plugin 0.9.0 and older told the compiler that the files of a refused build were written: only a deleted build info repairs that.
+  it('the tsc page says to delete an old build info file once', () => {
+    const page = readFileSync(path.resolve(here, '../../../docs/guide/setup/tsc.md'), 'utf8');
+    expect(page).toContain('delete the `.tsbuildinfo` once');
+  });
+});
