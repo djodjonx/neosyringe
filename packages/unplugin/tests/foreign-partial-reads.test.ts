@@ -324,4 +324,25 @@ export const run = () => { const repo = container.resolve(Repo); return [repo.po
 `,
     })).toBe('pool,redis,shown');
   });
+
+  it('a class the module of the parent gives as a type only is refused where the child takes it', async () => {
+    const files = {
+      'parent.ts': `import { defineBuilderConfig } from '@djodjonx/neosyringe';
+class Secret { text = 'secret'; }
+export type { Secret };
+export const parent = defineBuilderConfig({ name: 'P', injections: [{ token: Secret }] });
+`,
+      'repo.ts': `import type { Secret } from './parent';
+export class Repo { constructor(readonly secret: Secret) {} }
+`,
+      'container.ts': `import { defineBuilderConfig } from '@djodjonx/neosyringe';
+import { parent } from './parent';
+import { Repo } from './repo';
+export const container = defineBuilderConfig({ name: 'C', useContainer: parent, injections: [{ token: Repo }] });
+export const run = () => container.resolve(Repo).secret.text;
+`,
+    };
+    const answer = await outcome(files).catch((error: unknown) => String(error));
+    expect(answer).toContain("NEO_TOKEN_UNSUPPORTED: constructor parameter 'secret' of 'Repo' takes 'Secret', a class of the parent container that generated code cannot import");
+  });
 });
