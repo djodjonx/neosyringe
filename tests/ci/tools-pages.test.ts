@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createMarkdownRenderer } from 'vitepress';
 import { describe, expect, it } from 'vitest';
 import { PUBLIC_URLS } from '../../docs/.vitepress/public-urls';
 import { REDIRECTS } from '../../docs/.vitepress/redirects';
@@ -55,6 +56,13 @@ function sectionOf(markdown: string, heading: string): string {
   const rest = markdown.slice(start + heading.length);
   const next = rest.search(new RegExp(`\\n#{1,${level.length}} `));
   return next === -1 ? rest : rest.slice(0, next);
+}
+
+/** What a reader of rendered Markdown sees: a bare `<word>` is an HTML tag and shows nothing. */
+async function readerText(markdown: string): Promise<string> {
+  const renderer = await createMarkdownRenderer(path.join(root, 'docs'));
+  const html = renderer.render(markdown, { path: '/notes.md', relativePath: 'notes.md', frontmatter: {} } as never);
+  return html.replace(/<[^>]*>/g, '').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
 }
 
 interface SidebarGroup {
@@ -167,7 +175,7 @@ describe('Tools pages (#184)', () => {
     expect(rest.filter((text) => !use.includes(text))).toEqual([]);
   });
 
-  it('the release notes give both install cases', () => {
+  it('the release notes give both install cases', async () => {
     const notes = /--notes "([^"]*)"/.exec(read('.github/workflows/vscode-release.yml'))?.[1] ?? '';
     // bash runs a backtick and reads `$` inside these double quotes.
     expect(notes).not.toMatch(/[`$]/);
@@ -179,7 +187,8 @@ describe('Tools pages (#184)', () => {
     expect(openVsx, 'then the Open VSX case').toBeGreaterThan(vsCode);
     const first = notes.slice(vsCode, openVsx);
     expect(first).toContain(`${OPEN_VSX_PAGE} `);
-    expect(first).toContain('code --install-extension <file>.vsix');
+    expect(await readerText(first)).toContain('code --install-extension <file>.vsix .');
+    expect(first).toContain('code --install-extension \\<file>.vsix');
     expect(first).not.toContain(ID);
     const second = notes.slice(openVsx);
     expect(second).toContain('Extensions panel');
