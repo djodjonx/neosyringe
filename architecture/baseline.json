@@ -365,6 +365,7 @@
         "createCompilerHost": 2,
         "createProgram": 2,
         "createSourceFile": 2,
+        "sys": 1,
         "version": 1
       }
     }

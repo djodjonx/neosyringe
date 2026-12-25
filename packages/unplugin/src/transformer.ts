@@ -78,12 +78,22 @@ function programWithHostTexts(
   return tsInstance.createProgram(program.getRootFileNames(), options, host);
 }
 
+/**
+ * True inside the TypeScript server of an editor, which completes `sys` to a `ServerHost`: `setImmediate` is one of the members
+ * it adds. A language service of a build tool (ts-loader) emits, and keeps the transformer.
+ */
+function runsInEditor(tsInstance: typeof ts): boolean {
+  return 'setImmediate' in tsInstance.sys;
+}
+
 export default function neoSyringeTransformer(
   program: ts.Program,
   host: ts.CompilerHost | undefined,
   config: PluginConfig,
   { ts: tsInstance }: ProgramTransformerExtras,
 ): ts.Program {
+  // An editor shows the source: over the generated text it finds no hover and reports errors at positions the file does not have.
+  if (runsInEditor(tsInstance)) return program;
   // The compiler that runs this transformer is the one whose version is checked.
   const selected = selectBinding({ version: tsInstance.version, module: tsInstance, nativeOnly: 'bundler-plugin' });
   if ('unsupported' in selected) throw new Error(selected.unsupported);
