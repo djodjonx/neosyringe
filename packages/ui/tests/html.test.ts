@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { buildProjectHtml, buildStandaloneHtml, buildWebviewScript } from '../src/html';
 import type { SerializableGraph, SerializableNode } from '../src/types';
 
@@ -41,6 +41,20 @@ describe('buildStandaloneHtml', () => {
       const html = buildStandaloneHtml([...graphs]);
       expect(html).not.toMatch(/<script[^>]*\ssrc=/);
       expect(html.replace(library, '')).not.toMatch(/https?:\/\//);
+    }
+  });
+
+  it('the page of one graph is the same at any time', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(1_700_000_001_234);
+      // The nonce is random in the CLI page: one is given here.
+      const page = () => buildProjectHtml([{ projectName: 'App', graphs: [graphWithNode] }], 'nonce', undefined, 'webview.js', 'cytoscape.js');
+      const first = page();
+      vi.setSystemTime(1_700_000_005_678);
+      expect(page()).toBe(first);
+    } finally {
+      vi.useRealTimers();
     }
   });
 

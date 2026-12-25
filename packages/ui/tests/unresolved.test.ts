@@ -61,8 +61,8 @@ interface Drawn {
   text(id: string): string;
 }
 
-/** Runs the page script over the page data with the real graph library, without a screen. */
-function draw(graph: SerializableGraph): Drawn {
+/** Runs the page script over the page data with the real graph library, without a screen. `host` holds what a VS Code webview adds. */
+function draw(graph: SerializableGraph, host: Record<string, unknown> = {}): Drawn {
   const html = buildProjectHtml([{ projectName: 'App', graphs: [graph] }], 'n', undefined, 'webview.js', 'cytoscape.js');
   const data = html.match(/id="neosyringe-data">([\s\S]*?)<\/script>/)?.[1];
   if (data === undefined) throw new Error('missing neosyringe-data');
@@ -81,6 +81,7 @@ function draw(graph: SerializableGraph): Drawn {
     clearTimeout,
     structuredClone,
     console,
+    ...host,
   };
   sandbox.window = sandbox;
   const context = createContext(sandbox);
@@ -176,6 +177,29 @@ describe('the graph draws a dependency nobody provides', () => {
     }));
     try {
       expect(cy.getElementById('Audit_a1b2c3d4').style('label')).toBe('Audit\nnot registered');
+    } finally {
+      cy.destroy();
+    }
+  });
+});
+
+describe('the source file above the graph', () => {
+  const graph = container({ nodes: [auditor], sourceFileName: 'src/container.ts' });
+
+  it('is plain text in a browser, which cannot open it', () => {
+    const { cy, text } = draw(graph);
+    try {
+      expect(text('graph-area')).toContain('<span class="file-path">src/container.ts</span>');
+      expect(text('graph-area')).not.toContain('data-action="openFile"');
+    } finally {
+      cy.destroy();
+    }
+  });
+
+  it('opens the file in a VS Code webview', () => {
+    const { cy, text } = draw(graph, { acquireVsCodeApi: () => ({ postMessage: () => undefined }) });
+    try {
+      expect(text('graph-area')).toContain('data-path="src/container.ts" data-action="openFile"');
     } finally {
       cy.destroy();
     }
