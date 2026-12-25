@@ -216,6 +216,50 @@ export const infraPartial = definePartialConfig({ expects: [useInterface<Store>(
   });
 });
 
+/** What `tsc` writes for `CLASSES`, and a consumer that takes `Database` and `Logger` from it by the names `db` and `log`. */
+const BUILT: Record<string, string> = {
+  'dist/index.d.ts': `export interface Logger { log(message: string): string }
+export declare class ConsoleLogger implements Logger { log(message: string): string }
+export declare class Database { private readonly rows; read(): string }
+`,
+  'dist/index.js': "export class ConsoleLogger { log(message) { return 'log:' + message; } }\nexport class Database { rows = 'rows'; read() { return this.rows; } }\n",
+};
+const BUILT_MANIFEST = { ...NEO_DEPENDENCY, exports: { types: './dist/index.d.ts', default: './dist/index.js' } };
+
+const consumerOf = (declared: string, db: string, log: string): string => `import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+import { ConsoleLogger, Database, type Logger } from '@acme/infra';
+${declared}class Service { constructor(readonly db: ${db}, readonly logger: ${log}) {} }
+const container = defineBuilderConfig({ injections: [{ token: ${db} }, { token: useInterface<${log}>(), provider: ConsoleLogger }, { token: Service }] });
+const service = container.resolve(Service);
+export const answer = service.logger.log(service.db.read());
+`;
+
+describe('a workspace package read as built declarations, with no tokens manifest', { timeout: SLOW }, () => {
+  const built = (main: string): string => monorepo({ 'src/main.ts': main }, { '@acme/infra': { manifest: BUILT_MANIFEST, files: BUILT } });
+  /** The first line and the message of each block: where, which code and which reason. */
+  const headsOf = (text: string): string[] => [...new Set(text.match(/src\/main\.ts:\d+:\d+ error NEO_\w+\nNEO_\w+: [\w-]+ \S+ \w+/g))].sort();
+
+  it('the check and the build refuse the same tokens, at the same places', async () => {
+    const app = built(consumerOf('', 'Database', 'Logger'));
+    const check = headsOf(checkOf(app).join('\n'));
+    expect(check).toHaveLength(4);
+    expect(headsOf(String(await answerOf(app, 'esbuild')))).toEqual(check);
+    expect(check[0]).toMatch(/NEO_TOKEN_BOUNDARY_UNSUPPORTED: manifest-absent @acme\/infra Database$/);
+  });
+
+  it('the message of a class does not send to a manifest, which lists no class', () => {
+    const [ofClass, ofInterface] = checkOf(built(consumerOf('', 'Database', 'Logger')));
+    expect(ofClass).toContain('a tokens manifest lists no class');
+    expect(ofClass).not.toContain('--tokens-manifest');
+    expect(ofInterface).toContain('--tokens-manifest');
+  });
+
+  it('the fix works: tokens declared in the application over the types of the package', async () => {
+    const app = built(consumerOf('class AppDatabase extends Database {}\ninterface AppLogger extends Logger {}\n', 'AppDatabase', 'AppLogger'));
+    expect({ check: checkOf(app), answer: await answerOf(app, 'esbuild') }).toEqual({ check: [], answer: 'log:rows' });
+  });
+});
+
 describe('a refused registration of a partial', () => {
   it('stops the transform of the container that extends it, with its own position and fix', () => {
     const dir = workspace.tempDir('neosyringe-refused-partial-');

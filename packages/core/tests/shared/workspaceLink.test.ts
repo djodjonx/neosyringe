@@ -132,6 +132,20 @@ describe('workspace link', () => {
     expect(result).toMatch(/^User_[0-9a-f]{8}$/);
   });
 
+  it('T10-W9 a linked producer that publishes no manifest is refused as manifest-absent, as it is through node_modules', () => {
+    const { app } = workspace({ dependencies: { '@djodjonx/neosyringe': '*' } });
+    const linked = typeId(app, {});
+    expect(linked).toBeInstanceOf(NeoTokenError);
+    expect((linked as NeoTokenError).message).toContain('NEO_TOKEN_BOUNDARY_UNSUPPORTED: manifest-absent @acme/unit User');
+    expect((typeId(app, { preserveSymlinks: true }) as NeoTokenError).message).toBe((linked as NeoTokenError).message);
+  });
+
+  it('T10-W10 the declarations of a producer no node_modules links are local source', () => {
+    const { app } = workspace({ dependencies: { '@djodjonx/neosyringe': '*' } });
+    rmSync(path.join(app, 'node_modules'), { recursive: true });
+    expect(typeId(app, {}, '../unit/dist/user')).toMatch(/^User_[0-9a-f]{8}$/);
+  });
+
   it('T10-W4 a declaration file of the project itself is not a workspace link', () => {
     const { producer } = workspace(PRODUCER);
     // the producer analysing its own declarations: the package.json that owns the file is the project's own
