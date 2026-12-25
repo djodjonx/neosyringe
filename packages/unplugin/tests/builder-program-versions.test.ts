@@ -185,3 +185,13 @@ describe('transformed program given to a builder program', () => {
     expect(withoutContainer.failure).toBeUndefined();
   });
 });
+
+describe('the transformer on a compiler with no sys', () => {
+  // The `typescript` package of 7.1 exports a version and no `sys`: nothing may read it before the version is refused.
+  it('refuses 7.1.2 by name', () => {
+    const extras = { ts: { version: '7.1.2' } } as unknown as Parameters<typeof neoSyringeTransformer>[3];
+    expect(() => neoSyringeTransformer({} as ts.Program, undefined, {}, extras)).toThrow(
+      'NEO_TYPESCRIPT_UNSUPPORTED: typescript 7.1.2 runs through the NeoSyringe bundler plugin or `neosyringe-check build` only',
+    );
+  });
+});
