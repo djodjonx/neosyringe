@@ -321,9 +321,9 @@ describe('B10 changelog and migration', () => {
     for (const name of named) expect(row[0], `migration row names ${name}`).toContain(name);
     // The page of the site tells the same without the id, in the section of the release to come, above the published steps.
     const page = read('docs/guide/upgrading.md');
-    const start = page.indexOf('\n## Next release\n');
+    const start = page.indexOf('\n## Unreleased\n');
     const published = page.indexOf('\n## 0.5 → 0.6\n');
-    expect(start, 'a section `## Next release`').toBeGreaterThanOrEqual(0);
+    expect(start, 'a section `## Unreleased`').toBeGreaterThanOrEqual(0);
     expect(start, 'above the newest published step').toBeLessThan(published);
     for (const name of named) expect(page.slice(start, published), `the section names ${name}`).toContain(name);
   });
