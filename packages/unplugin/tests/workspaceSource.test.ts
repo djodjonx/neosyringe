@@ -1,0 +1,230 @@
+import { mkdirSync, symlinkSync } from 'node:fs';
+import path from 'node:path';
+import * as esbuild from 'esbuild';
+import { build as viteBuild } from 'vite';
+import { afterEach, describe, expect, it } from 'vitest';
+import { Analyzer, formatDiagnostic, toActionableDiagnostic } from '@djodjonx/neosyringe-core/analyzer';
+import * as ts from 'typescript';
+import { neoSyringePlugin } from '../src/index';
+import { Workspace, outcome, repoRoot } from './helpers/session-harness';
+
+/**
+ * A package of a workspace (`workspace:*`) whose `exports` give its TypeScript source, and that publishes no tokens manifest, is
+ * local source: the bundler inlines its modules and the plugin transforms them, so its tokens have one identity whichever path a
+ * file is read by. A real workspace, real links, real bundlers; the bundle is run. Needs `pnpm build` (core and neosyringe).
+ */
+
+const SLOW = 60_000;
+const workspace = new Workspace();
+
+afterEach(() => workspace.release());
+
+interface Package {
+  /** What follows the name in its package.json. */
+  manifest?: Record<string, unknown>;
+  /** The packages linked into its node_modules, besides neosyringe. */
+  links?: readonly string[];
+  files: Record<string, string>;
+}
+
+const COMPILER = { target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler', strict: true, skipLibCheck: true, types: [] };
+
+function link(target: string, at: string): void {
+  mkdirSync(path.dirname(at), { recursive: true });
+  symlinkSync(target, at, 'junction');
+}
+
+/** `app` and its packages, linked as pnpm links them: each package has its own node_modules. */
+function monorepo(app: Record<string, string>, packages: Record<string, Package>): string {
+  const root = workspace.tempDir('neosyringe-workspace-source-');
+  const neosyringe = path.join(repoRoot(), 'packages/neosyringe');
+  const folderOf = (name: string): string => path.join(root, 'packages', name.replace('@acme/', ''));
+  const installed = (folder: string, links: readonly string[]): void => {
+    link(neosyringe, path.join(folder, 'node_modules/@djodjonx/neosyringe'));
+    for (const name of links) link(folderOf(name), path.join(folder, 'node_modules', name));
+  };
+  for (const [name, { manifest, links, files }] of Object.entries(packages)) {
+    workspace.writeFiles(folderOf(name), {
+      'package.json': JSON.stringify({ name, private: true, type: 'module', exports: './src/index.ts', ...manifest }),
+      ...files,
+    });
+    installed(folderOf(name), links ?? []);
+  }
+  const folder = path.join(root, 'app');
+  workspace.writeFiles(folder, {
+    'package.json': JSON.stringify({ name: '@acme/app', private: true, type: 'module' }),
+    'tsconfig.json': JSON.stringify({ compilerOptions: COMPILER, include: ['src'] }),
+    ...app,
+  });
+  installed(folder, Object.keys(packages));
+  return folder;
+}
+
+type Bundler = 'esbuild' | 'vite';
+
+async function bundle(folder: string, bundler: Bundler): Promise<string> {
+  const entry = path.join(folder, 'src/main.ts');
+  const options = { project: path.join(folder, 'tsconfig.json') };
+  workspace.chdir(folder);
+  if (bundler === 'esbuild') {
+    const built = await esbuild.build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent', plugins: [neoSyringePlugin.esbuild(options)] });
+    return built.outputFiles[0].text;
+  }
+  const built = await viteBuild({ root: folder, configFile: false, logLevel: 'silent', plugins: [neoSyringePlugin.vite(options)], build: { ssr: entry, write: false, minify: false } });
+  const output = Array.isArray(built) ? built[0].output : 'output' in built ? built.output : [];
+  const [chunk] = output;
+  if (chunk?.type !== 'chunk') throw new Error('no chunk');
+  return chunk.code;
+}
+
+/** What the bundle exports as `answer`, or the text of what went wrong: the assertion then shows it. */
+async function answerOf(folder: string, bundler: Bundler): Promise<unknown> {
+  try {
+    const code = await bundle(folder, bundler);
+    const loaded = await import(/* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`) as { answer: unknown };
+    return loaded.answer;
+  } catch (error) {
+    return `error: ${error instanceof Error ? error.message : String(error)}`;
+  }
+}
+
+/** What `neosyringe-check` reports: the same program and the same analysis, as text. */
+function checkOf(folder: string, options: ts.CompilerOptions = {}): string[] {
+  const config = path.join(folder, 'tsconfig.json');
+  const parsed = ts.parseJsonConfigFileContent(ts.readConfigFile(config, ts.sys.readFile).config, ts.sys, folder, options, config);
+  const program = ts.createProgram(parsed.fileNames, parsed.options);
+  return new Analyzer(program, { root: folder, validation: 'strict' }).extractAllErrors().map((error) => formatDiagnostic(toActionableDiagnostic(error, { root: folder })));
+}
+
+const CLASSES = `export interface Logger { log(message: string): string }
+export class ConsoleLogger implements Logger { log(message: string): string { return 'log:' + message; } }
+export class Database { private readonly rows = 'rows'; read(): string { return this.rows; } }
+export class Repo { constructor(private readonly db: Database, private readonly logger: Logger) {} all(): string { return this.logger.log(this.db.read()); } }
+`;
+const REGISTRATIONS = '{ token: useInterface<Logger>(), provider: ConsoleLogger }, { token: Database }, { token: Repo }';
+const NEO_DEPENDENCY = { dependencies: { '@djodjonx/neosyringe': '*' } };
+
+const EXTENDS_A_PARTIAL = `import { defineBuilderConfig } from '@djodjonx/neosyringe';
+import { Repo, infraPartial } from '@acme/infra';
+const container = defineBuilderConfig({ name: 'App', extends: [infraPartial] });
+export const answer = container.resolve(Repo).all();
+`;
+
+describe('a workspace package read as TypeScript source', { timeout: SLOW }, () => {
+  it.each<Bundler>(['esbuild', 'vite'])('a container that extends a partial of the package has its services (%s)', async (bundler) => {
+    const app = monorepo({ 'src/main.ts': EXTENDS_A_PARTIAL }, {
+      '@acme/infra': {
+        manifest: NEO_DEPENDENCY,
+        files: {
+          'src/index.ts': `import { definePartialConfig, useInterface } from '@djodjonx/neosyringe';\n${CLASSES}export const infraPartial = definePartialConfig({ injections: [${REGISTRATIONS}] });\n`,
+        },
+      },
+    });
+    expect({ check: checkOf(app), answer: await answerOf(app, bundler) }).toEqual({ check: [], answer: 'log:rows' });
+  });
+
+  it.each<Bundler>(['esbuild', 'vite'])('a class of the application takes a class and an interface of the package (%s)', async (bundler) => {
+    const app = monorepo({
+      'src/main.ts': `import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+import { ConsoleLogger, Database, type Logger } from '@acme/infra';
+class Service { constructor(readonly db: Database, readonly logger: Logger) {} }
+const container = defineBuilderConfig({ injections: [{ token: Database }, { token: useInterface<Logger>(), provider: ConsoleLogger }, { token: Service }] });
+export const answer = container.resolve(Service).logger.log(container.resolve(Service).db.read());
+`,
+    }, { '@acme/infra': { manifest: NEO_DEPENDENCY, files: { 'src/index.ts': CLASSES } } });
+    expect({ check: checkOf(app), answer: await answerOf(app, bundler) }).toEqual({ check: [], answer: 'log:rows' });
+  });
+
+  it.each<Bundler>(['esbuild', 'vite'])('a parent container of the package answers for an interface the package declares (%s)', async (bundler) => {
+    const app = monorepo({
+      'src/main.ts': `import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+import { infraContainer, type Logger } from '@acme/infra';
+class Service { constructor(readonly logger: Logger) {} }
+const container = defineBuilderConfig({ name: 'App', useContainer: infraContainer, injections: [{ token: Service }] });
+export const answer = [container.resolve(Service).logger.log('child'), infraContainer.resolve(useInterface<Logger>()).log('parent')];
+`,
+    }, {
+      '@acme/infra': {
+        manifest: { devDependencies: { '@djodjonx/neosyringe': '*' } },
+        files: {
+          'src/index.ts': `import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';\n${CLASSES}export const infraContainer = defineBuilderConfig({ name: 'Infra', injections: [${REGISTRATIONS}] });\n`,
+        },
+      },
+    });
+    expect({ check: checkOf(app), answer: await answerOf(app, bundler) }).toEqual({ check: [], answer: ['log:child', 'log:parent'] });
+  });
+
+  it('a class two linked packages reach by their own links is one token, and one type', async () => {
+    const app = monorepo({
+      'src/main.ts': `import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+import { databaseToken, type Store } from '@acme/domain';
+import { infraPartial, Repo, SqlStore } from '@acme/infra';
+const container = defineBuilderConfig({ extends: [infraPartial], injections: [{ token: databaseToken, provider: SqlStore }] });
+export const answer = [container.resolve(Repo).all(), container.resolve(useInterface<Store>()).name()];
+`,
+    }, {
+      '@acme/domain': {
+        manifest: NEO_DEPENDENCY,
+        files: {
+          'src/index.ts': `import { useInterface } from '@djodjonx/neosyringe';
+export abstract class Named { private readonly label = 'sql'; name(): string { return this.label; } }
+export interface Store extends Named { read(): string }
+export const databaseToken = useInterface<Store>();
+`,
+        },
+      },
+      '@acme/infra': {
+        manifest: NEO_DEPENDENCY,
+        links: ['@acme/domain'],
+        files: {
+          'src/index.ts': `import { definePartialConfig, useInterface } from '@djodjonx/neosyringe';
+import { Named, type Store } from '@acme/domain';
+export class SqlStore extends Named implements Store { read(): string { return 'rows'; } }
+export class Repo { constructor(private readonly store: Store) {} all(): string { return this.store.read(); } }
+export const infraPartial = definePartialConfig({ expects: [useInterface<Store>()], injections: [{ token: Repo }] });
+`,
+        },
+      },
+    });
+    expect({ check: checkOf(app), answer: await answerOf(app, 'esbuild') }).toEqual({ check: [], answer: ['rows', 'sql'] });
+  });
+
+  it('a manifest that lists the published declarations does not refuse the source of the workspace', async () => {
+    const app = monorepo({ 'src/main.ts': EXTENDS_A_PARTIAL }, {
+      '@acme/infra': {
+        manifest: { ...NEO_DEPENDENCY, neosyringe: { tokensManifest: './tokens.json' } },
+        files: {
+          'tokens.json': JSON.stringify({ schemaVersion: 1, packageName: '@acme/infra', contractVersion: '1', tokens: [] }),
+          'src/index.ts': `import { definePartialConfig, useInterface } from '@djodjonx/neosyringe';\n${CLASSES}export const infraPartial = definePartialConfig({ injections: [${REGISTRATIONS}] });\n`,
+        },
+      },
+    });
+    expect({ check: checkOf(app), answer: await answerOf(app, 'esbuild') }).toEqual({ check: [], answer: 'log:rows' });
+  });
+
+  it('the check answers the same when the compiler keeps the links', () => {
+    const app = monorepo({ 'src/main.ts': EXTENDS_A_PARTIAL }, {
+      '@acme/infra': {
+        manifest: NEO_DEPENDENCY,
+        files: {
+          'src/index.ts': `import { definePartialConfig, useInterface } from '@djodjonx/neosyringe';\n${CLASSES}export const infraPartial = definePartialConfig({ injections: [${REGISTRATIONS}] });\n`,
+        },
+      },
+    });
+    expect(checkOf(app, { preserveSymlinks: true })).toEqual([]);
+  });
+});
+
+describe('a refused registration of a partial', () => {
+  it('stops the transform of the container that extends it, with its own position and fix', () => {
+    const dir = workspace.tempDir('neosyringe-refused-partial-');
+    const project = workspace.writeTsconfig(dir);
+    workspace.writeFiles(dir, {
+      'partial.ts': "import { definePartialConfig } from '@djodjonx/neosyringe';\nexport class Known {}\nexport const part = definePartialConfig({\n  injections: [{ token: Known }, { token: 'config' as never, provider: Known }],\n});\n",
+      'app.ts': "import { defineBuilderConfig } from '@djodjonx/neosyringe';\nimport { part } from './partial';\nexport const container = defineBuilderConfig({ extends: [part] });\n",
+    });
+    workspace.chdir(dir);
+    const result = outcome(() => workspace.vite(project).transform(path.join(dir, 'app.ts')));
+    expect(result).toMatch(/^error: partial\.ts:4:\d+ error NEO_TOKEN_UNSUPPORTED\n.*\nFix: /s);
+  });
+});
