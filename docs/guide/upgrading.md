@@ -9,6 +9,9 @@ Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github
 ```text
 # A class of a parent container that its module exports as a type only fails the build: NEO_TOKEN_UNSUPPORTED.
 # Export it as a value, or register it in the parent under useInterface<T>().
+
+# webpack and Rspack give the errors of resolve calls to the compilation, not to the callback error.
+# A build script reads stats.hasErrors() too.
 ```
 
 ## 0.5 → 0.6
