@@ -243,7 +243,7 @@ function projectKeyOf(resolved: ResolvedSessionConfig, environment: string | und
  * touched. The same key with another tsconfig reading only refreshes the roots. The lib and declaration sources
  * outlive every session: `parsedAs` checks their parse shape and the stamp checks their text.
  */
-function projectFor(input: SessionInput, resolved: ResolvedSessionConfig): CompilerSession {
+function projectFor(input: Pick<SessionInput, 'state' | 'environment' | 'cwd'>, resolved: ResolvedSessionConfig): CompilerSession {
   const { state } = input;
   const key = projectKeyOf(resolved, input.environment);
   const slot = state.projects?.get(input.environment ?? '');
@@ -257,6 +257,11 @@ function projectFor(input: SessionInput, resolved: ResolvedSessionConfig): Compi
     return slot.session;
   }
   return openInSlot(state, input.environment, key, resolved, input.cwd);
+}
+
+/** The session of the project of a build that transformed no file. Throws when the tsconfig cannot be read. */
+export function openedSession(state: SessionState, cwd: string, project: string | undefined): CompilerSession {
+  return projectFor({ state, cwd }, resolvedProject(state, cwd, project));
 }
 
 /**

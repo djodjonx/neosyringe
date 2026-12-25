@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { createUnplugin, type UnpluginOptions } from 'unplugin';
 import { type ValidationMode } from '@djodjonx/neosyringe-core/analyzer';
 import { bunRoot, type BunBuildConfig } from './bunRoot';
+import { followCompiler } from './bundlerCompilation';
 import { restoreBundle } from './foldedMap';
 import {
   endBuild,
@@ -214,6 +215,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
     webpack(compiler) {
       host.flags.bundlerRoot = compiler.context;
       if (meta.framework !== 'webpack') return;
+      followCompiler(host, compiler);
       compiler.options.module.rules.unshift({
         enforce: 'pre',
         use: (data) => bundlerUse(data),
@@ -222,6 +224,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
     rspack(compiler) {
       host.flags.bundlerRoot = compiler.context;
       if (meta.framework !== 'rspack') return;
+      followCompiler(host, compiler);
       const rspackRules = compiler.options.module?.rules;
       if (!rspackRules) return;
       rspackRules.unshift({

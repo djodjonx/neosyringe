@@ -4,6 +4,7 @@ import { diskFiles, SUPPORTED_TYPESCRIPT, type ParsedFile } from '@djodjonx/neos
 import { canonicalPath, configChainOf as readChainOf, releaseGraphCache } from './analysisCache';
 import { usageErrorsAtBuildEnd, type BuildEndUsageReport } from './buildEndUsages';
 import { firstLocation, formatBuildErrors, isNeoBuildError, type BuildLocation } from './buildErrors';
+import { readCompiledTexts } from './bundlerCompilation';
 import { unsupportedRollupPlugin } from './bundlerSupport';
 import { bindingOf, projectWithoutTsconfig, selectedBinding } from './compilerBinding';
 import { callsCanReachNeoSyringe, hasNeoSyringeMarkers } from './markerUtils';
@@ -31,6 +32,7 @@ import {
   rootDir,
   serverEnvironments,
   textsOf,
+  type CompiledBuild,
   type PluginHost,
 } from './hostState';
 import { componentScript } from './vueScripts';
@@ -67,12 +69,14 @@ function boundWarn(context: object | undefined): ((message: string) => void) | u
 /**
  * The buildEnd failure and its warnings. Dev and build share this text.
  * Warnings stay out of the thrown error. `analysisErrors` on the error omits warnings.
+ * webpack and Rspack throw nothing: their compilation takes the errors.
  */
 function reportUsageFindings(
   warnings: readonly string[],
   analysisErrors: readonly AnalysisError[],
   root: string,
   warn: ((message: string) => void) | undefined,
+  compiled?: CompiledBuild,
 ): void {
   for (const warning of warnings) {
     if (typeof warn === 'function') warn(warning);
@@ -80,6 +84,10 @@ function reportUsageFindings(
   }
   const errors = analysisErrors.filter((error) => error.severity !== 'warning');
   if (errors.length > 0) {
+    if (compiled) {
+      compiled.fail(errors);
+      return;
+    }
     const failure = new Error(
       `\n${'='.repeat(60)}\n` +
       `NEO-SYRINGE: ${errors.length} invalid resolve call(s) found!\n` +
@@ -166,8 +174,9 @@ export function endBuild(host: PluginHost, context: object | undefined, error?: 
   // A build that already failed (a bundler passes its error, or a transform threw) reports that failure only.
   // The failed file was never registered: checking the other files against it would report it as unknown.
   const failed = error !== undefined || host.flags.transformFailed;
+  if (!failed) readCompiledTexts(host);
   const { warnings, analysisErrors } = collectUsageFindings(host, failed);
-  if (!failed) reportUsageFindings(warnings, analysisErrors, rootDir(host), boundWarn(context));
+  if (!failed) reportUsageFindings(warnings, analysisErrors, rootDir(host), boundWarn(context), host.compiled);
 }
 
 /** A deleted file leaves the devtools, the graph cache, the collisions and the usage texts. */
@@ -449,6 +458,7 @@ export function runInLoader(host: PluginHost, loader: BundlerLoaderContext, sour
     warn: (message) => loader.emitWarning(new Error(message)),
     addWatchFile: (file) => loader.addDependency(path.resolve(file)),
   };
+  host.readFiles.add(programFileName(loader.resource));
   let result: ReturnType<typeof transformModule>;
   try {
     result = transformModule(host, context, source, loader.resource);
