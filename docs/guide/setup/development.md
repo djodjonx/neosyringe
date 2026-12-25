@@ -53,10 +53,11 @@ Run it again after each edit:
 node --watch --import @djodjonx/neosyringe-plugin/register src/main.ts
 ```
 
-Two limits:
+Three limits:
 
 - An import without its extension fails with `Cannot find module`.
 - A `tsconfig.json` path alias is not followed: the run fails with `Cannot find package`.
+- Node removes the types and compiles nothing. An `enum` or a parameter property (`constructor(private x: X)`, as in the first sample of [Registering services](/guide/registering#class)) fails with `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`. Declare the field and assign it, as `UserService` does above.
 
 For `tsc` to accept the `.ts` imports, turn on `allowImportingTsExtensions`.
 

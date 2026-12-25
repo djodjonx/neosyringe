@@ -6,6 +6,10 @@ Each diagnostic carries the stable `NEO_*` code in its message, and the dependen
 
 ## Setup
 
+```bash
+npm install -D @djodjonx/neosyringe-lsp
+```
+
 Add to `tsconfig.json`:
 
 ```json

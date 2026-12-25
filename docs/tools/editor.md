@@ -4,6 +4,12 @@ Get the same analysis as the build in your editor. It runs on each TypeScript pr
 
 ## Set up
 
+Install the package:
+
+```bash
+npm install -D @djodjonx/neosyringe-lsp
+```
+
 Add the plugin to `tsconfig.json`:
 
 ```json
@@ -21,6 +27,8 @@ This entry only takes `name`. Options like `debug` (see [How it works](/guide/ho
 :::
 
 The tsserver plugin does not load on TypeScript 7. Use the [VS Code extension](/tools/graph#vs-code-extension) there: it reads the workspace TypeScript and shows the same errors in the Problems panel.
+
+On TypeScript 5.9 and 6.0, VS Code can run this plugin and the [extension](/tools/graph#vs-code-extension). Use one of them: with both, each error shows twice.
 
 The plugin only works with the workspace TypeScript version.
 

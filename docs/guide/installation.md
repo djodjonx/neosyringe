@@ -16,6 +16,8 @@ On Bun and Deno, use `~5.9.3` or `~6.0.3`: run `bun add -d "typescript@~6.0.3"` 
 |---|---|
 | `@djodjonx/neosyringe` | Runtime API. Your code imports it. |
 | `@djodjonx/neosyringe-plugin` | Build plugin. Only your build config imports it. |
+| `@djodjonx/neosyringe-cli` | Optional. The [CLI](/tools/cli): checks the graph in a terminal or in CI, and builds with TypeScript 7.1 alone. |
+| `@djodjonx/neosyringe-lsp` | Optional. The [editor plugin](/tools/editor): shows the errors of the build in your editor. |
 | `@djodjonx/neosyringe-core` | Internal analyzer. Do not import it. No compatibility promise between versions. The packages that use it pin one exact version. |
 
 ::: code-group

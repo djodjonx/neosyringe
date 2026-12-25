@@ -14,6 +14,7 @@ See, browse and debug the containers of your [NeoSyringe](https://github.com/djo
 - **Related only** — only the services linked to the selected one
 - **Path to…** — the shortest chain between two services
 - **Services that no service asks for** — entry points, or registrations to remove
+- **In the Problems panel** — the errors of the build. The [editor plugin](https://djodjonx.github.io/neosyringe/tools/editor) (`@djodjonx/neosyringe-lsp`) shows the same ones: use one of them, or each error shows twice
 - **Keyboard and themes** — arrow keys, `Enter`, `Alt+Left` to go back; light, dark and high contrast
 
 ## Usage
