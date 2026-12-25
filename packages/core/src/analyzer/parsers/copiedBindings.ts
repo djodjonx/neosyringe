@@ -19,10 +19,18 @@ function parentOf(syntax: Syntax, node: ts.Node): ts.Node {
  */
 const PLACE_READ = /\b(?:import|require)\s*\(\s*(?:\/\*[^]*?\*\/\s*)*["'`]\.|\bimport\s*\.\s*meta\b(?!\s*\.\s*env\b)|\b__(?:dirname|filename)\b/;
 
+function isTopLevel(syntax: Syntax, declaration: ts.Declaration): boolean {
+  if (syntax.parentOf(declaration) === sourceFileOf(syntax, declaration)) return true;
+  const parent = parentOf(syntax, declaration);
+  return syntax.is(declaration, 'VariableDeclaration')
+    && syntax.is(parent, 'VariableDeclarationList')
+    && syntax.parentOf(parentOf(syntax, parent)) === sourceFileOf(syntax, declaration);
+}
+
 /** What a factory reads outside its own text: the names another file can import, and what none can. */
 export interface CopiedReads {
-  bindings?: CopiedBinding[];
-  unbound?: UnboundReads;
+  factoryBindings?: CopiedBinding[];
+  factoryUnbound?: UnboundReads;
 }
 
 /**
@@ -67,13 +75,6 @@ export function copiedReads(syntax: Syntax, semantics: Semantics, exports: Modul
     }
     return syntax.is(parent, 'LabeledStatement') || syntax.isIn(parent, 'BreakOrContinueStatement') || syntax.is(parent, 'JsxAttribute');
   };
-  const topLevel = (declaration: ts.Declaration): boolean => {
-    if (syntax.parentOf(declaration) === sourceFileOf(syntax, declaration)) return true;
-    const parent = parentOf(syntax, declaration);
-    return syntax.is(declaration, 'VariableDeclaration')
-      && syntax.is(parent, 'VariableDeclarationList')
-      && syntax.parentOf(parentOf(syntax, parent)) === sourceFileOf(syntax, declaration);
-  };
   const exportNameOf = (file: SourceFileRef, target: SymbolRef): string | undefined => {
     const moduleSymbol = semantics.symbolAt(file);
     if (!moduleSymbol) return undefined;
@@ -85,7 +86,7 @@ export function copiedReads(syntax: Syntax, semantics: Semantics, exports: Modul
   };
   /** The export a copy can import `target` by. A type is given by any export, a value by one that is not written `type`. */
   const importableName = (file: SourceFileRef, declaration: ts.Declaration, target: SymbolRef, type: boolean): string | undefined => {
-    if (!topLevel(declaration)) return undefined;
+    if (!isTopLevel(syntax, declaration)) return undefined;
     const name = exportNameOf(file, target);
     if (name === undefined || type) return name;
     return exports.valueName(semantics.symbolAt(file), target, name);
@@ -133,7 +134,7 @@ export function copiedReads(syntax: Syntax, semantics: Semantics, exports: Modul
   visit(expression);
   const place = PLACE_READ.test(syntax.textOf(expression));
   return {
-    ...(found.size === 0 ? {} : { bindings: [...found.values()] }),
-    ...(unbound.length === 0 && !place ? {} : { unbound: { names: unbound, ...(place ? { place } : {}) } }),
+    ...(found.size === 0 ? {} : { factoryBindings: [...found.values()] }),
+    ...(unbound.length === 0 && !place ? {} : { factoryUnbound: { names: unbound, ...(place ? { place } : {}) } }),
   };
 }

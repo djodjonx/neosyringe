@@ -422,7 +422,6 @@ export class InjectionParser {
     );
 
     const isFactory = registrationType === 'factory' && providerNode !== undefined;
-    const reads = isFactory ? copiedReads(this.syntax, this.semantics, this.exports, providerNode) : undefined;
 
     // 9. Capture local identifier names for default exports.
     // When `import Auth from './AuthService'` is used, getSymbolAtLocation returns an alias
@@ -455,8 +454,7 @@ export class InjectionParser {
       useFactory,
       factorySource: isFactory ? this.syntax.textOf(providerNode) : undefined,
       factoryOrigin: isFactory ? originOf(this.syntax, providerNode, sourceFile) : undefined,
-      factoryBindings: reads?.bindings,
-      factoryUnbound: reads?.unbound,
+      ...(isFactory ? copiedReads(this.syntax, this.semantics, this.exports, providerNode) : {}),
       isAsync,
       implementationSymbol,
       registrationType,

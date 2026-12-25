@@ -1,8 +1,7 @@
 import type { Semantics, SourceFileRef, SymbolRef, Syntax } from '../../compiler';
 import type { ClassReference } from '../../model/graph';
 import { ModuleExports } from './moduleExports';
-import { declarationNodes, type ClassReferences, type ts } from './plainFacts';
-import { parent } from './syntaxReads';
+import { declarationNodes, type ClassReferences } from './plainFacts';
 
 /**
  * The reference of a class the generated code reads in another file than the one that registers it: the name its module exports
@@ -54,7 +53,7 @@ export class ClassImports {
   private isGlobal(symbol: SymbolRef): boolean {
     const declaration = declarationNodes(this.semantics, symbol)[0];
     if (declaration === undefined || this.syntax.hasFact(this.syntax.sourceFileOf(declaration), 'isExternalModule')) return false;
-    const holder = parent<ts.Node>(this.syntax, declaration);
+    const holder = this.syntax.parentOf(declaration);
     return holder !== undefined && this.syntax.is(holder, 'SourceFile');
   }
 }
