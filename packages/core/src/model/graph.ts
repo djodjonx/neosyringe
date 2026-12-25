@@ -497,6 +497,9 @@ export interface DependencyGraph<E = AnalysisError> {
   /** Legacy container variable names to delegate to. */
   legacyContainers?: string[];
 
+  /** The parent is an old container behind `declareContainerTokens`. */
+  declaredParent?: true;
+
   /**
    * Tokens the partials folded into this container declare with `expects`, in fold order, without
    * duplicates. The host has to provide them. Nothing generates code from it.

@@ -261,6 +261,7 @@ function renderEdits(plan: Plan, graphs: readonly DependencyGraph[], found: { pu
     if (source) attachRewrites(graph, { view, file: source, edits: found.use, root: plan.context.root, typed: options.typed, usedTokens: state.usedTokens, foreign });
     const generator = new Generator(graph, {
       directSymbolNames: true,
+      typed: options.typed,
       debugHelpers: options.debugHelpers,
       testOverrides: options.testOverrides,
       identity: { collisions: state.collisions, hash: state.artifactHash, root: options.unrooted ? undefined : plan.context.root },
