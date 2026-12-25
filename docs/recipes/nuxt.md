@@ -29,6 +29,22 @@ Pass the plugin to `vite.plugins`. Nuxt 4 builds from `app/`, and its root `tsco
 
 The production build checks a resolve call in a component; the dev server and the CLI do not. Put the call in a TypeScript module.
 
+## 4. Use a container in server/
+
+Nitro builds the `server/` folder, not Vite. Without the plugin in `nitro.rollupConfig`, the build succeeds and the route fails with a 500.
+
+<<< @/../examples/nuxt/nuxt.config.ts#server
+
+`server/di/container.ts`:
+
+<<< @/../examples/nuxt/server/di/container.ts#container
+
+`server/api/time.get.ts`:
+
+<<< @/../examples/nuxt/server/api/time.get.ts#route
+
+`nuxt build` and `nuxt dev` both check this container.
+
 ## Full example
 
 The whole app is [examples/nuxt](https://github.com/djodjonx/neosyringe/tree/main/examples/nuxt).
