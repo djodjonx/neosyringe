@@ -46,6 +46,10 @@ const TYPE_EXPORT_KEYS = ['exportPath', 'exportName'] as const;
 export const TOKEN_MANIFEST_REMEDY =
   'publish the token through a tokens manifest: neosyringe-check --tokens-manifest <file> --contract-version <v>, and reference it in package.json neosyringe.tokensManifest';
 
+/** Remedy of a class. `--tokens-manifest` lists `useInterface` consts only, so no manifest can publish a class token. */
+export const CLASS_TOKEN_REMEDY =
+  'a tokens manifest lists no class: declare a class of this project over it (class MyService extends PackageService {}) and use it as the token and as the parameter type; in a workspace, the package can export its TypeScript source instead of its built declarations';
+
 /**
  * Remedy of `workspace-link`. A producer is read as source, outside node_modules, when the consumer reaches its folder
  * by a link (`workspace:*`, which TypeScript resolves to the real path unless the compiler keeps the link), by a
@@ -71,15 +75,16 @@ const BOUNDARY_REMEDY: Record<BoundaryReason, string> = {
 export interface BoundaryDetail {
   packageName?: string;
   subject?: string;
+  /** The refused type is a class. */
+  ofClass?: boolean;
 }
 
 export function boundaryUnsupported(reason: BoundaryReason, detail?: BoundaryDetail): never {
   const where = [detail?.packageName, detail?.subject].filter((part) => part !== undefined && part !== '').join(' ');
   const tail = where === '' ? '' : ` ${where}`;
-  throw new NeoTokenError(
-    'NEO_TOKEN_BOUNDARY_UNSUPPORTED',
-    `NEO_TOKEN_BOUNDARY_UNSUPPORTED: ${reason}${tail}. ${BOUNDARY_REMEDY[reason]}`,
-  );
+  const unlisted = reason === 'manifest-absent' || reason === 'token-not-listed';
+  const remedy = detail?.ofClass === true && unlisted ? CLASS_TOKEN_REMEDY : BOUNDARY_REMEDY[reason];
+  throw new NeoTokenError('NEO_TOKEN_BOUNDARY_UNSUPPORTED', `NEO_TOKEN_BOUNDARY_UNSUPPORTED: ${reason}${tail}. ${remedy}`);
 }
 
 function failField(kind: 'unknown' | 'missing', label: string): never {
@@ -283,12 +288,35 @@ function namesPackage(packageJsonPath: string): boolean {
   }
 }
 
+/** True when a `node_modules` at or above `root` holds a link named `packageName` to the folder of `packageJsonPath`. */
+function isLinkedFrom(root: string, packageName: string, packageJsonPath: string): boolean {
+  const packageRoot = canonicalPath(path.dirname(packageJsonPath));
+  let current = path.resolve(root);
+  for (;;) {
+    const link = path.join(current, 'node_modules', packageName);
+    if (fileExists(path.join(link, 'package.json')) && canonicalPath(link) === packageRoot) return true;
+    const parent = path.dirname(current);
+    if (parent === current) return false;
+    current = parent;
+  }
+}
+
+/** What a boundary check says about the declaration it judges. */
+interface JudgedDeclaration {
+  subject: string;
+  /** A `useInterface` const: its package is a producer, with or without a dependency on NeoSyringe. */
+  interfaceToken: boolean;
+  ofClass?: boolean;
+}
+
 /**
- * A declaration file outside node_modules that belongs to another package which publishes a tokens manifest is a
- * producer read through a workspace link (`workspace:*`): the host followed the link to its real path. Its token would
- * get a local key instead of the published one, with no error. The project's own declarations are not a link.
+ * A declaration file outside node_modules that belongs to another package is a producer read through a workspace link
+ * (`workspace:*`): the host followed the link to its real path. With a tokens manifest, its token would get a local key
+ * instead of the published one, with no error. Without one, a host that keeps the link (the plugin) refuses it as
+ * `manifest-absent`: so does this one. The project's own declarations are not a link, nor is a package only a relative
+ * import or a tsconfig `paths` entry reaches.
  */
-function refuseWorkspaceLink(fileName: string, subject: string, root: string): void {
+function refuseWorkspaceLink(fileName: string, judged: JudgedDeclaration, root: string): void {
   if (!/\.d\.[cm]?ts$/.test(fileName.replace(/\\/g, '/'))) return;
   const owner = nearestPackageJson(path.dirname(fileName));
   if (owner === undefined) return;
@@ -300,8 +328,12 @@ function refuseWorkspaceLink(fileName: string, subject: string, root: string): v
   } catch {
     return;
   }
-  if (manifestField(parsed) === undefined) return;
-  boundaryUnsupported('workspace-link', { packageName: packageNameOfJson(parsed, owner), subject });
+  const packageName = packageNameOfJson(parsed, owner);
+  const { subject, interfaceToken, ofClass } = judged;
+  if (manifestField(parsed) !== undefined) boundaryUnsupported('workspace-link', { packageName, subject });
+  if ((declaresNeoSyringe(parsed) || interfaceToken) && isLinkedFrom(root, packageName, owner)) {
+    boundaryUnsupported('manifest-absent', { packageName, subject, ofClass });
+  }
 }
 
 /** The root a package copy is judged against, and the manifests this resolver already read. */
@@ -464,16 +496,16 @@ function isInterfaceTokenConst(syntax: Syntax, semantics: Semantics, declaration
  */
 function manifestForPackage(
   located: LocatedPackage,
-  subject: string,
-  producerSymbol: boolean,
+  { subject, interfaceToken, ofClass }: JudgedDeclaration,
   cache?: ManifestCache,
 ): TokensManifest | undefined {
   const parsed = readPackageJson(located.packageJsonPath, subject);
   if (manifestField(parsed) === undefined) {
-    if (declaresNeoSyringe(parsed) || producerSymbol) {
+    if (declaresNeoSyringe(parsed) || interfaceToken) {
       boundaryUnsupported('manifest-absent', {
         packageName: packageNameOfJson(parsed, located.packageJsonPath),
         subject,
+        ofClass,
       });
     }
     return undefined;
@@ -514,20 +546,22 @@ export function publishedNamedParts(
   const { declaration, resolved, argumentCount, fileName } = subject;
   const { syntax, root, cache } = lookup;
   const located = locatePackage(fileName);
+  const name = semantics.nameOf(resolved);
+  const ofClass = syntax.is(declaration, 'ClassDeclaration');
+  const judged = { subject: name, interfaceToken: isInterfaceTokenConst(syntax, semantics, declaration), ofClass };
   if (!located) {
-    refuseWorkspaceLink(fileName, semantics.nameOf(resolved), root);
+    refuseWorkspaceLink(fileName, judged, root);
     return undefined;
   }
-  const name = semantics.nameOf(resolved);
-  const manifest = manifestForPackage(located, name, isInterfaceTokenConst(syntax, semantics, declaration), cache);
+  const manifest = manifestForPackage(located, judged, cache);
   if (!manifest) return undefined;
-  if (argumentCount > 0) boundaryUnsupported('token-not-listed', { packageName: manifest.packageName, subject: name });
+  if (argumentCount > 0) boundaryUnsupported('token-not-listed', { packageName: manifest.packageName, subject: name, ofClass });
   const exportName = moduleExportName(semantics, syntax.sourceFileOf(declaration), resolved);
-  if (!exportName) boundaryUnsupported('token-not-listed', { packageName: manifest.packageName, subject: name });
+  if (!exportName) boundaryUnsupported('token-not-listed', { packageName: manifest.packageName, subject: name, ofClass });
   const entry = manifest.tokens.find((token) =>
     token.typeExport?.exportPath === located.relativePath
     && token.typeExport.exportName === exportName);
-  if (!entry) boundaryUnsupported('token-not-listed', { packageName: manifest.packageName, subject: exportName });
+  if (!entry) boundaryUnsupported('token-not-listed', { packageName: manifest.packageName, subject: exportName, ofClass });
   return { descriptor: entry.descriptor, published: publishedRef(manifest, entry) };
 }
 
@@ -549,11 +583,12 @@ export function publishedValueToken(
   const sourceFile = syntax.sourceFileOf(declaration);
   const located = locatePackage(syntax.fileNameOf(sourceFile));
   const name = textOfName(syntax, node);
+  const judged = { subject: name, interfaceToken: isInterfaceTokenConst(syntax, semantics, declaration) };
   if (!located) {
-    refuseWorkspaceLink(syntax.fileNameOf(sourceFile), name, root);
+    refuseWorkspaceLink(syntax.fileNameOf(sourceFile), judged, root);
     return undefined;
   }
-  const manifest = manifestForPackage(located, name, isInterfaceTokenConst(syntax, semantics, declaration), cache);
+  const manifest = manifestForPackage(located, judged, cache);
   if (!manifest) return undefined;
   const exportName = moduleExportName(semantics, sourceFile, resolved);
   if (!exportName) boundaryUnsupported('token-not-listed', { packageName: manifest.packageName, subject: name });

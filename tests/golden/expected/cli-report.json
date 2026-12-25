@@ -121,7 +121,7 @@
       "column": 77,
       "type": "unsupported",
       "message": "NEO_TOKEN_BOUNDARY_UNSUPPORTED: manifest-absent @acme/tokens Greeter. publish the token through a tokens manifest: neosyringe-check --tokens-manifest <file> --contract-version <v>, and reference it in package.json neosyringe.tokensManifest",
-      "hint": "Describe the external token in the token manifest of the package that owns it, or register it in this project."
+      "hint": "Publish an interface token in the token manifest of the package that owns it. For a class, or without a manifest, declare a class or an interface of this project over the type and use it as the token."
     },
     {
       "code": "NEO_TOKEN_COLLISION",
