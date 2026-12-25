@@ -664,7 +664,7 @@ const DROPPED_READ: Record<string, string> = {
     '      token: useInterface<IR>(),',
     '      useFactory: true,',
     '      dependencies: [useInterface<IA>()],',
-    '      provider: (k: { resolve(token: unknown): unknown }) => k.resolve(useInterface<IA>()),',
+    '      provider: (k: { resolve(token: unknown): never }) => k.resolve(useInterface<IA>()),',
     '    },',
     '  ],',
     '});',

@@ -127,6 +127,35 @@ function snapshotFailure(plan: Plan, file: SourceFileRef): AnalysisError[] {
   }
 }
 
+/**
+ * The blocking errors of the file, then those of the partials its containers extend, written in other files. A refused registration
+ * of a partial is missing from the container, and the module of the partial may never be transformed: nothing is generated for a
+ * refused registration, so a bundler that drops unused imports does not load it. A dependency the partial misses is not one of them:
+ * the container may provide it, and its own graph is checked.
+ */
+function errorsOfContainers(plan: Plan, file: SourceFileRef): AnalysisError[] {
+  const { syntax } = plan.view;
+  const analyzer = new Analyzer(plan.view, plan.context);
+  const own = syntax.fileNameOf(file);
+  const { configs, errors } = analyzer.extractForFile(own);
+  const found = [...errors];
+  const seen = new Set<string>();
+  const queue = [...configs.values()].filter((config) => config.type === 'builder' && syntax.fileNameOf(config.sourceFile) === own);
+  for (const config of queue) {
+    for (const { key } of config.extendsLinks ?? []) {
+      const partial = seen.has(key) ? undefined : configs.get(key);
+      seen.add(key);
+      if (!partial) continue;
+      queue.push(partial);
+      const span = syntax.spanOf(partial.node);
+      if (span.file === own) continue;
+      const inside = ({ file: at, start }: SourceOrigin): boolean => at === span.file && start >= span.start && start < span.end;
+      found.push(...analyzer.extractForFile(span.file).errors.filter((error) => error.type !== 'missing' && inside(error.neededBy ?? error.origin)));
+    }
+  }
+  return blockingErrors(found);
+}
+
 /** The graphs of the host program kept on the state, for the other files of that same view. */
 function keptGraphs(state: TransformState, view: ProgramView): (build: () => DependencyGraph[]) => DependencyGraph[] {
   return (build) => {
@@ -337,7 +366,7 @@ export function planFileTransform(input: PlanInput): FilePlan {
   // The diagnostics of this file come from the same snapshot as the graphs, so the build reports what the CLI and the IDE report.
   // A resolve call is checked once every file is known (buildEnd).
   const fileErrors = declaresContainer && source
-    ? blockingErrors(new Analyzer(view, context).extractForFile(view.syntax.fileNameOf(source)).errors)
+    ? errorsOfContainers(plan, source)
     : [];
   if (fileErrors.length > 0) return blocked(plan, fileErrors);
   registerTokens(options.state, analysed.graphs);

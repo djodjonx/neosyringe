@@ -309,10 +309,15 @@ function watchConfiguration(host: PluginHost, context: TransformHost): void {
 }
 
 /**
- * What a module that failed was read from: the configuration, and the files of its container. The bundler follows no import of
- * it, so it knows none of these files, and an edit of one of them would not build the module again.
+ * What a module that failed was read from: the configuration, the files of its errors (such as a partial the container
+ * extends), and the files of its container. The bundler follows no import of it, so it knows none of these files, and an edit
+ * of one of them would not build the module again.
  */
-function watchFailed(host: PluginHost, context: TransformHost, id: string, environment: string | undefined, moduleName?: string): void {
+function watchFailed(
+  host: PluginHost,
+  context: TransformHost,
+  { error, id, environment, moduleName }: { error: unknown; id: string; environment: string | undefined; moduleName?: string },
+): void {
   const watched = new Set<string>();
   // Both lists hold the configuration: each file is given once.
   const once: TransformHost = {
@@ -323,6 +328,9 @@ function watchFailed(host: PluginHost, context: TransformHost, id: string, envir
     },
   };
   watchConfiguration(host, once);
+  for (const { origin } of isNeoBuildError(error) ? error.analysisErrors : []) {
+    if (origin.file !== programFileName(id)) once.addWatchFile?.(canonicalPath(origin.file));
+  }
   try {
     recordDependencies(host, once, id, environment, moduleName);
   } catch {
@@ -363,7 +371,7 @@ function compileFile(
   try {
     return compile();
   } catch (error) {
-    watchFailed(host, context, component?.id ?? id, file.environment, component && id);
+    watchFailed(host, context, { error, id: component?.id ?? id, environment: file.environment, moduleName: component && id });
     throw error;
   }
 }
