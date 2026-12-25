@@ -4,7 +4,7 @@ import { declarationNodes } from './plainFacts';
 import type { Syntax } from '../../compiler';
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { plainClassOf } from './plainClass';
-import { relativeToRoot } from './projectRelative';
+import { linkedSource, relativeToRoot } from './projectRelative';
 import { child, parent, textOfName } from './syntaxReads';
 import {
   claimPackageCopy,
@@ -152,9 +152,11 @@ function packageOrigin(fileName: string): string | undefined {
 
 /**
  * Project-relative POSIX origin of a file of the program, shared by token identity and container identity. A file of the default
- * library is labelled by `originOfDeclaration`: a container is never written in one.
+ * library is labelled by `originOfDeclaration`: a container is never written in one. The source of a linked package has the origin
+ * of its real path, the one every tool that follows the link reads it by.
  */
-export function declarationOrigin(fileName: string, root: string): string {
+export function declarationOrigin(file: string, root: string): string {
+  const fileName = linkedSource(file) ?? file;
   const normalized = fileName.replace(/\\/g, '/');
   const packaged = packageOrigin(normalized);
   if (packaged) return packaged;

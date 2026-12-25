@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { canonicalPath } from '../../model/canonicalPath';
+import { linkedSourcePath } from '../../model/linkedSource';
 
 /** True when a relative path leaves its root (`..`) or names another drive or root. */
 function leaves(relative: string): boolean {
@@ -11,18 +12,36 @@ export { canonicalPath } from '../../model/canonicalPath';
 /** The answers of one analysis call, keyed by root and file. Undefined outside a call: nothing outlives it. */
 let memo: Map<string, Map<string, string>> | undefined;
 
+/** The answers of `linkedSource` of the same call, keyed by file. */
+let links: Map<string, string | undefined> | undefined;
+
 /**
  * Runs `read` with `relativeToRoot` answering each `(root, file)` once. The memo is released when the outermost call
  * returns, so a link that moves between two analyses is read again by the next one. A nested call shares the memo.
  */
 export function withOriginMemo<T>(read: () => T): T {
   const outermost = memo === undefined;
-  if (outermost) memo = new Map();
+  if (outermost) {
+    memo = new Map();
+    links = new Map();
+  }
   try {
     return read();
   } finally {
-    if (outermost) memo = undefined;
+    if (outermost) {
+      memo = undefined;
+      links = undefined;
+    }
   }
+}
+
+/** `linkedSourcePath`, answered once for each file inside an analysis call. */
+export function linkedSource(file: string): string | undefined {
+  if (links === undefined) return linkedSourcePath(file, canonicalPath);
+  if (links.has(file)) return links.get(file);
+  const answer = linkedSourcePath(file, canonicalPath);
+  links.set(file, answer);
+  return answer;
 }
 
 /**

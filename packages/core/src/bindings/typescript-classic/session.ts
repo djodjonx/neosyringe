@@ -11,6 +11,7 @@ import {
   type SourceFiles,
   type SourceStore,
 } from '../../compiler';
+import { linkedSourcePath } from '../../model/linkedSource';
 import { cachedFileExists, cachedText, isCacheName } from '../../model/mappedFiles';
 import { defaultLibDirectory } from './defaultLib';
 import { graphOf } from './denoProject';
@@ -66,6 +67,20 @@ function manifestPathOf(packageJson: string, text: string): string | undefined {
   if (typeof section !== 'object' || section === null || !('tokensManifest' in section)) return undefined;
   const relative = section.tokensManifest;
   return typeof relative === 'string' ? path.posix.join(path.posix.dirname(packageJson), relative) : undefined;
+}
+
+/**
+ * An import that names a source file of a linked package (`workspace:*`) gives the file at its real path, as the bundler names the
+ * module it inlines: one SourceFile and one type for each class, whichever link leads to it.
+ */
+function followSource(
+  answer: ts.ResolvedModuleWithFailedLookupLocations,
+  realpath: ts.CompilerHost['realpath'],
+): ts.ResolvedModuleWithFailedLookupLocations {
+  const { resolvedModule } = answer;
+  if (resolvedModule === undefined || realpath === undefined) return answer;
+  const real = linkedSourcePath(resolvedModule.resolvedFileName, realpath);
+  return real === undefined ? answer : { ...answer, resolvedModule: { ...resolvedModule, resolvedFileName: real } };
 }
 
 let opened = 0;
@@ -354,7 +369,8 @@ class ClassicSession implements CompilerSession {
     const compiler = this.#compiler;
     const host = compiler.createCompilerHost(this.#options, true);
     // No `realpath`: a package linked into node_modules keeps its node_modules path, which is what the token
-    // boundary and the package origin key on. A host that follows the link reads it as project source.
+    // boundary and the package origin key on. The source files of a linked package are the exception (`followSource`).
+    const { realpath } = host;
     delete host.realpath;
     const accessed = new Set<string>();
     const oldProgram = this.#environmentDirty ? undefined : this.#program;
@@ -372,7 +388,9 @@ class ClassicSession implements CompilerSession {
       compiler,
       host,
       (text, { fileName, mode, redirected, options }) =>
-        graph === undefined ? resolveName(compiler, text, fileName, { options, host, cache, redirected, mode }) : graph.resolve(text, fileName, options, { mode, host }),
+        graph === undefined
+          ? followSource(resolveName(compiler, text, fileName, { options, host, cache, redirected, mode }), realpath)
+          : graph.resolve(text, fileName, options, { mode, host }),
       (fileName, results) => this.#recordEdges(fileName, results),
     );
     const program = compiler.createProgram({
