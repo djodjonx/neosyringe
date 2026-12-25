@@ -243,6 +243,29 @@ async function answersAndStops(dir: string, commands: readonly string[]): Promis
   }
 }
 
+/** Starts a Nuxt server of the example, reads the route the `server/` container answers, and stops the server with its children. */
+async function serverRoute(dir: string, command: string, args: string[]): Promise<{ status: number; body: string }> {
+  const port = await freePort();
+  const app = spawn(command, args, { cwd: dir, detached: true, env: { ...process.env, PORT: String(port), NITRO_PORT: String(port) } });
+  let output = '';
+  app.stdout.on('data', (chunk) => (output += String(chunk)));
+  app.stderr.on('data', (chunk) => (output += String(chunk)));
+  try {
+    const deadline = Date.now() + 120_000;
+    while (app.exitCode === null && Date.now() < deadline) {
+      const answer = await fetch(`http://localhost:${port}/api/time`).then(
+        async (response) => ({ status: response.status, body: await response.text() }), () => undefined);
+      // The dev server answers 503 while it builds.
+      if (answer !== undefined && answer.status !== 503) return answer;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    throw new Error(`${command} ${args.join(' ')} does not answer\n${output.slice(-3000)}`);
+  } finally {
+    // `nuxt dev` runs its server in a child process: the signal goes to the group.
+    if (app.pid !== undefined && app.exitCode === null) process.kill(-app.pid, 'SIGKILL');
+  }
+}
+
 afterAll(() => {
   rmSync(scratch, { recursive: true, force: true });
 });
@@ -294,6 +317,20 @@ describe('framework examples on the packed packages of the commit', () => {
     const text = readFileSync(path.join(chunks, containers[0]!), 'utf8');
     expect(text).toContain(MARKER);
     expect(text).not.toMatch(/(?<!function\s)\bdefineBuilderConfig\(/);
+  });
+
+  it.each([
+    ['the production build', process.execPath, ['.output/server/index.mjs']],
+    ['the dev server', path.join('node_modules', '.bin', 'nuxt'), ['dev']],
+  ])('nuxt answers from the container of server/ in %s', { timeout: MINUTES }, async (_name, command, args) => {
+    const { dir } = installedOk('nuxt');
+    if (command === process.execPath) {
+      const built = run('npm', ['run', 'build'], dir);
+      expect(built.status, `npm run build\n${built.output.slice(-3000)}`).toBe(0);
+    }
+    const answer = await serverRoute(dir, command, args);
+    expect(answer.body).toMatch(/"now":\s*"\d{4}-\d\d-\d\dT/);
+    expect(answer.status).toBe(200);
   });
 
   it.each(['nestjs', 'nuxt'] as const)('installed djodjonx files equal the archives, not npm (%s)', { timeout: MINUTES }, (example) => {
