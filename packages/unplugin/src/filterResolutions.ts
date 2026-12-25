@@ -21,7 +21,10 @@ interface Lookups {
 interface Kept {
   result: string | undefined;
   lookups: Lookups;
-  /** The build a "not found" may be reused in, when the binding does not say which folders it asked for. */
+  /**
+   * The one build the answer is reused in, when the binding does not say which folders it asked for (the classic one): a folder
+   * that appears can change it, and nothing here would name that folder. `undefined`: reused while the lookups hold.
+   */
   build: number | undefined;
 }
 
@@ -76,48 +79,6 @@ function targetOf(name: string): string {
   }
 }
 
-/** The folders the `paths` and `baseUrl` of the options can lead a bare specifier to. */
-function aliasTargets(specifier: string, options: unknown): string[] {
-  const { paths, baseUrl, pathsBasePath } = (options ?? {}) as { paths?: Record<string, string[]>; baseUrl?: string; pathsBasePath?: string };
-  const base = baseUrl ?? pathsBasePath;
-  if (base === undefined) return [];
-  const targets = baseUrl === undefined ? [] : [path.resolve(baseUrl, specifier)];
-  for (const [pattern, substitutions] of Object.entries(paths ?? {})) {
-    const [prefix = '', suffix = ''] = pattern.split('*');
-    const matches = pattern.includes('*') ? specifier.startsWith(prefix) && specifier.endsWith(suffix) : specifier === pattern;
-    if (!matches) continue;
-    const matched = specifier.slice(prefix.length, specifier.length - suffix.length);
-    for (const substitution of substitutions) targets.push(path.resolve(base, substitution.replace('*', matched)));
-  }
-  return targets;
-}
-
-/**
- * The folders whose creation can change an answer. The classic binding asks the disk about folders itself, and looks at no file
- * of a folder that is not there: they are named from the specifier.
- */
-function candidateFolders(specifier: string, from: string, options: unknown): Set<string> {
-  const folders = new Set<string>();
-  const add = (target: string): void => {
-    folders.add(target);
-    folders.add(path.dirname(target));
-  };
-  const own = path.dirname(path.resolve(from));
-  if (specifier.startsWith('.') || path.isAbsolute(specifier)) {
-    add(path.resolve(own, specifier));
-    return folders;
-  }
-  const name = specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/');
-  const typesName = name.startsWith('@') ? name.slice(1).replace('/', '__') : name;
-  for (let at = own; ; at = path.dirname(at)) {
-    const modules = path.join(at, 'node_modules');
-    for (const folder of [modules, path.join(modules, name), path.join(modules, specifier), path.join(modules, '@types', typesName)]) folders.add(folder);
-    if (path.dirname(at) === at) break;
-  }
-  for (const target of aliasTargets(specifier, options)) add(target);
-  return folders;
-}
-
 /** `files`, with every answer written in `lookups`. */
 function recording(files: SourceFiles, lookups: Lookups): SourceFiles {
   return {
@@ -148,9 +109,8 @@ function stillHolds({ lookups }: Kept, files: SourceFiles): boolean {
   return true;
 }
 
-/** Records the folders named from the specifier and the real paths, once the compiler has answered. */
-function complete(lookups: Lookups, request: ResolutionRequest): void {
-  for (const folder of candidateFolders(request.specifier, request.from, request.options)) lookups.folders.set(folder, isFolder(folder));
+/** Records the real path of what the lookups found, once the compiler has answered. */
+function recordTargets(lookups: Lookups): void {
   const there = [
     ...[...lookups.files].filter(([, found]) => found).map(([name]) => name),
     ...[...lookups.manifests].filter(([, text]) => text !== undefined).map(([name]) => name),
@@ -173,8 +133,8 @@ export function keptResolution(resolutions: FilterResolutions, request: Resoluti
     resolutions.kept.delete(key);
     return result;
   }
-  const build = result === undefined && lookups.folders.size === 0 ? resolutions.build : undefined;
-  complete(lookups, request);
+  const build = lookups.folders.size === 0 ? resolutions.build : undefined;
+  recordTargets(lookups);
   resolutions.kept.set(key, { result, lookups, build });
   return result;
 }
