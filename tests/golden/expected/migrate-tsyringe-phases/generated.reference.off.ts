@@ -16,11 +16,11 @@ type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
 type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
   [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
 
-interface NeoLegacyParent {
+type NeoLegacyParent = object & {
   resolve?(token: unknown): unknown;
   resolveAll?(token: unknown): unknown;
   initialize?(): unknown;
-}
+};
 
 class NeoServiceNotFoundError extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
@@ -264,11 +264,11 @@ type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
 type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
   [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
 
-interface NeoLegacyParent {
+type NeoLegacyParent = object & {
   resolve?(token: unknown): unknown;
   resolveAll?(token: unknown): unknown;
   initialize?(): unknown;
-}
+};
 
 class NeoServiceNotFoundError extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
@@ -603,11 +603,11 @@ type __NeoOverrideInvalid<E> = E extends __NeoOverrideEntry
 type __NeoOverrideGuard<E extends readonly __NeoOverrideEntry[]> =
   [{ [K in keyof E]: [__NeoOverrideInvalid<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
 
-interface NeoLegacyParent {
+type NeoLegacyParent = object & {
   resolve?(token: unknown): unknown;
   resolveAll?(token: unknown): unknown;
   initialize?(): unknown;
-}
+};
 
 class NeoServiceNotFoundError extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }

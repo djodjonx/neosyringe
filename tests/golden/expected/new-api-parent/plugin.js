@@ -246,11 +246,11 @@ type __NeoOverrideInvalid_f9aa558b1eb3814ce4bfc030<E> = E extends __NeoOverrideE
 type __NeoOverrideGuard_f9aa558b1eb3814ce4bfc030<E extends readonly __NeoOverrideEntry_f9aa558b1eb3814ce4bfc030[]> =
   [{ [K in keyof E]: [__NeoOverrideInvalid_f9aa558b1eb3814ce4bfc030<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
 
-interface NeoLegacyParent_f9aa558b1eb3814ce4bfc030 {
+type NeoLegacyParent_f9aa558b1eb3814ce4bfc030 = object & {
   resolve?(token: unknown): unknown;
   resolveAll?(token: unknown): unknown;
   initialize?(): unknown;
-}
+};
 
 class NeoServiceNotFoundError_f9aa558b1eb3814ce4bfc030 extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
@@ -498,11 +498,11 @@ type __NeoOverrideInvalid_d03b044a1dbe284651c443f4<E> = E extends __NeoOverrideE
 type __NeoOverrideGuard_d03b044a1dbe284651c443f4<E extends readonly __NeoOverrideEntry_d03b044a1dbe284651c443f4[]> =
   [{ [K in keyof E]: [__NeoOverrideInvalid_d03b044a1dbe284651c443f4<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
 
-interface NeoLegacyParent_d03b044a1dbe284651c443f4 {
+type NeoLegacyParent_d03b044a1dbe284651c443f4 = object & {
   resolve?(token: unknown): unknown;
   resolveAll?(token: unknown): unknown;
   initialize?(): unknown;
-}
+};
 
 class NeoServiceNotFoundError_d03b044a1dbe284651c443f4 extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
@@ -939,11 +939,11 @@ type __NeoOverrideInvalid_a71e7b64e5db603226cfd391<E> = E extends __NeoOverrideE
 type __NeoOverrideGuard_a71e7b64e5db603226cfd391<E extends readonly __NeoOverrideEntry_a71e7b64e5db603226cfd391[]> =
   [{ [K in keyof E]: [__NeoOverrideInvalid_a71e7b64e5db603226cfd391<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
 
-interface NeoLegacyParent_a71e7b64e5db603226cfd391 {
+type NeoLegacyParent_a71e7b64e5db603226cfd391 = object & {
   resolve?(token: unknown): unknown;
   resolveAll?(token: unknown): unknown;
   initialize?(): unknown;
-}
+};
 
 class NeoServiceNotFoundError_a71e7b64e5db603226cfd391 extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
@@ -1191,11 +1191,11 @@ type __NeoOverrideInvalid_c1c63a43a230ac8e32b629b1<E> = E extends __NeoOverrideE
 type __NeoOverrideGuard_c1c63a43a230ac8e32b629b1<E extends readonly __NeoOverrideEntry_c1c63a43a230ac8e32b629b1[]> =
   [{ [K in keyof E]: [__NeoOverrideInvalid_c1c63a43a230ac8e32b629b1<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
 
-interface NeoLegacyParent_c1c63a43a230ac8e32b629b1 {
+type NeoLegacyParent_c1c63a43a230ac8e32b629b1 = object & {
   resolve?(token: unknown): unknown;
   resolveAll?(token: unknown): unknown;
   initialize?(): unknown;
-}
+};
 
 class NeoServiceNotFoundError_c1c63a43a230ac8e32b629b1 extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }
@@ -1446,11 +1446,11 @@ type __NeoOverrideInvalid_df266e549c38b38e37c8a229<E> = E extends __NeoOverrideE
 type __NeoOverrideGuard_df266e549c38b38e37c8a229<E extends readonly __NeoOverrideEntry_df266e549c38b38e37c8a229[]> =
   [{ [K in keyof E]: [__NeoOverrideInvalid_df266e549c38b38e37c8a229<E[K]>] extends [never] ? never : K }[number]] extends [never] ? unknown : never;
 
-interface NeoLegacyParent_df266e549c38b38e37c8a229 {
+type NeoLegacyParent_df266e549c38b38e37c8a229 = object & {
   resolve?(token: unknown): unknown;
   resolveAll?(token: unknown): unknown;
   initialize?(): unknown;
-}
+};
 
 class NeoServiceNotFoundError_df266e549c38b38e37c8a229 extends Error {
   constructor(msg: string) { super(msg); this.name = 'NeoServiceNotFoundError'; }

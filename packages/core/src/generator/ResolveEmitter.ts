@@ -58,13 +58,15 @@ export function resolveListenerOverload(): string {
  * from `declareContainerTokens`. Every member is optional because an adapter may answer none of them.
  * The closed flag and the name are read through one local assertion in `_assertParents`: on a container
  * they are private, so they cannot be part of a shape a container is assigned to.
+ * An adapter is typed with the tokens it declares, so it may share no member with this shape. `object &` allows that:
+ * TypeScript refuses it (TS2559) for a type whose members are all optional.
  */
 export function legacyParentInterface(name: string): string {
-  return `interface ${name} {
+  return `type ${name} = object & {
   resolve?(token: unknown): unknown;
   resolveAll?(token: unknown): unknown;
   initialize?(): unknown;
-}`;
+};`;
 }
 
 /** useValue and an explicit borrowed factory stay out of the disposal journal. A value is never owned. */
