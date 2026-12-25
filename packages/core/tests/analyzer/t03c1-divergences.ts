@@ -257,7 +257,7 @@ export const DIVERGENCES: readonly Divergence[] = [
         "type": "missing",
         "code": "NEO_MISSING_PROVIDER",
         "severity": "error",
-        "message": "NEO_MISSING_PROVIDER: 'Unknown' is not in container 'Container_581e5cc0'",
+        "message": "NEO_MISSING_PROVIDER: 'Unknown' is not in container 'Usage'",
         "file": "/virtual/t09-capture/resolve-usages/caller.ts",
         "start": 124,
         "end": 150,
@@ -1054,5 +1054,14 @@ export const DIVERGENCES: readonly Divergence[] = [
     next: ["Old_4c0e1230|Old"],
     reason: "merged graph, parentClassTokenSymbols: a declared class is handed to the old container as itself",
     spec: "GitHub issue #469, Technical spec",
+  },
+  {
+    id: "container-label#resolve-usages#caller",
+    fixture: "resolve-usages",
+    path: ["extractForFile", "/virtual/t09-capture/resolve-usages/caller.ts", 0, "message"],
+    old: "NEO_MISSING_PROVIDER: 'Unknown' is not in container 'Container_581e5cc0'",
+    next: "NEO_MISSING_PROVIDER: 'Unknown' is not in container 'Usage'",
+    reason: "the message names the container by its name: the key is a hash nobody wrote (it stays in containerId)",
+    spec: "docs/guide/parent-container.md, Hierarchy (\"Name each container: the name appears in error messages\")",
   },
 ];

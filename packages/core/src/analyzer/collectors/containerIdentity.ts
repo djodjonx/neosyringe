@@ -1,6 +1,7 @@
-import type { ts } from '../shared/plainFacts';
+import type { ConfigGraph, ts } from '../shared/plainFacts';
 import { basename } from 'node:path';
 import type { Syntax, SourceFileRef } from '../../compiler';
+import { DEFAULT_EXPORT_CONTAINER_NAME } from '../shared/constants';
 import { HashUtils } from '../shared';
 import { textOfName } from '../shared/syntaxReads';
 import { propertyInitializer } from './objectReaders';
@@ -13,6 +14,13 @@ export function getContainerName(syntax: Syntax, configObj: ts.ObjectLiteralExpr
   }
 
   return undefined;
+}
+
+/** What a message calls a container: its `name`, else its variable, else the file it is the default export of. Never its key. */
+export function containerLabel(syntax: Syntax, config: ConfigGraph): string {
+  if (config.containerName) return config.containerName;
+  if (config.name !== DEFAULT_EXPORT_CONTAINER_NAME) return config.name;
+  return `default export of ${basename(syntax.fileNameOf(config.sourceFile).replace(/\\/g, '/'))}`;
 }
 
 /**
