@@ -48,17 +48,27 @@ interface ViteModule {
   build: (config: object) => Promise<ViteOutput | ViteOutput[]>;
 }
 
+interface BuildStats {
+  hasErrors: () => boolean;
+  toString: (options?: object) => string;
+}
+
+/** webpack and Rspack give the errors of a module, and those of the resolve calls, on the stats: the callback error is null. */
+function statsError(stats: BuildStats | undefined): Error | null {
+  return stats?.hasErrors() ? new Error(stats.toString({ errors: true })) : null;
+}
+
 interface WebpackCompiler {
   close: (callback: (error: Error | null) => void) => void;
 }
 
 interface WebpackModule {
-  (config: object, callback: (error: Error | null) => void): WebpackCompiler;
+  (config: object, callback: (error: Error | null, stats?: BuildStats) => void): WebpackCompiler;
 }
 
 interface RspackCompiler {
   close: (callback: (error?: Error | null) => void) => void;
-  run: (callback: (error: Error | null) => void) => void;
+  run: (callback: (error: Error | null, stats?: BuildStats) => void) => void;
 }
 
 interface RspackModule {
@@ -280,10 +290,8 @@ export async function buildWithWebpack(files: Record<string, string>, options?: 
           infrastructureLogging: { level: 'error' },
           ...(options?.cache !== undefined ? { cache: options.cache } : {}),
           ...(options !== undefined ? { optimization: { minimize: false } } : {}),
-        }, (error) => {
-          // Callback error only. A missing provider throws at
-          // packages/unplugin/src/index.ts:168. This helper does not read stats.
-          finish(error);
+        }, (error, stats) => {
+          finish(error ?? statsError(stats));
         });
       } catch (error) {
         finish(error);
@@ -345,14 +353,8 @@ export async function buildWithRspack(files: Record<string, string>, options?: R
           ...(options?.cache !== undefined ? { cache: options.cache } : {}),
           ...(options !== undefined ? { optimization: { minimize: false } } : {}),
         });
-        compiler.run((error, stats?: { hasErrors: () => boolean; toString: (options?: object) => string }) => {
-          // A missing provider throws in the transform. Rspack reports that on stats, with a null
-          // callback error, when a persistent-cache rebuild runs the loader again.
-          if (!error && options !== undefined && stats?.hasErrors()) {
-            finish(new Error(stats.toString({ errors: true })));
-            return;
-          }
-          finish(error);
+        compiler.run((error, stats) => {
+          finish(error ?? statsError(stats));
         });
       } catch (error) {
         finish(error);
