@@ -10,6 +10,12 @@ const MARKER_NAMES: ReadonlySet<string> = new Set(NEO_MARKER_NAMES);
 
 const NEO_SYRINGE_SPECIFIER = '@djodjonx/neosyringe';
 
+/** A marker name anywhere in a text, a comment included. */
+const MARKER_NAMED = new RegExp(`\\b(?:${NEO_MARKER_NAMES.join('|')})\\b`);
+
+/** `from 'x'`, `import 'x'` or `require('x')`, comments between the words included. */
+const MODULE_NAMED = /\b(?:from|import|require)(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\n]*\n|\()*(['"])[^'"\n]*\1/;
+
 /** The statements of a parsed file. */
 function statementsOf(source: ParsedFile): readonly Node[] {
   return source.syntax.childrenOf(source.root, 'statements');
@@ -156,6 +162,8 @@ interface Reach {
   memo: FilterMemo;
   /** The answers of this call: a kept one is checked once per call. */
   resolved: Map<string, string | undefined>;
+  /** Asks the text of a followed module, before the parse, whether it exports something of another module (`mayForward`). */
+  skim?: boolean;
 }
 
 function resolveFile(reach: Reach, specifier: string, from: string): string | undefined {
@@ -250,6 +258,11 @@ function factsOf(source: ParsedFile): ModuleFacts {
   };
 }
 
+/** `export {`, `export *`, `export default`, `export import`, `export =` or `export type`, and a module named somewhere: without both, a module only exports what it declares. */
+function mayForward(text: string): boolean {
+  return MODULE_NAMED.test(text) && /\bexport\s*(?:[{*=/]|default\b|import\b|type\b)/.test(text);
+}
+
 function loadFile(reach: Reach, fileName: string): ModuleFacts | undefined {
   const { memo, files, binding } = reach;
   const text = files.read(fileName);
@@ -259,6 +272,7 @@ function loadFile(reach: Reach, fileName: string): ModuleFacts | undefined {
   }
   const known = memo.entries.get(fileName);
   if (known && known.text === text) return known.facts;
+  if (reach.skim && !mayForward(text)) return undefined;
   const facts = factsOf(binding.parseFile(fileName, text));
   memo.entries.set(fileName, { text, facts });
   memo.onParse?.();
@@ -414,4 +428,21 @@ export function callsCanReachNeoSyringe(input: string | ParsedFile, fileName: st
 
   visit(source.root);
   return hit;
+}
+
+/**
+ * True when `text` names a marker or imports a value that leads to one, called or not: never false where
+ * `callsCanReachNeoSyringe` is true. It parses the imports alone, and of the modules they lead to only those that export
+ * something of another module: a warm Vitest run asks it of every module.
+ */
+export function mayReachNeoSyringe(text: string, fileName: string, options: ReachOptions): boolean {
+  if (MARKER_NAMED.test(text)) return true;
+  let end = 0;
+  for (const match of text.matchAll(new RegExp(MODULE_NAMED, 'g'))) end = match.index + match[0].length;
+  if (end === 0) return false;
+  const { binding, files, project, memo } = options;
+  const source = binding.parseFile(fileName, text.slice(0, end));
+  const reach: Reach = { binding, files, project, seen: new Set(), memo: memo ?? { entries: new Map() }, resolved: new Map(), skim: true };
+  const from = fileNameOf(source);
+  return [...collectBindings(source).values()].some((imported) => bindingReaches(reach, imported, from));
 }

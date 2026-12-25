@@ -182,7 +182,7 @@ export interface SessionOutput {
 
 export { blockingConfigMessage } from './configMessage';
 
-function resolveCached(input: SessionInput): ResolvedSessionConfig {
+function resolveCached(input: Pick<SessionInput, 'state' | 'project' | 'cwd' | 'errorPrefix'>): ResolvedSessionConfig {
   const previous = input.state.resolved;
   const abs = input.project
     ? path.resolve(input.cwd, input.project)
@@ -221,6 +221,11 @@ function resolveCached(input: SessionInput): ResolvedSessionConfig {
   };
   input.state.resolved = stored;
   return stored;
+}
+
+/** The tsconfig a transform of this plugin instance reads now. Throws when there is none or it cannot be read. */
+export function resolvedProject(state: SessionState, cwd: string, project: string | undefined): ResolvedSessionConfig {
+  return resolveCached({ state, cwd, project, errorPrefix: '[neosyringe-plugin]' });
 }
 
 const REFERENCES_NOTICE =

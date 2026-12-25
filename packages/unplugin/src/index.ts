@@ -15,6 +15,7 @@ import {
 import { closeInstance, createHost, type PluginHost } from './hostState';
 import { lazyOnce } from './lazy';
 import { isRawComponent, sessionStateKey, shouldTransformId } from './session';
+import { vitestHook, type VitestHook } from './vitestCache';
 
 // What `neosyringe-check build` reads: the text edits of a plan and the composition of an emitted map with them.
 export { applyMappedEdits, rewriteEmittedOutput, siblingSourceName } from './session';
@@ -107,8 +108,9 @@ function rolldownHooks(host: PluginHost): NonNullable<UnpluginOptions['rolldown'
   };
 }
 
-function viteHooks(host: PluginHost): NonNullable<UnpluginOptions['vite']> {
+function viteHooks(host: PluginHost): NonNullable<UnpluginOptions['vite']> & VitestHook {
   return {
+    ...vitestHook(host),
     configResolved(config) {
       host.flags.foldSources = config.command === 'build';
       host.flags.serve = config.command === 'serve';
