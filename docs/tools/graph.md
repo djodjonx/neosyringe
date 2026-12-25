@@ -46,32 +46,29 @@ Open `http://localhost:5173/__neosyringe/` while the dev server runs. `/__neosyr
 
 ## VS Code extension
 
-The extension draws a map of your containers. Install it from Open VSX:
+### VS Code
 
-```bash
-code --install-extension djodjonx.neosyringe-vscode
-```
-
-Or install the `.vsix` of the GitHub Release you want. Replace `<file>` with its name:
+Download the `.vsix` file from [Open VSX](https://open-vsx.org/extension/djodjonx/neosyringe-vscode), then run:
 
 ```bash
 code --install-extension <file>.vsix
 ```
 
-Or build it from source:
+### Editors that use Open VSX
+
+Install `djodjonx.neosyringe-vscode` from the Extensions panel, or run:
 
 ```bash
-cd packages/vscode-extension
-node esbuild.mjs
-npx @vscode/vsce package --no-dependencies --out neosyringe-vscode.vsix
-code --install-extension neosyringe-vscode.vsix
+codium --install-extension djodjonx.neosyringe-vscode
 ```
+
+### Use it
 
 Run **NeoSyringe: Show Dependency Graph** from the Command Palette, or click the line above a `defineBuilderConfig` call.
 
 - One box per service. The panel opens on the one under the cursor.
 - **Generated code** opens the code of the service. **Path to…** shows the shortest chain to another one.
-- Errors stay above the map, one line per cause.
+- Errors stay above the map, one line per cause, and show in the Problems panel.
 - The side bar lists the containers. The status bar counts the errors.
 
 The analysis starts when you open the panel, the side bar or a file with a `defineBuilderConfig` call. Each save runs it again.
