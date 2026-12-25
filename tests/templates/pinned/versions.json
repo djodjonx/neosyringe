@@ -1,0 +1,6 @@
+{
+  "vanilla-ts": "create-vite@9.4.2",
+  "react-ts": "create-vite@9.4.2",
+  "vue-ts": "create-vite@9.4.2",
+  "nest": "@nestjs/cli@12.1.0"
+}

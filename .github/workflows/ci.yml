@@ -303,7 +303,7 @@ jobs:
     name: Required checks
     runs-on: ubuntu-latest
     if: always()
-    needs: [test, test-core, test-ci, security, e2e, consumer-types, distribution, typescript-6, typescript-7-1, workflow-lint, pr-title, windows-core, windows-packages, windows-e2e, test-core-coverage, typescript-6-e2e, direct-run, bun, docs]
+    needs: [test, test-core, test-ci, security, e2e, consumer-types, distribution, typescript-6, typescript-7-1, workflow-lint, pr-title, windows-core, windows-packages, windows-e2e, test-core-coverage, typescript-6-e2e, official-templates, direct-run, bun, docs]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -568,6 +568,30 @@ jobs:
 
       - name: Test CI contracts
         run: pnpm test:ci
+
+  # The official starter templates on the archives packed from this checkout, third parties from the committed lockfiles.
+  official-templates:
+    name: Official templates
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: 22
+
+      - name: Build packages
+        run: pnpm build
+
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Test the page checker and the installed packages
+        run: pnpm test:templates
+
+      - name: Check the pinned templates
+        run: pnpm templates:check pinned
 
   direct-run:
     name: Direct run (${{ matrix.runtime }})
