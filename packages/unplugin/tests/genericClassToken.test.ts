@@ -1,0 +1,117 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { answerOf, checkOf, monorepo, workspace } from './helpers/check-and-run';
+
+/**
+ * A class with type parameters used as a token stands for the class written with no type argument. The check and the build read the
+ * same project; the bundle is run.
+ */
+
+const SLOW = 60_000;
+
+afterEach(() => workspace.release());
+
+/** What the check reports and what the bundle answers for one `src/main.ts`. */
+async function read(main: string): Promise<{ check: string[]; answer: unknown }> {
+  const app = monorepo({ 'src/main.ts': `import { defineBuilderConfig, definePartialConfig, useInterface } from '@djodjonx/neosyringe';\n${main}` }, {});
+  return { check: checkOf(app), answer: await answerOf(app, 'esbuild') };
+}
+
+/** `box: Box` of a holder registered beside `Box`: `true` when it is the registered one. */
+const holderOf = (declaration: string, parameter = 'Box'): string => `${declaration}
+class Holder { constructor(readonly box: ${parameter}) {} }
+const container = defineBuilderConfig({ injections: [{ token: Box }, { token: Holder }] });
+export const answer = container.resolve(Holder).box === container.resolve(Box);
+void [definePartialConfig, useInterface];
+`;
+
+describe('a class with type parameters used as a token', { timeout: SLOW }, () => {
+  it.each([
+    ['a primitive default', 'class Box<T = number> { value?: T }', 'Box'],
+    ['the default written in full', 'class Box<T = number> { value?: T }', 'Box<number>'],
+    ['an unknown default', 'class Box<T = unknown> { value?: T }', 'Box'],
+    ['an any default', 'class Box<T = any> { value?: T }', 'Box'],
+    ['a function default', 'class Box<T = (event: string) => void> { value?: T }', 'Box'],
+    ['a default made of another parameter', 'class Box<T = string, U = T[]> { value?: T; list?: U }', 'Box'],
+    ['a type literal default', 'type Env = {}; class Box<T extends object = Env, P extends string = "/"> { value?: T; path?: P }', 'Box'],
+  ])('a parameter of its type takes it: %s', async (_name, declaration, parameter) => {
+    expect(await read(holderOf(declaration, parameter))).toEqual({ check: [], answer: true });
+  });
+
+  it('a class of the platform with a type parameter is taken too', async () => {
+    const main = `import { EventEmitter } from './events';
+class Holder { constructor(readonly bus: EventEmitter) {} }
+const container = defineBuilderConfig({ injections: [{ token: EventEmitter, useFactory: true, dependencies: [], provider: () => new EventEmitter() }, { token: Holder }] });
+export const answer = container.resolve(Holder).bus === container.resolve(EventEmitter);
+void [definePartialConfig, useInterface];
+`;
+    const events = `type EventMap<T> = Record<keyof T, any[]> | [never];
+declare class EventEmitter<T extends EventMap<T> = [never]> { emit(name: string): boolean; private readonly map?: T }
+interface EventEmitter<T extends EventMap<T> = [never]> { readonly brand?: T }
+export { EventEmitter };
+`;
+    const app = monorepo({
+      'src/main.ts': `import { defineBuilderConfig, definePartialConfig, useInterface } from '@djodjonx/neosyringe';\n${main}`,
+      'src/events.d.ts': events,
+      'src/events.js': 'export class EventEmitter { emit() { return true; } }\n',
+    }, {});
+    expect({ check: checkOf(app), answer: await answerOf(app, 'esbuild') }).toEqual({ check: [], answer: true });
+  });
+
+  it('useInterface<Box>() names the same token as Box, as it does for a class with no type parameter', async () => {
+    const { check, answer } = await read(`class Box<T = number> { value?: T }
+class Holder { constructor(readonly box: Box) {} }
+const container = defineBuilderConfig({ injections: [{ token: useInterface<Box>(), provider: Box }, { token: Holder }] });
+export const answer = container.resolve(Holder).box === container.resolve(Box) && container.resolve(Box) === container.resolve(useInterface<Box>());
+void definePartialConfig;
+`);
+    expect({ check, answer }).toEqual({ check: [], answer: true });
+  });
+
+  it('Box and useInterface<Box>() in one container are the same token twice', async () => {
+    const { check } = await read(`class Box<T = number> { value?: T }
+export const container = defineBuilderConfig({ injections: [{ token: Box }, { token: useInterface<Box>(), provider: Box }] });
+void definePartialConfig;
+`);
+    expect(check).toHaveLength(1);
+    expect(check[0]).toMatch(/^src\/main\.ts:3:\d+ error NEO_DUPLICATE_PROVIDER\n/);
+  });
+
+  it('a consumer in a partial takes the class its container registers', async () => {
+    expect(await read(`class Box<T = number> { value?: T }
+class Holder { constructor(readonly box: Box) {} }
+const partial = definePartialConfig({ expects: [Box], injections: [{ token: Holder }] });
+const container = defineBuilderConfig({ extends: [partial], injections: [{ token: Box }] });
+export const answer = container.resolve(Holder).box === container.resolve(Box);
+void useInterface;
+`)).toEqual({ check: [], answer: true });
+  });
+
+  const REPO = `class User { name = 'ada' }
+class Repo<T> { items: T[] = [] }
+class UserRepo extends Repo<User> {}
+class Service { constructor(readonly repo: Repo<User>) {} }
+`;
+  const wrongRepo = `${REPO}const container = defineBuilderConfig({ injections: [{ token: Repo }, { token: Service }] });
+export const answer = container.resolve(Service);
+void [definePartialConfig, useInterface, UserRepo];
+`;
+
+  it('a parameter with other type arguments is refused, and the message names its own token', async () => {
+    const { check, answer } = await read(wrongRepo);
+    const text = `Missing injection: 'Repo<User>' required by 'Service' is not registered in this builder nor its parents/extends. `
+      + `'Repo' is registered, and a class token stands for the class with no type argument: 'Repo<User>' is another token`;
+    const fix = 'Fix: Register useInterface<Repo<User>>() with its own provider';
+    expect(check).toHaveLength(1);
+    expect(check[0]).toContain(text);
+    expect(check[0]).toContain(fix);
+    expect(answer).toContain(text);
+    expect(answer).toContain(fix);
+  });
+
+  it('the fix works: useInterface<Repo<User>>() with its own provider', async () => {
+    expect(await read(`${REPO}const container = defineBuilderConfig({ injections: [{ token: Repo }, { token: useInterface<Repo<User>>(), provider: UserRepo }, { token: Service }] });
+export const answer = container.resolve(Service).repo instanceof UserRepo;
+void definePartialConfig;
+`)).toEqual({ check: [], answer: true });
+  });
+});
