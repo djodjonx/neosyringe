@@ -415,6 +415,109 @@ function standardTsconfig(): string {
   });
 }
 
+interface WebpackStats {
+  hasErrors: () => boolean;
+  toString: () => string;
+}
+
+interface WebpackWatching {
+  invalidate: () => void;
+  close: (callback: () => void) => void;
+}
+
+type WebpackWatch = (config: object) => {
+  hooks: { done: { tap: (name: string, handler: (stats: WebpackStats) => void) => void } };
+  watch: (options: object, callback: (error: Error | null) => void) => WebpackWatching;
+};
+
+interface WatchedWebpack {
+  /** The first build: its bundle is written. */
+  ready: () => Promise<void>;
+  /** The edit `write(round)` makes is in the written bundle: `UserService` is wired to the Db. */
+  rebuilt: (write: (round: number) => void) => Promise<void>;
+  /** The text of the written bundle. */
+  output: () => string;
+}
+
+/**
+ * A webpack watch of CONTAINER and SERVICES on the built plugin, closed after `body`. `extraDone` makes webpack
+ * build once more, on the old files, from the first `done`.
+ */
+async function inWebpackWatch(dir: string, options: { extraDone?: boolean }, body: (watched: WatchedWebpack) => Promise<void>): Promise<void> {
+  place(dir, 'app.ts', APP);
+  place(dir, 'container.ts', CONTAINER);
+  place(dir, 'services.ts', SERVICES);
+  const project = writeTsconfig(dir, standardTsconfig());
+  let watching: WebpackWatching | undefined;
+  try {
+    vi.stubEnv('NODE_ENV', 'production');
+    const plugin = pluginRequire('./dist/index.cjs') as PluginApi;
+    const webpack = pluginRequire('webpack') as WebpackWatch;
+    const compiler = webpack({
+      mode: 'production',
+      target: 'node',
+      context: dir,
+      entry: path.join(dir, 'app.ts'),
+      output: { path: path.join(dir, 'dist'), filename: 'app.cjs', library: { type: 'commonjs2' } },
+      resolve: { extensions: ['.ts', '.js'] },
+      module: { rules: [{ test: /\.ts$/, use: [loaderPath] }] },
+      plugins: [plugin.neoSyringePlugin.webpack({ project })],
+      infrastructureLogging: { level: 'error' },
+      optimization: { minimize: false },
+      // Without a declared file dependency, an unaffected module is restored and its loader does not run again.
+      cache: { type: 'memory' },
+      experiments: { cacheUnaffected: true },
+    });
+    let builds = 0;
+    let pending = 0;
+    let failure: Error | undefined;
+    const waiters: Array<(error?: Error) => void> = [];
+    compiler.hooks.done.tap('t24', (stats) => {
+      builds += 1;
+      if (options.extraDone && builds === 1) watching?.invalidate();
+      const error = stats.hasErrors() ? new Error(stats.toString()) : failure;
+      const waiter = waiters.shift();
+      if (waiter) waiter(error);
+      else if (error) failure = error;
+      else pending += 1;
+    });
+    const nextDone = (): Promise<void> => new Promise((resolve, reject) => {
+      const settle = (error?: Error): void => {
+        if (error) reject(error);
+        else resolve();
+      };
+      if (failure) {
+        reject(failure);
+        return;
+      }
+      if (pending > 0) {
+        pending -= 1;
+        settle();
+        return;
+      }
+      waiters.push(settle);
+    });
+    watching = compiler.watch({}, () => {});
+    await body({
+      ready: nextDone,
+      rebuilt: async (write) => {
+        write(0);
+        await nextDone();
+      },
+      output: () => readFileSync(path.join(dir, 'dist', 'app.cjs'), 'utf8'),
+    });
+  } finally {
+    try {
+      if (watching) {
+        const opened = watching;
+        await new Promise<void>((resolve) => opened.close(() => resolve()));
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }
+}
+
 describe('t24 dependency invalidation', () => {
   it('t24 webpack filesystem cache picks up a constructor change', async () => {
     const dir = keep();
@@ -664,6 +767,32 @@ describe('t24 dependency invalidation', () => {
         vi.unstubAllEnvs();
       }
     }
+  }, 60_000);
+
+  it('t24 webpack watch rebuild waits for the new call past an extra done', async () => {
+    const dir = keep();
+    await inWebpackWatch(dir, { extraDone: true }, async (watched) => {
+      await watched.ready();
+      await watched.rebuilt((number) => {
+        place(dir, 'services.ts', round(SERVICES_DB, number));
+      });
+      expect(wiresTo(watched.output(), 'UserService', 'Db'), 'UserService is wired to the Db').toBe(true);
+    });
+  }, 60_000);
+
+  it('t24 webpack watch rebuild repeats the rewrite until the bundle shows it', async () => {
+    const dir = keep();
+    await inWebpackWatch(dir, { extraDone: true }, async (watched) => {
+      await watched.ready();
+      // round 0 writes nothing, as an edit the watcher loses: only a later round can be seen
+      let writes = 0;
+      await watched.rebuilt((number) => {
+        writes += 1;
+        if (number > 0) place(dir, 'services.ts', round(SERVICES_DB, number));
+      });
+      expect(wiresTo(watched.output(), 'UserService', 'Db'), 'UserService is wired to the Db').toBe(true);
+      expect(writes).toBeGreaterThan(1);
+    });
   }, 60_000);
 
   it('t24 rspack cached build refuses an unregistered dependency', async () => {
