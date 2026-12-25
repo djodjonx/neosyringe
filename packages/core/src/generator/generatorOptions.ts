@@ -24,6 +24,11 @@ export interface GeneratorOptions {
    */
   directSymbolNames?: boolean;
   /**
+   * True when the project type-checks the output (`tsc`): what the output reads from a partial is written so that it passes, and
+   * a type of the user counts as a read. Absent: a bundler erases the types, and the text stays the short one.
+   */
+  typed?: boolean;
+  /**
    * Directory where the generated file will be written. Used to compute relative import paths when `directSymbolNames` is
    * false. Defaults to `process.cwd()` when not provided.
    */

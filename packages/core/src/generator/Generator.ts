@@ -49,6 +49,7 @@ import type { GeneratorOptions, IdentityOptions } from './generatorOptions';
 import { dropUnreachable, loadEffectFiles } from './graphReading';
 import { NO_ORIGIN, normalizeFile } from './origins';
 import { rootMembers } from './rootMembers';
+import { partialClasses, withPartialReads } from './partialReads';
 import { captureHoists, hoistedTypes, residualValueReads } from './valueCaptures';
 
 export type { GeneratorOptions, IdentityOptions } from './generatorOptions';
@@ -130,13 +131,14 @@ export class Generator {
   private readonly helperRefs: HelperRefs;
   /** Set by generate() from the graph that was emitted, so the `new` arguments match that constructor. */
   private emittedParents?: boolean;
-  /** The names of the file that a generated local would capture, read through a holder instead (issue #277). */
-  private readonly keyRefs = new Set<string>();
+  /** Read through a holder: a name of the file that a generated local would capture (issue #277), a class only its partial names. */
+  private readonly keyRefs = new Map<string, string>();
   /** The imports of the build named by a module specifier of the user, not by a file: written as they are. */
   private readonly specifiers = new Set<string>();
 
   private readonly useDirectSymbolNames: boolean;
   private readonly outputDir: string | undefined;
+  private readonly typed: boolean;
   private readonly emitDebugHelpers: boolean;
   private readonly testOverrides: boolean;
   private readonly emitter: 'reference' | 'optimized' | undefined;
@@ -157,6 +159,7 @@ export class Generator {
   ) {
     this.useDirectSymbolNames = options.directSymbolNames ?? false;
     this.outputDir = options.outputDir;
+    this.typed = options.typed === true;
     this.emitDebugHelpers = options.debugHelpers ?? true;
     this.testOverrides = options.testOverrides ?? false;
     this.emitter = options.emitter;
@@ -372,8 +375,15 @@ export class Generator {
    */
   private referTo(binding: string): string {
     if (!isGeneratedLocal(binding) || !this.names.reserves(binding)) return binding;
-    this.keyRefs.add(binding);
-    return `${this.keyRefsName()}.${binding}`;
+    return this.held(binding, binding);
+  }
+
+  /** The member of the holder that answers `text`. The name is one `typeof` can read, which a member of a partial is not. */
+  private held(preferred: string, text: string): string {
+    let name = preferred;
+    for (let suffix = 1; this.keyRefs.has(name) && this.keyRefs.get(name) !== text; suffix++) name = `${preferred}_${suffix}`;
+    this.keyRefs.set(name, text);
+    return `${this.keyRefsName()}.${name}`;
   }
 
   private keyRefsName(): string {
@@ -381,20 +391,20 @@ export class Generator {
   }
 
   private keyRefsDeclaration(): string {
-    const getters = [...this.keyRefs].map((name) => `get ${name}() { return ${name}; }`).join(', ');
+    const getters = [...this.keyRefs].map(([name, text]) => `get ${name}() { return ${text}; }`).join(', ');
     return `const ${this.keyRefsName()} = { ${getters} };`;
   }
 
   private buildBody(copy: UserCopy): Fragment {
-    const sourceGraph = this.withPooledCaptures(this.graph);
+    // The container's own file: the generated code is written into it.
+    const containerFile = normalizeFile(this.graph.sourceFileName);
+    const sourceGraph = this.withPooledCaptures(this.useDirectSymbolNames ? withPartialReads(this.graph, containerFile, this.typed) : this.graph);
     const retained = dropUnreachable(sourceGraph);
     const sorted = topologicalSort(retained.nodes);
     const imports = new Map<string, string>(); // filePath -> importAliasPrefix
     const defaultExports = indexDefaultExports(retained);
     this.registerDefaultImports(defaultExports, imports);
-    // The container's own file: the generated code is written into it.
-    const containerFile = normalizeFile(sourceGraph.sourceFileName);
-    const bindings = bindingsOf(retained, containerFile);
+    const bindings = { ...bindingsOf(retained, containerFile), partialTexts: partialClasses(retained, this.typed) };
     const { getImport, getForeignImport, namespaceOf } = this.importResolvers(imports, defaultExports, bindings, containerFile);
 
     // A type in another file is named through an `import type`, kept in `typeImports` until the import lines
@@ -470,10 +480,12 @@ export class Generator {
     // The correct fix is to use `import * as Import_N from './path'` + `Import_N.default`:
     // an explicit namespace import is self-contained — the bundler never needs to rename it
     // and always knows what `Import_N.default` refers to.
+    //
+    // No import gives an unimportable class (a default export of a package): its own binding is read, or its partial.
     if (this.useDirectSymbolNames) {
       for (const reference of defaultExports.values()) {
         const filePath = reference.path;
-        if (filePath !== undefined && !imports.has(filePath)) {
+        if (filePath !== undefined && !reference.unimportable && !imports.has(filePath)) {
           // Use __neo_ prefix to avoid collisions with any existing identifier in the
           // user's file (code is injected inline, not in a separate generated file).
           imports.set(filePath, this.importAlias(filePath, `__neo_Import_${imports.size}`));
@@ -486,15 +498,15 @@ export class Generator {
   private importResolvers(
     imports: Map<string, string>,
     defaultExports: ReadonlyMap<string, ClassReference>,
-    bindings: { bindingById: ReadonlyMap<string, string>; unboundIds: ReadonlySet<string> },
+    bindings: { bindingById: ReadonlyMap<string, string>; unboundIds: ReadonlySet<string>; partialTexts: ReadonlyMap<string, string> },
     containerFile: string | undefined,
   ): { getImport: GetImport; getForeignImport: GetImport; namespaceOf: (filePath: string) => string } {
-    const { bindingById, unboundIds } = bindings;
+    const { bindingById, unboundIds, partialTexts } = bindings;
     const getImport: GetImport = (reference: ClassReference): string => this.referTo(importOf(reference));
     const importOf = (reference: ClassReference): string => {
       if (this.useDirectSymbolNames) {
         // Default exports: use Import_N.default (explicit namespace import, bundler-safe).
-        if (defaultExports.has(reference.id)) {
+        if (defaultExports.has(reference.id) && !reference.unimportable) {
           const alias = reference.path === undefined ? undefined : imports.get(reference.path);
           if (alias) return `${alias}.default`;
         }
@@ -502,6 +514,8 @@ export class Generator {
         const bound = bindingById.get(reference.id);
         if (bound !== undefined) return bound;
         const declared = normalizeFile(reference.path);
+        const partialText = partialTexts.get(reference.id);
+        if (partialText !== undefined && declared !== containerFile) return this.held(nameOf(reference), partialText);
         if (unboundIds.has(reference.id) && declared !== undefined && declared !== containerFile) {
           return getForeignImport(reference);
         }
@@ -550,6 +564,10 @@ export class Generator {
       // Inline, a class the container file itself declares is in scope under its own name: the file never imports itself.
       if (this.useDirectSymbolNames && containerFile !== undefined && normalizeFile(filePath) === containerFile) {
         return nameOf(reference);
+      }
+      if (reference.global) return nameOf(reference);
+      if (reference.unimportable && this.useDirectSymbolNames && containerFile !== undefined) {
+        throw new Error(`[Generator] Cannot import class '${nameOf(reference)}': ${filePath} does not export it as a value.`);
       }
       // A class of a declaration file is imported by the specifier the user wrote, which is written as it is.
       if (reference.specifier !== undefined) this.specifiers.add(reference.specifier);

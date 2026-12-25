@@ -1,7 +1,9 @@
 import type { ts } from '../shared/plainFacts';
-import type { Syntax, SourceFileRef } from '../../compiler';
+import type { Syntax, SourceFileRef, SymbolRef } from '../../compiler';
 import type { LocatedError, ConfigGraph, TokenId } from '../types';
-import type { DeclaredEntry } from '../shared/plainFacts';
+import { createClassReferences, type DeclaredEntry, type InjectionInfo } from '../shared/plainFacts';
+import { ClassImports } from '../shared/classImports';
+import { TokenResolverService } from '../shared/TokenResolverService';
 import type { ServiceDefinition } from '../../model/graph';
 import type { AnalysisContext } from '../../model/analysisContext';
 import type { IValidator, ValidationContext } from './Validator';
@@ -20,6 +22,23 @@ import {
 } from '../shared/multiOnlyParameter';
 import type { Semantics } from '../../compiler';
 
+/** A class a parent registers as a token, and the file of the registration. */
+interface ParentClass {
+  symbol: SymbolRef;
+  sourceFile: SourceFileRef;
+}
+
+/** Why a token of a parent cannot be taken: the name of the class, the rest of the message and the fields of the error. */
+interface TakeRefusal {
+  name: string;
+  why: string;
+  context: NonNullable<LocatedError['context']>;
+}
+
+function infosOf(config: ConfigGraph): InjectionInfo[] {
+  return [...config.localInjections.values(), ...[...(config.multiInjections?.values() ?? [])].flat()];
+}
+
 /**
  * Validates that all required dependencies are available in the container.
  * - For partialConfig: checks only local injections
@@ -27,6 +46,7 @@ import type { Semantics } from '../../compiler';
  */
 export class MissingDependencyValidator implements IValidator {
   readonly name = 'MissingDependencyValidator';
+  private readonly classImports: ClassImports;
 
   constructor(
     private readonly syntax: Syntax,
@@ -34,7 +54,10 @@ export class MissingDependencyValidator implements IValidator {
     private dependencyAnalyzer: DependencyAnalyzer,
     private semantics: Semantics,
     private context: AnalysisContext,
-  ) {}
+  ) {
+    const tokens = TokenResolverService.of(semantics, context.root, undefined, { syntax });
+    this.classImports = new ClassImports(syntax, semantics, createClassReferences(syntax, semantics, context.root), (symbol) => tokens.resolveSymbol(symbol));
+  }
 
   /**
    * Checks each resolve / resolveAll, and each token of a resolveMany list, in this file against that call's container.
@@ -178,7 +201,7 @@ export class MissingDependencyValidator implements IValidator {
     // A declared entry is provided through a NeoSyringe parent too.
     for (const tokenId of declared.keys()) availableTokens.add(tokenId);
     const multiOnly = this.multiOnlyTokens(config, context);
-    errors.push(...this.declaredEntryErrors(config, context.allConfigs, declared, availableTokens));
+    errors.push(...this.parentTakeErrors(config, context.allConfigs, declared, availableTokens));
 
     const checkInfo = (info: import('../types').InjectionInfo) => {
       for (const diagnostic of this.dependencyAnalyzer.constructorDiagnostics(info.definition, availableTokens)) {
@@ -266,17 +289,57 @@ export class MissingDependencyValidator implements IValidator {
     return new Set(sources.flatMap((source) => [...source.localInjections.keys(), ...(source.multiInjections?.keys() ?? [])]));
   }
 
+  /** The class registrations of the NeoSyringe parents above a builder, the nearest parent first. */
+  private parentClasses(config: ConfigGraph, allConfigs: Map<string, ConfigGraph>, seen: Set<string>): Map<TokenId, ParentClass> {
+    const key = config.useContainerKind === 'config' ? config.useContainerKey : undefined;
+    const parent = key === undefined ? undefined : allConfigs.get(key);
+    if (key === undefined || !parent || seen.has(key)) return new Map();
+    seen.add(key);
+    const classes = parent.optimizationMode === 'closed' ? new Map<TokenId, ParentClass>() : this.parentClasses(parent, allConfigs, seen);
+    for (const source of [parent, ...this.extendedPartials(parent, allConfigs).map(({ partial }) => partial)]) {
+      for (const { definition } of infosOf(source)) {
+        const symbol = this.dependencyAnalyzer.classTokenOf(definition);
+        if (symbol) classes.set(definition.tokenId, { symbol, sourceFile: source.sourceFile });
+      }
+    }
+    return classes;
+  }
+
+  /** Why the generated code of `file` cannot ask the parent for this class, or `undefined` when it can. */
+  private parentClassRefusal(tokenId: TokenId, parentClass: ParentClass, file: string): TakeRefusal | undefined {
+    if (this.classImports.reachableFrom(parentClass.symbol, parentClass.sourceFile, file)) return undefined;
+    const name = this.semantics.nameOf(parentClass.symbol);
+    return {
+      name,
+      why: 'a class of the parent container that generated code cannot import: its module does not export it as a value. '
+        + `Export '${name}' from its module, or register it in the parent under useInterface<T>().`,
+      context: { tokenText: tokenId },
+    };
+  }
+
+  /** Why the generated code of `file` cannot ask the old container for this entry, or `undefined` when it can. */
+  private declaredRefusal(tokenId: TokenId, entry: DeclaredEntry, file: string): TakeRefusal | undefined {
+    const why = declaredRefusalOf(entry, file);
+    if (why === undefined) return undefined;
+    return {
+      name: entry.name,
+      why: `${why} Take '${entry.name}' out of declareContainerTokens and register it with a factory (useFactory: true) that reads the old container.`,
+      context: { tokenText: tokenId, reason: 'declared-entry' },
+    };
+  }
+
   /**
-   * One error per take of a declared entry the old container cannot be asked for: a constructor parameter, a factory
-   * dependency or an alias target, of the builder or of a partial it extends. An entry only resolved is not taken.
+   * One error per take of a class or a declared entry the parent cannot be asked for: a constructor parameter, a factory
+   * dependency or an alias target, of the builder or of a partial it extends. A token only resolved is not taken.
    */
-  private declaredEntryErrors(
+  private parentTakeErrors(
     config: ConfigGraph,
     allConfigs: Map<string, ConfigGraph>,
     declared: ReadonlyMap<TokenId, DeclaredEntry>,
     available: Set<TokenId>,
   ): LocatedError[] {
-    if (declared.size === 0) return [];
+    const parents = this.parentClasses(config, allConfigs, new Set());
+    if (declared.size === 0 && parents.size === 0) return [];
     const errors: LocatedError[] = [];
     // The generated code of the partials goes in the file of the builder too.
     const file = this.syntax.fileNameOf(config.sourceFile);
@@ -285,21 +348,22 @@ export class MissingDependencyValidator implements IValidator {
     for (const input of config.scopeInputs ?? []) own.add(input.tokenId);
     const sources = [config, ...this.extendedPartials(config, allConfigs).map(({ partial }) => partial)];
     for (const source of sources) {
-      for (const info of [...source.localInjections.values(), ...[...(source.multiInjections?.values() ?? [])].flat()]) {
+      for (const info of infosOf(source)) {
         for (const take of this.takesOf(info.definition, available)) {
-          const entry = own.has(take.tokenId) ? undefined : declared.get(take.tokenId);
-          const why = entry && declaredRefusalOf(entry, file);
-          if (!entry || why === undefined) continue;
+          if (own.has(take.tokenId)) continue;
+          const parentClass = parents.get(take.tokenId);
+          const entry = declared.get(take.tokenId);
+          const refused = parentClass
+            ? this.parentClassRefusal(take.tokenId, parentClass, file)
+            : entry && this.declaredRefusal(take.tokenId, entry, file);
+          if (!refused) continue;
           errors.push({
             type: 'unsupported',
             code: 'NEO_TOKEN_UNSUPPORTED',
-            message:
-              `NEO_TOKEN_UNSUPPORTED: ${take.by} '${entry.name}', ${why} ` +
-              `Take '${entry.name}' out of declareContainerTokens and register it with a factory (useFactory: true) ` +
-              `that reads the old container.`,
+            message: `NEO_TOKEN_UNSUPPORTED: ${take.by} '${refused.name}', ${refused.why}`,
             node: findTokenAssignment(this.syntax, info.node) ?? info.node,
             sourceFile: source.sourceFile,
-            context: { tokenText: take.tokenId, reason: 'declared-entry' },
+            context: refused.context,
           });
         }
       }

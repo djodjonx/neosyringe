@@ -454,7 +454,8 @@ class References implements ClassReferences {
     if (existing) return existing;
     const reference: ClassReference = { id, name: this.semantics.nameOf(symbol), file, path: syntax.fileNameOf(sourceFile) };
     this.describe(reference, symbol);
-    if (!syntax.hasFact(sourceFile, 'isDeclarationFile') && this.fileRuns(sourceFile)) reference.loadEffect = true;
+    if (syntax.hasFact(sourceFile, 'isDeclarationFile')) reference.unimportable = true;
+    else if (this.fileRuns(sourceFile)) reference.loadEffect = true;
     this.byId.set(id, reference);
     return reference;
   }

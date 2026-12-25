@@ -63,6 +63,13 @@ export interface ClassReference {
   /** The name the declaring module exports the class under, when an import of it has to read another name than `name`. */
   exportedAs?: string;
   /**
+   * No import of `path` gives the class: the file is a declaration file, which has no JavaScript, or it does not export the
+   * class as a value. The output reads it from what holds it: a binding of its own file, or the partial that registers it.
+   */
+  unimportable?: true;
+  /** Declared by a script or a lib: in scope under its own name in every file. */
+  global?: true;
+  /**
    * The module specifier the user wrote for a class of a declaration file (`oldlib`): the output imports this, never
    * `path`, which has no JavaScript.
    */
@@ -120,6 +127,24 @@ export interface CopiedBinding {
 }
 
 /**
+ * What a factory reads that a copy of its text in another file cannot: the output then calls the function of the partial
+ * itself. Plain data, absolute UTF-16 offsets in the origin file.
+ */
+export interface UnboundReads {
+  /** Each read of a name the file binds and no module of the project exports. `type`: in a type position, erased. */
+  names: ReadonlyArray<{ start: number; end: number; type?: true }>;
+  /** The text depends on the folder it is written in (a relative `import()`, `import.meta`, `__dirname`). */
+  place?: true;
+}
+
+/** Where a registration of an extended partial is read at run time: `<binding>.injections[<index>]`. */
+export interface PartialRead {
+  /** The expression that names the partial in the container's file (`P.part`, `part`, `part.extends[0]`). */
+  binding: string;
+  index: number;
+}
+
+/**
  * Represents a single service definition in the dependency graph.
  */
 export interface ServiceDefinition {
@@ -174,9 +199,15 @@ export interface ServiceDefinition {
   /**
    * The names the factory text reads that its own file binds (an import, an exported top-level class).
    * Where the factory is copied into another file, the generator imports their module and rewrites each read.
-   * A name its file does not export has no entry: nothing can import it.
+   * A name its file does not export has no entry: it is in `factoryUnbound`.
    */
   factoryBindings?: readonly CopiedBinding[];
+
+  /** What the factory text reads that no other file can import. Absent: a copy of the text reads everything it needs. */
+  factoryUnbound?: UnboundReads;
+
+  /** The registration of the extended partial this one comes from. Absent on a registration of the container itself. */
+  partialRead?: PartialRead;
 
   /**
    * Only an `alias` registration has one. Its `lifecycle` is a filler nobody reads: an alias is a singleton of nothing,
@@ -331,6 +362,8 @@ export type ConfigType = 'builder' | 'partial';
 export interface ExtendsLink {
   key: string;
   binding: string;
+  /** Position of the partial in the `extends` list. */
+  index: number;
 }
 
 // ============================================================================
