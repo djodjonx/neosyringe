@@ -163,7 +163,7 @@ function loaderRules(
  * @example
  * ```typescript
  * // vite.config.ts
- * import { neoSyringePlugin } from '@djodjonx/neosyringe/plugin';
+ * import { neoSyringePlugin } from '@djodjonx/neosyringe-plugin';
  *
  * export default defineConfig({
  *   plugins: [neoSyringePlugin.vite()]
