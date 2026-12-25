@@ -101,6 +101,7 @@ describe('the development tools page', () => {
     expect(said).toContain(`Node ${minimum} or newer`);
     expect(said, 'the extension limit').toContain('`Cannot find module`');
     expect(said, 'the alias limit').toContain('`Cannot find package`');
+    expect(said, 'the syntax limit').toContain('`constructor(private x: X)`');
     expect(said).toContain('`allowImportingTsExtensions`');
     expect(includesOf(section)).toEqual(
       ['services/logger.ts', 'services/user.service.ts', 'container.ts', 'main.ts'].map((file) => `examples/setup/deno/src/${file}`),

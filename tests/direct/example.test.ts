@@ -433,6 +433,20 @@ console.log(container.resolve(Command).name());
         expect(ran.stdout).not.toContain(ANSWER);
       }, TIMEOUT);
 
+      // The first sample of the registering page declares its field in the constructor.
+      it('a parameter property fails with the error of the page', async () => {
+        const args = developmentCommand(false);
+        const directory = project('parameter-property');
+        rewrite(directory, 'src/services/user.service.ts', '  private logger: ILogger;\n\n  constructor(logger: ILogger) {\n    this.logger = logger;\n  }', '  constructor(private logger: ILogger) {}');
+
+        const ran = await execute(node(directory, args));
+
+        expect(ran.status, said(ran)).not.toBe(0);
+        expect(ran.stderr).toContain('parameter property is not supported');
+        expect(ran.stderr).toContain(stated('ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX'));
+        expect(ran.stdout).not.toContain(ANSWER);
+      }, TIMEOUT);
+
       it('a tsconfig path alias fails with the error of the page', async () => {
         const args = developmentCommand(false);
         const directory = project('alias');
