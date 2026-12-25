@@ -316,3 +316,163 @@ describe('abstract class the container would instantiate', () => {
     expect(matches[0].origin.file.replace(/\\/g, '/')).toBe(partial);
   });
 });
+
+const NEO_IMPORT = "import { defineBuilderConfig, definePartialConfig } from '@djodjonx/neosyringe';";
+
+function mismatch(provider: string, token: string): string {
+  return `Type mismatch: Provider '${provider}' is not assignable to token type '${token}'.`;
+}
+
+type Found = [type: string, message: string, file: string, line: number];
+
+/** The errors of `file` from `extractForFile` and from `extract`, each with the 0-based line it sits on. */
+function bothPaths(files: Map<string, string>, file: string): { forFile: Found[]; extract: Found[] } {
+  const analyzer = (): Analyzer => new Analyzer(programOf(files), analysisContext());
+  const found = (errors: ReturnType<Analyzer['extractAllErrors']>): Found[] =>
+    errors.map((error): Found => [error.type, error.message, error.origin.file.replace(/\\/g, '/'), error.line]).sort();
+  return { forFile: found(analyzer().extractForFile(file).errors), extract: found(analyzer().extract().errors ?? []) };
+}
+
+/** The 0-based line of `text` that holds `part`. */
+function lineOf(text: string, part: string): number {
+  const line = text.split('\n').findIndex((entry) => entry.includes(part));
+  if (line < 0) throw new Error(`no line holds ${part}`);
+  return line;
+}
+
+/** Both paths report exactly the registrations of `refused`, each at its registration object. */
+function expectRefused(text: string, refused: ReadonlyArray<readonly [registration: string, provider: string, token: string]>): void {
+  const found = bothPaths(new Map([['shape.ts', text]]), 'shape.ts');
+  const expected = refused
+    .map(([registration, provider, token]): Found => ['type-mismatch', mismatch(provider, token), 'shape.ts', lineOf(text, registration)])
+    .sort();
+  expect(found).toEqual({ forFile: expected, extract: expected });
+}
+
+describe('shape of an abstract class token', () => {
+  it('refuses a missing method of an abstract token', () => {
+    expectRefused(`${NEO_IMPORT}
+      abstract class Port { abstract go(): string; abstract stop(): void }
+      class Half { go() { return 'ok' } }
+      export const container = defineBuilderConfig({
+        injections: [
+          { token: Port, provider: Half },
+        ],
+      });
+    `, [['{ token: Port, provider: Half }', 'Half', 'Port']]);
+  });
+
+  it('refuses an abstract token in multi and partial', () => {
+    const port = 'export abstract class Port { abstract go(): string }';
+    const partial = `${NEO_IMPORT}
+      import { Port } from './port';
+      export class Lost { run() { return 'no' } }
+      export const partial = definePartialConfig({
+        injections: [{ token: Port, provider: Lost }],
+      });
+    `;
+    const main = `${NEO_IMPORT}
+      import { Port } from './port';
+      import { partial } from './partial';
+      export const first = defineBuilderConfig({ name: 'First', extends: [partial], injections: [] });
+      export const second = defineBuilderConfig({ name: 'Second', extends: [partial], injections: [] });
+    `;
+    const files = new Map([['port.ts', port], ['partial.ts', partial], ['main.ts', main]]);
+    const inPartial: Found = ['type-mismatch', mismatch('Lost', 'Port'), 'partial.ts', lineOf(partial, '{ token: Port, provider: Lost }')];
+    const reported = new Analyzer(programOf(files), analysisContext())
+      .extractAllErrors()
+      .map((error): Found => [error.type, error.message, error.origin.file.replace(/\\/g, '/'), error.line]);
+    expect(reported).toEqual([inPartial]);
+    expect(bothPaths(files, 'partial.ts').forFile).toEqual([inPartial]);
+    const graphErrors = bothPaths(files, 'main.ts').extract;
+    expect(graphErrors.length).toBeGreaterThan(0);
+    for (const error of graphErrors) expect(error).toEqual(inPartial);
+
+    expectRefused(`${NEO_IMPORT}
+      abstract class Port { abstract go(): string }
+      class Good { go() { return 'ok' } }
+      class Lost { run() { return 'no' } }
+      export const container = defineBuilderConfig({
+        injections: [
+          { token: Port, provider: Good, multi: true },
+          { token: Port, provider: Lost, multi: true },
+        ],
+      });
+    `, [['provider: Lost', 'Lost', 'Port']]);
+  });
+
+  it('accepts the shape of an abstract token', () => {
+    expectRefused(`${NEO_IMPORT}
+      abstract class Port { abstract go(): string }
+      class Extends extends Port { go() { return 'ok' } }
+      abstract class Unrelated { abstract go(): string }
+      class Alike { go() { return 'ok' } }
+      abstract class Guarded { protected n = 1; private k = 2; abstract go(): string; use() { return this.n + this.k; } }
+      class Child extends Guarded { go() { return 'ok' } }
+      abstract class Wrong { abstract go(): string }
+      class Number_ { go() { return 1 } }
+      export const extending = defineBuilderConfig({ name: 'a', injections: [{ token: Port, provider: Extends }] });
+      export const alike = defineBuilderConfig({ name: 'b', injections: [{ token: Unrelated, provider: Alike }] });
+      export const child = defineBuilderConfig({ name: 'c', injections: [{ token: Guarded, provider: Child }] });
+      export const wrong = defineBuilderConfig({ name: 'd', injections: [{ token: Wrong, provider: Number_ }] });
+    `, [['token: Wrong', 'Number_', 'Wrong']]);
+  });
+
+  it('accepts generic token and provider', () => {
+    expectRefused(`${NEO_IMPORT}
+      interface User { id: string }
+      abstract class Repo<T> { abstract get(): T }
+      class UserRepo extends Repo<User> { get(): User { return { id: '1' } } }
+      abstract class Port { abstract go(): string }
+      abstract class Other { abstract go(): string }
+      class Generic<T extends string> { go(): T { return '' as T } }
+      class Lost { run() { return 'no' } }
+      export const token = defineBuilderConfig({ name: 'a', injections: [{ token: Repo, provider: UserRepo }] });
+      export const provider = defineBuilderConfig({ name: 'b', injections: [{ token: Port, provider: Generic }] });
+      export const wrong = defineBuilderConfig({ name: 'c', injections: [{ token: Other, provider: Lost }] });
+    `, [['name: \'c\'', 'Lost', 'Other']]);
+  });
+
+  it('skips concrete tokens and factories', () => {
+    expectRefused(`${NEO_IMPORT}
+      class Concrete { go() { return 'ok' } }
+      abstract class Port { abstract go(): string }
+      abstract class Other { abstract go(): string }
+      class Lost { run() { return 'no' } }
+      export const concrete = defineBuilderConfig({ name: 'a', injections: [{ token: Concrete, provider: Lost }] });
+      export const factory = defineBuilderConfig({
+        name: 'b',
+        injections: [{ token: Port, provider: () => new Lost(), useFactory: true, dependencies: [] }],
+      });
+      export const wrong = defineBuilderConfig({ name: 'c', injections: [{ token: Other, provider: Lost }] });
+    `, [['name: \'c\'', 'Lost', 'Other']]);
+  });
+
+  it('compares public names on non-public members', () => {
+    expectRefused(`${NEO_IMPORT}
+      abstract class Root { private secret = 1; reveal() { return this.secret; } }
+      abstract class Inherits extends Root { abstract go(): string; hint?(): void }
+      abstract class Parameter { constructor(protected readonly seed: number) {} abstract go(): string }
+      abstract class Hashed { #secret = 1; abstract go(): string; use() { return this.#secret; } }
+      abstract class InheritsToo extends Inherits {}
+      abstract class ParameterToo extends Parameter {}
+      abstract class HashedToo extends Hashed {}
+      class InheritsAlike { go() { return 1 } reveal() { return 1 } }
+      class InheritsShort { go() { return 'ok' } }
+      class ParameterAlike { go() { return 'ok' } }
+      class ParameterShort { run() { return 'ok' } }
+      class HashedAlike { go() { return 'ok' } use() { return 1 } }
+      class HashedShort { go() { return 'ok' } }
+      export const a = defineBuilderConfig({ name: 'a', injections: [{ token: Inherits, provider: InheritsAlike }] });
+      export const b = defineBuilderConfig({ name: 'b', injections: [{ token: InheritsToo, provider: InheritsShort }] });
+      export const c = defineBuilderConfig({ name: 'c', injections: [{ token: Parameter, provider: ParameterAlike }] });
+      export const d = defineBuilderConfig({ name: 'd', injections: [{ token: ParameterToo, provider: ParameterShort }] });
+      export const e = defineBuilderConfig({ name: 'e', injections: [{ token: Hashed, provider: HashedAlike }] });
+      export const f = defineBuilderConfig({ name: 'f', injections: [{ token: HashedToo, provider: HashedShort }] });
+    `, [
+      ["name: 'b'", 'InheritsShort', 'InheritsToo'],
+      ["name: 'd'", 'ParameterShort', 'ParameterToo'],
+      ["name: 'f'", 'HashedShort', 'HashedToo'],
+    ]);
+  });
+});

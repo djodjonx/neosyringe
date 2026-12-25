@@ -87,6 +87,18 @@ describe('abstract provider', { timeout: TEST_TIMEOUT }, () => {
     );
   });
 
+  it('CLI wrong shape of an abstract token exits 1', () => {
+    const root = project(
+      "export class Lost { run() { return 'no' } }\nexport const c = defineBuilderConfig({ injections: [{ token: Base, provider: Lost }] });",
+    );
+    const ran = check(root);
+    expect(ran.status).toBe(1);
+    const report = JSON.parse(ran.stdout) as { errors: Array<{ type: string; message: string }> };
+    expect(report.errors.map((error) => [error.type, error.message])).toEqual([
+      ['type-mismatch', "Type mismatch: Provider 'Lost' is not assignable to token type 'Base'."],
+    ]);
+  });
+
   it('CLI abstract token with a concrete provider exits 0', () => {
     expectStable(
       'export const c = defineBuilderConfig({ injections: [{ token: Base, provider: Impl }] });',
