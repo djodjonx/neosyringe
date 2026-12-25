@@ -4,7 +4,7 @@ Replace a service with a mock, await the call, then resolve. Start with this Vit
 
 <<< @/../examples/setup/vitest/vitest.config.ts
 
-`testOverrides: true` turns the test API on. Without it, the calls reject with `NEO_TEST_API_DISABLED`. For a separate tsconfig, set the `project` option beside it: `project: 'tsconfig.test.json'`. Jest is not supported: use Vitest.
+`testOverrides: true` turns the test API on. Without it, the calls reject with `NEO_TEST_API_DISABLED`. For a separate tsconfig, set the `project` option beside it: `project: 'tsconfig.test.json'`. Jest is not supported: use Vitest. Its `fsModuleCache` works: each run builds the containers again.
 
 The container, then its test:
 
