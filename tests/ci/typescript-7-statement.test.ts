@@ -175,6 +175,14 @@ describe('TypeScript 7 statement', () => {
     expect(requirement).toBeLessThan(firstInstall);
   });
 
+  it('the README of the plugin puts neosyringe-tsc-guard before tsc and says that it stops an unpatched compiler', () => {
+    const [, section = ''] = read('packages/unplugin/README.md').split('\n## `tsc` and `nest build`\n');
+    const text = section.split('\n## ')[0] ?? '';
+    expect(text).toMatch(/"build":\s*"neosyringe-tsc-guard && tsc"/);
+    expect(text).toMatch(/exits 1 while ts-patch has not patched TypeScript/);
+    expect(text).toContain('npx ts-patch install');
+  });
+
   it('Getting Started and README put neosyringe-tsc-guard before tsc in the ts-patch build script', () => {
     // #134: tsc 7 is native and loads no transformer, so the guard has to run first, in the script the pages document.
     // The tsc setup page includes examples/setup/tsc/package.json: that file is the build script the page shows.
