@@ -325,9 +325,12 @@ function mismatch(provider: string, token: string): string {
 
 type Found = [type: string, message: string, file: string, line: number];
 
-/** The errors of `file` from `extractForFile` and from `extract`, each with the 0-based line it sits on. */
-function bothPaths(files: Map<string, string>, file: string): { forFile: Found[]; extract: Found[] } {
-  const analyzer = (): Analyzer => new Analyzer(programOf(files), analysisContext());
+/**
+ * The errors of `file` from `extractForFile` and from `extract`, each with the 0-based line it sits on. One analyzer per
+ * path, over one program: building a program per read is what makes a test of this file slow.
+ */
+function bothPaths(program: ts.Program, file: string): { forFile: Found[]; extract: Found[] } {
+  const analyzer = (): Analyzer => new Analyzer(program, analysisContext());
   const found = (errors: ReturnType<Analyzer['extractAllErrors']>): Found[] =>
     errors.map((error): Found => [error.type, error.message, error.origin.file.replace(/\\/g, '/'), error.line]).sort();
   return { forFile: found(analyzer().extractForFile(file).errors), extract: found(analyzer().extract().errors ?? []) };
@@ -342,7 +345,7 @@ function lineOf(text: string, part: string): number {
 
 /** Both paths report exactly the registrations of `refused`, each at its registration object. */
 function expectRefused(text: string, refused: ReadonlyArray<readonly [registration: string, provider: string, token: string]>): void {
-  const found = bothPaths(new Map([['shape.ts', text]]), 'shape.ts');
+  const found = bothPaths(programOf(new Map([['shape.ts', text]])), 'shape.ts');
   const expected = refused
     .map(([registration, provider, token]): Found => ['type-mismatch', mismatch(provider, token), 'shape.ts', lineOf(text, registration)])
     .sort();
@@ -379,13 +382,14 @@ describe('shape of an abstract class token', () => {
     `;
     const files = new Map([['port.ts', port], ['partial.ts', partial], ['main.ts', main]]);
     const inPartial: Found = ['type-mismatch', mismatch('Lost', 'Port'), 'partial.ts', lineOf(partial, '{ token: Port, provider: Lost }')];
-    const reported = new Analyzer(programOf(files), analysisContext())
+    const program = programOf(files);
+    const reported = new Analyzer(program, analysisContext())
       .extractAllErrors()
       .map((error): Found => [error.type, error.message, error.origin.file.replace(/\\/g, '/'), error.line]);
     expect(reported).toEqual([inPartial]);
-    expect(bothPaths(files, 'partial.ts').forFile).toEqual([inPartial]);
+    expect(bothPaths(program, 'partial.ts').forFile).toEqual([inPartial]);
     // `extract` reads the two builders as one graph: the second registration of the partial is also a duplicate.
-    const graphErrors = bothPaths(files, 'main.ts').extract.filter(([type]) => type !== 'duplicate');
+    const graphErrors = bothPaths(program, 'main.ts').extract.filter(([type]) => type !== 'duplicate');
     expect(graphErrors.length).toBeGreaterThan(0);
     for (const error of graphErrors) expect(error).toEqual(inPartial);
 
