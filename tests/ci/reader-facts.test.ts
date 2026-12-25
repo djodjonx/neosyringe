@@ -207,6 +207,31 @@ describe('reader facts (#392)', () => {
     expect(entry).toContain('](/guide/testing)');
   });
 
+  it('the missing plugin entry names tsx, ts-node and Turbopack and links to the development tools', () => {
+    const text = missingPluginText();
+    const entries = read('docs/api/errors.md').split(/^(?=#{2,3} )/m).filter((entry) => entry.includes(text));
+    expect(entries, 'the entries that hold the text').toHaveLength(1);
+    const entry = entries[0] ?? '';
+    const tools = ['tsx', 'ts-node', 'Next.js with Turbopack'];
+
+    const statement = entry.split('\n').find((line) => line.includes('run no plugin')) ?? '';
+    for (const tool of tools) expect(statement, `the line that says which tools run no plugin names ${tool}`).toContain(tool);
+    expect(entry).toContain('[Development tools](/guide/setup/development)');
+
+    expect(entry).toMatch(/^### The build plugin is missing\n/);
+    const cause = entry.split('\n').find((line) => line.startsWith('**Cause:**')) ?? '';
+    expect(cause).toContain('build config');
+    expect(cause).toContain('config of the test runner');
+
+    const rows = tableRows(read('docs/guide/setup/development.md'));
+    const column = rows.find(([first]) => first === 'Tool')?.indexOf('What to use') ?? -1;
+    expect(column, 'the table has a `What to use` column').toBeGreaterThan(0);
+    for (const tool of tools) {
+      const row = rows.find(([first]) => first === tool);
+      expect(row?.[column], tool).toMatch(/\[[^\]]+\]\([^)]+\)/);
+    }
+  });
+
   it('USAGE.md holds the Vitest config of the example and names the test config for the missing plugin', () => {
     const file = 'examples/setup/vitest/vitest.config.ts';
     expect(existsSync(path.join(root, file)), `${file} exists`).toBe(true);
