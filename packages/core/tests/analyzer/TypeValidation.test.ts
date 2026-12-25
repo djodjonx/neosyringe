@@ -453,6 +453,30 @@ describe('shape of an abstract class token', () => {
     `, [['name: \'c\'', 'Lost', 'Other']]);
   });
 
+  it('checks a class expression provider of an abstract token', () => {
+    expectRefused(`${NEO_IMPORT}
+      abstract class Port { abstract go(): string }
+      abstract class Other { abstract go(): string }
+      const Expr = class { run() { return 1 } };
+      const Good = class { go() { return 'ok' } };
+      export const wrong = defineBuilderConfig({ name: 'a', injections: [{ token: Port, provider: Expr }] });
+      export const right = defineBuilderConfig({ name: 'b', injections: [{ token: Other, provider: Good }] });
+    `, [["name: 'a'", 'Expr', 'Port']]);
+  });
+
+  it('skips a class made by a generic function', () => {
+    expectRefused(`${NEO_IMPORT}
+      abstract class Port { abstract go(): string }
+      abstract class Other { abstract go(): string }
+      function asExpression<T>(value: T) { return class { go(): T { return value } }; }
+      function asDeclaration<T>(value: T) { class Local { go(): T { return value } } return Local; }
+      const Made = asExpression('ok');
+      const Declared = asDeclaration('ok');
+      export const a = defineBuilderConfig({ name: 'a', injections: [{ token: Port, provider: Made }] });
+      export const b = defineBuilderConfig({ name: 'b', injections: [{ token: Other, provider: Declared }] });
+    `, []);
+  });
+
   it('compares public names on non-public members', () => {
     expectRefused(`${NEO_IMPORT}
       abstract class Root { private secret = 1; reveal() { return this.secret; } }
