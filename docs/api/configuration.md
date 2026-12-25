@@ -96,7 +96,7 @@ Type: `string`
 Optional but **recommended**. The container name is used for:
 
 1. **Error messages** - Helps identify which container has an issue
-2. **Container ID** - Generates unique class names when multiple containers are in the same file
+2. **Duplicate check** - Two containers of one file cannot have the same name
 3. **Debugging** - Passed to the generated container constructor
 
 ```typescript
@@ -114,12 +114,12 @@ When declaring multiple containers in the same file, the `name` field **must be 
 ```typescript
 // ✅ GOOD - Unique names
 export const userContainer = defineBuilderConfig({
-  name: 'UserModule',  // Generates: class NeoContainer_UserModule
+  name: 'UserModule',
   injections: [/* ... */]
 });
 
 export const productContainer = defineBuilderConfig({
-  name: 'ProductModule',  // Generates: class NeoContainer_ProductModule
+  name: 'ProductModule',
   injections: [/* ... */]
 });
 ```
@@ -137,11 +137,11 @@ export const containerB = defineBuilderConfig({
 });
 ```
 
-If no `name` is provided, a hash-based ID is generated (not recommended):
+If no `name` is provided, every container has the same label at run time (not recommended):
 
 ```typescript
 defineBuilderConfig({
-  injections: [/* ... */]  // Generates: class NeoContainer_a1b2c3d4
+  injections: [/* ... */]  // Error: [NeoContainer] Service not found or token not registered: XYZ
 });
 ```
 
