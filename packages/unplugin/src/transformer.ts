@@ -83,7 +83,9 @@ function programWithHostTexts(
  * it adds. A language service of a build tool (ts-loader) emits, and keeps the transformer.
  */
 function runsInEditor(tsInstance: typeof ts): boolean {
-  return 'setImmediate' in tsInstance.sys;
+  // TypeScript 7.1 has no `sys`: the version check that follows refuses it by name.
+  const sys: object | undefined = tsInstance.sys;
+  return sys !== undefined && 'setImmediate' in sys;
 }
 
 export default function neoSyringeTransformer(
