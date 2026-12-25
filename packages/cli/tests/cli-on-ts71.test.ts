@@ -6,6 +6,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
+import { ESM_OPTIONS, ESM_OUTPUT, ESM_PROJECT } from './helpers/esmProject';
 import { PROJECTS, REPO, capture, doctorEnvironment, normalize, stored, treeOf, type Captured, type ProjectName } from './helpers/hostOutput';
 
 // Acceptance line -> test:
@@ -24,6 +25,7 @@ import { PROJECTS, REPO, capture, doctorEnvironment, normalize, stored, treeOf, 
 // A3 and A4 hold on the base: they are pins, run by the job `TypeScript 7.1`.
 // Line `neosyringe-check build` (#340):
 // B1 `build` compiles the tsc example on TypeScript 7.1.2 and it runs
+// B2 `build` compiles an ESM project of several files, with a partial that keeps names to itself, and it runs
 // B3 a stack trace names the original line
 // B4 `build` with one and two missing dependencies prints the report and writes no file
 // B7 a type error follows noEmitOnError
@@ -451,6 +453,15 @@ it('build compiles the tsc example on TypeScript 7.1.2 and it runs', { timeout: 
 });
 
 // Contract name: a stack trace names the original line (fixture packages/cli/tests/fixtures/build-sourcemap/)
+it('build compiles an ESM project of several files, partial and parents included, and it runs', { timeout: SLOW }, () => {
+  const directory = application({ ...ESM_PROJECT, 'tsconfig.json': JSON.stringify({ compilerOptions: ESM_OPTIONS, include: ['src'] }) });
+  const built = build(directory);
+  expect(`${built.status}\n${built.stderr}`).toBe('0\n');
+
+  const ran = spawnSync(process.execPath, ['dist/main.js'], { cwd: directory, encoding: 'utf8', timeout: ENDS_BEFORE });
+  expect(ran.stdout + ran.stderr).toBe(ESM_OUTPUT);
+});
+
 it('a stack trace names the original line', { timeout: SLOW }, () => {
   const directory = copyOf(SOURCEMAP_FIXTURE);
   const built = build(directory);
