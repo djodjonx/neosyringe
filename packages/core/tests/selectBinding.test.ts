@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { runtimeOf } from '../src/bindings/typescript-classic/select';
 import type { NativeCompiler } from '../src/bindings/typescript-native';
 import { selectBinding } from '../src/TSContext';
+import { nativeOnlyMessage } from '../src/typescriptSupport';
 
 /** The 7.1 modules from the `typescript-native` alias: the root `typescript` of this package is 5.9. */
 async function nativeCompiler(): Promise<NativeCompiler> {
@@ -260,5 +261,24 @@ describe('selectBinding by runtime (#416)', () => {
     expect(runtimeOf({ node: '24.3.0', bun: '1.5.0', deno: '2.9.9' })).toEqual({ name: 'Bun', version: '1.5.0' });
     expect(runtimeOf({ node: '22.15.0' })).toEqual({ name: 'Node', version: '22.15.0' });
     expect(runtimeOf(process.versions)).toEqual({ name: 'Node', version: process.versions.node });
+  });
+});
+
+describe('the message of the editor (#473)', () => {
+  const guide = 'https://djodjonx.github.io/neosyringe/tools/graph#vs-code-extension';
+  const sentence = (version: string): string =>
+    `typescript ${version} runs through the NeoSyringe VS Code extension only: install "NeoSyringe" (djodjonx.neosyringe-vscode): ${guide}`;
+  const docs = (page: string): string => readFileSync(new URL(`../../../docs/${page}`, import.meta.url), 'utf8');
+
+  it('the extension message ends with its guide', () => {
+    expect(nativeOnlyMessage('vscode-extension', '7.1.2')).toBe(`NEO_TYPESCRIPT_UNSUPPORTED: ${sentence('7.1.2')}`);
+    // The address is a page of this site and a heading of that page.
+    const [, page = '', anchor] = /\/neosyringe\/([^#]+)#(.+)$/.exec(guide) ?? [];
+    const slugs = [...docs(`${page}.md`).matchAll(/^## (.+)$/gm)].map((match) => (match[1] ?? '').toLowerCase().replaceAll(' ', '-'));
+    expect(slugs).toContain(anchor);
+  });
+
+  it('errors.md quotes the extension message', () => {
+    expect(docs('api/errors.md')).toContain(`\`${sentence('<version>')}\``);
   });
 });
