@@ -201,6 +201,19 @@ const container = defineBuilderConfig({ useContainer: parent });
     await refusesSpelling(`${containers}export const answer = container.resolve(useInterface<Box>());\n`, 5, AS_CLASS);
   });
 
+  it('the spelling of a scope input is useInterface<Box>()', async () => {
+    await refusesSpelling(`const container = defineBuilderConfig({ scopeInputs: [useInterface<Box>()] });
+export const answer = container.createScope({ values: [{ token: useInterface<Box>(), useValue: new Box() }] }).resolve(Box);
+`, 4, AS_INTERFACE);
+  });
+
+  it('the spelling is read from the root of a closed parent', async () => {
+    await refusesSpelling(`const parent = defineBuilderConfig({ optimization: { mode: 'closed', roots: [Box] }, injections: [{ token: Box }] });
+const container = defineBuilderConfig({ useContainer: parent });
+export const answer = container.resolve(useInterface<Box>());
+`, 5, AS_CLASS);
+  });
+
   it('resolveAll in the other spelling is refused, and does not give an empty list', async () => {
     await refusesSpelling(`const container = defineBuilderConfig({ injections: [{ token: Box, multi: true }] });
 export const answer = container.resolveAll(useInterface<Box>());
